@@ -117,7 +117,7 @@ Claude also asks before each key that can turn a TV, a player or a speaker off, 
 
 ### A thing that gets hot
 
-Write `off after: 90 minutes` for an electric blanket. Orac turns it off when it has been on for so long, whoever turned it on. With no such line, a thing with `type: blanket` or `type: heater` goes off after 2 hours. In the file of a group, the line counts for each thing in it, apart from one that asks first. With two times, the shorter one counts.
+Write `off after: 90 minutes` for an electric blanket. Orac turns it off when it has been on for so long, whoever turned it on. Its tile on the page `Devices` says until when it is on. With no such line, a thing with `type: blanket` or `type: heater` goes off after 2 hours. In the file of a group, the line counts for each thing in it, apart from one that asks first. With two times, the shorter one counts.
 
 - The time counts from the moment that Home Assistant has for the thing. This moment starts again when Home Assistant starts, and when the plug was away from the Wi-Fi.
 - Orac sends one Off. If the thing stays on, its tile shows that, and Orac does not try again.
@@ -169,7 +169,7 @@ stop:
   - samsung-tv: Off
 ```
 
-A player with an entity of its own needs no file for this, because Orac makes the activity by itself.
+A player with an entity of its own needs no file for this, because Orac makes the activity by itself. It makes the `Off` of the room too, when a TV or a player there can go off. A Roku box is awake while it has power, so a room with only a Roku has no `Off`.
 
 ## A room: `.room`
 
