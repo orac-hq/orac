@@ -20,7 +20,7 @@ defmodule ThirdParty do
     """
     # The work of others in Orac
 
-    Orac is under the MIT licence. A release also has the work of these projects in it, and each one keeps its own licence. The texts of the licences stand below the table.
+    This page lists the work of others in this release of Orac. Orac itself is under the MIT licence. Each project in the table keeps its own licence, and the text of it is below the table.
 
     | Name | Version | Licence |
     | ---- | ------- | ------- |

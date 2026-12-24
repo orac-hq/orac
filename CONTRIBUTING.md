@@ -24,6 +24,16 @@ mix precommit
 
 It compiles Orac, formats the code, and runs all the tests. They need no device and no account, and they run on macOS and on Linux. GitHub runs the same checks for each pull request.
 
+## Make one file with all of Orac
+
+```bash
+bin/devbin build
+```
+
+This makes `dist/orac`. The file runs on each computer of the same kind as yours, with no Elixir and no Erlang. The build needs Rust 1.89 or newer, and on a Mac also bash 5 from Homebrew.
+
+Start `dist/orac`, and open <http://localhost:4650>. It lets in your home network from the first start.
+
 ## What a change needs
 
 - **One subject.** Send two pull requests for two subjects.
@@ -49,12 +59,14 @@ From then on, git refuses a commit that has one of these words.
 
 ## Where things are
 
-| Folder              | What is there                                                          |
-| ------------------- | ---------------------------------------------------------------------- |
-| `lib/orac`          | The rooms, the devices, the chat, and the link to Home Assistant       |
-| `lib/orac_web`      | The pages                                                              |
-| `assets`            | The JavaScript and the styles of the pages                             |
-| `config/config.exs` | The made-up house                                                      |
-| `test`              | The tests, with a made-up Home Assistant and a made-up Claude for them |
+| Folder              | What is there                                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `lib/orac`          | The rooms, the devices, the chat, and the link to Home Assistant                                                                      |
+| `lib/orac_web`      | The pages                                                                                                                             |
+| `assets`            | The JavaScript and the styles of the pages                                                                                            |
+| `config/config.exs` | The made-up house                                                                                                                     |
+| `test`              | The tests, with a made-up Home Assistant and a made-up Claude for them                                                                |
+| `packaging`         | How Orac becomes one file, and the licences of the work of others in it                                                               |
+| `bin/devbin`        | The command for the build. It comes from [Devbin](https://github.com/builtwith-intent/devbin), so change nothing in `bin/.devbin/lib` |
 
 Read `lib/orac/house.ex` and `lib/orac/chat.ex` first. They say what a page can ask for, and what it gets back.

@@ -24,7 +24,7 @@ There is no release yet, so each fix goes into `main`. After the first release, 
 - **From outside, use a VPN** into your home network.
 - **Some visitors must not push keys?** Put them on a guest network, if your router keeps that network apart.
 
-At first, only your own computer can open the page. `LISTEN_ALL=1` lets in your home network, as the [README](README.md) says.
+With `mix phx.server`, only your own computer can open the page. `LISTEN_ALL=1` lets in your home network, as the [README](README.md) says. The one file from `bin/devbin build` lets it in from the first start.
 
 **A web site that you have open cannot push your keys.** Orac answers only to an address or a name that belongs to a home network:
 
