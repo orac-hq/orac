@@ -6,6 +6,8 @@ defmodule Orac.Files.Server do
   in a row see the same. When nobody can read the folder any more, eg because a network drive is away, the house stays as
   it was.
 
+  This process is also the only one that writes there, with `write/2`. What Orac writes counts at once.
+
   A process that called `subscribe/1` gets `{:files, houses}` each time the houses change. With the names of Home Assistant
   (`hear_names/2`), a thing can have its name from there, and a line with an entity that is not there is a mistake.
 
@@ -21,6 +23,13 @@ defmodule Orac.Files.Server do
 
   # In milliseconds.
   @timing %{look: 2_000, look_again: 200}
+
+  @typedoc "One change of the folder, as the functions of `Orac.Files.Folder` take it."
+  @type step ::
+          {:create, path :: String.t(), text :: String.t()}
+          | {:change, path :: String.t(), text :: String.t(), Folder.mark()}
+          | {:delete, path :: String.t(), Folder.mark()}
+          | {:move, from :: String.t(), to :: String.t()}
 
   defstruct [
     :folder,
@@ -65,6 +74,13 @@ defmodule Orac.Files.Server do
   @spec hear_names(GenServer.server(), Entities.names()) :: :ok
   def hear_names(server \\ __MODULE__, names), do: GenServer.cast(server, {:names, names})
 
+  @doc """
+  Changes the folder, one step after the other, and says what became of each. A step that does not work stops no other one.
+  The houses and the mistakes are the new ones when the answer comes.
+  """
+  @spec write(GenServer.server(), [step()]) :: [:ok | {:error, Folder.trouble()}]
+  def write(server \\ __MODULE__, steps), do: GenServer.call(server, {:write, steps}, :infinity)
+
   defp topic(name), do: "files:#{inspect(name)}"
 
   @impl true
@@ -94,12 +110,58 @@ defmodule Orac.Files.Server do
   def handle_call(:houses, _from, state), do: {:reply, state.houses, state}
   def handle_call(:mistakes, _from, state), do: {:reply, state.mistakes, state}
 
+  def handle_call({:write, steps}, _from, state) do
+    {answers, files} = Enum.map_reduce(steps, state.files, &step(&1, &2, state.folder))
+    {:reply, answers, if(files == state.files, do: state, else: take(state, files))}
+  end
+
   @impl true
   def handle_cast({:names, names}, %{names: names} = state), do: {:noreply, state}
   def handle_cast({:names, names}, state), do: {:noreply, read(%{state | names: names})}
 
   @impl true
   def handle_info(:look, state), do: {:noreply, look(state, Folder.read(state.folder))}
+
+  # What a person saves at the same moment is not in `files` yet, so it still needs its two looks.
+  defp step(step, files, folder) do
+    case on_the_disk(step, folder) do
+      :ok ->
+        Logger.info("Orac #{did(step)}")
+        {:ok, after_it(step, files)}
+
+      {:error, reason} = error ->
+        Logger.warning("Orac left #{elem(step, 1)} as it is: #{why(reason)}")
+        {error, files}
+    end
+  end
+
+  defp did({:create, path, _text}), do: "wrote the new file #{path}"
+  defp did({:change, path, _text, _mark}), do: "wrote #{path}"
+  defp did({:delete, path, _mark}), do: "deleted #{path}"
+  defp did({:move, from, to}), do: "moved #{from} to #{to}"
+
+  defp why(:changed), do: "somebody has changed it meanwhile"
+  defp why(:exists), do: "there is a file with this name already"
+  defp why(:read_only), do: "it may not write there"
+  defp why(:outside), do: "this is no place for a file of Orac"
+  defp why(reason), do: :file.format_error(reason)
+
+  defp on_the_disk({:create, path, text}, folder), do: Folder.create(folder, path, text)
+
+  defp on_the_disk({:change, path, text, mark}, folder),
+    do: Folder.change(folder, path, text, mark)
+
+  defp on_the_disk({:delete, path, mark}, folder), do: Folder.delete(folder, path, mark)
+  defp on_the_disk({:move, from, to}, folder), do: Folder.move(folder, from, to)
+
+  defp after_it({:create, path, text}, files), do: Map.put(files, path, text)
+  defp after_it({:change, path, text, _mark}, files), do: Map.put(files, path, text)
+  defp after_it({:delete, path, _mark}, files), do: Map.delete(files, path)
+
+  defp after_it({:move, from, to}, files) do
+    {moved, others} = Map.split(files, [from])
+    for {_from, text} <- moved, into: others, do: {to, text}
+  end
 
   defp look(%{files: files} = state, {:ok, files}),
     do: later(%{state | seen: files, trouble: nil}, :look)

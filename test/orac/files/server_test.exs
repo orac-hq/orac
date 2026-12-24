@@ -4,7 +4,7 @@ defmodule Orac.Files.ServerTest do
   import ExUnit.CaptureLog
   import Orac.TestFolder
 
-  alias Orac.Files.{Mistake, Server}
+  alias Orac.Files.{Folder, Mistake, Server}
   alias Orac.TestClock
 
   @moduletag :tmp_dir
@@ -141,6 +141,82 @@ defmodule Orac.Files.ServerTest do
     assert log =~ "Home Assistant has no light.loft"
     :ok = Server.hear_names(files, %{"light.attic" => "Attic", "light.loft" => "Loft"})
     assert Server.mistakes(files) == []
+  end
+
+  describe "what Orac writes" do
+    test "success: it counts at once, and all of it together", %{tmp_dir: folder} do
+      files = start(folder, :writes, __MODULE__.Writes)
+      :ok = Server.subscribe(__MODULE__.Writes)
+
+      assert Server.write(files, [
+               {:create, "home/attic/lamp.device", "type: light\nentity: light.attic\n"},
+               {:move, "home/loft/lamp.device", "home/attic/old-lamp.device"}
+             ]) == [:ok, :ok]
+
+      assert_received {:files, [%{rooms: [%{id: "home/attic"}]}]}
+      refute_received {:files, _houses}
+
+      assert devices(files) == %{
+               "home/attic" => ["home/attic/lights", "home/attic/lamp", "home/attic/old-lamp"]
+             }
+
+      assert folder |> Path.join("home/attic") |> File.ls!() |> Enum.sort() == [
+               "lamp.device",
+               "old-lamp.device"
+             ]
+
+      pass(files, @look + @look_again, :writes)
+      refute_received {:files, _houses}
+    end
+
+    test "failure: a step that does not work says why, and it stops no other one", %{
+      files: files,
+      tmp_dir: folder
+    } do
+      lamp = "home/loft/lamp.device"
+      text = File.read!(Path.join(folder, lamp))
+
+      log =
+        capture_log(fn ->
+          assert Server.write(files, [
+                   {:create, lamp, "type: tv\n"},
+                   {:change, lamp, "type: tv\n", Folder.mark("another text")},
+                   {:create, "../lamp.device", text},
+                   {:change, lamp, text <> "name: Big Lamp\n", Folder.mark(text)}
+                 ]) == [{:error, :exists}, {:error, :changed}, {:error, :outside}, :ok]
+        end)
+
+      assert [%{name: "Big Lamp"}] = lamps(files)
+      assert log =~ "Orac left #{lamp} as it is: there is a file with this name already"
+      assert log =~ "Orac left #{lamp} as it is: somebody has changed it meanwhile"
+      assert log =~ "Orac left ../lamp.device as it is: this is no place for a file of Orac"
+    end
+
+    # A program of a person can be in the middle of a file while Orac writes another one.
+    test "success: what a person saves at the same moment still needs two looks", %{
+      files: files,
+      tmp_dir: folder
+    } do
+      write(folder, "home/kitchen/roku.device", "")
+      heater = {"home/loft/heater.device", "type: heater\nentity: switch.loft\n"}
+      assert Server.write(files, [Tuple.insert_at(heater, 0, :create)]) == [:ok]
+      refute is_map_key(devices(files), "home/kitchen")
+
+      write(folder, "home/kitchen/roku.device", "type: roku\nentity: media_player.roku\n")
+      pass(files, @look)
+      refute is_map_key(devices(files), "home/kitchen")
+      pass(files, @look_again)
+      assert devices(files)["home/kitchen"] == ["home/kitchen/roku"]
+      assert Server.mistakes(files) == []
+    end
+
+    test "success: a file that goes away counts no more", %{files: files, tmp_dir: folder} do
+      lamp = "home/loft/lamp.device"
+      mark = folder |> Path.join(lamp) |> File.read!() |> Folder.mark()
+      assert Server.write(files, [{:delete, lamp, mark}]) == [:ok]
+      assert devices(files) == %{}
+      refute File.exists?(Path.join(folder, lamp))
+    end
   end
 
   test "failure: when the folder goes away, the house stays as it was", context do

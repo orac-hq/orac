@@ -8,6 +8,9 @@ defmodule Orac.Files.FolderTest do
 
   @moduletag :tmp_dir
 
+  @lamp "home/loft/lamp.device"
+  @light "type: light\nentity: light.loft\n"
+
   test "success: every file of Orac comes with its path, and no other file does", %{
     tmp_dir: folder
   } do
@@ -72,5 +75,136 @@ defmodule Orac.Files.FolderTest do
              "loft/film.orac: Orac cannot read this: file too large",
              "loft/lamp.device: Orac cannot read this: no such file or directory"
            ]
+  end
+
+  describe "a new file" do
+    test "success: it is there as a whole, with the folders that it needs", %{tmp_dir: folder} do
+      config = Path.join(folder, "config")
+      assert Folder.create(config, "home/loft/lamp.device", @light) == :ok
+      assert Folder.read(config) == {:ok, %{"home/loft/lamp.device" => @light}}
+      assert File.ls!(Path.join(config, "home/loft")) == ["lamp.device"]
+      assert owner(Path.join(config, "home/loft/lamp.device")) == owner(folder)
+    end
+
+    defp owner(file), do: file |> File.stat!() |> Map.take([:uid, :gid])
+
+    test "failure: it writes over no file", %{tmp_dir: folder} do
+      write(folder, @lamp, @light)
+      assert Folder.create(folder, @lamp, "type: switch\n") == {:error, :exists}
+      assert Folder.read(folder) == {:ok, %{@lamp => @light}}
+      assert File.ls!(Path.join(folder, "home/loft")) == ["lamp.device"]
+    end
+
+    test "failure: a text that is too long to read again stays out", %{tmp_dir: folder} do
+      write(folder, @lamp, @light)
+      long = String.duplicate("-", 100_001)
+      assert Folder.create(folder, "home/loft/film.orac", long) == {:error, :efbig}
+      assert Folder.change(folder, @lamp, long, Folder.mark(@light)) == {:error, :efbig}
+      assert Folder.read(folder) == {:ok, %{@lamp => @light}}
+    end
+
+    test "failure: where nobody can write, nothing changes", %{tmp_dir: folder} do
+      write(folder, @lamp, @light)
+      room = Path.join(folder, "home/loft")
+      File.chmod!(room, 0o500)
+      on_exit(fn -> File.chmod!(room, 0o700) end)
+
+      assert Folder.create(folder, "home/loft/heater.device", @light) == {:error, :read_only}
+      assert Folder.create(folder, "home/loft/more/heater.device", @light) == {:error, :read_only}
+
+      assert Folder.change(folder, @lamp, "type: switch\n", Folder.mark(@light)) ==
+               {:error, :read_only}
+
+      assert Folder.delete(folder, @lamp, Folder.mark(@light)) == {:error, :read_only}
+      assert Folder.move(folder, @lamp, "home/attic/lamp.device") == {:error, :read_only}
+      assert Folder.read(folder) == {:ok, %{@lamp => @light}}
+    end
+  end
+
+  describe "another text" do
+    test "success: it takes the place of the text that a person has read", %{tmp_dir: folder} do
+      write(folder, @lamp, @light)
+      assert Folder.change(folder, @lamp, "type: switch\n", Folder.mark(@light)) == :ok
+      assert Folder.read(folder) == {:ok, %{@lamp => "type: switch\n"}}
+      assert File.ls!(Path.join(folder, "home/loft")) == ["lamp.device"]
+    end
+
+    test "failure: a text that nobody has read stays", %{tmp_dir: folder} do
+      write(folder, @lamp, @light)
+
+      for path <- [@lamp, "home/loft/gone.device"] do
+        assert Folder.change(folder, path, "type: tv\n", Folder.mark("")) == {:error, :changed}
+        assert Folder.delete(folder, path, Folder.mark("")) == {:error, :changed}
+      end
+
+      assert Folder.read(folder) == {:ok, %{@lamp => @light}}
+    end
+
+    test "success: the file keeps its rights", %{tmp_dir: folder} do
+      write(folder, @lamp, @light)
+      file = Path.join(folder, @lamp)
+      File.chmod!(file, 0o640)
+      :ok = Folder.change(folder, @lamp, "type: switch\n", Folder.mark(@light))
+      assert Bitwise.band(File.stat!(file).mode, 0o777) == 0o640
+    end
+
+    test "success: a file that is a link stays one", %{tmp_dir: folder} do
+      write(folder, "elsewhere/lamp.device", @light)
+      File.mkdir_p!(Path.join(folder, "home/loft"))
+      File.ln_s!("../../elsewhere/lamp.device", Path.join(folder, @lamp))
+
+      assert Folder.change(folder, @lamp, "type: switch\n", Folder.mark(@light)) == :ok
+      assert File.read!(Path.join(folder, "elsewhere/lamp.device")) == "type: switch\n"
+      assert File.read_link!(Path.join(folder, @lamp)) == "../../elsewhere/lamp.device"
+
+      # From another folder, this link could lead nowhere.
+      assert Folder.move(folder, @lamp, "home/attic/lamp.device") == {:error, :outside}
+    end
+  end
+
+  test "success: a file goes away, and another one gets a new place", %{tmp_dir: folder} do
+    write(folder, %{@lamp => @light, "home/loft/lamp.orac" => "On\n"})
+    assert Folder.delete(folder, "home/loft/lamp.orac", Folder.mark("On\n")) == :ok
+    assert Folder.move(folder, @lamp, "home/attic/lamp.device") == :ok
+    assert Folder.read(folder) == {:ok, %{"home/attic/lamp.device" => @light}}
+  end
+
+  test "failure: a file that moves writes over no other one", %{tmp_dir: folder} do
+    files = %{@lamp => @light, "home/attic/lamp.device" => "type: switch\n"}
+    write(folder, files)
+    assert Folder.move(folder, @lamp, "home/attic/lamp.device") == {:error, :exists}
+    assert Folder.move(folder, "home/loft/gone.device", @lamp) == {:error, :enoent}
+    assert Folder.read(folder) == {:ok, files}
+  end
+
+  # A name can come from a page, and a page can be somebody who tries things.
+  test "invariant: nothing outside the folder changes, and no file that is not Orac's", %{
+    tmp_dir: folder
+  } do
+    write(folder, %{"secret.device" => @light, "config/home/notes.txt" => "mine"})
+    config = Path.join(folder, "config")
+    mark = Folder.mark(@light)
+
+    for path <- [
+          "../secret.device",
+          "home/../../secret.device",
+          Path.join(folder, "secret.device"),
+          "home/.hidden/lamp.device",
+          "home//lamp.device",
+          "home/notes.txt",
+          "home/loft/\0.device",
+          ""
+        ] do
+      assert Folder.create(config, path, @light) == {:error, :outside}
+      assert Folder.change(config, path, "type: tv\n", mark) == {:error, :outside}
+      assert Folder.delete(config, path, mark) == {:error, :outside}
+      assert Folder.move(config, path, @lamp) == {:error, :outside}
+    end
+
+    assert File.read!(Path.join(folder, "secret.device")) == @light
+
+    assert Path.wildcard(config <> "/**", match_dot: true)
+           |> Enum.reject(&File.dir?/1)
+           |> Enum.map(&Path.basename/1) == ["notes.txt"]
   end
 end
