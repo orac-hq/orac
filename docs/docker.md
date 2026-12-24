@@ -29,9 +29,9 @@ You need a Linux computer that is always on, with [Docker and Compose](https://d
    - `/PATH_TO_YOUR_CONFIG` is the folder with the configuration of Home Assistant. Orac makes its own folder `orac` there, so a backup of Home Assistant has it too.
    - `HOME_ASSISTANT` stays as it is when Home Assistant runs on this same computer. If not, it is the address, eg `http://192.168.77.5:8123`. You find the number in Home Assistant, under `Settings`, `System` and `Network`. A name such as `homeassistant.local` often does not work inside Docker.
 3. In the folder of that file, run `docker compose up --detach orac`.
-4. In a browser, open port 4650 of this computer, eg `http://my-computer.local:4650`. Push `Sign in with Home Assistant`. You do that once, and then nobody at home has to sign in.
+4. In a browser, open port 4650 of this computer, eg `http://my-computer.local:4650`. Push `Sign in with Home Assistant`, and sign in there as an administrator. You do that once, and then nobody at home has to sign in.
 
-Everybody on your home network can then push every key, also a guest. **Never open this port to the internet.**
+Everybody on your home network can then use Orac, also a guest. **Never open this port to the internet.**
 
 ## The files of your house
 
@@ -39,13 +39,23 @@ Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TV
 
 Each of them has a small text file, and Orac writes it. In three cases, you change that file:
 
-- **For a plug,** because Orac does not know what is in it. Until you say it, Orac asks before it turns the plug off, because a freezer can be in it. Write `type: light` for a lamp, and `type: switch` for something that needs no care. With `type: heater`, for something that gets hot, Orac turns it off after 2 hours.
-- **For a switch that is no plug,** because it can open a door or a gate. Orac shows it only when you write a `type`. If a plug opens a gate, write `show: no` into its file, because everybody at home can push it.
-- **For something else than what you see,** eg another name. [This page](files.md) has every line that a file can have.
+- **For a plug,** because Orac does not know what is in it. Until you say it, Orac asks before it turns the plug off, because a freezer can be in it. So leave the file of a freezer as it is. Write `type: light` for a lamp, and `type: switch` for something that needs no care. With `type: heater`, for something that gets hot, Orac turns it off after 2 hours.
+- **For a switch that is no plug,** because it can open a door or a gate. With no `type` in its file, nobody can push it in Orac, and Claude cannot either. If you want that, write a `type`. If your gate is on a page all the same, Home Assistant calls its switch a plug. Then write `show: no` into its file.
+- **For something else than what you see.** With the line `name: Big TV`, a TV gets that name. [This page](files.md) has every line that a file can have.
 
-The files are in the folder `orac/config/home`, in the folder with the configuration of Home Assistant. Each room has a folder there. They belong to the user `root`, as the files of Home Assistant do, so you may need `sudo` to write there. The log calls this folder `/data/config`.
+This is how you change a file:
 
-Orac takes in a file about 2 seconds after you save it. If a line in it is wrong, `docker compose logs orac` says which one, and what to write.
+1. Open `/files` at Orac's address, eg `http://my-computer.local:4650/files`. Push `Sign in with Home Assistant`, and sign in there as an administrator.
+2. Push the thing. You see the text of its file.
+3. Change the text, and push `Save`. It counts at once. If a line is wrong, the page says which one, and what to write.
+
+This browser stays signed in for 30 days, and `Files` is behind the cog on the page `Rooms` now. `Sign out` is there too. Push it when you are done on a tablet that everybody uses.
+
+On the page `Files`, a darker tile is a thing that Orac shows nowhere else, eg a switch with no `type`. While a file has a mistake, the cog has a red mark.
+
+With a file of your own, one push turns several things on or off. [This example](files.md#several-things-with-one-push) says what to write. The page cannot make a new file yet, so you make it in the folder `orac/config/home`, in the folder with the configuration of Home Assistant. Each room has a folder there. The files belong to the user `root`, as those of Home Assistant do, so you may need `sudo` to write there.
+
+Orac takes in a new file about 2 seconds after you save it. The log calls the folder `/data/config`.
 
 ## Claude
 
@@ -90,6 +100,8 @@ To go back, write the version that you had into `compose.yaml` in place of `late
 ## If something does not work
 
 `docker compose logs orac` shows what Orac says. It can say more: put `ORAC_DETAILED_LOG: "true"` under `environment`, and run `docker compose up --detach orac`. The log then has each push in your home, so take that line out again later.
+
+The page `Files` can say "Orac itself is not signed in as an administrator of Home Assistant." Then somebody else signed in at the start. Make that person an administrator in Home Assistant, under `Settings` and `People`. Or they delete Orac's login, as [SECURITY.md](../SECURITY.md) says, and then you sign in.
 
 On Fedora, and on other systems with SELinux, Orac can stop at each start with `could not write to file /data/signing_key.new: permission denied`. Then put `:z` at the end of the line under `volumes`, eg `/PATH_TO_YOUR_CONFIG/orac:/data:z`, and run `docker compose up --detach orac` again.
 

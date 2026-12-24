@@ -28,7 +28,7 @@ There is no release yet, so each fix goes into `main`. After the first release, 
 
 **A plug or a switch can open a gate too, and Orac cannot know that.** What Home Assistant calls an outlet works from the start. Any other switch works only when its file has a `type`. So write `show: no` into the file of one that opens something. Then it is on no page, and Claude does not see it.
 
-**Only an administrator of Home Assistant can change your files on Orac's page.** The page `Files` opens only in the sidebar of Home Assistant, and not at Orac's own port. Before each change, Orac asks Home Assistant if the person still has that right. The made-up house has no login, so everybody who can open it can change its files.
+**Only an administrator of Home Assistant can change your files on Orac's page.** In Home Assistant OS, the page `Files` opens only in the sidebar, and not at Orac's own port. Elsewhere, eg with Docker, a person first signs in at Home Assistant. Their browser then has the page for 30 days, or until somebody pushes `Sign out`. So do that on a tablet that everybody uses. Before each change, Orac asks Home Assistant if the person still has that right. The made-up house has no login, so everybody who can open it can change its files.
 
 With `mix phx.server`, only your own computer can open the page. `LISTEN_ALL=1` lets in your home network, as the [README](README.md) says. The one file from `bin/devbin build` and the image for Docker let it in from the first start. In Home Assistant OS, only a person with a login there can open Orac, until an administrator lets in the phones and tablets.
 
@@ -46,11 +46,11 @@ If you use another name of your own, add it to the start: `LISTEN_ALL=1 PHX_HOST
 
 - **The key for Claude:** delete it on [platform.claude.com](https://platform.claude.com/keys/api-keys), and make a new one.
 - **The login, in the file `home_assistant`:** open your user profile in Home Assistant, and then **Security**. Under **Refresh tokens**, delete the one with Orac's address. Orac's page then asks you to sign in again.
-- **Orac's own key, in the file `signing_key`:** delete the file and start Orac again. Then Orac makes a new key.
+- **Orac's own key, in the file `signing_key`:** delete the file and start Orac again. Then Orac makes a new key, and nobody is signed in for the page `Files` any more.
 
 Both files are in `~/Library/Application Support/orac` on a Mac, and in `~/.local/share/orac` on Linux. With Docker, they are in the folder `orac`, in the folder with the configuration of Home Assistant. A backup of Home Assistant can have your secrets in it, so keep it as safe as a password.
 
-You sign in on Home Assistant's own page, so Orac never sees your name or your password there.
+You sign in on Home Assistant's own page, so Orac never sees your password. For the page `Files`, Orac asks Home Assistant who you are, and it gives that login back at once. Only your browser keeps your ID.
 
 ## What to report
 

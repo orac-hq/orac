@@ -14,7 +14,7 @@ Orac reads all these files, and it says what is wrong in one. It runs the lights
 
 ## The page `Files`
 
-Push the cog on the page `Rooms`, and then `Files`. In the made-up house, everybody can do that. In Home Assistant OS, only an administrator of Home Assistant can, on Orac's page in the sidebar. With Docker, this page is not there yet.
+Push the cog on the page `Rooms`, and then `Files`. In the made-up house, everybody can do that. In your own house, only an administrator of Home Assistant can. With Home Assistant OS, use Orac's page in the sidebar. With Docker, open `/files` at Orac's address, and sign in there.
 
 Each thing has a tile, by its room. Push it, change the text of its file, and push `Save`. The name of a room opens its panel or its `.room` file, if it has one of these.
 
@@ -181,6 +181,28 @@ Write `off after: 90 minutes` for an electric blanket. Orac turns it off when it
 - Orac cannot turn anything off while it does not run, or while Home Assistant does not answer. It does so as soon as both are back.
 
 So do not leave a heater alone because it has this line. It helps when you forget one. It protects nobody.
+
+### Several things with one push
+
+A group turns several things on or off with one push. Make a new `.device` file for it, in the folder of its room. This one is `config/home/living-room/evening-lights.device`:
+
+```yaml
+type: group
+devices: reading-lamp, christmas-tree
+```
+
+It stands with the devices of the living room, and its name is `Evening Lights`, as in the name of the file. For another one, write `name`. While one of its things is on, a push turns all of them off. If not, it turns all of them on.
+
+With `all: light` in place of `devices`, a group has each light of its room, also one that comes later. You need no such file for a room, because Orac makes that group by itself. Its name is `Lights`.
+
+A group for several rooms goes into the folder `anywhere`, and it names the room of each thing. This one is `config/home/anywhere/downstairs-lights.device`:
+
+```yaml
+type: group
+devices: living-room/ceiling, kitchen/worktop
+```
+
+It stands at the top of the page `Rooms`. If your house has the file `home.orac`, write the name of the group into its first line.
 
 ## An activity: `.activity`
 

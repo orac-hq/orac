@@ -3,7 +3,7 @@
 ## Start
 
 1. Push `Install`, and then `Start`. Orac puts itself into the sidebar.
-2. Open Orac there. It needs no other login.
+2. Open Orac there. It needs no other login. Everybody who has a login in Home Assistant can use it.
 
 Orac is new. [Its page on GitHub](https://github.com/builtwith-orac/orac) says what it can do so far.
 
@@ -13,9 +13,9 @@ Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TV
 
 Each of them has a small text file, and Orac writes it. In three cases, you change that file:
 
-- **For a plug,** because Orac does not know what is in it. Until you say it, Orac asks before it turns the plug off, because a freezer can be in it. Write `type: light` for a lamp, and `type: switch` for something that needs no care. With `type: heater`, for something that gets hot, Orac turns it off after 2 hours.
-- **For a switch that is no plug,** because it can open a door or a gate. Orac shows it only when you write a `type`. If a plug opens a gate, write `show: no` into its file, because everybody at home can push it.
-- **For something else than what you see,** eg another name. [This page](https://github.com/builtwith-orac/orac/blob/main/docs/files.md) has every line that a file can have.
+- **For a plug,** because Orac does not know what is in it. Until you say it, Orac asks before it turns the plug off, because a freezer can be in it. So leave the file of a freezer as it is. Write `type: light` for a lamp, and `type: switch` for something that needs no care. With `type: heater`, for something that gets hot, Orac turns it off after 2 hours.
+- **For a switch that is no plug,** because it can open a door or a gate. With no `type` in its file, nobody can push it in Orac, and Claude cannot either. If you want that, write a `type`. If your gate is on a page all the same, Home Assistant calls its switch a plug. Then write `show: no` into its file.
+- **For something else than what you see.** With the line `name: Big TV`, a TV gets that name. [This page](https://github.com/builtwith-orac/orac/blob/main/docs/files.md) has every line that a file can have.
 
 This is how you change a file:
 
@@ -25,7 +25,7 @@ This is how you change a file:
 
 On that page, a darker tile is a thing that Orac shows nowhere else, eg a switch with no `type`. While a file has a mistake, the cog has a red mark.
 
-A group or an activity is a file that you make yourself, and the page cannot make one yet. So you make it in the folder:
+With a file of your own, one push turns several things on or off. [This example](https://github.com/builtwith-orac/orac/blob/main/docs/files.md#several-things-with-one-push) says what to write. The page cannot make a new file yet, so you make it in the folder:
 
 1. Install the app `Samba share` in Home Assistant, as its own page says. Then your computer can open the folders of Home Assistant.
 2. On your computer, open the folder `app_configs`, in it the folder whose name ends in `_orac`, and there the folder `home`. It has a folder for each room, with the files of its devices.
@@ -40,7 +40,7 @@ In the sidebar, each person has signed in to Home Assistant. Orac also has a pag
 2. Turn on `Let phones and tablets in`. Orac starts again, so its page is away for a few seconds.
 3. The address now stands below that switch, eg `http://homeassistant.local:4650`. Open it on the phone.
 
-Everybody on your home network can then push every key, also a guest. Nobody can change your files there. **Never open this port to the internet.** Turn the switch off again, and the page is closed.
+Everybody on your home network can then use Orac, also a guest. They can also write to Claude, and you pay for that. Nobody can change your files there. **Never open this port to the internet.** Turn the switch off again, and the page is closed.
 
 If you can open Home Assistant away from home, you find Orac in its sidebar there too.
 
@@ -58,19 +58,21 @@ Each message goes to Anthropic, with the names of your rooms and devices, and wi
 
 ## Voice
 
-If you have a voice assistant in Home Assistant, you can also speak to Orac. That needs your key for Claude, as above. This part is new, and nobody has used it in a real home yet.
+You can also speak to Orac, through a voice assistant in Home Assistant. If you have none yet, make one with `Whisper` and `Piper`, as [Home Assistant's page](https://www.home-assistant.io/voice_control/voice_remote_local_assistant/) says. The voice also needs your key for Claude, as above. This part is new, and nobody has used it in a real home yet.
 
 1. In Home Assistant, open `Settings` and `Devices & services`. On the card `Orac`, push `Add`, and then `Submit`.
 2. Open `Settings` and `Voice assistants`, and there your assistant. Under `Conversation agent`, choose `Orac`. Under `Speech-to-text`, take one that writes down every sentence, eg `Whisper`. `Speech-to-Phrase` knows only its own phrases.
 3. Turn `Prefer handling commands locally` off, and push `Update`. If it is on, Home Assistant does some commands without Orac. Then nobody asks before a freezer goes off.
 
-Orac does most commands at once, and says so in one short line, eg "Reading Lamp on." After a key for the sound or a pause, it says nothing. It asks aloud before these go off:
+Orac does most commands at once, and says so in one short line, eg "Reading Lamp on." After `louder` or `pause`, it says nothing. It asks aloud before these go off:
 
 - a thing that must stay on, eg a freezer, or a plug whose file has no `type` yet
 - a whole room, if you are in another one
-- each whole room, if you speak to a phone
+- each whole room, if you speak to Home Assistant's app on a phone
 
 Say `yes`, and it goes off. With `no`, with other words or with no answer, it stays on.
+
+"Turn off the kitchen" is for the TV and the players there. The lamps and the plugs there stay as they are, also the one of a freezer.
 
 Give your voice device an area in Home Assistant. "Turn the lights off" then means the lights of that room. Orac does not know where a phone is, so say the room there too.
 
@@ -80,7 +82,7 @@ Under `Configuration`, `Claude for the voice` is `haiku` or `sonnet`. Both did n
 
 ## Updates and backups
 
-Home Assistant says when there is a new version. Turn on `Create backup before updating` first. With that backup, you can go back to the old version.
+Home Assistant says when there is a new version. Turn on `Create backup before updating` first. With that backup, you can go back to the old version: open `Settings`, `System` and `Backups`, and push `Show all backups`. Choose the one of Orac, and push `Restore`.
 
 A backup has your key for Claude in it. So keep a backup that you download as safe as a password.
 
@@ -93,7 +95,7 @@ If something does not work, the log can say more:
 3. Do again what did not work. Then open `Log` on the page of this app, and copy the lines.
 4. Turn `Detailed log` off again in the same way, because it writes down each push in your home.
 
-Open an issue on [GitHub](https://github.com/builtwith-orac/orac/issues), and add the lines. They never have your key for Claude, or what you typed or said, eg a password. But they name your rooms and devices, and each key that you pushed, eg the numbers of a PIN for the TV. Everybody can read an issue, so take out what you want to keep to yourself.
+Open an issue on [GitHub](https://github.com/builtwith-orac/orac/issues), and add the lines. They never have your key for Claude, or what you typed or said, eg a password. But they name your rooms and devices, and all that you pushed, eg the numbers of a PIN for the TV. Everybody can read an issue, so take out what you want to keep to yourself.
 
 Report a security problem in private, as [SECURITY.md](https://github.com/builtwith-orac/orac/blob/main/SECURITY.md) says.
 
