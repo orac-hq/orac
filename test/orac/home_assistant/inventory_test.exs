@@ -1,0 +1,124 @@
+defmodule Orac.HomeAssistant.InventoryTest do
+  use ExUnit.Case, async: true
+
+  alias Orac.HomeAssistant.Inventory
+
+  @areas [
+    %{"area_id" => "loft", "name" => "Loft"},
+    %{"area_id" => "stairs", "name" => "The Stairs"}
+  ]
+
+  # Home Assistant gives each part of a device its own entry, with the device that it belongs to.
+  @devices [
+    %{"id" => "lamp", "area_id" => "loft"},
+    %{"id" => "strip", "area_id" => "loft"},
+    %{"id" => "socket-1", "area_id" => nil, "parent_device_id" => "strip"},
+    %{"id" => "socket-2", "area_id" => "stairs", "parent_device_id" => "strip"},
+    %{"id" => "somewhere", "area_id" => nil}
+  ]
+
+  describe "the areas" do
+    test "success: they are in the order of Home Assistant, each with its id and its name" do
+      assert inventory([]).areas == [
+               %{id: "loft", name: "Loft"},
+               %{id: "stairs", name: "The Stairs"}
+             ]
+    end
+
+    test "success: a thing is in its own area, or else in that of its device, or of the one around that" do
+      assert areas(
+               own: %{"area_id" => "stairs", "device_id" => "lamp"},
+               of_its_device: %{"device_id" => "lamp"},
+               of_the_strip: %{"device_id" => "socket-1"},
+               of_its_socket: %{"device_id" => "socket-2"}
+             ) == [
+               own: "stairs",
+               of_its_device: "loft",
+               of_the_strip: "loft",
+               of_its_socket: "stairs"
+             ]
+    end
+
+    test "failure: a thing can have none, and one that Home Assistant does not list is none" do
+      assert areas(
+               no_device: %{},
+               a_device_with_none: %{"device_id" => "somewhere"},
+               a_device_that_is_gone: %{"device_id" => "gone"},
+               an_area_that_is_gone: %{"area_id" => "attic"}
+             ) == [
+               no_device: nil,
+               a_device_with_none: nil,
+               a_device_that_is_gone: nil,
+               an_area_that_is_gone: nil
+             ]
+    end
+
+    defp areas(entries), do: for({name, entry} <- entries, do: {name, thing(entry).area})
+  end
+
+  describe "a thing" do
+    test "success: it keeps its id, and says what brought it and which device it is a part of" do
+      entry = %{"id" => "1a2b", "platform" => "roku", "device_id" => "lamp"}
+
+      assert %{id: "1a2b", entity: "light.one", integration: "roku", device: "lamp", used?: true} =
+               thing(entry)
+    end
+
+    test "success: what is hidden, turned off, a setting or a help against faults is not for a person" do
+      for {word, value} <- [
+            {"hidden_by", "integration"},
+            {"disabled_by", "user"},
+            {"entity_category", "config"},
+            {"entity_category", "diagnostic"}
+          ],
+          do: refute(thing(%{word => value}).used?)
+    end
+
+    test "success: it has the name and the class that it says itself, and none before that" do
+      entries = for id <- ["media_player.tv", "light.lamp", "light.late"], do: entry(id, %{})
+
+      said = %{
+        "media_player.tv" => %{name: "TV", class: "tv"},
+        "light.lamp" => %{name: "Lamp", class: nil}
+      }
+
+      assert for(
+               one <- Inventory.with_names(inventory(entries), said).things,
+               do: {one.name, one.class}
+             ) ==
+               [{"TV", "tv"}, {"Lamp", nil}, {nil, nil}]
+    end
+
+    test "success: a name that it had before goes when it says nothing any more" do
+      with_name =
+        Inventory.with_names(inventory([entry("light.one", %{})]), %{
+          "light.one" => %{name: "One", class: nil}
+        })
+
+      assert [%{name: "One"}] = with_name.things
+      assert [%{name: nil}] = Inventory.with_names(with_name, %{}).things
+    end
+
+    test "failure: an entry that Orac cannot read costs only itself" do
+      lists = %{
+        areas: [%{"area_id" => "loft"} | @areas],
+        devices: [%{"area_id" => "loft"} | @devices],
+        entities: [%{"entity_id" => "light.no_id"}, entry("light.one", %{"device_id" => "lamp"})]
+      }
+
+      assert %{
+               areas: [%{id: "loft"}, %{id: "stairs"}],
+               things: [%{entity: "light.one", area: "loft"}]
+             } =
+               Inventory.new(lists)
+    end
+  end
+
+  defp thing(entry), do: hd(inventory([entry("light.one", entry)]).things)
+
+  defp inventory(entities),
+    do: Inventory.new(%{areas: @areas, devices: @devices, entities: entities})
+
+  defp entry(entity, more),
+    do: Map.merge(%{"id" => "id of " <> entity, "entity_id" => entity}, more)
+end

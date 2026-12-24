@@ -8,8 +8,9 @@ defmodule Orac.Files.Server do
 
   This process is also the only one that writes there, with `write/2`. What Orac writes counts at once.
 
-  A process that called `subscribe/1` gets `{:files, houses}` each time the houses change. With the names of Home Assistant
-  (`hear_names/2`), a thing can have its name from there, and a line with an entity that is not there is a mistake.
+  A process that called `subscribe/1` gets `{:files, houses}` each time the houses change. This one also takes in what Home
+  Assistant has (`hear/2`). Then a thing can have its name from there, and a line with an entity or an area that is not
+  there is a mistake.
 
   The log has each mistake once.
   """
@@ -18,8 +19,8 @@ defmodule Orac.Files.Server do
 
   require Logger
 
-  alias Orac.Files
-  alias Orac.Files.{Entities, Folder, Mistake, Place}
+  alias Orac.{Files, HomeAssistant}
+  alias Orac.Files.{Folder, Mistake, Place}
 
   # In milliseconds.
   @timing %{look: 2_000, look_again: 200}
@@ -37,6 +38,7 @@ defmodule Orac.Files.Server do
     :timing,
     :clock,
     :names,
+    :areas,
     :trouble,
     files: %{},
     seen: %{},
@@ -70,9 +72,10 @@ defmodule Orac.Files.Server do
   @spec subscribe(GenServer.name()) :: :ok | {:error, term()}
   def subscribe(name \\ __MODULE__), do: Phoenix.PubSub.subscribe(Orac.PubSub, topic(name))
 
-  @doc "Takes in every entity that Home Assistant has, each with its name."
-  @spec hear_names(GenServer.server(), Entities.names()) :: :ok
-  def hear_names(server \\ __MODULE__, names), do: GenServer.cast(server, {:names, names})
+  @doc "Takes in the names or the inventory of Home Assistant, as `Orac.HomeAssistant` tells of them."
+  @spec hear(GenServer.server(), HomeAssistant.event()) :: :ok
+  def hear(server \\ __MODULE__, {about, _what} = event) when about in [:names, :inventory],
+    do: GenServer.cast(server, event)
 
   @doc """
   Changes the folder, one step after the other, and says what became of each. A step that does not work stops no other one.
@@ -118,6 +121,10 @@ defmodule Orac.Files.Server do
   @impl true
   def handle_cast({:names, names}, %{names: names} = state), do: {:noreply, state}
   def handle_cast({:names, names}, state), do: {:noreply, read(%{state | names: names})}
+  def handle_cast({:inventory, %{areas: areas}}, %{areas: areas} = state), do: {:noreply, state}
+
+  def handle_cast({:inventory, %{areas: areas}}, state),
+    do: {:noreply, read(%{state | areas: areas})}
 
   @impl true
   def handle_info(:look, state), do: {:noreply, look(state, Folder.read(state.folder))}
@@ -198,7 +205,7 @@ defmodule Orac.Files.Server do
 
   # What the files say now. A process that starts again tells it too, because nobody knows what the one before it said.
   defp read(state) do
-    {houses, mistakes} = Files.read(state.files, state.names)
+    {houses, mistakes} = Files.read(state.files, state.names, state.areas)
     for mistake <- mistakes -- state.mistakes, do: Logger.warning(Mistake.message(mistake))
 
     if houses != state.houses,

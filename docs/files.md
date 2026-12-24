@@ -11,7 +11,7 @@ Orac reads all these files, and the log says what is wrong in one. It runs the l
 - **The activities for the whole house**, and a step of an activity for a light, a plug, a group or a room. The log names those that you have.
 - **The question of `ask` on the pages.** Claude asks you before it turns such a thing off. A push with your hand shows no question yet, and the thing stays on.
 - **A plug or a switch without `type`.** Orac shows it nowhere yet, because it does not know what is in it. The log names it.
-- **`area`, `home assistant` and the type that a device gets by itself.** Orac does not look for devices in Home Assistant yet.
+- **`home assistant`, and the type that a device gets by itself.** Orac writes no file for a device of Home Assistant yet. It already checks each `area`, and the log says when Home Assistant has no such one.
 
 ## Where they are
 

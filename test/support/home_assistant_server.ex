@@ -8,6 +8,9 @@ defmodule Orac.HomeAssistantServer do
   web socket itself does, and the test gets `{:pong, words}`.
 
   An entity whose state has an `:entry` is in the registry, with that entry of the config or with `nil`.
+
+  `lists` has the entries of its `"area"`, `"device"` and `"entity"` registry. With `change_list/4` one of them changes, and
+  with `hold_lists/1` nobody gets an answer about them until `answer_lists/1`.
   """
 
   @behaviour Plug
@@ -17,8 +20,8 @@ defmodule Orac.HomeAssistantServer do
   def token, do: @token
 
   @doc "Starts the server for a test, on a port or on a file, and gives its address."
-  def start(states, on \\ :port) do
-    plug = {__MODULE__, %{test: self(), states: states}}
+  def start(states, on \\ :port, lists \\ %{}) do
+    plug = {__MODULE__, %{test: self(), states: states, lists: lists, held: nil}}
     Orac.TestServer.start("ws", plug, on) <> "/api/websocket"
   end
 
@@ -36,6 +39,16 @@ defmodule Orac.HomeAssistantServer do
 
   @doc "From now on, this session has an error for each question about the states."
   def refuse_states(session), do: send(session, :refuse_states)
+
+  @doc "Gives one of the lists other entries. The session hears `what` happened, eg `%{action: \"remove\", area_id: \"loft\"}`."
+  def change_list(session, list, entries, what),
+    do: send(session, {:change_list, list, entries, what})
+
+  @doc "From now on, this session has an error for each question about the lists."
+  def refuse_lists(session), do: send(session, :refuse_lists)
+
+  def hold_lists(session), do: send(session, :hold_lists)
+  def answer_lists(session), do: send(session, :answer_lists)
 
   def ping(session, words), do: send(session, {:ping, words})
   def hang(session), do: send(session, :hang)
@@ -77,6 +90,18 @@ defmodule Orac.HomeAssistantServer do
       {:push, text(HomeAssistantServer.changed(id, report)), %{state | states: states}}
     end
 
+    def handle_info({:change_list, list, entries, what}, state) do
+      event = %{event_type: "#{list}_registry_updated", data: what}
+      lists = Map.put(state.lists, list, entries)
+      {:push, text(%{id: 1, type: "event", event: event}), %{state | lists: lists}}
+    end
+
+    def handle_info(:hold_lists, state), do: {:ok, %{state | held: []}}
+
+    def handle_info(:answer_lists, state),
+      do: {:push, Enum.reverse(state.held), %{state | held: nil}}
+
+    def handle_info(:refuse_lists, state), do: {:ok, %{state | lists: :refused}}
     def handle_info(:refuse_states, state), do: {:ok, %{state | states: :refused}}
     def handle_info(:hang, state), do: {:ok, %{state | hangs?: true}}
     def handle_info(:close, state), do: {:stop, :normal, state}
@@ -106,6 +131,15 @@ defmodule Orac.HomeAssistantServer do
     defp answer(%{"type" => "subscribe_events", "id" => id}, state),
       do: {:push, result(id, nil), state}
 
+    defp answer(%{"type" => "config/area_registry/list"} = message, state),
+      do: list("area", message, state)
+
+    defp answer(%{"type" => "config/device_registry/list"} = message, state),
+      do: list("device", message, state)
+
+    defp answer(%{"type" => "config/entity_registry/list"} = message, state),
+      do: list("entity", message, state)
+
     defp answer(
            %{"type" => "config/entity_registry/get", "id" => id, "entity_id" => entity},
            state
@@ -126,6 +160,19 @@ defmodule Orac.HomeAssistantServer do
     defp answer(%{"type" => "call_service", "id" => id} = message, state) do
       send(state.test, {:asked, message})
       {:push, result(id, %{context: %{}}), state}
+    end
+
+    defp list(list, %{"id" => id}, state) do
+      send(state.test, {:asked_for, list})
+
+      answer =
+        if state.lists == :refused,
+          do: error(id, "unknown_command", "Unknown command."),
+          else: result(id, state.lists[list] || [])
+
+      if state.held,
+        do: {:ok, %{state | held: [answer | state.held]}},
+        else: {:push, answer, state}
     end
 
     defp result(id, result), do: text(%{id: id, type: "result", success: true, result: result})

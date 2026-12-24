@@ -8,12 +8,20 @@ defmodule Orac.HomeAssistant.Wire do
 
   alias Orac.HomeAssistant
 
+  # The three lists of what Home Assistant has, each with its name there.
+  @lists %{areas: "area_registry", devices: "device_registry", entities: "entity_registry"}
+  @changes for {_list, name} <- @lists, do: name <> "_updated"
+
+  @typedoc "One of the lists that `Orac.HomeAssistant.Inventory` reads."
+  @type which :: :areas | :devices | :entities
+
   @type message ::
           :sign_in_first
           | :signed_in
           | {:sign_in_refused, String.t()}
           | {:state, String.t(), HomeAssistant.report()}
           | {:gone, String.t()}
+          | :other_lists
           | {:answer, pos_integer(),
              {:ok, term()} | {:error, String.t() | {:unexpected, String.t()}}}
           | {:pong, pos_integer()}
@@ -29,6 +37,19 @@ defmodule Orac.HomeAssistant.Wire do
   @doc "Asks for every state as it is now."
   @spec all_states(pos_integer()) :: map()
   def all_states(id), do: %{id: id, type: "get_states"}
+
+  @doc "Every one of these lists."
+  @spec lists() :: [which()]
+  def lists, do: Map.keys(@lists)
+
+  @doc "Asks for one of them as it is now."
+  @spec all_of(pos_integer(), which()) :: map()
+  def all_of(id, list), do: %{id: id, type: "config/#{@lists[list]}/list"}
+
+  @doc "Asks for each change of one of them from now on. The message about it does not have the new entries."
+  @spec follow_list(pos_integer(), which()) :: map()
+  def follow_list(id, list),
+    do: %{id: id, type: "subscribe_events", event_type: @lists[list] <> "_updated"}
 
   @spec ping(pos_integer()) :: map()
   def ping(id), do: %{id: id, type: "ping"}
@@ -82,6 +103,9 @@ defmodule Orac.HomeAssistant.Wire do
     end
   end
 
+  def read(%{"type" => "event", "event" => %{"event_type" => type}}) when type in @changes,
+    do: :other_lists
+
   def read(_message), do: :of_no_use
 
   # Home Assistant has a fixed sentence for each error that it knows. For any other one it gives the words of the code that
@@ -97,6 +121,17 @@ defmodule Orac.HomeAssistant.Wire do
     [_domain, id] = String.split(entity, ".", parts: 2)
     String.replace(id, "_", " ")
   end
+
+  @doc """
+  What an entity says of itself, or `nil` while its device is not there. After a start, Home Assistant itself fills in for
+  each device that it still waits for.
+  """
+  @spec said(entity :: String.t(), HomeAssistant.report()) ::
+          %{name: String.t(), class: String.t() | nil} | nil
+  def said(_entity, %{attributes: %{"restored" => true}}), do: nil
+
+  def said(entity, %{attributes: attributes} = report),
+    do: %{name: name(entity, report), class: attributes["device_class"]}
 
   @doc "The report on an entity, from its state as Home Assistant sends it."
   @spec report(map()) :: HomeAssistant.report()

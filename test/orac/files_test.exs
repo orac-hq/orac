@@ -174,8 +174,8 @@ defmodule Orac.FilesTest do
   }
 
   # What a read of these files gives, as a test can look at it: each thing by its id, and each message.
-  defp read(files, names \\ nil) do
-    {houses, mistakes} = Files.read(files, names)
+  defp read(files, names \\ nil, areas \\ nil) do
+    {houses, mistakes} = Files.read(files, names, areas)
     places = Enum.flat_map(houses, &[&1 | &1.rooms])
     things = Enum.flat_map(places, &[&1 | &1.devices ++ &1.activities])
     %{things: Map.new(things, &{&1.id, &1}), messages: Enum.map(mistakes, &Mistake.message/1)}
@@ -1062,6 +1062,36 @@ defmodule Orac.FilesTest do
       assert %Device{name: "Chandelier", entities: ["light.bulb_1", "light.bulb_2"]} =
                things["home/a/chandelier"]
     end
+
+    test "failure: a room whose area is not there says so, with the one that it probably is" do
+      areas = [%{id: "living_room", name: "Snug"}, %{id: "den", name: "Dad's Room"}]
+      files = Map.new(~w(a b c d e), &{"home/#{&1}/#{&1}.room", area(&1)})
+
+      %{messages: messages, things: things} = read(files, nil, areas)
+
+      assert messages == [
+               "b/b.room, line 1: Home Assistant has no area Dads Room. Is it Dad's Room?",
+               "d/d.room, line 1: Home Assistant has no area Attic"
+             ]
+
+      assert things["home/d"].name == "Attic"
+    end
+
+    test "success: only the letters and the digits of an area count, and its id is right too" do
+      areas = [%{id: "tv_room", name: "The TV-Room"}, %{id: "sofa", name: "🛋"}]
+
+      for line <- ["the tv room", "The TV-Room", "tv_room", "🛋"],
+          do: assert(read(%{"home/a/a.room" => "area: #{line}"}, nil, areas).messages == [])
+
+      assert read(%{"home/a/a.room" => "area: 🛏"}, nil, areas).messages ==
+               ["a/a.room, line 1: Home Assistant has no area 🛏. Is it 🛋?"]
+    end
+
+    defp area("a"), do: "area: snug\n"
+    defp area("b"), do: "area: Dads Room\n"
+    defp area("c"), do: "area: living room\n"
+    defp area("d"), do: "area: Attic\n"
+    defp area("e"), do: "name: Anything\n"
 
     test "failure: a hub that is not there is named, and its device and its activity wait for it" do
       files = %{

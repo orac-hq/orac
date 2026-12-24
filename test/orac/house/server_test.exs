@@ -6,7 +6,7 @@ defmodule Orac.House.ServerTest do
   import ExUnit.CaptureLog
   import Orac.TestFolder
 
-  alias Orac.{Files, TestClock}
+  alias Orac.{Files, HomeAssistant.Inventory, TestClock}
   alias Orac.House.Server
 
   @moduletag :tmp_dir
@@ -90,6 +90,19 @@ defmodule Orac.House.ServerTest do
     settle(context)
     assert_received {:rooms, [%{devices: devices}]}
     assert Enum.map(devices, & &1.name) == ["Projector", "Cinema"]
+  end
+
+  test "failure: with its inventory, a room whose area is not there is a mistake", context do
+    save(context, "home/loft/loft.room", "area: Attic\n")
+    areas = [%{id: "loft", name: "Loft"}]
+
+    log =
+      capture_log(fn ->
+        say(context.house, {:inventory, %Inventory{areas: areas}})
+        settle(context)
+      end)
+
+    assert log =~ "loft/loft.room, line 1: Home Assistant has no area Attic"
   end
 
   test "success: the house has the name of its folder, or the one that a file gives it",

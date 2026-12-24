@@ -11,8 +11,8 @@ defmodule Orac.Files do
   only when nobody can read a line that it needs, as `Orac.Files.Fields` says.
   """
 
-  alias Orac.Files.{Activity, Catalog, Device, Entities, Fields, Mistake, Panel, Place, Source}
-  alias Orac.Files.{Standard, Type, Word}
+  alias Orac.Files.{Activity, Areas, Catalog, Device, Entities, Fields, Mistake, Panel, Place}
+  alias Orac.Files.{Source, Standard, Type, Word}
 
   @typedoc "The text of each file by its path, or the reason why nobody can read it."
   @type files :: %{(path :: String.t()) => String.t() | {:error, File.posix()}}
@@ -20,10 +20,11 @@ defmodule Orac.Files do
   @doc """
   The houses that these files describe, and every mistake in them, in the order of the files.
 
-  `names` has the entities of Home Assistant, each with its name. With `nil`, nobody checks whether an entity is there.
+  `names` has the entities of Home Assistant, each with its name, and `areas` has its areas. With `nil`, nobody checks
+  whether an entity or an area is there.
   """
-  @spec read(files(), Entities.names()) :: {[Place.t()], [Mistake.t()]}
-  def read(files, names \\ nil) do
+  @spec read(files(), Entities.names(), Areas.areas()) :: {[Place.t()], [Mistake.t()]}
+  def read(files, names \\ nil, areas \\ nil) do
     {sources, misplaced, mistakes} = Source.all(files)
     {by_orac, [], []} = Source.all(Standard.files())
     {catalog, wrong_types} = Catalog.read(sources, by_orac)
@@ -33,6 +34,11 @@ defmodule Orac.Files do
         for(source <- misplaced, do: {source, {:lost, []}})
 
     unreadable = for {source, {_fields, wrong}} <- read, one <- wrong, do: {source, one}
+
+    wrong_areas =
+      for {%{kind: :room} = source, {%{area: area}, _wrong}} <- read,
+          one <- Areas.check(area, areas),
+          do: {source, one}
 
     {rooms, houses} = places(sources, read)
     {devices, wrong_devices} = devices(read, rooms, catalog, names)
@@ -55,6 +61,7 @@ defmodule Orac.Files do
       Enum.concat([
         wrong_types,
         unreadable,
+        wrong_areas,
         wrong_devices,
         wrong_activities,
         wrong_device_panels,

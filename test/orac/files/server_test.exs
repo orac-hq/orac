@@ -5,6 +5,7 @@ defmodule Orac.Files.ServerTest do
   import Orac.TestFolder
 
   alias Orac.Files.{Folder, Mistake, Server}
+  alias Orac.HomeAssistant.Inventory
   alias Orac.TestClock
 
   @moduletag :tmp_dir
@@ -121,7 +122,7 @@ defmodule Orac.Files.ServerTest do
     files = start(folder, :names, __MODULE__.Names)
     :ok = Server.subscribe(__MODULE__.Names)
     names = %{"light.loft" => "Paper Lantern"}
-    for _twice <- 1..2, do: :ok = Server.hear_names(files, names)
+    for _twice <- 1..2, do: :ok = Server.hear(files, {:names, names})
 
     assert [%{name: "Paper Lantern"}] = lamps(files)
     assert_received {:files, [_house]}
@@ -133,14 +134,30 @@ defmodule Orac.Files.ServerTest do
   } do
     log =
       capture_log(fn ->
-        :ok = Server.hear_names(files, %{"light.attic" => "Attic"})
+        :ok = Server.hear(files, {:names, %{"light.attic" => "Attic"}})
         assert [%{id: "home/loft/lamp"}] = lamps(files)
         assert [_mistake] = Server.mistakes(files)
       end)
 
     assert log =~ "Home Assistant has no light.loft"
-    :ok = Server.hear_names(files, %{"light.attic" => "Attic", "light.loft" => "Loft"})
+    :ok = Server.hear(files, {:names, %{"light.attic" => "Attic", "light.loft" => "Loft"}})
     assert Server.mistakes(files) == []
+  end
+
+  test "failure: a room whose area is not in the inventory is a mistake, until it is", context do
+    write(context.tmp_dir, "home/loft/loft.room", "area: Attic\n")
+    pass(context.files, @look + @look_again)
+    assert Server.mistakes(context.files) == []
+
+    log = capture_log(fn -> assert [_mistake] = with_areas(context.files, ["Loft"]) end)
+    assert log =~ "loft/loft.room, line 1: Home Assistant has no area Attic"
+    assert with_areas(context.files, ["Loft", "Attic"]) == []
+  end
+
+  defp with_areas(files, names) do
+    areas = for name <- names, do: %{id: String.downcase(name), name: name}
+    :ok = Server.hear(files, {:inventory, %Inventory{areas: areas}})
+    Server.mistakes(files)
   end
 
   describe "what Orac writes" do

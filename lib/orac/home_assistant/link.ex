@@ -5,8 +5,9 @@ defmodule Orac.HomeAssistant.Link do
   It signs in, asks for every state, and then follows the changes. When Home Assistant goes away or
   hangs, the link says `:down`, and it tries again until Home Assistant is back.
 
-  Its owner hears only of the entities that the rooms need, and of the names of all. After a start of Home Assistant, some
-  devices are there a minute later than others. So an entity that was there once keeps its name here.
+  Its owner hears only of the entities that the rooms need, of the names of all, and of the areas and what is in them. After
+  a start of Home Assistant, some devices are there a minute later than others. So an entity that was there once keeps its
+  name here.
 
   Options, besides those of `Orac.HomeAssistant`:
 
@@ -24,17 +25,20 @@ defmodule Orac.HomeAssistant.Link do
 
   require Logger
 
-  alias Orac.{HomeAssistant.SignIn, HomeAssistant.Wire, JsonSocket}
+  alias Orac.HomeAssistant.{Inventory, SignIn, Wire}
+  alias Orac.JsonSocket
 
   # In milliseconds. Home Assistant counts a refused sign-in as an attack, so the link waits longer
   # after one. After a start of Home Assistant, the devices come one after the other, so the link waits
-  # a moment for more names.
+  # a moment for more names. One push of a person there can change many entries of a list, so it also waits
+  # before it asks for the lists again.
   @timing %{
     retry: 2_000,
     retry_after_refusal: 60_000,
     ping: 5_000,
     new_token: 24 * 60 * 60 * 1_000,
-    names: 1_000
+    names: 1_000,
+    lists: 1_000
   }
 
   defstruct [
@@ -52,6 +56,11 @@ defmodule Orac.HomeAssistant.Link do
     there: MapSet.new(),
     names: %{},
     names_wait?: false,
+    said: %{},
+    lists: %{},
+    lists_wait?: false,
+    inventory: nil,
+    told: nil,
     next_id: 1,
     calls: %{}
   ]
@@ -131,7 +140,13 @@ defmodule Orac.HomeAssistant.Link do
 
   def handle_info(:names, state) do
     tell(state, {:names, state.names})
-    {:noreply, %{state | names_wait?: false}}
+    {:noreply, tell_inventory(%{state | names_wait?: false})}
+  end
+
+  # With no link now, the next one asks for them anyway.
+  def handle_info(:lists, state) do
+    state = %{state | lists_wait?: false}
+    {:noreply, if(state.phase == :up, do: ask_for_lists(state), else: state)}
   end
 
   def handle_info({about, _a_connection_that_ended, _what}, state)
@@ -172,6 +187,12 @@ defmodule Orac.HomeAssistant.Link do
   # The changes come first, so that none is lost between them and the states.
   defp hear(:signed_in, state) do
     {_id, state} = ask(state, &Wire.follow_states/1)
+
+    state =
+      for list <- Wire.lists(), reduce: state do
+        state -> state |> ask(&Wire.follow_list(&1, list)) |> elem(1)
+      end
+
     look(%{state | phase: :asking})
   end
 
@@ -192,7 +213,9 @@ defmodule Orac.HomeAssistant.Link do
 
     names = Map.merge(state.names, Map.new(reports, fn {id, one} -> {id, Wire.name(id, one)} end))
     tell(state, {:names, names})
-    up(%{state | names: names, there: MapSet.new(Map.keys(reports)), states_id: nil})
+    said = for {id, one} <- reports, said = Wire.said(id, one), into: state.said, do: {id, said}
+    there = MapSet.new(Map.keys(reports))
+    up(%{state | names: names, said: said, there: there, states_id: nil})
   end
 
   # Without the states, the link knows nothing of the house. So it ends this connection and begins again.
@@ -217,16 +240,25 @@ defmodule Orac.HomeAssistant.Link do
 
     state = %{state | there: MapSet.put(state.there, id)}
     name = Wire.name(id, report)
-    if state.names[id] == name, do: state, else: tell_names(put_in(state.names[id], name))
+    said = Wire.said(id, report) || state.said[id]
+
+    if {state.names[id], state.said[id]} == {name, said} do
+      state
+    else
+      %{names: names, said: all} = state
+      tell_names(%{state | names: Map.put(names, id, name), said: Map.put(all, id, said)})
+    end
   end
 
   # Somebody took a device away, or gave an entity another id. That one then comes as a new one.
   defp hear({:gone, id}, %{phase: :up} = state) do
     if id in state.entities, do: miss(state, id)
-    names = Map.delete(state.names, id)
-    tell_names(%{state | there: MapSet.delete(state.there, id), names: names})
+    %{there: there, names: names, said: said} = state
+    there = MapSet.delete(there, id)
+    tell_names(%{state | there: there, names: Map.delete(names, id), said: Map.delete(said, id)})
   end
 
+  defp hear(:other_lists, state), do: ask_again_soon(state)
   defp hear({:pong, id}, %{ping_id: id} = state), do: %{state | ping_id: nil}
   defp hear(_of_no_use, state), do: state
 
@@ -244,6 +276,47 @@ defmodule Orac.HomeAssistant.Link do
   defp tell_names(state) do
     state.clock.(:names, state.timing.names)
     %{state | names_wait?: true}
+  end
+
+  defp ask_again_soon(%{lists_wait?: true} = state), do: state
+
+  defp ask_again_soon(state) do
+    state.clock.(:lists, state.timing.lists)
+    %{state | lists_wait?: true}
+  end
+
+  # An answer that is still on its way is an old one now, and it does not count.
+  defp ask_for_lists(state) do
+    calls = Map.reject(state.calls, &match?({_id, {:list, _which}}, &1))
+
+    for list <- Wire.lists(), reduce: %{state | lists: %{}, calls: calls} do
+      state ->
+        {id, state} = ask(state, &Wire.all_of(&1, list))
+        put_in(state.calls[id], {:list, list})
+    end
+  end
+
+  # Before the first lists there is nothing to tell, and later only a change.
+  defp tell_inventory(%{inventory: nil} = state), do: state
+
+  defp tell_inventory(state) do
+    inventory = Inventory.with_names(state.inventory, state.said)
+    if inventory != state.told, do: tell(state, {:inventory, inventory})
+    %{state | told: inventory}
+  end
+
+  defp take_answer({:ok, entries}, {:list, list}, state) do
+    lists = Map.put(state.lists, list, entries)
+
+    if Enum.all?(Wire.lists(), &is_map_key(lists, &1)),
+      do: tell_inventory(%{state | lists: %{}, inventory: Inventory.new(lists)}),
+      else: %{state | lists: lists}
+  end
+
+  # What the owner heard before still counts.
+  defp take_answer({:error, message}, {:list, list}, state) do
+    Logger.warning("Home Assistant refused to list its #{list}: #{inspect(message)}")
+    state
   end
 
   defp take_answer({:ok, %{"config_entry_id" => entry}}, {:entry_of, action}, state)
@@ -327,7 +400,7 @@ defmodule Orac.HomeAssistant.Link do
     tell(state, :up)
     state.clock.({:ping, state.socket}, state.timing.ping)
     state.clock.({:new_token, state.socket}, state.timing.new_token)
-    %{state | phase: :up, trouble: nil}
+    ask_for_lists(%{state | phase: :up, trouble: nil})
   end
 
   defp up(state), do: state

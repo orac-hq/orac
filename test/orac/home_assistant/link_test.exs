@@ -3,7 +3,7 @@ defmodule Orac.HomeAssistant.LinkTest do
 
   import ExUnit.CaptureLog
 
-  alias Orac.HomeAssistant.Link
+  alias Orac.HomeAssistant.{Inventory, Link}
   alias Orac.HomeAssistantServer, as: Server
   alias Orac.House.Keyboard
 
@@ -164,14 +164,130 @@ defmodule Orac.HomeAssistant.LinkTest do
       assert_receive {:home_assistant, {:names, names}}
       names
     end
+  end
 
-    defp lamp(name), do: %{state: "on", attributes: %{"friendly_name" => name}}
+  describe "the areas and the things in them" do
+    @describetag :capture_log
 
-    # The link has all that the session said before this. No test begins with this report.
-    defp heard_all(session) do
-      Server.change(session, speaker(), speaker_report(30))
-      heard = heard(speaker_report(30))
-      assert_receive {:home_assistant, {:state, "media_player.den", ^heard}}
+    @loft %{"area_id" => "loft", "name" => "Loft"}
+    @stairs %{"area_id" => "stairs", "name" => "Stairs"}
+    @lamp %{"id" => "1", "entity_id" => "light.lamp", "platform" => "hue", "area_id" => "loft"}
+
+    test "success: soon after it is up, the house hears of each, with the name of each thing" do
+      connect_and_wait(
+        states: [state("light.lamp", lamp("Lamp"))],
+        lists: lists([@loft], [@lamp])
+      )
+
+      assert %Inventory{areas: [%{id: "loft", name: "Loft"}], things: [lamp]} = inventory()
+      assert %{entity: "light.lamp", name: "Lamp", area: "loft", integration: "hue"} = lamp
+    end
+
+    test "success: it hears once of several changes that come one after the other" do
+      session = connect_and_wait(lists: lists([@loft], [@lamp]), clock: clock())
+      assert %{areas: [_loft], things: [_lamp]} = inventory()
+      moved = %{@lamp | "area_id" => "stairs"}
+
+      Server.change_list(session, "area", [@loft, @stairs], %{action: "create", area_id: "stairs"})
+
+      Server.change_list(session, "entity", [moved], %{action: "update", entity_id: "light.lamp"})
+      heard_all(session)
+      refute_received {:home_assistant, {:inventory, _inventory}}
+      let_time_pass(:lists)
+      assert %{areas: [_loft, %{id: "stairs"}], things: [%{area: "stairs"}]} = inventory()
+      refute_received {:timer, :lists}
+    end
+
+    test "success: it hears of another name" do
+      states = [state("light.lamp", lamp("Lamp"))]
+      session = connect_and_wait(states: states, lists: lists([], [@lamp]), clock: clock())
+      assert %{things: [%{name: "Lamp"}]} = inventory()
+      Server.change(session, "light.lamp", lamp("Big Lamp"))
+      heard_all(session)
+      let_time_pass(:names)
+      assert %{things: [%{name: "Big Lamp"}]} = inventory()
+    end
+
+    # A Roku TV and a Roku stick have the same integration, and only one of them is a TV.
+    test "success: a thing has its class, and neither class nor name before its device is there" do
+      tv = %{state: "on", attributes: %{"friendly_name" => "TV", "device_class" => "tv"}}
+      waits = %{state: "unavailable", attributes: Map.put(tv.attributes, "restored", true)}
+      things = [%{@lamp | "entity_id" => "media_player.tv"}]
+      options = [states: [state("media_player.tv", waits)], lists: lists([], things)]
+      session = connect_and_wait(options ++ [clock: clock()])
+      assert %{things: [%{name: nil, class: nil}]} = inventory()
+      Server.change(session, "media_player.tv", tv)
+      heard_all(session)
+      let_time_pass(:names)
+      assert %{things: [%{name: "TV", class: "tv"}]} = inventory()
+
+      # Home Assistant starts again, and the TV was there already.
+      Server.change(session, "media_player.tv", waits)
+      heard_all(session)
+      refute_received {:timer, :names}
+    end
+
+    test "invariant: when nothing is new there, it hears nothing, also from a new link" do
+      session = connect_and_wait(lists: lists([@loft], [@lamp]), timing: [lists: 0] ++ @quick)
+      assert %{areas: [_loft]} = inventory()
+      told = %{action: "update", area_id: "loft"}
+      Server.change_list(session, "area", [Map.put(@loft, "icon", "mdi:sofa")], told)
+      for _twice <- 1..2, do: assert_receive({:asked_for, "entity"})
+      heard_all(session)
+      Server.close(session)
+      assert_receive {:session, again}
+      assert_receive {:asked_for, "entity"}
+      heard_all(again)
+      refute_received {:home_assistant, {:inventory, _inventory}}
+    end
+
+    # Else one inventory could have the areas of today and the things of yesterday.
+    test "invariant: an answer that comes too late does not count" do
+      session = connect_and_wait(lists: lists([@loft, @stairs], [@lamp]), clock: clock())
+      assert %{things: [%{area: "loft"}]} = inventory()
+      Server.hold_lists(session)
+
+      for area <- ["stairs", nil] do
+        moved = [%{@lamp | "area_id" => area}]
+        Server.change_list(session, "entity", moved, %{action: "update", entity_id: "light.lamp"})
+        heard_all(session)
+        let_time_pass(:lists)
+        # The first of these is for the question at the start.
+        assert_receive {:asked_for, "entity"}
+      end
+
+      assert_receive {:asked_for, "entity"}
+
+      Server.answer_lists(session)
+      assert %{things: [%{area: nil}]} = inventory()
+      refute_received {:home_assistant, {:inventory, _inventory}}
+    end
+
+    test "failure: when Home Assistant does not give them, what the house heard before still counts" do
+      log =
+        capture_log(fn ->
+          session = connect_and_wait(lists: lists([@loft], [@lamp]), timing: [lists: 0] ++ @quick)
+          assert %{areas: [_loft]} = inventory()
+          Server.refuse_lists(session)
+          event = %{event_type: "area_registry_updated", data: %{}}
+          Server.push(session, %{id: 1, type: "event", event: event})
+          for _twice <- 1..2, do: assert_receive({:asked_for, "entity"})
+          # The link hears these answers before the one for this action.
+          action = %{service: "light.turn_on", entity: "light.den", data: %{}}
+          Link.send_action(link(), action)
+          assert_receive {:home_assistant, {:done, ^action}}
+        end)
+
+      assert log =~ "Home Assistant refused to list its areas: \"Unknown command.\""
+      refute_received {:home_assistant, {:inventory, _inventory}}
+      refute_received {:home_assistant, :down}
+    end
+
+    defp lists(areas, entities), do: %{"area" => areas, "entity" => entities}
+
+    defp inventory do
+      assert_receive {:home_assistant, {:inventory, inventory}}
+      inventory
     end
   end
 
@@ -534,7 +650,8 @@ defmodule Orac.HomeAssistant.LinkTest do
       state("sun.sun", %{state: "above_horizon", attributes: %{}})
     ]
 
-    url = Server.start(Keyword.get(opts, :states, states), Keyword.get(opts, :on, :port))
+    on = Keyword.get(opts, :on, :port)
+    url = Server.start(Keyword.get(opts, :states, states), on, Keyword.get(opts, :lists, %{}))
     token = Keyword.get(opts, :token, fn -> {:ok, Server.token()} end)
     timing = Keyword.get(opts, :timing, @quick)
     owner = Keyword.get(opts, :owner, self())
@@ -549,6 +666,16 @@ defmodule Orac.HomeAssistant.LinkTest do
     test = self()
     fn message, _time -> send(test, {:timer, message}) end
   end
+
+  # The link has all that the session said before this.
+  defp heard_all(session) do
+    level = System.unique_integer([:positive])
+    Server.change(session, speaker(), speaker_report(level))
+    heard = heard(speaker_report(level))
+    assert_receive {:home_assistant, {:state, "media_player.den", ^heard}}
+  end
+
+  defp lamp(name), do: %{state: "on", attributes: %{"friendly_name" => name}}
 
   # Until this timer of the link ends.
   defp let_time_pass(until) do

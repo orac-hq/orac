@@ -1,0 +1,95 @@
+defmodule Orac.HomeAssistant.Inventory do
+  @moduledoc """
+  What Home Assistant has: its areas, and each entity with its place.
+
+  Home Assistant keeps this in three lists, of its areas, its devices and its entities. An entity is in an area of its own,
+  or else in that of its device. A device can be a part of another one. With no area of its own, it is in the area of that
+  one.
+
+  - `areas`: each area, in the order that a person gave them.
+  - `things`: each entity.
+  """
+
+  defstruct areas: [], things: []
+
+  @typedoc "An area. A person can give it another name, and `id` stays the same then."
+  @type area :: %{id: String.t(), name: String.t()}
+
+  @typedoc """
+  An entity.
+
+  - `id`: what it is in the list. It stays the same when a person gives the entity another entity ID.
+  - `entity`: its entity ID, eg `"light.loft_lamp"`.
+  - `name`: the name that a person sees, or `nil` until its device is there. After a start of Home Assistant that can take a
+    minute, and one that is gone for good has none.
+  - `class`: what kind of a plug or a player it is, eg `"tv"`, or `nil` when it does not say so.
+  - `area`: the id of its area, or `nil`.
+  - `device`: the id of its device, or `nil`.
+  - `integration`: what brought it to Home Assistant, eg `"roku"`.
+  - `used?`: whether it is there for a person. One that is hidden or turned off in Home Assistant is not, and neither is a
+    setting of a device, or a part that only helps to find a fault.
+  """
+  @type thing :: %{
+          id: String.t(),
+          entity: String.t(),
+          name: String.t() | nil,
+          class: String.t() | nil,
+          area: String.t() | nil,
+          device: String.t() | nil,
+          integration: String.t() | nil,
+          used?: boolean()
+        }
+
+  @type t :: %__MODULE__{areas: [area()], things: [thing()]}
+
+  @typedoc "One of the three lists, as Home Assistant sends it."
+  @type entries :: [map()]
+
+  @typedoc "What each entity says of itself, once its device is there."
+  @type said :: %{(entity :: String.t()) => %{name: String.t(), class: String.t() | nil}}
+
+  @doc """
+  What these three lists say. They have no names that a person sees, and no classes.
+
+  An entry with no id is left out. So a later version of Home Assistant with other words costs a thing, and not the link.
+  """
+  @spec new(%{areas: entries(), devices: entries(), entities: entries()}) :: t()
+  def new(%{areas: areas, devices: devices, entities: entities}) do
+    areas = for %{"area_id" => id, "name" => name} <- areas, do: %{id: id, name: name}
+    devices = for %{"id" => id} = device <- devices, into: %{}, do: {id, device}
+    ids = Enum.map(areas, & &1.id)
+
+    things =
+      for %{"id" => id, "entity_id" => entity} = entry <- entities do
+        area = entry["area_id"] || area_of(devices[entry["device_id"]], devices)
+
+        %{
+          id: id,
+          entity: entity,
+          name: nil,
+          class: nil,
+          area: if(area in ids, do: area),
+          device: entry["device_id"],
+          integration: entry["platform"],
+          used?: Enum.all?(~w(hidden_by disabled_by entity_category), &(entry[&1] == nil))
+        }
+      end
+
+    %__MODULE__{areas: areas, things: things}
+  end
+
+  # The device that another one is a part of is never a part itself.
+  defp area_of(%{"area_id" => "" <> area}, _devices), do: area
+  defp area_of(%{"parent_device_id" => id}, devices), do: devices[id]["area_id"]
+  defp area_of(_no_device, _devices), do: nil
+
+  @doc "The same with what each entity says of itself."
+  @spec with_names(t(), said()) :: t()
+  def with_names(inventory, said) do
+    things =
+      for %{entity: entity} = thing <- inventory.things,
+          do: Map.merge(thing, said[entity] || %{name: nil, class: nil})
+
+    %{inventory | things: things}
+  end
+end
