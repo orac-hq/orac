@@ -83,7 +83,7 @@ body {
   /* A screen that is wider than the frame shows it in the middle. The frame is fixed and has a colour,
      because without one of the two an iPhone lays a shade over the top of a page on the Home Screen. */
   .frame {
-    /* `--covered` is what the keyboard of a phone covers (assets/js/chat.js). */
+    /* `--covered` is what the keyboard of a phone covers (assets/js/writing.js). */
     position: fixed;
     inset: 0 env(safe-area-inset-right) var(--covered, 0px) env(safe-area-inset-left);
     display: flex;
@@ -425,6 +425,15 @@ body {
     gap: var(--gap);
     min-width: 0;
     min-height: 0;
+  }
+
+  /* On a tablet that lies on its side, the keyboard leaves room for the field of a text, and none for keys that a finger can
+     push. */
+  @container remote (height < 12.5rem) {
+    .hand,
+    .pad {
+      display: none;
+    }
   }
 
   /* The volume, the arrows and the channels stand side by side, above one row of other keys. */
@@ -1741,11 +1750,17 @@ body {
     }
   }
 
-  /* While the keyboard of a phone is up, the chat takes the place of the way to the other pages. */
+  /* While a keyboard on the glass is up, what a person writes takes the place of the way to the other pages. A phone has
+     no other keyboard, so there it goes with the first tap. A tablet can have one of its own. So there the way goes when
+     the keyboard is there (assets/js/writing.js). */
   @media (width < 600px) {
     .frame:has(.say textarea:focus) .pages {
       display: none;
     }
+  }
+
+  .keyboard-up .pages {
+    display: none;
   }
 
   .say {
@@ -1865,9 +1880,9 @@ body {
     }
   }
 
-  /* The keyboard of a phone takes the lower half. */
+  /* The keyboard of a phone takes the lower half. On a tablet, the tiles stand in the first line, so they can stay. */
   @media (width < 600px) {
-    .frame:has(.type textarea:focus) :is(.pages, .tiles-row) {
+    .frame:has(.type textarea:focus) .tiles-row {
       display: none;
     }
   }

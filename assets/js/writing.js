@@ -5,6 +5,9 @@ const field = () => document.querySelector(".say textarea, .type textarea")
 
 const onPhone = () => matchMedia("(width < 600px)").matches
 
+// Whether a keyboard on the glass covers the lower part of the page now, on a phone or on a tablet.
+export const keyboardIsUp = () => document.documentElement.classList.contains("keyboard-up")
+
 // Tab, Start and Select write nothing, so they stay the ways out.
 const WAYS_OUT = ["Tab", "Pause", "PrintScreen"]
 
@@ -31,18 +34,20 @@ export const openKeyboard = () => onPhone() || field()?.focus()
 
 // On an iPhone, the grey bar above the keyboard stayed on the screen when the keyboard was gone. The likely cause is a
 // focus that ends late, or with its field. So it ends at the push itself.
-export const closeKeyboard = () => onPhone() && field()?.blur()
+export const closeKeyboard = () => (onPhone() || keyboardIsUp()) && field()?.blur()
 
 // The keyboard of a phone comes over the page. It must not take the page along, and it must not stay behind.
 export const underKeyboard = signal => {
+  // A browser takes the same function only once for an event. The field of the next page is there before the one of this page
+  // goes, and it would then have none. So each field gets functions of its own.
+  const on = (place, event, act) => place?.addEventListener(event, () => act(), {signal})
   // A push on a button would take the keyboard away before the click. The page then gets higher, and the button moves
   // away under the finger.
   window.addEventListener("mousedown", event => event.target.closest("button") && event.preventDefault(), {signal})
   // Before another page comes. The browser's own way back says only the second of these.
-  for (const leaves of ["phx:page-loading-start", "popstate"]) window.addEventListener(leaves, closeKeyboard, {signal})
-  window.visualViewport?.addEventListener("resize", fitScreen, {signal})
-  window.visualViewport?.addEventListener("scroll", fitScreen, {signal})
-  signal.addEventListener("abort", () => document.documentElement.style.removeProperty("--covered"))
+  for (const leaves of ["phx:page-loading-start", "popstate"]) on(window, leaves, closeKeyboard)
+  for (const moves of ["resize", "scroll"]) on(window.visualViewport, moves, fitScreen)
+  signal.addEventListener("abort", () => cover(0))
 }
 
 // The keyboard of an iPhone lies over the page, and does not make it smaller. So the page leaves out what the keyboard
@@ -51,6 +56,13 @@ const fitScreen = () => {
   const {height, scale} = window.visualViewport
   if (scale !== 1) return
 
-  document.documentElement.style.setProperty("--covered", `${Math.round(window.innerHeight - height)}px`)
+  cover(Math.round(window.innerHeight - height))
   window.scrollTo(0, 0)
+}
+
+// A tablet with a keyboard of its own shows only a low bar on the glass.
+const cover = height => {
+  const {style, classList} = document.documentElement
+  style.setProperty("--covered", `${height}px`)
+  classList.toggle("keyboard-up", height > window.innerHeight / 5)
 }

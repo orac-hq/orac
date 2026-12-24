@@ -1,5 +1,5 @@
 import {can, hear, tell} from "./native_app"
-import {closeKeyboard, openKeyboard, underKeyboard, writes} from "./writing"
+import {closeKeyboard, keyboardIsUp, openKeyboard, underKeyboard, writes} from "./writing"
 
 // The words that a person types or says to Claude (OracWeb.Chat), and the lines of the chat.
 
@@ -96,7 +96,8 @@ export const Words = {
     if (ctrlKey || metaKey || altKey || isComposing || !writes(event)) return
 
     if (key !== "Enter") return this.words().focus()
-    if (event.shiftKey) return
+    // With Shift it is a new line. A keyboard on the glass puts Shift down by itself after a sentence, so there it says nothing.
+    if (event.shiftKey && !keyboardIsUp()) return
 
     event.preventDefault()
     if (!event.repeat) this.el.requestSubmit()
@@ -128,10 +129,14 @@ export const Lines = {
     this.atEnd = true
     this.el.addEventListener("scroll", () => {
       const {scrollTop, scrollHeight, clientHeight} = this.el
-      this.atEnd = scrollHeight - clientHeight - scrollTop < 8
+      // While the page gets lower or higher, the lines scroll too, and no person did that.
+      if (clientHeight === this.height) this.atEnd = scrollHeight - clientHeight - scrollTop < 8
     }, {passive: true, signal: this.ears.signal})
     // Also when the page gets lower, eg for a keyboard or a card.
-    this.size = new ResizeObserver(() => this.toEnd())
+    this.size = new ResizeObserver(() => {
+      this.height = this.el.clientHeight
+      this.toEnd()
+    })
     this.size.observe(this.el)
     this.toEnd()
   },
