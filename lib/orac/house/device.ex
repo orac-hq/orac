@@ -15,12 +15,14 @@ defmodule Orac.House.Device do
     so there this is always `false`.
   - `volume`: the level that its volume keys change. It is the one of the room, as in
     `Orac.House.Room`.
+  - `panel`: what a screen draws for it, as `Orac.House.Panel` says.
+  - `words`: the keys that have another word here than in `Orac.House.Key`, eg `%{input_hdmi_1: "TV Box"}`.
   """
 
-  alias Orac.House.{Key, Room}
+  alias Orac.House.{Key, Panel, Room}
 
   @enforce_keys [:id, :name, :has, :keys, :off?, :volume]
-  defstruct [:id, :name, :has, :keys, :off?, :volume]
+  defstruct [:id, :name, :has, :keys, :off?, :volume, panel: %Panel{rows: []}, words: %{}]
 
   @type t :: %__MODULE__{
           id: String.t(),
@@ -28,6 +30,8 @@ defmodule Orac.House.Device do
           has: [Key.t()],
           keys: [Key.t()],
           off?: boolean(),
-          volume: Room.volume() | nil
+          volume: Room.volume() | nil,
+          panel: Panel.t(),
+          words: %{optional(Key.t()) => String.t()}
         }
 end

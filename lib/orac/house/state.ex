@@ -81,6 +81,7 @@ defmodule Orac.House.State do
     House.Device,
     House.Key,
     House.Keyboard,
+    House.Panel,
     House.Plan,
     House.Remote,
     House.Room,
@@ -183,6 +184,13 @@ defmodule Orac.House.State do
   @volume_step 2
   @volume_lead 10
   @volume_rise 20
+
+  # The standard panels: one for a television and a player, and one for a speaker.
+  @panel [
+    [{:key, :power_on, nil}, {:key, :power_off, nil}, {:block, :inputs}, :rest],
+    [{:block, :remote}]
+  ]
+  @sound_panel [[{:block, :volume}]]
 
   @doc "Takes in whether Home Assistant answers. The actions are those that waited for it."
   @spec link(t(), boolean()) :: {[HomeAssistant.action()], t()}
@@ -441,7 +449,8 @@ defmodule Orac.House.State do
       tiles: Enum.map(plan.tiles, &tile(state, plan, &1)),
       remote: remote(state, plan),
       volume: volume,
-      devices: Enum.map(plan.devices, &device(state, plan, &1, volume))
+      devices: Enum.map(plan.devices, &device(state, plan, &1, volume)),
+      panel: room_panel(plan)
     }
   end
 
@@ -1141,8 +1150,13 @@ defmodule Orac.House.State do
   defp remote(state, plan) do
     case activity(state, plan) do
       {:ok, name, progress} ->
-        keys = working(state, plan, :activity)
-        %Remote{name: name, state: progress, keys: keys, text: text(state, plan, name)}
+        %Remote{
+          name: name,
+          state: progress,
+          keys: working(state, plan, :activity),
+          text: text(state, plan, name),
+          panel: panel([[{:block, :remote}]], has(plan.keys[name]))
+        }
 
       {:error, :nothing_runs} ->
         nil
@@ -1176,14 +1190,29 @@ defmodule Orac.House.State do
     do: if(holds?(state, takes_text), do: :ok, else: {:error, :no_answer})
 
   defp device(state, plan, device, volume) do
+    has = has(device.keys)
+
     %Device{
       id: device.id,
       name: device.name,
-      has: Enum.filter(Key.all(), &is_map_key(device.keys, &1)),
+      has: has,
       keys: working(state, plan, device.id),
       off?: device.asleep != nil and holds?(state, device.asleep),
-      volume: volume
+      volume: volume,
+      panel: panel(if(has -- Key.sound() == [], do: @sound_panel, else: @panel), has)
     }
+  end
+
+  defp has(keys), do: Enum.filter(Key.all(), &is_map_key(keys, &1))
+
+  defp panel(rows, has) do
+    keys = for key <- has, do: {key, Key.label(key)}
+    Panel.new(rows, rows, %{keys: keys, inputs: Key.inputs()})
+  end
+
+  defp room_panel(plan) do
+    rows = [for(tile <- plan.tiles, do: {:tile, tile.id, nil}), [:rest]]
+    Panel.new(rows, rows, %{tiles: Enum.map(plan.tiles ++ plan.devices, & &1.id)})
   end
 
   # A key is on the screen when a press of it would do something now, and only then.

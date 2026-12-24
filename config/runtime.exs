@@ -26,8 +26,9 @@ config :orac, OracWeb.Endpoint, http: [port: String.to_integer(System.get_env("P
 # empty, as before somebody has set up their devices. `REAL_CLAUDE=1` lets the chat ask the real Claude about the made-up
 # house, which costs money.
 #
-# `HOME_ASSISTANT=<url>` connects the app to a real Home Assistant, eg `ws://homeassistant.local:8123/api/websocket`. The
-# rooms in config/config.exs then have to be the real ones too.
+# `HOME_ASSISTANT=<url>` connects the app to a real Home Assistant, eg `ws://homeassistant.local/api/websocket`, or
+# `ws://<address>:8123/api/websocket` where Home Assistant runs in Docker. The rooms in config/config.exs then have to be
+# the real ones too.
 #
 # A test reads none of these, so it never reaches a real house.
 if config_env() != :test do

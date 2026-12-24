@@ -16,12 +16,23 @@ defmodule Orac.House.Room do
     It is `nil` there too if nobody reports the level, and the volume keys still work.
   - `devices`: the devices of the room, in order: what shows the picture, what plays, then the
     speaker. A person can control each of them, also while nothing runs.
+  - `panel`: the tiles and the devices of the room, in the order for a screen, as `Orac.House.Panel` says. Its first row
+    is the row of the room among all rooms. The other rows are the page of the room.
   """
 
-  alias Orac.House.{Device, Remote, Tile}
+  alias Orac.House.{Device, Panel, Remote, Tile}
 
   @enforce_keys [:id, :name, :answering?, :tiles, :remote, :volume]
-  defstruct [:id, :name, :answering?, :tiles, :remote, :volume, devices: []]
+  defstruct [
+    :id,
+    :name,
+    :answering?,
+    :tiles,
+    :remote,
+    :volume,
+    devices: [],
+    panel: %Panel{rows: []}
+  ]
 
   @type volume :: %{level: 0..100, muted?: boolean()}
 
@@ -32,6 +43,7 @@ defmodule Orac.House.Room do
           tiles: [Tile.t()],
           remote: Remote.t() | nil,
           volume: volume() | nil,
-          devices: [Device.t()]
+          devices: [Device.t()],
+          panel: Panel.t()
         }
 end

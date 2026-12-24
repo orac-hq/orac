@@ -1,7 +1,7 @@
 defmodule Orac.House.StateTest do
   use Orac.HouseCase, async: true
 
-  alias Orac.House.{Device, Key, Plan, Room, State, TypedText}
+  alias Orac.House.{Device, Key, Panel, Plan, Room, State, TypedText}
 
   describe "the room" do
     test "success: a screen shows the activity that starts, then runs, with its keys" do
@@ -103,8 +103,33 @@ defmodule Orac.House.StateTest do
                has: keys,
                keys: keys,
                off?: false,
-               volume: %{level: 30, muted?: false}
+               volume: %{level: 30, muted?: false},
+               panel: %Panel{
+                 rows: [
+                   [
+                     {:key, :power_on, "On"},
+                     {:key, :power_off, "Off"},
+                     {:key, :input_hdmi_1, "HDMI 1"},
+                     {:key, :sleep, "Sleep"}
+                   ],
+                   [{:block, :remote}]
+                 ]
+               }
              }
+    end
+
+    test "invariant: each thing has a panel, also while the room is off and while an activity starts" do
+      off = room(heard(hub_report("PowerOff")))
+      starting = room(heard(hub_report("Watch TV", "Watch TV")))
+
+      assert device(off, "speaker").panel == %Panel{rows: [[{:block, :volume}]]}
+      assert starting.remote.panel == %Panel{rows: [[{:block, :remote}]]}
+
+      for room <- [off, starting] do
+        assert [first, others] = room.panel.rows
+        assert first == for(%{id: id} <- room.tiles, do: {:tile, id, nil})
+        assert others == for(%{id: id} <- room.devices, do: {:tile, id, nil})
+      end
     end
 
     test "invariant: a device has the same keys, also while they do not work" do

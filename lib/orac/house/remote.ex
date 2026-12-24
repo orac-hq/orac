@@ -13,17 +13,22 @@ defmodule Orac.House.Remote do
     name of the device. `field` is `:open` while an app there has a text field open, and only then does a text go out.
     It is `:closed` at all other times. It is `:unknown` for a device that does not say it, and that one takes each
     text.
+  - `panel` and `words`: as in `Orac.House.Device`. The panel has what the activity can do, also while it starts.
   """
 
+  alias Orac.House.{Key, Panel}
+
   @enforce_keys [:name, :state, :keys]
-  defstruct [:name, :state, :keys, :text]
+  defstruct [:name, :state, :keys, :text, panel: %Panel{rows: []}, words: %{}]
 
   @type text :: %{device: String.t(), field: :open | :closed | :unknown}
 
   @type t :: %__MODULE__{
           name: String.t(),
           state: :changing | :on,
-          keys: [Orac.House.Key.t()],
-          text: text() | nil
+          keys: [Key.t()],
+          text: text() | nil,
+          panel: Panel.t(),
+          words: %{optional(Key.t()) => String.t()}
         }
 end

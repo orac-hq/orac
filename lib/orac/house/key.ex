@@ -187,6 +187,8 @@ defmodule Orac.House.Key do
 
   @repeating [:up, :down, :left, :right, :volume_up, :volume_down, :channel_up, :channel_down]
   @sound [:volume_up, :volume_down, :mute]
+  @inputs ~w(input input_tv input_hdmi input_hdmi_1 input_hdmi_2 input_hdmi_3 input_hdmi_4 input_av_1 input_av_2
+             input_component_1)a
   @turns_off [:power, :power_off, :sleep]
 
   @type t :: atom()
@@ -205,6 +207,10 @@ defmodule Orac.House.Key do
   @doc "The keys for the sound."
   @spec sound() :: [t()]
   def sound, do: @sound
+
+  @doc "The keys that choose what a television shows, eg `HDMI 1`."
+  @spec inputs() :: [t()]
+  def inputs, do: @inputs
 
   @doc "Whether a press of this key can turn its device off. One key for on and off counts too."
   @spec turns_off?(t()) :: boolean()
