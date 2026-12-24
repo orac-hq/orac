@@ -29,6 +29,8 @@ ports:
 map:
   - type: app_config
     read_only: false
+environment:
+  ORAC_CONFIG: /config
 
 # For the chat. With no key, everything else works. Orac reads both at each use, so a new value needs no new start.
 # The detailed log is only for a search after a fault. Home Assistant hides a setting that has no value here, until a person

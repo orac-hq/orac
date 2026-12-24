@@ -46,12 +46,15 @@ runs() { [ "$(about .state)" = started ]; }
 page() {
   docker exec hassio_supervisor curl -fsS "http://$(about .ip_address):$(about .ingress_port)/" | grep -q '<title'
 }
+reads() { docker logs "app_$app" 2>&1 | grep -q 'The files of the house are in /config\.'; }
 works() {
   within 60 runs
   right $? "Orac runs"
   is "$(about .version)" "$1" "the version is $1"
   page
   right $? "its page opens in the sidebar"
+  within 10 reads
+  right $? "it reads the files of the house in its own folder of Home Assistant"
 }
 kept() {
   is "$(cat "$home/app_configs/$app/rooms/a-note")" "of a person" "a file of the person is the same"

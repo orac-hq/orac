@@ -53,8 +53,9 @@ opens() {
   right $? "$1  $kind"
 }
 
-grep -q 'Made-up house' "$folder/page"
-right $? 'the page shows the made-up house'
+# Each page of an empty house has the words `Made-up house` too, so look for a tile.
+grep -q 'Watch TV' "$folder/page"
+right $? 'the page shows a room of the made-up house'
 typeset -aU files=(${(f)"$(grep -oE '(href|src)="/[^"]*"' "$folder/page" | cut -d'"' -f2)"})
 for file in $files; do
   opens $file

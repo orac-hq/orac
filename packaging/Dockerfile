@@ -26,8 +26,9 @@ COPY --from=build /usr/share/doc/libsctp1/copyright /usr/share/doc/libsctp1/
 COPY --from=build /orac/_build/prod/rel/orac /opt/orac
 COPY packaging/answers /opt/orac/
 
-# What Orac keeps for itself, and the files of the house.
-ENV ORAC_DATA=/data ORAC_CONFIG=/config
+# What Orac keeps for itself. With a real Home Assistant, the files of the house are in /data/config. The app for Home
+# Assistant OS has another place for them (packaging/app/app.yaml). With nothing set, the image shows the made-up house.
+ENV ORAC_DATA=/data
 EXPOSE 4650
 # With this, Home Assistant says "started" only when Orac answers, and it starts Orac again when it does not.
 HEALTHCHECK --start-period=1m --start-interval=1s --interval=1m --timeout=5s CMD ["/opt/orac/answers"]

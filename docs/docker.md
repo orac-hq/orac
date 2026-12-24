@@ -1,0 +1,68 @@
+# Orac with Docker
+
+This page is for everybody whose Home Assistant is not a Home Assistant OS, eg because it runs in Docker too. In Home Assistant OS, Orac is an app, and you need nothing from this page.
+
+You need a Linux computer that is always on, with [Docker and Compose](https://docs.docker.com/compose/install/). Best is the one that runs Home Assistant.
+
+## Start
+
+1. Put this into a file with the name `compose.yaml`:
+
+   ```yaml
+   services:
+     orac:
+       image: ghcr.io/builtwith-orac/orac:latest
+       restart: unless-stopped
+       network_mode: host
+       environment:
+         HOME_ASSISTANT: http://localhost:8123
+         TZ: Europe/London
+       volumes:
+         - /PATH_TO_YOUR_CONFIG/orac:/data
+   ```
+
+   If you have such a file for Home Assistant already, put only the lines from `orac:` on into it, below `services:`.
+
+2. Change two lines, or three:
+   - `TZ` is [your time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones).
+   - `/PATH_TO_YOUR_CONFIG` is the folder with the configuration of Home Assistant. Orac makes its own folder `orac` there, so a backup of Home Assistant has it too.
+   - `HOME_ASSISTANT` stays as it is when Home Assistant runs on this same computer. If not, it is the address, eg `http://192.168.77.5:8123`. You find the number in Home Assistant, under `Settings`, `System` and `Network`. A name such as `homeassistant.local` often does not work inside Docker.
+3. In the folder of that file, run `docker compose up --detach`.
+4. In a browser, open port 4650 of this computer, eg `http://my-computer.local:4650`. Push `Sign in with Home Assistant`. You do that once, and then nobody at home has to sign in.
+
+Everybody on your home network can then push every key, also a guest. **Never open this port to the internet.**
+
+## The files of your house
+
+At first, Orac says "Orac is not set up yet." It reads your house from small text files, one for each device, and you write them. [This page](files.md) has every line that they can have.
+
+They are in the folder `orac/config`, beside the configuration of Home Assistant. The file of a TV is `orac/config/home/living-room/tv.device`, for example. The folder belongs to the user `root`, as the one of Home Assistant does, so you may need `sudo` to write there.
+
+Orac takes in a file about 2 seconds after you save it. If a line in it is wrong, `docker compose logs orac` says which one, and what to write.
+
+## Claude
+
+Push the microphone at the top right, and write what you want, eg `turn the TV off`. Claude, the AI from Anthropic, does it. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
+
+Make the key as [Anthropic's page](https://platform.claude.com/docs/en/get-api-key) says. Then put two more lines into `compose.yaml`, so that this part has four, and run `docker compose up --detach` again:
+
+```yaml
+environment:
+  HOME_ASSISTANT: http://localhost:8123
+  TZ: Europe/London
+  ORAC_CLAUDE_KEY: <your key>
+  ORAC_CLAUDE_LIMIT: 2
+```
+
+`ORAC_CLAUDE_LIMIT` is the limit for one day, in US dollars, for the whole house. With 0, Claude is off. [The page of the app](../packaging/app/DOCS.md#claude) says more about what Claude gets, and about the cost.
+
+The key is now in `compose.yaml`, so keep that file to yourself.
+
+## Update, and go back
+
+```bash
+docker compose pull
+docker compose up --detach
+```
+
+An update leaves the folder `orac` alone. To go back, write the version that you had into `compose.yaml` in place of `latest`, eg `orac:1.0.0`, and run the second line again. Write `latest` again when you want the next update.

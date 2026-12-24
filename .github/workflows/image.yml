@@ -11,9 +11,11 @@ on:
       - .tool-versions
       - bin/**
       - config/**
+      - docs/docker.md
       - mix.exs
       - mix.lock
       - packaging/**
+      - test/docker.zsh
       - test/home-assistant-os/**
       - test/release.zsh
   pull_request:
@@ -58,6 +60,7 @@ jobs:
           test/home-assistant-os/machine.zsh start
       - run: bin/devbin image
       - run: test/release.zsh 4655 orac:latest
+      - run: test/docker.zsh 4655 orac:latest
       - if: runner.arch == 'X64'
         run: test/home-assistant-os/try.zsh orac:latest
       - if: inputs.keep
