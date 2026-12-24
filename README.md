@@ -1,0 +1,45 @@
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-on-dark.svg">
+    <img src="docs/images/logo-on-light.svg" alt="Orac" width="220">
+  </picture>
+</h1>
+
+Orac is one remote control for the whole house. It is a web page, so it works on a phone, a tablet and a computer. One push on `Watch TV` turns on everything that it needs. You can also ask Claude, the AI from Anthropic, and Claude pushes the keys. Orac reaches the devices through [Home Assistant](https://www.home-assistant.io).
+
+![Orac on a phone: the remote of the living room, the rooms of the house, and its devices](docs/images/orac.png)
+
+**Orac is not ready for your house yet.** There is no release. So far it runs TVs, players and speakers, and lights and plugs come next. But you can try it now in a made-up house, with no device and no account.
+
+## Try the made-up house
+
+You need Elixir 1.20.5 and Erlang 29.2.1. [mise](https://mise.jdx.dev) and [asdf](https://asdf-vm.com) read both versions from the file `.tool-versions`.
+
+```bash
+git clone https://github.com/builtwith-orac/orac.git
+cd orac
+mix setup
+mix phx.server
+```
+
+`mix setup` needs the internet. Then open <http://localhost:4640>. Nothing real moves there, so you can push every key:
+
+1. Push `Watch TV`. The keys light up, and plus turns the volume up.
+2. Push `Rooms` to see what is on in each room. Push `Devices` for the remote of one device.
+3. Push the microphone at the top right, and write `what is on` or `off`. A stand-in answers here in place of Claude. It knows only a few words, and it costs nothing.
+
+## Open it on a phone
+
+At first, only your own computer can open the page. This start lets in the phones and tablets on your home network:
+
+```bash
+LISTEN_ALL=1 mix phx.server
+```
+
+On the phone, use the name of your computer, eg `http://my-computer.local:4640`. Orac has no login, so everybody on that network can open the page. Never open this port to the internet.
+
+## Licence
+
+Orac is under the [MIT licence](LICENSE).
+
+Orac is a project of its own. Nobody from Home Assistant, from Anthropic or from a maker of your devices made it or approved it. Its name comes from the computer in the series Blake's 7, and nobody from the series made or approved Orac either.
