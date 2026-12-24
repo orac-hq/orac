@@ -7,6 +7,8 @@ defmodule Orac.House.Room do
   - `answering?`: whether the app can reach the room's kit. While it is `false`, the app refuses
     each push and each press, and the other fields hold what it last knew. In a room that is not set
     up yet, it says whether Home Assistant answers.
+  - `linked?`: whether Home Assistant answers. It is the same in every room. While it is `true` and the room does not answer,
+    only the kit of that room is away, eg its hub.
   - `tiles`: what a person can do here, in order: the activities, the tile that turns the room off,
     then any other tile. It is empty in a room that is not set up yet, and so is `devices`.
   - `remote`: the keys of the activity that starts or runs, or `nil` when none does.
@@ -31,6 +33,7 @@ defmodule Orac.House.Room do
     :tiles,
     :remote,
     :volume,
+    linked?: true,
     devices: [],
     panel: %Panel{rows: []}
   ]
@@ -41,6 +44,7 @@ defmodule Orac.House.Room do
           id: String.t(),
           name: String.t(),
           answering?: boolean(),
+          linked?: boolean(),
           tiles: [Tile.t()],
           remote: Remote.t() | nil,
           volume: volume() | nil,

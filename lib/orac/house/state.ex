@@ -474,6 +474,7 @@ defmodule Orac.House.State do
       id: plan.id,
       name: plan.name,
       answering?: room_answers(state, plan) == :ok,
+      linked?: state.linked?,
       tiles: Enum.map(plan.tiles, &tile(state, plan, &1)),
       remote: remote,
       volume: volume(state, plan, level),

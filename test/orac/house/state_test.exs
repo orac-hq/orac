@@ -57,6 +57,13 @@ defmodule Orac.House.StateTest do
       assert %Room{answering?: false, remote: nil, volume: nil} = room(missing)
     end
 
+    # A page can then say which of the two is away.
+    test "success: a room whose hub is away still says that Home Assistant answers" do
+      gone = State.miss(running("Watch Films"), remote())
+      assert %Room{answering?: false, linked?: true} = room(gone)
+      assert %Room{answering?: false, linked?: false} = room(%{gone | linked?: false})
+    end
+
     test "success: the volume is what the speaker says" do
       assert room(running("Watch Films", speaker_report(29, true))).volume == %{
                level: 29,
