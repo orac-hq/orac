@@ -5,6 +5,7 @@ defmodule Orac.Claude.PricesTest do
 
   @opus "claude-opus-5-6"
   @sonnet "claude-sonnet-5-6"
+  @haiku "claude-haiku-5-5"
 
   # A million of each kind, in US dollars.
   for {kind, usage, opus, sonnet} <- [
@@ -55,6 +56,38 @@ defmodule Orac.Claude.PricesTest do
 
     assert Prices.of(@opus, %{"input_tokens" => 3, "server_tool_use" => nil}) == 12_000
     assert Prices.of(@opus, %{}) == 0
+  end
+
+  describe "Haiku" do
+    # These are 100,000 tokens in, because what comes from the cache counts too.
+    @prompt %{
+      "input_tokens" => 10_000,
+      "cache_creation_input_tokens" => 20_000,
+      "cache_creation" => %{
+        "ephemeral_5m_input_tokens" => 5_000,
+        "ephemeral_1h_input_tokens" => 15_000
+      },
+      "cache_read_input_tokens" => 70_000,
+      "output_tokens" => 2_000
+    }
+    @cost 10_000 * 100 + 5_000 * 125 + 15_000 * 200 + 70_000 * 10 + 2_000 * 500
+
+    test "success: up to 100,000 tokens in, it has its low prices" do
+      assert Prices.of(@haiku, @prompt) == @cost
+      assert Prices.of(@haiku, %{"input_tokens" => 100_000}) == Prices.of_dollars(0.01)
+    end
+
+    test "success: with one token more, each of them costs five times as much, and a search does not" do
+      long = Map.put(@prompt, "cache_read_input_tokens", 70_001)
+      assert Prices.of(@haiku, long) == 5 * (@cost + 10)
+
+      search = Map.put(long, "server_tool_use", %{"web_search_requests" => 1})
+      assert Prices.of(@haiku, search) == 5 * (@cost + 10) + 10_000_000
+    end
+
+    test "success: a long prompt changes no price of the others" do
+      assert Prices.of(@sonnet, %{"input_tokens" => 100_001}) == 100_001 * 2_000
+    end
   end
 
   test "success: when the API does not say for how long, a token stays in the cache for an hour" do

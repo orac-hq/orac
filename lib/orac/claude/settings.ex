@@ -1,6 +1,7 @@
 defmodule Orac.Claude.Settings do
   @moduledoc """
-  What a person sets for Claude: the key, and how much Claude may cost in one day (`Orac.Settings`).
+  What a person sets for Claude: the key, how much Claude may cost in one day, and which Claude answers the voice
+  (`Orac.Settings`).
 
   Orac reads them at each use, and keeps the key nowhere. So a key that a person types later works with no new start.
   """
@@ -12,4 +13,7 @@ defmodule Orac.Claude.Settings do
 
   @spec limit() :: {:ok, String.t() | number()} | :error
   def limit, do: Settings.read("claude_limit")
+
+  @spec voice_model() :: {:ok, String.t()} | :error
+  def voice_model, do: Settings.read("voice_model")
 end

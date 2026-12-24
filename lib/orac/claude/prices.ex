@@ -29,6 +29,13 @@ defmodule Orac.Claude.Prices do
       kept_five_minutes: 2_500,
       from_cache: 100,
       written: 10_000
+    },
+    "claude-haiku-5-5" => %{
+      new: 100,
+      kept_an_hour: 200,
+      kept_five_minutes: 125,
+      from_cache: 10,
+      written: 500
     }
   }
 
@@ -44,7 +51,9 @@ defmodule Orac.Claude.Prices do
   @spec of(String.t(), %{String.t() => term()}) :: cost()
   def of(model, usage) do
     price = Map.fetch!(@prices, model)
+    new = count(usage["input_tokens"])
     into_cache = count(usage["cache_creation_input_tokens"])
+    from_cache = count(usage["cache_read_input_tokens"])
 
     # The API says how long it keeps them. The web search puts its pages there by itself, for five minutes. Without a word
     # on that, it is the hour that Orac asks for.
@@ -54,13 +63,21 @@ defmodule Orac.Claude.Prices do
         into_cache
       )
 
-    count(usage["input_tokens"]) * price.new +
-      an_hour * price.kept_an_hour +
-      (into_cache - an_hour) * price.kept_five_minutes +
-      count(usage["cache_read_input_tokens"]) * price.from_cache +
-      count(usage["output_tokens"]) * price.written +
+    tokens =
+      new * price.new +
+        an_hour * price.kept_an_hour +
+        (into_cache - an_hour) * price.kept_five_minutes +
+        from_cache * price.from_cache +
+        count(usage["output_tokens"]) * price.written
+
+    tokens * times(model, new + into_cache + from_cache) +
       count(get_in(usage, ["server_tool_use", "web_search_requests"])) * @search
   end
+
+  # With a long prompt, each token of Haiku costs five times as much, also a written one. What comes from the cache is a part
+  # of the prompt too.
+  defp times("claude-haiku-5-5", prompt) when prompt > 100_000, do: 5
+  defp times(_model, _prompt), do: 1
 
   @spec of_dollars(number()) :: cost()
   def of_dollars(dollars), do: round(dollars * @in_a_dollar)

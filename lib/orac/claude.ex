@@ -10,6 +10,8 @@ defmodule Orac.Claude do
 
   - `Orac.Claude.Api` asks the real Claude;
   - `Orac.Claude.StandIn` knows a few sentences. It needs no key, no money and no internet.
+
+  A chat of the voice adds `:model` to these options, because it has a Claude of its own (`Orac.Claude.Model`).
   """
 
   @typedoc """
@@ -30,7 +32,7 @@ defmodule Orac.Claude do
   - `:no_key`: the app has no key for Claude, or Claude does not accept it;
   - `:no_money`: the account of that key has no money left, or it is at its limit;
   - `:limit`: Claude has cost as much today as the settings of Orac allow (`Orac.Claude.Limit`);
-  - `:no_internet`: the app cannot reach Claude;
+  - `:no_internet`: the app cannot reach Claude, or no answer came in time;
   - `:too_much`: the answer got too long;
   - `:other`: something else. The log of the app says what.
   """

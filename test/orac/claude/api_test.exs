@@ -80,6 +80,19 @@ defmodule Orac.Claude.ApiTest do
              }
     end
 
+    test "success: it can ask another Claude, and that one has its own price", %{claude: claude} do
+      log =
+        info(fn ->
+          ask(claude, model: "claude-haiku-5-5")
+          assert %{body: %{"model" => "claude-haiku-5-5"}} = served(Server.says("Yes."))
+          assert_receive {:answer, {:ok, _answer}}
+        end)
+
+      # 20 tokens are new, 300 go into the cache, 700 come from it, and Claude writes 9.
+      assert today(claude) == 20 * 100 + 300 * 200 + 700 * 10 + 9 * 500
+      assert log =~ "Model: claude-haiku-5-5. It cost US$0.0001"
+    end
+
     test "success: each piece of the text comes as soon as the API has said it", %{claude: claude} do
       ask(claude)
       assert_receive {:request, server, _request}
@@ -108,12 +121,8 @@ defmodule Orac.Claude.ApiTest do
     test "invariant: the log says what the answer cost, and nothing that anybody said", %{
       claude: claude
     } do
-      # The tests keep the log to warnings.
-      Logger.put_module_level(Api, :info)
-      on_exit(fn -> Logger.delete_module_level(Api) end)
-
       log =
-        capture_log([level: :info], fn ->
+        info(fn ->
           ask(claude)
           served(Server.says("Es wird lauter."))
           assert_receive {:answer, {:ok, _answer}}
@@ -124,7 +133,7 @@ defmodule Orac.Claude.ApiTest do
 
       assert log =~
                "Tokens in: 20 new, 300 into its cache, 700 from its cache. Tokens out: 9. " <>
-                 "It cost US$0.0028, and today US$0.0028 in all"
+                 "Model: claude-opus-5-6. It cost US$0.0028, and today US$0.0028 in all"
 
       for secret <- [@key, "lauter", "Lauter", "remote control"], do: refute(log =~ secret)
     end
@@ -425,6 +434,13 @@ defmodule Orac.Claude.ApiTest do
   end
 
   defp today(claude), do: Spending.today(claude[:spending])
+
+  # What the link writes into the log. The tests keep that to warnings.
+  defp info(work) do
+    Logger.put_module_level(Api, :info)
+    on_exit(fn -> Logger.delete_module_level(Api) end)
+    capture_log([level: :info], work)
+  end
 
   # Answers the next request with these events. Gives the request.
   defp served(events) do

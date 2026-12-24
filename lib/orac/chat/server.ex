@@ -14,6 +14,13 @@ defmodule Orac.Chat.Server do
 
   A push does not hold up a turn. The chat watches the tile, and changes the line of that push when the tile does.
 
+  The id says whether a chat is one of the voice, and three things differ then:
+
+  - It waits less for an answer of Claude, because nothing tells the person meanwhile that something happens.
+  - It watches the process that brought the sentence. When that one ends before the answer is there, the person has taken
+    the sentence back, and nothing more goes out.
+  - After a question, nobody waits for more. So a question with no answer ends the turn.
+
   `Orac.Chat.Turn` keeps the conversation as Claude gets it, and `Orac.Chat.Prompt` has the words for Claude.
   """
 
@@ -23,6 +30,7 @@ defmodule Orac.Chat.Server do
 
   alias Orac.{Chat, House}
   alias Orac.Chat.{Call, Prompt, Turn}
+  alias Orac.Claude.Model
   alias Orac.House.Room
 
   # In milliseconds.
@@ -44,7 +52,11 @@ defmodule Orac.Chat.Server do
     forget: 3_600_000
   }
 
+  # Home Assistant begins a new conversation after five quiet minutes, and nobody can come back to the old one.
+  @timing_of_the_voice %{answer: 8_000, forget: 600_000}
+
   defstruct [
+    :way,
     :topic,
     :house,
     :claude,
@@ -53,6 +65,7 @@ defmodule Orac.Chat.Server do
     :system,
     :turn,
     :step,
+    :listener,
     rooms: [],
     history: [],
     lines: [],
@@ -80,7 +93,8 @@ defmodule Orac.Chat.Server do
   end
 
   defp start_child(id, house) do
-    opts = [id: id, house: house, claude: Application.fetch_env!(:orac, :claude)]
+    claude = claude(way(id), Application.fetch_env!(:orac, :claude))
+    opts = [id: id, house: house, claude: claude]
 
     case DynamicSupervisor.start_child(Orac.Chat.Chats, {__MODULE__, opts}) do
       {:ok, chat} ->
@@ -95,9 +109,18 @@ defmodule Orac.Chat.Server do
     end
   end
 
+  defp claude(:page, link), do: link
+
+  defp claude(:voice, {link, options}),
+    do: {link, Keyword.put(options, :model, Model.of_the_voice())}
+
   @doc "The topic on which the chat with this id says what changed."
   @spec topic(Chat.id()) :: String.t()
+  def topic({:voice, conversation}), do: "voice:#{conversation}"
   def topic(id), do: "chat:#{id}"
+
+  defp way({:voice, _conversation}), do: :voice
+  defp way(_id_of_a_tab), do: :page
 
   @doc """
   Starts a chat.
@@ -118,13 +141,15 @@ defmodule Orac.Chat.Server do
   @impl true
   def init(opts) do
     house = Keyword.fetch!(opts, :house)
+    way = way(opts[:id])
     :ok = House.subscribe(house)
 
     state = %__MODULE__{
+      way: way,
       topic: topic(opts[:id]),
       house: house,
       claude: Keyword.fetch!(opts, :claude),
-      timing: Map.merge(@timing, Map.new(opts[:timing] || [])),
+      timing: Map.merge(timing(way), Map.new(opts[:timing] || [])),
       clock: Keyword.get(opts, :clock, &Process.send_after(self(), &1, &2)),
       rooms: House.rooms(house)
     }
@@ -132,13 +157,19 @@ defmodule Orac.Chat.Server do
     {:ok, used(state)}
   end
 
+  defp timing(:page), do: @timing
+  defp timing(:voice), do: Map.merge(@timing, @timing_of_the_voice)
+
   @impl true
   def handle_call(:open, _from, state), do: {:reply, state.shown, used(state)}
 
-  def handle_call({:say, text, room_id}, _from, state) do
-    if state_of(state) == :thinking,
-      do: {:reply, {:error, :busy}, state},
-      else: {:reply, :ok, state |> leave_question() |> begin(text, room_id) |> used() |> show()}
+  def handle_call({:say, text, room_id}, {from, _tag}, state) do
+    if state_of(state) == :thinking do
+      {:reply, {:error, :busy}, state}
+    else
+      state = state |> leave_question(:new_message) |> listen_to(from)
+      {:reply, :ok, state |> begin(text, room_id) |> used() |> show()}
+    end
   end
 
   def handle_call(
@@ -186,6 +217,14 @@ defmodule Orac.Chat.Server do
       ),
       do: {:noreply, state |> stop_time(:answer) |> trouble(:other) |> show()}
 
+  def handle_info({:DOWN, listener, :process, _pid, _reason}, %{listener: listener} = state) do
+    state = %{state | listener: nil}
+
+    if state_of(state) == :thinking,
+      do: {:noreply, state |> take_back() |> show()},
+      else: {:noreply, state}
+  end
+
   # The message is only a sign that something changed. It can be older than the last push of this chat.
   def handle_info({:rooms, _rooms}, state) do
     state = %{state | rooms: House.rooms(state.house)}
@@ -224,7 +263,7 @@ defmodule Orac.Chat.Server do
 
   defp begin(state, text, room_id) do
     rooms = House.rooms(state.house)
-    turn = Turn.new(state.history, Prompt.message(text, rooms, room_id))
+    turn = Turn.new(state.history, Prompt.message(text, rooms, room_id, state.way))
 
     %{state | rooms: rooms, turn: turn, system: state.system || Prompt.system(rooms)}
     |> add_line(%{kind: :person, text: text})
@@ -281,6 +320,21 @@ defmodule Orac.Chat.Server do
 
   defp end_turn(state, history), do: %{state | history: history, turn: nil, step: nil}
 
+  # A tab that goes away can come back for its answer. Nobody comes back to a voice assistant.
+  defp listen_to(%{way: :page} = state, _from), do: state
+
+  defp listen_to(state, from) do
+    if state.listener, do: Process.demonitor(state.listener, [:flush])
+    %{state | listener: Process.monitor(from)}
+  end
+
+  # Claude does not hear of this sentence any more, so it cannot come back to it. What the app has done by then shows in the
+  # state of the rooms.
+  defp take_back(state) do
+    stop_request(state)
+    %{end_turn(state, state.turn.before) | times: Map.take(state.times, [:forget])}
+  end
+
   ## Calls
 
   defp next(state) do
@@ -333,13 +387,14 @@ defmodule Orac.Chat.Server do
   end
 
   # Nothing goes off by a question that nobody answered.
+  defp drop_question(%{way: :voice} = state, why), do: leave_question(state, why)
+
   defp drop_question(%{step: {:question, %{call: call, line: line}}} = state, why),
     do: state |> stop_time(:question) |> change_line(line, answer: :dropped) |> done(call, why)
 
-  # The new message of the person comes behind the results of all calls that were there.
-  defp leave_question(%{step: {:question, %{call: call, line: line}}} = state) do
-    turn =
-      state.turn |> Turn.result(call, :new_message) |> Turn.leave(:new_message) |> Turn.close()
+  # The next message of the person comes behind the results of all calls that were there.
+  defp leave_question(%{step: {:question, %{call: call, line: line}}} = state, why) do
+    turn = state.turn |> Turn.result(call, why) |> Turn.leave(why) |> Turn.close()
 
     state
     |> stop_time(:question)
@@ -347,7 +402,7 @@ defmodule Orac.Chat.Server do
     |> end_turn(turn.messages)
   end
 
-  defp leave_question(state), do: state
+  defp leave_question(state, _no_question), do: state
 
   # Whether the app knows that what the call turns off is off already.
   defp off_already?(state, call), do: Call.turns_off?(call) and off?(state, call)
@@ -598,7 +653,7 @@ defmodule Orac.Chat.Server do
   defp over(:answer, state) do
     Logger.warning("Claude did not answer in time")
     stop_request(state)
-    trouble(state, :other)
+    trouble(state, :no_internet)
   end
 
   defp over(:question, state), do: drop_question(state, :no_answer)

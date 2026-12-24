@@ -492,6 +492,16 @@ defmodule Orac.Files.ServerTest do
     assert Folder.read(folder) == before
   end
 
+  test "success: a thing of Home Assistant has the room of its area, and none before the news of it",
+       %{files: files} do
+    puck = "assist_satellite.puck"
+    assert Server.room_of(files, puck) == nil
+
+    news = inventory([{"loft", "Loft"}], [thing(puck, "Puck", "loft")])
+    :ok = Server.hear(files, {:inventory, news})
+    assert Server.room_of(files, puck) == "home/loft"
+  end
+
   test "failure: when the folder goes away, the house stays as it was", context do
     %{files: files, tmp_dir: folder} = context
     away = folder <> "-away"

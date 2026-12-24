@@ -10,6 +10,9 @@ defmodule Orac.Chat do
   A tab of a browser has a chat of its own, with an id that nobody can guess. The core keeps the chat, so it is still
   there when the page comes back. It forgets a chat one hour after its last use.
 
+  Each conversation with a voice assistant has one too (`Orac.Voice`). Its id is `{:voice, conversation}`, so no page can
+  open it. It ends ten minutes after its last use.
+
   ## Read
 
   `open/1` gives the chat as it is now. From then on, the calling process gets `{:chat, chat}` with the whole chat
@@ -49,7 +52,7 @@ defmodule Orac.Chat do
 
   defstruct state: :ready, lines: []
 
-  @type id :: String.t()
+  @type id :: String.t() | {:voice, conversation :: String.t()}
 
   @type line ::
           %{id: integer(), kind: :person | :claude, text: String.t()}
@@ -87,7 +90,7 @@ defmodule Orac.Chat do
   end
 
   @doc """
-  The person says something. `room_id` is the room whose page is open, or `nil`.
+  The person says something. `room_id` is the room whose page is open, or the one that the person is in, or `nil`.
 
   It gives `{:error, :busy}` while Claude is still `:thinking`. While the chat is `:asking`, the new text takes the
   place of the answer, and nothing goes off.

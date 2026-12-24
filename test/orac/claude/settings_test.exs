@@ -4,10 +4,10 @@ defmodule Orac.Claude.SettingsTest do
 
   import ExUnit.CaptureLog
 
-  alias Orac.Claude.{Api, Key, Limit, Prices, Spending}
+  alias Orac.Claude.{Api, Key, Limit, Model, Prices, Spending}
   alias Orac.{ClaudeServer, SupervisorServer}
 
-  @variables ~w(ORAC_CLAUDE_KEY ORAC_CLAUDE_LIMIT)
+  @variables ~w(ORAC_CLAUDE_KEY ORAC_CLAUDE_LIMIT ORAC_VOICE_MODEL)
 
   setup do
     before = Map.new(@variables, &{&1, System.get_env(&1)})
@@ -16,13 +16,27 @@ defmodule Orac.Claude.SettingsTest do
   end
 
   describe "inside Home Assistant OS" do
-    test "success: the key and the limit are the ones on the page of the app" do
+    test "success: the key, the limit and the voice are the ones on the page of the app" do
       SupervisorServer.use_for_test(%{
-        settings: %{claude_key: "sk-ant-made-up", claude_limit: 0.5}
+        settings: %{claude_key: "sk-ant-made-up", claude_limit: 0.5, voice_model: "sonnet"}
       })
 
       assert Key.read() == {:ok, "sk-ant-made-up"}
       assert Limit.of_a_day() == 0.5
+      assert Model.of_the_voice() == "claude-sonnet-5-6"
+    end
+
+    # An older version of Orac had no such setting, so the ones that a person saved there do not have it.
+    test "success: with no word on the voice, it has the Claude of a new house" do
+      SupervisorServer.use_for_test(%{settings: %{claude_key: "", claude_limit: 2}})
+      log = capture_log(fn -> assert Model.of_the_voice() == "claude-haiku-5-5" end)
+      refute log =~ "Claude for the voice"
+    end
+
+    test "invariant: a person can choose each Claude for the voice there, and no other one" do
+      app = File.read!("packaging/app/app.yaml")
+      assert [_line, names] = Regex.run(~r/^  voice_model: list\((.+)\)$/m, app)
+      assert Enum.sort(String.split(names, "|")) == Enum.sort(Model.names_for_the_voice())
     end
 
     test "failure: a variable of the system does not count there" do
@@ -83,6 +97,31 @@ defmodule Orac.Claude.SettingsTest do
 
     defp ask(claude),
       do: Api.answer(%{system: "", tools: [], messages: []}, fn _piece -> :ok end, claude)
+  end
+
+  describe "the Claude of the voice" do
+    for {name, model} <- [{"haiku", "claude-haiku-5-5"}, {"sonnet", "claude-sonnet-5-6"}] do
+      test "success: a person can choose #{name}, and the page keeps its own" do
+        System.put_env("ORAC_VOICE_MODEL", unquote(name))
+        assert Model.of_the_voice() == unquote(model)
+        assert Model.of_the_page() == "claude-opus-5-6"
+      end
+    end
+
+    for empty <- [nil, ""] do
+      test "success: a new house starts with Haiku, with #{inspect(empty)} for the voice" do
+        System.put_env(%{"ORAC_VOICE_MODEL" => unquote(empty)})
+        log = capture_log(fn -> assert Model.of_the_voice() == "claude-haiku-5-5" end)
+        refute log =~ "Claude for the voice"
+      end
+    end
+
+    test "failure: with another word it is Haiku, and the log says what a person can choose" do
+      System.put_env("ORAC_VOICE_MODEL", "opus")
+
+      log = capture_log(fn -> assert Model.of_the_voice() == "claude-haiku-5-5" end)
+      assert log =~ ~s(one of haiku, sonnet, and not "opus". So it is haiku)
+    end
   end
 
   describe "on Docker" do

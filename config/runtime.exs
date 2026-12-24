@@ -17,7 +17,7 @@ config :orac, OracWeb.Endpoint, http: [port: String.to_integer(port)]
 #
 # `HOME_ASSISTANT=<address>` connects the app to a real Home Assistant, eg `http://homeassistant.local:8123`, or
 # `http://localhost:8123` where it runs on the same computer. A person then signs in on Orac's page
-# (Orac.HomeAssistant.SignIn).
+# (Orac.HomeAssistant.SignIn). A voice assistant of this Home Assistant can talk to Orac at port 10460 (Orac.Voice.Door).
 #
 # `SUPERVISOR_TOKEN` is there when Home Assistant OS runs Orac as one of its apps. Orac then needs no other setting to find
 # Home Assistant (Orac.HomeAssistant.App). `SUPERVISOR_SOCKET` names the file through which they talk. An older Supervisor
@@ -32,7 +32,8 @@ config :orac, OracWeb.Endpoint, http: [port: String.to_integer(port)]
 #
 # `ORAC_CLAUDE_KEY=<key>` lets the chat ask Claude, and `ORAC_CLAUDE_LIMIT=<US dollars>` says how much that may cost in one
 # day (Orac.Claude.Settings). `ORAC_DETAILED_LOG=true` also writes each push and each command into the log
-# (Orac.DetailedLog). Inside Home Assistant OS, all three are on the page of the app.
+# (Orac.DetailedLog). `ORAC_VOICE_MODEL=haiku` or `sonnet` says which Claude answers the voice (Orac.Claude.Model). Inside
+# Home Assistant OS, all four are on the page of the app.
 #
 # The app answers under each address and each name that only a home network has, eg `orac.local` (lib/orac_web/at_home.ex).
 # `PHX_HOST=orac.example.org` adds a name of your own.
@@ -65,6 +66,7 @@ if config_env() != :test do
 
     api = String.replace_prefix(address, "http", "ws") <> "/api/websocket"
     config :orac, :sign_in, address
+    config :orac, :voice, from: URI.parse(address).host
     config :orac, :home_assistant, {Orac.HomeAssistant.Link, url: api}
     config :orac, :claude, {Orac.Claude.Api, []}
   end
@@ -87,6 +89,9 @@ if config_env() != :test do
       machine: "homeassistant",
       numbers: 4650..4659
 
+    # Home Assistant shares the network of its computer. So for an app it comes from the way out of the network of the apps,
+    # and each other app has an address of its own there.
+    config :orac, :voice, from: "172.30.32.1"
     config :orac, :home_assistant, {Orac.HomeAssistant.Link, link}
     config :orac, :claude, {Orac.Claude.Api, []}
   end

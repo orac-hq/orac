@@ -104,6 +104,10 @@ defmodule Orac.Files.Server do
   @spec now(GenServer.server()) :: now()
   def now(server \\ __MODULE__), do: ask(server, :now)
 
+  @doc "The id of the room that a thing of Home Assistant is in by its area, or `nil`."
+  @spec room_of(GenServer.server(), entity :: String.t()) :: String.t() | nil
+  def room_of(server \\ __MODULE__, entity), do: ask(server, {:room_of, entity})
+
   @doc "Sends the calling process `:files_changed` each time something of `now/1` is new that a person can see."
   @spec subscribe_to_files(GenServer.name()) :: :ok | {:error, term()}
   def subscribe_to_files(name \\ __MODULE__),
@@ -162,6 +166,15 @@ defmodule Orac.Files.Server do
   def handle_call(:now, _from, state) do
     now = Map.take(state, [:files, :missing, :houses, :mistakes, :inventory])
     {:reply, Map.merge(now, %{names: names(state), memory: state.memory || %Memory{}}), state}
+  end
+
+  # The stand-in for Home Assistant has no areas.
+  def handle_call({:room_of, _entity}, _from, %{inventory: nil} = state),
+    do: {:reply, nil, state}
+
+  def handle_call({:room_of, entity}, _from, state) do
+    files = Map.merge(state.missing, state.files)
+    {:reply, Follow.room_of(files, state.inventory, state.memory || %Memory{}, entity), state}
   end
 
   def handle_call({:write, steps}, _from, state) do

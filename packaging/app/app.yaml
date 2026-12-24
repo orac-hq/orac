@@ -29,6 +29,11 @@ panel_admin: false
 ports:
   4650/tcp: null
 
+# Orac answers a voice assistant of Home Assistant. It says at each start where that finds it, and only an app with this line
+# can do so. Its port for that is not under `ports`, so nobody at home can reach it.
+discovery:
+  - wyoming
+
 # The files of the house. A person can read and change them, and a backup of Home Assistant has them.
 map:
   - type: app_config
@@ -36,13 +41,16 @@ map:
 environment:
   ORAC_CONFIG: /config
 
-# For the chat. With no key, everything else works. Orac reads both at each use, so a new value needs no new start.
+# For the chat and the voice. With no key, everything else works. Orac reads all three at each use, so a new value needs no
+# new start. The names of the models are those of Orac.Claude.Model.
 # The detailed log is only for a search after a fault. Home Assistant hides a setting that has no value here, until a person
 # asks for the unused ones.
 options:
   claude_key: ""
   claude_limit: 2
+  voice_model: haiku
 schema:
   claude_key: password?
   claude_limit: float(0,)
+  voice_model: list(haiku|sonnet)
   detailed_log: bool?

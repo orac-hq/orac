@@ -626,6 +626,24 @@ defmodule Orac.Files.FollowTest do
     end
   end
 
+  describe "the room of a thing that no file names, eg of a puck" do
+    @puck thing("assist_satellite.puck", "Puck", "attic")
+
+    test "success: it is that of its area, also when a person gave the folder another name" do
+      files = %{"Home/Top/top.room" => "area: Attic\n"}
+      assert room_of(@puck, files) == "home/top"
+      assert room_of(@puck, %{}) == "home/attic"
+    end
+
+    test "failure: with no area there is none, and neither is there for one that nobody knows" do
+      assert room_of(%{@puck | area: nil}, %{}) == nil
+      assert room_of(%{@puck | entity: "assist_satellite.another_one"}, %{}) == nil
+    end
+
+    defp room_of(thing, files),
+      do: Follow.room_of(files, inventory(@both, [thing]), %Memory{}, @puck.entity)
+  end
+
   describe "a file of Orac" do
     test "success: it gets the new entity ID of its thing, and the file of a person does not" do
       renamed = inventory(@loft, [%{@lamp | entity: "light.lantern"}])

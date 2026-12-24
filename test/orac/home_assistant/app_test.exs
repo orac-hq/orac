@@ -88,6 +88,22 @@ defmodule Orac.HomeAssistant.AppTest do
     assert App.token() == {:error, :no_token}
   end
 
+  test "success: Home Assistant hears where the voice of Orac is" do
+    use_for_test()
+    {:ok, name} = :inet.gethostname()
+    uri = "tcp://#{name}:4711"
+
+    assert App.announce_voice(4711) == :ok
+
+    assert_receive {:asked, "POST", "/discovery",
+                    %{"service" => "wyoming", "config" => %{"uri" => ^uri}}}
+  end
+
+  test "failure: Orac hears it when Home Assistant wants no word of its voice" do
+    use_for_test(%{discovery: :refused})
+    assert App.announce_voice(4711) == {:error, {403, "Apps must list services they provide"}}
+  end
+
   describe "the first start" do
     @describetag :tmp_dir
 

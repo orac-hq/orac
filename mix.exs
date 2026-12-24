@@ -52,6 +52,7 @@ defmodule Orac.MixProject do
       {:telemetry_poller, "~> 1.0"},
       {:jason, "~> 1.2"},
       {:bandit, "~> 1.5"},
+      {:thousand_island, "~> 1.6"},
       {:mint_web_socket, "~> 1.0"}
     ]
   end

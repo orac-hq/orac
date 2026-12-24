@@ -2,7 +2,8 @@ defmodule Orac.Claude.StandIn do
   @moduledoc """
   Stands in for Claude, so that the page of the chat can be built with no key, no money and no internet.
 
-  It knows a few words. They count for the room whose page is open, unless the person names another room:
+  It knows a few words. They count for the room whose page is open, or for the one of the person, unless they name another
+  one:
 
   - a word from the name of a tile, eg "apple" or "games": it pushes that tile;
   - "off": it pushes the tile that turns the room off, so the app asks first;
@@ -96,7 +97,10 @@ defmodule Orac.Claude.StandIn do
     end
   end
 
-  defp open?(room, house), do: String.downcase(house) =~ "the page of #{room.name} is open"
+  defp open?(room, house) do
+    house = String.downcase(house)
+    house =~ "the page of #{room.name} is open" or house =~ "the person is in #{room.name}."
+  end
 
   defp tile(room, text) do
     Enum.find_value(room.tiles, fn [_all, name, id] ->

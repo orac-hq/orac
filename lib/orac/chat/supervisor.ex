@@ -7,7 +7,8 @@ defmodule Orac.Chat.Supervisor do
 
   use Supervisor
 
-  # A tab has one chat, and the house has few screens. The limit is for a page that goes wrong.
+  # A tab has one chat, and so has a conversation of the voice. The house has few of both. The limit is for a page that goes
+  # wrong.
   @most_chats 100
 
   @spec start_link(keyword()) :: Supervisor.on_start()

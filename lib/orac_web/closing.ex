@@ -6,7 +6,7 @@ defmodule OracWeb.Closing do
   again at once, so it came back to an Orac that was stopping. Such a page got no answer, and it then waited for up to
   ten seconds before it loaded again. With the doors closed first, it tries until Orac is there.
 
-  This process is the last one that starts, so it is the first one that stops.
+  This process starts after the doors, so it stops before them.
   """
   use GenServer
 

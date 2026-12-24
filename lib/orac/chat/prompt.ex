@@ -13,6 +13,9 @@ defmodule Orac.Chat.Prompt do
   alias Orac.House
   alias Orac.House.{Key, Light, Playing, Room, State, Tile}
 
+  @typedoc "Where the person talks to Claude: on the page of the chat, or to a voice assistant."
+  @type way :: :page | :voice
+
   @typedoc """
   What became of a call:
 
@@ -66,8 +69,9 @@ defmodule Orac.Chat.Prompt do
     remote control. "HD am I won" is HDMI 1.
   - Each message begins with the state of the rooms, in <house> tags. The app writes that part, and
     the person does not see it.
-  - When they name no room, they mean the one whose page is open. When no page is open, take the only
-    room that fits. If you cannot tell, ask one short question.
+  - When they name no room, they mean the one whose page is open, or the one that they are in. The
+    state of the rooms says which one that is. When it names none, take the only room that fits. If you
+    cannot tell, ask one short question.
   - To watch or play something, push the tile of that activity. It turns on what it needs, and it
     chooses the input. Press the keys of one device when they ask for that device, or when the tile
     was not enough, eg because the TV shows the wrong input.
@@ -193,10 +197,13 @@ defmodule Orac.Chat.Prompt do
   @spec tools() :: [map()]
   def tools, do: @tools
 
-  @doc "A message of the person, with the state of the rooms in front. `open` is the id of the room on the screen."
-  @spec message(String.t(), [Room.t()], String.t() | nil) :: [map()]
-  def message(text, rooms, open) do
-    lines = [open_page(Enum.find(rooms, &(&1.id == open))) | Enum.map(rooms, &now/1)]
+  @doc """
+  A message of the person, with the state of the rooms in front. `room_id` is the room whose page is open, or the one that
+  the person is in, or `nil`.
+  """
+  @spec message(String.t(), [Room.t()], String.t() | nil, way()) :: [map()]
+  def message(text, rooms, room_id, way \\ :page) do
+    lines = [here(way, Enum.find(rooms, &(&1.id == room_id))) | Enum.map(rooms, &now/1)]
     [text("<house>\n" <> Enum.join(lines, "\n") <> "\n</house>"), text(text)]
   end
 
@@ -209,8 +216,10 @@ defmodule Orac.Chat.Prompt do
 
   defp text(text), do: %{type: "text", text: text}
 
-  defp open_page(nil), do: "No page of a room is open."
-  defp open_page(room), do: "The page of #{room.name} is open."
+  defp here(:page, nil), do: "No page of a room is open."
+  defp here(:page, room), do: "The page of #{room.name} is open."
+  defp here(:voice, nil), do: "The app does not know in which room the person is."
+  defp here(:voice, room), do: "The person is in #{room.name}."
 
   # A room with its tiles and the keys that its devices have. All of that stays as it is.
   defp things(%{tiles: [], devices: []} = room), do: "#{named(room)}: not set up yet"

@@ -27,6 +27,7 @@ defmodule OracWeb.SettingsTest do
 
       assert settings[:sign_in] == String.trim_trailing(unquote(address), "/")
       assert settings[:home_assistant] == {Orac.HomeAssistant.Link, url: unquote(api)}
+      assert settings[:voice] == [from: URI.parse(unquote(address)).host]
       assert settings[OracWeb.Endpoint][:server]
     end
   end
@@ -44,6 +45,8 @@ defmodule OracWeb.SettingsTest do
 
     assert {Orac.HomeAssistant.Link, options} = settings[:home_assistant]
     assert options[:url] == "ws://supervisor/core/websocket"
+    # The one address from which Home Assistant itself comes there.
+    assert settings[:voice] == [from: "172.30.32.1"]
     refute settings[:sign_in]
     # The app asks Home Assistant whether its own port is open.
     refute settings[OracWeb.Endpoint][:server]
@@ -77,6 +80,8 @@ defmodule OracWeb.SettingsTest do
 
     assert settings[:home_assistant] == {Orac.HomeAssistant.StandIn, []}
     refute Keyword.has_key?(settings, :files)
+    # So it opens no port for a voice.
+    refute Keyword.has_key?(settings, :voice)
   end
 
   defp with_variable(name, value, function) do

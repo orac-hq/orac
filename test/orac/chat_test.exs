@@ -231,7 +231,7 @@ defmodule Orac.ChatTest do
       assert %{state: :thinking} = Chat.open(chat)
       let_pass(chat, 1)
       assert_receive {:DOWN, ^ref, :process, ^request, :killed}
-      assert %{kind: :trouble, reason: :other} = List.last(until(:ready).lines)
+      assert %{kind: :trouble, reason: :no_internet} = List.last(until(:ready).lines)
     end
 
     test "failure: a page waits for no chat that broke", %{chat: chat} do

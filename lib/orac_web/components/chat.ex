@@ -12,6 +12,7 @@ defmodule OracWeb.Chat do
   import OracWeb.Parts
   import OracWeb.Screens, only: [name_key: 1]
 
+  alias Orac.Chat.Words
   alias Orac.House.Room
   alias OracWeb.Question
 
@@ -45,7 +46,7 @@ defmodule OracWeb.Chat do
       <.line :for={line <- @chat.lines} :if={not open?(line)} line={line} />
       <.lamps :if={@chat.state == :thinking} class="gap-1.5 py-2 *:size-3.5 *:rounded-[0.3125rem]" />
     </section>
-    <.ask :if={@ask} to={@ask.id} text={question(@ask)} answers={answers(@ask)} yes?={@yes?} />
+    <.ask :if={@ask} to={@ask.id} text={Words.question(@ask)} answers={answers(@ask)} yes?={@yes?} />
     <form id="say" class="say" phx-hook="Words" data-names={Jason.encode!(names(@rooms))}>
       <div id="field" class="contents" phx-update="ignore">
         <textarea
@@ -76,10 +77,6 @@ defmodule OracWeb.Chat do
         do: name
   end
 
-  defp question(%{turns_off?: false} = ask), do: "#{place(ask)}: #{ask.text}?"
-  defp question(%{device: nil, room: room}), do: "Turn off #{room}?"
-  defp question(%{device: device, room: room}), do: "Turn off #{device} in #{room}?"
-
   defp answers(%{turns_off?: turns_off?, on?: on?}),
     do: Question.answers(if(turns_off?, do: :off), not on?)
 
@@ -99,7 +96,7 @@ defmodule OracWeb.Chat do
       <.lamps :if={@line.result == :doing} count={1} class="*:size-5 *:rounded-md" />
       <.sign :if={@line.result != :doing} mark={if @line.result == :ok, do: :yes, else: :failed} />
       <span>
-        <strong>{place(@line)}</strong> {@line.text}<span :if={@line.result == :failed}>. That did not work.</span>
+        <strong>{Words.place(@line)}</strong> {@line.text}<span :if={@line.result == :failed}>. That did not work.</span>
       </span>
     </p>
     """
@@ -109,25 +106,19 @@ defmodule OracWeb.Chat do
     ~H"""
     <p id={"line-#{@line.id}"} class="line-did">
       <.sign mark={if @line.answer == :yes, do: :yes, else: :no} />
-      <span><strong>{place(@line)}</strong> {asked(@line)}</span>
+      <span><strong>{Words.place(@line)}</strong> {asked(@line)}</span>
     </p>
     """
   end
 
   defp line(%{line: %{kind: :trouble}} = assigns) do
-    assigns = assign(assigns, says: trouble(assigns.line.reason))
-
     ~H"""
     <p id={"line-#{@line.id}"} class="line-trouble">
       <span class="flex-none rounded-md bg-red text-paper"><.icon name="cross" stroke={3} class="h-7" /></span>
-      <strong>{@says}</strong>
+      <strong>{Words.trouble(@line.reason)}</strong>
     </p>
     """
   end
-
-  # What a line or a question is about: a whole room, or one device in it.
-  defp place(%{room: room, device: nil}), do: room
-  defp place(%{room: room, device: device}), do: "#{room}, #{device}"
 
   defp asked(%{answer: :dropped}), do: "Nothing was sent"
   defp asked(%{turns_off?: false, answer: :yes, text: text}), do: text
@@ -135,12 +126,4 @@ defmodule OracWeb.Chat do
   defp asked(%{answer: :yes}), do: "Off"
   defp asked(%{answer: :no, on?: true}), do: "Left on"
   defp asked(%{answer: :no}), do: "Not turned off"
-
-  defp trouble(:no_key), do: "Claude is not set up yet."
-  defp trouble(:no_money), do: "Claude has no credit left."
-  defp trouble(:limit), do: "Claude has done enough for today. All buttons still work."
-  defp trouble(:no_internet), do: "Claude cannot be reached."
-  defp trouble(:too_much), do: "Ask for one thing at a time."
-
-  defp trouble(:other), do: "Claude could not answer that."
 end

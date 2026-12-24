@@ -161,6 +161,19 @@ defmodule Orac.Files.Follow do
     }
   end
 
+  @doc "The id of the room that a thing is in by its area, or `nil`. No file has to name it, eg for a puck."
+  @spec room_of(Files.files(), Inventory.t(), Memory.t(), entity :: String.t()) ::
+          String.t() | nil
+  def room_of(files, inventory, memory, entity) do
+    with %{area: "" <> area} <- Enum.find(inventory.things, &(&1.entity == entity)),
+         about = about(files, inventory, memory),
+         {_area, room} <- there(area, about) do
+      room.id
+    else
+      _nobody_knows -> nil
+    end
+  end
+
   defp named(sources, about) do
     for {_path, %{kind: :device} = source} <- sources,
         entity <- entities(source),

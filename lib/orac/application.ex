@@ -17,15 +17,16 @@ defmodule Orac.Application do
     files =
       files(Application.fetch_env(:orac, :files), Application.fetch_env!(:orac, :home_assistant))
 
-    children = [
-      OracWeb.Telemetry,
-      {Phoenix.PubSub, name: Orac.PubSub},
-      {Orac.Files.Server, files},
-      {Orac.House.OnSince, file: Path.join(data(), "on_since.json")},
-      Orac.House.Supervisor,
-      {Orac.Claude.Spending, file: Path.join(data(), "claude_spending.json")},
-      Orac.Chat.Supervisor | doors(App.here?())
-    ]
+    children =
+      [
+        OracWeb.Telemetry,
+        {Phoenix.PubSub, name: Orac.PubSub},
+        {Orac.Files.Server, files},
+        {Orac.House.OnSince, file: Path.join(data(), "on_since.json")},
+        Orac.House.Supervisor,
+        {Orac.Claude.Spending, file: Path.join(data(), "claude_spending.json")},
+        Orac.Chat.Supervisor
+      ] ++ doors(App.here?()) ++ voice(Application.fetch_env(:orac, :voice))
 
     # See https://elixir.hexdocs.pm/Supervisor.html
     # for other strategies and supported options
@@ -53,6 +54,10 @@ defmodule Orac.Application do
   end
 
   defp doors(false), do: [{Endpoint, key()}, {Closing, [Endpoint]}]
+
+  # Only a real Home Assistant brings what somebody says.
+  defp voice({:ok, options}), do: [{Orac.Voice.Door, options}]
+  defp voice(:error), do: []
 
   defp key, do: [secret_key_base: SigningKey.read!(data())]
   defp data, do: Application.fetch_env!(:orac, :data)

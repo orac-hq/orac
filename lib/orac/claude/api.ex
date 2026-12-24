@@ -16,6 +16,7 @@ defmodule Orac.Claude.Api do
 
   Options:
 
+  - `:model`: the Claude that answers (`Orac.Claude.Model`). With none, it is the one of the page.
   - `:url`: another address, for a test.
   - `:key`: a function that gives the key, as `Orac.Claude.Key.read/0` does.
   - `:limit`: a function that gives the limit of a day, as `Orac.Claude.Limit.of_a_day/0` does.
@@ -27,11 +28,10 @@ defmodule Orac.Claude.Api do
 
   require Logger
 
-  alias Orac.Claude.{Key, Limit, Prices, Spending, Stream}
+  alias Orac.Claude.{Key, Limit, Model, Prices, Spending, Stream}
 
   @url "https://api.anthropic.com/v1/messages"
   @version "2026-10-21"
-  @model "claude-opus-5-6"
 
   # The least of all. A remote control has to answer fast, and there is little to think about.
   @effort "low"
@@ -64,9 +64,11 @@ defmodule Orac.Claude.Api do
       ]
 
       url = String.to_charlist(Keyword.get(opts, :url, @url))
+      model = Keyword.get(opts, :model, Model.of_the_page())
 
       ask(%{
-        http: {url, headers, ~c"application/json", body(request)},
+        http: {url, headers, ~c"application/json", body(request, model)},
+        model: model,
         tell: tell,
         limit: Keyword.get(opts, :limit, &Limit.of_a_day/0),
         spending: Keyword.get(opts, :spending, Spending),
@@ -77,9 +79,9 @@ defmodule Orac.Claude.Api do
   end
 
   # The mark behind `system` is for a new chat, which begins with the same words. The other one is for the conversation.
-  defp body(%{system: system, tools: tools, messages: messages}) do
+  defp body(%{system: system, tools: tools, messages: messages}, model) do
     Jason.encode!(%{
-      model: @model,
+      model: model,
       max_tokens: @longest_answer,
       stream: true,
       system: [%{type: "text", text: system, cache_control: @keep}],
@@ -191,8 +193,8 @@ defmodule Orac.Claude.Api do
   end
 
   # The chat can end this process in the middle of an answer. So the sum of the day grows with each piece of it.
-  defp count(%{spending: spending}, stream, %{cost: before} = so_far) do
-    cost = Prices.of(@model, Stream.usage(stream))
+  defp count(%{spending: spending, model: model}, stream, %{cost: before} = so_far) do
+    cost = Prices.of(model, Stream.usage(stream))
     if cost != before, do: Spending.add(spending, cost - before)
     %{so_far | cost: cost}
   end
@@ -208,6 +210,7 @@ defmodule Orac.Claude.Api do
     Logger.info(
       "Claude answered in #{now() - since} ms, #{word} (#{answer.stop_reason}). Tokens in: #{new} new, " <>
         "#{written} into its cache, #{read} from its cache. Tokens out: #{out}. " <>
+        "Model: #{asked.model}. " <>
         "It cost #{Prices.words(cost)}, and today #{Prices.words(Spending.today(asked.spending))} in all"
     )
   end

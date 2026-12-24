@@ -80,6 +80,20 @@ defmodule Orac.HomeAssistant.App do
   end
 
   @doc """
+  Tells Home Assistant that Orac answers a voice assistant at this port. A person then finds it there with the things that
+  Home Assistant has discovered, and nothing happens until they add it.
+
+  This goes out at each start, because Orac can have another name in the network of the apps then. The Supervisor knows a
+  message that it has already.
+  """
+  @spec announce_voice(:inet.port_number()) :: :ok | {:error, term()}
+  def announce_voice(port) do
+    {:ok, name} = :inet.gethostname()
+    message = %{service: "wyoming", config: %{uri: "tcp://#{name}:#{port}"}}
+    with {:ok, _its_id} <- ask(:post, "/discovery", message), do: :ok
+  end
+
+  @doc """
   Opens the port for the phones and the tablets at home, or closes it.
 
   The port changes only when Orac starts again, and the Supervisor does that at once. So every page is away for a few

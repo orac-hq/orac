@@ -86,6 +86,12 @@ defmodule Orac.SupervisorServer do
   defp answer(conn, path, _about) when path in ["/addons/self/options", "/addons/self/restart"],
     do: say(conn, 200, %{result: "ok", data: %{}})
 
+  defp answer(conn, "/discovery", %{discovery: :refused}),
+    do: say(conn, 403, %{result: "error", message: "Apps must list services they provide"})
+
+  defp answer(conn, "/discovery", _about),
+    do: say(conn, 200, %{result: "ok", data: %{uuid: "the-id-of-the-message"}})
+
   defp say(conn, status, answer) do
     conn |> put_resp_content_type("application/json") |> send_resp(status, Jason.encode!(answer))
   end
