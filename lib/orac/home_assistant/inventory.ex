@@ -83,6 +83,10 @@ defmodule Orac.HomeAssistant.Inventory do
   defp area_of(%{"parent_device_id" => id}, devices), do: devices[id]["area_id"]
   defp area_of(_no_device, _devices), do: nil
 
+  @doc "What kind of an entity it is for Home Assistant, eg `\"light\"`."
+  @spec kind(thing()) :: String.t()
+  def kind(%{entity: entity}), do: entity |> String.split(".") |> hd()
+
   @doc "The same with what each entity says of itself."
   @spec with_names(t(), said()) :: t()
   def with_names(inventory, said) do

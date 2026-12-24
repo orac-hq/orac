@@ -65,6 +65,13 @@ defmodule Orac.Files.Type do
           hold: float() | nil
         }
 
+  @doc "Whether the things of this integration of Home Assistant get the type by themselves."
+  @spec fits?(t(), integration :: String.t() | nil) :: boolean()
+  def fits?(_type, nil), do: false
+
+  def fits?(type, integration),
+    do: Enum.any?(type.fits, &(Word.slug(&1) == Word.slug(integration)))
+
   # What each word after `can` stands for: a block of the panel, the keys that Home Assistant has an action for, and the keys
   # that need a command. The middle of a block for a level is one key for on and off.
   @can %{

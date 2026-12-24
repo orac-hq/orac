@@ -9,7 +9,7 @@ defmodule Orac.Files.Entities do
   not there, and a message says so.
   """
 
-  alias Orac.Files.{Fields, Word}
+  alias Orac.Files.{Fields, Text, Word}
 
   @type names :: %{(entity :: String.t()) => String.t()} | nil
 
@@ -32,6 +32,18 @@ defmodule Orac.Files.Entities do
     [kind, _id] = String.split(entity, ".")
     others = Map.keys(names) -- named
     Word.hint(entity, Enum.filter(others, &String.starts_with?(&1, kind <> ".")))
+  end
+
+  @doc """
+  Every entity ID that stands in a text, outside the notes. It counts also in a line that nobody can read, or in one of a file
+  that is in the wrong folder.
+  """
+  @spec named(String.t()) :: [String.t()]
+  def named(text) do
+    for {line, _number} <- Text.lines(text),
+        [line | _note] = String.split(line, ~r/(^| )#/, parts: 2),
+        entity <- Regex.scan(~r/[a-z][a-z0-9_]*\.[a-z0-9_]+/, String.downcase(line)),
+        do: hd(entity)
   end
 
   @doc "The hub of a file, or `nil` when the file names none, and what is wrong with it."

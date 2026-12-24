@@ -111,6 +111,26 @@ defmodule Orac.Files.Source do
     Path.join(path)
   end
 
+  @doc """
+  The names of the house and the room in whose folders a file is, as the person wrote them. It is `nil` for a file that is in
+  no room.
+  """
+  @spec room(path :: String.t()) :: {house :: String.t(), room :: String.t()} | nil
+  def room(path) do
+    with true <- String.valid?(path),
+         [house, room | _more] <- path |> String.split("/") |> Enum.drop(-1),
+         false <- Word.slug(house) in ["", @meta],
+         false <- Word.slug(room) == "" or keeps?(Word.slug(room)) do
+      {house, room}
+    else
+      _no_room -> nil
+    end
+  end
+
+  @doc "Whether Orac keeps this name of a folder in a house for itself, so that no room can have it."
+  @spec keeps?(name :: String.t()) :: boolean()
+  def keeps?(name), do: name in [@activities, @anywhere]
+
   @doc "Whether nobody looks at a file or a folder with this name, and at what is in it."
   @spec hidden?(name :: String.t()) :: boolean()
   def hidden?(name), do: String.starts_with?(name, ".")

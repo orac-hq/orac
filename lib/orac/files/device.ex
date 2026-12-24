@@ -154,7 +154,9 @@ defmodule Orac.Files.Device do
   defp name(_source, %{name: {name, _line}}, _room, _hub, _names), do: name
 
   defp name(source, fields, room, hub, names) do
-    case fields |> known_name(hub, names) |> without_room(room) do
+    name = known_name(fields, hub, names)
+
+    case if(room, do: Word.without_room(name, room), else: name) do
       "" -> Word.title(source.name)
       name -> name
     end
@@ -166,14 +168,6 @@ defmodule Orac.Files.Device do
 
   defp known_name(_fields, %{name: name}, _names), do: name
   defp known_name(_fields, nil, _names), do: ""
-
-  defp without_room(name, nil), do: name
-
-  defp without_room(name, room) do
-    if String.starts_with?(String.downcase(name) <> " ", String.downcase(room) <> " "),
-      do: name |> String.slice(String.length(room)..-1//1) |> String.trim(),
-      else: name
-  end
 
   @doc "The device with the others that its file names, and what is wrong with these names."
   @spec join(t(), Fields.t(), [Index.thing()]) :: {t(), [Fields.wrong()]}

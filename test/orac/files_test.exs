@@ -1087,6 +1087,25 @@ defmodule Orac.FilesTest do
                ["a/a.room, line 1: Home Assistant has no area 🛏. Is it 🛋?"]
     end
 
+    test "success: a room has the name that its area has now, unless its own file has one" do
+      files = %{
+        "home/living-room/living-room.room" => "area: Living Room\n",
+        "home/tv-den/lamp.device" => "type: light\nentity: light.den\n",
+        "home/attic/attic.room" => "area: TV Den\nname: Up There\n",
+        "home/cellar/lamp.device" => "type: light\nentity: light.cellar\n"
+      }
+
+      names = fn areas ->
+        things = read(files, nil, areas).things
+        for id <- ~w(living-room tv-den attic cellar), do: things["home/" <> id].name
+      end
+
+      assert names.(nil) == ["Living Room", "TV Den", "Up There", "Cellar"]
+
+      assert names.([%{id: "living_room", name: "Snug"}, %{id: "den", name: "tv den"}]) ==
+               ["Snug", "tv den", "Up There", "Cellar"]
+    end
+
     defp area("a"), do: "area: snug\n"
     defp area("b"), do: "area: Dads Room\n"
     defp area("c"), do: "area: living room\n"

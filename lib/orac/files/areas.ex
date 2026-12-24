@@ -6,20 +6,35 @@ defmodule Orac.Files.Areas do
   that Home Assistant has. It is `nil` when nobody has asked for them, and then nobody checks such a line.
   """
 
-  alias Orac.Files.{Fields, Word}
+  alias Orac.Files.{Fields, Source, Word}
   alias Orac.HomeAssistant.Inventory
 
   @type areas :: [Inventory.area()] | nil
+
+  @typedoc """
+  The folder of a room: its name, the area that the file of the room names, or `nil`, and the id of the area of each thing in
+  it.
+  """
+  @type folder :: %{
+          :name => String.t(),
+          :area => String.t() | nil,
+          :things => [String.t()],
+          optional(atom()) => term()
+        }
 
   @doc """
   The area that this word means, or `nil`. It is the one with this name, or else the one with this id, because an area
   keeps its id when it gets another name.
   """
-  @spec find(String.t(), [Inventory.area()]) :: Inventory.area() | nil
-  def find(word, areas) do
-    word = plain(word)
+  @spec find(String.t(), areas()) :: Inventory.area() | nil
+  def find(_word, nil), do: nil
 
-    Enum.find(areas, &(plain(&1.name) == word)) || Enum.find(areas, &(plain(&1.id) == word))
+  def find(word, areas) do
+    plain = plain(word)
+
+    # Two names can differ in a sign alone, eg `Den 1` and `Den-1`.
+    Enum.find(areas, &(&1.name == word)) || Enum.find(areas, &(plain(&1.name) == plain)) ||
+      Enum.find(areas, &(plain(&1.id) == plain))
   end
 
   # As with the name of a folder, only letters and digits count. A name can also have none, eg a picture of a sofa.
@@ -37,5 +52,42 @@ defmodule Orac.Files.Areas do
   def check({word, line}, areas) do
     hint = Word.hint(word, Enum.map(areas, & &1.name))
     if find(word, areas), do: [], else: [{line, "Home Assistant has no area #{word}#{hint}"}]
+  end
+
+  @doc """
+  The folder of each area, by the id of the area. An area that has none yet is not there.
+
+  A person can give a folder a name of its own, and forget the line `area`. Then the things in it say which area it is, if
+  they are all of one.
+  """
+  @spec folders([folder()], [Inventory.area()]) :: %{(area_id :: String.t()) => folder()}
+  def folders(folders, areas) do
+    {said, others} = Enum.split_with(folders, &(&1.area != nil and find(&1.area, areas) != nil))
+    fullest_first = Enum.sort_by(others, &length(&1.things), :desc)
+
+    ways = [
+      {said, &(find(&1.area, areas) == &2)},
+      {others, &(plain(&1.name) == plain(&2.name))},
+      {others, &(plain(&1.name) == plain(&2.id))},
+      {fullest_first, &(Enum.uniq(&1.things) == [&2.id])}
+    ]
+
+    for {folders, same?} <- ways, area <- areas, reduce: %{} do
+      found ->
+        free = folders -- Map.values(found)
+
+        case not is_map_key(found, area.id) && Enum.find(free, &same?.(&1, area)) do
+          %{} = folder -> Map.put(found, area.id, folder)
+          _has_one_or_none_fits -> found
+        end
+    end
+  end
+
+  @doc "The name of a new folder for this area. `taken` has the names that nothing else can get any more."
+  @spec new_folder(Inventory.area(), taken :: [String.t()]) :: String.t()
+  def new_folder(%{name: name, id: id}, taken) do
+    name = Enum.find([Word.slug(name), Word.slug(id)], "room", &(&1 != ""))
+    name = if Source.keeps?(name), do: name <> "-room", else: name
+    Word.free(name, taken)
   end
 end

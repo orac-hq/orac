@@ -1,0 +1,164 @@
+defmodule Orac.Files.FirstFileTest do
+  use ExUnit.Case, async: true
+
+  import Orac.TestInventory, only: [thing: 3, thing: 4]
+
+  alias Orac.Files.{Catalog, FirstFile, Source, Standard}
+
+  @loft %{area: "Loft", folder: "loft"}
+
+  # The types of Orac, and those of a person first, as `type/2` needs them.
+  defp types(own \\ %{}) do
+    {own, [], []} = Source.all(own)
+    {%{types: types}, []} = Catalog.read(own, Standard.sources())
+
+    {first, others} =
+      Enum.split_with(Map.values(types), &(&1.id in Enum.map(own, fn one -> one.id end)))
+
+    first ++ others
+  end
+
+  describe "who gets one" do
+    test "success: a light, a plug and a player that a person can use, in an area" do
+      for entity <- ["light.loft", "switch.loft", "media_player.loft"],
+          do: assert(FirstFile.one?(thing(entity, "Loft Thing", "loft")))
+    end
+
+    test "failure: one that is hidden, one in no area, and one whose device was never there" do
+      lamp = &thing("light.loft", &1, &2, &3)
+
+      for thing <- [
+            lamp.("Lamp", "loft", used?: false),
+            lamp.("Lamp", nil, []),
+            lamp.(nil, "loft", [])
+          ],
+          do: refute(FirstFile.one?(thing))
+    end
+
+    test "invariant: nothing that can open a door or start something else gets one" do
+      for kind <- ~w(scene script automation button cover lock siren valve alarm_control_panel
+                     input_boolean input_button group remote sensor binary_sensor),
+          do: refute(FirstFile.one?(thing(kind <> ".loft", "Loft Thing", "loft")))
+    end
+  end
+
+  describe "the type" do
+    for {integration, class, type} <- [
+          {"roku", "tv", "roku-tv"},
+          {"roku", "receiver", "roku"},
+          {"apple_tv", nil, "apple-tv"},
+          {"samsungtv", "tv", "samsung-tv"},
+          {"webostv", "tv", "tv"},
+          {"epson", "projector", "tv"},
+          {"sonos", "speaker", "speaker"},
+          {"denonavr", "receiver", "speaker"},
+          {"cast", nil, "player"},
+          {nil, nil, "player"}
+        ] do
+      test "success: a player of #{inspect(integration)} that is #{inspect(class)} is a #{type}" do
+        player =
+          thing("media_player.loft", "Loft", "loft",
+            integration: unquote(integration),
+            class: unquote(class)
+          )
+
+        assert FirstFile.type(player, types()) == unquote(type)
+      end
+    end
+
+    test "success: a light is one, and nobody knows what is in a plug" do
+      assert FirstFile.type(thing("light.loft", "Lamp", "loft", integration: "hue"), types()) ==
+               "light"
+
+      assert FirstFile.type(thing("switch.loft", "Plug", "loft", class: "outlet"), types()) == nil
+    end
+
+    test "success: a type of a person counts first, and only for what can have it" do
+      types =
+        types(%{
+          "meta/types/my-player.device" => "type: roku\nfits: Roku\n",
+          "meta/types/old-heater.device" => "type: heater\nfits: shelly\n"
+        })
+
+      type = fn entity, more -> FirstFile.type(thing(entity, "Thing", "loft", more), types) end
+      assert type.("media_player.loft", integration: "roku", class: "receiver") == "my-player"
+      assert type.("media_player.loft", integration: "roku", class: "tv") == "roku-tv"
+      assert type.("switch.loft", integration: "shelly") == "old-heater"
+      assert type.("light.loft", integration: "shelly") == "light"
+    end
+  end
+
+  describe "the name" do
+    defp name(name, type \\ "light", taken \\ []),
+      do: FirstFile.name(thing("light.loft", name, "loft"), type, @loft, taken)
+
+    test "success: it is the one in Home Assistant, without the room" do
+      assert name("Loft Reading Lamp") == "reading-lamp"
+      assert name("Paper Lantern") == "paper-lantern"
+      assert name("LOFT Lampe über dem Bett") == "lampe-über-dem-bett"
+    end
+
+    test "success: a thing with the name of its room, or with no letter, has the one of its type" do
+      assert name("Loft", "apple-tv") == "apple-tv"
+      assert name("💡") == "light"
+      assert name("Loft", nil) == "plug"
+    end
+
+    test "success: a name that means something else in a room stays free" do
+      assert name("Loft Lights") == "loft-lights"
+      assert name("Lights") == "loft-lights"
+      assert name("Off") == "loft-off"
+    end
+
+    test "success: the second one gets a number, and so does the next one" do
+      assert name("Loft Lamp", "light", ["lamp"]) == "lamp-2"
+      assert name("Loft Lamp", "light", ["lamp", "lamp-2", "lamp-4"]) == "lamp-3"
+    end
+
+    test "success: the panel of the room and a thing never have the same name" do
+      room = %{area: "TV", folder: "tv"}
+      assert FirstFile.name(thing("media_player.tv", "TV", "tv"), "tv", room, []) == "tv-2"
+    end
+
+    test "success: a very long name is cut" do
+      long = name("Lamp " <> String.duplicate("on the shelf ", 40))
+      assert long == "lamp-on-the-shelf-on-the-shelf-on-the-shelf-on-the"
+    end
+  end
+
+  describe "the text" do
+    test "success: a plug has no type, because a person has to say what is in it" do
+      assert FirstFile.text(thing("light.loft", "Lamp", "loft"), "light", []) ==
+               "type: light\nentity: light.loft\n"
+
+      assert FirstFile.text(thing("switch.loft", "Plug", "loft"), nil, []) ==
+               "entity: switch.loft\n"
+    end
+
+    test "success: the other parts of a player are there only when they have other names" do
+      player = thing("media_player.loft", "Loft", "loft")
+
+      beside = fn entities ->
+        parts = for entity <- entities, do: thing(entity, "Part", "loft")
+        FirstFile.text(player, "apple-tv", [player | parts])
+      end
+
+      assert beside.(["remote.loft", "binary_sensor.loft_keyboard_focus"]) ==
+               "type: apple-tv\nentity: media_player.loft\n"
+
+      assert beside.(["remote.box", "binary_sensor.box_keyboard_focus"]) ==
+               "type: apple-tv\nentity: media_player.loft, remote.box\n"
+
+      assert beside.(["remote.loft", "binary_sensor.typing"]) ==
+               "type: apple-tv\nentity: media_player.loft, binary_sensor.typing\n"
+    end
+
+    test "success: a sensor of another make says nothing about a text" do
+      player = thing("media_player.loft", "Loft", "loft")
+      sensor = thing("binary_sensor.loft_headphones", "Headphones", "loft")
+
+      assert FirstFile.text(player, "roku", [player, sensor]) ==
+               "type: roku\nentity: media_player.loft\n"
+    end
+  end
+end

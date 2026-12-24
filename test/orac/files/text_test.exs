@@ -144,4 +144,35 @@ defmodule Orac.Files.TextTest do
       assert {[], [%{number: 2}]} = Text.read("rename:\n  Up:Louder")
     end
   end
+
+  describe "a line that Orac writes" do
+    test "success: it has quotation marks only where it needs them" do
+      assert Text.line("area", "Dad's Den") == "area: Dad's Den\n"
+      assert Text.line("area", "Den # 1") == "area: \"Den # 1\"\n"
+      assert Text.line("area", ~S(The "Den" \o/)) == ~S(area: The "Den" \o/) <> "\n"
+      assert Text.line("area", ~S("Den" \o/)) == ~S(area: "\"Den\" \\o/") <> "\n"
+    end
+
+    for value <- [
+          "Den: 1",
+          "Den # 1",
+          "\"Den\"",
+          "'Den",
+          "- Den",
+          "[Den]",
+          "|",
+          "\\o/ \"",
+          "Off",
+          "2"
+        ] do
+      test "invariant: Orac reads the same value again: #{inspect(value)}" do
+        line = Text.line("area", unquote(value))
+        assert lines(line) == [{"area", unquote(value)}]
+      end
+    end
+
+    test "success: a line break in a name is a space" do
+      assert Text.line("area", " Dad's\n  Den ") == "area: Dad's Den\n"
+    end
+  end
 end

@@ -1,0 +1,116 @@
+defmodule Orac.Files.FirstFile do
+  @moduledoc """
+  The file that Orac writes for a thing of Home Assistant that has none, eg `home/loft/apple-tv.device`:
+
+      type: apple-tv
+      entity: media_player.loft
+
+  A person can change it later, as any other file.
+
+  Only lights, plugs, switches, TVs, players and speakers get one. A scene and a script get none, because each can open a
+  door or turn an alarm off. A person writes a file for those that everybody at home may start.
+  """
+
+  alias Orac.Files.{Type, Word}
+  alias Orac.HomeAssistant.Inventory
+
+  # The types that each kind of entity can have.
+  @types %{
+    "light" => ["light"],
+    "switch" => ["switch", "light"],
+    "media_player" => ["tv", "player", "speaker"]
+  }
+
+  # What Home Assistant says of a player, and its type when none fits its integration.
+  @classes %{"tv" => "tv", "projector" => "tv", "speaker" => "speaker", "receiver" => "speaker"}
+
+  # In each room, the tile that turns it off and the group with its lights have these names.
+  @kept ["off", "lights"]
+
+  # The longest name of a file, in characters.
+  @longest 50
+
+  @typedoc "The room of a thing: the name of its area, and the name of its folder as a part of an id."
+  @type room :: %{area: String.t(), folder: String.t()}
+
+  @doc """
+  Whether such a thing gets a file by itself. It has to be there for a person, and in an area. It has a name once its
+  device was there.
+  """
+  @spec one?(Inventory.thing()) :: boolean()
+  def one?(%{used?: used?, area: area, name: name} = thing),
+    do: used? and area != nil and name != nil and is_map_key(@types, Inventory.kind(thing))
+
+  @doc """
+  The type for this thing, or `nil`. A plug and a switch have none, because nobody but a person knows what is in them. But a
+  person can have a type of their own that fits. `types` has those of a person first.
+  """
+  @spec type(Inventory.thing(), [Type.t()]) :: String.t() | nil
+  def type(%{class: class, integration: integration} = thing, types) do
+    kind = Inventory.kind(thing)
+
+    fitting =
+      for type <- types,
+          Type.fits?(type, integration),
+          Enum.any?(@types[kind], &(&1 in type.is)),
+          do: type
+
+    case Enum.find(fitting, List.first(fitting), &("tv" in &1.is == (class == "tv"))) do
+      nil -> type_for(kind, class)
+      type -> type.id
+    end
+  end
+
+  defp type_for("light", _class), do: "light"
+  defp type_for("switch", _class), do: nil
+  defp type_for("media_player", class), do: Map.get(@classes, class, "player")
+
+  @doc """
+  The name of the file, with no ending: the name of the thing without that of its room. `taken` has the names that are in
+  this folder already.
+  """
+  @spec name(Inventory.thing(), type :: String.t() | nil, room(), taken :: [String.t()]) ::
+          String.t()
+  def name(%{name: name}, type, %{area: area, folder: folder}, taken) do
+    kept = [folder | @kept]
+    short = Word.without_room(name, area)
+
+    # Many players have only the name of their room.
+    names = if Word.slug(short) == "", do: [], else: [short, name, "#{area} #{name}"]
+    names = for one <- names, do: one |> Word.slug() |> String.slice(0, @longest) |> Word.slug()
+
+    names
+    |> Enum.find(type || "plug", &(&1 not in kept))
+    |> Word.free(kept ++ taken)
+  end
+
+  @doc "The text of the file. `beside` has the other things of the same device."
+  @spec text(Inventory.thing(), type :: String.t() | nil, beside :: [Inventory.thing()]) ::
+          String.t()
+  def text(thing, type, beside) do
+    entity = "entity: #{Enum.join([thing.entity | parts(thing, type, beside)], ", ")}\n"
+    if type, do: "type: #{type}\n" <> entity, else: entity
+  end
+
+  # The remote of a player, and what says that an Apple TV waits for a text. They have the name of the player, unless a
+  # person has changed one. Then the file has to say theirs, because `Orac.House.Appliance` looks for the same name.
+  defp parts(%{entity: "media_player." <> id}, type, beside) do
+    remote = other(beside, "remote.", id)
+    id = if remote, do: String.replace_prefix(remote, "remote.", ""), else: id
+
+    field =
+      if type == "apple-tv", do: other(beside, "binary_sensor.", id <> "_keyboard_focus")
+
+    Enum.filter([remote, field], & &1)
+  end
+
+  defp parts(_light_or_plug, _type, _beside), do: []
+
+  # The entity of this kind when it has another name than this one.
+  defp other(beside, kind, id) do
+    entities =
+      for %{entity: entity, used?: true} <- beside, String.starts_with?(entity, kind), do: entity
+
+    if (kind <> id) not in entities, do: List.first(entities)
+  end
+end

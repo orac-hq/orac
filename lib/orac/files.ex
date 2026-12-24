@@ -26,8 +26,7 @@ defmodule Orac.Files do
   @spec read(files(), Entities.names(), Areas.areas()) :: {[Place.t()], [Mistake.t()]}
   def read(files, names \\ nil, areas \\ nil) do
     {sources, misplaced, mistakes} = Source.all(files)
-    {by_orac, [], []} = Source.all(Standard.files())
-    {catalog, wrong_types} = Catalog.read(sources, by_orac)
+    {catalog, wrong_types} = Catalog.read(sources, Standard.sources())
 
     read =
       for(source <- sources, lines?(source), do: {source, Fields.read(source.kind, source.text)}) ++
@@ -40,7 +39,7 @@ defmodule Orac.Files do
           one <- Areas.check(area, areas),
           do: {source, one}
 
-    {rooms, houses} = places(sources, read)
+    {rooms, houses} = places(sources, read, areas)
     {devices, wrong_devices} = devices(read, rooms, catalog, names)
     {activities, wrong_activities} = activities(read, devices, rooms, names)
 
@@ -137,7 +136,7 @@ defmodule Orac.Files do
   defp or_lost(thing, _source), do: thing
 
   # The rooms and the houses, with nothing in them. Each folder is one.
-  defp places(sources, read) do
+  defp places(sources, read, areas) do
     fields =
       for {%{kind: kind, id: id}, {%{} = fields, _wrong}} <- read,
           kind in [:room, :location],
@@ -149,20 +148,23 @@ defmodule Orac.Files do
 
     rooms =
       for [location, room] <- folders, house = Word.slug(location) do
-        place(house <> "/" <> Word.slug(room), house, room, fields)
+        place(house <> "/" <> Word.slug(room), house, room, fields, areas)
       end
 
     houses =
-      for [location | _room] <- folders, do: place(Word.slug(location), "", location, fields)
+      for [location | _room] <- folders,
+          do: place(Word.slug(location), "", location, fields, nil)
 
     {Enum.uniq_by(rooms, & &1.id), Enum.uniq_by(houses, & &1.id)}
   end
 
-  defp place(id, folder, name, fields) do
+  # A room has the name of its area, as Home Assistant has it now, unless its file has another one.
+  defp place(id, folder, name, fields, areas) do
     fields = fields[id] || %{}
     {area, _line} = fields[:area] || {nil, nil}
     {address, _line} = fields[:home_assistant] || {nil, nil}
-    {name, _line} = fields[:name] || {area || Word.title(name), nil}
+    there = Areas.find(area || name, areas) || %{name: area || Word.title(name)}
+    {name, _line} = fields[:name] || {there.name, nil}
     show? = not match?(%{show: {false, _line}}, fields)
 
     %Place{

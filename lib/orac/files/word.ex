@@ -41,6 +41,24 @@ defmodule Orac.Files.Word do
   defp capital(word), do: String.capitalize(word)
 
   @doc """
+  The name of a thing without that of its room, eg `"Lamp"` for `"Loft Lamp"` in the loft. It is empty for a thing that has
+  the name of its room alone.
+  """
+  @spec without_room(String.t(), room :: String.t()) :: String.t()
+  def without_room(name, room) do
+    if String.starts_with?(String.downcase(name) <> " ", String.downcase(room) <> " "),
+      do: name |> String.slice(String.length(room)..-1//1) |> String.trim(),
+      else: name
+  end
+
+  @doc "This name for a file, or the same one with a number, eg `\"lamp-2\"`, when it is taken."
+  @spec free(String.t(), taken :: [String.t()]) :: String.t()
+  def free(name, taken) do
+    with_numbers = Stream.map(Stream.iterate(2, &(&1 + 1)), &"#{name}-#{&1}")
+    if name in taken, do: Enum.find(with_numbers, &(&1 not in taken)), else: name
+  end
+
+  @doc """
   The one of these words that this one probably should be, or `nil` when none is near.
 
   A word is near when few letters differ, or when it goes on after this one, as `HDMI 1` does after `HDMI`. Of two that are

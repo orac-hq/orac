@@ -44,6 +44,19 @@ defmodule Orac.Files.Text do
     {finish(state.lines), Enum.reverse(state.wrong)}
   end
 
+  @doc "A line with this word and this value, as `read/1` takes it in. It has quotation marks only where it needs them."
+  @spec line(word :: String.t(), value :: String.t()) :: String.t()
+  def line(word, value) do
+    # A name from another program can have a line break in it.
+    value = value |> String.replace(~r/\s+/u, " ") |> String.trim()
+    plain = "#{word}: #{value}\n"
+
+    case read(plain) do
+      {[%{value: ^value}], []} -> plain
+      _needs_marks -> "#{word}: \"#{String.replace(value, ~r/["\\]/, "\\\\\\0")}\"\n"
+    end
+  end
+
   @doc """
   The lines of a text, each with its number.
 

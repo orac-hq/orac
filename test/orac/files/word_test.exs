@@ -43,4 +43,17 @@ defmodule Orac.Files.WordTest do
     assert Word.hint("aks", ["ask", "all"]) == ". Is it ask?"
     assert Word.hint("Netflix", ["ask", "all"]) == ""
   end
+
+  test "success: in its room, a thing needs no name of the room" do
+    assert Word.without_room("Loft Lamp", "Loft") == "Lamp"
+    assert Word.without_room("LOFT  lamp", "Loft") == "lamp"
+    assert Word.without_room("Loft", "Loft") == ""
+    assert Word.without_room("Lofty Lamp", "Loft") == "Lofty Lamp"
+  end
+
+  test "success: a name that is taken gets the first number that is free" do
+    assert Word.free("lamp", ["lamp-2"]) == "lamp"
+    assert Word.free("lamp", ["lamp"]) == "lamp-2"
+    assert Word.free("lamp", ["lamp-2", "lamp", "lamp-4"]) == "lamp-3"
+  end
 end
