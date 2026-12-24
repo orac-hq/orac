@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+#
+# The built-in `fmt`. `elixir` and `rust` are catalogue command lines and need
+# nothing here; `swift` and `md` need shipped code and are implemented below.
+#
+# `fmt` MUTATES. Its read-only counterpart is `check format`, and the two are
+# deliberately not the same command: there is one formatting gate, and it is
+# `check format`, which is why `fmt --check`, which some corpus projects grew,
+# does not ship.
+#
+set -euo pipefail
+
+# shellcheck source=lib/gatecmd
+. "${DEVBIN_LIB:?run me through bin/devbin}/gatecmd"
+
+# _fmt_skip_without <tool> <install-hint> -- true when the formatter is present.
+#
+# A MISSING FORMATTER SKIPS, loudly, and does not fail the run. That is the
+# opposite of what a gate does, and the difference is the point: a gate that
+# examines nothing and exits 0 is a false green, because it claims a verdict it
+# did not reach. `fmt` claims no verdict -- it either formatted what it could or
+# said which formatter it could not find. The gate that WILL go red on
+# unformatted Swift is `check format`, and that one must never skip.
+#
+# Loud, though. Silence here would be indistinguishable from having formatted
+# the files, which is exactly the failure IN-AG-NO-SILENT-001 forbids.
+_fmt_skip_without() {
+  command -v "$1" >/dev/null 2>&1 && return 0
+  warn "$1 not found -- skipping (${2})"
+  return 1
+}
+
+# builtin_fmt_swift -- swift-format over the project's Swift sources.
+#
+# `format --in-place`, with the subcommand SPELLED OUT even though `format` is
+# swift-format's default. This half worked either way, which is exactly why its
+# twin's breakage went unseen for so long: the two lines no longer looked like
+# a pair, so nothing invited the comparison that would have caught `--lint`.
+builtin_fmt_swift() {
+  # It formats every *.swift under the root, so a path would be dropped unread
+  # and the run would read as if it had formatted only that path (issue
+  # If738d64). Refused before the skip, so a host without swift-format refuses
+  # it too.
+  [ $# -eq 0 ] ||
+    die "fmt swift takes no arguments (got: $*)
+       It formats every *.swift under the root. Format one file with
+       swift-format itself, eg 'swift-format format --in-place <path>'."
+  _fmt_skip_without swift-format "$_DEVBIN_SWIFT_FORMAT_HINT" || return 0
+  local -a corpus
+  swift_corpus_args corpus
+  # A PARTIAL LIST FAILS fmt, AND WHAT IT LISTED IS FORMATTED (issue 0139). The
+  # pipeline's status is this function's, under pipefail, and find's error
+  # names what it could not read: a verb that acts may act on what it found, as
+  # clean does, where its twin in check is a gate and refuses.
+  #
+  # The file set is swift_corpus_args', check format's too.
+  # find-status: this function's, under pipefail, with find's error shown.
+  find_walk "${corpus[@]}" | xargs -0 swift-format format --in-place
+}
+
+# builtin_fmt_md -- prettier over Markdown.
+#
+# ROOT ONLY unless given explicit paths, and that restraint is the whole reason
+# this is shipped code rather than a catalogue command line. prettier strips the
+# column alignment out of Markdown tables. Devbin's own standards require tables
+# to stay aligned, so a `fmt md` that swept the tree would silently undo a
+# formatting rule the project holds -- and it would do it across intent/ and
+# docs/, which are the directories most likely to be full of tables.
+#
+# One project learned this and encoded it. Naming paths explicitly is the way to
+# format a file under those directories deliberately.
+#
+# NO `--prose-wrap` FLAG, AND ITS ABSENCE IS THE POINT (issue 0054, raised by a
+# consumer). This carried `--prose-wrap never` and a CLI FLAG BEATS A CONFIG
+# FILE, so `fmt md` imposed a prose style on every project that vendors devbin
+# while that project's own `.prettierrc.json` -- and every other prettier caller
+# in it, commit hooks included -- used a different one. The two then disagreed
+# about the same file, and the disagreement surfaced as a large phantom diff on
+# a file the author had just committed clean. Measured: 110 changed
+# lines on one document, 489 on another, against a tree that bare prettier
+# reproduces byte for byte.
+#
+# DEVBIN HAS NO BUSINESS HOLDING A CONSUMER'S PROSE STYLE. `.prettierrc.json` is
+# the mechanism prettier provides for exactly this, it is per-project, and it is
+# honoured by every caller rather than one. A project that wants prose unwrapped
+# sets `"proseWrap": "never"` there and gets it EVERYWHERE, which is the thing
+# the flag could never deliver.
+#
+# A GIVEN PATH THAT PRETTIER SKIPS FAILS fmt md, AND WHAT IT LISTED IS
+# FORMATTED (issue Ifd82a4d). prettier skips a file that a .gitignore or a
+# .prettierignore names, says nothing of it, and exits 0, so a path given that
+# it never formatted read green. prettier lists each file that it processes,
+# changed or not, so once it has run, each path given is read against that
+# list: a file that the list does not name, and a folder in which it names no
+# file, is named and fails the run. A file skipped in a folder where others
+# were processed is the project's own ignore, as it is in the bare sweep, which
+# is not read against the list. It is fmt swift's rule (issue 0139): a verb
+# that acts may act on what it found, where its twin in check is a gate and
+# refuses.
+builtin_fmt_md() {
+  _fmt_skip_without npx "install Node.js" || return 0
+  if [ $# -eq 0 ]; then
+    warn "root Markdown only -- intent/ and docs/ are NOT swept: prettier strips table column alignment"
+    warn "pass explicit paths to format a file there deliberately"
+    _fmt_md_prettier ./*.md
+    return
+  fi
+  local out rc=0
+  out="$(_fmt_md_prettier "$@")" || rc=$?
+  [ -z "$out" ] || printf '%s\n' "$out"
+  if ! _fmt_md_unlisted "$out" "$@"; then
+    [ "$rc" -ne 0 ] || rc=1
+  fi
+  return "$rc"
+}
+
+# _fmt_md_prettier <arg>... -- run prettier's --write over each <arg>. It is
+# the one place that says how fmt md runs prettier: the bare sweep and the run
+# over given paths both call it.
+_fmt_md_prettier() {
+  npx --yes prettier --write "$@"
+}
+
+# _fmt_md_listed <out-var> <text> -- <out-var>, an array, set to each file that
+# prettier's --write output <text> lists: the text of a line before its last
+# " <n>ms", once colour codes and each " (<word>)" at its end are gone.
+# prettier 2 and 3 print `<path> <n>ms` for each file that they process, and
+# prettier 3 adds ` (unchanged)` for a file that it did not change. FORCE_COLOR
+# puts colour codes round the name of an unchanged file, in a pipe too. Pure.
+_fmt_md_listed() {
+  local -n _fml_out="$1"
+  local _fml_text
+  _fml_out=()
+  _fml_text="$(printf '%s\n' "$2" | strip_ansi |
+    log_awk '{ while (sub(/ \([a-z]+\)$/, "")) { } }
+      match($0, / [0-9]+ms$/) && RSTART > 1 { print substr($0, 1, RSTART - 1) }')" || return
+  [ -z "$_fml_text" ] || mapfile -t _fml_out <<<"$_fml_text"
+}
+
+# _fmt_md_unlisted <text> <arg>... -- name each path in <arg>..., the words
+# given to prettier, that prettier did not process by its output <text>, and 1
+# when there is one: a file that no listed path names (-ef), and a folder in
+# which no listed file lies (path_at_or_below, each listed file resolved by
+# real_path). A word that starts with -, and the word after an option that
+# takes a path, are prettier's own, up to a --. A word that names no file or
+# folder, as a pattern that prettier expands does, fails the run only when
+# prettier listed no file at all, and only then does the run print a closing
+# line that says so. A run that named a path has said why it fails.
+_fmt_md_unlisted() {
+  local -a _fmu_listed
+  local _fmu_w _fmu_f _fmu_at _fmu_skip=0 _fmu_opts=1 _fmu_words=0 _fmu_rc=0
+  _fmt_md_listed _fmu_listed "$1" || return
+  shift
+  for _fmu_w in "$@"; do
+    if [ "$_fmu_skip" = 1 ]; then
+      _fmu_skip=0
+      continue
+    fi
+    if [ "$_fmu_opts" = 1 ]; then
+      case "$_fmu_w" in
+        --)
+          _fmu_opts=0
+          continue
+          ;;
+        --config | --ignore-path | --plugin | --plugin-search-dir | --cache-location)
+          _fmu_skip=1
+          continue
+          ;;
+        -*) continue ;;
+      esac
+    fi
+    _fmu_words=$((_fmu_words + 1))
+    if [ -d "$_fmu_w" ]; then
+      for _fmu_f in "${_fmu_listed[@]}"; do
+        real_path "$_fmu_f" _fmu_at
+        path_at_or_below "$_fmu_at" "$_fmu_w" && continue 2
+      done
+      warn "prettier processed no file in $_fmu_w: a .gitignore or a .prettierignore can name its files"
+      _fmu_rc=1
+    elif [ -e "$_fmu_w" ]; then
+      for _fmu_f in "${_fmu_listed[@]}"; do
+        [ "$_fmu_f" -ef "$_fmu_w" ] && continue 2
+      done
+      warn "prettier did not process $_fmu_w: a .gitignore or a .prettierignore can name it"
+      _fmu_rc=1
+    fi
+  done
+  if [ "$_fmu_rc" -eq 0 ] && [ "$_fmu_words" -gt 0 ] && [ "${#_fmu_listed[@]}" -eq 0 ]; then
+    warn "prettier listed no file that it processed, so fmt md cannot say that it formatted a path that it was given"
+    _fmu_rc=1
+  fi
+  return "$_fmu_rc"
+}
+
+run_builtin_gate fmt "$@"

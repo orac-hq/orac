@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+#
+# The built-in `test` command. Every option is a catalogue entry -- mix, credo,
+# rust, swift, lua, shell -- so this file has nothing of its own to do beyond
+# handing the option to the shared gate body, and defining the one option
+# whose row is @builtin: shell.
+#
+# `test all` never reaches here: the dispatcher synthesises it from the ACTIVE
+# option list and calls each option in turn, so a project's declared
+# languages decide what `all` runs.
+#
+set -euo pipefail
+
+# shellcheck source=lib/gatecmd
+. "${DEVBIN_LIB:?run me through bin/devbin}/gatecmd"
+# shellcheck source=lib/batsuite
+. "$DEVBIN_LIB/batsuite"
+
+# builtin_test_shell [args...] -- the shell option (issue 0339): the project's
+# tests/ through bats_suite_cmd (lib/batsuite), the one command for a bats
+# suite, devbin's own `test bats` too (issue I70f93a5). Handed nothing, which is
+# what `all` hands it, the whole suite runs in two lanes; handed paths or bats
+# flags, it is a targeted run, and tests/ is added only when no argument is a
+# path.
+builtin_test_shell() {
+  local -a cmd
+  bats_suite_cmd cmd tests "$@"
+  "${cmd[@]}"
+}
+
+run_builtin_gate test "$@"

@@ -1,0 +1,11 @@
+# Devbin is the work of others, so GitHub leaves it out of the languages and folds it in a change.
+bin/devbin linguist-vendored
+bin/.devbin/lib/** linguist-vendored
+
+# >>> devbin: line endings >>>
+# Written by devbin install and kept by devbin upgrade, which replace
+# what is between these two lines: the vendored runtime checks out with
+# LF line endings on every machine, Windows included.
+bin/devbin text=auto eol=lf
+bin/.devbin/** text=auto eol=lf
+# <<< devbin: line endings <<<
