@@ -1,0 +1,235 @@
+defmodule Orac.House do
+  @moduledoc """
+  The contract between the core of the app and its screens.
+
+  A screen reads the rooms and tells the core what a person did. It calls nothing else in `Orac`,
+  except for the names and the words of the keys in `Orac.House.Key`, and `Orac.Chat` for the talk with Claude.
+
+  ## Read
+
+  `rooms/0` gives the rooms as they are now, each a `Orac.House.Room`. After `subscribe/0`, the
+  calling process gets `{:rooms, rooms}` with every room each time one of them changes. Every
+  screen gets the same message, so all the open pages stay in step.
+
+  ## Push a tile
+
+  `push/2` does the one thing that a tile does. The screen does not know what that is. The tile then
+  shows `:changing` until the house answers.
+
+  A hub starts one activity at a time. While it does, a push on another one waits for the end of that
+  start, and takes the place of one that waits already. So a room ends in what a person pushed last.
+
+  A hub can say half a minute late that an activity runs. Home Assistant is done with the start long before that. So 2
+  seconds after Home Assistant is done, the tile shows `:on`, and the keys of that hub are in `keys`. A push on another
+  activity goes on to wait until the hub has said it. After a push in a room that was off for a long time, the tile
+  waits for the sign of the television too, if the list of rooms says that this television can sleep through its key for
+  on.
+
+  An activity that already runs stays as it is. But the television can be off, because a person used
+  another remote, and no hub sees that. So such a push turns the television of that activity on. In the
+  same way, a push on the tile for off turns the television off in a room that is off already.
+
+  In some rooms, the speaker shows that the television came on. The list of rooms says in which ones. There, the
+  core can see a television that missed the keys of the hub and stayed off after a push. It sends that one its
+  key for on 1 second after the hub is done, and again after 6 and 12 seconds more, as long as it stays off.
+  When it comes on by that, the key for the input of the activity follows 6 seconds later. In that time the tile
+  shows `:on`, as the hub says. A push on another tile ends this, and so does a key for that television, or a
+  break in the link to Home Assistant. A push on the same tile sends both keys at once.
+
+  That speaker still shows the television in the first minutes after that one went off. After a push in that time,
+  one key for on goes out, and nothing more.
+
+  When the television went off by itself, a hub's own "off" can turn it on. So some seconds after the hub
+  is done with a push on the tile for off, the core sends the television its key for off once more. A new
+  push, or a key for a device of that hub, takes this back.
+
+  In some activities, a hub's own "off" leaves the television on, unless a key goes out before it. The list
+  of rooms says in which ones. There, a push on the tile for off sends that key at once, and the hub's "off"
+  follows 2.5 seconds later. The tile shows `:changing` from the push on, and the keys of that hub are out of
+  `keys`. In that time, another push on it changes nothing, and a push on an activity takes the "off" back.
+
+  ## Press a key
+
+  `press/2` says that a key went down, and `release/2` that a person let it go. The core sends the
+  key at once. While a person holds an arrow, a volume key or a channel key, the core repeats it.
+
+  A release can get stuck on its way, eg when the Wi-Fi of a screen stops for a moment. So a key repeats only
+  while the screen goes on to say that it is down, with `still_down/2`:
+
+  - Say it 0.3 seconds after the press, and then every 0.3 seconds until the release. Only the keys of
+    `Orac.House.Key.repeats?/1` need it. The first repeat is due 0.4 seconds after the press, and the
+    fastest keys then repeat every 0.15 seconds.
+  - Each word allows two repeats. Many words at once allow two as well.
+  - With no word, the key waits. The next word lets it go on, and the first repeat follows some time after that
+    word, so that a release right behind it comes first.
+
+  A key belongs to what runs in a room, or to one device:
+
+  - with the id of a room, eg `press("living_room", :up)`, the key does what it does in the activity
+    that runs there. The core knows which device takes it;
+  - with the ids of a room and of a device, eg `press({"living_room", "tv"}, :power_off)`, it
+    goes to that device alone. It works while nothing runs, and it leaves what runs as it is. The volume
+    and the mute are different: they do the same for each device of a room, because they go to its speaker.
+
+  For both:
+
+  - A key is in the `keys` of a room or a device when a press of it is accepted now, and only then.
+  - While a hub starts an activity or turns its room off, Home Assistant keeps every key for that hub,
+    and at the end it sends them all at once. So in that time those keys are out of `keys`, and a
+    press gives `{:error, :changing}`. The volume and the mute never go through the hub, and they work.
+  - One hold of `:volume_up` makes the sound louder by 20 points at most. To go on, a person lets go
+    and presses again. The other keys have no such limit.
+  - A speaker that starts to play its television goes to 0 by itself, and about 3 seconds later it is back at
+    its level. In that time the `volume` of the room keeps the level from before the start, and a volume key
+    counts from it. So `:volume_up` at 30 asks for 32, also while the speaker says 0.
+  - A press of a key that is already down does nothing. So the key repeat of a browser is harmless.
+  - Send one release for each press, also when a finger slides off the key.
+  - The core lets a key go by itself when the process that pressed it ends. A key that is down
+    repeats no more when it stops working, when a device does not take it, and after 4 seconds.
+
+  ## Tap a key
+
+  `tap/2` is for a caller that presses a key for a moment and wants to know what became of it, eg the chat. It is a
+  press and its release in one. The key goes out once, and nobody has to let it go. It gives `{:ok, ref}`, and then
+  the calling process gets one message:
+
+  - `{:tapped, ref, :taken}`: Home Assistant sent the key, and the device has no error. For a device behind a
+    Harmony Hub it only says that the hub has it.
+  - `{:tapped, ref, {:not_taken, device}}`: the device did not take it, or nobody can say that it did, eg because the
+    link to Home Assistant ended. `device` is its name.
+
+  ## Send a text
+
+  `send_text/2` types a text for a person, eg into the search of an app. It goes to what runs in the room. A room says
+  in `remote.text` whether that takes a text, as `Orac.House.Remote` says. It gives `:ok` when the text is on its
+  way. It goes out once. Then the calling process gets one message:
+
+  - `{:text, room_id, :ok}`: the device took it, with no error. The app on the television can still ignore it, and
+    nobody says so.
+  - `{:text, room_id, :failed}`: the device did not take it, or nobody can say that it did.
+
+  A text can be a password. So it goes into no log, and no other screen hears of it.
+
+  - `longest_text/0` is how many characters a text can have. A line break becomes a space.
+  - An Apple TV takes a text only while an app there has a text field open. Else `send_text/2` gives
+    `{:error, :closed}`. A new text takes the place of the one in the field.
+  - A Roku gets one letter at a time, about 0.1 seconds for each, so the message can come some seconds later. A Roku
+    does not say whether an app has a text field open.
+  - A Roku adds each text to the one in the field. So the core first takes the last text away, one key for each letter
+    that it sent itself. One key too many can leave the search. So it does that only when all of this is true: the Roku
+    took that text, at most 2 minutes ago; the text had nothing but plain letters, digits and single spaces; the same
+    app is still in front; and no key and no push went to that Roku since. Else the new text comes after the old one.
+    The core does not see what a person does with the Roku's own remote.
+  - A text goes out in its place among the keys for that device. A key waits behind it for 1 second, as behind another
+    key, and so does a text.
+
+  ## When a device does not take it
+
+  `press/2` and `push/2` give `:ok` as soon as the core has the key or the push. The device can still miss it.
+  Then the process that called gets `{:not_taken, target, key, device}`:
+
+  - `target` and `key` are the ones of the press. `device` is the name of the device that did not take the
+    key, eg `"Roku"`. It is not always the one of the page: the volume of an Apple TV can go to the television.
+  - One press brings one such message at most, also when the key repeats.
+  - `keys` stays as it is, because the next press can work.
+  - The tile of a push shows `:failed`, and no message comes. But a push on what runs already leaves its tile
+    as it is, so that one brings `{:not_taken, room_id, tile_id, device}`. There, `device` is `nil` when the
+    tile has no device of the room behind it, eg a scene.
+
+  The message comes when Home Assistant refuses the key. A Roku, or an Apple TV with a remote of its own in
+  Home Assistant, can also hang. Then each key ends after 5 seconds, and nobody can take one back. So such a
+  device gets one key at a time:
+
+  - The next press waits until the device is done with the one before. After 1 second it is dropped, and the
+    message comes. So no key goes out more than 1 second after its press.
+  - The message also comes when a key that went out has no answer after 1 second. The device can still take
+    that one later.
+
+  ## A room with no hub
+
+  Some rooms have no Harmony Hub. The app makes their activities itself, eg `Watch Roku`. A screen
+  treats them like the others. This is what differs:
+
+  - A room is there before somebody sets up its devices. It then has no tiles, no devices, no remote
+    and no volume. When a part of its devices is there, it has what those can do.
+  - The television is the speaker of the room. When Home Assistant does not have it, the volume keys go to
+    the Apple TV, and that one passes them on over HDMI. There is no mute then, and `volume` is `nil`. Some
+    Apple TVs do not pass them on, and the list of rooms says which. There, no volume key is in `keys` or `has`.
+    The app does not see such a television, so an activity is on while its player is awake.
+  - The app can also have a television for its sound alone, eg an old Samsung TV. It is a device with
+    `:volume_up`, `:volume_down` and `:mute`, and the other devices of the room have those three from it. They
+    are in `keys` while that television is on. It never reports a level, so `volume` is `nil`, also while it is
+    mute. The tiles do not depend on it: the activity is on while its player is awake.
+  - An Apple TV can sleep on after a push, eg in the first seconds after its "off", and it does not say so. So
+    the core wakes it again 6 seconds later, three times at most, and the tile shows `:changing` until then.
+    When it does not wake up, the tile shows `:failed`, about 28 seconds after the push. A push on the tile for
+    off ends this, and so does a press of `:power_off` in that room.
+  - The Apple TV can still wake after that, by a wake that is on its way. So the tile for off shows `:changing` for
+    6 seconds. When the Apple TV wakes in that time, the core sends it to sleep once more, 6 seconds later, and
+    the tile shows `:changing` until then. Any other push or key in that room takes this back. A press of
+    `:power_off` does what the tile does here.
+  - The key `:power_on` of an Apple TV does what its tile does. It works also while Home Assistant is not
+    connected to that Apple TV, and then none of its other keys does.
+  - Another television says it last that it is on, up to 50 seconds after the push. A push on an activity
+    that is still on its way goes out again, so a person does not have to wait that long.
+  - Each key goes straight to its device. So the keys also work while an activity starts, except for
+    those of a television that is off.
+  """
+
+  alias Orac.House.{Key, Room, Server, TypedText}
+
+  @typedoc "What a key belongs to: what runs in a room, or one device of a room."
+  @type target :: String.t() | {room_id :: String.t(), device_id :: String.t()}
+
+  @type refusal ::
+          :unknown_room
+          | :unknown_tile
+          | :unknown_device
+          | :no_answer
+          | :changing
+          | :nothing_runs
+          | :no_such_key
+
+  @doc "The rooms as they are now, in order."
+  @spec rooms(GenServer.server()) :: [Room.t()]
+  def rooms(server \\ Server), do: GenServer.call(server, :rooms)
+
+  @doc "Sends the calling process `{:rooms, rooms}` each time a room changes."
+  @spec subscribe(GenServer.name()) :: :ok | {:error, term()}
+  def subscribe(server \\ Server),
+    do: Phoenix.PubSub.subscribe(Orac.PubSub, Server.topic(server))
+
+  @doc "Does what the tile does."
+  @spec push(String.t(), String.t(), GenServer.server()) :: :ok | {:error, refusal()}
+  def push(room_id, tile_id, server \\ Server),
+    do: GenServer.call(server, {:push, room_id, tile_id})
+
+  @doc "The key went down."
+  @spec press(target(), Key.t(), GenServer.server()) :: :ok | {:error, refusal()}
+  def press(target, key, server \\ Server), do: GenServer.call(server, {:press, target, key})
+
+  @doc "Presses the key for a moment. The caller then gets one message, `{:tapped, ref, result}`."
+  @spec tap(target(), Key.t(), GenServer.server()) :: {:ok, reference()} | {:error, refusal()}
+  def tap(target, key, server \\ Server), do: GenServer.call(server, {:tap, target, key})
+
+  @doc "Types the text for a person. The caller then gets one message, `{:text, room_id, :ok | :failed}`."
+  @spec send_text(String.t(), String.t(), GenServer.server()) ::
+          :ok | {:error, refusal() | :closed | :empty | :too_long}
+  def send_text(room_id, text, server \\ Server) do
+    with {:ok, text} <- TypedText.new(text),
+         do: GenServer.call(server, {:send_text, room_id, text})
+  end
+
+  @doc "How many characters a text can have."
+  @spec longest_text() :: pos_integer()
+  defdelegate longest_text, to: TypedText, as: :longest
+
+  @doc "The key is still down. It does nothing for a key that is not, eg when the word comes too late."
+  @spec still_down(target(), Key.t(), GenServer.server()) :: :ok
+  def still_down(target, key, server \\ Server),
+    do: GenServer.call(server, {:still_down, target, key})
+
+  @doc "A person let the key go. A key that is not down stays as it is."
+  @spec release(target(), Key.t(), GenServer.server()) :: :ok
+  def release(target, key, server \\ Server), do: GenServer.call(server, {:release, target, key})
+end

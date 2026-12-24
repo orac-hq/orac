@@ -1,0 +1,128 @@
+defmodule Orac.Chat do
+  @moduledoc """
+  The contract between the core and the page on which a person talks to Claude.
+
+  Claude has the same buttons as the page, and no others. It pushes and presses them at once, but it asks the person
+  before something goes off. The app itself holds that back, whatever Claude says.
+
+  ## One chat for each tab
+
+  A tab of a browser has a chat of its own, with an id that nobody can guess. The core keeps the chat, so it is still
+  there when the page comes back. It forgets a chat one hour after its last use.
+
+  ## Read
+
+  `open/1` gives the chat as it is now. From then on, the calling process gets `{:chat, chat}` with the whole chat
+  after each change. While Claude writes, that is five times in a second at most.
+
+  The `state` of a chat is one of these:
+
+  - `:ready`: Claude waits for the person.
+  - `:thinking`: Claude answers, or the app does what Claude asked for. Only `clear/1` ends that early.
+  - `:asking`: Claude wants to turn something off, and the app waits for a yes or a no. The person can write too.
+
+  ## The lines
+
+  `lines` has all that was said and done, the oldest first. Each line is a map with an `id` that stays the same, and
+  a `kind`:
+
+  - `:person`: what the person said, in `text`.
+  - `:claude`: what Claude says, in `text`. It grows while Claude writes.
+  - `:did`: a tile that Claude pushed, or keys that it pressed. `text` has the words of the page, eg `"Volume up × 3"`,
+    `room` is the name of the room, and `device` is the name of the device, or `nil` for what runs in the room.
+    `result` is `:doing`, and then `:ok` or `:failed`. A push can take 20 seconds, so its result can come after the
+    answer of Claude. `:ok` says that the device has the key, or that the tile is where the push wanted it.
+  - `:ask`: Claude wants to turn off `device` in `room`, or the whole room when `device` is `nil`. `on?` is `false`
+    if the app knew at that moment that it was off already, and it never changes. The app does not know that of a
+    device behind a hub, so there it is `true`. `answer` is `nil` while the app waits. Then it is `:yes`, `:no`, or
+    `:dropped` when nobody answered in one minute, the person wrote something new, or it went off meanwhile.
+  - `:trouble`: Claude could not answer, or not to the end. `reason` is one of `t:Orac.Claude.trouble/0`.
+
+  Only one question is open at a time. The next one comes when the person has answered it.
+  """
+
+  alias Orac.Chat.Server
+  alias Orac.House
+
+  defstruct state: :ready, lines: []
+
+  @type id :: String.t()
+
+  @type line ::
+          %{id: integer(), kind: :person | :claude, text: String.t()}
+          | %{
+              id: integer(),
+              kind: :did,
+              text: String.t(),
+              room: String.t(),
+              device: String.t() | nil,
+              result: :doing | :ok | :failed
+            }
+          | %{
+              id: integer(),
+              kind: :ask,
+              room: String.t(),
+              device: String.t() | nil,
+              on?: boolean(),
+              answer: nil | :yes | :no | :dropped
+            }
+          | %{id: integer(), kind: :trouble, reason: Orac.Claude.trouble()}
+
+  @type t :: %__MODULE__{state: :ready | :thinking | :asking, lines: [line()]}
+
+  # As long as this, a message is still something that a person says to a remote control.
+  @longest_text 1_000
+
+  @doc "The chat as it is now. The caller then gets each change of it. It can call this again at any time."
+  @spec open(id()) :: t()
+  def open(id) do
+    :ok = Phoenix.PubSub.unsubscribe(Orac.PubSub, Server.topic(id))
+    :ok = Phoenix.PubSub.subscribe(Orac.PubSub, Server.topic(id))
+    ask(id, :open, %__MODULE__{})
+  end
+
+  @doc """
+  The person says something. `room_id` is the room whose page is open, or `nil`.
+
+  It gives `{:error, :busy}` while Claude is still `:thinking`. While the chat is `:asking`, the new text takes the
+  place of the answer, and nothing goes off.
+  """
+  @spec say(id(), String.t(), String.t() | nil, GenServer.server()) ::
+          :ok | {:error, :busy | :too_long}
+  def say(id, text, room_id, house \\ House.Server) do
+    cond do
+      String.trim(text) == "" -> :ok
+      String.length(text) > @longest_text -> {:error, :too_long}
+      true -> say_it(id, {:say, text, room_id}, house)
+    end
+  end
+
+  # A chat can forget itself in this very moment. Then the text goes to a new one.
+  defp say_it(id, message, house) do
+    with {:ok, chat} <- Server.start(id, house), do: GenServer.call(chat, message)
+  catch
+    :exit, {gone, _call} when gone in [:noproc, :normal] -> say_it(id, message, house)
+  end
+
+  @doc "The person answers the question in this line. It does nothing for a question that is no longer open."
+  @spec answer(id(), integer(), :yes | :no) :: :ok
+  def answer(id, line_id, answer) when answer in [:yes, :no],
+    do: ask(id, {:answer, line_id, answer}, :ok)
+
+  @doc """
+  Forgets all that was said, and begins again. An answer that is on its way ends, and a question that is open goes.
+  Keys that are out already stay as they are.
+  """
+  @spec clear(id()) :: :ok
+  def clear(id), do: ask(id, :clear, :ok)
+
+  # A chat that nobody has used is not there, and neither is one that the core has forgotten.
+  defp ask(id, message, otherwise) do
+    case Server.find(id) do
+      nil -> otherwise
+      chat -> GenServer.call(chat, message)
+    end
+  catch
+    :exit, {gone, _call} when gone in [:noproc, :normal] -> otherwise
+  end
+end

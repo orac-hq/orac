@@ -1,0 +1,96 @@
+defmodule Orac.HomeAssistant.Wire do
+  @moduledoc """
+  The messages of Home Assistant's WebSocket API, as far as the app needs them.
+
+  The API is at https://developers.home-assistant.io/docs/api/websocket. Every message after the
+  sign-in has a number, and the answer to it has the same one.
+  """
+
+  alias Orac.HomeAssistant
+
+  @type message ::
+          :sign_in_first
+          | :signed_in
+          | {:sign_in_refused, String.t()}
+          | {:state, String.t(), HomeAssistant.report()}
+          | {:gone, String.t()}
+          | {:answer, pos_integer(),
+             {:ok, term()} | {:error, String.t() | {:unexpected, String.t()}}}
+          | {:pong, pos_integer()}
+          | :of_no_use
+
+  @spec sign_in(String.t()) :: map()
+  def sign_in(token), do: %{type: "auth", access_token: token}
+
+  @doc "Asks for each change of a state from now on."
+  @spec follow_states(pos_integer()) :: map()
+  def follow_states(id), do: %{id: id, type: "subscribe_events", event_type: "state_changed"}
+
+  @doc "Asks for every state as it is now."
+  @spec all_states(pos_integer()) :: map()
+  def all_states(id), do: %{id: id, type: "get_states"}
+
+  @spec ping(pos_integer()) :: map()
+  def ping(id), do: %{id: id, type: "ping"}
+
+  @doc """
+  Whether an action goes to a device by its entry in the config of Home Assistant, and not by an entity. The own
+  actions for an Apple TV do.
+  """
+  @spec by_entry?(HomeAssistant.action()) :: boolean()
+  def by_entry?(%{service: service}), do: String.starts_with?(service, "apple_tv.")
+
+  @doc "Asks what the registry has about an entity. The entry of its device is in the answer, as `config_entry_id`."
+  @spec look_up(pos_integer(), String.t()) :: map()
+  def look_up(id, entity), do: %{id: id, type: "config/entity_registry/get", entity_id: entity}
+
+  @doc "Does an action, with the entity that it names."
+  @spec call(pos_integer(), HomeAssistant.action()) :: map()
+  def call(id, %{entity: entity, data: data} = action),
+    do: id |> call_service(action, data) |> Map.put(:target, %{entity_id: entity})
+
+  @doc "Does an action with the device that has this entry. Home Assistant refuses one that names an entity too."
+  @spec call_by_entry(pos_integer(), HomeAssistant.action(), entry :: String.t()) :: map()
+  def call_by_entry(id, %{data: data} = action, entry),
+    do: call_service(id, action, Map.put(data, :config_entry_id, entry))
+
+  defp call_service(id, %{service: service}, data) do
+    [domain, name] = String.split(service, ".", parts: 2)
+    %{id: id, type: "call_service", domain: domain, service: name, service_data: data}
+  end
+
+  @doc "What a message from Home Assistant says."
+  @spec read(map()) :: message()
+  def read(%{"type" => "auth_required"}), do: :sign_in_first
+  def read(%{"type" => "auth_ok"}), do: :signed_in
+  def read(%{"type" => "auth_invalid", "message" => message}), do: {:sign_in_refused, message}
+  def read(%{"type" => "pong", "id" => id}), do: {:pong, id}
+
+  def read(%{"type" => "result", "id" => id, "success" => true, "result" => result}),
+    do: {:answer, id, {:ok, result}}
+
+  def read(%{"type" => "result", "id" => id, "success" => false, "error" => error}),
+    do: {:answer, id, {:error, why(error)}}
+
+  def read(%{
+        "type" => "event",
+        "event" => %{"event_type" => "state_changed", "data" => %{"entity_id" => id} = data}
+      }) do
+    case data["new_state"] do
+      nil -> {:gone, id}
+      state -> {:state, id, report(state)}
+    end
+  end
+
+  def read(_message), do: :of_no_use
+
+  # Home Assistant has a fixed sentence for each error that it knows. For any other one it gives the words of the code that
+  # broke, and those can repeat a part of the action.
+  defp why(%{"code" => "unknown_error", "message" => words}), do: {:unexpected, words}
+  defp why(%{"message" => sentence}), do: sentence
+
+  @doc "The report on an entity, from its state as Home Assistant sends it."
+  @spec report(map()) :: HomeAssistant.report()
+  def report(%{"state" => state, "attributes" => attributes}),
+    do: %{state: state, attributes: attributes}
+end

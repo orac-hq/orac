@@ -1,0 +1,121 @@
+defmodule Orac.Claude.StandIn do
+  @moduledoc """
+  Stands in for Claude, so that the page of the chat can be built with no key, no money and no internet.
+
+  It knows a few words. They count for the room whose page is open, unless the person names another room:
+
+  - a word from the name of a tile, eg "apple" or "games": it pushes that tile;
+  - "off": it pushes the tile that turns the room off, so the app asks first;
+  - "louder", "quieter" and "mute";
+  - "up", "down", "left", "right", "ok", "back" and "home", also in a row, eg "down down ok";
+  - "what is on": it says what the app told it about the rooms;
+  - "story": a long answer;
+  - "no key", "no money", "no internet", "too much" and "trouble": this goes wrong.
+
+  It says one word after the other. The option `:word_time` is the time between two of them, in milliseconds.
+  """
+
+  @behaviour Orac.Claude
+
+  @word_time 60
+
+  @troubles %{
+    "no key" => :no_key,
+    "no money" => :no_money,
+    "no internet" => :no_internet,
+    "too much" => :too_much,
+    "trouble" => :other
+  }
+
+  @sound %{
+    "louder" => List.duplicate("volume_up", 3),
+    "quieter" => List.duplicate("volume_down", 3),
+    "mute" => ["mute"]
+  }
+  @keys ~w(up down left right ok back home)
+
+  @help "I am only a stand-in for Claude. Say the name of a tile, off, louder, quieter, mute, an arrow, or what is on."
+  @story String.duplicate(
+           "Once upon a time there was a house with a remote control that could talk. ",
+           12
+         )
+
+  @impl true
+  def answer(%{system: system, messages: messages}, tell, opts) do
+    say = &say(&1, tell, Keyword.get(opts, :word_time, @word_time))
+
+    case List.last(messages).content do
+      [%{type: "tool_result"} | _more] = results -> say.(closing(results))
+      [%{text: house}, %{text: text}] -> hear(String.downcase(text), house, rooms(system), say)
+    end
+  end
+
+  defp hear(text, house, rooms, say) do
+    trouble = Enum.find_value(@troubles, fn {words, trouble} -> if text =~ words, do: trouble end)
+    keys = for word <- String.split(text), word in @keys, do: word
+    sound = Enum.find_value(@sound, fn {word, keys} -> if text =~ word, do: keys end)
+    room = Enum.find(rooms, &(text =~ &1.name)) || Enum.find(rooms, hd(rooms), &open?(&1, house))
+
+    cond do
+      trouble ->
+        {:error, trouble}
+
+      text =~ "what is on" ->
+        say.(house |> String.split("\n") |> Enum.slice(2..-2//1) |> Enum.join(" "))
+
+      text =~ "story" ->
+        say.(@story)
+
+      sound ->
+        call("press_keys", %{"room" => room.id, "keys" => sound}, say)
+
+      keys != [] ->
+        call("press_keys", %{"room" => room.id, "keys" => keys}, say)
+
+      tile = tile(room, text) ->
+        call("push_tile", %{"room" => room.id, "tile" => tile}, say)
+
+      true ->
+        say.(@help)
+    end
+  end
+
+  # The words of the prompt name each room and each tile with its id in brackets.
+  defp rooms(system) do
+    for [_line, name, id, tiles] <- Regex.scan(~r/^(\S.*) \((\w+)\)\n  tiles: (.*)$/m, system) do
+      %{name: String.downcase(name), id: id, tiles: Regex.scan(~r/([^,()]+) \((\w+)\)/, tiles)}
+    end
+  end
+
+  defp open?(room, house), do: String.downcase(house) =~ "the page of #{room.name} is open"
+
+  defp tile(room, text) do
+    Enum.find_value(room.tiles, fn [_all, name, id] ->
+      words = name |> String.downcase() |> String.split() |> Enum.reject(&(&1 in ["watch", "tv"]))
+      if Enum.any?(words, &(&1 in String.split(text, ~r/\W+/))), do: id
+    end)
+  end
+
+  defp closing(results) do
+    if Enum.any?(results, &Map.get(&1, :is_error, false)),
+      do: "That did not work. " <> List.last(results).content,
+      else: "All right."
+  end
+
+  defp say(text, tell, word_time) do
+    for word <- String.split(text, ~r/(?<= )/) do
+      :timer.sleep(word_time)
+      tell.(word)
+    end
+
+    {:ok, %{content: [%{"type" => "text", "text" => text}], stop_reason: "end_turn"}}
+  end
+
+  # It says a few words before it calls a tool, as Claude can do.
+  defp call(name, input, say) do
+    {:ok, %{content: text}} = say.("One moment.")
+    id = "stand_in_#{System.unique_integer([:positive])}"
+    call = %{"type" => "tool_use", "id" => id, "name" => name, "input" => input}
+    {:ok, %{content: text ++ [call], stop_reason: "tool_use"}}
+  end
+end

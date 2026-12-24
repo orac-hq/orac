@@ -1,0 +1,84 @@
+#!/usr/bin/env zsh
+#
+# The app's secrets, in the keychain of this machine: the token for Home Assistant and the key for Claude.
+#
+#   token put [name]      asks for it, and stores it
+#   token get [name]      prints it, for the app
+#   token check [name]    says "there" or "not there", and does not read it
+#   token delete [name]   takes it out of the keychain
+#
+# The name is home-assistant or claude, and home-assistant with no name. A secret does not show on the screen, in the
+# shell's history or in the list of processes.
+
+set -euo pipefail
+
+fail() {
+  print -u2 -- "$1"
+  exit 1
+}
+
+usage='Usage: token put|get|check|delete [home-assistant|claude]'
+
+case ${2:-home-assistant} in
+  home-assistant)
+    service=orac-home-assistant
+    account=home-assistant
+    # The token of another Home Assistant is in another keychain than the login keychain.
+    keychain=(${TOKEN_KEYCHAIN:+"$TOKEN_KEYCHAIN"})
+    what=token
+    shape='^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$'
+    hint='it has three parts, with a dot between them'
+    ;;
+  claude)
+    # This entry is under the name of the user of this machine.
+    service=orac-claude
+    account=$(id -un)
+    # There is one key for every Home Assistant, so TOKEN_KEYCHAIN does not move it. This one is for a test.
+    keychain=(${CLAUDE_KEYCHAIN:+"$CLAUDE_KEYCHAIN"})
+    what=key
+    shape='^sk-ant-[A-Za-z0-9_-]+$'
+    hint='it starts with sk-ant-'
+    ;;
+  *) fail "$usage" ;;
+esac
+
+get() {
+  security find-generic-password -s "$service" -a "$account" -w "${keychain[@]}"
+}
+
+# With no -w, security gives the name of the entry and not the secret.
+check() {
+  if security find-generic-password -s "$service" -a "$account" "${keychain[@]}" >/dev/null 2>&1; then
+    print 'there'
+  else
+    print 'not there'
+    return 1
+  fi
+}
+
+put() {
+  local secret
+  read -rs "secret?Paste the $what, then press Enter (it does not show): "
+  print
+
+  [[ $secret =~ $shape ]] || fail "That is not a whole $what: $hint. Nothing is stored."
+
+  # The command goes in through a pipe, because a secret among the arguments shows in the processes.
+  print -r -- "add-generic-password -U -s $service -a $account -w $secret ${keychain[*]}" | security -i
+
+  [[ $(get) == "$secret" ]] || fail "The keychain did not keep the $what. Nothing else has changed."
+  print "The $what is in the keychain. The app finds it by itself."
+}
+
+delete() {
+  security delete-generic-password -s "$service" -a "$account" "${keychain[@]}" >/dev/null
+  print "The $what is out of the keychain."
+}
+
+case ${1:-} in
+  put) put ;;
+  get) get ;;
+  check) check ;;
+  delete) delete ;;
+  *) fail "$usage" ;;
+esac

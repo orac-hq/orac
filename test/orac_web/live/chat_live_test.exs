@@ -1,0 +1,188 @@
+defmodule OracWeb.ChatLiveTest do
+  use OracWeb.ConnCase, async: true
+
+  import Orac.ChatCase,
+    only: [answers: 2, asked: 0, calls: 2, let_pass: 2, start_chat: 2, until: 1]
+
+  import Phoenix.LiveViewTest
+
+  alias OracWeb.TestHouse
+
+  setup %{conn: conn, test: test} do
+    house = TestHouse.start(test)
+    id = start_chat(new_id(), house: house)
+    %{house: house, id: id, page: open(conn, house, id, "/chat")}
+  end
+
+  test "success: the words go to Claude, and the answer comes on the page", %{page: page} do
+    say(page, "Is the Den on?")
+    assert_reply page, %{taken: true}
+    assert has_element?(page, ".line-person", "Is the Den on?")
+
+    claude = asked()
+    assert has_element?(page, "#lines > .lamps")
+
+    answers(claude, "No, it is off.")
+    until(:ready)
+    assert has_element?(page, ".line-claude", "No, it is off.")
+    refute has_element?(page, "#lines > .lamps")
+  end
+
+  test "failure: words that come while Claude thinks are not taken, so the field keeps them", %{
+    page: page
+  } do
+    say(page, "Is the Den on?")
+    assert_reply page, %{taken: true}
+    asked()
+    say(page, "And the Attic?")
+    assert_reply page, %{taken: false}
+  end
+
+  test "success: a tile that Claude pushes starts at once, and has a line", %{page: page, id: id} do
+    say(page, "Watch TV")
+    calls(asked(), [push_tile("the_den", "watch_tv")])
+    assert_receive {:action, %{service: "remote.turn_on", data: %{activity: "Watch TV"}}}
+    asked()
+    # Claude can hear of the push before the page does. After this, the chat has told the page.
+    let_pass(id, 0)
+    assert has_element?(page, ".line-did", "The Den")
+  end
+
+  describe "before Claude turns a room off" do
+    setup %{house: house, page: page} do
+      TestHouse.runs(house, "the_den", "Watch TV")
+      say(page, "Off")
+      calls(asked(), [push_tile("the_den", "off")])
+      until(:asking)
+      :ok
+    end
+
+    test "success: the page asks, and nothing goes off", %{page: page} do
+      assert has_element?(page, "#ask", "Turn off the The Den?")
+      refute_received {:action, _action}
+    end
+
+    test "success: a touch on the yes turns it off", %{page: page} do
+      page |> element("#ask-yes") |> render_click()
+      assert_receive {:action, %{service: "remote.turn_off", entity: "remote.the_den"}}
+      refute has_element?(page, "#ask")
+    end
+
+    test "success: a touch on the no leaves it on", %{page: page} do
+      page |> element("#ask-no") |> render_click()
+      asked()
+      assert has_element?(page, ".line-did", "Left on")
+      refute_received {:action, _action}
+    end
+
+    test "invariant: A alone leaves it on", %{page: page} do
+      button(page, "KeyA")
+      asked()
+      assert has_element?(page, ".line-did", "Left on")
+      refute_received {:action, _action}
+    end
+
+    test "success: Right and then A turn it off", %{page: page} do
+      button(page, "ArrowRight")
+      button(page, "KeyA")
+      assert_receive {:action, %{service: "remote.turn_off", entity: "remote.the_den"}}
+    end
+
+    test "invariant: after a minute the card goes, and a late yes turns nothing off", %{
+      id: id,
+      page: page
+    } do
+      [line] =
+        page
+        |> render()
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("#ask-yes")
+        |> LazyHTML.attribute("phx-value-line")
+
+      let_pass(id, 60_000)
+      refute has_element?(page, "#ask")
+      assert has_element?(page, ".line-did", "Nothing was sent")
+
+      render_hook(page, "answer", %{"line" => line, "answer" => "yes"})
+      refute_received {:action, _action}
+    end
+
+    test "success: new words close the question, and nothing goes off", %{page: page} do
+      say(page, "Wait")
+      assert_reply page, %{taken: true}
+      asked()
+      assert has_element?(page, ".line-did", "Nothing was sent")
+      refute_received {:action, _action}
+    end
+  end
+
+  test "success: a room that is off already is not left on by a no", %{page: page} do
+    say(page, "Off")
+    calls(asked(), [push_tile("the_den", "off")])
+    until(:asking)
+    refute has_element?(page, "#ask-no", "leave it on")
+
+    page |> element("#ask-no") |> render_click()
+    asked()
+    assert has_element?(page, ".line-did", "Not turned off")
+    refute_received {:action, _action}
+  end
+
+  test "invariant: in the chat, no button presses a key of the room", %{house: house, page: page} do
+    TestHouse.runs(house, "the_den", "Watch TV")
+
+    for code <- String.split(OracWeb.Buttons.codes()),
+        OracWeb.Buttons.action(:chat, code) == nil,
+        do: button(page, code)
+
+    refute_received {:action, _action}
+    assert has_element?(page, "#words")
+  end
+
+  test "success: V opens the chat from the remote, and Start goes back", %{
+    conn: conn,
+    house: house,
+    id: id
+  } do
+    page = open(conn, house, id, "/")
+    button(page, "KeyV")
+    assert_patch(page, "/chat")
+    button(page, "Pause")
+    assert_patch(page, "/")
+  end
+
+  test "invariant: another tab has a chat of its own", %{conn: conn, house: house, page: page} do
+    other = open(conn, house, new_id(), "/chat")
+    say(page, "Is the Den on?")
+    asked()
+    assert has_element?(page, ".line-person")
+    refute has_element?(other, ".line-person")
+  end
+
+  test "success: the page can begin again", %{page: page} do
+    say(page, "Is the Den on?")
+    asked()
+    page |> element("#again") |> render_click()
+    until(:ready)
+    refute has_element?(page, ".line-person")
+  end
+
+  # Plug.Conn has a push/2 too.
+  defp push_tile(room, tile), do: Orac.ChatCase.push(room, tile)
+
+  # As the page makes it (assets/js/chat.js).
+  defp new_id, do: 16 |> :crypto.strong_rand_bytes() |> Base.encode16(case: :lower)
+
+  defp open(conn, house, id, path) do
+    conn = conn |> init_test_session(%{"house" => house}) |> put_connect_params(%{"chat" => id})
+    {:ok, page, _html} = live(conn, path)
+    page
+  end
+
+  defp say(page, words), do: render_hook(page, "say", %{"words" => words})
+
+  defp button(page, code) do
+    render_hook(page, "button_down", %{"code" => code, "late" => 3})
+    render_hook(page, "button_up", %{"code" => code, "held" => 80})
+  end
+end

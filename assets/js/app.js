@@ -1,0 +1,30 @@
+import {Socket} from "phoenix"
+import {LiveSocket} from "phoenix_live_view"
+import {Lines, ownChat, Words} from "./chat"
+import Hands from "./hands"
+import {LastRoom, ownRoom} from "./last_room"
+import Link, {gap} from "./link"
+import SameApp from "./same_app"
+import {drawStart} from "./start_picture"
+import Type from "./type"
+
+const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
+
+// It has no fallback to long polling. At home nothing stops a websocket, and a remote must be quick.
+const liveSocket = new LiveSocket("/live", Socket, {
+  transport: Link,
+  // A link can die and still look open. Until the page knows that, each push is lost without a word. So it
+  // asks the app for a sign of life every two seconds, and waits two seconds for it. With Phoenix's own 30,
+  // the page took up to a minute to say that the house is not answering (OracWeb.Screens.lost).
+  heartbeatIntervalMs: 2_000,
+  params: () => ({_csrf_token: csrfToken, last_room: ownRoom(), chat: ownChat(), ...gap()}),
+  hooks: {Hands, LastRoom, Lines, SameApp, Type, Words},
+})
+
+liveSocket.connect()
+
+// Only the browser of an iPhone or an iPad says false here. A page that is open from the Home Screen says true.
+if (navigator.standalone === false) drawStart()
+
+// For the console of the browser, eg liveSocket.enableDebug().
+window.liveSocket = liveSocket

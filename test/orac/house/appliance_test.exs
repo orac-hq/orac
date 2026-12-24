@@ -1,0 +1,1206 @@
+defmodule Orac.House.ApplianceTest do
+  @moduledoc "A room with no hub: what it shows, and what a push and a key do there."
+
+  use Orac.HouseCase, async: true
+
+  alias Orac.House.{Key, Plan, Room, State, TypedText}
+
+  @sound %{"volume_level" => 0.2, "is_volume_muted" => false}
+  @can_be_turned_on %{"supported_features" => 128 + 256}
+  @cannot_be_turned_on %{"supported_features" => 256}
+
+  describe "the room" do
+    test "success: it has a tile for each player, then the one for off" do
+      room = room(heard(samsung_tv: "off", apple_tv: "off", roku: "idle"))
+
+      assert Enum.map(room.tiles, &{&1.id, &1.name}) == [
+               {"watch_apple_tv", "Watch Apple TV"},
+               {"watch_roku", "Watch Roku"},
+               {"off", "Off"}
+             ]
+    end
+
+    test "success: the television is the first of its devices" do
+      room = room(heard(apple_tv: "off", samsung_tv: "off"))
+
+      assert Enum.map(room.devices, &{&1.id, &1.name}) == [
+               {"television", "Television"},
+               {"apple_tv", "Apple TV"}
+             ]
+    end
+
+    # A television can be away while it is off. Nobody knows what an Apple TV does while it is away.
+    test "success: it says of each device whether the app knows that it is off" do
+      for {kind, id, off, not_known} <- [
+            {:samsung_tv, "television", ["off", "unavailable"], ["on"]},
+            {:old_samsung_tv, "old_television", ["off", "unavailable"], ["on"]},
+            {:apple_tv, "apple_tv", ["off"], ["idle", "playing", "unavailable"]},
+            {:roku, "roku", ["off"], ["idle", "on", "unavailable"]}
+          ],
+          {states, off?} <- [{off, true}, {not_known, false}],
+          state <- states do
+        room = State.room(heard([{kind, state}]), snug([kind]))
+        assert [%{id: ^id} = device] = room.devices
+        assert {id, state, device.off?} == {id, state, off?}
+      end
+    end
+
+    test "success: the link follows both entities of each device, and the text field of an Apple TV" do
+      assert snug([:apple_tv, :roku, :samsung_tv]).entities == [
+               "remote.snug_samsung_tv",
+               "media_player.snug_samsung_tv",
+               "remote.snug_apple_tv",
+               "media_player.snug_apple_tv",
+               "remote.snug_roku",
+               "media_player.snug_roku",
+               "binary_sensor.snug_apple_tv_keyboard_focus"
+             ]
+    end
+
+    test "success: an activity runs while the television is on and its player is awake" do
+      for {television, player, watch, off} <- [
+            {"off", "off", :off, :on},
+            {"off", "idle", :off, :on},
+            {"on", "off", :off, :off},
+            {"on", "playing", :on, :off},
+            # An old television is away while it is off.
+            {"unavailable", "playing", :off, :on}
+          ] do
+        room = room(heard(samsung_tv: television, apple_tv: player))
+        assert tiles(room) == %{"watch_apple_tv" => watch, "off" => off}
+      end
+    end
+
+    test "success: the remote has the keys of the player, and the volume of the television" do
+      remote = room(heard(samsung_tv: "on", apple_tv: "idle")).remote
+
+      assert %{name: "Watch Apple TV", state: :on} = remote
+
+      assert remote.keys == [
+               :up,
+               :down,
+               :left,
+               :right,
+               :ok,
+               :back,
+               :home,
+               :menu,
+               :volume_up,
+               :volume_down,
+               :mute,
+               :play,
+               :pause,
+               :play_pause
+             ]
+    end
+
+    test "success: the volume is the one of the television, when it reports a level" do
+      loud = room(hear(heard(apple_tv: "idle"), :samsung_tv, "on", @sound))
+      silent = room(heard(samsung_tv: "on", apple_tv: "idle"))
+
+      assert loud.volume == %{level: 20, muted?: false}
+      assert for(device <- loud.devices, do: device.volume) == [loud.volume, loud.volume]
+      assert silent.volume == nil
+    end
+
+    test "success: a television that goes to 0 shows that at once" do
+      loud = hear(heard(apple_tv: "idle"), :samsung_tv, "on", @sound)
+      silent = hear(loud, :samsung_tv, "on", %{@sound | "volume_level" => 0})
+      assert room(silent).volume == %{level: 0, muted?: false}
+    end
+
+    test "invariant: a key is on the screen when a press of it is accepted, and only then" do
+      for television <- ["off", "on", "unavailable"], player <- ["off", "idle", "unavailable"] do
+        state = heard(samsung_tv: television, apple_tv: player)
+        room = room(state)
+        activity = if room.remote, do: room.remote.keys, else: []
+
+        for {of, shown} <- [{:activity, activity} | Enum.map(room.devices, &{&1.id, &1.keys})] do
+          accepted =
+            Enum.filter(Key.all(), &match?({:ok, _, _}, State.key(state, snug(), of, &1)))
+
+          assert {of, accepted} == {of, shown}
+        end
+      end
+    end
+
+    test "invariant: a room that stops answering keeps its last known state, and takes nothing" do
+      running = heard(samsung_tv: "on", apple_tv: "playing")
+
+      away =
+        running
+        |> hear(:samsung_tv, "unavailable")
+        |> hear(:apple_tv, "unavailable")
+
+      {[], unlinked} = State.link(running, false)
+
+      for state <- [away, unlinked] do
+        assert %Room{answering?: false, remote: %{name: "Watch Apple TV", keys: []}} = room(state)
+        assert tiles(room(state)) == tiles(room(running))
+        assert State.push(state, snug(), "off") == {:error, :no_answer}
+      end
+    end
+  end
+
+  describe "a room that is not set up" do
+    test "success: it is empty, and it answers while Home Assistant does" do
+      nothing = %State{linked?: true}
+
+      assert %Room{answering?: true, tiles: [], devices: [], remote: nil, volume: nil} =
+               room(nothing)
+
+      assert %Room{answering?: false, tiles: [], devices: []} = room(%State{})
+    end
+
+    test "success: a room can be there with only a name" do
+      garden = Plan.build([name: "The Garden"], nil)
+
+      assert %Room{id: "the_garden", answering?: true, tiles: [], devices: []} =
+               State.room(%State{linked?: true}, garden)
+    end
+
+    test "success: a room with a part of its devices has what those can do" do
+      for {kind, state, devices, tiles} <- [
+            {:samsung_tv, "on", ["television"], []},
+            {:apple_tv, "off", ["apple_tv"], ["watch_apple_tv", "off"]},
+            {:roku, "idle", ["roku"], ["watch_roku"]}
+          ] do
+        room = room(heard([{kind, state}]))
+        assert Enum.map(room.devices, & &1.id) == devices
+        assert Enum.map(room.tiles, & &1.id) == tiles
+      end
+    end
+
+    test "success: a device that comes later joins the room" do
+      player = heard(apple_tv: "idle")
+      both = hear(player, :samsung_tv, "off")
+      assert tiles(room(player)) == %{"watch_apple_tv" => :on, "off" => :off}
+      assert tiles(room(both)) == %{"watch_apple_tv" => :off, "off" => :on}
+    end
+
+    test "failure: a push on a tile that is not there yet is refused" do
+      assert State.push(%State{linked?: true}, snug(), "watch_apple_tv") ==
+               {:error, :unknown_tile}
+    end
+  end
+
+  describe "a push" do
+    test "success: it wakes the player, and it is done when the television is on too" do
+      off = heard(samsung_tv: "off", apple_tv: "off")
+
+      assert {:ok, actions, asked} = State.push(off, snug(), "watch_apple_tv")
+      assert short(actions) == [{"remote.snug_apple_tv", "wakeup"}]
+
+      awake = hear(asked, :apple_tv, "idle")
+      on = hear(awake, :samsung_tv, "on")
+
+      shown = for state <- [off, asked, awake, on], do: tiles(room(state))["watch_apple_tv"]
+      assert shown == [:off, :changing, :changing, :on]
+      assert %{name: "Watch Apple TV", state: :changing} = room(asked).remote
+    end
+
+    test "success: a Roku gets a key, because each key turns the television on" do
+      {:ok, actions, asked} =
+        State.push(heard(samsung_tv: "off", roku: "idle"), snug(), "watch_roku")
+
+      assert short(actions) == [{"remote.snug_roku", "home"}]
+
+      assert tiles(room(hear(asked, :samsung_tv, "on"))) == %{"watch_roku" => :on, "off" => :off}
+    end
+
+    test "success: Home Assistant first connects to an Apple TV that it left alone at its start" do
+      off = %{state: "off", attributes: %{}}
+      state = heard(samsung_tv: "off", apple_tv: "off")
+      {[], alone} = State.hear(state, "remote.snug_apple_tv", off)
+
+      {:ok, first, asked} = State.push(alone, snug(), "watch_apple_tv")
+      {second, _asked} = State.hear(asked, "remote.snug_apple_tv", %{off | state: "on"})
+      assert short(first) == [{"remote.snug_apple_tv", "remote.turn_on"}]
+      assert short(second) == [{"remote.snug_apple_tv", "wakeup"}]
+    end
+
+    test "success: a Roku in standby takes that key too" do
+      state = heard(samsung_tv: "off", roku: "off")
+      {:ok, actions, asked} = State.push(state, snug(), "watch_roku")
+      awake = hear(asked, :samsung_tv, "on")
+      assert short(actions) == [{"remote.snug_roku", "home"}]
+      assert %{"watch_roku" => :changing} = tiles(room(awake))
+      assert %{"watch_roku" => :on} = tiles(room(hear(awake, :roku, "idle")))
+    end
+
+    test "success: it also turns the television on, where Home Assistant can" do
+      for {attributes, actions} <- [
+            {@can_be_turned_on,
+             [
+               {"remote.snug_apple_tv", "wakeup"},
+               {"media_player.snug_samsung_tv", "media_player.turn_on"}
+             ]},
+            {@cannot_be_turned_on, [{"remote.snug_apple_tv", "wakeup"}]}
+          ] do
+        state = hear(heard(apple_tv: "off"), :samsung_tv, "off", attributes)
+        assert {:ok, sent, _asked} = State.push(state, snug(), "watch_apple_tv")
+        assert short(sent) == actions
+      end
+    end
+
+    test "invariant: it turns the television on at the push, and never against a person later" do
+      state = hear(heard(apple_tv: "off"), :samsung_tv, "on", @can_be_turned_on)
+      {:ok, actions, asked} = State.push(state, snug(), "watch_apple_tv")
+      assert short(actions) == [{"remote.snug_apple_tv", "wakeup"}]
+      assert {[], _state} = tell(asked, :samsung_tv, "off", @can_be_turned_on)
+    end
+
+    test "success: a key for the input waits until the television is on" do
+      snug = snug([:samsung_tv, :apple_tv], apple_tv: [input: :input_hdmi])
+      state = heard(samsung_tv: "off", apple_tv: "off")
+
+      {:ok, first, asked} = State.push(state, snug, "watch_apple_tv")
+      {none, awake} = tell(asked, :apple_tv, "idle")
+      {second, on} = tell(awake, :samsung_tv, "on")
+      {no_more, _still_on} = tell(on, :samsung_tv, "on")
+
+      assert Enum.map([first, none, second, no_more], &short/1) == [
+               [{"remote.snug_apple_tv", "wakeup"}],
+               [],
+               [{"remote.snug_samsung_tv", "KEY_HDMI"}],
+               []
+             ]
+    end
+
+    test "success: a player that has no power yet wakes as soon as it is there" do
+      state = hear(heard(roku: "unavailable"), :samsung_tv, "off", @can_be_turned_on)
+      {:ok, first, asked} = State.push(state, snug(), "watch_roku")
+      {none, television_on} = tell(asked, :samsung_tv, "on")
+      {second, done} = tell(television_on, :roku, "idle")
+
+      assert Enum.map([first, none, second], &short/1) == [
+               [{"media_player.snug_samsung_tv", "media_player.turn_on"}],
+               [],
+               [{"remote.snug_roku", "home"}]
+             ]
+
+      assert %{"watch_roku" => :changing} = tiles(room(television_on))
+      assert %{"watch_roku" => :on} = tiles(room(done))
+    end
+
+    test "success: a person can push again while nothing happens" do
+      state = heard(samsung_tv: "off", apple_tv: "off")
+      {:ok, actions, asked} = State.push(state, snug(), "watch_apple_tv")
+      assert State.push(asked, snug(), "watch_apple_tv") == {:ok, actions, asked}
+    end
+
+    test "invariant: a push on an activity that plays sends nothing" do
+      state = heard(samsung_tv: "on", roku: "playing")
+      assert State.push(state, snug(), "watch_roku") == {:ok, [], state}
+    end
+
+    test "success: while nothing plays, it goes out again, because the television can show a channel" do
+      state = heard(samsung_tv: "on", roku: "idle")
+      assert {:ok, actions, ^state} = State.push(state, snug(), "watch_roku")
+      assert short(actions) == [{"remote.snug_roku", "home"}]
+    end
+
+    test "success: it starts an old television that was on, and is away now" do
+      state = hear(heard(samsung_tv: "on", apple_tv: "off"), :samsung_tv, "unavailable")
+      {:ok, actions, asked} = State.push(state, snug(), "watch_apple_tv")
+      on = asked |> hear(:apple_tv, "idle") |> hear(:samsung_tv, "on")
+
+      assert short(actions) == [{"remote.snug_apple_tv", "wakeup"}]
+
+      assert for(state <- [asked, on], do: tiles(room(state))["watch_apple_tv"]) == [
+               :changing,
+               :on
+             ]
+    end
+
+    test "success: with no television to see, a push on what runs goes out again" do
+      state = heard(roku: "playing")
+      assert {:ok, actions, ^state} = State.push(state, snug(), "watch_roku")
+      assert short(actions) == [{"remote.snug_roku", "home"}]
+    end
+
+    test "failure: it is refused when nothing can go out" do
+      state = heard(samsung_tv: "off", roku: "unavailable")
+      assert State.push(state, snug(), "watch_roku") == {:error, :no_answer}
+    end
+
+    test "failure: the tile says that nobody answered, until the television comes on after all" do
+      {:ok, _actions, asked} =
+        State.push(heard(samsung_tv: "off", apple_tv: "off"), snug(), "watch_apple_tv")
+
+      {_more_wakes, failed} = in_vain(asked)
+      late = failed |> hear(:apple_tv, "idle") |> hear(:samsung_tv, "on")
+
+      assert %{"watch_apple_tv" => :failed, "off" => :on} = tiles(room(failed))
+      assert %{"watch_apple_tv" => :on, "off" => :off} = tiles(room(late))
+    end
+
+    test "invariant: after it failed, nothing goes out any more" do
+      snug = snug([:samsung_tv, :apple_tv], apple_tv: [input: :input_hdmi])
+      state = heard(samsung_tv: "off", apple_tv: "off")
+      {:ok, _actions, asked} = State.push(state, snug, "watch_apple_tv")
+
+      {_more_wakes, failed} = in_vain(asked)
+      assert {[], _state} = tell(failed, :samsung_tv, "on")
+    end
+
+    test "failure: it fails at once when Home Assistant refuses a part of it" do
+      {:ok, [wake], asked} =
+        State.push(heard(samsung_tv: "off", roku: "idle"), snug(), "watch_roku")
+
+      other = %{wake | entity: "remote.attic_roku"}
+      {[], refused} = State.refuse(asked, wake)
+      assert %{"watch_roku" => :failed} = tiles(room(refused))
+      assert State.refuse(asked, other) == {[], asked}
+    end
+
+    test "failure: it also fails when Home Assistant refuses a step that waited" do
+      snug = snug([:samsung_tv, :apple_tv], apple_tv: [input: :input_hdmi])
+      state = heard(samsung_tv: "off", apple_tv: "off")
+      {:ok, _actions, asked} = State.push(state, snug, "watch_apple_tv")
+      {[choose_input], waiting} = tell(asked, :samsung_tv, "on")
+      {[], refused} = State.refuse(waiting, choose_input)
+      assert %{"watch_apple_tv" => :failed} = tiles(room(refused))
+    end
+
+    test "success: what waited goes out when Home Assistant is back" do
+      snug = snug([:samsung_tv, :apple_tv], apple_tv: [input: :input_hdmi])
+      state = heard(samsung_tv: "off", apple_tv: "off")
+      {:ok, _actions, asked} = State.push(state, snug, "watch_apple_tv")
+
+      {[], unlinked} = State.link(asked, false)
+      {none, on} = tell(unlinked, :samsung_tv, "on")
+      {actions, _linked} = State.link(on, true)
+      assert {none, short(actions)} == {[], [{"remote.snug_samsung_tv", "KEY_HDMI"}]}
+    end
+  end
+
+  # After its "off", an Apple TV takes no wake for some seconds, and it does not say so.
+  describe "an Apple TV that sleeps on after a wake" do
+    setup do
+      {:ok, [wake], asked} = State.push(heard(apple_tv: "off"), snug(), "watch_apple_tv")
+      %{wake: wake, asked: asked}
+    end
+
+    test "success: the push wakes it three more times, and after that the tile says that it failed",
+         %{wake: wake, asked: asked} do
+      {sent, failed} = in_vain(asked)
+      assert sent == [wake, wake, wake]
+      assert tiles(room(failed)) == %{"watch_apple_tv" => :failed, "off" => :on}
+    end
+
+    test "success: the tile is on its way until it is awake, also by a later wake", %{
+      asked: asked
+    } do
+      {[_wake], later} = State.give_up(asked, snug().id)
+      awake = hear(later, :apple_tv, "idle")
+
+      for {state, watch, off} <- [
+            {asked, :changing, :off},
+            {later, :changing, :off},
+            {awake, :on, :off}
+          ],
+          do: assert(tiles(room(state)) == %{"watch_apple_tv" => watch, "off" => off})
+    end
+
+    test "invariant: no wake follows after it was awake once, also when somebody turns it off again" do
+      for others <- [[], [samsung_tv: "off"]] do
+        {:ok, [_wake], asked} =
+          State.push(heard([{:apple_tv, "off"} | others]), snug(), "watch_apple_tv")
+
+        off_again = asked |> hear(:apple_tv, "idle") |> hear(:apple_tv, "off")
+        assert {^others, {[], _state}} = {others, in_vain(off_again)}
+      end
+    end
+
+    test "invariant: a push while it is awake sends one wake, also when the television is off" do
+      state = heard(samsung_tv: "off", apple_tv: "idle")
+      {:ok, [_wake], asked} = State.push(state, snug(), "watch_apple_tv")
+      assert {[], failed} = in_vain(asked)
+      assert %{"watch_apple_tv" => :failed} = tiles(room(failed))
+    end
+
+    test "success: a push right behind Off wakes it too, although it still says that it is awake" do
+      off = %{state: "off", attributes: %{}}
+
+      # The report of a television does not count for its player.
+      for {others, reports} <- [
+            {[], []},
+            {[samsung_tv: "off"], ["media_player.snug_samsung_tv"]}
+          ] do
+        awake = heard([{:apple_tv, "idle"} | others])
+        {:ok, [_suspend], asleep} = State.push(awake, snug(), "off")
+        {:ok, [wake], asked} = State.push(asleep, snug(), "watch_apple_tv")
+
+        asked =
+          for entity <- reports ++ ["media_player.snug_apple_tv"], reduce: asked do
+            asked -> asked |> State.hear(entity, off) |> elem(1)
+          end
+
+        assert {[^wake, ^wake, ^wake], _failed} = in_vain(asked)
+      end
+    end
+
+    test "invariant: a push on Off ends it at any time, although the room is off already", %{
+      asked: asked
+    } do
+      for state <- until_it_fails(asked) do
+        assert {:ok, [], off} = State.push(state, snug(), "off")
+        assert {[], done} = in_vain(off)
+
+        for {state, shown} <- [{off, :changing}, {done, :on}],
+            do: assert(tiles(room(state)) == %{"watch_apple_tv" => :off, "off" => shown})
+      end
+    end
+
+    test "invariant: so does the key for off on the page of a device, and no other key does", %{
+      asked: asked
+    } do
+      {:ok, [_suspend], off} = State.key(asked, snug(), "apple_tv", :power_off)
+      assert State.push(asked, snug(), "off") == {:ok, [], off}
+
+      for key <- [:home, :ok, :power_on] do
+        {:ok, [_action], state} = State.key(asked, snug(), "apple_tv", key)
+        assert {key, in_vain(state)} == {key, in_vain(asked)}
+      end
+    end
+
+    test "invariant: the key for off of the television ends it too", %{wake: wake} do
+      state = heard(samsung_tv: "on", apple_tv: "off")
+      {:ok, [^wake], asked} = State.push(state, snug(), "watch_apple_tv")
+      {:ok, [_off], off} = State.key(asked, snug(), "television", :power_off)
+      assert {[], _state} = in_vain(off)
+    end
+
+    test "invariant: a new push takes the place of the one before, with wakes of its own", %{
+      wake: wake,
+      asked: asked
+    } do
+      for state <- until_it_fails(asked) do
+        assert State.push(state, snug(), "watch_apple_tv") == {:ok, [wake], asked}
+      end
+    end
+
+    test "failure: a wake that ends with an error ends the push only when it is the last one", %{
+      wake: wake,
+      asked: asked
+    } do
+      {more, [last]} = asked |> until_it_fails() |> Enum.split(-1)
+      for state <- more, do: assert(State.refuse(state, wake) == {[], state})
+
+      {[], failed} = State.refuse(last, wake)
+      assert %{"watch_apple_tv" => :failed} = tiles(room(failed))
+    end
+
+    test "invariant: no wake goes out while Home Assistant is not connected to it, and a later one does",
+         %{wake: wake, asked: asked} do
+      {[], lost} = connection(asked, "off")
+      {[], still_lost} = State.give_up(lost, snug().id)
+      {[], back} = connection(still_lost, "on")
+      assert in_vain(back) == {[wake, wake], elem(in_vain(asked), 1)}
+      assert {[], failed} = in_vain(lost)
+      assert %{"watch_apple_tv" => :failed} = tiles(room(failed))
+    end
+
+    test "invariant: none follows when Home Assistant or the Apple TV was away meanwhile", %{
+      asked: asked
+    } do
+      away = fn state ->
+        for entity <- snug([:apple_tv]).entities, reduce: state do
+          state -> State.miss(state, entity)
+        end
+      end
+
+      for {what, after_it} <- [
+            the_link: asked |> link(false) |> link(true),
+            the_link_with_no_word: link(asked, true),
+            the_apple_tv: asked |> hear(:apple_tv, "unavailable") |> hear(:apple_tv, "off"),
+            its_entities: asked |> away.() |> hear(:apple_tv, "off")
+          ] do
+        assert {^what, {[], failed}} = {what, in_vain(after_it)}
+        assert %{"watch_apple_tv" => :failed} = tiles(room(failed))
+      end
+    end
+
+    test "success: the first wake can wait for the connection, and only then do the others follow",
+         %{wake: wake} do
+      {[], alone} = connection(heard(apple_tv: "off"), "off")
+      {:ok, [_connect], waiting} = State.push(alone, snug(), "watch_apple_tv")
+      {[], failed} = State.give_up(waiting, snug().id)
+      assert %{"watch_apple_tv" => :failed} = tiles(room(failed))
+
+      {[^wake], asked} = connection(waiting, "on")
+      assert {[^wake, ^wake, ^wake], _failed} = in_vain(asked)
+    end
+
+    test "invariant: a Roku gets one key, because a second one takes away what a person has chosen" do
+      state = heard(samsung_tv: "off", roku: "idle")
+      {:ok, [_home], asked} = State.push(state, snug(), "watch_roku")
+      assert {[], failed} = in_vain(asked)
+      assert %{"watch_roku" => :failed} = tiles(room(failed))
+    end
+  end
+
+  # An Apple TV says only some seconds after a wake that it is awake. So an "off" in that time finds it asleep, and it
+  # wakes after that.
+  describe "an off that comes while a wake is on its way" do
+    setup do
+      {:ok, [_wake], asked} =
+        State.push(heard(apple_tv: "off", roku: "idle"), snug(), "watch_apple_tv")
+
+      {:ok, [], off} = State.push(asked, snug(), "off")
+      %{asked: asked, off: off, woken: hear(off, :apple_tv, "idle")}
+    end
+
+    test "success: it goes out once more when the Apple TV wakes, and the tile is on its way until then",
+         %{off: off, woken: woken} do
+      assert {suspend, again} = State.give_up(woken, snug().id)
+      assert short(suspend) == [{"remote.snug_apple_tv", "suspend"}]
+
+      for {state, shown} <- [
+            {off, :changing},
+            {woken, :changing},
+            {again, :changing},
+            {hear(again, :apple_tv, "off"), :on}
+          ],
+          do: assert(%{"watch_apple_tv" => :off, "off" => ^shown} = tiles(room(state)))
+    end
+
+    test "invariant: it goes out once more at most", %{woken: woken} do
+      {[_suspend], again} = State.give_up(woken, snug().id)
+      off = hear(again, :apple_tv, "off")
+
+      for state <- [again, off],
+          do: assert({[], _state} = state |> hear(:apple_tv, "idle") |> in_vain())
+    end
+
+    test "invariant: an Apple TV that wakes later stays on", %{off: off} do
+      {[], over} = State.give_up(off, snug().id)
+      later = hear(over, :apple_tv, "idle")
+      assert %{"watch_apple_tv" => :on, "off" => :off} = tiles(room(later))
+      assert in_vain(later) == {[], later}
+    end
+
+    test "invariant: so does one that wakes when no wake was on its way", %{asked: asked} do
+      {_wakes, failed} = in_vain(asked)
+      {[], alone} = connection(heard(apple_tv: "off"), "off")
+      {:ok, [_connect], not_connected} = State.push(alone, snug(), "watch_apple_tv")
+
+      for state <- [heard(apple_tv: "off"), failed, not_connected] do
+        {:ok, [], off} = State.push(state, snug(), "off")
+        later = hear(off, :apple_tv, "idle")
+        assert in_vain(later) == {[], later}
+      end
+    end
+
+    test "invariant: whatever else a person uses in the room takes it back", %{
+      off: off,
+      woken: woken
+    } do
+      for state <- [off, woken],
+          {what, use} <- [
+            the_same_tile: &State.push(&1, snug(), "watch_apple_tv"),
+            another_tile: &State.push(&1, snug(), "watch_roku"),
+            its_key_for_on: &State.key(&1, snug(), "apple_tv", :power_on),
+            another_key: &State.key(&1, snug(), "apple_tv", :home),
+            a_key_of_another_device: &State.key(&1, snug(), "roku", :up)
+          ] do
+        {:ok, [_action], used} = use.(state)
+        awake = hear(used, :apple_tv, "idle")
+        assert {^what, {[], _state}} = {what, in_vain(awake)}
+        assert {what, tiles(room(awake))["watch_apple_tv"]} == {what, :on}
+      end
+    end
+
+    test "success: a push on the activity shows at once that the Apple TV is awake", %{
+      woken: woken
+    } do
+      {:ok, [_wake], on} = State.push(woken, snug(), "watch_apple_tv")
+      assert %{"watch_apple_tv" => :on, "off" => :off} = tiles(room(on))
+      assert in_vain(on) == {[], on}
+    end
+
+    test "success: an Apple TV that goes away for a moment and comes back awake counts too", %{
+      off: off
+    } do
+      away = hear(off, :apple_tv, "unavailable")
+      assert {suspend, _state} = away |> hear(:apple_tv, "idle") |> State.give_up(snug().id)
+      assert short(suspend) == [{"remote.snug_apple_tv", "suspend"}]
+    end
+
+    test "invariant: a second one leaves it as it is, by the tile and by the key", %{
+      off: off,
+      woken: woken
+    } do
+      for state <- [off, woken] do
+        assert State.push(state, snug(), "off") == {:ok, [], state}
+        assert {:ok, suspend, ^state} = State.key(state, snug(), "apple_tv", :power_off)
+        assert short(suspend) == [{"remote.snug_apple_tv", "suspend"}]
+      end
+    end
+
+    test "success: it is done when somebody else turns the Apple TV off", %{woken: woken} do
+      asleep = hear(woken, :apple_tv, "off")
+      assert %{"off" => :on} = tiles(room(asleep))
+      assert in_vain(asleep) == {[], asleep}
+    end
+
+    test "success: so it is when Home Assistant does not have the Apple TV any more", %{
+      woken: woken
+    } do
+      gone = State.miss(woken, "media_player.snug_apple_tv")
+      assert {[], over} = State.give_up(gone, snug().id)
+      assert in_vain(over) == {[], over}
+    end
+
+    test "invariant: a break in the link to Home Assistant ends it", %{off: off, woken: woken} do
+      for state <- [off, woken] do
+        back = state |> link(false) |> link(true) |> hear(:apple_tv, "idle")
+        assert in_vain(back) == {[], back}
+      end
+    end
+
+    test "failure: the tile says when the Apple TV does not take the last one", %{woken: woken} do
+      {[suspend], again} = State.give_up(woken, snug().id)
+
+      for {[], failed} <- [State.refuse(again, suspend), in_vain(again)],
+          do: assert(%{"off" => :failed} = tiles(room(failed)))
+    end
+
+    test "success: a television that is on goes off at once, and again with the Apple TV that turned it on" do
+      %{turn_off: turn_off, off: off} = television_on()
+      assert short(turn_off) == [{"media_player.snug_samsung_tv", "media_player.turn_off"}]
+
+      woken =
+        off |> hear(:samsung_tv, "off") |> hear(:apple_tv, "idle") |> hear(:samsung_tv, "on")
+
+      {both, again} = State.give_up(woken, snug().id)
+
+      assert short(both) == [
+               {"media_player.snug_samsung_tv", "media_player.turn_off"},
+               {"remote.snug_apple_tv", "suspend"}
+             ]
+
+      shown = for state <- [off, woken, again], do: tiles(room(state))["off"]
+      assert shown == [:changing, :changing, :changing]
+      assert %{"off" => :on} = tiles(room(hear(again, :samsung_tv, "off")))
+    end
+
+    test "failure: the tile says when that television stays on, and nothing goes out twice" do
+      %{turn_off: [turn_off], off: off} = television_on()
+      {[], waiting} = State.give_up(off, snug().id)
+      assert %{"off" => :changing} = tiles(room(waiting))
+
+      for {[], failed} <- [in_vain(waiting), State.refuse(off, turn_off)],
+          do: assert(%{"off" => :failed} = tiles(room(failed)))
+    end
+  end
+
+  describe "the push that turns the room off" do
+    test "success: the television goes off first, then the player sleeps" do
+      state = heard(samsung_tv: "on", apple_tv: "playing")
+      {:ok, actions, asked} = State.push(state, snug(), "off")
+
+      assert short(actions) == [
+               {"media_player.snug_samsung_tv", "media_player.turn_off"},
+               {"remote.snug_apple_tv", "suspend"}
+             ]
+
+      off = hear(asked, :samsung_tv, "off")
+
+      assert for(state <- [state, asked, off], do: tiles(room(state))["off"]) == [
+               :off,
+               :changing,
+               :on
+             ]
+    end
+
+    test "success: an old television is done when it is away" do
+      {:ok, _actions, asked} =
+        State.push(heard(samsung_tv: "on", apple_tv: "playing"), snug(), "off")
+
+      assert tiles(room(hear(asked, :samsung_tv, "unavailable")))["off"] == :on
+    end
+
+    test "success: with the television off, one more push sends a player to sleep" do
+      for {player, sent} <- [
+            {"idle", [{"remote.snug_apple_tv", "suspend"}]},
+            {"off", []}
+          ] do
+        state = heard(samsung_tv: "off", apple_tv: player)
+        assert {:ok, actions, ^state} = State.push(state, snug(), "off")
+        assert short(actions) == sent
+      end
+    end
+
+    test "invariant: only a television that is on gets it, because its key also turns it on" do
+      television_off = heard(samsung_tv: "off", apple_tv: "playing")
+      {:ok, _wake, asked} = State.push(television_off, snug(), "watch_apple_tv")
+      {:ok, actions, off} = State.push(asked, snug(), "off")
+      assert short(actions) == [{"remote.snug_apple_tv", "suspend"}]
+      assert {[], _state} = tell(off, :samsung_tv, "on")
+    end
+
+    test "invariant: a second push sends nothing, because the first can be on its way" do
+      {:ok, _actions, asked} =
+        State.push(heard(samsung_tv: "on", apple_tv: "playing"), snug(), "off")
+
+      assert State.push(asked, snug(), "off") == {:ok, [], asked}
+    end
+
+    test "invariant: a Roku stays awake, so only the television goes off" do
+      {:ok, actions, _asked} =
+        State.push(heard(samsung_tv: "on", roku: "playing"), snug(), "off")
+
+      assert short(actions) == [{"media_player.snug_samsung_tv", "media_player.turn_off"}]
+    end
+  end
+
+  describe "an old television, which only its player turns on and off" do
+    @its_keys [
+      up: "KEY_UP",
+      down: "KEY_DOWN",
+      left: "KEY_LEFT",
+      right: "KEY_RIGHT",
+      ok: "KEY_ENTER",
+      back: "KEY_RETURN",
+      home: "KEY_CONTENTS",
+      menu: "KEY_MENU",
+      exit: "KEY_EXIT",
+      volume_up: "KEY_VOLUP",
+      volume_down: "KEY_VOLDOWN",
+      mute: "KEY_MUTE",
+      input: "KEY_SOURCE"
+    ]
+
+    setup do
+      %{plan: snug([:apple_tv, :old_samsung_tv], apple_tv: [volume: false])}
+    end
+
+    test "success: the sound goes to it, on each page of the room", %{plan: plan} do
+      state = heard(old_samsung_tv: "on", apple_tv: "idle")
+
+      for of <- [:activity, "old_television", "apple_tv"],
+          {key, command} <- [
+            volume_up: "KEY_VOLUP",
+            volume_down: "KEY_VOLDOWN",
+            mute: "KEY_MUTE"
+          ] do
+        assert {:ok, [action], ^state} = State.key(state, plan, of, key)
+        assert {of, short([action])} == {of, [{"remote.snug_old_samsung_tv", command}]}
+      end
+    end
+
+    test "success: it is the first device of the room, with the keys for its own menus", %{
+      plan: plan
+    } do
+      state = heard(old_samsung_tv: "on", apple_tv: "idle")
+
+      assert [%{id: "old_television", has: has, keys: keys}, _apple_tv] =
+               State.room(state, plan).devices
+
+      assert {has, keys} == {Keyword.keys(@its_keys), Keyword.keys(@its_keys)}
+
+      for {key, command} <- @its_keys do
+        assert {:ok, [action], ^state} = State.key(state, plan, "old_television", key)
+        assert short([action]) == [{"remote.snug_old_samsung_tv", command}]
+      end
+    end
+
+    test "invariant: the remote of the room and the page of its player stay with the player", %{
+      plan: plan
+    } do
+      alone = State.room(heard(apple_tv: "idle"), plan)
+      state = heard(old_samsung_tv: "on", apple_tv: "idle")
+      room = State.room(state, plan)
+      [_television, player] = room.devices
+      [player_alone] = alone.devices
+
+      for {of, keys, keys_alone} <- [
+            {:activity, room.remote.keys, alone.remote.keys},
+            {"apple_tv", player.keys, player_alone.keys}
+          ] do
+        assert keys -- Key.sound() == keys_alone
+
+        for key <- keys -- Key.sound() do
+          {:ok, [action], _state} = State.key(state, plan, of, key)
+          assert {of, key, action.entity} == {of, key, "remote.snug_apple_tv"}
+        end
+      end
+    end
+
+    test "invariant: the tiles go by the player alone, whatever this television says", %{
+      plan: plan
+    } do
+      for television <- ["on", "unavailable"],
+          {player, watch, off} <- [{"idle", :on, :off}, {"off", :off, :on}] do
+        room = State.room(heard(old_samsung_tv: television, apple_tv: player), plan)
+        assert tiles(room) == %{"watch_apple_tv" => watch, "off" => off}
+      end
+    end
+
+    test "invariant: no push sends it anything", %{plan: plan} do
+      for television <- ["on", "unavailable"],
+          {player, tile, command} <- [
+            {"off", "watch_apple_tv", "wakeup"},
+            {"idle", "off", "suspend"}
+          ] do
+        state = heard(old_samsung_tv: television, apple_tv: player)
+        {:ok, actions, _asked} = State.push(state, plan, tile)
+        assert short(actions) == [{"remote.snug_apple_tv", command}]
+      end
+    end
+
+    test "failure: its keys do nothing while it is off, and they stay in their places", %{
+      plan: plan
+    } do
+      state = heard(old_samsung_tv: "unavailable", apple_tv: "idle")
+
+      for of <- [:activity, "old_television", "apple_tv"],
+          key <- Key.sound(),
+          do: assert(State.key(state, plan, of, key) == {:error, :no_answer})
+
+      [television, player] = State.room(state, plan).devices
+      assert {television.has, television.keys} == {Keyword.keys(@its_keys), []}
+      assert Enum.filter(player.has, &(&1 in Key.sound())) == Key.sound()
+      assert Enum.filter(player.keys, &(&1 in Key.sound())) == []
+    end
+
+    test "failure: nobody knows its level, and not whether it is mute", %{plan: plan} do
+      state = heard(old_samsung_tv: "on", apple_tv: "idle")
+      quiet = hear(state, :old_samsung_tv, "on", %{"is_volume_muted" => false})
+      assert %{volume: nil, devices: [%{volume: nil}, %{volume: nil}]} = State.room(quiet, plan)
+    end
+
+    test "success: until Home Assistant has it, the room has its player alone", %{plan: plan} do
+      room = State.room(heard(apple_tv: "idle"), plan)
+      assert [%{id: "apple_tv", has: has}] = room.devices
+      assert Enum.filter(has, &(&1 in Key.sound())) == []
+      assert %{"watch_apple_tv" => :on} = tiles(room)
+    end
+  end
+
+  describe "a key" do
+    test "success: it goes straight to its own device, by the name that this one knows" do
+      state = heard(samsung_tv: "on", roku: "idle")
+
+      for {of, key, action} <- [
+            {:activity, :back, {"remote.snug_roku", "back"}},
+            {:activity, :volume_up, {"remote.snug_samsung_tv", "KEY_VOLUP"}},
+            {"television", :back, {"remote.snug_samsung_tv", "KEY_RETURN"}}
+          ] do
+        assert {:ok, [sent], ^state} = State.key(state, snug(), of, key)
+        assert short([sent]) == [action]
+        # Without this, Home Assistant waits after each command.
+        assert sent.data.delay_secs == 0
+      end
+    end
+
+    test "invariant: the volume and the mute go to the television, on each page of the room" do
+      state = heard(samsung_tv: "on", apple_tv: "idle")
+
+      for of <- [:activity, "television", "apple_tv"],
+          {key, command} <- [
+            volume_up: "KEY_VOLUP",
+            volume_down: "KEY_VOLDOWN",
+            mute: "KEY_MUTE"
+          ] do
+        assert {:ok, [action], ^state} = State.key(state, snug(), of, key)
+        assert {of, short([action])} == {of, [{"remote.snug_samsung_tv", command}]}
+      end
+    end
+
+    test "success: an Apple TV passes the volume on when its television is not in Home Assistant" do
+      state = heard(apple_tv: "idle")
+
+      for of <- [:activity, "apple_tv"], key <- [:volume_up, :volume_down] do
+        assert {:ok, [action], ^state} = State.key(state, snug(), of, key)
+        assert {of, short([action])} == {of, [{"remote.snug_apple_tv", Atom.to_string(key)}]}
+      end
+    end
+
+    test "failure: there is no mute then, and nobody reports the level" do
+      state = heard(apple_tv: "idle")
+      assert %{volume: nil, devices: [%{volume: nil}]} = room(state)
+
+      for of <- [:activity, "apple_tv"],
+          do: assert(State.key(state, snug(), of, :mute) == {:error, :no_such_key})
+    end
+
+    test "failure: one whose volume keys do nothing has none, on each page" do
+      plan = snug([:apple_tv], apple_tv: [volume: false])
+      room = State.room(heard(apple_tv: "idle"), plan)
+
+      for keys <- [room.remote.keys | Enum.flat_map(room.devices, &[&1.keys, &1.has])] do
+        assert :home in keys
+        assert Enum.filter(keys, &(&1 in Key.sound())) == []
+      end
+    end
+
+    test "success: it has them all the same when its television is in Home Assistant" do
+      plan = snug([:samsung_tv, :apple_tv], apple_tv: [volume: false])
+      state = heard(samsung_tv: "on", apple_tv: "idle")
+
+      for of <- [:activity, "apple_tv"] do
+        assert {:ok, [action], ^state} = State.key(state, plan, of, :volume_up)
+        assert {of, short([action])} == {of, [{"remote.snug_samsung_tv", "KEY_VOLUP"}]}
+      end
+    end
+
+    test "failure: a Roku alone has no volume to change" do
+      state = heard(roku: "idle")
+
+      for of <- [:activity, "roku"],
+          key <- [:volume_up, :volume_down, :mute],
+          do: assert(State.key(state, snug(), of, key) == {:error, :no_such_key})
+    end
+
+    test "success: Play or pause takes turns on a television, and begins with Pause after an off" do
+      on = heard(samsung_tv: "on")
+
+      {:ok, [first], paused} = State.key(on, snug(), "television", :play_pause)
+      {:ok, [second], playing} = State.key(paused, snug(), "television", :play_pause)
+      {:ok, [third], _paused} = State.key(playing, snug(), "television", :play_pause)
+
+      assert short([first, second, third]) |> Enum.map(&elem(&1, 1)) ==
+               ~w(KEY_PAUSE KEY_PLAY KEY_PAUSE)
+
+      again = paused |> hear(:samsung_tv, "off") |> hear(:samsung_tv, "on")
+      {:ok, [action], _paused} = State.key(again, snug(), "television", :play_pause)
+      assert action.data.command == "KEY_PAUSE"
+    end
+
+    test "success: Play or pause is one key of an Apple TV and of a Roku" do
+      state = heard(apple_tv: "playing", roku: "playing")
+
+      for {of, command} <- [{"apple_tv", "play_pause"}, {"roku", "play"}] do
+        assert {:ok, [action], after_it} = State.key(state, snug(), of, :play_pause)
+        assert {:ok, [^action], _state} = State.key(after_it, snug(), of, :play_pause)
+        assert action.data.command == command
+      end
+    end
+
+    test "success: it works while the activity is on its way, because no hub holds it back" do
+      {:ok, _actions, asked} =
+        State.push(heard(samsung_tv: "off", apple_tv: "off"), snug(), "watch_apple_tv")
+
+      assert {:ok, [%{data: %{command: "up"}}], _state} = State.key(asked, snug(), :up)
+      assert State.key(asked, snug(), :volume_up) == {:error, :no_answer}
+    end
+
+    test "failure: a television that is off takes none, because Home Assistant loses it" do
+      state = heard(samsung_tv: "off", apple_tv: "off")
+      assert State.key(state, snug(), "television", :home) == {:error, :no_answer}
+    end
+
+    test "success: only a television that is off and can be turned on has a key for that" do
+      for {television, attributes, power} <- [
+            {"off", @can_be_turned_on, [:power_on]},
+            {"off", @cannot_be_turned_on, []},
+            {"off", %{}, []},
+            {"on", @can_be_turned_on, [:power_off]}
+          ] do
+        room = room(hear(heard([]), :samsung_tv, television, attributes))
+        assert [%{keys: keys}] = room.devices
+        assert Enum.filter(keys, &(&1 in [:power_on, :power_off])) == power
+      end
+    end
+
+    test "success: the key for on of an Apple TV does what its tile does, at each moment" do
+      asleep = heard(apple_tv: "off")
+      {[], not_connected} = connection(asleep, "off")
+      {:ok, _actions, asked} = State.push(asleep, snug(), "watch_apple_tv")
+
+      for {state, sent} <- [
+            {asleep, [{"remote.snug_apple_tv", "wakeup"}]},
+            {not_connected, [{"remote.snug_apple_tv", "remote.turn_on"}]},
+            {asked, [{"remote.snug_apple_tv", "wakeup"}]},
+            {heard(apple_tv: "idle"), [{"remote.snug_apple_tv", "wakeup"}]},
+            {heard(samsung_tv: "on", apple_tv: "playing"), []}
+          ] do
+        assert {:ok, actions, _state} = pushed = State.push(state, snug(), "watch_apple_tv")
+        assert short(actions) == sent
+        assert State.key(state, snug(), "apple_tv", :power_on) == pushed
+      end
+    end
+
+    test "failure: it is refused while the Apple TV is away" do
+      away = heard(apple_tv: "unavailable", roku: "idle")
+      assert State.key(away, snug(), "apple_tv", :power_on) == {:error, :no_answer}
+    end
+
+    test "success: the key for off of an Apple TV sends it to sleep, also while it says that it sleeps" do
+      for player <- ["idle", "off"] do
+        {:ok, actions, _state} =
+          State.key(heard(apple_tv: player), snug(), "apple_tv", :power_off)
+
+        assert short(actions) == [{"remote.snug_apple_tv", "suspend"}]
+      end
+    end
+  end
+
+  describe "a typed text" do
+    setup do
+      {:ok, text} = TypedText.new("the news")
+      %{text: text}
+    end
+
+    test "success: the remote says whether an app on the Apple TV has a text field open" do
+      for {says, field} <- [
+            {"on", :open},
+            {"off", :closed},
+            {"unknown", :closed},
+            {"unavailable", :closed}
+          ] do
+        room = room(text_field(heard(apple_tv: "idle"), says))
+        assert room.remote.text == %{device: "Apple TV", field: field}
+      end
+    end
+
+    test "success: a Roku does not say it" do
+      assert room(heard(roku: "idle")).remote.text == %{device: "Roku", field: :unknown}
+    end
+
+    test "success: each kind of device gets it in its own way", %{text: text} do
+      apple_tv = text_field(heard(apple_tv: "idle"), "on")
+
+      assert State.type(apple_tv, snug(), text) ==
+               {:ok,
+                %{
+                  service: "apple_tv.set_keyboard_text",
+                  entity: "remote.snug_apple_tv",
+                  data: %{text: text}
+                }, apple_tv}
+
+      roku = heard(roku: "idle")
+      letters = TypedText.behind(text, "Lit_")
+
+      assert State.type(roku, snug(), text) ==
+               {:ok,
+                %{
+                  service: "remote.send_command",
+                  entity: "remote.snug_roku",
+                  data: %{command: letters, delay_secs: 0}
+                }, roku}
+    end
+
+    test "failure: an Apple TV takes none while no text field is open", %{text: text} do
+      open = text_field(heard(apple_tv: "idle"), "on")
+
+      for state <- [
+            text_field(open, "off"),
+            text_field(open, "unavailable"),
+            State.miss(open, "binary_sensor.snug_apple_tv_keyboard_focus")
+          ] do
+        assert room(state).remote.text.field == :closed
+        assert State.type(state, snug(), text) == {:error, :closed}
+      end
+    end
+
+    test "failure: one with nothing in Home Assistant that says it takes none at all", %{
+      text: text
+    } do
+      state = heard(apple_tv: "idle")
+      assert room(state).remote.text == nil
+      assert State.type(state, snug(), text) == {:error, :no_such_key}
+    end
+
+    test "failure: nothing goes out while nothing runs, or while the room does not answer", %{
+      text: text
+    } do
+      open = text_field(heard(apple_tv: "idle"), "on")
+      asleep = hear(open, :apple_tv, "off")
+      assert State.type(asleep, snug(), text) == {:error, :nothing_runs}
+
+      for state <- [hear(open, :apple_tv, "unavailable"), link(open, false)],
+          do: assert(State.type(state, snug(), text) == {:error, :no_answer})
+    end
+
+    test "failure: nor to a Roku that is away while its room starts", %{text: text} do
+      away = hear(heard(roku: "unavailable"), :samsung_tv, "off", @can_be_turned_on)
+      {:ok, [_turn_on], starting} = State.push(away, snug(), "watch_roku")
+      assert %{state: :changing, text: %{field: :unknown}} = room(starting).remote
+      assert State.type(starting, snug(), text) == {:error, :no_answer}
+    end
+
+    test "failure: nor while the room goes off, also when the Apple TV wakes after that", %{
+      text: text
+    } do
+      {:ok, [_wake], asked} = State.push(heard(apple_tv: "off"), snug(), "watch_apple_tv")
+      {:ok, [], off} = State.push(asked, snug(), "off")
+
+      for state <- [off, hear(off, :apple_tv, "idle")],
+          do: assert(State.type(text_field(state, "on"), snug(), text) == {:error, :nothing_runs})
+    end
+  end
+
+  defp room(state), do: State.room(state, snug())
+
+  # What the Apple TV says of its text field, by the sensor that it has for that in Home Assistant.
+  defp text_field(house, says) do
+    report = %{state: says, attributes: %{}}
+    {[], house} = State.hear(house, "binary_sensor.snug_apple_tv_keyboard_focus", report)
+    house
+  end
+
+  # The list of rooms has every kind of device in the Snug. Home Assistant has these.
+  defp heard(devices) do
+    Enum.reduce(devices, %State{linked?: true}, fn {kind, state}, house ->
+      hear(house, kind, state)
+    end)
+  end
+
+  # Most reports set nothing off.
+  defp hear(house, kind, state, attributes \\ %{}) do
+    {[], house} = tell(house, kind, state, attributes)
+    house
+  end
+
+  defp tell(house, kind, state, attributes \\ %{}) do
+    {actions, house} =
+      kind
+      |> snug_reports(state, attributes)
+      |> Enum.flat_map_reduce(house, fn {entity, report}, house ->
+        State.hear(house, entity, report)
+      end)
+
+    {actions, house}
+  end
+
+  # Nobody answers a push in the Snug, until its tile says so. Gives what goes out in that time.
+  defp in_vain(house) do
+    states = until_it_fails(house)
+    Enum.flat_map_reduce(states, house, fn state, _last -> State.give_up(state, snug().id) end)
+  end
+
+  # What the app knows while a push in the Snug is on its way: now, and after each wait that brings nothing.
+  defp until_it_fails(house) do
+    if is_map_key(State.waits(house), snug().id) do
+      {_actions, later} = State.give_up(house, snug().id)
+      [house | until_it_fails(later)]
+    else
+      []
+    end
+  end
+
+  # A push on Off while the Apple TV wakes. The television shows something else at that moment.
+  defp television_on do
+    on = heard(samsung_tv: "on", apple_tv: "off")
+    {:ok, [_wake], asked} = State.push(on, snug(), "watch_apple_tv")
+    {:ok, turn_off, off} = State.push(asked, snug(), "off")
+    %{turn_off: turn_off, off: off}
+  end
+
+  # The remote of an Apple TV is on while Home Assistant is connected to it.
+  defp connection(house, on_or_off),
+    do: State.hear(house, "remote.snug_apple_tv", %{state: on_or_off, attributes: %{}})
+
+  defp link(house, linked?) do
+    {[], house} = State.link(house, linked?)
+    house
+  end
+
+  # Each action as its entity and its command, or its service.
+  defp short(actions),
+    do: for(action <- actions, do: {action.entity, action.data[:command] || action.service})
+end

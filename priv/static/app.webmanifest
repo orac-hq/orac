@@ -1,0 +1,8 @@
+{
+  "name": "Orac",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#0b0e0f",
+  "background_color": "#0b0e0f",
+  "icons": [{"src": "/apple-touch-icon.png", "sizes": "512x512", "type": "image/png"}]
+}

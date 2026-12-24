@@ -1,0 +1,1030 @@
+defmodule Orac.ChatTest do
+  use Orac.ChatCase, async: true
+
+  import ExUnit.CaptureLog
+
+  alias Orac.House.Key
+
+  @a_minute 60_000
+  @an_hour 60 * @a_minute
+
+  # The sound of this room comes from the television, and that one joins later than the Apple TV.
+  @snug snug([:old_samsung_tv, :apple_tv], apple_tv: [volume: false])
+
+  setup %{test: test} = context do
+    house = start_house(test, Map.get(context, :in_house, []))
+    %{house: house, chat: start_chat(to_string(test), house: house)}
+  end
+
+  describe "what the person says" do
+    test "success: the page shows it and the answer, and when Claude is ready again", %{
+      chat: chat
+    } do
+      assert Chat.say(chat, "Hello", nil) == :ok
+      assert %{lines: [%{kind: :person, text: "Hello"}]} = until(:thinking)
+      answers(asked(), "Hello to you.")
+
+      assert %{
+               lines: [
+                 %{kind: :person, id: first},
+                 %{kind: :claude, text: "Hello to you.", id: second}
+               ]
+             } =
+               until(:ready)
+
+      assert first < second
+    end
+
+    @tag in_house: [activity: "Watch Films"]
+    test "success: Claude hears it with the state of the rooms and the page that is open", %{
+      house: house,
+      chat: chat
+    } do
+      assert talk(chat, "What is on?", "the_den") == """
+             <house>
+             The page of The Den is open.
+             The Den: Watch Films is on, volume 30.
+             </house>
+             """
+
+      say(house, {:state, remote(), hub_report("Watch TV", "Watch TV")})
+      say(house, {:state, speaker(), speaker_report(20, true)})
+
+      assert talk(chat, "And now?", nil) == """
+             <house>
+             No page of a room is open.
+             The Den: Watch TV is starting, volume 20 and muted.
+             </house>
+             """
+    end
+
+    test "invariant: the conversation only grows, and what came before goes out as it was", %{
+      house: house,
+      chat: chat
+    } do
+      :ok = Chat.say(chat, "What is on?", "the_den")
+      first = asked()
+
+      content = [
+        %{"type" => "thinking", "thinking" => "", "signature" => "EqQBCg=="},
+        %{"type" => "text", "text" => "I look."} | blocks([{"look", %{}}])
+      ]
+
+      ends(first, {:ok, %{content: content, stop_reason: "tool_use"}})
+      second = asked()
+      answers(second, "Nothing.")
+      until(:ready)
+      say(house, {:state, remote(), hub_report("Watch Films")})
+      :ok = Chat.say(chat, "And now?", "the_den")
+      third = asked()
+
+      assert [_question, %{role: "assistant", content: ^content}, _results] =
+               second.request.messages
+
+      assert List.starts_with?(second.request.messages, first.request.messages)
+      assert List.starts_with?(third.request.messages, second.request.messages)
+      for part <- [:system, :tools], do: assert(third.request[part] == first.request[part])
+    end
+
+    test "failure: Claude cannot hear it while it is busy", %{chat: chat} do
+      :ok = Chat.say(chat, "Hello", nil)
+      claude = asked()
+      assert Chat.say(chat, "Hello?", nil) == {:error, :busy}
+      answers(claude, "Hello.")
+      assert %{lines: [%{text: "Hello"}, %{text: "Hello."}]} = until(:ready)
+    end
+
+    test "failure: a text that is too long goes nowhere, and one with no words does nothing", %{
+      chat: chat
+    } do
+      assert Chat.say(chat, String.duplicate("ü", 1_001), nil) == {:error, :too_long}
+      assert Chat.say(chat, " \n ", nil) == :ok
+      assert Chat.open(chat) == %Chat{state: :ready, lines: []}
+      assert Chat.say(chat, String.duplicate("ü", 1_000), nil) == :ok
+      assert %{request: %{messages: [_only_this_one]}} = asked()
+    end
+  end
+
+  describe "what Claude says" do
+    test "success: it grows in its line, five times in a second at most", %{chat: chat} do
+      :ok = Chat.say(chat, "Tell me a story", nil)
+      claude = asked()
+      until(:thinking)
+
+      for word <- ["Once ", "upon ", "a "], do: says(claude, word)
+      assert story(until(:thinking)) == "Once "
+      let_pass(chat, 199)
+      refute_received {:chat, _more_words}
+      let_pass(chat, 1)
+      assert story(until(:thinking)) == "Once upon a "
+
+      # With no new word, the page hears nothing.
+      let_pass(chat, 1_000)
+      refute_received {:chat, _the_same_again}
+      says(claude, "time.")
+      assert story(until(:thinking)) == "Once upon a time."
+      let_pass(chat, 200)
+      refute_received {:chat, _the_same_again}
+    end
+
+    test "success: a new line begins after each thing that it did", %{chat: chat} do
+      :ok = Chat.say(chat, "Louder", "the_den")
+      claude = asked()
+      says(claude, "One moment.")
+      calls(claude, [press("the_den", "speaker", ["volume_up"])])
+      answers(asked(), "\n\nThere you go.")
+
+      assert %{
+               lines: [
+                 %{kind: :person},
+                 %{kind: :claude, text: "One moment."},
+                 %{kind: :did, text: "Volume up"},
+                 %{kind: :claude, text: "There you go."}
+               ]
+             } = until(:ready)
+    end
+  end
+
+  describe "an answer that does not come" do
+    @describetag :capture_log
+
+    test "failure: the page hears why, and the next message begins where the last answer ended",
+         %{
+           chat: chat
+         } do
+      for reason <- [:no_key, :no_money, :no_internet, :too_much, :other] do
+        :ok = Chat.say(chat, "Hello?", nil)
+        ends(asked(), {:error, reason})
+        assert %{kind: :trouble, reason: ^reason} = List.last(until(:ready).lines)
+      end
+
+      :ok = Chat.say(chat, "Hello!", nil)
+      assert [%{content: [_house, %{text: "Hello!"}]}] = asked().request.messages
+    end
+
+    test "failure: what the app did before stays in the conversation", %{chat: chat} do
+      :ok = Chat.say(chat, "Louder", "the_den")
+      calls(asked(), [press("the_den", "speaker", ["volume_up"])])
+      ends(asked(), {:error, :no_internet})
+      until(:ready)
+      :ok = Chat.say(chat, "Hello?", nil)
+
+      assert [%{role: "user"}, %{role: "assistant"}, %{content: [%{type: "tool_result"}]}, _hello] =
+               asked().request.messages
+    end
+
+    test "failure: an answer that got too long says so, and no call of it goes out", %{chat: chat} do
+      :ok = Chat.say(chat, "Louder", "the_den")
+      cut_off = blocks([press("the_den", "speaker", ["volume_up"])])
+      ends(asked(), {:ok, %{content: cut_off, stop_reason: "max_tokens"}})
+      assert [%{kind: :person}, %{kind: :trouble, reason: :too_much}] = until(:ready).lines
+      assert sent() == []
+    end
+
+    # Claude declines each later message too, as long as the first one is there.
+    test "failure: a message that Claude declines leaves the conversation, with all that it brought",
+         %{chat: chat} do
+      :ok = Chat.say(chat, "Louder", "the_den")
+      calls(asked(), [press("the_den", "speaker", ["volume_up"])])
+      ends(asked(), {:ok, %{content: [], stop_reason: "refusal"}})
+      assert %{kind: :trouble, reason: :other} = List.last(until(:ready).lines)
+      :ok = Chat.say(chat, "Hello", nil)
+      assert [%{content: [_house, %{text: "Hello"}]}] = asked().request.messages
+    end
+
+    test "failure: an answer with nothing in it is trouble, and an empty one after a push is none",
+         %{
+           chat: chat
+         } do
+      for content <- [[], [%{"type" => "text", "text" => ""}]] do
+        :ok = Chat.say(chat, "Hello", nil)
+        ends(asked(), {:ok, %{content: content, stop_reason: "end_turn"}})
+        assert %{kind: :trouble, reason: :other} = List.last(until(:ready).lines)
+      end
+
+      :ok = Chat.say(chat, "Watch TV", "the_den")
+      calls(asked(), [push("the_den", "watch_tv")])
+      thinking = %{"type" => "thinking", "thinking" => "", "signature" => "EqQBCg=="}
+      empty = %{"type" => "text", "text" => ""}
+      ends(asked(), {:ok, %{content: [thinking, empty], stop_reason: "end_turn"}})
+      assert %{kind: :did, text: "Watch TV"} = List.last(until(:ready).lines)
+
+      # The API does not take back an empty text, or an answer that ends with thinking.
+      :ok = Chat.say(chat, "Hello", nil)
+
+      assert [_watch, _call, %{content: [%{type: "tool_result"}]}, _hello] =
+               asked().request.messages
+    end
+
+    test "failure: a request that fails is trouble too", %{chat: chat} do
+      :ok = Chat.say(chat, "Hello", nil)
+      Process.exit(asked().pid, :kill)
+      assert %{kind: :trouble, reason: :other} = List.last(until(:ready).lines)
+    end
+
+    test "failure: so is one that takes more than two minutes, and it ends then", %{chat: chat} do
+      :ok = Chat.say(chat, "Hello", nil)
+      %{pid: request} = asked()
+      ref = Process.monitor(request)
+      let_pass(chat, 2 * @a_minute - 1)
+      assert %{state: :thinking} = Chat.open(chat)
+      let_pass(chat, 1)
+      assert_receive {:DOWN, ^ref, :process, ^request, :killed}
+      assert %{kind: :trouble, reason: :other} = List.last(until(:ready).lines)
+    end
+
+    test "failure: a page waits for no chat that broke", %{chat: chat} do
+      Process.flag(:trap_exit, true)
+      :ok = Chat.say(chat, "Hello", nil)
+      until(:thinking)
+      GenServer.stop(Chat.Server.find(chat), :a_fault)
+
+      assert %{lines: [%{kind: :person, text: "Hello"}, %{kind: :trouble, reason: :other}]} =
+               until(:ready)
+    end
+
+    test "invariant: the log of a crash has nothing that anybody said", %{chat: chat} do
+      Process.flag(:trap_exit, true)
+      :ok = Chat.say(chat, "Hello", nil)
+      asked()
+
+      # The chat does not know this call. So the words are in its message, in its state, and in the call that failed.
+      log =
+        capture_log(fn ->
+          catch_exit(GenServer.call(Chat.Server.find(chat), {:no_such_call, "Hello"}))
+        end)
+
+      assert log =~ "Orac.Chat.Server crashed: FunctionClauseError"
+      assert log =~ "handle_call/3"
+      refute log =~ "Hello"
+    end
+  end
+
+  describe "a push of Claude" do
+    @describetag :capture_log
+
+    test "success: it goes out at once, and its line shows when the room is there", %{
+      house: house,
+      chat: chat
+    } do
+      :ok = Chat.say(chat, "Watch TV", "the_den")
+      calls(asked(), [push("the_den", "watch_tv")])
+      claude = asked()
+      assert [%{service: "remote.turn_on", data: %{activity: "Watch TV"}}] = sent()
+
+      assert [%{type: "tool_result", tool_use_id: "call_1", content: "Pushed. It is on" <> _}] =
+               results(claude)
+
+      answers(claude, "It is on its way.")
+
+      assert %{lines: [_person, push, _claude]} = until(:ready)
+
+      assert %{kind: :did, text: "Watch TV", room: "The Den", device: nil, result: :doing} = push
+
+      say(house, {:state, remote(), hub_report("Watch TV")})
+      assert %{lines: [_person, %{result: :ok}, _claude]} = until(:ready)
+    end
+
+    test "failure: its line shows that the push did nothing, and the next message says so", %{
+      house: house,
+      chat: chat
+    } do
+      :ok = Chat.say(chat, "Watch TV", "the_den")
+      calls(asked(), [push("the_den", "watch_tv")])
+      answers(asked(), "It is on its way.")
+      until(:ready)
+      [action] = sent()
+      refuse(house, action)
+      assert %{lines: [_person, %{result: :failed}, _claude]} = until(:ready)
+      assert talk(chat, "What happened?", nil) =~ "The last push on Watch TV failed."
+    end
+
+    test "failure: so it does when somebody turns the room off meanwhile", %{
+      house: house,
+      chat: chat
+    } do
+      :ok = Chat.say(chat, "Watch TV", "the_den")
+      calls(asked(), [push("the_den", "watch_tv")])
+      answers(asked(), "It is on its way.")
+      until(:ready)
+      say(house, {:state, remote(), hub_report("Watch TV", "Watch TV")})
+      say(house, {:state, remote(), hub_report("PowerOff")})
+      assert_receive {:chat, %{lines: [_person, %{result: :failed}, _claude]}}
+    end
+
+    # A message of the house can be older than the push, and the tile was off then.
+    test "invariant: an old state of the rooms changes nothing", %{house: house, chat: chat} do
+      before = House.rooms(house)
+      :ok = Chat.say(chat, "Watch TV", "the_den")
+      calls(asked(), [push("the_den", "watch_tv")])
+      answers(asked(), "It is on its way.")
+      until(:ready)
+      send(Chat.Server.find(chat), {:rooms, before})
+      assert %{lines: [_person, %{result: :doing}, _claude]} = Chat.open(chat)
+    end
+
+    @tag in_house: [activity: "Watch Films", answers: :by_hand]
+    test "success: what runs already is there at once, and a device that takes no key shows later",
+         %{
+           house: house,
+           chat: chat
+         } do
+      :ok = Chat.say(chat, "Watch films", "the_den")
+      calls(asked(), [push("the_den", "watch_films")])
+      claude = asked()
+      assert [%{content: "Pushed. It was like that already" <> _}] = results(claude)
+      answers(claude, "It was on.")
+      assert %{lines: [_person, %{text: "Watch Films", result: :ok}, _claude]} = until(:ready)
+
+      [action] = sent()
+      refuse(house, action)
+      assert %{lines: [_person, %{result: :failed}, _claude]} = until(:ready)
+    end
+
+    test "success: a lamp goes on and off by the same tile", %{house: house, chat: chat} do
+      for {before, afterwards} <- [{"off", "on"}, {"on", "off"}] do
+        say(house, {:state, "light.den", %{state: before, attributes: %{}}})
+        :ok = Chat.say(chat, "The lamp, please", "the_den")
+        calls(asked(), [push("the_den", "lamp")])
+        answers(asked(), "Yes.")
+        assert %{result: :doing} = Enum.at(until(:ready).lines, -2)
+        say(house, {:state, "light.den", %{state: afterwards, attributes: %{}}})
+        assert %{result: :ok} = Enum.at(until(:ready).lines, -2)
+        sent()
+      end
+    end
+
+    test "failure: with no answer of the room, nothing goes out, and Claude hears why", %{
+      house: house,
+      chat: chat
+    } do
+      say(house, :down)
+      :ok = Chat.say(chat, "Watch TV", "the_den")
+      calls(asked(), [push("the_den", "watch_tv")])
+
+      assert [%{is_error: true, content: "Nothing went out. The app cannot reach it now."}] =
+               results(asked())
+
+      assert sent() == []
+      assert [%{kind: :person}] = Chat.open(chat).lines
+    end
+  end
+
+  describe "keys that Claude presses" do
+    @describetag :capture_log
+
+    @tag in_house: [activity: "Watch Films"]
+    test "success: they go out in order, 0.3 seconds apart, and the page has one line for them",
+         %{
+           chat: chat
+         } do
+      :ok = Chat.say(chat, "Up, up, OK", "the_den")
+      calls(asked(), [press("the_den", ["up", "up", "ok"])])
+      assert_receive {:chat, %{lines: [_person, %{text: "Up × 2, OK", result: :doing}]}}
+      assert commands() == ["DirectionUp"]
+      let_pass(chat, 299)
+      assert commands() == []
+      let_pass(chat, 1)
+      assert commands() == ["DirectionUp"]
+      let_pass(chat, 300)
+      assert commands() == ["OK"]
+
+      claude = asked()
+      assert [%{content: "Taken: 3 of 3."}] = results(claude)
+      answers(claude, "Done.")
+
+      assert %{lines: [_person, %{room: "The Den", device: nil, result: :ok}, _claude]} =
+               until(:ready)
+    end
+
+    @tag in_house: [activity: "Watch Films", answers: :by_hand]
+    test "failure: after one that the device did not take, no other goes out, and both hear of it",
+         %{
+           house: house,
+           chat: chat
+         } do
+      :ok = Chat.say(chat, "Up, up, up", "the_den")
+      calls(asked(), [press("the_den", "television", ["up", "up", "up"])])
+      assert_receive {:chat, %{lines: [_person, %{kind: :did}]}}
+      [first] = sent()
+      say(house, {:done, first})
+      let_pass(chat, 300)
+      [second] = sent()
+      refuse(house, second)
+
+      claude = asked()
+
+      assert [
+               %{
+                 is_error: true,
+                 content: "Taken: 1 of 3. The Television did not take the next one, so the" <> _
+               }
+             ] =
+               results(claude)
+
+      let_pass(chat, @a_minute)
+      assert sent() == []
+      answers(claude, "It took one.")
+
+      assert %{lines: [_person, %{device: "Television", result: :failed}, _claude]} =
+               until(:ready)
+    end
+
+    test "success: a key that does not work yet waits for the activity that starts", %{
+      house: house,
+      chat: chat
+    } do
+      :ok = Chat.say(chat, "Watch TV, and go up", "the_den")
+      calls(asked(), [push("the_den", "watch_tv"), press("the_den", ["up"])])
+
+      assert_receive {:chat,
+                      %{lines: [_person, %{text: "Watch TV"}, %{text: "Up", result: :doing}]}}
+
+      assert [%{service: "remote.turn_on"}] = sent()
+      let_pass(chat, 29_999)
+      say(house, {:state, remote(), hub_report("Watch TV")})
+      assert [%{content: "Pushed." <> _}, %{content: "Taken: 1 of 1."}] = results(asked())
+      assert commands() == ["DirectionUp"]
+    end
+
+    test "failure: it waits for half a minute at most", %{house: house, chat: chat} do
+      :ok = Chat.say(chat, "Watch TV, and go up", "the_den")
+      calls(asked(), [push("the_den", "watch_tv"), press("the_den", ["up", "up"])])
+      assert_receive {:chat, %{lines: [_person, _push, %{result: :doing}]}}
+      sent()
+      let_pass(chat, 30_000)
+
+      assert [_push, %{is_error: true, content: "Taken: 0 of 2. The key did not work" <> _}] =
+               results(asked())
+
+      assert_receive {:chat, %{lines: [_person, _push, %{result: :failed}]}}
+      say(house, {:state, remote(), hub_report("Watch TV")})
+      let_pass(chat, @a_minute)
+      assert commands() == []
+    end
+
+    # That television never says its level.
+    @tag in_house: [rooms: [@snug]]
+    test "success: it waits for the television that has the sound of a room with no hub", %{
+      house: house,
+      chat: chat
+    } do
+      report(house, :apple_tv, "idle")
+      report(house, :old_samsung_tv, "unavailable")
+      :ok = Chat.say(chat, "Louder", "the_snug")
+      calls(asked(), [press("the_snug", ["volume_up"])])
+      assert_receive {:chat, %{lines: [_person, %{text: "Volume up", result: :doing}]}}
+      assert commands() == []
+      report(house, :old_samsung_tv, "on")
+
+      assert [%{content: "Taken: 1 of 1. The app does not know the level of this room."}] =
+               results(asked())
+
+      assert commands() == ["KEY_VOLUP"]
+    end
+
+    test "failure: where nothing runs, Claude hears so at once, and the page has no line", %{
+      chat: chat
+    } do
+      :ok = Chat.say(chat, "Up", "the_den")
+      calls(asked(), [press("the_den", ["up"])])
+      assert [%{is_error: true, content: "Taken: 0 of 1. Nothing runs" <> _}] = results(asked())
+      assert [%{kind: :person}] = Chat.open(chat).lines
+    end
+
+    @tag in_house: [activity: "Watch Films"]
+    test "failure: so it does when the app cannot reach the room", %{house: house, chat: chat} do
+      say(house, {:state, remote(), %{state: "unavailable", attributes: %{}}})
+      :ok = Chat.say(chat, "Up", "the_den")
+      calls(asked(), [press("the_den", ["up"])])
+
+      assert [%{is_error: true, content: "Taken: 0 of 1. The app cannot reach it now."}] =
+               results(asked())
+    end
+
+    test "success: a key for the sound tells Claude the level from before", %{chat: chat} do
+      :ok = Chat.say(chat, "Louder", "the_den")
+      calls(asked(), [press("the_den", "speaker", ["volume_up"])])
+      assert [%{content: "Taken: 1 of 1. The volume was 30 before."}] = results(asked())
+    end
+
+    @tag in_house: [activity: "Watch Films", answers: :by_hand]
+    test "failure: with no word of the house, they end after ten seconds", %{chat: chat} do
+      :ok = Chat.say(chat, "Up", "the_den")
+      calls(asked(), [press("the_den", ["up"])])
+      assert_receive {:chat, %{lines: [_person, %{result: :doing}]}}
+      let_pass(chat, 9_999)
+      assert %{state: :thinking, lines: [_person, %{result: :doing}]} = Chat.open(chat)
+      let_pass(chat, 1)
+
+      assert [%{is_error: true, content: "Taken: 0 of 1. The app heard nothing" <> _}] =
+               results(asked())
+
+      assert_receive {:chat, %{lines: [_person, %{result: :failed}]}}
+    end
+  end
+
+  describe "what one message can do" do
+    test "failure: a call that does not fit the rooms does nothing, and Claude hears what there is",
+         %{
+           chat: chat
+         } do
+      for {call, why} <- [
+            {push("the_attic", "off"),
+             ~s(There is no room "the_attic" there. There is: the_den.)},
+            {push("the_den", "radio"),
+             ~s(There is no tile "radio" there. There is: watch_films,)},
+            {push("the_den", nil), "There is no tile nil there."},
+            {press("the_den", "radio", ["up"]), ~s(There is no device "radio" there.)},
+            {press("the_den", "player", ["up", "power"]), ~s(["power"]: no such key for Player.)},
+            {press("the_den", ["power_off"]),
+             ~s(["power_off"]: no such key for what runs in a room.)},
+            {press("the_den", ["reboot"]), ~s(["reboot"]: no such key)},
+            {press("the_den", []), "Give 1 to 10 keys in a list."},
+            {press("the_den", List.duplicate("up", 11)), "Give 1 to 10 keys in a list."},
+            {press("the_den", "up"), "Give 1 to 10 keys in a list."},
+            {{"open_door", %{}}, ~s(There is no tool "open_door".)}
+          ] do
+        :ok = Chat.say(chat, "Go", "the_den")
+        calls(asked(), [call])
+        claude = asked()
+        assert [%{is_error: true, content: "Nothing went out. " <> words}] = results(claude)
+        assert words =~ why
+        answers(claude, "I cannot do that.")
+        until(:ready)
+      end
+
+      assert sent() == []
+    end
+
+    test "success: Claude can look at everything that the app knows", %{chat: chat} do
+      :ok = Chat.say(chat, "What is there?", nil)
+      calls(asked(), [{"look", %{}}])
+      assert [%{content: words}] = results(asked())
+      assert words =~ "The Den: off, volume 30."
+      assert words =~ "Watch Films (watch_films) is off"
+      assert words =~ "Player (player): up ok volume_up"
+    end
+
+    @tag in_house: [activity: "Watch Films"]
+    test "failure: it presses 30 keys at most, and the next message begins at none again", %{
+      chat: chat
+    } do
+      ten = List.duplicate("up", 10)
+
+      for _message <- 1..2 do
+        :ok = Chat.say(chat, "Up", "the_den")
+        calls(asked(), List.duplicate(press("the_den", ten), 3) ++ [press("the_den", ["up"])])
+        for _call <- 1..3, do: press_all(chat)
+        claude = asked()
+
+        assert [
+                 %{content: "Taken: 10 of 10."},
+                 _second,
+                 _third,
+                 %{is_error: true, content: too_many}
+               ] =
+                 results(claude)
+
+        assert too_many =~ "30 keys at most"
+        answers(claude, "Enough.")
+        until(:ready)
+      end
+    end
+
+    @tag in_house: [activity: "Watch Films"]
+    test "failure: it makes the sound louder by one long press at most, and quieter as it likes",
+         %{
+           chat: chat
+         } do
+      ten = List.duplicate("volume_up", 10)
+      :ok = Chat.say(chat, "As loud as you can", "the_den")
+      calls(asked(), [press("the_den", ten), press("the_den", "speaker", ["volume_up"])])
+      press_all(chat)
+      claude = asked()
+
+      assert [%{content: "Taken: 10 of 10." <> _}, %{is_error: true, content: too_loud}] =
+               results(claude)
+
+      assert too_loud =~ "Volume up 10 times at most"
+
+      calls(claude, [press("the_den", List.duplicate("volume_down", 10))])
+      press_all(chat)
+      assert [%{content: "Taken: 10 of 10." <> _}] = results(asked())
+    end
+
+    test "failure: Claude answers eight times at most", %{chat: chat} do
+      :ok = Chat.say(chat, "Go", "the_den")
+      for _answer <- 1..8, do: calls(asked(), [{"look", %{}}])
+      assert %{kind: :trouble, reason: :too_much} = List.last(until(:ready).lines)
+      refute_received {:asked, _pid, _a_ninth_request}
+    end
+  end
+
+  describe "something that goes off" do
+    @describetag in_house: [activity: "Watch Films"]
+
+    # Each call that can turn something off, with the device in the question, and what a yes sends. The room is the
+    # last one, because the hub takes no key while it turns the room off.
+    @offs [
+      {press("the_den", "television", ["power_off"]), "Television", ["PowerOff"]},
+      {press("the_den", "television", ["sleep"]), "Television", ["Sleep"]},
+      {press("the_den", "box", ["play", "power"]), "Box", ["Play", "PowerToggle"]},
+      {push("the_den", "off"), nil, ["remote.turn_off"]}
+    ]
+
+    test "invariant: the app asks first, and only a yes sends it", %{chat: chat} do
+      for {call, device, goes_out} <- @offs, answer <- [:no, :yes] do
+        :ok = Chat.say(chat, "Off", "the_den")
+        calls(asked(), [call])
+
+        assert %{kind: :ask, id: line, room: "The Den", answer: nil} =
+                 question = List.last(until(:asking).lines)
+
+        assert question.device == device
+        assert {call, sent()} == {call, []}
+
+        :ok = Chat.answer(chat, line, answer)
+        press_all(chat)
+        claude = asked()
+
+        assert {call, answer, commands()} ==
+                 {call, answer, if(answer == :yes, do: goes_out, else: [])}
+
+        answers(claude, "As you like.")
+        assert %{answer: ^answer} = Enum.find(until(:ready).lines, &(&1.id == line))
+      end
+    end
+
+    test "invariant: every key that a hub calls power or sleep is one of them, except for on" do
+      for key <- Key.all(), name <- Key.hub_names(key), name =~ ~r/power|sleep|standby/i do
+        assert {key, Key.turns_off?(key)} == {key, key != :power_on}
+      end
+    end
+
+    test "success: a yes brings the line of the push, and Claude hears that it is on its way", %{
+      chat: chat
+    } do
+      question = ask_for_off(chat)
+      :ok = Chat.answer(chat, question.id, :yes)
+      assert [%{content: "Pushed. It is on its way" <> _}] = results(asked())
+
+      assert_receive {:chat,
+                      %{
+                        state: :thinking,
+                        lines: [
+                          _person,
+                          %{answer: :yes},
+                          %{kind: :did, text: "Off", room: "The Den"}
+                        ]
+                      }}
+    end
+
+    test "failure: after a no, Claude hears to leave it on", %{chat: chat} do
+      question = ask_for_off(chat)
+      :ok = Chat.answer(chat, question.id, :no)
+
+      assert [%{content: "The person said no, so nothing went out. Leave it on."}] =
+               results(asked())
+    end
+
+    test "invariant: an answer counts once, and only for the question that is open", %{chat: chat} do
+      first = ask_for_off(chat)
+      :ok = Chat.answer(chat, first.id, :no)
+      :ok = Chat.answer(chat, first.id, :yes)
+      answers(asked(), "It stays on.")
+      until(:ready)
+      :ok = Chat.answer(chat, first.id, :yes)
+      second = ask_for_off(chat)
+      :ok = Chat.answer(chat, first.id, :yes)
+      assert %{state: :asking} = Chat.open(chat)
+      assert sent() == []
+      :ok = Chat.answer(chat, second.id, :yes)
+      :ok = Chat.answer(chat, second.id, :yes)
+      asked()
+      assert commands() == ["remote.turn_off"]
+    end
+
+    test "failure: with no answer in a minute, it stays on", %{chat: chat} do
+      ask_for_off(chat)
+      let_pass(chat, @a_minute - 1)
+      assert %{state: :asking} = Chat.open(chat)
+      let_pass(chat, 1)
+
+      assert [%{content: "The person did not answer, so nothing went out." <> _}] =
+               results(asked())
+
+      assert_receive {:chat, %{state: :thinking, lines: [_person, %{answer: :dropped}]}}
+      assert sent() == []
+    end
+
+    test "invariant: a yes in words is none, and Claude hears the words", %{chat: chat} do
+      ask_for_off(chat)
+      :ok = Chat.say(chat, "Yes, turn it off", "the_den")
+
+      assert [
+               _off,
+               _call,
+               %{role: "user", content: [result]},
+               %{role: "user", content: [_house, text]}
+             ] =
+               asked().request.messages
+
+      assert %{type: "tool_result", content: "Not done. The person wrote something new" <> _} =
+               result
+
+      assert %{text: "Yes, turn it off"} = text
+      assert %{lines: [_person, %{answer: :dropped}, %{kind: :person}]} = until(:thinking)
+      assert sent() == []
+    end
+
+    test "success: when the room goes off by itself, the question goes too", %{
+      house: house,
+      chat: chat
+    } do
+      ask_for_off(chat)
+      say(house, {:state, remote(), hub_report("PowerOff")})
+      assert [%{content: "It went off by itself" <> _}] = results(asked())
+
+      assert_receive {:chat,
+                      %{state: :thinking, lines: [_person, %{answer: :dropped, on?: true}]}}
+
+      assert sent() == []
+    end
+
+    @tag in_house: [rooms: [@snug]]
+    test "success: when the device goes off by itself, the question goes too", %{
+      house: house,
+      chat: chat
+    } do
+      report(house, :apple_tv, "playing")
+      :ok = Chat.say(chat, "Off", nil)
+      calls(asked(), [press("the_snug", "apple_tv", ["power_off"])])
+      until(:asking)
+      report(house, :apple_tv, "off")
+      assert [%{content: "It went off by itself" <> _}] = results(asked())
+
+      assert_receive {:chat,
+                      %{state: :thinking, lines: [_person, %{answer: :dropped, on?: true}]}}
+
+      assert sent() == []
+    end
+
+    # With `on?`, the page has the words that fit. Only a hub knows what is on behind it, and it does not say so.
+    @tag in_house: [activity: "PowerOff", rooms: [@snug]]
+    test "success: the question says whether the app knew that it was off already", %{
+      house: house,
+      chat: chat
+    } do
+      # The television comes later than its picture. That says nothing of the Apple TV.
+      report(house, :old_samsung_tv, "unavailable")
+
+      for {call, player, on?} <- [
+            {push("the_den", "off"), "off", false},
+            {press("the_den", "television", ["power_off"]), "off", true},
+            {push("the_snug", "off"), "off", false},
+            {push("the_snug", "off"), "playing", true},
+            {press("the_snug", "apple_tv", ["power_off"]), "off", false},
+            {press("the_snug", "apple_tv", ["power_off"]), "playing", true}
+          ] do
+        report(house, :apple_tv, player)
+        :ok = Chat.say(chat, "Off", nil)
+        calls(asked(), [call])
+        assert %{kind: :ask, id: line} = question = List.last(until(:asking).lines)
+        assert {call, player, question.on?} == {call, player, on?}
+        :ok = Chat.answer(chat, line, :no)
+        answers(asked(), "As you like.")
+        until(:ready)
+      end
+    end
+
+    # The television can be on in a room that is off. So the question makes sense there too.
+    @tag in_house: [activity: "PowerOff"]
+    test "success: in a room that is off already, the question stays", %{house: house, chat: chat} do
+      ask_for_off(chat)
+      say(house, {:state, speaker(), speaker_report(20)})
+      assert House.rooms(house) != []
+      assert %{state: :asking} = Chat.open(chat)
+    end
+
+    @tag in_house: [activity: "PowerOff"]
+    test "invariant: the question keeps what the app knew, also when the room comes on", %{
+      house: house,
+      chat: chat
+    } do
+      question = ask_for_off(chat)
+      say(house, {:state, remote(), hub_report("Watch Films")})
+      assert House.rooms(house) != []
+      assert List.last(Chat.open(chat).lines) == %{question | on?: false}
+    end
+
+    test "success: of two questions, the second one comes after the answer to the first", %{
+      chat: chat
+    } do
+      :ok = Chat.say(chat, "All off", nil)
+      television = press("the_den", "television", ["power_off"])
+      box = press("the_den", "box", ["power"])
+      calls(asked(), [television, box])
+      assert [_person, %{kind: :ask, device: "Television"} = first] = until(:asking).lines
+      :ok = Chat.answer(chat, first.id, :no)
+
+      assert_receive {:chat,
+                      %{
+                        state: :asking,
+                        lines: [_person, %{answer: :no}, %{kind: :ask, device: "Box"} = second]
+                      }}
+
+      :ok = Chat.answer(chat, second.id, :yes)
+
+      assert [%{content: "The person said no" <> _}, %{content: "Taken: 1 of 1."}] =
+               results(asked())
+    end
+  end
+
+  describe "more than one call" do
+    @describetag in_house: [activity: "Watch Films", rooms: [@snug]]
+
+    # With a question for the Den first, what belongs to the Snug does not wait for it.
+    test "success: one that needs no yes goes first, except in the room of the question", %{
+      house: house,
+      chat: chat
+    } do
+      report(house, :apple_tv, "idle")
+      :ok = Chat.say(chat, "Go", nil)
+
+      calls(asked(), [
+        push("the_den", "off"),
+        press("the_den", "speaker", ["volume_down"]),
+        press("the_snug", ["up"])
+      ])
+
+      assert [
+               _person,
+               %{kind: :did, room: "The Snug", text: "Up"},
+               %{kind: :ask, room: "The Den"} = question
+             ] =
+               until(:asking).lines
+
+      assert commands() == ["up"]
+      :ok = Chat.answer(chat, question.id, :no)
+
+      # The results are in the order of the calls, whatever went first.
+      assert [
+               %{tool_use_id: "call_1", content: "The person said no" <> _},
+               %{tool_use_id: "call_2", content: "Taken: 1 of 1. The volume was 30 before."},
+               %{tool_use_id: "call_3", content: "Taken: 1 of 1."}
+             ] = results(asked())
+    end
+
+    test "failure: when the person writes meanwhile, nothing of the rest goes out", %{chat: chat} do
+      :ok = Chat.say(chat, "Go", "the_den")
+      calls(asked(), [push("the_den", "off"), push("the_den", "watch_tv")])
+      until(:asking)
+      :ok = Chat.say(chat, "No, louder", "the_den")
+      messages = asked().request.messages
+
+      assert [%{content: "Not done." <> _}, %{content: "Not done." <> _}] =
+               Enum.at(messages, 2).content
+
+      assert sent() == []
+    end
+  end
+
+  describe "the life of a chat" do
+    test "success: a page that comes back finds it, and hears each change once", %{chat: chat} do
+      :ok = Chat.say(chat, "Hello", nil)
+      claude = asked()
+      until(:thinking)
+      assert %{state: :thinking, lines: [%{text: "Hello"}]} = Chat.open(chat)
+      says(claude, "Hello.")
+      assert %{lines: [_person, %{text: "Hello."}]} = until(:thinking)
+      refute_received {:chat, _the_same_again}
+    end
+
+    test "success: the first message with a new id starts it, with the Claude of the app", %{
+      test: test,
+      house: house
+    } do
+      id = "#{test} 2"
+      assert Chat.open(id) == %Chat{state: :ready, lines: []}
+      assert Chat.say(id, "What is on?", "the_den", house) == :ok
+      on_exit(fn -> DynamicSupervisor.terminate_child(Chat.Chats, Chat.Server.find(id)) end)
+
+      assert [%{kind: :person}, %{kind: :claude, text: "The Den: off, volume 30."}] =
+               until(:ready).lines
+    end
+
+    test "invariant: a chat with another id knows nothing of it", %{chat: chat} do
+      :ok = Chat.say(chat, "Hello", nil)
+      assert Chat.open(chat <> " 2") == %Chat{state: :ready, lines: []}
+    end
+
+    test "success: to begin again, the page is empty and Claude knows nothing of before", %{
+      chat: chat
+    } do
+      :ok = Chat.say(chat, "Hello", nil)
+      answers(asked(), "Hello.")
+      until(:ready)
+      assert Chat.clear(chat) == :ok
+      assert %{lines: []} = until(:ready)
+      :ok = Chat.say(chat, "Who are you?", nil)
+      assert [%{content: [_house, %{text: "Who are you?"}]}] = asked().request.messages
+    end
+
+    @tag in_house: [rooms: [snug([:roku])]]
+    test "success: it then knows what somebody has set up in the rooms meanwhile", %{
+      house: house,
+      chat: chat
+    } do
+      :ok = Chat.say(chat, "Hello", nil)
+      claude = asked()
+      assert claude.request.system =~ "The Snug (the_snug): not set up yet"
+      answers(claude, "Hello.")
+      until(:ready)
+      report(house, :roku, "idle")
+      :ok = Chat.clear(chat)
+      :ok = Chat.say(chat, "Hello", nil)
+      assert asked().request.system =~ "The Snug (the_snug)\n  tiles: Watch Roku (watch_roku)"
+    end
+
+    test "success: that ends an answer on its way, and nothing of it comes later", %{chat: chat} do
+      :ok = Chat.say(chat, "Hello", nil)
+      %{pid: request} = asked()
+      until(:thinking)
+      ref = Process.monitor(request)
+      :ok = Chat.clear(chat)
+      assert_receive {:DOWN, ^ref, :process, ^request, :killed}
+      assert %{state: :ready, lines: []} = until(:ready)
+      let_pass(chat, 2 * @a_minute)
+      assert Chat.open(chat) == %Chat{state: :ready, lines: []}
+    end
+
+    @tag in_house: [activity: "Watch Films"]
+    test "invariant: it ends a question and the keys that wait too", %{chat: chat} do
+      question = ask_for_off(chat)
+      :ok = Chat.clear(chat)
+      :ok = Chat.answer(chat, question.id, :yes)
+      assert sent() == []
+
+      :ok = Chat.say(chat, "Up, up", "the_den")
+      calls(asked(), [press("the_den", ["up", "up"])])
+      assert_receive {:chat, %{lines: [_person, %{kind: :did}]}}
+      :ok = Chat.clear(chat)
+      let_pass(chat, @a_minute)
+      assert commands() == ["DirectionUp"]
+      assert Chat.open(chat) == %Chat{state: :ready, lines: []}
+    end
+
+    test "success: the core forgets it one hour after its last use", %{chat: chat} do
+      :ok = Chat.say(chat, "Hello", nil)
+      answers(asked(), "Hello.")
+      until(:ready)
+      let_pass(chat, @an_hour - 1)
+      assert [_person, _claude] = Chat.open(chat).lines
+      process = Chat.Server.find(chat)
+      ref = Process.monitor(process)
+      let_pass(chat, @an_hour - 1)
+      refute_received {:DOWN, ^ref, :process, ^process, _reason}
+      let_pass(chat, 1)
+      assert_receive {:DOWN, ^ref, :process, ^process, :normal}
+      assert until(:ready) == %Chat{state: :ready, lines: []}
+      assert Chat.open(chat) == %Chat{state: :ready, lines: []}
+    end
+  end
+
+  # Says something to Claude, and gives what Claude then hears of the rooms. Claude answers.
+  defp talk(chat, text, room) do
+    :ok = Chat.say(chat, text, room)
+    claude = asked()
+
+    assert %{role: "user", content: [%{text: house}, %{text: ^text}]} =
+             List.last(claude.request.messages)
+
+    answers(claude, "Yes.")
+    until(:ready)
+    house <> "\n"
+  end
+
+  defp story(%{lines: lines}), do: List.last(lines).text
+
+  # Claude calls the tile that turns the Den off. Gives the question.
+  defp ask_for_off(chat) do
+    :ok = Chat.say(chat, "Off", "the_den")
+    calls(asked(), [push("the_den", "off")])
+    assert %{kind: :ask} = question = List.last(until(:asking).lines)
+    question
+  end
+
+  # Lets the time pass in which the keys of one call go out.
+  defp press_all(chat), do: let_pass(chat, 9 * 300)
+
+  defp refuse(house, action), do: say(house, {:refused, action, "It does not answer"})
+
+  # What went out since the last time: the command of each key, and the service of a push.
+  defp commands, do: for(action <- sent(), do: action.data[:command] || action.service)
+
+  # A device of the Snug says that it is in this state.
+  defp report(house, kind, state) do
+    for {entity, report} <- snug_reports(kind, state), do: say(house, {:state, entity, report})
+  end
+end

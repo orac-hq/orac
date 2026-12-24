@@ -1,0 +1,64 @@
+defmodule OracWeb.Type do
+  @moduledoc """
+  The field for a text that goes to the television, eg into the search of an app.
+
+  It stands on the remote in the place of the numbers, because what takes a text has none. It is the field and its
+  arrow, and no words: a text that went is gone from the field, and a card says when the device did not take one
+  (`OracWeb.Screens`). Only a screen reader hears more.
+  """
+
+  use OracWeb, :html
+
+  import OracWeb.Parts
+
+  attr :room_id, :string,
+    required: true,
+    doc: "each room has a field of its own, so that no text goes to another room"
+
+  attr :text, :map, required: true, doc: "as `Orac.House.Remote` gives it"
+
+  attr :sent, :atom,
+    required: true,
+    doc: "what became of the last text: `nil`, `:doing`, `:ok` or `:failed`"
+
+  def type(assigns) do
+    ~H"""
+    <form id={"type-#{@room_id}"} class="type" phx-hook="Type" data-field={@text.field}>
+      <p id={"type-says-#{@room_id}"} class="type-says sr-only" aria-live="polite">
+        {says(@text, @sent)}
+      </p>
+      <div class="say">
+        <div id={"text-field-#{@room_id}"} class="contents" phx-update="ignore">
+          <textarea
+            id={"text-#{@room_id}"}
+            name="text"
+            rows="1"
+            maxlength={Orac.House.longest_text()}
+            disabled={@text.field == :closed}
+            aria-label="Type on the TV"
+            aria-describedby={"type-says-#{@room_id}"}
+            placeholder="Type on the TV"
+            enterkeyhint="send"
+            autocapitalize="off"
+            autocomplete="off"
+            autocorrect="off"
+            spellcheck="false"
+          ></textarea>
+        </div>
+        <.button_name action={:type} />
+        <button type="submit" aria-label="Send" disabled={@sent == :doing or @text.field == :closed}>
+          <.lamps :if={@sent == :doing} count={1} class="*:size-5 *:rounded-md" />
+          <.icon :if={@sent != :doing} name="point_up" stroke={3} class="h-6" />
+          <span class="button-name">Enter</span>
+        </button>
+      </div>
+    </form>
+    """
+  end
+
+  defp says(_text, :doing), do: "On its way"
+  defp says(_text, :ok), do: "Sent"
+  defp says(%{device: device}, :failed), do: "The #{device} did not take that text."
+  defp says(%{field: :closed}, nil), do: "Open a search on the TV first."
+  defp says(_text, nil), do: nil
+end

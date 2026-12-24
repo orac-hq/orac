@@ -1,0 +1,129 @@
+defmodule Orac.ChatCase do
+  @moduledoc """
+  A chat for a test, with a Claude whose words the test gives. It brings the house of `Orac.HouseCase` too.
+
+  `start_chat/2` starts a chat that uses the buttons of a house. The page of that chat finds it by its id. The test
+  is its Claude:
+
+  - `asked/0` waits for the next request of the chat;
+  - `says/2` gives the next piece of the answer, and nothing shows that more will come;
+  - `answers/2`, `calls/2` and `ends/2` end the answer: with a text, with calls of tools, or with anything else.
+
+  `until/1` waits until the chat is in a state, and gives it as a page gets it. `let_pass/2` lets time pass for the chat.
+  """
+
+  use ExUnit.CaseTemplate
+
+  alias Orac.{Chat, House, TestClock}
+
+  @behaviour Orac.Claude
+
+  using do
+    quote do
+      import Orac.HouseCase
+      import Orac.ChatCase
+
+      alias Orac.{Chat, House}
+    end
+  end
+
+  @doc """
+  Starts a chat with this id, and gives the test every change of it. `:house` is the name of its house. Without
+  `:clock`, time stands still in the chat until the test lets it pass.
+  """
+  def start_chat(id, opts) do
+    defaults = [id: id, claude: {__MODULE__, self()}, clock: TestClock.new(:chat)]
+    start_supervised!({Chat.Server, Keyword.merge(defaults, opts)})
+    %Chat{} = Chat.open(id)
+    id
+  end
+
+  @impl Orac.Claude
+  def answer(request, tell, test) do
+    send(test, {:asked, self(), request})
+    speak(tell, test)
+  end
+
+  defp speak(tell, test) do
+    receive do
+      {:says, text} ->
+        tell.(text)
+        send(test, {:said, self()})
+        speak(tell, test)
+
+      {:ends, answer} ->
+        answer
+    end
+  end
+
+  @doc "Waits for the next request to Claude. It has the `:pid` that waits for the answer, and the `:request`."
+  def asked do
+    assert_receive {:asked, pid, request}
+    %{pid: pid, request: request}
+  end
+
+  @doc "The results of the calls, as the request gives them to Claude."
+  def results(%{request: %{messages: messages}}), do: List.last(messages).content
+
+  def says(%{pid: pid}, text) do
+    send(pid, {:says, text})
+    assert_receive {:said, ^pid}
+  end
+
+  def answers(claude, text) do
+    says(claude, text)
+
+    ends(
+      claude,
+      {:ok, %{content: [%{"type" => "text", "text" => text}], stop_reason: "end_turn"}}
+    )
+  end
+
+  @doc "Ends the answer with calls: the name of a tool and its input, each. Their ids are `\"call_1\"` and so on."
+  def calls(claude, calls),
+    do: ends(claude, {:ok, %{content: blocks(calls), stop_reason: "tool_use"}})
+
+  @doc "Ends the answer. The chat has it by then, so a clock that goes on after this finds what the chat waits for."
+  def ends(%{pid: pid}, answer) do
+    gone = Process.monitor(pid)
+    send(pid, {:ends, answer})
+    assert_receive {:DOWN, ^gone, :process, ^pid, _reason}
+    :ok
+  end
+
+  @doc "The blocks of an answer with these calls."
+  def blocks(calls) do
+    for {{name, input}, number} <- Enum.with_index(calls, 1),
+        do: %{"type" => "tool_use", "id" => "call_#{number}", "name" => name, "input" => input}
+  end
+
+  def push(room, tile), do: {"push_tile", %{"room" => room, "tile" => tile}}
+  def press(room, keys), do: {"press_keys", %{"room" => room, "keys" => keys}}
+
+  def press(room, device, keys),
+    do: {"press_keys", %{"room" => room, "device" => device, "keys" => keys}}
+
+  @doc "Waits until the chat is in this state, and gives it. It passes over the changes before that."
+  def until(state) do
+    assert_receive {:chat, chat}
+    if chat.state == state, do: chat, else: until(state)
+  end
+
+  @doc """
+  Lets this many milliseconds pass for the chat. The house of the chat is done with all that the chat has sent it by
+  then, and the chat has heard of it.
+  """
+  def let_pass(id, time) do
+    chat = Chat.Server.find(id)
+    TestClock.pass(:chat, chat, time, fn -> settle(chat) end)
+  end
+
+  # A chat can end while the time passes.
+  defp settle(chat) do
+    %{house: house} = :sys.get_state(chat)
+    _rooms = House.rooms(house)
+    :sys.get_state(chat)
+  catch
+    :exit, {gone, _call} when gone in [:noproc, :normal] -> :gone
+  end
+end

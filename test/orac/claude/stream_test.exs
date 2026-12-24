@@ -1,0 +1,178 @@
+defmodule Orac.Claude.StreamTest do
+  use ExUnit.Case, async: true
+
+  alias Orac.Claude.Stream
+
+  # An answer as the API sends it: some thinking, a text, and two calls. The second one has no input.
+  @events [
+    %{
+      type: "message_start",
+      message: %{
+        id: "msg_1",
+        role: "assistant",
+        content: [],
+        usage: %{input_tokens: 25, output_tokens: 1}
+      }
+    },
+    %{
+      type: "content_block_start",
+      index: 0,
+      content_block: %{type: "thinking", thinking: "", signature: ""}
+    },
+    %{type: "content_block_delta", index: 0, delta: %{type: "thinking_delta", thinking: "Loud"}},
+    %{type: "content_block_delta", index: 0, delta: %{type: "thinking_delta", thinking: "er."}},
+    %{
+      type: "content_block_delta",
+      index: 0,
+      delta: %{type: "signature_delta", signature: "EqQBCg=="}
+    },
+    %{type: "content_block_stop", index: 0},
+    %{type: "ping"},
+    %{type: "content_block_start", index: 1, content_block: %{type: "text", text: ""}},
+    %{type: "content_block_delta", index: 1, delta: %{type: "text_delta", text: "Ich mache "}},
+    %{
+      type: "content_block_delta",
+      index: 1,
+      delta: %{type: "text_delta", text: "lauter, für dich."}
+    },
+    %{type: "content_block_stop", index: 1},
+    %{
+      type: "content_block_start",
+      index: 2,
+      content_block: %{type: "tool_use", id: "toolu_1", name: "press_keys", input: %{}}
+    },
+    %{
+      type: "content_block_delta",
+      index: 2,
+      delta: %{type: "input_json_delta", partial_json: ""}
+    },
+    %{
+      type: "content_block_delta",
+      index: 2,
+      delta: %{type: "input_json_delta", partial_json: ~s({"room": "the_d)}
+    },
+    %{
+      type: "content_block_delta",
+      index: 2,
+      delta: %{type: "input_json_delta", partial_json: ~s(en", "keys": ["volume_up"]})}
+    },
+    %{type: "content_block_stop", index: 2},
+    %{
+      type: "content_block_start",
+      index: 3,
+      content_block: %{type: "tool_use", id: "toolu_2", name: "look", input: %{}}
+    },
+    %{type: "content_block_stop", index: 3},
+    %{
+      type: "message_delta",
+      delta: %{stop_reason: "tool_use", stop_sequence: nil},
+      usage: %{output_tokens: 89}
+    },
+    %{type: "message_stop"}
+  ]
+
+  @pieces ["Ich mache ", "lauter, für dich."]
+
+  @content [
+    %{"type" => "thinking", "thinking" => "Louder.", "signature" => "EqQBCg=="},
+    %{"type" => "text", "text" => "Ich mache lauter, für dich."},
+    %{
+      "type" => "tool_use",
+      "id" => "toolu_1",
+      "name" => "press_keys",
+      "input" => %{"room" => "the_den", "keys" => ["volume_up"]}
+    },
+    %{"type" => "tool_use", "id" => "toolu_2", "name" => "look", "input" => %{}}
+  ]
+
+  test "success: the blocks of the answer are whole, and each piece of its text comes in order" do
+    {pieces, stream} = read([bytes(@events)])
+    assert pieces == @pieces
+    assert Stream.result(stream) == {:ok, %{content: @content, stop_reason: "tool_use"}}
+  end
+
+  test "invariant: so they are wherever the bytes end, also in the middle of a letter" do
+    bytes = bytes(@events)
+
+    for size <- 1..(byte_size(bytes) - 1) do
+      <<first::binary-size(^size), rest::binary>> = bytes
+      {pieces, stream} = read([first, rest])
+      assert {size, pieces} == {size, @pieces}
+      assert Stream.result(stream) == {:ok, %{content: @content, stop_reason: "tool_use"}}
+    end
+  end
+
+  test "success: lines can end as on Windows, and an event can have a comment" do
+    bytes = @events |> bytes() |> String.replace("\n", "\r\n")
+    {pieces, stream} = read([": hello\r\n\r\n" <> bytes])
+    assert pieces == @pieces
+    assert {:ok, %{content: @content}} = Stream.result(stream)
+  end
+
+  test "invariant: there is no result before the last event" do
+    {_pieces, stream} = read([bytes(Enum.drop(@events, -1))])
+    assert Stream.result(stream) == nil
+  end
+
+  test "success: events, blocks and pieces that the API does not have yet change nothing" do
+    new = [
+      %{type: "message_note", note: "new"},
+      %{type: "content_block_delta", index: 1, delta: %{type: "colour_delta", colour: "red"}}
+    ]
+
+    {_pieces, stream} = read([bytes(List.insert_at(@events, 9, new) |> List.flatten())])
+    assert {:ok, %{content: @content}} = Stream.result(stream)
+
+    block = %{type: "picture", source: "a cat"}
+    start = %{type: "content_block_start", index: 4, content_block: block}
+    {_pieces, stream} = read([bytes(List.insert_at(@events, 18, start))])
+    content = @content ++ [%{"type" => "picture", "source" => "a cat"}]
+    assert {:ok, %{content: ^content}} = Stream.result(stream)
+  end
+
+  # It ends in the middle of the input of the first call.
+  test "failure: an answer that got too long gives what there is, and reads no call" do
+    cut_off = [
+      %{
+        type: "message_delta",
+        delta: %{stop_reason: "max_tokens"},
+        usage: %{output_tokens: 4_000}
+      },
+      %{type: "message_stop"}
+    ]
+
+    {pieces, stream} = read([bytes(Enum.take(@events, 14) ++ cut_off)])
+    assert pieces == @pieces
+    assert {:ok, %{stop_reason: "max_tokens", content: content}} = Stream.result(stream)
+    assert %{"name" => "press_keys", "input" => input} = List.last(content)
+    assert input == %{}
+  end
+
+  test "failure: the API can break off with a fault in the middle" do
+    error = %{type: "overloaded_error", message: "Overloaded"}
+    {pieces, stream} = read([bytes(Enum.take(@events, 9) ++ [%{type: "error", error: error}])])
+    assert pieces == ["Ich mache "]
+
+    assert Stream.result(stream) ==
+             {:error, %{"type" => "overloaded_error", "message" => "Overloaded"}}
+  end
+
+  test "success: it knows how many tokens the answer used" do
+    {_pieces, stream} = read([bytes(@events)])
+    assert Stream.usage(stream) == %{"input_tokens" => 25, "output_tokens" => 89}
+  end
+
+  defp read(parts) do
+    Enum.reduce(parts, {[], Stream.new()}, fn bytes, {pieces, stream} ->
+      {more, stream} = Stream.add(stream, bytes)
+      {pieces ++ more, stream}
+    end)
+  end
+
+  # As the API writes them: the name of the event in a line of its own, then its data.
+  defp bytes(events) do
+    Enum.map_join(events, fn %{type: type} = event ->
+      "event: #{type}\ndata: #{Jason.encode!(event)}\n\n"
+    end)
+  end
+end

@@ -1,0 +1,89 @@
+defmodule Orac.Claude.StandInTest do
+  use Orac.ChatCase, async: true
+
+  alias Orac.Claude.StandIn
+
+  # The Snug has a Roku that is awake.
+  setup %{test: test} do
+    house = start_house(test, activity: "Watch Films", rooms: [snug([:roku])])
+    for {entity, report} <- snug_reports(:roku, "idle"), do: say(house, {:state, entity, report})
+    %{chat: start_chat(to_string(test), house: house, claude: {StandIn, word_time: 0})}
+  end
+
+  test "success: a word from the name of a tile pushes it, in the room whose page is open", %{
+    chat: chat
+  } do
+    :ok = Chat.say(chat, "Some roku, please", "the_snug")
+
+    assert [
+             %{kind: :person},
+             %{kind: :claude, text: "One moment."},
+             %{kind: :did, text: "Watch Roku", room: "The Snug"},
+             %{kind: :claude, text: "All right."}
+           ] = until(:ready).lines
+  end
+
+  test "success: so it does in the room that the text names, also when another page is open", %{
+    chat: chat
+  } do
+    :ok = Chat.say(chat, "Films in the den", "the_snug")
+
+    assert [_person, _moment, %{text: "Watch Films", room: "The Den"}, _right] =
+             until(:ready).lines
+  end
+
+  test "success: off brings the question of the app", %{chat: chat} do
+    :ok = Chat.say(chat, "Turn it off", "the_den")
+    assert %{kind: :ask, room: "The Den", device: nil} = List.last(until(:asking).lines)
+  end
+
+  test "success: it presses the keys for the sound, and the arrows in a row", %{chat: chat} do
+    for {text, pressed} <- [
+          {"Louder", "Volume up × 3"},
+          {"Quieter", "Volume down × 3"},
+          {"Mute", "Mute"},
+          {"up up ok", "Up × 2, OK"}
+        ] do
+      :ok = Chat.say(chat, text, "the_den")
+      assert %{text: ^pressed, room: "The Den", device: nil} = pressing()
+      let_pass(chat, 3 * 300)
+      assert %{kind: :claude, text: "All right."} = List.last(until(:ready).lines)
+    end
+  end
+
+  test "success: it says what is on, and it can tell a long story", %{chat: chat} do
+    :ok = Chat.say(chat, "What is on?", "the_den")
+    assert %{kind: :claude, text: words} = List.last(until(:ready).lines)
+    assert words =~ "The Den: Watch Films is on, volume 30."
+    :ok = Chat.say(chat, "A story", "the_den")
+    assert %{text: "Once upon a time" <> _story} = List.last(until(:ready).lines)
+  end
+
+  test "failure: each thing that can go wrong has a word", %{chat: chat} do
+    for {text, reason} <- [
+          {"no key", :no_key},
+          {"no money", :no_money},
+          {"no internet", :no_internet},
+          {"too much", :too_much},
+          {"trouble", :other}
+        ] do
+      :ok = Chat.say(chat, text, nil)
+      assert %{kind: :trouble, reason: ^reason} = List.last(until(:ready).lines)
+    end
+  end
+
+  test "failure: where it knows no word, it says which ones it knows", %{chat: chat} do
+    :ok = Chat.say(chat, "Open the window", "the_den")
+    assert %{text: "I am only a stand-in for Claude." <> _words} = List.last(until(:ready).lines)
+  end
+
+  # Waits until keys go out, and gives their line.
+  defp pressing do
+    assert_receive {:chat, %{lines: lines}}
+
+    case List.last(lines) do
+      %{kind: :did} = line -> line
+      _before_that -> pressing()
+    end
+  end
+end

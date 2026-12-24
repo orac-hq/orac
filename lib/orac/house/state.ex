@@ -1,0 +1,1216 @@
+defmodule Orac.House.State do
+  @moduledoc """
+  What the app knows of the house, and what follows from it.
+
+  The app knows whether Home Assistant answers (`linked?`), what it last said about each entity
+  (`heard`), what a person asked of an entity that has not come back yet (`asked`), the push that waits
+  for a busy hub (`next`), and which devices got a Pause last (`paused`). The rooms on the screen, and
+  the action behind each push and each key, are worked out from those.
+
+  A hub does one thing at a time, and Home Assistant can drop a push that comes meanwhile. So the app
+  keeps that push until the hub is free, and only the newest one: a room ends in what a person pushed
+  last, and does nothing else on the way there.
+
+  A hub can say very late that an activity has started. Home Assistant is done with the start by then, and it passes keys
+  on again, but it still holds back the start of another activity. So some seconds after Home Assistant is done, the
+  activity counts as started: its tile is on, and its keys go out. A push on another one waits until the hub has said its
+  last word. What the app itself sends after a start waits for that word too. After a push for which the one key for on
+  and off of the television can still go out, nothing counts as started before the television has given its sign. So no
+  key of a person can hold that key back sooner.
+
+  A room with no hub has only the devices that Home Assistant has told the app about. The room itself
+  answers a push there, so its id takes the place of an entity in `asked`.
+
+  A hub does not see whether a television is on. When it went off by itself, the hub's own "off" turns it
+  on. So when a hub is done with a push, the app waits some seconds and then sends what the plan has for
+  that moment. A new push, or a key for a device of that hub, takes it back.
+
+  A television can also miss the keys of the hub at the start of an activity, and stay off. In some rooms the
+  speaker shows that, because it turns to the television as soon as that comes on. There, the app looks at the
+  speaker when the hub is done with a push. A television with no sign gets its key for on, and later once more. When
+  it comes on by that key, it gets the one for the input of the activity too, because it missed that one as well. A
+  television that came on by the hub gets nothing. The next push in the room ends this, and so does a key for the
+  television.
+
+  A television that was off for a long time can sleep through its key for on, and wake only by its one key for on and
+  off. If the list of rooms says so, that key goes out as the last one. It would turn off a television that is on. So it
+  goes out only while all of this is true:
+
+  - The room was off when the person pushed, and it was off for some minutes before that. The app must have seen all of
+    those minutes itself. They begin again when it starts, when the hub or Home Assistant was away, and when somebody
+    turns something off in the room.
+  - The key for on went out twice, and the last time is some seconds ago.
+  - The speaker answers, and it has not turned to the television since the push.
+  - Nobody has used anything else in the room since the push. A key that the app refuses is no such use, and a second
+    push on the same tile is none either. That push sends the key for on once more, and the seconds begin again.
+  - It has not gone out for this push. For some seconds after it, a push on the same tile sends nothing, because a key
+    for on can then stop a television that comes on.
+
+  In some activities, the hub's own "off" leaves the television on, unless a key goes out before it. Then a
+  push sends that key, and the "off" follows some seconds later. Until then, a push on an activity takes the
+  "off" back, and so does a person who uses the Harmony remote for another activity.
+
+  An Apple TV behind a hub can have a remote of its own in Home Assistant. It takes the keys while Home Assistant is
+  connected to that Apple TV, and each start of Home Assistant leaves the two apart. So a push on an activity that
+  has keys for it also asks for the connection, if there is none. This holds for the activity that runs, too. The push
+  does not wait for it, because the keys go through the hub until then. The app never asks for it by itself.
+
+  A speaker that starts to play its television goes to 0 by itself, and about 3 seconds later it is back at
+  its level. In that time the room keeps the old level, for the screens and for the volume keys.
+
+  An Apple TV can sleep on after a wake, and it does not say so. So a push in a room with no hub can wake it some
+  more times. Those wakes belong to that push alone. They end with it, and as soon as the player was seen awake
+  once. A person who turns the room off, or a device of it, ends the push. So does the next push, which has wakes
+  of its own. After a break in the link to Home Assistant, no wake follows, because it can have a restart
+  behind it.
+
+  A wake can still be on its way when a person turns the room off. The Apple TV then wakes after the "off", and it
+  turns the television on. So the app looks at it for some seconds, and the "off" is on its way until then. When the
+  Apple TV wakes in that time, the "off" goes out once more, some seconds later, because a television that comes on can
+  miss one that is too early. Anything else that a person uses in the room takes this back, and so does a break in the
+  link.
+  """
+
+  import Bitwise
+
+  alias Orac.{
+    Harmony,
+    HomeAssistant,
+    House,
+    House.Appliance,
+    House.Device,
+    House.Key,
+    House.Keyboard,
+    House.Plan,
+    House.Remote,
+    House.Room,
+    House.Tile,
+    House.TypedText
+  }
+
+  defstruct linked?: false,
+            heard: %{},
+            asked: %{},
+            next: %{},
+            paused: MapSet.new(),
+            off: %{},
+            used: MapSet.new()
+
+  @typedoc """
+  A push that is on its way or came to nothing, a push whose key went out and that has not gone out itself, a
+  push that the hub took and that has something to send afterwards, or the level that a volume key asked for.
+
+  A push that the hub took can also wait for its television: for the sign that it came on by the keys of the hub
+  (`:sign`), for the sign after its key for on (`:turned_on`) or after its one key for on and off (`:toggled`), or
+  for the moment when it takes the key for its input (`:input`).
+
+  In a room with no hub, an "off" can come while a wake is on its way. Then the player can still wake (`:can_wake`).
+  When it did, the "off" waits until it goes out once more (`:off_again`). Both have what the player says while it is
+  awake.
+  """
+  @type request ::
+          {:tile, Plan.tile(), :changing | :failed}
+          | {:before, Plan.activity_tile()}
+          | {:afterwards, Plan.activity_tile()}
+          | {:sign | :turned_on | :toggled | :input, Plan.activity_tile()}
+          | {:can_wake | :off_again, off :: Plan.step_tile(), awake :: Appliance.condition()}
+          | {:level, 0..100}
+
+  @typedoc """
+  What an entity last said about itself, and whether it is away since then. For a speaker that starts to play
+  its television, `back_to` is the level that it had before.
+
+  When Home Assistant is done with a start, and the hub has not said yet that the activity runs, `last_word` is
+  `:awaited`. After some seconds it is `:late`, and the activity counts as started.
+  """
+  @type heard :: %{
+          state: String.t(),
+          attributes: map(),
+          away?: boolean(),
+          back_to: 1..100 | nil,
+          last_word: :awaited | :late | nil
+        }
+
+  @typedoc """
+  What an entity starts: the activity of a hub, or the television of a speaker, with the level now and whether
+  the speaker says already that it plays it.
+  """
+  @type start :: String.t() | {:television, 0..100, plays? :: boolean()}
+
+  @typedoc """
+  How long the room of a hub is off, as far as the app saw it. In the first minutes, it is how many more times
+  somebody turned something off there. After them it is `:long`.
+  """
+  @type off :: non_neg_integer() | :long
+
+  @typedoc """
+  What the app waits for: an answer to a request, and the end of a start. A push that has woken its player
+  waits for that one as `{:wake, tile}`. The end of the first minutes in which a room is off is `{:off, times}`. The last
+  word of a hub about an activity, after Home Assistant is done with its start, is `{:last_word, activity}`.
+  """
+  @type wait ::
+          {request() | {:wake, Plan.step_tile()} | nil, start() | nil}
+          | {:off, non_neg_integer()}
+          | {:last_word, activity :: String.t()}
+
+  @typedoc """
+  Who has to say what the app waits for: an entity, or a room by its id. Nobody says how long a room is off. The last
+  word of a hub has a time of its own, beside the one for the whole start.
+  """
+  @type about :: String.t() | {:off | :last_word, remote :: String.t()}
+
+  @typedoc "What the app knows. `used` has the hubs in whose room somebody used something else since the last push."
+  @type t :: %__MODULE__{
+          linked?: boolean(),
+          heard: %{String.t() => heard()},
+          asked: %{String.t() => request()},
+          next: %{(remote :: String.t()) => Plan.activity_tile()},
+          paused: MapSet.t({remote :: String.t(), device :: String.t() | nil}),
+          off: %{(remote :: String.t()) => off()},
+          used: MapSet.t(remote :: String.t())
+        }
+
+  # The bit of `supported_features` that says that Home Assistant can turn a device on.
+  @can_turn_on 128
+
+  # The requests of a push that waits for its television.
+  @for_television [:sign, :turned_on, :toggled, :input]
+
+  # The requests of an "off" that came while a wake was on its way.
+  @after_a_wake [:can_wake, :off_again]
+
+  # Points of the speaker's level, from 0 to 100.
+  @volume_step 2
+  @volume_lead 10
+  @volume_rise 20
+
+  @doc "Takes in whether Home Assistant answers. The actions are those that waited for it."
+  @spec link(t(), boolean()) :: {[HomeAssistant.action()], t()}
+  def link(state, linked?) do
+    state = change_requests(state, &nothing_more/1)
+    off = if linked?, do: state.off, else: %{}
+    go_on(%{state | linked?: linked?, off: off}, nil, nil)
+  end
+
+  @doc """
+  Takes in what Home Assistant says about an entity.
+
+  Gives the actions that waited for it, and what the app then knows.
+  """
+  @spec hear(t(), String.t(), HomeAssistant.report()) :: {[HomeAssistant.action()], t()}
+  def hear(state, entity, report) do
+    last = state.heard[entity]
+    heard = update(last, report, state.asked[entity])
+
+    paused =
+      if heard.last_word == nil and begins_again?(report),
+        do: MapSet.reject(state.paused, &match?({^entity, _device}, &1)),
+        else: state.paused
+
+    state =
+      state.heard[entity]
+      |> put_in(heard)
+      |> look_at(entity)
+      |> look_for_sign(entity, last)
+      |> look_for_off(entity)
+
+    go_on(%{state | paused: paused}, entity, report)
+  end
+
+  @doc """
+  Takes in that Home Assistant does not have an entity, or not yet, or no more.
+
+  One that it had before is away. One that it never had stays unknown.
+  """
+  @spec miss(t(), String.t()) :: t()
+  def miss(state, entity) when is_map_key(state.heard, entity),
+    do: state.heard[entity] |> update_in(&go_away/1) |> look_at(entity) |> look_for_off(entity)
+
+  def miss(state, _entity), do: state
+
+  @doc """
+  Takes in that Home Assistant is done with an action.
+
+  This counts for the start of an activity. As a rule, the hub says a moment later that the activity runs.
+  """
+  @spec done(t(), HomeAssistant.action()) :: t()
+  def done(state, %{entity: hub, data: %{activity: name}}) do
+    case state.heard[hub] do
+      %{attributes: %{"activity_starting" => ^name}} ->
+        put_in(state.heard[hub].last_word, :awaited)
+
+      _it_said_so_already_or_does_something_else ->
+        state
+    end
+  end
+
+  def done(state, _another_action), do: state
+
+  @doc "A push on a tile: the actions to send, and what the app then knows."
+  @spec push(t(), Plan.t(), String.t()) ::
+          {:ok, [HomeAssistant.action()], t()} | {:error, House.refusal()}
+  def push(state, plan, tile_id), do: push_tile(state, there(state, plan), tile_id)
+
+  defp push_tile(state, plan, tile_id) do
+    state = use_room(state, plan, tile_id)
+
+    with {:ok, tile} <- Plan.tile(plan, tile_id),
+         :ok <- room_answers(state, plan),
+         :ok <- tile_answers(state, tile),
+         {:ok, actions, pushed} <- do_push(state, tile, shown(state, plan, tile)) do
+      {:ok, connect(state, tile) ++ actions, pushed}
+    end
+  end
+
+  @doc """
+  A key that goes down, or that repeats: the actions to send, and what the app then knows.
+
+  It is a key of the activity that runs, or of the device with the id in `of`. A key is one action. Only the key for
+  on of a player in a room with no hub does what a tile does. Its first action is the one for that player, and it has
+  none when the push has nothing to send.
+  """
+  @spec key(t(), Plan.t(), :activity | String.t(), Key.t()) ::
+          {:ok, [HomeAssistant.action()], t()} | {:error, House.refusal()}
+  def key(state, plan, of \\ :activity, key) do
+    with {:ok, actions, state} <- do_key(state, there(state, plan), of, key) do
+      state = use_room(state, plan, key)
+      {:ok, actions, if(Key.turns_off?(key), do: off_again(state, plan.remote), else: state)}
+    end
+  end
+
+  @doc """
+  A text that a person sends to what runs in a room: the action to send, and what the app then knows.
+
+  It goes out only while the device takes one. An Apple TV does so while an app has a text field open.
+  """
+  @spec type(t(), Plan.t(), TypedText.t()) ::
+          {:ok, HomeAssistant.action(), t()} | {:error, House.refusal() | :closed}
+  def type(state, plan, text) do
+    plan = there(state, plan)
+
+    with :ok <- room_answers(state, plan),
+         {:ok, name, _progress} <- activity(state, plan),
+         {:ok, keyboard} <- Plan.keyboard(plan, name),
+         {:ok, field} <- field(state, keyboard),
+         :ok <- takes_text(state, keyboard, field) do
+      {:ok, Keyboard.type(keyboard, text), use_room(state, plan, :text)}
+    end
+  end
+
+  @doc """
+  What is in front on the device with this remote: what its player says that it does, and in which app. It is `nil` when
+  the player is away, or when nobody has heard of it.
+  """
+  @spec front(t(), remote :: String.t()) :: {state :: String.t(), app :: String.t() | nil} | nil
+  def front(state, remote) do
+    case state.heard[Appliance.player(remote)] do
+      %{away?: false, state: does, attributes: attributes} -> {does, attributes["app_id"]}
+      _away_or_never_heard -> nil
+    end
+  end
+
+  @doc """
+  How many times a key repeats while a person holds it.
+
+  One hold makes the sound louder by 20 points at most. So a finger that rests on the key, or a
+  button that sticks, does not take a room to its loudest. It is the same number of steps for a
+  television that does not report its level.
+  """
+  @spec repeats(Key.t()) :: non_neg_integer() | :infinity
+  def repeats(:volume_up), do: div(@volume_rise, @volume_step) - 1
+  def repeats(key), do: if(Key.repeats?(key), do: :infinity, else: 0)
+
+  @doc "How many points one press of a volume key changes the level of a speaker by."
+  @spec volume_step() :: pos_integer()
+  def volume_step, do: @volume_step
+
+  @doc """
+  What the app waits for, by the entity or the room that has to say it.
+
+  A push that waits for a busy hub waits for what that hub does. It has a time of its own only when the
+  hub is away and has nothing left to say.
+  """
+  @spec waits(t()) :: %{about() => wait()}
+  def waits(state) do
+    off = for {hub, times} when times != :long <- state.off, do: {{:off, hub}, {:off, times}}
+
+    words =
+      for {hub, %{last_word: :awaited} = heard} <- state.heard,
+          not can_toggle?(state.asked[hub]),
+          do: {{:last_word, hub}, {:last_word, starting(heard)}}
+
+    for entity <- Map.keys(state.heard) ++ Map.keys(state.asked),
+        wait =
+          wait(state.asked[entity], starting(state.heard[entity])) ||
+            wait(newest(state, entity), nil),
+        into: Map.new(off ++ words),
+        do: {entity, wait}
+  end
+
+  @doc """
+  Ends a wait that takes too long. The actions are those that waited behind it.
+
+  A start that never ends counts as over, also the one of a speaker that says nothing more. A push that
+  nobody answers shows on its tile as failed. A push that waited behind one of those goes out, and gets its
+  own time. A push that waited for the key before it goes out too, and what a push has to send afterwards
+  goes out now. A push whose player sleeps on wakes it once more, as long as it has a wake left. An "off" whose player
+  woke after it goes out once more. A push whose television gave no sign turns it on, and one whose television came on
+  by that switches it to its input. A room that is off counts as off for a long time then. An activity whose hub says its
+  last word late counts as started, but a push on another one goes on to wait.
+  """
+  @spec give_up(t(), about()) :: {[HomeAssistant.action()], t()}
+  def give_up(state, {:off, hub}), do: {[], %{state | off: Map.replace(state.off, hub, :long)}}
+
+  def give_up(state, {:last_word, hub}) do
+    case state.heard[hub] do
+      %{last_word: :awaited} -> {[], put_in(state.heard[hub].last_word, :late)}
+      _it_came -> {[], state}
+    end
+  end
+
+  def give_up(state, entity) do
+    case waits(state)[entity] do
+      {_request, {:television, _level, _plays?}} ->
+        {[], put_in(state.heard[entity].back_to, nil)}
+
+      {_request, starting} when starting != nil ->
+        start_next(update_in(state.heard[entity], &end_start/1))
+
+      {{:wake, %{wakes: %{left: left}} = tile}, nil} when left > 0 ->
+        wake_again(state, entity, tile)
+
+      {{:wake, tile}, nil} ->
+        fail(state, entity, tile)
+
+      {{:tile, tile, :changing}, nil} ->
+        fail(state, entity, tile)
+
+      {{:before, tile}, nil} ->
+        state = %{state | asked: Map.delete(state.asked, entity)}
+        start_next(put_in(state.next[entity], %{tile | before: %{}}))
+
+      {{:afterwards, tile}, nil} ->
+        {if_there(state, entity, tile.afterwards), end_push(state, entity)}
+
+      {{waits, %{television: %{left: left}} = tile}, nil} when waits != :input and left > 0 ->
+        turn_on_television(state, tile)
+
+      {{:turned_on, %{television: %{toggle: toggle}} = tile}, nil} when toggle != nil ->
+        toggle_television(state, tile)
+
+      {{:input, tile}, nil} ->
+        {if_there(state, entity, tile.television.input), end_push(state, entity)}
+
+      # The wake came to nothing. A television that got its key for off can still have to answer it.
+      {{:can_wake, %{sent: [_ | _]} = off, _awake}, nil} ->
+        go_on(ask(state, entity, {:tile, %{off | steps: []}, :changing}), nil, nil)
+
+      {{:off_again, off, _awake}, nil} ->
+        off_once_more(end_push(state, entity), off)
+
+      {_the_last_sign_or_a_level, nil} ->
+        {[], end_push(state, entity)}
+
+      nil ->
+        {[], state}
+    end
+  end
+
+  @doc "Takes in that Home Assistant refused an action. Gives the actions that waited behind it."
+  @spec refuse(t(), HomeAssistant.action()) :: {[HomeAssistant.action()], t()}
+  def refuse(state, action) do
+    asked =
+      for {about, request} <- state.asked,
+          request = refused(request, about, action),
+          into: %{},
+          do: {about, request}
+
+    start_next(%{state | asked: asked})
+  end
+
+  @doc "The room as a screen shows it."
+  @spec room(t(), Plan.t()) :: Room.t()
+  def room(state, plan) do
+    plan = there(state, plan)
+    volume = volume(plan, state.heard[plan.speaker])
+
+    %Room{
+      id: plan.id,
+      name: plan.name,
+      answering?: room_answers(state, plan) == :ok,
+      tiles: Enum.map(plan.tiles, &tile(state, plan, &1)),
+      remote: remote(state, plan),
+      volume: volume,
+      devices: Enum.map(plan.devices, &device(state, plan, &1, volume))
+    }
+  end
+
+  defp update(nil, report, _asked),
+    do: Map.merge(report, %{away?: report.state == "unavailable", back_to: nil, last_word: nil})
+
+  defp update(last, %{state: "unavailable"}, _asked), do: go_away(last)
+
+  defp update(last, report, asked) do
+    Map.merge(report, %{
+      away?: false,
+      back_to: back_to(last, report, asked),
+      last_word: last_word(last, report)
+    })
+  end
+
+  # An entity that goes away keeps what it last said about itself.
+  defp go_away(last), do: %{last | away?: true, back_to: nil}
+
+  # A hub that only says once more what it starts has not said its last word.
+  defp last_word(last, report) do
+    if last.attributes["activity_starting"] == report.attributes["activity_starting"],
+      do: last.last_word
+  end
+
+  defp end_start(hub),
+    do: %{hub | attributes: %{hub.attributes | "activity_starting" => nil}, last_word: nil}
+
+  # A speaker that starts to play its television says first that it is at 0. A moment later it says that it
+  # plays the television. After 2 seconds its level rises again, in steps. The start is over when the speaker
+  # has its old level, or the one that a key asked for. It is over too when somebody turns the speaker down.
+  # A speaker that plays its television already does not start it, so there a 0 is what a person wants.
+  defp back_to(last, report, asked) do
+    case {last.back_to, reported_volume(last), reported_volume(report)} do
+      {_level, _last, %{level: now}} when asked == {:level, now} ->
+        nil
+
+      {nil, %{level: level}, %{level: 0}} when level > 0 ->
+        if plays_television?(last), do: nil, else: level
+
+      {level, %{level: last}, %{level: now}} when level != nil and now >= last and now < level ->
+        level
+
+      _no_start_or_no_more ->
+        nil
+    end
+  end
+
+  defp plays_television?(%{attributes: attributes}), do: attributes["source"] == "TV"
+  defp plays_television?(_never_heard), do: false
+
+  # A room with no hub has only the devices that Home Assistant has told the app about.
+  defp there(state, plan), do: Plan.only(plan, &is_map_key(state.heard, &1))
+
+  # What a report on an entity changes for each request. A push in a room with no hub takes the steps
+  # that waited for it. After that, a request that is answered is over, and a hub can be free.
+  defp go_on(state, entity, report) do
+    {actions, asked} =
+      Enum.flat_map_reduce(state.asked, %{}, fn {about, request}, left ->
+        {actions, request} = take_steps(state, request)
+        answered? = answered?(state, request, if(about == entity, do: report))
+
+        case if(answered?, do: what_follows(request), else: request) do
+          nil -> {actions, left}
+          request -> {actions, Map.put(left, about, request)}
+        end
+      end)
+
+    {next, state} = start_next(%{state | asked: asked})
+    {actions ++ next, state}
+  end
+
+  defp take_steps(state, {:tile, %{steps: steps} = tile, :changing}) do
+    {now, later} = Enum.split_with(steps, &holds?(state, &1.condition))
+    actions = Enum.map(now, & &1.action)
+    {actions, {:tile, %{tile | steps: later, sent: tile.sent ++ actions}, :changing}}
+  end
+
+  defp take_steps(_state, request), do: {[], request}
+
+  # A push sends no more wakes as soon as its player says that it is awake, or goes away. What the player said
+  # before the push does not count. Right after an "off" it can still say that it is awake.
+  defp look_at(state, player) do
+    change_requests(state, fn
+      {:tile, %{wakes: %{over: {^player, _states} = over}}, :changing} = push ->
+        if holds?(state, over), do: no_more_wakes(push), else: push
+
+      another ->
+        another
+    end)
+  end
+
+  defp no_more_wakes({:tile, tile, progress}), do: {:tile, %{tile | wakes: nil}, progress}
+
+  # The sign that a television came on: its speaker turns to it. One that plays it already can give no sign.
+  defp look_for_sign(state, speaker, last) do
+    if not plays_television?(last) and plays_television?(state.heard[speaker]),
+      do: change_requests(state, &came_on(&1, speaker)),
+      else: state
+  end
+
+  # A television that came on by the hub has its input from the hub too. One that came on by a later key was still
+  # off when the hub sent that.
+  defp came_on({:tile, %{television: %{speaker: speaker}} = tile, :changing}, speaker),
+    do: {:tile, %{tile | television: nil}, :changing}
+
+  defp came_on({:sign, %{television: %{speaker: speaker}}}, speaker), do: nil
+
+  defp came_on({waits, %{television: %{speaker: speaker}} = tile}, speaker)
+       when waits in [:turned_on, :toggled],
+       do: {:input, tile}
+
+  defp came_on(request, _speaker), do: request
+
+  # The time in which a room is off begins with the first word of its hub. When the hub does something else or goes
+  # away, nobody knows any more how long the television is off.
+  defp look_for_off(state, hub) do
+    heard = state.heard[hub]
+    off? = not heard.away? and reported({:activity, Harmony.power_off()}, heard) == :on
+    change = if off?, do: &Map.put_new(&1, hub, 0), else: &Map.delete(&1, hub)
+    update_in(state.off, change)
+  end
+
+  # Somebody turned the room off once more, or a device there. So that time begins again.
+  defp off_again(state, hub) do
+    case state.off do
+      %{^hub => :long} -> put_in(state.off[hub], 0)
+      %{^hub => times} -> put_in(state.off[hub], times + 1)
+      _the_room_is_on -> state
+    end
+  end
+
+  # Somebody pushes a tile or presses a key. In a room with no hub, a player that wakes after an "off" stays awake then.
+  # Only another "off" says nothing new.
+  defp use_room(state, %{remote: nil, id: room}, what) do
+    case state.asked[room] do
+      {waits, _off, _awake} when waits in @after_a_wake and what not in ["off", :power_off] ->
+        end_push(state, room)
+
+      _nothing_to_take_back ->
+        state
+    end
+  end
+
+  # The one key for on and off can still go out for a push. A second push on the tile of that push says nothing new.
+  # Each request has its tile in the second place.
+  defp use_room(state, %{remote: hub}, what) do
+    with request when request != nil <- state.asked[hub],
+         %{id: id, television: %{toggle: %{}}} when id != what <- elem(request, 1) do
+      update_in(state.used, &MapSet.put(&1, hub))
+    else
+      _nothing_to_hold_back -> state
+    end
+  end
+
+  # The link to Home Assistant broke, or it is back. After that, no push wakes a player or a television, and no "off"
+  # goes out once more.
+  defp nothing_more({:tile, %{wakes: _wakes}, _progress} = push), do: no_more_wakes(push)
+
+  defp nothing_more({:tile, %{television: _television} = tile, progress}),
+    do: {:tile, %{tile | television: nil}, progress}
+
+  defp nothing_more({waits, _tile}) when waits in @for_television, do: nil
+  defp nothing_more({waits, _off, _awake}) when waits in @after_a_wake, do: nil
+  defp nothing_more(request), do: request
+
+  # A request that becomes `nil` is over.
+  defp change_requests(state, change) do
+    asked =
+      for {about, request} <- state.asked,
+          request = change.(request),
+          into: %{},
+          do: {about, request}
+
+    %{state | asked: asked}
+  end
+
+  # A television with no sign has probably missed the keys before this one. If it is on after all, this key does
+  # nothing. When its speaker can give no sign, the app cannot see what the key does, and no more of them follow.
+  defp turn_on_television(state, %{entity: hub, television: %{on: on}} = tile) do
+    cond do
+      answers(state, hub) != :ok -> {[], end_push(state, hub)}
+      can_give_sign?(state, tile) -> {[on], turned_on(state, tile)}
+      true -> {[on], end_push(state, hub)}
+    end
+  end
+
+  # After a second push on its tile, `left` can go below 0. So each key for on gives the television its time again.
+  defp turned_on(state, tile),
+    do: ask(state, tile.entity, {:turned_on, update_in(tile.television.left, &(&1 - 1))})
+
+  # A television that is on would go off by this key. So nothing may say that it is on, and nobody may have used the
+  # room since the push: a person who does can have the picture.
+  defp toggle_television(state, %{entity: hub, television: %{toggle: toggle}} = tile) do
+    if answers(state, hub) == :ok and can_give_sign?(state, tile) and hub not in state.used,
+      do: {[toggle], ask(state, hub, {:toggled, tile})},
+      else: {[], end_push(state, hub)}
+  end
+
+  # Whether that key can still go out for a push whose television has not given its sign.
+  defp can_toggle?({:sign, %{television: %{toggle: toggle}}}), do: toggle != nil
+  defp can_toggle?(_another_request), do: false
+
+  defp no_toggle(%{television: %{}} = tile), do: put_in(tile.television.toggle, nil)
+  defp no_toggle(tile), do: tile
+
+  # A speaker goes on to play its television for some minutes after that one went off.
+  defp can_give_sign?(state, %{television: %{speaker: speaker}}),
+    do: answers(state, speaker) == :ok and not plays_television?(state.heard[speaker])
+
+  defp if_there(state, hub, actions), do: if(answers(state, hub) == :ok, do: actions, else: [])
+
+  # The time for the next wake has come. While Home Assistant is not connected to the player, a wake would get
+  # lost. So that one stays here. It counts all the same, so that no wake comes long after the push.
+  defp wake_again(state, room, %{wakes: wakes} = tile) do
+    push = {:tile, %{tile | wakes: %{wakes | left: wakes.left - 1}}, :changing}
+
+    cond do
+      # It was awake at the push already, and only its television is late.
+      holds?(state, wakes.over) -> {[], ask(state, room, no_more_wakes(push))}
+      holds?(state, wakes.condition) -> {[wakes.action], ask(state, room, push)}
+      true -> {[], ask(state, room, push)}
+    end
+  end
+
+  defp fail(state, entity, tile),
+    do: start_next(state |> forget(tile) |> ask(entity, {:tile, tile, :failed}))
+
+  # In a room with no hub, all the devices together answer a push.
+  defp answered?(state, {:tile, %{steps: _steps} = tile, _progress}, _report),
+    do: so?(state, tile)
+
+  defp answered?(state, {:can_wake, _off, awake}, _report), do: holds?(state, awake)
+
+  # Somebody has turned it off meanwhile, or it went away.
+  defp answered?(state, {:off_again, _off, awake}, _report), do: not holds?(state, awake)
+
+  defp answered?(_state, _request, nil), do: false
+
+  # A hub names a new activity when it begins to start it. When a person starts another one with a
+  # Harmony remote at that moment, the push hears of that one first.
+  defp answered?(_state, {:tile, %{on: {:activity, name}}, progress}, report),
+    do: running(report) == name or (progress == :failed and starting(report) != nil)
+
+  defp answered?(_state, {:tile, _tile, _progress}, _report), do: true
+
+  # A person used the Harmony remote after the push. So the room does what that person wants.
+  defp answered?(state, {:before, tile}, _report) do
+    hub = state.heard[tile.entity]
+    starting(hub) != nil or not is_map_key(tile.before, running(hub))
+  end
+
+  defp answered?(_state, {:level, level}, report),
+    do: match?(%{level: ^level}, reported_volume(report))
+
+  # There is nothing to send afterwards when the hub does something else by then.
+  defp answered?(state, {_afterwards_or_for_television, tile}, _report),
+    do: reported(tile.on, state.heard[tile.entity]) == :off
+
+  defp what_follows({:tile, %{afterwards: [_ | _]} = tile, :changing}), do: {:afterwards, tile}
+  defp what_follows({:tile, %{television: %{}} = tile, :changing}), do: {:sign, tile}
+  defp what_follows({:can_wake, off, awake}), do: {:off_again, off, awake}
+  defp what_follows(_another_request), do: nil
+
+  # What is left of a request after Home Assistant refused this action. A push that has another wake goes on:
+  # Home Assistant can find out by a wake that it lost the player, and then it connects again.
+  defp refused({:tile, %{wakes: %{action: action, left: left}}, :changing} = push, _room, action)
+       when left > 0,
+       do: push
+
+  defp refused({waits, %{sent: sent} = tile, _progress_or_awake} = request, _room, action)
+       when waits in [:tile, :can_wake],
+       do: if(action in sent, do: {:tile, tile, :failed}, else: request)
+
+  defp refused({:tile, %{action: action} = tile, :changing}, _entity, action),
+    do: {:tile, tile, :failed}
+
+  defp refused({:level, _level}, entity, %{entity: entity}), do: nil
+  defp refused(request, _entity, _action), do: request
+
+  # The activity that a hub runs, or "PowerOff".
+  defp running(report), do: report.attributes["current_activity"]
+
+  # What an entity starts now, as the type `start` says. A hub that turns a room off starts "PowerOff".
+  defp starting(%{attributes: %{"activity_starting" => name}}), do: name
+
+  defp starting(%{back_to: level} = speaker) when level != nil,
+    do: {:television, reported_volume(speaker).level, plays_television?(speaker)}
+
+  defp starting(_another_report), do: nil
+
+  # A hub that starts an activity, or a television with no hub that is off. Nothing is paused then.
+  defp begins_again?(%{attributes: %{"activity_starting" => name}}), do: name != nil
+  defp begins_again?(%{state: state}), do: state == "off"
+
+  defp wait({:tile, _tile, :failed}, nil), do: nil
+  defp wait(nil, nil), do: nil
+
+  # The first wake can itself be a step that waits. The time for the next one begins when it has gone out.
+  defp wait({:tile, %{wakes: %{action: wake}, sent: sent} = tile, :changing} = push, nil),
+    do: {if(wake in sent, do: {:wake, tile}, else: push), nil}
+
+  defp wait(request, starting), do: {request, starting}
+
+  defp connect(state, %{connect: steps}) do
+    for %{condition: condition, action: action} <- steps, holds?(state, condition), do: action
+  end
+
+  defp connect(_state, _tile_of_no_hub), do: []
+
+  # In a room with no hub, a push sends each step that can go out now, and some of the others wait. It can also
+  # have nothing to send, because the room is like that already: eg "off", while a player does not wake up. Then
+  # it only ends the push that is on its way. A wake that is out can still turn the room on after an "off".
+  defp do_push(state, %{steps: steps, entity: room} = tile, shown) do
+    {now, others} = Enum.split_with(steps, &holds?(state, &1.condition))
+    actions = Enum.map(now, & &1.action)
+    later = Enum.filter(others, & &1.waits?)
+
+    cond do
+      shown in [:on, :changing] and not again?(state, tile, shown) -> {:ok, [], state}
+      shown == :on -> {:ok, actions, state}
+      tile.id == "off" and wakes?(state, room) -> {:ok, actions, look_out(state, tile, actions)}
+      actions != [] -> {:ok, actions, wait_for(state, tile, actions, later)}
+      so?(state, tile) -> {:ok, [], end_push(state, room)}
+      true -> {:error, :no_answer}
+    end
+  end
+
+  defp do_push(state, %{on: {:activity, _name}} = tile, :on), do: push_again(state, tile)
+
+  # A push on what the hub does already also takes back the push that waits.
+  defp do_push(state, %{on: {:activity, name}, entity: hub} = tile, _shown) do
+    case on_its_way(state, hub) do
+      nil ->
+        {actions, state} = send_out(state, hub, tile)
+        {:ok, actions, state}
+
+      ^name ->
+        {:ok, [], %{state | next: Map.delete(state.next, hub)}}
+
+      _something_else ->
+        {actions, state} = take_turn(state, hub, tile)
+        {:ok, actions, state}
+    end
+  end
+
+  defp do_push(state, %{on: nil} = tile, _shown), do: {:ok, [tile.action], state}
+
+  defp do_push(state, tile, _shown),
+    do: {:ok, [tile.action], ask(state, tile.entity, {:tile, tile, :changing})}
+
+  # The hub does that already, so this push is for the television. One that is off comes on and misses the key for
+  # its input. So with no sign until now, the push goes on as one after which the television stayed off. Its one key for
+  # on and off can still come from the push that started the activity, and never from a later one.
+  defp push_again(state, %{television: nil} = tile),
+    do: {:ok, tile.power, off_again(state, tile.entity)}
+
+  defp push_again(state, %{entity: hub, television: %{on: on, input: input}} = tile) do
+    case state.asked[hub] do
+      {:toggled, _tile} ->
+        {:ok, [], state}
+
+      {:input, _tile} ->
+        {:ok, [on | input], state}
+
+      {waits, pushed} when waits in @for_television ->
+        {:ok, [on | input], state |> end_push(hub) |> watch_television(pushed)}
+
+      _nothing_waits ->
+        {:ok, [on | input], watch_television(state, no_toggle(tile))}
+    end
+  end
+
+  defp watch_television(state, tile),
+    do: if(can_give_sign?(state, tile), do: turned_on(state, tile), else: state)
+
+  # What a hub does now, or does next because of a push. Until its last word, it does that.
+  defp on_its_way(state, hub) do
+    case state.asked[hub] do
+      {:tile, %{on: {:activity, name}}, :changing} -> name
+      {:before, %{on: {:activity, name}}} -> name
+      _no_push -> starting(state.heard[hub])
+    end
+  end
+
+  # An "off" that waits for the key before it has not gone out, so a push on an activity takes its place. A
+  # hub that is busy gets the push when it is free. The hub did something else before that push, so its television did
+  # not sleep for a long time.
+  defp take_turn(state, hub, tile) do
+    case state.asked[hub] do
+      {:before, _off} -> start(state, hub, tile)
+      _the_hub_is_busy -> {[], put_in(state.next[hub], no_toggle(tile))}
+    end
+  end
+
+  # The push that waits goes out when its hub is free.
+  defp start_next(state) do
+    Enum.flat_map_reduce(state.next, state, fn {hub, tile}, state ->
+      if answers(state, hub) == :ok and on_its_way(state, hub) == nil,
+        do: start(forget(state, tile), hub, tile),
+        else: {[], state}
+    end)
+  end
+
+  # The hub can do that already: a person started it with a Harmony remote meanwhile, or the push before
+  # it came to nothing.
+  defp start(state, hub, tile) do
+    if reported(tile.on, state.heard[hub]) == :on,
+      do: {[], %{state | asked: Map.delete(state.asked, hub)}},
+      else: send_out(state, hub, tile)
+  end
+
+  defp send_out(state, hub, tile) do
+    state = update_in(state.used, &MapSet.delete(&1, hub))
+
+    case tile.before[running(state.heard[hub])] do
+      nil -> {[tile.action], ask(state, hub, {:tile, for_television(state, tile), :changing})}
+      key -> {[key], ask(state, hub, {:before, tile})}
+    end
+  end
+
+  # When another activity runs and the speaker plays the television, that one is on. The one key for on and off is only
+  # for the television of a room that was off for a long time.
+  defp for_television(state, %{entity: hub, television: %{speaker: speaker}} = tile) do
+    off? = running(state.heard[hub]) == Harmony.power_off()
+
+    cond do
+      state.off[hub] == :long -> tile
+      not off? and plays_television?(state.heard[speaker]) -> %{tile | television: nil}
+      true -> no_toggle(tile)
+    end
+  end
+
+  defp for_television(_state, tile), do: tile
+
+  defp forget(state, tile),
+    do: %{state | next: Map.reject(state.next, fn {_hub, waiting} -> waiting == tile end)}
+
+  defp again?(state, %{again: again}, shown) do
+    case again do
+      %{^shown => conditions} -> Enum.all?(conditions, &holds?(state, &1))
+      _once -> false
+    end
+  end
+
+  defp wait_for(state, tile, sent, later) do
+    tile = Map.merge(tile, %{steps: later, sent: sent})
+    ask(state, tile.entity, {:tile, tile, :changing})
+  end
+
+  defp end_push(state, room), do: %{state | asked: Map.delete(state.asked, room)}
+
+  # What a push on the tile for off sends now. It sends nothing when the player went away meanwhile.
+  defp off_once_more(state, off) do
+    case do_push(state, off, :off) do
+      {:ok, actions, state} -> {actions, state}
+      {:error, :no_answer} -> {[], state}
+    end
+  end
+
+  # Whether a wake is on its way in this room.
+  defp wakes?(state, room) do
+    case state.asked[room] do
+      {:tile, %{wakes: %{action: wake}, sent: sent}, :changing} -> wake in sent
+      _no_push_that_wakes -> false
+    end
+  end
+
+  # A person turned the room off meanwhile, and this is what went out for that.
+  defp look_out(state, %{entity: room} = off, sent) do
+    {:tile, %{wakes: %{awake: awake}}, :changing} = state.asked[room]
+    ask(state, room, {:can_wake, Map.put(off, :sent, sent), awake})
+  end
+
+  # Whether everything is as this tile of a room with no hub wants it.
+  defp so?(state, %{on: {:all, conditions}}), do: Enum.all?(conditions, &holds?(state, &1))
+
+  defp do_key(state, plan, of, key) do
+    with :ok <- room_answers(state, plan),
+         {:ok, keys} <- keys(state, plan, of),
+         {:ok, use} <- Plan.key(keys, key) do
+      use_key(use, key, state, plan, keys)
+    end
+  end
+
+  defp keys(state, plan, :activity) do
+    with {:ok, name, _progress} <- activity(state, plan), do: {:ok, plan.keys[name]}
+  end
+
+  defp keys(_state, plan, device_id) do
+    with {:ok, device} <- Plan.device(plan, device_id), do: {:ok, device.keys}
+  end
+
+  defp use_key({:push, tile_id}, _key, state, plan, _keys), do: push_tile(state, plan, tile_id)
+
+  defp use_key({:direct, action, otherwise}, key, state, plan, keys) do
+    case state.heard[action.entity] do
+      %{state: "on", away?: false} -> {:ok, [action], state}
+      _not_connected -> use_key(otherwise, key, state, plan, keys)
+    end
+  end
+
+  defp use_key({:if, condition, action}, key, state, plan, _keys) do
+    if holds?(state, condition),
+      do: {:ok, [action], state |> turn_off(key, plan) |> remember(key, player(action))},
+      else: {:error, :no_answer}
+  end
+
+  # Nobody tells the app whether a film plays, so it goes by what it sent last to that device.
+  defp use_key(:play_or_pause, _key, state, plan, keys) do
+    turn = if MapSet.member?(state.paused, player(keys.pause)), do: :play, else: :pause
+    use_key(keys[turn], turn, state, plan, keys)
+  end
+
+  defp use_key(:speaker, key, state, plan, _keys) do
+    case volume(plan, state.heard[plan.speaker]) do
+      nil -> {:error, :no_answer}
+      volume -> use_speaker(key, volume, state, plan.speaker)
+    end
+  end
+
+  defp use_key(action, key, state, _plan, _keys) do
+    if takes_keys?(state, action.entity),
+      do: {:ok, [action], state |> take_back(action) |> remember(key, player(action))},
+      else: {:error, :changing}
+  end
+
+  # While a hub starts an activity, Home Assistant keeps every key for it, and at the end it sends them all at once. So
+  # the app sends none. When only the last word of the hub is late, Home Assistant passes them on. A push that waits
+  # for that word starts another activity soon.
+  defp takes_keys?(state, hub) do
+    case state.heard[hub] do
+      %{last_word: :late} -> not is_map_key(state.next, hub)
+      _no_late_word -> on_its_way(state, hub) == nil
+    end
+  end
+
+  # A person who uses a device of the hub now wants it as it is. A television that should be on is different: a
+  # person can press the keys of another device while they wait for the picture. So only a key for that television
+  # takes back what it gets.
+  defp take_back(state, %{entity: hub, data: %{device: device}}) do
+    case state.asked[hub] do
+      {:afterwards, _tile} ->
+        end_push(state, hub)
+
+      {waits, %{television: %{on: %{data: %{device: ^device}}}}} when waits in @for_television ->
+        end_push(state, hub)
+
+      _another_request ->
+        state
+    end
+  end
+
+  # A person who turns a device of the room off does not want what is on its way there. An "off" that is on its way
+  # goes on.
+  defp turn_off(state, :power_off, %{id: room} = plan) do
+    case {state.asked[room], wakes?(state, room), Plan.tile(plan, "off")} do
+      {{waits, _off, _awake}, _wakes?, _tile} when waits in @after_a_wake -> state
+      {_push, true, {:ok, off}} -> look_out(state, off, [])
+      _no_wake -> end_push(state, room)
+    end
+  end
+
+  defp turn_off(state, _another_key, _plan), do: state
+
+  defp remember(state, :pause, player), do: %{state | paused: MapSet.put(state.paused, player)}
+  defp remember(state, :play, player), do: %{state | paused: MapSet.delete(state.paused, player)}
+  defp remember(state, _key, _player), do: state
+
+  # What plays: a device and the remote of its hub, or a device's own remote.
+  defp player({:direct, _action, by_the_hub}), do: player(by_the_hub)
+  defp player({:if, _condition, action}), do: player(action)
+  defp player(%{entity: remote, data: data}), do: {remote, data[:device]}
+
+  defp use_speaker(:mute, volume, state, speaker) do
+    data = %{is_volume_muted: not volume.muted?}
+    {:ok, [%{service: "media_player.volume_mute", entity: speaker, data: data}], state}
+  end
+
+  # The app sends the level, not a step: Home Assistant can lose one of two steps that overlap.
+  defp use_speaker(key, %{level: heard}, state, speaker) do
+    level = next_level(key, state.asked[speaker], heard)
+    data = %{volume_level: level / 100}
+
+    {:ok, [%{service: "media_player.volume_set", entity: speaker, data: data}],
+     ask(state, speaker, {:level, level})}
+  end
+
+  # The next step starts from the level that the last press asked for, because the speaker's report
+  # comes later than the next press. It stays near the level of the speaker: if the speaker hangs while a
+  # person holds the key, the sound must not jump when the speaker comes back.
+  defp next_level(key, asked, speaker) do
+    from =
+      case asked do
+        {:level, level} -> level
+        nil -> speaker
+      end
+
+    (from + step(key))
+    |> max(speaker - @volume_lead)
+    |> min(speaker + @volume_lead)
+    |> max(0)
+    |> min(100)
+  end
+
+  defp step(:volume_up), do: @volume_step
+  defp step(:volume_down), do: -@volume_step
+
+  defp ask(state, entity, request), do: %{state | asked: Map.put(state.asked, entity, request)}
+
+  # A room answers while its hub does. With no hub, one device that answers is enough. A room with
+  # nothing in it yet answers as soon as Home Assistant does.
+  defp room_answers(%{linked?: true}, %{remote: nil, appliances: []}), do: :ok
+
+  defp room_answers(state, %{remote: nil, appliances: appliances}) do
+    if Enum.any?(appliances, &(answers(state, &1.player) == :ok)),
+      do: :ok,
+      else: {:error, :no_answer}
+  end
+
+  defp room_answers(state, %{remote: remote}), do: answers(state, remote)
+
+  defp tile_answers(_state, %{steps: _of_a_room_that_answers}), do: :ok
+  defp tile_answers(state, %{entity: entity}), do: answers(state, entity)
+
+  defp holds?(state, {:can_turn_on, television}) do
+    with :ok <- answers(state, television),
+         %{state: "off", attributes: %{"supported_features" => features}} <-
+           state.heard[television] do
+      (features &&& @can_turn_on) != 0
+    else
+      _on_or_away_or_nobody_can -> false
+    end
+  end
+
+  defp holds?(%{linked?: true, heard: heard}, {entity, states}) do
+    case heard[entity] do
+      %{away?: false, state: state} -> state in states
+      _away_or_never_heard -> "unavailable" in states
+    end
+  end
+
+  defp holds?(_no_link, _condition), do: false
+
+  # What an entity said last, also when it is away now.
+  defp said?(state, {entity, states}), do: state.heard[entity].state in states
+
+  defp answers(%{linked?: true, heard: heard}, entity) do
+    case heard[entity] do
+      %{away?: false} -> :ok
+      _away_or_never_heard -> {:error, :no_answer}
+    end
+  end
+
+  defp answers(_state, _entity), do: {:error, :no_answer}
+
+  defp tile(state, plan, tile) do
+    %Tile{id: tile.id, name: tile.name, state: shown(state, plan, tile)}
+  end
+
+  defp shown(state, plan, tile), do: shown(state, plan, tile, newest(state, tile.entity))
+
+  # What a person asked for last, as far as it is not done.
+  defp newest(state, entity) do
+    case {state.next[entity], state.asked[entity]} do
+      {nil, {:before, tile}} -> {:tile, tile, :changing}
+      {nil, {waits, off, _awake}} when waits in @after_a_wake -> {:tile, off, :changing}
+      {nil, request} -> request
+      {tile, _request} -> {:tile, tile, :changing}
+    end
+  end
+
+  defp shown(_state, _plan, %{on: nil}, _request), do: nil
+  defp shown(_state, _plan, %{id: id}, {:tile, %{id: id}, progress}), do: progress
+  defp shown(_state, _plan, _tile, {:tile, _other, :changing}), do: :off
+
+  # A room that does not answer keeps what it said last.
+  defp shown(state, plan, %{on: {:all, conditions}}, _request) do
+    so? = if room_answers(state, plan) == :ok, do: &holds?/2, else: &said?/2
+    if Enum.all?(conditions, &so?.(state, &1)), do: :on, else: :off
+  end
+
+  defp shown(state, _plan, tile, _request), do: reported(tile.on, state.heard[tile.entity])
+
+  # With a late last word, the activity counts as started. The hub names it as the one that runs from the first word on.
+  defp reported(on, %{last_word: :late} = hub), do: reported(on, end_start(hub))
+  defp reported({:activity, name}, %{attributes: %{"activity_starting" => name}}), do: :changing
+
+  defp reported({:activity, _name}, %{attributes: %{"activity_starting" => other}})
+       when is_binary(other),
+       do: :off
+
+  defp reported({:activity, name}, %{attributes: %{"current_activity" => name}}), do: :on
+  defp reported({:state, on}, %{state: on}), do: :on
+  defp reported(_on, _report), do: :off
+
+  defp remote(state, plan) do
+    case activity(state, plan) do
+      {:ok, name, progress} ->
+        keys = working(state, plan, :activity)
+        %Remote{name: name, state: progress, keys: keys, text: text(state, plan, name)}
+
+      {:error, :nothing_runs} ->
+        nil
+    end
+  end
+
+  defp text(state, plan, activity) do
+    with {:ok, keyboard} <- Plan.keyboard(plan, activity),
+         {:ok, field} <- field(state, keyboard) do
+      %{device: keyboard.device, field: field}
+    else
+      {:error, :no_such_key} -> nil
+    end
+  end
+
+  # Whether an app has a text field open. An Apple TV whose sensor nobody has heard of takes no text. One whose sensor
+  # is away has no field open.
+  defp field(_state, %{sensor: nil}), do: {:ok, :unknown}
+
+  defp field(state, %{sensor: sensor, takes_text: takes_text}) do
+    cond do
+      not is_map_key(state.heard, sensor) -> {:error, :no_such_key}
+      holds?(state, takes_text) -> {:ok, :open}
+      true -> {:ok, :closed}
+    end
+  end
+
+  defp takes_text(_state, _keyboard, :closed), do: {:error, :closed}
+
+  defp takes_text(state, %{takes_text: takes_text}, _open_or_unknown),
+    do: if(holds?(state, takes_text), do: :ok, else: {:error, :no_answer})
+
+  defp device(state, plan, device, volume) do
+    %Device{
+      id: device.id,
+      name: device.name,
+      has: Enum.filter(Key.all(), &is_map_key(device.keys, &1)),
+      keys: working(state, plan, device.id),
+      off?: device.asleep != nil and holds?(state, device.asleep),
+      volume: volume
+    }
+  end
+
+  # A key is on the screen when a press of it would do something now, and only then.
+  defp working(state, plan, of),
+    do: Enum.filter(Key.all(), &match?({:ok, _actions, _state}, do_key(state, plan, of, &1)))
+
+  # The activity that starts or runs. Its tile has the same name. A tile with no keys is none, eg the
+  # one that turns the room off.
+  defp activity(state, plan) do
+    Enum.find_value(plan.tiles, {:error, :nothing_runs}, fn %{name: name} = tile ->
+      shown = is_map_key(plan.keys, name) && shown(state, plan, tile)
+      if shown in [:changing, :on], do: {:ok, name, shown}
+    end)
+  end
+
+  # The volume of a room. Its speaker keeps the old level while it starts to play the television. In a room
+  # with no hub, the television is the speaker, and it has no such start.
+  defp volume(%{remote: remote}, %{back_to: level} = speaker) when remote != nil and level != nil,
+    do: %{reported_volume(speaker) | level: level}
+
+  defp volume(_plan, speaker), do: reported_volume(speaker)
+
+  defp reported_volume(%{away?: true}), do: nil
+
+  defp reported_volume(%{attributes: %{"volume_level" => level} = attributes})
+       when is_number(level),
+       do: %{level: round(level * 100), muted?: attributes["is_volume_muted"] == true}
+
+  defp reported_volume(_report), do: nil
+end

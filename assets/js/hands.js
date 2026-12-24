@@ -1,0 +1,200 @@
+// Tells the app what a person's hands do, and lights up the part that they press.
+//
+// A button of the handheld, or a key of any keyboard, goes to the app by its code. The app decides what
+// it means (lib/orac_web/buttons.ex). A finger on a key of the remote goes by the name of the key.
+//
+// The app hears one press and one release, however long the person holds on: it repeats a held key
+// by itself. But a release can get stuck on its way. So while a person holds a key that repeats, the page
+// says again and again that it is still down, and without that word the app repeats no more
+// (Orac.House.still_down).
+//
+// The press and the release also bring a time for the log of the app, in milliseconds by the clock of this screen. So the log
+// shows what was slow: the screen, or the way to the app. A press says how `late` the page heard it, and a
+// release says how long it was `held`. A release that the page made itself has no `held`: nobody told the
+// page of the end.
+
+// How long a card stays over the keys, in milliseconds.
+const CARD_STAYS = 5_000
+
+// How often the page says that a key is still down, in milliseconds. The first word must come before the
+// first repeat, and one word allows two repeats (Orac.House).
+const STILL = 300
+
+import {writes} from "./writing"
+
+export default {
+  mounted() {
+    this.down = new Map()
+    // The part under each finger, from the moment that it goes down until its click.
+    this.fingers = new Map()
+    this.ears = new AbortController()
+    const on = (type, heard, options) => window.addEventListener(type, heard, {...options, signal: this.ears.signal})
+
+    on("keydown", event => this.buttonDown(event))
+    on("keyup", event => this.buttonUp(event))
+    on("pointerdown", event => this.fingerDown(event))
+    on("pointerup", event => this.letGo(event.pointerId, event))
+    on("pointercancel", event => this.fingerGone(event.pointerId, event))
+    on("click", event => this.click(event), {capture: true})
+    // A phone does not always send the pointerup of a finger, and its key would go on. So the page also
+    // listens for the last finger that leaves the glass.
+    const glass = event => event.touches.length === 0 && this.letFingersGo(event)
+    on("touchend", glass, {passive: true})
+    on("touchcancel", glass, {passive: true})
+    // A window that loses the keyboard does not hear a button come up.
+    on("blur", () => this.letAllGo())
+    // A long press holds a key. It must not open the menu of the browser.
+    on("contextmenu", event => event.target.closest("textarea") || event.preventDefault())
+
+    this.handleEvent("show", ({id}) => document.getElementById(id)?.scrollIntoView({block: "nearest"}))
+    this.handleEvent("card", ({id}) => this.showCard(id))
+  },
+
+  disconnected() {
+    this.letAllGo()
+    this.fingers.clear()
+  },
+
+  destroyed() {
+    this.letAllGo()
+    this.ears.abort()
+  },
+
+  buttonDown(event) {
+    const {code, repeat, ctrlKey, metaKey, altKey} = event
+    // Cmd+R and the like stay with the browser.
+    if (ctrlKey || metaKey || altKey || !this.el.dataset.codes.split(" ").includes(code)) return
+
+    // A button that opened the chat can still be down, and it writes nothing.
+    if (this.down.has(code)) return event.preventDefault()
+    if (writes(event)) return
+
+    // Else Enter would also push the button that a finger touched last.
+    event.preventDefault()
+    if (repeat) return
+
+    const parts = document.querySelectorAll(`[data-codes~="${code}"]:enabled`)
+    this.press(code, [...parts], {down: "button_down", up: "button_up", payload: {code}}, event)
+  },
+
+  buttonUp(event) {
+    if (this.down.has(event.code)) event.preventDefault()
+    this.letGo(event.code, event)
+  },
+
+  // The page can change under a finger. A part that comes there after the finger went down gets no push.
+  click(event) {
+    const byFinger = event.detail > 0
+    if (!byFinger) return
+
+    const part = event.target.closest("button:enabled")
+    if (this.fingers.size === 0) return this.clickAlone(part, event)
+
+    const down = [...this.fingers].filter(([, id]) => id === part?.id)
+    down.forEach(([pointerId]) => this.fingerGone(pointerId, event))
+    if (down.length > 0) return
+
+    event.stopPropagation()
+    this.fingers.clear()
+  },
+
+  // A phone does not always tell the page that a finger went down. Its click then does the whole work, and
+  // a key gets a short press.
+  clickAlone(part, event) {
+    if (!part) return this.point()
+
+    this.letFingersGo()
+    const by = Symbol("a click")
+    this.press(by, [part], this.told(part), event)
+    setTimeout(() => this.letGo(by), 100)
+  },
+
+  fingerDown(event) {
+    const {target, button, pointerId, isPrimary} = event
+    const part = target.closest("button:enabled")
+    if (isPrimary) this.firstFinger()
+    this.fingers.set(pointerId, part?.id)
+    if (button !== 0) return
+    if (!part) return this.point()
+
+    // A finger that slides off a key still ends in a release.
+    if (part.dataset.key) part.setPointerCapture(pointerId)
+    this.press(pointerId, [part], this.told(part), event)
+  },
+
+  // The first finger on the glass. Any older one is gone, also when the page did not hear it go. Its key goes
+  // up before the new one goes down, because the app takes no press of a key that is still down.
+  firstFinger() {
+    this.fingers.clear()
+    this.letFingersGo()
+  },
+
+  // It gave its click, or the browser took it for itself, eg to scroll.
+  fingerGone(pointerId, event) {
+    this.fingers.delete(pointerId)
+    this.letGo(pointerId, event)
+  },
+
+  // What the app hears of a finger on this part. Only a key hears both ends of it. The click pushes any
+  // other part.
+  told({dataset: {key}}) {
+    return key ? {down: "press", up: "release", payload: {key}} : {}
+  },
+
+  // A person tried a part that does nothing now. While nothing runs in a room, a card then says why
+  // (OracWeb.Screens.start_here), and its arrow knocks twice on the tiles above it.
+  point() {
+    this.showCard("start-here")
+  },
+
+  // The app shows a card too, eg when a device did not take a key (OracWeb.Screens.not_taken). By the time
+  // that it asks, the card can be gone.
+  showCard(id) {
+    const card = document.getElementById(id), up = "translateY(-0.5rem)"
+    if (!card) return
+
+    this.js().removeAttribute(card, "hidden")
+    card.querySelector("svg")?.animate({transform: ["none", up, "none", up, "none"]}, 500)
+    clearTimeout(this.card)
+    this.card = setTimeout(() => this.hideCard(), CARD_STAYS)
+  },
+
+  hideCard() {
+    document.querySelectorAll(".card").forEach(card => this.js().setAttribute(card, "hidden", ""))
+  },
+
+  press(by, parts, {down, up, payload}, {timeStamp}) {
+    if (parts.length > 0) this.hideCard()
+    const repeats = down && parts.some(part => "repeats" in part.dataset)
+    const still = repeats && setInterval(() => this.tell("still", payload), STILL)
+    this.down.set(by, {parts, up, payload, still, since: timeStamp})
+    parts.forEach(part => this.js().addClass(part, "pressed"))
+    if (down) this.tell(down, {...payload, late: Math.round(performance.now() - timeStamp)})
+  },
+
+  // `event` is what ended it. Without one, the page lets go by itself.
+  letGo(by, event) {
+    const was = this.down.get(by)
+    if (!was) return
+
+    this.down.delete(by)
+    clearInterval(was.still)
+    was.parts.forEach(part => this.js().removeClass(part, "pressed"))
+    const time = event && {held: Math.round(event.timeStamp - was.since)}
+    if (was.up) this.tell(was.up, {...was.payload, ...time})
+  },
+
+  // A button of the handheld is in the same list, by its code. A person can hold it while a finger comes and goes.
+  letFingersGo(event) {
+    [...this.down.keys()].filter(by => typeof by !== "string").forEach(by => this.letGo(by, event))
+  },
+
+  letAllGo() {
+    [...this.down.keys()].forEach(by => this.letGo(by))
+  },
+
+  // Without the app a press goes nowhere, and the page says that by itself (OracWeb.Screens.lost).
+  tell(event, payload) {
+    this.pushEvent(event, payload).catch(() => {})
+  },
+}

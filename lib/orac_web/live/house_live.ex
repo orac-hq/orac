@@ -1,0 +1,440 @@
+defmodule OracWeb.HouseLive do
+  @moduledoc """
+  The remote of the house, for any screen in it.
+
+  The home page is the remote of one room. The page of the rooms has the tiles of every room, and the
+  page of the devices has the devices of every room. A device has a page of its own.
+
+  `Orac.House` says what there is to show and does what a person asks. `OracWeb.Buttons` says
+  what a button means. This page keeps what belongs to one screen only: the room and the device that
+  it used last, which tile has the ring, and which keys a person holds down.
+  """
+
+  use OracWeb, :live_view
+
+  import OracWeb.Chat
+  import OracWeb.Screens
+
+  require Logger
+
+  alias Orac.{Chat, House}
+  alias Orac.House.{Device, Key, Room}
+  alias OracWeb.{Buttons, Layouts, Ring, SentText}
+
+  # How long after its text an Apple TV can still say that its field is closed.
+  @settles :timer.seconds(1)
+
+  @impl true
+  def mount(_params, session, socket) do
+    # A test gives its own house.
+    house = Map.get(session, "house", House.Server)
+    if connected?(socket), do: :ok = House.subscribe(house)
+    rooms = House.rooms(house)
+    room = first_room(rooms, last_room(socket, session))
+
+    {:ok,
+     assign(socket,
+       house: house,
+       rooms: rooms,
+       room: room,
+       device: nil,
+       held: %{},
+       page: nil,
+       sent: nil,
+       made_up?: Layouts.made_up?()
+     )
+     |> open_chat()}
+  end
+
+  # The chat belongs to the tab of the browser, and only the connected page knows which one that is.
+  defp open_chat(socket) do
+    with true <- connected?(socket),
+         <<_::binary-size(32)>> = id <- get_connect_params(socket)["chat"] do
+      assign(socket, chat_id: id, chat: Chat.open(id), yes?: false)
+    else
+      _no_chat_yet -> assign(socket, chat_id: nil, chat: %Chat{}, yes?: false)
+    end
+  end
+
+  @impl true
+  def handle_params(%{"room" => room_id, "device" => device_id}, _uri, socket) do
+    with %Room{} = room <- Enum.find(socket.assigns.rooms, &(&1.id == room_id)),
+         %Device{} <- find_device(room, device_id) do
+      {:noreply, socket |> assign(room: room, device: {room_id, device_id}) |> open()}
+    else
+      nil -> {:noreply, push_patch(socket, to: ~p"/devices")}
+    end
+  end
+
+  def handle_params(_params, _uri, socket), do: {:noreply, open(socket)}
+
+  @impl true
+  def handle_info({:rooms, rooms}, socket), do: {:noreply, show(socket, rooms)}
+
+  # A push on a tile that runs already leaves the tile as it is, so the page itself marks it.
+  def handle_info({:not_taken, room_id, tile_id, _name}, socket) when is_binary(tile_id),
+    do: {:noreply, assign(socket, refused: {room_id, tile_id})}
+
+  # The ring of a new question starts on the no.
+  def handle_info({:chat, chat}, socket) do
+    yes? = socket.assigns.yes? and question(chat) == question(socket.assigns.chat)
+    {:noreply, assign(socket, chat: chat, yes?: yes?)}
+  end
+
+  # The page can have sent a text to another room by now.
+  def handle_info(
+        {:text, room_id, word},
+        %{assigns: %{sent: %SentText{room_id: room_id, word: :doing} = sent}} = socket
+      ) do
+    sent = %{sent | word: word}
+    Process.send_after(self(), {:settled, sent}, @settles)
+    socket = assign(socket, sent: sent)
+
+    case word do
+      :ok -> {:noreply, push_event(socket, "typed", %{})}
+      :failed -> {:noreply, push_event(socket, "card", %{id: "text-not-taken"})}
+    end
+  end
+
+  def handle_info({:text, _room_id, _word}, socket), do: {:noreply, socket}
+
+  def handle_info({:settled, sent}, %{assigns: %{sent: sent}} = socket),
+    do: {:noreply, assign(socket, sent: %{sent | settling?: false})}
+
+  def handle_info({:settled, _an_older_one}, socket), do: {:noreply, socket}
+
+  # The keys on the page can belong to something else by now.
+  def handle_info({:not_taken, target, _key, name}, socket) do
+    if target == target(socket.assigns),
+      do: {:noreply, socket |> assign(not_taken: name) |> push_event("card", %{id: "not-taken"})},
+      else: {:noreply, socket}
+  end
+
+  # A button of the handheld, or a key of any keyboard, by its code. A button and a finger also bring times
+  # (`late` and `held`, assets/js/hands.js). They are for the log alone.
+  @impl true
+  def handle_event("button_down", %{"code" => code}, socket) do
+    action = Buttons.action(screen(socket.assigns), code, has(socket.assigns))
+    {:noreply, act(action, code, socket)}
+  end
+
+  def handle_event("button_up", %{"code" => code}, socket), do: {:noreply, let_go(socket, code)}
+
+  # A finger on a key of the remote.
+  def handle_event("press", %{"key" => name}, socket) do
+    case Key.parse(name) do
+      {:ok, key} -> {:noreply, hold(socket, name, key)}
+      {:error, reason} -> {:noreply, log_refusal(socket, name, reason)}
+    end
+  end
+
+  def handle_event("release", %{"key" => name}, socket), do: {:noreply, let_go(socket, name)}
+
+  # A key that repeats is still down, under a finger or by a button.
+  def handle_event("still", %{"key" => name}, socket), do: {:noreply, still_down(socket, name)}
+  def handle_event("still", %{"code" => code}, socket), do: {:noreply, still_down(socket, code)}
+
+  def handle_event("push", %{"room" => room_id, "tile" => tile_id}, socket),
+    do: {:noreply, push_tile(socket, {room_id, tile_id})}
+
+  def handle_event("room", %{"room" => room_id}, socket) do
+    room = Enum.find(socket.assigns.rooms, &(&1.id == room_id))
+    {:noreply, open_remote(socket, room)}
+  end
+
+  def handle_event("say", %{"words" => words}, socket) do
+    %{chat_id: id, room: room, house: house} = socket.assigns
+    taken? = Chat.say(id, words, room.id, house) == :ok
+    {:reply, %{taken: taken?}, socket}
+  end
+
+  # One text at a time, because the word of the house does not say which one it is for.
+  def handle_event("type", _params, %{assigns: %{sent: %SentText{word: :doing}}} = socket),
+    do: {:noreply, socket}
+
+  # The text can be a password. So no part of it goes into the log, and it does not stay here.
+  def handle_event("type", %{"text" => text}, socket) do
+    %{room: room, house: house} = socket.assigns
+
+    case House.send_text(room.id, text, house) do
+      :ok ->
+        {:noreply, assign(socket, sent: %SentText{room_id: room.id, word: :doing})}
+
+      {:error, reason} ->
+        sent = %SentText{room_id: room.id, word: :failed, settling?: false}
+
+        {:noreply,
+         socket
+         |> assign(sent: sent)
+         |> push_event("card", %{id: "text-not-taken"})
+         |> log_refusal("a text", reason)}
+    end
+  end
+
+  def handle_event("answer", %{"line" => id, "answer" => answer}, socket) do
+    answer = if answer == "yes", do: :yes, else: :no
+    {:noreply, answer(socket, String.to_integer(id), answer)}
+  end
+
+  def handle_event("again", _params, socket) do
+    :ok = Chat.clear(socket.assigns.chat_id)
+    {:noreply, socket}
+  end
+
+  defp answer(socket, id, answer) do
+    :ok = Chat.answer(socket.assigns.chat_id, id, answer)
+    socket
+  end
+
+  defp question(chat),
+    do: Enum.find_value(chat.lines, &(match?(%{kind: :ask, answer: nil}, &1) && &1.id))
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <div id="hands" phx-hook="Hands" data-codes={Buttons.codes()} hidden></div>
+    <main
+      id="screen"
+      class="frame"
+      phx-hook="LastRoom"
+      data-room={@room.id}
+      data-screen={screen(assigns)}
+    >
+      <p :if={@made_up?} id="made-up">Made-up house: nothing real moves</p>
+      <.home
+        :if={@page == :home}
+        rooms={@rooms}
+        room={@room}
+        ring={ring(assigns)}
+        refused={@refused}
+        not_taken={@not_taken}
+        sent={@sent}
+      />
+      <.rooms
+        :if={@page == :rooms}
+        rooms={@rooms}
+        room={@room}
+        ring={ring(assigns)}
+        refused={@refused}
+      />
+      <.devices :if={@page == :devices} rooms={@rooms} room={@room} ring={ring(assigns)} />
+      <.device
+        :if={@page == :device}
+        rooms={@rooms}
+        room={@room}
+        device={open_device(assigns)}
+        has={has(assigns)}
+        not_taken={@not_taken}
+      />
+      <.chat :if={@page == :chat} chat={@chat} room={@room} yes?={@yes?} />
+      <.pages page={@page} screen={screen(assigns)} />
+    </main>
+    <.lost />
+    """
+  end
+
+  defp screen(%{page: :home, room: %Room{answering?: false}}), do: :no_answer
+  defp screen(%{page: :home, room: %Room{remote: nil}}), do: :idle
+  defp screen(%{page: :home}), do: :remote
+  defp screen(%{page: :chat, chat: chat}), do: if(question(chat), do: :asking, else: :chat)
+  defp screen(%{page: page}), do: page
+
+  # While something runs, the arrows of the handheld are the arrows of the remote. So there is no ring.
+  defp ring(assigns), do: if(screen(assigns) in [:idle, :rooms, :devices], do: place(assigns))
+
+  defp place(%{page: page}) when page in [:device, :chat], do: nil
+  defp place(assigns), do: Ring.place(rows(assigns), [assigns.ring | wanted(assigns)])
+
+  # Where the ring begins. On the page of the devices, that is in the room that this screen used last,
+  # at the device that it used last there.
+  defp wanted(%{page: :devices, room: room, device: device}) do
+    places = for %Device{id: id} <- room.devices, do: {room.id, id}
+    [Enum.find(places, List.first(places), &(&1 == device))]
+  end
+
+  defp wanted(%{room: room}), do: Ring.wanted(room)
+
+  defp rows(%{page: :home, room: room}), do: Ring.rows(room)
+  defp rows(%{page: :rooms, rooms: rooms}), do: Ring.rows(rooms, & &1.tiles)
+  defp rows(%{page: :devices, rooms: rooms}), do: Ring.rows(rooms, & &1.devices)
+
+  # The device that this page is about.
+  defp open_device(%{room: room, device: {_room_id, id}}), do: find_device(room, id)
+
+  defp find_device(room, id), do: Enum.find(room.devices, &(&1.id == id))
+
+  # What the keys of this page belong to, as `Orac.House.press/2` takes it.
+  defp target(%{page: :device, device: device}), do: device
+  defp target(%{room: room}), do: room.id
+
+  # The keys that work now.
+  defp keys(%{page: :device} = assigns), do: open_device(assigns).keys
+  defp keys(%{room: %Room{remote: remote}}), do: remote.keys
+
+  # Every key that the page of a device has. When the device has a key for both Play and Pause, that
+  # key is enough.
+  defp has(%{page: :device} = assigns) do
+    has = open_device(assigns).has
+    if :play_pause in has, do: has -- [:play, :pause], else: has
+  end
+
+  defp has(_other_page), do: []
+
+  # The first picture of a page comes from the request, and the page then connects.
+  defp last_room(socket, session) do
+    if connected?(socket),
+      do: get_connect_params(socket)["last_room"],
+      else: session["last_room"]
+  end
+
+  # A screen that has used no room yet begins where something runs. A room with no Off does not count,
+  # because something always runs there, eg on a Roku, which never sleeps.
+  defp first_room(rooms, last) do
+    Enum.find(rooms, &(&1.id == last)) || Enum.find(rooms, hd(rooms), &started?/1)
+  end
+
+  defp started?(%Room{remote: nil}), do: false
+  defp started?(%Room{tiles: tiles}), do: Enum.any?(tiles, &(&1.id == "off"))
+
+  defp show(%{assigns: %{room: %Room{id: id} = before, sent: sent}} = socket, rooms) do
+    now = Enum.find(rooms, &(&1.id == id))
+    assign(socket, rooms: rooms, room: now, sent: SentText.change(sent, before, now))
+  end
+
+  defp open(socket) do
+    socket
+    |> forget_word()
+    |> assign(page: socket.assigns.live_action, ring: nil, refused: nil, not_taken: nil)
+    |> title()
+    |> scroll()
+  end
+
+  # A person who leaves the remote has seen what became of the text, unless that is still open.
+  defp forget_word(%{assigns: %{page: :home, sent: %SentText{word: word}}} = socket)
+       when word != :doing,
+       do: assign(socket, sent: nil)
+
+  defp forget_word(socket), do: socket
+
+  defp title(%{assigns: assigns} = socket), do: assign(socket, page_title: name(assigns))
+
+  defp name(%{page: :home, room: room}), do: room.name
+  defp name(%{page: :rooms}), do: "Rooms"
+  defp name(%{page: :devices}), do: "Devices"
+  defp name(%{page: :chat}), do: "Talk to Claude"
+  defp name(%{page: :device} = assigns), do: open_device(assigns).name
+
+  # While nothing runs in a room, the page then points to its tiles (assets/js/hands.js).
+  defp act(nil, _code, socket), do: push_event(socket, "card", %{id: "start-here"})
+
+  # Not every activity has every key, eg only some have channels. The same is true for a device.
+  defp act({:key, key}, code, socket) do
+    if key in keys(socket.assigns), do: hold(socket, code, key), else: socket
+  end
+
+  defp act({:ring, direction}, _code, %{assigns: %{page: :chat}} = socket),
+    do: assign(socket, yes?: direction == :right)
+
+  defp act(answer, _code, %{assigns: %{page: :chat, chat: chat, yes?: yes?}} = socket)
+       when answer in [:push, :no],
+       do: answer(socket, question(chat), if(answer == :push and yes?, do: :yes, else: :no))
+
+  defp act({:ring, direction}, _code, socket) do
+    case ring(socket.assigns) do
+      nil ->
+        socket
+
+      place ->
+        socket |> assign(ring: Ring.move(rows(socket.assigns), place, direction)) |> scroll()
+    end
+  end
+
+  defp act(:push, _code, %{assigns: %{page: page}} = socket) do
+    case {ring(socket.assigns), page} do
+      {nil, _page} -> socket
+      {{room_id, id}, :devices} -> push_patch(socket, to: ~p"/devices/#{room_id}/#{id}")
+      {place, _page} -> push_tile(socket, place)
+    end
+  end
+
+  # The browser alone can put a person into the field.
+  defp act(:type, _code, socket), do: push_event(socket, "type", %{})
+
+  defp act({:room, number}, _code, socket),
+    do: open_remote(socket, Enum.at(socket.assigns.rooms, number - 1))
+
+  defp act({:go, :home}, _code, socket), do: push_patch(socket, to: ~p"/")
+  defp act({:go, :rooms}, _code, socket), do: push_patch(socket, to: ~p"/rooms")
+  defp act({:go, :chat}, _code, socket), do: push_patch(socket, to: ~p"/chat")
+  defp act({:go, :devices}, _code, socket), do: push_patch(socket, to: ~p"/devices")
+
+  # A number can stand for no room.
+  defp open_remote(socket, nil), do: socket
+  defp open_remote(socket, room), do: socket |> assign(room: room) |> push_patch(to: ~p"/")
+
+  # A room can have more tiles than fit on a screen. The one with the ring, or the one that runs,
+  # must be in sight.
+  defp scroll(socket) do
+    case place(socket.assigns) do
+      nil -> socket
+      {room_id, tile_id} -> push_event(socket, "show", %{id: "tile-#{room_id}-#{tile_id}"})
+    end
+  end
+
+  defp push_tile(socket, {room_id, tile_id} = place) do
+    house = socket.assigns.house
+
+    case House.push(room_id, tile_id, house) do
+      :ok ->
+        socket |> assign(ring: place, refused: nil) |> show(House.rooms(house)) |> follow(place)
+
+      {:error, reason} ->
+        socket |> assign(ring: place, refused: place) |> log_refusal(tile_id, reason)
+    end
+  end
+
+  # From the page of the rooms, a push on an activity opens its remote, also when it runs already.
+  # Any other tile opens nothing.
+  defp follow(%{assigns: %{page: :rooms, rooms: rooms}} = socket, {room_id, tile_id}) do
+    room = Enum.find(rooms, &(&1.id == room_id))
+
+    case Ring.running(room) do
+      %{id: ^tile_id} -> open_remote(socket, room)
+      _another_tile_or_none -> socket
+    end
+  end
+
+  defp follow(socket, _place), do: socket
+
+  # A key belongs to the room or the device for which it went down, also when the page shows another
+  # one by the time that it comes up. `by` is what holds it: the code of a button, or the key under a
+  # finger.
+  defp hold(socket, by, key) do
+    target = target(socket.assigns)
+
+    case House.press(target, key, socket.assigns.house) do
+      :ok -> update(socket, :held, &Map.put(&1, by, {target, key}))
+      {:error, reason} -> log_refusal(socket, key, reason)
+    end
+  end
+
+  # The word can come after its release, or for a key that the house refused. Then nothing is held.
+  defp still_down(socket, by) do
+    with {target, key} <- socket.assigns.held[by],
+         do: :ok = House.still_down(target, key, socket.assigns.house)
+
+    socket
+  end
+
+  defp let_go(socket, by) do
+    {hold, held} = Map.pop(socket.assigns.held, by)
+
+    with {target, key} <- hold, do: :ok = House.release(target, key, socket.assigns.house)
+    assign(socket, held: held)
+  end
+
+  defp log_refusal(socket, what, reason) do
+    Logger.warning("The house refused #{what} for #{inspect(target(socket.assigns))}: #{reason}")
+    socket
+  end
+end

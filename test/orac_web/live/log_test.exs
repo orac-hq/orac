@@ -1,0 +1,107 @@
+defmodule OracWeb.LogTest do
+  @moduledoc "What the log says of a page, at the level that the page of the house has."
+
+  # It changes the level of the log for all pages. So it runs alone.
+  use OracWeb.ConnCase, async: false
+
+  import Orac.ChatCase, only: [answers: 2, asked: 0, start_chat: 2, until: 1]
+  import ExUnit.CaptureLog
+  import Phoenix.LiveViewTest
+
+  alias OracWeb.TestHouse
+
+  @moduletag :capture_log
+
+  setup %{conn: conn, test: test} do
+    Logger.put_module_level(Phoenix.LiveView.Logger, :debug)
+    on_exit(fn -> Logger.delete_module_level(Phoenix.LiveView.Logger) end)
+
+    house = TestHouse.start(test)
+
+    id =
+      start_chat(16 |> :crypto.strong_rand_bytes() |> Base.encode16(case: :lower), house: house)
+
+    conn = init_test_session(conn, %{"house" => house})
+    {:ok, page, _html} = conn |> put_connect_params(%{"chat" => id}) |> live("/chat")
+    %{page: page, house: house, conn: conn}
+  end
+
+  test "invariant: it has each event, but nothing that a person says or that Claude answers", %{
+    page: page
+  } do
+    log =
+      capture_log([level: :debug], fn ->
+        render_hook(page, "say", %{"words" => "Is the Den on?"})
+        answers(asked(), "No, it is off.")
+        until(:ready)
+        render_hook(page, "button_down", %{"code" => "KeyZ", "a_new_field" => "Is the Den on?"})
+      end)
+
+    assert log =~ ~s(HANDLE EVENT "say")
+    for words <- ["Is the Den", "it is off"], do: refute(log =~ words)
+  end
+
+  test "invariant: it has the push that sends a text to the television, and none of the text",
+       context do
+    page = open_the_loft(context)
+
+    log =
+      capture_log([level: :debug], fn ->
+        render_hook(page, "type", %{"text" => "the news"})
+        assert_receive {:action, %{data: %{text: %{text: "the news"}}}}
+        TestHouse.text_field_in_the_loft(context.house, :closed)
+        render_hook(page, "type", %{"text" => "the news"})
+      end)
+
+    assert log =~ ~s(HANDLE EVENT "type")
+    assert log =~ "The house refused a text"
+    refute log =~ "the news"
+  end
+
+  test "success: it names the keys, the times and the rooms, for whoever looks for a fault", %{
+    page: page
+  } do
+    log =
+      capture_log([level: :debug], fn ->
+        render_hook(page, "button_down", %{"code" => "ArrowUp", "late" => 3})
+        render_hook(page, "button_up", %{"code" => "ArrowUp", "held" => 80})
+      end)
+
+    for value <- [~s("code" => "ArrowUp"), ~s("late" => 3), ~s("held" => 80)],
+        do: assert(log =~ value)
+  end
+
+  test "invariant: a page that breaks leaves none of the words in the log", %{page: page} do
+    Process.flag(:trap_exit, true)
+    render_hook(page, "say", %{"words" => "Is the Den on?"})
+    asked()
+
+    log =
+      capture_log(fn -> catch_exit(render_hook(page, "say", %{"no_words" => "Is the Den"})) end)
+
+    assert log =~ "OracWeb.HouseLive crashed: FunctionClauseError"
+    assert log =~ "HouseLive.handle_event/3"
+    refute log =~ "Is the Den"
+  end
+
+  test "invariant: so does one that breaks because the house is gone when it sends a text",
+       context do
+    Process.flag(:trap_exit, true)
+    page = open_the_loft(context)
+    stop_supervised!(Orac.House.Server)
+
+    log =
+      capture_log(fn -> catch_exit(render_hook(page, "type", %{"text" => "the news"})) end)
+
+    assert log =~ "OracWeb.HouseLive crashed"
+    refute log =~ "the news"
+  end
+
+  # The remote of a room with an Apple TV that waits for a text.
+  defp open_the_loft(%{conn: conn, house: house}) do
+    TestHouse.set_up_the_loft(house, "idle")
+    TestHouse.text_field_in_the_loft(house, :open)
+    {:ok, page, _html} = conn |> put_connect_params(%{"last_room" => "the_loft"}) |> live("/")
+    page
+  end
+end

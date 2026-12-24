@@ -1,0 +1,126 @@
+defmodule Orac.HomeAssistantServer do
+  @moduledoc """
+  A small server that speaks Home Assistant's WebSocket API, for the tests of the link.
+
+  It answers as Home Assistant 2026.12.3 does in its source. The test gets `{:session, session}` for
+  each connection that signed in, `{:asked, message}` for each call, and `:pinged`. It can `push/2` a message,
+  `change/3` a state, `hang/1` so that nothing is answered, and `close/1`.
+
+  An entity whose state has an `:entry` is in the registry, with that entry of the config or with `nil`.
+  """
+
+  @behaviour Plug
+
+  @token "a.good.token"
+
+  def token, do: @token
+
+  @doc "Starts the server for a test, and gives its address."
+  def start(states) do
+    options = [plug: {__MODULE__, %{test: self(), states: states}}, port: 0, ip: :loopback]
+    server = ExUnit.Callbacks.start_supervised!({Bandit, [startup_log: false] ++ options})
+    {:ok, {_address, port}} = ThousandIsland.listener_info(server)
+    "ws://127.0.0.1:#{port}/api/websocket"
+  end
+
+  def push(session, message), do: send(session, {:push, message})
+
+  @doc "Changes the state of an entity, or takes it away with `nil`. The session hears of it."
+  def change(session, id, report), do: send(session, {:change, id, report})
+
+  @doc "The message that says so."
+  def changed(id, report) do
+    state = report && Map.put(report, :entity_id, id)
+    data = %{entity_id: id, new_state: state}
+    %{id: 1, type: "event", event: %{event_type: "state_changed", data: data}}
+  end
+
+  def hang(session), do: send(session, :hang)
+  def close(session), do: send(session, :close)
+
+  @impl Plug
+  def init(options), do: options
+
+  @impl Plug
+  def call(%{request_path: "/api/websocket"} = conn, options),
+    do: WebSockAdapter.upgrade(conn, __MODULE__.Session, options, [])
+
+  defmodule Session do
+    @moduledoc false
+    @behaviour WebSock
+
+    alias Orac.HomeAssistantServer
+
+    @impl true
+    def init(state), do: {:push, text(%{type: "auth_required"}), Map.put(state, :hangs?, false)}
+
+    @impl true
+    def handle_in(_frame, %{hangs?: true} = state), do: {:ok, state}
+    def handle_in({text, opcode: :text}, state), do: text |> Jason.decode!() |> answer(state)
+
+    @impl true
+    def handle_info({:push, message}, state), do: {:push, text(message), state}
+
+    def handle_info({:change, id, report}, state) do
+      others = Enum.reject(state.states, &(&1.entity_id == id))
+      states = if report, do: [Map.put(report, :entity_id, id) | others], else: others
+      {:push, text(HomeAssistantServer.changed(id, report)), %{state | states: states}}
+    end
+
+    def handle_info(:hang, state), do: {:ok, %{state | hangs?: true}}
+    def handle_info(:close, state), do: {:stop, :normal, state}
+
+    defp answer(%{"type" => "auth", "access_token" => token}, state) do
+      if token == HomeAssistantServer.token() do
+        send(state.test, {:session, self()})
+        {:push, text(%{type: "auth_ok"}), state}
+      else
+        send(state.test, :refused_a_token)
+        message = %{type: "auth_invalid", message: "Invalid access token or password"}
+        {:stop, :normal, 1000, text(message), state}
+      end
+    end
+
+    defp answer(%{"type" => "ping", "id" => id}, state) do
+      send(state.test, :pinged)
+      {:push, text(%{id: id, type: "pong"}), state}
+    end
+
+    defp answer(%{"type" => "get_states", "id" => id}, state),
+      do: {:push, result(id, state.states), state}
+
+    defp answer(%{"type" => "subscribe_events", "id" => id}, state),
+      do: {:push, result(id, nil), state}
+
+    defp answer(
+           %{"type" => "config/entity_registry/get", "id" => id, "entity_id" => entity},
+           state
+         ) do
+      case Enum.find(state.states, &(&1.entity_id == entity)) do
+        %{entry: entry} -> {:push, result(id, %{config_entry_id: entry}), state}
+        _not_there -> {:push, error(id, "not_found", "Entity not found"), state}
+      end
+    end
+
+    defp answer(%{"type" => "call_service", "service" => "break", "id" => id}, state),
+      do: {:push, error(id, "home_assistant_error", "The speaker does not answer"), state}
+
+    # For an error that it did not expect, Home Assistant gives the words of that error.
+    defp answer(%{"type" => "call_service", "service" => "crash", "id" => id}, state),
+      do: {:push, error(id, "unknown_error", "readexactly() called"), state}
+
+    defp answer(%{"type" => "call_service", "id" => id} = message, state) do
+      send(state.test, {:asked, message})
+      {:push, result(id, %{context: %{}}), state}
+    end
+
+    defp result(id, result), do: text(%{id: id, type: "result", success: true, result: result})
+
+    defp error(id, code, message) do
+      error = %{code: code, message: message}
+      text(%{id: id, type: "result", success: false, error: error})
+    end
+
+    defp text(message), do: {:text, Jason.encode!(message)}
+  end
+end

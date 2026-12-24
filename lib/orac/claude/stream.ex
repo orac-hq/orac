@@ -1,0 +1,108 @@
+defmodule Orac.Claude.Stream do
+  @moduledoc """
+  Puts an answer of the Claude API together from the bytes in which it comes.
+
+  The API sends an answer as events with an empty line between them. The bytes can end anywhere, also in the middle
+  of an event or of a letter. The events make up the blocks of the answer: its text, its calls of tools, and its
+  thinking. The app sends every block back with the next message. The API checks that nobody changed them, so a block
+  keeps all that it came with, also what this module does not know.
+
+  The events are those of version 2026-10-21 of the API. It can get new ones, and those change nothing here.
+  """
+
+  defstruct rest: "", blocks: %{}, inputs: %{}, stop_reason: nil, usage: %{}, result: nil
+
+  @type t :: %__MODULE__{}
+
+  @typedoc "The answer, or what the API says is wrong, eg `%{\"type\" => \"overloaded_error\"}`."
+  @type result :: {:ok, Orac.Claude.answer()} | {:error, map()}
+
+  @spec new() :: t()
+  def new, do: %__MODULE__{}
+
+  @doc "Takes in the next bytes. Gives the pieces of text in them."
+  @spec add(t(), binary()) :: {[String.t()], t()}
+  def add(stream, bytes) do
+    {events, [rest]} =
+      (stream.rest <> bytes) |> :binary.split(["\n\n", "\r\n\r\n"], [:global]) |> Enum.split(-1)
+
+    Enum.flat_map_reduce(events, %{stream | rest: rest}, fn event, stream ->
+      case data(event) do
+        "" -> {[], stream}
+        data -> take(stream, Jason.decode!(data))
+      end
+    end)
+  end
+
+  @doc "The whole answer or the fault, and `nil` as long as neither is there."
+  @spec result(t()) :: result() | nil
+  def result(stream), do: stream.result
+
+  @doc "How many tokens the answer used, as the API counts them, eg `\"output_tokens\"`."
+  @spec usage(t()) :: %{String.t() => term()}
+  def usage(stream), do: stream.usage
+
+  # An event has its name in a line of its own. The data has that name too, so only the data counts.
+  defp data(event) do
+    lines = :binary.split(event, ["\r\n", "\n"], [:global])
+    Enum.join(for("data:" <> data <- lines, do: data), "\n")
+  end
+
+  defp take(stream, %{"type" => "message_start", "message" => message}),
+    do: {[], %{stream | usage: Map.get(message, "usage", %{})}}
+
+  defp take(stream, %{"type" => "content_block_start", "index" => index, "content_block" => block}),
+       do: {[], put_in(stream.blocks[index], block)}
+
+  defp take(stream, %{"type" => "content_block_delta", "index" => index, "delta" => delta}),
+    do: grow(stream, index, delta)
+
+  defp take(stream, %{"type" => "message_delta", "delta" => delta} = event) do
+    usage = Map.merge(stream.usage, Map.get(event, "usage", %{}))
+    {[], %{stream | stop_reason: delta["stop_reason"] || stream.stop_reason, usage: usage}}
+  end
+
+  defp take(stream, %{"type" => "message_stop"}) do
+    content =
+      for {index, block} <- Enum.sort(stream.blocks), do: with_input(stream, index, block)
+
+    {[], %{stream | result: {:ok, %{content: content, stop_reason: stream.stop_reason}}}}
+  end
+
+  defp take(stream, %{"type" => "error", "error" => error}),
+    do: {[], %{stream | result: {:error, error}}}
+
+  defp take(stream, _a_ping_or_a_new_event), do: {[], stream}
+
+  defp grow(stream, index, %{"type" => "text_delta", "text" => text}),
+    do: {[text], append(stream, index, "text", text)}
+
+  defp grow(stream, index, %{"type" => "thinking_delta", "thinking" => text}),
+    do: {[], append(stream, index, "thinking", text)}
+
+  defp grow(stream, index, %{"type" => "signature_delta", "signature" => signature}),
+    do: {[], put_in(stream.blocks[index]["signature"], signature)}
+
+  defp grow(stream, index, %{"type" => "input_json_delta", "partial_json" => json}),
+    do: {[], %{stream | inputs: Map.update(stream.inputs, index, json, &(&1 <> json))}}
+
+  defp grow(stream, _index, _a_new_kind), do: {[], stream}
+
+  defp append(stream, index, field, text),
+    do: update_in(stream.blocks[index], &Map.update(&1, field, text, fn old -> old <> text end))
+
+  # The input of a call comes as pieces of JSON. It is whole only when Claude stopped for its calls. A tool with no
+  # input can have no piece at all.
+  defp with_input(
+         %{stop_reason: "tool_use", inputs: inputs},
+         index,
+         %{"type" => "tool_use"} = block
+       ) do
+    case Map.get(inputs, index, "") do
+      "" -> block
+      json -> Map.put(block, "input", Jason.decode!(json))
+    end
+  end
+
+  defp with_input(_stream, _index, block), do: block
+end

@@ -1,0 +1,41 @@
+defmodule Orac.Claude do
+  @moduledoc """
+  Claude, as a chat sees it.
+
+  A link asks Claude one time and waits for the whole answer. Meanwhile it tells each piece of text as soon as it
+  comes. A link knows nothing of the house, and it presses nothing. When Claude wants to use a button, the answer
+  has a call of a tool in it, and `Orac.Chat.Server` decides what becomes of that.
+
+  `config :orac, :claude` says which link the app uses, as `{module, opts}`:
+
+  - `Orac.Claude.Api` asks the real Claude;
+  - `Orac.Claude.StandIn` knows a few sentences. It needs no key, no money and no internet.
+  """
+
+  @typedoc """
+  What Claude gets: what it has to know, the tools that it can call, and the conversation so far. `messages` are as
+  the Claude API wants them. The last one is of the person.
+  """
+  @type request :: %{system: String.t(), tools: [map()], messages: [map()]}
+
+  @typedoc """
+  What Claude said. `content` has the blocks of the answer, as they came. They go back with the next message, so
+  nobody changes them. `stop_reason` is `"tool_use"` when Claude waits for the results of its calls.
+  """
+  @type answer :: %{content: [map()], stop_reason: String.t()}
+
+  @typedoc """
+  Why no answer came:
+
+  - `:no_key`: the app has no key for Claude, or Claude does not accept it;
+  - `:no_money`: the account of that key has no money left, or it is at its limit;
+  - `:no_internet`: the app cannot reach Claude;
+  - `:too_much`: the answer got too long;
+  - `:other`: something else. The log of the app says what.
+  """
+  @type trouble :: :no_key | :no_money | :no_internet | :too_much | :other
+
+  @doc "Asks Claude, and gives the whole answer. `tell` gets each piece of its text meanwhile, in order."
+  @callback answer(request(), tell :: (String.t() -> term()), opts :: keyword()) ::
+              {:ok, answer()} | {:error, trouble()}
+end

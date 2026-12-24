@@ -1,0 +1,13 @@
+<!-- The icon of the page, eg on the Home Screen of a phone: a remote with a white OK.
+     ../apple-touch-icon.png is this picture at 512 px: rsvg-convert -w 512 icon.svg -o ../apple-touch-icon.png -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">
+  <rect width="36" height="36" fill="#f2c230"/>
+  <rect x="11" y="6" width="14" height="24" rx="4.6" fill="#0b0e0f"/>
+  <g fill="#f6f6f3">
+    <circle cx="18" cy="13.8" r="3.4"/>
+    <circle cx="15.4" cy="21.2" r="1.2"/>
+    <circle cx="20.6" cy="21.2" r="1.2"/>
+    <circle cx="15.4" cy="25.4" r="1.2"/>
+    <circle cx="20.6" cy="25.4" r="1.2"/>
+  </g>
+</svg>
