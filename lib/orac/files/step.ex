@@ -1,0 +1,54 @@
+defmodule Orac.Files.Step do
+  @moduledoc "One change of the files of a house, as Orac makes it on the disk."
+
+  alias Orac.Files
+  alias Orac.Files.Folder
+
+  @typedoc "A new file, another text, a file that goes away, or another place for one. A mark is that of the old text."
+  @type t ::
+          {:create, path :: String.t(), text :: String.t()}
+          | {:change, path :: String.t(), text :: String.t(), Folder.mark()}
+          | {:delete, path :: String.t(), Folder.mark()}
+          | {:move, from :: String.t(), to :: String.t()}
+
+  @type answer :: :ok | {:error, Folder.trouble()}
+
+  @doc "Makes the change in this folder."
+  @spec take(t(), folder :: Path.t()) :: answer()
+  def take({:create, path, text}, folder), do: Folder.create(folder, path, text)
+  def take({:change, path, text, mark}, folder), do: Folder.change(folder, path, text, mark)
+  def take({:delete, path, mark}, folder), do: Folder.delete(folder, path, mark)
+  def take({:move, from, to}, folder), do: Folder.move(folder, from, to)
+
+  @doc "The files when the change is made."
+  @spec files(t(), Files.files()) :: Files.files()
+  def files({:create, path, text}, files), do: Map.put(files, path, text)
+  def files({:change, path, text, _mark}, files), do: Map.put(files, path, text)
+  def files({:delete, path, _mark}, files), do: Map.delete(files, path)
+
+  def files({:move, from, to}, files) do
+    {moved, others} = Map.split(files, [from])
+    for {_from, text} <- moved, into: others, do: {to, text}
+  end
+
+  @doc "What Orac did, or why it did not, for the log."
+  @spec words(t(), answer()) :: String.t()
+  def words(step, :ok), do: "Orac " <> did(step)
+
+  def words({:create, path, _text}, {:error, reason}) when reason not in [:exists, :outside],
+    do: "Orac cannot write the new file #{path}: #{why(reason)}"
+
+  def words(step, {:error, reason}),
+    do: "Orac left #{elem(step, 1)} as it is: #{why(reason)}"
+
+  defp did({:create, path, _text}), do: "wrote the new file #{path}"
+  defp did({:change, path, _text, _mark}), do: "wrote #{path}"
+  defp did({:delete, path, _mark}), do: "deleted #{path}"
+  defp did({:move, from, to}), do: "moved #{from} to #{to}"
+
+  defp why(:changed), do: "somebody has changed it meanwhile"
+  defp why(:exists), do: "there is a file with this name already"
+  defp why(:read_only), do: "it may not write there"
+  defp why(:outside), do: "this is no place for a file of Orac"
+  defp why(reason), do: :file.format_error(reason)
+end

@@ -49,6 +49,9 @@ defmodule Orac.Files.WordTest do
     assert Word.without_room("LOFT  lamp", "Loft") == "lamp"
     assert Word.without_room("Loft", "Loft") == ""
     assert Word.without_room("Lofty Lamp", "Loft") == "Lofty Lamp"
+    assert Word.without_room("Livingroom", "Living Room") == ""
+    assert Word.without_room("Living Room", "Livingroom") == ""
+    assert Word.without_room("💡", "🛋") == "💡"
   end
 
   test "success: a name that is taken gets the first number that is free" do

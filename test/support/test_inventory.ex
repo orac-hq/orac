@@ -3,10 +3,10 @@ defmodule Orac.TestInventory do
 
   alias Orac.HomeAssistant.Inventory
 
-  @doc "These areas, each with its id, and these things."
-  def inventory(areas, things) do
+  @doc "These areas, each with its id, and these things. `removed` has the ids of the areas that a person has removed."
+  def inventory(areas, things, removed \\ []) do
     areas = for {id, name} <- areas, do: %{id: id, name: name}
-    %Inventory{areas: areas, things: things}
+    %Inventory{areas: areas, things: things, removed: removed}
   end
 
   @doc "An entity with this name, in the area with this id. `more` has what else counts for the test."
@@ -16,6 +16,7 @@ defmodule Orac.TestInventory do
         id: "id of " <> entity,
         entity: entity,
         name: name,
+        device_name: nil,
         class: nil,
         area: area,
         device: nil,

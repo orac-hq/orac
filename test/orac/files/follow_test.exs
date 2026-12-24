@@ -4,10 +4,12 @@ defmodule Orac.Files.FollowTest do
   import Orac.TestInventory
 
   alias Orac.Files
-  alias Orac.Files.{Folder, Follow}
+  alias Orac.Files.{Folder, Follow, Memory, Step}
 
   @loft [{"loft", "Loft"}]
+  @both [{"loft", "Loft"}, {"attic", "Attic"}]
   @lamp thing("light.loft_lamp", "Loft Lamp", "loft")
+  @lamp_file "type: light\nentity: light.loft_lamp\n"
 
   # The files after Orac has written what is missing.
   defp follow(files, inventory) do
@@ -246,6 +248,303 @@ defmodule Orac.Files.FollowTest do
     test "success: a folder with only a file in a wrong place is the room, and it gets a file" do
       files = %{"home/loft/watch.activity" => "remote: lamp\n"}
       assert new(files, inventory(@loft, [])) == %{"home/loft/loft.room" => "area: Loft\n"}
+    end
+  end
+
+  # What Orac has after it has followed each of these inventories, one after the other. A person can change the files between
+  # two of them, with a function.
+  defp after_all(files, changes) do
+    for change <- changes, reduce: {files, %Memory{}} do
+      {files, memory} when is_function(change) ->
+        {change.(files), memory}
+
+      {files, memory} ->
+        done = for step <- Follow.steps(files, change, memory), do: {step, :ok}
+        files = Enum.reduce(done, files, fn {step, :ok}, files -> Step.files(step, files) end)
+        {files, Follow.remember(files, change, memory, done)}
+    end
+  end
+
+  defp files_after(files \\ %{}, changes), do: files |> after_all(changes) |> elem(0)
+
+  defp in_area(thing, area), do: %{thing | area: area}
+
+  describe "a thing with another room in Home Assistant" do
+    test "success: its file goes there, with its panel, and the empty room stays" do
+      panel = %{"home/loft/lamp.orac" => "On, Off\n"}
+
+      moved =
+        files_after(panel, [
+          inventory(@both, [@lamp]),
+          inventory(@both, [in_area(@lamp, "attic")])
+        ])
+
+      assert moved == %{
+               "home/attic/lamp.device" => @lamp_file,
+               "home/attic/lamp.orac" => "On, Off\n",
+               "home/attic/attic.room" => "area: Attic\n",
+               "home/loft/loft.room" => "area: Loft\n"
+             }
+    end
+
+    test "success: the file of a person goes too, and it keeps its name" do
+      own = %{"home/Loft/Big Lamp.device" => "name: Big\n" <> @lamp_file}
+
+      moved =
+        files_after(own, [inventory(@both, [@lamp]), inventory(@both, [in_area(@lamp, "attic")])])
+
+      assert moved["home/attic/Big Lamp.device"] == own["home/Loft/Big Lamp.device"]
+      refute is_map_key(moved, "home/Loft/Big Lamp.device")
+    end
+
+    test "success: a file that a person has put into some room stays there" do
+      fan = thing("switch.loft_fan", "Loft Fan", "loft")
+      before = inventory(@both, [@lamp, fan])
+      after_it = inventory(@both, [in_area(@lamp, "attic"), fan])
+
+      own = %{
+        "home/hideout/lamp.device" => @lamp_file,
+        "home/loft/fan.device" => "type: switch\nentity: switch.loft_fan\n"
+      }
+
+      assert files_after(own, [before, after_it])["home/hideout/lamp.device"] == @lamp_file
+
+      moved_back = fn files ->
+        {text, others} = Map.pop!(files, "home/attic/lamp.device")
+        Map.put(others, "home/loft/lamp.device", text)
+      end
+
+      files = files_after([before, after_it, moved_back, after_it])
+      assert files["home/loft/lamp.device"] == @lamp_file
+      refute is_map_key(files, "home/attic/lamp.device")
+    end
+
+    test "success: a thing with no room for a while is still in the one before" do
+      nowhere = inventory(@both, [in_area(@lamp, nil)])
+      files = files_after([inventory(@both, [@lamp]), nowhere])
+      assert files["home/loft/lamp.device"] == @lamp_file
+
+      files =
+        files_after(files, [
+          inventory(@both, [@lamp]),
+          nowhere,
+          inventory(@both, [in_area(@lamp, "attic")])
+        ])
+
+      assert files["home/attic/lamp.device"] == @lamp_file
+    end
+
+    test "success: a chandelier goes when the last one of its lamps has gone" do
+      bulbs = for id <- 1..2, do: thing("light.bulb_#{id}", "Bulb #{id}", "loft")
+
+      own = %{
+        "home/loft/chandelier.device" => "type: light\nentity: light.bulb_1, light.bulb_2\n"
+      }
+
+      [first, second] = bulbs
+      half = [in_area(first, "attic"), second]
+
+      files = files_after(own, [inventory(@both, bulbs), inventory(@both, half)])
+      assert is_map_key(files, "home/loft/chandelier.device")
+
+      all = Enum.map(bulbs, &in_area(&1, "attic"))
+
+      files =
+        files_after(own, [inventory(@both, bulbs), inventory(@both, half), inventory(@both, all)])
+
+      assert is_map_key(files, "home/attic/chandelier.device")
+    end
+
+    test "success: a name that is taken there gets a number" do
+      other = thing("light.attic_lamp", "Attic Lamp", "attic")
+
+      files =
+        files_after([
+          inventory(@both, [@lamp, other]),
+          inventory(@both, [in_area(@lamp, "attic"), other])
+        ])
+
+      assert files["home/attic/lamp-2.device"] == @lamp_file
+    end
+
+    test "success: only the player counts, and not its remote" do
+      player = thing("media_player.loft", "Loft", "loft", device: "box", class: "tv")
+      remote = thing("remote.box", "Box", "loft", device: "box")
+      there = inventory(@both, [in_area(player, "attic"), remote])
+      files = files_after([inventory(@both, [player, remote]), there])
+      assert files["home/attic/tv.device"] == "type: tv\nentity: media_player.loft, remote.box\n"
+    end
+
+    test "failure: a move that did not work comes again, but not in a folder where nobody lets Orac write" do
+      moved = inventory(@both, [in_area(@lamp, "attic")])
+      own = %{"home/loft/lamp.device" => @lamp_file <> "name: Lantern\n"}
+      {files, memory} = after_all(own, [inventory(@both, [@lamp])])
+      assert [{:move, _from, _to} = move | _more] = Follow.steps(files, moved, memory)
+
+      assert [^move | _more] =
+               Follow.steps(
+                 files,
+                 moved,
+                 Follow.remember(files, moved, memory, [{move, {:error, :enospc}}])
+               )
+
+      never = Follow.remember(files, moved, memory, [{move, {:error, :read_only}}])
+      assert Follow.steps(files, moved, never) == []
+    end
+  end
+
+  describe "an area" do
+    test "success: with another name it keeps its folder, also when another one takes the old name" do
+      swapped = inventory([{"loft", "Attic"}, {"attic", "Loft"}], [@lamp])
+      files = files_after([inventory(@both, [@lamp]), swapped])
+
+      assert files == %{
+               "home/loft/lamp.device" => @lamp_file,
+               "home/loft/loft.room" => "area: Attic\n",
+               "home/attic/attic.room" => "area: Loft\n"
+             }
+
+      assert {[%{rooms: rooms}], []} = read(files, swapped)
+
+      assert for(room <- rooms, do: {room.id, room.name}) == [
+               {"home/loft", "Attic"},
+               {"home/attic", "Loft"}
+             ]
+    end
+
+    test "success: a person can give it another folder, and the files of Orac go there" do
+      mine = %{
+        "home/den/den.room" => "area: Loft\n",
+        "home/loft/fan.device" => "type: switch\nentity: switch.fan\n"
+      }
+
+      there = inventory(@loft, [@lamp, thing("switch.fan", "Fan", "loft")])
+
+      assert files_after([there, &Map.merge(&1, mine), there]) == %{
+               "home/den/den.room" => "area: Loft\n",
+               "home/den/lamp.device" => @lamp_file,
+               "home/loft/fan.device" => "type: switch\nentity: switch.fan\n"
+             }
+
+      empty = inventory(@loft, [])
+
+      assert files_after([empty, &Map.merge(&1, %{"home/den/den.room" => "area: Loft\n"}), empty]) ==
+               %{"home/den/den.room" => "area: Loft\n"}
+    end
+
+    test "success: Orac writes no new name into the file of a person" do
+      own = %{"home/loft/loft.room" => "area: Loft\nshow: no\n"}
+      renamed = inventory([{"loft", "Studio"}], [@lamp])
+
+      assert files_after(own, [inventory(@loft, [@lamp]), renamed])["home/loft/loft.room"] ==
+               own["home/loft/loft.room"]
+    end
+
+    test "success: after a person has removed it, the files of Orac go, and those of a person stay" do
+      plug = thing("switch.loft_fan", "Loft Fan", "loft")
+      before = inventory(@both, [@lamp, plug])
+
+      after_it =
+        inventory([{"attic", "Attic"}], [in_area(@lamp, nil), in_area(plug, nil)], ["loft"])
+
+      assert files_after([before, after_it]) == %{"home/attic/attic.room" => "area: Attic\n"}
+
+      changed = &Map.put(&1, "home/loft/fan.device", "type: switch\nentity: switch.loft_fan\n")
+
+      assert files_after([before, changed, after_it]) == %{
+               "home/attic/attic.room" => "area: Attic\n",
+               "home/loft/fan.device" => "type: switch\nentity: switch.loft_fan\n"
+             }
+    end
+
+    test "success: the things of a removed area that are in another one now take their files along" do
+      after_it = inventory([{"attic", "Attic"}], [in_area(@lamp, "attic")], ["loft"])
+
+      assert files_after([inventory(@both, [@lamp]), after_it]) == %{
+               "home/attic/lamp.device" => @lamp_file,
+               "home/attic/attic.room" => "area: Attic\n"
+             }
+    end
+
+    test "invariant: one that is only missing costs no file, and neither do all of them" do
+      files = files_after([inventory(@both, [@lamp])])
+
+      for less <- [
+            inventory([], []),
+            inventory([{"attic", "Attic"}], [in_area(@lamp, nil)]),
+            inventory([], [], ["cellar"])
+          ],
+          do: assert(files_after([inventory(@both, [@lamp]), less]) == files)
+    end
+
+    test "success: an area that comes back finds its folder" do
+      studio = inventory([{"loft", "Studio"}], [@lamp])
+      files = files_after([inventory(@loft, [@lamp]), inventory([], []), studio])
+      assert files["home/loft/loft.room"] == "area: Studio\n"
+    end
+  end
+
+  describe "a file of Orac" do
+    test "success: it gets the new entity ID of its thing, and the file of a person does not" do
+      renamed = inventory(@loft, [%{@lamp | entity: "light.lantern"}])
+      new = "type: light\nentity: light.lantern\n"
+
+      assert files_after([inventory(@loft, [@lamp]), renamed]) == %{
+               "home/loft/lamp.device" => new
+             }
+
+      own = %{"home/loft/lamp.device" => @lamp_file <> "name: Lantern\n"}
+      assert files_after(own, [inventory(@loft, [@lamp]), renamed, renamed]) == own
+    end
+
+    # A person can give a new lamp the entity ID of the broken one, so that nothing else has to change.
+    test "success: an entity ID that another thing has now means that thing" do
+      new = %{@lamp | id: "new", name: "New Lamp"}
+      old = %{@lamp | entity: "light.old_lamp", name: "Old Lamp"}
+
+      assert files_after([inventory(@loft, [@lamp]), inventory(@loft, [new, old])]) == %{
+               "home/loft/lamp.device" => @lamp_file,
+               "home/loft/old-lamp.device" => "type: light\nentity: light.old_lamp\n"
+             }
+    end
+
+    test "success: it goes when its thing is hidden in Home Assistant, and the file of a person stays" do
+      hidden = inventory(@loft, [%{@lamp | used?: false}])
+
+      assert files_after([inventory(@loft, [@lamp]), hidden]) == %{
+               "home/loft/loft.room" => "area: Loft\n"
+             }
+
+      own = %{"home/loft/lamp.device" => @lamp_file <> "name: Lantern\n"}
+      assert files_after(own, [inventory(@loft, [@lamp]), hidden]) == own
+    end
+
+    test "success: it goes when a person names its thing in another file of the room, but not in some other room" do
+      bulbs = for id <- 1..2, do: thing("light.bulb_#{id}", "Bulb #{id}", "loft")
+      inventory = inventory(@loft, [@lamp | bulbs])
+      chandelier = "type: light\nentity: light.bulb_1, light.bulb_2\n"
+      in_loft = &Map.put(&1, "home/loft/chandelier.device", chandelier)
+
+      assert Map.keys(files_after([inventory, in_loft, inventory])) ==
+               ["home/loft/chandelier.device", "home/loft/lamp.device"]
+
+      # Orac cannot use this one, so the lamps need their own files.
+      wrong = &Map.put(&1, "home/loft/chandelier.device", "tipe: light\n" <> chandelier)
+      assert is_map_key(files_after([inventory, wrong, inventory]), "home/loft/bulb-1.device")
+
+      copy = &Map.put(&1, "home/copy/chandelier.device", chandelier)
+      assert is_map_key(files_after([inventory, copy, inventory]), "home/loft/bulb-1.device")
+    end
+
+    test "success: one that a person has deleted comes back, and it is of Orac again" do
+      gone = &Map.delete(&1, "home/loft/lamp.device")
+
+      {files, memory} =
+        after_all(%{}, [inventory(@loft, [@lamp]), gone, inventory(@loft, [@lamp])])
+
+      assert files == %{"home/loft/lamp.device" => @lamp_file}
+      assert Memory.own?(memory, "home/loft/lamp.device", @lamp_file)
+      refute Memory.own?(memory, "home/loft/lamp.device", @lamp_file <> "name: Lantern\n")
     end
   end
 

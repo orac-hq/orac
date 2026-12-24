@@ -241,6 +241,23 @@ defmodule Orac.HomeAssistant.LinkTest do
       refute_received {:home_assistant, {:inventory, _inventory}}
     end
 
+    test "success: an area that a person removes there is named once, and one that is only missing is not" do
+      session = connect_and_wait(lists: lists([@loft, @stairs], []), clock: clock())
+      assert %{areas: [_loft, _stairs], removed: []} = inventory()
+
+      Server.hold_lists(session)
+      Server.change_list(session, "area", [@loft, @stairs], %{action: "reorder", area_id: nil})
+      let_time_pass(:lists)
+      Server.change_list(session, "area", [@loft], %{action: "remove", area_id: "stairs"})
+      Server.answer_lists(session)
+      let_time_pass(:lists)
+      assert %{areas: [%{id: "loft"}], removed: ["stairs"]} = inventory()
+
+      Server.change_list(session, "area", [], %{action: "update", area_id: "loft"})
+      let_time_pass(:lists)
+      assert %{areas: [], removed: []} = inventory()
+    end
+
     # Else one inventory could have the areas of today and the things of yesterday.
     test "invariant: an answer that comes too late does not count" do
       session = connect_and_wait(lists: lists([@loft, @stairs], [@lamp]), clock: clock())

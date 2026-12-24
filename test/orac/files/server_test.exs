@@ -3,6 +3,7 @@ defmodule Orac.Files.ServerTest do
 
   import ExUnit.CaptureLog
   import Orac.TestFolder
+  import Orac.TestInventory
 
   alias Orac.Files.{Folder, Mistake, Server}
   alias Orac.HomeAssistant.Inventory
@@ -14,16 +15,18 @@ defmodule Orac.Files.ServerTest do
   @look 2_000
   @look_again 200
 
+  # After a change by a person, the files have to stay the same for so long before Orac does something by itself.
+  @quiet 10_000
+
   setup %{tmp_dir: folder} do
     write(folder, "home/loft/lamp.device", "type: light\nentity: light.loft\n")
     %{files: start(folder, :files)}
   end
 
   # A second server needs a clock of its own.
-  defp start(folder, clock, name \\ nil) do
-    start_supervised!({Server, folder: folder, name: name, clock: TestClock.new(clock)},
-      id: make_ref()
-    )
+  defp start(folder, clock, name \\ nil, more \\ []) do
+    options = [folder: folder, name: name, clock: TestClock.new(clock)] ++ more
+    start_supervised!({Server, options}, id: clock)
   end
 
   defp pass(files, time, clock \\ :files),
@@ -234,6 +237,193 @@ defmodule Orac.Files.ServerTest do
       assert devices(files) == %{}
       refute File.exists?(Path.join(folder, lamp))
     end
+  end
+
+  describe "with a memory" do
+    @describetag :capture_log
+    @areas [{"loft", "Loft"}, {"attic", "Attic"}]
+    @lamp thing("light.loft_lamp", "Loft Lamp", "loft")
+    @lamp_file "type: light\nentity: light.loft_lamp\n"
+    @first %{"home/loft/lamp.device" => @lamp_file, "home/attic/attic.room" => "area: Attic\n"}
+    @moved %{"home/attic/lamp.device" => @lamp_file, "home/loft/loft.room" => "area: Loft\n"}
+
+    setup %{tmp_dir: tmp} do
+      %{config: Path.join(tmp, "config"), memory: Path.join(tmp, "data/files.json")}
+    end
+
+    defp follow(context, clock), do: start(context.config, clock, nil, memory: context.memory)
+
+    defp hear(files, things, areas \\ @areas, removed \\ []) do
+      names = for %{name: name} = thing <- things, into: %{}, do: {thing.entity, name}
+      :ok = Server.hear(files, {:names, names})
+      :ok = Server.hear(files, {:inventory, inventory(areas, things, removed)})
+      Server.houses(files)
+    end
+
+    defp on_the_disk(context) do
+      {:ok, files} = Folder.read(context.config)
+      files
+    end
+
+    test "success: a house with no file gets its first ones, and it is there at once", context do
+      files = follow(context, :new)
+      assert [%{name: "Home", rooms: [attic, loft]}] = hear(files, [@lamp])
+      assert {attic.name, loft.name} == {"Attic", "Loft"}
+      assert %{id: "home/loft/lamp", name: "Lamp"} = List.last(loft.devices)
+      assert on_the_disk(context) == @first
+      assert Server.mistakes(files) == []
+      assert Server.missing(files) == %{}
+    end
+
+    test "success: after a new start nothing changes, and what changed meanwhile counts",
+         context do
+      files = follow(context, :before)
+      hear(files, [@lamp])
+      stop_supervised!(:before)
+      stat = File.stat!(Path.join(context.config, "home/loft/lamp.device"))
+
+      files = follow(context, :again)
+      hear(files, [@lamp])
+      assert File.stat!(Path.join(context.config, "home/loft/lamp.device")) == stat
+      stop_supervised!(:again)
+
+      files = follow(context, :later)
+      hear(files, [%{@lamp | area: "attic"}])
+      assert on_the_disk(context) == Map.put(@moved, "home/attic/attic.room", "area: Attic\n")
+    end
+
+    test "success: Orac does nothing by itself until a person has been ready for a time",
+         context do
+      files = follow(context, :person)
+      hear(files, [@lamp])
+      File.rm!(Path.join(context.config, "home/loft/lamp.device"))
+      pass(files, @look + @look_again, :person)
+
+      # News from Home Assistant wait too.
+      hear(files, [@lamp, thing("switch.loft_fan", "Loft Fan", "loft")])
+      pass(files, @quiet - 1, :person)
+      write(context.config, "home/loft/fan.device", "type: switch\nentity: switch.loft_fan\n")
+      pass(files, @quiet - 1, :person)
+      refute is_map_key(on_the_disk(context), "home/loft/lamp.device")
+
+      pass(files, @look + @look_again, :person)
+      assert on_the_disk(context)["home/loft/lamp.device"] == @lamp_file
+      assert on_the_disk(context)["home/loft/fan.device"] =~ "type: switch"
+    end
+
+    test "success: Orac looks at the disk before it writes, because a person can be quicker",
+         context do
+      files = follow(context, :quick)
+      own = "name: Lantern\n" <> @lamp_file
+      write(context.config, "home/loft/lantern.device", own)
+      hear(files, [@lamp])
+      assert on_the_disk(context) == %{"home/loft/lantern.device" => own}
+
+      pass(files, @look + @look_again + @quiet, :quick)
+
+      assert on_the_disk(context) == %{
+               "home/loft/lantern.device" => own,
+               "home/attic/attic.room" => "area: Attic\n"
+             }
+    end
+
+    test "success: also after a change on a page, Orac waits", context do
+      files = follow(context, :page)
+      hear(files, [@lamp])
+      delete = {:delete, "home/loft/lamp.device", Folder.mark(@lamp_file)}
+      assert Server.write(files, [delete]) == [:ok]
+      hear(files, [@lamp], [{"loft", "Loft"}])
+      refute is_map_key(on_the_disk(context), "home/loft/lamp.device")
+      pass(files, @quiet, :page)
+      assert is_map_key(on_the_disk(context), "home/loft/lamp.device")
+    end
+
+    # Home Assistant can have just started, or somebody has connected another one.
+    test "invariant: an empty list of areas, or a shorter one, takes no file away", context do
+      files = follow(context, :areas)
+      hear(files, [@lamp])
+      hear(files, [], [])
+      assert on_the_disk(context) == @first
+      hear(files, [%{@lamp | area: nil}], [{"attic", "Attic"}])
+      assert on_the_disk(context) == @first
+    end
+
+    test "success: after a person has removed an area, its files go, also when Orac has to wait",
+         context do
+      files = follow(context, :removed)
+      hear(files, [@lamp])
+      write(context.config, "home/attic/attic.room", "area: Attic\nname: Up There\n")
+      pass(files, @look + @look_again, :removed)
+
+      hear(files, [%{@lamp | area: nil}], [], ["loft"])
+      hear(files, [%{@lamp | area: nil}], [], ["attic"])
+      assert is_map_key(on_the_disk(context), "home/loft/lamp.device")
+      pass(files, @quiet, :removed)
+      assert on_the_disk(context) == %{"home/attic/attic.room" => "area: Attic\nname: Up There\n"}
+    end
+
+    test "success: an area that is there again before Orac is ready keeps its files", context do
+      files = follow(context, :again)
+      hear(files, [@lamp])
+      write(context.config, "home/attic/attic.orac", "Off\n")
+      pass(files, @look + @look_again, :again)
+      hear(files, [%{@lamp | area: nil}], [], ["loft"])
+      hear(files, [@lamp], @areas)
+      pass(files, @quiet, :again)
+      assert on_the_disk(context) == Map.put(@first, "home/attic/attic.orac", "Off\n")
+    end
+
+    test "success: with a folder that is read-only, the house is there, and the text of each file",
+         context do
+      File.mkdir_p!(context.config)
+      File.chmod!(context.config, 0o500)
+      on_exit(fn -> File.chmod!(context.config, 0o700) end)
+      files = follow(context, :read_only)
+
+      log = capture_log(fn -> assert [%{rooms: [_loft, _attic]}] = hear(files, [@lamp]) end)
+      assert log =~ "home/loft/lamp.device"
+      assert Server.missing(files) == @first
+      assert on_the_disk(context) == %{}
+      assert Server.mistakes(files) == []
+
+      # The next news say nothing new.
+      assert capture_log(fn -> hear(files, [@lamp, thing("sensor.loft", "Loft", "loft")]) end) ==
+               ""
+
+      File.chmod!(context.config, 0o700)
+      hear(files, [@lamp])
+      assert on_the_disk(context) == @first
+      assert Server.missing(files) == %{}
+    end
+
+    test "success: a plug has the name of its device, also on the page", context do
+      files = follow(context, :plug)
+
+      plug =
+        thing("switch.desk_lamp_socket", "Desk Lamp Socket", "loft", device: "1", class: "outlet")
+
+      named = %{plug | name: "Desk Lamp"}
+      :ok = Server.hear(files, {:names, %{plug.entity => plug.name}})
+      :ok = Server.hear(files, {:inventory, inventory([{"loft", "Loft"}], [named])})
+
+      assert [%{rooms: [%{devices: [%{name: "Desk Lamp"}]}]}] = Server.houses(files)
+
+      assert %{"home/loft/desk-lamp.device" => "entity: switch.desk_lamp_socket\n"} =
+               on_the_disk(context)
+    end
+  end
+
+  test "invariant: without a memory, Orac writes nothing by itself", %{
+    files: files,
+    tmp_dir: folder
+  } do
+    before = Folder.read(folder)
+    names = %{"light.loft" => "Loft", "light.attic" => "Attic"}
+    :ok = Server.hear(files, {:names, names})
+    things = [thing("light.attic", "Attic", "attic")]
+    :ok = Server.hear(files, {:inventory, inventory([{"attic", "Attic"}], things, ["loft"])})
+    pass(files, @look + @quiet)
+    assert Folder.read(folder) == before
   end
 
   test "failure: when the folder goes away, the house stays as it was", context do

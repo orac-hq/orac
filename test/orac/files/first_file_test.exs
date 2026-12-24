@@ -100,6 +100,7 @@ defmodule Orac.Files.FirstFileTest do
 
     test "success: a thing with the name of its room, or with no letter, has the one of its type" do
       assert name("Loft", "apple-tv") == "apple-tv"
+      assert name("LO FT", "speaker") == "speaker"
       assert name("💡") == "light"
       assert name("Loft", nil) == "plug"
     end

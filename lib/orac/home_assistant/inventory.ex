@@ -8,9 +8,11 @@ defmodule Orac.HomeAssistant.Inventory do
 
   - `areas`: each area, in the order that a person gave them.
   - `things`: each entity.
+  - `removed`: the ids of the areas that a person has removed there since the last inventory. An area that is only missing can
+    come back.
   """
 
-  defstruct areas: [], things: []
+  defstruct areas: [], things: [], removed: []
 
   @typedoc "An area. A person can give it another name, and `id` stays the same then."
   @type area :: %{id: String.t(), name: String.t()}
@@ -22,6 +24,7 @@ defmodule Orac.HomeAssistant.Inventory do
   - `entity`: its entity ID, eg `"light.loft_lamp"`.
   - `name`: the name that a person sees, or `nil` until its device is there. After a start of Home Assistant that can take a
     minute, and one that is gone for good has none.
+  - `device_name`: the name of its device, or `nil` when a person has given the entity a name of its own.
   - `class`: what kind of a plug or a player it is, eg `"tv"`, or `nil` when it does not say so.
   - `area`: the id of its area, or `nil`.
   - `device`: the id of its device, or `nil`.
@@ -33,6 +36,7 @@ defmodule Orac.HomeAssistant.Inventory do
           id: String.t(),
           entity: String.t(),
           name: String.t() | nil,
+          device_name: String.t() | nil,
           class: String.t() | nil,
           area: String.t() | nil,
           device: String.t() | nil,
@@ -40,7 +44,7 @@ defmodule Orac.HomeAssistant.Inventory do
           used?: boolean()
         }
 
-  @type t :: %__MODULE__{areas: [area()], things: [thing()]}
+  @type t :: %__MODULE__{areas: [area()], things: [thing()], removed: [String.t()]}
 
   @typedoc "One of the three lists, as Home Assistant sends it."
   @type entries :: [map()]
@@ -49,24 +53,30 @@ defmodule Orac.HomeAssistant.Inventory do
   @type said :: %{(entity :: String.t()) => %{name: String.t(), class: String.t() | nil}}
 
   @doc """
-  What these three lists say. They have no names that a person sees, and no classes.
+  What these three lists say. They have no names that a person sees, and no classes. `removed` has the ids of the areas that
+  Home Assistant has removed before them.
 
   An entry with no id is left out. So a later version of Home Assistant with other words costs a thing, and not the link.
   """
-  @spec new(%{areas: entries(), devices: entries(), entities: entries()}) :: t()
-  def new(%{areas: areas, devices: devices, entities: entities}) do
+  @spec new(
+          %{areas: entries(), devices: entries(), entities: entries()},
+          removed :: [String.t()]
+        ) :: t()
+  def new(%{areas: areas, devices: devices, entities: entities}, removed \\ []) do
     areas = for %{"area_id" => id, "name" => name} <- areas, do: %{id: id, name: name}
     devices = for %{"id" => id} = device <- devices, into: %{}, do: {id, device}
     ids = Enum.map(areas, & &1.id)
 
     things =
       for %{"id" => id, "entity_id" => entity} = entry <- entities do
-        area = entry["area_id"] || area_of(devices[entry["device_id"]], devices)
+        device = devices[entry["device_id"]]
+        area = entry["area_id"] || area_of(device, devices)
 
         %{
           id: id,
           entity: entity,
           name: nil,
+          device_name: if(entry["name"] == nil, do: device["name_by_user"] || device["name"]),
           class: nil,
           area: if(area in ids, do: area),
           device: entry["device_id"],
@@ -75,7 +85,7 @@ defmodule Orac.HomeAssistant.Inventory do
         }
       end
 
-    %__MODULE__{areas: areas, things: things}
+    %__MODULE__{areas: areas, things: things, removed: removed -- ids}
   end
 
   # The device that another one is a part of is never a part itself.
@@ -87,13 +97,25 @@ defmodule Orac.HomeAssistant.Inventory do
   @spec kind(thing()) :: String.t()
   def kind(%{entity: entity}), do: entity |> String.split(".") |> hd()
 
-  @doc "The same with what each entity says of itself."
+  @doc """
+  The same with what each entity says of itself.
+
+  A plug has the name of its device. Home Assistant can add another word to it, eg `"Desk Lamp Socket"`. That word counts only
+  for a device with several outlets.
+  """
   @spec with_names(t(), said()) :: t()
   def with_names(inventory, said) do
     things =
       for %{entity: entity} = thing <- inventory.things,
           do: Map.merge(thing, said[entity] || %{name: nil, class: nil})
 
-    %{inventory | things: things}
+    outlets = Enum.frequencies(for %{class: "outlet", device: device} <- things, do: device)
+    %{inventory | things: Enum.map(things, &name_of_plug(&1, outlets))}
   end
+
+  defp name_of_plug(%{class: "outlet", device: device, device_name: "" <> name} = thing, outlets)
+       when :erlang.map_get(device, outlets) == 1,
+       do: %{thing | name: name}
+
+  defp name_of_plug(thing, _outlets), do: thing
 end

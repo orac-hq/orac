@@ -8,9 +8,15 @@ defmodule Orac.Files.Server do
 
   This process is also the only one that writes there, with `write/2`. What Orac writes counts at once.
 
-  A process that called `subscribe/1` gets `{:files, houses}` each time the houses change. This one also takes in what Home
-  Assistant has (`hear/2`). Then a thing can have its name from there, and a line with an entity or an area that is not
-  there is a mistake.
+  This one also takes in what Home Assistant has (`hear/2`). Then a thing can have its name from there, and a line with an
+  entity or an area that is not there is a mistake. With the option `:memory`, the files also follow Home Assistant, as
+  `Orac.Files.Follow` says. News from there count at once. After a change by a person, Orac waits until the files have been
+  the same for 10 seconds, because a person can be in the middle of something.
+
+  When Orac cannot write a new file, eg because the folder is read-only, the house has the thing all the same. `missing/1`
+  has the text of each such file.
+
+  A process that called `subscribe/1` gets `{:files, houses}` each time the houses change.
 
   The log has each mistake once.
   """
@@ -20,17 +26,10 @@ defmodule Orac.Files.Server do
   require Logger
 
   alias Orac.{Files, HomeAssistant}
-  alias Orac.Files.{Folder, Mistake, Place}
+  alias Orac.Files.{Folder, Follow, Memory, Mistake, Place, Step}
 
   # In milliseconds.
-  @timing %{look: 2_000, look_again: 200}
-
-  @typedoc "One change of the folder, as the functions of `Orac.Files.Folder` take it."
-  @type step ::
-          {:create, path :: String.t(), text :: String.t()}
-          | {:change, path :: String.t(), text :: String.t(), Folder.mark()}
-          | {:delete, path :: String.t(), Folder.mark()}
-          | {:move, from :: String.t(), to :: String.t()}
+  @timing %{look: 2_000, look_again: 200, quiet: 10_000}
 
   defstruct [
     :folder,
@@ -38,10 +37,15 @@ defmodule Orac.Files.Server do
     :timing,
     :clock,
     :names,
-    :areas,
+    :inventory,
     :trouble,
+    :memory_file,
+    :memory,
+    :quiet,
     files: %{},
     seen: %{},
+    missing: %{},
+    failed: [],
     houses: [],
     mistakes: []
   ]
@@ -50,6 +54,7 @@ defmodule Orac.Files.Server do
   Starts to look.
 
   - `:folder`: where the files are. It can be empty, or not there yet.
+  - `:memory`: the file in which Orac remembers what it did there. Without it, Orac changes nothing by itself.
   - `:name`: the name of the process.
   - `:timing`: other values for the times, in milliseconds.
   - `:clock`: a function that sends a message to this process after a time, in milliseconds. A test gives one of its own.
@@ -62,11 +67,15 @@ defmodule Orac.Files.Server do
 
   @doc "The houses that the files describe now."
   @spec houses(GenServer.server()) :: [Place.t()]
-  def houses(server \\ __MODULE__), do: GenServer.call(server, :houses)
+  def houses(server \\ __MODULE__), do: ask(server, :houses)
 
   @doc "Every mistake that is in the files now."
   @spec mistakes(GenServer.server()) :: [Mistake.t()]
-  def mistakes(server \\ __MODULE__), do: GenServer.call(server, :mistakes)
+  def mistakes(server \\ __MODULE__), do: ask(server, :mistakes)
+
+  @doc "The files that Orac could not write, each with its text."
+  @spec missing(GenServer.server()) :: %{(path :: String.t()) => text :: String.t()}
+  def missing(server \\ __MODULE__), do: ask(server, :missing)
 
   @doc "Sends the calling process `{:files, houses}` each time the houses change."
   @spec subscribe(GenServer.name()) :: :ok | {:error, term()}
@@ -81,8 +90,11 @@ defmodule Orac.Files.Server do
   Changes the folder, one step after the other, and says what became of each. A step that does not work stops no other one.
   The houses and the mistakes are the new ones when the answer comes.
   """
-  @spec write(GenServer.server(), [step()]) :: [:ok | {:error, Folder.trouble()}]
-  def write(server \\ __MODULE__, steps), do: GenServer.call(server, {:write, steps}, :infinity)
+  @spec write(GenServer.server(), [Step.t()]) :: [Step.answer()]
+  def write(server \\ __MODULE__, steps), do: ask(server, {:write, steps})
+
+  # The first files of a large house can take many seconds on a slow disk, eg on the memory card of a small computer.
+  defp ask(server, question), do: GenServer.call(server, question, :infinity)
 
   defp topic(name), do: "files:#{inspect(name)}"
 
@@ -92,6 +104,8 @@ defmodule Orac.Files.Server do
       folder: Keyword.fetch!(opts, :folder),
       topic: topic(opts[:name]),
       timing: Map.merge(@timing, Map.new(opts[:timing] || [])),
+      memory_file: opts[:memory],
+      memory: opts[:memory] && Memory.read(opts[:memory]),
       clock: Keyword.get(opts, :clock, &Process.send_after(self(), &1, &2))
     }
 
@@ -112,68 +126,59 @@ defmodule Orac.Files.Server do
   @impl true
   def handle_call(:houses, _from, state), do: {:reply, state.houses, state}
   def handle_call(:mistakes, _from, state), do: {:reply, state.mistakes, state}
+  def handle_call(:missing, _from, state), do: {:reply, state.missing, state}
 
   def handle_call({:write, steps}, _from, state) do
-    {answers, files} = Enum.map_reduce(steps, state.files, &step(&1, &2, state.folder))
-    {:reply, answers, if(files == state.files, do: state, else: take(state, files))}
+    {done, files} = carry_out(steps, state)
+    for {step, answer} <- done, do: log(step, answer)
+    state = if files == state.files, do: state, else: state |> take(files) |> wait()
+    {:reply, Enum.map(done, &elem(&1, 1)), state}
   end
 
   @impl true
   def handle_cast({:names, names}, %{names: names} = state), do: {:noreply, state}
   def handle_cast({:names, names}, state), do: {:noreply, read(%{state | names: names})}
-  def handle_cast({:inventory, %{areas: areas}}, %{areas: areas} = state), do: {:noreply, state}
 
-  def handle_cast({:inventory, %{areas: areas}}, state),
-    do: {:noreply, read(%{state | areas: areas})}
+  # An area that a person has removed counts until the files have followed.
+  def handle_cast({:inventory, inventory}, %{inventory: before} = state) do
+    there = for area <- inventory.areas, do: area.id
+    removed = if(before, do: before.removed, else: []) -- there
+    inventory = %{inventory | removed: Enum.uniq(removed ++ inventory.removed)}
+    now = %{state | inventory: inventory}
+
+    # Most news are about a thing that no file has a word of.
+    same? = {areas(now), names(now)} == {areas(state), names(state)}
+    {:noreply, follow(if(same?, do: now, else: read(now)))}
+  end
 
   @impl true
   def handle_info(:look, state), do: {:noreply, look(state, Folder.read(state.folder))}
 
-  # What a person saves at the same moment is not in `files` yet, so it still needs its two looks.
-  defp step(step, files, folder) do
-    case on_the_disk(step, folder) do
-      :ok ->
-        Logger.info("Orac #{did(step)}")
-        {:ok, after_it(step, files)}
+  def handle_info({:quiet, ref}, %{quiet: ref} = state),
+    do: {:noreply, follow(%{state | quiet: nil})}
 
-      {:error, reason} = error ->
-        Logger.warning("Orac left #{elem(step, 1)} as it is: #{why(reason)}")
-        {error, files}
-    end
+  def handle_info({:quiet, _an_older_one}, state), do: {:noreply, state}
+
+  # Each step with its answer, and the files after them. What a person saves at the same moment is not in these files yet, so
+  # it still needs its two looks.
+  defp carry_out(steps, state) do
+    Enum.map_reduce(steps, state.files, fn step, files ->
+      case Step.take(step, state.folder) do
+        :ok -> {{step, :ok}, Step.files(step, files)}
+        error -> {{step, error}, files}
+      end
+    end)
   end
 
-  defp did({:create, path, _text}), do: "wrote the new file #{path}"
-  defp did({:change, path, _text, _mark}), do: "wrote #{path}"
-  defp did({:delete, path, _mark}), do: "deleted #{path}"
-  defp did({:move, from, to}), do: "moved #{from} to #{to}"
-
-  defp why(:changed), do: "somebody has changed it meanwhile"
-  defp why(:exists), do: "there is a file with this name already"
-  defp why(:read_only), do: "it may not write there"
-  defp why(:outside), do: "this is no place for a file of Orac"
-  defp why(reason), do: :file.format_error(reason)
-
-  defp on_the_disk({:create, path, text}, folder), do: Folder.create(folder, path, text)
-
-  defp on_the_disk({:change, path, text, mark}, folder),
-    do: Folder.change(folder, path, text, mark)
-
-  defp on_the_disk({:delete, path, mark}, folder), do: Folder.delete(folder, path, mark)
-  defp on_the_disk({:move, from, to}, folder), do: Folder.move(folder, from, to)
-
-  defp after_it({:create, path, text}, files), do: Map.put(files, path, text)
-  defp after_it({:change, path, text, _mark}, files), do: Map.put(files, path, text)
-  defp after_it({:delete, path, _mark}, files), do: Map.delete(files, path)
-
-  defp after_it({:move, from, to}, files) do
-    {moved, others} = Map.split(files, [from])
-    for {_from, text} <- moved, into: others, do: {to, text}
-  end
+  defp log(step, :ok), do: Logger.info(Step.words(step, :ok))
+  defp log(step, error), do: Logger.warning(Step.words(step, error))
 
   defp look(%{files: files} = state, {:ok, files}),
     do: later(%{state | seen: files, trouble: nil}, :look)
 
-  defp look(%{seen: files} = state, {:ok, files}), do: state |> take(files) |> later(:look)
+  defp look(%{seen: files} = state, {:ok, files}),
+    do: state |> take(files) |> wait() |> later(:look)
+
   defp look(state, {:ok, files}), do: later(%{state | seen: files, trouble: nil}, :look_again)
 
   # Nobody has written a file yet.
@@ -193,6 +198,50 @@ defmodule Orac.Files.Server do
     state
   end
 
+  # A person can change several files one after the other. So each change starts the time again.
+  defp wait(%{memory: nil} = state), do: state
+
+  defp wait(state) do
+    ref = make_ref()
+    state.clock.({:quiet, ref}, state.timing.quiet)
+    %{state | quiet: ref}
+  end
+
+  defp follow(%{memory: memory, inventory: inventory, quiet: quiet} = state)
+       when memory == nil or inventory == nil or quiet != nil,
+       do: state
+
+  # What a person has saved since the last look is not in `files` yet.
+  defp follow(%{files: files} = state) do
+    case Folder.read(state.folder) do
+      {:ok, ^files} -> follow_now(state)
+      {:error, :enoent} when files == %{} -> follow_now(state)
+      _another_look_first -> wait(state)
+    end
+  end
+
+  defp follow_now(%{files: before, inventory: inventory, memory: memory} = state) do
+    {done, files} = before |> Follow.steps(inventory, memory) |> carry_out(state)
+
+    # In a folder that is read-only, the same steps fail each time.
+    for {step, answer} <- done -- state.failed, do: log(step, answer)
+    failed = for {_step, {:error, _reason}} = one <- done, do: one
+
+    missing =
+      for {{:create, path, text}, {:error, reason}} <- failed,
+          reason != :exists,
+          into: %{},
+          do: {path, text}
+
+    remembered = Follow.remember(Map.merge(missing, files), inventory, memory, done)
+    if remembered != memory, do: Memory.write(remembered, state.memory_file)
+
+    changed? = {files, missing} != {before, state.missing}
+    inventory = %{inventory | removed: []}
+    state = %{state | inventory: inventory, memory: remembered, missing: missing, failed: failed}
+    if changed?, do: take(state, files), else: state
+  end
+
   defp take(state, files) do
     state = read(%{state | files: files, seen: files, trouble: nil})
 
@@ -205,7 +254,8 @@ defmodule Orac.Files.Server do
 
   # What the files say now. A process that starts again tells it too, because nobody knows what the one before it said.
   defp read(state) do
-    {houses, mistakes} = Files.read(state.files, state.names, state.areas)
+    files = Map.merge(state.missing, state.files)
+    {houses, mistakes} = Files.read(files, names(state), areas(state))
     for mistake <- mistakes -- state.mistakes, do: Logger.warning(Mistake.message(mistake))
 
     if houses != state.houses,
@@ -213,4 +263,15 @@ defmodule Orac.Files.Server do
 
     %{state | houses: houses, mistakes: mistakes}
   end
+
+  defp areas(%{inventory: inventory}), do: inventory && inventory.areas
+
+  # The inventory knows the better name for a plug.
+  defp names(%{names: %{} = names, inventory: %{things: things}}) do
+    for %{entity: entity, name: "" <> name} <- things, is_map_key(names, entity), into: names do
+      {entity, name}
+    end
+  end
+
+  defp names(%{names: names}), do: names
 end

@@ -42,13 +42,23 @@ defmodule Orac.Files.Word do
 
   @doc """
   The name of a thing without that of its room, eg `"Lamp"` for `"Loft Lamp"` in the loft. It is empty for a thing that has
-  the name of its room alone.
+  the name of its room alone, also when one of the two is a single word, eg `"Livingroom"`.
   """
   @spec without_room(String.t(), room :: String.t()) :: String.t()
   def without_room(name, room) do
-    if String.starts_with?(String.downcase(name) <> " ", String.downcase(room) <> " "),
-      do: name |> String.slice(String.length(room)..-1//1) |> String.trim(),
-      else: name
+    [letters, of_the_room] =
+      for word <- [name, room], do: word |> slug() |> String.replace("-", "")
+
+    cond do
+      letters != "" and letters == of_the_room ->
+        ""
+
+      String.starts_with?(String.downcase(name) <> " ", String.downcase(room) <> " ") ->
+        name |> String.slice(String.length(room)..-1//1) |> String.trim()
+
+      true ->
+        name
+    end
   end
 
   @doc "This name for a file, or the same one with a number, eg `\"lamp-2\"`, when it is taken."

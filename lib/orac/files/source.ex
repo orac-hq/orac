@@ -94,6 +94,11 @@ defmodule Orac.Files.Source do
     end
   end
 
+  @doc "The path of a file that `all/1` has read."
+  @spec path(t()) :: String.t()
+  def path(%__MODULE__{location: nil, file: file}), do: file
+  def path(%__MODULE__{location: location, file: file}), do: location <> "/" <> file
+
   @doc "The path of the file of a thing, with no ending. `id/1` makes the id of it again."
   @spec path(:device | :activity, id :: String.t()) :: String.t()
   def path(kind, id) do

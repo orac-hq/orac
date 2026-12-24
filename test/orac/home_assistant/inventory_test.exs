@@ -121,4 +121,49 @@ defmodule Orac.HomeAssistant.InventoryTest do
 
   defp entry(entity, more),
     do: Map.merge(%{"id" => "id of " <> entity, "entity_id" => entity}, more)
+
+  test "success: an area that came back with its old id is not a removed one" do
+    lists = %{areas: [%{"area_id" => "loft", "name" => "Loft"}], devices: [], entities: []}
+    assert Inventory.new(lists, ["stairs", "loft"]).removed == ["stairs"]
+  end
+
+  test "success: the kind of a thing is the first part of its entity ID" do
+    assert Inventory.kind(Orac.TestInventory.thing("light.loft_lamp", "Lamp", "loft")) == "light"
+  end
+
+  describe "the name of a plug" do
+    @socket %{name: "Desk Lamp Socket", class: "outlet"}
+
+    defp names(devices, entities, said \\ @socket) do
+      entities =
+        for {id, entry} <- entities, do: Map.merge(%{"id" => id, "entity_id" => id}, entry)
+
+      said = for %{"id" => id} <- entities, into: %{}, do: {id, said}
+
+      inventory = Inventory.new(%{areas: [], devices: devices, entities: entities})
+      for thing <- Inventory.with_names(inventory, said).things, do: thing.name
+    end
+
+    @plug %{"id" => "plug", "name" => "Smart Plug", "name_by_user" => "Desk Lamp"}
+    @outlet %{"device_id" => "plug", "name" => nil}
+
+    test "success: it is that of its device, and the one that a person gave it first" do
+      assert names([@plug], [{"switch.a", @outlet}]) == ["Desk Lamp"]
+      assert names([%{@plug | "name_by_user" => nil}], [{"switch.a", @outlet}]) == ["Smart Plug"]
+    end
+
+    test "success: each outlet of a power strip keeps its own" do
+      both = [{"switch.a", @outlet}, {"switch.b", @outlet}]
+      assert names([@plug], both) == ["Desk Lamp Socket", "Desk Lamp Socket"]
+    end
+
+    test "success: a name that a person gave the entity stays, and so does that of something else" do
+      own = %{@outlet | "name" => "Desk Lamp Socket"}
+      assert names([@plug], [{"switch.a", own}]) == ["Desk Lamp Socket"]
+      siren = %{name: "Desk Lamp Siren", class: nil}
+      assert names([@plug], [{"switch.a", @outlet}], siren) == ["Desk Lamp Siren"]
+      assert names([], [{"switch.a", @outlet}]) == ["Desk Lamp Socket"]
+      assert names([@plug], [{"switch.a", @outlet}], nil) == [nil]
+    end
+  end
 end

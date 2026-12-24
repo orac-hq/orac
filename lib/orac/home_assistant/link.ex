@@ -60,6 +60,7 @@ defmodule Orac.HomeAssistant.Link do
     lists: %{},
     lists_wait?: false,
     inventory: nil,
+    removed: [],
     told: nil,
     next_id: 1,
     calls: %{}
@@ -258,6 +259,10 @@ defmodule Orac.HomeAssistant.Link do
     tell_names(%{state | there: there, names: Map.delete(names, id), said: Map.delete(said, id)})
   end
 
+  # The lists that are on their way can still have this area.
+  defp hear({:area_removed, id}, state),
+    do: ask_again_soon(%{forget_lists(state) | removed: [id | state.removed]})
+
   defp hear(:other_lists, state), do: ask_again_soon(state)
   defp hear({:pong, id}, %{ping_id: id} = state), do: %{state | ping_id: nil}
   defp hear(_of_no_use, state), do: state
@@ -286,10 +291,13 @@ defmodule Orac.HomeAssistant.Link do
   end
 
   # An answer that is still on its way is an old one now, and it does not count.
-  defp ask_for_lists(state) do
+  defp forget_lists(state) do
     calls = Map.reject(state.calls, &match?({_id, {:list, _which}}, &1))
+    %{state | lists: %{}, calls: calls}
+  end
 
-    for list <- Wire.lists(), reduce: %{state | lists: %{}, calls: calls} do
+  defp ask_for_lists(state) do
+    for list <- Wire.lists(), reduce: forget_lists(state) do
       state ->
         {id, state} = ask(state, &Wire.all_of(&1, list))
         put_in(state.calls[id], {:list, list})
@@ -308,9 +316,12 @@ defmodule Orac.HomeAssistant.Link do
   defp take_answer({:ok, entries}, {:list, list}, state) do
     lists = Map.put(state.lists, list, entries)
 
-    if Enum.all?(Wire.lists(), &is_map_key(lists, &1)),
-      do: tell_inventory(%{state | lists: %{}, inventory: Inventory.new(lists)}),
-      else: %{state | lists: lists}
+    if Enum.all?(Wire.lists(), &is_map_key(lists, &1)) do
+      inventory = Inventory.new(lists, state.removed)
+      tell_inventory(%{state | lists: %{}, removed: [], inventory: inventory})
+    else
+      %{state | lists: lists}
+    end
   end
 
   # What the owner heard before still counts.

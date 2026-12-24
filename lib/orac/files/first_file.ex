@@ -72,7 +72,6 @@ defmodule Orac.Files.FirstFile do
   @spec name(Inventory.thing(), type :: String.t() | nil, room(), taken :: [String.t()]) ::
           String.t()
   def name(%{name: name}, type, %{area: area, folder: folder}, taken) do
-    kept = [folder | @kept]
     short = Word.without_room(name, area)
 
     # Many players have only the name of their room.
@@ -80,9 +79,13 @@ defmodule Orac.Files.FirstFile do
     names = for one <- names, do: one |> Word.slug() |> String.slice(0, @longest) |> Word.slug()
 
     names
-    |> Enum.find(type || "plug", &(&1 not in kept))
-    |> Word.free(kept ++ taken)
+    |> Enum.find(type || "plug", &(&1 not in [folder | @kept]))
+    |> free(folder, taken)
   end
+
+  @doc "This name, or the next one that a device can have in this folder. `taken` has the names that are there already."
+  @spec free(name :: String.t(), folder :: String.t(), taken :: [String.t()]) :: String.t()
+  def free(name, folder, taken), do: Word.free(name, [folder | @kept] ++ taken)
 
   @doc "The text of the file. `beside` has the other things of the same device."
   @spec text(Inventory.thing(), type :: String.t() | nil, beside :: [Inventory.thing()]) ::
