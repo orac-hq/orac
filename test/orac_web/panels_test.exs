@@ -17,7 +17,7 @@ defmodule OracWeb.PanelsTest do
               do: {block, word}
 
   describe "a standard panel" do
-    @files for {"types/" <> file, text} <- Files.Standard.files(),
+    @files for {"meta/types/" <> file, text} <- Files.Standard.files(),
                Path.extname(file) == ".orac",
                into: %{},
                do: {Path.rootname(file), text}

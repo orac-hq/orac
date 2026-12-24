@@ -7,7 +7,7 @@ defmodule Orac.FilesTest do
 
   # A house that has each line that a file can have.
   @house %{
-    "types/my-player.device" => """
+    "meta/types/my-player.device" => """
     # A player that nobody else has.
     type: player
     fits: my_integration
@@ -22,23 +22,28 @@ defmodule Orac.FilesTest do
     ask: Off
     off after: 4 hours
     wakes by: OK
+    connect first: yes
+    more wakes: 2
+    keys at once: yes
     """,
-    "types/my-player.orac" => "Select, Inputs\n",
-    "types/robot.device" => "can: power, modes\n",
+    "meta/types/my-player.orac" => "Select, Inputs\n",
+    "meta/types/robot.device" => "can: power, modes\n",
+    # A hub that needs more time than the one of Orac's own type.
+    "meta/types/harmony.device" => "type: harmony\nhold: 0.3 seconds\n",
     "home/home.location" => """
     home assistant: http://homeassistant.local
     name: Our House
     """,
     "home/home.orac" => "Blankets, Outside Lights, Good Night\n",
-    "home/blankets.device" => """
+    "home/anywhere/blankets.device" => """
     type: group
     all: blanket
     """,
-    "home/outside-lights.device" => """
+    "home/anywhere/outside-lights.device" => """
     type: group
     devices: front-door/lamp, garden/fairy-lights
     """,
-    "home/good-night.activity" => """
+    "home/activities/good-night.activity" => """
     start:
       - tv-room: Off
       - blankets: Off
@@ -103,12 +108,12 @@ defmodule Orac.FilesTest do
     hub name: Living Room Apple TV
     sound: sonos
     """,
-    "home/tv-room/watch-tv.activity" => """
+    "home/tv-room/activities/watch-tv.activity" => """
     hub: remote.living_room
     hub name: Watch TV
     remote: samsung-tv
     """,
-    "home/tv-room/watch-apple-tv.activity" => """
+    "home/tv-room/activities/watch-apple-tv.activity" => """
     name: Movies
     hub: remote.living_room
     hub name: Watch Apple TV
@@ -126,7 +131,7 @@ defmodule Orac.FilesTest do
     sound: samsung-tv
     input: HDMI
     """,
-    "home/kitchen/watch-apple-tv.activity" => """
+    "home/kitchen/activities/watch-apple-tv.activity" => """
     remote: apple-tv
     start:
       - samsung-tv: On
@@ -204,7 +209,7 @@ defmodule Orac.FilesTest do
         activity: "home/",
         room: "home/",
         location: "home/",
-        type: "types/"
+        type: "meta/types/"
       ]
 
       for {kind, folder} <- kinds, {_name, word, _how, _says} <- Fields.lines(kind) do
@@ -339,7 +344,7 @@ defmodule Orac.FilesTest do
     test "invariant: all leaves out what is hidden, and what is in another room" do
       files = %{
         "home/kitchen/all.device" => "type: group\nall: switch\n",
-        "home/all.device" => "type: group\nall: heater\n"
+        "home/anywhere/all.device" => "type: group\nall: heater\n"
       }
 
       %{messages: messages, things: things} = read(change(files))
@@ -379,6 +384,19 @@ defmodule Orac.FilesTest do
     } do
       assert for(%{thing: thing, key: :power_off} <- things["home/good-night"].start, do: thing) ==
                ["home/tv-room", "home/blankets", "home/front-door/lamp"]
+    end
+
+    test "success: a step can name a thing by the folders of its file too" do
+      files = %{
+        "home/activities/party.activity" =>
+          "start:\n  - anywhere/blankets: Off\n  - home/anywhere/outside-lights: On\n"
+      }
+
+      %{messages: messages, things: %{"home/party" => party}} = read(change(files))
+      assert messages == []
+
+      assert for(%{thing: thing, key: key} <- party.start, do: {thing, key}) ==
+               [{"home/blankets", :power_off}, {"home/outside-lights", :power_on}]
     end
 
     test "success: a player brings its own, and needs no file for it", %{things: things} do
@@ -486,6 +504,49 @@ defmodule Orac.FilesTest do
       assert room.rows == [[{:tile, "home/front-door/lamp", "Hall"}, :rest]]
     end
 
+    test "success: it can name a thing by the folders of its file too" do
+      files = %{
+        "home/home.orac" => "anywhere/blankets, activities/good-night\n",
+        "home/bedroom/bedroom.orac" => "tv-room/activities/watch-tv, anywhere/blankets\n"
+      }
+
+      %{messages: messages, things: things} = read(change(files))
+      assert messages == []
+
+      assert things["home"].rows ==
+               [[{:tile, "home/blankets", nil}, {:tile, "home/good-night", nil}]]
+
+      assert things["home/bedroom"].rows ==
+               [[{:tile, "home/tv-room/watch-tv", nil}, {:tile, "home/blankets", nil}]]
+    end
+
+    test "success: the one of an activity is beside it, also when a player brings the activity" do
+      files = %{
+        "home/tv-room/activities/watch-tv.orac" => "Guide\n",
+        "home/bedroom/activities/watch-roku.orac" => "Home, OK\n"
+      }
+
+      %{messages: messages, things: things} = read(change(files))
+      assert messages == []
+      assert things["home/tv-room/watch-tv"].rows == [[{:key, :guide, nil}]]
+      assert things["home/bedroom/watch-roku"].rows == [[{:key, :home, nil}, {:key, :ok, nil}]]
+    end
+
+    test "failure: the one of an activity does not count beside the devices", %{things: before} do
+      files = %{
+        "home/tv-room/watch-tv.orac" => "Guide\n",
+        "home/tv-room/activities/sonos.orac" => "Mute\n"
+      }
+
+      %{messages: messages, things: things} = read(change(files))
+      assert changed(before, things) == []
+
+      assert messages == [
+               "tv-room/activities/sonos.orac: there is no sonos beside this panel",
+               "tv-room/watch-tv.orac: there is no watch-tv beside this panel"
+             ]
+    end
+
     test "invariant: a word that nobody knows keeps its place" do
       files = %{"home/tv-room/lamp.orac" => "On, Brightnes\n"}
 
@@ -530,8 +591,8 @@ defmodule Orac.FilesTest do
 
     test "success: a person's own type counts before the one of Orac, also for those that build on it" do
       files = %{
-        "types/switch.device" => "type: switch\nask: Off\n",
-        "types/light.orac" => "Brightness\n"
+        "meta/types/switch.device" => "type: switch\nask: Off\n",
+        "meta/types/light.orac" => "Brightness\n"
       }
 
       %{messages: messages, things: things} = read(change(files))
@@ -550,14 +611,14 @@ defmodule Orac.FilesTest do
         ] do
       test "failure: a type that names something of a house counts for nothing: #{what}" do
         files = %{
-          "types/strange.device" => "type: player\n" <> unquote(line) <> "\n",
+          "meta/types/strange.device" => "type: player\n" <> unquote(line) <> "\n",
           "home/garage/player.device" => "type: strange\nentity: media_player.garage\n"
         }
 
         assert %{messages: [strange, player], things: things} = read(change(files))
 
         assert strange =~
-                 "types/strange.device, line 2: a type names nothing of a house, so take this line out"
+                 "meta/types/strange.device, line 2: a type names nothing of a house, so take this line out"
 
         assert player ==
                  "garage/player.device, line 1: the type strange has a mistake in its own file"
@@ -566,12 +627,12 @@ defmodule Orac.FilesTest do
       end
     end
 
-    test "failure: a type that builds on itself says so" do
-      files = %{"types/a.device" => "type: b\n", "types/b.device" => "type: a\n"}
+    test "failure: two types that build on each other both say so" do
+      files = %{"meta/types/a.device" => "type: b\n", "meta/types/b.device" => "type: a\n"}
 
       assert read(files).messages == [
-               "types/a.device, line 1: the type b has a mistake in its own file",
-               "types/b.device, line 1: the type a has a mistake in its own file"
+               "meta/types/a.device, line 1: a builds on b, and b builds on a, so one of them needs another type",
+               "meta/types/b.device, line 1: b builds on a, and a builds on b, so one of them needs another type"
              ]
     end
   end
@@ -658,7 +719,7 @@ defmodule Orac.FilesTest do
           {"rename:\n\tOn: Go", "line 4: use spaces in place of the tab"},
           {"keys: Netflix",
            "line 3: write each one on a line of its own below this one, so: HDMI 1: TV Box"},
-          {"wakes by: Power", "line 3: a switch has no Power"},
+          {"wakes by: Power", "line 3: a switch has no Power, so take it out"},
           {"- Off",
            "line 3: a value stays on its line. Write this after entity: switch.christmas_tree"}
         ] do
@@ -686,16 +747,18 @@ defmodule Orac.FilesTest do
     end
 
     test "failure: a group with an unknown type says so, and it has its other things" do
-      files = %{"home/warm.device" => "type: group\nall: blankt\ndevices: bedroom/heater\n"}
+      files = %{
+        "home/anywhere/warm.device" => "type: group\nall: blankt\ndevices: bedroom/heater\n"
+      }
 
       %{messages: messages, things: things} = read(change(files))
-      assert messages == ["warm.device, line 2: there is no type blankt. Is it blanket?"]
+      assert messages == ["anywhere/warm.device, line 2: there is no type blankt. Is it blanket?"]
       assert things["home/warm"].members == ["home/bedroom/heater"]
     end
 
     test "failure: one wrong word of a line leaves the others" do
       files = %{
-        "home/outside-lights.device" =>
+        "home/anywhere/outside-lights.device" =>
           "type: group\ndevices: front-door/lamp, garden/fary-lights, blankets\n"
       }
 
@@ -703,8 +766,8 @@ defmodule Orac.FilesTest do
       assert things["home/outside-lights"].members == ["home/front-door/lamp"]
 
       assert messages == [
-               "outside-lights.device, line 2: there is no garden/fary-lights here. Is it garden/fairy-lights?",
-               "outside-lights.device, line 2: blankets is a group. Name its devices here"
+               "anywhere/outside-lights.device, line 2: there is no garden/fary-lights here. Is it garden/fairy-lights?",
+               "anywhere/outside-lights.device, line 2: blankets is a group. Name its devices here"
              ]
     end
 
@@ -749,7 +812,7 @@ defmodule Orac.FilesTest do
            "a hub is a remote in Home Assistant, eg remote.living_room"},
           {"start:\n  - bedroom: On",
            "bedroom is a room, and a room only goes off, so: - bedroom: Off"},
-          {"start:\n  - bedroom/roku: On", "a roku has no On. Is it OK?"},
+          {"start:\n  - bedroom/roku: On", "a roku has no On, so take it out"},
           {"start:\n  - bedroom/roku:Home",
            "put a space after the colon, so: bedroom/roku: Home"},
           {"start:\n  bedroom/roku: Home", "write this line so: - tv: On"},
@@ -757,10 +820,10 @@ defmodule Orac.FilesTest do
            "with no hub, this key is a step under stop:, so: - tv: Back"}
         ] do
       test "failure: an activity says what it cannot do: #{inspect(line)}" do
-        files = %{"home/party.activity" => "name: Party\n" <> unquote(line) <> "\n"}
+        files = %{"home/activities/party.activity" => "name: Party\n" <> unquote(line) <> "\n"}
         [message] = read(change(files)).messages
 
-        assert message =~ ~r/^party\.activity, line \d: /
+        assert message =~ ~r/^activities\/party\.activity, line \d: /
         assert String.ends_with?(message, ": " <> unquote(says))
       end
     end
@@ -783,15 +846,15 @@ defmodule Orac.FilesTest do
         "home/garage/b.device" => "type: light\n",
         "home/garage/c.device" => "type: group\n",
         "home/garage/d.device" => "type: group\nall: light\nentity: light.d\n",
-        "home/garage/e.activity" => "name: E\n"
+        "home/garage/activities/e.activity" => "name: E\n"
       }
 
       assert read(change(files)).messages == [
                "garage/a.device: write what it is, eg type: light",
+               "garage/activities/e.activity: write what it does, eg start: and below it a line   - tv: On",
                "garage/b.device: write its entity ID, eg entity: light.living_room_lamp",
                "garage/c.device: write what is in the group, eg devices: lamp, christmas-tree",
-               "garage/d.device: a group names its devices, and no entity and no hub",
-               "garage/e.activity: write what it does, eg start: and below it a line   - tv: On"
+               "garage/d.device: a group names its devices, and no entity and no hub"
              ]
     end
 
@@ -835,7 +898,7 @@ defmodule Orac.FilesTest do
       %{messages: messages, things: things} = read(files, @names)
 
       assert messages == [
-               "a/chandelier.device, line 2: Home Assistant has no light.bulb_2. Is it light.bulb_1?"
+               "a/chandelier.device, line 2: Home Assistant has no light.bulb_2"
              ]
 
       assert %Device{name: "Chandelier", entities: ["light.bulb_1"]} = things["home/a/chandelier"]
@@ -844,14 +907,14 @@ defmodule Orac.FilesTest do
     test "failure: a hub that is not there costs the device, and the activity of the hub" do
       files = %{
         "home/a/tv.device" => "type: tv\nhub: remote.a\nhub name: TV\n",
-        "home/a/watch-tv.activity" => "hub: remote.a\nhub name: Watch TV\nremote: tv\n"
+        "home/a/activities/watch-tv.activity" => "hub: remote.a\nhub name: Watch TV\nremote: tv\n"
       }
 
       assert %{messages: messages, things: things} = read(files, @names)
 
       assert messages ==
                for(
-                 file <- ["tv.device, line 2", "watch-tv.activity, line 1"],
+                 file <- ["activities/watch-tv.activity, line 1", "tv.device, line 2"],
                  do: "a/#{file}: Home Assistant has no remote.a"
                )
 

@@ -24,7 +24,11 @@ defmodule Orac.Files.Type do
     fits: [],
     ask: [],
     off_after: nil,
-    wakes_by: nil
+    wakes_by: nil,
+    connect_first?: false,
+    more_wakes: 0,
+    keys_at_once?: false,
+    hold: nil
   ]
 
   @typedoc """
@@ -40,8 +44,9 @@ defmodule Orac.Files.Type do
         }
 
   @typedoc """
-  A type. `is` has its id and those of all the types that it builds on, eg `["samsung-tv", "tv"]`. `off_after` is in
-  seconds. `ask` has the keys that show a question first.
+  A type. `is` has its id and those of all the types that it builds on, eg `["samsung-tv", "tv"]`. `ask` has the keys that
+  show a question first. `off_after` and `hold` are in seconds. The others are the lines with the same names, as
+  `Orac.Files.Fields` says.
   """
   @type t :: %__MODULE__{
           id: String.t(),
@@ -53,7 +58,11 @@ defmodule Orac.Files.Type do
           fits: [String.t()],
           ask: [Key.t() | String.t()],
           off_after: pos_integer() | nil,
-          wakes_by: Key.t() | String.t() | nil
+          wakes_by: Key.t() | String.t() | nil,
+          connect_first?: boolean(),
+          more_wakes: non_neg_integer(),
+          keys_at_once?: boolean(),
+          hold: float() | nil
         }
 
   # What each word after `can` stands for: a block of the panel, the keys that Home Assistant has an action for, and the keys
@@ -82,6 +91,15 @@ defmodule Orac.Files.Type do
     "modes" => {:modes, [], []},
     "position" => {:position, [:position_up, :position_stop, :position_down], []}
   }
+
+  # The lines with one value that a type takes as it is.
+  @values [
+    off_after: :off_after,
+    connect_first: :connect_first?,
+    more_wakes: :more_wakes,
+    keys_at_once: :keys_at_once?,
+    hold: :hold
+  ]
 
   # The word of each key of Orac, and each key by its name in the code.
   @words Map.new(Key.all(), &{&1, Word.plain(Key.label(&1))})
@@ -138,7 +156,8 @@ defmodule Orac.Files.Type do
     }
 
   @doc """
-  The type with the keys that a hub has for such a thing. `hub` is the type of the hub.
+  The type with the keys that a hub has for such a thing, and the time for which the hub holds each one. `hub` is the type
+  of the hub.
 
   With an entity of its own, the thing keeps its own way too. With none, a key works only through the hub.
   """
@@ -155,7 +174,7 @@ defmodule Orac.Files.Type do
         keys -> put(keys, key, :by_hub, command)
       end
 
-    %{type | keys: keys}
+    %{type | keys: keys, hold: hub.hold}
   end
 
   @doc """
@@ -177,9 +196,10 @@ defmodule Orac.Files.Type do
     {type, wrong_ask} = each({%{type | ask: ask(type, fields)}, []}, fields[:ask], &ask_first/2)
 
     type =
-      with %{off_after: {seconds, _line}} <- fields,
-           do: %{type | off_after: seconds},
-           else: (_none -> type)
+      for {line, name} <- @values,
+          {value, _number} <- List.wrap(fields[line]),
+          reduce: type,
+          do: (type -> Map.replace!(type, name, value))
 
     {if(wrong_ask == [], do: type, else: :lost), wrong ++ wrong_ask}
   end
@@ -337,10 +357,18 @@ defmodule Orac.Files.Type do
     end
   end
 
+  # A word that Orac knows is spelled right, so a hint would be wrong. But the thing can have one that goes on after it, eg
+  # `HDMI 1` after `HDMI`.
   defp has_no(type, word) do
     keys = for %{words: words} <- type.keys, word <- words, do: word
     blocks = for block <- type.blocks, do: Panel.blocks()[block]
-    "#{a(type)} has no #{word}#{Word.hint(word, keys ++ blocks)}"
+    near = Word.near(word, keys ++ blocks)
+    plain = Word.plain(word)
+    known? = Enum.any?(Panel.words(), fn {known, _part} -> Word.plain(known) == plain end)
+
+    if known? and not String.starts_with?(Word.plain(near || ""), plain),
+      do: "#{a(type)} has no #{word}, so take it out",
+      else: "#{a(type)} has no #{word}#{Word.is_it(near)}"
   end
 
   @doc "The type in a sentence, eg `\"an apple-tv\"`."

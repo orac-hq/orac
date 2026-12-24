@@ -8,9 +8,9 @@ defmodule Orac.Files.Standard do
   @folder Path.expand("../../../priv/types", __DIR__)
   @paths Path.wildcard(@folder <> "/*")
   for path <- @paths, do: @external_resource(path)
-  @files Map.new(@paths, &{"types/" <> Path.basename(&1), File.read!(&1)})
+  @files Map.new(@paths, &{"meta/types/" <> Path.basename(&1), File.read!(&1)})
 
-  @doc "The text of each file, by its path."
+  @doc "The text of each file, by the path that a person's own file of this type has."
   @spec files() :: %{(path :: String.t()) => String.t()}
   def files, do: @files
 

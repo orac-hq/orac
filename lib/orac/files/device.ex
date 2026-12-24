@@ -120,8 +120,13 @@ defmodule Orac.Files.Device do
 
   # One bulb of a chandelier can be away while the others work.
   defp entities(values, names) do
-    gone = for value <- values, {:error, wrong} <- [Entities.check(value, names)], do: wrong
-    there = for {entity, _line} = value <- values, Entities.check(value, names) == :ok, do: entity
+    named = for {entity, _line} <- values, do: entity
+
+    checked =
+      for {entity, _line} = value <- values, do: {entity, Entities.check(value, names, named)}
+
+    gone = for {_entity, {:error, wrong}} <- checked, do: wrong
+    there = for {entity, :ok} <- checked, do: entity
     if there == [] and gone != [], do: {:error, gone}, else: {:ok, there, gone}
   end
 
@@ -238,7 +243,7 @@ defmodule Orac.Files.Device do
     {[], for(line <- lines, do: {line, "only a group has this line. Write type: group for one"})}
   end
 
-  # A group in a room holds things of that room. One beside the rooms holds things of the whole house.
+  # A group in a room holds things of that room. One of the whole house holds things of all rooms.
   defp in?(one, folder),
     do: one.folder == folder or String.starts_with?(one.folder, folder <> "/")
 

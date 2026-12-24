@@ -5,13 +5,13 @@ defmodule Orac.Files.Place do
   - `rooms`: the rooms of a house, in the order for a screen. A room has none.
   - `area`: the area of a room in Home Assistant, by its name, or `nil` when the folder has that name.
   - `home_assistant`: the address of the Home Assistant of a house, or `nil` when no file says it.
-  - `devices` and `activities`: what is in the room, or what stands beside the rooms, for the whole house. The devices
-    are in the order of a standard panel. All the lights of a room are a group with the id `lights`.
+  - `devices` and `activities`: what is in the room, or what is for the whole house. The devices are in the order of a
+    standard panel. All the lights of a room are a group with the id `lights`.
   - `off`: the id of the tile that turns the room off, or `nil` where there is nothing to turn off.
   - `rows` and `standard`: the rows of its panel, and the standard ones, for `Orac.House.Panel.new/3`.
   """
 
-  alias Orac.Files.{Activity, Device, Index, Panel, Word}
+  alias Orac.Files.{Activity, Device, Index, Panel, Source, Word}
 
   @enforce_keys [:id, :folder, :name]
   defstruct [
@@ -56,7 +56,7 @@ defmodule Orac.Files.Place do
     %{room | off: off, standard: [tiles(first), [:rest]]}
   end
 
-  @doc "The house with its rooms, and with what stands beside them."
+  @doc "The house with its rooms, and with what is for all of it."
   @spec build(t(), [t()], [Device.t()], [Activity.t()]) :: t()
   def build(house, rooms, devices, activities) do
     house = fill(house, devices, activities)
@@ -98,17 +98,29 @@ defmodule Orac.Files.Place do
   @doc """
   The words that the panel of the place can have. `things` are the devices and the activities of the whole house.
 
-  A thing of this place goes by its name, and one of another place by its path.
+  A thing of this place goes by its name, and one of another place by its path. The folders that Orac keeps for itself can
+  be there or not, as in `Orac.Files.Index`.
   """
   @spec words(t(), [Index.thing()]) :: Panel.parts()
   def words(place, things) do
     {here, others} = Enum.split_with(things, &(&1.folder == place.id))
-    here = for thing <- here, word <- names(thing), do: {word, {:tile, thing.id, nil}}
+    file = &String.replace_prefix(file(&1), place.id <> "/", "")
+    here = for one <- here, word <- names(one) ++ [file.(one)], do: {word, {:tile, one.id, nil}}
     off = if place.off, do: [{"Off", {:tile, place.off, nil}}], else: []
     rooms = for room <- place.rooms, word <- names(room), do: {word, {:room, room.id}}
-    others = for other <- others, do: {Index.path(other, place.id), {:tile, other.id, nil}}
+
+    others =
+      for one <- others,
+          path <- [one.id, file(one)],
+          do: {Index.path(path, place.id), {:tile, one.id, nil}}
+
     here ++ off ++ rooms ++ others
   end
+
+  # The path of its file, also when that one has a mistake.
+  defp file(%Activity{id: id}), do: Source.path(:activity, id)
+  defp file(%Device{id: id}), do: Source.path(:device, id)
+  defp file(%{lost?: true, kind: kind, id: id}), do: Source.path(kind, id)
 
   @doc "The words for a thing on a panel: its name, and the name of its file in two forms."
   @spec names(Index.thing()) :: [String.t()]

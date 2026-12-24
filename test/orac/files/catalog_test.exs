@@ -60,8 +60,8 @@ defmodule Orac.Files.CatalogTest do
 
   test "success: a type can leave out what such a thing has no key for yet" do
     files = %{
-      "types/robot.device" => "can: power, modes\n",
-      "types/old-robot.device" => "type: robot\nwithout: Modes\n"
+      "meta/types/robot.device" => "can: power, modes\n",
+      "meta/types/old-robot.device" => "type: robot\nwithout: Modes\n"
     }
 
     {[%{rooms: [room]}], []} =
@@ -92,6 +92,32 @@ defmodule Orac.Files.CatalogTest do
            )
   end
 
+  test "success: a type says how such a thing wakes, and how it takes its keys" do
+    {apple_tv, []} = thing("apple-tv")
+    assert %{connect_first?: true, more_wakes: 3, keys_at_once?: false} = apple_tv.type
+
+    {tv, []} = thing("samsung-tv")
+    assert %{connect_first?: false, more_wakes: 0, keys_at_once?: true, hold: nil} = tv.type
+  end
+
+  test "success: a type that builds on another one can change that" do
+    files = %{
+      "meta/types/my-player.device" => "type: apple-tv\nconnect first: no\nmore wakes: 1\n",
+      "home/a/player.device" => "type: my-player\nentity: media_player.a\n"
+    }
+
+    assert {[%{rooms: [%{devices: [player]}]}], []} = Files.read(files)
+    assert %{connect_first?: false, more_wakes: 1} = player.type
+  end
+
+  test "success: a hub holds the keys of its things as long as its own type says" do
+    files = %{"home/a/tv.device" => "type: tv\nhub: remote.a\nhub name: TV\n"}
+    assert {[%{rooms: [%{devices: [%{type: %{hold: 0.2}}]}]}], []} = Files.read(files)
+
+    files = Map.put(files, "meta/types/harmony.device", "type: harmony\nhold: 1 second\n")
+    assert {[%{rooms: [%{devices: [%{type: %{hold: 1.0}}]}]}], []} = Files.read(files)
+  end
+
   test "success: another name for a key counts everywhere, and the old one still works" do
     {tv, []} = thing("samsung-tv", "rename:\n  HDMI: TV Box\n  OK: Select\nask: Select\n")
 
@@ -117,7 +143,8 @@ defmodule Orac.Files.CatalogTest do
 
   test "success: a key that is there already gets another command, also by the name that a person gave it" do
     files = %{
-      "types/my-tv.device" => "type: samsung-tv\nkeys:\n  Netflix: a\nrename:\n  HDMI: TV Box\n",
+      "meta/types/my-tv.device" =>
+        "type: samsung-tv\nkeys:\n  Netflix: a\nrename:\n  HDMI: TV Box\n",
       "home/a/tv.device" =>
         "type: my-tv\nentity: media_player.a\nkeys:\n  netflix: b\n  TV Box: c\n"
     }
@@ -147,41 +174,64 @@ defmodule Orac.Files.CatalogTest do
   end
 
   for {text, says} <- [
-        {"fits: roku", "types/a.device: write what this type builds on, eg type: player"},
-        {"type: a", "types/a.device, line 1: this type builds on itself"},
-        {"type: playr", "types/a.device, line 1: there is no type playr. Is it player?"},
+        {"fits: roku", "meta/types/a.device: write what this type builds on, eg type: player"},
+        {"type: a", "meta/types/a.device, line 1: this type builds on itself"},
+        {"type: player\nmore wakes: many",
+         "meta/types/a.device, line 2: write a number from 0 to 9, so: more wakes: 3"},
+        {"type: player\nhold: long",
+         "meta/types/a.device, line 2: write a number of seconds, so: hold: 0.2 seconds"},
+        {"type: player\nkeys at once: always", "meta/types/a.device, line 2: write yes or no"},
+        {"type: playr", "meta/types/a.device, line 1: there is no type playr. Is it player?"},
         {"can: power, brightnes",
-         "types/a.device, line 1: nothing can brightnes. Is it brightness?"},
+         "meta/types/a.device, line 1: nothing can brightnes. Is it brightness?"},
         {"type: player\ncan: power",
-         "types/a.device, line 2: take this line out, because the line type says it already"},
-        {"type: player\nname: A", "types/a.device, line 2: a type has no line name"},
-        {"type: player\nask: Of", "types/a.device, line 2: a player has no Of. Is it Off?"}
+         "meta/types/a.device, line 2: take this line out, because the line type says it already"},
+        {"type: player\nname: A", "meta/types/a.device, line 2: a type has no line name"},
+        {"type: player\nask: Of", "meta/types/a.device, line 2: a player has no Of. Is it Off?"}
       ] do
     test "failure: a type with a mistake says what to write: #{inspect(text)}" do
-      assert type(%{"types/a.device" => unquote(text)}) == [unquote(says)]
+      assert type(%{"meta/types/a.device" => unquote(text)}) == [unquote(says)]
     end
+  end
+
+  test "failure: types that build on each other in a circle say so, and one that needs them does too" do
+    files = %{
+      "meta/types/a.device" => "type: b\n",
+      "meta/types/b.device" => "can: power\n",
+      "meta/types/c.device" => "type: d\n",
+      "meta/types/d.device" => "type: e\n",
+      "meta/types/e.device" => "type: c\n",
+      "meta/types/f.device" => "type: c\n"
+    }
+
+    assert type(files) == [
+             "meta/types/c.device, line 1: c builds on d, d builds on e, and e builds on c, so one of them needs another type",
+             "meta/types/d.device, line 1: d builds on e, e builds on c, and c builds on d, so one of them needs another type",
+             "meta/types/e.device, line 1: e builds on c, c builds on d, and d builds on e, so one of them needs another type",
+             "meta/types/f.device, line 1: the type c has a mistake in its own file"
+           ]
   end
 
   test "failure: a panel in the folder of the types needs its type, and words of it" do
     files = %{
-      "types/ligth.orac" => "Brightness\n",
-      "types/light.orac" => "Brightness, Netflix\n",
-      "types/a.device" => "type: playr\n",
-      "types/a.orac" => "Netflix\n"
+      "meta/types/ligth.orac" => "Brightness\n",
+      "meta/types/light.orac" => "Brightness, Netflix\n",
+      "meta/types/a.device" => "type: playr\n",
+      "meta/types/a.orac" => "Netflix\n"
     }
 
     assert type(files) == [
-             "types/a.device, line 1: there is no type playr. Is it player?",
-             "types/light.orac, line 1: a light has no Netflix",
-             "types/ligth.orac: there is no type ligth. Is it light?"
+             "meta/types/a.device, line 1: there is no type playr. Is it player?",
+             "meta/types/light.orac, line 1: a light has no Netflix",
+             "meta/types/ligth.orac: there is no type ligth. Is it light?"
            ]
   end
 
   test "failure: a broken type of a person takes only the things that need it" do
     files = %{
-      "types/harmony.device" => "tpye: a\n",
-      "types/group.device" => "tpye: a\n",
-      "types/switch.device" => "tpye: a\n",
+      "meta/types/harmony.device" => "tpye: a\n",
+      "meta/types/group.device" => "tpye: a\n",
+      "meta/types/switch.device" => "tpye: a\n",
       "home/a/tv.device" => "type: tv\nhub: remote.a\nhub name: TV\n",
       "home/a/plug.device" => "entity: switch.a\n",
       "home/a/lamp.device" => "type: light\nentity: light.a\n"

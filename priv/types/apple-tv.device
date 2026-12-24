@@ -1,6 +1,8 @@
-# It has no Mute.
+# It has no Mute. It sleeps on, with no error, when a wake comes in the first seconds after its Off.
 type: player
 fits: apple_tv
+connect first: yes
+more wakes: 3
 keys:
   Up: up
   Down: down

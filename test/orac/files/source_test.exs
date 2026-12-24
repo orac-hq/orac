@@ -12,16 +12,43 @@ defmodule Orac.Files.SourceTest do
   test "success: the path of a file is its id, and capitals and spaces make no difference" do
     paths = [
       "home/Guest Room/Reading Lamp.device",
-      "home/guest-room/tree.DEVICE",
-      "home/lights.device"
+      "home/guest-room/tree.DEVICE"
+    ]
+
+    assert all(paths) ==
+             {[device: "home/guest-room/reading-lamp", device: "home/guest-room/tree"], []}
+  end
+
+  test "success: an id has none of the folders that Orac keeps for itself" do
+    paths = [
+      "home/Activities/good-night.activity",
+      "home/anywhere/blankets.device",
+      "home/anywhere/blankets.orac",
+      "home/loft/activities/watch-tv.activity",
+      "home/loft/activities/watch-tv.orac"
     ]
 
     assert all(paths) ==
              {[
-                device: "home/guest-room/reading-lamp",
-                device: "home/guest-room/tree",
-                device: "home/lights"
+                activity: "home/good-night",
+                device: "home/blankets",
+                panel: "home/blankets",
+                activity: "home/loft/watch-tv",
+                activity_panel: "home/loft/watch-tv"
               ], []}
+  end
+
+  for {kind, id, path} <- [
+        {:device, "home/loft/lamp", "home/loft/lamp"},
+        {:device, "home/blankets", "home/anywhere/blankets"},
+        {:activity, "home/loft/watch-tv", "home/loft/activities/watch-tv"},
+        {:activity, "home/good-night", "home/activities/good-night"}
+      ] do
+    test "invariant: the path #{path} and the id #{id} name the same thing" do
+      assert Source.path(unquote(kind), unquote(id)) == unquote(path)
+      assert Source.id(unquote(path)) == unquote(id)
+      assert Source.id(unquote(id)) == unquote(id)
+    end
   end
 
   test "success: a panel with the name of its folder is the one of the room or the house" do
@@ -29,8 +56,8 @@ defmodule Orac.Files.SourceTest do
              {[panel: "home", panel: "home/loft/lamp", panel: "home/loft"], []}
   end
 
-  test "success: the folder types has the types and their panels" do
-    assert all(["types/my-tv.device", "Types/my-tv.orac"]) ==
+  test "success: the folder meta/types has the types and their panels" do
+    assert all(["meta/types/my-tv.device", "Meta/Types/my-tv.orac"]) ==
              {[type_panel: "my-tv", type: "my-tv"], []}
   end
 
@@ -47,24 +74,42 @@ defmodule Orac.Files.SourceTest do
     assert all(paths) == {[], []}
   end
 
+  @in_no_room "put this file into the folder of its room, or into anywhere if it belongs to the whole house"
+  @no_activity "put this file into the folder activities of its room or of the house"
+  @only_types "put types and their panels into meta/types, and nothing else into meta"
+
   for {path, says} <- [
         {"lamp.device",
          "lamp.device: put this file into the folder of a room, eg home/living-room"},
-        {"home/loft/new/lamp.device",
-         "loft/new/lamp.device: the folder of a room has no folders in it, so put this file one folder up"},
+        {"home/lamp.device", "lamp.device: " <> @in_no_room},
+        {"home/activities/lamp.device", "activities/lamp.device: " <> @in_no_room},
+        {"home/loft/activities/lamp.device", "loft/activities/lamp.device: " <> @in_no_room},
+        {"home/loft/new/lamp.device", "loft/new/lamp.device: " <> @in_no_room},
         {"home/loft/off.device",
          "loft/off.device: Off is the tile that turns the room off, so give this file another name"},
         {"home/loft/!!.device",
          "loft/!!.device: give this file and its folders a name with letters"},
+        {"watch.activity",
+         "watch.activity: put this file into the folder activities of a room, eg home/living-room/activities"},
+        {"home/watch.activity", "watch.activity: " <> @no_activity},
+        {"home/loft/watch.activity", "loft/watch.activity: " <> @no_activity},
+        {"home/anywhere/watch.activity", "anywhere/watch.activity: " <> @no_activity},
+        {"home/anywhere/activities/watch.activity",
+         "anywhere/activities/watch.activity: " <> @no_activity},
+        {"home/loft/activities/off.activity",
+         "loft/activities/off.activity: Off is the tile that turns the room off, so give this file another name"},
+        {"home/blankets.orac",
+         "blankets.orac: put this file beside its device or its activity, or into the folder of its room"},
         {"home/loft/attic.room", "loft/attic.room: call this file loft.room, as its folder"},
         {"home/loft.room", "loft.room: put this file into the folder of its room"},
+        {"home/anywhere/anywhere.room",
+         "anywhere/anywhere.room: Orac keeps the name anywhere for itself. Give this folder and this file another name, and add the line area: Anywhere"},
         {"home/house.location", "house.location: call this file home.location, as its folder"},
         {"home/loft/home.location",
          "loft/home.location: put this file beside the folders of the rooms"},
-        {"types/tvs/lg.device",
-         "types/tvs/lg.device: the folder types has only types and their panels, and no other folders"},
-        {"types/watch.activity",
-         "types/watch.activity: the folder types has only types and their panels, and no other folders"},
+        {"meta/lg.device", "meta/lg.device: " <> @only_types},
+        {"meta/types/tvs/lg.device", "meta/types/tvs/lg.device: " <> @only_types},
+        {"meta/types/watch.activity", "meta/types/watch.activity: " <> @only_types},
         {<<"home/k", 0xFC, "che/lamp.device">>,
          "k\uFFFDche/lamp.device: give this file and its folders a name in plain letters"}
       ] do
@@ -81,16 +126,18 @@ defmodule Orac.Files.SourceTest do
   end
 
   test "failure: of two files with one name, the first one counts" do
-    assert all(["home/loft/watch.activity", "home/loft/watch.device", "home/loft/Watch.orac"]) ==
-             {[panel: "home/loft/watch", activity: "home/loft/watch"],
+    assert all(["home/loft/activities/watch.activity", "home/loft/watch.device"]) ==
+             {[activity: "home/loft/watch"],
               [
-                "loft/watch.device: loft/watch.activity has this name already, so give this file another one"
+                "loft/watch.device: loft/activities/watch.activity has this name already, so give this file another one"
               ]}
   end
 
-  test "failure: a thing beside the rooms cannot have the name of a room" do
-    assert all(["home/loft.device", "home/loft/lamp.device"]) ==
+  test "failure: a thing of the whole house cannot have the name of a room" do
+    assert all(["home/anywhere/loft.device", "home/loft/lamp.device"]) ==
              {[device: "home/loft/lamp"],
-              ["loft.device: the room loft has this name already, so give this file another one"]}
+              [
+                "anywhere/loft.device: the room loft has this name already, so give this file another one"
+              ]}
   end
 end

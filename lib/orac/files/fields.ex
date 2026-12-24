@@ -12,7 +12,7 @@ defmodule Orac.Files.Fields do
 
   alias Orac.Files.{Text, Word}
 
-  @typedoc "A kind of file with lines. A type is a `.device` file in `types/`."
+  @typedoc "A kind of file with lines. A type is a `.device` file in `meta/types`."
   @type kind :: :device | :type | :activity | :room | :location
 
   @typedoc "A value and the number of its line. A field that can have several values has a list of these."
@@ -62,7 +62,14 @@ defmodule Orac.Files.Fields do
   @type_only [
     {:fits, "fits", :words,
      "The integrations of Home Assistant whose devices get this type by themselves."},
-    {:can, "can", :words, "What such a thing can do."}
+    {:can, "can", :words, "What such a thing can do."},
+    {:connect_first, "connect first", :yes_or_no,
+     "With `yes`, a push first lets Home Assistant connect to the thing. It takes no key before that."},
+    {:more_wakes, "more wakes", :count,
+     "How many more times a push wakes the thing when it sleeps on, eg `3`."},
+    {:keys_at_once, "keys at once", :yes_or_no,
+     "With `yes`, a key does not wait until the thing is done with the one before it."},
+    {:hold, "hold", :moment, "How long a hub holds each key, eg `0.2 seconds`."}
   ]
 
   @activity [
@@ -271,6 +278,21 @@ defmodule Orac.Files.Fields do
       {:ok, String.to_integer(count) * seconds, number}
     else
       _no_time -> {:error, "write a number and minutes or hours, so: #{word}: 90 minutes", number}
+    end
+  end
+
+  defp single(:count, text, word, number) do
+    if text =~ ~r/^[0-9]$/,
+      do: {:ok, String.to_integer(text), number},
+      else: {:error, "write a number from 0 to 9, so: #{word}: 3", number}
+  end
+
+  defp single(:moment, text, word, number) do
+    with [_all, seconds] <- Regex.run(~r/^([0-9](?:\.[0-9]+)?) ?seconds?$/, Word.plain(text)),
+         {seconds, ""} <- Float.parse(seconds) do
+      {:ok, seconds, number}
+    else
+      _no_moment -> {:error, "write a number of seconds, so: #{word}: 0.2 seconds", number}
     end
   end
 

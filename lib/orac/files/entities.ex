@@ -13,20 +13,25 @@ defmodule Orac.Files.Entities do
   @typedoc "A hub, and its own name for a thing or for an activity."
   @type hub :: %{entity: String.t(), name: String.t()}
 
-  @doc "Whether Home Assistant has the entity of this line."
-  @spec check(Fields.value(), names()) :: :ok | {:error, Fields.wrong()}
-  def check({entity, _line}, names) when names == nil or is_map_key(names, entity), do: :ok
+  @doc "Whether Home Assistant has the entity of this line. `named` has every entity that the line names."
+  @spec check(Fields.value(), names(), named :: [String.t()]) :: :ok | {:error, Fields.wrong()}
+  def check({entity, line}, names, named) do
+    if names == nil or is_map_key(names, entity),
+      do: :ok,
+      else: {:error, {line, "Home Assistant has no #{entity}#{hint(entity, names, named)}"}}
+  end
 
-  def check({entity, line}, names) do
+  # What the line has already is not the one that it should say.
+  defp hint(entity, names, named) do
     [kind, _id] = String.split(entity, ".")
-    alike = for {other, _name} <- names, String.starts_with?(other, kind <> "."), do: other
-    {:error, {line, "Home Assistant has no #{entity}#{Word.hint(entity, alike)}"}}
+    others = Map.keys(names) -- named
+    Word.hint(entity, Enum.filter(others, &String.starts_with?(&1, kind <> ".")))
   end
 
   @doc "The hub of a file, or `nil` when the file names none."
   @spec hub(Fields.t(), names()) :: {:ok, hub() | nil} | {:error, Fields.wrong()}
   def hub(%{hub: {entity, _line} = hub, hub_name: {name, _name_line}}, names),
-    do: with(:ok <- check(hub, names), do: {:ok, %{entity: entity, name: name}})
+    do: with(:ok <- check(hub, names, [entity]), do: {:ok, %{entity: entity, name: name}})
 
   def hub(%{hub: {_entity, line}}, _names),
     do: {:error, {line, "write the line hub name: too, with the name that the hub has for it"}}

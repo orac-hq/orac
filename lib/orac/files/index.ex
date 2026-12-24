@@ -2,15 +2,16 @@ defmodule Orac.Files.Index do
   @moduledoc """
   Finds the thing that a line names: a device, an activity or a room.
 
-  A line can have the name of its file, or the name that a person sees. `sonos` is a thing in the same folder, or beside
-  the rooms. `kitchen/roku` is one of another room, and `home/kitchen/roku` one of another house.
+  A line can have the name of its file, or the name that a person sees. `sonos` is a thing of the same room, or of the
+  whole house. `kitchen/roku` is one of another room, and `home/kitchen/roku` one of another house. The folders that Orac
+  keeps for itself can be there or not: `kitchen/activities/watch-roku` is `kitchen/watch-roku`.
   """
 
-  alias Orac.Files.Word
+  alias Orac.Files.{Source, Word}
 
   @typedoc """
   A thing. `folder` is the id of its room, or of its house. `name` is the one that a person sees. With `lost?`, its own
-  file has a mistake, so it is there only for the lines that name it.
+  file has a mistake, so it is there only for the lines that name it. It then has the `kind` of that file.
   """
   @type thing :: %{
           :id => String.t(),
@@ -25,7 +26,11 @@ defmodule Orac.Files.Index do
     path = text |> String.split("/") |> Enum.map_join("/", &Word.slug/1)
     [location | _room] = String.split(folder, "/")
 
-    by_path = for start <- [folder <> "/", location <> "/", ""], do: &(&1.id == start <> path)
+    by_path =
+      for start <- [folder <> "/", location <> "/", ""] do
+        id = Source.id(start <> path)
+        &(&1.id == id)
+      end
 
     by_name =
       for near <- [folder, location],
@@ -44,7 +49,7 @@ defmodule Orac.Files.Index do
 
     others =
       for one <- others,
-          path = path(one, folder),
+          path = path(one.id, folder),
           word <- [path, Path.basename(path), one.name],
           do: {word, path}
 
@@ -52,9 +57,9 @@ defmodule Orac.Files.Index do
     Word.is_it(Enum.find_value(here ++ others, fn {word, says} -> if word == near, do: says end))
   end
 
-  @doc "The way to a thing of another room, for a file in this folder, eg `\"kitchen/roku\"`."
-  @spec path(thing(), folder :: String.t()) :: String.t()
-  def path(%{id: id}, folder) do
+  @doc "The way to the thing of another room with this id, for a file in this folder, eg `\"kitchen/roku\"`."
+  @spec path(id :: String.t(), folder :: String.t()) :: String.t()
+  def path(id, folder) do
     [location | _room] = String.split(folder, "/")
     String.replace_prefix(id, location <> "/", "")
   end

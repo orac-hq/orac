@@ -20,7 +20,7 @@ defmodule Orac.Files.FolderTest do
     write(folder, %{
       "home/home.location" => "name: Our House\n",
       "home/Guest Room/lamp.device" => "type: light\n",
-      "types/my-tv.DEVICE" => "type: tv\n",
+      "meta/types/my-tv.DEVICE" => "type: tv\n",
       "README.md" => "# My house\n",
       "home/loft/lamp.device~" => "an old copy",
       "home/.DS_Store" => "from a Mac",
@@ -32,7 +32,7 @@ defmodule Orac.Files.FolderTest do
               %{
                 "home/home.location" => "name: Our House\n",
                 "home/Guest Room/lamp.device" => "type: light\n",
-                "types/my-tv.DEVICE" => "type: tv\n"
+                "meta/types/my-tv.DEVICE" => "type: tv\n"
               }}
   end
 

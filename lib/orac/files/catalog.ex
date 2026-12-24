@@ -1,6 +1,6 @@
 defmodule Orac.Files.Catalog do
   @moduledoc """
-  The types that a house can use: those that come with Orac, and a person's own in `types/`.
+  The types that a house can use: those that come with Orac, and a person's own in `meta/types`.
 
   A person's own type counts before one of Orac with the same name, also where another type builds on it. It can build on
   that one itself, and so change only a part of it. The same is true for the panel of a type.
@@ -76,26 +76,50 @@ defmodule Orac.Files.Catalog do
   defp below(id, fields, files, path) do
     {on, line} = fields[:type] || {id, nil}
     on = Word.slug(on)
-    at = Enum.find([own: on, by_orac: on], &(is_map_key(files, &1) and &1 not in path))
+    at = file(on, files, path)
 
     case at && build(at, files, path) do
-      nil ->
-        {:error, [{line, no_type(on, line, files, path)}]}
-
-      {:lost, _its_own_mistakes} ->
-        {:error, [{line, "the type #{on} has a mistake in its own file"}]}
-
-      {type, _its_own_mistakes} ->
-        {:ok, type}
+      {%Type{} = type, _its_own_mistakes} -> {:ok, type}
+      _no_type -> {:error, [{line, no_type(on, line, files, hd(path))}]}
     end
   end
 
-  defp no_type(_on, nil, _files, _path), do: "write what this type builds on, eg type: player"
+  # The file of the type `on` that counts for the last of these files. A type can build on the one of Orac with its own name.
+  defp file(on, files, path),
+    do: Enum.find([own: on, by_orac: on], &(is_map_key(files, &1) and &1 not in path))
 
-  defp no_type(on, _line, files, path) do
-    if Enum.any?(path, &(elem(&1, 1) == on)),
-      do: "this type builds on itself",
-      else: unknown(on, for({{_whose, id}, _file} <- files, uniq: true, do: id))
+  # Why the type in this line of the file `at` gives nothing to build on.
+  defp no_type(_on, nil, _files, _at), do: "write what this type builds on, eg type: player"
+
+  defp no_type(on, _line, files, at) do
+    case circle(files, [at]) do
+      [] ->
+        ids = for {{_whose, id}, _file} <- files, uniq: true, do: id
+        if on in ids, do: "the type #{on} has a mistake in its own file", else: unknown(on, ids)
+
+      [_itself] ->
+        "this type builds on itself"
+
+      [first | others] = ids ->
+        steps =
+          for {one, next} <- Enum.zip(ids, others ++ [first]), do: "#{one} builds on #{next}"
+
+        {steps, [last]} = Enum.split(steps, -1)
+        Enum.join(steps, ", ") <> ", and #{last}, so one of them needs another type"
+    end
+  end
+
+  # The types that build on each other in a circle, from the first of these files on. It is empty when that one is in none.
+  defp circle(files, [at | _more] = path) do
+    with {_source, {%{type: {on, _line}}, _wrong}} <- files[at],
+         on = Word.slug(on),
+         nil <- file(on, files, path) do
+      ids = for {_whose, id} <- Enum.reverse(path), do: id
+      if hd(ids) == on, do: ids, else: []
+    else
+      {_whose, _id} = next when is_map_key(files, next) -> circle(files, [next | path])
+      _no_type_line -> []
+    end
   end
 
   defp panel(%{id: id} = source, catalog) do

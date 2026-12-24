@@ -2,7 +2,7 @@ defmodule Orac.Files.Mistake do
   @moduledoc """
   One thing that is wrong in the files of a house, for the person who can put it right.
 
-  - `location`: the folder of the house, eg `"home"`, or `nil` for a file that is in none, eg one of `types/`.
+  - `location`: the folder of the house, eg `"home"`, or `nil` for a file that is in none, eg one of `meta/types`.
   - `file`: the file in that folder, eg `"living-room/lamp.device"`.
   - `line`: the number of the line, or `nil` when it is about the whole file.
   - `text`: what is wrong, and what to write.

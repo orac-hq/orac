@@ -37,11 +37,15 @@ defmodule Orac.Files do
     {rooms, houses} = places(sources, read)
     {activities, wrong_activities} = activities(read, devices, rooms, names)
 
-    panels = for %{kind: :panel} = source <- sources, into: %{}, do: {source.id, source}
+    panels = panels(sources, :panel)
+    of_activities = panels(sources, :activity_panel)
     {devices, wrong_device_panels} = each(devices, &device_panel(&1, panels, devices, catalog))
-    {activities, wrong_activity_panels} = each(activities, &activity_panel(&1, panels, devices))
+
+    {activities, wrong_activity_panels} =
+      each(activities, &activity_panel(&1, of_activities, devices))
+
     {houses, wrong_place_panels} = each(houses, &house(&1, rooms, devices ++ activities, panels))
-    alone = alone(panels, devices ++ activities ++ rooms ++ houses)
+    alone = alone(panels, devices ++ rooms ++ houses) ++ alone(of_activities, activities)
 
     wrong =
       Enum.concat([
@@ -108,8 +112,8 @@ defmodule Orac.Files do
 
   # A thing whose own file has a mistake stays here with this mark. So a line that names it is not wrong too, and a person
   # reads about each mistake once.
-  defp lost(source),
-    do: %{id: source.id, folder: source.folder, name: Word.title(source.name), lost?: true}
+  defp lost(%{kind: kind, id: id, folder: folder, name: name}),
+    do: %{kind: kind, id: id, folder: folder, name: Word.title(name), lost?: true}
 
   defp or_lost(:lost, source), do: lost(source)
   defp or_lost(thing, _source), do: thing
@@ -170,6 +174,9 @@ defmodule Orac.Files do
   end
 
   # ---- The panels
+
+  defp panels(sources, kind),
+    do: for(%{kind: ^kind} = source <- sources, into: %{}, do: {source.id, source})
 
   defp device_panel(%Device{} = device, panels, devices, catalog) do
     members = for %Device{id: id} = one <- devices, id in device.members, do: one
