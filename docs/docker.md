@@ -79,4 +79,6 @@ To go back, write the version that you had into `compose.yaml` in place of `late
 
 `docker compose logs orac` shows what Orac says. It can say more: put `ORAC_DETAILED_LOG: "true"` under `environment`, and run `docker compose up --detach orac`. The log then has each push in your home, so take that line out again later.
 
+On Fedora, and on other systems with SELinux, Orac can stop at each start with `could not write to file /data/signing_key.new: permission denied`. Then put `:z` at the end of the line under `volumes`, eg `/PATH_TO_YOUR_CONFIG/orac:/data:z`, and run `docker compose up --detach orac` again.
+
 [The help of the app](../packaging/app/DOCS.md#help) says how to open an issue, and what to leave out of it.
