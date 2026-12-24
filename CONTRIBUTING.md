@@ -47,6 +47,14 @@ The first command makes the image `orac:latest`, for a processor like yours. It 
 
 The words that a person reads in Home Assistant are in `packaging/app`. From these, `bin/devbin app` makes `dist/app`, the folder that Home Assistant OS reads.
 
+GitHub goes further for each pull request that changes the image: a real Home Assistant OS installs it, updates it, and goes back. You can do the same on a Linux computer with an Intel or AMD processor and QEMU:
+
+```bash
+test/home-assistant-os/machine.zsh start
+test/home-assistant-os/try.zsh orac:latest
+test/home-assistant-os/machine.zsh stop
+```
+
 ## What a change needs
 
 - **One subject.** Send two pull requests for two subjects.

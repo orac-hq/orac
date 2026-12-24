@@ -1,7 +1,8 @@
 name: image
 
-# Makes the image of Orac on an ARM and on an Intel computer, and opens its page. That takes some minutes, so it runs only
-# after a change of what the image is made with. The checks run after each change. No step here gets a key.
+# Makes the image of Orac on an ARM and on an Intel computer, and opens its page. On the Intel one, a real Home Assistant OS
+# then installs it, updates to it from the release before, and goes back. That takes some minutes, so it runs only after a
+# change of what the image is made with. The checks run after each change. No step here gets a key.
 on:
   push:
     branches: [main]
@@ -13,6 +14,7 @@ on:
       - mix.exs
       - mix.lock
       - packaging/**
+      - test/home-assistant-os/**
       - test/release.zsh
   pull_request:
     paths: *made-with
@@ -31,13 +33,23 @@ jobs:
       matrix:
         computer: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.computer }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       # Each step that others wrote is pinned to a commit, because a tag can move.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install --yes zsh
+      # Its first start takes some minutes, so it starts before the image is there.
+      - name: Start a Home Assistant OS
+        if: runner.arch == 'X64'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo apt-get install --yes dosfstools mtools ovmf qemu-system-x86 qemu-utils
+          test/home-assistant-os/machine.zsh start
       - run: bin/devbin image
       - run: test/release.zsh 4655 orac:latest
-      - run: bin/devbin app
+      - if: runner.arch == 'X64'
+        run: test/home-assistant-os/try.zsh orac:latest
