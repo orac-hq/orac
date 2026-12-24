@@ -28,6 +28,8 @@ There is no release yet, so each fix goes into `main`. After the first release, 
 
 **A plug or a switch can open a gate too, and Orac cannot know that.** What Home Assistant calls an outlet works from the start. Any other switch works only when its file has a `type`. So write `show: no` into the file of one that opens something. Then it is on no page, and Claude does not see it.
 
+**Only an administrator of Home Assistant can change your files on Orac's page.** The page `Files` opens only in the sidebar of Home Assistant, and not at Orac's own port. Before each change, Orac asks Home Assistant if the person still has that right. The made-up house has no login, so everybody who can open it can change its files.
+
 With `mix phx.server`, only your own computer can open the page. `LISTEN_ALL=1` lets in your home network, as the [README](README.md) says. The one file from `bin/devbin build` and the image for Docker let it in from the first start. In Home Assistant OS, only a person with a login there can open Orac, until an administrator lets in the phones and tablets.
 
 **The voice has a port of its own, 10460, and it has no login either.** Orac lets in only its own computer and the one of Home Assistant, which it knows by its address. But everybody near a voice device can speak to it, also a person on the TV.
@@ -56,6 +58,7 @@ Report each of these in private:
 
 - Somebody outside your home network can open the page or push a key. That includes a web site that you have open.
 - A computer other than Orac's own and the one of Home Assistant gets in at the port of the voice.
+- Somebody who is no administrator of Home Assistant changes a file of your house on Orac's page.
 - The log or an error shows one of your secrets, what you typed or said, or your chat.
 - A text that Claude reads, eg the name of a device, makes Claude push a key that nobody asked for.
 - Orac sends something to a lock, a door, a gate, a valve, an alarm or a camera.

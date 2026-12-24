@@ -27,7 +27,7 @@ mix phx.server
 1. Push `Watch TV`. The keys light up, and plus turns the volume up.
 2. Push `Rooms` to see what is on in each room. Push `Devices` for the lights, the plugs and the other devices of one room. There, the arrow beside `Reading Lamp` opens its brightness and its colours.
 3. Push the microphone at the top right, and write `what is on` or `off`. A stand-in answers here in place of Claude. It knows only a few words, and it costs nothing.
-4. This house is made of small text files. Open [`priv/made-up-house/home/living-room/tv.device`](priv/made-up-house/home/living-room/tv.device) in a text editor, write `name: Big TV` below its last line, and save it. After about 2 seconds, the page `Devices` has the new name. Take the line out again, and the old name is back.
+4. This house is made of small text files. Push `Rooms`, then the cog, and then `Files`. Push `Reading Lamp` there, write `name: Story Lamp` below the last line, and push `Save`. The page `Devices` has the new name at once. Take the line out again, push `Save`, and the old name is back. The files are in [`priv/made-up-house`](priv/made-up-house), so a text editor works too.
 
 Your own house gets such files too. [docs/files.md](docs/files.md) has every line that they can have.
 

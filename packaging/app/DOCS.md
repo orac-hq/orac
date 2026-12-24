@@ -17,23 +17,30 @@ Each of them has a small text file, and Orac writes it. In three cases, you chan
 - **For a switch that is no plug,** because it can open a door or a gate. Orac shows it only when you write a `type`. If a plug opens a gate, write `show: no` into its file, because everybody at home can push it.
 - **For something else than what you see,** eg another name. [This page](https://github.com/builtwith-orac/orac/blob/main/docs/files.md) has every line that a file can have.
 
-This is how you open the files:
+This is how you change a file:
+
+1. Open Orac in the sidebar as an administrator of Home Assistant. Push `Rooms`, then the cog, and then `Files`.
+2. Push the thing. You see the text of its file.
+3. Change the text, and push `Save`. It counts at once. If a line is wrong, the page says which one, and what to write.
+
+On that page, a darker tile is a thing that Orac shows nowhere else, eg a switch with no `type`. While a file has a mistake, the cog has a red mark.
+
+A group or an activity is a file that you make yourself, and the page cannot make one yet. So you make it in the folder:
 
 1. Install the app `Samba share` in Home Assistant, as its own page says. Then your computer can open the folders of Home Assistant.
-2. On your computer, open the folder `app_configs`, and in it the folder whose name ends in `_orac`.
-3. Open the folder `home` there. It has a folder for each room, with the files of its devices.
+2. On your computer, open the folder `app_configs`, in it the folder whose name ends in `_orac`, and there the folder `home`. It has a folder for each room, with the files of its devices.
 
-Orac takes in a file about 2 seconds after you save it. If a line in it is wrong, `Log` on the page of this app says which one, and what to write.
+Orac takes in a new file about 2 seconds after you save it.
 
 ## Phones and tablets
 
 In the sidebar, each person has signed in to Home Assistant. Orac also has a page with no login, for the phones and the tablets at home. That page is closed until you open it:
 
-1. Open Orac in the sidebar as an administrator of Home Assistant, and push `Rooms`.
-2. Turn on `Let phones and tablets in`, after the last room. Orac starts again, so its page is away for a few seconds.
-3. The address now stands next to that switch, eg `http://homeassistant.local:4650`. Open it on the phone.
+1. Open Orac in the sidebar as an administrator of Home Assistant. Push `Rooms`, and then the cog.
+2. Turn on `Let phones and tablets in`. Orac starts again, so its page is away for a few seconds.
+3. The address now stands below that switch, eg `http://homeassistant.local:4650`. Open it on the phone.
 
-Everybody on your home network can then push every key, also a guest. **Never open this port to the internet.** Turn the switch off again, and the page is closed.
+Everybody on your home network can then push every key, also a guest. Nobody can change your files there. **Never open this port to the internet.** Turn the switch off again, and the page is closed.
 
 If you can open Home Assistant away from home, you find Orac in its sidebar there too.
 
@@ -57,7 +64,13 @@ If you have a voice assistant in Home Assistant, you can also speak to Orac. Tha
 2. Open `Settings` and `Voice assistants`, and there your assistant. Under `Conversation agent`, choose `Orac`. Under `Speech-to-text`, take one that writes down every sentence, eg `Whisper`. `Speech-to-Phrase` knows only its own phrases.
 3. Turn `Prefer handling commands locally` off, and push `Update`. If it is on, Home Assistant does some commands without Orac. Then nobody asks before a freezer goes off.
 
-So far, the voice turns off only what needs no question, eg a lamp. Orac asks before the rest goes off, eg a TV, a freezer or a whole room. It does not understand a spoken yes yet, so the rest stays on.
+Orac does most commands at once, and says so in one short line, eg "Reading Lamp on." After a key for the sound or a pause, it says nothing. It asks aloud before these go off:
+
+- a thing that must stay on, eg a freezer, or a plug whose file has no `type` yet
+- a whole room, if you are in another one
+- each whole room, if you speak to a phone
+
+Say `yes`, and it goes off. With `no`, with other words or with no answer, it stays on.
 
 Give your voice device an area in Home Assistant. "Turn the lights off" then means the lights of that room. Orac does not know where a phone is, so say the room there too.
 

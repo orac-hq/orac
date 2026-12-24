@@ -2,15 +2,28 @@
 
 Orac reads your house from small text files, one for each device and one for each activity. It writes the files of your devices itself, from what Home Assistant has. You change one when you want something else than what you see, eg another name. This page has every line, every word and every type that they can have.
 
-You can change them with any text editor. Orac takes a new file or a changed one about 2 seconds after you save it, and an open page follows by itself.
+You can change them on [Orac's page `Files`](#the-page-files), or with any text editor. What you save on that page counts at once. From an editor, Orac takes a new file or a changed one about 2 seconds after you save it. An open page follows by itself.
 
 ## What Orac does with them today
 
-Orac reads all these files, and the log says what is wrong in one. It runs the lights, the plugs, the TVs, the players and the speakers, groups of them, and the activities of each room. The rest comes later:
+Orac reads all these files, and it says what is wrong in one. It runs the lights, the plugs, the TVs, the players and the speakers, groups of them, and the activities of each room. The rest comes later:
 
 - **The activities for the whole house**, and a step of an activity for a light, a plug, a group or a room. The log names those that you have.
-- **A switch without `type`**, if Home Assistant does not call it an outlet. Orac shows it nowhere, because it can open a gate. The log names it.
+- **A switch without `type`**, if Home Assistant does not call it an outlet. Orac does not show it with the other devices, because it can open a gate. The log names it, and its tile on the page `Files` is darker.
 - **`home assistant`** in the file of the house.
+
+## The page `Files`
+
+Push the cog on the page `Rooms`, and then `Files`. In the made-up house, everybody can do that. In Home Assistant OS, only an administrator of Home Assistant can, on Orac's page in the sidebar. With Docker, this page is not there yet.
+
+Each thing has a tile, by its room. Push it, change the text of its file, and push `Save`. The name of a room opens its panel or its `.room` file, if it has one of these.
+
+- **A mistake** is at the top of the page, with what to write. Push it, and its file opens at that line. The cog has a red mark until no file has a mistake any more.
+- **A darker tile** is a thing that no other page shows. Open it, and push `Show it` and then `Save`. If it has no `Show it`, a line is wrong or missing, eg the `type` of a switch.
+- **`Delete`** takes the file away. If the thing has an area in Home Assistant, Orac then makes a new file, and you can start again.
+- **`Where is Reading Lamp?`** is at the end of the page when the file and Home Assistant have that lamp in two rooms. Push the right room, and both have it there.
+
+The page cannot make a new file yet. So you make a group, an activity, a type or a panel of your own in the folder.
 
 ## Where they are
 
@@ -71,7 +84,7 @@ Orac writes only when it has a Home Assistant. Without one, eg in the made-up ho
 Orac follows each later change in Home Assistant, and these rules hold:
 
 - **Your files stay yours.** Orac changes and deletes only files that it wrote, and that nobody has changed since. It can move a file of yours, as the next rule says.
-- **A thing with another area moves.** Its file and its `.orac` file go to the new room. A file that you have put into some other room stays there.
+- **A thing with another area moves.** Its file and its `.orac` file go to the new room. A file that you have put into some other room stays there, and the page `Files` asks which room is right.
 - **A file that you delete comes back,** as long as the thing has its area. To hide the thing, write `show: no` into its file.
 - **An area with another name keeps its folder.** Orac writes the new name into the file of the room, eg `area: Studio`.
 
@@ -147,16 +160,16 @@ inputs:
 
 ### A thing that must stay on
 
-Write `ask: Off` for a freezer. Then a push does not turn it off at once, and neither does Claude. A card asks `Turn off Freezer?` first, and the freezer stays on until somebody says yes. With no answer, the card goes after one minute. To see it, push `Freezer` on the page `Devices` of the kitchen in the made-up house.
+Write `ask: Off` for a freezer. Then a push does not turn it off at once, and neither does Claude. A card asks `Turn off Freezer?` first, and a voice assistant asks it aloud. The freezer stays on until somebody says yes. With no answer, the card goes after one minute. To see it, push `Freezer` on the page `Devices` of the kitchen in the made-up house.
 
 A push on a group with the freezer in it leaves the freezer alone. The question comes only when a push does something, so nobody has to answer for a freezer that is off already.
 
-`ask` can also name another key, eg `ask: Record` for a TV box. The card then has the word of that key, eg `TV Box: Record?`. It comes for these two as well:
+`ask` can also name another key, eg `ask: On` for a kettle, or `ask: Record` for a TV box. The card then says `Turn on Kettle?` or `TV Box: Record?`. It comes for these two as well:
 
 - **The `Off` of a room,** when it turns off a thing with `ask: Off`.
 - **An activity,** when one of its steps is such a key. Orac does not see the steps that are in a hub, so an activity of a hub does not ask.
 
-Claude also asks before each key that can turn a TV, a player or a speaker off, and that needs no line. A key of your own is such a key when its command has the word `power`, `off`, `standby`, `sleep` or `suspend` in it. A light, a plug and a group go off at once, unless their file has `ask: Off`.
+In the chat, Claude also asks before each key that can turn a TV, a player or a speaker off, and that needs no line. By voice, such a key goes out at once. A key of your own is such a key when its command has the word `power`, `off`, `standby`, `sleep` or `suspend` in it. A light, a plug with a `type` and a group go off at once, unless their file has `ask: Off`.
 
 ### A thing that gets hot
 
@@ -257,7 +270,7 @@ A line is a row, and a comma puts two things beside each other. Each word is one
 - **A block** is several keys that belong together, eg `Remote`.
 - **In the panel of a room**, a device or an activity goes by its name, eg `Reading Lamp`. The first line is the row of the room on the page `Rooms`. There, what goes on and off stands beside the name of the room, eg a plug, and `Lights` is always the last of these. The other lines are the page `Devices` of the room. It begins with the lights, then comes each group with its things, and then the rest in the order of the lines. The remote of the room has the activities of all lines.
 - **In `home.orac`**, the first line has what is for the whole house, eg a group. Below it, the names of the rooms give their order, as in [the one of the made-up house](../priv/made-up-house/home/home.orac). The other rooms come after them, by name. A room with nothing in it always comes last.
-- **`...`** is everything that no line names. Without it, the panel of a room shows only what it names, and a new device is on no page. The log names each such device. The same goes for `home.orac`, unless it names only rooms.
+- **`...`** is everything that no line names. Without it, the panel of a room shows only what it names, and a new device is on no page. The log names each such device, and its tile on the page `Files` is darker. The same goes for `home.orac`, unless it names only rooms.
 - **`[PlayStation](HDMI 2)`** gives a key or a device a word of your own.
 - **A line that starts with `#`** is a note here too.
 
@@ -364,7 +377,7 @@ Take these words for the keys of your type. Then a key stands in its place on th
 
 ## When a line is wrong
 
-The log names the file and the line, and says what to write. These are two messages:
+On the page `Files`, a wrong line is red, and a message says what to write. The log has the same message, with the file and the line. These are two:
 
 ```text
 kitchen/roku.device, line 1: put a space after the colon, so: type: roku

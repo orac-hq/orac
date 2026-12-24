@@ -12,4 +12,4 @@ configuration:
     name: Detailed log
     description: For the search after a fault. The log then also has each push and each command. It never has what a person types or says.
 network:
-  4650/tcp: Orac's page for the phones and the tablets at home, with no login. Open and close it in Orac, on the page Rooms, because Orac finds a free number for it.
+  4650/tcp: Orac's page for the phones and the tablets at home, with no login. Open and close it in Orac, behind the cog on the page Rooms, because Orac finds a free number for it.
