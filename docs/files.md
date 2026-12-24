@@ -160,7 +160,7 @@ inputs:
 
 ### A thing that must stay on
 
-Write `ask: Off` for a freezer. Then a push does not turn it off at once, and neither does Claude. A card asks `Turn off Freezer?` first, and a voice assistant asks it aloud. The freezer stays on until somebody says yes. With no answer, the card goes after one minute. To see it, push `Freezer` on the page `Devices` of the kitchen in the made-up house.
+Orac asks before it turns off a plug whose file has no `type`. If the file of your freezer has one, write `ask: Off` too. Then a push does not turn it off at once, and neither does Claude. A card asks `Turn off Freezer?` first, and a voice assistant asks it aloud. The freezer stays on until somebody says yes. With no answer, the card goes after one minute. To see it, push `Freezer` on the page `Devices` of the kitchen in the made-up house.
 
 A push on a group with the freezer in it leaves the freezer alone. The question comes only when a push does something, so nobody has to answer for a freezer that is off already.
 
@@ -191,11 +191,11 @@ type: group
 devices: reading-lamp, christmas-tree
 ```
 
-It stands with the devices of the living room, and its name is `Evening Lights`, as in the name of the file. For another one, write `name`. While one of its things is on, a push turns all of them off. If not, it turns all of them on.
+`devices` has the name of each file, without `.device`. The group stands with the devices of the living room, and its name is `Evening Lights`, as in the name of its own file. For another one, write `name`. While one of its things is on, a push turns all of them off. If not, it turns all of them on.
 
 With `all: light` in place of `devices`, a group has each light of its room, also one that comes later. You need no such file for a room, because Orac makes that group by itself. Its name is `Lights`.
 
-A group for several rooms goes into the folder `anywhere`, and it names the room of each thing. This one is `config/home/anywhere/downstairs-lights.device`:
+A group for several rooms goes into the folder `anywhere`, beside the rooms. Make that folder if it is not there. The group then names the folder of each thing too. This one is `config/home/anywhere/downstairs-lights.device`:
 
 ```yaml
 type: group

@@ -26,10 +26,11 @@ You need a Linux computer that is always on, with [Docker and Compose](https://d
 
 2. Change two lines, or three:
    - `TZ` is [your time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones).
-   - `/PATH_TO_YOUR_CONFIG` is the folder with the configuration of Home Assistant. Orac makes its own folder `orac` there, so a backup of Home Assistant has it too.
+   - `/PATH_TO_YOUR_CONFIG` is the folder with the configuration of Home Assistant. In the lines for Home Assistant, it stands in front of `:/config`. Orac makes its own folder `orac` there, so a backup of Home Assistant has it too.
    - `HOME_ASSISTANT` stays as it is when Home Assistant runs on this same computer. If not, it is the address, eg `http://192.168.77.5:8123`. You find the number in Home Assistant, under `Settings`, `System` and `Network`. A name such as `homeassistant.local` often does not work inside Docker.
 3. In the folder of that file, run `docker compose up --detach orac`.
-4. In a browser, open port 4650 of this computer, eg `http://my-computer.local:4650`. Push `Sign in with Home Assistant`, and sign in there as an administrator. You do that once, and then nobody at home has to sign in.
+4. In a browser, open port 4650 of this computer, eg `http://my-computer.local:4650`. If the name does not work, take the address of the computer in its place. Push `Sign in with Home Assistant`, and sign in there as an administrator. You do that once, and then nobody at home has to sign in.
+5. Does a plug or a switch open a door, a gate or a garage in your home? Write `show: no` into its file now, as [the next part](#the-files-of-your-house) says. Else one push on Orac's page can open it.
 
 Everybody on your home network can then use Orac, also a guest. **Never open this port to the internet.**
 
@@ -40,7 +41,7 @@ Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TV
 Each of them has a small text file, and Orac writes it. In three cases, you change that file:
 
 - **For a plug,** because Orac does not know what is in it. Until you say it, Orac asks before it turns the plug off, because a freezer can be in it. So leave the file of a freezer as it is. Write `type: light` for a lamp, and `type: switch` for something that needs no care. With `type: heater`, for something that gets hot, Orac turns it off after 2 hours.
-- **For a switch that is no plug,** because it can open a door or a gate. With no `type` in its file, nobody can push it in Orac, and Claude cannot either. If you want that, write a `type`. If your gate is on a page all the same, Home Assistant calls its switch a plug. Then write `show: no` into its file.
+- **For a switch that is no plug,** because it can open a door or a gate. With no `type` in its file, nobody can push it in Orac, and Claude cannot either. Write a `type` only if you want to push it there.
 - **For something else than what you see.** With the line `name: Big TV`, a TV gets that name. [This page](files.md) has every line that a file can have.
 
 This is how you change a file:
@@ -49,7 +50,7 @@ This is how you change a file:
 2. Push the thing. You see the text of its file.
 3. Change the text, and push `Save`. It counts at once. If a line is wrong, the page says which one, and what to write.
 
-This browser stays signed in for 30 days, and `Files` is behind the cog on the page `Rooms` now. `Sign out` is there too. Push it when you are done on a tablet that everybody uses.
+This browser stays signed in for 30 days. From then on, `Files` and `Sign out` are behind the cog on the page `Rooms`. On a tablet that everybody uses, push `Sign out` when you are done.
 
 On the page `Files`, a darker tile is a thing that Orac shows nowhere else, eg a switch with no `type`. While a file has a mistake, the cog has a red mark.
 
@@ -61,15 +62,19 @@ Orac takes in a new file about 2 seconds after you save it. The log calls the fo
 
 Push the microphone at the top right, and write what you want, eg `turn the TV off`. Claude, the AI from Anthropic, does it. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
 
-Make the key as the first step under `Claude` in [the help of the app](../packaging/app/DOCS.md#claude) says. Then put two more lines into `compose.yaml`, so that this part has four, and run `docker compose up --detach orac` again:
+Make the key as the first step under `Claude` in [the help of the app](../packaging/app/DOCS.md#claude) says. Then put two more lines below `TZ` in `compose.yaml`, with as many spaces in front:
 
 ```yaml
-environment:
-  HOME_ASSISTANT: http://localhost:8123
-  TZ: Europe/London
-  ORAC_CLAUDE_KEY: <your key>
-  ORAC_CLAUDE_LIMIT: 2
+services:
+  orac:
+    environment:
+      HOME_ASSISTANT: http://localhost:8123
+      TZ: Europe/London
+      ORAC_CLAUDE_KEY: <your key>
+      ORAC_CLAUDE_LIMIT: 2
 ```
+
+Run `docker compose up --detach orac` again.
 
 `ORAC_CLAUDE_LIMIT` is the limit for one day, in US dollars, for the whole house. With 0, Claude is off. The help of the app also says what Claude gets, and what more you can do about the cost.
 
@@ -77,31 +82,40 @@ The key is now in `compose.yaml`, so keep that file to yourself.
 
 ## Voice
 
-If you have a voice assistant in Home Assistant, you can also speak to Orac, as [the help of the app](../packaging/app/DOCS.md#voice) says. With Docker, only the first step is different:
+You can also speak to Orac, through a voice assistant in Home Assistant, as [the help of the app](../packaging/app/DOCS.md#voice) says. The voice needs your key for Claude too. With Docker, these steps come in place of the first one there:
 
-1. In Home Assistant, open `Settings` and `Devices & services`. Push `Add integration`, and choose `Wyoming Protocol`.
-2. The host is `localhost`, and the port is `10460`. This needs `network_mode: host` for Home Assistant too, as in its own guide. If Home Assistant runs on another computer, the host is the address of Orac's computer.
+1. If you have no voice assistant yet, start `Whisper` and `Piper`. With Docker, they are two more containers, and [the page of Whisper](https://github.com/OHF-Voice/wyoming-faster-whisper#docker-image) and [the page of Piper](https://github.com/OHF-Voice/wyoming-piper#docker-image) have the commands.
+2. In Home Assistant, open `Settings` and `Devices & services`. Push `Add integration`, and choose `Wyoming Protocol`. The host is `localhost`, and the port is `10460`.
+3. Do the same for Whisper with the port `10300`, and for Piper with `10200`.
 
-At that port, Orac lets in only its own computer and the one in the line `HOME_ASSISTANT`. So that line needs the address of Home Assistant itself, and not the one of a proxy on another computer. If Home Assistant does not get in, `docker compose logs orac` says which address came.
+For `localhost`, Home Assistant needs `network_mode: host` too, as in its own guide. If it runs on another computer, the host for Orac is the address of Orac's computer.
+
+At its port `10460`, Orac lets in only its own computer and the one in the line `HOME_ASSISTANT`. So that line needs the address of Home Assistant itself, and not the one of a proxy on another computer. If Home Assistant does not get in, `docker compose logs orac` says which address came.
 
 The voice uses the model `haiku`. For the other one, put `ORAC_VOICE_MODEL: sonnet` under `environment`, and run `docker compose up --detach orac` again.
 
 ## Update, and go back
 
 ```bash
+docker compose exec orac /opt/orac/bin/orac version
 docker compose pull orac
 docker compose up --detach orac
 ```
 
-With `orac` at the end, both commands leave your Home Assistant as it is, also when it is in the same file. An update changes nothing in the folder `orac`.
+The first line prints the version that you have, eg `orac 1.0.0`. Write it down, because you need it to go back. The other two leave your Home Assistant as it is, also when it is in the same file. An update changes nothing in the folder `orac`.
 
-To go back, write the version that you had into `compose.yaml` in place of `latest`, eg `orac:1.0.0`, and run the second line again. Write `latest` again when you want the next update.
+To go back, put your old version into the line `image` of `compose.yaml`, eg `image: ghcr.io/builtwith-orac/orac:1.0.0`. Then run the last line again. When you want the next update, write `latest` there again.
 
 ## If something does not work
 
+If Orac's page does not open, take the address of the computer in place of its name. If the computer has a firewall, open port 4650 there, as you did with 8123 for Home Assistant.
+
 `docker compose logs orac` shows what Orac says. It can say more: put `ORAC_DETAILED_LOG: "true"` under `environment`, and run `docker compose up --detach orac`. The log then has each push in your home, so take that line out again later.
 
-The page `Files` can say "Orac itself is not signed in as an administrator of Home Assistant." Then somebody else signed in at the start. Make that person an administrator in Home Assistant, under `Settings` and `People`. Or they delete Orac's login, as [SECURITY.md](../SECURITY.md) says, and then you sign in.
+The page `Files` can say "Orac itself is not signed in as an administrator of Home Assistant." Then somebody else signed in at the start. Do one of these:
+
+- **They become an administrator:** you do that in Home Assistant, under `Settings` and `People`.
+- **You sign in for Orac:** first, they open their own profile in Home Assistant, and then `Security`. Under `Refresh tokens`, they delete the one with Orac's address. Orac's page then asks for a new sign-in, and that is yours.
 
 On Fedora, and on other systems with SELinux, Orac can stop at each start with `could not write to file /data/signing_key.new: permission denied`. Then put `:z` at the end of the line under `volumes`, eg `/PATH_TO_YOUR_CONFIG/orac:/data:z`, and run `docker compose up --detach orac` again.
 

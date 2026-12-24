@@ -4,6 +4,7 @@
 
 1. Push `Install`, and then `Start`. Orac puts itself into the sidebar.
 2. Open Orac there. It needs no other login. Everybody who has a login in Home Assistant can use it.
+3. Does a plug or a switch open a door, a gate or a garage in your home? Write `show: no` into its file now, as the next part says. Else one push on Orac's page can open it.
 
 Orac is new. [Its page on GitHub](https://github.com/builtwith-orac/orac) says what it can do so far.
 
@@ -14,7 +15,7 @@ Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TV
 Each of them has a small text file, and Orac writes it. In three cases, you change that file:
 
 - **For a plug,** because Orac does not know what is in it. Until you say it, Orac asks before it turns the plug off, because a freezer can be in it. So leave the file of a freezer as it is. Write `type: light` for a lamp, and `type: switch` for something that needs no care. With `type: heater`, for something that gets hot, Orac turns it off after 2 hours.
-- **For a switch that is no plug,** because it can open a door or a gate. With no `type` in its file, nobody can push it in Orac, and Claude cannot either. If you want that, write a `type`. If your gate is on a page all the same, Home Assistant calls its switch a plug. Then write `show: no` into its file.
+- **For a switch that is no plug,** because it can open a door or a gate. With no `type` in its file, nobody can push it in Orac, and Claude cannot either. Write a `type` only if you want to push it there.
 - **For something else than what you see.** With the line `name: Big TV`, a TV gets that name. [This page](https://github.com/builtwith-orac/orac/blob/main/docs/files.md) has every line that a file can have.
 
 This is how you change a file:
@@ -61,7 +62,7 @@ Each message goes to Anthropic, with the names of your rooms and devices, and wi
 You can also speak to Orac, through a voice assistant in Home Assistant. If you have none yet, make one with `Whisper` and `Piper`, as [Home Assistant's page](https://www.home-assistant.io/voice_control/voice_remote_local_assistant/) says. The voice also needs your key for Claude, as above. This part is new, and nobody has used it in a real home yet.
 
 1. In Home Assistant, open `Settings` and `Devices & services`. On the card `Orac`, push `Add`, and then `Submit`.
-2. Open `Settings` and `Voice assistants`, and there your assistant. Under `Conversation agent`, choose `Orac`. Under `Speech-to-text`, take one that writes down every sentence, eg `Whisper`. `Speech-to-Phrase` knows only its own phrases.
+2. Open `Settings` and `Voice assistants`, and there your assistant. Under `Conversation agent`, choose `Orac`. Under `Speech-to-text`, take one that writes down every sentence, eg `Whisper`. `Speech-to-Phrase` knows only its own phrases. Under `Text-to-speech`, take a voice, eg `Piper`.
 3. Turn `Prefer handling commands locally` off, and push `Update`. If it is on, Home Assistant does some commands without Orac. Then nobody asks before a freezer goes off.
 
 Orac does most commands at once, and says so in one short line, eg "Reading Lamp on." After `louder` or `pause`, it says nothing. It asks aloud before these go off:
