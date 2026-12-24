@@ -3,8 +3,8 @@ defmodule OracWeb.Panels do
   The keys of a device or an activity, in the rows of its panel.
 
   `Orac.House.Panel` says what is there, and in which order. This module says how each part looks, and
-  assets/css/app.css how much room it gets. A row is a row on a wide screen. On a phone, its parts stand below each
-  other. The remote and the tiles always have the whole width.
+  assets/css/app.css how much room it gets. A row is a row on a wide screen. On an upright one, eg a phone, its parts
+  stand below each other. The remote and the tiles always have the whole width.
   """
 
   use OracWeb, :html

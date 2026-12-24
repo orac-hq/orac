@@ -80,7 +80,7 @@ body {
 }
 
 @layer components {
-  /* A screen that is larger than the frame shows it in the middle. The frame is fixed and has a colour,
+  /* A screen that is wider than the frame shows it in the middle. The frame is fixed and has a colour,
      because without one of the two an iPhone lays a shade over the top of a page on the Home Screen. */
   .frame {
     /* `--covered` is what the keyboard of a phone covers (assets/js/chat.js). */
@@ -112,8 +112,7 @@ body {
 
   @media (width >= 600px) {
     .frame {
-      max-width: 52rem;
-      max-height: calc(30rem + env(safe-area-inset-bottom));
+      max-width: 60rem;
     }
   }
 
@@ -296,9 +295,9 @@ body {
     }
   }
 
-  /* ---- The panel of a device or an activity (OracWeb.Panels). On a phone, everything stands below each other. On a
-     wide screen, each row is a row. What has a place of its own there, eg the remote, shares the height, and the
-     other keys and the tiles are as high as they need to be. */
+  /* ---- The panel of a device or an activity (OracWeb.Panels). On a phone, and on a larger screen that stands upright,
+     everything stands below each other. On a screen that is wider than high, each row is a row. What has a place of its
+     own there, eg the remote, shares the height, and the other keys and the tiles are as high as they need to be. */
 
   .panel {
     --gap: 0.375rem;
@@ -332,7 +331,7 @@ body {
     }
   }
 
-  /* A phone has the numbers below the hand, and a wider screen has them beside it. */
+  /* An upright screen has the numbers below the hand, and a wide one has them beside it. */
   .remote {
     container: remote / size;
     display: grid;
@@ -459,7 +458,7 @@ body {
     overflow: hidden;
   }
 
-  @media (width >= 600px) {
+  @media (width >= 600px) and (orientation: landscape) {
     .panel {
       --gap: 0.4375rem;
       --row: calc((100% - 3 * var(--gap)) / 4);
@@ -1711,7 +1710,7 @@ body {
 
   .line-person {
     align-self: flex-end;
-    max-width: 85%;
+    max-width: min(85%, 44rem);
     border-radius: 1rem 1rem 0.25rem 1rem;
     padding: 0.5rem 0.875rem;
     background: var(--color-brick);
@@ -1724,7 +1723,7 @@ body {
   }
 
   .line-claude {
-    max-width: 92%;
+    max-width: min(92%, 44rem);
     text-wrap: pretty;
   }
 
