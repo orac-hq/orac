@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+#
+# devbin: summary = Make one file with all of Orac, for this computer
+# devbin: group = Build
+#
+# bin/devbin build
+#
+# Makes two files in dist/:
+#   orac             all of Orac, with an Erlang of its own. It needs nothing else on the computer.
+#   THIRD-PARTY.md   the work of others in it, with the licences
+#
+# It needs Rust, and Elixir in the version that .tool-versions names. On a Mac it fetches an Erlang that needs nothing
+# from Homebrew, and packaging/erlang-macos.sha256 has its checksum. Elsewhere it takes the Erlang of .tool-versions.
+#
+set -euo pipefail
+: "${DEVBIN_LIB:?run me through the devbin dispatcher}"
+. "$DEVBIN_LIB/helpers"
+
+if [[ $# -gt 0 ]]; then
+  sed -n '6,14s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+  [[ "$1" == -h || "$1" == --help ]] || die "build takes no words, and it got: $*"
+  exit 0
+fi
+
+for tool in elixir cargo rustc curl tar; do
+  command -v "$tool" >/dev/null || die "build needs $tool"
+done
+
+cd "$PROJECT_ROOT"
+wanted() { awk -v tool="$1" '$1 == tool { sub(/-otp-.*/, "", $2); print $2 }' .tool-versions; }
+host="$(rustc -vV | awk '$1 == "host:" { print $2 }')"
+export MIX_ENV=prod MIX_BUILD_PATH="$PROJECT_ROOT/_build/one-file"
+release="$MIX_BUILD_PATH/rel/orac"
+mkdir -p "$MIX_BUILD_PATH" dist
+
+# Homebrew's Erlang needs Homebrew's OpenSSL, so it runs on no other Mac. This one has its own.
+fetch_erlang() {
+  local name="OTP-$1/otp-$host.tar.gz" folder="$2" archive="$2.tar.gz" sum
+  sum="$(awk -v name="$name" '$2 == name { print $1 }' packaging/erlang-macos.sha256)"
+  [[ -n "$sum" ]] || die "packaging/erlang-macos.sha256 has no checksum for $name"
+  curl -fsSL -o "$archive" "https://github.com/erlef/otp_builds/releases/download/$name"
+  [[ "$(sha256_of "$archive")" == "$sum" ]] || die "$archive does not have the checksum of $name"
+  rm -rf "$folder.new"
+  mkdir "$folder.new"
+  tar -xzf "$archive" -C "$folder.new"
+  mv "$folder.new" "$folder"
+  rm "$archive"
+}
+
+# Each program and library in the release may need only what every Mac has.
+check_libraries() {
+  local file library foreign=""
+  while IFS= read -r -d '' file; do
+    while read -r library _; do
+      case "$library" in
+        /usr/lib/* | /System/Library/*) ;;
+        *) foreign+=$'\n'"  ${file#"$release/"} needs $library" ;;
+      esac
+    done < <(otool -L "$file" | tail -n +2)
+  done < <(find "$release" -type f \( -path '*/bin/*' -o -name '*.so' -o -name '*.dylib' \) -print0)
+  [[ -z "$foreign" ]] || die "the release would not run on another Mac:$foreign"
+}
+
+if [[ "$host" == *-apple-darwin ]]; then
+  erlang="$PROJECT_ROOT/_build/erlang-$(wanted erlang)"
+  [[ -d "$erlang" ]] || fetch_erlang "$(wanted erlang)" "$erlang"
+  PATH="$erlang/bin:$PATH"
+fi
+
+there="$(elixir -e 'IO.write("#{System.version()} on Erlang #{File.read!(Path.join([:code.root_dir(), "releases", System.otp_release(), "OTP_VERSION"]))}")')"
+[[ "$there" == "$(wanted elixir) on Erlang $(wanted erlang)" ]] ||
+  die "Orac needs Elixir $(wanted elixir) on Erlang $(wanted erlang), and here is Elixir $there"
+
+step "The release"
+rm -rf "$release"
+mix deps.get --only prod --check-locked
+mix assets.setup
+mix release --overwrite --quiet
+[[ "$host" != *-apple-darwin ]] || check_libraries
+
+step "The one file"
+archive="$MIX_BUILD_PATH/orac.tar.gz"
+# The name of the person who builds stays out of the archive, and so does what a Mac notes beside a file.
+(cd "$release" && COPYFILE_DISABLE=1 tar --owner=root:0 --group=root:0 -czf "$archive" -- *)
+version="$(awk '{ print $2 }' "$release/releases/start_erl.data")"
+sum="$(sha256_of "$archive")"
+ORAC_RELEASE="$archive" ORAC_NAME="orac-$version-${sum:0:12}" \
+  cargo build --release --locked --manifest-path packaging/one-file/Cargo.toml --target-dir "$MIX_BUILD_PATH/wrapper"
+
+# A Mac refuses a program whose file somebody wrote over, so the old one goes first.
+rm -f dist/orac
+cp "$MIX_BUILD_PATH/wrapper/release/orac" "$release/THIRD-PARTY.md" dist/
+printf '\ndist/orac is Orac %s for %s, %s\n' "$version" "$host" "$(du -h dist/orac | awk '{ print $1 }')"

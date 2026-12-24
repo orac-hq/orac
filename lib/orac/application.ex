@@ -12,7 +12,6 @@ defmodule Orac.Application do
 
     children = [
       OracWeb.Telemetry,
-      {DNSCluster, query: Application.get_env(:orac, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Orac.PubSub},
       Orac.House.Supervisor,
       Orac.Chat.Supervisor,

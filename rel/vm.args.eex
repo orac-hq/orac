@@ -1,0 +1,8 @@
+## Orac waits most of the time. Without these three, Erlang keeps a processor busy for a moment after each piece of work.
++sbwt none
++sbwtdcpu none
++sbwtdio none
+
+## The names of files and the log are in UTF-8, also where the computer has no language set, eg in a container.
++fnu
+-kernel standard_io_encoding unicode

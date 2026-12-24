@@ -25,6 +25,10 @@ erl_crash.dump
 # Ignore package tarball (built via "mix hex.build").
 orac-*.tar
 
+# What `bin/devbin build` makes.
+/dist/
+/packaging/one-file/target/
+
 # Ignore assets that are produced by build tools.
 /priv/static/assets/
 

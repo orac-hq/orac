@@ -20,6 +20,10 @@ defmodule OracWeb do
   def static_paths,
     do: ~w(app.webmanifest apple-touch-icon.png assets fonts images favicon.ico robots.txt)
 
+  @doc "How the name of each file at the top starts in a release, eg `apple-touch-icon-` before its checksum."
+  def static_names,
+    do: for(path <- static_paths(), name = Path.rootname(path), name != path, do: name <> "-")
+
   def router do
     quote do
       use Phoenix.Router, helpers: false

@@ -10,6 +10,7 @@ defmodule Orac.MixProject do
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
       deps: deps(),
+      releases: releases(),
       compilers: [:phoenix_live_view] ++ Mix.compilers(),
       listeners: [Phoenix.CodeReloader]
     ]
@@ -50,10 +51,40 @@ defmodule Orac.MixProject do
       {:telemetry_metrics, "~> 1.0"},
       {:telemetry_poller, "~> 1.0"},
       {:jason, "~> 1.2"},
-      {:dns_cluster, "~> 0.2.0"},
       {:bandit, "~> 1.5"},
       {:websockex, "~> 0.5.2"}
     ]
+  end
+
+  # `bin/devbin build` puts this release into one file.
+  defp releases do
+    [
+      orac: [
+        include_executables_for: [:unix],
+        steps: [&make_assets/1, :assemble, &name_assets/1, &name_others/1]
+      ]
+    ]
+  end
+
+  defp make_assets(release) do
+    Mix.Task.run("tailwind", ["orac", "--minify"])
+    Mix.Task.run("esbuild", ["orac", "--minify"])
+    release
+  end
+
+  # In the release, each file for the browser gets a second name with its checksum. So a browser never keeps an old one,
+  # and priv/static stays as it is.
+  defp name_assets(release) do
+    static = Path.join([release.path, "lib", "orac-#{release.version}", "priv", "static"])
+    Mix.Task.run("phx.digest", [static, "--no-compile"])
+    release
+  end
+
+  # The release has the work of others in it, and their licences ask for their names and their texts.
+  defp name_others(release) do
+    Code.require_file("packaging/third_party.exs", __DIR__)
+    File.write!(Path.join(release.path, "THIRD-PARTY.md"), ThirdParty.text(release))
+    release
   end
 
   # Aliases are shortcuts or tasks specific to the current project.
@@ -67,11 +98,6 @@ defmodule Orac.MixProject do
       setup: ["deps.get", "assets.setup", "assets.build"],
       "assets.setup": ["tailwind.install --if-missing", "esbuild.install --if-missing"],
       "assets.build": ["compile", "tailwind orac", "esbuild orac"],
-      "assets.deploy": [
-        "tailwind orac --minify",
-        "esbuild orac --minify",
-        "phx.digest"
-      ],
       precommit: ["compile --warnings-as-errors", "deps.unlock --unused", "format", "test"]
     ]
   end

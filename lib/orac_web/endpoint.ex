@@ -32,6 +32,8 @@ defmodule OracWeb.Endpoint do
     from: :orac,
     gzip: not code_reloading?,
     only: OracWeb.static_paths(),
+    # In a release, a file at the top has its checksum in the name, eg the icon for the Home Screen.
+    only_matching: OracWeb.static_names(),
     raise_on_missing_only: code_reloading?
 
   # Code reloading can be explicitly enabled under the

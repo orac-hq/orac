@@ -1,0 +1,15 @@
+[package]
+name = "orac"
+description = "One file that holds all of Orac"
+# This is the version of the wrapper alone. The version of Orac is in mix.exs.
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT"
+publish = false
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = true
