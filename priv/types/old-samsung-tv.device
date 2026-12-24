@@ -1,5 +1,6 @@
-# An old Samsung TV, eg one from 2011. Where its player turns it on and off, over HDMI, the file of the TV says
-# `without: On, Off`.
+# An old Samsung TV, eg one from 2011. Its commands are from a published test on such a set, and the ones for the sound
+# worked on a real one. `KEY_CONTENTS` opened the Smart Hub on a set from 2012, so that is its Home. Where its player turns
+# it on and off, over HDMI, the file of the TV says `without: On, Off`.
 type: tv
 keys:
   Up: KEY_UP

@@ -1,70 +1,73 @@
 defmodule Orac.House.Appliance do
   @moduledoc """
-  A television, an Apple TV or a Roku in a room that has no Harmony Hub.
+  A TV, a player or a speaker, and what it does with a key.
 
-  Home Assistant has a part of its own for each of these kinds. An appliance has two entities there,
-  with the same name: its `remote` takes the keys, and its `media_player` says whether it is on.
+  There are two ways to such a device, and it can have both:
 
-  With no hub, the app works out by itself what one push has to do. This is what each kind does, from
-  the source of Home Assistant 2026.12.3 and the pages of the makers. A real Roku, a real Apple
-  TV and the sound of a real old Samsung TV did it too. A new Samsung TV is not tried yet in a room with no hub.
+  - Its own way. Home Assistant has a `remote` for it, which takes the commands, and a `media_player`, which says whether
+    the device is on.
+  - The way through a Harmony Hub. The hub has a command for each key, and it reports nothing about the device.
 
-  - **An Apple TV** takes keys while Home Assistant is connected to it, also while it sleeps. When it
-    wakes, it turns the television on and switches it to itself, over HDMI, and its "off" turns the
-    television off. In the first seconds after that "off" it takes no wake: it sleeps on, and no error comes
-    back. `wakes/1` is for that. The connection can wake it too. So a setting there, "Do not turn device on
-    when starting Home Assistant", leaves it alone until something asks for it, and the first push does that.
-  - It has the volume keys, and no mute, and it does not report the level. But it says to Home Assistant
-    whether it can change the volume. As long as it does not say so, those keys go nowhere, and no error comes
-    back. That can happen although its own remote changes the volume of the television. The setting `volume: false`
-    takes the two keys away.
-  - **A Roku** is awake while it has power. On its home screen it says "idle" or "on". Any key turns the
-    television on and switches it to the Roku, over HDMI, if "1-Touch Play" is on. An old
-    television can miss that.
-  - **A Samsung TV** says every 10 seconds whether it is on. For 35 seconds after an "off", Home
-    Assistant says that it is off, whatever it does. Home Assistant drops the keys for a television
-    that is off, with no error. It can turn one on only if somebody made an automation for that, and
-    the report on the television then says so. It can be "unavailable" while it is off, so one that does
-    not answer counts as off.
-  - **An old Samsung TV**, eg one from 2011, has an older link to Home Assistant. The app uses
-    it for the sound of the room, and its own page has the keys for its menus and its inputs too. It comes on and
-    goes off with its player, over HDMI, and the app sends it nothing for that. It reports no level, and it does
-    not say whether it is mute. While it is off, it is "unavailable". Home Assistant looks every 10 seconds, so
-    its keys can come that much later than the picture.
+  The file of a type has these commands. It also says how such a device behaves, eg `connect first` for an Apple TV. A key
+  with no command is an action of Home Assistant, eg the Off of a Samsung TV. So a new make needs a file, and no code.
+
+  These rules are the same for every make:
+
+  - Home Assistant drops the keys for a TV that is off, with no error. So a TV takes keys only while it is awake. A player
+    takes them while Home Assistant reaches its remote.
+  - Home Assistant can turn a TV on only if the TV says so in its report.
+  - A TV can be "unavailable" while it is off, so one that does not answer counts as off.
+  - A hub can miss a key that goes up at once. So it holds each key as long as the file of its type says.
+  - A hub turns its devices on and off in its activities. So these keys go through the hub also for a device with a way of
+    its own.
   """
 
-  alias Orac.{HomeAssistant, House.Key}
+  alias Orac.{Files.Device, HomeAssistant, House.Key}
 
-  @enforce_keys [:kind, :name, :remote, :player]
-  defstruct [:kind, :name, :remote, :player, :input, volume?: true]
+  @enforce_keys [:device]
+  defstruct [:device, :player, :remote, :sensor]
 
   @typedoc """
-  One appliance. `input` is the key that switches the television to it, or `nil` where the television
-  follows by itself. `volume?` says whether its own keys for the sound do anything.
+  A device, and its entities in Home Assistant. `player` says whether it is on, and `remote` takes its commands. `sensor`
+  says whether an app there has a text field open. Each one is `nil` where there is none.
   """
   @type t :: %__MODULE__{
-          kind: Key.kind(),
-          name: String.t(),
-          remote: String.t(),
-          player: String.t(),
-          input: Key.t() | nil,
-          volume?: boolean()
+          device: Device.t(),
+          player: String.t() | nil,
+          remote: String.t() | nil,
+          sensor: String.t() | nil
         }
 
   @typedoc """
-  What has to be so before an action can go out: this entity has one of these states, or this
-  television is off and Home Assistant can turn it on. An entity that does not answer has the state
-  `"unavailable"`.
+  What has to be so before an action can go out: this entity has one of these states, or this device is off and Home
+  Assistant can turn it on. An entity that does not answer has the state `"unavailable"`.
   """
   @type condition ::
           {entity :: String.t(), states :: [String.t()]}
-          | {:can_turn_on, television :: String.t()}
+          | {:can_turn_on, player :: String.t()}
 
   @typedoc """
   A part of a push: an action and its condition. When the condition does not hold at the push, the
   action waits for it (`waits?`), or nobody needs it.
   """
   @type step :: %{condition: condition(), action: HomeAssistant.action(), waits?: boolean()}
+
+  @typedoc """
+  What a key does. An action alone goes through a hub. The others depend on the moment:
+
+  - `{:if, condition, action}`: the key works while the condition holds.
+  - `{:speaker, player}`: a key for the sound. What it sends depends on the level that this `media_player` reports.
+  - `{:direct, use, by_hub}`: the own way of the device while that one works, or else the one through its hub.
+  - `:play_or_pause`: the one key that takes turns between `:play` and `:pause`.
+  """
+  @type use ::
+          HomeAssistant.action()
+          | {:if, condition(), HomeAssistant.action()}
+          | {:speaker, player :: String.t()}
+          | {:direct, use(), HomeAssistant.action() | :play_or_pause}
+          | :play_or_pause
+
+  @type uses :: %{(Key.t() | String.t()) => use()}
 
   @typedoc """
   The wakes that a push can send after its first one. `left` is how many there are. One of them goes out only
@@ -75,181 +78,286 @@ defmodule Orac.House.Appliance do
           condition: condition(),
           action: HomeAssistant.action(),
           over: condition(),
-          left: non_neg_integer(),
+          left: pos_integer(),
           awake: condition()
         }
 
+  @kinds ~w(tv player speaker)
+  @power [:power, :power_on, :power_off]
   @awake ~w(on idle playing paused buffering)
+  @reached ~w(on off)
 
-  # An Apple TV took no wake 3.6 seconds after its "off", and it took one after 17 seconds. The wakes go
-  # out 6 seconds apart. So the last one is late enough, also for a push right behind the "off".
-  @more_wakes 3
+  @doc "Whether a device of the files is one of these."
+  @spec one?(Device.t()) :: boolean()
+  def one?(device), do: Enum.any?(@kinds, &Device.is?(device, &1))
 
-  @doc "An appliance from the list of rooms in `config/config.exs`."
-  @spec new(keyword()) :: t()
-  def new(appliance) do
-    %__MODULE__{
-      kind: Keyword.fetch!(appliance, :kind),
-      name: Keyword.fetch!(appliance, :name),
-      remote: "remote." <> Keyword.fetch!(appliance, :id),
-      player: player("remote." <> Keyword.fetch!(appliance, :id)),
-      input: appliance[:input],
-      volume?: Keyword.get(appliance, :volume, true)
-    }
-  end
-
-  @doc "The `media_player` of the device with this remote."
-  @spec player(remote :: String.t()) :: String.t()
-  def player("remote." <> id), do: "media_player." <> id
-
-  @doc "Whether a person watches it: a push starts it, and its keys are those of the remote."
-  @spec player?(t()) :: boolean()
-  def player?(%{kind: kind}), do: kind in [:apple_tv, :roku]
-
-  @doc "Whether it is a television that the app turns on and off with the room."
-  @spec television?(t()) :: boolean()
-  def television?(%{kind: kind}), do: kind == :samsung_tv
-
-  @doc "Whether a push turns it off. A Roku stays awake, and an old Samsung TV goes off with its player."
-  @spec turns_off?(t()) :: boolean()
-  def turns_off?(%{kind: kind}), do: kind in [:apple_tv, :samsung_tv]
+  @doc "Whether it is of this type, eg `\"tv\"`."
+  @spec is?(t(), String.t()) :: boolean()
+  def is?(%{device: device}, type), do: Device.is?(device, type)
 
   @doc """
-  Whether it gets one key at a time, as `Orac.House.Line` says. Home Assistant sends the keys for a Samsung
-  TV side by side, and it is done with each one only 1 second later. So none of them waits there, and a person
-  would wait for each one here. An old one is done with a key at once, and two keys at the same moment can end
-  with an error, although both arrive.
-  """
-  @spec one_at_a_time?(t()) :: boolean()
-  def one_at_a_time?(%{kind: kind}), do: kind != :samsung_tv
+  The device with every entity that Orac needs of it.
 
-  @doc "What its report says while it is on, or awake."
-  @spec awake(t()) :: condition()
+  Its file can name only one of them. The others then have the same name, as Home Assistant gives them to a new device.
+  """
+  @spec new(Device.t()) :: t()
+  def new(%{entities: []} = device), do: %__MODULE__{device: device}
+
+  def new(%{entities: entities, type: type} = device) do
+    named = fn kind -> Enum.find(entities, &String.starts_with?(&1, kind <> ".")) end
+    {player, remote} = pair(named.("media_player"), named.("remote"), hd(entities))
+
+    sensor =
+      if Device.is?(device, "apple-tv"), do: named.("binary_sensor") || text_field(remote)
+
+    # Without a command, nothing goes to its remote.
+    remote = if Enum.any?(type.keys, &(&1.command != nil)), do: remote
+    %__MODULE__{device: device, player: player, remote: remote, sensor: sensor}
+  end
+
+  defp pair(nil, "remote." <> id = remote, _first), do: {"media_player." <> id, remote}
+  defp pair("media_player." <> id = player, nil, _first), do: {player, "remote." <> id}
+  defp pair(nil, nil, first), do: {first, nil}
+  defp pair(player, remote, _first), do: {player, remote}
+
+  defp text_field("remote." <> id), do: "binary_sensor.#{id}_keyboard_focus"
+  defp text_field(nil), do: nil
+
+  @doc "The TV that this player plays on, or `nil` when that one is not among `things`."
+  @spec tv(t(), things :: [t()]) :: t() | nil
+  def tv(%{device: %{tv: id}}, things), do: id && Enum.find(things, &(&1.device.id == id))
+
+  @doc "What Home Assistant has for this device. Its hub is there too."
+  @spec entities(t()) :: [String.t()]
+  def entities(%{device: %{hub: hub}} = appliance),
+    do: Enum.filter([hub && hub.entity | own_entities(appliance)], & &1)
+
+  defp own_entities(%{player: player, remote: remote, sensor: sensor}),
+    do: [player, remote, sensor]
+
+  @doc "The device with only those of its entities that are there. It is `nil` when no way to it is left."
+  @spec only(t(), (entity :: String.t() -> boolean())) :: t() | nil
+  def only(%{device: %{hub: hub}} = appliance, there?) do
+    [player, remote, sensor] =
+      for entity <- own_entities(appliance), do: if(entity != nil and there?.(entity), do: entity)
+
+    if player || remote || hub,
+      do: %{appliance | player: player, remote: remote, sensor: sensor}
+  end
+
+  @doc "What its report says while it is on, or awake. It is `nil` for a device with no report."
+  @spec awake(t()) :: condition() | nil
+  def awake(%{player: nil}), do: nil
   def awake(%{player: player}), do: {player, @awake}
 
   @doc "What its report says while it is on, and nothing plays on it."
-  @spec idle(t()) :: condition()
+  @spec idle(t()) :: condition() | nil
+  def idle(%{player: nil}), do: nil
   def idle(%{player: player}), do: {player, ["idle"]}
 
   @doc "What its report says while it is off, or asleep."
-  @spec asleep(t()) :: condition()
-  def asleep(%{kind: kind, player: player}) when kind in [:samsung_tv, :old_samsung_tv],
-    do: {player, ["off", "unavailable"]}
+  @spec asleep(t()) :: condition() | nil
+  def asleep(%{player: nil}), do: nil
 
-  def asleep(%{player: player}), do: {player, ["off"]}
+  def asleep(%{player: player} = appliance),
+    do: {player, if(is?(appliance, "tv"), do: ["off", "unavailable"], else: ["off"])}
 
-  @doc "What has to be so before one of its keys can go out."
+  @doc "What has to be so before one of its own commands can go out."
   @spec takes_keys(t()) :: condition()
-  def takes_keys(%{kind: kind, player: player}) when kind in [:samsung_tv, :old_samsung_tv],
-    do: {player, ["on"]}
-
-  def takes_keys(%{kind: :apple_tv, remote: remote}), do: {remote, ["on"]}
-  def takes_keys(%{kind: :roku, remote: remote}), do: {remote, ["on", "off"]}
-
-  @doc "What each of its keys sends, and when that key works."
-  @spec keys(t()) :: %{Key.t() => {:if, condition(), HomeAssistant.action()}}
-  def keys(appliance) do
-    named =
-      for key <- Key.all(),
-          appliance.volume? or key not in Key.sound(),
-          name = Key.own_name(appliance.kind, key),
-          into: %{},
-          do: {key, {:if, takes_keys(appliance), press(appliance, name)}}
-
-    Map.merge(named, power(appliance))
+  def takes_keys(appliance) do
+    if is?(appliance, "tv") and appliance.player != nil,
+      do: awake(appliance),
+      else: reached(appliance)
   end
 
-  @doc "The steps of a push that starts to watch this player, on this television if there is one."
-  @spec watch(t(), t() | nil) :: [step()]
-  def watch(player, nil), do: connection(player) ++ [wake(player)]
+  # Home Assistant reaches most remotes also while the device sleeps. That of an Apple TV is off as long as Home Assistant
+  # is not connected to it.
+  defp reached(%{remote: remote, device: %{type: type}}),
+    do: {remote, if(type.connect_first?, do: ["on"], else: @reached)}
 
-  def watch(player, television) do
-    {:if, can_turn_on, turn_on} = keys(television).power_on
-    turn_on = %{condition: can_turn_on, action: turn_on, waits?: false}
-    connection(player) ++ [wake(player), turn_on | choose_input(player, television)]
+  @doc "What each of its keys does. A key with no way to the device is not there."
+  @spec uses(t()) :: uses()
+  def uses(%{device: %{type: %{keys: keys}}} = appliance) do
+    add_play_pause(
+      for %{key: key} = one <- keys, use = way(appliance, one), into: %{}, do: {key, use}
+    )
+  end
+
+  defp way(appliance, %{key: key} = one) do
+    case {own(appliance, one), through_hub(appliance, one)} do
+      {own, nil} -> own
+      {own, by_hub} when own == nil or key in @power -> by_hub
+      {own, by_hub} -> {:direct, own, by_hub}
+    end
+  end
+
+  defp own(%{remote: "" <> _} = appliance, %{key: key, command: "" <> command}) do
+    # These two keys are for a device that is off.
+    condition =
+      if key in [:power, :power_on], do: reached(appliance), else: takes_keys(appliance)
+
+    {:if, condition, press(appliance.remote, command)}
+  end
+
+  defp own(%{player: "" <> _} = appliance, %{key: key, command: nil}), do: action(appliance, key)
+  defp own(_no_way, _key), do: nil
+
+  # What Home Assistant can do with a device that has no command for it.
+  defp action(%{player: player}, :power_on),
+    do: {:if, can_turn_on(player), call(player, "turn_on")}
+
+  defp action(%{player: player} = appliance, :power_off),
+    do: {:if, awake(appliance), call(player, "turn_off")}
+
+  defp action(%{player: "media_player." <> _ = player}, key)
+       when key in [:volume_up, :volume_down, :mute],
+       do: {:speaker, player}
+
+  defp action(_appliance, _key), do: nil
+
+  # Only a `media_player` says whether Home Assistant can turn it on.
+  defp can_turn_on("media_player." <> _ = player), do: {:can_turn_on, player}
+  defp can_turn_on(entity), do: {entity, ["off"]}
+
+  defp call(entity, service) do
+    [domain, _id] = String.split(entity, ".", parts: 2)
+    %{service: "#{domain}.#{service}", entity: entity, data: %{}}
+  end
+
+  @doc "What sends this key through the hub of the device, or `nil`."
+  @spec by_hub(t(), Key.t() | String.t()) :: HomeAssistant.action() | nil
+  def by_hub(%{device: %{type: %{keys: keys}}} = appliance, key) do
+    one = Enum.find(keys, &(&1.key == key))
+    one && through_hub(appliance, one)
+  end
+
+  defp through_hub(%{device: %{hub: %{} = hub, type: type}}, %{by_hub: "" <> command}) do
+    hold = if type.hold, do: %{hold_secs: type.hold}, else: %{}
+    press(hub.entity, command, Map.put(hold, :device, hub.name))
+  end
+
+  defp through_hub(_no_hub, _or_no_command), do: nil
+
+  # Home Assistant waits 0.4 seconds after each command, unless the call says not to.
+  defp press(remote, command, more \\ %{}) do
+    data = Map.merge(more, %{command: command, delay_secs: 0})
+    %{service: "remote.send_command", entity: remote, data: data}
+  end
+
+  # No hub has one key for play and pause, and neither has a Samsung TV. So the core takes turns there.
+  defp add_play_pause(%{play: {:if, _condition, _own}, pause: _, play_pause: _} = uses), do: uses
+
+  defp add_play_pause(%{play: _by_hub_too, pause: _, play_pause: own} = uses),
+    do: %{uses | play_pause: {:direct, own, :play_or_pause}}
+
+  defp add_play_pause(%{play: _, pause: _} = uses),
+    do: Map.put(uses, :play_pause, :play_or_pause)
+
+  defp add_play_pause(uses), do: uses
+
+  @doc "Whether this action goes to the device."
+  @spec takes?(t(), HomeAssistant.action()) :: boolean()
+  def takes?(%{device: %{hub: hub}} = appliance, %{entity: entity, data: data}) do
+    entity in own_entities(appliance) or
+      (hub != nil and hub == %{entity: entity, name: data[:device]})
   end
 
   @doc """
-  The step that connects Home Assistant to an Apple TV, by its remote there. That remote is off until then. It
-  sends no wake, and a second one changes nothing.
+  The steps of a push for one key of this device, eg the On of a player. There are none for a key that it does not have.
+
+  A step for a device that is on already, or off already, is one that nobody needs. Every other step waits until the device
+  takes the key.
   """
-  @spec connect(remote :: String.t()) :: step()
-  def connect(remote) do
-    action = %{service: "remote.turn_on", entity: remote, data: %{}}
-    %{condition: {remote, ["off"]}, action: action, waits?: false}
+  @spec steps(t(), Key.t() | String.t()) :: [step()]
+  def steps(appliance, :power_off) do
+    for %{condition: condition} = step <- step(uses(appliance)[:power_off], false),
+        do: %{step | condition: awake(appliance) || condition}
   end
 
+  def steps(appliance, key) do
+    if turns_on?(appliance, key),
+      do: connect(appliance) ++ wake(appliance),
+      else: step(uses(appliance)[key], true)
+  end
+
+  @doc "Whether this key turns the device on, or wakes it."
+  @spec turns_on?(t(), Key.t() | String.t()) :: boolean()
+  def turns_on?(appliance, key), do: key in [:power_on, key_for_on(appliance)]
+
+  @doc "Whether it has a key that turns it on, or one that turns it off."
+  @spec goes_on_or_off?(t()) :: boolean()
+  def goes_on_or_off?(appliance) do
+    uses = uses(appliance)
+    Enum.any?([key_for_on(appliance), :power_off], &is_map_key(uses, &1))
+  end
+
+  # `wakes by` says which key does it, if On does not. For a TV with `seen by`, that key is only the last way.
+  defp key_for_on(%{device: %{seen_by: nil, type: %{wakes_by: key}}}) when key != nil, do: key
+  defp key_for_on(_appliance), do: :power_on
+
+  # A player can be away for a while, eg a Roku that gets its power from the TV. A TV that cannot come on now is on
+  # already, or its player turns it on.
+  defp wake(appliance) do
+    case key_for_on(appliance) do
+      :power -> turn_over(appliance)
+      key -> step(uses(appliance)[key], is?(appliance, "player"))
+    end
+  end
+
+  # The one key for on and off turns off a device that is on. So it needs a report that says that the device is off.
+  defp turn_over(appliance) do
+    with {_player, _states} = asleep <- asleep(appliance),
+         [%{action: action}] <- step(uses(appliance)[:power], false) do
+      [%{condition: asleep, action: action, waits?: false}]
+    else
+      _no_report_or_no_key -> []
+    end
+  end
+
+  defp step({:if, condition, action}, waits?),
+    do: [%{condition: condition, action: action, waits?: waits?}]
+
+  defp step({:direct, own, _by_hub}, waits?), do: step(own, waits?)
+
+  defp step(%{entity: hub} = by_hub, waits?),
+    do: [%{condition: {hub, @reached}, action: by_hub, waits?: waits?}]
+
+  # The volume of a speaker has no step, because nobody knows from which level it goes on.
+  defp step(_sound_or_a_turn_or_no_key, _waits?), do: []
+
   @doc """
-  The wakes that a push can send after its first one, or `nil` for a player that gets no more than one.
+  The step that connects Home Assistant to a device that takes no key before that, eg an Apple TV. Its remote is off until
+  then. It sends no wake, and a second one changes nothing.
+  """
+  @spec connect(t()) :: [step()]
+  def connect(%{remote: "" <> _ = remote, device: %{type: %{connect_first?: true}}}),
+    do: [%{condition: {remote, ["off"]}, action: call(remote, "turn_on"), waits?: false}]
+
+  def connect(_appliance), do: []
+
+  @doc """
+  The wakes that a push can send after its first one, or `nil` for a device that gets no more than one.
 
   An Apple TV can sleep on after a wake, and then a later one helps. A Roku does not sleep. The key that a push
   sends there opens its home screen, so a second one could take away what a person has chosen by then.
   """
   @spec wakes(t()) :: wakes() | nil
-  def wakes(%{kind: :apple_tv} = player) do
-    %{condition: takes_keys, action: wake} = wake(player)
+  def wakes(%{player: "" <> _ = player, device: %{type: %{more_wakes: more}}} = appliance)
+      when more > 0 do
+    case wake(appliance) do
+      [%{condition: condition, action: wake}] ->
+        %{
+          condition: condition,
+          action: wake,
+          over: {player, ["unavailable" | @awake]},
+          left: more,
+          awake: awake(appliance)
+        }
 
-    %{
-      condition: takes_keys,
-      action: wake,
-      over: {player.player, ["unavailable" | @awake]},
-      left: @more_wakes,
-      awake: awake(player)
-    }
+      [] ->
+        nil
+    end
   end
 
-  def wakes(_player), do: nil
-
-  @doc "The step that turns it off. It goes out only to an appliance that is on."
-  @spec off(t()) :: step()
-  def off(appliance) do
-    {:if, _takes_keys, turn_off} = keys(appliance).power_off
-    %{condition: awake(appliance), action: turn_off, waits?: false}
-  end
-
-  defp connection(%{kind: :apple_tv, remote: remote}), do: [connect(remote)]
-  defp connection(_player), do: []
-
-  # A player can be away for a while, eg a Roku that gets its power from the television.
-  defp wake(player) do
-    {:if, takes_keys, wake} = keys(player)[wake_key(player)]
-    %{condition: takes_keys, action: wake, waits?: true}
-  end
-
-  defp wake_key(%{kind: :apple_tv}), do: :power_on
-  defp wake_key(%{kind: :roku}), do: :home
-
-  defp choose_input(%{input: nil}, _television), do: []
-
-  defp choose_input(%{input: input}, television) do
-    {:if, takes_keys, choose} = Map.fetch!(keys(television), input)
-    [%{condition: takes_keys, action: choose, waits?: true}]
-  end
-
-  defp power(%{kind: kind}) when kind in [:roku, :old_samsung_tv], do: %{}
-
-  defp power(%{kind: :apple_tv} = player) do
-    %{
-      power_on: {:if, takes_keys(player), press(player, "wakeup")},
-      power_off: {:if, takes_keys(player), press(player, "suspend")}
-    }
-  end
-
-  # Its key for off is one key for on and off, so it may go only to a television that is on.
-  defp power(%{kind: :samsung_tv, player: player} = television) do
-    %{
-      power_on:
-        {:if, {:can_turn_on, player},
-         %{service: "media_player.turn_on", entity: player, data: %{}}},
-      power_off:
-        {:if, takes_keys(television),
-         %{service: "media_player.turn_off", entity: player, data: %{}}}
-    }
-  end
-
-  # Home Assistant waits 0.4 seconds after each command, unless the call says not to.
-  defp press(%{remote: remote}, name) do
-    data = %{command: name, delay_secs: 0}
-    %{service: "remote.send_command", entity: remote, data: data}
-  end
+  def wakes(_appliance), do: nil
 end

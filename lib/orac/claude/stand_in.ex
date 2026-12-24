@@ -54,7 +54,8 @@ defmodule Orac.Claude.StandIn do
     trouble = Enum.find_value(@troubles, fn {words, trouble} -> if text =~ words, do: trouble end)
     keys = for word <- String.split(text), word in @keys, do: word
     sound = Enum.find_value(@sound, fn {word, keys} -> if text =~ word, do: keys end)
-    room = Enum.find(rooms, &(text =~ &1.name)) || Enum.find(rooms, hd(rooms), &open?(&1, house))
+    named = Enum.find(rooms, &(text =~ &1.name)) || Enum.find(rooms, &open?(&1, house))
+    room = named || List.first(rooms)
 
     cond do
       trouble ->
@@ -65,6 +66,9 @@ defmodule Orac.Claude.StandIn do
 
       text =~ "story" ->
         say.(@story)
+
+      room == nil ->
+        say.("There is no room yet.")
 
       sound ->
         call("press_keys", %{"room" => room.id, "keys" => sound}, say)
@@ -82,8 +86,12 @@ defmodule Orac.Claude.StandIn do
 
   # The words of the prompt name each room and each tile with its id in brackets.
   defp rooms(system) do
-    for [_line, name, id, tiles] <- Regex.scan(~r/^(\S.*) \((\w+)\)\n  tiles: (.*)$/m, system) do
-      %{name: String.downcase(name), id: id, tiles: Regex.scan(~r/([^,()]+) \((\w+)\)/, tiles)}
+    for [_line, name, id, tiles] <- Regex.scan(~r/^(\S.*) \((\S+)\)\n  tiles: (.*)$/m, system) do
+      %{
+        name: String.downcase(name),
+        id: id,
+        tiles: Regex.scan(~r/([^,()]+) \(([^\s()]+)\)/, tiles)
+      }
     end
   end
 

@@ -80,7 +80,6 @@ defmodule Orac.Files.Type do
     "inputs" => {:inputs, [], Key.inputs()},
     "volume" => {:volume, [:volume_up, :volume_down], []},
     "mute" => {nil, [:mute], []},
-    "text" => {nil, [], []},
     "brightness" => {:brightness, [:brightness_up, :power, :brightness_down], []},
     "warmth" => {:colours, [:colour_warm, :colour_white, :colour_cold], []},
     "colour" =>
@@ -109,37 +108,39 @@ defmodule Orac.Files.Type do
   @spec abilities() :: [String.t()]
   def abilities, do: Map.keys(@can)
 
-  @doc "A type that builds on no other one."
-  @spec first(String.t(), [Fields.value()]) :: {:ok, t()} | {:error, [Fields.wrong()]}
-  def first(id, can) do
+  @doc "A type that builds on no other one. It can do nothing yet."
+  @spec new(String.t()) :: t()
+  def new(id), do: %__MODULE__{id: id, is: [id], can: [], blocks: [], keys: []}
+
+  @doc "The type with these words after `can` too, or what is wrong with them."
+  @spec able(t(), [Fields.value()]) :: {:ok, t()} | {:error, [Fields.wrong()]}
+  def able(type, can) do
     case for {word, line} <- can, not is_map_key(@can, Word.plain(word)), do: {word, line} do
       [] ->
         can = for {word, _line} <- can, do: Word.plain(word)
+        blocks = for word <- can, {block, _actions, _keys} = @can[word], block != nil, do: block
+        actions = for word <- can, {_block, actions, _keys} = @can[word], key <- actions, do: key
+        there = for %{key: key} <- type.keys, do: key
 
-        blocks =
-          for word <- can,
-              {block, _actions, _keys} = @can[word],
-              block != nil,
-              uniq: true,
-              do: block
-
-        keys =
-          for word <- can,
-              {_block, actions, _keys} = @can[word],
-              key <- actions,
-              uniq: true,
-              do: named(key)
-
-        {:ok, %__MODULE__{id: id, is: [id], can: can, blocks: blocks, keys: keys}}
+        {:ok,
+         %{
+           type
+           | can: Enum.uniq(type.can ++ can),
+             blocks: Enum.uniq(type.blocks ++ blocks),
+             keys: type.keys ++ Enum.map(Enum.uniq(actions) -- there, &named/1),
+             left_out: Enum.reject(type.left_out, &(&1 in keys_of(can)))
+         }}
 
       wrong ->
-        {:error,
-         for(
-           {word, line} <- wrong,
-           do: {line, "nothing can #{word}#{Word.hint(word, abilities())}"}
-         )}
+        {:error, for({word, line} <- wrong, do: {line, cannot(Word.plain(word), word)})}
     end
   end
+
+  # A person can look for this word, because a text goes to these two from the page.
+  defp cannot("text", _word),
+    do: "take the word text out, because a roku and an apple-tv take a text by themselves"
+
+  defp cannot(_plain, word), do: "nothing can #{word}#{Word.hint(word, abilities())}"
 
   # Every key that a thing with these abilities can have.
   defp keys_of(can) do
@@ -190,7 +191,7 @@ defmodule Orac.Files.Type do
       |> each(fields[:keys], &add(&1, &2, way, false))
       |> each(fields[:inputs], &add(&1, &2, way, true))
       |> each(fields[:rename], &rename/2)
-      |> each(fields[:without], &leave_out/2)
+      |> leave_out(fields[:without])
       |> each(List.wrap(fields[:wakes_by]), &wakes_by/2)
 
     {type, wrong_ask} = each({%{type | ask: ask(type, fields)}, []}, fields[:ask], &ask_first/2)
@@ -284,8 +285,12 @@ defmodule Orac.Files.Type do
     end
   end
 
-  defp leave_out(type, word) do
-    case find(type, word) do
+  # Two of these words can have a key in common, eg Volume and Mute. So Orac looks for each one in the type as it was.
+  defp leave_out({whole, _wrong} = type_and_wrong, words),
+    do: each(type_and_wrong, words, &leave_out(&1, &2, whole))
+
+  defp leave_out(type, word, whole) do
+    case find(whole, word) do
       {:ok, {:key, key}} ->
         {:ok, %{type | keys: List.delete(type.keys, key), left_out: [key.key | type.left_out]}}
 
@@ -301,7 +306,7 @@ defmodule Orac.Files.Type do
          }}
 
       :error ->
-        {:error, has_no(type, word)}
+        {:error, has_no(whole, word)}
     end
   end
 
@@ -318,6 +323,28 @@ defmodule Orac.Files.Type do
   defp wakes_by(type, word) do
     with {:ok, key} <- key(type, word), do: {:ok, %{type | wakes_by: key}}
   end
+
+  @doc """
+  The keys that Claude presses only after a person said yes: those that can turn the thing off, and those after `ask`.
+
+  Orac does not know a key that only a file has. So the command of such a key says whether it can turn the thing off.
+  """
+  @spec asks(t()) :: [Key.t() | String.t()]
+  def asks(%{keys: keys, ask: ask}),
+    do: for(%{key: key} = one <- keys, key in ask or turns_off?(one), do: key)
+
+  defp turns_off?(%{key: key}) when is_atom(key), do: Key.turns_off?(key)
+
+  # Eg `KEY_POWEROFF`, `PowerToggle` or `Standby`.
+  defp turns_off?(%{command: command, by_hub: by_hub}) do
+    commands = for "" <> command <- [command, by_hub], do: command
+    Enum.any?(commands, &(&1 =~ ~r/power|off|standby|sleep|suspend/i))
+  end
+
+  @doc "Whether the thing has a command for this key. Without one, only an action of Home Assistant can do the same."
+  @spec command?(t(), Key.t() | String.t()) :: boolean()
+  def command?(%{keys: keys}, key),
+    do: Enum.any?(keys, &(&1.key == key and (&1.command != nil or &1.by_hub != nil)))
 
   @doc "The key of the thing with this word, or what is wrong with the word."
   @spec key(t(), String.t()) :: {:ok, Key.t() | String.t()} | {:error, String.t()}

@@ -1,0 +1,192 @@
+defmodule Orac.House.Controls do
+  @moduledoc """
+  The keys of a device or an activity: what each one does, and what a screen shows of them.
+
+  The volume belongs to what plays the sound. So these keys can go to another device than the others:
+
+  - The line `sound` in the file of a device says where its sound comes from.
+  - With no such line, a TV and a speaker play their own sound, and a player plays it on the TV of its room.
+  - A player has its own keys for the volume where no TV of its room is in Home Assistant.
+
+  When the device with the sound is not in Home Assistant, there are no keys for the volume. Those of another device would
+  change a level that nobody hears.
+
+  An activity has the keys of a remote that its own device has, and each other key that its panel names.
+  """
+
+  alias Orac.Files.{Activity, Type}
+  alias Orac.House.{Appliance, Key, Keyboard, Panel}
+
+  @enforce_keys [:id, :name, :uses, :has]
+  defstruct [
+    :id,
+    :name,
+    :uses,
+    :has,
+    :level,
+    :keyboard,
+    asks: [],
+    asleep: [],
+    words: %{},
+    panel: %Panel{rows: []}
+  ]
+
+  @typedoc """
+  `uses` says what each key does, and `has` has the keys in the order for a screen. `asks`, `words` and `panel` are those of
+  `Orac.House.Device`. `level` is the entity that reports the level of the sound. `asleep` is what has to be so while a
+  device is off. It is empty for a device with no report. `keyboard` is how a text goes to an activity.
+  """
+  @type t :: %__MODULE__{
+          id: String.t(),
+          name: String.t(),
+          uses: uses(),
+          has: [Key.t() | String.t()],
+          level: String.t() | nil,
+          asks: [Key.t() | String.t()],
+          asleep: [Appliance.condition()],
+          keyboard: Keyboard.t() | nil,
+          words: %{(Key.t() | String.t()) => String.t()},
+          panel: Panel.t()
+        }
+
+  @typedoc """
+  What each key does. Beside the ways of `Orac.House.Appliance`, a key can do what a push on a tile does. The On of a player
+  is such a key, because its activity turns the TV on too.
+  """
+  @type uses :: %{(Key.t() | String.t()) => Appliance.use() | {:push, tile :: String.t()}}
+
+  # The blocks that come from the keys themselves.
+  @by_keys [:remote, :volume, :inputs, :modes]
+
+  @doc "The keys of a device. `activities` are those of its room, and `things` are the devices of the whole house."
+  @spec of_device(Appliance.t(), [Activity.t()], [Appliance.t()]) :: t()
+  def of_device(%{device: device} = appliance, activities, things) do
+    sound = sound(appliance, things)
+    uses = appliance |> uses(sound) |> plain_power() |> start_by_tile(appliance, activities)
+
+    controls = controls(device, uses, device.type, device)
+    %{controls | asleep: asleep(appliance), level: sound && sound.player}
+  end
+
+  defp asleep(appliance) do
+    case Appliance.asleep(appliance) do
+      nil -> []
+      asleep -> connected(appliance) ++ [asleep]
+    end
+  end
+
+  # Home Assistant also says "off" of an Apple TV that it is not connected to. Behind a hub, that one can be on then, because
+  # its keys go through the hub.
+  defp connected(%{remote: "" <> _ = remote, device: %{hub: %{}, type: %{connect_first?: true}}}),
+    do: [{remote, ["on"]}]
+
+  defp connected(_appliance), do: []
+
+  @doc """
+  The keys of an activity. `appliance` is the one that gets them. An activity can have none, eg one for music. Then it has
+  the volume of `sound`.
+  """
+  @spec of_activity(Activity.t(), Appliance.t() | nil, Appliance.t() | nil, [Appliance.t()]) ::
+          t()
+  def of_activity(activity, nil, sound, _things) do
+    uses = if sound, do: sound |> Appliance.uses() |> Map.take(Key.sound()), else: %{}
+    %{controls(activity, uses, Type.new("activity"), activity) | level: sound && sound.player}
+  end
+
+  def of_activity(activity, %{device: %{type: type}} = appliance, _sound, things) do
+    sound = sound(appliance, things)
+    uses = appliance |> uses(sound) |> Map.take(Key.remote() ++ named(activity.rows, type))
+    controls = %{controls(activity, uses, type, activity) | keyboard: Keyboard.new(appliance)}
+    %{controls | level: sound && sound.player}
+  end
+
+  @doc "The device that the sound of this one comes from, as far as Orac can change its volume, or `nil`."
+  @spec sound(Appliance.t(), [Appliance.t()]) :: Appliance.t() | nil
+  def sound(appliance, things), do: sound(appliance, things, [])
+
+  # Two files can name each other. Then nobody knows where the sound comes from.
+  defp sound(%{device: %{id: id}} = appliance, things, before) do
+    before = [id | before]
+
+    cond do
+      appliance.device.sound != nil ->
+        other = Enum.find(things, &(&1.device.id == appliance.device.sound))
+        if other && other.device.id not in before, do: sound(other, things, before)
+
+      tv = tv_with_sound(appliance, things) ->
+        sound(tv, things, before)
+
+      own_sound?(appliance) ->
+        appliance
+
+      true ->
+        nil
+    end
+  end
+
+  # The TV of a player, if somebody can hear it there.
+  defp tv_with_sound(player, things) do
+    tv = Appliance.tv(player, things)
+    if tv && (tv.device.sound != nil or own_sound?(tv)), do: tv
+  end
+
+  defp own_sound?(appliance) do
+    uses = Appliance.uses(appliance)
+    Enum.any?(Key.sound(), &is_map_key(uses, &1))
+  end
+
+  defp uses(appliance, sound) do
+    volume = if sound, do: sound |> Appliance.uses() |> Map.take(Key.sound()), else: %{}
+    appliance |> Appliance.uses() |> Map.drop(Key.sound()) |> Map.merge(volume)
+  end
+
+  # With a key for on and a key for off, a person knows what a press does. The third key, which does
+  # one or the other, then only adds a doubt.
+  defp plain_power(%{power_on: _on, power_off: _off} = uses), do: Map.delete(uses, :power)
+  defp plain_power(uses), do: uses
+
+  defp start_by_tile(%{power_on: _alone} = uses, %{device: %{id: id, hub: nil}} = one, activities) do
+    activity = Enum.find(activities, &(&1.remote == id and &1.hub == nil))
+
+    if activity && Appliance.is?(one, "player"),
+      do: %{uses | power_on: {:push, activity.id}},
+      else: uses
+  end
+
+  defp start_by_tile(uses, _appliance, _activities), do: uses
+
+  # The keys that the panel of an activity names, also the ones that no remote has.
+  defp named(rows, type) do
+    Enum.flat_map(List.flatten(rows), fn
+      {:key, key, _word} -> [key]
+      {:block, :inputs} -> inputs(type)
+      _another_part -> []
+    end)
+  end
+
+  defp inputs(type), do: for(%{key: key, input?: true} <- type.keys, do: key)
+
+  defp controls(%{id: id, name: name}, uses, type, %{rows: rows, standard: standard}) do
+    own = for %{key: key} <- type.keys, is_binary(key), do: key
+    has = Enum.filter(Key.all() ++ own, &is_map_key(uses, &1))
+    words = words(type, has)
+
+    panel =
+      Panel.new(rows, standard, %{
+        blocks: type.blocks -- @by_keys,
+        keys: for(key <- has, do: {key, words[key] || Key.label(key)}),
+        inputs: Enum.filter(inputs(type), &(&1 in has))
+      })
+
+    asks = for key <- Type.asks(type), key in has, do: key
+    %__MODULE__{id: id, name: name, uses: uses, has: has, asks: asks, words: words, panel: panel}
+  end
+
+  defp words(type, has) do
+    for %{key: key, words: [word | _others]} <- type.keys,
+        key in has,
+        is_binary(key) or word != Key.label(key),
+        into: %{},
+        do: {key, word}
+  end
+end

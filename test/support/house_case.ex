@@ -1,7 +1,8 @@
 defmodule Orac.HouseCase do
   @moduledoc """
-  A house for a test: the Den, whose hub has the kinds of key that real hubs have. The Snug is a room
-  with no hub.
+  A house for a test. It comes from files, as a person writes them.
+
+  The Den has a Harmony Hub, and this hub has only a few keys, so that a test can name them all. The Snug has no hub.
 
   `start_house/2` starts a house of its own for the test. The test is its link to Home Assistant and
   its clock: `sent/0` gives the actions of the house, `say/2` says what Home Assistant would say, and
@@ -17,63 +18,109 @@ defmodule Orac.HouseCase do
 
   use ExUnit.CaseTemplate
 
-  alias Orac.{House, House.Plan, House.Server, TestClock}
+  alias Orac.{Files, House, TestClock}
+  alias Orac.House.{Panel, Plan, Server, TypedText}
 
   @remote "remote.den"
   @speaker "media_player.den"
 
-  @hub %{
-    "name" => "Den Hub",
-    "activities" => [
-      %{
-        "name" => "Watch Films",
-        "television" => "Television",
-        "input" => "InputHdmi1",
-        "keys" => %{
-          "DirectionUp" => %{"device" => "Player", "command" => "DirectionUp"},
-          "Select" => %{"device" => "Player", "command" => "OK"},
-          "Back" => %{"device" => "Player", "command" => "Back"},
-          "Play" => %{"device" => "Player", "command" => "Play"},
-          "Pause" => %{"device" => "Player", "command" => "Pause"},
-          "VolumeUp" => %{"device" => "Speaker", "command" => "VolumeUp"},
-          "VolumeDown" => %{"device" => "Speaker", "command" => "VolumeDown"},
-          "Mute" => %{"device" => "Speaker", "command" => "Mute"}
-        }
-      },
-      %{
-        "name" => "Watch TV",
-        "television" => "Television",
-        "input" => nil,
-        "keys" => %{
-          "DirectionUp" => %{"device" => "Television", "command" => "DirectionUp"},
-          "Return" => %{"device" => "Television", "command" => "Return"},
-          "ChannelUp" => %{"device" => "Television", "command" => "ChannelUp"}
-        }
-      }
-    ],
-    "devices" =>
-      for {name, type, keys} <- [
-            {"Player", "AppleTV", ~w(DirectionUp Select Play Pause Pair)},
-            {"Box", "PVR", ~w(Play Pause PowerToggle)},
-            {"Speaker", "Amplifier", ~w(VolumeUp VolumeDown Mute)},
-            {"Television", "Television",
-             ~w(DirectionUp VolumeUp PowerOn PowerOff PowerToggle Sleep InputHdmi1 Factory)}
-          ] do
-        keys = Map.new(keys, &{&1, %{"device" => name, "command" => &1}})
-        %{"name" => name, "type" => type, "keys" => keys}
-      end
+  @hub """
+  can: power, keys, channels, inputs, volume, mute
+  hold: 0.2 seconds
+  keys:
+    Up: DirectionUp
+    OK: Select
+    Back: Back
+    Channel up: ChannelUp
+    Play: Play
+    Pause: Pause
+    Volume up: VolumeUp
+    Volume down: VolumeDown
+    Mute: Mute
+    Power: PowerToggle
+    On: PowerOn
+    Off: PowerOff
+    Sleep: Sleep
+  inputs:
+    HDMI 1: InputHdmi1
+  """
+
+  # What a person puts into the Den. Two of its keys have other names in the hub.
+  @den %{
+    television: """
+    type: tv
+    hub: remote.den
+    hub name: Television
+    sound: speaker
+    without: OK, Play, Pause
+    keys:
+      Back: Return
+    """,
+    box: """
+    type: player
+    hub: remote.den
+    hub name: Box
+    without: On, Off, Sleep, Up, OK, Back
+    """,
+    player: """
+    type: apple-tv
+    hub: remote.den
+    hub name: Player
+    input: HDMI 1
+    without: Power, On, Off, Sleep
+    keys:
+      OK: OK
+    """,
+    speaker: """
+    type: speaker
+    entity: media_player.den
+    """
   }
 
-  @room [
-    name: "The Den",
-    hub: "Den Hub",
-    remote: @remote,
-    speaker: @speaker,
-    tiles: [
-      [name: "Lamp", entity: "light.den", push: "light.toggle", on: "on"],
-      [name: "Good Night", entity: "scene.night", push: "scene.turn_on"]
-    ]
+  @activities %{
+    watch_films: """
+    hub: remote.den
+    hub name: Watch Films
+    remote: player
+    """,
+    watch_tv: """
+    hub: remote.den
+    hub name: Watch TV
+    remote: television
+    """
+  }
+
+  # The files have no tile for a lamp or for a scene yet. So the test puts these into the plan by hand.
+  @lamp %{
+    id: "home/the-den/lamp",
+    name: "Lamp",
+    entity: "light.den",
+    turns_off?: false,
+    asks?: false,
+    on: {:state, "on"},
+    action: %{service: "light.toggle", entity: "light.den", data: %{}}
+  }
+
+  @tiles [
+    @lamp,
+    %{
+      id: "home/the-den/good-night",
+      name: "Good Night",
+      entity: "scene.night",
+      turns_off?: false,
+      asks?: false,
+      on: nil,
+      action: %{service: "scene.turn_on", entity: "scene.night", data: %{}}
+    }
   ]
+
+  # What a person puts into the Snug, by the kind of the device: the name of the file, and its type.
+  @snug %{
+    samsung_tv: {"television", "type: samsung-tv"},
+    old_samsung_tv: {"old-television", "type: old-samsung-tv\nwithout: On, Off"},
+    apple_tv: {"apple-tv", "type: apple-tv"},
+    roku: {"roku", "type: roku"}
+  }
 
   using do
     quote do
@@ -85,25 +132,88 @@ defmodule Orac.HouseCase do
 
   def remote, do: @remote
   def speaker, do: @speaker
-  def den(more \\ []), do: Plan.build(@room ++ more, @hub)
+
+  @doc "The tile for the lamp of the Den, for a test that puts it into a plan by hand."
+  def lamp, do: @lamp
+
+  @doc """
+  The plan of each room that these files describe. A mistake in one of them ends the test.
+
+  Orac reads files once in a while, and a test asks for the same room again and again. So this keeps each answer.
+  """
+  def plans(files) do
+    key = {__MODULE__, files}
+    with nil <- :persistent_term.get(key, nil), do: read(key, files)
+  end
+
+  defp read(key, files) do
+    {[house], mistakes} = Files.read(files)
+    if mistakes != [], do: raise(Enum.map_join(mistakes, "\n", &Files.Mistake.message/1))
+    plans = Plan.all(house)
+    :persistent_term.put(key, plans)
+    plans
+  end
+
+  @doc "The plan of each room of the made-up house, with which the app starts."
+  def made_up do
+    {:ok, files} = :orac |> Application.app_dir("priv/made-up-house") |> Files.Folder.read()
+    plans(files)
+  end
+
+  @doc """
+  The Den. `more` has more lines for a file of it, eg `television: "seen by: speaker"` or `watch_films: "before off: Back"`.
+  """
+  def den(more \\ []) do
+    devices = for {name, text} <- @den, do: {"#{name}.device", text <> lines(more[name])}
+
+    activities =
+      for {name, text} <- @activities,
+          do: {"activities/#{name}.activity", text <> lines(more[name])}
+
+    files =
+      for {file, text} <- devices ++ activities, into: %{}, do: {"home/The Den/" <> file, text}
+
+    [den] = files |> Map.put("meta/types/harmony.device", @hub) |> plans()
+    with_tiles(den, @tiles)
+  end
+
+  @doc "The room with these tiles too, behind its own."
+  def with_tiles(plan, more) do
+    tiles = plan.tiles ++ more
+    rows = [for(%{id: id} <- tiles, do: {:tile, id, nil}), [:rest]]
+    panel = Panel.room(rows, rows, for(%{id: id} <- tiles ++ plan.devices, do: id))
+    entities = plan.entities ++ for(%{entity: entity} <- more, do: entity)
+    %{plan | tiles: tiles, entities: entities, panel: panel}
+  end
 
   @doc """
   A room with no hub, that can have these kinds of device. An Apple TV there is `remote.snug_apple_tv`
-  and `media_player.snug_apple_tv`. `more` has more settings for a kind.
+  and `media_player.snug_apple_tv`. `more` has more lines for the file of a kind, eg `apple_tv: "input: HDMI"`.
   """
   def snug(kinds \\ [:samsung_tv, :apple_tv, :roku], more \\ []) do
-    names = %{
-      samsung_tv: "Television",
-      old_samsung_tv: "Old Television",
-      apple_tv: "Apple TV",
-      roku: "Roku"
-    }
+    files =
+      for kind <- kinds, {name, text} = @snug[kind], into: %{} do
+        entity = "entity: media_player.snug_#{kind}"
+        {"home/The Snug/#{name}.device", Enum.join([text, entity, lines(more[kind])], "\n")}
+      end
 
-    devices =
-      for kind <- kinds,
-          do: [kind: kind, name: names[kind], id: "snug_#{kind}"] ++ Keyword.get(more, kind, [])
+    [snug] = plans(files)
+    snug
+  end
 
-    Plan.build([name: "The Snug", devices: devices], nil)
+  defp lines(nil), do: ""
+  defp lines(text), do: text
+
+  @doc "How a typed text goes to the device of this kind in the Snug."
+  def way(kind) do
+    [%{keyboard: way}] = snug([kind]).activities
+    way
+  end
+
+  @doc "A text, as a person typed it."
+  def typed(text) do
+    {:ok, typed} = TypedText.new(text)
+    typed
   end
 
   @doc """
@@ -148,7 +258,7 @@ defmodule Orac.HouseCase do
 
   @doc """
   Starts a house in which `activity` runs in the Den, with the test as its link and its clock. The option
-  `:den` has more settings for the Den, and `:rooms` has more rooms. `:answers` says what becomes of each
+  `:den` has more lines for the files of the Den, and `:rooms` has more rooms. `:answers` says what becomes of each
   action, eg `:by_hand`.
   """
   def start_house(name, opts \\ []) do
@@ -193,6 +303,15 @@ defmodule Orac.HouseCase do
   defp say_later(test, event, time),
     do: TestClock.later(test, :house, {:home_assistant, event}, time)
 
+  # And this, when the files of the house change.
+  @doc false
+  def follow({_answers, test}, plans), do: follow(test, plans)
+
+  def follow(test, plans) do
+    send(test, {:follow, plans})
+    :ok
+  end
+
   @doc "The actions that the house sent since the last time that the test asked, in order."
   def sent do
     receive do
@@ -204,19 +323,29 @@ defmodule Orac.HouseCase do
 
   @doc """
   What the house told this test that a device did not take, since the last time that the test asked: the target
-  and the key of a press, or the room and the tile of a push, and the name of the device.
+  and the key of a press, or `:push` with the room and the tile, and then the name of the device.
   """
   def not_taken do
     receive do
-      {:not_taken, target, what, device} -> [{target, what, device} | not_taken()]
+      {:not_taken, target, key, device} -> [{target, key, device} | not_taken()]
+      {:push_not_taken, room, tile, device} -> [{:push, room, tile, device} | not_taken()]
     after
       0 -> []
+    end
+  end
+
+  @doc "Drops the rooms that the house has told this test until now."
+  def forget_rooms do
+    receive do
+      {:rooms, _rooms} -> forget_rooms()
+    after
+      0 -> :ok
     end
   end
 
   @doc "Lets this many milliseconds pass for the house."
   def pass(house, time), do: TestClock.pass(:house, house, time, fn -> House.rooms(house) end)
 
-  @doc "The state of each tile of a room, by the id of the tile."
-  def tiles(room), do: Map.new(room.tiles, &{&1.id, &1.state})
+  @doc "The state of each tile of a room, by the last part of its id."
+  def tiles(room), do: Map.new(room.tiles, &{Path.basename(&1.id), &1.state})
 end

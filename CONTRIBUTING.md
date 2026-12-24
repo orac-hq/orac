@@ -110,7 +110,7 @@ From then on, git refuses a commit that has one of these words.
 | `lib/orac`          | The rooms, the devices, the chat, and the link to Home Assistant                                                                      |
 | `lib/orac_web`      | The pages                                                                                                                             |
 | `assets`            | The JavaScript and the styles of the pages                                                                                            |
-| `config/config.exs` | The made-up house                                                                                                                     |
+| `priv`              | The files of the made-up house, in `priv/made-up-house`, and the types of device that Orac knows, in `priv/types`                     |
 | `test`              | The tests, with a made-up Home Assistant and a made-up Claude for them                                                                |
 | `native/apple/Orac` | The app for the iPhone, the iPad and the Mac. Its [README](native/apple/Orac/README.md) says how to build it                          |
 | `packaging`         | How Orac becomes one file, an image and an app, and the licences of the work of others in it                                          |

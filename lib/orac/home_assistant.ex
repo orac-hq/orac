@@ -13,6 +13,8 @@ defmodule Orac.HomeAssistant do
   - `{:done, action}`: Home Assistant is done with the action, and it has no error.
   - `{:refused, action, reason}`: Home Assistant did not take the action. For an error that it did not expect,
     `reason` is `{:unexpected, words}`, and those words can repeat a part of the action.
+  - `{:names, names}`: every entity that Home Assistant has, also those of no use here, each with the name that a person
+    sees. It comes with the states of all, eg before the first `:up`, and when one of them is new or has another name.
 
   Each action brings `:done` or `:refused`, unless the link goes down first.
   """
@@ -27,9 +29,17 @@ defmodule Orac.HomeAssistant do
           | {:missing, String.t()}
           | {:done, action()}
           | {:refused, action(), term()}
+          | {:names, %{String.t() => String.t()}}
 
-  @doc "Starts the link. The options are `:owner`, the process to tell, and `:plans`, the rooms."
+  @doc """
+  Starts the link.
+
+  The options are `:owner`, the process to tell, and `:plans`, a function that gives the rooms as they are now.
+  """
   @callback start_link(keyword()) :: GenServer.on_start()
+
+  @doc "Says that the rooms have changed. The link then tells the state of each entity that is new."
+  @callback follow(GenServer.server(), [Orac.House.Plan.t()]) :: :ok
 
   @doc "Sends an action to Home Assistant."
   @callback send_action(GenServer.server(), action()) :: :ok

@@ -31,10 +31,20 @@ defmodule OracWeb.Router do
       live "/rooms", HouseLive, :rooms
       live "/devices", HouseLive, :devices
       live "/chat", HouseLive, :chat
-      live "/devices/:room/:device", HouseLive, :device
+      # The id of a device is a path, eg `home/kitchen/samsung-tv`.
+      live "/devices/*device", HouseLive, :device
     end
   end
 
-  @doc "The room that this browser used last. `assets/js/last_room.js` keeps it in a cookie."
-  def last_room(conn), do: %{"last_room" => conn.cookies["room"]}
+  @doc """
+  The room that this browser used last. `assets/js/last_room.js` keeps it in a cookie, and a cookie that nobody can read
+  is none.
+  """
+  def last_room(conn) do
+    cookie = Map.get(conn.cookies, "room", "")
+
+    if cookie =~ ~r/\A([^%]|%[0-9a-f]{2})*\z/i,
+      do: %{"last_room" => URI.decode(cookie)},
+      else: %{}
+  end
 end

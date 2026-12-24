@@ -1,0 +1,13 @@
+# Only the hub reaches this TV. It can sleep through its key for on, and the speaker shows whether it is on.
+type: tv
+hub: remote.living_room
+hub name: Living Room TV
+sound: speaker
+seen by: speaker
+wakes by: Power
+without: Record, Skip back, Skip forward, AV 2, Component
+keys:
+  Back: Return
+  List: ChannelList
+inputs:
+  Input: Source

@@ -1,7 +1,7 @@
 defmodule Orac.Claude.StandInTest do
   use Orac.ChatCase, async: true
 
-  alias Orac.Claude.StandIn
+  alias Orac.{Chat.Prompt, Claude.StandIn}
 
   # The Snug has a Roku that is awake.
   setup %{test: test} do
@@ -13,7 +13,7 @@ defmodule Orac.Claude.StandInTest do
   test "success: a word from the name of a tile pushes it, in the room whose page is open", %{
     chat: chat
   } do
-    :ok = Chat.say(chat, "Some roku, please", "the_snug")
+    :ok = Chat.say(chat, "Some roku, please", "home/the-snug")
 
     assert [
              %{kind: :person},
@@ -26,14 +26,14 @@ defmodule Orac.Claude.StandInTest do
   test "success: so it does in the room that the text names, also when another page is open", %{
     chat: chat
   } do
-    :ok = Chat.say(chat, "Films in the den", "the_snug")
+    :ok = Chat.say(chat, "Films in the den", "home/the-snug")
 
     assert [_person, _moment, %{text: "Watch Films", room: "The Den"}, _right] =
              until(:ready).lines
   end
 
   test "success: off brings the question of the app", %{chat: chat} do
-    :ok = Chat.say(chat, "Turn it off", "the_den")
+    :ok = Chat.say(chat, "Turn it off", "home/the-den")
     assert %{kind: :ask, room: "The Den", device: nil} = List.last(until(:asking).lines)
   end
 
@@ -44,7 +44,7 @@ defmodule Orac.Claude.StandInTest do
           {"Mute", "Mute"},
           {"up up ok", "Up × 2, OK"}
         ] do
-      :ok = Chat.say(chat, text, "the_den")
+      :ok = Chat.say(chat, text, "home/the-den")
       assert %{text: ^pressed, room: "The Den", device: nil} = pressing()
       let_pass(chat, 3 * 300)
       assert %{kind: :claude, text: "All right."} = List.last(until(:ready).lines)
@@ -52,10 +52,10 @@ defmodule Orac.Claude.StandInTest do
   end
 
   test "success: it says what is on, and it can tell a long story", %{chat: chat} do
-    :ok = Chat.say(chat, "What is on?", "the_den")
+    :ok = Chat.say(chat, "What is on?", "home/the-den")
     assert %{kind: :claude, text: words} = List.last(until(:ready).lines)
     assert words =~ "The Den: Watch Films is on, volume 30."
-    :ok = Chat.say(chat, "A story", "the_den")
+    :ok = Chat.say(chat, "A story", "home/the-den")
     assert %{text: "Once upon a time" <> _story} = List.last(until(:ready).lines)
   end
 
@@ -73,8 +73,16 @@ defmodule Orac.Claude.StandInTest do
   end
 
   test "failure: where it knows no word, it says which ones it knows", %{chat: chat} do
-    :ok = Chat.say(chat, "Open the window", "the_den")
+    :ok = Chat.say(chat, "Open the window", "home/the-den")
     assert %{text: "I am only a stand-in for Claude." <> _words} = List.last(until(:ready).lines)
+  end
+
+  test "failure: in a house with no room, it says so" do
+    said = %{role: "user", content: Prompt.message("Louder", [], nil)}
+    request = %{system: Prompt.system([]), messages: [said]}
+
+    assert {:ok, %{content: [%{"text" => "There is no room yet."}], stop_reason: "end_turn"}} =
+             StandIn.answer(request, fn _word -> :ok end, word_time: 0)
   end
 
   # Waits until keys go out, and gives their line.

@@ -1,0 +1,3 @@
+# The TV of this room is not in Home Assistant. The Apple TV turns it on and off, over HDMI.
+type: apple-tv
+entity: media_player.loft_apple_tv

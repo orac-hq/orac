@@ -176,7 +176,7 @@ defmodule OracWeb.Screens do
   attr :room, Room, required: true
 
   defp start_here(assigns) do
-    turning_off? = Enum.any?(assigns.room.tiles, &(&1.id == "off" and &1.state == :changing))
+    turning_off? = Enum.any?(assigns.room.tiles, &(&1.turns_off? and &1.state == :changing))
     assigns = assign(assigns, turning_off?: turning_off?)
 
     ~H"""
@@ -279,6 +279,7 @@ defmodule OracWeb.Screens do
       <div :if={@last != []} class="last-row">{render_slot(@last)}</div>
     </section>
     <.message :if={silent?(@rooms)} id="nothing" why={:no_answer} />
+    <.message :if={@rooms == []} id="nothing" why={:not_set_up} room={@room} />
     """
   end
 
@@ -328,7 +329,7 @@ defmodule OracWeb.Screens do
     <.tile
       id={Tiles.dom_id(@item.place)}
       name={@item.name}
-      shines?={@item.thing.id != "off"}
+      shines?={shines?(@item.thing)}
       state={if @item.of == @refused, do: :failed, else: @state}
       ring?={@item.place == @ring}
       class={@class}
@@ -337,8 +338,11 @@ defmodule OracWeb.Screens do
     """
   end
 
-  defp state(%Tile{state: state}), do: state
-  defp state(%Device{}), do: :off
+  defp state(%Device{state: nil}), do: :off
+  defp state(%{state: state}), do: state
+
+  defp shines?(%Tile{turns_off?: true}), do: false
+  defp shines?(_any_other), do: true
 
   defp push(%Tiles{path: nil, place: {room_id, id}}),
     do: %{"phx-click": "push", "phx-value-room": room_id, "phx-value-tile": id}
@@ -454,8 +458,8 @@ defmodule OracWeb.Screens do
     """
   end
 
-  # Why a person has nothing to push in a room, or `nil` when there is something. A room can be in the
-  # list before its kit is set up, and it can have devices before it has an activity.
+  # Why a person has nothing to push in a room, or `nil` when there is something. A room can be there
+  # before its kit is set up, and it can have devices before it has an activity.
   defp nothing(%Room{panel: %{rows: []}}, _what), do: :not_set_up
   defp nothing(%Room{answering?: false}, _what), do: :no_answer
   defp nothing(%Room{panel: %{rows: [[] | _]}, remote: nil}, :tiles), do: :no_tiles

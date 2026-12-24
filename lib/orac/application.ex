@@ -14,13 +14,13 @@ defmodule Orac.Application do
     Orac.CrashReports.install()
     Orac.DetailedLog.start()
 
-    children =
-      [
-        OracWeb.Telemetry,
-        {Phoenix.PubSub, name: Orac.PubSub}
-      ] ++
-        files(Application.fetch_env(:orac, :files)) ++
-        [Orac.House.Supervisor, Orac.Chat.Supervisor | doors(App.here?())]
+    children = [
+      OracWeb.Telemetry,
+      {Phoenix.PubSub, name: Orac.PubSub},
+      {Orac.Files.Server, folder: files(Application.fetch_env(:orac, :files))},
+      Orac.House.Supervisor,
+      Orac.Chat.Supervisor | doors(App.here?())
+    ]
 
     # See https://elixir.hexdocs.pm/Supervisor.html
     # for other strategies and supported options
@@ -28,8 +28,9 @@ defmodule Orac.Application do
     Supervisor.start_link(children, opts)
   end
 
-  defp files({:ok, folder}), do: [{Orac.Files.Server, folder: folder}]
-  defp files(:error), do: []
+  # A person who tries Orac has no files yet. So the made-up house has its own.
+  defp files({:ok, folder}), do: folder
+  defp files(:error), do: Application.app_dir(:orac, "priv/made-up-house")
 
   # Inside Home Assistant OS, Orac's page is in the sidebar. Its own port is then open only when an administrator says so.
   defp doors(true = _an_app) do

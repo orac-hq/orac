@@ -1,8 +1,9 @@
 # A box or a stick. A TV with Roku inside is a roku-tv. Its keys are the names of its integration in Home Assistant. It is
-# awake while it has power, so it has no On and no Off.
+# awake while it has power, so it has no On and no Off. Each key turns its TV on and switches it to the Roku, over HDMI.
 type: player
 fits: roku
 without: On, Off, Volume
+wakes by: Home
 keys:
   Up: up
   Down: down

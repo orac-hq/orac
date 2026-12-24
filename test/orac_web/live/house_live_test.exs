@@ -7,8 +7,6 @@ defmodule OracWeb.HouseLiveTest do
   alias Orac.House.Key
   alias OracWeb.TestHouse
 
-  @lamp [name: "Lamp", entity: "light.den", push: "light.toggle", on: "on"]
-
   describe "the home page, by touch alone" do
     test "success: one push starts an activity, its keys light, and every page shows it", %{
       conn: conn,
@@ -19,26 +17,30 @@ defmodule OracWeb.HouseLiveTest do
       phone = open(conn, house, "/")
       assert keys_that_work(handheld) == []
 
-      push_tile(handheld, "the_den", "watch_tv")
+      push_tile(handheld, "home/the-den/watch-tv")
       assert_received {:action, %{service: "remote.turn_on", data: %{activity: "Watch TV"}}}
-      assert has_element?(phone, "#tile-the_den-watch_tv[data-state=changing]")
+      assert has_element?(phone, tile("home/the-den/watch-tv", "[data-state=changing]"))
 
-      TestHouse.runs(house, "the_den", "Watch TV")
-      assert has_element?(handheld, "#tile-the_den-watch_tv[data-state=on]")
-      assert has_element?(phone, "#tile-the_den-watch_tv[data-state=on]")
+      TestHouse.runs(house, "home/the-den", "Watch TV")
+      assert has_element?(handheld, tile("home/the-den/watch-tv", "[data-state=on]"))
+      assert has_element?(phone, tile("home/the-den/watch-tv", "[data-state=on]"))
       assert "ok" in keys_that_work(handheld)
       assert "ok" in keys_that_work(phone)
     end
 
-    test "success: a push on what runs starts nothing", %{conn: conn, test: test} do
+    test "success: a push on what runs turns only the television on once more", %{
+      conn: conn,
+      test: test
+    } do
       page = watch_tv(conn, test)
-      push_tile(page, "the_den", "watch_tv")
+      push_tile(page, "home/the-den/watch-tv")
+      assert_received {:action, %{data: %{device: "Television", command: "PowerOn"}}}
       refute_received {:action, _action}
     end
 
     test "success: Off turns the room off, and the keys go dim", %{conn: conn, test: test} do
       page = watch_tv(conn, test)
-      push_tile(page, "the_den", "off")
+      push_tile(page, "home/the-den/off")
       assert_received {:action, %{service: "remote.turn_off", entity: "remote.the_den"}}
       assert keys_that_work(page) == []
     end
@@ -49,10 +51,10 @@ defmodule OracWeb.HouseLiveTest do
     } do
       house = TestHouse.start(test)
       page = open(conn, house, "/")
-      assert has_element?(page, "#tile-the_den-off[data-state=on]:not(.bg-yellow)")
+      assert has_element?(page, tile("home/the-den/off", "[data-state=on]:not(.bg-yellow)"))
 
-      TestHouse.runs(house, "the_den", "Watch TV")
-      assert has_element?(page, "#tile-the_den-watch_tv[data-state=on].bg-yellow")
+      TestHouse.runs(house, "home/the-den", "Watch TV")
+      assert has_element?(page, tile("home/the-den/watch-tv", "[data-state=on].bg-yellow"))
     end
 
     # No key works then. The card with these words comes when a person tries one (assets/js/hands.js).
@@ -65,7 +67,7 @@ defmodule OracWeb.HouseLiveTest do
       assert has_element?(page, "#start-here[hidden]", "Push an activity first.")
       assert has_element?(page, "#start-here svg")
 
-      push_tile(page, "the_den", "watch_tv")
+      push_tile(page, "home/the-den/watch-tv")
       refute has_element?(page, "#start-here")
     end
 
@@ -74,14 +76,14 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       house = TestHouse.start(test)
-      TestHouse.runs(house, "the_den", "Watch TV")
+      TestHouse.runs(house, "home/the-den", "Watch TV")
       page = open(conn, house, "/")
 
-      push_tile(page, "the_den", "off")
+      push_tile(page, "home/the-den/off")
       assert has_element?(page, "#start-here[hidden]", "This room is turning off.")
       refute has_element?(page, "#start-here svg")
 
-      TestHouse.runs(house, "the_den", "PowerOff")
+      TestHouse.runs(house, "home/the-den", "PowerOff")
       assert has_element?(page, "#start-here", "Push an activity first.")
       assert has_element?(page, "#start-here svg")
     end
@@ -91,10 +93,10 @@ defmodule OracWeb.HouseLiveTest do
       assert room(page) == "The Den"
       page |> element("#to-rooms") |> render_click()
       assert_patched(page, "/rooms")
-      page |> element("#remote-the_attic") |> render_click()
+      page |> element(room_key("home/the-attic")) |> render_click()
       assert_patched(page, "/")
       assert room(page) == "The Attic"
-      assert has_element?(page, "#tile-the_attic-watch_tv")
+      assert has_element?(page, tile("home/the-attic/watch-tv"))
     end
 
     # The code of the screens does not know this tile.
@@ -102,15 +104,15 @@ defmodule OracWeb.HouseLiveTest do
       conn: conn,
       test: test
     } do
-      house = TestHouse.start(test, tiles: [@lamp])
+      house = TestHouse.start(test, tiles: [HouseCase.lamp()])
       TestHouse.report(house, {:state, "light.den", %{state: "off", attributes: %{}}})
       page = open(conn, house, "/")
-      assert page |> element("#tile-the_den-lamp") |> render() =~ "Lamp"
+      assert page |> element(tile("home/the-den/lamp")) |> render() =~ "Lamp"
 
-      push_tile(page, "the_den", "lamp")
+      push_tile(page, "home/the-den/lamp")
       assert_received {:action, %{service: "light.toggle", entity: "light.den"}}
       TestHouse.report(house, {:state, "light.den", %{state: "on", attributes: %{}}})
-      assert has_element?(page, "#tile-the_den-lamp[data-state=on]")
+      assert has_element?(page, tile("home/the-den/lamp", "[data-state=on]"))
     end
 
     @tag :capture_log
@@ -121,20 +123,22 @@ defmodule OracWeb.HouseLiveTest do
       house = TestHouse.start(test, by_hand: true)
       TestHouse.set_up_the_cellar(house)
       page = open(conn, house, "/rooms")
-      push_tile(page, "the_cellar", "watch_roku")
+      push_tile(page, "home/the-cellar/watch-roku")
       assert_receive {:action, action}
       TestHouse.refuse(house, action)
 
       assert_patched(page, "/")
-      assert has_element?(page, "#tile-the_cellar-watch_roku[data-state=failed]")
+      assert has_element?(page, tile("home/the-cellar/watch-roku", "[data-state=failed]"))
     end
 
     @tag :capture_log
     test "failure: a tile that is refused says that it did not work", %{conn: conn, test: test} do
-      page = open(conn, TestHouse.start(test, tiles: [@lamp]), "/")
-      push_tile(page, "the_den", "lamp")
+      house = TestHouse.start(test, tiles: [HouseCase.lamp()])
+      TestHouse.report(house, silent("light.den"))
+      page = open(conn, house, "/")
+      push_tile(page, "home/the-den/lamp")
 
-      assert page |> element("#tile-the_den-lamp[data-state=failed]") |> render() =~
+      assert page |> element(tile("home/the-den/lamp", "[data-state=failed]")) |> render() =~
                "Did not work"
     end
 
@@ -164,8 +168,8 @@ defmodule OracWeb.HouseLiveTest do
       conn: conn,
       test: test
     } do
-      house = TestHouse.start(test, timing: [first_repeat: 1, repeat: 1])
-      TestHouse.runs(house, "the_den", "Watch TV")
+      house = TestHouse.start(test, timing: [first_repeat: 1, louder: 1])
+      TestHouse.runs(house, "home/the-den", "Watch TV")
       page = open(conn, house, "/")
 
       render_hook(page, "press", %{"key" => "volume_up"})
@@ -189,7 +193,7 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       house = TestHouse.start(test, by_hand: true)
-      TestHouse.runs(house, "the_den", "Watch TV")
+      TestHouse.runs(house, "home/the-den", "Watch TV")
       page = open(conn, house, "/")
       another = open(conn, house, "/")
 
@@ -212,8 +216,8 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       house = TestHouse.start(test, by_hand: true)
-      TestHouse.runs(house, "the_den", "Watch TV")
-      TestHouse.runs(house, "the_attic", "Watch TV")
+      TestHouse.runs(house, "home/the-den", "Watch TV")
+      TestHouse.runs(house, "home/the-attic", "Watch TV")
       page = open(conn, house, "/")
 
       render_hook(page, "press", %{"key" => "ok"})
@@ -242,12 +246,12 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       page = open(conn, TestHouse.start(test), "/")
-      assert ring(page) == ["tile-the_den-watch_tv"]
+      assert ring(page) == [dom_id("home/the-den/watch-tv")]
       button(page, "ArrowRight")
       button(page, "ArrowRight")
-      assert ring(page) == ["tile-the_den-off"]
+      assert ring(page) == [dom_id("home/the-den/off")]
       button(page, "ArrowLeft")
-      assert ring(page) == ["tile-the_den-watch_films"]
+      assert ring(page) == [dom_id("home/the-den/watch-films")]
 
       button(page, "KeyA")
       assert_received {:action, %{service: "remote.turn_on", data: %{activity: "Watch Films"}}}
@@ -281,8 +285,8 @@ defmodule OracWeb.HouseLiveTest do
           {">", "Period", "FastForward"},
           {"?", "Slash", "Info"},
           {"U", "KeyU", "Red"},
-          {"the number 0", "Digit0", "Number0"},
-          {"the number 7", "Digit7", "Number7"}
+          {"the number 0", "Digit0", "0"},
+          {"the number 7", "Digit7", "7"}
         ] do
       test "success: while something runs, #{button} sends #{command}", %{conn: conn, test: test} do
         page = watch_tv(conn, test)
@@ -299,23 +303,23 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       house = TestHouse.start(test)
-      TestHouse.runs(house, "the_den", "Watch TV")
+      TestHouse.runs(house, "home/the-den", "Watch TV")
       page = open(conn, house, "/")
 
       button(page, "KeyR")
       assert_received {:action, %{service: "media_player.volume_set", data: louder}}
-      assert louder.volume_level > 0.3
+      assert louder.volume_level == 0.32
       set_speaker(house, 32)
       assert page |> element(".level span") |> render() =~ "32"
 
       button(page, "KeyL")
       assert_received {:action, %{service: "media_player.volume_set", data: quieter}}
-      assert quieter.volume_level < louder.volume_level
+      assert quieter.volume_level == 0.3
     end
 
     test "success: M mutes, and the key then turns the sound on", %{conn: conn, test: test} do
       house = TestHouse.start(test)
-      TestHouse.runs(house, "the_den", "Watch TV")
+      TestHouse.runs(house, "home/the-den", "Watch TV")
       page = open(conn, house, "/")
 
       button(page, "KeyM")
@@ -332,7 +336,7 @@ defmodule OracWeb.HouseLiveTest do
       page = watch_tv(conn, test)
       button(page, "Tab")
       assert_patched(page, "/rooms")
-      assert has_element?(page, "#remote-the_attic[data-codes=Digit2]", "2")
+      assert has_element?(page, room_key("home/the-attic", "[data-codes=Digit2]"), "2")
       button(page, "Digit2")
       assert_patched(page, "/")
       assert room(page) == "The Attic"
@@ -343,19 +347,16 @@ defmodule OracWeb.HouseLiveTest do
       conn: conn,
       test: test
     } do
-      house = TestHouse.start(test, timing: [first_repeat: 1, repeat: 1])
-      TestHouse.runs(house, "the_den", "Watch TV")
-      page = open(conn, house, "/")
-
+      page = watch_tv(conn, test)
       down(page, "ArrowUp")
-      render_hook(page, "still", %{"code" => "ArrowUp"})
-      for _step <- 1..3, do: assert_receive({:action, %{data: %{command: "DirectionUp"}}})
-      button(page, "Tab")
-      button(page, "Digit2")
+      assert_received {:action, %{data: %{command: "DirectionUp"}}}
+      for code <- ["Tab", "Digit2"], do: button(page, code)
       up(page, "ArrowUp")
 
-      render_hook(page, "still", %{"code" => "ArrowUp"})
-      refute_receive {:action, _action}, 20
+      # A key that is still down sends nothing when it goes down once more.
+      for code <- ["Tab", "Digit1"], do: button(page, code)
+      down(page, "ArrowUp")
+      assert_received {:action, %{data: %{command: "DirectionUp"}}}
     end
 
     test "failure: a button does nothing in an activity that does not have its key", %{
@@ -375,11 +376,19 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       house = TestHouse.start(test)
-      TestHouse.runs(house, "the_attic", "Watch TV")
+      TestHouse.runs(house, "home/the-attic", "Watch TV")
       page = open(conn, house, "/rooms")
-      assert page |> element("#room-the_den") |> render() =~ "The Den"
-      assert has_element?(page, "#room-the_den #tile-the_den-watch_tv[data-state=off]")
-      assert has_element?(page, "#room-the_attic #tile-the_attic-watch_tv[data-state=on]")
+      assert page |> element(row("home/the-den")) |> render() =~ "The Den"
+
+      assert has_element?(
+               page,
+               row("home/the-den", tile("home/the-den/watch-tv", "[data-state=off]"))
+             )
+
+      assert has_element?(
+               page,
+               row("home/the-attic", tile("home/the-attic/watch-tv", "[data-state=on]"))
+             )
     end
 
     test "success: one push starts an activity in its room, and opens the remote there", %{
@@ -388,25 +397,26 @@ defmodule OracWeb.HouseLiveTest do
     } do
       house = TestHouse.start(test)
       page = open(conn, house, "/rooms")
-      push_tile(page, "the_attic", "watch_films")
+      push_tile(page, "home/the-attic/watch-films")
       assert_received {:action, %{service: "remote.turn_on", entity: "remote.the_attic"}}
       assert_patched(page, "/")
       assert room(page) == "The Attic"
 
-      TestHouse.runs(house, "the_attic", "Watch Films")
+      TestHouse.runs(house, "home/the-attic", "Watch Films")
       assert "ok" in keys_that_work(page)
     end
 
-    test "success: a push on what runs opens its remote, and starts nothing", %{
+    test "success: a push on what runs opens its remote, and turns only the television on", %{
       conn: conn,
       test: test
     } do
       house = TestHouse.start(test)
-      TestHouse.runs(house, "the_attic", "Watch TV")
+      TestHouse.runs(house, "home/the-attic", "Watch TV")
       page = open(conn, house, "/rooms")
-      push_tile(page, "the_attic", "watch_tv")
+      push_tile(page, "home/the-attic/watch-tv")
       assert_patched(page, "/")
       assert room(page) == "The Attic"
+      assert_received {:action, %{data: %{device: "Television", command: "PowerOn"}}}
       refute_received {:action, _action}
     end
 
@@ -414,25 +424,25 @@ defmodule OracWeb.HouseLiveTest do
       house = TestHouse.start(test)
 
       for path <- ["/rooms", "/devices"] do
-        page = conn |> last_used("the_attic") |> open(house, path)
-        assert attributes(page, ".room-key[aria-current]", "id") == ["remote-the_attic"]
+        page = conn |> last_used("home/the-attic") |> open(house, path)
+        assert attributes(page, ".room-key[aria-current]", "id") == ["remote-home/the-attic"]
       end
     end
 
     test "success: Off turns its room off and opens nothing", %{conn: conn, test: test} do
       house = TestHouse.start(test)
-      TestHouse.runs(house, "the_attic", "Watch TV")
+      TestHouse.runs(house, "home/the-attic", "Watch TV")
       page = open(conn, house, "/rooms")
-      push_tile(page, "the_attic", "off")
+      push_tile(page, "home/the-attic/off")
       assert_received {:action, %{service: "remote.turn_off", entity: "remote.the_attic"}}
-      assert has_element?(page, "#rooms #tile-the_attic-off[data-state=changing]")
+      assert has_element?(page, "#rooms " <> tile("home/the-attic/off", "[data-state=changing]"))
     end
 
     test "failure: a number that no room has does nothing", %{conn: conn, test: test} do
       page = open(conn, TestHouse.start(test), "/rooms")
       button(page, "Digit9")
       assert has_element?(page, "#rooms")
-      assert has_element?(page, "#screen[data-room=the_den]")
+      assert has_element?(page, ~s(#screen[data-room="home/the-den"]))
     end
 
     test "success: the ring goes from room to room, and A pushes its tile", %{
@@ -440,10 +450,10 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       page = open(conn, TestHouse.start(test), "/rooms")
-      assert ring(page) == ["tile-the_den-watch_tv"]
+      assert ring(page) == [dom_id("home/the-den/watch-tv")]
       button(page, "ArrowDown")
       button(page, "ArrowRight")
-      assert ring(page) == ["tile-the_attic-watch_films"]
+      assert ring(page) == [dom_id("home/the-attic/watch-films")]
       button(page, "KeyA")
       assert_received {:action, %{entity: "remote.the_attic", data: %{activity: "Watch Films"}}}
       assert_patched(page, "/")
@@ -453,9 +463,13 @@ defmodule OracWeb.HouseLiveTest do
   describe "the devices" do
     test "success: each room has its own devices", %{conn: conn, test: test} do
       page = open(conn, TestHouse.start(test), "/devices")
-      assert page |> element("#room-the_attic") |> render() =~ "The Attic"
-      assert page |> element("#room-the_attic #tile-the_attic-player") |> render() =~ "Player"
-      assert page |> element("#room-the_den #tile-the_den-speaker") |> render() =~ "Speaker"
+      assert page |> element(row("home/the-attic")) |> render() =~ "The Attic"
+
+      assert page |> element(row("home/the-attic", tile("home/the-attic/player"))) |> render() =~
+               "Player"
+
+      assert page |> element(row("home/the-den", tile("home/the-den/speaker"))) |> render() =~
+               "Speaker"
     end
 
     test "success: a television can report a level, and only its own page shows it", %{
@@ -465,8 +479,8 @@ defmodule OracWeb.HouseLiveTest do
       house = TestHouse.start(test)
       TestHouse.telly(house, "on", %{"volume_level" => 0.42, "is_volume_muted" => false})
       page = open(conn, house, "/devices")
-      refute page |> element("#tile-the_shed-telly") |> render() =~ "42"
-      push_tile(page, "the_shed", "telly")
+      refute page |> element(tile("home/the-shed/telly")) |> render() =~ "42"
+      push_tile(page, "home/the-shed/telly")
       assert page |> element(".level span") |> render() =~ "42"
     end
 
@@ -475,15 +489,15 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       page = open(conn, TestHouse.start(test), "/devices")
-      push_tile(page, "the_attic", "player")
-      assert_patched(page, "/devices/the_attic/player")
+      push_tile(page, "home/the-attic/player")
+      assert_patched(page, "/devices/home/the-attic/player")
       name = page |> element("#to-devices") |> render()
       assert name =~ "Player"
       assert name =~ "The Attic"
 
       page |> element("#to-devices") |> render_click()
       assert_patched(page, "/devices")
-      assert ring(page) == ["tile-the_attic-player"]
+      assert ring(page) == [dom_id("home/the-attic/player")]
     end
 
     test "success: the ring goes from device to device, A opens one, and D goes back", %{
@@ -491,13 +505,13 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       page = open(conn, TestHouse.start(test), "/devices")
-      assert ring(page) == ["tile-the_den-television"]
+      assert ring(page) == [dom_id("home/the-den/television")]
       button(page, "ArrowRight")
       button(page, "KeyA")
-      assert_patched(page, "/devices/the_den/box")
+      assert_patched(page, "/devices/home/the-den/box")
       button(page, "KeyD")
       assert_patched(page, "/devices")
-      assert ring(page) == ["tile-the_den-box"]
+      assert ring(page) == [dom_id("home/the-den/box")]
       refute_received {:action, _action}
     end
 
@@ -505,11 +519,11 @@ defmodule OracWeb.HouseLiveTest do
       conn: conn,
       test: test
     } do
-      page = open(conn, TestHouse.start(test), "/devices/the_den/box")
+      page = open(conn, TestHouse.start(test), "/devices/home/the-den/box")
       button(page, "Tab")
       button(page, "Digit2")
       button(page, "KeyD")
-      assert ring(page) == ["tile-the_attic-television"]
+      assert ring(page) == [dom_id("home/the-attic/television")]
     end
 
     test "success: the name of a room opens its remote", %{conn: conn, test: test} do
@@ -526,8 +540,8 @@ defmodule OracWeb.HouseLiveTest do
       house = TestHouse.start(test)
       TestHouse.report(house, silent("remote.the_den"))
       page = open(conn, house, "/devices")
-      assert page |> element("#room-the_den") |> render() =~ "Not answering"
-      assert ring(page) == ["tile-the_attic-television"]
+      assert page |> element(row("home/the-den")) |> render() =~ "Not answering"
+      assert ring(page) == [dom_id("home/the-attic/television")]
     end
   end
 
@@ -540,8 +554,8 @@ defmodule OracWeb.HouseLiveTest do
       house = TestHouse.start(test)
       TestHouse.set_up_the_loft(house, "idle")
 
-      for path <- ["/", "/devices/the_loft/apple_tv"] do
-        page = conn |> last_used("the_loft") |> open(house, path)
+      for path <- ["/", "/devices/home/the-loft/apple-tv"] do
+        page = conn |> last_used("home/the-loft") |> open(house, path)
         refute "mute" in keys(page)
         assert has_element?(page, ".rocker-name svg")
         refute has_element?(page, ".level span")
@@ -559,12 +573,12 @@ defmodule OracWeb.HouseLiveTest do
     } do
       house = TestHouse.start(test)
       TestHouse.set_up_the_loft(house, "off")
-      page = conn |> last_used("the_loft") |> open(house, "/")
+      page = conn |> last_used("home/the-loft") |> open(house, "/")
       assert keys_that_work(page) == []
-      assert "mute" in keys(page)
+      assert Enum.sort(keys(page)) == Enum.sort(on_the_page(Key.remote()))
       assert has_element?(page, "#start-here", "Push an activity first.")
 
-      push_tile(page, "the_loft", "watch_apple_tv")
+      push_tile(page, "home/the-loft/watch-apple-tv")
       assert_received {:action, %{entity: "remote.loft_apple_tv", data: %{command: "wakeup"}}}
     end
   end
@@ -576,7 +590,14 @@ defmodule OracWeb.HouseLiveTest do
     # By this name the style sheet gives it other colours than the remote (assets/css/app.css).
     test "invariant: the page of one device has a name of its own", %{conn: conn, test: test} do
       house = TestHouse.start(test)
-      paths = ["/", "/rooms", "/devices", "/devices/the_den/box", "/devices/the_shed/telly"]
+
+      paths = [
+        "/",
+        "/rooms",
+        "/devices",
+        "/devices/home/the-den/box",
+        "/devices/home/the-shed/telly"
+      ]
 
       screens =
         for path <- paths,
@@ -590,10 +611,12 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       house = TestHouse.start(test)
-      TestHouse.runs(house, "the_den", "Watch Films")
-      page = open(conn, house, "/devices/the_den/television")
+      TestHouse.runs(house, "home/the-den", "Watch Films")
+      page = open(conn, house, "/devices/home/the-den/television")
 
-      for key <- keys_that_work(page) -- @volume do
+      assert [_ | _] = keys = keys_that_work(page) -- @volume
+
+      for key <- keys do
         finger(page, key)
         assert_received {:action, %{service: "remote.send_command", data: data}}
         assert data.device == "Television"
@@ -607,11 +630,11 @@ defmodule OracWeb.HouseLiveTest do
       conn: conn,
       test: test
     } do
-      page = open(conn, TestHouse.start(test), "/devices/the_den/television")
+      page = open(conn, TestHouse.start(test), "/devices/home/the-den/television")
       assert page |> element(".level span") |> render() =~ "30"
       finger(page, "volume_down")
       assert_received {:action, %{entity: "media_player.the_den", data: %{volume_level: level}}}
-      assert level < 0.3
+      assert level == 0.28
     end
 
     test "invariant: each made-up device has all its keys on its page, with a button", %{
@@ -621,7 +644,7 @@ defmodule OracWeb.HouseLiveTest do
       house = TestHouse.start_made_up(test)
 
       for room <- House.rooms(house), device <- room.devices do
-        page = open(conn, house, "/devices/#{room.id}/#{device.id}")
+        page = open(conn, house, "/devices/#{device.id}")
         assert on_the_page(device.has) -- keys(page) == []
         assert page |> keys_that_work() |> Enum.sort() == Enum.sort(on_the_page(device.keys))
         assert keys_without_button(page) == []
@@ -632,36 +655,40 @@ defmodule OracWeb.HouseLiveTest do
       conn: conn,
       test: test
     } do
-      page = open(conn, TestHouse.start(test), "/devices/the_den/player")
+      page = open(conn, TestHouse.start(test), "/devices/home/the-den/player")
       assert has_element?(page, "[data-key=ok]:not([disabled])")
       assert has_element?(page, "[data-key=skip_forward]", "Skip forward")
 
-      for key <- ~w(info channel_up digit_1 record),
+      for key <- ~w(guide channel_up digit_1 record),
           do: assert(has_element?(page, "[data-key=#{key}][disabled]"))
 
       assert has_element?(page, "[data-key=volume_up]:not([disabled])")
     end
 
     test "success: a device without arrows has its keys by their names", %{conn: conn, test: test} do
-      page = open(conn, TestHouse.start(test), "/devices/the_den/radio")
-      assert keys_that_work(page) == ["power", "play" | @volume]
+      page = open(conn, TestHouse.start(test), "/devices/home/the-den/radio")
+      assert keys_that_work(page) == @volume ++ ["play", "power"]
       assert has_element?(page, "[data-key=play]", "Play")
       assert has_element?(page, "[data-key=power]", "Power")
       button(page, "KeyW")
-      assert_received {:action, %{data: %{device: "Radio", command: "PowerToggle"}}}
+      assert_received {:action, %{data: %{device: "Radio", command: "Play"}}}
     end
 
     test "invariant: the button that stands on a key does the same as a finger on it", %{
       conn: conn,
       test: test
     } do
-      page = open(conn, TestHouse.start(test), "/devices/the_den/television")
+      page = open(conn, TestHouse.start(test), "/devices/home/the-den/television")
 
       # The one key for play and pause takes turns, and the volume moves on. So there the second press is
       # another one.
       others = ~w(play_pause volume_up volume_down)
 
-      for {key, codes} <- keys_with_buttons(page), key not in others, code <- codes do
+      assert [_ | _] =
+               same =
+               for({key, codes} <- keys_with_buttons(page), key not in others, do: {key, codes})
+
+      for {key, codes} <- same, code <- codes do
         finger(page, key)
         assert_received {:action, by_finger}
         button(page, code)
@@ -674,12 +701,12 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       house = TestHouse.start(test)
-      page = open(conn, house, "/devices/the_den/speaker")
+      page = open(conn, house, "/devices/home/the-den/speaker")
       assert page |> element(".level span") |> render() =~ "30"
 
       button(page, "KeyL")
       assert_received {:action, %{entity: "media_player.the_den", data: %{volume_level: level}}}
-      assert level < 0.3
+      assert level == 0.28
       set_speaker(house, 28, true)
       assert page |> element(".level span") |> render() =~ "28"
       assert has_element?(page, "[data-key=mute][aria-label='Sound on']")
@@ -690,7 +717,7 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       house = TestHouse.start(test)
-      page = open(conn, house, "/devices/the_shed/telly")
+      page = open(conn, house, "/devices/home/the-shed/telly")
       assert page |> element("#nothing") |> render() =~ ">Telly is off, or not answering."
       assert keys(page) == []
 
@@ -704,8 +731,8 @@ defmodule OracWeb.HouseLiveTest do
       conn: conn,
       test: test
     } do
-      page = open(conn, TestHouse.start(test), "/devices/the_attic/box")
-      assert has_element?(page, "#screen[data-room=the_attic]")
+      page = open(conn, TestHouse.start(test), "/devices/home/the-attic/box")
+      assert has_element?(page, ~s(#screen[data-room="home/the-attic"]))
       button(page, "Tab")
       assert_patched(page, "/rooms")
       button(page, "KeyB")
@@ -718,11 +745,11 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       house = TestHouse.start(test)
-      page = open(conn, house, "/devices/the_den/television")
+      page = open(conn, house, "/devices/home/the-den/television")
       one_moment = "#to-devices [aria-label='One moment']"
       refute has_element?(page, one_moment)
 
-      :ok = House.push("the_den", "watch_tv", house)
+      :ok = House.push("home/the-den", "home/the-den/watch-tv", house)
       assert_received {:action, %{service: "remote.turn_on"}}
       assert has_element?(page, one_moment)
       assert "up" in keys(page)
@@ -730,7 +757,7 @@ defmodule OracWeb.HouseLiveTest do
       button(page, "ArrowUp")
       refute_received {:action, _action}
 
-      TestHouse.runs(house, "the_den", "Watch TV")
+      TestHouse.runs(house, "home/the-den", "Watch TV")
       refute has_element?(page, one_moment)
       assert "up" in keys_that_work(page)
     end
@@ -739,17 +766,16 @@ defmodule OracWeb.HouseLiveTest do
       conn: conn,
       test: test
     } do
-      house = TestHouse.start(test, timing: [first_repeat: 1, repeat: 1])
-      page = open(conn, house, "/devices/the_den/television")
-
+      page = open(conn, TestHouse.start(test), "/devices/home/the-den/television")
       down(page, "ArrowUp")
-      render_hook(page, "still", %{"code" => "ArrowUp"})
-      for _step <- 1..3, do: assert_receive({:action, %{data: %{device: "Television"}}})
+      assert_received {:action, %{data: %{device: "Television", command: "DirectionUp"}}}
       button(page, "KeyD")
       up(page, "ArrowUp")
 
-      render_hook(page, "still", %{"code" => "ArrowUp"})
-      refute_receive {:action, _action}, 20
+      # A key that is still down sends nothing when it goes down once more.
+      render_patch(page, "/devices/home/the-den/television")
+      down(page, "ArrowUp")
+      assert_received {:action, %{data: %{device: "Television", command: "DirectionUp"}}}
     end
 
     @tag :capture_log
@@ -758,19 +784,33 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       house = TestHouse.start(test, by_hand: true)
-      page = open(conn, house, "/devices/the_den/television")
+      page = open(conn, house, "/devices/home/the-den/television")
 
       press_and_refuse(page, house, "ok")
       assert has_element?(page, "#not-taken", "Television did not take that key.")
 
       button(page, "KeyD")
-      render_patch(page, "/devices/the_den/television")
+      render_patch(page, "/devices/home/the-den/television")
       refute has_element?(page, "#not-taken")
+    end
+
+    # Such a key is a word, as the id of a tile is. The page has to know the two apart.
+    @tag :capture_log
+    test "failure: so does a key that only the file of the device has", %{conn: conn, test: test} do
+      house = TestHouse.start(test, by_hand: true)
+
+      TestHouse.change_files(house, fn files ->
+        Map.update!(files, "home/The Den/box.device", &(&1 <> "\nkeys:\n  Shuffle: Random"))
+      end)
+
+      page = open(conn, house, "/devices/home/the-den/box")
+      press_and_refuse(page, house, "Shuffle")
+      assert has_element?(page, "#not-taken", "Box did not take that key.")
     end
 
     test "failure: a device that is silent, or whose room is, says so", %{conn: conn, test: test} do
       house = TestHouse.start(test)
-      page = open(conn, house, "/devices/the_den/speaker")
+      page = open(conn, house, "/devices/home/the-den/speaker")
       TestHouse.report(house, silent("media_player.the_den"))
       assert page |> element("#nothing") |> render() =~ ">Speaker is off, or not answering."
       assert keys(page) == []
@@ -787,7 +827,7 @@ defmodule OracWeb.HouseLiveTest do
     } do
       house = TestHouse.start(test)
 
-      for path <- ["/devices/the_den/toaster", "/devices/the_moon/box"] do
+      for path <- ["/devices/home/the-den/toaster", "/devices/home/the-moon/box"] do
         conn = init_test_session(conn, %{"house" => house})
         assert {:error, {:live_redirect, %{to: "/devices"}}} = live(conn, path)
       end
@@ -827,18 +867,18 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       house = TestHouse.start(test)
-      TestHouse.runs(house, "the_den", "Watch TV")
+      TestHouse.runs(house, "home/the-den", "Watch TV")
 
       picture =
         conn
         |> init_test_session(%{"house" => house})
-        |> put_req_cookie("room", "the_attic")
+        |> put_req_cookie("room", "home%2Fthe-attic")
         |> get("/")
         |> html_response(200)
 
-      assert picture =~ "tile-the_attic-watch_tv"
-      refute picture =~ "tile-the_den-watch_tv"
-      assert conn |> last_used("the_attic") |> open(house, "/") |> room() == "The Attic"
+      assert picture =~ dom_id("home/the-attic/watch-tv")
+      refute picture =~ dom_id("home/the-den/watch-tv")
+      assert conn |> last_used("home/the-attic") |> open(house, "/") |> room() == "The Attic"
     end
 
     test "success: a screen that used no room opens where something runs", %{
@@ -846,7 +886,7 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       house = TestHouse.start(test)
-      TestHouse.runs(house, "the_attic", "Watch TV")
+      TestHouse.runs(house, "home/the-attic", "Watch TV")
       assert conn |> open(house, "/") |> room() == "The Attic"
     end
 
@@ -857,22 +897,107 @@ defmodule OracWeb.HouseLiveTest do
     } do
       house = TestHouse.start(test)
       TestHouse.set_up_the_cellar(house)
-      assert "ok" in (conn |> last_used("the_cellar") |> open(house, "/") |> keys_that_work())
+
+      assert "ok" in (conn
+                      |> last_used("home/the-cellar")
+                      |> open(house, "/")
+                      |> keys_that_work())
+
       assert conn |> open(house, "/") |> room() == "The Den"
     end
 
     test "success: the page tells the browser which room it is", %{conn: conn, test: test} do
       page = open(conn, TestHouse.start(test), "/")
-      assert has_element?(page, "#screen[data-room=the_den]")
+      assert has_element?(page, ~s(#screen[data-room="home/the-den"]))
       button(page, "Tab")
       button(page, "Digit2")
-      assert has_element?(page, "#screen[data-room=the_attic]")
+      assert has_element?(page, ~s(#screen[data-room="home/the-attic"]))
     end
 
     test "failure: a room that is gone gives the first one", %{conn: conn, test: test} do
       house = TestHouse.start(test)
-      assert conn |> last_used("the_moon") |> open(house, "/") |> room() == "The Den"
+      assert conn |> last_used("home/the-moon") |> open(house, "/") |> room() == "The Den"
     end
+
+    test "failure: so does a cookie that nobody can read", %{conn: conn, test: test} do
+      conn = init_test_session(conn, %{"house" => TestHouse.start(test)})
+
+      for broken <- ["home%2", "%ff%fe", ""] do
+        picture = conn |> put_req_cookie("room", broken) |> get("/") |> html_response(200)
+        assert picture =~ dom_id("home/the-den/watch-tv")
+      end
+    end
+  end
+
+  describe "when somebody changes the files of the house" do
+    test "success: an open page shows a new room, and an activity runs on", %{
+      conn: conn,
+      test: test
+    } do
+      house = TestHouse.start(test)
+      TestHouse.runs(house, "home/the-den", "Watch TV")
+      page = open(conn, house, "/rooms")
+      roku = "type: roku\nentity: media_player.porch_roku"
+      TestHouse.change_files(house, &Map.put(&1, "home/The Porch/roku.device", roku))
+      assert page |> element(row("home/the-porch")) |> render() =~ "Not set up yet"
+      page |> element(room_key("home/the-den")) |> render_click()
+      assert "channel_up" in keys_that_work(page)
+    end
+
+    test "success: the remote of a room that is gone shows another room, one where something runs",
+         %{
+           conn: conn,
+           test: test
+         } do
+      house = TestHouse.start(test)
+      TestHouse.runs(house, "home/the-den", "Watch TV")
+      TestHouse.set_up_the_loft(house, "idle")
+      page = conn |> last_used("home/the-den") |> open(house, "/")
+      down(page, "ArrowRight")
+      TestHouse.change_files(house, &without(&1, "home/The Den/"))
+      assert room(page) == "The Loft"
+      up(page, "ArrowRight")
+      assert has_element?(page, ~s(#screen[data-room="home/the-loft"]))
+    end
+
+    test "success: the page of a device that is gone, or whose room is, gives the list", %{
+      conn: conn,
+      test: test
+    } do
+      house = TestHouse.start(test)
+
+      for gone <- ["home/The Den/box.device", "home/The Den/"] do
+        TestHouse.change_files(house, & &1)
+        page = open(conn, house, "/devices/home/the-den/box")
+        assert page |> element("#to-devices") |> render() =~ "Box"
+        TestHouse.change_files(house, &without(&1, gone))
+        assert_patch(page, "/devices")
+        refute has_element?(page, tile("home/the-den/box"))
+      end
+    end
+
+    test "failure: a house with no room says so on each page, until the first room is there", %{
+      conn: conn,
+      test: test
+    } do
+      house = TestHouse.start(test)
+      TestHouse.change_files(house, fn _files -> %{} end)
+      pages = for path <- ["/", "/rooms", "/devices"], do: open(conn, house, path)
+      [home, rooms, _devices] = pages
+
+      for page <- pages,
+          do: assert(page |> element("#nothing") |> render() =~ ">Orac is not set up yet.")
+
+      refute has_element?(home, "#panel")
+      for page <- pages, code <- ["KeyA", "ArrowRight", "Digit1"], do: button(page, code)
+
+      TestHouse.change_files(house, & &1)
+      for page <- [home, rooms], do: assert(has_element?(page, tile("home/the-den/watch-tv")))
+      refute_received {:action, _action}
+    end
+
+    defp without(files, start),
+      do: Map.reject(files, fn {path, _text} -> String.starts_with?(path, start) end)
   end
 
   describe "what others do" do
@@ -881,15 +1006,15 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       house = TestHouse.start(test)
-      TestHouse.runs(house, "the_den", "Watch TV")
+      TestHouse.runs(house, "home/the-den", "Watch TV")
       page = open(conn, house, "/")
       assert "channel_up" in keys_that_work(page)
 
-      TestHouse.runs(house, "the_den", "Watch Films")
-      assert has_element?(page, "#tile-the_den-watch_films[data-state=on]")
+      TestHouse.runs(house, "home/the-den", "Watch Films")
+      assert has_element?(page, tile("home/the-den/watch-films", "[data-state=on]"))
       refute "channel_up" in keys_that_work(page)
 
-      TestHouse.runs(house, "the_den", "PowerOff")
+      TestHouse.runs(house, "home/the-den", "PowerOff")
       assert keys_that_work(page) == []
     end
 
@@ -900,14 +1025,14 @@ defmodule OracWeb.HouseLiveTest do
       house = TestHouse.start(test, timing: [tile_answer: 1])
       :ok = House.subscribe(house)
       page = open(conn, house, "/")
-      push_tile(page, "the_den", "watch_films")
+      push_tile(page, "home/the-den/watch-films")
       assert_received {:action, %{data: %{activity: "Watch Films"}}}
 
       assert_receive {:rooms, [%{tiles: [_watch_tv, %{state: :failed} | _others]} | _rooms]}
       # When the house answers this call, every page has heard it too.
       _rooms = House.rooms(house)
       assert keys_that_work(page) == []
-      assert ring(page) == ["tile-the_den-watch_films"]
+      assert ring(page) == [dom_id("home/the-den/watch-films")]
 
       button(page, "KeyA")
       assert_received {:action, %{data: %{activity: "Watch Films"}}}
@@ -919,7 +1044,7 @@ defmodule OracWeb.HouseLiveTest do
       house = TestHouse.start(test)
 
       for path <- ["/rooms", "/devices"] do
-        row = conn |> open(house, path) |> element("#room-the_cellar") |> render()
+        row = conn |> open(house, path) |> element(row("home/the-cellar")) |> render()
         assert row =~ "The Cellar"
         assert row =~ "Not set up yet"
       end
@@ -930,7 +1055,7 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       page = open(conn, TestHouse.start(test), "/rooms")
-      page |> element("#remote-the_cellar") |> render_click()
+      page |> element(room_key("home/the-cellar")) |> render_click()
       assert_patched(page, "/")
       assert page |> element("#nothing") |> render() =~ ">The Cellar is not set up yet."
       refute has_element?(page, "#panel")
@@ -938,17 +1063,17 @@ defmodule OracWeb.HouseLiveTest do
       button(page, "ArrowRight")
       button(page, "Tab")
       assert_patched(page, "/rooms")
-      assert ring(page) == ["tile-the_den-watch_tv"]
+      assert ring(page) == [dom_id("home/the-den/watch-tv")]
       refute_received {:action, _action}
     end
 
     test "success: a room can have devices before it has an activity", %{conn: conn, test: test} do
       page = open(conn, TestHouse.start(test), "/rooms")
-      assert page |> element("#room-the_shed") |> render() =~ "No activities yet"
+      assert page |> element(row("home/the-shed")) |> render() =~ "No activities yet"
       button(page, "Digit3")
       assert page |> element("#nothing") |> render() =~ ">The Shed has no activities yet."
       button(page, "KeyD")
-      assert ring(page) == ["tile-the_shed-telly"]
+      assert ring(page) == [dom_id("home/the-shed/telly")]
     end
 
     test "failure: a room with nothing to start does not say where to start", %{
@@ -958,7 +1083,7 @@ defmodule OracWeb.HouseLiveTest do
       house = TestHouse.start(test)
       TestHouse.report(house, silent("remote.the_den"))
 
-      for room <- ["the_den", "the_shed", "the_cellar"] do
+      for room <- ["home/the-den", "home/the-shed", "home/the-cellar"] do
         page = conn |> last_used(room) |> open(house, "/")
         assert has_element?(page, "#nothing")
         refute has_element?(page, "#start-here")
@@ -972,7 +1097,7 @@ defmodule OracWeb.HouseLiveTest do
       house = TestHouse.start(test)
       page = open(conn, house, "/rooms")
       TestHouse.set_up_the_cellar(house)
-      assert has_element?(page, "#room-the_cellar #tile-the_cellar-watch_roku")
+      assert has_element?(page, row("home/the-cellar", tile("home/the-cellar/watch-roku")))
       button(page, "Digit4")
       assert "ok" in keys_that_work(page)
     end
@@ -983,7 +1108,7 @@ defmodule OracWeb.HouseLiveTest do
 
     test "failure: the page says so, and comes back by itself", %{conn: conn, test: test} do
       house = TestHouse.start(test)
-      TestHouse.runs(house, "the_den", "Watch TV")
+      TestHouse.runs(house, "home/the-den", "Watch TV")
       page = open(conn, house, "/")
 
       TestHouse.report(house, :down)
@@ -1019,8 +1144,8 @@ defmodule OracWeb.HouseLiveTest do
       page = open(conn, house, "/")
       assert page |> element("#nothing") |> render() =~ ">The Den is not answering."
       button(page, "Tab")
-      assert page |> element("#room-the_den") |> render() =~ "Not answering"
-      assert ring(page) == ["tile-the_attic-watch_tv"]
+      assert page |> element(row("home/the-den")) |> render() =~ "Not answering"
+      assert ring(page) == [dom_id("home/the-attic/watch-tv")]
       button(page, "KeyA")
       assert_received {:action, %{entity: "remote.the_attic", data: %{activity: "Watch TV"}}}
     end
@@ -1048,7 +1173,7 @@ defmodule OracWeb.HouseLiveTest do
           do: TestHouse.report(house, silent(kit))
 
       for path <- ["/", "/rooms", "/devices"] do
-        page = conn |> last_used("the_cellar") |> open(house, path)
+        page = conn |> last_used("home/the-cellar") |> open(house, path)
         assert says(page, "#nothing") == @no_link
       end
     end
@@ -1058,7 +1183,7 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       house = TestHouse.start(test)
-      TestHouse.runs(house, "the_den", "Watch TV")
+      TestHouse.runs(house, "home/the-den", "Watch TV")
       TestHouse.report(house, silent("media_player.the_den"))
 
       page = open(conn, house, "/")
@@ -1081,7 +1206,7 @@ defmodule OracWeb.HouseLiveTest do
 
   defp watch(conn, test, activity, path \\ "/") do
     house = TestHouse.start(test)
-    TestHouse.runs(house, "the_den", activity)
+    TestHouse.runs(house, "home/the-den", activity)
     open(conn, house, path)
   end
 
@@ -1090,8 +1215,7 @@ defmodule OracWeb.HouseLiveTest do
 
   defp room(page), do: page |> render() |> texts("#room-name") |> Enum.join()
 
-  defp push_tile(page, room, tile),
-    do: page |> element("#tile-#{room}-#{tile}") |> render_click()
+  defp push_tile(page, id), do: page |> element(tile(id)) |> render_click()
 
   defp down(page, code), do: render_hook(page, "button_down", %{"code" => code})
   defp up(page, code), do: render_hook(page, "button_up", %{"code" => code})

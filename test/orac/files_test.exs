@@ -112,6 +112,7 @@ defmodule Orac.FilesTest do
     hub: remote.living_room
     hub name: Watch TV
     remote: samsung-tv
+    input: TV Box
     """,
     "home/tv-room/activities/watch-apple-tv.activity" => """
     name: Movies
@@ -364,6 +365,22 @@ defmodule Orac.FilesTest do
              } = things["home/tv-room/watch-apple-tv"]
     end
 
+    test "success: with a hub, it can say the input of the TV, by the name that a person gave it",
+         %{
+           things: things
+         } do
+      assert things["home/tv-room/watch-tv"].input == :input_hdmi_1
+
+      files = %{
+        "home/tv-room/activities/listen.activity" =>
+          "hub: remote.living_room\nhub name: Listen\ninput: Record Player\n"
+      }
+
+      %{messages: messages, things: %{"home/tv-room/listen" => listen}} = read(change(files))
+      assert messages == []
+      assert {listen.remote, listen.input} == {nil, "Record Player"}
+    end
+
     test "success: with no hub, it has its own steps in their order", %{things: things} do
       watch = things["home/kitchen/watch-apple-tv"]
 
@@ -409,7 +426,7 @@ defmodule Orac.FilesTest do
     test "success: a thing with no panel of its own has the one of its type", %{things: things} do
       assert things["home/tv-room/lamp"].rows == [[{:block, :brightness}, {:block, :colours}]]
       assert things["home/tv-room/christmas-tree"].rows == []
-      assert things["home/tv-room/sonos"].rows == [[{:block, :volume}]]
+      assert things["home/tv-room/sonos"].rows == [[{:block, :volume}, :rest]]
 
       assert things["home/kitchen/samsung-tv"].rows == [
                [
@@ -773,17 +790,35 @@ defmodule Orac.FilesTest do
              ]
     end
 
+    test "failure: the input of an activity is one that the TV of its room has" do
+      files = %{
+        "home/tv-room/activities/listen.activity" =>
+          "hub: remote.living_room\nhub name: Listen\ninput: HDMI 4\n"
+      }
+
+      %{messages: messages, things: things} = read(change(files))
+
+      assert messages == [
+               "tv-room/activities/listen.activity, line 3: a tv has no input HDMI 4. Is it HDMI 1?"
+             ]
+
+      assert things["home/tv-room/listen"].input == nil
+    end
+
     test "failure: a person reads about a lost device once, also when other files name it" do
       files = %{
         "home/tv-room/sonos.device" => "type: speakr\nentity: media_player.living_room_speaker\n",
         "home/front-door/lamp.device" => "typ: light\nentity: light.front_door\n",
-        "home/tv-room/samsung-tv.device" => "type: tb\nhub: remote.living_room\nhub name: TV\n"
+        "home/tv-room/samsung-tv.device" => "type: tb\nhub: remote.living_room\nhub name: TV\n",
+        "home/kitchen/samsung-tv.device" => "type: tv\nentty: media_player.kitchen_tv\n",
+        "home/kitchen/activities/watch-apple-tv.activity" => "remote: apple-tv\n"
       }
 
       %{messages: messages, things: things} = read(change(files))
 
       assert messages == [
                "front-door/lamp.device, line 1: a device has no line typ. Is it type?",
+               "kitchen/samsung-tv.device, line 2: a device has no line entty. Is it entity?",
                "tv-room/samsung-tv.device, line 1: there is no type tb. Is it tv?",
                "tv-room/sonos.device, line 1: there is no type speakr. Is it speaker?"
              ]
@@ -802,7 +837,7 @@ defmodule Orac.FilesTest do
       files = %{
         "home/loft/lamp.device" => "type: light\nentity: light.loft\n",
         "home/loft/watch-tv.activity" => "name: Watch TV\nstart:\n  - bedroom/roku: Home\n",
-        "home/loft/loft.orac" => "Watch TV, Lamp\n",
+        "home/loft/loft.orac" => "Watch TV, Off, Lamp\n",
         "home/tree.device" => "type: switch\nentity: switch.tree\n",
         "home/anywhere/all-lamps.device" => "type: group\ndevices: loft/lamp, tree\n"
       }
@@ -848,9 +883,14 @@ defmodule Orac.FilesTest do
            "a roku has no Backk. Is it Back?"},
           {"hub: light.a\nhub name: Party",
            "a hub is a remote in Home Assistant, eg remote.living_room"},
+          {"hub: remote.a\nhub name: Party\ninput: HDMI 1", "there is no tv in this room"},
+          {"remote: bedroom/roku\ninput: HDMI 1",
+           "with no hub, this input is a step under start:, so: - tv: HDMI 1"},
           {"start:\n  - bedroom: On",
            "bedroom is a room, and a room only goes off, so: - bedroom: Off"},
           {"start:\n  - bedroom/roku: On", "a roku has no On, so take it out"},
+          {"start:\n  - tv-room/sonos: Volume up",
+           "a step cannot change the volume of tv-room/sonos, so take this line out"},
           {"start:\n  - bedroom/roku:Home",
            "put a space after the colon, so: bedroom/roku: Home"},
           {"start:\n  bedroom/roku: Home", "write this line so: - tv: On"},
@@ -864,6 +904,23 @@ defmodule Orac.FilesTest do
         assert message =~ ~r/^activities\/party\.activity, line \d: /
         assert String.ends_with?(message, ": " <> unquote(says))
       end
+    end
+
+    # In such a room, one push on Off turns all of it off, and the hub does that.
+    test "failure: in a room with a hub, an activity with steps for its end says that they never go out" do
+      evening = "start:\n  - bedroom/roku: Home\nstop:\n  - bedroom/roku: Back\n"
+      hub = "hub: remote.loft\nhub name: Listen\n"
+
+      files = %{
+        "home/loft/activities/evening.activity" => evening,
+        "home/loft/activities/listen.activity" => hub,
+        "home/garage/activities/evening.activity" => evening
+      }
+
+      assert read(change(files)).messages == [
+               "loft/activities/evening.activity, line 4: the Off of the hub turns this room off, " <>
+                 "so take out stop: and the steps below it"
+             ]
     end
 
     test "failure: an address that no browser can open is no address" do
@@ -927,10 +984,10 @@ defmodule Orac.FilesTest do
                "a/lamp.device, line 2: Home Assistant has no light.livin_room_lamp. Is it light.living_room_lamp?"
              ]
 
-      refute is_map_key(things, "home/a/lamp")
+      assert %Device{name: "Lamp", entities: ["light.livin_room_lamp"]} = things["home/a/lamp"]
     end
 
-    test "success: a chandelier works with the bulbs that are there" do
+    test "success: a chandelier waits for the bulb that is not there" do
       files = %{"home/a/chandelier.device" => "type: light\nentity: light.bulb_1, light.bulb_2\n"}
 
       %{messages: messages, things: things} = read(files, @names)
@@ -939,10 +996,11 @@ defmodule Orac.FilesTest do
                "a/chandelier.device, line 2: Home Assistant has no light.bulb_2"
              ]
 
-      assert %Device{name: "Chandelier", entities: ["light.bulb_1"]} = things["home/a/chandelier"]
+      assert %Device{name: "Chandelier", entities: ["light.bulb_1", "light.bulb_2"]} =
+               things["home/a/chandelier"]
     end
 
-    test "failure: a hub that is not there costs the device, and the activity of the hub" do
+    test "failure: a hub that is not there is named, and its device and its activity wait for it" do
       files = %{
         "home/a/tv.device" => "type: tv\nhub: remote.a\nhub name: TV\n",
         "home/a/activities/watch-tv.activity" => "hub: remote.a\nhub name: Watch TV\nremote: tv\n"
@@ -956,7 +1014,50 @@ defmodule Orac.FilesTest do
                  do: "a/#{file}: Home Assistant has no remote.a"
                )
 
-      assert Map.keys(things) == ["home", "home/a"]
+      assert %Device{hub: %{entity: "remote.a", name: "TV"}} = things["home/a/tv"]
+      assert %Activity{hub: %{entity: "remote.a"}} = things["home/a/watch-tv"]
+    end
+
+    for {entity, known, name} <- [
+          {"light.a", "Living Room Lamp", "Lamp"},
+          {"light.a", "LIVING ROOM lamp", "lamp"},
+          {"light.a", "Living Room", "Tall One"},
+          {"light.a", "Living Roomba", "Living Roomba"},
+          {"light.a", "Lamp of the Living Room", "Lamp of the Living Room"}
+        ] do
+      test "success: in its room, #{inspect(known)} is #{inspect(name)}" do
+        files = %{
+          "home/Living Room/tall-one.device" => "type: light\nentity: #{unquote(entity)}\n"
+        }
+
+        %{messages: messages, things: things} = read(files, %{unquote(entity) => unquote(known)})
+        assert messages == []
+        assert things["home/living-room/tall-one"].name == unquote(name)
+      end
+    end
+
+    test "success: the name that a hub has for a thing loses its room too, and the hub still gets all of it" do
+      files = %{
+        "home/Living Room/tv.device" =>
+          "type: tv\nhub: remote.living_room\nhub name: Living Room TV\n"
+      }
+
+      assert %{messages: [], things: %{"home/living-room/tv" => tv}} = read(files)
+      assert {tv.name, tv.hub.name} == {"TV", "Living Room TV"}
+    end
+
+    test "invariant: a name in a file stays as a person wrote it, and so does that of a thing for the whole house" do
+      files = %{
+        "home/Living Room/lamp.device" =>
+          "type: light\nentity: light.a\nname: Living Room Lamp\n",
+        "home/anywhere/tree.device" => "type: switch\nentity: switch.tree\n"
+      }
+
+      names = %{"light.a" => "Lamp", "switch.tree" => "Living Room Tree"}
+      %{messages: messages, things: things} = read(files, names)
+      assert messages == []
+      assert things["home/living-room/lamp"].name == "Living Room Lamp"
+      assert things["home/tree"].name == "Living Room Tree"
     end
   end
 end

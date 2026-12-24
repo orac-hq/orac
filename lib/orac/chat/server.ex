@@ -23,6 +23,7 @@ defmodule Orac.Chat.Server do
 
   alias Orac.{Chat, House}
   alias Orac.Chat.{Call, Prompt, Turn}
+  alias Orac.House.Room
 
   # In milliseconds.
   #
@@ -198,7 +199,7 @@ defmodule Orac.Chat.Server do
   end
 
   # A push on what runs already leaves its tile as it is. So this is the only word that a device did not take it.
-  def handle_info({:not_taken, room_id, tile_id, _device}, state) do
+  def handle_info({:push_not_taken, room_id, tile_id, _device}, state) do
     lines = for {line, %{room: ^room_id, tile: ^tile_id}} <- state.pushes, do: line
     {:noreply, state |> change_line(Enum.max(lines, fn -> nil end), result: :failed) |> show()}
   end
@@ -298,7 +299,7 @@ defmodule Orac.Chat.Server do
   defp check(state, call) do
     case Turn.count(state.turn, call) do
       {:error, limit} -> done(state, call, limit)
-      {:ok, turn} -> begin_call(%{state | turn: turn}, call, Call.turns_off?(call))
+      {:ok, turn} -> begin_call(%{state | turn: turn}, call, Call.asks?(call))
     end
   end
 
@@ -460,7 +461,11 @@ defmodule Orac.Chat.Server do
 
   ## Rooms
 
-  defp room(state, id), do: Enum.find(state.rooms, &(&1.id == id))
+  # A person can take a room away in the files of the house, also while a push there is on its way. Then it has nothing.
+  defp room(state, id) do
+    gone = %Room{id: id, name: id, answering?: false, tiles: [], remote: nil, volume: nil}
+    Enum.find(state.rooms, gone, &(&1.id == id))
+  end
 
   defp tile_state(state, room_id, tile_id) do
     case Enum.find(room(state, room_id).tiles, &(&1.id == tile_id)) do

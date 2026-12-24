@@ -6,6 +6,9 @@ defmodule Orac.Files.Server do
   in a row see the same. When nobody can read the folder any more, eg because a network drive is away, the house stays as
   it was.
 
+  A process that called `subscribe/1` gets `{:files, houses}` each time the houses change. With the names of Home Assistant
+  (`hear_names/2`), a thing can have its name from there, and a line with an entity that is not there is a mistake.
+
   The log has each mistake once.
   """
 
@@ -14,12 +17,23 @@ defmodule Orac.Files.Server do
   require Logger
 
   alias Orac.Files
-  alias Orac.Files.{Folder, Mistake, Place}
+  alias Orac.Files.{Entities, Folder, Mistake, Place}
 
   # In milliseconds.
   @timing %{look: 2_000, look_again: 200}
 
-  defstruct [:folder, :timing, :clock, :trouble, files: %{}, seen: %{}, houses: [], mistakes: []]
+  defstruct [
+    :folder,
+    :topic,
+    :timing,
+    :clock,
+    :names,
+    :trouble,
+    files: %{},
+    seen: %{},
+    houses: [],
+    mistakes: []
+  ]
 
   @doc """
   Starts to look.
@@ -30,8 +44,10 @@ defmodule Orac.Files.Server do
   - `:clock`: a function that sends a message to this process after a time, in milliseconds. A test gives one of its own.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
-  def start_link(opts),
-    do: GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
+  def start_link(opts) do
+    opts = Keyword.put_new(opts, :name, __MODULE__)
+    GenServer.start_link(__MODULE__, opts, name: opts[:name])
+  end
 
   @doc "The houses that the files describe now."
   @spec houses(GenServer.server()) :: [Place.t()]
@@ -41,10 +57,21 @@ defmodule Orac.Files.Server do
   @spec mistakes(GenServer.server()) :: [Mistake.t()]
   def mistakes(server \\ __MODULE__), do: GenServer.call(server, :mistakes)
 
+  @doc "Sends the calling process `{:files, houses}` each time the houses change."
+  @spec subscribe(GenServer.name()) :: :ok | {:error, term()}
+  def subscribe(name \\ __MODULE__), do: Phoenix.PubSub.subscribe(Orac.PubSub, topic(name))
+
+  @doc "Takes in every entity that Home Assistant has, each with its name."
+  @spec hear_names(GenServer.server(), Entities.names()) :: :ok
+  def hear_names(server \\ __MODULE__, names), do: GenServer.cast(server, {:names, names})
+
+  defp topic(name), do: "files:#{inspect(name)}"
+
   @impl true
   def init(opts) do
     state = %__MODULE__{
       folder: Keyword.fetch!(opts, :folder),
+      topic: topic(opts[:name]),
       timing: Map.merge(@timing, Map.new(opts[:timing] || [])),
       clock: Keyword.get(opts, :clock, &Process.send_after(self(), &1, &2))
     }
@@ -66,6 +93,10 @@ defmodule Orac.Files.Server do
   @impl true
   def handle_call(:houses, _from, state), do: {:reply, state.houses, state}
   def handle_call(:mistakes, _from, state), do: {:reply, state.mistakes, state}
+
+  @impl true
+  def handle_cast({:names, names}, %{names: names} = state), do: {:noreply, state}
+  def handle_cast({:names, names}, state), do: {:noreply, read(%{state | names: names})}
 
   @impl true
   def handle_info(:look, state), do: {:noreply, look(state, Folder.read(state.folder))}
@@ -94,13 +125,23 @@ defmodule Orac.Files.Server do
   end
 
   defp take(state, files) do
-    {houses, mistakes} = Files.read(files)
+    state = read(%{state | files: files, seen: files, trouble: nil})
 
     Logger.info(
-      "The files of the house are in #{state.folder}. Files: #{map_size(files)}, mistakes: #{length(mistakes)}"
+      "The files of the house are in #{state.folder}. Files: #{map_size(files)}, mistakes: #{length(state.mistakes)}"
     )
 
+    state
+  end
+
+  # What the files say now. A process that starts again tells it too, because nobody knows what the one before it said.
+  defp read(state) do
+    {houses, mistakes} = Files.read(state.files, state.names)
     for mistake <- mistakes -- state.mistakes, do: Logger.warning(Mistake.message(mistake))
-    %{state | files: files, seen: files, houses: houses, mistakes: mistakes, trouble: nil}
+
+    if houses != state.houses,
+      do: :ok = Phoenix.PubSub.broadcast(Orac.PubSub, state.topic, {:files, houses})
+
+    %{state | houses: houses, mistakes: mistakes}
   end
 end

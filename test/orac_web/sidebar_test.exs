@@ -38,14 +38,14 @@ defmodule OracWeb.SidebarTest do
     port = init_test_session(%{build_conn() | host: "localhost"}, %{"house" => house})
     {:ok, sidebar, _html} = live(conn, "/")
     {:ok, phone, _html} = port |> dispatch(Endpoint, :get, "/") |> live()
-    tile = "#tile-the_den-watch_tv"
+    tile = tile("home/the-den/watch-tv")
     starts = tile <> "[data-state=changing]"
 
     refute has_element?(phone, starts)
     sidebar |> element(tile) |> render_click()
     assert has_element?(phone, starts)
 
-    phone |> element("#tile-the_den-off") |> render_click()
+    phone |> element(tile("home/the-den/off")) |> render_click()
     refute has_element?(sidebar, starts)
   end
 

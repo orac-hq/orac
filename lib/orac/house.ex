@@ -11,6 +11,12 @@ defmodule Orac.House do
   calling process gets `{:rooms, rooms}` with every room each time one of them changes. Every
   screen gets the same message, so all the open pages stay in step.
 
+  The rooms come from the files of the house, and a person can change a file while the app runs. So a room, a tile or a
+  device can come and go, also while a screen shows it. Its id is the path of its file, eg `"home/kitchen/samsung-tv"`. A
+  call with an id that is gone gives `{:error, :unknown_room}`, `{:error, :unknown_tile}` or `{:error, :unknown_device}`.
+
+  `name/0` gives the name of the house itself.
+
   ## Push a tile
 
   `push/2` does the one thing that a tile does. The screen does not know what that is. The tile then
@@ -22,14 +28,14 @@ defmodule Orac.House do
   A hub can say half a minute late that an activity runs. Home Assistant is done with the start long before that. So 2
   seconds after Home Assistant is done, the tile shows `:on`, and the keys of that hub are in `keys`. A push on another
   activity goes on to wait until the hub has said it. After a push in a room that was off for a long time, the tile
-  waits for the sign of the television too, if the list of rooms says that this television can sleep through its key for
+  waits for the sign of the television too, if the file of this television says that it can sleep through its key for
   on.
 
   An activity that already runs stays as it is. But the television can be off, because a person used
   another remote, and no hub sees that. So such a push turns the television of that activity on. In the
   same way, a push on the tile for off turns the television off in a room that is off already.
 
-  In some rooms, the speaker shows that the television came on. The list of rooms says in which ones. There, the
+  In some rooms, the speaker shows that the television came on. The file of that television says so. There, the
   core can see a television that missed the keys of the hub and stayed off after a push. It sends that one its
   key for on 1 second after the hub is done, and again after 6 and 12 seconds more, as long as it stays off.
   When it comes on by that, the key for the input of the activity follows 6 seconds later. In that time the tile
@@ -43,8 +49,8 @@ defmodule Orac.House do
   is done with a push on the tile for off, the core sends the television its key for off once more. A new
   push, or a key for a device of that hub, takes this back.
 
-  In some activities, a hub's own "off" leaves the television on, unless a key goes out before it. The list
-  of rooms says in which ones. There, a push on the tile for off sends that key at once, and the hub's "off"
+  In some activities, a hub's own "off" leaves the television on, unless a key goes out before it. The file
+  of such an activity names that key. There, a push on the tile for off sends that key at once, and the hub's "off"
   follows 2.5 seconds later. The tile shows `:changing` from the push on, and the keys of that hub are out of
   `keys`. In that time, another push on it changes nothing, and a push on an activity takes the "off" back.
 
@@ -65,11 +71,11 @@ defmodule Orac.House do
 
   A key belongs to what runs in a room, or to one device:
 
-  - with the id of a room, eg `press("living_room", :up)`, the key does what it does in the activity
+  - with the id of a room, eg `press("home/kitchen", :up)`, the key does what it does in the activity
     that runs there. The core knows which device takes it;
-  - with the ids of a room and of a device, eg `press({"living_room", "tv"}, :power_off)`, it
+  - with the ids of a room and of a device, eg `press({"home/kitchen", "home/kitchen/samsung-tv"}, :power_off)`, it
     goes to that device alone. It works while nothing runs, and it leaves what runs as it is. The volume
-    and the mute are different: they do the same for each device of a room, because they go to its speaker.
+    and the mute are different: they go to what plays the sound of that device, eg the speaker of the room.
 
   For both:
 
@@ -133,7 +139,7 @@ defmodule Orac.House do
   - One press brings one such message at most, also when the key repeats.
   - `keys` stays as it is, because the next press can work.
   - The tile of a push shows `:failed`, and no message comes. But a push on what runs already leaves its tile
-    as it is, so that one brings `{:not_taken, room_id, tile_id, device}`. There, `device` is `nil` when the
+    as it is, so that one brings `{:push_not_taken, room_id, tile_id, device}`. There, `device` is `nil` when the
     tile has no device of the room behind it, eg a scene.
 
   The message comes when Home Assistant refuses the key. A Roku, or an Apple TV with a remote of its own in
@@ -152,9 +158,9 @@ defmodule Orac.House do
 
   - A room is there before somebody sets up its devices. It then has no tiles, no devices, no remote
     and no volume. When a part of its devices is there, it has what those can do.
-  - The television is the speaker of the room. When Home Assistant does not have it, the volume keys go to
-    the Apple TV, and that one passes them on over HDMI. There is no mute then, and `volume` is `nil`. Some
-    Apple TVs do not pass them on, and the list of rooms says which. There, no volume key is in `keys` or `has`.
+  - The television plays the sound of the room, unless its file names a speaker. When Home Assistant does not have it, the
+    volume keys go to the Apple TV, and that one passes them on over HDMI. There is no mute then, and `volume` is `nil`.
+    Some Apple TVs do not pass them on, and then their file says so. There, no volume key is in `keys` or `has`.
     The app does not see such a television, so an activity is on while its player is awake.
   - The app can also have a television for its sound alone, eg an old Samsung TV. It is a device with
     `:volume_up`, `:volume_down` and `:mute`, and the other devices of the room have those three from it. They
@@ -181,6 +187,9 @@ defmodule Orac.House do
   @typedoc "What a key belongs to: what runs in a room, or one device of a room."
   @type target :: String.t() | {room_id :: String.t(), device_id :: String.t()}
 
+  @typedoc "A key that Orac knows, or the word of one that only the files of the house have, eg `\"Netflix\"`."
+  @type key :: Key.t() | String.t()
+
   @type refusal ::
           :unknown_room
           | :unknown_tile
@@ -189,6 +198,13 @@ defmodule Orac.House do
           | :changing
           | :nothing_runs
           | :no_such_key
+
+  @doc """
+  The name of the house, eg `"Home"`. A line in its files gives it, or else the name of their folder. No message comes when
+  it changes.
+  """
+  @spec name(GenServer.server()) :: String.t()
+  def name(server \\ Server), do: GenServer.call(server, :name)
 
   @doc "The rooms as they are now, in order."
   @spec rooms(GenServer.server()) :: [Room.t()]
@@ -205,11 +221,11 @@ defmodule Orac.House do
     do: GenServer.call(server, {:push, room_id, tile_id})
 
   @doc "The key went down."
-  @spec press(target(), Key.t(), GenServer.server()) :: :ok | {:error, refusal()}
+  @spec press(target(), key(), GenServer.server()) :: :ok | {:error, refusal()}
   def press(target, key, server \\ Server), do: GenServer.call(server, {:press, target, key})
 
   @doc "Presses the key for a moment. The caller then gets one message, `{:tapped, ref, result}`."
-  @spec tap(target(), Key.t(), GenServer.server()) :: {:ok, reference()} | {:error, refusal()}
+  @spec tap(target(), key(), GenServer.server()) :: {:ok, reference()} | {:error, refusal()}
   def tap(target, key, server \\ Server), do: GenServer.call(server, {:tap, target, key})
 
   @doc "Types the text for a person. The caller then gets one message, `{:text, room_id, :ok | :failed}`."
@@ -225,11 +241,11 @@ defmodule Orac.House do
   defdelegate longest_text, to: TypedText, as: :longest
 
   @doc "The key is still down. It does nothing for a key that is not, eg when the word comes too late."
-  @spec still_down(target(), Key.t(), GenServer.server()) :: :ok
+  @spec still_down(target(), key(), GenServer.server()) :: :ok
   def still_down(target, key, server \\ Server),
     do: GenServer.call(server, {:still_down, target, key})
 
   @doc "A person let the key go. A key that is not down stays as it is."
-  @spec release(target(), Key.t(), GenServer.server()) :: :ok
+  @spec release(target(), key(), GenServer.server()) :: :ok
   def release(target, key, server \\ Server), do: GenServer.call(server, {:release, target, key})
 end

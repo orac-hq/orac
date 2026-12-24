@@ -1,0 +1,7 @@
+# Its keys go to the Apple TV itself, and through the hub when that does not work.
+type: apple-tv
+entity: media_player.living_room_apple_tv
+hub: remote.living_room
+hub name: Living Room Apple TV
+input: HDMI 2
+without: Power, On, Off, Sleep, Info, Exit, Subtitles

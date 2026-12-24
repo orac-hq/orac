@@ -20,7 +20,8 @@ defmodule OracWeb.RingTest do
     }
   end
 
-  defp running(room, id), do: %{room | remote: %Remote{name: "Watch #{id}", state: :on, keys: []}}
+  defp running(room, id),
+    do: %{room | remote: %Remote{id: id, name: "Watch #{id}", state: :on, keys: []}}
 
   defp fails(room, failed) do
     tiles =

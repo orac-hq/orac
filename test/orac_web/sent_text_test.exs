@@ -46,7 +46,15 @@ defmodule OracWeb.SentTextTest do
 
   defp room(id, field) do
     text = field && %{device: "Apple TV", field: field}
-    remote = %Remote{name: "Watch Apple TV", state: :on, keys: [], text: text}
+
+    remote = %Remote{
+      id: "watch-apple-tv",
+      name: "Watch Apple TV",
+      state: :on,
+      keys: [],
+      text: text
+    }
+
     %Room{id: id, name: id, answering?: true, tiles: [], remote: remote, volume: nil}
   end
 end

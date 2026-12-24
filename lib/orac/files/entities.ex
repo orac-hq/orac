@@ -4,6 +4,9 @@ defmodule Orac.Files.Entities do
 
   `names` has every entity that Home Assistant has, each with its name. It is `nil` when nobody has asked for them. Then
   each entity counts as there.
+
+  A file can be there before its device, and Home Assistant can lose one for a while. So a thing stays when its entity is
+  not there, and a message says so.
   """
 
   alias Orac.Files.{Fields, Word}
@@ -13,12 +16,15 @@ defmodule Orac.Files.Entities do
   @typedoc "A hub, and its own name for a thing or for an activity."
   @type hub :: %{entity: String.t(), name: String.t()}
 
-  @doc "Whether Home Assistant has the entity of this line. `named` has every entity that the line names."
-  @spec check(Fields.value(), names(), named :: [String.t()]) :: :ok | {:error, Fields.wrong()}
+  @doc """
+  What is wrong with the entity of this line, when Home Assistant does not have it. `named` has every entity that the line
+  names.
+  """
+  @spec check(Fields.value(), names(), named :: [String.t()]) :: [Fields.wrong()]
   def check({entity, line}, names, named) do
     if names == nil or is_map_key(names, entity),
-      do: :ok,
-      else: {:error, {line, "Home Assistant has no #{entity}#{hint(entity, names, named)}"}}
+      do: [],
+      else: [{line, "Home Assistant has no #{entity}#{hint(entity, names, named)}"}]
   end
 
   # What the line has already is not the one that it should say.
@@ -28,10 +34,11 @@ defmodule Orac.Files.Entities do
     Word.hint(entity, Enum.filter(others, &String.starts_with?(&1, kind <> ".")))
   end
 
-  @doc "The hub of a file, or `nil` when the file names none."
-  @spec hub(Fields.t(), names()) :: {:ok, hub() | nil} | {:error, Fields.wrong()}
+  @doc "The hub of a file, or `nil` when the file names none, and what is wrong with it."
+  @spec hub(Fields.t(), names()) ::
+          {:ok, hub() | nil, [Fields.wrong()]} | {:error, Fields.wrong()}
   def hub(%{hub: {entity, _line} = hub, hub_name: {name, _name_line}}, names),
-    do: with(:ok <- check(hub, names, [entity]), do: {:ok, %{entity: entity, name: name}})
+    do: {:ok, %{entity: entity, name: name}, check(hub, names, [entity])}
 
   def hub(%{hub: {_entity, line}}, _names),
     do: {:error, {line, "write the line hub name: too, with the name that the hub has for it"}}
@@ -39,5 +46,5 @@ defmodule Orac.Files.Entities do
   def hub(%{hub_name: {_name, line}}, _names),
     do: {:error, {line, "write the line hub: too, eg hub: remote.living_room"}}
 
-  def hub(_fields, _names), do: {:ok, nil}
+  def hub(_fields, _names), do: {:ok, nil, []}
 end

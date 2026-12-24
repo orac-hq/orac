@@ -4,7 +4,7 @@ defmodule Orac.HomeAssistantServer do
 
   It answers as Home Assistant 2026.12.3 does in its source. The test gets `{:session, session}` for
   each connection that signed in, `{:asked, message}` for each call, and `:pinged`. It can `push/2` a message,
-  `change/3` a state, `hang/1` so that nothing is answered, and `close/1`.
+  `change/3` a state, `refuse_states/1`, `hang/1` so that nothing is answered, and `close/1`.
 
   An entity whose state has an `:entry` is in the registry, with that entry of the config or with `nil`.
   """
@@ -34,6 +34,9 @@ defmodule Orac.HomeAssistantServer do
     data = %{entity_id: id, new_state: state}
     %{id: 1, type: "event", event: %{event_type: "state_changed", data: data}}
   end
+
+  @doc "From now on, this session has an error for each question about the states."
+  def refuse_states(session), do: send(session, :refuse_states)
 
   def hang(session), do: send(session, :hang)
   def close(session), do: send(session, :close)
@@ -67,6 +70,7 @@ defmodule Orac.HomeAssistantServer do
       {:push, text(HomeAssistantServer.changed(id, report)), %{state | states: states}}
     end
 
+    def handle_info(:refuse_states, state), do: {:ok, %{state | states: :refused}}
     def handle_info(:hang, state), do: {:ok, %{state | hangs?: true}}
     def handle_info(:close, state), do: {:stop, :normal, state}
 
@@ -85,6 +89,9 @@ defmodule Orac.HomeAssistantServer do
       send(state.test, :pinged)
       {:push, text(%{id: id, type: "pong"}), state}
     end
+
+    defp answer(%{"type" => "get_states", "id" => id}, %{states: :refused} = state),
+      do: {:push, error(id, "unknown_error", "Unknown error"), state}
 
     defp answer(%{"type" => "get_states", "id" => id}, state),
       do: {:push, result(id, state.states), state}

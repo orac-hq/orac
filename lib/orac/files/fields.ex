@@ -50,7 +50,8 @@ defmodule Orac.Files.Fields do
      "With `no`, Orac shows the thing nowhere, and Claude does not see it."},
     {:seen_by, "seen by", :text,
      "For a TV that is hard to wake: the speaker that shows if the TV is on."},
-    {:wakes_by, "wakes by", :text, "For a TV that is hard to wake: the key that wakes it."}
+    {:wakes_by, "wakes by", :text,
+     "The key that wakes the thing, if its On does not. For a TV with `seen by`, it is the last way to turn it on."}
   ]
 
   # A type holds nothing of a house, so that other people can use it.
@@ -62,7 +63,8 @@ defmodule Orac.Files.Fields do
   @type_only [
     {:fits, "fits", :words,
      "The integrations of Home Assistant whose devices get this type by themselves."},
-    {:can, "can", :words, "What such a thing can do."},
+    {:can, "can", :words,
+     "What such a thing can do. Beside `type`, it adds to what that type can do."},
     {:connect_first, "connect first", :yes_or_no,
      "With `yes`, a push first lets Home Assistant connect to the thing. It takes no key before that."},
     {:more_wakes, "more wakes", :count,
@@ -77,6 +79,8 @@ defmodule Orac.Files.Fields do
     {:hub, "hub", :remote, "The hub that knows the steps of this activity."},
     {:hub_name, "hub name", :text, "The hub's name for the activity."},
     {:remote, "remote", :text, "The device that gets the keys of the remote."},
+    {:input, "input", :text,
+     "With a hub: the input of the TV that this activity needs. It counts before the `input` of the player. Orac sends it to a TV that missed the hub."},
     {:start, "start", :steps,
      "The steps that start it, in their order. Each is a device and a key of it."},
     {:stop, "stop", :steps, "The steps that end it, in the same way."},

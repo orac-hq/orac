@@ -7,6 +7,9 @@ defmodule Orac.House.Server do
   time: a key repeats while a screen says that it is down, and a request that nobody answers comes to an
   end.
 
+  The rooms come from the files of the house, as `Orac.Files.Server` reads them. When a person changes a file, the rooms
+  change too, and everything else goes on.
+
   A Roku, and an Apple TV with a remote of its own, gets one key at a time, as `Orac.House.Line` says.
   Every other device gets its keys at once. The wake of a push has no place in that line. Home Assistant sends it
   beside a key, so no key of a person waits for it.
@@ -16,6 +19,7 @@ defmodule Orac.House.Server do
 
   require Logger
 
+  alias Orac.Files
   alias Orac.House.{Keyboard, Line, Plan, State}
 
   # In milliseconds. Most of these times come from measurements on real devices, with some room for slower ones.
@@ -100,6 +104,8 @@ defmodule Orac.House.Server do
   @repeats_for_a_word 2
 
   defstruct [
+    :files,
+    :name,
     :plans,
     :link,
     :topic,
@@ -110,13 +116,15 @@ defmodule Orac.House.Server do
     lines: %{},
     out: [],
     holds: %{},
-    deadlines: %{}
+    deadlines: %{},
+    not_yet: []
   ]
 
   @doc """
   Starts the house.
 
-  - `:plans`: the plan of each room, in the order that a screen shows them.
+  - `:files`: the process that reads the files of the house, as `Orac.Files.Server` does. The rooms come from there.
+  - `:plans`: the plan of each room, for a house with no such process. A screen shows the rooms in this order.
   - `:link`: the link to Home Assistant, as `{module, server}`.
   - `:name`: the name of the process. `topic/1` follows from it.
   - `:timing`: other values for the times, in milliseconds.
@@ -133,21 +141,57 @@ defmodule Orac.House.Server do
   @spec topic(GenServer.name()) :: String.t()
   def topic(name), do: "house:#{inspect(name)}"
 
+  @doc "The plan of each room, as it is now. The link asks for them when it starts."
+  @spec plans(GenServer.server()) :: [Plan.t()]
+  def plans(server \\ __MODULE__), do: GenServer.call(server, :plans)
+
   @impl true
   def init(opts) do
-    state = %__MODULE__{
-      plans: Keyword.fetch!(opts, :plans),
-      link: Keyword.fetch!(opts, :link),
-      topic: topic(opts[:name]),
-      timing: Map.merge(@timing, Map.new(opts[:timing] || [])),
-      clock: Keyword.get(opts, :clock, &Process.send_after(self(), &1, &2))
-    }
+    state =
+      take_house(
+        %__MODULE__{
+          files: opts[:files],
+          link: Keyword.fetch!(opts, :link),
+          topic: topic(opts[:name]),
+          timing: Map.merge(@timing, Map.new(opts[:timing] || [])),
+          clock: Keyword.get(opts, :clock, &Process.send_after(self(), &1, &2))
+        },
+        opts[:plans] || houses(Keyword.fetch!(opts, :files))
+      )
 
     {:ok, %{state | rooms: rooms(state)}}
   end
 
+  # First this process hears of each change, and then it asks. So it misses none.
+  defp houses(files) do
+    :ok = Files.Server.subscribe(files)
+    Files.Server.houses(files)
+  end
+
+  defp take_house(state, [%Files.Place{} = house | others]) do
+    for %{id: id} <- others,
+        do: Logger.warning("Orac runs one house for now, #{house.id}. So it leaves #{id} out")
+
+    %{say_not_yet(state, Plan.not_yet(house)) | name: house.name, plans: Plan.all(house)}
+  end
+
+  # Until somebody has written a file, there is no room.
+  defp take_house(state, plans), do: %{state | name: "Home", plans: plans}
+
+  # A person changes the files many times. So the log says it only when it is new.
+  defp say_not_yet(%{not_yet: not_yet} = state, not_yet), do: state
+
+  defp say_not_yet(state, not_yet) do
+    if not_yet != [],
+      do: Logger.info("Orac does not use these files yet: #{Enum.join(not_yet, ", ")}")
+
+    %{state | not_yet: not_yet}
+  end
+
   @impl true
   def handle_call(:rooms, _from, state), do: {:reply, state.rooms, state}
+  def handle_call(:plans, _from, state), do: {:reply, state.plans, state}
+  def handle_call(:name, _from, state), do: {:reply, state.name, state}
 
   def handle_call({:push, room_id, tile_id}, {caller, _tag}, state) do
     with {:ok, plan} <- plan(state, room_id),
@@ -203,6 +247,13 @@ defmodule Orac.House.Server do
   @impl true
   def handle_info({:home_assistant, event}, state), do: {:noreply, hear(state, event)}
 
+  # The link tells the state of what is new. Until then, the rooms do not have it yet.
+  def handle_info({:files, houses}, %{link: {module, link}} = state) do
+    state = take_house(state, houses)
+    :ok = module.follow(link, state.plans)
+    {:noreply, settle(state, State.keep(state.house, state.plans))}
+  end
+
   def handle_info({:repeat, hold_ref}, state) do
     case state.holds do
       %{^hold_ref => %{left: 0}} -> {:noreply, state}
@@ -245,6 +296,15 @@ defmodule Orac.House.Server do
     do: go_on(state, State.hear(state.house, entity, report))
 
   defp hear(state, {:missing, entity}), do: go_on(state, {[], State.miss(state.house, entity)})
+
+  # The files read the names. A thing can have its name from there.
+  defp hear(%{files: nil} = state, {:names, _names}), do: state
+
+  defp hear(%{files: files} = state, {:names, names}) do
+    :ok = Files.Server.hear_names(files, names)
+    state
+  end
+
   defp hear(state, {:done, action}), do: answer(state, action, :done)
 
   defp hear(state, {:refused, action, reason}) do
@@ -289,7 +349,7 @@ defmodule Orac.House.Server do
 
     if Enum.any?(State.room(house, plan).tiles, on_its_way?),
       do: :nobody,
-      else: {make_ref(), {caller, plan.id, tile_id}}
+      else: {{:push, make_ref()}, {caller, plan.id, tile_id}}
   end
 
   # What a key sends now, and what the app knows when that has gone out.
@@ -320,7 +380,8 @@ defmodule Orac.House.Server do
   # Another app came to the front, or the app there does something else now. So the last text can be gone.
   defp lines(state, house) do
     Map.new(state.lines, fn {remote, line} ->
-      same? = State.front(house, remote) == State.front(state.house, remote)
+      player = Enum.find_value(state.plans, &Plan.player(&1, remote))
+      same? = State.front(house, player) == State.front(state.house, player)
       {remote, if(same?, do: line, else: Line.forget_text(line))}
     end)
   end
@@ -414,7 +475,8 @@ defmodule Orac.House.Server do
 
   defp not_taken({:tap, ref}, _target, _key, name), do: {:tapped, ref, {:not_taken, name}}
   defp not_taken({:text, _ref}, room_id, :text, _name), do: {:text, room_id, :failed}
-  defp not_taken(_a_press_or_a_push, target, what, name), do: {:not_taken, target, what, name}
+  defp not_taken({:push, _ref}, room_id, id, name), do: {:push_not_taken, room_id, id, name}
+  defp not_taken(_a_press, target, key, name), do: {:not_taken, target, key, name}
 
   defp forget({action, asker}, asker), do: {action, :nobody}
   defp forget(another, _asker), do: another

@@ -60,25 +60,22 @@ defmodule OracWeb.Tiles do
   @spec dom_id(place()) :: String.t()
   def dom_id({room_id, id}), do: "tile-#{room_id}-#{id}"
 
-  # An id counts first in the room whose panel has it.
-  defp find(rooms, {at, id} = place, word) do
-    {here, elsewhere} = Enum.split_with(rooms, &(&1.id == at))
-
-    Enum.find_value(here ++ elsewhere, fn room ->
+  defp find(rooms, {_room_id, id} = place, word) do
+    Enum.find_value(rooms, fn room ->
       with %{name: name} = thing <- Enum.find(room.tiles ++ room.devices, &(&1.id == id)) do
         %__MODULE__{
           place: place,
           of: {room.id, id},
           name: word || name,
-          path: page(room, thing),
+          path: page(thing),
           thing: thing
         }
       end
     end)
   end
 
-  defp page(room, %Device{id: id, panel: %Panel{rows: [_ | _]}}),
-    do: ~p"/devices/#{room.id}/#{id}"
+  defp page(%Device{id: id, panel: %Panel{rows: [_ | _]}}),
+    do: ~p"/devices/#{String.split(id, "/")}"
 
-  defp page(_room, _no_panel), do: nil
+  defp page(_no_panel), do: nil
 end

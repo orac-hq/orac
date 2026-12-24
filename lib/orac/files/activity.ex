@@ -4,6 +4,7 @@ defmodule Orac.Files.Activity do
 
   - `hub`: the entity of the hub that knows its steps, and the hub's name for it. The hub then does all of them.
   - `remote`: the device that gets the keys of the remote.
+  - `input`: the key that switches the TV to an activity of a hub.
   - `start` and `stop`: its steps, in their order, for an activity with no hub. With no step to start it, Orac starts the
     device in `remote` in the way that it knows.
   - `before_off`: the key of that device that goes out before the hub turns the activity off.
@@ -24,6 +25,7 @@ defmodule Orac.Files.Activity do
     :name,
     hub: nil,
     remote: nil,
+    input: nil,
     start: [],
     stop: [],
     before_off: nil,
@@ -40,6 +42,7 @@ defmodule Orac.Files.Activity do
           name: String.t(),
           hub: Entities.hub() | nil,
           remote: String.t() | nil,
+          input: Key.t() | String.t() | nil,
           start: [step()],
           stop: [step()],
           before_off: Key.t() | String.t() | nil,
@@ -55,9 +58,10 @@ defmodule Orac.Files.Activity do
   @spec new(Source.t(), Fields.t(), [Index.thing()], Entities.names()) ::
           {t() | :lost, [Fields.wrong()]}
   def new(source, fields, things, names) do
-    with {:ok, hub} <- Entities.hub(fields, names),
+    with {:ok, hub, no_hub} <- Entities.hub(fields, names),
          :ok <- does_something(fields) do
       {remote, wrong_remote} = remote(fields[:remote], things, source.folder)
+      {input, wrong_input} = input(fields[:input], hub, remote, things, source.folder)
       {start, wrong_start} = steps(fields[:start], hub, things, source.folder)
       {stop, wrong_stop} = steps(fields[:stop], hub, things, source.folder)
       {before_off, wrong_key} = before_off(fields[:before_off], hub, remote)
@@ -68,12 +72,14 @@ defmodule Orac.Files.Activity do
         name: name(source, fields, hub),
         hub: hub,
         remote: remote && remote.id,
+        input: input,
         start: start,
         stop: stop,
         before_off: before_off
       }
 
-      {activity, wrong_remote ++ wrong_start ++ wrong_stop ++ wrong_key}
+      wrong = wrong_remote ++ wrong_input ++ wrong_start ++ wrong_stop ++ wrong_key
+      {activity, no_hub ++ wrong}
     else
       {:error, wrong} -> {:lost, [wrong]}
     end
@@ -118,6 +124,16 @@ defmodule Orac.Files.Activity do
     end
   end
 
+  defp input({word, line}, nil, _remote, _things, _folder),
+    do: {nil, [{line, "with no hub, this input is a step under start:, so: - tv: #{word}"}]}
+
+  # The keys of an activity can go to a TV itself. Then it is that one.
+  defp input(input, _hub, remote, things, folder) do
+    if remote && Device.is?(remote, "tv"),
+      do: Device.input(input, remote),
+      else: Device.input(input, Device.tv(things, folder))
+  end
+
   defp steps(nil, _hub, _things, _folder), do: {[], []}
 
   defp steps([{_step, line} | _more], %{}, _things, _folder),
@@ -135,7 +151,15 @@ defmodule Orac.Files.Activity do
     end)
   end
 
-  defp key(%Device{type: type}, word, _text), do: Type.key(type, word)
+  # Orac sets the level of a speaker itself. In a step, nobody knows from which level that goes on.
+  defp key(%Device{type: type}, word, text) do
+    with {:ok, key} <- Type.key(type, word) do
+      if key in Key.sound() and not Type.command?(type, key),
+        do: {:error, "a step cannot change the volume of #{text}, so take this line out"},
+        else: {:ok, key}
+    end
+  end
+
   defp key(%{lost?: true}, _word, _text), do: :lost
 
   defp key(_room, word, text) do

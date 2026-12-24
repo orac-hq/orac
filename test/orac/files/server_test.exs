@@ -2,6 +2,7 @@ defmodule Orac.Files.ServerTest do
   use ExUnit.Case, async: true
 
   import ExUnit.CaptureLog
+  import Orac.TestFolder
 
   alias Orac.Files.{Mistake, Server}
   alias Orac.TestClock
@@ -14,22 +15,18 @@ defmodule Orac.Files.ServerTest do
 
   setup %{tmp_dir: folder} do
     write(folder, "home/loft/lamp.device", "type: light\nentity: light.loft\n")
-    %{files: start(folder)}
+    %{files: start(folder, :files)}
   end
 
-  defp start(folder) do
-    start_supervised!({Server, folder: folder, name: nil, clock: TestClock.new(:files)},
+  # A second server needs a clock of its own.
+  defp start(folder, clock, name \\ nil) do
+    start_supervised!({Server, folder: folder, name: name, clock: TestClock.new(clock)},
       id: make_ref()
     )
   end
 
-  defp write(folder, path, text) do
-    file = Path.join(folder, path)
-    File.mkdir_p!(Path.dirname(file))
-    File.write!(file, text)
-  end
-
-  defp pass(files, time), do: TestClock.pass(:files, files, time, fn -> Server.houses(files) end)
+  defp pass(files, time, clock \\ :files),
+    do: TestClock.pass(clock, files, time, fn -> Server.houses(files) end)
 
   # The id of each device, by room.
   defp devices(files) do
@@ -80,15 +77,15 @@ defmodule Orac.Files.ServerTest do
 
     log =
       capture_log(fn ->
-        files = start(folder)
+        files = start(folder, :later)
         assert Server.houses(files) == []
 
         write(folder, "home/loft/lamp.device", "type: light\nentity: light.loft\n")
-        pass(files, @look + @look_again)
+        pass(files, @look + @look_again, :later)
         assert devices(files) == %{"home/loft" => ["home/loft/lights", "home/loft/lamp"]}
       end)
 
-    refute log =~ "later"
+    refute log =~ folder
   end
 
   test "failure: the log has a mistake once, and it goes when a person puts it right", context do
@@ -104,6 +101,45 @@ defmodule Orac.Files.ServerTest do
 
     write(folder, "home/loft/lamp.device", "type: light\nentity: light.loft\n")
     pass(files, @look + @look_again)
+    assert Server.mistakes(files) == []
+  end
+
+  test "success: who subscribed hears of each change, and of nothing else", %{tmp_dir: folder} do
+    files = start(folder, :subscribed, __MODULE__.Subscribed)
+    :ok = Server.subscribe(__MODULE__.Subscribed)
+    pass(files, 3 * @look, :subscribed)
+    write(folder, "home/loft/lamp.device", "type: light\nentity: light.loft\nname: Big Lamp\n")
+    pass(files, @look + @look_again, :subscribed)
+
+    assert_received {:files, [%{rooms: [%{devices: [_group, %{name: "Big Lamp"}]}]}]}
+    refute_received {:files, _houses}
+  end
+
+  test "success: with the names of Home Assistant, a thing has its name from there", %{
+    tmp_dir: folder
+  } do
+    files = start(folder, :names, __MODULE__.Names)
+    :ok = Server.subscribe(__MODULE__.Names)
+    names = %{"light.loft" => "Paper Lantern"}
+    for _twice <- 1..2, do: :ok = Server.hear_names(files, names)
+
+    assert [%{name: "Paper Lantern"}] = lamps(files)
+    assert_received {:files, [_house]}
+    refute_received {:files, _houses}
+  end
+
+  test "failure: with them, an entity that is not there is a mistake, until it is", %{
+    files: files
+  } do
+    log =
+      capture_log(fn ->
+        :ok = Server.hear_names(files, %{"light.attic" => "Attic"})
+        assert [%{id: "home/loft/lamp"}] = lamps(files)
+        assert [_mistake] = Server.mistakes(files)
+      end)
+
+    assert log =~ "Home Assistant has no light.loft"
+    :ok = Server.hear_names(files, %{"light.attic" => "Attic", "light.loft" => "Loft"})
     assert Server.mistakes(files) == []
   end
 

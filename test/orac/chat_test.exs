@@ -9,7 +9,7 @@ defmodule Orac.ChatTest do
   @an_hour 60 * @a_minute
 
   # The sound of this room comes from the television, and that one joins later than the Apple TV.
-  @snug snug([:old_samsung_tv, :apple_tv], apple_tv: [volume: false])
+  @snug snug([:old_samsung_tv, :apple_tv], apple_tv: "without: Volume")
 
   setup %{test: test} = context do
     house = start_house(test, Map.get(context, :in_house, []))
@@ -40,7 +40,7 @@ defmodule Orac.ChatTest do
       house: house,
       chat: chat
     } do
-      assert talk(chat, "What is on?", "the_den") == """
+      assert talk(chat, "What is on?", "home/the-den") == """
              <house>
              The page of The Den is open.
              The Den: Watch Films is on, volume 30.
@@ -62,7 +62,7 @@ defmodule Orac.ChatTest do
       house: house,
       chat: chat
     } do
-      :ok = Chat.say(chat, "What is on?", "the_den")
+      :ok = Chat.say(chat, "What is on?", "home/the-den")
       first = asked()
 
       content = [
@@ -75,7 +75,7 @@ defmodule Orac.ChatTest do
       answers(second, "Nothing.")
       until(:ready)
       say(house, {:state, remote(), hub_report("Watch Films")})
-      :ok = Chat.say(chat, "And now?", "the_den")
+      :ok = Chat.say(chat, "And now?", "home/the-den")
       third = asked()
 
       assert [_question, %{role: "assistant", content: ^content}, _results] =
@@ -128,10 +128,10 @@ defmodule Orac.ChatTest do
     end
 
     test "success: a new line begins after each thing that it did", %{chat: chat} do
-      :ok = Chat.say(chat, "Louder", "the_den")
+      :ok = Chat.say(chat, "Louder", "home/the-den")
       claude = asked()
       says(claude, "One moment.")
-      calls(claude, [press("the_den", "speaker", ["volume_up"])])
+      calls(claude, [press("home/the-den", "home/the-den/speaker", ["volume_up"])])
       answers(asked(), "\n\nThere you go.")
 
       assert %{
@@ -163,8 +163,8 @@ defmodule Orac.ChatTest do
     end
 
     test "failure: what the app did before stays in the conversation", %{chat: chat} do
-      :ok = Chat.say(chat, "Louder", "the_den")
-      calls(asked(), [press("the_den", "speaker", ["volume_up"])])
+      :ok = Chat.say(chat, "Louder", "home/the-den")
+      calls(asked(), [press("home/the-den", "home/the-den/speaker", ["volume_up"])])
       ends(asked(), {:error, :no_internet})
       until(:ready)
       :ok = Chat.say(chat, "Hello?", nil)
@@ -174,8 +174,8 @@ defmodule Orac.ChatTest do
     end
 
     test "failure: an answer that got too long says so, and no call of it goes out", %{chat: chat} do
-      :ok = Chat.say(chat, "Louder", "the_den")
-      cut_off = blocks([press("the_den", "speaker", ["volume_up"])])
+      :ok = Chat.say(chat, "Louder", "home/the-den")
+      cut_off = blocks([press("home/the-den", "home/the-den/speaker", ["volume_up"])])
       ends(asked(), {:ok, %{content: cut_off, stop_reason: "max_tokens"}})
       assert [%{kind: :person}, %{kind: :trouble, reason: :too_much}] = until(:ready).lines
       assert sent() == []
@@ -184,8 +184,8 @@ defmodule Orac.ChatTest do
     # Claude declines each later message too, as long as the first one is there.
     test "failure: a message that Claude declines leaves the conversation, with all that it brought",
          %{chat: chat} do
-      :ok = Chat.say(chat, "Louder", "the_den")
-      calls(asked(), [press("the_den", "speaker", ["volume_up"])])
+      :ok = Chat.say(chat, "Louder", "home/the-den")
+      calls(asked(), [press("home/the-den", "home/the-den/speaker", ["volume_up"])])
       ends(asked(), {:ok, %{content: [], stop_reason: "refusal"}})
       assert %{kind: :trouble, reason: :other} = List.last(until(:ready).lines)
       :ok = Chat.say(chat, "Hello", nil)
@@ -202,8 +202,8 @@ defmodule Orac.ChatTest do
         assert %{kind: :trouble, reason: :other} = List.last(until(:ready).lines)
       end
 
-      :ok = Chat.say(chat, "Watch TV", "the_den")
-      calls(asked(), [push("the_den", "watch_tv")])
+      :ok = Chat.say(chat, "Watch TV", "home/the-den")
+      calls(asked(), [push("home/the-den", "home/the-den/watch-tv")])
       thinking = %{"type" => "thinking", "thinking" => "", "signature" => "EqQBCg=="}
       empty = %{"type" => "text", "text" => ""}
       ends(asked(), {:ok, %{content: [thinking, empty], stop_reason: "end_turn"}})
@@ -267,8 +267,8 @@ defmodule Orac.ChatTest do
       house: house,
       chat: chat
     } do
-      :ok = Chat.say(chat, "Watch TV", "the_den")
-      calls(asked(), [push("the_den", "watch_tv")])
+      :ok = Chat.say(chat, "Watch TV", "home/the-den")
+      calls(asked(), [push("home/the-den", "home/the-den/watch-tv")])
       claude = asked()
       assert [%{service: "remote.turn_on", data: %{activity: "Watch TV"}}] = sent()
 
@@ -289,8 +289,8 @@ defmodule Orac.ChatTest do
       house: house,
       chat: chat
     } do
-      :ok = Chat.say(chat, "Watch TV", "the_den")
-      calls(asked(), [push("the_den", "watch_tv")])
+      :ok = Chat.say(chat, "Watch TV", "home/the-den")
+      calls(asked(), [push("home/the-den", "home/the-den/watch-tv")])
       answers(asked(), "It is on its way.")
       until(:ready)
       [action] = sent()
@@ -303,8 +303,8 @@ defmodule Orac.ChatTest do
       house: house,
       chat: chat
     } do
-      :ok = Chat.say(chat, "Watch TV", "the_den")
-      calls(asked(), [push("the_den", "watch_tv")])
+      :ok = Chat.say(chat, "Watch TV", "home/the-den")
+      calls(asked(), [push("home/the-den", "home/the-den/watch-tv")])
       answers(asked(), "It is on its way.")
       until(:ready)
       say(house, {:state, remote(), hub_report("Watch TV", "Watch TV")})
@@ -315,8 +315,8 @@ defmodule Orac.ChatTest do
     # A message of the house can be older than the push, and the tile was off then.
     test "invariant: an old state of the rooms changes nothing", %{house: house, chat: chat} do
       before = House.rooms(house)
-      :ok = Chat.say(chat, "Watch TV", "the_den")
-      calls(asked(), [push("the_den", "watch_tv")])
+      :ok = Chat.say(chat, "Watch TV", "home/the-den")
+      calls(asked(), [push("home/the-den", "home/the-den/watch-tv")])
       answers(asked(), "It is on its way.")
       until(:ready)
       send(Chat.Server.find(chat), {:rooms, before})
@@ -329,8 +329,8 @@ defmodule Orac.ChatTest do
            house: house,
            chat: chat
          } do
-      :ok = Chat.say(chat, "Watch films", "the_den")
-      calls(asked(), [push("the_den", "watch_films")])
+      :ok = Chat.say(chat, "Watch films", "home/the-den")
+      calls(asked(), [push("home/the-den", "home/the-den/watch-films")])
       claude = asked()
       assert [%{content: "Pushed. It was like that already" <> _}] = results(claude)
       answers(claude, "It was on.")
@@ -342,10 +342,12 @@ defmodule Orac.ChatTest do
     end
 
     test "success: a lamp goes on and off by the same tile", %{house: house, chat: chat} do
+      say(house, {:state, "scene.night", %{state: "unknown", attributes: %{}}})
+
       for {before, afterwards} <- [{"off", "on"}, {"on", "off"}] do
         say(house, {:state, "light.den", %{state: before, attributes: %{}}})
-        :ok = Chat.say(chat, "The lamp, please", "the_den")
-        calls(asked(), [push("the_den", "lamp")])
+        :ok = Chat.say(chat, "The lamp, please", "home/the-den")
+        calls(asked(), [push("home/the-den", "home/the-den/lamp")])
         answers(asked(), "Yes.")
         assert %{result: :doing} = Enum.at(until(:ready).lines, -2)
         say(house, {:state, "light.den", %{state: afterwards, attributes: %{}}})
@@ -359,8 +361,8 @@ defmodule Orac.ChatTest do
       chat: chat
     } do
       say(house, :down)
-      :ok = Chat.say(chat, "Watch TV", "the_den")
-      calls(asked(), [push("the_den", "watch_tv")])
+      :ok = Chat.say(chat, "Watch TV", "home/the-den")
+      calls(asked(), [push("home/the-den", "home/the-den/watch-tv")])
 
       assert [%{is_error: true, content: "Nothing went out. The app cannot reach it now."}] =
                results(asked())
@@ -378,8 +380,8 @@ defmodule Orac.ChatTest do
          %{
            chat: chat
          } do
-      :ok = Chat.say(chat, "Up, up, OK", "the_den")
-      calls(asked(), [press("the_den", ["up", "up", "ok"])])
+      :ok = Chat.say(chat, "Up, up, OK", "home/the-den")
+      calls(asked(), [press("home/the-den", ["up", "up", "ok"])])
       assert_receive {:chat, %{lines: [_person, %{text: "Up × 2, OK", result: :doing}]}}
       assert commands() == ["DirectionUp"]
       let_pass(chat, 299)
@@ -403,8 +405,8 @@ defmodule Orac.ChatTest do
            house: house,
            chat: chat
          } do
-      :ok = Chat.say(chat, "Up, up, up", "the_den")
-      calls(asked(), [press("the_den", "television", ["up", "up", "up"])])
+      :ok = Chat.say(chat, "Up, up, up", "home/the-den")
+      calls(asked(), [press("home/the-den", "home/the-den/television", ["up", "up", "up"])])
       assert_receive {:chat, %{lines: [_person, %{kind: :did}]}}
       [first] = sent()
       say(house, {:done, first})
@@ -434,8 +436,12 @@ defmodule Orac.ChatTest do
       house: house,
       chat: chat
     } do
-      :ok = Chat.say(chat, "Watch TV, and go up", "the_den")
-      calls(asked(), [push("the_den", "watch_tv"), press("the_den", ["up"])])
+      :ok = Chat.say(chat, "Watch TV, and go up", "home/the-den")
+
+      calls(asked(), [
+        push("home/the-den", "home/the-den/watch-tv"),
+        press("home/the-den", ["up"])
+      ])
 
       assert_receive {:chat,
                       %{lines: [_person, %{text: "Watch TV"}, %{text: "Up", result: :doing}]}}
@@ -448,8 +454,13 @@ defmodule Orac.ChatTest do
     end
 
     test "failure: it waits for half a minute at most", %{house: house, chat: chat} do
-      :ok = Chat.say(chat, "Watch TV, and go up", "the_den")
-      calls(asked(), [push("the_den", "watch_tv"), press("the_den", ["up", "up"])])
+      :ok = Chat.say(chat, "Watch TV, and go up", "home/the-den")
+
+      calls(asked(), [
+        push("home/the-den", "home/the-den/watch-tv"),
+        press("home/the-den", ["up", "up"])
+      ])
+
       assert_receive {:chat, %{lines: [_person, _push, %{result: :doing}]}}
       sent()
       let_pass(chat, 30_000)
@@ -471,8 +482,8 @@ defmodule Orac.ChatTest do
     } do
       report(house, :apple_tv, "idle")
       report(house, :old_samsung_tv, "unavailable")
-      :ok = Chat.say(chat, "Louder", "the_snug")
-      calls(asked(), [press("the_snug", ["volume_up"])])
+      :ok = Chat.say(chat, "Louder", "home/the-snug")
+      calls(asked(), [press("home/the-snug", ["volume_up"])])
       assert_receive {:chat, %{lines: [_person, %{text: "Volume up", result: :doing}]}}
       assert commands() == []
       report(house, :old_samsung_tv, "on")
@@ -486,8 +497,8 @@ defmodule Orac.ChatTest do
     test "failure: where nothing runs, Claude hears so at once, and the page has no line", %{
       chat: chat
     } do
-      :ok = Chat.say(chat, "Up", "the_den")
-      calls(asked(), [press("the_den", ["up"])])
+      :ok = Chat.say(chat, "Up", "home/the-den")
+      calls(asked(), [press("home/the-den", ["up"])])
       assert [%{is_error: true, content: "Taken: 0 of 1. Nothing runs" <> _}] = results(asked())
       assert [%{kind: :person}] = Chat.open(chat).lines
     end
@@ -495,23 +506,23 @@ defmodule Orac.ChatTest do
     @tag in_house: [activity: "Watch Films"]
     test "failure: so it does when the app cannot reach the room", %{house: house, chat: chat} do
       say(house, {:state, remote(), %{state: "unavailable", attributes: %{}}})
-      :ok = Chat.say(chat, "Up", "the_den")
-      calls(asked(), [press("the_den", ["up"])])
+      :ok = Chat.say(chat, "Up", "home/the-den")
+      calls(asked(), [press("home/the-den", ["up"])])
 
       assert [%{is_error: true, content: "Taken: 0 of 1. The app cannot reach it now."}] =
                results(asked())
     end
 
     test "success: a key for the sound tells Claude the level from before", %{chat: chat} do
-      :ok = Chat.say(chat, "Louder", "the_den")
-      calls(asked(), [press("the_den", "speaker", ["volume_up"])])
+      :ok = Chat.say(chat, "Louder", "home/the-den")
+      calls(asked(), [press("home/the-den", "home/the-den/speaker", ["volume_up"])])
       assert [%{content: "Taken: 1 of 1. The volume was 30 before."}] = results(asked())
     end
 
     @tag in_house: [activity: "Watch Films", answers: :by_hand]
     test "failure: with no word of the house, they end after ten seconds", %{chat: chat} do
-      :ok = Chat.say(chat, "Up", "the_den")
-      calls(asked(), [press("the_den", ["up"])])
+      :ok = Chat.say(chat, "Up", "home/the-den")
+      calls(asked(), [press("home/the-den", ["up"])])
       assert_receive {:chat, %{lines: [_person, %{result: :doing}]}}
       let_pass(chat, 9_999)
       assert %{state: :thinking, lines: [_person, %{result: :doing}]} = Chat.open(chat)
@@ -530,22 +541,24 @@ defmodule Orac.ChatTest do
            chat: chat
          } do
       for {call, why} <- [
-            {push("the_attic", "off"),
-             ~s(There is no room "the_attic" there. There is: the_den.)},
-            {push("the_den", "radio"),
-             ~s(There is no tile "radio" there. There is: watch_films,)},
-            {push("the_den", nil), "There is no tile nil there."},
-            {press("the_den", "radio", ["up"]), ~s(There is no device "radio" there.)},
-            {press("the_den", "player", ["up", "power"]), ~s(["power"]: no such key for Player.)},
-            {press("the_den", ["power_off"]),
+            {push("home/the-attic", "home/the-attic/off"),
+             ~s(There is no room "home/the-attic" there. There is: home/the-den.)},
+            {push("home/the-den", "home/the-den/radio"),
+             ~s(There is no tile "home/the-den/radio" there. There is: home/the-den/watch-films,)},
+            {push("home/the-den", nil), "There is no tile nil there."},
+            {press("home/the-den", "home/the-den/radio", ["up"]),
+             ~s(There is no device "home/the-den/radio" there.)},
+            {press("home/the-den", "home/the-den/player", ["up", "power"]),
+             ~s(["power"]: no such key for Player.)},
+            {press("home/the-den", ["power_off"]),
              ~s(["power_off"]: no such key for what runs in a room.)},
-            {press("the_den", ["reboot"]), ~s(["reboot"]: no such key)},
-            {press("the_den", []), "Give 1 to 10 keys in a list."},
-            {press("the_den", List.duplicate("up", 11)), "Give 1 to 10 keys in a list."},
-            {press("the_den", "up"), "Give 1 to 10 keys in a list."},
+            {press("home/the-den", ["reboot"]), ~s(["reboot"]: no such key)},
+            {press("home/the-den", []), "Give 1 to 10 keys in a list."},
+            {press("home/the-den", List.duplicate("up", 11)), "Give 1 to 10 keys in a list."},
+            {press("home/the-den", "up"), "Give 1 to 10 keys in a list."},
             {{"open_door", %{}}, ~s(There is no tool "open_door".)}
           ] do
-        :ok = Chat.say(chat, "Go", "the_den")
+        :ok = Chat.say(chat, "Go", "home/the-den")
         calls(asked(), [call])
         claude = asked()
         assert [%{is_error: true, content: "Nothing went out. " <> words}] = results(claude)
@@ -562,8 +575,8 @@ defmodule Orac.ChatTest do
       calls(asked(), [{"look", %{}}])
       assert [%{content: words}] = results(asked())
       assert words =~ "The Den: off, volume 30."
-      assert words =~ "Watch Films (watch_films) is off"
-      assert words =~ "Player (player): up ok volume_up"
+      assert words =~ "Watch Films (home/the-den/watch-films) is off"
+      assert words =~ "Player (home/the-den/player): up ok back volume_up"
     end
 
     @tag in_house: [activity: "Watch Films"]
@@ -573,8 +586,13 @@ defmodule Orac.ChatTest do
       ten = List.duplicate("up", 10)
 
       for _message <- 1..2 do
-        :ok = Chat.say(chat, "Up", "the_den")
-        calls(asked(), List.duplicate(press("the_den", ten), 3) ++ [press("the_den", ["up"])])
+        :ok = Chat.say(chat, "Up", "home/the-den")
+
+        calls(
+          asked(),
+          List.duplicate(press("home/the-den", ten), 3) ++ [press("home/the-den", ["up"])]
+        )
+
         for _call <- 1..3, do: press_all(chat)
         claude = asked()
 
@@ -598,8 +616,13 @@ defmodule Orac.ChatTest do
            chat: chat
          } do
       ten = List.duplicate("volume_up", 10)
-      :ok = Chat.say(chat, "As loud as you can", "the_den")
-      calls(asked(), [press("the_den", ten), press("the_den", "speaker", ["volume_up"])])
+      :ok = Chat.say(chat, "As loud as you can", "home/the-den")
+
+      calls(asked(), [
+        press("home/the-den", ten),
+        press("home/the-den", "home/the-den/speaker", ["volume_up"])
+      ])
+
       press_all(chat)
       claude = asked()
 
@@ -608,13 +631,13 @@ defmodule Orac.ChatTest do
 
       assert too_loud =~ "Volume up 10 times at most"
 
-      calls(claude, [press("the_den", List.duplicate("volume_down", 10))])
+      calls(claude, [press("home/the-den", List.duplicate("volume_down", 10))])
       press_all(chat)
       assert [%{content: "Taken: 10 of 10." <> _}] = results(asked())
     end
 
     test "failure: Claude answers eight times at most", %{chat: chat} do
-      :ok = Chat.say(chat, "Go", "the_den")
+      :ok = Chat.say(chat, "Go", "home/the-den")
       for _answer <- 1..8, do: calls(asked(), [{"look", %{}}])
       assert %{kind: :trouble, reason: :too_much} = List.last(until(:ready).lines)
       refute_received {:asked, _pid, _a_ninth_request}
@@ -627,15 +650,17 @@ defmodule Orac.ChatTest do
     # Each call that can turn something off, with the device in the question, and what a yes sends. The room is the
     # last one, because the hub takes no key while it turns the room off.
     @offs [
-      {press("the_den", "television", ["power_off"]), "Television", ["PowerOff"]},
-      {press("the_den", "television", ["sleep"]), "Television", ["Sleep"]},
-      {press("the_den", "box", ["play", "power"]), "Box", ["Play", "PowerToggle"]},
-      {push("the_den", "off"), nil, ["remote.turn_off"]}
+      {press("home/the-den", "home/the-den/television", ["power_off"]), "Television",
+       ["PowerOff"]},
+      {press("home/the-den", "home/the-den/television", ["sleep"]), "Television", ["Sleep"]},
+      {press("home/the-den", "home/the-den/box", ["play", "power"]), "Box",
+       ["Play", "PowerToggle"]},
+      {push("home/the-den", "home/the-den/off"), nil, ["remote.turn_off"]}
     ]
 
     test "invariant: the app asks first, and only a yes sends it", %{chat: chat} do
       for {call, device, goes_out} <- @offs, answer <- [:no, :yes] do
-        :ok = Chat.say(chat, "Off", "the_den")
+        :ok = Chat.say(chat, "Off", "home/the-den")
         calls(asked(), [call])
 
         assert %{kind: :ask, id: line, room: "The Den", answer: nil} =
@@ -656,10 +681,18 @@ defmodule Orac.ChatTest do
       end
     end
 
-    test "invariant: every key that a hub calls power or sleep is one of them, except for on" do
-      for key <- Key.all(), name <- Key.hub_names(key), name =~ ~r/power|sleep|standby/i do
-        assert {key, Key.turns_off?(key)} == {key, key != :power_on}
-      end
+    test "invariant: in Orac's own types, each command for power or sleep is one of them, except for on" do
+      keys = Map.new(Key.all(), &{Key.label(&1), &1})
+
+      of_power =
+        for {_path, text} <- Orac.Files.Standard.files(),
+            [_line, word, command] <- Regex.scan(~r/^  (.+): (.+)$/m, text),
+            command =~ ~r/power|sleep|standby|suspend/i,
+            uniq: true,
+            do: keys[word]
+
+      assert Enum.sort(of_power) == [:power, :power_off, :power_on, :sleep]
+      assert Enum.reject(of_power, &Key.turns_off?/1) == [:power_on]
     end
 
     test "success: a yes brings the line of the push, and Claude hears that it is on its way", %{
@@ -720,7 +753,7 @@ defmodule Orac.ChatTest do
 
     test "invariant: a yes in words is none, and Claude hears the words", %{chat: chat} do
       ask_for_off(chat)
-      :ok = Chat.say(chat, "Yes, turn it off", "the_den")
+      :ok = Chat.say(chat, "Yes, turn it off", "home/the-den")
 
       assert [
                _off,
@@ -759,7 +792,7 @@ defmodule Orac.ChatTest do
     } do
       report(house, :apple_tv, "playing")
       :ok = Chat.say(chat, "Off", nil)
-      calls(asked(), [press("the_snug", "apple_tv", ["power_off"])])
+      calls(asked(), [press("home/the-snug", "home/the-snug/apple-tv", ["power_off"])])
       until(:asking)
       report(house, :apple_tv, "off")
       assert [%{content: "It went off by itself" <> _}] = results(asked())
@@ -780,12 +813,12 @@ defmodule Orac.ChatTest do
       report(house, :old_samsung_tv, "unavailable")
 
       for {call, player, on?} <- [
-            {push("the_den", "off"), "off", false},
-            {press("the_den", "television", ["power_off"]), "off", true},
-            {push("the_snug", "off"), "off", false},
-            {push("the_snug", "off"), "playing", true},
-            {press("the_snug", "apple_tv", ["power_off"]), "off", false},
-            {press("the_snug", "apple_tv", ["power_off"]), "playing", true}
+            {push("home/the-den", "home/the-den/off"), "off", false},
+            {press("home/the-den", "home/the-den/television", ["power_off"]), "off", true},
+            {push("home/the-snug", "home/the-snug/off"), "off", false},
+            {push("home/the-snug", "home/the-snug/off"), "playing", true},
+            {press("home/the-snug", "home/the-snug/apple-tv", ["power_off"]), "off", false},
+            {press("home/the-snug", "home/the-snug/apple-tv", ["power_off"]), "playing", true}
           ] do
         report(house, :apple_tv, player)
         :ok = Chat.say(chat, "Off", nil)
@@ -822,8 +855,8 @@ defmodule Orac.ChatTest do
       chat: chat
     } do
       :ok = Chat.say(chat, "All off", nil)
-      television = press("the_den", "television", ["power_off"])
-      box = press("the_den", "box", ["power"])
+      television = press("home/the-den", "home/the-den/television", ["power_off"])
+      box = press("home/the-den", "home/the-den/box", ["power"])
       calls(asked(), [television, box])
       assert [_person, %{kind: :ask, device: "Television"} = first] = until(:asking).lines
       :ok = Chat.answer(chat, first.id, :no)
@@ -853,9 +886,9 @@ defmodule Orac.ChatTest do
       :ok = Chat.say(chat, "Go", nil)
 
       calls(asked(), [
-        push("the_den", "off"),
-        press("the_den", "speaker", ["volume_down"]),
-        press("the_snug", ["up"])
+        push("home/the-den", "home/the-den/off"),
+        press("home/the-den", "home/the-den/speaker", ["volume_down"]),
+        press("home/the-snug", ["up"])
       ])
 
       assert [
@@ -877,10 +910,15 @@ defmodule Orac.ChatTest do
     end
 
     test "failure: when the person writes meanwhile, nothing of the rest goes out", %{chat: chat} do
-      :ok = Chat.say(chat, "Go", "the_den")
-      calls(asked(), [push("the_den", "off"), push("the_den", "watch_tv")])
+      :ok = Chat.say(chat, "Go", "home/the-den")
+
+      calls(asked(), [
+        push("home/the-den", "home/the-den/off"),
+        push("home/the-den", "home/the-den/watch-tv")
+      ])
+
       until(:asking)
-      :ok = Chat.say(chat, "No, louder", "the_den")
+      :ok = Chat.say(chat, "No, louder", "home/the-den")
       messages = asked().request.messages
 
       assert [%{content: "Not done." <> _}, %{content: "Not done." <> _}] =
@@ -907,7 +945,7 @@ defmodule Orac.ChatTest do
     } do
       id = "#{test} 2"
       assert Chat.open(id) == %Chat{state: :ready, lines: []}
-      assert Chat.say(id, "What is on?", "the_den", house) == :ok
+      assert Chat.say(id, "What is on?", "home/the-den", house) == :ok
       on_exit(fn -> DynamicSupervisor.terminate_child(Chat.Chats, Chat.Server.find(id)) end)
 
       assert [%{kind: :person}, %{kind: :claude, text: "The Den: off, volume 30."}] =
@@ -938,13 +976,15 @@ defmodule Orac.ChatTest do
     } do
       :ok = Chat.say(chat, "Hello", nil)
       claude = asked()
-      assert claude.request.system =~ "The Snug (the_snug): not set up yet"
+      assert claude.request.system =~ "The Snug (home/the-snug): not set up yet"
       answers(claude, "Hello.")
       until(:ready)
       report(house, :roku, "idle")
       :ok = Chat.clear(chat)
       :ok = Chat.say(chat, "Hello", nil)
-      assert asked().request.system =~ "The Snug (the_snug)\n  tiles: Watch Roku (watch_roku)"
+
+      assert asked().request.system =~
+               "The Snug (home/the-snug)\n  tiles: Watch Roku (home/the-snug/watch-roku)"
     end
 
     test "success: that ends an answer on its way, and nothing of it comes later", %{chat: chat} do
@@ -966,8 +1006,8 @@ defmodule Orac.ChatTest do
       :ok = Chat.answer(chat, question.id, :yes)
       assert sent() == []
 
-      :ok = Chat.say(chat, "Up, up", "the_den")
-      calls(asked(), [press("the_den", ["up", "up"])])
+      :ok = Chat.say(chat, "Up, up", "home/the-den")
+      calls(asked(), [press("home/the-den", ["up", "up"])])
       assert_receive {:chat, %{lines: [_person, %{kind: :did}]}}
       :ok = Chat.clear(chat)
       let_pass(chat, @a_minute)
@@ -1009,8 +1049,8 @@ defmodule Orac.ChatTest do
 
   # Claude calls the tile that turns the Den off. Gives the question.
   defp ask_for_off(chat) do
-    :ok = Chat.say(chat, "Off", "the_den")
-    calls(asked(), [push("the_den", "off")])
+    :ok = Chat.say(chat, "Off", "home/the-den")
+    calls(asked(), [push("home/the-den", "home/the-den/off")])
     assert %{kind: :ask} = question = List.last(until(:asking).lines)
     question
   end

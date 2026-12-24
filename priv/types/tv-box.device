@@ -1,0 +1,3 @@
+# A box with channels, eg from a cable company.
+type: player
+can: channels

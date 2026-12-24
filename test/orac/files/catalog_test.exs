@@ -22,6 +22,19 @@ defmodule Orac.Files.CatalogTest do
     assert Files.read(%{}) == {[], []}
   end
 
+  # A hub and a TV know such commands too. One wrong press could take a device out of the house.
+  test "invariant: no type of Orac has a key that changes the set-up of a device" do
+    commands =
+      for {_path, text} <- Files.Standard.files(),
+          [_line, command] <- Regex.scan(~r/^  .+: (.+)$/m, text),
+          do: command
+
+    assert "PowerToggle" in commands and "KEY_HOME" in commands
+
+    assert Enum.filter(commands, &(&1 =~ ~r/factory|service|pair|in-st|boot|reset|update|_arc/i)) ==
+             []
+  end
+
   test "success: a light can do what its type says, and it has a key for each" do
     {lamp, []} = found = thing("light")
 
@@ -41,6 +54,11 @@ defmodule Orac.Files.CatalogTest do
 
     {tree, []} = thing("switch", "keys:\n  Red: KEY_RED\n")
     assert Type.key(tree.type, "Red") == {:ok, :red}
+  end
+
+  test "success: a file can leave out a block, and a key that is in it" do
+    assert keys(thing("samsung-tv", "without: Volume, Mute\n")) ==
+             keys(thing("samsung-tv", "without: Volume\n"))
   end
 
   test "success: without a block, a thing has none of its keys" do
@@ -108,6 +126,26 @@ defmodule Orac.Files.CatalogTest do
 
     assert {[%{rooms: [%{devices: [player]}]}], []} = Files.read(files)
     assert %{connect_first?: false, more_wakes: 1} = player.type
+  end
+
+  test "success: a type can do more than the one that it builds on, and no key comes twice" do
+    # With a hub, a thing has each key that its type can have.
+    files = %{
+      "meta/types/cable-box.device" => "type: player\ncan: power, channels\nwithout: Volume\n",
+      "home/a/box.device" => "type: cable-box\nhub: remote.a\nhub name: Box\n",
+      "home/b/player.device" => "type: player\nhub: remote.a\nhub name: Player\n"
+    }
+
+    assert {[%{rooms: [%{devices: [box]}, %{devices: [player]}]}], []} = Files.read(files)
+    assert box.type.is == ["cable-box", "player"]
+
+    {box, player} = {keys({box, []}), keys({player, []})}
+
+    assert Enum.sort(box -- player) ==
+             ~w(blue channel_down channel_up digit_0 digit_1 digit_2 digit_3 digit_4 digit_5 digit_6 digit_7 digit_8)a ++
+               ~w(digit_9 green guide last_channel list record red yellow)a
+
+    assert player -- box == [:volume_up, :volume_down]
   end
 
   test "success: a hub holds the keys of its things as long as its own type says" do
@@ -184,8 +222,10 @@ defmodule Orac.Files.CatalogTest do
         {"type: playr", "meta/types/a.device, line 1: there is no type playr. Is it player?"},
         {"can: power, brightnes",
          "meta/types/a.device, line 1: nothing can brightnes. Is it brightness?"},
-        {"type: player\ncan: power",
-         "meta/types/a.device, line 2: take this line out, because the line type says it already"},
+        {"type: player\ncan: channels, brightnes",
+         "meta/types/a.device, line 2: nothing can brightnes. Is it brightness?"},
+        {"type: player\ncan: text",
+         "meta/types/a.device, line 2: take the word text out, because a roku and an apple-tv take a text by themselves"},
         {"type: player\nname: A", "meta/types/a.device, line 2: a type has no line name"},
         {"type: player\nask: Of", "meta/types/a.device, line 2: a player has no Of. Is it Off?"}
       ] do

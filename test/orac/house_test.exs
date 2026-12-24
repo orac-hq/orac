@@ -30,7 +30,7 @@ defmodule Orac.HouseTest do
   ]
 
   # In the Den, Watch Films needs this key before the off.
-  @needs_key [before_off: %{"Watch Films" => :back}]
+  @needs_key [watch_films: "before off: Back"]
 
   describe "the screens" do
     test "success: every screen hears of a change, also one that a Harmony remote made", %{
@@ -49,14 +49,14 @@ defmodule Orac.HouseTest do
       house = start_house(test, activity: "Watch Films")
       say(house, :down)
       assert %{answering?: false, remote: %{name: "Watch Films"}} = room(house)
-      assert House.press("the_den", :ok, house) == {:error, :no_answer}
+      assert House.press("home/the-den", :ok, house) == {:error, :no_answer}
     end
 
     test "failure: a room whose hub is not in Home Assistant takes no key", %{test: test} do
       house = start_house(test, activity: "Watch Films")
       say(house, {:missing, remote()})
       assert %{answering?: false, remote: %{name: "Watch Films"}} = room(house)
-      assert House.press("the_den", :ok, house) == {:error, :no_answer}
+      assert House.press("home/the-den", :ok, house) == {:error, :no_answer}
     end
   end
 
@@ -64,49 +64,49 @@ defmodule Orac.HouseTest do
     test "success: it starts the activity, and every screen shows it on its way", %{test: test} do
       house = start_house(test)
       :ok = House.subscribe(house)
-      assert House.push("the_den", "watch_tv", house) == :ok
+      assert House.push("home/the-den", "home/the-den/watch-tv", house) == :ok
       assert [%{service: "remote.turn_on", data: %{activity: "Watch TV"}}] = sent()
       assert_receive {:rooms, [%{remote: %{name: "Watch TV", state: :changing}}]}
     end
 
     test "failure: the tile says so when nothing answers in time", %{test: test} do
       house = start_house(test, timing: @timing)
-      :ok = House.push("the_den", "watch_tv", house)
+      :ok = House.push("home/the-den", "home/the-den/watch-tv", house)
       pass(house, @tile_answer - 1)
-      assert %{"watch_tv" => :changing} = tiles(room(house))
+      assert %{"watch-tv" => :changing} = tiles(room(house))
       pass(house, 1)
-      assert %{"watch_tv" => :failed} = tiles(room(house))
+      assert %{"watch-tv" => :failed} = tiles(room(house))
     end
 
     test "success: its time begins after the end of another start", %{test: test} do
       house = start_house(test, timing: @timing)
       say(house, {:state, remote(), hub_report("Watch Films", "Watch Films")})
-      :ok = House.push("the_den", "watch_tv", house)
+      :ok = House.push("home/the-den", "home/the-den/watch-tv", house)
       pass(house, @longest_start - 1)
       say(house, {:state, remote(), hub_report("Watch Films")})
       pass(house, @tile_answer - 1)
-      assert %{"watch_tv" => :changing} = tiles(room(house))
+      assert %{"watch-tv" => :changing} = tiles(room(house))
       pass(house, 1)
-      assert %{"watch_tv" => :failed} = tiles(room(house))
+      assert %{"watch-tv" => :failed} = tiles(room(house))
     end
 
     test "success: after quick pushes, the room goes to the last one, with no stop in between", %{
       test: test
     } do
       house = start_house(test, activity: "Watch TV")
-      for tile <- ["watch_films", "off", "watch_tv"], do: :ok = House.push("the_den", tile, house)
+      push_all(house, "home/the-den", ["watch-films", "off", "watch-tv"])
       say(house, {:state, remote(), hub_report("Watch Films", "Watch Films")})
-      assert %{"watch_tv" => :changing} = tiles(room(house))
+      assert %{"watch-tv" => :changing} = tiles(room(house))
       assert [%{data: %{activity: "Watch Films"}}] = sent()
       say(house, {:state, remote(), hub_report("Watch Films")})
-      assert %{"watch_tv" => :changing} = tiles(room(house))
+      assert %{"watch-tv" => :changing} = tiles(room(house))
       assert [%{data: %{activity: "Watch TV"}}] = sent()
     end
 
     test "success: the television gets its key for off again when the hub has been done for a time",
          %{test: test} do
       house = start_house(test, activity: "Watch Films", timing: @timing)
-      :ok = House.push("the_den", "off", house)
+      :ok = House.push("home/the-den", "home/the-den/off", house)
       say(house, {:state, remote(), hub_report("PowerOff", "PowerOff")})
       pass(house, @longest_start - 1)
       say(house, {:state, remote(), hub_report("PowerOff")})
@@ -119,7 +119,7 @@ defmodule Orac.HouseTest do
     test "success: off sends the key that its activity needs, and the hub's own off some time later",
          %{test: test} do
       house = start_house(test, den: @needs_key, activity: "Watch Films", timing: @timing)
-      :ok = House.push("the_den", "off", house)
+      :ok = House.push("home/the-den", "home/the-den/off", house)
       pass(house, @before - 1)
       assert commands(sent()) == ["Back"]
       pass(house, 1)
@@ -128,10 +128,10 @@ defmodule Orac.HouseTest do
 
     test "success: a push on that activity in time takes the off back for good", %{test: test} do
       house = start_house(test, den: @needs_key, activity: "Watch Films", timing: @timing)
-      for tile <- ["off", "watch_films"], do: :ok = House.push("the_den", tile, house)
+      push_all(house, "home/the-den", ["off", "watch-films"])
       pass(house, @longest_start)
       assert commands(sent()) == ["Back"]
-      assert %{"watch_films" => :on, "off" => :off} = tiles(room(house))
+      assert %{"watch-films" => :on, "off" => :off} = tiles(room(house))
     end
 
     test "invariant: nothing goes out before a person pushes: no start, no page and no change of the room",
@@ -153,7 +153,7 @@ defmodule Orac.HouseTest do
         pass(house, @longest_start)
       end
 
-      assert %{"watch_films" => :on} = tiles(room(house))
+      assert %{"watch-films" => :on} = tiles(room(house))
       assert sent() == []
     end
 
@@ -164,7 +164,7 @@ defmodule Orac.HouseTest do
       house = start_house(test, timing: @timing)
       say(house, {:state, remote(), hub_report("Watch Films", "Watch Films")})
       pass(house, div(@longest_start, 2))
-      :ok = House.push("the_den", "watch_tv", house)
+      :ok = House.push("home/the-den", "home/the-den/watch-tv", house)
       pass(house, div(@longest_start, 2) - 1)
       assert sent() == []
       pass(house, 1)
@@ -176,12 +176,12 @@ defmodule Orac.HouseTest do
     } do
       house = start_house(test, timing: @timing)
       say(house, {:state, remote(), hub_report("Watch Films", "Watch Films")})
-      :ok = House.push("the_den", "watch_tv", house)
+      :ok = House.push("home/the-den", "home/the-den/watch-tv", house)
       say(house, {:missing, remote()})
       pass(house, @longest_start + @tile_answer - 1)
-      assert %{"watch_tv" => :changing} = tiles(room(house))
+      assert %{"watch-tv" => :changing} = tiles(room(house))
       pass(house, 1)
-      assert %{"watch_tv" => :failed} = tiles(room(house))
+      assert %{"watch-tv" => :failed} = tiles(room(house))
       assert sent() == []
     end
 
@@ -190,11 +190,11 @@ defmodule Orac.HouseTest do
       test: test
     } do
       house = start_house(test)
-      :ok = House.push("the_den", "watch_films", house)
+      :ok = House.push("home/the-den", "home/the-den/watch-films", house)
       [refused] = sent()
-      :ok = House.push("the_den", "watch_tv", house)
+      :ok = House.push("home/the-den", "home/the-den/watch-tv", house)
       say(house, {:refused, refused, :no_answer})
-      assert %{"watch_tv" => :changing} = tiles(room(house))
+      assert %{"watch-tv" => :changing} = tiles(room(house))
       assert [%{data: %{activity: "Watch TV"}}] = sent()
     end
 
@@ -210,11 +210,11 @@ defmodule Orac.HouseTest do
     test "success: in a room with no hub, a step that waited goes out when its moment comes", %{
       test: test
     } do
-      snug = snug([:samsung_tv, :apple_tv], apple_tv: [input: :input_hdmi])
+      snug = snug([:samsung_tv, :apple_tv], apple_tv: "input: HDMI")
       house = start_house(test, rooms: [snug])
       say_all(house, snug_reports(:samsung_tv, "off") ++ snug_reports(:apple_tv, "off"))
 
-      :ok = House.push("the_snug", "watch_apple_tv", house)
+      :ok = House.push("home/the-snug", "home/the-snug/watch-apple-tv", house)
       say_all(house, snug_reports(:apple_tv, "idle"))
       assert commands(sent()) == ["wakeup"]
       say_all(house, snug_reports(:samsung_tv, "on"))
@@ -228,22 +228,23 @@ defmodule Orac.HouseTest do
       timing = [tile_answer: @tile_answer, room_answer: @room_answer]
       house = start_house(test, rooms: [snug()], timing: timing)
       say_all(house, snug_reports(:samsung_tv, "off") ++ snug_reports(:apple_tv, "off"))
-      :ok = House.push("the_snug", "watch_apple_tv", house)
+      :ok = House.push("home/the-snug", "home/the-snug/watch-apple-tv", house)
       say_all(house, snug_reports(:apple_tv, "idle"))
 
       pass(house, @room_answer - 1)
 
-      assert [_den, %{tiles: [%{id: "watch_apple_tv", state: :changing}, _off]}] =
+      assert [_den, %{tiles: [%{name: "Watch Apple TV", state: :changing}, _off]}] =
                House.rooms(house)
 
       pass(house, 1)
 
-      assert [_den, %{tiles: [%{id: "watch_apple_tv", state: :failed}, _off]}] =
+      assert [_den, %{tiles: [%{name: "Watch Apple TV", state: :failed}, _off]}] =
                House.rooms(house)
     end
 
     test "failure: an unknown room is refused", %{test: test} do
-      assert House.push("the_moon", "watch_tv", start_house(test)) == {:error, :unknown_room}
+      assert House.push("home/the-moon", "home/the-moon/watch-tv", start_house(test)) ==
+               {:error, :unknown_room}
     end
   end
 
@@ -252,11 +253,11 @@ defmodule Orac.HouseTest do
       do: %{house: start_house(test, activity: "Watch Films", timing: @timing)}
 
     test "success: it goes out at once, and repeats while a person holds it", %{house: house} do
-      assert House.press("the_den", :up, house) == :ok
+      assert House.press("home/the-den", :up, house) == :ok
       assert [%{data: %{command: "DirectionUp"}} = up] = sent()
 
       for time <- [@first_repeat, after_the_hold(up), after_the_hold(up)] do
-        :ok = House.still_down("the_den", :up, house)
+        :ok = House.still_down("home/the-den", :up, house)
         pass(house, time - 1)
         assert sent() == []
         pass(house, 1)
@@ -265,8 +266,8 @@ defmodule Orac.HouseTest do
     end
 
     test "success: a key that no hub holds repeats faster", %{house: house} do
-      :ok = House.press("the_den", :volume_down, house)
-      :ok = House.still_down("the_den", :volume_down, house)
+      :ok = House.press("home/the-den", :volume_down, house)
+      :ok = House.still_down("home/the-den", :volume_down, house)
       pass(house, @first_repeat)
       assert [_first, _second] = sent()
       pass(house, @repeat)
@@ -275,78 +276,78 @@ defmodule Orac.HouseTest do
 
     test "invariant: the sound gets louder more slowly than it gets lower", %{house: house} do
       for {key, time} <- [volume_up: @louder, volume_down: @repeat] do
-        :ok = House.press("the_den", key, house)
-        :ok = House.still_down("the_den", key, house)
+        :ok = House.press("home/the-den", key, house)
+        :ok = House.still_down("home/the-den", key, house)
         pass(house, @first_repeat)
         _before = sent()
         pass(house, time - 1)
         assert sent() == []
         pass(house, 1)
         assert [%{service: "media_player.volume_set"}] = sent()
-        :ok = House.release("the_den", key, house)
+        :ok = House.release("home/the-den", key, house)
       end
     end
 
     test "success: it stops when the person lets go", %{house: house} do
-      :ok = House.press("the_den", :up, house)
-      hold(house, "the_den", :up, @first_repeat)
-      assert House.release("the_den", :up, house) == :ok
-      assert_quiet(house, "the_den", :up)
+      :ok = House.press("home/the-den", :up, house)
+      hold(house, "home/the-den", :up, @first_repeat)
+      assert House.release("home/the-den", :up, house) == :ok
+      assert_quiet(house, "home/the-den", :up)
     end
 
     test "failure: it stops when an activity starts, and does not go on after that", %{
       house: house
     } do
-      :ok = House.press("the_den", :up, house)
+      :ok = House.press("home/the-den", :up, house)
       say(house, {:state, remote(), hub_report("Watch TV", "Watch TV")})
-      assert_quiet(house, "the_den", :up)
+      assert_quiet(house, "home/the-den", :up)
       say(house, {:state, remote(), hub_report("Watch TV")})
-      assert_quiet(house, "the_den", :up)
+      assert_quiet(house, "home/the-den", :up)
     end
 
     test "invariant: OK goes out once for each press, however long it is", %{house: house} do
-      :ok = House.press("the_den", :ok, house)
-      :ok = House.press("the_den", :ok, house)
-      hold(house, "the_den", :ok, @longest_hold)
+      :ok = House.press("home/the-den", :ok, house)
+      :ok = House.press("home/the-den", :ok, house)
+      hold(house, "home/the-den", :ok, @longest_hold)
       assert commands(sent()) == ["OK"]
     end
 
     test "invariant: a screen that goes away lets its keys go", %{house: house} do
-      down = &[House.press("the_den", :up, &1), House.still_down("the_den", :up, &1)]
+      down = &[House.press("home/the-den", :up, &1), House.still_down("home/the-den", :up, &1)]
       assert Task.await(Task.async(fn -> down.(house) end)) == [:ok, :ok]
       wait_until_it_watches_nobody(house)
-      assert_quiet(house, "the_den", :up)
+      assert_quiet(house, "home/the-den", :up)
     end
 
     test "invariant: a key that nobody lets go stops by itself", %{house: house} do
-      :ok = House.press("the_den", :up, house)
-      hold(house, "the_den", :up, @longest_hold - @a_word)
+      :ok = House.press("home/the-den", :up, house)
+      hold(house, "home/the-den", :up, @longest_hold - @a_word)
       assert [_ | _] = sent()
-      hold(house, "the_den", :up, @a_word)
-      assert_quiet(house, "the_den", :up)
+      hold(house, "home/the-den", :up, @a_word)
+      assert_quiet(house, "home/the-den", :up)
       # It is still down, so the key repeat of a browser does not start it again.
-      :ok = House.press("the_den", :up, house)
+      :ok = House.press("home/the-den", :up, house)
       assert sent() == []
-      assert_quiet(house, "the_den", :up)
+      assert_quiet(house, "home/the-den", :up)
     end
 
     test "invariant: a key stops when the room stops answering, also when it is back", %{
       house: house
     } do
-      :ok = House.press("the_den", :up, house)
+      :ok = House.press("home/the-den", :up, house)
       say(house, :down)
-      assert_quiet(house, "the_den", :up)
+      assert_quiet(house, "home/the-den", :up)
       say(house, :up)
-      assert_quiet(house, "the_den", :up)
+      assert_quiet(house, "home/the-den", :up)
     end
 
     test "invariant: one hold makes the sound louder by 20 points at most", %{house: house} do
       say(house, {:state, speaker(), speaker_report(20)})
 
       holds = [
-        {"the_den", 20, 40},
-        {{"the_den", "speaker"}, 40, 60},
-        {{"the_den", "television"}, 60, 80}
+        {"home/the-den", 20, 40},
+        {{"home/the-den", "home/the-den/speaker"}, 40, 60},
+        {{"home/the-den", "home/the-den/television"}, 60, 80}
       ]
 
       for {key_of, from, to} <- holds do
@@ -359,32 +360,32 @@ defmodule Orac.HouseTest do
     end
 
     test "success: a new press after a release makes it louder again", %{house: house} do
-      :ok = House.press("the_den", :volume_up, house)
-      top = follow(house, "the_den", :volume_up, 30)
-      :ok = House.release("the_den", :volume_up, house)
-      :ok = House.press("the_den", :volume_up, house)
-      assert follow(house, "the_den", :volume_up, top) > top
+      :ok = House.press("home/the-den", :volume_up, house)
+      top = follow(house, "home/the-den", :volume_up, 30)
+      :ok = House.release("home/the-den", :volume_up, house)
+      :ok = House.press("home/the-den", :volume_up, house)
+      assert follow(house, "home/the-den", :volume_up, top) > top
     end
 
     test "success: the way down has no such limit", %{house: house} do
       say(house, {:state, speaker(), speaker_report(90)})
-      :ok = House.press("the_den", :volume_down, house)
-      assert follow(house, "the_den", :volume_down, 90) == 0
+      :ok = House.press("home/the-den", :volume_down, house)
+      assert follow(house, "home/the-den", :volume_down, 90) == 0
     end
 
     test "success: two people can hold the same key, and each lets go of their own", %{
       house: house
     } do
-      :ok = House.press("the_den", :up, house)
+      :ok = House.press("home/the-den", :up, house)
 
       other =
         Task.async(fn ->
-          [House.press("the_den", :up, house), House.release("the_den", :up, house)]
+          [House.press("home/the-den", :up, house), House.release("home/the-den", :up, house)]
         end)
 
       assert Task.await(other) == [:ok, :ok]
       _both_presses = sent()
-      hold(house, "the_den", :up, @first_repeat)
+      hold(house, "home/the-den", :up, @first_repeat)
       assert commands(sent()) == ["DirectionUp"]
     end
   end
@@ -395,7 +396,7 @@ defmodule Orac.HouseTest do
       do: %{house: start_house(test, activity: "Watch Films", timing: @timing)}
 
     test "failure: a key goes out once when no word comes", %{house: house} do
-      :ok = House.press("the_den", :up, house)
+      :ok = House.press("home/the-den", :up, house)
       pass(house, @longest_hold)
       assert commands(sent()) == ["DirectionUp"]
     end
@@ -404,12 +405,12 @@ defmodule Orac.HouseTest do
       house: house
     } do
       for words <- 1..5 do
-        :ok = House.press("the_den", :up, house)
+        :ok = House.press("home/the-den", :up, house)
         [_the_press] = sent()
-        for _word <- 1..words, do: :ok = House.still_down("the_den", :up, house)
+        for _word <- 1..words, do: :ok = House.still_down("home/the-den", :up, house)
         pass(house, @longest_hold - 1)
         assert commands(sent()) == ["DirectionUp", "DirectionUp"]
-        :ok = House.release("the_den", :up, house)
+        :ok = House.release("home/the-den", :up, house)
       end
     end
 
@@ -417,41 +418,41 @@ defmodule Orac.HouseTest do
       # With no word in time, the first repeat waits. With one, the key waits after its two repeats. Then some
       # words can come at once, and the key goes on at its own pace.
       for in_time <- [0, 1], late <- [1, 3] do
-        :ok = House.press("the_den", :up, house)
+        :ok = House.press("home/the-den", :up, house)
         [up] = sent()
-        for _word <- 1..in_time//1, do: :ok = House.still_down("the_den", :up, house)
+        for _word <- 1..in_time//1, do: :ok = House.still_down("home/the-den", :up, house)
         pass(house, @first_repeat + 2 * after_the_hold(up))
         assert sent() == List.duplicate(up, 2 * in_time)
 
-        for _word <- 1..late, do: :ok = House.still_down("the_den", :up, house)
+        for _word <- 1..late, do: :ok = House.still_down("home/the-den", :up, house)
         pass(house, after_the_hold(up) - 1)
         assert sent() == []
         pass(house, 1)
         assert sent() == [up]
-        :ok = House.release("the_den", :up, house)
+        :ok = House.release("home/the-den", :up, house)
       end
     end
 
     test "invariant: nothing goes out when the words that got stuck come with the release", %{
       house: house
     } do
-      :ok = House.press("the_den", :up, house)
+      :ok = House.press("home/the-den", :up, house)
       pass(house, @first_repeat)
       [_the_press] = sent()
-      for _word <- 1..5, do: :ok = House.still_down("the_den", :up, house)
-      :ok = House.release("the_den", :up, house)
-      assert_quiet(house, "the_den", :up)
+      for _word <- 1..5, do: :ok = House.still_down("home/the-den", :up, house)
+      :ok = House.release("home/the-den", :up, house)
+      assert_quiet(house, "home/the-den", :up)
     end
 
     test "invariant: the word of one screen does not count for another", %{house: house} do
       other = start_supervised!({Agent, fn -> :another_screen end})
-      :ok = Agent.get(other, fn _ -> House.press("the_den", :up, house) end)
-      hold(house, "the_den", :up, @longest_hold)
+      :ok = Agent.get(other, fn _ -> House.press("home/the-den", :up, house) end)
+      hold(house, "home/the-den", :up, @longest_hold)
       assert commands(sent()) == ["DirectionUp"]
     end
 
     test "success: it does nothing for a key that is not down", %{house: house} do
-      for target <- ["the_den", {"the_den", "projector"}, "no_such_room"],
+      for target <- ["home/the-den", {"home/the-den", "home/the-den/projector"}, "no_such_room"],
           do: assert(House.still_down(target, :up, house) == :ok)
 
       pass(house, @longest_hold)
@@ -468,7 +469,7 @@ defmodule Orac.HouseTest do
     test "success: it repeats while a person holds it, and stops when they let go", %{
       house: house
     } do
-      television = {"the_den", "television"}
+      television = {"home/the-den", "home/the-den/television"}
       :ok = House.press(television, :up, house)
       _the_press = sent()
       hold(house, television, :up, @first_repeat)
@@ -478,32 +479,40 @@ defmodule Orac.HouseTest do
     end
 
     test "invariant: to let go of it leaves the same key of the activity down", %{house: house} do
-      :ok = House.press("the_den", :up, house)
-      :ok = House.press({"the_den", "television"}, :up, house)
-      :ok = House.release({"the_den", "television"}, :up, house)
+      :ok = House.press("home/the-den", :up, house)
+      :ok = House.press({"home/the-den", "home/the-den/television"}, :up, house)
+      :ok = House.release({"home/the-den", "home/the-den/television"}, :up, house)
       _both_presses = sent()
-      hold(house, "the_den", :up, @first_repeat)
+      hold(house, "home/the-den", :up, @first_repeat)
       assert [%{data: %{device: "Player"}}] = sent()
     end
 
     test "invariant: the sound of a television with no hub also stops by itself", %{house: house} do
       say_all(house, snug_reports(:samsung_tv, "on"))
-      :ok = House.press({"the_snug", "television"}, :volume_up, house)
+      :ok = House.press({"home/the-snug", "home/the-snug/television"}, :volume_up, house)
       assert commands(sent()) == ["KEY_VOLUP"]
-      hold(house, {"the_snug", "television"}, :volume_up, div(@longest_hold, 2))
-      assert_quiet(house, {"the_snug", "television"}, :volume_up)
+
+      hold(
+        house,
+        {"home/the-snug", "home/the-snug/television"},
+        :volume_up,
+        div(@longest_hold, 2)
+      )
+
+      assert_quiet(house, {"home/the-snug", "home/the-snug/television"}, :volume_up)
     end
 
     test "invariant: so does the sound that an Apple TV passes on", %{house: house} do
       say_all(house, snug_reports(:apple_tv, "idle"))
-      :ok = House.press("the_snug", :volume_up, house)
+      :ok = House.press("home/the-snug", :volume_up, house)
       assert commands(sent()) == ["volume_up"]
-      hold(house, "the_snug", :volume_up, div(@longest_hold, 2))
-      assert_quiet(house, "the_snug", :volume_up)
+      hold(house, "home/the-snug", :volume_up, div(@longest_hold, 2))
+      assert_quiet(house, "home/the-snug", :volume_up)
     end
 
     test "failure: a device that the room does not have is refused", %{house: house} do
-      assert House.press({"the_den", "projector"}, :up, house) == {:error, :unknown_device}
+      assert House.press({"home/the-den", "home/the-den/projector"}, :up, house) ==
+               {:error, :unknown_device}
     end
   end
 
@@ -518,27 +527,27 @@ defmodule Orac.HouseTest do
     test "invariant: a key that nobody lets go goes on for 4 seconds, and no longer", %{
       house: house
     } do
-      :ok = House.press("the_den", :up, house)
-      hold(house, "the_den", :up, @four_seconds - @half_a_second, @word_of_the_page)
+      :ok = House.press("home/the-den", :up, house)
+      hold(house, "home/the-den", :up, @four_seconds - @half_a_second, @word_of_the_page)
       _until_then = sent()
-      hold(house, "the_den", :up, @half_a_second, @word_of_the_page)
+      hold(house, "home/the-den", :up, @half_a_second, @word_of_the_page)
       assert ["DirectionUp" | _] = commands(sent())
-      hold(house, "the_den", :up, @four_seconds, @word_of_the_page)
+      hold(house, "home/the-den", :up, @four_seconds, @word_of_the_page)
       assert sent() == []
     end
 
     test "invariant: that is time enough to make the sound louder by 20 points", %{house: house} do
-      :ok = House.press("the_den", :volume_up, house)
-      assert follow(house, "the_den", :volume_up, 30, @four_seconds) == 50
+      :ok = House.press("home/the-den", :volume_up, house)
+      assert follow(house, "home/the-den", :volume_up, 30, @four_seconds) == 50
     end
 
     test "success: the words of the page keep the rhythm even, also when each one is a little late",
          %{house: house} do
       for {key, first, pause} <- [{:volume_down, 400, 150}, {:up, 400, 250}], late <- [0, 90] do
-        :ok = House.press("the_den", key, house)
+        :ok = House.press("home/the-den", key, house)
         [_the_press] = sent()
-        assert repeats(house, "the_den", key, late) == Enum.to_list(first..2_000//pause)
-        :ok = House.release("the_den", key, house)
+        assert repeats(house, "home/the-den", key, late) == Enum.to_list(first..2_000//pause)
+        :ok = House.release("home/the-den", key, house)
       end
     end
   end
@@ -597,8 +606,8 @@ defmodule Orac.HouseTest do
   # With the times of the app. The hub and the speaker take the time that real ones took.
   describe "a television that misses the keys of its hub, in the app" do
     setup %{test: test} do
-      house = start_house(test, den: [speaker_follows_television: true])
-      :ok = House.push("the_den", "watch_films", house)
+      house = start_house(test, den: [television: "seen by: speaker"])
+      :ok = House.push("home/the-den", "home/the-den/watch-films", house)
       pass(house, 400)
       say(house, {:state, remote(), hub_report("Watch Films", "Watch Films")})
       [%{service: "remote.turn_on"}] = sent()
@@ -655,7 +664,7 @@ defmodule Orac.HouseTest do
 
     setup %{test: test} do
       house = start_house(test, activity: "Watch TV", answers: {:done, @done})
-      :ok = House.push("the_den", "watch_films", house)
+      :ok = House.push("home/the-den", "home/the-den/watch-films", house)
       say(house, {:state, remote(), hub_report("Watch Films", "Watch Films")})
       [%{service: "remote.turn_on"}] = sent()
       %{house: house}
@@ -665,11 +674,11 @@ defmodule Orac.HouseTest do
       house: house
     } do
       pass(house, @done + @last_word - 1)
-      assert %{"watch_films" => :changing} = tiles(room(house))
-      assert House.press("the_den", :up, house) == {:error, :changing}
+      assert %{"watch-films" => :changing} = tiles(room(house))
+      assert House.press("home/the-den", :up, house) == {:error, :changing}
       pass(house, 1)
-      assert %{"watch_films" => :on} = tiles(room(house))
-      assert House.press("the_den", :up, house) == :ok
+      assert %{"watch-films" => :on} = tiles(room(house))
+      assert House.press("home/the-den", :up, house) == :ok
       assert commands(sent()) == ["DirectionUp"]
     end
 
@@ -678,7 +687,7 @@ defmodule Orac.HouseTest do
     } do
       pass(house, @done + 300)
       say(house, {:state, remote(), hub_report("Watch Films")})
-      assert %{"watch_films" => :on} = tiles(room(house))
+      assert %{"watch-films" => :on} = tiles(room(house))
       :ok = House.subscribe(house)
       pass(house, @late)
       refute_received {:rooms, _rooms}
@@ -689,10 +698,10 @@ defmodule Orac.HouseTest do
       house: house
     } do
       pass(house, @done + @last_word)
-      :ok = House.push("the_den", "watch_tv", house)
+      :ok = House.push("home/the-den", "home/the-den/watch-tv", house)
       pass(house, @late - @last_word)
       assert sent() == []
-      assert %{"watch_tv" => :changing, "watch_films" => :off} = tiles(room(house))
+      assert %{"watch-tv" => :changing, "watch-films" => :off} = tiles(room(house))
       say(house, {:state, remote(), hub_report("Watch Films")})
       _rooms = House.rooms(house)
       assert [%{service: "remote.turn_on", data: %{activity: "Watch TV"}}] = sent()
@@ -702,7 +711,7 @@ defmodule Orac.HouseTest do
       house: house
     } do
       pass(house, @done + @last_word)
-      :ok = House.push("the_den", "watch_tv", house)
+      :ok = House.push("home/the-den", "home/the-den/watch-tv", house)
       pass(house, 60_000 - @done - @last_word - 1)
       assert sent() == []
       pass(house, 1)
@@ -713,7 +722,7 @@ defmodule Orac.HouseTest do
          %{house: house} do
       say(house, {:state, remote(), hub_report("Watch TV", "Watch TV")})
       pass(house, @late)
-      assert %{"watch_tv" => :changing} = tiles(room(house))
+      assert %{"watch-tv" => :changing} = tiles(room(house))
     end
   end
 
@@ -723,8 +732,8 @@ defmodule Orac.HouseTest do
     @twice [{1_000, "PowerOn"}, {7_000, "PowerOn"}]
 
     setup %{test: test} do
-      settings = [speaker_follows_television: true, wakes_by_toggle: true]
-      %{house: start_house(test, den: settings)}
+      wakes = [television: "seen by: speaker\nwakes by: Power"]
+      %{house: start_house(test, den: wakes)}
     end
 
     test "success: it gets that key 12 seconds after the last key for on", %{house: house} do
@@ -769,7 +778,7 @@ defmodule Orac.HouseTest do
 
     test "invariant: nor in the 10 minutes after another push on off", %{house: house} do
       pass(house, div(@ten_minutes, 2))
-      :ok = House.push("the_den", "off", house)
+      :ok = House.push("home/the-den", "home/the-den/off", house)
       pass(house, @ten_minutes - 1)
       ["PowerOff"] = commands(sent())
       start_films(house)
@@ -780,7 +789,7 @@ defmodule Orac.HouseTest do
       house: house
     } do
       pass(house, @ten_minutes)
-      tap(house, {"the_den", "television"}, :power_off)
+      tap(house, {"home/the-den", "home/the-den/television"}, :power_off)
       pass(house, @ten_minutes - 1)
       ["PowerOff"] = commands(sent())
       start_films(house)
@@ -798,7 +807,7 @@ defmodule Orac.HouseTest do
     end
 
     test "success: after each of those times it can get it again", %{house: house} do
-      :ok = House.push("the_den", "off", house)
+      :ok = House.push("home/the-den", "home/the-den/off", house)
       pass(house, @ten_minutes)
       ["PowerOff"] = commands(sent())
       start_films(house)
@@ -811,7 +820,7 @@ defmodule Orac.HouseTest do
       pass(house, @ten_minutes)
       start_films(house)
       assert commands_in(house, 18_900) == @twice
-      :ok = House.push("the_den", "watch_films", house)
+      :ok = House.push("home/the-den", "home/the-den/watch-films", house)
       assert commands(sent()) == ["PowerOn", "InputHdmi1"]
       assert commands_in(house, 60_000) == [{12_000, "PowerToggle"}]
     end
@@ -822,14 +831,14 @@ defmodule Orac.HouseTest do
       pass(house, @ten_minutes)
       start_films(house)
       assert commands_in(house, 4_000) == [{1_000, "PowerOn"}]
-      tap(house, {"the_den", "box"}, :pause)
+      tap(house, {"home/the-den", "home/the-den/box"}, :pause)
       ["Pause"] = commands(sent())
       assert commands_in(house, 60_000) == [{3_000, "PowerOn"}]
     end
 
     # A person pushes Watch Films, and the hub is done with it as soon as a real one was.
     defp start_films(house) do
-      :ok = House.push("the_den", "watch_films", house)
+      :ok = House.push("home/the-den", "home/the-den/watch-films", house)
       [%{service: "remote.turn_on"}] = sent()
       pass(house, 400)
       say(house, {:state, remote(), hub_report("Watch Films", "Watch Films")})
@@ -865,11 +874,11 @@ defmodule Orac.HouseTest do
     @hangs {:refused, 5_000}
 
     # Its own page has the key for "skip back" too.
-    @roku {"the_snug", "roku"}
+    @roku {"home/the-snug", "home/the-snug/roku"}
 
     test "invariant: its keys go out one at a time, in order", %{test: test} do
       house = start_snug(test, :roku, :by_hand)
-      for key <- [:up, :down, :left], do: tap(house, "the_snug", key)
+      for key <- [:up, :down, :left], do: tap(house, "home/the-snug", key)
 
       for command <- ["up", "down", "left"] do
         assert [%{data: %{command: ^command}} = action] = sent()
@@ -897,14 +906,14 @@ defmodule Orac.HouseTest do
       test: test
     } do
       house = start_snug(test, :roku, :by_hand)
-      tap(house, "the_snug", :up)
+      tap(house, "home/the-snug", :up)
       [up] = sent()
       pass(house, 500)
-      tap(house, "the_snug", :down)
+      tap(house, "home/the-snug", :down)
       pass(house, @a_second - 1)
-      assert not_taken() == [{"the_snug", :up, "Roku"}]
+      assert not_taken() == [{"home/the-snug", :up, "Roku"}]
       pass(house, 1)
-      assert not_taken() == [{"the_snug", :down, "Roku"}]
+      assert not_taken() == [{"home/the-snug", :down, "Roku"}]
       say(house, {:done, up})
       pass(house, @ten_seconds)
       assert sent() == []
@@ -933,18 +942,18 @@ defmodule Orac.HouseTest do
       house = start_snug(test, :roku, :by_hand)
 
       for {time, answer} <- [{0, :refused}, {@a_second, :refused}, {@a_second, :done}] do
-        tap(house, "the_snug", :up)
+        tap(house, "home/the-snug", :up)
         [up] = sent()
         pass(house, time)
         say(house, %{refused: {:refused, up, "Timeout communicating"}, done: {:done, up}}[answer])
         pass(house, @ten_seconds)
-        assert not_taken() == [{"the_snug", :up, "Roku"}]
+        assert not_taken() == [{"home/the-snug", :up, "Roku"}]
       end
     end
 
     test "success: it hears of no key that has its answer in time", %{test: test} do
       house = start_snug(test, :roku, {:done, @a_second - 1})
-      tap(house, "the_snug", :up)
+      tap(house, "home/the-snug", :up)
       pass(house, @ten_seconds)
       assert not_taken() == []
     end
@@ -952,20 +961,20 @@ defmodule Orac.HouseTest do
     test "invariant: only the screen that pressed hears of it", %{test: test} do
       house = start_snug(test, :roku, :by_hand)
       :ok = House.subscribe(house)
-      other = another_screen(fn -> House.press("the_snug", :up, house) end)
+      other = another_screen(fn -> House.press("home/the-snug", :up, house) end)
       assert_receive {^other, :ok}
       [up] = sent()
       say(house, {:refused, up, "Timeout communicating"})
-      assert_receive {^other, {:not_taken, "the_snug", :up, "Roku"}}
+      assert_receive {^other, {:not_taken, "home/the-snug", :up, "Roku"}}
       assert not_taken() == []
     end
 
     test "success: when an answer never comes, the next key goes out in the end", %{test: test} do
       house = start_snug(test, :roku, :by_hand)
-      tap(house, "the_snug", :up)
+      tap(house, "home/the-snug", :up)
       [_no_answer] = sent()
       pass(house, @ten_seconds - 1)
-      tap(house, "the_snug", :down)
+      tap(house, "home/the-snug", :down)
       assert sent() == []
       pass(house, 1)
       assert commands(sent()) == ["down"]
@@ -976,10 +985,10 @@ defmodule Orac.HouseTest do
            test: test
          } do
       house = start_snug(test, :roku, :by_hand)
-      tap(house, "the_snug", :up)
+      tap(house, "home/the-snug", :up)
       [up] = sent()
       pass(house, @ten_seconds)
-      for key <- [:down, :left], do: tap(house, "the_snug", key)
+      for key <- [:down, :left], do: tap(house, "home/the-snug", key)
       [down] = sent()
 
       for {action, goes_out} <- [{up, []}, {down, ["left"]}] do
@@ -991,15 +1000,15 @@ defmodule Orac.HouseTest do
 
     test "failure: a key that waits when the link goes down never goes out", %{test: test} do
       house = start_snug(test, :roku, :by_hand)
-      for key <- [:up, :down], do: tap(house, "the_snug", key)
+      for key <- [:up, :down], do: tap(house, "home/the-snug", key)
       [_up] = sent()
       say(house, :down)
       say(house, :up)
       pass(house, 0)
-      assert not_taken() == [{"the_snug", :up, "Roku"}, {"the_snug", :down, "Roku"}]
+      assert not_taken() == [{"home/the-snug", :up, "Roku"}, {"home/the-snug", :down, "Roku"}]
 
       # The next press finds the device free.
-      tap(house, "the_snug", :left)
+      tap(house, "home/the-snug", :left)
       pass(house, @ten_seconds)
       assert commands(sent()) == ["left"]
     end
@@ -1008,33 +1017,33 @@ defmodule Orac.HouseTest do
       test: test
     } do
       house = start_snug(test, :apple_tv, {:done, 120})
-      :ok = House.press("the_snug", :up, house)
+      :ok = House.press("home/the-snug", :up, house)
       [_the_press] = sent()
-      assert repeats(house, "the_snug", :up, 0) == Enum.to_list(400..2_000//150)
+      assert repeats(house, "home/the-snug", :up, 0) == Enum.to_list(400..2_000//150)
     end
 
     test "invariant: the repeats of a held key do not pile up behind a slow device", %{test: test} do
       house = start_snug(test, :roku, {:done, 400})
-      :ok = House.press("the_snug", :up, house)
+      :ok = House.press("home/the-snug", :up, house)
       [_the_press] = sent()
-      assert repeats(house, "the_snug", :up, 0) == Enum.to_list(400..2_000//400)
-      :ok = House.release("the_snug", :up, house)
+      assert repeats(house, "home/the-snug", :up, 0) == Enum.to_list(400..2_000//400)
+      :ok = House.release("home/the-snug", :up, house)
       pass(house, @ten_seconds)
       assert sent() == []
     end
 
     test "failure: a held key that is not taken repeats only after a new press", %{test: test} do
       house = start_snug(test, :roku, :by_hand)
-      :ok = House.press("the_snug", :up, house)
+      :ok = House.press("home/the-snug", :up, house)
       [up] = sent()
-      hold(house, "the_snug", :up, @a_second, 300)
+      hold(house, "home/the-snug", :up, @a_second, 300)
       say(house, {:done, up})
-      hold(house, "the_snug", :up, @a_second, 300)
+      hold(house, "home/the-snug", :up, @a_second, 300)
       assert sent() == []
-      assert not_taken() == [{"the_snug", :up, "Roku"}]
+      assert not_taken() == [{"home/the-snug", :up, "Roku"}]
 
-      :ok = House.release("the_snug", :up, house)
-      :ok = House.press("the_snug", :up, house)
+      :ok = House.release("home/the-snug", :up, house)
+      :ok = House.press("home/the-snug", :up, house)
       assert sent() == [up]
     end
 
@@ -1043,15 +1052,15 @@ defmodule Orac.HouseTest do
            test: test
          } do
       house = start_snug(test, :apple_tv, :by_hand)
-      tap(house, "the_snug", :home)
+      tap(house, "home/the-snug", :home)
       [home] = sent()
-      :ok = House.push("the_snug", "off", house)
+      :ok = House.push("home/the-snug", "home/the-snug/off", house)
       pass(house, @a_second)
       assert %{"off" => :failed} = tiles(the_snug(house))
       assert sent() == []
 
       say(house, {:done, home})
-      :ok = House.push("the_snug", "off", house)
+      :ok = House.push("home/the-snug", "home/the-snug/off", house)
       assert commands(sent()) == ["suspend"]
       assert %{"off" => :changing} = tiles(the_snug(house))
     end
@@ -1061,7 +1070,7 @@ defmodule Orac.HouseTest do
            test: test
          } do
       house = start_snug(test, :apple_tv, @hangs)
-      :ok = House.push("the_snug", "off", house)
+      :ok = House.push("home/the-snug", "home/the-snug/off", house)
       pass(house, 4_999)
       assert %{"off" => :changing} = tiles(the_snug(house))
       pass(house, 1)
@@ -1074,23 +1083,26 @@ defmodule Orac.HouseTest do
       before = the_snug(house)
 
       # The key of the first push has no answer in time, and the second push waits behind it.
-      for _push <- 1..2, do: :ok = House.push("the_snug", "watch_roku", house)
+      for _push <- 1..2, do: :ok = House.push("home/the-snug", "home/the-snug/watch-roku", house)
       pass(house, @ten_seconds)
       assert commands(sent()) == ["home"]
-      assert not_taken() == List.duplicate({"the_snug", "watch_roku", "Roku"}, 2)
+
+      assert not_taken() ==
+               List.duplicate({:push, "home/the-snug", "home/the-snug/watch-roku", "Roku"}, 2)
+
       assert the_snug(house) == before
     end
 
     test "success: a device of a hub gets one key at a time too, on a remote of its own", %{
       test: test
     } do
-      direct = [direct: %{"Player" => "remote.den_player"}]
+      direct = [player: "entity: remote.den_player"]
       house = start_house(test, activity: "Watch Films", den: direct, answers: @hangs)
       say(house, {:state, "remote.den_player", %{state: "on", attributes: %{}}})
-      for key <- [:up, :ok], do: tap(house, "the_den", key)
+      for key <- [:up, :ok], do: tap(house, "home/the-den", key)
       pass(house, @ten_seconds)
       assert [%{entity: "remote.den_player", data: %{command: "up"}}] = sent()
-      assert not_taken() == [{"the_den", :up, "Player"}, {"the_den", :ok, "Player"}]
+      assert not_taken() == [{"home/the-den", :up, "Player"}, {"home/the-den", :ok, "Player"}]
     end
 
     test "invariant: a Samsung TV is none, because Home Assistant is done with a key a second later",
@@ -1099,7 +1111,10 @@ defmodule Orac.HouseTest do
          } do
       house = start_house(test, rooms: [snug([:samsung_tv])], answers: {:done, @a_second + 100})
       say_all(house, snug_reports(:samsung_tv, "on"))
-      for key <- [:up, :down, :volume_up], do: tap(house, {"the_snug", "television"}, key)
+
+      for key <- [:up, :down, :volume_up],
+          do: tap(house, {"home/the-snug", "home/the-snug/television"}, key)
+
       assert commands(sent()) == ["KEY_UP", "KEY_DOWN", "KEY_VOLUP"]
       pass(house, @ten_seconds)
       assert not_taken() == []
@@ -1111,7 +1126,7 @@ defmodule Orac.HouseTest do
          } do
       house = start_house(test, rooms: [snug([:old_samsung_tv, :apple_tv])], answers: :by_hand)
       say_all(house, snug_reports(:old_samsung_tv, "on") ++ snug_reports(:apple_tv, "idle"))
-      for key <- [:volume_up, :mute, :ok], do: tap(house, "the_snug", key)
+      for key <- [:volume_up, :mute, :ok], do: tap(house, "home/the-snug", key)
       assert [%{entity: "remote.snug_old_samsung_tv"} = louder, ok] = sent()
       assert commands([louder, ok]) == ["KEY_VOLUP", "select"]
       say(house, {:done, louder})
@@ -1125,7 +1140,8 @@ defmodule Orac.HouseTest do
       rooms = [snug([:old_samsung_tv, :apple_tv])]
       house = start_house(test, rooms: rooms, answers: {:refused, 15})
       say_all(house, snug_reports(:old_samsung_tv, "on") ++ snug_reports(:apple_tv, "idle"))
-      pages = ["the_snug", {"the_snug", "old_television"}, {"the_snug", "apple_tv"}]
+      devices = ["home/the-snug/old-television", "home/the-snug/apple-tv"]
+      pages = ["home/the-snug" | for(id <- devices, do: {"home/the-snug", id})]
       for page <- pages, do: tap(house, page, :volume_up)
       pass(house, @a_second)
       assert not_taken() == for(page <- pages, do: {page, :volume_up, "Old Television"})
@@ -1135,14 +1151,14 @@ defmodule Orac.HouseTest do
       rooms = [snug([:samsung_tv, :roku])]
       house = start_house(test, activity: "Watch Films", rooms: rooms, answers: :by_hand)
       say_all(house, snug_reports(:samsung_tv, "on") ++ snug_reports(:roku, "idle"))
-      for key <- [:up, :down], do: tap(house, "the_snug", key)
+      for key <- [:up, :down], do: tap(house, "home/the-snug", key)
       [%{entity: "remote.snug_roku"}] = sent()
 
       for {target, key, entity} <- [
-            {"the_snug", :volume_up, "remote.snug_samsung_tv"},
-            {"the_den", :up, remote()},
-            {{"the_den", "television"}, :up, remote()},
-            {"the_den", :volume_up, speaker()}
+            {"home/the-snug", :volume_up, "remote.snug_samsung_tv"},
+            {"home/the-den", :up, remote()},
+            {{"home/the-den", "home/the-den/television"}, :up, remote()},
+            {"home/the-den", :volume_up, speaker()}
           ] do
         tap(house, target, key)
         assert [%{entity: ^entity}] = sent()
@@ -1157,24 +1173,24 @@ defmodule Orac.HouseTest do
     test "success: it gets the next wakes 6 seconds apart, and the tile fails 10 seconds after the last",
          %{test: test} do
       house = start_asleep(test, {:done, 30})
-      :ok = House.push("the_snug", "watch_apple_tv", house)
+      :ok = House.push("home/the-snug", "home/the-snug/watch-apple-tv", house)
       assert commands(sent()) == ["wakeup"]
       assert wakes(house, 27_999) == [6_000, 12_000, 18_000]
-      assert %{"watch_apple_tv" => :changing} = tiles(the_snug(house))
+      assert %{"watch-apple-tv" => :changing} = tiles(the_snug(house))
       pass(house, 1)
-      assert %{"watch_apple_tv" => :failed} = tiles(the_snug(house))
+      assert %{"watch-apple-tv" => :failed} = tiles(the_snug(house))
       assert wakes(house, 60_000) == []
     end
 
     test "success: so it does while each of them ends with an error, and then the tile fails with the last",
          %{test: test} do
       house = start_asleep(test, @hangs)
-      :ok = House.push("the_snug", "watch_apple_tv", house)
+      :ok = House.push("home/the-snug", "home/the-snug/watch-apple-tv", house)
       assert commands(sent()) == ["wakeup"]
       assert wakes(house, 22_999) == [6_000, 12_000, 18_000]
-      assert %{"watch_apple_tv" => :changing} = tiles(the_snug(house))
+      assert %{"watch-apple-tv" => :changing} = tiles(the_snug(house))
       pass(house, 1)
-      assert %{"watch_apple_tv" => :failed} = tiles(the_snug(house))
+      assert %{"watch-apple-tv" => :failed} = tiles(the_snug(house))
       assert not_taken() == []
     end
 
@@ -1183,7 +1199,7 @@ defmodule Orac.HouseTest do
            test: test
          } do
       house = start_asleep(test, {:done, 30})
-      :ok = House.push("the_snug", "watch_apple_tv", house)
+      :ok = House.push("home/the-snug", "home/the-snug/watch-apple-tv", house)
       [_the_first] = sent()
       assert wakes(house, 7_000) == [6_000]
 
@@ -1195,12 +1211,12 @@ defmodule Orac.HouseTest do
 
     test "invariant: a push on Off ends it", %{test: test} do
       house = start_asleep(test, {:done, 30})
-      :ok = House.push("the_snug", "watch_apple_tv", house)
+      :ok = House.push("home/the-snug", "home/the-snug/watch-apple-tv", house)
       pass(house, 5_999)
-      assert House.push("the_snug", "off", house) == :ok
+      assert House.push("home/the-snug", "home/the-snug/off", house) == :ok
       assert commands(sent()) == ["wakeup"]
       assert wakes(house, 60_000) == []
-      assert tiles(the_snug(house)) == %{"watch_apple_tv" => :off, "off" => :on}
+      assert tiles(the_snug(house)) == %{"watch-apple-tv" => :off, "off" => :on}
     end
 
     test "invariant: a second push adds no second line of wakes", %{test: test} do
@@ -1211,31 +1227,31 @@ defmodule Orac.HouseTest do
             {2_000, [4_000, 10_000, 16_000]},
             {7_000, [6_000, 12_000, 18_000]}
           ] do
-        :ok = House.push("the_snug", "watch_apple_tv", house)
+        :ok = House.push("home/the-snug", "home/the-snug/watch-apple-tv", house)
         pass(house, second)
         _until_now = sent()
-        :ok = House.push("the_snug", "watch_apple_tv", house)
+        :ok = House.push("home/the-snug", "home/the-snug/watch-apple-tv", house)
         assert commands(sent()) == ["wakeup"]
         assert wakes(house, 60_000) == others
-        assert %{"watch_apple_tv" => :failed} = tiles(the_snug(house))
+        assert %{"watch-apple-tv" => :failed} = tiles(the_snug(house))
       end
     end
 
     test "invariant: no wake follows a restart of Home Assistant", %{test: test} do
       house = start_asleep(test, {:done, 30})
-      :ok = House.push("the_snug", "watch_apple_tv", house)
+      :ok = House.push("home/the-snug", "home/the-snug/watch-apple-tv", house)
       [_the_first] = sent()
       say(house, :down)
       pass(house, 3_000)
       say_all(house, snug_reports(:apple_tv, "off"))
       say(house, :up)
       assert wakes(house, 60_000) == []
-      assert %{"watch_apple_tv" => :failed} = tiles(the_snug(house))
+      assert %{"watch-apple-tv" => :failed} = tiles(the_snug(house))
     end
 
     test "invariant: a key of a person never waits for a wake", %{test: test} do
       house = start_asleep(test, :by_hand)
-      :ok = House.push("the_snug", "watch_apple_tv", house)
+      :ok = House.push("home/the-snug", "home/the-snug/watch-apple-tv", house)
 
       # The first wake, and then a later one, has no answer. Each key goes out at once, and it has its own answer.
       for time <- [0, 6_000] do
@@ -1243,7 +1259,7 @@ defmodule Orac.HouseTest do
         assert commands(sent()) == ["wakeup"]
 
         for {key, name} <- [home: "home", ok: "select"] do
-          tap(house, "the_snug", key)
+          tap(house, "home/the-snug", key)
           assert [%{data: %{command: ^name}} = action] = sent()
           say(house, {:done, action})
         end
@@ -1255,9 +1271,9 @@ defmodule Orac.HouseTest do
 
     test "invariant: a wake takes no place in the line of a person's keys", %{test: test} do
       house = start_asleep(test, :by_hand)
-      :ok = House.push("the_snug", "watch_apple_tv", house)
+      :ok = House.push("home/the-snug", "home/the-snug/watch-apple-tv", house)
       pass(house, 5_900)
-      for key <- [:up, :down], do: tap(house, "the_snug", key)
+      for key <- [:up, :down], do: tap(house, "home/the-snug", key)
       [_the_first_wake, up] = sent()
       pass(house, 100)
       assert commands(sent()) == ["wakeup"]
@@ -1271,12 +1287,12 @@ defmodule Orac.HouseTest do
       test: test
     } do
       house = start_asleep(test, @hangs)
-      :ok = House.push("the_snug", "watch_apple_tv", house)
-      tap(house, {"the_snug", "apple_tv"}, :power_on)
+      :ok = House.push("home/the-snug", "home/the-snug/watch-apple-tv", house)
+      tap(house, {"home/the-snug", "home/the-snug/apple-tv"}, :power_on)
       assert commands(sent()) == ["wakeup", "wakeup"]
       pass(house, @a_second)
-      assert not_taken() == [{{"the_snug", "apple_tv"}, :power_on, "Apple TV"}]
-      assert %{"watch_apple_tv" => :changing} = tiles(the_snug(house))
+      assert not_taken() == [{{"home/the-snug", "home/the-snug/apple-tv"}, :power_on, "Apple TV"}]
+      assert %{"watch-apple-tv" => :changing} = tiles(the_snug(house))
     end
   end
 
@@ -1284,7 +1300,7 @@ defmodule Orac.HouseTest do
   describe "an off right after a wake" do
     setup %{test: test} do
       house = start_asleep(test, {:done, 30})
-      for tile <- ["watch_apple_tv", "off"], do: :ok = House.push("the_snug", tile, house)
+      push_all(house, "home/the-snug", ["watch-apple-tv", "off"])
       ["wakeup"] = commands(sent())
       %{house: house}
     end
@@ -1303,7 +1319,7 @@ defmodule Orac.HouseTest do
       pass(house, 6_000)
       say_all(house, snug_reports(:apple_tv, "idle"))
       assert commands_in(house, 60_000) == []
-      assert tiles(the_snug(house)) == %{"watch_apple_tv" => :on, "off" => :off}
+      assert tiles(the_snug(house)) == %{"watch-apple-tv" => :on, "off" => :off}
     end
 
     test "invariant: so does one that goes away in that time, and is back later", %{house: house} do
@@ -1313,7 +1329,7 @@ defmodule Orac.HouseTest do
       end
 
       assert commands_in(house, 60_000) == []
-      assert tiles(the_snug(house)) == %{"watch_apple_tv" => :on, "off" => :off}
+      assert tiles(the_snug(house)) == %{"watch-apple-tv" => :on, "off" => :off}
     end
 
     test "success: its tile is on its way for those 6 seconds, and then the room is off", %{
@@ -1321,14 +1337,14 @@ defmodule Orac.HouseTest do
     } do
       for {time, off} <- [{5_999, :changing}, {1, :on}] do
         pass(house, time)
-        assert tiles(the_snug(house)) == %{"watch_apple_tv" => :off, "off" => off}
+        assert tiles(the_snug(house)) == %{"watch-apple-tv" => :off, "off" => off}
       end
     end
   end
 
   # It does what the tile of the Apple TV does.
   describe "the key for on of an Apple TV in a room with no hub" do
-    @on {{"the_snug", "apple_tv"}, :power_on}
+    @on {{"home/the-snug", "home/the-snug/apple-tv"}, :power_on}
 
     test "success: it connects Home Assistant to the Apple TV first, and then it wakes it until it is awake",
          %{test: test} do
@@ -1361,7 +1377,7 @@ defmodule Orac.HouseTest do
          } do
       house = start_house(test, rooms: [snug([:samsung_tv, :apple_tv])])
       say_all(house, snug_reports(:samsung_tv, "on") ++ snug_reports(:apple_tv, "off"))
-      for tile <- ["watch_apple_tv", "off"], do: :ok = House.push("the_snug", tile, house)
+      push_all(house, "home/the-snug", ["watch-apple-tv", "off"])
       say_all(house, snug_reports(:apple_tv, "playing"))
       [_wake, _television_off] = sent()
 
@@ -1369,7 +1385,7 @@ defmodule Orac.HouseTest do
       tap(house, target, key)
       assert sent() == []
       assert commands_in(house, 60_000) == []
-      assert tiles(the_snug(house)) == %{"watch_apple_tv" => :on, "off" => :off}
+      assert tiles(the_snug(house)) == %{"watch-apple-tv" => :on, "off" => :off}
     end
 
     @tag :capture_log
@@ -1391,7 +1407,7 @@ defmodule Orac.HouseTest do
       say(house, {:done, wake})
       pass(house, 0)
       assert tapped(ref) == [:taken]
-      assert %{"watch_apple_tv" => :failed} = tiles(the_snug(house))
+      assert %{"watch-apple-tv" => :failed} = tiles(the_snug(house))
     end
   end
 
@@ -1402,7 +1418,7 @@ defmodule Orac.HouseTest do
       do: %{house: start_house(test, activity: "Watch Films", answers: :by_hand)}
 
     test "invariant: they get every key at once, however late they answer", %{house: house} do
-      for key <- [:up, :ok, :volume_up, :up], do: tap(house, "the_den", key)
+      for key <- [:up, :ok, :volume_up, :up], do: tap(house, "home/the-den", key)
       assert Enum.map(sent(), & &1.entity) == [remote(), remote(), speaker(), remote()]
       pass(house, 60_000)
       assert not_taken() == []
@@ -1410,10 +1426,10 @@ defmodule Orac.HouseTest do
 
     test "failure: the screen that pressed hears which device did not take a key", %{house: house} do
       for {target, key, device} <- [
-            {"the_den", :up, "Player"},
-            {{"the_den", "television"}, :up, "Television"},
-            {"the_den", :volume_up, "Speaker"},
-            {{"the_den", "television"}, :mute, "Speaker"}
+            {"home/the-den", :up, "Player"},
+            {{"home/the-den", "home/the-den/television"}, :up, "Television"},
+            {"home/the-den", :volume_up, "Speaker"},
+            {{"home/the-den", "home/the-den/television"}, :mute, "Speaker"}
           ] do
         tap(house, target, key)
         [action] = sent()
@@ -1427,62 +1443,70 @@ defmodule Orac.HouseTest do
       house: house
     } do
       for {key, device} <- [up: "Player", volume_down: "Speaker"] do
-        :ok = House.press("the_den", key, house)
-        hold(house, "the_den", key, 900)
+        :ok = House.press("home/the-den", key, house)
+        hold(house, "home/the-den", key, 900)
         [first, _second | _more] = actions = sent()
 
         # It repeats no more after the first word, and the others are out already.
         say(house, {:refused, first, "It does not answer"})
-        hold(house, "the_den", key, 900)
+        hold(house, "home/the-den", key, 900)
         assert sent() == []
-        :ok = House.release("the_den", key, house)
+        :ok = House.release("home/the-den", key, house)
         for action <- actions -- [first], do: say(house, {:refused, action, "It does not answer"})
         pass(house, 0)
-        assert not_taken() == [{"the_den", key, device}]
+        assert not_taken() == [{"home/the-den", key, device}]
       end
     end
 
     test "failure: each of two quick presses brings its own", %{house: house} do
-      for _tap <- 1..2, do: tap(house, "the_den", :up)
+      for _tap <- 1..2, do: tap(house, "home/the-den", :up)
       for action <- sent(), do: say(house, {:refused, action, "It does not answer"})
       pass(house, 0)
-      assert not_taken() == List.duplicate({"the_den", :up, "Player"}, 2)
+      assert not_taken() == List.duplicate({"home/the-den", :up, "Player"}, 2)
     end
 
     test "invariant: the same key of another screen before it changes nothing", %{house: house} do
       for before <- [[:done], [:down, :up]] do
-        other = another_screen(fn -> House.press("the_den", :up, house) end)
+        other = another_screen(fn -> House.press("home/the-den", :up, house) end)
         assert_receive {^other, :ok}
         [up] = sent()
         for event <- before, do: say(house, %{done: {:done, up}}[event] || event)
 
-        tap(house, "the_den", :up)
+        tap(house, "home/the-den", :up)
         [^up] = sent()
         say(house, {:refused, up, "It does not answer"})
         pass(house, 0)
-        assert not_taken() == [{"the_den", :up, "Player"}]
+        assert not_taken() == [{"home/the-den", :up, "Player"}]
         refute_received {^other, _what_it_hears}
         :ok = stop_supervised(Task)
       end
     end
 
     test "failure: so does the screen that pushed a tile with nothing to show", %{house: house} do
-      say(house, {:state, "scene.night", %{state: "unknown", attributes: %{}}})
+      off_or_no_state = [{"light.den", "off"}, {"scene.night", "unknown"}]
 
-      for {tile, device} <- [{"watch_films", "Television"}, {"good_night", nil}] do
-        :ok = House.push("the_den", tile, house)
+      say_all(
+        house,
+        for({id, state} <- off_or_no_state, do: {id, %{state: state, attributes: %{}}})
+      )
+
+      for {tile, device} <- [
+            {"home/the-den/watch-films", "Television"},
+            {"home/the-den/good-night", nil}
+          ] do
+        :ok = House.push("home/the-den", tile, house)
         [action] = sent()
         say(house, {:refused, action, "It does not answer"})
         pass(house, 0)
-        assert not_taken() == [{"the_den", tile, device}]
+        assert not_taken() == [{:push, "home/the-den", tile, device}]
       end
     end
 
     test "failure: a push that is on its way shows it on its tile alone", %{house: house} do
-      :ok = House.push("the_den", "watch_tv", house)
+      :ok = House.push("home/the-den", "home/the-den/watch-tv", house)
       [action] = sent()
       say(house, {:refused, action, "It does not answer"})
-      assert %{"watch_tv" => :failed} = tiles(room(house))
+      assert %{"watch-tv" => :failed} = tiles(room(house))
       assert not_taken() == []
     end
   end
@@ -1502,10 +1526,10 @@ defmodule Orac.HouseTest do
 
     test "success: it goes out once, and the caller hears that it was taken", %{house: house} do
       for {target, key} <- [
-            {"the_den", :up},
-            {"the_den", :volume_up},
-            {{"the_den", "television"}, :mute},
-            {"the_snug", :up}
+            {"home/the-den", :up},
+            {"home/the-den", :volume_up},
+            {{"home/the-den", "home/the-den/television"}, :mute},
+            {"home/the-snug", :up}
           ] do
         {:ok, ref} = House.tap(target, key, house)
         [action] = sent()
@@ -1519,9 +1543,9 @@ defmodule Orac.HouseTest do
 
     test "failure: it hears which device refused it, and nothing as for a press", %{house: house} do
       for {target, key, device} <- [
-            {"the_den", :up, "Player"},
-            {{"the_den", "television"}, :mute, "Speaker"},
-            {"the_snug", :up, "Roku"}
+            {"home/the-den", :up, "Player"},
+            {{"home/the-den", "home/the-den/television"}, :mute, "Speaker"},
+            {"home/the-snug", :up, "Roku"}
           ] do
         {:ok, ref} = House.tap(target, key, house)
         [action] = sent()
@@ -1534,7 +1558,7 @@ defmodule Orac.HouseTest do
 
     test "failure: no answer in a second counts as not taken, and one that comes later adds no word",
          %{house: house} do
-      {:ok, ref} = House.tap("the_snug", :up, house)
+      {:ok, ref} = House.tap("home/the-snug", :up, house)
       [action] = sent()
       pass(house, 999)
       assert tapped(ref) == []
@@ -1545,16 +1569,16 @@ defmodule Orac.HouseTest do
     end
 
     test "failure: so does a key that waited a second behind another", %{house: house} do
-      for key <- [:up, :down], do: {:ok, _ref} = House.tap("the_snug", key, house)
-      {:ok, ref} = House.tap("the_snug", :left, house)
+      for key <- [:up, :down], do: {:ok, _ref} = House.tap("home/the-snug", key, house)
+      {:ok, ref} = House.tap("home/the-snug", :left, house)
       pass(house, @a_minute)
       assert tapped(ref) == [{:not_taken, "Roku"}]
       assert commands(sent()) == ["up"]
     end
 
     test "invariant: each tap has a word of its own, also for the same key", %{house: house} do
-      {:ok, first} = House.tap("the_den", :up, house)
-      {:ok, second} = House.tap("the_den", :up, house)
+      {:ok, first} = House.tap("home/the-den", :up, house)
+      {:ok, second} = House.tap("home/the-den", :up, house)
       [action, action] = sent()
       say(house, {:refused, action, "It does not answer"})
       say(house, {:done, action})
@@ -1566,10 +1590,10 @@ defmodule Orac.HouseTest do
       say(house, {:state, remote(), hub_report("PowerOff")})
 
       for {target, key, reason} <- [
-            {"the_den", :up, :nothing_runs},
-            {"the_moon", :up, :unknown_room},
-            {{"the_den", "projector"}, :up, :unknown_device},
-            {{"the_den", "player"}, :power, :no_such_key}
+            {"home/the-den", :up, :nothing_runs},
+            {"home/the-moon", :up, :unknown_room},
+            {{"home/the-den", "home/the-den/projector"}, :up, :unknown_device},
+            {{"home/the-den", "home/the-den/player"}, :power, :no_such_key}
           ] do
         assert House.tap(target, key, house) == {:error, reason}
         assert House.press(target, key, house) == {:error, reason}
@@ -1579,7 +1603,7 @@ defmodule Orac.HouseTest do
     end
 
     test "invariant: a press brings no such word", %{house: house} do
-      tap(house, "the_den", :up)
+      tap(house, "home/the-den", :up)
       [action] = sent()
       say(house, {:done, action})
       pass(house, 0)
@@ -1589,8 +1613,8 @@ defmodule Orac.HouseTest do
     test "failure: when the link goes down, each tap that has no word yet counts as not taken", %{
       house: house
     } do
-      {:ok, player} = House.tap("the_den", :up, house)
-      {:ok, roku} = House.tap("the_snug", :up, house)
+      {:ok, player} = House.tap("home/the-den", :up, house)
+      {:ok, roku} = House.tap("home/the-snug", :up, house)
       actions = sent()
       for event <- [:down, :up], do: say(house, event)
       for action <- actions, do: say(house, {:done, action})
@@ -1604,7 +1628,7 @@ defmodule Orac.HouseTest do
 
     test "success: it goes out once, and who sent it hears that the device took it", %{test: test} do
       house = start_typing(test, :by_hand)
-      assert House.send_text("the_snug", "the news", house) == :ok
+      assert House.send_text("home/the-snug", "the news", house) == :ok
 
       assert [%{entity: "remote.snug_apple_tv", data: %{text: %{text: "the news"}}} = text] =
                sent()
@@ -1612,16 +1636,16 @@ defmodule Orac.HouseTest do
       assert texts() == []
       say(house, {:done, text})
       pass(house, @a_minute)
-      assert {texts(), sent()} == {[{"the_snug", :ok}], []}
+      assert {texts(), sent()} == {[{"home/the-snug", :ok}], []}
     end
 
     test "invariant: no other screen hears of it", %{test: test} do
       house = start_typing(test, {:done, 0})
       :ok = House.subscribe(house)
-      other = another_screen(fn -> House.send_text("the_snug", "the news", house) end)
+      other = another_screen(fn -> House.send_text("home/the-snug", "the news", house) end)
       assert_receive {^other, :ok}
       pass(house, 0)
-      assert_receive {^other, {:text, "the_snug", :ok}}
+      assert_receive {^other, {:text, "home/the-snug", :ok}}
       assert texts() == []
     end
 
@@ -1629,10 +1653,10 @@ defmodule Orac.HouseTest do
       test: test
     } do
       house = start_typing(test, {:refused, 100})
-      :ok = House.send_text("the_snug", "the news", house)
+      :ok = House.send_text("home/the-snug", "the news", house)
       pass(house, @a_minute)
       assert [_text] = sent()
-      assert texts() == [{"the_snug", :failed}]
+      assert texts() == [{"home/the-snug", :failed}]
     end
 
     test "failure: so it is with one that waited a second behind a key, and that never goes out",
@@ -1640,12 +1664,12 @@ defmodule Orac.HouseTest do
            test: test
          } do
       house = start_typing(test, :by_hand)
-      tap(house, "the_snug", :ok)
-      :ok = House.send_text("the_snug", "the news", house)
+      tap(house, "home/the-snug", :ok)
+      :ok = House.send_text("home/the-snug", "the news", house)
       pass(house, 999)
       assert texts() == []
       pass(house, 1)
-      assert texts() == [{"the_snug", :failed}]
+      assert texts() == [{"home/the-snug", :failed}]
       assert commands(sent()) == ["select"]
       pass(house, @a_minute)
       assert sent() == []
@@ -1655,11 +1679,14 @@ defmodule Orac.HouseTest do
       test: test
     } do
       house = start_typing(test, :by_hand)
-      for text <- ["the news", "the films"], do: :ok = House.send_text("the_snug", text, house)
+
+      for text <- ["the news", "the films"],
+          do: :ok = House.send_text("home/the-snug", text, house)
+
       [text] = sent()
       for event <- [:down, :up, {:done, text}], do: say(house, event)
       pass(house, @a_minute)
-      assert {texts(), sent()} == {[{"the_snug", :failed}, {"the_snug", :failed}], []}
+      assert {texts(), sent()} == {[{"home/the-snug", :failed}, {"home/the-snug", :failed}], []}
     end
 
     # A Roku gets one letter after the other, and Home Assistant answers after the last one.
@@ -1668,29 +1695,29 @@ defmodule Orac.HouseTest do
     } do
       house = start_snug(test, :roku, {:done, @a_minute - 1})
       longest = String.duplicate("a", House.longest_text())
-      :ok = House.send_text("the_snug", longest, house)
-      tap(house, "the_snug", :down)
+      :ok = House.send_text("home/the-snug", longest, house)
+      tap(house, "home/the-snug", :down)
       pass(house, @a_minute - 2)
-      assert {texts(), not_taken()} == {[], [{"the_snug", :down, "Roku"}]}
+      assert {texts(), not_taken()} == {[], [{"home/the-snug", :down, "Roku"}]}
       pass(house, 1)
-      assert texts() == [{"the_snug", :ok}]
+      assert texts() == [{"home/the-snug", :ok}]
     end
 
     test "failure: when no answer comes in that time, the next key goes out", %{test: test} do
       house = start_snug(test, :roku, :by_hand)
-      :ok = House.send_text("the_snug", "the news", house)
+      :ok = House.send_text("home/the-snug", "the news", house)
       pass(house, @a_minute - 1)
-      tap(house, "the_snug", :down)
+      tap(house, "home/the-snug", :down)
       assert {length(sent()), texts()} == {1, []}
       pass(house, 1)
-      assert {commands(sent()), texts()} == {["down"], [{"the_snug", :failed}]}
+      assert {commands(sent()), texts()} == {["down"], [{"home/the-snug", :failed}]}
     end
 
     test "invariant: it goes out in its turn among the keys", %{test: test} do
       house = start_snug(test, :roku, :by_hand)
-      tap(house, "the_snug", :up)
-      :ok = House.send_text("the_snug", "the news", house)
-      tap(house, "the_snug", :down)
+      tap(house, "home/the-snug", :up)
+      :ok = House.send_text("home/the-snug", "the news", house)
+      tap(house, "home/the-snug", :down)
 
       sent =
         for _turn <- 1..3 do
@@ -1708,15 +1735,15 @@ defmodule Orac.HouseTest do
       too_long = String.duplicate("a", House.longest_text() + 1)
 
       for {room, text, reason} <- [
-            {"the_moon", "the news", :unknown_room},
-            {"the_den", "the news", :nothing_runs},
-            {"the_snug", " \n", :empty},
-            {"the_snug", too_long, :too_long}
+            {"home/the-moon", "the news", :unknown_room},
+            {"home/the-den", "the news", :nothing_runs},
+            {"home/the-snug", " \n", :empty},
+            {"home/the-snug", too_long, :too_long}
           ],
           do: assert(House.send_text(room, text, house) == {:error, reason})
 
       text_field(house, "off")
-      assert House.send_text("the_snug", "the news", house) == {:error, :closed}
+      assert House.send_text("home/the-snug", "the news", house) == {:error, :closed}
       assert {sent(), texts()} == {[], []}
     end
 
@@ -1728,7 +1755,7 @@ defmodule Orac.HouseTest do
       log =
         capture_log(fn ->
           for reason <- ["No text field is open", {:unexpected, "no idea what 'the news' is"}] do
-            :ok = House.send_text("the_snug", "the news", house)
+            :ok = House.send_text("home/the-snug", "the news", house)
             [text] = sent()
             say(house, {:refused, text, reason})
             pass(house, 0)
@@ -1739,13 +1766,13 @@ defmodule Orac.HouseTest do
                ~s(refused apple_tv.set_keyboard_text for remote.snug_apple_tv: "No text field)
 
       assert log =~ "remote.snug_apple_tv: an error that it did not expect"
-      assert log =~ ~s(Not taken: text for "the_snug", by Apple TV)
+      assert log =~ ~s(Not taken: text for "home/the-snug", by Apple TV)
       refute log =~ "the news"
     end
 
     test "success: the log has those words for a key", %{test: test} do
       house = start_typing(test, :by_hand)
-      tap(house, "the_snug", :ok)
+      tap(house, "home/the-snug", :ok)
       [ok] = sent()
 
       log =
@@ -1782,7 +1809,7 @@ defmodule Orac.HouseTest do
     test "success: so it does when it comes from another screen", %{test: test} do
       house = start_snug(test, :roku, {:done, 0})
       assert keys_before(house, "the news") == []
-      other = another_screen(fn -> House.send_text("the_snug", "films", house) end)
+      other = another_screen(fn -> House.send_text("home/the-snug", "films", house) end)
       assert_receive {^other, :ok}
       assert [%{data: %{command: %{deletes: keys}}}] = sent()
       assert keys == one_key_for_each("the news")
@@ -1797,7 +1824,7 @@ defmodule Orac.HouseTest do
     test "success: one that waits behind the last one takes its place too, and each has its answer",
          %{test: test} do
       house = start_snug(test, :roku, :by_hand)
-      for text <- ["the news", "films"], do: :ok = House.send_text("the_snug", text, house)
+      for text <- ["the news", "films"], do: :ok = House.send_text("home/the-snug", text, house)
       [news] = sent()
       say(house, {:done, news})
       pass(house, 0)
@@ -1805,12 +1832,12 @@ defmodule Orac.HouseTest do
       assert keys == one_key_for_each("the news")
       say(house, {:done, films})
       pass(house, 0)
-      assert texts() == [{"the_snug", :ok}, {"the_snug", :ok}]
+      assert texts() == [{"home/the-snug", :ok}, {"home/the-snug", :ok}]
     end
 
     test "invariant: one that waited too long and never went out changes nothing", %{test: test} do
       house = start_snug(test, :roku, :by_hand)
-      for text <- ["the news", "films"], do: :ok = House.send_text("the_snug", text, house)
+      for text <- ["the news", "films"], do: :ok = House.send_text("home/the-snug", text, house)
       [news] = sent()
       pass(house, @a_second)
       say(house, {:done, news})
@@ -1821,10 +1848,10 @@ defmodule Orac.HouseTest do
       house = start_snug(test, :roku, {:done, 0})
 
       for use_the_roku <- [
-            fn -> tap(house, "the_snug", :down) end,
-            fn -> tap(house, {"the_snug", "roku"}, :back) end,
-            fn -> {:ok, _tap} = House.tap("the_snug", :ok, house) end,
-            fn -> :ok = House.push("the_snug", "watch_roku", house) end
+            fn -> tap(house, "home/the-snug", :down) end,
+            fn -> tap(house, {"home/the-snug", "home/the-snug/roku"}, :back) end,
+            fn -> {:ok, _tap} = House.tap("home/the-snug", :ok, house) end,
+            fn -> :ok = House.push("home/the-snug", "home/the-snug/watch-roku", house) end
           ] do
         _keys = keys_before(house, "the news")
         use_the_roku.()
@@ -1839,7 +1866,7 @@ defmodule Orac.HouseTest do
       say_all(house, snug_reports(:samsung_tv, "on") ++ snug_reports(:roku, "on"))
       assert keys_before(house, "the news") == []
       say_all(house, snug_reports(:samsung_tv, "off"))
-      :ok = House.push("the_snug", "watch_roku", house)
+      :ok = House.push("home/the-snug", "home/the-snug/watch-roku", house)
       say_all(house, snug_reports(:samsung_tv, "on"))
       pass(house, 0)
       assert commands(sent()) == ["home"]
@@ -1878,7 +1905,7 @@ defmodule Orac.HouseTest do
     test "invariant: so it is when the other app comes while the last text goes in", %{test: test} do
       house = start_snug(test, :roku, :by_hand)
       in_front(house, "on", "an app")
-      :ok = House.send_text("the_snug", "the news", house)
+      :ok = House.send_text("home/the-snug", "the news", house)
       [news] = sent()
       for app <- ["another app", "an app"], do: in_front(house, "on", app)
       say(house, {:done, news})
@@ -1894,7 +1921,7 @@ defmodule Orac.HouseTest do
 
     test "failure: after a text that the Roku refused, nothing goes away", %{test: test} do
       house = start_snug(test, :roku, :by_hand)
-      :ok = House.send_text("the_snug", "the news", house)
+      :ok = House.send_text("home/the-snug", "the news", house)
       [news] = sent()
       say(house, {:refused, news, "Timeout communicating"})
       assert keys_before(house, "films") == []
@@ -1933,7 +1960,7 @@ defmodule Orac.HouseTest do
       house = start_typing(test, {:done, 0})
 
       for text <- ["the news", "films"] do
-        :ok = House.send_text("the_snug", text, house)
+        :ok = House.send_text("home/the-snug", text, house)
         pass(house, 0)
         assert [%{service: "apple_tv.set_keyboard_text", data: data}] = sent()
         assert %{text: %{text: ^text, deletes: []}} = data
@@ -1942,7 +1969,7 @@ defmodule Orac.HouseTest do
 
     # Sends a text to the Roku of the Snug, and gives the keys that go out in front of it.
     defp keys_before(house, text) do
-      :ok = House.send_text("the_snug", text, house)
+      :ok = House.send_text("home/the-snug", text, house)
       pass(house, 0)
       letters = "Lit_" <> text
       assert [%{entity: "remote.snug_roku", data: %{command: command}}] = sent()
@@ -2028,6 +2055,10 @@ defmodule Orac.HouseTest do
     snug
   end
 
+  # Quick pushes on the tiles of a room, each by the last part of its id.
+  defp push_all(house, room, tiles),
+    do: for(tile <- tiles, do: :ok = House.push(room, "#{room}/#{tile}", house))
+
   # A finger that touches the key and goes up at once.
   defp tap(house, target, key) do
     :ok = House.press(target, key, house)
@@ -2044,7 +2075,7 @@ defmodule Orac.HouseTest do
 
     for {pause, key} <- Enum.zip([0 | pauses], keys) do
       pass(house, pause)
-      tap(house, "the_snug", key)
+      tap(house, "home/the-snug", key)
     end
 
     pass(house, @ten_seconds)
@@ -2079,8 +2110,8 @@ defmodule Orac.HouseTest do
   # The level that one short press of a volume key asks for.
   defp level_after(house, key) do
     _until_now = sent()
-    :ok = House.press("the_den", key, house)
-    :ok = House.release("the_den", key, house)
+    :ok = House.press("home/the-den", key, house)
+    :ok = House.release("home/the-den", key, house)
     [%{service: "media_player.volume_set", data: data}] = sent()
     data.volume_level
   end

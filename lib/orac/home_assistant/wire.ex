@@ -89,6 +89,15 @@ defmodule Orac.HomeAssistant.Wire do
   defp why(%{"code" => "unknown_error", "message" => words}), do: {:unexpected, words}
   defp why(%{"message" => sentence}), do: sentence
 
+  @doc "The name of an entity that a person sees. With no name of its own, it is the last part of its id, as in Home Assistant."
+  @spec name(entity :: String.t(), HomeAssistant.report()) :: String.t()
+  def name(_entity, %{attributes: %{"friendly_name" => "" <> _ = name}}), do: name
+
+  def name(entity, _report) do
+    [_domain, id] = String.split(entity, ".", parts: 2)
+    String.replace(id, "_", " ")
+  end
+
   @doc "The report on an entity, from its state as Home Assistant sends it."
   @spec report(map()) :: HomeAssistant.report()
   def report(%{"state" => state, "attributes" => attributes}),

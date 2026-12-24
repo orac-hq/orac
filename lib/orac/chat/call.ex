@@ -5,7 +5,8 @@ defmodule Orac.Chat.Call do
   `read/2` checks a call of a tool against the rooms, so what comes out of it names a room, a tile, a device and keys
   that exist. A call that does not fit becomes `:wrong`, with words for Claude.
 
-  `turns_off?/1` says which calls need a yes of the person. Nothing else in the app decides that.
+  `asks?/1` says which calls need a yes of the person. It goes by what the house says of a tile and of a device, and nothing
+  else in the chat decides that.
   """
 
   alias Orac.House.{Device, Key, Room, Tile}
@@ -27,7 +28,7 @@ defmodule Orac.Chat.Call do
           tile: Tile.t() | nil,
           device: Device.t() | nil,
           why: String.t() | nil,
-          keys: [Key.t()]
+          keys: [Key.t() | String.t()]
         }
 
   # One call has so many keys at most. A person who holds a key for louder gets as far with it.
@@ -45,11 +46,20 @@ defmodule Orac.Chat.Call do
     end
   end
 
-  @doc "Whether this can turn a room or a device off. Then the person has to say yes to it first."
-  @spec turns_off?(t()) :: boolean()
-  def turns_off?(%{act: :push, tile: %{id: "off"}}), do: true
-  def turns_off?(%{act: :press, keys: keys}), do: Enum.any?(keys, &Key.turns_off?/1)
-  def turns_off?(_call), do: false
+  @doc "Whether the person has to say yes to this first, eg because it can turn a room or a device off."
+  @spec asks?(t()) :: boolean()
+  def asks?(%{act: :push, tile: %{asks?: asks?}}), do: asks?
+
+  def asks?(%{act: :press, keys: keys, device: device, room: room}) do
+    asks = asks(device || room.remote)
+    Enum.any?(keys, &(&1 in asks))
+  end
+
+  def asks?(_call), do: false
+
+  # While nothing runs, a call can have only the keys of a classic remote.
+  defp asks(nil), do: Enum.filter(Key.remote(), &Key.turns_off?/1)
+  defp asks(%{asks: keys}), do: keys
 
   @doc """
   The calls in the order in which to do them.
@@ -61,7 +71,7 @@ defmodule Orac.Chat.Call do
   def in_order(calls) do
     {at_once, later, _rooms} =
       Enum.reduce(calls, {[], [], []}, fn call, {at_once, later, rooms} ->
-        if turns_off?(call) or room_id(call) in rooms,
+        if asks?(call) or room_id(call) in rooms,
           do: {at_once, [call | later], [room_id(call) | rooms]},
           else: {[call | at_once], later, rooms}
       end)
@@ -78,14 +88,22 @@ defmodule Orac.Chat.Call do
   @spec text(t()) :: String.t()
   def text(%{act: :push, tile: tile}), do: tile.name
 
-  def text(%{act: :press, keys: keys}) do
+  def text(%{act: :press, keys: keys, device: device, room: room}) do
+    words = words(device || room.remote)
+
     keys
     |> Enum.chunk_by(& &1)
     |> Enum.map_join(", ", fn
-      [key] -> Key.label(key)
-      [key | _more] = same -> "#{Key.label(key)} × #{length(same)}"
+      [key] -> word(key, words)
+      [key | _more] = same -> "#{word(key, words)} × #{length(same)}"
     end)
   end
+
+  # What a device or an activity calls its keys. While nothing runs, there are only the words of a remote.
+  defp words(nil), do: %{}
+  defp words(%{words: words}), do: words
+
+  defp word(key, words), do: words[key] || Key.label(key)
 
   defp room_id(%{room: nil}), do: nil
   defp room_id(%{room: room}), do: room.id
@@ -102,7 +120,7 @@ defmodule Orac.Chat.Call do
   defp check("press_keys", input, rooms) do
     with {:ok, room} <- find(rooms, input["room"], "room"),
          {:ok, device} <- device(room, input["device"]),
-         {:ok, keys} <- keys(input["keys"], device) do
+         {:ok, keys} <- keys(input["keys"], device, room.remote) do
       {:ok, act: :press, room: room, device: device, keys: keys}
     end
   end
@@ -122,12 +140,17 @@ defmodule Orac.Chat.Call do
   defp device(_room, nil), do: {:ok, nil}
   defp device(room, id), do: find(room.devices, id, "device")
 
-  # The keys of an activity are those of a classic remote. Its hub, or its player, may not have all of them.
-  defp keys([_ | _] = names, device) when length(names) <= @most_keys do
+  # An activity can start only by the call before this one. So each key of a classic remote is fine, also one that the
+  # activity does not have.
+  defp keys([_ | _] = names, device, remote) when length(names) <= @most_keys do
     {there, whose} =
-      if device, do: {device.has, device.name}, else: {Key.remote(), "what runs in a room"}
+      cond do
+        device -> {device.has, device.name}
+        remote -> {Key.remote() ++ remote.has, "what runs in a room"}
+        true -> {Key.remote(), "what runs in a room"}
+      end
 
-    by_name = Map.new(there, &{Atom.to_string(&1), &1})
+    by_name = Map.new(there, &{to_string(&1), &1})
 
     case Enum.reject(names, &is_map_key(by_name, &1)) do
       [] -> {:ok, Enum.map(names, &by_name[&1])}
@@ -135,5 +158,6 @@ defmodule Orac.Chat.Call do
     end
   end
 
-  defp keys(_none_or_too_many, _device), do: {:error, "Give 1 to #{@most_keys} keys in a list."}
+  defp keys(_none_or_too_many, _device, _remote),
+    do: {:error, "Give 1 to #{@most_keys} keys in a list."}
 end

@@ -1,0 +1,9 @@
+# It has one key for on and off, and its menu is its home.
+type: tv-box
+hub: remote.living_room
+hub name: TV Box
+input: HDMI 1
+without: On, Off, Sleep, Skip back, Skip forward, Subtitles
+keys:
+  Home: Menu
+  List: Recordings

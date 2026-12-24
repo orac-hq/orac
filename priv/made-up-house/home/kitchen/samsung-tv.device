@@ -1,0 +1,2 @@
+type: samsung-tv
+entity: media_player.kitchen_tv

@@ -2,13 +2,11 @@ defmodule Orac.Chat.PromptTest do
   use Orac.HouseCase, async: true
 
   alias Orac.Chat.{Call, Prompt}
-  alias Orac.House.{Plan, State}
+  alias Orac.House.State
 
   describe "what Claude knows of the made-up house" do
     setup do
-      path = Application.app_dir(:orac, "priv/harmony.json")
-      plans = Plan.load!(path, Application.fetch_env!(:orac, :rooms))
-      %{on: rooms(plans, "on"), off: rooms(plans, "off")}
+      %{on: rooms(made_up(), "on"), off: rooms(made_up(), "off")}
     end
 
     test "success: it has each tile and each key of each device, with an id that a call can use",
@@ -78,20 +76,46 @@ defmodule Orac.Chat.PromptTest do
              "The Den: it is turning off, volume 30.",
              "The Snug: nothing runs."
            ] =
-             house(house, "the_snug")
+             house(house, "home/the-snug")
 
     say(house, {:state, remote(), %{state: "unavailable", attributes: %{}}})
 
     assert ["No page" <> _, "The Den: the app cannot reach it now." | _snug] =
-             house(house, "the_attic")
+             house(house, "home/the-attic")
+  end
+
+  test "success: a room is off only when all of it is, also with an activity that turns a part off" do
+    [barn] =
+      plans(%{
+        "home/barn/tv.device" => "type: samsung-tv\nentity: media_player.tv",
+        "home/barn/apple-tv.device" => "type: apple-tv\nentity: media_player.apple_tv",
+        "home/barn/activities/evening.activity" => "start:\n  - apple-tv: Off"
+      })
+
+    for {tv, says} <- [{"on", "Barn: nothing runs."}, {"off", "Barn: off."}] do
+      house =
+        for {entity, state} <- [
+              {"remote.tv", tv},
+              {"media_player.tv", tv},
+              {"remote.apple_tv", "on"},
+              {"media_player.apple_tv", "off"}
+            ],
+            reduce: %State{linked?: true} do
+          house -> house |> State.hear(entity, %{state: state, attributes: %{}}) |> elem(1)
+        end
+
+      assert lines([State.room(house, barn)], nil) == ["No page of a room is open.", says]
+    end
   end
 
   defp read(name, input, rooms),
     do: Call.read(%{"id" => "call_1", "name" => name, "input" => input}, rooms)
 
   # The state of the rooms, line by line, as it comes with a message.
-  defp house(house, open) do
-    [%{text: words}, %{text: "Hello"}] = Prompt.message("Hello", House.rooms(house), open)
+  defp house(house, open), do: house |> House.rooms() |> lines(open)
+
+  defp lines(rooms, open) do
+    [%{text: words}, %{text: "Hello"}] = Prompt.message("Hello", rooms, open)
     ["<house>" | lines] = String.split(words, "\n")
     ["</house>" | lines] = Enum.reverse(lines)
     Enum.reverse(lines)

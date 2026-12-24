@@ -52,7 +52,7 @@ defmodule OracWeb.SignInLiveTest do
     assert {:ok, _page, _html} = live(conn, ~p"/")
   end
 
-  for path <- ["/", "/rooms", "/devices", "/chat", "/devices/the_den/box"] do
+  for path <- ["/", "/rooms", "/devices", "/chat", "/devices/home/the-den/box"] do
     test "success: before that, #{path} leads to the key", %{conn: conn} do
       assert conn |> get(unquote(path)) |> redirected_to() == ~p"/sign-in"
     end

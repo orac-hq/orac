@@ -2,7 +2,7 @@ defmodule Orac.House.Room do
   @moduledoc """
   One room, as a screen shows it.
 
-  - `id`: the handle for the calls in `Orac.House`, eg `"living_room"`.
+  - `id`: the handle for the calls in `Orac.House`, eg `"home/living-room"`. It is the path of its folder.
   - `name`: the name on the screen, eg `"Living Room"`.
   - `answering?`: whether the app can reach the room's kit. While it is `false`, the app refuses
     each push and each press, and the other fields hold what it last knew. In a room that is not set
@@ -10,10 +10,10 @@ defmodule Orac.House.Room do
   - `tiles`: what a person can do here, in order: the activities, the tile that turns the room off,
     then any other tile. It is empty in a room that is not set up yet, and so is `devices`.
   - `remote`: the keys of the activity that starts or runs, or `nil` when none does.
-  - `volume`: what the room's speaker says, eg `%{level: 35, muted?: false}`, with a level from 0 to
-    100. While the speaker starts to play its television, it keeps the old level, as `Orac.House` says.
-    It is `nil` while the speaker does not answer. In a room with no hub, the television is the speaker.
-    It is `nil` there too if nobody reports the level, and the volume keys still work.
+  - `volume`: what plays the sound of the room says this, eg `%{level: 35, muted?: false}`, with a level from 0 to
+    100. That is a speaker or a television. While a speaker starts to play its television, it keeps the old level, as
+    `Orac.House` says. It is `nil` while the speaker does not answer. It is `nil` too if nobody reports the level, and the
+    volume keys still work then.
   - `devices`: the devices of the room, in order: what shows the picture, what plays, then the
     speaker. A person can control each of them, also while nothing runs.
   - `panel`: the tiles and the devices of the room, in the order for a screen, as `Orac.House.Panel` says. Its first row

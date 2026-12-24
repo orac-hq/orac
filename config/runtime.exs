@@ -11,13 +11,13 @@ import Config
 port = System.get_env("PORT") || if(config_env() == :prod, do: "4650", else: "4640")
 config :orac, OracWeb.Endpoint, http: [port: String.to_integer(port)]
 
-# With nothing set, the app runs the made-up house, and nothing real moves. `NOT_SET_UP=bedroom,loft` leaves those rooms
-# empty, as before somebody has set up their devices. `REAL_CLAUDE=1` lets the chat ask the real Claude about the made-up
-# house, which costs money.
+# With nothing set, the app runs the made-up house, and nothing real moves. `NOT_SET_UP=home/bedroom,home/loft` leaves
+# those rooms empty, as before somebody has set up their devices. `REAL_CLAUDE=1` lets the chat ask the real Claude about
+# the made-up house, which costs money.
 #
 # `HOME_ASSISTANT=<address>` connects the app to a real Home Assistant, eg `http://homeassistant.local:8123`, or
 # `http://localhost:8123` where it runs on the same computer. A person then signs in on Orac's page
-# (Orac.HomeAssistant.SignIn). The rooms in config/config.exs have to be the real ones too.
+# (Orac.HomeAssistant.SignIn).
 #
 # `SUPERVISOR_TOKEN` is there when Home Assistant OS runs Orac as one of its apps. Orac then needs no other setting to find
 # Home Assistant (Orac.HomeAssistant.App).
@@ -26,7 +26,8 @@ config :orac, OracWeb.Endpoint, http: [port: String.to_integer(port)]
 # is the folder that this computer has for the data of a program.
 #
 # `ORAC_CONFIG=<folder>` says where the files of the house are (Orac.Files). With a real Home Assistant and nothing set,
-# that is the folder `config` in the one for the data. Both folders can be empty, or not there yet.
+# that is the folder `config` in the one for the data. Both folders can be empty, or not there yet. With no Home Assistant,
+# a stand-in plays the devices in these files.
 #
 # `ORAC_CLAUDE_KEY=<key>` lets the chat ask Claude, and `ORAC_CLAUDE_LIMIT=<US dollars>` says how much that may cost in one
 # day (Orac.Claude.Settings). `ORAC_DETAILED_LOG=true` also writes each push and each command into the log
@@ -40,14 +41,11 @@ if config_env() != :test do
   data = System.get_env("ORAC_DATA") || :filename.basedir(:user_data, "orac")
   config :orac, :data, data
 
-  # The made-up house has no files of a person.
-  if Enum.any?(~w(ORAC_CONFIG HOME_ASSISTANT SUPERVISOR_TOKEN), &System.get_env/1),
-    do:
-      config(
-        :orac,
-        :files,
-        Path.expand(System.get_env("ORAC_CONFIG") || Path.join(data, "config"))
-      )
+  # The made-up house has its own files.
+  if Enum.any?(~w(ORAC_CONFIG HOME_ASSISTANT SUPERVISOR_TOKEN), &System.get_env/1) do
+    folder = System.get_env("ORAC_CONFIG") || Path.join(data, "config")
+    config :orac, :files, Path.expand(folder)
+  end
 
   if host = System.get_env("PHX_HOST"), do: config(:orac, OracWeb.Endpoint, url: [host: host])
 

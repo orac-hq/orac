@@ -34,8 +34,8 @@ defmodule Orac.Files do
 
     unreadable = for {source, {_fields, wrong}} <- read, one <- wrong, do: {source, one}
 
-    {devices, wrong_devices} = devices(read, catalog, names)
     {rooms, houses} = places(sources, read)
+    {devices, wrong_devices} = devices(read, rooms, catalog, names)
     {activities, wrong_activities} = activities(read, devices, rooms, names)
 
     panels = panels(sources, :panel)
@@ -86,14 +86,16 @@ defmodule Orac.Files do
     {values, Enum.concat(wrong)}
   end
 
-  defp devices(read, catalog, names) do
+  defp devices(read, rooms, catalog, names) do
+    rooms = Map.new(rooms, &{&1.id, &1.name})
+
     {found, wrong} =
       each(for({%{kind: :device}, _read} = one <- read, do: one), fn
         {source, {:lost, _wrong}} ->
           {{source, %{}, lost(source)}, []}
 
         {source, {fields, _wrong}} ->
-          {device, wrong} = Device.new(source, fields, catalog, names)
+          {device, wrong} = Device.new(source, fields, rooms[source.folder], catalog, names)
           {{source, fields, or_lost(device, source)}, for(one <- wrong, do: {source, one})}
       end)
 
@@ -165,6 +167,15 @@ defmodule Orac.Files do
           {or_lost(activity, source), for(one <- wrong, do: {source, one})}
       end)
 
+    with_a_hub = for %Activity{hub: %{}, folder: folder} <- found, uniq: true, do: folder
+
+    never =
+      for {source, {%{stop: [{_step, line} | _more]} = fields, _wrong}} <- read,
+          source.folder in with_a_hub and not is_map_key(fields, :hub) do
+        text = "the Off of the hub turns this room off, so take out stop: and the steps below it"
+        {source, {line, text}}
+      end
+
     taken = for {source, _read} <- read, do: source.id
 
     by_themselves =
@@ -174,7 +185,7 @@ defmodule Orac.Files do
           activity.id not in taken,
           do: activity
 
-    {found ++ by_themselves, wrong}
+    {found ++ by_themselves, wrong ++ never}
   end
 
   # ---- The panels

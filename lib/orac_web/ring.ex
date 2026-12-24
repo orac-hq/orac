@@ -61,7 +61,7 @@ defmodule OracWeb.Ring do
   def running(%Room{remote: nil}), do: nil
 
   def running(%Room{remote: remote, tiles: tiles}),
-    do: Enum.find(tiles, &(&1.name == remote.name))
+    do: Enum.find(tiles, &(&1.id == remote.id))
 
   @doc "The tile on that side of the one that has the ring."
   @spec move(rows(), Tiles.place(), :up | :down | :left | :right) :: Tiles.place()

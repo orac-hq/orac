@@ -14,7 +14,7 @@ defmodule OracWeb.TypeLiveTest do
     TestHouse.set_up_the_loft(house, "idle")
     TestHouse.text_field_in_the_loft(house, :open)
     TestHouse.set_up_the_cellar(house)
-    %{house: house, page: open(conn, house, "the_loft")}
+    %{house: house, page: open(conn, house, "home/the-loft")}
   end
 
   test "success: the field stands in the place of the numbers", %{page: page} do
@@ -23,8 +23,8 @@ defmodule OracWeb.TypeLiveTest do
   end
 
   test "success: what takes no text has its numbers", %{conn: conn, house: house} do
-    TestHouse.runs(house, "the_den", "Watch TV")
-    page = open(conn, house, "the_den")
+    TestHouse.runs(house, "home/the-den", "Watch TV")
+    page = open(conn, house, "home/the-den")
     assert has_element?(page, ".pad")
     refute has_element?(page, ".type")
   end
@@ -96,7 +96,7 @@ defmodule OracWeb.TypeLiveTest do
   end
 
   test "success: the Roku takes a text too", %{conn: conn, house: house} do
-    page = open(conn, house, "the_cellar")
+    page = open(conn, house, "home/the-cellar")
     type(page, "news")
     assert_receive {:action, %{service: "remote.send_command", data: %{command: _}} = action}
     TestHouse.report(house, {:done, action})
@@ -107,9 +107,9 @@ defmodule OracWeb.TypeLiveTest do
     page: page
   } do
     type(page, "the news")
-    render_hook(page, "room", %{"room" => "the_cellar"})
-    assert has_element?(page, "#type-the_cellar")
-    refute has_element?(page, "#type-the_loft")
+    render_hook(page, "room", %{"room" => "home/the-cellar"})
+    assert has_element?(page, text_field("home/the-cellar"))
+    refute has_element?(page, text_field("home/the-loft"))
     refute says(page) =~ "On its way"
   end
 

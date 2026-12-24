@@ -105,17 +105,28 @@ defmodule Orac.Files.Place do
   def words(place, things) do
     {here, others} = Enum.split_with(things, &(&1.folder == place.id))
     file = &String.replace_prefix(file(&1), place.id <> "/", "")
-    here = for one <- here, word <- names(one) ++ [file.(one)], do: {word, {:tile, one.id, nil}}
-    off = if place.off, do: [{"Off", {:tile, place.off, nil}}], else: []
-    rooms = for room <- place.rooms, word <- names(room), do: {word, {:room, room.id}}
 
-    others =
+    of_here =
+      for one <- here, word <- names(one) ++ [file.(one)], do: {word, {:tile, one.id, nil}}
+
+    off =
+      if place.off || could_go_off?(place, here),
+        do: [{"Off", {:tile, place.id <> "/off", nil}}],
+        else: []
+
+    of_rooms = for room <- place.rooms, word <- names(room), do: {word, {:room, room.id}}
+
+    of_others =
       for one <- others,
           path <- [one.id, file(one)],
           do: {Index.path(path, place.id), {:tile, one.id, nil}}
 
-    here ++ off ++ rooms ++ others
+    of_here ++ off ++ of_rooms ++ of_others
   end
+
+  # A room whose activity has a mistake has no Off for now. A person reads about the mistake, and not about the Off too.
+  defp could_go_off?(%{folder: ""}, _here), do: false
+  defp could_go_off?(_room, here), do: Enum.any?(here, &is_map_key(&1, :lost?))
 
   # The path of its file, also when that one has a mistake.
   defp file(%Activity{id: id}), do: Source.path(:activity, id)

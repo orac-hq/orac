@@ -1,0 +1,4 @@
+# The Apple TV turns this one on and off, over HDMI.
+type: old-samsung-tv
+entity: media_player.guest_room_tv
+without: On, Off

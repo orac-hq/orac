@@ -35,4 +35,21 @@ defmodule OracWeb.ConnCase do
     # The app answers only under a name of a home network (OracWeb.AtHome).
     {:ok, conn: %{Phoenix.ConnTest.build_conn() | host: "localhost"}}
   end
+
+  # An id of the house has slashes, so these selectors have it in quotes. What a test puts behind it stays as it is.
+
+  @doc "The id on a page of the tile of a thing, in the row of its own room."
+  def dom_id(id), do: OracWeb.Tiles.dom_id({Path.dirname(id), id})
+
+  @doc "The selector of that tile, eg `tile(\"home/the-den/lamp\", \"[data-state=on]\")`."
+  def tile(id, rest \\ ""), do: ~s([id="#{dom_id(id)}"]) <> rest
+
+  @doc "The selector of the row of a room, or of something in it."
+  def row(room_id, inside \\ ""), do: ~s([id="room-#{room_id}"] ) <> inside
+
+  @doc "The selector of the key that opens the remote of a room."
+  def room_key(room_id, rest \\ ""), do: ~s([id="remote-#{room_id}"]) <> rest
+
+  @doc "The selector of the field for a text to a room."
+  def text_field(room_id), do: ~s([id="type-#{room_id}"])
 end

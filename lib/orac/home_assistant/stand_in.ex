@@ -32,9 +32,8 @@ defmodule Orac.HomeAssistant.StandIn do
       # key for on and off wakes it.
       StandIn.sleep_deeply("remote.living_room")
 
-      # Somebody sets up the devices of a room with no hub. The option `:missing` has the ids of the
-      # rooms that wait for it.
-      StandIn.set_up("loft")
+      # Somebody sets up the devices of a room. The option `:missing` has the ids of the rooms that wait for it.
+      StandIn.set_up("home/loft")
 
       # A Roku, or an Apple TV with a remote of its own, hangs and takes no key. Later it takes keys again.
       StandIn.stop_taking_keys("remote.bedroom_roku")
@@ -42,23 +41,23 @@ defmodule Orac.HomeAssistant.StandIn do
 
       # An app on the Apple TV of a room opens a text field, or leaves it. Then what somebody typed there. In a room with
       # a Roku, `:closed` leaves the field with the Roku's own remote, and the app does not see that.
-      StandIn.text_field("loft", :open)
-      StandIn.text_field("loft", :closed)
-      StandIn.text("loft")
+      StandIn.text_field("home/loft", :open)
+      StandIn.text_field("home/loft", :closed)
+      StandIn.text("home/loft")
 
   An activity takes 3 seconds to start. The option `:start_time` changes that, in milliseconds. A
   hub starts one activity at a time, and the next push waits for the end of that start. A push on the
   activity that the hub names already does nothing. Home Assistant is done with a push when the start ends, and the hub
   says at that moment that the activity runs. When its last word is late, the option `:late_time` changes the 33 seconds.
 
-  Only the speaker of a room with a hub shows that its television came on. It turns to the television after a
+  Only the speaker of a television behind a hub shows that this one came on. It turns to the television after a
   third of the start, and it stays there for 10 minutes after the television went off, as a real Sonos speaker does. The
   options `:television_time` and `:quiet_time` change those.
 
   A Roku, or an Apple TV with a remote of its own, takes 0.1 seconds for a key, as a real Roku does.
   While it hangs, each key ends with an error after 5 seconds. The options `:key_time` and `:hang_time` change
-  those. The one of a room with a hub is not connected until a push asks for that, as after a start of Home
-  Assistant. Nothing here shows what its keys do.
+  those. An Apple TV behind a hub is not connected until a push asks for that, as after a start of Home
+  Assistant. It is awake while the hub runs an activity with it. Nothing here shows what its keys do.
 
   An Apple TV sleeps on when a wake comes in the first 10 seconds after its "off", with no error. A real one took
   none after 3.6 seconds, and it took one after 17. The option `:deaf_time` changes that.
@@ -81,7 +80,7 @@ defmodule Orac.HomeAssistant.StandIn do
 
   require Logger
 
-  alias Orac.{Harmony, House.Appliance, House.Plan, House.TypedText}
+  alias Orac.{Harmony, House.Appliance, House.Key, House.Plan, House.TypedText}
 
   @services ~w(turn_on turn_off toggle send_command volume_set volume_mute)
 
@@ -91,6 +90,9 @@ defmodule Orac.HomeAssistant.StandIn do
 
   @impl Orac.HomeAssistant
   def send_action(server, action), do: GenServer.cast(server, {:action, action})
+
+  @impl Orac.HomeAssistant
+  def follow(server, plans), do: GenServer.cast(server, {:follow, plans})
 
   @doc "Starts an activity as a Harmony remote does, with no push in the app."
   @spec harmony_remote(String.t(), String.t(), GenServer.server()) :: :ok
@@ -124,7 +126,7 @@ defmodule Orac.HomeAssistant.StandIn do
   def sleep_deeply(remote, server \\ __MODULE__),
     do: GenServer.call(server, {:sleep_deeply, remote})
 
-  @doc "Sets up the devices of a room with no hub, as a person does in Home Assistant."
+  @doc "Sets up the devices of a room, as a person does in Home Assistant."
   @spec set_up(String.t(), GenServer.server()) :: :ok
   def set_up(room, server \\ __MODULE__), do: GenServer.call(server, {:set_up, room})
 
@@ -148,7 +150,6 @@ defmodule Orac.HomeAssistant.StandIn do
 
   @impl GenServer
   def init(opts) do
-    plans = Keyword.fetch!(opts, :plans)
     start_time = Keyword.get(opts, :start_time, 3_000)
 
     state = %{
@@ -161,8 +162,9 @@ defmodule Orac.HomeAssistant.StandIn do
       deaf_time: Keyword.get(opts, :deaf_time, 10_000),
       wake_time: Keyword.get(opts, :wake_time, 5_500),
       late_time: Keyword.get(opts, :late_time, 33_000),
-      reports: plans |> Enum.flat_map(&reports/1) |> Map.new(),
-      rooms: Map.new(plans, &{&1.id, &1}),
+      plans: [],
+      things: [],
+      reports: %{},
       missing: Keyword.get(opts, :missing, []),
       starts: %{},
       started_by: %{},
@@ -178,21 +180,32 @@ defmodule Orac.HomeAssistant.StandIn do
       delay_next_last_word?: false
     }
 
-    {:ok, state, {:continue, :report_all}}
+    {:ok, take(state, Keyword.fetch!(opts, :plans).()), {:continue, :report_all}}
+  end
+
+  # What was there before stays as it is.
+  defp take(state, plans) do
+    things = for plan <- plans, thing <- plan.things, uniq: true, do: thing
+    reports = plans |> reports(things) |> Map.merge(state.reports)
+    %{state | plans: plans, things: things, reports: reports}
   end
 
   @impl GenServer
   def handle_continue(:report_all, state) do
-    missing = Enum.flat_map(state.missing, &Map.fetch!(state.rooms, &1).entities)
-
-    for {entity, report} <- state.reports do
-      if entity in missing,
-        do: tell(state, {:missing, entity}),
-        else: tell(state, {:state, entity, report})
-    end
-
+    report(state, Map.keys(state.reports))
     tell(state, :up)
     {:noreply, state}
+  end
+
+  defp report(state, entities) do
+    missing =
+      for plan <- state.plans, plan.id in state.missing, entity <- plan.entities, do: entity
+
+    for entity <- entities do
+      if entity in missing,
+        do: tell(state, {:missing, entity}),
+        else: tell(state, {:state, entity, state.reports[entity]})
+    end
   end
 
   @impl GenServer
@@ -220,10 +233,9 @@ defmodule Orac.HomeAssistant.StandIn do
     do: {:reply, :ok, put_in(state.televisions[remote], :sleeps_deeply)}
 
   def handle_call({:set_up, room}, _from, state) do
-    for entity <- Map.fetch!(state.rooms, room).entities,
-        do: tell(state, {:state, entity, state.reports[entity]})
-
-    {:reply, :ok, %{state | missing: List.delete(state.missing, room)}}
+    state = %{state | missing: List.delete(state.missing, room)}
+    report(state, plan(state, room).entities)
+    {:reply, :ok, state}
   end
 
   def handle_call({:stop_taking_keys, remote}, _from, state),
@@ -232,17 +244,19 @@ defmodule Orac.HomeAssistant.StandIn do
   def handle_call({:take_keys, remote}, _from, state),
     do: {:reply, :ok, update_in(state.hanging, &MapSet.delete(&1, remote))}
 
-  def handle_call({:text_field, room, field}, _from, state) do
-    %{remote: remote} = keyboard(state, &(&1.id == room))
-    {:reply, :ok, set_field(state, remote, field)}
-  end
+  def handle_call({:text_field, room, field}, _from, state),
+    do: {:reply, :ok, set_field(state, keyboard(state, room).remote, field)}
 
-  def handle_call({:text, room}, _from, state) do
-    %{remote: remote} = keyboard(state, &(&1.id == room))
-    {:reply, Map.get(state.texts, remote, ""), state}
-  end
+  def handle_call({:text, room}, _from, state),
+    do: {:reply, Map.get(state.texts, keyboard(state, room).remote, ""), state}
 
   @impl GenServer
+  def handle_cast({:follow, plans}, %{reports: before} = state) do
+    state = take(state, plans)
+    report(state, Map.keys(state.reports) -- Map.keys(before))
+    {:noreply, state}
+  end
+
   def handle_cast({:action, action}, %{answering?: false} = state) do
     send(state.owner, {:home_assistant, {:refused, action, :no_answer}})
     {:noreply, state}
@@ -316,7 +330,7 @@ defmodule Orac.HomeAssistant.StandIn do
   end
 
   defp one_at_a_time?(state, action),
-    do: Enum.any?(Map.values(state.rooms), &Plan.one_at_a_time?(&1, action))
+    do: Enum.any?(state.plans, &Plan.one_at_a_time?(&1, action))
 
   defp no_field?(state, %{service: "apple_tv.set_keyboard_text", entity: remote}),
     do: state.reports[sensor(state, remote)].state != "on"
@@ -329,46 +343,59 @@ defmodule Orac.HomeAssistant.StandIn do
 
   defp keys_in(_one_key_or_a_text_for_an_apple_tv), do: 1
 
-  defp reports(%{remote: nil} = plan) do
-    others = for entity <- plan.entities, do: {entity, plain("off")}
+  # ---- What each device says at the start
 
-    others ++
-      Enum.flat_map(plan.appliances, fn
-        %{kind: :apple_tv} = player ->
-          [{player.remote, plain("on")}, {player.player, plain("off")}]
-
-        %{kind: :roku} = player ->
-          [{player.remote, plain("on")}, {player.player, plain("idle")}]
-
-        television ->
-          for entity <- [television.remote, television.player], do: {entity, off(television)}
-      end)
-  end
-
-  defp reports(plan) do
-    others = for entity <- plan.entities, do: {entity, plain("off")}
+  defp reports(plans, things) do
+    others = for plan <- plans, entity <- plan.entities, do: {entity, plain("off")}
     off = %{"current_activity" => Harmony.power_off(), "activity_starting" => nil}
-
-    others ++
-      [
-        {plan.remote, %{state: "off", attributes: off}},
-        {plan.speaker, %{state: "idle", attributes: sound(0.3)}}
-      ]
+    hubs = for plan <- plans, hub <- plan.hubs, do: {hub, %{state: "off", attributes: off}}
+    Map.new(others ++ Enum.flat_map(things, &at_the_start/1) ++ hubs)
   end
+
+  defp at_the_start(thing) do
+    says =
+      cond do
+        Appliance.is?(thing, "speaker") -> %{state: "idle", attributes: sound(0.3)}
+        Appliance.is?(thing, "tv") -> off(thing)
+        sleeps?(thing) -> plain("off")
+        true -> plain("idle")
+      end
+
+    connected = if thing.device.hub && connects?(thing), do: "off", else: "on"
+    remote = if Appliance.is?(thing, "tv"), do: off(thing), else: plain(connected)
+
+    for {"" <> _ = entity, report} <- [{thing.player, says}, {thing.remote, remote}],
+        do: {entity, report}
+  end
+
+  # A player with no key for off is awake as long as it has power, eg a Roku.
+  defp sleeps?(thing), do: is_map_key(Appliance.uses(thing), :power_off)
+  defp connects?(thing), do: Appliance.connect(thing) != []
 
   defp plain(state), do: %{state: state, attributes: %{}}
   defp sound(level), do: %{"volume_level" => level, "is_volume_muted" => false}
 
-  defp off(%{kind: :old_samsung_tv}), do: plain("unavailable")
-  defp off(%{kind: :samsung_tv}), do: plain("off")
+  defp off(tv), do: plain(if(old?(tv), do: "unavailable", else: "off"))
 
   # An old television says that it is not mute, also while it is.
-  defp on(%{kind: :old_samsung_tv}), do: %{state: "on", attributes: %{"is_volume_muted" => false}}
-  defp on(%{kind: :samsung_tv}), do: %{state: "on", attributes: sound(0.2)}
+  defp on(tv) do
+    attributes = if old?(tv), do: %{"is_volume_muted" => false}, else: sound(0.2)
+    %{state: "on", attributes: attributes}
+  end
+
+  defp old?(tv), do: Appliance.is?(tv, "old-samsung-tv")
+
+  # ---- What each action does
 
   # With no activity, this connects Home Assistant to an Apple TV.
-  defp act(state, %{service: "remote.turn_on", data: data} = action) when data == %{},
-    do: switch(state, action)
+  defp act(state, %{service: "remote.turn_on", entity: remote, data: data}) when data == %{} do
+    state = change(state, remote, "on", %{})
+
+    case thing(state, :remote, remote) do
+      %{device: %{hub: %{entity: hub}}} -> turn_players(state, hub)
+      _with_no_hub -> state
+    end
+  end
 
   # The start of an activity that comes to nothing, or of one that the hub names already.
   defp act(state, %{service: "remote.turn_" <> _on_or_off}),
@@ -387,12 +414,9 @@ defmodule Orac.HomeAssistant.StandIn do
   end
 
   defp act(state, %{service: "remote.send_command", entity: remote, data: data} = action) do
-    state = use_field(state, remote, data.command)
-
-    case {appliance(state, :remote, remote), room(state, remote)} do
-      {{appliance, television}, nil} -> press(state, appliance, television, data.command)
-      {nil, %{tiles: tiles}} -> press_by_the_hub(state, tiles, action)
-      {nil, nil} -> state
+    case thing(state, :remote, remote) do
+      nil -> press_by_the_hub(state, action)
+      thing -> press(state, thing, keys(thing, data.command))
     end
   end
 
@@ -402,10 +426,11 @@ defmodule Orac.HomeAssistant.StandIn do
   defp act(state, %{service: "media_player.volume_mute", entity: speaker, data: data}),
     do: change(state, speaker, %{"is_volume_muted" => data.is_volume_muted})
 
-  defp act(state, %{service: "media_player.turn_off", entity: player} = action) do
-    case appliance(state, :player, player) do
-      {television, television} -> switch_off(state, television)
-      nil -> switch(state, action)
+  defp act(state, %{service: "media_player.turn_" <> on_or_off, entity: player} = action) do
+    case {thing(state, :player, player), on_or_off} do
+      {nil, _on_or_off} -> switch(state, action)
+      {thing, "on"} -> press(state, thing, [:power_on])
+      {thing, "off"} -> press(state, thing, [:power_off])
     end
   end
 
@@ -427,33 +452,32 @@ defmodule Orac.HomeAssistant.StandIn do
     end
   end
 
-  # A device of a room with no hub, by its remote or its player, and the television of that room.
-  defp appliance(state, by, entity) do
-    Enum.find_value(state.rooms, fn {_id, %{appliances: appliances}} ->
-      appliance = Enum.find(appliances, &(Map.fetch!(&1, by) == entity))
-      appliance && {appliance, Enum.find(appliances, &(not Appliance.player?(&1)))}
-    end)
+  defp plan(state, room), do: Enum.find(state.plans, &(&1.id == room))
+  defp thing(state, by, entity), do: Enum.find(state.things, &(Map.fetch!(&1, by) == entity))
+
+  # The television of the room that this device is in, if Home Assistant has it.
+  defp television(state, %{device: %{folder: folder}}) do
+    Enum.find(
+      state.things,
+      &(&1.device.folder == folder and Appliance.is?(&1, "tv") and &1.player != nil)
+    )
   end
+
+  # One command can stand for two keys, eg `menu` on an Apple TV for Back and for Menu.
+  defp keys(%{device: %{type: %{keys: keys}}}, command),
+    do: for(%{key: key, command: ^command} <- keys, do: key)
 
   # The way of a text to a device, and what says there whether a text field is open. A Roku has nothing that says it.
-  defp keyboard(state, room?) do
-    Enum.find_value(state.rooms, fn {_id, room} ->
-      if room?.(room), do: room.keyboards |> Map.values() |> List.first()
-    end)
+  defp keyboard(state, room), do: Enum.find_value(plan(state, room).activities, & &1.keyboard)
+  defp sensor(state, remote), do: thing(state, :remote, remote).sensor
+
+  defp use_field(state, remote, keys) do
+    cond do
+      :ok in keys -> set_field(state, remote, :open)
+      Enum.any?([:back, :home, :power_off], &(&1 in keys)) -> set_field(state, remote, :closed)
+      true -> state
+    end
   end
-
-  defp sensor(state, remote) do
-    Enum.find_value(state.rooms, fn {_id, %{keyboards: keyboards}} ->
-      Enum.find_value(keyboards, fn {_activity, way} -> way.remote == remote && way.sensor end)
-    end)
-  end
-
-  defp use_field(state, remote, "select"), do: set_field(state, remote, :open)
-
-  defp use_field(state, remote, key) when key in ["menu", "back", "home", "suspend"],
-    do: set_field(state, remote, :closed)
-
-  defp use_field(state, _remote, _another_key), do: state
 
   defp set_field(state, remote, :open), do: say_field(state, remote, "on")
 
@@ -467,39 +491,66 @@ defmodule Orac.HomeAssistant.StandIn do
     end
   end
 
-  # An Apple TV that wakes takes the television with it, over HDMI, and so does each key of a Roku. An
-  # Apple TV that goes to sleep turns the television off.
-  defp press(%{miss_next_start?: true} = state, %{kind: :apple_tv}, television, "wakeup")
-       when television == nil or television.kind == :old_samsung_tv,
-       do: %{state | miss_next_start?: false}
+  # A hub turns its own devices on and off.
+  defp press(state, %{device: %{hub: %{}}, remote: remote}, keys),
+    do: use_field(state, remote, keys)
 
-  defp press(state, %{kind: :apple_tv, player: player}, television, "wakeup") do
+  defp press(state, thing, keys) do
+    state = if thing.remote, do: use_field(state, thing.remote, keys), else: state
+
+    if Appliance.is?(thing, "tv"),
+      do: press_television(state, thing, keys),
+      else: press_player(state, thing, keys)
+  end
+
+  defp press_television(state, %{player: player} = tv, keys) do
+    on? = state.reports[player].state == "on"
+
     cond do
-      state.reports[player].state != "off" -> follow(state, television)
-      deaf?(state, player) or is_map_key(state.starts, player) -> state
-      true -> start_later(state, player, state.wake_time)
+      :power_off in keys or (:power in keys and on?) -> switch_off(state, tv)
+      Enum.any?([:power, :power_on], &(&1 in keys)) -> switch_on(state, tv)
+      Enum.any?(Key.sound(), &(&1 in keys)) and not old?(tv) -> turn(state, player, hd(keys))
+      true -> state
     end
   end
 
-  defp press(state, %{kind: :apple_tv, player: player}, television, "suspend") do
+  # An Apple TV that wakes takes the television with it, over HDMI, and so does each key of a Roku. An
+  # Apple TV that goes to sleep turns the television off.
+  defp press_player(state, player, keys) do
+    cond do
+      Enum.any?(keys, &Appliance.turns_on?(player, &1)) -> wake(state, player)
+      :power_off in keys -> put_to_sleep(state, player)
+      sleeps?(player) -> state
+      true -> switch_on(state, television(state, player))
+    end
+  end
+
+  defp wake(state, %{player: player} = thing) do
+    television = television(state, thing)
+
+    cond do
+      state.miss_next_start? and sleeps?(thing) and not counts?(television) ->
+        %{state | miss_next_start?: false}
+
+      state.reports[player].state != "off" ->
+        switch_on(state, television)
+
+      deaf?(state, player) or is_map_key(state.starts, player) ->
+        state
+
+      true ->
+        start_later(state, player, state.wake_time)
+    end
+  end
+
+  # Whether the start of an activity waits for this television. One that only its player turns on does not count.
+  defp counts?(nil), do: false
+  defp counts?(television), do: Appliance.goes_on_or_off?(television)
+
+  defp put_to_sleep(state, %{player: player} = thing) do
     state = put_in(state.went_off[player], now())
-    state |> change(player, "off", %{}) |> switch_off(television)
+    state |> change(player, "off", %{}) |> switch_off(television(state, thing))
   end
-
-  defp press(state, %{kind: :roku}, television, _key), do: follow(state, television)
-
-  defp press(state, %{kind: :samsung_tv, player: player}, _itself, "KEY_VOLUP"),
-    do: turn(state, player, 0.01)
-
-  defp press(state, %{kind: :samsung_tv, player: player}, _itself, "KEY_VOLDOWN"),
-    do: turn(state, player, -0.01)
-
-  defp press(state, %{kind: :samsung_tv, player: player}, _itself, "KEY_MUTE") do
-    muted? = state.reports[player].attributes["is_volume_muted"]
-    change(state, player, %{"is_volume_muted" => not muted?})
-  end
-
-  defp press(state, _appliance, _television, _another_key), do: state
 
   defp deaf?(state, player) do
     case state.went_off do
@@ -510,18 +561,24 @@ defmodule Orac.HomeAssistant.StandIn do
 
   defp now, do: System.monotonic_time(:millisecond)
 
-  defp turn(state, player, step) do
+  defp turn(state, player, :mute) do
+    muted? = state.reports[player].attributes["is_volume_muted"]
+    change(state, player, %{"is_volume_muted" => not muted?})
+  end
+
+  defp turn(state, player, louder_or_not) do
+    step = if louder_or_not == :volume_up, do: 0.01, else: -0.01
     level = state.reports[player].attributes["volume_level"] + step
     change(state, player, %{"volume_level" => level |> max(0.0) |> min(1.0)})
   end
 
   # The television takes a moment to come on.
-  defp follow(state, nil), do: state
+  defp switch_on(state, nil), do: state
 
-  defp follow(%{miss_next_start?: true} = state, _television),
+  defp switch_on(%{miss_next_start?: true} = state, _television),
     do: %{state | miss_next_start?: false}
 
-  defp follow(state, %{player: player}) do
+  defp switch_on(state, %{player: player}) do
     if state.reports[player].state == "on" or is_map_key(state.starts, player),
       do: state,
       else: start_later(state, player, state.start_time)
@@ -532,9 +589,15 @@ defmodule Orac.HomeAssistant.StandIn do
 
   defp switch_off(state, nil), do: state
 
-  defp switch_off(state, television) do
-    state = %{state | starts: Map.delete(state.starts, television.player)}
-    state |> say(television.player, off(television)) |> say(television.remote, off(television))
+  defp switch_off(state, television),
+    do:
+      say_both(%{state | starts: Map.delete(state.starts, television.player)}, television, &off/1)
+
+  # What a television says of itself, by its player and by its remote.
+  defp say_both(state, %{player: player, remote: remote} = television, on_or_off) do
+    state = say(state, player, on_or_off.(television))
+    says = if on_or_off.(television).state == "on", do: plain("on"), else: off(television)
+    if remote, do: say(state, remote, says), else: state
   end
 
   # Home Assistant starts one activity of a hub at a time. A Harmony remote does not wait for it.
@@ -564,6 +627,7 @@ defmodule Orac.HomeAssistant.StandIn do
       "activity_starting" => activity
     })
     |> turn_with_the_hub(remote, on_or_off)
+    |> turn_players(remote)
   end
 
   defp on_or_off(activity), do: if(activity == Harmony.power_off(), do: "off", else: "on")
@@ -573,9 +637,34 @@ defmodule Orac.HomeAssistant.StandIn do
 
   defp turn_with_the_hub(state, remote, on_or_off), do: turn_television(state, remote, on_or_off)
 
+  # A player behind the hub is awake while the hub runs an activity with it. It says so only while Home Assistant is
+  # connected to it.
+  defp turn_players(state, hub) do
+    activity = state.reports[hub].attributes["current_activity"]
+
+    awake =
+      for plan <- state.plans,
+          %{hub: %{entity: ^hub, name: ^activity}, remote: id} <- plan.place.activities,
+          do: id
+
+    for %{device: %{id: id}, player: "" <> player} = thing <- behind(state, hub),
+        not Appliance.is?(thing, "tv") and connected?(state, thing),
+        reduce: state do
+      state -> change(state, player, if(id in awake, do: "idle", else: "off"), %{})
+    end
+  end
+
+  defp connected?(_state, %{remote: nil}), do: true
+  defp connected?(state, %{remote: remote}), do: state.reports[remote].state == "on"
+
+  defp behind(state, hub),
+    do: for(%{device: %{hub: %{entity: ^hub}}} = thing <- state.things, do: thing)
+
   # Of the keys that go through a hub, only those that turn its television on or off do something here.
-  defp press_by_the_hub(state, tiles, %{entity: remote} = action) do
-    case Enum.find(tiles, &(action in Map.get(&1, :power, []))) do
+  defp press_by_the_hub(state, %{entity: remote} = action) do
+    tiles = for plan <- state.plans, tile <- plan.tiles, tile.entity == remote, do: tile
+
+    case Enum.find(tiles, &(action in &1.power)) do
       %{on: {:activity, activity}} ->
         turn_television(state, remote, on_or_off(activity))
 
@@ -592,46 +681,61 @@ defmodule Orac.HomeAssistant.StandIn do
     state |> put_in([:televisions, remote], nil) |> turn_television(remote, on_or_off)
   end
 
-  defp turn_television(%{televisions: televisions} = state, remote, on_or_off) do
-    if televisions[remote] == :sleeps_deeply,
-      do: state,
-      else: state |> put_in([:televisions, remote], on_or_off) |> turn_speaker(remote, on_or_off)
+  defp turn_television(%{televisions: televisions} = state, hub, on_or_off) do
+    if televisions[hub] == :sleeps_deeply do
+      state
+    else
+      state = put_in(state.televisions[hub], on_or_off)
+
+      for thing <- behind(state, hub), Appliance.is?(thing, "tv"), reduce: state do
+        state -> state |> say_by_the_hub(thing, on_or_off) |> turn_speaker(thing, on_or_off)
+      end
+    end
   end
 
-  defp turn_speaker(state, remote, on_or_off) do
-    %{speaker: speaker} = room(state, remote)
+  defp say_by_the_hub(state, %{player: nil}, _on_or_off), do: state
+  defp say_by_the_hub(state, television, "on"), do: say_both(state, television, &on/1)
+  defp say_by_the_hub(state, television, "off"), do: say_both(state, television, &off/1)
 
+  # The speaker that plays the sound of this television.
+  defp turn_speaker(state, %{device: %{seen_by: seen_by, sound: sound}}, on_or_off) do
     {time, says, source} =
       case on_or_off do
         "on" -> {state.television_time, "playing", "TV"}
         "off" -> {state.quiet_time, "paused", nil}
       end
 
-    timer = :erlang.start_timer(time, self(), {speaker, says, source})
-    put_in(state.sources[speaker], timer)
-  end
+    case Enum.find(state.things, &(&1.device.id in [seen_by, sound])) do
+      %{player: "" <> speaker} ->
+        timer = :erlang.start_timer(time, self(), {speaker, says, source})
+        put_in(state.sources[speaker], timer)
 
-  defp room(state, remote), do: Enum.find(Map.values(state.rooms), &(&1.remote == remote))
-
-  defp finish_start(state, "media_player." <> _name = player) do
-    state = %{state | starts: Map.delete(state.starts, player)}
-
-    case appliance(state, :player, player) do
-      {%{kind: :apple_tv}, television} ->
-        state |> change(player, "idle", %{}) |> follow(television)
-
-      {television, television} ->
-        state |> say(player, on(television)) |> say(television.remote, plain("on"))
+      _no_speaker ->
+        state
     end
   end
 
-  defp finish_start(%{delay_next_last_word?: true} = state, remote) do
+  # A device that a start turned on, or a hub that finished its start.
+  defp finish_start(state, entity) do
+    case thing(state, :player, entity) do
+      nil -> finish_start_of_hub(state, entity)
+      thing -> came_on(%{state | starts: Map.delete(state.starts, entity)}, thing)
+    end
+  end
+
+  defp came_on(state, %{player: player} = thing) do
+    if Appliance.is?(thing, "tv"),
+      do: say_both(state, thing, &on/1),
+      else: state |> change(player, "idle", %{}) |> switch_on(television(state, thing))
+  end
+
+  defp finish_start_of_hub(%{delay_next_last_word?: true} = state, remote) do
     timer = :erlang.start_timer(state.late_time, self(), {:last_word, remote})
     state = done(state, remote)
     %{state | starts: Map.put(state.starts, remote, timer), delay_next_last_word?: false}
   end
 
-  defp finish_start(state, remote), do: state |> done(remote) |> say_last_word(remote)
+  defp finish_start_of_hub(state, remote), do: state |> done(remote) |> say_last_word(remote)
 
   # Home Assistant is done with the push behind this start, if there was one.
   defp done(state, remote) do

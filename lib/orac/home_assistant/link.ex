@@ -5,8 +5,8 @@ defmodule Orac.HomeAssistant.Link do
   It signs in, asks for every state, and then follows the changes. When Home Assistant goes away or
   hangs, the link says `:down`, and it tries again until Home Assistant is back.
 
-  The rest of the app has a name of its own for each entity. The link finds the id for it, as
-  `Orac.HomeAssistant.EntityId` says, also for a device that somebody adds later.
+  Its owner hears only of the entities that the rooms need, and of the names of all. After a start of Home Assistant, some
+  devices are there a minute later than others. So an entity that was there once keeps its name here.
 
   Options, besides those of `Orac.HomeAssistant`:
 
@@ -24,22 +24,23 @@ defmodule Orac.HomeAssistant.Link do
 
   require Logger
 
-  alias Orac.{HomeAssistant.EntityId, HomeAssistant.SignIn, HomeAssistant.Wire, JsonSocket}
+  alias Orac.{HomeAssistant.SignIn, HomeAssistant.Wire, JsonSocket}
 
   # In milliseconds. Home Assistant counts a refused sign-in as an attack, so the link waits longer
-  # after one.
+  # after one. After a start of Home Assistant, the devices come one after the other, so the link waits
+  # a moment for more names.
   @timing %{
     retry: 2_000,
     retry_after_refusal: 60_000,
     ping: 5_000,
-    new_token: 24 * 60 * 60 * 1_000
+    new_token: 24 * 60 * 60 * 1_000,
+    names: 1_000
   }
 
   defstruct [
     :owner,
     :url,
     :token,
-    :names,
     :timing,
     :clock,
     :socket,
@@ -47,8 +48,10 @@ defmodule Orac.HomeAssistant.Link do
     :ping_id,
     :trouble,
     phase: :away,
-    found: %{},
-    seen: MapSet.new(),
+    entities: [],
+    there: MapSet.new(),
+    names: %{},
+    names_wait?: false,
     next_id: 1,
     calls: %{}
   ]
@@ -60,6 +63,9 @@ defmodule Orac.HomeAssistant.Link do
   @impl Orac.HomeAssistant
   def send_action(server, action), do: GenServer.cast(server, {:action, action})
 
+  @impl Orac.HomeAssistant
+  def follow(server, plans), do: GenServer.cast(server, {:follow, plans})
+
   @impl GenServer
   def init(opts) do
     Process.flag(:trap_exit, true)
@@ -68,7 +74,7 @@ defmodule Orac.HomeAssistant.Link do
       owner: Keyword.fetch!(opts, :owner),
       url: Keyword.fetch!(opts, :url),
       token: Keyword.get(opts, :token, &SignIn.token/0),
-      names: opts |> Keyword.fetch!(:plans) |> Enum.flat_map(& &1.entities) |> Enum.uniq(),
+      entities: entities(Keyword.fetch!(opts, :plans).()),
       timing: Map.merge(@timing, Map.new(opts[:timing] || [])),
       clock: Keyword.get(opts, :clock, &Process.send_after(self(), &1, &2))
     }
@@ -76,18 +82,23 @@ defmodule Orac.HomeAssistant.Link do
     {:ok, state, {:continue, :connect}}
   end
 
+  defp entities(plans), do: plans |> Enum.flat_map(& &1.entities) |> Enum.uniq()
+
   @impl GenServer
   def handle_continue(:connect, state), do: {:noreply, connect(state)}
 
   @impl GenServer
-  def handle_cast({:action, action}, %{phase: :up} = state) do
-    case state.found[action.entity] do
-      {:ok, entity} -> {:noreply, send_out(state, action, entity)}
-      _not_found -> {:noreply, refuse(state, action, :no_answer)}
-    end
+  def handle_cast({:action, action}, %{phase: phase, there: there} = state) do
+    if phase == :up and action.entity in there,
+      do: {:noreply, send_out(state, action)},
+      else: {:noreply, refuse(state, action, :no_answer)}
   end
 
-  def handle_cast({:action, action}, state), do: {:noreply, refuse(state, action, :no_answer)}
+  # Before `:up`, the answer that is on its way has the states of all.
+  def handle_cast({:follow, plans}, %{phase: phase} = state) do
+    state = %{state | entities: entities(plans)}
+    {:noreply, if(phase == :up, do: look(state), else: state)}
+  end
 
   @impl GenServer
   def handle_info(:connect, state), do: {:noreply, connect(state)}
@@ -116,6 +127,11 @@ defmodule Orac.HomeAssistant.Link do
     Task.start(state.token)
     state.clock.({:new_token, socket}, state.timing.new_token)
     {:noreply, state}
+  end
+
+  def handle_info(:names, state) do
+    tell(state, {:names, state.names})
+    {:noreply, %{state | names_wait?: false}}
   end
 
   def handle_info({about, _a_connection_that_ended, _what}, state)
@@ -166,19 +182,23 @@ defmodule Orac.HomeAssistant.Link do
   # are not, whatever they said before, so that no key gets lost on its way to them.
   defp hear({:answer, id, {:ok, states}}, %{states_id: id} = state) do
     reports = for state <- states, into: %{}, do: {state["entity_id"], Wire.report(state)}
-    ids = Map.keys(reports)
-    found = Map.new(state.names, &{&1, EntityId.find(&1, ids)})
 
-    for {name, result} <- found do
-      if result != state.found[name], do: say_missing(name, result)
-
-      case result do
-        {:ok, id} -> tell(state, {:state, name, reports[id]})
-        {:error, _why} -> tell(state, {:missing, name})
+    for entity <- state.entities do
+      case reports do
+        %{^entity => report} -> tell(state, {:state, entity, report})
+        _not_there -> miss(state, entity)
       end
     end
 
-    up(%{state | found: found, seen: MapSet.new(ids), states_id: nil})
+    names = Map.merge(state.names, Map.new(reports, fn {id, one} -> {id, Wire.name(id, one)} end))
+    tell(state, {:names, names})
+    up(%{state | names: names, there: MapSet.new(Map.keys(reports)), states_id: nil})
+  end
+
+  # Without the states, the link knows nothing of the house. So it ends this connection and begins again.
+  defp hear({:answer, id, {:error, message}}, %{states_id: id} = state) do
+    Process.exit(state.socket, {:shutdown, {:no_states, message}})
+    state
   end
 
   defp hear({:answer, id, result}, state) do
@@ -186,20 +206,26 @@ defmodule Orac.HomeAssistant.Link do
     take_answer(result, asked, %{state | calls: calls})
   end
 
+  # A device that comes later is there from its first report on.
   defp hear({:state, id, report}, %{phase: :up} = state) do
-    for {name, {:ok, ^id}} <- state.found do
+    if id in state.entities do
       # Not the attributes: a speaker has a token among them, for the picture of what plays. One word of them is
       # there: a speaker that turns to its television shows that the television came on.
       Logger.debug("From Home Assistant: #{id} #{report.state}#{television(report)}")
-      tell(state, {:state, name, report})
+      tell(state, {:state, id, report})
     end
 
-    if id not in state.seen and named?(state, id), do: look(state), else: state
+    state = %{state | there: MapSet.put(state.there, id)}
+    name = Wire.name(id, report)
+    if state.names[id] == name, do: state, else: tell_names(put_in(state.names[id], name))
   end
 
   # Somebody took a device away, or gave an entity another id. That one then comes as a new one.
-  defp hear({:gone, id}, %{phase: :up} = state),
-    do: if(named?(state, id), do: look(state), else: state)
+  defp hear({:gone, id}, %{phase: :up} = state) do
+    if id in state.entities, do: miss(state, id)
+    names = Map.delete(state.names, id)
+    tell_names(%{state | there: MapSet.delete(state.there, id), names: names})
+  end
 
   defp hear({:pong, id}, %{ping_id: id} = state), do: %{state | ping_id: nil}
   defp hear(_of_no_use, state), do: state
@@ -207,14 +233,27 @@ defmodule Orac.HomeAssistant.Link do
   defp television(%{attributes: %{"source" => "TV"}}), do: " (TV)"
   defp television(_report), do: ""
 
-  defp take_answer({:ok, %{"config_entry_id" => entry}}, {:entry_of, entity, action}, state)
-       when is_binary(entry),
-       do: call(state, action, entity, &Wire.call_by_entry(&1, action, entry))
+  defp miss(state, entity) do
+    Logger.info("Home Assistant does not have #{entity}, or not yet")
+    tell(state, {:missing, entity})
+  end
 
-  defp take_answer({:ok, _registry}, {:entry_of, _entity, action}, state),
+  # Several new names can come one after the other. So the owner gets them a moment later, all together.
+  defp tell_names(%{names_wait?: true} = state), do: state
+
+  defp tell_names(state) do
+    state.clock.(:names, state.timing.names)
+    %{state | names_wait?: true}
+  end
+
+  defp take_answer({:ok, %{"config_entry_id" => entry}}, {:entry_of, action}, state)
+       when is_binary(entry),
+       do: call(state, action, &Wire.call_by_entry(&1, action, entry))
+
+  defp take_answer({:ok, _registry}, {:entry_of, action}, state),
     do: refuse(state, action, "Its device has no entry in Home Assistant")
 
-  defp take_answer({:error, message}, {:entry_of, _entity, action}, state),
+  defp take_answer({:error, message}, {:entry_of, action}, state),
     do: refuse(state, action, message)
 
   defp take_answer(result, action, state) do
@@ -226,7 +265,7 @@ defmodule Orac.HomeAssistant.Link do
     do: tell(state, {:refused, action, message})
 
   defp report_result({:error, message}, nil, _state),
-    do: Logger.error("Home Assistant refused to give the states: #{inspect(message)}")
+    do: Logger.error("Home Assistant refused to tell of the changes: #{inspect(message)}")
 
   defp report_result({:ok, _result}, nil, _state), do: :ok
 
@@ -267,21 +306,22 @@ defmodule Orac.HomeAssistant.Link do
 
   defp describe(:no_token), do: "nobody has signed in there for Orac. Open Orac's page for that"
   defp describe(:killed), do: "it stopped answering"
+
+  defp describe({:shutdown, {:no_states, message}}),
+    do: "it refused to give the states, #{inspect(message)}"
+
   defp describe({:shutdown, how}), do: "the connection ended, #{inspect(how)}"
   defp describe(reason) when is_binary(reason), do: reason
   defp describe(reason) when is_exception(reason), do: Exception.message(reason)
   defp describe(reason), do: inspect(reason)
 
-  # Asks for every state, and with them for every id. An entity that comes or goes can change which one
-  # belongs to a name, so the link looks again then. A look that is on its way sees that change too.
+  # Asks for every state. A look that is on its way sees a change too.
   defp look(%{states_id: nil} = state) do
     {id, state} = ask(state, &Wire.all_states/1)
     %{state | states_id: id}
   end
 
   defp look(state), do: state
-
-  defp named?(state, id), do: Enum.any?(state.names, &EntityId.named?(id, &1))
 
   defp up(%{phase: :asking} = state) do
     tell(state, :up)
@@ -292,35 +332,19 @@ defmodule Orac.HomeAssistant.Link do
 
   defp up(state), do: state
 
-  defp say_missing(_name, {:ok, _id}), do: :ok
-
-  defp say_missing(name, {:error, :none}) do
-    Logger.warning(
-      "Home Assistant does not have #{name}, or not yet. If it stays away, give it an id there that " <>
-        "ends so, or change the config"
-    )
-  end
-
-  defp say_missing(name, {:error, {:several, ids}}) do
-    Logger.warning(
-      "Home Assistant has more than one entity for #{name}: #{Enum.join(ids, ", ")}. The app uses " <>
-        "none of them. Put the whole id into the config"
-    )
-  end
-
   # Some actions go to a device by its entry in Home Assistant's config. The link asks for that each time, because a
   # device gets a new one when somebody sets it up again.
-  defp send_out(state, action, entity) do
+  defp send_out(state, action) do
     if Wire.by_entry?(action) do
-      {id, state} = ask(state, &Wire.look_up(&1, entity))
-      put_in(state.calls[id], {:entry_of, entity, action})
+      {id, state} = ask(state, &Wire.look_up(&1, action.entity))
+      put_in(state.calls[id], {:entry_of, action})
     else
-      call(state, action, entity, &Wire.call(&1, %{action | entity: entity}))
+      call(state, action, &Wire.call(&1, action))
     end
   end
 
-  defp call(state, action, entity, message) do
-    Logger.debug("To Home Assistant: #{action.service} #{entity} #{inspect(action.data)}")
+  defp call(state, action, message) do
+    Logger.debug("To Home Assistant: #{action.service} #{action.entity} #{inspect(action.data)}")
     {id, state} = ask(state, message)
     put_in(state.calls[id], action)
   end

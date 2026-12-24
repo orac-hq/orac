@@ -1,0 +1,9 @@
+# Two of its keys have other names in the hub.
+type: player
+hub: remote.living_room
+hub name: Game Console
+input: HDMI 3
+without: On, Off, Sleep, Info, Exit, Stop, Rewind, Fast forward, Skip back, Skip forward, Subtitles
+keys:
+  OK: A
+  Back: B

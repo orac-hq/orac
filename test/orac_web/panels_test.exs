@@ -225,14 +225,14 @@ defmodule OracWeb.PanelsTest do
       name: "Den",
       answering?: true,
       tiles: [
-        %Tile{id: "watch_tv", name: "Watch TV", state: :off},
-        %Tile{id: "off", name: "Off", state: :on}
+        %Tile{id: "den/watch-tv", name: "Watch TV", state: :off},
+        %Tile{id: "den/off", name: "Off", state: :on, turns_off?: true}
       ],
       remote: nil,
       volume: nil,
       devices: [
         %Device{
-          id: "tv",
+          id: "den/tv",
           name: "TV",
           has: [:ok],
           keys: [:ok],
@@ -240,12 +240,12 @@ defmodule OracWeb.PanelsTest do
           volume: nil,
           panel: %Panel{rows: [[{:block, :remote}]]}
         },
-        %Device{id: "tree", name: "Tree", has: [], keys: [], off?: false, volume: nil}
+        %Device{id: "den/tree", name: "Tree", has: [], keys: [], off?: false, volume: nil}
       ],
       panel: %Panel{
         rows: [
-          [{:tile, "watch_tv", nil}, {:tile, "off", nil}],
-          [{:tile, "tv", nil}, {:tile, "tree", nil}]
+          [{:tile, "den/watch-tv", nil}, {:tile, "den/off", nil}],
+          [{:tile, "den/tv", nil}, {:tile, "den/tree", nil}]
         ]
       }
     }
@@ -257,8 +257,10 @@ defmodule OracWeb.PanelsTest do
       tiles: [],
       remote: nil,
       volume: nil,
-      devices: [%Device{id: "lamp", name: "Lamp", has: [], keys: [], off?: false, volume: nil}],
-      panel: %Panel{rows: [[], [{:tile, "lamp", nil}]]}
+      devices: [
+        %Device{id: "loft/lamp", name: "Lamp", has: [], keys: [], off?: false, volume: nil}
+      ],
+      panel: %Panel{rows: [[], [{:tile, "loft/lamp", nil}]]}
     }
 
     test "success: the first row is on the remote and among the rooms, and the others among the devices" do
@@ -268,28 +270,34 @@ defmodule OracWeb.PanelsTest do
     end
 
     test "success: a row of the file begins a new line" do
-      den = with_rows([[], [{:tile, "tv", nil}], [{:tile, "tree", nil}, {:tile, "off", nil}]])
+      den =
+        with_rows([
+          [],
+          [{:tile, "den/tv", nil}],
+          [{:tile, "den/tree", nil}, {:tile, "den/off", nil}]
+        ])
+
       assert texts(devices(den), ".tile.col-start-1") == ["Tree"]
     end
 
     test "success: a room whose file has no devices on its panel says that it has none" do
-      den = with_rows([[{:tile, "watch_tv", nil}]])
+      den = with_rows([[{:tile, "den/watch-tv", nil}]])
       assert texts(rooms(den), ".tile, p") == ["Watch TV"]
       assert texts(devices(den), "p") == ["No devices yet"]
     end
 
     test "success: a push opens the page of a device, and does the whole job of anything else" do
-      page = devices(with_rows([[], [{:tile, "tv", nil}, {:tile, "tree", nil}]]))
+      page = devices(with_rows([[], [{:tile, "den/tv", nil}, {:tile, "den/tree", nil}]]))
       assert [opens, "push"] = attributes(page, ".tile", "phx-click")
       assert opens =~ ~s("href":"/devices/den/tv")
-      assert attributes(page, ".tile", "phx-value-tile") == ["tree"]
+      assert attributes(page, ".tile", "phx-value-tile") == ["den/tree"]
     end
 
     test "failure: a word that nobody knows is a dim tile in its place, and the others work" do
       den =
         with_rows([
-          [{:tile, "watch_tv", nil}, {:unknown, "Lihgts"}, {:tile, "off", nil}],
-          [{:unknown, "Tre"}, {:tile, "tv", nil}]
+          [{:tile, "den/watch-tv", nil}, {:unknown, "Lihgts"}, {:tile, "den/off", nil}],
+          [{:unknown, "Tre"}, {:tile, "den/tv", nil}]
         ])
 
       for page <- [home(den), rooms(den)] do
@@ -302,24 +310,25 @@ defmodule OracWeb.PanelsTest do
     end
 
     test "success: a panel can name something of another room, with a word of a person's own" do
-      den = with_rows([[{:tile, "watch_tv", nil}, {:tile, "lamp", "Upstairs"}]])
-      page = rooms(den, refused: {"loft", "lamp"})
+      den = with_rows([[{:tile, "den/watch-tv", nil}, {:tile, "loft/lamp", "Upstairs"}]])
+      page = rooms(den, refused: {"loft", "loft/lamp"})
       assert texts(page, ".tile") == ["Watch TV", "Upstairs"]
-      assert attributes(page, "#tile-den-lamp", "data-state") == ["failed"]
+      assert attributes(page, ~s([id="tile-den-loft/lamp"]), "data-state") == ["failed"]
     end
 
     test "success: the remote of what runs can have tiles too" do
       remote = %Remote{
+        id: "den/watch-tv",
         name: "Watch TV",
         state: :on,
         has: @remote,
         keys: @remote,
-        panel: %Panel{rows: [[{:block, :remote}], [{:tile, "tree", nil}, {:unknown, "Tre"}]]}
+        panel: %Panel{rows: [[{:block, :remote}], [{:tile, "den/tree", nil}, {:unknown, "Tre"}]]}
       }
 
       page = home(%{@den | remote: remote})
       assert drawn(page) == [["Remote"], ["Tree", "Tre"]]
-      assert attributes(page, "#panel .tile", "phx-value-tile") == ["tree"]
+      assert attributes(page, "#panel .tile", "phx-value-tile") == ["den/tree"]
     end
 
     defp with_rows(rows), do: %{@den | panel: %Panel{rows: rows}}

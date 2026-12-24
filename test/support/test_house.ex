@@ -1,15 +1,15 @@
 defmodule OracWeb.TestHouse do
   @moduledoc """
-  A house for a test of the page. The Den and the Attic have a hub, and all their kit. The Shed has no hub:
-  it has a television, and nothing to watch on it. In the Cellar, nobody has set up the Roku yet, and in the
-  Loft, nobody has set up the Apple TV. The house does not know the television of the Loft.
+  A house for a test of the page, from files as a person writes them. The Den and the Attic have a hub, and all their kit.
+  The Shed has no hub: it has a television, and nothing to watch on it. In the Cellar, nobody has set up the Roku yet, and
+  in the Loft, nobody has set up the Apple TV. The house does not know the television of the Loft.
 
-  In the Den and the Attic `Watch TV` has every key of a remote, and `Watch Films` has no channels and no
-  numbers. Their keys go to the Box. The command behind a key has the name that a hub gives that key,
-  eg `"DirectionUp"`.
+  In the Den and the Attic, the keys of `Watch TV` go to the Box, which has every key of a remote. Those of `Watch Films` go
+  to the Player, which has no channels and no numbers. The hub has the commands of Orac's own type for a hub, eg
+  `"DirectionUp"`.
 
-  Each of these two has four more devices beside its speaker. The Television and the Box have every key, the
-  Player has a few with the arrows, and the Radio has two without them.
+  Each of these two has two more devices beside its speaker. The Television has every key, and the Radio has two and no
+  arrows.
 
   The test is the link to Home Assistant. It gets each action as `{:action, action}`, and it says
   what Home Assistant would say with `report/2`.
@@ -17,41 +17,49 @@ defmodule OracWeb.TestHouse do
 
   import ExUnit.Callbacks, only: [start_supervised!: 1]
 
-  alias Orac.{House, HouseCase}
-  alias Orac.House.{Key, Plan, Server}
+  alias Orac.{Files, House, HouseCase}
+  alias Orac.House.Server
 
-  @every_key for key <- Key.all(), name <- Enum.take(Key.hub_names(key), 1), do: name
-  @few_keys Enum.reject(@every_key, &(&1 =~ ~r/^(Channel|Number)/))
+  @house %{
+    "home/home.orac" => "The Den\nThe Attic\nThe Shed\nThe Cellar\nThe Loft",
+    "home/The Shed/telly.device" => "type: samsung-tv\nentity: media_player.shed_telly",
+    "home/The Cellar/roku.device" => "type: roku\nentity: media_player.cellar_roku",
+    "home/The Loft/apple-tv.device" => "type: apple-tv\nentity: media_player.loft_apple_tv"
+  }
 
-  # Each device, with the type that a hub gives it.
-  @devices [
-    {"Television", "Television", @every_key},
-    {"Box", "PVR", @every_key},
-    {"Player", "AppleTV",
-     ~w(DirectionUp DirectionDown DirectionLeft DirectionRight Select Back Home Play Pause SkipForward)},
-    {"Radio", "Radio", ~w(PowerToggle Play)}
-  ]
-
-  @shed [name: "The Shed", devices: [[name: "Telly", kind: :samsung_tv, id: "shed_telly"]]]
-  @cellar [name: "The Cellar", devices: [[name: "Roku", kind: :roku, id: "cellar_roku"]]]
-  @loft [name: "The Loft", devices: [[name: "Apple TV", kind: :apple_tv, id: "loft_apple_tv"]]]
+  # The files of a room with a hub. The name of the hub comes to each one.
+  @with_a_hub %{
+    "television.device" => "type: tv\nhub name: Television\nsound: speaker",
+    "box.device" => "type: tv-box\nhub name: Box",
+    "player.device" => "type: player\nhub name: Player\nwithout: Power, On, Off, Sleep",
+    "radio.device" => """
+    type: speaker
+    hub name: Radio
+    sound: speaker
+    keys:
+      Power: PowerToggle
+      Play: Play
+    """,
+    "activities/watch-tv.activity" => "hub name: Watch TV\nremote: box",
+    "activities/watch-films.activity" => "hub name: Watch Films\nremote: player"
+  }
 
   @doc """
   Starts the house. Every room is off, and every speaker is at 30.
 
-  - `:tiles`: more tiles for the Den, as config/config.exs adds them.
+  - `:tiles`: more tiles for the Den, as `Orac.House.Tiles` has them.
   - `:by_hand`: `true` for a test that itself answers each action. Else Home Assistant takes each one at once.
   - `:timing`: other times for the house, in milliseconds. Without it, time stands still in the house, so a
     busy machine changes no result.
   """
   def start(name, opts \\ []) do
-    with_hub = [plan("The Den", opts[:tiles] || []), plan("The Attic", [])]
-    plans = with_hub ++ for(room <- [@shed, @cellar, @loft], do: Plan.build(room, nil))
-    start_house(name, plans, opts)
+    [den | others] = HouseCase.plans(files())
+    den = HouseCase.with_tiles(den, opts[:tiles] || [])
+    start_house(name, [den | others], opts)
 
-    for plan <- with_hub do
-      report(name, {:state, plan.speaker, HouseCase.speaker_report(30)})
-      report(name, {:state, plan.remote, HouseCase.hub_report("PowerOff")})
+    for room <- ["the_den", "the_attic"] do
+      report(name, {:state, "media_player.#{room}", HouseCase.speaker_report(30)})
+      report(name, {:state, "remote.#{room}", HouseCase.hub_report("PowerOff")})
     end
 
     telly(name, "off")
@@ -62,20 +70,29 @@ defmodule OracWeb.TestHouse do
   Starts the made-up house, with which the app starts. Each device is on, and no activity of a hub runs.
   """
   def start_made_up(name) do
-    plans =
-      :orac
-      |> Application.app_dir("priv/harmony.json")
-      |> Plan.load!(Application.fetch_env!(:orac, :rooms))
-
+    plans = HouseCase.made_up()
     start_house(name, plans, [])
     on = HouseCase.speaker_report(30).attributes
     for plan <- plans, entity <- plan.entities, do: says(name, entity, "on", on)
     name
   end
 
-  @doc "Says what the television of the Shed says of itself, eg `\"on\"` and its level."
-  def telly(house, state, attributes \\ %{}),
-    do: says(house, "media_player.shed_telly", state, attributes)
+  @doc """
+  Changes the files of the house, as a person does while it runs. `change` gets the text of each file by its path. A
+  mistake in them is no reason to stop.
+  """
+  def change_files(house, change) do
+    {houses, _mistakes} = files() |> change.() |> Files.read()
+    send(house, {:files, houses})
+    _rooms = House.rooms(house)
+    :ok
+  end
+
+  @doc "Says what the television of the Shed says of itself, eg `\"on\"` and its level. Its remote goes on and off with it."
+  def telly(house, state, attributes \\ %{}) do
+    says(house, "remote.shed_telly", state)
+    says(house, "media_player.shed_telly", state, attributes)
+  end
 
   @doc "Says that somebody has set up the Roku of the Cellar. A Roku is awake at all times."
   def set_up_the_cellar(house) do
@@ -97,7 +114,7 @@ defmodule OracWeb.TestHouse do
 
   @doc "Says that this activity runs in the room now, eg because a person used the Harmony remote."
   def runs(house, room_id, activity),
-    do: report(house, {:state, "remote.#{room_id}", HouseCase.hub_report(activity)})
+    do: report(house, {:state, hub(room_id), HouseCase.hub_report(activity)})
 
   @doc "Says that the device did not take this action. It is for a house that is `:by_hand`."
   def refuse(house, action), do: report(house, {:refused, action, "Timeout communicating"})
@@ -121,28 +138,22 @@ defmodule OracWeb.TestHouse do
   defp says(house, entity, state, attributes \\ %{}),
     do: report(house, {:state, entity, %{state: state, attributes: attributes}})
 
-  defp plan(name, tiles) do
-    id = name |> String.downcase() |> String.replace(" ", "_")
-
-    Plan.build(
-      [
-        name: name,
-        remote: "remote.#{id}",
-        speaker: "media_player.#{id}",
-        tiles: tiles
-      ],
-      %{
-        "activities" => [
-          %{"name" => "Watch TV", "keys" => keys("Box", @every_key)},
-          %{"name" => "Watch Films", "keys" => keys("Box", @few_keys)}
-        ],
-        "devices" =>
-          for {name, type, keys} <- @devices do
-            %{"name" => name, "type" => type, "keys" => keys(name, keys)}
-          end
-      }
-    )
+  defp files do
+    rooms = for room <- ["The Den", "The Attic"], file <- with_a_hub(room), do: file
+    Map.merge(@house, Map.new(rooms))
   end
 
-  defp keys(device, names), do: Map.new(names, &{&1, %{"device" => device, "command" => &1}})
+  defp with_a_hub(room) do
+    hub = "hub: #{hub(room)}\n"
+    files = for {file, text} <- @with_a_hub, do: {file, hub <> text}
+    speaker = {"speaker.device", "type: speaker\nentity: media_player.#{in_an_id(room)}"}
+    panel = {"#{room}.orac", "Watch TV, Watch Films, Off\n..."}
+    for {file, text} <- [speaker, panel | files], do: {"home/#{room}/#{file}", text}
+  end
+
+  # The hub of a room, by the name of the room or by its id.
+  defp hub(room), do: "remote." <> in_an_id(room)
+
+  defp in_an_id(room),
+    do: room |> Path.basename() |> String.downcase() |> String.replace([" ", "-"], "_")
 end

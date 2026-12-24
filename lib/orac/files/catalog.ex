@@ -57,6 +57,7 @@ defmodule Orac.Files.Catalog do
 
     with %{} <- fields,
          {:ok, type} <- below(id, fields, files, [at | path]),
+         {:ok, type} <- Type.able(type, fields[:can] || []),
          {%Type{} = type, wrong} <- Type.extend(type, fields) do
       fits = for {name, _line} <- fields[:fits] || [], do: name
       {%{type | id: id, is: Enum.uniq([id | type.is]), fits: fits}, wrong}
@@ -67,11 +68,9 @@ defmodule Orac.Files.Catalog do
     end
   end
 
-  # What the lines of a file change: the type that it builds on, or else what `can` says.
-  defp below(_id, %{type: _type, can: [{_word, line} | _]}, _files, _path),
-    do: {:error, [{line, "take this line out, because the line type says it already"}]}
-
-  defp below(id, %{can: can}, _files, _path), do: Type.first(id, can)
+  # What the lines of a file change: the type that it builds on, or one that can do nothing yet.
+  defp below(id, %{can: _can} = fields, _files, _path) when not is_map_key(fields, :type),
+    do: {:ok, Type.new(id)}
 
   defp below(id, fields, files, path) do
     {on, line} = fields[:type] || {id, nil}

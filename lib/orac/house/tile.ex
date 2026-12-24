@@ -2,22 +2,30 @@ defmodule Orac.House.Tile do
   @moduledoc """
   One thing that a person can do in a room with one push.
 
-  - `id`: the handle for `Orac.House.push/2`, eg `"watch_apple_tv"`. It is unique in its room.
-    The tile that turns the room off always has the id `"off"`. A room can have none, eg while it has
-    only a Roku.
+  - `id`: the handle for `Orac.House.push/2`, eg `"home/living-room/watch-tv"`. It is unique in the house.
   - `name`: the text on the tile.
   - `state`:
-    - `:on`: it runs, or it is on. The tile that turns a room off is `:on` while the room is off.
+    - `:on`: it runs, or it is on. A tile that turns things off is `:on` while they are off.
     - `:off`: it does not run, or it is off.
     - `:changing`: a push is on its way. An activity takes seconds.
     - `:failed`: the last push did nothing. The next push clears it. A push on what runs already never
       shows this. `Orac.House` says what comes then.
     - `nil`: the tile has no state to show.
+  - `turns_off?`: whether a push does nothing else than turn things off. That is the tile that turns the room off, and an
+    activity that has no other step. A room can have none, eg while it has only a Roku.
+  - `asks?`: whether Claude asks a person before it pushes this. It does so for a push that turns things off and starts
+    nothing, and for one with a key that has a question in the files of the house.
   """
 
   @enforce_keys [:id, :name, :state]
-  defstruct [:id, :name, :state]
+  defstruct [:id, :name, :state, turns_off?: false, asks?: false]
 
   @type state :: :on | :off | :changing | :failed | nil
-  @type t :: %__MODULE__{id: String.t(), name: String.t(), state: state()}
+  @type t :: %__MODULE__{
+          id: String.t(),
+          name: String.t(),
+          state: state(),
+          turns_off?: boolean(),
+          asks?: boolean()
+        }
 end

@@ -49,7 +49,7 @@ defmodule Orac.Claude.StreamTest do
     %{
       type: "content_block_delta",
       index: 2,
-      delta: %{type: "input_json_delta", partial_json: ~s({"room": "the_d)}
+      delta: %{type: "input_json_delta", partial_json: ~s({"room": "home/the-d)}
     },
     %{
       type: "content_block_delta",
@@ -80,7 +80,7 @@ defmodule Orac.Claude.StreamTest do
       "type" => "tool_use",
       "id" => "toolu_1",
       "name" => "press_keys",
-      "input" => %{"room" => "the_den", "keys" => ["volume_up"]}
+      "input" => %{"room" => "home/the-den", "keys" => ["volume_up"]}
     },
     %{"type" => "tool_use", "id" => "toolu_2", "name" => "look", "input" => %{}}
   ]

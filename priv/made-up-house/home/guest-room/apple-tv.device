@@ -1,0 +1,4 @@
+# Its volume keys do nothing, so the ones of the TV count.
+type: apple-tv
+entity: media_player.guest_room_apple_tv
+without: Volume

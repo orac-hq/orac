@@ -32,18 +32,22 @@ defmodule Orac.House.Keyboard do
           sensor: String.t() | nil
         }
 
-  @doc "The way to a player in a room with no hub."
-  @spec new(Appliance.t()) :: t()
-  def new(%{kind: :apple_tv, name: name, remote: remote}), do: apple_tv(name, remote)
+  @doc "The way to a device, or `nil` for one that takes no text."
+  @spec new(Appliance.t()) :: t() | nil
+  def new(%{remote: nil}), do: nil
 
-  def new(%{kind: :roku, name: name, remote: remote} = roku),
-    do: %__MODULE__{device: name, remote: remote, takes_text: Appliance.takes_keys(roku)}
+  def new(%{device: %{name: name}, remote: remote, sensor: sensor} = appliance) do
+    cond do
+      sensor != nil ->
+        %__MODULE__{device: name, remote: remote, takes_text: {sensor, ["on"]}, sensor: sensor}
 
-  @doc "The way to an Apple TV, by its remote in Home Assistant."
-  @spec apple_tv(device :: String.t(), remote :: String.t()) :: t()
-  def apple_tv(name, "remote." <> id = remote) do
-    sensor = "binary_sensor.#{id}_keyboard_focus"
-    %__MODULE__{device: name, remote: remote, takes_text: {sensor, ["on"]}, sensor: sensor}
+      Enum.any?(["roku", "roku-tv"], &Appliance.is?(appliance, &1)) ->
+        takes_text = Appliance.takes_keys(appliance)
+        %__MODULE__{device: name, remote: remote, takes_text: takes_text}
+
+      true ->
+        nil
+    end
   end
 
   @doc "The action that types a text."

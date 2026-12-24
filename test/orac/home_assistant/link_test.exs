@@ -5,7 +5,7 @@ defmodule Orac.HomeAssistant.LinkTest do
 
   alias Orac.HomeAssistant.Link
   alias Orac.HomeAssistantServer, as: Server
-  alias Orac.House.{Keyboard, TypedText}
+  alias Orac.House.Keyboard
 
   @quick [retry: 5, retry_after_refusal: 5]
 
@@ -29,8 +29,7 @@ defmodule Orac.HomeAssistant.LinkTest do
 
     # A speaker that turns to its television shows that the television came on. The rest can hold a token.
     test "success: the log has each change, with the television of a speaker, and no more of it" do
-      Logger.put_module_level(Link, :debug)
-      on_exit(fn -> Logger.delete_module_level(Link) end)
+      log_from(:debug)
       report = television_report(30)
       picture = "/api/media_player_proxy/media_player.den?token=a.token"
 
@@ -53,8 +52,10 @@ defmodule Orac.HomeAssistant.LinkTest do
     end
 
     test "failure: the house hears what Home Assistant does not have yet, and the log names it" do
+      log_from(:info)
+
       log =
-        capture_log(fn ->
+        capture_log([level: :info], fn ->
           connect(states: [state(remote(), hub_report("PowerOff"))])
           reports = reports_before_up()
           assert %{"media_player.den" => :missing, "remote.den" => %{state: "off"}} = reports
@@ -65,34 +66,19 @@ defmodule Orac.HomeAssistant.LinkTest do
     end
   end
 
-  describe "the id of an entity" do
+  describe "an entity" do
     @describetag :capture_log
 
-    test "success: it can have other words in front, for what comes and for what goes" do
-      connect(states: [state("remote.downstairs_den", hub_report("Watch TV"))])
-      assert_receive {:session, _session}
-      assert %{"remote.den" => %{state: "on"}} = reports_before_up()
-
-      Link.send_action(link(), %{service: "remote.turn_off", entity: "remote.den", data: %{}})
-      assert_receive {:asked, %{"target" => %{"entity_id" => "remote.downstairs_den"}}}
-    end
-
-    test "success: a device that somebody adds later is found, also when it then gets another id" do
+    test "success: one that somebody adds later is there from its first report on, and it takes an action" do
       session = connect_and_wait(states: [])
-
       Server.change(session, "remote.den", hub_report("PowerOff"))
       assert_receive {:home_assistant, {:state, "remote.den", %{state: "off"}}}
-
-      Server.change(session, "remote.den", nil)
-      Server.change(session, "remote.upstairs_den", hub_report("Watch TV"))
-      assert_receive {:home_assistant, {:state, "remote.den", %{state: "on"}}}
-
       Link.send_action(link(), %{service: "remote.turn_off", entity: "remote.den", data: %{}})
-      assert_receive {:asked, %{"target" => %{"entity_id" => "remote.upstairs_den"}}}
+      assert_receive {:asked, %{"target" => %{"entity_id" => "remote.den"}}}
       refute_received {:home_assistant, :up}
     end
 
-    test "failure: the house hears of an entity that Home Assistant has no more" do
+    test "failure: the house hears of one that Home Assistant has no more" do
       session = connect_and_wait()
       Server.change(session, "remote.den", nil)
       assert_receive {:home_assistant, {:missing, "remote.den"}}
@@ -101,20 +87,117 @@ defmodule Orac.HomeAssistant.LinkTest do
       assert_receive {:home_assistant, {:refused, ^action, :no_answer}}
     end
 
-    test "failure: with two that fit, the link uses none, whatever they report" do
+    test "invariant: one with a longer id is another one" do
+      connect(states: [state("remote.downstairs_den", hub_report("Watch TV"))])
+      assert %{"remote.den" => :missing} = reports_before_up()
+    end
+  end
+
+  # The files of a house can name each of them, so the house needs all.
+  describe "the names" do
+    test "success: with the states, the house hears the name of each entity, also of one that no room has" do
+      sun = state("sun.sun", %{state: "above_horizon", attributes: %{"friendly_name" => "Sun"}})
+      connect_and_wait(states: [sun, state(remote(), hub_report("PowerOff"))])
+      assert names() == %{"sun.sun" => "Sun", "remote.den" => "den"}
+    end
+
+    test "success: some that come one after the other reach the house a moment later, all together" do
+      session = connect_and_wait(states: [], clock: clock())
+      assert names() == %{}
+      for name <- ["One", "Two"], do: Server.change(session, "light.#{name}", lamp(name))
+      heard_all(session)
+      refute_received {:home_assistant, {:names, _names}}
+      let_time_pass(:names)
+      assert names() == %{"light.One" => "One", "light.Two" => "Two", "media_player.den" => "den"}
+      refute_received {:timer, :names}
+    end
+
+    test "success: it hears of another name, and of one that is gone" do
+      states = for name <- ["One", "Two"], do: state("light.#{name}", lamp(name))
+      session = connect_and_wait(states: states, clock: clock())
+      assert names() == %{"light.One" => "One", "light.Two" => "Two"}
+      Server.change(session, "light.One", lamp("The First"))
+      Server.change(session, "light.Two", nil)
+      heard_all(session)
+      let_time_pass(:names)
+      assert names() == %{"light.One" => "The First", "media_player.den" => "den"}
+    end
+
+    test "invariant: a change of the state alone brings none" do
+      states = [state("light.One", lamp("One")), state(speaker(), speaker_report(20))]
+      session = connect_and_wait(states: states, clock: clock())
+      Server.change(session, "light.One", %{lamp("One") | state: "off"})
+      heard_all(session)
+      refute_received {:timer, :names}
+    end
+
+    # After a start of Home Assistant, some devices are there a minute later than others.
+    test "invariant: an entity keeps its name when Home Assistant comes back without it" do
+      session = connect_and_wait(states: [], timing: [names: 0] ++ @quick)
+      assert names() == %{}
+      Server.change(session, "light.One", lamp("One"))
+      assert names() == %{"light.One" => "One"}
+      Server.close(session)
+      assert_receive {:home_assistant, :up}
+      assert names() == %{"light.One" => "One"}
+    end
+
+    defp names do
+      assert_receive {:home_assistant, {:names, names}}
+      names
+    end
+
+    defp lamp(name), do: %{state: "on", attributes: %{"friendly_name" => name}}
+
+    # The link has all that the session said before this. No test begins with this report.
+    defp heard_all(session) do
+      report = speaker_report(30)
+      Server.change(session, speaker(), report)
+      assert_receive {:home_assistant, {:state, "media_player.den", ^report}}
+    end
+  end
+
+  describe "other rooms" do
+    @describetag :capture_log
+
+    test "success: the house hears the state of each thing in them, and of nothing from before" do
+      states = for {id, report} <- snug_reports(:roku, "idle"), do: state(id, report)
+      session = connect_and_wait(states: [state(remote(), hub_report("PowerOff")) | states])
+      :ok = Link.follow(link(), [snug([:roku])])
+      assert_receive {:home_assistant, {:state, "remote.snug_roku", %{state: "on"}}}
+      assert_receive {:home_assistant, {:state, "media_player.snug_roku", %{state: "idle"}}}
+      Server.change(session, "remote.den", hub_report("Watch TV"))
+      Server.change(session, "media_player.snug_roku", %{state: "playing", attributes: %{}})
+      assert_receive {:home_assistant, {:state, "media_player.snug_roku", %{state: "playing"}}}
+      refute_received {:home_assistant, {:state, "remote.den", %{state: "on"}}}
+      refute_received {:home_assistant, :up}
+    end
+
+    test "failure: when Home Assistant does not give the states, the link begins again" do
+      session = connect_and_wait()
+      Server.refuse_states(session)
+
       log =
         capture_log(fn ->
-          session = connect_and_wait(states: [state("remote.a_den", hub_report("PowerOff"))])
-          Server.change(session, "remote.b_den", hub_report("PowerOff"))
-          assert_receive {:home_assistant, {:missing, "remote.den"}}
-          Server.change(session, "remote.b_den", hub_report("Watch TV"))
-          Server.change(session, "remote.den", hub_report("Watch Films"))
-          films = hub_report("Watch Films")
-          assert_receive {:home_assistant, {:state, "remote.den", %{state: "on"} = report}}
-          assert report == films
+          :ok = Link.follow(link(), [snug([:roku])])
+          assert_receive {:home_assistant, :down}
+          assert_receive {:session, _another_one}
+          assert_receive {:home_assistant, :up}
         end)
 
-      assert log =~ "more than one entity for remote.den: remote.a_den, remote.b_den"
+      assert log =~ "No link to Home Assistant: it refused to give the states"
+    end
+
+    test "success: with no link, the house hears them as soon as there is one" do
+      token = start_supervised!({Agent, fn -> {:error, :no_token} end})
+      connect(token: fn -> Agent.get(token, & &1) end)
+      :ok = Link.follow(link(), [snug([:roku])])
+      Agent.update(token, fn _none -> {:ok, Server.token()} end)
+
+      assert reports_before_up() == %{
+               "remote.snug_roku" => :missing,
+               "media_player.snug_roku" => :missing
+             }
     end
   end
 
@@ -167,7 +250,11 @@ defmodule Orac.HomeAssistant.LinkTest do
 
       Agent.update(token, fn _none -> {:ok, Server.token()} end)
       assert_receive {:home_assistant, :up}
-      refute_received {:asked, _call}
+
+      # The connection keeps the order. So the first one would come first, if the link had kept it.
+      Link.send_action(link(), %{service: "remote.turn_on", entity: "remote.den", data: %{}})
+      assert_receive {:asked, %{"service" => service}}
+      assert service == "turn_on"
     end
   end
 
@@ -191,12 +278,6 @@ defmodule Orac.HomeAssistant.LinkTest do
              }
 
       assert_receive {:home_assistant, {:done, ^text}}
-    end
-
-    test "success: so it does when the entity has other words in front of its name" do
-      snug_with(id: "remote.upstairs_snug_apple_tv", entry: "the entry upstairs")
-      type_on_the_apple_tv()
-      assert_receive {:asked, %{"service_data" => %{"config_entry_id" => "the entry upstairs"}}}
     end
 
     test "success: a Roku gets the letters as a command for its remote" do
@@ -230,8 +311,7 @@ defmodule Orac.HomeAssistant.LinkTest do
     end
 
     test "invariant: the log has each step of it, and none of the text" do
-      Logger.put_module_level(Link, :debug)
-      on_exit(fn -> Logger.delete_module_level(Link) end)
+      log_from(:debug)
 
       log =
         capture_log([level: :debug], fn ->
@@ -248,8 +328,8 @@ defmodule Orac.HomeAssistant.LinkTest do
 
     # The Snug has an Apple TV, and `registry` is what Home Assistant knows of its remote beside the state.
     defp snug_with(registry) do
-      {id, registry} = Keyword.pop(registry, :id, "remote.snug_apple_tv")
-      remote = Map.merge(state(id, %{state: "on", attributes: %{}}), Map.new(registry))
+      remote = state("remote.snug_apple_tv", %{state: "on", attributes: %{}})
+      remote = Map.merge(remote, Map.new(registry))
       connect_and_wait(states: [remote], plans: [snug([:apple_tv])])
     end
 
@@ -265,16 +345,6 @@ defmodule Orac.HomeAssistant.LinkTest do
       assert_receive {:home_assistant, {:refused, ^text, why}}
       refute_received {:asked, _call}
       why
-    end
-
-    defp way(kind) do
-      [{_activity, way}] = Map.to_list(snug([kind]).keyboards)
-      way
-    end
-
-    defp typed(text) do
-      {:ok, typed} = TypedText.new(text)
-      typed
     end
   end
 
@@ -326,8 +396,7 @@ defmodule Orac.HomeAssistant.LinkTest do
       end
 
       connect_and_wait(clock: clock(), token: token)
-      for _time <- 1..2, do: assert_received(:asked_for_a_token)
-      refute_received :asked_for_a_token
+      forget(:asked_for_a_token)
 
       for _day <- 1..3 do
         let_time_pass(:new_token)
@@ -335,6 +404,15 @@ defmodule Orac.HomeAssistant.LinkTest do
       end
 
       refute_received {:home_assistant, :down}
+    end
+
+    # Drops each of these that came until now, eg those of the sign-in.
+    defp forget(message) do
+      receive do
+        ^message -> forget(message)
+      after
+        0 -> :ok
+      end
     end
 
     test "failure: a wrong token never counts as up, and never shows in the log" do
@@ -351,11 +429,14 @@ defmodule Orac.HomeAssistant.LinkTest do
     end
 
     test "invariant: it waits longer after a refused sign-in, because Home Assistant counts those" do
+      test = self()
+      clock = fn message, time -> send(test, {:timer, message, time}) end
+
       capture_log(fn ->
         timing = [retry: 1, retry_after_refusal: 10_000]
-        connect(token: fn -> {:ok, "a.wrong.token"} end, timing: timing)
+        connect(token: fn -> {:ok, "a.wrong.token"} end, timing: timing, clock: clock)
         assert_receive :refused_a_token
-        refute_receive :refused_a_token, 100
+        assert_receive {:timer, :connect, 10_000}
       end)
     end
 
@@ -387,7 +468,7 @@ defmodule Orac.HomeAssistant.LinkTest do
     assert_receive {:session, session}
     assert_receive {:rooms, [%{answering?: true, remote: nil, volume: %{level: 30}}]}
 
-    assert House.push("the_den", "watch_films", house) == :ok
+    assert House.push("home/the-den", "home/the-den/watch-films", house) == :ok
 
     assert_receive {:asked,
                     %{"service" => "turn_on", "service_data" => %{"activity" => "Watch Films"}}}
@@ -395,7 +476,7 @@ defmodule Orac.HomeAssistant.LinkTest do
     Server.push(session, Server.changed(remote(), hub_report("Watch Films")))
     assert_receive {:rooms, [%{remote: %{name: "Watch Films", state: :on}}]}
 
-    assert House.press("the_den", :volume_up, house) == :ok
+    assert House.press("home/the-den", :volume_up, house) == :ok
 
     assert_receive {:asked,
                     %{"service" => "volume_set", "service_data" => %{"volume_level" => 0.32}}}
@@ -425,7 +506,8 @@ defmodule Orac.HomeAssistant.LinkTest do
     timing = Keyword.get(opts, :timing, @quick)
     owner = Keyword.get(opts, :owner, self())
     plans = Keyword.get(opts, :plans, [den()])
-    link = [name: link(), owner: owner, plans: plans, url: url, token: token, timing: timing]
+    link = [name: link(), owner: owner, plans: fn -> plans end]
+    link = link ++ [url: url, token: token, timing: timing]
     start_supervised!({Link, link ++ Keyword.take(opts, [:clock])})
   end
 
@@ -448,8 +530,15 @@ defmodule Orac.HomeAssistant.LinkTest do
     case event do
       {:state, entity, report} -> reports_before_up(Map.put(reports, entity, report))
       {:missing, entity} -> reports_before_up(Map.put(reports, entity, :missing))
+      {:names, _names} -> reports_before_up(reports)
       :up -> reports
     end
+  end
+
+  # The log of the tests has only warnings. This one has more of the link.
+  defp log_from(level) do
+    Logger.put_module_level(Link, level)
+    on_exit(fn -> Logger.delete_module_level(Link) end)
   end
 
   # Each test has its own process, so the name of the link follows from it.

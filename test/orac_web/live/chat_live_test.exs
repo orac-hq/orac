@@ -41,7 +41,7 @@ defmodule OracWeb.ChatLiveTest do
 
   test "success: a tile that Claude pushes starts at once, and has a line", %{page: page, id: id} do
     say(page, "Watch TV")
-    calls(asked(), [push_tile("the_den", "watch_tv")])
+    calls(asked(), [push_tile("home/the-den", "home/the-den/watch-tv")])
     assert_receive {:action, %{service: "remote.turn_on", data: %{activity: "Watch TV"}}}
     asked()
     # Claude can hear of the push before the page does. After this, the chat has told the page.
@@ -51,9 +51,9 @@ defmodule OracWeb.ChatLiveTest do
 
   describe "before Claude turns a room off" do
     setup %{house: house, page: page} do
-      TestHouse.runs(house, "the_den", "Watch TV")
+      TestHouse.runs(house, "home/the-den", "Watch TV")
       say(page, "Off")
-      calls(asked(), [push_tile("the_den", "off")])
+      calls(asked(), [push_tile("home/the-den", "home/the-den/off")])
       until(:asking)
       :ok
     end
@@ -119,7 +119,7 @@ defmodule OracWeb.ChatLiveTest do
 
   test "success: a room that is off already is not left on by a no", %{page: page} do
     say(page, "Off")
-    calls(asked(), [push_tile("the_den", "off")])
+    calls(asked(), [push_tile("home/the-den", "home/the-den/off")])
     until(:asking)
     refute has_element?(page, "#ask-no", "leave it on")
 
@@ -130,7 +130,7 @@ defmodule OracWeb.ChatLiveTest do
   end
 
   test "invariant: in the chat, no button presses a key of the room", %{house: house, page: page} do
-    TestHouse.runs(house, "the_den", "Watch TV")
+    TestHouse.runs(house, "home/the-den", "Watch TV")
 
     for code <- String.split(OracWeb.Buttons.codes()),
         OracWeb.Buttons.action(:chat, code) == nil,

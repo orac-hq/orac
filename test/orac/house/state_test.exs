@@ -25,13 +25,13 @@ defmodule Orac.House.StateTest do
                :play_pause
              ]
 
-      assert %{"watch_films" => :on, "watch_tv" => :off, "off" => :off} = tiles(room(running))
+      assert %{"watch-films" => :on, "watch-tv" => :off, "off" => :off} = tiles(room(running))
     end
 
     test "success: a room that is off has its off tile on, and no remote" do
       room = room(heard(hub_report("PowerOff")))
       assert %Room{answering?: true, remote: nil} = room
-      assert %{"off" => :on, "watch_films" => :off, "watch_tv" => :off} = tiles(room)
+      assert %{"off" => :on, "watch-films" => :off, "watch-tv" => :off} = tiles(room)
     end
 
     test "invariant: the remote has the same name as the tile that is on" do
@@ -66,7 +66,7 @@ defmodule Orac.House.StateTest do
 
     test "invariant: a key is on the screen when a press of it is accepted, and only then" do
       quiet = running("Watch Films")
-      {:ok, _actions, pushed} = State.push(quiet, den(), "watch_tv")
+      {:ok, _actions, pushed} = State.push(quiet, den(), "home/the-den/watch-tv")
       turning_off = heard(hub_report("PowerOff", "PowerOff"))
       silent = running("Watch TV", %{state: "unavailable", attributes: %{}})
       gone = hear(quiet, remote(), %{state: "unavailable", attributes: %{}})
@@ -89,19 +89,20 @@ defmodule Orac.House.StateTest do
         assert %Room{volume: nil, remote: %{keys: [:up, :ok, :back, :play, :pause, :play_pause]}} =
                  silent
 
-        assert %{keys: [], volume: nil} = device(silent, "speaker")
+        assert %{keys: [], volume: nil} = device(silent, "home/the-den/speaker")
       end
     end
 
     test "success: a device shows the keys that it has, also while the room is off" do
       sound = [:volume_up, :volume_down, :mute]
-      keys = [:up | sound] ++ [:power_on, :power_off, :sleep, :input_hdmi_1]
+      keys = [:up, :back] ++ sound ++ [:channel_up, :power_on, :power_off, :sleep, :input_hdmi_1]
 
-      assert device(room(heard(hub_report("PowerOff"))), "television") == %Device{
-               id: "television",
+      assert device(room(heard(hub_report("PowerOff"))), "home/the-den/television") == %Device{
+               id: "home/the-den/television",
                name: "Television",
                has: keys,
                keys: keys,
+               asks: [:power_off, :sleep],
                off?: false,
                volume: %{level: 30, muted?: false},
                panel: %Panel{
@@ -122,7 +123,7 @@ defmodule Orac.House.StateTest do
       off = room(heard(hub_report("PowerOff")))
       starting = room(heard(hub_report("Watch TV", "Watch TV")))
 
-      assert device(off, "speaker").panel == %Panel{rows: [[{:block, :volume}]]}
+      assert device(off, "home/the-den/speaker").panel == %Panel{rows: [[{:block, :volume}]]}
       assert starting.remote.panel == %Panel{rows: [[{:block, :remote}]]}
 
       for room <- [off, starting] do
@@ -149,13 +150,19 @@ defmodule Orac.House.StateTest do
         assert %{has: ^has} = device(room, id)
       end
 
-      assert %{keys: [:volume_up, :volume_down, :mute]} = device(starting, "television")
-      assert %{has: [:volume_up, :volume_down, :mute], keys: []} = device(silent, "speaker")
+      assert %{keys: [:volume_up, :volume_down, :mute]} =
+               device(starting, "home/the-den/television")
+
+      assert %{has: [:volume_up, :volume_down, :mute], keys: []} =
+               device(silent, "home/the-den/speaker")
     end
 
     test "success: the speaker is a device too, with the volume of the room" do
       room = room(heard(hub_report("PowerOff"), speaker_report(29, true)))
-      assert %{keys: [:volume_up, :volume_down, :mute], volume: volume} = device(room, "speaker")
+
+      assert %{keys: [:volume_up, :volume_down, :mute], volume: volume} =
+               device(room, "home/the-den/speaker")
+
       assert volume == %{level: 29, muted?: true}
     end
   end
@@ -163,20 +170,20 @@ defmodule Orac.House.StateTest do
   describe "a push" do
     test "success: a tile changes until the hub answers, and the other activity goes off" do
       assert {:ok, [%{service: "remote.turn_on", data: %{activity: "Watch TV"}}], asked} =
-               State.push(running("Watch Films"), den(), "watch_tv")
+               State.push(running("Watch Films"), den(), "home/the-den/watch-tv")
 
-      assert %{"watch_tv" => :changing, "watch_films" => :off} = tiles(room(asked))
+      assert %{"watch-tv" => :changing, "watch-films" => :off} = tiles(room(asked))
     end
 
     test "success: a push on the activity that runs turns its television on, and no more" do
       state = running("Watch Films")
-      assert {:ok, [action], ^state} = State.push(state, den(), "watch_films")
+      assert {:ok, [action], ^state} = State.push(state, den(), "home/the-den/watch-films")
       assert %{data: %{device: "Television", command: "PowerOn"}} = action
     end
 
     test "success: a push on off in a room that is off turns its television off, and no more" do
       state = heard(hub_report("PowerOff"))
-      assert {:ok, [action], pushed} = State.push(state, den(), "off")
+      assert {:ok, [action], pushed} = State.push(state, den(), "home/the-den/off")
       assert %{pushed | off: state.off} == state
       assert %{data: %{device: "Television", command: "PowerOff"}} = action
     end
@@ -190,8 +197,10 @@ defmodule Orac.House.StateTest do
     end
 
     test "invariant: what happens next in the room takes that key back" do
-      {:ok, [_turn_on], pushed} = State.push(turned_off(), den(), "watch_tv")
-      {:ok, [_action], used} = State.key(turned_off(), den(), "television", :power_on)
+      {:ok, [_turn_on], pushed} = State.push(turned_off(), den(), "home/the-den/watch-tv")
+
+      {:ok, [_action], used} =
+        State.key(turned_off(), den(), "home/the-den/television", :power_on)
 
       by_a_harmony_remote =
         turned_off()
@@ -210,7 +219,9 @@ defmodule Orac.House.StateTest do
     end
 
     test "invariant: only a push on off in the app has something to send afterwards" do
-      {:ok, [_turn_on], pushed} = State.push(running("Watch Films"), den(), "watch_tv")
+      {:ok, [_turn_on], pushed} =
+        State.push(running("Watch Films"), den(), "home/the-den/watch-tv")
+
       assert hear(pushed, remote(), hub_report("Watch TV")) == running("Watch TV")
 
       by_a_harmony_remote = hear(starting("PowerOff"), remote(), hub_report("PowerOff"))
@@ -218,132 +229,161 @@ defmodule Orac.House.StateTest do
     end
 
     test "success: a push while another activity starts goes out at the end of that start" do
-      asked = pushed(starting("Watch Films"), "watch_tv")
+      asked = pushed(starting("Watch Films"), "home/the-den/watch-tv")
       {[turn_on], films_run} = State.hear(asked, remote(), hub_report("Watch Films"))
       tv_starts = hear(films_run, remote(), hub_report("Watch TV", "Watch TV"))
       tv_runs = hear(tv_starts, remote(), hub_report("Watch TV"))
 
       assert %{service: "remote.turn_on", data: %{activity: "Watch TV"}} = turn_on
       states = Enum.map([asked, films_run, tv_starts, tv_runs], &tiles(room(&1)))
-      assert Enum.map(states, & &1["watch_tv"]) == [:changing, :changing, :changing, :on]
-      assert Enum.map(states, & &1["watch_films"]) == [:off, :off, :off, :off]
+      assert Enum.map(states, & &1["watch-tv"]) == [:changing, :changing, :changing, :on]
+      assert Enum.map(states, & &1["watch-films"]) == [:off, :off, :off, :off]
     end
 
     test "success: the second of two quick pushes waits before the hub says anything" do
       {:ok, [_turn_on], first} =
-        State.push(heard(hub_report("PowerOff")), den(), "watch_films")
+        State.push(heard(hub_report("PowerOff")), den(), "home/the-den/watch-films")
 
       films_start =
-        first |> pushed("watch_tv") |> hear(remote(), hub_report("Watch Films", "Watch Films"))
+        first
+        |> pushed("home/the-den/watch-tv")
+        |> hear(remote(), hub_report("Watch Films", "Watch Films"))
 
-      assert %{"watch_tv" => :changing, "watch_films" => :off} = tiles(room(films_start))
+      assert %{"watch-tv" => :changing, "watch-films" => :off} = tiles(room(films_start))
     end
 
     test "invariant: of the pushes that wait for a hub, only the newest goes out" do
-      asked = "Watch Films" |> starting() |> pushed("watch_tv") |> pushed("off")
+      asked =
+        "Watch Films"
+        |> starting()
+        |> pushed("home/the-den/watch-tv")
+        |> pushed("home/the-den/off")
+
       {actions, state} = State.hear(asked, remote(), hub_report("Watch Films"))
 
       assert [%{service: "remote.turn_off"}] = actions
-      assert %{"off" => :changing, "watch_tv" => :off, "watch_films" => :off} = tiles(room(state))
+      assert %{"off" => :changing, "watch-tv" => :off, "watch-films" => :off} = tiles(room(state))
     end
 
     test "success: a push on the activity that starts takes back the push that waits" do
       starting = starting("Watch Films")
-      tv_waits = pushed(starting, "watch_tv")
-      assert State.push(tv_waits, den(), "watch_films") == {:ok, [], starting}
+      tv_waits = pushed(starting, "home/the-den/watch-tv")
+      assert State.push(tv_waits, den(), "home/the-den/watch-films") == {:ok, [], starting}
     end
 
     test "success: it does so also before the hub names that activity" do
-      {:ok, [_turn_on], sent} = State.push(running("Watch TV"), den(), "watch_films")
-      off_waits = pushed(sent, "off")
-      assert State.push(off_waits, den(), "watch_films") == {:ok, [], sent}
+      {:ok, [_turn_on], sent} = State.push(running("Watch TV"), den(), "home/the-den/watch-films")
+      off_waits = pushed(sent, "home/the-den/off")
+      assert State.push(off_waits, den(), "home/the-den/watch-films") == {:ok, [], sent}
     end
 
     test "success: a push that waits needs nothing more when a Harmony remote did the same" do
       tv_runs =
         "Watch Films"
         |> starting()
-        |> pushed("watch_tv")
+        |> pushed("home/the-den/watch-tv")
         |> hear(remote(), hub_report("Watch TV", "Watch TV"))
         |> hear(remote(), hub_report("Watch TV"))
 
       assert tv_runs == running("Watch TV")
     end
 
+    test "success: when somebody takes an activity out of the files, a push on it ends" do
+      without_tv =
+        update_in(den().tiles, &Enum.reject(&1, fn tile -> tile.name == "Watch TV" end))
+
+      {:ok, [_turn_on], sent} = State.push(running("Watch Films"), den(), "home/the-den/watch-tv")
+      waits = pushed(starting("Watch Films"), "home/the-den/watch-tv")
+
+      assert State.keep(sent, [without_tv]) == running("Watch Films")
+      assert State.keep(waits, [without_tv]) == starting("Watch Films")
+      assert for(state <- [sent, waits], do: State.keep(state, [den()])) == [sent, waits]
+    end
+
     test "failure: a push that nobody answers shows on its tile, and the old activity stays" do
-      {:ok, _actions, asked} = State.push(running("Watch Films"), den(), "watch_tv")
-      assert %{"watch_tv" => :failed, "watch_films" => :on} = tiles(room(given_up(asked)))
+      {:ok, _actions, asked} = State.push(running("Watch Films"), den(), "home/the-den/watch-tv")
+      assert %{"watch-tv" => :failed, "watch-films" => :on} = tiles(room(given_up(asked)))
     end
 
     test "failure: a start that never ends counts as over, and the push behind it gets its turn" do
-      asked = pushed(starting("Watch Films"), "watch_tv")
+      asked = pushed(starting("Watch Films"), "home/the-den/watch-tv")
       {[turn_on], sent} = State.give_up(asked, remote())
 
       assert %{service: "remote.turn_on", data: %{activity: "Watch TV"}} = turn_on
-      assert %{"watch_tv" => :changing, "watch_films" => :off} = tiles(room(sent))
-      assert %{"watch_tv" => :failed, "watch_films" => :on} = tiles(room(given_up(sent)))
+      assert %{"watch-tv" => :changing, "watch-films" => :off} = tiles(room(sent))
+      assert %{"watch-tv" => :failed, "watch-films" => :on} = tiles(room(given_up(sent)))
     end
 
     test "failure: a push that the hub never answers makes way for the one behind it" do
-      {:ok, [_turn_on], sent} = State.push(running("Watch Films"), den(), "watch_tv")
-      {actions, state} = sent |> pushed("off") |> State.give_up(remote())
+      {:ok, [_turn_on], sent} = State.push(running("Watch Films"), den(), "home/the-den/watch-tv")
+      {actions, state} = sent |> pushed("home/the-den/off") |> State.give_up(remote())
 
       assert [%{service: "remote.turn_off"}] = actions
-      assert %{"off" => :changing, "watch_tv" => :off} = tiles(room(state))
+      assert %{"off" => :changing, "watch-tv" => :off} = tiles(room(state))
     end
 
     test "failure: a push that Home Assistant refuses makes way for the one behind it" do
-      {:ok, [turn_on], sent} = State.push(running("Watch Films"), den(), "watch_tv")
-      {actions, state} = sent |> pushed("off") |> State.refuse(turn_on)
+      {:ok, [turn_on], sent} = State.push(running("Watch Films"), den(), "home/the-den/watch-tv")
+      {actions, state} = sent |> pushed("home/the-den/off") |> State.refuse(turn_on)
 
       assert [%{service: "remote.turn_off"}] = actions
-      assert %{"off" => :changing, "watch_tv" => :off} = tiles(room(state))
+      assert %{"off" => :changing, "watch-tv" => :off} = tiles(room(state))
     end
 
     test "success: a push back to what still runs needs nothing after a push that failed" do
-      {:ok, [turn_on], sent} = State.push(running("Watch Films"), den(), "watch_tv")
-      films_wait = pushed(sent, "watch_films")
+      {:ok, [turn_on], sent} = State.push(running("Watch Films"), den(), "home/the-den/watch-tv")
+      films_wait = pushed(sent, "home/the-den/watch-films")
       assert State.refuse(films_wait, turn_on) == {[], running("Watch Films")}
       assert State.give_up(films_wait, remote()) == {[], running("Watch Films")}
     end
 
     test "success: a push that waits goes out when its hub was away and is back" do
-      away = "Watch Films" |> starting() |> pushed("watch_tv") |> hear(remote(), away())
+      away =
+        "Watch Films" |> starting() |> pushed("home/the-den/watch-tv") |> hear(remote(), away())
+
       {actions, _state} = State.hear(away, remote(), hub_report("Watch Films"))
       assert [%{service: "remote.turn_on", data: %{activity: "Watch TV"}}] = actions
     end
 
     test "failure: a push that waits for a hub that stays away fails, and never goes out" do
-      away = "Watch Films" |> starting() |> pushed("watch_tv") |> hear(remote(), away())
+      away =
+        "Watch Films" |> starting() |> pushed("home/the-den/watch-tv") |> hear(remote(), away())
+
       the_start_is_over = given_up(away)
       failed = given_up(the_start_is_over)
 
-      assert %{"watch_tv" => :changing} = tiles(room(the_start_is_over))
-      assert %{"watch_tv" => :failed} = tiles(room(failed))
+      assert %{"watch-tv" => :changing} = tiles(room(the_start_is_over))
+      assert %{"watch-tv" => :failed} = tiles(room(failed))
       assert {[], _state} = State.hear(failed, remote(), hub_report("Watch Films"))
     end
 
     test "success: another activity that starts clears the failure" do
-      {:ok, _actions, asked} = State.push(running("Watch Films"), den(), "watch_tv")
+      {:ok, _actions, asked} = State.push(running("Watch Films"), den(), "home/the-den/watch-tv")
 
       off = asked |> given_up() |> hear(remote(), hub_report("PowerOff", "PowerOff"))
 
-      assert %{"watch_tv" => :off, "off" => :changing} = tiles(room(off))
+      assert %{"watch-tv" => :off, "off" => :changing} = tiles(room(off))
     end
 
     test "success: an activity that starts after all clears the failure" do
-      {:ok, _actions, asked} = State.push(running("Watch Films"), den(), "watch_tv")
+      {:ok, _actions, asked} = State.push(running("Watch Films"), den(), "home/the-den/watch-tv")
 
       late = asked |> given_up() |> hear(remote(), hub_report("Watch TV", "Watch TV"))
 
-      assert %{"watch_tv" => :changing, "watch_films" => :off} = tiles(room(late))
+      assert %{"watch-tv" => :changing, "watch-films" => :off} = tiles(room(late))
     end
 
     test "success: a tile that no hub knows works the same way" do
-      dark = hear(running("Watch Films"), "light.den", %{state: "off", attributes: %{}})
+      no_state = %{state: "unknown", attributes: %{}}
+
+      dark =
+        "Watch Films"
+        |> running()
+        |> hear("scene.night", no_state)
+        |> hear("light.den", %{state: "off", attributes: %{}})
 
       {:ok, [%{service: "light.toggle", entity: "light.den"}], asked} =
-        State.push(dark, den(), "lamp")
+        State.push(dark, den(), "home/the-den/lamp")
 
       lit = hear(asked, "light.den", %{state: "on", attributes: %{}})
 
@@ -351,7 +391,7 @@ defmodule Orac.House.StateTest do
     end
 
     test "failure: a room that does not answer refuses a push" do
-      assert State.push(%State{}, den(), "watch_tv") == {:error, :no_answer}
+      assert State.push(%State{}, den(), "home/the-den/watch-tv") == {:error, :no_answer}
     end
 
     test "failure: a tile that the room does not have is refused" do
@@ -361,76 +401,93 @@ defmodule Orac.House.StateTest do
 
   describe "a hub that says late that its activity runs" do
     test "success: the activity counts as started some time after Home Assistant is done" do
-      assert %{"watch_films" => :changing} = tiles(room(done_with("watch_films")))
-      assert room(late("watch_films")) == room(running("Watch Films"))
+      assert %{"watch-films" => :changing} = tiles(room(done_with("home/the-den/watch-films")))
+      assert room(late("home/the-den/watch-films")) == room(running("Watch Films"))
     end
 
     test "invariant: until then it is on its way, and the hub takes no key" do
-      assert room(done_with("watch_films")) == room(starting("Watch Films"))
-      assert State.key(done_with("watch_films"), den(), :up) == {:error, :changing}
+      assert room(done_with("home/the-den/watch-films")) == room(starting("Watch Films"))
+      assert State.key(done_with("home/the-den/watch-films"), den(), :up) == {:error, :changing}
     end
 
     test "success: nothing is left of it when the hub has said it, in time or late" do
-      for state <- [done_with("watch_films"), late("watch_films")],
+      for state <- [done_with("home/the-den/watch-films"), late("home/the-den/watch-films")],
           do: assert(hear(state, remote(), hub_report("Watch Films")) == running("Watch Films"))
     end
 
     test "invariant: the time for it does nothing when the hub has said it in that time" do
-      in_time = "watch_films" |> done_with() |> hear(remote(), hub_report("Watch Films"))
+      in_time =
+        "home/the-den/watch-films" |> done_with() |> hear(remote(), hub_report("Watch Films"))
+
       assert State.give_up(in_time, {:last_word, remote()}) == {[], in_time}
     end
 
     test "invariant: a push on another activity, or on off, waits until the hub has said it" do
-      for {tile, service} <- [{"watch_tv", "remote.turn_on"}, {"off", "remote.turn_off"}] do
-        waits = pushed(late("watch_films"), tile)
-        assert %{^tile => :changing, "watch_films" => :off} = tiles(room(waits))
+      for {tile, service} <- [
+            {"home/the-den/watch-tv", "remote.turn_on"},
+            {"home/the-den/off", "remote.turn_off"}
+          ] do
+        waits = pushed(late("home/the-den/watch-films"), tile)
+        pushed = Path.basename(tile)
+        assert %{^pushed => :changing, "watch-films" => :off} = tiles(room(waits))
         assert {[action], _state} = State.hear(waits, remote(), hub_report("Watch Films"))
         assert action.service == service
       end
     end
 
     test "invariant: that push has no time of its own, only the one for the whole start" do
-      late = late("watch_films")
-      waits = pushed(late, "watch_tv")
+      late = late("home/the-den/watch-films")
+      waits = pushed(late, "home/the-den/watch-tv")
       assert State.waits(waits) == State.waits(late)
       assert {[%{data: %{activity: "Watch TV"}}], _state} = State.give_up(waits, remote())
     end
 
     test "invariant: while a push waits, the hub takes no key, from each page" do
-      waits = pushed(late("watch_films"), "watch_tv")
+      waits = pushed(late("home/the-den/watch-films"), "home/the-den/watch-tv")
 
-      for {of, key} <- [{:activity, :up}, {"player", :ok}, {"television", :power_on}],
+      for {of, key} <- [
+            {:activity, :up},
+            {"home/the-den/player", :ok},
+            {"home/the-den/television", :power_on}
+          ],
           do: assert(State.key(waits, den(), of, key) == {:error, :changing})
     end
 
     test "success: a push on the activity that runs takes that one back" do
-      late = late("watch_films")
-      assert late |> pushed("watch_tv") |> State.push(den(), "watch_films") == {:ok, [], late}
+      late = late("home/the-den/watch-films")
+
+      assert late
+             |> pushed("home/the-den/watch-tv")
+             |> State.push(den(), "home/the-den/watch-films") == {:ok, [], late}
     end
 
     test "success: a push on it turns its television on, as when the hub has said it" do
-      late = late("watch_films")
+      late = late("home/the-den/watch-films")
 
       assert {:ok, [%{data: %{command: "PowerOn"}}], ^late} =
-               State.push(late, den(), "watch_films")
+               State.push(late, den(), "home/the-den/watch-films")
     end
 
     test "invariant: a hub that says once more that it starts it changes nothing" do
-      {:ok, [_pause], paused} = State.key(late("watch_films"), den(), :pause)
+      {:ok, [_pause], paused} = State.key(late("home/the-den/watch-films"), den(), :pause)
 
-      for state <- [done_with("watch_films"), late("watch_films"), paused],
+      for state <- [
+            done_with("home/the-den/watch-films"),
+            late("home/the-den/watch-films"),
+            paused
+          ],
           do: assert(hear(state, remote(), hub_report("Watch Films", "Watch Films")) == state)
     end
 
     test "invariant: another activity from a Harmony remote is a new start" do
       report = hub_report("Watch TV", "Watch TV")
 
-      for state <- [done_with("watch_films"), late("watch_films")],
+      for state <- [done_with("home/the-den/watch-films"), late("home/the-den/watch-films")],
           do: assert(hear(state, remote(), report) == starting("Watch TV"))
     end
 
     test "invariant: a hub that goes away and is back has still to say it" do
-      for state <- [done_with("watch_films"), late("watch_films")] do
+      for state <- [done_with("home/the-den/watch-films"), late("home/the-den/watch-films")] do
         back =
           state
           |> hear(remote(), away())
@@ -441,13 +498,13 @@ defmodule Orac.House.StateTest do
     end
 
     test "failure: a start that never ends counts as over for good after its own time" do
-      for state <- [done_with("watch_films"), late("watch_films")],
+      for state <- [done_with("home/the-den/watch-films"), late("home/the-den/watch-films")],
           do: assert(State.give_up(state, remote()) == {[], running("Watch Films")})
     end
 
     test "invariant: Home Assistant is done with something else, so that says nothing" do
-      {:ok, %{action: films}} = Plan.tile(den(), "watch_films")
-      {:ok, %{action: off}} = Plan.tile(den(), "off")
+      {:ok, %{action: films}} = Plan.tile(den(), "home/the-den/watch-films")
+      {:ok, %{action: off}} = Plan.tile(den(), "home/the-den/off")
       {:ok, [key], _state} = State.key(running("Watch Films"), den(), :up)
 
       for {state, action} <- [
@@ -461,15 +518,15 @@ defmodule Orac.House.StateTest do
 
     test "invariant: the app sends no key by itself before the hub has said it" do
       for plan <- [follows(), toggles()] do
-        late = late("watch_films", running("PowerOff"), plan)
+        late = late("home/the-den/watch-films", running("PowerOff"), plan)
         assert {{:sign, _tile}, "Watch Films"} = State.waits(late)[remote()]
         assert all_that_follows(late) == all_that_follows(started())
       end
     end
 
     test "invariant: a key for the television ends that, as it does later" do
-      late = late("watch_films", running("PowerOff"), follows())
-      {:ok, [_action], used} = State.key(late, follows(), "television", :up)
+      late = late("home/the-den/watch-films", running("PowerOff"), follows())
+      {:ok, [_action], used} = State.key(late, follows(), "home/the-den/television", :up)
       assert all_that_follows(used) == {[], running("Watch Films")}
     end
   end
@@ -491,13 +548,15 @@ defmodule Orac.House.StateTest do
     end
 
     test "success: with no key for its input, nothing follows" do
-      {["PowerOn"], state} = time_over(started(running("PowerOff"), "watch_tv"))
+      {["PowerOn"], state} = time_over(started(running("PowerOff"), "home/the-den/watch-tv"))
       assert {[], last} = state |> television_on() |> time_over()
       assert last == running("Watch TV", television_report(30))
     end
 
     test "invariant: a television that comes on by the hub gets nothing, whenever that is" do
-      {:ok, [_turn_on], pushed} = State.push(running("PowerOff"), follows(), "watch_films")
+      {:ok, [_turn_on], pushed} =
+        State.push(running("PowerOff"), follows(), "home/the-den/watch-films")
+
       starting = hear(pushed, remote(), hub_report("Watch Films", "Watch Films"))
 
       on =
@@ -543,8 +602,11 @@ defmodule Orac.House.StateTest do
 
     test "invariant: whatever happens next in the room ends it, at each moment" do
       for state <- at_each_moment() ++ around_the_toggle() do
-        {:ok, [%{service: "remote.turn_off"}], off} = State.push(state, follows(), "off")
-        {:ok, [%{service: "remote.turn_on"}], another} = State.push(state, follows(), "watch_tv")
+        {:ok, [%{service: "remote.turn_off"}], off} =
+          State.push(state, follows(), "home/the-den/off")
+
+        {:ok, [%{service: "remote.turn_on"}], another} =
+          State.push(state, follows(), "home/the-den/watch-tv")
 
         by_a_harmony_remote =
           state
@@ -558,12 +620,12 @@ defmodule Orac.House.StateTest do
 
     test "invariant: a key for that television ends it, from each page" do
       for state <- at_each_moment() ++ around_the_toggle(),
-          {of, key} <- [{"television", :power_off}, {"television", :up}] do
+          {of, key} <- [{"home/the-den/television", :power_off}, {"home/the-den/television", :up}] do
         {:ok, [_action], used} = State.key(state, follows(), of, key)
         assert State.waits(used) == %{}
       end
 
-      by_its_own_activity = started(running("PowerOff"), "watch_tv")
+      by_its_own_activity = started(running("PowerOff"), "home/the-den/watch-tv")
       {:ok, [_action], used} = State.key(by_its_own_activity, follows(), :up)
       assert State.waits(used) == %{}
     end
@@ -571,7 +633,7 @@ defmodule Orac.House.StateTest do
     test "invariant: the keys for another device leave it as it is" do
       for state <- at_each_moment() do
         {:ok, [_to_the_player], used} = State.key(state, follows(), :ok)
-        {:ok, [_to_the_box], used} = State.key(used, follows(), "box", :pause)
+        {:ok, [_to_the_box], used} = State.key(used, follows(), "home/the-den/box", :pause)
         {sent, _state} = time_over(state)
         assert {^sent, _state} = time_over(used)
       end
@@ -586,7 +648,9 @@ defmodule Orac.House.StateTest do
     end
 
     test "invariant: so does a break during the start" do
-      {:ok, [_turn_on], pushed} = State.push(running("PowerOff"), follows(), "watch_films")
+      {:ok, [_turn_on], pushed} =
+        State.push(running("PowerOff"), follows(), "home/the-den/watch-films")
+
       {[], back} = State.link(pushed, true)
       assert back |> hear(remote(), hub_report("Watch Films")) |> State.waits() == %{}
     end
@@ -614,7 +678,7 @@ defmodule Orac.House.StateTest do
 
     test "success: the tile shows what the hub does, and the keys of the room work" do
       for state <- at_each_moment() do
-        assert %{"watch_films" => :on} = tiles(State.room(state, follows()))
+        assert %{"watch-films" => :on} = tiles(State.room(state, follows()))
         assert {:ok, [_action], _state} = State.key(state, follows(), :ok)
       end
     end
@@ -666,7 +730,7 @@ defmodule Orac.House.StateTest do
 
   describe "a television that sleeps through its key for on" do
     test "success: after a long time off, its one key for on and off is the last one, and goes out once" do
-      assert all_that_follows(started(long_off(), "watch_films", toggles())) ==
+      assert all_that_follows(started(long_off(), "home/the-den/watch-films", toggles())) ==
                {["PowerOn", "PowerOn", "PowerToggle"], running("Watch Films")}
     end
 
@@ -677,7 +741,7 @@ defmodule Orac.House.StateTest do
     end
 
     test "invariant: when it comes on before that key, the key does not go out" do
-      for state <- [asleep(), started(long_off(), "watch_films", toggles())] do
+      for state <- [asleep(), started(long_off(), "home/the-den/watch-films", toggles())] do
         {sent, _last} = state |> television_on() |> all_that_follows()
         refute "PowerToggle" in sent
       end
@@ -694,10 +758,14 @@ defmodule Orac.House.StateTest do
     end
 
     test "invariant: from when somebody turns something off there, the room is off for a short time" do
-      {:ok, [_off], by_the_tile} = State.push(long_off(), toggles(), "off")
+      {:ok, [_off], by_the_tile} = State.push(long_off(), toggles(), "home/the-den/off")
 
       by_a_key =
-        for {of, key} <- [{"television", :power_off}, {"television", :sleep}, {"box", :power}] do
+        for {of, key} <- [
+              {"home/the-den/television", :power_off},
+              {"home/the-den/television", :sleep},
+              {"home/the-den/box", :power}
+            ] do
           {:ok, [_action], state} = State.key(long_off(), toggles(), of, key)
           state
         end
@@ -708,7 +776,7 @@ defmodule Orac.House.StateTest do
     test "invariant: each of those is a new time to wait for" do
       {waits, _state} =
         Enum.map_reduce(1..5, running("PowerOff"), fn _time, state ->
-          {:ok, [_off], next} = State.push(state, toggles(), "off")
+          {:ok, [_off], next} = State.push(state, toggles(), "home/the-den/off")
           {State.waits(state), next}
         end)
 
@@ -716,7 +784,9 @@ defmodule Orac.House.StateTest do
     end
 
     test "success: a key that turns nothing off leaves the room as long off as it was" do
-      {:ok, [_action], state} = State.key(long_off(), toggles(), "speaker", :volume_up)
+      {:ok, [_action], state} =
+        State.key(long_off(), toggles(), "home/the-den/speaker", :volume_up)
+
       assert {["PowerToggle"], _state} = time_over(asleep(state))
     end
 
@@ -757,27 +827,27 @@ defmodule Orac.House.StateTest do
     end
 
     test "invariant: so it is after a push on another activity that the person takes back" do
-      {:ok, [_turn_on], pushed} = State.push(long_off(), toggles(), "watch_films")
+      {:ok, [_turn_on], pushed} = State.push(long_off(), toggles(), "home/the-den/watch-films")
       starting = hear(pushed, remote(), hub_report("Watch Films", "Watch Films"))
 
       for state <- [pushed, starting] do
-        {:ok, [], another} = State.push(state, toggles(), "watch_tv")
-        {:ok, [], back} = State.push(another, toggles(), "watch_films")
+        {:ok, [], another} = State.push(state, toggles(), "home/the-den/watch-tv")
+        {:ok, [], back} = State.push(another, toggles(), "home/the-den/watch-films")
         {sent, _last} = back |> hear(remote(), hub_report("Watch Films")) |> all_that_follows()
         assert sent == ["PowerOn", "PowerOn"]
       end
     end
 
     test "invariant: a push that waited for the hub does not get it" do
-      {:ok, [_turn_on], films} = State.push(long_off(), toggles(), "watch_films")
-      {:ok, [], both} = State.push(films, toggles(), "watch_tv")
+      {:ok, [_turn_on], films} = State.push(long_off(), toggles(), "home/the-den/watch-films")
+      {:ok, [], both} = State.push(films, toggles(), "home/the-den/watch-tv")
       {[%{data: %{activity: "Watch TV"}}], tv} = State.give_up(both, remote())
       assert {["PowerOn", "PowerOn"], _last} = all_that_follows(tv, "Watch TV")
     end
 
     test "success: a second push on the same tile keeps it, at each moment, and it still goes out once" do
       for state <- since_the_push() do
-        {:ok, _actions, state} = State.push(state, toggles(), "watch_films")
+        {:ok, _actions, state} = State.push(state, toggles(), "home/the-den/watch-films")
         {sent, _last} = state |> hear(remote(), hub_report("Watch Films")) |> all_that_follows()
         assert Enum.count(sent, &(&1 == "PowerToggle")) == 1
         assert List.last(sent) == "PowerToggle"
@@ -796,20 +866,20 @@ defmodule Orac.House.StateTest do
 
     test "invariant: right after that key, a push on the same tile sends nothing" do
       {["PowerToggle"], state} = time_over(asleep())
-      assert State.push(state, toggles(), "watch_films") == {:ok, [], state}
+      assert State.push(state, toggles(), "home/the-den/watch-films") == {:ok, [], state}
     end
 
     test "invariant: a later push on the tile that runs never sends it" do
       {_sent, ended} = all_that_follows(asleep())
 
       for state <- [ended, running("Watch Films")] do
-        {:ok, _actions, state} = State.push(state, toggles(), "watch_films")
+        {:ok, _actions, state} = State.push(state, toggles(), "home/the-den/watch-films")
         assert {["PowerOn"], _last} = all_that_follows(state)
       end
     end
 
     test "invariant: with a hub that says late that the activity runs, nobody can hold it back sooner" do
-      done = done_with("watch_films", long_off(), toggles())
+      done = done_with("home/the-den/watch-films", long_off(), toggles())
       refute is_map_key(State.waits(done), {:last_word, remote()})
       assert State.key(done, toggles(), :ok) == {:error, :changing}
 
@@ -818,7 +888,7 @@ defmodule Orac.House.StateTest do
     end
 
     test "success: with the sign that its television came on, that activity counts as started" do
-      on = "watch_films" |> done_with(long_off(), toggles()) |> television_on()
+      on = "home/the-den/watch-films" |> done_with(long_off(), toggles()) |> television_on()
       assert {[], late} = State.give_up(on, {:last_word, remote()})
       assert {:ok, [_action], _state} = State.key(late, toggles(), :ok)
     end
@@ -832,7 +902,7 @@ defmodule Orac.House.StateTest do
 
     test "invariant: a speaker that still shows the television gets it nothing but one key for on" do
       state = long_off(running("PowerOff", television_report(30)))
-      {sent, _last} = all_that_follows(started(state, "watch_films", toggles()))
+      {sent, _last} = all_that_follows(started(state, "home/the-den/watch-films", toggles()))
       assert sent == ["PowerOn"]
     end
   end
@@ -842,7 +912,7 @@ defmodule Orac.House.StateTest do
       {[key], waiting} = push_off()
       assert %{entity: "remote.den", data: %{device: "Player", command: "Back"}} = key
 
-      assert %{"off" => :changing, "watch_films" => :off, "watch_tv" => :off} =
+      assert %{"off" => :changing, "watch-films" => :off, "watch-tv" => :off} =
                tiles(room(waiting))
 
       assert room(waiting).remote == nil
@@ -864,33 +934,33 @@ defmodule Orac.House.StateTest do
 
     test "invariant: a second push on off changes nothing" do
       {_key, waiting} = push_off()
-      assert State.push(waiting, needs_key(), "off") == {:ok, [], waiting}
+      assert State.push(waiting, needs_key(), "home/the-den/off") == {:ok, [], waiting}
     end
 
     test "success: a push on the activity that runs takes the off back, and sends nothing" do
       {_key, waiting} = push_off()
 
-      assert State.push(waiting, needs_key(), "watch_films") ==
+      assert State.push(waiting, needs_key(), "home/the-den/watch-films") ==
                {:ok, [], running("Watch Films")}
     end
 
     test "success: a push on another activity takes the place of the off, and goes out at once" do
       {_key, waiting} = push_off()
-      {:ok, actions, state} = State.push(waiting, needs_key(), "watch_tv")
+      {:ok, actions, state} = State.push(waiting, needs_key(), "home/the-den/watch-tv")
 
       assert [%{service: "remote.turn_on", data: %{activity: "Watch TV"}}] = actions
-      assert %{"watch_tv" => :changing, "off" => :off} = tiles(room(state))
+      assert %{"watch-tv" => :changing, "off" => :off} = tiles(room(state))
       assert hear(state, remote(), hub_report("Watch TV")) == running("Watch TV")
     end
 
     test "success: an off that waits for the start of that activity sends the key at its end" do
-      {:ok, [], asked} = State.push(starting("Watch Films"), needs_key(), "off")
+      {:ok, [], asked} = State.push(starting("Watch Films"), needs_key(), "home/the-den/off")
       assert State.hear(asked, remote(), hub_report("Watch Films")) == push_off()
     end
 
     test "invariant: in the other activities the off goes out at once" do
       assert {:ok, [%{service: "remote.turn_off"}], _state} =
-               State.push(running("Watch TV"), needs_key(), "off")
+               State.push(running("Watch TV"), needs_key(), "home/the-den/off")
     end
 
     test "invariant: what a person starts with a Harmony remote in that time takes the off back" do
@@ -909,7 +979,9 @@ defmodule Orac.House.StateTest do
 
     test "invariant: until the hub is done, it takes no key" do
       {_key, waiting} = push_off()
-      assert State.key(waiting, needs_key(), "television", :up) == {:error, :changing}
+
+      assert State.key(waiting, needs_key(), "home/the-den/television", :up) ==
+               {:error, :changing}
     end
 
     test "failure: the off goes out also when Home Assistant refuses the key" do
@@ -938,8 +1010,12 @@ defmodule Orac.House.StateTest do
 
     test "success: while the two are apart, it connects them first, also when the activity runs already" do
       for state <- [running("PowerOff"), starting("Watch Films"), running("Watch Films")] do
-        {:ok, actions, pushed} = State.push(player(state, "off"), direct(), "watch_films")
-        {:ok, others, the_same} = State.push(player(state, "on"), direct(), "watch_films")
+        {:ok, actions, pushed} =
+          State.push(player(state, "off"), direct(), "home/the-den/watch-films")
+
+        {:ok, others, the_same} =
+          State.push(player(state, "on"), direct(), "home/the-den/watch-films")
+
         assert actions == [@connect | others]
         assert player(pushed, "on") == the_same
       end
@@ -947,7 +1023,7 @@ defmodule Orac.House.StateTest do
 
     test "invariant: a push that waits for its hub connects at once, and not again later" do
       busy = player(starting("Watch TV"), "off")
-      {:ok, [@connect], waits} = State.push(busy, direct(), "watch_films")
+      {:ok, [@connect], waits} = State.push(busy, direct(), "home/the-den/watch-films")
 
       assert {[%{data: %{activity: "Watch Films"}}], _sent} =
                State.hear(waits, remote(), hub_report("Watch TV"))
@@ -957,13 +1033,13 @@ defmodule Orac.House.StateTest do
       films = running("Watch Films")
 
       for state <- [films, player(films, "on"), player(films, "unavailable")] do
-        {:ok, actions, _pushed} = State.push(state, direct(), "watch_films")
+        {:ok, actions, _pushed} = State.push(state, direct(), "home/the-den/watch-films")
         refute @connect in actions
       end
     end
 
     test "invariant: no push on another activity does it, and no push on off" do
-      for tile <- ["watch_tv", "off"] do
+      for tile <- ["home/the-den/watch-tv", "home/the-den/off"] do
         {:ok, actions, _pushed} =
           State.push(player(running("Watch Films"), "off"), direct(), tile)
 
@@ -973,7 +1049,7 @@ defmodule Orac.House.StateTest do
 
     test "failure: when Home Assistant refuses that, the activity starts all the same" do
       {:ok, [@connect, _turn_on], pushed} =
-        State.push(player(running("PowerOff"), "off"), direct(), "watch_films")
+        State.push(player(running("PowerOff"), "off"), direct(), "home/the-den/watch-films")
 
       assert State.refuse(pushed, @connect) == {[], pushed}
     end
@@ -985,7 +1061,7 @@ defmodule Orac.House.StateTest do
     end
 
     test "failure: the hub takes no key from the push of an activity to the end of its start" do
-      {:ok, _actions, pushed} = State.push(running("Watch TV"), den(), "watch_films")
+      {:ok, _actions, pushed} = State.push(running("Watch TV"), den(), "home/the-den/watch-films")
       starting = hear(pushed, remote(), hub_report("Watch Films", "Watch Films"))
       running = hear(starting, remote(), hub_report("Watch Films"))
 
@@ -1096,24 +1172,29 @@ defmodule Orac.House.StateTest do
   describe "a key of a device" do
     test "success: it goes to that device, also while the room is off" do
       assert {:ok, [%{data: %{device: "Television", command: "PowerOn"}}], _state} =
-               State.key(heard(hub_report("PowerOff")), den(), "television", :power_on)
+               State.key(
+                 heard(hub_report("PowerOff")),
+                 den(),
+                 "home/the-den/television",
+                 :power_on
+               )
     end
 
     test "invariant: it leaves what runs as it is" do
       before = running("Watch Films")
-      {:ok, [_action], state} = State.key(before, den(), "television", :power_off)
+      {:ok, [_action], state} = State.key(before, den(), "home/the-den/television", :power_off)
       assert room(state) == room(before)
     end
 
     test "success: the level of the speaker goes on from what the activity asked for" do
       {:ok, [_action], state} = State.key(running("Watch Films"), den(), :volume_up)
-      {:ok, [action], _state} = State.key(state, den(), "speaker", :volume_up)
+      {:ok, [action], _state} = State.key(state, den(), "home/the-den/speaker", :volume_up)
       assert %{entity: "media_player.den", data: %{volume_level: 0.34}} = action
     end
 
     test "success: the volume of a television is the one of the speaker, also while the room is off" do
       off = heard(hub_report("PowerOff"))
-      {:ok, [action], _state} = State.key(off, den(), "television", :volume_down)
+      {:ok, [action], _state} = State.key(off, den(), "home/the-den/television", :volume_down)
       assert %{service: "media_player.volume_set", entity: "media_player.den"} = action
       assert action.data == %{volume_level: 0.28}
     end
@@ -1122,7 +1203,7 @@ defmodule Orac.House.StateTest do
       {:ok, [_pause], paused} = State.key(running("Watch Films"), den(), :play_pause)
 
       turns =
-        for id <- ["player", "box"] do
+        for id <- ["home/the-den/player", "home/the-den/box"] do
           {:ok, [action], _state} = State.key(paused, den(), id, :play_pause)
           action.data
         end
@@ -1132,22 +1213,31 @@ defmodule Orac.House.StateTest do
 
     test "failure: the hub takes none while it turns the room off, but the speaker does" do
       turning_off = heard(hub_report("PowerOff", "PowerOff"))
-      assert State.key(turning_off, den(), "television", :power_on) == {:error, :changing}
-      assert {:ok, [_action], _state} = State.key(turning_off, den(), "speaker", :mute)
+
+      assert State.key(turning_off, den(), "home/the-den/television", :power_on) ==
+               {:error, :changing}
+
+      assert {:ok, [_action], _state} =
+               State.key(turning_off, den(), "home/the-den/speaker", :mute)
     end
 
     test "failure: a room that does not answer refuses it" do
-      assert State.key(%State{}, den(), "television", :power_on) == {:error, :no_answer}
+      assert State.key(%State{}, den(), "home/the-den/television", :power_on) ==
+               {:error, :no_answer}
     end
 
     test "failure: a device that the room does not have is refused" do
       state = running("Watch Films")
-      assert State.key(state, den(), "projector", :power_on) == {:error, :unknown_device}
+
+      assert State.key(state, den(), "home/the-den/projector", :power_on) ==
+               {:error, :unknown_device}
     end
 
     test "failure: a key that the device does not have is refused" do
       state = running("Watch Films")
-      assert State.key(state, den(), "television", :digit_1) == {:error, :no_such_key}
+
+      assert State.key(state, den(), "home/the-den/television", :digit_1) ==
+               {:error, :no_such_key}
     end
   end
 
@@ -1191,8 +1281,8 @@ defmodule Orac.House.StateTest do
       for said <- [[], [0], [0, 1], [0, 1, 10], [0, 1, 10, 19, 29]] do
         room = room(television_starts(said))
         assert room.volume == %{level: 30, muted?: false}
-        assert device(room, "speaker").volume == room.volume
-        assert device(room, "television").volume == room.volume
+        assert device(room, "home/the-den/speaker").volume == room.volume
+        assert device(room, "home/the-den/television").volume == room.volume
       end
     end
 
@@ -1278,17 +1368,19 @@ defmodule Orac.House.StateTest do
   end
 
   # In this room, Watch Films needs a key before the off.
-  defp needs_key, do: den(before_off: %{"Watch Films" => :back})
+  defp needs_key, do: den(watch_films: "before off: Back")
 
   # In this room, the player has a remote of its own in Home Assistant.
-  defp direct, do: den(direct: %{"Player" => "remote.player"})
+  defp direct, do: den(player: "entity: remote.player")
 
   # What Home Assistant says of that remote. It is on while the two are connected.
   defp player(state, says), do: hear(state, "remote.player", %{state: says, attributes: %{}})
 
-  # What Home Assistant says of a text field on that device.
-  defp text_field(state, says),
-    do: hear(state, "binary_sensor.player_keyboard_focus", %{state: says, attributes: %{}})
+  # What Home Assistant says of a text field on that device while the two are connected.
+  defp text_field(state, says) do
+    sensor = "binary_sensor.player_keyboard_focus"
+    state |> player("on") |> hear(sensor, %{state: says, attributes: %{}})
+  end
 
   defp type(state, plan) do
     {:ok, text} = TypedText.new("the news")
@@ -1296,13 +1388,13 @@ defmodule Orac.House.StateTest do
   end
 
   # In this room, the speaker shows that the television came on.
-  defp follows, do: den(speaker_follows_television: true)
+  defp follows, do: den(television: "seen by: speaker")
 
   # In this room, its television can also sleep through its key for on.
-  defp toggles, do: den(speaker_follows_television: true, wakes_by_toggle: true)
+  defp toggles, do: den(television: "seen by: speaker\nwakes by: Power")
 
   # A person pushed an activity there, and the hub is done with it. Before that, the room was as `state` says.
-  defp started(state \\ running("PowerOff"), id \\ "watch_films", plan \\ follows()) do
+  defp started(state \\ running("PowerOff"), id \\ "home/the-den/watch-films", plan \\ follows()) do
     {:ok, %{name: activity}} = Plan.tile(plan, id)
     {:ok, [_turn_on], pushed} = State.push(state, plan, id)
 
@@ -1332,7 +1424,7 @@ defmodule Orac.House.StateTest do
 
   # A person pushed Watch Films where a television can sleep deeply, and it got its key for on twice.
   defp asleep(state \\ long_off()) do
-    {["PowerOn"], state} = time_over(started(state, "watch_films", toggles()))
+    {["PowerOn"], state} = time_over(started(state, "home/the-den/watch-films", toggles()))
     {["PowerOn"], state} = time_over(state)
     state
   end
@@ -1345,8 +1437,8 @@ defmodule Orac.House.StateTest do
 
   # Each moment from that push to that key. The first one is before the hub takes the push.
   defp since_the_push do
-    {:ok, [_turn_on], pushed} = State.push(long_off(), toggles(), "watch_films")
-    done = started(long_off(), "watch_films", toggles())
+    {:ok, [_turn_on], pushed} = State.push(long_off(), toggles(), "home/the-den/watch-films")
+    done = started(long_off(), "home/the-den/watch-films", toggles())
     {["PowerOn"], turned_on} = time_over(done)
     [hear(pushed, remote(), hub_report("Watch Films", "Watch Films")), done, turned_on, asleep()]
   end
@@ -1354,7 +1446,7 @@ defmodule Orac.House.StateTest do
   # What a person can use in the room at each of those moments.
   defp uses do
     keys =
-      for {of, key} <- [{"speaker", :volume_up}, {:activity, :mute}] do
+      for {of, key} <- [{"home/the-den/speaker", :volume_up}, {:activity, :mute}] do
         fn state ->
           {:ok, [_action], state} = State.key(state, toggles(), of, key)
           state
@@ -1386,7 +1478,7 @@ defmodule Orac.House.StateTest do
 
   # A push on the activity that runs there.
   defp push(state) do
-    {:ok, actions, state} = State.push(state, follows(), "watch_films")
+    {:ok, actions, state} = State.push(state, follows(), "home/the-den/watch-films")
     {Enum.map(actions, & &1.data.command), state}
   end
 
@@ -1399,13 +1491,13 @@ defmodule Orac.House.StateTest do
 
   # A person pushed off there: what went out, and what the app then knows.
   defp push_off do
-    {:ok, actions, state} = State.push(running("Watch Films"), needs_key(), "off")
+    {:ok, actions, state} = State.push(running("Watch Films"), needs_key(), "home/the-den/off")
     {actions, state}
   end
 
   # A person pushed off, and the hub is done with it.
   defp turned_off do
-    {:ok, [_turn_off], pushed} = State.push(running("Watch Films"), den(), "off")
+    {:ok, [_turn_off], pushed} = State.push(running("Watch Films"), den(), "home/the-den/off")
 
     pushed
     |> hear(remote(), hub_report("PowerOff", "PowerOff"))

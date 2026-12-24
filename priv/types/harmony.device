@@ -34,23 +34,23 @@ keys:
   Green: Green
   Yellow: Yellow
   Blue: Blue
-  0: Number0
-  1: Number1
-  2: Number2
-  3: Number3
-  4: Number4
-  5: Number5
-  6: Number6
-  7: Number7
-  8: Number8
-  9: Number9
+  0: 0
+  1: 1
+  2: 2
+  3: 3
+  4: 4
+  5: 5
+  6: 6
+  7: 7
+  8: 8
+  9: 9
   Power: PowerToggle
   On: PowerOn
   Off: PowerOff
   Sleep: Sleep
-  Skip back: SkipBackward
+  Skip back: SkipBack
   Skip forward: SkipForward
-  Last channel: PrevChannel
+  Last channel: ChannelPrev
   Subtitles: Subtitle
 inputs:
   Input: Input

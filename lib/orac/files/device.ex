@@ -8,7 +8,8 @@ defmodule Orac.Files.Device do
   - `entities`: what it is in Home Assistant. A group has none, and neither has a thing that only its hub reaches.
   - `hub`: the entity of its hub, and the hub's name for the thing.
   - `sound`: the device that its sound comes from.
-  - `input`: the key that switches the TV of its room to it.
+  - `tv`: the TV that a player plays on, the first one of its room.
+  - `input`: the key that switches that TV to it.
   - `seen_by`: the speaker that shows if this TV is on.
   - `members`: the devices of a group.
   - `show?`: whether a person sees it. One that nobody sees can still have a time after which it goes off.
@@ -30,6 +31,7 @@ defmodule Orac.Files.Device do
     entities: [],
     hub: nil,
     sound: nil,
+    tv: nil,
     input: nil,
     seen_by: nil,
     members: [],
@@ -47,6 +49,7 @@ defmodule Orac.Files.Device do
           entities: [String.t()],
           hub: Entities.hub() | nil,
           sound: String.t() | nil,
+          tv: String.t() | nil,
           input: Key.t() | String.t() | nil,
           seen_by: String.t() | nil,
           members: [String.t()],
@@ -63,16 +66,19 @@ defmodule Orac.Files.Device do
   def is?(device, type), do: type in device.type.is
 
   @doc """
-  The device of one file, with no look at the other files, and what is wrong in it.
+  The device of one file, with no look at the other files, and what is wrong in it. `room` is the name of its room, or
+  `nil` for a thing of the whole house.
 
   In place of the device comes `:lost` when a line is wrong that it needs.
   """
-  @spec new(Source.t(), Fields.t(), Catalog.t(), Entities.names()) ::
+  @spec new(Source.t(), Fields.t(), room :: String.t() | nil, Catalog.t(), Entities.names()) ::
           {t() | :lost, [Fields.wrong()]}
-  def new(source, fields, catalog, names) do
+  def new(source, fields, room, catalog, names) do
+    entities = for {entity, _line} <- fields[:entity] || [], do: entity
+    gone = Enum.flat_map(fields[:entity] || [], &Entities.check(&1, names, entities))
+
     with {:ok, type, named?} <- type(fields, catalog),
-         {:ok, entities, gone} <- entities(fields[:entity] || [], names),
-         {:ok, hub} <- Entities.hub(fields, names),
+         {:ok, hub, no_hub} <- Entities.hub(fields, names),
          :ok <- way(type, entities, hub, fields),
          {:ok, type} <- through(type, hub, entities, fields, catalog),
          way = if(hub, do: :by_hub, else: :command),
@@ -80,7 +86,7 @@ defmodule Orac.Files.Device do
       device = %__MODULE__{
         id: source.id,
         folder: source.folder,
-        name: name(source, fields, hub, names),
+        name: name(source, fields, room, hub, names),
         type: type,
         named?: named?,
         entities: entities,
@@ -88,7 +94,7 @@ defmodule Orac.Files.Device do
         show?: not match?(%{show: {false, _line}}, fields)
       }
 
-      {device, gone ++ wrong ++ no_type(fields[:all], catalog)}
+      {device, gone ++ no_hub ++ wrong ++ no_type(fields[:all], catalog)}
     else
       {:error, wrong} -> {:lost, List.wrap(wrong)}
       {:lost, wrong} -> {:lost, wrong}
@@ -118,18 +124,6 @@ defmodule Orac.Files.Device do
     end
   end
 
-  # One bulb of a chandelier can be away while the others work.
-  defp entities(values, names) do
-    named = for {entity, _line} <- values, do: entity
-
-    checked =
-      for {entity, _line} = value <- values, do: {entity, Entities.check(value, names, named)}
-
-    gone = for {_entity, {:error, wrong}} <- checked, do: wrong
-    there = for {entity, :ok} <- checked, do: entity
-    if there == [] and gone != [], do: {:error, gone}, else: {:ok, there, gone}
-  end
-
   # A thing needs one way to it. The way to a group is its devices.
   defp way(type, entities, hub, fields) do
     case {"group" in type.is, entities != [] or hub != nil} do
@@ -154,25 +148,59 @@ defmodule Orac.Files.Device do
          do: {:ok, Type.through_hub(type, hub, entities != [])}
   end
 
-  # Each bulb of a chandelier has a name of its own, so the name of its file is the better one.
-  defp name(_source, %{name: {name, _line}}, _hub, _names), do: name
+  # What a person wrote stays as it is. Home Assistant and a hub often put the name of the room first, and in that room
+  # nobody needs it. A thing can also have the name of its room alone.
+  defp name(_source, %{name: {name, _line}}, _room, _hub, _names), do: name
 
-  defp name(_source, %{entity: [{entity, _line}]}, _hub, names) when is_map_key(names, entity),
+  defp name(source, fields, room, hub, names) do
+    case fields |> known_name(hub, names) |> without_room(room) do
+      "" -> Word.title(source.name)
+      name -> name
+    end
+  end
+
+  # Each bulb of a chandelier has a name of its own, so the name of its file is the better one.
+  defp known_name(%{entity: [{entity, _line}]}, _hub, names) when is_map_key(names, entity),
     do: names[entity]
 
-  defp name(_source, _fields, %{name: name}, _names), do: name
-  defp name(source, _fields, nil, _names), do: Word.title(source.name)
+  defp known_name(_fields, %{name: name}, _names), do: name
+  defp known_name(_fields, nil, _names), do: ""
+
+  defp without_room(name, nil), do: name
+
+  defp without_room(name, room) do
+    if String.starts_with?(String.downcase(name) <> " ", String.downcase(room) <> " "),
+      do: name |> String.slice(String.length(room)..-1//1) |> String.trim(),
+      else: name
+  end
 
   @doc "The device with the others that its file names, and what is wrong with these names."
   @spec join(t(), Fields.t(), [Index.thing()]) :: {t(), [Fields.wrong()]}
   def join(device, fields, things) do
     {sound, wrong_sound} = with_volume(fields[:sound], things, device)
     {seen_by, wrong_seen_by} = with_volume(fields[:seen_by], things, device)
-    {input, wrong_input} = input(fields[:input], things, device)
+    others = Enum.reject(things, &(&1.id == device.id))
+    tv = tv(others, device.folder)
+    {input, wrong_input} = input(fields[:input], tv)
     {members, wrong_members} = members(is?(device, "group"), fields, things, device)
-    device = %{device | sound: sound, seen_by: seen_by, input: input, members: members}
+
+    device = %{
+      device
+      | sound: sound,
+        tv: plays_on(device, tv),
+        seen_by: seen_by,
+        input: input,
+        members: members
+    }
+
     {device, wrong_sound ++ wrong_seen_by ++ wrong_input ++ wrong_members}
   end
+
+  # A type of a person's own can make a TV that is a player too. That one plays on itself.
+  defp plays_on(device, %__MODULE__{id: tv}),
+    do: if(is?(device, "player") and not is?(device, "tv"), do: tv)
+
+  defp plays_on(_device, _none_or_nobody_can_read_it), do: nil
 
   defp with_volume(nil, _things, _device), do: {nil, []}
 
@@ -189,20 +217,29 @@ defmodule Orac.Files.Device do
     end
   end
 
-  defp input(nil, _things, _device), do: {nil, []}
+  @doc """
+  The first TV of the room or the house with this id, or `nil`. A device whose own file has a mistake can be the TV. So it
+  comes when there is no other one.
+  """
+  @spec tv([Index.thing()], folder :: String.t()) :: Index.thing() | nil
+  def tv(things, folder) do
+    here = for %{folder: ^folder} = one <- things, do: one
 
-  defp input({word, line}, things, device) do
-    tv =
-      Enum.find(
-        things,
-        &(is_struct(&1, __MODULE__) and &1.folder == device.folder and &1.id != device.id and
-            is?(&1, "tv"))
-      )
+    Enum.find(here, &(is_struct(&1, __MODULE__) and is?(&1, "tv"))) ||
+      Enum.find(here, &match?(%{lost?: true, kind: :device}, &1))
+  end
 
-    case tv && Type.input(tv.type, word) do
+  @doc "The key for the input in this line, and what is wrong with it. `tv` is what `tv/2` gives."
+  @spec input(Fields.value() | nil, tv :: Index.thing() | nil) ::
+          {Key.t() | String.t() | nil, [Fields.wrong()]}
+  def input(nil, _tv), do: {nil, []}
+  def input(_line, %{lost?: true}), do: {nil, []}
+  def input({_word, line}, nil), do: {nil, [{line, "there is no tv in this room"}]}
+
+  def input({word, line}, tv) do
+    case Type.input(tv.type, word) do
       {:ok, input} -> {input, []}
       {:error, text} -> {nil, [{line, text}]}
-      nil -> {nil, [{line, "there is no tv in this room"}]}
     end
   end
 

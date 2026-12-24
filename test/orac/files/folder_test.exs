@@ -1,18 +1,12 @@
 defmodule Orac.Files.FolderTest do
   use ExUnit.Case, async: true
 
+  import Orac.TestFolder
+
   alias Orac.Files
   alias Orac.Files.{Folder, Mistake}
 
   @moduletag :tmp_dir
-
-  defp write(folder, files) do
-    for {path, text} <- files do
-      file = Path.join(folder, path)
-      File.mkdir_p!(Path.dirname(file))
-      File.write!(file, text)
-    end
-  end
 
   test "success: every file of Orac comes with its path, and no other file does", %{
     tmp_dir: folder

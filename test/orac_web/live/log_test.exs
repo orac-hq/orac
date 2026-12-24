@@ -101,7 +101,10 @@ defmodule OracWeb.LogTest do
   defp open_the_loft(%{conn: conn, house: house}) do
     TestHouse.set_up_the_loft(house, "idle")
     TestHouse.text_field_in_the_loft(house, :open)
-    {:ok, page, _html} = conn |> put_connect_params(%{"last_room" => "the_loft"}) |> live("/")
+
+    {:ok, page, _html} =
+      conn |> put_connect_params(%{"last_room" => "home/the-loft"}) |> live("/")
+
     page
   end
 end

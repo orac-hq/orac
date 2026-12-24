@@ -8,7 +8,7 @@ defmodule Orac.House.Supervisor do
 
   use Supervisor
 
-  alias Orac.House.{Plan, Server}
+  alias Orac.{Files, House.Server}
 
   @spec start_link(keyword()) :: Supervisor.on_start()
   def start_link(opts), do: Supervisor.start_link(__MODULE__, opts, name: __MODULE__)
@@ -17,15 +17,10 @@ defmodule Orac.House.Supervisor do
   def init(_opts) do
     {link, link_opts} = Application.fetch_env!(:orac, :home_assistant)
 
-    plans =
-      :orac
-      |> Application.app_dir("priv/harmony.json")
-      |> Plan.load!(Application.fetch_env!(:orac, :rooms))
-
     Supervisor.init(
       [
-        {Server, plans: plans, link: {link, link}},
-        {link, [owner: Server, plans: plans] ++ link_opts}
+        {Server, files: Files.Server, link: {link, link}},
+        {link, [owner: Server, plans: &Server.plans/0] ++ link_opts}
       ],
       strategy: :rest_for_one
     )

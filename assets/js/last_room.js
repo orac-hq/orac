@@ -23,6 +23,7 @@ export const LastRoom = {
 
     this.room = room
     sessionStorage.setItem("room", room)
-    document.cookie = `room=${room}; path=/; max-age=31536000; samesite=lax`
+    // A person can name a room with any letters, eg "Küche". A cookie takes only plain ones.
+    document.cookie = `room=${encodeURIComponent(room)}; path=/; max-age=31536000; samesite=lax`
   },
 }

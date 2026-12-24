@@ -47,7 +47,8 @@ defmodule Orac.HomeAssistant.SignInTest do
   end
 
   test "success: the link finds Home Assistant as soon as somebody has signed in" do
-    options = [name: :a_link, owner: self(), plans: [den()], url: HomeAssistantServer.start([])]
+    options = [name: :a_link, owner: self(), plans: fn -> [den()] end]
+    options = [url: HomeAssistantServer.start([])] ++ options
 
     capture_log(fn ->
       start_supervised!({Link, [timing: [retry: 5]] ++ options})

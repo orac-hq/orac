@@ -33,7 +33,7 @@ defmodule Orac.House.State do
   television.
 
   A television that was off for a long time can sleep through its key for on, and wake only by its one key for on and
-  off. If the list of rooms says so, that key goes out as the last one. It would turn off a television that is on. So it
+  off. If the file of that television says so, that key goes out as the last one. It would turn off a television that is on. So it
   goes out only while all of this is true:
 
   - The room was off when the person pushed, and it was off for some minutes before that. The app must have seen all of
@@ -78,14 +78,15 @@ defmodule Orac.House.State do
     HomeAssistant,
     House,
     House.Appliance,
+    House.Controls,
     House.Device,
     House.Key,
     House.Keyboard,
-    House.Panel,
     House.Plan,
     House.Remote,
     House.Room,
     House.Tile,
+    House.Tiles,
     House.TypedText
   }
 
@@ -110,11 +111,11 @@ defmodule Orac.House.State do
   awake.
   """
   @type request ::
-          {:tile, Plan.tile(), :changing | :failed}
-          | {:before, Plan.activity_tile()}
-          | {:afterwards, Plan.activity_tile()}
-          | {:sign | :turned_on | :toggled | :input, Plan.activity_tile()}
-          | {:can_wake | :off_again, off :: Plan.step_tile(), awake :: Appliance.condition()}
+          {:tile, Tiles.t(), :changing | :failed}
+          | {:before, Tiles.hub_tile()}
+          | {:afterwards, Tiles.hub_tile()}
+          | {:sign | :turned_on | :toggled | :input, Tiles.hub_tile()}
+          | {:can_wake | :off_again, off :: Tiles.step_tile(), awake :: Appliance.condition()}
           | {:level, 0..100}
 
   @typedoc """
@@ -150,7 +151,7 @@ defmodule Orac.House.State do
   word of a hub about an activity, after Home Assistant is done with its start, is `{:last_word, activity}`.
   """
   @type wait ::
-          {request() | {:wake, Plan.step_tile()} | nil, start() | nil}
+          {request() | {:wake, Tiles.step_tile()} | nil, start() | nil}
           | {:off, non_neg_integer()}
           | {:last_word, activity :: String.t()}
 
@@ -165,7 +166,7 @@ defmodule Orac.House.State do
           linked?: boolean(),
           heard: %{String.t() => heard()},
           asked: %{String.t() => request()},
-          next: %{(remote :: String.t()) => Plan.activity_tile()},
+          next: %{(remote :: String.t()) => Tiles.hub_tile()},
           paused: MapSet.t({remote :: String.t(), device :: String.t() | nil}),
           off: %{(remote :: String.t()) => off()},
           used: MapSet.t(remote :: String.t())
@@ -184,20 +185,6 @@ defmodule Orac.House.State do
   @volume_step 2
   @volume_lead 10
   @volume_rise 20
-
-  # The standard panels: one for a television and a player, and one for a speaker.
-  @panel [
-    [
-      {:key, :power, nil},
-      {:key, :power_on, nil},
-      {:key, :power_off, nil},
-      {:key, :sleep, nil},
-      {:block, :inputs},
-      :rest
-    ],
-    [{:block, :remote}]
-  ]
-  @sound_panel [[{:block, :volume}]]
 
   @doc "Takes in whether Home Assistant answers. The actions are those that waited for it."
   @spec link(t(), boolean()) :: {[HomeAssistant.action()], t()}
@@ -272,10 +259,24 @@ defmodule Orac.House.State do
     with {:ok, tile} <- Plan.tile(plan, tile_id),
          :ok <- room_answers(state, plan),
          :ok <- tile_answers(state, tile),
-         {:ok, actions, pushed} <- do_push(state, tile, shown(state, plan, tile)) do
-      {:ok, connect(state, tile) ++ actions, pushed}
+         tile = for_the_end(state, plan, tile),
+         shown = shown(state, plan, tile),
+         {:ok, actions, pushed} <- do_push(state, tile, shown) do
+      {:ok, beside(state, tile, shown) ++ actions, pushed}
     end
   end
+
+  # An activity can have steps of its own for its end. Then those turn the room off.
+  defp for_the_end(state, plan, %{stops: stops} = off) do
+    with {:ok, %{id: id}, _progress} <- activity(state, plan),
+         %{^id => stop} <- stops do
+      Map.merge(off, stop)
+    else
+      _nothing_runs_or_no_such_steps -> off
+    end
+  end
+
+  defp for_the_end(_state, _plan, tile), do: tile
 
   @doc """
   A key that goes down, or that repeats: the actions to send, and what the app then knows.
@@ -284,12 +285,13 @@ defmodule Orac.House.State do
   on of a player in a room with no hub does what a tile does. Its first action is the one for that player, and it has
   none when the push has nothing to send.
   """
-  @spec key(t(), Plan.t(), :activity | String.t(), Key.t()) ::
+  @spec key(t(), Plan.t(), :activity | String.t(), Key.t() | String.t()) ::
           {:ok, [HomeAssistant.action()], t()} | {:error, House.refusal()}
   def key(state, plan, of \\ :activity, key) do
     with {:ok, actions, state} <- do_key(state, there(state, plan), of, key) do
       state = use_room(state, plan, key)
-      {:ok, actions, if(Key.turns_off?(key), do: off_again(state, plan.remote), else: state)}
+      off = if Key.turns_off?(key), do: plan.hubs, else: []
+      {:ok, actions, Enum.reduce(off, state, &off_again(&2, &1))}
     end
   end
 
@@ -304,8 +306,8 @@ defmodule Orac.House.State do
     plan = there(state, plan)
 
     with :ok <- room_answers(state, plan),
-         {:ok, name, _progress} <- activity(state, plan),
-         {:ok, keyboard} <- Plan.keyboard(plan, name),
+         {:ok, controls, _progress} <- activity(state, plan),
+         {:ok, keyboard} <- keyboard(controls),
          {:ok, field} <- field(state, keyboard),
          :ok <- takes_text(state, keyboard, field) do
       {:ok, Keyboard.type(keyboard, text), use_room(state, plan, :text)}
@@ -313,12 +315,13 @@ defmodule Orac.House.State do
   end
 
   @doc """
-  What is in front on the device with this remote: what its player says that it does, and in which app. It is `nil` when
-  the player is away, or when nobody has heard of it.
+  What is in front on a player: what it says that it does, and in which app. It is `nil` when the player is away, or when
+  nobody has heard of it.
   """
-  @spec front(t(), remote :: String.t()) :: {state :: String.t(), app :: String.t() | nil} | nil
-  def front(state, remote) do
-    case state.heard[Appliance.player(remote)] do
+  @spec front(t(), player :: String.t() | nil) ::
+          {state :: String.t(), app :: String.t() | nil} | nil
+  def front(state, player) do
+    case state.heard[player] do
       %{away?: false, state: does, attributes: attributes} -> {does, attributes["app_id"]}
       _away_or_never_heard -> nil
     end
@@ -331,7 +334,7 @@ defmodule Orac.House.State do
   button that sticks, does not take a room to its loudest. It is the same number of steps for a
   television that does not report its level.
   """
-  @spec repeats(Key.t()) :: non_neg_integer() | :infinity
+  @spec repeats(Key.t() | String.t()) :: non_neg_integer() | :infinity
   def repeats(:volume_up), do: div(@volume_rise, @volume_step) - 1
   def repeats(key), do: if(Key.repeats?(key), do: :infinity, else: 0)
 
@@ -443,21 +446,39 @@ defmodule Orac.House.State do
     start_next(%{state | asked: asked})
   end
 
+  @doc """
+  Takes in the rooms that there are now. A person can take a room or an activity away at any time, in the files of the
+  house. What was on its way there ends.
+  """
+  @spec keep(t(), [Plan.t()]) :: t()
+  def keep(state, plans) do
+    tiles = for plan <- plans, tile <- plan.tiles, do: tile.id
+
+    asked =
+      Map.reject(state.asked, fn
+        {_speaker, {:level, _level}} -> false
+        {_about, request} -> elem(request, 1).id not in tiles
+      end)
+
+    next = Map.filter(state.next, fn {_hub, tile} -> tile.id in tiles end)
+    %{state | asked: asked, next: next}
+  end
+
   @doc "The room as a screen shows it."
   @spec room(t(), Plan.t()) :: Room.t()
   def room(state, plan) do
     plan = there(state, plan)
-    volume = volume(plan, state.heard[plan.speaker])
+    {remote, level} = remote(state, plan)
 
     %Room{
       id: plan.id,
       name: plan.name,
       answering?: room_answers(state, plan) == :ok,
       tiles: Enum.map(plan.tiles, &tile(state, plan, &1)),
-      remote: remote(state, plan),
-      volume: volume,
-      devices: Enum.map(plan.devices, &device(state, plan, &1, volume)),
-      panel: room_panel(plan)
+      remote: remote,
+      volume: volume(state, plan, level),
+      devices: Enum.map(plan.devices, &device(state, plan, &1)),
+      panel: plan.panel
     }
   end
 
@@ -509,7 +530,7 @@ defmodule Orac.House.State do
   defp plays_television?(%{attributes: attributes}), do: attributes["source"] == "TV"
   defp plays_television?(_never_heard), do: false
 
-  # A room with no hub has only the devices that Home Assistant has told the app about.
+  # A room has only the devices that Home Assistant has told the app about.
   defp there(state, plan), do: Plan.only(plan, &is_map_key(state.heard, &1))
 
   # What a report on an entity changes for each request. A push in a room with no hub takes the steps
@@ -590,21 +611,23 @@ defmodule Orac.House.State do
     end
   end
 
-  # Somebody pushes a tile or presses a key. In a room with no hub, a player that wakes after an "off" stays awake then.
-  # Only another "off" says nothing new.
-  defp use_room(state, %{remote: nil, id: room}, what) do
-    case state.asked[room] do
-      {waits, _off, _awake} when waits in @after_a_wake and what not in ["off", :power_off] ->
-        end_push(state, room)
+  # Somebody pushes a tile or presses a key.
+  defp use_room(state, plan, what) do
+    state = if what in [plan.place.off, :power_off], do: state, else: stay_awake(state, plan.id)
+    Enum.reduce(plan.hubs, state, &use_hub(&2, &1, what))
+  end
 
-      _nothing_to_take_back ->
-        state
+  # A player that wakes after an "off" stays awake then. Only another "off" says nothing new.
+  defp stay_awake(state, room) do
+    case state.asked[room] do
+      {waits, _off, _awake} when waits in @after_a_wake -> end_push(state, room)
+      _nothing_to_take_back -> state
     end
   end
 
   # The one key for on and off can still go out for a push. A second push on the tile of that push says nothing new.
   # Each request has its tile in the second place.
-  defp use_room(state, %{remote: hub}, what) do
+  defp use_hub(state, hub, what) do
     with request when request != nil <- state.asked[hub],
          %{id: id, television: %{toggle: %{}}} when id != what <- elem(request, 1) do
       update_in(state.used, &MapSet.put(&1, hub))
@@ -762,11 +785,15 @@ defmodule Orac.House.State do
 
   defp wait(request, starting), do: {request, starting}
 
-  defp connect(state, %{connect: steps}) do
+  # What goes out with a push on an activity of a hub, for the devices that the hub does not reach. While an "off" is on its
+  # way, a second key for off can turn a television on.
+  defp beside(_state, %{turns_off?: true}, :changing), do: []
+
+  defp beside(state, %{beside: steps}, _shown) do
     for %{condition: condition, action: action} <- steps, holds?(state, condition), do: action
   end
 
-  defp connect(_state, _tile_of_no_hub), do: []
+  defp beside(_state, _tile_of_no_hub, _shown), do: []
 
   # In a room with no hub, a push sends each step that can go out now, and some of the others wait. It can also
   # have nothing to send, because the room is like that already: eg "off", while a player does not wake up. Then
@@ -779,10 +806,11 @@ defmodule Orac.House.State do
     cond do
       shown in [:on, :changing] and not again?(state, tile, shown) -> {:ok, [], state}
       shown == :on -> {:ok, actions, state}
-      tile.id == "off" and wakes?(state, room) -> {:ok, actions, look_out(state, tile, actions)}
-      actions != [] -> {:ok, actions, wait_for(state, tile, actions, later)}
-      so?(state, tile) -> {:ok, [], end_push(state, room)}
-      true -> {:error, :no_answer}
+      tile.turns_off? and wakes?(state, room) -> {:ok, actions, look_out(state, tile, actions)}
+      actions == [] and so?(state, tile) -> {:ok, [], end_push(state, room)}
+      actions == [] -> {:error, :no_answer}
+      tile.on == nil and later == [] -> {:ok, actions, end_push(state, room)}
+      true -> {:ok, actions, wait_for(state, tile, actions, later)}
     end
   end
 
@@ -932,57 +960,64 @@ defmodule Orac.House.State do
     ask(state, room, {:can_wake, Map.put(off, :sent, sent), awake})
   end
 
-  # Whether everything is as this tile of a room with no hub wants it.
+  # Whether everything is as this tile with steps wants it. Where nothing reports, that is so when all of them went out.
+  defp so?(_state, %{on: nil, steps: steps}), do: steps == []
   defp so?(state, %{on: {:all, conditions}}), do: Enum.all?(conditions, &holds?(state, &1))
 
   defp do_key(state, plan, of, key) do
     with :ok <- room_answers(state, plan),
-         {:ok, keys} <- keys(state, plan, of),
-         {:ok, use} <- Plan.key(keys, key) do
-      use_key(use, key, state, plan, keys)
+         {:ok, controls} <- controls(state, plan, of),
+         {:ok, use} <- Plan.key(controls, key) do
+      use_key(use, key, state, plan, controls)
     end
   end
 
-  defp keys(state, plan, :activity) do
-    with {:ok, name, _progress} <- activity(state, plan), do: {:ok, plan.keys[name]}
+  defp controls(state, plan, :activity) do
+    with {:ok, controls, _progress} <- activity(state, plan), do: {:ok, controls}
   end
 
-  defp keys(_state, plan, device_id) do
-    with {:ok, device} <- Plan.device(plan, device_id), do: {:ok, device.keys}
-  end
+  defp controls(_state, plan, device_id), do: Plan.device(plan, device_id)
 
-  defp use_key({:push, tile_id}, _key, state, plan, _keys), do: push_tile(state, plan, tile_id)
+  defp use_key({:push, tile_id}, _key, state, plan, _controls),
+    do: push_tile(state, plan, tile_id)
 
-  defp use_key({:direct, action, otherwise}, key, state, plan, keys) do
-    case state.heard[action.entity] do
-      %{state: "on", away?: false} -> {:ok, [action], state}
-      _not_connected -> use_key(otherwise, key, state, plan, keys)
+  defp use_key({:direct, own, by_hub}, key, state, plan, controls) do
+    case use_key(own, key, state, plan, controls) do
+      {:ok, actions, state} -> {:ok, actions, remember(state, key, player(by_hub))}
+      {:error, _reason} -> use_key(by_hub, key, state, plan, controls)
     end
   end
 
-  defp use_key({:if, condition, action}, key, state, plan, _keys) do
+  defp use_key({:if, condition, action}, key, state, plan, _controls) do
     if holds?(state, condition),
       do: {:ok, [action], state |> turn_off(key, plan) |> remember(key, player(action))},
       else: {:error, :no_answer}
   end
 
   # Nobody tells the app whether a film plays, so it goes by what it sent last to that device.
-  defp use_key(:play_or_pause, _key, state, plan, keys) do
-    turn = if MapSet.member?(state.paused, player(keys.pause)), do: :play, else: :pause
-    use_key(keys[turn], turn, state, plan, keys)
+  defp use_key(:play_or_pause, _key, state, plan, %{uses: uses} = controls) do
+    turn = if MapSet.member?(state.paused, player(uses.pause)), do: :play, else: :pause
+    use_key(uses[turn], turn, state, plan, controls)
   end
 
-  defp use_key(:speaker, key, state, plan, _keys) do
-    case volume(plan, state.heard[plan.speaker]) do
+  defp use_key({:speaker, speaker}, key, state, plan, _controls) do
+    case volume(state, plan, speaker) do
       nil -> {:error, :no_answer}
-      volume -> use_speaker(key, volume, state, plan.speaker)
+      volume -> use_speaker(key, volume, state, speaker)
     end
   end
 
-  defp use_key(action, key, state, _plan, _keys) do
-    if takes_keys?(state, action.entity),
-      do: {:ok, [action], state |> take_back(action) |> remember(key, player(action))},
-      else: {:error, :changing}
+  defp use_key(%{entity: hub} = by_hub, key, state, _plan, _controls) do
+    cond do
+      answers(state, hub) != :ok ->
+        {:error, :no_answer}
+
+      takes_keys?(state, hub) ->
+        {:ok, [by_hub], state |> take_back(by_hub) |> remember(key, player(by_hub))}
+
+      true ->
+        {:error, :changing}
+    end
   end
 
   # While a hub starts an activity, Home Assistant keeps every key for it, and at the end it sends them all at once. So
@@ -1014,10 +1049,14 @@ defmodule Orac.House.State do
   # A person who turns a device of the room off does not want what is on its way there. An "off" that is on its way
   # goes on.
   defp turn_off(state, :power_off, %{id: room} = plan) do
-    case {state.asked[room], wakes?(state, room), Plan.tile(plan, "off")} do
-      {{waits, _off, _awake}, _wakes?, _tile} when waits in @after_a_wake -> state
-      {_push, true, {:ok, off}} -> look_out(state, off, [])
-      _no_wake -> end_push(state, room)
+    off = Enum.find(plan.tiles, &match?(%{turns_off?: true, stops: _of_the_whole_room}, &1))
+
+    case state.asked[room] do
+      {waits, _off, _awake} when waits in @after_a_wake ->
+        state
+
+      _push ->
+        if off && wakes?(state, room), do: look_out(state, off, []), else: end_push(state, room)
     end
   end
 
@@ -1027,10 +1066,11 @@ defmodule Orac.House.State do
   defp remember(state, :play, player), do: %{state | paused: MapSet.delete(state.paused, player)}
   defp remember(state, _key, _player), do: state
 
-  # What plays: a device and the remote of its hub, or a device's own remote.
-  defp player({:direct, _action, by_the_hub}), do: player(by_the_hub)
+  # What plays: a device and the remote of its hub, or a device's own remote. One with both ways goes by its hub.
+  defp player({:direct, _own, by_hub}), do: player(by_hub)
   defp player({:if, _condition, action}), do: player(action)
   defp player(%{entity: remote, data: data}), do: {remote, data[:device]}
+  defp player(:play_or_pause), do: nil
 
   defp use_speaker(:mute, volume, state, speaker) do
     data = %{is_volume_muted: not volume.muted?}
@@ -1068,17 +1108,12 @@ defmodule Orac.House.State do
 
   defp ask(state, entity, request), do: %{state | asked: Map.put(state.asked, entity, request)}
 
-  # A room answers while its hub does. With no hub, one device that answers is enough. A room with
-  # nothing in it yet answers as soon as Home Assistant does.
-  defp room_answers(%{linked?: true}, %{remote: nil, appliances: []}), do: :ok
+  # One hub or one device that answers is enough. A room with nothing in it yet answers as soon as Home Assistant does.
+  defp room_answers(%{linked?: true}, %{answers: []}), do: :ok
 
-  defp room_answers(state, %{remote: nil, appliances: appliances}) do
-    if Enum.any?(appliances, &(answers(state, &1.player) == :ok)),
-      do: :ok,
-      else: {:error, :no_answer}
+  defp room_answers(state, %{answers: answers}) do
+    if Enum.any?(answers, &(answers(state, &1) == :ok)), do: :ok, else: {:error, :no_answer}
   end
-
-  defp room_answers(state, %{remote: remote}), do: answers(state, remote)
 
   defp tile_answers(_state, %{steps: _of_a_room_that_answers}), do: :ok
   defp tile_answers(state, %{entity: entity}), do: answers(state, entity)
@@ -1115,7 +1150,13 @@ defmodule Orac.House.State do
   defp answers(_state, _entity), do: {:error, :no_answer}
 
   defp tile(state, plan, tile) do
-    %Tile{id: tile.id, name: tile.name, state: shown(state, plan, tile)}
+    %Tile{
+      id: tile.id,
+      name: tile.name,
+      state: shown(state, plan, tile),
+      turns_off?: tile.turns_off?,
+      asks?: tile.asks?
+    }
   end
 
   defp shown(state, plan, tile), do: shown(state, plan, tile, newest(state, tile.entity))
@@ -1130,8 +1171,8 @@ defmodule Orac.House.State do
     end
   end
 
-  defp shown(_state, _plan, %{on: nil}, _request), do: nil
   defp shown(_state, _plan, %{id: id}, {:tile, %{id: id}, progress}), do: progress
+  defp shown(_state, _plan, %{on: nil}, _request), do: nil
   defp shown(_state, _plan, _tile, {:tile, _other, :changing}), do: :off
 
   # A room that does not answer keeps what it said last.
@@ -1154,33 +1195,40 @@ defmodule Orac.House.State do
   defp reported({:state, on}, %{state: on}), do: :on
   defp reported(_on, _report), do: :off
 
+  # The remote of the activity that starts or runs, and what reports the level of its sound.
   defp remote(state, plan) do
     case activity(state, plan) do
-      {:ok, name, progress} ->
-        has = has(plan.keys[name])
-
-        %Remote{
-          name: name,
+      {:ok, controls, progress} ->
+        remote = %Remote{
+          id: controls.id,
+          name: controls.name,
           state: progress,
-          has: has,
-          keys: working(state, plan, :activity),
-          text: text(state, plan, name),
-          panel: panel([[{:block, :remote}]], has)
+          has: controls.has,
+          keys: working(state, plan, controls),
+          asks: controls.asks,
+          text: text(state, controls),
+          panel: controls.panel,
+          words: controls.words
         }
 
+        {remote, controls.level}
+
       {:error, :nothing_runs} ->
-        nil
+        {nil, plan.level}
     end
   end
 
-  defp text(state, plan, activity) do
-    with {:ok, keyboard} <- Plan.keyboard(plan, activity),
+  defp text(state, controls) do
+    with {:ok, keyboard} <- keyboard(controls),
          {:ok, field} <- field(state, keyboard) do
       %{device: keyboard.device, field: field}
     else
       {:error, :no_such_key} -> nil
     end
   end
+
+  defp keyboard(%{keyboard: nil}), do: {:error, :no_such_key}
+  defp keyboard(%{keyboard: keyboard}), do: {:ok, keyboard}
 
   # Whether an app has a text field open. An Apple TV whose sensor nobody has heard of takes no text. One whose sensor
   # is away has no field open.
@@ -1199,51 +1247,58 @@ defmodule Orac.House.State do
   defp takes_text(state, %{takes_text: takes_text}, _open_or_unknown),
     do: if(holds?(state, takes_text), do: :ok, else: {:error, :no_answer})
 
-  defp device(state, plan, device, volume) do
-    has = has(device.keys)
-
+  defp device(state, plan, controls) do
     %Device{
-      id: device.id,
-      name: device.name,
-      has: has,
-      keys: working(state, plan, device.id),
-      off?: device.asleep != nil and holds?(state, device.asleep),
-      volume: volume,
-      panel: panel(if(has -- Key.sound() == [], do: @sound_panel, else: @panel), has)
+      id: controls.id,
+      name: controls.name,
+      state: nil,
+      has: controls.has,
+      keys: working(state, plan, controls),
+      asks: controls.asks,
+      off?: controls.asleep != [] and Enum.all?(controls.asleep, &holds?(state, &1)),
+      volume: volume(state, plan, controls.level),
+      panel: controls.panel,
+      words: controls.words
     }
   end
 
-  defp has(keys), do: Enum.filter(Key.all(), &is_map_key(keys, &1))
-
-  defp panel(rows, has) do
-    keys = for key <- has, do: {key, Key.label(key)}
-    Panel.new(rows, rows, %{keys: keys, inputs: Key.inputs()})
-  end
-
-  defp room_panel(plan) do
-    rows = [for(tile <- plan.tiles, do: {:tile, tile.id, nil}), [:rest]]
-    Panel.room(rows, rows, Enum.map(plan.tiles ++ plan.devices, & &1.id))
-  end
-
   # A key is on the screen when a press of it would do something now, and only then.
-  defp working(state, plan, of),
-    do: Enum.filter(Key.all(), &match?({:ok, _actions, _state}, do_key(state, plan, of, &1)))
-
-  # The activity that starts or runs. Its tile has the same name. A tile with no keys is none, eg the
-  # one that turns the room off.
-  defp activity(state, plan) do
-    Enum.find_value(plan.tiles, {:error, :nothing_runs}, fn %{name: name} = tile ->
-      shown = is_map_key(plan.keys, name) && shown(state, plan, tile)
-      if shown in [:changing, :on], do: {:ok, name, shown}
-    end)
+  @spec working(t(), Plan.t(), Controls.t()) :: [Key.t() | String.t()]
+  defp working(state, plan, %{has: has, uses: uses} = controls) do
+    if room_answers(state, plan) == :ok,
+      do: Enum.filter(has, &match?({:ok, _, _}, use_key(uses[&1], &1, state, plan, controls))),
+      else: []
   end
 
-  # The volume of a room. Its speaker keeps the old level while it starts to play the television. In a room
-  # with no hub, the television is the speaker, and it has no such start.
-  defp volume(%{remote: remote}, %{back_to: level} = speaker) when remote != nil and level != nil,
-    do: %{reported_volume(speaker) | level: level}
+  # The activity that starts or runs. In a room with a hub, a person can have an activity with steps on beside the one of
+  # the hub. Then the one that starts counts.
+  defp activity(state, plan) do
+    running =
+      for %{id: id} = controls <- plan.activities,
+          {:ok, tile} = Plan.tile(plan, id),
+          shown = shown(state, plan, tile),
+          shown in [:changing, :on],
+          do: {controls, shown}
 
-  defp volume(_plan, speaker), do: reported_volume(speaker)
+    case List.keyfind(running, :changing, 1, List.first(running)) do
+      nil -> {:error, :nothing_runs}
+      {controls, shown} -> {:ok, controls, shown}
+    end
+  end
+
+  # What this entity reports of its sound. A speaker keeps the old level while it starts to play its television. A
+  # television has no such start.
+  defp volume(state, plan, entity) do
+    case state.heard[entity] do
+      %{back_to: level} = heard when level != nil ->
+        if entity in plan.speakers,
+          do: %{reported_volume(heard) | level: level},
+          else: reported_volume(heard)
+
+      heard ->
+        reported_volume(heard)
+    end
+  end
 
   defp reported_volume(%{away?: true}), do: nil
 
