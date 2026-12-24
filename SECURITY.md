@@ -24,7 +24,7 @@ There is no release yet, so each fix goes into `main`. After the first release, 
 - **From outside, use a VPN** into your home network.
 - **Some visitors must not push keys?** Put them on a guest network, if your router keeps that network apart.
 
-With `mix phx.server`, only your own computer can open the page. `LISTEN_ALL=1` lets in your home network, as the [README](README.md) says. The one file from `bin/devbin build` lets it in from the first start. In Home Assistant OS, only a person with a login there can open Orac, until an administrator lets in the phones and tablets.
+With `mix phx.server`, only your own computer can open the page. `LISTEN_ALL=1` lets in your home network, as the [README](README.md) says. The one file from `bin/devbin build` and the image for Docker let it in from the first start. In Home Assistant OS, only a person with a login there can open Orac, until an administrator lets in the phones and tablets.
 
 **A web site that you have open cannot push your keys.** Orac answers only to an address or a name that belongs to a home network:
 
@@ -32,7 +32,7 @@ With `mix phx.server`, only your own computer can open the page. `LISTEN_ALL=1` 
 - a name with no dot, eg `my-computer`
 - a name that ends in `.local`, `.internal` or `.home.arpa`, or in `.ts.net` from the VPN Tailscale
 
-If you use another name of your own, add it to the start: `LISTEN_ALL=1 PHX_HOST=orac.example.org mix phx.server`.
+If you use another name of your own, add it to the start: `LISTEN_ALL=1 PHX_HOST=orac.example.org mix phx.server`. With Docker, put `PHX_HOST: orac.example.org` under `environment`.
 
 **Keep your secrets to yourself.** They are your key for Claude, Orac's login at Home Assistant, and a key of Orac's own. Orac writes none of them into its log. Put them into no issue, no picture and no pull request. If somebody else has seen one of them, make it worthless:
 
@@ -40,7 +40,7 @@ If you use another name of your own, add it to the start: `LISTEN_ALL=1 PHX_HOST
 - **The login, in the file `home_assistant`:** open your user profile in Home Assistant, and then **Security**. Under **Refresh tokens**, delete the one with Orac's address. Orac's page then asks you to sign in again.
 - **Orac's own key, in the file `signing_key`:** delete the file and start Orac again. Then Orac makes a new key.
 
-Both files are in `~/Library/Application Support/orac` on a Mac, and in `~/.local/share/orac` on Linux. In Docker, they are in `/data`.
+Both files are in `~/Library/Application Support/orac` on a Mac, and in `~/.local/share/orac` on Linux. With Docker, they are in the folder `orac`, in the folder with the configuration of Home Assistant. A backup of Home Assistant can have your secrets in it, so keep it as safe as a password.
 
 You sign in on Home Assistant's own page, so Orac never sees your name or your password there.
 

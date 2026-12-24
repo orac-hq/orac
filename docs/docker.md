@@ -27,7 +27,7 @@ You need a Linux computer that is always on, with [Docker and Compose](https://d
    - `TZ` is [your time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones).
    - `/PATH_TO_YOUR_CONFIG` is the folder with the configuration of Home Assistant. Orac makes its own folder `orac` there, so a backup of Home Assistant has it too.
    - `HOME_ASSISTANT` stays as it is when Home Assistant runs on this same computer. If not, it is the address, eg `http://192.168.77.5:8123`. You find the number in Home Assistant, under `Settings`, `System` and `Network`. A name such as `homeassistant.local` often does not work inside Docker.
-3. In the folder of that file, run `docker compose up --detach`.
+3. In the folder of that file, run `docker compose up --detach orac`.
 4. In a browser, open port 4650 of this computer, eg `http://my-computer.local:4650`. Push `Sign in with Home Assistant`. You do that once, and then nobody at home has to sign in.
 
 Everybody on your home network can then push every key, also a guest. **Never open this port to the internet.**
@@ -36,7 +36,13 @@ Everybody on your home network can then push every key, also a guest. **Never op
 
 At first, Orac says "Orac is not set up yet." It reads your house from small text files, one for each device, and you write them. [This page](files.md) has every line that they can have.
 
-They are in the folder `orac/config`, beside the configuration of Home Assistant. The file of a TV is `orac/config/home/living-room/tv.device`, for example. The folder belongs to the user `root`, as the one of Home Assistant does, so you may need `sudo` to write there.
+They go into the folder `orac/config`, in the folder with the configuration of Home Assistant. It is not there at first, so make it, with a folder for your first room:
+
+```bash
+sudo mkdir -p /PATH_TO_YOUR_CONFIG/orac/config/home/living-room
+```
+
+The file of a TV there is `tv.device`, for example. The folder belongs to the user `root`, as the one of Home Assistant does, so you may need `sudo` to write there. The log calls it `/data/config`.
 
 Orac takes in a file about 2 seconds after you save it. If a line in it is wrong, `docker compose logs orac` says which one, and what to write.
 
@@ -44,7 +50,7 @@ Orac takes in a file about 2 seconds after you save it. If a line in it is wrong
 
 Push the microphone at the top right, and write what you want, eg `turn the TV off`. Claude, the AI from Anthropic, does it. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
 
-Make the key as [Anthropic's page](https://platform.claude.com/docs/en/get-api-key) says. Then put two more lines into `compose.yaml`, so that this part has four, and run `docker compose up --detach` again:
+Make the key as the first step under `Claude` in [the help of the app](../packaging/app/DOCS.md#claude) says. Then put two more lines into `compose.yaml`, so that this part has four, and run `docker compose up --detach orac` again:
 
 ```yaml
 environment:
@@ -54,15 +60,23 @@ environment:
   ORAC_CLAUDE_LIMIT: 2
 ```
 
-`ORAC_CLAUDE_LIMIT` is the limit for one day, in US dollars, for the whole house. With 0, Claude is off. [The page of the app](../packaging/app/DOCS.md#claude) says more about what Claude gets, and about the cost.
+`ORAC_CLAUDE_LIMIT` is the limit for one day, in US dollars, for the whole house. With 0, Claude is off. The help of the app also says what Claude gets, and what more you can do about the cost.
 
 The key is now in `compose.yaml`, so keep that file to yourself.
 
 ## Update, and go back
 
 ```bash
-docker compose pull
-docker compose up --detach
+docker compose pull orac
+docker compose up --detach orac
 ```
 
-An update leaves the folder `orac` alone. To go back, write the version that you had into `compose.yaml` in place of `latest`, eg `orac:1.0.0`, and run the second line again. Write `latest` again when you want the next update.
+With `orac` at the end, both commands leave your Home Assistant as it is, also when it is in the same file. An update changes nothing in the folder `orac`.
+
+To go back, write the version that you had into `compose.yaml` in place of `latest`, eg `orac:1.0.0`, and run the second line again. Write `latest` again when you want the next update.
+
+## If something does not work
+
+`docker compose logs orac` shows what Orac says. It can say more: put `ORAC_DETAILED_LOG: "true"` under `environment`, and run `docker compose up --detach orac`. The log then has each push in your home, so take that line out again later.
+
+[The help of the app](../packaging/app/DOCS.md#help) says how to open an issue, and what to leave out of it.
