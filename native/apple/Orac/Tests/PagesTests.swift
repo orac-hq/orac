@@ -166,12 +166,31 @@ final class PagesTests: XCTestCase {
     XCTAssertEqual(orac.asked, ["/"])
   }
 
+  /// The house has answered then, so nobody reads that the app is reconnecting.
+  func testAPageThatHasBegunToComeNeedsNoWords() async throws {
+    let slow = MadeUpOrac.Answer.page(
+      MadeUpOrac.page(saysReadyAfter: 1_200), after: .milliseconds(1_200))
+    let address = try await start(MadeUpOrac(slow))
+    // The first page of all takes a while, because the system starts a process.
+    let pages = pages(beforeWords: .seconds(2), forAnswer: .seconds(10))
+    pages.open(Address(typed: try await start(MadeUpOrac())))
+    try await until("the first page is there") { pages.stage == .open }
+    var stages: [Pages.Stage] = []
+    pages.changed = { [unowned pages] in stages.append(pages.stage) }
+    pages.open(Address(typed: address))
+    try await until("the slow page is there") { pages.stage == .open }
+    XCTAssertEqual(stages, [.opening, .open])
+  }
+
   func testAPageThatIsNotOfOracIsNoHouse() async throws {
-    let orac = try MadeUpOrac(.page("<p>The page of something else</p>"))
+    let other = MadeUpOrac.Answer.page(
+      "<p>The page of something else</p>", after: .milliseconds(300))
+    let orac = try MadeUpOrac(other)
     let pages = pages()
     pages.open(Address(typed: try await start(orac)))
+    try await until("the connection is down") { pages.stage == .down }
     try await until("the app has asked again") { orac.asked.count > 1 }
-    XCTAssertTrue(pages.stage.isSilent)
+    XCTAssertEqual(pages.stage, .down)
   }
 
   func testAnAddressThatIsNoneIsSilent() {

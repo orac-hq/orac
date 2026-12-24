@@ -88,12 +88,23 @@ final class WayTests: XCTestCase {
     let (home, office) = (try await place("home"), try await place("office"))
     office.orac.answer("/app/house", .status(404))
     nearby.show(MadeUpComputer())
-    let way = way(to: home, office, toSettle: .milliseconds(400))
+    let way = way(to: home, office, toSettle: .milliseconds(800), betweenRounds: .seconds(60))
     way.wake()
-    try await Task.sleep(for: .milliseconds(100))
+    try await until("the first house has answered") { home.orac.asked == ["/app/house"] }
     office.orac.answer("/app/house", .json(#"{"id": "office", "name": "Home"}"#))
+    nearby.show(MadeUpComputer(), MadeUpComputer())
     try await until("the app asks") { way.silence == .which(nil) }
     XCTAssertEqual(way.strangers, [home.house, office.house])
+  }
+
+  func testTheAppWaitsAMomentForAComputerThatIsSlow() async throws {
+    let (home, friend) = (try await place("home"), try await place("friend"))
+    houses.opened(home.house)
+    nearby.show(MadeUpComputer(after: .milliseconds(200)))
+    let way = way(to: friend, toSettle: .milliseconds(800), betweenRounds: .seconds(60))
+    way.showList()
+    way.wake()
+    try await until("the new house is in the list") { way.strangers == [friend.house] }
   }
 
   func testAComputerThatIsNewGetsAQuestionSoon() async throws {
@@ -107,10 +118,33 @@ final class WayTests: XCTestCase {
 
   func testAComputerThatHasGoneHoldsUpNobody() async throws {
     let home = try await place("home")
-    nearby.show(MadeUpComputer(nil), MadeUpComputer())
+    nearby.show(MadeUpComputer(after: .seconds(60)), MadeUpComputer())
     let way = way(to: home)
     way.wake()
     try await untilOpen(home.house, in: way)
+  }
+
+  /// On Wi-Fi, the question for a number can get lost. Then it comes late.
+  func testTheAppWaitsForANumberThatComesLate() async throws {
+    let home = try await place("home")
+    nearby.show(MadeUpComputer(after: .milliseconds(500)))
+    let way = way(to: home, betweenRounds: .seconds(60))
+    way.wake()
+    try await untilOpen(home.house, in: way)
+  }
+
+  func testNothingReconnectsBeforeTheFirstPage() async throws {
+    let home = try await place("home")
+    home.orac.answer(.nothing)
+    nearby.show(MadeUpComputer())
+    let way = way(to: home, beforeDown: .milliseconds(400))
+    way.wake()
+    var seen: [Silence?] = []
+    try await until("the connection is down") {
+      seen.append(way.silence)
+      return way.silence == .down
+    }
+    XCTAssertTrue(seen.dropLast().allSatisfy { $0 == .looking })
   }
 
   func testTheFirstStartShowsBothNamesWhenTwoHousesAnswer() async throws {
@@ -568,15 +602,19 @@ final class WayTests: XCTestCase {
     let (home, other) = (try await place("home"), try await place("other"))
     let there = try XCTUnwrap(URL(string: "/app/house", relativeTo: other.house.address.url))
     home.orac.answer("/app/house", .moved(to: there.absoluteString))
-    let answers = await House.at([home.house.address])
+    let answers = await answers(at: home.house.address)
     XCTAssertEqual(answers, [])
   }
 
   func testAHouseThatAnswersTwiceCountsOnce() async throws {
     let home = try await place("home")
     let name = try XCTUnwrap(Address(typed: "localhost:\(home.port)"))
-    let answers = await House.at([name, home.house.address])
+    let answers = await answers(at: name, home.house.address)
     XCTAssertEqual(answers, [House(about: home.house.about, address: name)])
+  }
+
+  private func answers(at addresses: Address...) async -> [House] {
+    await House.round(at: addresses, beside: [], ports: [], toSettle: .zero).houses
   }
 
   // MARK: The houses that the app keeps

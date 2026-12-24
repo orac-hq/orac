@@ -52,9 +52,10 @@ extension NWEndpoint: Computer {
     let ip = parameters.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options
     ip?.version = .v4
     let connection = NWConnection(to: self, using: parameters)
-    // One that has gone stays announced for up to an hour.
+    // One that has gone stays announced for up to an hour. And on Wi-Fi, the
+    // question for a number can get lost: the system asks again after a second.
     let limit = Task {
-      try await Task.sleep(for: .seconds(1))
+      try await Task.sleep(for: .seconds(2))
       connection.cancel()
     }
     defer {
@@ -80,29 +81,54 @@ extension NWEndpoint: Computer {
   }
 }
 
-extension [any Computer] {
-  /// One that has gone has no number, and it holds up nobody.
-  func numbers() async -> Set<String> {
-    await withTaskGroup { group in
-      for computer in self { group.addTask { await computer.number() } }
-      return await group.reduce(into: []) { if let number = $1 { $0.insert(number) } }
-    }
-  }
-}
-
 extension House {
-  /// The houses at these addresses. A house can answer at two of them, eg at its
-  /// name and at its number. Then the first one counts.
-  static func at(_ addresses: [Address]) async -> [House] {
+  /// One round of questions: at each address that the app knows, and beside each
+  /// Home Assistant. `isClosed` says that there is one, and that no Orac answers.
+  ///
+  /// The computers at home show themselves one after the other, and one that has
+  /// gone says nothing for a while. So the round ends this long after its first
+  /// house. Without a house, it waits for all.
+  static func round(
+    at known: [Address], beside computers: [any Computer], ports: [Int], toSettle: Duration
+  ) async -> (houses: [House], isClosed: Bool) {
+    // By the number of the computer. The addresses that the app knows come first.
+    var found: [String: [House]] = [:]
+    await withTaskGroup(of: [String: [House]]?.self) { group in
+      group.addTask { ["": await at(known)] }
+      for computer in computers {
+        group.addTask {
+          guard let number = await computer.number() else { return [:] }
+          return [number: await at(ports.compactMap { Address(typed: "\(number):\($0)") })]
+        }
+      }
+      for await part in group {
+        guard let part else { break }
+        found.merge(part) { first, _ in first }
+        guard part.contains(where: { !$0.value.isEmpty }) else { continue }
+        group.addTask {
+          try? await Task.sleep(for: toSettle)
+          return nil
+        }
+      }
+      group.cancelAll()
+    }
+    // A house can answer at two addresses, eg at its name and at its number. Then
+    // the first one counts.
+    let houses = found.sorted { $0.key < $1.key }.flatMap(\.value).reduce(into: [House]()) {
+      houses, house in
+      if !houses.contains(where: { $0.id == house.id }) { houses.append(house) }
+    }
+    return (houses, houses.isEmpty && found.count > 1)
+  }
+
+  private static func at(_ addresses: [Address]) async -> [House] {
     let answers = await withTaskGroup { group in
       for (place, address) in addresses.enumerated() {
         group.addTask { (place, await at(address)) }
       }
       return await group.reduce(into: [Int: House]()) { $0[$1.0] = $1.1 }
     }
-    return answers.sorted { $0.key < $1.key }.map(\.value).reduce(into: []) { houses, house in
-      if !houses.contains(where: { $0.id == house.id }) { houses.append(house) }
-    }
+    return answers.sorted { $0.key < $1.key }.map(\.value)
   }
 
   /// An Orac at home answers in a few milliseconds, so nobody waits for longer

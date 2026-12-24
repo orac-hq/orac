@@ -20,7 +20,8 @@ final class Pages: NSObject {
   }
 
   struct Patience {
-    /// A page that comes within this time needs no words.
+    /// A page that comes within this time needs no words. One that has begun to
+    /// come gets the same time once more.
     var beforeWords = Duration.seconds(1)
     /// How long the app is only reconnecting. After it, the connection is down.
     var beforeDown = Duration.seconds(3)
@@ -118,10 +119,7 @@ final class Pages: NSObject {
 
   private func ask(after time: Duration) {
     asking?.cancel()
-    asking = Task { [weak self] in
-      try await Task.sleep(for: time)
-      self?.ask()
-    }
+    asking = .later(time) { [weak self] in self?.ask() }
   }
 
   private func askNoMore() {
@@ -143,18 +141,18 @@ final class Pages: NSObject {
     talk.stop()
     waiting?.cancel()
     switch stage {
-    case .opening: wait(patience.beforeWords) { $0.silent() }
+    case .opening: waitForPage()
     case .reconnecting: wait(patience.beforeDown) { $0.stage = .down }
     case .nowhere, .open, .down: break
     }
     changed()
   }
 
+  private func waitForPage() { wait(patience.beforeWords) { $0.silent() } }
+
   private func wait(_ time: Duration, then act: @escaping @MainActor (Pages) -> Void) {
-    waiting = Task { [weak self] in
-      try await Task.sleep(for: time)
-      if let self { act(self) }
-    }
+    waiting?.cancel()
+    waiting = .later(time) { [weak self] in if let self { act(self) } }
   }
 
   fileprivate func heard(_ message: WKScriptMessage) {
@@ -266,6 +264,7 @@ extension Pages: WKNavigationDelegate {
     guard let page, page == asked else { return }
     asked = nil
     ask(after: patience.forAnswer)
+    if stage == .opening { waitForPage() }
   }
 
   func webView(

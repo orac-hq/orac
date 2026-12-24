@@ -49,13 +49,20 @@ final class MadeUpNearby: Nearby {
   }
 }
 
-/// A computer of that network. Without a number, it is one that has gone.
+/// A computer of that network. It says its number after a while.
 final class MadeUpComputer: Computer {
-  private let state: Mutex<String?>
+  private let state: Mutex<String>
+  private let time: Duration
 
-  init(_ number: String? = "127.0.0.1") { state = Mutex(number) }
+  init(_ number: String = "127.0.0.1", after time: Duration = .zero) {
+    state = Mutex(number)
+    self.time = time
+  }
 
   func move(to number: String) { state.withLock { $0 = number } }
 
-  func number() async -> String? { state.withLock { $0 } }
+  func number() async -> String? {
+    guard (try? await Task.sleep(for: time)) != nil else { return nil }
+    return state.withLock { $0 }
+  }
 }

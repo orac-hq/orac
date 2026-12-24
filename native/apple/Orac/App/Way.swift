@@ -8,7 +8,8 @@ final class Way {
     /// On the first start, the app looks for this long before it shows the
     /// field for an address.
     var beforeField = Duration.seconds(3)
-    /// The computers at home show themselves one after the other.
+    /// The computers at home show themselves one after the other. So the app
+    /// waits this long after the first house.
     var toSettle = Duration.milliseconds(500)
     /// The time from the last answers to the next questions.
     var betweenRounds = Duration.seconds(1)
@@ -123,18 +124,12 @@ final class Way {
   private func arrive() {
     arriving?.cancel()
     guard pages.stage == .open else { return }
-    arriving = Task { [weak self, patience] in
-      try await Task.sleep(for: patience.toArrive)
-      self?.isArriving = false
-    }
+    arriving = .later(patience.toArrive) { [weak self] in self?.isArriving = false }
   }
 
   private func waitForField() {
     waiting?.cancel()
-    waiting = Task { [weak self, patience] in
-      try await Task.sleep(for: patience.beforeField)
-      self?.needsField = true
-    }
+    waiting = .later(patience.beforeField) { [weak self] in self?.needsField = true }
   }
 }
 
@@ -149,7 +144,7 @@ extension Way {
       looking = Task { [weak self, nearby] in
         for await sight in nearby.look() { self?.saw(sight) }
       }
-      ask(after: .zero)
+      ask()
     } else {
       looking?.cancel()
       asking?.cancel()
@@ -162,14 +157,13 @@ extension Way {
     case .isAllowed(let isAllowed): self.isAllowed = isAllowed
     case .computers(let computers):
       self.computers = computers
-      ask(after: patience.toSettle)
+      ask()
     }
   }
 
-  private func ask(after time: Duration) {
+  private func ask() {
     asking?.cancel()
     asking = Task { [weak self, patience] in
-      try await Task.sleep(for: time)
       while true {
         await self?.askAll()
         try await Task.sleep(for: patience.betweenRounds)
@@ -179,14 +173,11 @@ extension Way {
 
   /// Asks each address that the app knows, and each computer that it sees.
   private func askAll() async {
-    let seen = await computers.numbers().sorted().flatMap { number in
-      ports.compactMap { Address(typed: "\(number):\($0)") }
-    }
-    let answers = await House.at(houses.all.map(\.address) + seen)
+    let round = await House.round(
+      at: houses.all.map(\.address), beside: computers, ports: ports, toSettle: patience.toSettle)
     guard !Task.isCancelled else { return }
 
-    found = answers
-    isClosed = found.isEmpty && !seen.isEmpty
+    (found, isClosed) = round
     openByItself()
   }
 
@@ -216,9 +207,9 @@ extension Way {
   }
 
   /// The houses that have answered and that the person has never opened.
-  var strangers: [House] {
-    found.filter { house in !houses.all.contains { $0.id == house.id } }
-  }
+  var strangers: [House] { found.filter { !hasOpened($0) } }
+
+  private func hasOpened(_ house: House) -> Bool { houses.all.contains { $0.id == house.id } }
 
   /// What the app itself shows. It is `nil` while the page is there.
   var silence: Silence? {
@@ -229,7 +220,10 @@ extension Way {
     case .opening:
       if house == nil { return .which(nil) }
       return houses.all.isEmpty ? .looking : .nothing
-    case .reconnecting: return house == nil ? .which(.noAnswer) : .reconnecting
+    case .reconnecting:
+      guard let house else { return .which(.noAnswer) }
+      // Before the first page of a house, nothing was ever connected.
+      return hasOpened(house) ? .reconnecting : .looking
     case .down: return house == nil ? .which(.noAnswer) : .down
     }
   }

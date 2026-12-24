@@ -120,7 +120,7 @@ final class Talk {
       }
       if !Task.isCancelled { self?.end() }
     }
-    limit = after(patience.inAll)
+    limit = .later(patience.inAll) { [weak self] in self?.end() }
   }
 
   private func heard(_ words: String) {
@@ -129,14 +129,7 @@ final class Talk {
     guard words != self.words else { return }
     self.words = words
     silence?.cancel()
-    silence = after(patience.afterWord)
-  }
-
-  private func after(_ time: Duration) -> Task<Void, any Error> {
-    Task { [weak self] in
-      try await Task.sleep(for: time)
-      self?.end()
-    }
+    silence = .later(patience.afterWord) { [weak self] in self?.end() }
   }
 
   private func failed(_ why: any Error) {
