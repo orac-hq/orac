@@ -12,7 +12,7 @@ if [[ $OSTYPE != darwin* ]]; then
   print -u2 'apple: this needs a Mac'
   exit 1
 fi
-swift format lint --strict --recursive native/apple/Orac/App native/apple/Orac/Tests
+swift format lint --strict --recursive native/apple/Orac/{App,Keys,Shared,Tests}
 test/testflight.zsh
 packaging/testflight.zsh check
 print 'apple: all right'

@@ -1,0 +1,101 @@
+import Foundation
+
+/// What the app asks an Orac without a page (`OracWeb.AppController`). Nobody
+/// answers here when the person is not at home.
+enum Door {
+  /// A house, with its keys as they are at this moment.
+  struct Sight {
+    let house: House
+    let rooms: [Key.Room]
+  }
+
+  enum Answer: Equatable {
+    /// The state after the push. `nil` says that Orac does not know it.
+    case done(Key.State?)
+    /// A person has to say yes first. Nothing has happened yet.
+    case asks
+  }
+
+  static func look(at address: Address, by line: URLSession) async -> Sight? {
+    guard let said: Said = await answer(to: question(address, "app/house"), by: line) else {
+      return nil
+    }
+    let rooms = (said.rooms ?? []).map { room in
+      Key.Room(name: room.name, keys: room.keys.map { $0.now(in: room.name, of: said.id) })
+    }
+    let about = House.About(id: said.id, name: said.name)
+    return Sight(house: House(about: about, address: address), rooms: rooms)
+  }
+
+  /// Without a turn, a push does what a push on the tile does.
+  static func push(_ key: Key, _ turn: Key.Turn?, at address: Address) async -> Answer? {
+    var push = ["house": key.house, "id": key.path, "by": "hand"]
+    push["turn"] = turn?.rawValue
+    var question = question(address, "app/push")
+    question.httpMethod = "POST"
+    question.setValue("application/json", forHTTPHeaderField: "content-type")
+    question.httpBody = try? JSONEncoder().encode(push)
+    guard let said: Said.Thing = await answer(to: question, by: patient) else { return nil }
+    return said.asks == true ? .asks : .done(said.now)
+  }
+
+  /// An Orac at home answers in a few milliseconds. So who looks for one waits for
+  /// a second at most.
+  static let quick = line(1)
+  /// The Wi-Fi of a phone in a pocket can need a moment.
+  static let calm = line(2)
+  /// Orac waits for up to two seconds until a thing has done it, and only then it
+  /// answers.
+  static let patient = line(5)
+
+  private static func line(_ seconds: TimeInterval) -> URLSession {
+    let settings = URLSessionConfiguration.ephemeral
+    settings.timeoutIntervalForRequest = seconds
+    settings.timeoutIntervalForResource = seconds
+    settings.httpMaximumConnectionsPerHost = Address.ports.count
+    return URLSession(configuration: settings)
+  }
+
+  private static func question(_ address: Address, _ path: String) -> URLRequest {
+    var question = URLRequest(url: address.url.appending(path: path))
+    question.setValue("1", forHTTPHeaderField: "x-orac-app")
+    return question
+  }
+
+  /// An answer that comes from another place does not count.
+  private static func answer<Words: Decodable>(
+    to question: URLRequest, by line: URLSession
+  ) async -> Words? {
+    guard let (said, answer) = try? await line.data(for: question),
+      let asked = question.url, let place = answer.url, Origin(place) == Origin(asked)
+    else { return nil }
+    return try? JSONDecoder().decode(Words.self, from: said)
+  }
+}
+
+/// The words of `OracWeb.AppController`. An Orac that is older than the keys has
+/// no rooms in its answer.
+private struct Said: Decodable {
+  struct Room: Decodable {
+    let name: String
+    let keys: [Thing]
+  }
+
+  struct Thing: Decodable {
+    let id: String
+    let name: String
+    let `is`: [String]
+    let state: String?
+    let asks: Bool?
+
+    var now: Key.State? { state.flatMap(Key.State.init) }
+
+    func now(in room: String, of house: String) -> Key.Now {
+      .init(key: Key(house: house, path: id, name: name, room: room, types: self.is), state: now)
+    }
+  }
+
+  let id: String
+  let name: String
+  let rooms: [Room]?
+}

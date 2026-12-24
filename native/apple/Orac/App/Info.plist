@@ -17,6 +17,9 @@
 	<string>Orac looks for your house there.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Orac writes down what you say to Claude. The sound stays on this device.</string>
+	<!-- The folder that the app and its keys share. -->
+	<key>OracGroup</key>
+	<string>group.$(ORAC_ID)</string>
 	<!-- A person holds the app's icon and gets the list of the houses, also with only one house. -->
 	<key>UIApplicationShortcutItems</key>
 	<array>

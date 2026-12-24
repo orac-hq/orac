@@ -24,7 +24,7 @@ defmodule OracWeb.HouseLive do
 
   alias Orac.{Chat, House}
   alias Orac.House.{Device, Panel, Room}
-  alias OracWeb.{Buttons, HiddenRooms, Layouts, Question, Ring, SentText, Tiles}
+  alias OracWeb.{AppKeys, Buttons, HiddenRooms, Layouts, Question, Ring, SentText, Tiles}
 
   # How long after its text an Apple TV can still say that its field is closed.
   @settles :timer.seconds(1)
@@ -59,6 +59,7 @@ defmodule OracWeb.HouseLive do
        page: nil,
        question: nil,
        asked: nil,
+       from_the_app: nil,
        sent: nil,
        made_up?: Layouts.made_up?()
      )
@@ -234,10 +235,26 @@ defmodule OracWeb.HouseLive do
     end
   end
 
+  # A push on a key of the native app, eg on the Lock Screen, that needs a yes. The page with the thing shows the question. So
+  # the person then sees what the answer does.
+  def handle_event("ask", %{"id" => id} = push, %{assigns: %{rooms: rooms}} = socket) do
+    case AppKeys.question(id, turn(push["turn"]), rooms) do
+      {:ok, room, about} ->
+        {:noreply, socket |> assign(from_the_app: about) |> show_thing(room, id)}
+
+      :error ->
+        {:noreply, socket}
+    end
+  end
+
   def handle_event("again", _params, socket) do
     :ok = Chat.clear(socket.assigns.chat_id)
     {:noreply, socket}
   end
+
+  defp turn("on"), do: :on
+  defp turn("off"), do: :off
+  defp turn(nil), do: nil
 
   defp yes_or_no("yes"), do: :yes
   defp yes_or_no("no"), do: :no
@@ -482,7 +499,13 @@ defmodule OracWeb.HouseLive do
     |> assign(silent: Tiles.silent(socket.assigns.rooms))
     |> title()
     |> scroll()
+    |> ask_for_the_app()
   end
+
+  defp ask_for_the_app(%{assigns: %{from_the_app: nil}} = socket), do: socket
+
+  defp ask_for_the_app(%{assigns: %{from_the_app: about}} = socket),
+    do: socket |> assign(from_the_app: nil) |> ask(about)
 
   # A person who leaves the remote has seen what became of the text, unless that is still open.
   defp forget_word(%{assigns: %{page: :home, sent: %SentText{word: word}}} = socket)
@@ -587,6 +610,13 @@ defmodule OracWeb.HouseLive do
     if Tiles.remote?(rooms, room),
       do: socket |> assign(room: room) |> push_patch(to: ~p"/"),
       else: push_patch(socket, to: Tiles.path(room))
+  end
+
+  # The page that has the tile of this thing. An activity is on the remote of its room.
+  defp show_thing(socket, room, id) do
+    if find_device(room, id),
+      do: push_patch(socket, to: Tiles.path(room)),
+      else: open_room(socket, room)
   end
 
   # A room can have more tiles than fit on a screen. The one with the ring, or the one that runs,

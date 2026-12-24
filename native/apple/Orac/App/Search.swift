@@ -124,30 +124,10 @@ extension House {
   private static func at(_ addresses: [Address]) async -> [House] {
     let answers = await withTaskGroup { group in
       for (place, address) in addresses.enumerated() {
-        group.addTask { (place, await at(address)) }
+        group.addTask { (place, await Door.look(at: address, by: Door.quick)?.house) }
       }
       return await group.reduce(into: [Int: House]()) { $0[$1.0] = $1.1 }
     }
     return answers.sorted { $0.key < $1.key }.map(\.value)
   }
-
-  /// An Orac at home answers in a few milliseconds, so nobody waits for longer
-  /// than a second.
-  private static func at(_ address: Address) async -> House? {
-    var question = URLRequest(url: address.url.appending(path: "app/house"))
-    question.setValue("1", forHTTPHeaderField: "x-orac-app")
-    guard let (said, answer) = try? await line.data(for: question),
-      let place = answer.url, Origin(place) == address.origin,
-      let about = try? JSONDecoder().decode(About.self, from: said)
-    else { return nil }
-    return House(about: about, address: address)
-  }
-
-  private static let line = {
-    let settings = URLSessionConfiguration.ephemeral
-    settings.timeoutIntervalForRequest = 1
-    settings.timeoutIntervalForResource = 1
-    settings.httpMaximumConnectionsPerHost = Address.ports.count
-    return URLSession(configuration: settings)
-  }()
 }

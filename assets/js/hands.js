@@ -23,8 +23,17 @@ const STILL = 300
 // How long after the first one of two quick taps the second one can come, in milliseconds.
 const TWO_TAPS = 500
 
+// How long a push outside the page can wait for its question, in milliseconds.
+const ASK_WAITS = 60_000
+
 import {hear, tell} from "./native_app"
 import {writes} from "./writing"
+
+// A person pushed a key outside the page, eg on the Lock Screen, and it needs a yes. The native app says that as soon as the
+// page is there, and then the page can still be without its link to Orac. A link that has died does not say so at once
+// either. So the page keeps the push until Orac has heard of it.
+let outside
+hear("ask", push => outside = {push, until: Date.now() + ASK_WAITS})
 
 export default {
   mounted() {
@@ -48,6 +57,7 @@ export default {
     on("touchcancel", glass, {passive: true})
     // The native app sees each finger too, and it always knows when the last one has gone.
     hear("fingers", () => this.letFingersGo(), {signal: this.ears.signal})
+    hear("ask", () => this.ask(), {signal: this.ears.signal})
     // A window that loses the keyboard does not hear a button come up.
     on("blur", () => this.letAllGo())
     // A long press holds a key. It must not open the menu of the browser.
@@ -58,6 +68,11 @@ export default {
 
     this.handleEvent("show", ({id}) => document.getElementById(id)?.scrollIntoView({block: "nearest"}))
     this.handleEvent("card", ({id}) => this.showCard(id))
+    this.ask()
+  },
+
+  reconnected() {
+    this.ask()
   },
 
   disconnected() {
@@ -68,6 +83,11 @@ export default {
   destroyed() {
     this.letAllGo()
     this.ears.abort()
+  },
+
+  ask() {
+    if (!outside || Date.now() > outside.until) return
+    this.pushEvent("ask", outside.push).then(() => outside = undefined).catch(() => {})
   },
 
   buttonDown(event) {

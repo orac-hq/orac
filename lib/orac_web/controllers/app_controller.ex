@@ -29,7 +29,7 @@ defmodule OracWeb.AppController do
   A push on one of these keys. `house` and `id` say which one, and `by` who did it. That is always the hand of a person. An
   assistant asks before it turns a room off (`Orac.House`), and this door does not know yet how.
 
-  `turn` is `on` or `off` for a key that shows whether its thing is on, as `t:OracWeb.AppKeys.turn/0` says.
+  `turn` is `on`, `off` or not there, as `t:OracWeb.AppKeys.turn/0` says.
   """
   def push_key(conn, %{"turn" => "on"} = push), do: push_key(conn, push, :on)
   def push_key(conn, %{"turn" => "off"} = push), do: push_key(conn, push, :off)

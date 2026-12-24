@@ -63,7 +63,10 @@
 
     func sceneDidBecomeActive(_: UIScene) { way.wake() }
     func sceneWillResignActive(_: UIScene) { way.pause() }
-    func sceneDidEnterBackground(_: UIScene) { way.sleep() }
+    func sceneDidEnterBackground(_: UIScene) {
+      way.sleep()
+      Keyring.showAgain()
+    }
     func sceneDidDisconnect(_: UIScene) { way.sleep() }
   }
 #endif

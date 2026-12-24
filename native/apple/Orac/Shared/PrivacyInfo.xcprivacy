@@ -7,7 +7,7 @@
 	<!-- The app sends nothing to the people who make it. -->
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array/>
-	<!-- It keeps its own settings, and nobody else reads them. Apple's word for that is CA92.1. -->
+	<!-- It keeps its own settings, and nobody else reads them. Apple's word for that is CA92.1. Some of them are for the keys outside the pages too, and Apple's word for that is 1C8F.1. -->
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
 		<dict>
@@ -16,6 +16,7 @@
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<string>CA92.1</string>
+				<string>1C8F.1</string>
 			</array>
 		</dict>
 	</array>

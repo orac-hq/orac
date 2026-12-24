@@ -978,7 +978,6 @@ defmodule OracWeb.HouseLiveTest do
     end
   end
 
-  # It passes the volume on to a television that the house does not know. It cannot mute that one.
   # The file of the freezer in the Barn says `ask: Off`.
   describe "a thing that asks first" do
     @freezer "home/the-barn/freezer"
@@ -1207,6 +1206,65 @@ defmodule OracWeb.HouseLiveTest do
     end
   end
 
+  # A person pushed a key on the Lock Screen, and the native app opened a page for the question (OracWeb.AppKeys).
+  describe "a key of the phone that needs a yes" do
+    test "success: the page with the thing asks, and nothing goes out before the answer",
+         context do
+      page = freezer_on(context, "/chat")
+      render_hook(page, "ask", %{"id" => @freezer, "turn" => "off"})
+      assert_patched(page, "/devices/home/the-barn")
+      assert has_element?(page, "#ask-what", @question)
+      refute_received {:action, _action}
+    end
+
+    test "success: a yes turns it off", context do
+      page = freezer_on(context, "/devices/home/the-barn")
+      render_hook(page, "ask", %{"id" => @freezer, "turn" => "off"})
+      page |> element("#ask-yes") |> render_click()
+      assert turned("turn_off") == ["switch.barn_freezer"]
+      assert has_element?(page, tile(@freezer, "[data-state=changing]"))
+    end
+
+    test "success: a key that says no turn asks what a push on the tile asks", context do
+      page = freezer_on(context, "/")
+      render_hook(page, "ask", %{"id" => @freezer})
+      page |> element("#ask-yes") |> render_click()
+      assert turned("turn_off") == ["switch.barn_freezer"]
+    end
+
+    # Somebody can turn it off while the phone opens the app.
+    test "invariant: a thing that is off already asks nobody, and stays off", context do
+      house = TestHouse.start_with_the_barn(context.test)
+      page = open(context.conn, house, "/")
+      render_hook(page, "ask", %{"id" => @freezer, "turn" => "off"})
+      assert_patched(page, "/devices/home/the-barn")
+      refute has_element?(page, "#ask")
+      refute_received {:action, _action}
+    end
+
+    test "success: the Off of a room asks on the remote of that room", context do
+      {_house, page} = watch_with(context.conn, context.test, "/rooms", "box", "ask: Off")
+      render_hook(page, "ask", %{"id" => "home/the-den/off"})
+      assert_patched(page, "/")
+      assert has_element?(page, "#ask-what", "Turn off The Den?")
+      assert room(page) == "The Den"
+    end
+
+    test "failure: a key that this house does not have any more opens nothing", context do
+      page = freezer_on(context, "/rooms")
+      render_hook(page, "ask", %{"id" => "home/the-barn/gate", "turn" => "off"})
+      assert has_element?(page, "#rooms")
+      refute has_element?(page, "#ask")
+    end
+
+    defp freezer_on(%{conn: conn, test: test}, path) do
+      house = TestHouse.start_with_the_barn(test)
+      TestHouse.switched(house, "switch.barn_freezer", "on")
+      open(conn, house, path)
+    end
+  end
+
+  # It passes the volume on to a television that the house does not know. It cannot mute that one.
   describe "a room with one Apple TV" do
     test "success: louder and quieter go to it, and there is no key between them", %{
       conn: conn,

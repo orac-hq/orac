@@ -35,6 +35,7 @@ final class MadeUpOrac: Sendable {
 
   private struct State {
     var asked: [String] = []
+    var bodies: [Data] = []
     var answers: [String: Answer]
     var usual: Answer
   }
@@ -49,9 +50,10 @@ final class MadeUpOrac: Sendable {
     listener = try NWListener(using: local)
   }
 
-  /// An Orac that says which house it is of, on its page and to the app.
-  convenience init(house id: String, name: String = "Home") throws {
-    let house = #"{"id": "\#(id)", "name": "\#(name)"}"#
+  /// An Orac that says which house it is of, on its page and to the app. `rooms`
+  /// has the keys, as Orac says them.
+  convenience init(house id: String, name: String = "Home", rooms: String = "[]") throws {
+    let house = #"{"id": "\#(id)", "name": "\#(name)", "rooms": \#(rooms)}"#
     let page = Answer.page(
       """
       <script>
@@ -59,6 +61,8 @@ final class MadeUpOrac: Sendable {
         const ready = () => say("ready", {house: \(house)})
         window.can = []
         addEventListener("orac:can", ({detail}) => can.push(detail.words))
+        window.asks = []
+        addEventListener("orac:ask", ({detail}) => asks.push(detail))
         ready()
       </script>
       """)
@@ -89,19 +93,30 @@ final class MadeUpOrac: Sendable {
 
   func stop() { listener.cancel() }
 
-  /// From now on, each path gets this answer.
+  /// From now on, each path gets this answer. Without one of its own, a path gets
+  /// the usual one again.
   func answer(_ usual: Answer) { state.withLock { $0.usual = usual } }
-  func answer(_ path: String, _ answer: Answer) { state.withLock { $0.answers[path] = answer } }
+  func answer(_ path: String, _ answer: Answer?) { state.withLock { $0.answers[path] = answer } }
 
   /// The paths, in the order of the questions.
   var asked: [String] { state.withLock { $0.asked } }
+
+  /// What came with the questions that brought something, eg a push.
+  var pushes: [[String: String]] {
+    get throws {
+      let bodies = state.withLock { $0.bodies }
+      return try bodies.map { try JSONDecoder().decode([String: String].self, from: $0) }
+    }
+  }
 
   private func read(_ connection: NWConnection, _ before: Data) {
     connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) {
       [weak self] data, _, isDone, _ in
       let all = before + (data ?? Data())
-      if let end = all.firstRange(of: Data("\r\n\r\n".utf8)) {
-        let head = String(decoding: all[..<end.lowerBound], as: UTF8.self)
+      if let end = all.firstRange(of: Data("\r\n\r\n".utf8)),
+        case let head = String(decoding: all[..<end.lowerBound], as: UTF8.self),
+        case let body = all[end.upperBound...], body.count >= Self.length(of: head)
+      {
         let words = head.split(separator: " ")
         if words.first == "CONNECT" {
           let yes = Data("HTTP/1.1 200 -\r\n\r\n".utf8)
@@ -111,7 +126,8 @@ final class MadeUpOrac: Sendable {
           let path = words.count > 1 ? String(words[1]) : ""
           // Orac tells nobody but the app which house it is.
           let isApp = head.lowercased().contains("\r\nx-orac-app: ")
-          self?.reply(to: path == "/app/house" && !isApp ? "a stranger" : path, on: connection)
+          if !body.isEmpty { self?.state.withLock { $0.bodies.append(Data(body)) } }
+          self?.reply(to: path.hasPrefix("/app/") && !isApp ? "a stranger" : path, on: connection)
         }
       } else if isDone {
         connection.cancel()
@@ -119,6 +135,13 @@ final class MadeUpOrac: Sendable {
         self?.read(connection, all)
       }
     }
+  }
+
+  /// How much comes after the head.
+  private static func length(of head: String) -> Int {
+    let name = "content-length: "
+    let line = head.lowercased().split(whereSeparator: \.isNewline).first { $0.hasPrefix(name) }
+    return line.flatMap { Int($0.dropFirst(name.count)) } ?? 0
   }
 
   private func reply(to path: String, on connection: NWConnection) {

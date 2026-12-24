@@ -102,12 +102,16 @@ final class Pages: NSObject {
   /// The page shows only the keys that this app takes on this device.
   func tellWhatItTakes() { Task { tell(.can, ["words": await known]) } }
 
-  func tell(_ word: FromApp, _ detail: [String: Any] = [:]) {
+  /// It fails only when the page has just gone. `heard` hears if the page has the
+  /// word.
+  func tell(
+    _ word: FromApp, _ detail: [String: Any] = [:], heard: @escaping @MainActor () -> Void = {}
+  ) {
     guard stage == .open else { return }
-    // It fails only when the page has just gone, and then nobody needs the word.
     view.callAsyncJavaScript(
       "window.dispatchEvent(new CustomEvent(word, {detail}))",
-      arguments: ["word": "orac:\(word.rawValue)", "detail": detail], in: nil, in: .page)
+      arguments: ["word": "orac:\(word.rawValue)", "detail": detail], in: nil, in: .page
+    ) { if case .success = $0 { heard() } }
   }
 
   /// Asks for the page until it says that it is there.
@@ -299,5 +303,11 @@ private final class Ears: NSObject, WKScriptMessageHandler {
 
   func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
     pages?.heard(message)
+  }
+}
+
+extension Origin {
+  @MainActor init?(_ page: WKSecurityOrigin) {
+    self.init(scheme: page.protocol, host: page.host, port: page.port == 0 ? nil : page.port)
   }
 }

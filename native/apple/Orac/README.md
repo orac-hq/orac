@@ -3,6 +3,7 @@
 This app shows the pages of your Orac. So a new panel is in the app at the same moment as in a browser. The app adds what a web page cannot do. So far, that is this:
 
 - It finds Orac at home by itself, also when your computer gets a new address.
+- Keys of your house stand on the Lock Screen, in the Control Center and on the Home Screen.
 - On an iPhone, you feel a small tick when you push a key.
 - A key that you hold ends when your finger lifts, also when the page does not hear of it.
 - No grey bar stands above the keyboard of the phone.
@@ -23,6 +24,20 @@ If no Orac answers, the app says what to do. If Orac and Home Assistant run on t
 
 From then on, the app opens the house that answers. For the other one, push the name of the house on the page `Rooms`. To take a house off the list, hold its name and push `Forget`.
 
+## Keys outside the app
+
+On an iPhone and an iPad, a key of your house can stand outside the app: an activity, a light, a plug, a group, or the `Off` of a room. Open the app at home once, so that it knows your house.
+
+- **On the Lock Screen of an iPhone:** hold the Lock Screen, push `Customise`, and choose the Lock Screen. At the bottom, push the minus on one of the two keys, and then the plus.
+- **In the Control Center:** swipe down from the top right corner. Push the plus at the top, and then `Add a Control`.
+- **On the Home Screen:** hold an empty place. Push the key at the top left, and then `Add Widget`. This widget has four keys. To choose them, hold it and push `Edit Widget`.
+
+In each place, type `Orac` to find them.
+
+You can push a key on the locked phone. If Orac has to ask first, eg before it turns a freezer off, the app opens with the question. When you are not at home, a key that you push shows that the house does not answer.
+
+On the Lock Screen and in the Control Center, a key is yellow while its thing is on. The phone looks only after a push on a key outside the app, and when you leave the app. So a key can show an old state, eg after somebody has pushed the switch on the wall. A yellow key never turns its thing on, and each other key does what a push on its tile does. So one push on the key turns the lights off, also when it does not know yet that they are on.
+
 ## Build it
 
 You need a Mac with Xcode 27 and [XcodeGen](https://github.com/yonaskolb/XcodeGen), which makes the Xcode project from `project.yml`.
@@ -36,7 +51,7 @@ open Orac.xcodeproj
 
 In Xcode, choose `My Mac` or a simulator, and push Run. The app looks for an Orac at home. After three seconds with no answer, it also shows a field for an address. For the made-up house on the same Mac, type `localhost:4640`. Without a number, the app takes the port 4650, as an installed Orac has it.
 
-A new file in `App` or in `Tests` is in the project after the next `xcodegen generate`.
+`App` has the app, `Keys` has the keys outside it, and `Shared` has what both need. A new file is in the project after the next `xcodegen generate`.
 
 ## Run its tests
 
@@ -58,15 +73,17 @@ It runs the same tests, and looks at the code and at the app as TestFlight would
 
 `Tests/SameTests.swift` compares both sides. When one side changes, change the other one too.
 
-| In the pages                              | In the app                                         |
-| ----------------------------------------- | -------------------------------------------------- |
-| `assets/js/messages.json`                 | `App/Words.swift`                                  |
-| The two lines in `OracWeb.Screens.lost/1` | `App/Silence.swift`                                |
-| The name of the tile in `OracWeb.LetIn`   | `App/Silence.swift`                                |
-| The ports in `config/runtime.exs`         | `App/Address.swift`                                |
-| The colours in `assets/css/app.css`       | `App/Colours.xcassets`                             |
-| `priv/static/images/icon.svg`             | `App/AppIcon.icon`                                 |
-| `priv/static/fonts`                       | Nothing to change. The build takes them from there |
+| In the pages                                  | In the app                                         |
+| --------------------------------------------- | -------------------------------------------------- |
+| `assets/js/messages.json`                     | `App/Words.swift`                                  |
+| The two lines in `OracWeb.Screens.lost/1`     | `App/Silence.swift`                                |
+| The name of the tile in `OracWeb.LetIn`       | `App/Silence.swift`                                |
+| The types and the states in `OracWeb.AppKeys` | `Shared/Key.swift`                                 |
+| The words on a tile in `OracWeb.Parts`        | `Shared/Key.swift`                                 |
+| The ports in `config/runtime.exs`             | `Shared/Address.swift`                             |
+| The colours in `assets/css/app.css`           | `Shared/Colours.xcassets`                          |
+| `priv/static/images/icon.svg`                 | `App/AppIcon.icon`                                 |
+| `priv/static/fonts`                           | Nothing to change. The build takes them from there |
 
 `messages.json` has each word that a page and the app can say to each other. A word that one side does not know does nothing. So an old app works with a new Orac, and a new app with an old one. Never give a word another meaning. Take a new word.
 

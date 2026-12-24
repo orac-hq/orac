@@ -37,7 +37,8 @@ mkdir $folder/bin $folder/xcode $folder/home
 cat >$folder/bin/xcodegen <<'XCODEGEN'
 #!/bin/sh
 XCODEGEN
-# The file `wrong` says what is wrong with the next app, that one of its tests fails, or that Apple refuses it.
+# The file `wrong` says what is wrong with the next app or with the keys inside it, that a test of the app fails, or that
+# Apple refuses it.
 cat >$folder/bin/xcodebuild <<'XCODE'
 #!/bin/zsh
 print -r -- "$*" >>$XCODE/asked
@@ -57,18 +58,24 @@ if [[ $action == test ]]; then
   exit 65
 elif [[ $action == archive ]]; then
   app=$given[-archivePath]/Products/Applications/Orac.app
-  mkdir -p $app
   id=com.example.orac
   [[ $wrong != tests ]] || id+=.test
-  plutil -create xml1 $app/Info.plist
-  plutil -insert CFBundleIdentifier -string $id $app/Info.plist
-  plutil -insert CFBundleShortVersionString -string $given[MARKETING_VERSION] $app/Info.plist
-  [[ $wrong != number ]] || given[CURRENT_PROJECT_VERSION]=1.0
-  plutil -insert CFBundleVersion -string $given[CURRENT_PROJECT_VERSION] $app/Info.plist
+  # make <folder> <id> <what is wrong>
+  make() {
+    local number=$given[CURRENT_PROJECT_VERSION]
+    [[ $3 != number ]] || number=1.0
+    mkdir -p $1
+    plutil -create xml1 $1/Info.plist
+    plutil -insert CFBundleIdentifier -string $2 $1/Info.plist
+    plutil -insert CFBundleShortVersionString -string $given[MARKETING_VERSION] $1/Info.plist
+    plutil -insert CFBundleVersion -string $number $1/Info.plist
+    [[ $3 == privacy ]] || touch $1/PrivacyInfo.xcprivacy
+    print -n '\0program\0' >$1/$1:t:r
+    [[ $3 != folder ]] || print -n "$HOME/orac/Shared/House.swift\0" >>$1/$1:t:r
+  }
+  make $app $id $wrong
   [[ $wrong == encryption ]] || plutil -insert ITSAppUsesNonExemptEncryption -bool NO $app/Info.plist
-  [[ $wrong == privacy ]] || touch $app/PrivacyInfo.xcprivacy
-  print -n '\0program\0' >$app/Orac
-  [[ $wrong != folder ]] || print -n "$HOME/orac/App/House.swift\0" >>$app/Orac
+  [[ $wrong == keys ]] || make $app/PlugIns/Keys.appex $id.keys ${wrong#keys-}
 elif [[ $wrong == refused ]]; then
   print 'much that nobody wants to read'
   print 'error: exportArchive The bundle version must be higher than the previously uploaded version.'
@@ -122,10 +129,14 @@ is "$(asked | cut -d' ' -f1 | xargs)" test "Xcode does not even make it"
 
 for wrong_app in \
   "tests:this is the app for tests" \
-  "number:does not say that it is $version" \
   "encryption:needs no licence" \
-  "privacy:no PrivacyInfo.xcprivacy" \
-  "folder:names a folder of this computer"; do
+  "number:Orac.app does not say that it is $version" \
+  "privacy:Orac.app has no PrivacyInfo.xcprivacy" \
+  "folder:Orac.app names a folder of this computer" \
+  "keys:Keys.appex does not say that it is $version" \
+  "keys-number:Keys.appex does not say that it is $version" \
+  "keys-privacy:Keys.appex has no PrivacyInfo.xcprivacy" \
+  "keys-folder:Keys.appex names a folder of this computer"; do
   forget
   print ${wrong_app%%:*} >$XCODE/wrong
   refused "an app does not go out with a wrong ${wrong_app%%:*}" "${wrong_app#*:}" $send

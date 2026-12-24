@@ -1,0 +1,41 @@
+import AppIntents
+import SwiftUI
+import WidgetKit
+
+/// A key for the Lock Screen, the Control Center and the Action button.
+struct OneKey: ControlWidget {
+  var body: some ControlWidgetConfiguration {
+    AppIntentControlConfiguration(kind: "key", provider: Provider()) { now in
+      ControlWidgetToggle(isOn: now?.isLit ?? false, action: TurnKey(now?.key)) {
+        Label(
+          now?.key.name ?? "Key",
+          systemImage: now?.trouble?.picture ?? now?.key.picture ?? Key.anyPicture)
+      } valueLabel: { _ in
+        Text(now?.trouble?.words ?? now?.key.room ?? "")
+      }
+      .tint(.lit)
+      .disabled(now == nil)
+    }
+    .displayName("Key")
+    .promptsForUserConfiguration()
+  }
+
+  struct ChooseKey: ControlConfigurationIntent {
+    static let title: LocalizedStringResource = "Key"
+    static let isDiscoverable = false
+
+    @Parameter(title: "Key") var key: Key?
+  }
+
+  /// It is `nil` until the person has chosen a key.
+  private struct Provider: AppIntentControlValueProvider {
+    func previewValue(configuration: ChooseKey) -> Key.Now? {
+      configuration.key.map { .init(key: $0, state: nil) }
+    }
+
+    func currentValue(configuration: ChooseKey) async -> Key.Now? {
+      guard let key = configuration.key else { return nil }
+      return await Keyring().now(key)
+    }
+  }
+}

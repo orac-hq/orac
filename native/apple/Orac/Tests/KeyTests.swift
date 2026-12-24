@@ -1,0 +1,304 @@
+import AppIntents
+import XCTest
+
+@testable import Orac
+
+/// The keys outside the pages, with made-up Oracs.
+@MainActor
+final class KeyTests: XCTestCase {
+  private var memory = UserDefaults()
+  private lazy var houses = Houses(memory: memory)
+  private var ring: Keyring { Keyring(memory: memory) }
+
+  override func setUp() async throws {
+    let name = UUID().uuidString
+    memory = try XCTUnwrap(UserDefaults(suiteName: name))
+    addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
+  }
+
+  private static let kitchen = """
+    {"id": "home/kitchen", "name": "Kitchen", "keys": [
+      {"id": "home/kitchen/lights", "name": "Lights", "is": ["group", "light"], "state": "on"},
+      {"id": "home/kitchen/freezer", "name": "Freezer", "is": ["switch"], "state": "no_answer"}]}
+    """
+  private static let den = """
+    {"id": "home/den", "name": "The Den", "keys": [
+      {"id": "home/den/watch-tv", "name": "Watch TV", "is": ["activity"], "state": "changing"},
+      {"id": "home/den/off", "name": "Off", "is": ["off"], "state": "on"},
+      {"id": "home/den/lamp", "name": "Lamp", "is": ["lava-lamp", "light"], "state": null}]}
+    """
+
+  /// An Orac on this Mac, whose house the person has opened.
+  @discardableResult
+  private func opened(
+    _ id: String, name: String = "Home", rooms: String = "[\(kitchen), \(den)]"
+  ) async throws -> MadeUpOrac {
+    let orac = try MadeUpOrac(house: id, name: name, rooms: rooms)
+    addTeardownBlock { orac.stop() }
+    let typed = try await orac.start()
+    let address = try XCTUnwrap(Address(typed: typed))
+    houses.opened(House(about: .init(id: id, name: name), address: address))
+    return orac
+  }
+
+  private func key(_ name: String) async throws -> Key {
+    let keys = await ring.rooms().flatMap(\.keys).map(\.key)
+    return try XCTUnwrap(keys.first { $0.name == name })
+  }
+
+  private func names(_ rooms: [Key.Room]) -> [String: [String]] {
+    Dictionary(uniqueKeysWithValues: rooms.map { ($0.name, $0.keys.map(\.key.name)) })
+  }
+
+  // MARK: What a person chooses from
+
+  func testAPersonChoosesFromTheKeysOfEachRoom() async throws {
+    try await opened("home")
+    let rooms = await ring.rooms()
+    XCTAssertEqual(rooms.map(\.name), ["Kitchen", "The Den"])
+    XCTAssertEqual(rooms.last?.keys.map(\.key.name), ["Watch TV", "Off", "Lamp"])
+  }
+
+  func testAPersonFindsAKeyByItsNameAndByItsRoom() async throws {
+    try await opened("home")
+    let lights = await ring.rooms(with: "ligh")
+    XCTAssertEqual(names(lights), ["Kitchen": ["Lights"]])
+    let kitchen = await ring.rooms(with: "kitch")
+    XCTAssertEqual(names(kitchen), ["Kitchen": ["Lights", "Freezer"]])
+    let nothing = await ring.rooms(with: "cellar")
+    XCTAssertEqual(nothing, [])
+  }
+
+  func testWithTwoHousesEachRoomSaysItsHouse() async throws {
+    try await opened("home", rooms: "[\(Self.kitchen)]")
+    try await opened("beach", name: "Beach House", rooms: "[\(Self.kitchen)]")
+    let rooms = await ring.rooms()
+    XCTAssertEqual(rooms.map(\.name), ["Kitchen, Beach House", "Kitchen, Home"])
+  }
+
+  func testAnOracThatIsOlderThanTheKeysHasNone() async throws {
+    let orac = try await opened("home")
+    orac.answer("/app/house", .json(#"{"id": "home", "name": "Home"}"#))
+    let rooms = await ring.rooms()
+    XCTAssertEqual(rooms, [])
+  }
+
+  /// The Home Screen has keys before the person chooses some.
+  func testTheFirstKeysAreThoseOfARoomWithAnActivity() async throws {
+    try await opened("home")
+    let keys = await ring.usual(2)
+    XCTAssertEqual(keys.map(\.name), ["Watch TV", "Off"])
+  }
+
+  func testWithNoActivityTheFirstKeysAreThoseOfTheFirstRoom() async throws {
+    try await opened("home", rooms: "[\(Self.kitchen)]")
+    let keys = await ring.usual(4)
+    XCTAssertEqual(keys.map(\.name), ["Lights", "Freezer"])
+  }
+
+  func testWithNoHouseThereAreNoKeys() async {
+    let keys = await ring.usual(4)
+    XCTAssertEqual(keys, [])
+  }
+
+  // MARK: What the app remembers
+
+  func testFarFromHomeAKeyIsStillThere() async throws {
+    let orac = try await opened("home")
+    let lights = try await key("Lights")
+    orac.stop()
+    let asked = orac.asked
+    XCTAssertEqual(ring.known([lights.id, "home/home/cellar/lamp"]), [lights])
+    XCTAssertEqual(orac.asked, asked)
+    let rooms = await ring.rooms()
+    let all = ["Kitchen": ["Lights", "Freezer"], "The Den": ["Watch TV", "Off", "Lamp"]]
+    XCTAssertEqual(names(rooms), all)
+  }
+
+  func testAKeyHasTheNameThatItHasNow() async throws {
+    let orac = try await opened("home")
+    let lights = try await key("Lights")
+    let renamed = Self.kitchen.replacing("Lights", with: "Ceiling")
+    orac.answer("/app/house", .json(#"{"id": "home", "name": "Home", "rooms": [\#(renamed)]}"#))
+    _ = await ring.rooms()
+    XCTAssertEqual(ring.known([lights.id]).map(\.name), ["Ceiling"])
+  }
+
+  /// Else a key would lose its setting when a file has a mistake for a moment.
+  func testTheAppStillKnowsAKeyThatTheHouseHasNoMore() async throws {
+    let orac = try await opened("home")
+    let lights = try await key("Lights")
+    orac.answer("/app/house", .json(#"{"id": "home", "name": "Home", "rooms": []}"#))
+    let rooms = await ring.rooms()
+    XCTAssertEqual(rooms, [])
+    XCTAssertEqual(ring.known([lights.id]), [lights])
+    let now = await ring.now(lights)
+    XCTAssertEqual(now.state, .noAnswer)
+  }
+
+  func testTheKeysOfAHouseThatAPersonForgetsAreGone() async throws {
+    try await opened("home")
+    let lights = try await key("Lights")
+    let home = try XCTUnwrap(houses.all.first)
+    houses.forget(home)
+    houses.opened(home)
+    XCTAssertEqual(ring.known([lights.id]), [])
+  }
+
+  // MARK: What a key shows
+
+  func testAKeyShowsWhatIsOnNow() async throws {
+    try await opened("home")
+    var lit: [String: Bool] = [:]
+    for name in ["Lights", "Freezer", "Watch TV", "Off", "Lamp"] {
+      lit[name] = await ring.now(try await key(name)).isLit
+    }
+    let isOn = ["Lights": true, "Freezer": false, "Watch TV": true, "Off": false, "Lamp": false]
+    XCTAssertEqual(lit, isOn)
+  }
+
+  /// On the network of a second house, its Orac can have the same address.
+  func testAKeyShowsNothingOfAnotherHouse() async throws {
+    let orac = try await opened("home")
+    let lights = try await key("Lights")
+    orac.answer(
+      "/app/house", .json(#"{"id": "beach", "name": "Home", "rooms": [\#(Self.kitchen)]}"#))
+    let now = await ring.now(lights)
+    XCTAssertEqual(now.state, .noAnswer)
+  }
+
+  func testFarFromHomeThePushedKeySaysThatTheHouseDoesNotAnswer() async throws {
+    let orac = try await opened("home")
+    let (lights, lamp) = (try await key("Lights"), try await key("Lamp"))
+    orac.stop()
+    let answer = await ring.push(lights, nil)
+    XCTAssertEqual(answer, .done(.noAnswer))
+    Pushes(memory: memory).keep(lights, .noAnswer)
+    let (pushed, other) = (await ring.now(lights), await ring.now(lamp))
+    XCTAssertEqual(pushed.trouble?.words, "Not answering")
+    XCTAssertEqual(pushed.trouble?.picture, "wifi.slash")
+    XCTAssertFalse(pushed.isLit)
+    XCTAssertNil(other.trouble)
+    XCTAssertFalse(other.isLit)
+  }
+
+  /// The system asks for one key after the other, and a phone that is far from
+  /// home waits for each answer.
+  func testAfterOneSilentAnswerTheOtherKeysDoNotWait() async throws {
+    let orac = try await opened("home")
+    let (lights, lamp) = (try await key("Lights"), try await key("Lamp"))
+    orac.answer("/app/house", .status(500))
+    _ = await ring.now(lights)
+    let asked = orac.asked
+    _ = await ring.now(lamp)
+    XCTAssertEqual(orac.asked, asked)
+  }
+
+  func testAPushEndsTheSilence() async throws {
+    let orac = try await opened("home")
+    let lights = try await key("Lights")
+    orac.answer("/app/house", .status(500))
+    _ = await ring.now(lights)
+    orac.answer(
+      "/app/house", .json(#"{"id": "home", "name": "Home", "rooms": [\#(Self.kitchen)]}"#))
+    orac.answer("/app/push", said("on"))
+    _ = await ring.push(lights, nil)
+    let now = await ring.now(lights)
+    XCTAssertEqual(now.state, .on)
+  }
+
+  /// A type that a person has made has no picture of its own.
+  func testAKeyHasThePictureOfWhatItIs() async throws {
+    try await opened("home")
+    let names = [
+      "Lights": "lightbulb.fill", "Freezer": "powerplug.fill", "Watch TV": "play.fill",
+      "Off": "power", "Lamp": "lightbulb.fill",
+    ]
+    for (name, picture) in names {
+      let key = try await key(name)
+      XCTAssertEqual(key.picture, picture, name)
+      XCTAssertNotNil(NSImage(systemSymbolName: picture, accessibilityDescription: nil), picture)
+    }
+  }
+
+  // MARK: A push
+
+  private func said(_ state: String, _ more: String = "") -> MadeUpOrac.Answer {
+    .json(#"{"id": "x", "name": "x", "is": [], "state": "\#(state)"\#(more)}"#)
+  }
+
+  func testAKeyThatShowsOnNeverTurnsItsThingOn() async throws {
+    let orac = try await opened("home")
+    orac.answer("/app/push", said("off"))
+    let lights = try await key("Lights")
+    let answer = await ring.push(lights, lights.turn(from: true))
+    XCTAssertEqual(answer, .done(.off))
+    let push = ["house": "home", "id": "home/kitchen/lights", "turn": "off", "by": "hand"]
+    XCTAssertEqual(try orac.pushes, [push])
+  }
+
+  func testAKeyThatShowsOffDoesWhatTheTileDoes() async throws {
+    let orac = try await opened("home")
+    orac.answer("/app/push", said("on"))
+    let lights = try await key("Lights")
+    let answer = await ring.push(lights, lights.turn(from: false))
+    XCTAssertEqual(answer, .done(.on))
+    XCTAssertEqual(try orac.pushes, [["house": "home", "id": "home/kitchen/lights", "by": "hand"]])
+  }
+
+  func testAnActivityAndAnOffHaveNoOnAndOff() async throws {
+    let orac = try await opened("home")
+    orac.answer("/app/push", said("changing"))
+    for name in ["Watch TV", "Off"] {
+      let key = try await key(name)
+      let answer = await ring.push(key, key.turn(from: true))
+      XCTAssertEqual(answer, .done(.changing))
+    }
+    let pushes = ["home/den/watch-tv", "home/den/off"].map {
+      ["house": "home", "id": $0, "by": "hand"]
+    }
+    XCTAssertEqual(try orac.pushes, pushes)
+  }
+
+  func testAPushCanNeedAYesFirst() async throws {
+    let orac = try await opened("home")
+    orac.answer("/app/push", said("on", #", "asks": true"#))
+    let answer = await ring.push(try await key("Freezer"), .off)
+    XCTAssertEqual(answer, .asks)
+  }
+
+  /// Orac takes no push for another house, and a key that is gone does nothing.
+  func testAPushThatOracDoesNotTakeSaysSo() async throws {
+    let orac = try await opened("home")
+    orac.answer("/app/push", .status(404))
+    let answer = await ring.push(try await key("Lights"), nil)
+    XCTAssertEqual(answer, .done(.noAnswer))
+  }
+
+  // MARK: The Home Screen
+
+  func testAKeyOfTheHomeScreenSaysForAWhileWhatAPushHasDone() async throws {
+    try await opened("home")
+    let (lights, off) = (try await key("Lights"), try await key("Off"))
+    let words: [(Key, Key.State?, String?)] = [
+      (lights, .on, "On"), (lights, .off, "Off"), (lights, .changing, "One moment"),
+      (lights, .failed, "Did not work"), (lights, .noAnswer, "Not answering"), (lights, nil, nil),
+      (off, .on, nil), (off, .changing, "One moment"), (off, .noAnswer, "Not answering"),
+    ]
+    for (key, state, word) in words {
+      XCTAssertEqual(Key.Now(key: key, state: state, isAnswer: true).outcome, word)
+    }
+  }
+
+  func testAPushCountsForAMinuteAndAnActivityForLess() async throws {
+    try await opened("home")
+    let (lights, watch) = (try await key("Lights"), try await key("Watch TV"))
+    let pushes = Pushes(memory: memory)
+    let now = Date.now
+    pushes.keep(lights, .on, at: now)
+    pushes.keep(watch, .changing, at: now)
+    XCTAssertEqual(pushes.at(now + 9).mapValues(\.state), [lights.id: .on, watch.id: .changing])
+    XCTAssertEqual(pushes.at(now + 59).mapValues(\.state), [lights.id: .on])
+    XCTAssertEqual(pushes.at(now + 61), [:])
+  }
+}

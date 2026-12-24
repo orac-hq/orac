@@ -23,6 +23,8 @@ struct HouseView: View {
     .preferredColorScheme(.dark)
     .onAppear(perform: way.wake)
     .onDisappear(perform: way.sleep)
+    // The Action button works also while the app is in front.
+    .onChange(of: way.questions.waiting) { way.askPage() }
   }
 }
 

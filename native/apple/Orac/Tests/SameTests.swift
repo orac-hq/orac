@@ -36,6 +36,43 @@ final class SameTests: XCTestCase {
     XCTAssertTrue(try text("lib/orac_web/live/let_in.ex").contains("name=\"\(key)\""), help)
   }
 
+  func testAKeySaysWhatATileSays() throws {
+    let key = Key(house: "", path: "", name: "", room: "", types: [])
+    let states: [Key.State] = [.changing, .failed, .noAnswer]
+    let tiles = try text("lib/orac_web/components/parts.ex")
+    for word in states.compactMap({ Key.Now(key: key, state: $0, isAnswer: true).outcome }) {
+      XCTAssertTrue(tiles.contains(word), word)
+    }
+  }
+
+  func testTheAppKnowsEachStateOfAThing() throws {
+    let types = try text("lib/orac/house/tile.ex") + text("lib/orac/house/device.ex")
+    let states = types.matches(of: /@type state :: (.+)/).flatMap { $0.1.matches(of: /:([a-z_]+)/) }
+    XCTAssertEqual(Set(states.map { String($0.1) }), Set(Key.State.allCases.map(\.rawValue)))
+  }
+
+  /// What a tile is for the app, when it is not a thing: an Off or an activity.
+  private var tiles: [String] {
+    get throws {
+      let keys = try text("lib/orac_web/app_keys.ex")
+      return keys.matches(of: /defp is\(%Tile.*do: \["(\w+)"\]/).map { String($0.1) }
+    }
+  }
+
+  func testTheAppKnowsAnActivityAndAnOff() throws {
+    let types = try tiles
+    let known = types.map { Key(house: "", path: "", name: "", room: "", types: [$0]) }
+    XCTAssertEqual(known.map(\.isOff), [true, false], "\(types)")
+    XCTAssertEqual(known.map(\.isActivity), [false, true], "\(types)")
+  }
+
+  func testEachPictureOfAKeyIsForATypeThatOracHas() throws {
+    let files = Self.repo.appending(path: "priv/types").path()
+    let types = try FileManager.default.contentsOfDirectory(atPath: files)
+      .map { String($0.prefix { $0 != "." }) }
+    XCTAssertEqual(Set(Key.pictures.keys).subtracting(try tiles + types), [])
+  }
+
   func testTheAppAsksAtEachPortThatOracTakes() throws {
     let (first, last) = (Address.ports.lowerBound, Address.ports.upperBound)
     let settings = try text("config/runtime.exs")
@@ -46,7 +83,10 @@ final class SameTests: XCTestCase {
 
   func testTheAppHasTheColoursOfThePages() throws {
     let css = try text("assets/css/app.css")
-    for (name, colour) in ["ink": NSColor.ink, "paper": .paper, "brick": .brick, "quiet": .quiet] {
+    let colours = [
+      "ink": NSColor.ink, "paper": .paper, "brick": .brick, "quiet": .quiet, "yellow": .lit,
+    ]
+    for (name, colour) in colours {
       let parts = try XCTUnwrap(colour.usingColorSpace(.sRGB))
       let hex = [parts.redComponent, parts.greenComponent, parts.blueComponent]
         .map { String(format: "%02x", Int(($0 * 255).rounded())) }.joined()

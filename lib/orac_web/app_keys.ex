@@ -17,15 +17,17 @@ defmodule OracWeb.AppKeys do
 
   alias Orac.House
   alias Orac.House.{Device, Room, Tile}
+  alias OracWeb.Question
 
   @type t :: %{id: String.t(), name: String.t(), is: [String.t()], state: Device.state()}
 
   @type room :: %{id: String.t(), name: String.t(), keys: [t()]}
 
   @typedoc """
-  What a push does. With `:on` or `:off`, the thing goes on or off. That is for a key that shows whether the thing is on. The
-  phone can show an old state, and then a push must not do the opposite of what the person saw. With `nil`, the push does what
-  the tile does. An activity and an Off have only that.
+  What a push does. With `nil`, it does what the tile does. An activity and an Off have only that. With `:on` or `:off`, the
+  thing goes on or off, however it is now.
+
+  A phone can show an old state. So the native app says `:off` for a key that shows on, and that push never turns the thing on.
   """
   @type turn :: :on | :off | nil
 
@@ -44,8 +46,9 @@ defmodule OracWeb.AppKeys do
   @doc """
   A push on the key with this id.
 
-  `{:asks, key}` says that a person has to say yes first. Then nothing has gone out. Any other key comes when the thing has
-  done it, or after `waits` milliseconds. An activity can need longer, and its key is `:changing` then.
+  `{:asks, key}` says that a person has to say yes first. Then nothing has gone out, and the app opens the page with the
+  question (`question/3`). Any other key comes when the thing has done it, or after `waits` milliseconds. An activity can need
+  longer, and its key is `:changing` then.
   """
   @spec push(String.t(), turn(), GenServer.name(), non_neg_integer()) ::
           {:ok, t()} | {:asks, t()} | {:error, :gone | :no_switch}
@@ -99,6 +102,23 @@ defmodule OracWeb.AppKeys do
   end
 
   defp now, do: System.monotonic_time(:millisecond)
+
+  @doc """
+  What a page asks before this push, for `OracWeb.Question.new/2`, and the room of the key. It is `:error` when this house has
+  no such push.
+  """
+  @spec question(String.t(), turn(), [Room.t()]) :: {:ok, Room.t(), Question.about()} | :error
+  def question(id, turn, rooms) do
+    case find(rooms, id, turn) do
+      {:ok, room, _thing} -> {:ok, room, about({room.id, id}, turn)}
+      {:error, _reason} -> :error
+    end
+  end
+
+  # A yes does what the push wanted, and never the opposite.
+  defp about(place, nil), do: {:push, place}
+  defp about(place, :on), do: {:key, place, :power_on}
+  defp about(place, :off), do: {:key, place, :power_off}
 
   defp find(rooms, id, turn) do
     case find(rooms, id) do

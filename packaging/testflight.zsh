@@ -33,6 +33,8 @@ esac
 readonly out=dist/apple
 readonly archive=$out/Orac.xcarchive
 readonly app=$archive/Products/Applications/Orac.app
+# The keys for the Lock Screen are a program of their own, inside the app.
+readonly keys=$app/PlugIns/Keys.appex
 readonly version=$(sed -nE 's/^ +version: "([^"]+)",$/\1/p' mix.exs)
 readonly number=$(git rev-list --count HEAD)
 
@@ -68,15 +70,18 @@ xcode archive -project native/apple/Orac/Orac.xcodeproj -scheme Orac -configurat
 
 # With one of these, Apple refuses the app some minutes after it came, or asks a question about each build.
 value() {
-  plutil -extract $1 raw -o - $app/Info.plist 2>/dev/null || true
+  plutil -extract $2 raw -o - $1/Info.plist 2>/dev/null || true
 }
-[[ $(value CFBundleIdentifier) != *.test ]] || fail 'this is the app for tests'
-[[ "$(value CFBundleShortVersionString) $(value CFBundleVersion)" == "$version $number" ]] ||
-  fail "the app does not say that it is $version, build $number"
-[[ $(value ITSAppUsesNonExemptEncryption) == false ]] || fail 'the app does not say that its encryption needs no licence'
-[[ -f $app/PrivacyInfo.xcprivacy ]] || fail 'the app has no PrivacyInfo.xcprivacy'
-# A folder at home has the name of a person in it, and that goes to nobody.
-if grep -q -a -F ${HOME:h}/ $app/Orac; then fail 'the app names a folder of this computer'; fi
+[[ $(value $app CFBundleIdentifier) != *.test ]] || fail 'this is the app for tests'
+[[ $(value $app ITSAppUsesNonExemptEncryption) == false ]] ||
+  fail 'the app does not say that its encryption needs no licence'
+for part in $app $keys; do
+  [[ "$(value $part CFBundleShortVersionString) $(value $part CFBundleVersion)" == "$version $number" ]] ||
+    fail "$part:t does not say that it is $version, build $number"
+  [[ -f $part/PrivacyInfo.xcprivacy ]] || fail "$part:t has no PrivacyInfo.xcprivacy"
+  # A folder at home has the name of a person in it, and that goes to nobody.
+  if grep -q -a -F ${HOME:h}/ $part/$part:t:r; then fail "$part:t names a folder of this computer"; fi
+done
 
 if [[ $what == check ]]; then
   print "The app is as Apple wants it: $app"

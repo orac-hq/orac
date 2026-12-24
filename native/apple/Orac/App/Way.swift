@@ -19,6 +19,7 @@ final class Way {
 
   let pages: Pages
   let houses: Houses
+  let questions: Questions
   /// The house in this window. It is `nil` before the first one, and while an
   /// address that a person has typed gives no answer.
   private(set) var house: House?
@@ -45,10 +46,11 @@ final class Way {
   @ObservationIgnored private var waiting: Task<Void, any Error>?
 
   init(
-    pages: Pages = Pages(), houses: Houses = .shared, nearby: any Nearby = HomeNetwork(),
-    ports: [Int] = Array(Address.ports), patience: Patience = Patience()
+    pages: Pages = Pages(), houses: Houses = .shared, questions: Questions = .shared,
+    nearby: any Nearby = HomeNetwork(), ports: [Int] = Array(Address.ports),
+    patience: Patience = Patience()
   ) {
-    (self.pages, self.houses, self.nearby) = (pages, houses, nearby)
+    (self.pages, self.houses, self.questions, self.nearby) = (pages, houses, questions, nearby)
     (self.ports, self.patience) = (ports, patience)
     pages.changed = { [weak self] in self?.pagesChanged() }
     pages.showHouses = { [weak self] in self?.showList() }
@@ -66,6 +68,7 @@ final class Way {
     looking?.cancel()
     looking = nil
     look()
+    askPage()
   }
 
   /// Something else is in front of the app, eg Apple's question about the
@@ -99,6 +102,20 @@ final class Way {
     pages.open(Address(typed: typed))
   }
 
+  /// A push outside the pages needs a yes first, eg on the Lock Screen. So its
+  /// house opens, and the page asks.
+  func askPage() {
+    guard isAwake, let question = questions.waiting else { return }
+    guard question.until > .now,
+      let house = houses.all.first(where: { $0.id == question.key.house })
+    else { return questions.forget(question) }
+    if isChoosing || house.id != self.house?.id { choose(house) }
+    guard pages.stage == .open, pages.house?.id == house.id else { return }
+    var push = ["id": question.key.path]
+    push["turn"] = question.turn?.rawValue
+    pages.tell(.ask, push) { [questions] in questions.forget(question) }
+  }
+
   func forget(_ house: House) {
     houses.forget(house)
     pages.tellWhatItTakes()
@@ -119,6 +136,7 @@ final class Way {
     }
     arrive()
     look()
+    askPage()
   }
 
   private func arrive() {

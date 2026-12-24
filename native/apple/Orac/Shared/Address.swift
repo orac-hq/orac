@@ -1,5 +1,4 @@
 import Foundation
-import WebKit
 
 /// Where a page comes from. The pages of one house all have the same origin.
 struct Origin: Equatable {
@@ -7,7 +6,7 @@ struct Origin: Equatable {
   let host: String
   let port: Int
 
-  private init?(scheme: String?, host: String?, port: Int?) {
+  init?(scheme: String?, host: String?, port: Int?) {
     guard
       let scheme = scheme?.lowercased(), let usual = ["http": 80, "https": 443][scheme],
       let host = host?.lowercased(), !host.isEmpty
@@ -16,10 +15,6 @@ struct Origin: Equatable {
   }
 
   init?(_ url: URL) { self.init(scheme: url.scheme, host: url.host(), port: url.port) }
-
-  @MainActor init?(_ page: WKSecurityOrigin) {
-    self.init(scheme: page.protocol, host: page.host, port: page.port == 0 ? nil : page.port)
-  }
 }
 
 /// The address of an Orac.

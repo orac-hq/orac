@@ -1,0 +1,114 @@
+import Foundation
+import WidgetKit
+
+/// The keys of all houses that a person has opened. It asks the houses, and it
+/// remembers their keys for the time when nobody answers.
+@MainActor
+struct Keyring {
+  var memory = UserDefaults.common
+
+  /// The rooms with their keys, as a person chooses from them. `words` is what
+  /// the person has typed to find one.
+  func rooms(with words: String = "") async -> [Key.Room] {
+    let houses = Houses.kept(in: memory)
+    var rooms: [Key.Room] = []
+    for house in houses {
+      rooms += await self.rooms(of: house).map { room in
+        houses.count == 1 ? room : .init(name: "\(room.name), \(house.name)", keys: room.keys)
+      }
+    }
+    if words.isEmpty { return rooms }
+    return rooms.compactMap { room in
+      if room.name.localizedStandardContains(words) { return room }
+      let keys = room.keys.filter { $0.key.name.localizedStandardContains(words) }
+      return keys.isEmpty ? nil : .init(name: room.name, keys: keys)
+    }
+  }
+
+  /// The keys with these ids. The system asks for them each time that it shows
+  /// them, also far from home. A key that is not here would lose its setting. So
+  /// this asks no house, and it still knows a key that its house has no more.
+  func known(_ ids: [Key.ID]) -> [Key] {
+    let keys = Houses.kept(in: memory).flatMap { remembered($0.id) }
+    return ids.compactMap { id in keys.first { $0.id == id } }
+  }
+
+  /// The first keys of a room, for a person who has not chosen any yet. It is a
+  /// room with an activity, if there is one, in the house that they opened last.
+  func usual(_ count: Int) async -> [Key] {
+    guard let house = Houses.kept(in: memory).first else { return [] }
+    let rooms = await rooms(of: house)
+    let room = rooms.first { $0.keys.contains { $0.key.isActivity } } ?? rooms.first
+    return room?.keys.prefix(count).map(\.key) ?? []
+  }
+
+  func now(_ key: Key) async -> Key.Now {
+    let isAnswer = Pushes(memory: memory).at(.now)[key.id] != nil
+    var now = Key.Now(key: key, state: .noAnswer, isAnswer: isAnswer)
+    if let house = house(of: key), let rooms = await look(at: house),
+      let there = rooms.lazy.flatMap(\.keys).first(where: { $0.key.id == key.id })
+    {
+      now = .init(key: there.key, state: there.state, isAnswer: isAnswer)
+    }
+    return now
+  }
+
+  func push(_ key: Key, _ turn: Key.Turn?) async -> Door.Answer {
+    guard let house = house(of: key) else { return .done(.noAnswer) }
+    let answer = await Door.push(key, turn, at: house.address)
+    memory.set(answer == nil ? Date.now : nil, forKey: Self.silence(house.id))
+    return answer ?? .done(.noAnswer)
+  }
+
+  func forget(_ house: House.ID) {
+    for name in [Self.place(house), Self.silence(house)] { memory.removeObject(forKey: name) }
+  }
+
+  /// The system asks each key that a person sees for its state once more.
+  static func showAgain() {
+    #if os(iOS)
+      ControlCenter.shared.reloadAllControls()
+      WidgetCenter.shared.reloadAllTimelines()
+    #endif
+  }
+
+  private func house(of key: Key) -> House? {
+    Houses.kept(in: memory).first { $0.id == key.house }
+  }
+
+  private func rooms(of house: House) async -> [Key.Room] {
+    if let rooms = await look(at: house) { return rooms }
+    let keys = remembered(house.id)
+    let names = keys.map(\.room).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+    return names.map { name in
+      .init(name: name, keys: keys.filter { $0.room == name }.map { .init(key: $0, state: nil) })
+    }
+  }
+
+  /// The system asks for one key after the other. So when nobody has just
+  /// answered, the next ones do not wait again.
+  private func look(at house: House) async -> [Key.Room]? {
+    let silent = memory.object(forKey: Self.silence(house.id)) as? Date
+    if let silent, silent > .now - 5 { return nil }
+    // On the network of a second house, its Orac can have the same address.
+    guard let there = await Door.look(at: house.address, by: Door.calm), there.house.id == house.id
+    else {
+      memory.set(Date.now, forKey: Self.silence(house.id))
+      return nil
+    }
+    remember(there.rooms.flatMap(\.keys).map(\.key), of: house.id)
+    return there.rooms
+  }
+
+  private func remembered(_ house: House.ID) -> [Key] { memory.recall(Self.place(house)) ?? [] }
+
+  private func remember(_ keys: [Key], of house: House.ID) {
+    let before = remembered(house)
+    let ids = Set(keys.map(\.id))
+    let all = keys + before.filter { !ids.contains($0.id) }
+    if all != before { memory.keep(all, as: Self.place(house)) }
+  }
+
+  private static func place(_ house: House.ID) -> String { "keys.\(house)" }
+  private static func silence(_ house: House.ID) -> String { "silence.\(house)" }
+}

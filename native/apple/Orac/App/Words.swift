@@ -19,5 +19,6 @@ enum FromPage: String, CaseIterable {
 enum FromApp: String, CaseIterable {
   case can
   case fingers
+  case ask
   case heard
 }

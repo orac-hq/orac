@@ -10,6 +10,7 @@ final class WayTests: XCTestCase {
   private let ear = MadeUpEar()
   private var memory = UserDefaults()
   private lazy var houses = Houses(memory: memory)
+  private let questions = Questions()
 
   override func setUp() async throws {
     let name = UUID().uuidString
@@ -54,7 +55,7 @@ final class WayTests: XCTestCase {
       talk: Talk(ear: ear, memory: memory)
     ) { _ in }
     let way = Way(
-      pages: pages, houses: houses, nearby: nearby, ports: places.map(\.port),
+      pages: pages, houses: houses, questions: questions, nearby: nearby, ports: places.map(\.port),
       patience: .init(
         beforeField: beforeField, toSettle: toSettle, betweenRounds: betweenRounds,
         toArrive: toArrive))
@@ -563,6 +564,94 @@ final class WayTests: XCTestCase {
     try await until("the app listens") { ear.isListening }
     way.sleep()
     try await until("the app has stopped") { !ear.isListening }
+  }
+
+  // MARK: A key outside the pages that needs a yes
+
+  private func freezer(of house: House) -> Key {
+    Key(
+      house: house.id, path: "home/kitchen/freezer", name: "Freezer", room: "Kitchen",
+      types: ["switch"])
+  }
+
+  /// What the page has heard about such keys.
+  private func asks(_ pages: Pages) async throws -> [[String: String]] {
+    try await pages.view.evaluateJavaScript("asks") as? [[String: String]] ?? []
+  }
+
+  func testThePageAsksForAKeyThatNeedsAYes() async throws {
+    let home = try await place("home")
+    houses.opened(home.house)
+    let way = way()
+    way.wake()
+    try await untilOpen(home.house, in: way)
+    questions.ask(freezer(of: home.house), .off)
+    way.askPage()
+    try await until("the page has it") { questions.waiting == nil }
+    let asks = try await asks(way.pages)
+    XCTAssertEqual(asks, [["id": "home/kitchen/freezer", "turn": "off"]])
+  }
+
+  func testAKeyWithNoOnAndOffHasNoTurn() async throws {
+    let home = try await place("home")
+    houses.opened(home.house)
+    let way = way()
+    questions.ask(freezer(of: home.house), nil)
+    way.wake()
+    try await until("the page has it") { questions.waiting == nil }
+    let asks = try await asks(way.pages)
+    XCTAssertEqual(asks, [["id": "home/kitchen/freezer"]])
+  }
+
+  /// The person is on the list of the houses, and the last house was another one.
+  func testAKeyOpensItsHouse() async throws {
+    let (home, office) = (try await place("home"), try await place("office"))
+    for house in [home.house, office.house] { houses.opened(house) }
+    let way = way()
+    way.wake()
+    try await untilOpen(office.house, in: way)
+    way.showList()
+    questions.ask(freezer(of: home.house), .off)
+    way.askPage()
+    try await untilOpen(home.house, in: way)
+    try await until("the page has it") { questions.waiting == nil }
+    let asks = try await asks(way.pages)
+    XCTAssertEqual(asks.count, 1)
+  }
+
+  func testTheQuestionWaitsForASilentHouse() async throws {
+    let home = try await place("home")
+    houses.opened(home.house)
+    home.orac.answer("/", .status(500))
+    let way = way()
+    questions.ask(freezer(of: home.house), .off)
+    way.wake()
+    try await until("the connection is down") { way.silence == .down }
+    XCTAssertNotNil(questions.waiting)
+    home.orac.answer("/", nil)
+    try await until("the page has it") { questions.waiting == nil }
+  }
+
+  func testNobodyMeansAQuestionThatIsTooOld() async throws {
+    let home = try await place("home")
+    houses.opened(home.house)
+    let way = way()
+    questions.ask(freezer(of: home.house), .off, for: .zero)
+    way.wake()
+    XCTAssertNil(questions.waiting)
+    try await untilOpen(home.house, in: way)
+    let asks = try await asks(way.pages)
+    XCTAssertEqual(asks, [])
+  }
+
+  func testAHouseThatAPersonHasForgottenAsksNothing() async throws {
+    let (home, office) = (try await place("home"), try await place("office"))
+    houses.opened(home.house)
+    let way = way()
+    questions.ask(freezer(of: office.house), .off)
+    way.wake()
+    XCTAssertNil(questions.waiting)
+    XCTAssertEqual(way.house, home.house)
   }
 
   // MARK: The search itself

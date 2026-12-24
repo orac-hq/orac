@@ -9,6 +9,11 @@ extension Font {
 
   static let text = custom("Inter", size: 18, relativeTo: .body).weight(.semibold)
 
+  /// For the keys of the Home Screen. Their room is as big as the system says, so
+  /// the words do not grow with the text size of the person.
+  static func title(_ size: CGFloat) -> Font { custom("SpaceGroteskLight-Bold", fixedSize: size) }
+  static func line(_ size: CGFloat) -> Font { custom("Inter", fixedSize: size).weight(.medium) }
+
   static func takeFromThePages() {
     let fonts = Bundle.main.urls(forResourcesWithExtension: "woff2", subdirectory: "fonts") ?? []
     CTFontManagerRegisterFontURLs(fonts as CFArray, .process, true, nil)
