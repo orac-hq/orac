@@ -548,7 +548,7 @@ defmodule OracWeb.PanelsTest do
     end
 
     test "failure: the page of a light that does not answer says so" do
-      assert texts(lamp(state: :no_answer, keys: []), "h1, .key") == ["Lamp is not answering."]
+      assert texts(lamp(state: :no_answer, keys: []), "h1, .key") == ["Not answering."]
     end
 
     test "success: while a light changes, its page says so in the place of the room" do

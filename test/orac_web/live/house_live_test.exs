@@ -1384,7 +1384,7 @@ defmodule OracWeb.HouseLiveTest do
     } do
       house = TestHouse.start(test)
       page = open(conn, house, "/devices/home/the-shed/telly")
-      assert page |> element("#nothing") |> render() =~ ">Telly is off, or not answering."
+      assert page |> element("#nothing") |> render() =~ ">Off, or not answering."
       assert keys(page) == []
 
       TestHouse.telly(house, "on")
@@ -1478,7 +1478,7 @@ defmodule OracWeb.HouseLiveTest do
       house = TestHouse.start(test)
       page = open(conn, house, "/devices/home/the-den/speaker")
       TestHouse.report(house, silent("media_player.the_den"))
-      assert page |> element("#nothing") |> render() =~ ">Speaker is off, or not answering."
+      assert page |> element("#nothing") |> render() =~ ">Off, or not answering."
       assert keys(page) == []
 
       TestHouse.report(house, silent("remote.the_den"))
