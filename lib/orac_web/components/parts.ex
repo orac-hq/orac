@@ -110,7 +110,7 @@ defmodule OracWeb.Parts do
   @doc "One push: something that a person can do in a room, or the way to a device."
   attr :id, :string, required: true
   attr :name, :string, required: true
-  attr :turns_off?, :boolean, default: false, doc: "whether it turns a room off"
+  attr :shines?, :boolean, default: true, doc: "whether it is yellow while it is on"
   attr :state, :atom, default: :off, doc: "as in `Orac.House.Tile`"
   attr :ring?, :boolean, required: true, doc: "whether the button A pushes this tile"
   attr :class, :any, default: nil
@@ -124,7 +124,7 @@ defmodule OracWeb.Parts do
       data-state={@state}
       data-ring={@ring?}
       data-codes={@ring? && Buttons.codes(:push)}
-      class={["tile", look(@state, @turns_off?), @class]}
+      class={["tile", look(@state, @shines?), @class]}
       {@rest}
     >
       <span class="tile-text">
@@ -138,10 +138,10 @@ defmodule OracWeb.Parts do
     """
   end
 
-  # A room that is off is a room at rest, so its tile does not shine.
-  defp look(:on, true), do: "bg-edge text-paper"
-  defp look(:on, false), do: "light bg-yellow text-ink"
-  defp look(_state, _turns_off?), do: "bg-(--key) text-paper"
+  # Yellow says that something runs. A room that is off is a room at rest, so its tile does not shine.
+  defp look(:on, true), do: "light bg-yellow text-ink"
+  defp look(:on, false), do: "bg-edge text-paper"
+  defp look(_state, _shines?), do: "bg-(--key) text-paper"
 
   # The mark says what the colour says, for a person who cannot tell the colours apart.
   attr :state, :atom, required: true

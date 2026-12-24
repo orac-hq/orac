@@ -19,7 +19,7 @@ defmodule OracWeb.Doors do
   import Phoenix.Component, only: [assign: 3]
   import Phoenix.LiveView, only: [get_connect_info: 2]
 
-  alias OracWeb.{Endpoint, Sidebar}
+  alias OracWeb.{AtHome, Endpoint, Sidebar}
 
   defmacro __using__(guard: guard) do
     quote do
@@ -120,6 +120,17 @@ defmodule OracWeb.Doors do
   @doc "Can the phones and the tablets at home open Orac's own port?"
   @spec port_open?() :: boolean()
   def port_open?, do: Endpoint.config(:server) == true
+
+  @doc """
+  The address of that port for the phones and the tablets, on the computer with this name. The name is the one under which
+  a person opened Home Assistant. It is `nil` for a name that is not for a home network alone, because Orac does not
+  answer under such a name (`OracWeb.AtHome`).
+  """
+  @spec address(host :: String.t()) :: String.t() | nil
+  def address(host) do
+    if AtHome.name?(host, Endpoint.host()),
+      do: URI.to_string(%URI{scheme: "http", host: host, port: Endpoint.struct_url().port})
+  end
 
   defp came_in_by(door), do: Process.put(__MODULE__, door)
   defp door, do: Process.get(__MODULE__, Endpoint)

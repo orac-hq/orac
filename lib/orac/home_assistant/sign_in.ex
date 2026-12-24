@@ -24,6 +24,9 @@ defmodule Orac.HomeAssistant.SignIn do
   @typedoc "A sign-in on its way: the address of Orac in the browser of that person, and a secret."
   @type begun :: {orac :: String.t(), secret :: String.t()}
 
+  @typedoc "Nobody answered at the address of Home Assistant."
+  @type no_answer :: {:no_answer, home_assistant :: String.t(), reason :: term()}
+
   @doc "Must somebody sign in, before Orac can reach Home Assistant?"
   @spec needed?() :: boolean()
   def needed?, do: home_assistant() != nil and not File.exists?(file())
@@ -31,6 +34,15 @@ defmodule Orac.HomeAssistant.SignIn do
   @doc "From now on, this process hears `{:sign_in, needed?}` when that changes."
   @spec subscribe() :: :ok
   def subscribe, do: Phoenix.PubSub.subscribe(Orac.PubSub, @topic)
+
+  @doc """
+  Can Orac reach Home Assistant? The browser of a person can know a name that Orac does not, eg `homeassistant.local`
+  while Orac runs in Docker. Then no sign-in can work.
+  """
+  @spec reach() :: :ok | {:error, no_answer()}
+  def reach do
+    with {:ok, _any_answer} <- request(&JsonRequest.get(&1 <> "/auth/authorize")), do: :ok
+  end
 
   @doc """
   Begins a sign-in. `orac` is the address under which the browser of that person opened Orac, eg
@@ -109,9 +121,9 @@ defmodule Orac.HomeAssistant.SignIn do
   end
 
   defp ask(with_what, fields, for_what) do
-    url = home_assistant() <> "/auth/token"
+    form = {:form, Map.put(fields, "grant_type", with_what)}
 
-    case JsonRequest.post(url, {:form, Map.put(fields, "grant_type", with_what)}) do
+    case request(&JsonRequest.post(&1 <> "/auth/token", form)) do
       {:ok, {200, %{^for_what => secret}}} ->
         {:ok, secret}
 
@@ -119,11 +131,16 @@ defmodule Orac.HomeAssistant.SignIn do
         {:error, {:refused, why}}
 
       {:ok, {status, _no_word_of_it}} ->
-        {:error, "#{url} answered with #{status}, and gave no #{for_what}"}
+        {:error, "#{home_assistant()} answered with #{status}, and gave no #{for_what}"}
 
       {:error, reason} ->
         {:error, reason}
     end
+  end
+
+  defp request(send_to) do
+    address = home_assistant()
+    with {:error, reason} <- send_to.(address), do: {:error, {:no_answer, address, reason}}
   end
 
   defp tell, do: Phoenix.PubSub.broadcast(Orac.PubSub, @topic, {:sign_in, needed?()})

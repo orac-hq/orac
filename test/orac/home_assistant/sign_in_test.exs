@@ -89,6 +89,15 @@ defmodule Orac.HomeAssistant.SignInTest do
     assert SignIn.token() == {:ok, HomeAssistantServer.token()}
   end
 
+  test "success: Orac can reach Home Assistant, also while that starts" do
+    assert SignIn.reach() == :ok
+  end
+
+  test "failure: when nobody answers there, Orac says at which address" do
+    Application.put_env(:orac, :sign_in, "http://localhost:1")
+    assert {:error, {:no_answer, "http://localhost:1", _reason}} = SignIn.reach()
+  end
+
   test "failure: a code of another sign-in gives no login" do
     code = code(SignIn.begin(@orac))
 

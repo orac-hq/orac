@@ -58,8 +58,9 @@ defmodule OracWeb.SignInLiveTest do
     end
   end
 
-  test "success: the button A pushes the key", %{conn: conn} do
+  test "success: the button A pushes the key, and the key says so", %{conn: conn} do
     {:ok, page, _html} = live(conn, ~p"/sign-in")
+    assert has_element?(page, "#sign-in .button-name", "A")
     refute has_element?(page, "form[phx-trigger-action]")
 
     page |> element("#screen[phx-key=A]") |> render_keydown(%{"key" => "a"})
@@ -76,6 +77,31 @@ defmodule OracWeb.SignInLiveTest do
     end)
   end
 
+  test "failure: when Orac cannot reach Home Assistant, it says so before anybody types a password",
+       %{conn: conn} do
+    Application.put_env(:orac, :sign_in, "http://localhost:1")
+
+    capture_log(fn ->
+      tried = begin(conn)
+      assert redirected_to(tried) == ~p"/sign-in"
+      {:ok, page, _html} = tried |> recycle() |> live(~p"/sign-in")
+
+      assert has_element?(
+               page,
+               "[role=alert]",
+               "Orac cannot reach Home Assistant at http://localhost:1."
+             )
+    end)
+
+    {:ok, page, _html} = live(conn, ~p"/sign-in")
+    refute has_element?(page, "[role=alert]")
+  end
+
+  test "failure: a page that loses Orac says so", %{conn: conn} do
+    {:ok, page, _html} = live(conn, ~p"/sign-in")
+    assert has_element?(page, "#lost", "Reconnecting…")
+  end
+
   test "failure: nobody changes the login that Orac has", %{conn: conn} do
     capture_log(fn -> conn |> begin() |> come_back() end)
 
@@ -90,8 +116,10 @@ defmodule OracWeb.SignInLiveTest do
     test "failure: a person who comes back #{what} can try again", %{conn: conn} do
       log =
         capture_log(fn ->
-          assert conn |> get(~p"/signed-in", unquote(Macro.escape(params))) |> redirected_to() ==
-                   ~p"/"
+          back = get(conn, ~p"/signed-in", unquote(Macro.escape(params)))
+          assert redirected_to(back) == ~p"/sign-in"
+          {:ok, page, _html} = back |> recycle() |> live(~p"/sign-in")
+          assert has_element?(page, "[role=alert]", "That did not work. Try again.")
         end)
 
       assert log =~ "Nobody has signed in"

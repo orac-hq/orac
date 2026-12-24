@@ -20,9 +20,13 @@ defmodule Orac.HomeAssistant.App do
   @typedoc """
   - `:path`: how each path of Orac's pages starts inside Home Assistant
   - `:sidebar_port`: where the Supervisor brings the requests for them
-  - `:port_open?`: whether the phones and the tablets at home can open Orac's own port
+  - `:port`: the number of Orac's own port, which the phones and the tablets at home open, or `nil` while it is closed
   """
-  @type about :: %{path: String.t(), sidebar_port: :inet.port_number(), port_open?: boolean()}
+  @type about :: %{
+          path: String.t(),
+          sidebar_port: :inet.port_number(),
+          port: :inet.port_number() | nil
+        }
 
   @doc "Does Home Assistant OS run this Orac?"
   @spec here?() :: boolean()
@@ -39,7 +43,7 @@ defmodule Orac.HomeAssistant.App do
   def about do
     with {:ok, about} <- ask(:get, "/addons/self/info") do
       %{"ingress_entry" => path, "ingress_port" => sidebar_port, "network" => ports} = about
-      {:ok, %{path: path, sidebar_port: sidebar_port, port_open?: ports[@port] != nil}}
+      {:ok, %{path: path, sidebar_port: sidebar_port, port: ports[@port]}}
     end
   end
 

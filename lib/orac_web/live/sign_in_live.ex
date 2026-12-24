@@ -6,6 +6,9 @@ defmodule OracWeb.SignInLive do
   """
   use OracWeb, :live_view
 
+  import OracWeb.Parts, only: [button_name: 1]
+  import OracWeb.Screens, only: [lost: 1]
+
   alias Orac.HomeAssistant.SignIn
 
   @doc "For every other page."
@@ -49,13 +52,16 @@ defmodule OracWeb.SignInLive do
         id="sign-in"
         action={~p"/sign-in"}
         phx-trigger-action={@pushed?}
-        class="grid flex-1 place-content-center"
+        class="grid flex-1 place-content-center justify-items-center gap-6"
       >
-        <button class="tile light bg-yellow px-8 py-6 text-ink">
+        <p :if={trouble = @flash["error"]} role="alert" class="trouble">{trouble}</p>
+        <button class="tile light flex-row items-center gap-3 bg-yellow px-8 py-6 text-ink">
           <span class="tile-text">Sign in with Home Assistant</span>
+          <.button_name action={:push} />
         </button>
       </.form>
     </main>
+    <.lost />
     """
   end
 end

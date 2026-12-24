@@ -36,7 +36,7 @@ defmodule Orac.Application do
     :ok = App.move_in(data())
 
     [
-      {Endpoint, [server: about.port_open?] ++ key()},
+      {Endpoint, [server: about.port != nil, url: [port: about.port]] ++ key()},
       {Sidebar, [url: [path: about.path], http: [port: about.sidebar_port]] ++ key()},
       {Closing, [Endpoint, Sidebar]}
     ]

@@ -17,8 +17,11 @@ defmodule OracWeb.LetInTest do
   setup %{conn: conn, test: test},
     do: %{conn: init_test_session(conn, %{"house" => TestHouse.start(test)})}
 
-  defp open(conn, groups, path \\ "/rooms") do
-    {:ok, page, _html} = conn |> through_home_assistant(groups) |> live(path)
+  # Under this name, the person has opened Home Assistant.
+  @at_home "homeassistant.local"
+
+  defp open(conn, groups, path \\ "/rooms", host \\ @at_home) do
+    {:ok, page, _html} = live(%{through_home_assistant(conn, groups) | host: host}, path)
     page
   end
 
@@ -26,6 +29,7 @@ defmodule OracWeb.LetInTest do
     SupervisorServer.use_for_test()
     page = open(conn, @administrator)
     assert has_element?(page, "#let-in[data-state=off]", "Let phones and tablets in")
+    refute has_element?(page, ".address")
 
     capture_log(fn ->
       page |> element("#let-in") |> render_click()
@@ -58,7 +62,44 @@ defmodule OracWeb.LetInTest do
     end
   end
 
-  test "success: the tile is on the page of the rooms alone", %{conn: conn} do
+  describe "while the port is open" do
+    setup do
+      Phoenix.Config.put(Endpoint, :server, true)
+      on_exit(fn -> Phoenix.Config.put(Endpoint, :server, false) end)
+    end
+
+    test "success: the tile is on, and says where a phone finds Orac", %{conn: conn} do
+      page = open(conn, @administrator)
+      address = "http://#{@at_home}:#{Endpoint.struct_url().port}"
+
+      # Yellow is for what runs in a room.
+      assert has_element?(page, "#let-in[data-state=on]:not(.bg-yellow)")
+      assert has_element?(page, ".address[href='#{address}']", address)
+    end
+
+    test "failure: Orac does not answer under a name from outside, so the tile names no address",
+         %{conn: conn} do
+      page = open(conn, @administrator, "/rooms", "my-house.example.org")
+
+      assert has_element?(page, "#let-in[data-state=on]")
+      refute has_element?(page, ".address")
+    end
+
+    test "success: one push closes it", %{conn: conn} do
+      SupervisorServer.use_for_test()
+      page = open(conn, @administrator)
+
+      capture_log(fn ->
+        page |> element("#let-in") |> render_click()
+
+        assert_receive {:asked, "POST", "/addons/self/options",
+                        %{"network" => %{"4650/tcp" => nil}}}
+      end)
+    end
+  end
+
+  test "success: the tile comes after the last room, and on no other page", %{conn: conn} do
+    assert conn |> open(@administrator) |> has_element?("#rooms > :last-child #let-in")
     refute conn |> open(@administrator, "/") |> has_element?("#let-in")
   end
 

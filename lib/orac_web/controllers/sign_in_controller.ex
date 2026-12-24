@@ -18,19 +18,39 @@ defmodule OracWeb.SignInController do
 
   # The browser says under which address it has opened Orac. Orac cannot know that, because something can stand in front
   # of it, eg for https.
+  #
+  # Before the person types a password, Orac tries to reach Home Assistant itself.
   def begin(conn, _nothing) do
     [orac] = get_req_header(conn, "origin")
-    begun = SignIn.begin(orac)
-    redirect(conn, external: SignIn.page(begun, Phoenix.Token.encrypt(conn, "sign in", begun)))
+
+    case SignIn.reach() do
+      :ok ->
+        begun = SignIn.begin(orac)
+        state = Phoenix.Token.encrypt(conn, "sign in", begun)
+        redirect(conn, external: SignIn.page(begun, state))
+
+      {:error, reason} ->
+        try_again(conn, reason)
+    end
   end
 
-  # Whatever went wrong, the page has the key for the next try.
   def finish(conn, params) do
-    with {:error, reason} <- finish_with(conn, params),
-         do: Logger.warning("Nobody has signed in for Orac at Home Assistant: #{inspect(reason)}")
-
-    redirect(conn, to: ~p"/")
+    case finish_with(conn, params) do
+      :ok -> redirect(conn, to: ~p"/")
+      {:error, reason} -> try_again(conn, reason)
+    end
   end
+
+  # The page has the key for the next try.
+  defp try_again(conn, reason) do
+    Logger.warning("Nobody has signed in for Orac at Home Assistant: #{inspect(reason)}")
+    conn |> put_flash(:error, in_words(reason)) |> redirect(to: ~p"/sign-in")
+  end
+
+  defp in_words({:no_answer, home_assistant, _reason}),
+    do: "Orac cannot reach Home Assistant at #{home_assistant}."
+
+  defp in_words(_reason), do: "That did not work. Try again."
 
   defp finish_with(conn, %{"code" => code, "state" => state}) do
     with {:ok, begun} <- Phoenix.Token.decrypt(conn, "sign in", state, max_age: @lasts),

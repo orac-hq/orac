@@ -13,12 +13,12 @@ defmodule Orac.HomeAssistant.AppTest do
     assert App.here?()
 
     assert App.about() ==
-             {:ok, %{path: "/api/hassio_ingress/a-token", sidebar_port: 8099, port_open?: false}}
+             {:ok, %{path: "/api/hassio_ingress/a-token", sidebar_port: 8099, port: nil}}
   end
 
-  test "success: Orac hears that its port is open, also when a person chose another number for it" do
+  test "success: Orac hears the number of its open port, also when a person chose another one" do
     use_for_test(%{network: %{"4650/tcp" => 80}})
-    assert {:ok, %{port_open?: true}} = App.about()
+    assert {:ok, %{port: 80}} = App.about()
   end
 
   for {open?, number} <- [{true, 4650}, {false, nil}] do

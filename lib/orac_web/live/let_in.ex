@@ -3,7 +3,8 @@ defmodule OracWeb.LetIn do
   The tile that opens Orac's own port for the phones and the tablets at home, and closes it again.
 
   It is for an administrator, on Orac's page inside Home Assistant (`OracWeb.Doors`). The port changes only when Orac
-  starts again, so after a push every page is away for a few seconds.
+  starts again, so after a push every page is away for a few seconds. While the port is open, the address of Orac stands
+  beside the tile, because a person has to type it on their phone.
   """
   use OracWeb, :live_component
 
@@ -15,7 +16,10 @@ defmodule OracWeb.LetIn do
   alias OracWeb.Doors
 
   @impl true
-  def mount(socket), do: {:ok, assign(socket, state: if(Doors.port_open?(), do: :on, else: :off))}
+  def mount(socket) do
+    state = if Doors.port_open?(), do: :on, else: :off
+    {:ok, assign(socket, state: state, address: Doors.address(socket.host_uri.host))}
+  end
 
   @impl true
   def handle_event("push", _nothing, socket) do
@@ -37,16 +41,19 @@ defmodule OracWeb.LetIn do
   @impl true
   def render(assigns) do
     ~H"""
-    <div class="flex-none">
+    <div class="let-in">
       <.tile
         id="let-in"
         name="Let phones and tablets in"
         state={@state}
+        shines?={false}
         ring?={false}
-        class="w-full min-h-14"
         phx-click="push"
         phx-target={@myself}
       />
+      <a :if={@state == :on and @address != nil} href={@address} target="_blank" class="address">
+        {@address}
+      </a>
     </div>
     """
   end

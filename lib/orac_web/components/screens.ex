@@ -217,11 +217,13 @@ defmodule OracWeb.Screens do
   attr :room, Room, required: true, doc: "the room of the remote"
   attr :ring, :any, required: true
   attr :refused, :any, required: true
+  slot :last, doc: "what comes after the last room"
 
   def rooms(assigns) do
     ~H"""
     <.list :let={room} id="rooms" rooms={@rooms} room={@room} what={:tiles}>
       <.tiles rows={[first_row(@rooms, room)]} ring={@ring} refused={@refused} />
+      <:last :if={@last != []}>{render_slot(@last)}</:last>
     </.list>
     """
   end
@@ -231,6 +233,7 @@ defmodule OracWeb.Screens do
   attr :room, Room, required: true
   attr :what, :atom, required: true, doc: "`:tiles` or `:devices`"
   slot :inner_block, required: true, doc: "the tiles of a room"
+  slot :last, doc: "what comes after the last room"
 
   defp list(assigns) do
     ~H"""
@@ -273,6 +276,7 @@ defmodule OracWeb.Screens do
           {in_short(nothing(room, @what))}
         </p>
       </section>
+      <div :if={@last != []} class="last-row">{render_slot(@last)}</div>
     </section>
     <.message :if={silent?(@rooms)} id="nothing" why={:no_answer} />
     """
@@ -324,7 +328,7 @@ defmodule OracWeb.Screens do
     <.tile
       id={Tiles.dom_id(@item.place)}
       name={@item.name}
-      turns_off?={@item.thing.id == "off"}
+      shines?={@item.thing.id != "off"}
       state={if @item.of == @refused, do: :failed, else: @state}
       ring?={@item.place == @ring}
       class={@class}

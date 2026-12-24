@@ -218,12 +218,11 @@ defmodule OracWeb.HouseLive do
         room={@room}
         ring={ring(assigns)}
         refused={@refused}
-      />
-      <.live_component
-        :if={@page == :rooms and @administrator?}
-        module={OracWeb.LetIn}
-        id="let-in-tile"
-      />
+      >
+        <:last :if={@administrator?}>
+          <.live_component module={OracWeb.LetIn} id="let-in-tile" />
+        </:last>
+      </.rooms>
       <.devices
         :if={@page == :devices}
         rooms={@rooms}
