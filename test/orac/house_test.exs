@@ -853,6 +853,9 @@ defmodule Orac.HouseTest do
     @a_second 1_000
     @ten_seconds 10_000
 
+    # An old Samsung TV needed up to 1.52 seconds for a key that it took.
+    @in_time 2_500
+
     # The ten quickest presses in a row of a real person, as the milliseconds between them.
     @quickest [198, 169, 167, 188, 229, 182, 182, 202, 163]
 
@@ -911,12 +914,12 @@ defmodule Orac.HouseTest do
       pass(house, 500)
       tap(house, "home/the-snug", :down)
       pass(house, @a_second - 1)
-      assert not_taken() == [{"home/the-snug", :up, "Roku"}]
+      assert not_taken() == []
       pass(house, 1)
       assert not_taken() == [{"home/the-snug", :down, "Roku"}]
       say(house, {:done, up})
       pass(house, @ten_seconds)
-      assert sent() == []
+      assert {sent(), not_taken()} == {[], []}
     end
 
     test "failure: of the presses on a Roku that hangs, each brings a word, and three go out",
@@ -941,7 +944,7 @@ defmodule Orac.HouseTest do
          } do
       house = start_snug(test, :roku, :by_hand)
 
-      for {time, answer} <- [{0, :refused}, {@a_second, :refused}, {@a_second, :done}] do
+      for {time, answer} <- [{0, :refused}, {@in_time, :refused}, {@in_time, :done}] do
         tap(house, "home/the-snug", :up)
         [up] = sent()
         pass(house, time)
@@ -952,7 +955,7 @@ defmodule Orac.HouseTest do
     end
 
     test "success: it hears of no key that has its answer in time", %{test: test} do
-      house = start_snug(test, :roku, {:done, @a_second - 1})
+      house = start_snug(test, :roku, {:done, @in_time - 1})
       tap(house, "home/the-snug", :up)
       pass(house, @ten_seconds)
       assert not_taken() == []
@@ -1036,7 +1039,7 @@ defmodule Orac.HouseTest do
       house = start_snug(test, :roku, :by_hand)
       :ok = House.press("home/the-snug", :up, house)
       [up] = sent()
-      hold(house, "home/the-snug", :up, @a_second, 300)
+      hold(house, "home/the-snug", :up, @in_time, 300)
       say(house, {:done, up})
       hold(house, "home/the-snug", :up, @a_second, 300)
       assert sent() == []
@@ -1102,7 +1105,7 @@ defmodule Orac.HouseTest do
       for key <- [:up, :ok], do: tap(house, "home/the-den", key)
       pass(house, @ten_seconds)
       assert [%{entity: "remote.den_player", data: %{command: "up"}}] = sent()
-      assert not_taken() == [{"home/the-den", :up, "Player"}, {"home/the-den", :ok, "Player"}]
+      assert not_taken() == [{"home/the-den", :ok, "Player"}, {"home/the-den", :up, "Player"}]
     end
 
     test "invariant: a Samsung TV is none, because Home Assistant is done with a key a second later",
@@ -1290,7 +1293,7 @@ defmodule Orac.HouseTest do
       :ok = House.push("home/the-snug", "home/the-snug/watch-apple-tv", house)
       tap(house, {"home/the-snug", "home/the-snug/apple-tv"}, :power_on)
       assert commands(sent()) == ["wakeup", "wakeup"]
-      pass(house, @a_second)
+      pass(house, @in_time)
       assert not_taken() == [{{"home/the-snug", "home/the-snug/apple-tv"}, :power_on, "Apple TV"}]
       assert %{"watch-apple-tv" => :changing} = tiles(the_snug(house))
     end
@@ -1556,11 +1559,11 @@ defmodule Orac.HouseTest do
       end
     end
 
-    test "failure: no answer in a second counts as not taken, and one that comes later adds no word",
+    test "failure: with no answer in time it was not taken, and one that comes later adds no word",
          %{house: house} do
       {:ok, ref} = House.tap("home/the-snug", :up, house)
       [action] = sent()
-      pass(house, 999)
+      pass(house, @in_time - 1)
       assert tapped(ref) == []
       pass(house, 1)
       say(house, {:done, action})

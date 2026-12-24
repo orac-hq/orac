@@ -31,7 +31,7 @@ defmodule Orac.Chat.Server do
   # looks for that television every 10 seconds. So a key gets `key_comes`. A hub that starts an activity is done after 10 seconds.
   #
   # `next_key` is longer than a hub needs for one key, so no key piles up in Home Assistant. A device that hangs ends
-  # a key after 1 second, and `taken` is for the case that no word comes at all, eg because Home Assistant hangs.
+  # a key after 2.5 seconds, and `taken` is for the case that no word comes at all, eg because Home Assistant hangs.
   #
   # `answer` is for one answer of Claude. Its link ends by itself before that, unless something else in it hangs.
   @timing %{

@@ -60,9 +60,10 @@ defmodule Orac.House.Server do
   # off right after a wake, the Apple TV can still wake for `wake_again`. Then the "off" goes out once more after
   # `off_again`, because its television comes on in that time. No real room has shown that last part yet.
   #
-  # A Roku took a key in about 0.1 seconds. While it hung, each key ended after 5 seconds. So a key with no answer after
-  # `key_answer` is late, and one that waits behind it for `key_waits` goes out no more. When an answer never comes, the
-  # next key goes out after `key_lost`. A repeat that finds a key still out looks again after `key_out`.
+  # A Roku took a key in about 0.1 seconds. While it hung, each key ended after 5 seconds. An old Samsung TV took most keys
+  # in 0.06 seconds, and 4 of 57 needed 1.1 to 1.5 seconds. So a key with no answer after `key_answer` is late, and one that
+  # waits behind it for `key_waits` goes out no more. When an answer never comes, the next key goes out after `key_lost`. A
+  # repeat that finds a key still out looks again after `key_out`.
   #
   # A Roku gets a text one letter at a time, and Home Assistant answers after the last one. Each letter took 0.06 to 0.08
   # seconds. So a text is never late, and when its answer never comes, the next key goes out after `text_lost`. The app
@@ -91,7 +92,7 @@ defmodule Orac.House.Server do
     long_off: 600_000,
     volume_answer: 1_000,
     key_waits: 1_000,
-    key_answer: 1_000,
+    key_answer: 2_500,
     key_lost: 10_000,
     key_out: 50,
     text_lost: 60_000,

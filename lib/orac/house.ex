@@ -148,7 +148,7 @@ defmodule Orac.House do
 
   - The next press waits until the device is done with the one before. After 1 second it is dropped, and the
     message comes. So no key goes out more than 1 second after its press.
-  - The message also comes when a key that went out has no answer after 1 second. The device can still take
+  - The message also comes when a key that went out has no answer after 2.5 seconds. The device can still take
     that one later.
 
   ## A room with no hub
