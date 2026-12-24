@@ -4,6 +4,7 @@ defmodule Orac.Files.Place do
 
   - `rooms`: the rooms of a house, in the order for a screen. A room has none.
   - `area`: the area of a room in Home Assistant, by its name, or `nil` when the folder has that name.
+  - `show?`: whether a person sees the room and the things in it. A group can still have one of them, if it names it.
   - `home_assistant`: the address of the Home Assistant of a house, or `nil` when no file says it.
   - `devices` and `activities`: what is in the room, or what is for the whole house. The devices are in the order of a
     standard panel. All the lights of a room are a group with the id `lights`.
@@ -21,6 +22,7 @@ defmodule Orac.Files.Place do
     :area,
     :home_assistant,
     :off,
+    show?: true,
     rooms: [],
     devices: [],
     activities: [],
@@ -33,6 +35,7 @@ defmodule Orac.Files.Place do
           folder: String.t(),
           name: String.t(),
           area: String.t() | nil,
+          show?: boolean(),
           home_assistant: String.t() | nil,
           off: String.t() | nil,
           rooms: [t()],

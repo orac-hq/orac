@@ -165,7 +165,12 @@ defmodule Orac.FilesTest do
     type: light
     entity: light.bulb_1, light.bulb_2
     """,
-    "home/garage/garage.room" => ""
+    "home/garage/garage.room" => "",
+    "home/cellar/cellar.room" => "show: no\n",
+    "home/cellar/old-blanket.device" => """
+    type: blanket
+    entity: switch.old_blanket
+    """
   }
 
   # What a read of these files gives, as a test can look at it: each thing by its id, and each message.
@@ -233,6 +238,7 @@ defmodule Orac.FilesTest do
       assert Enum.map(things["home"].rooms, & &1.name) ==
                [
                  "Bedroom",
+                 "Cellar",
                  "Front Door",
                  "Garage",
                  "Garden",
@@ -306,6 +312,15 @@ defmodule Orac.FilesTest do
     test "success: a thing with show: no is there, and nobody sees it", %{things: things} do
       assert things["home/bedroom/heater"].show? == false
       assert things["home/bedroom/blanket"].show? == true
+    end
+
+    test "success: with show: no in the file of a room, nobody sees its things either", %{
+      things: things
+    } do
+      assert things["home/bedroom"].show? == true
+      assert things["home/cellar"].show? == false
+      assert things["home/cellar/old-blanket"].show? == false
+      assert things["home/blankets"].members == ["home/bedroom/blanket"]
     end
 
     test "success: a plug with no type says that nobody knows what is in it", %{things: things} do
@@ -513,6 +528,7 @@ defmodule Orac.FilesTest do
                  "The Kitchen",
                  "Living Room",
                  "Bedroom",
+                 "Cellar",
                  "Front Door",
                  "Garage",
                  "Garden",

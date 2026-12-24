@@ -87,6 +87,7 @@ defmodule Orac.Files do
   end
 
   defp devices(read, rooms, catalog, names) do
+    hidden = for %{show?: false, id: id} <- rooms, do: id
     rooms = Map.new(rooms, &{&1.id, &1.name})
 
     {found, wrong} =
@@ -96,7 +97,8 @@ defmodule Orac.Files do
 
         {source, {fields, _wrong}} ->
           {device, wrong} = Device.new(source, fields, rooms[source.folder], catalog, names)
-          {{source, fields, or_lost(device, source)}, for(one <- wrong, do: {source, one})}
+          device = device |> or_lost(source) |> hide(source.folder in hidden)
+          {{source, fields, device}, for(one <- wrong, do: {source, one})}
       end)
 
     things = for {_source, _fields, thing} <- found, do: thing
@@ -115,6 +117,9 @@ defmodule Orac.Files do
     lights = Device.lights(for(%Device{} = one <- devices, do: one), taken, catalog)
     {devices ++ lights, wrong ++ wrong_names}
   end
+
+  defp hide(%Device{} = device, true), do: %{device | show?: false}
+  defp hide(device, _in_a_hidden_room?), do: device
 
   # A thing whose own file has a mistake stays here with this mark. So a line that names it is not wrong too, and a person
   # reads about each mistake once.
@@ -151,7 +156,16 @@ defmodule Orac.Files do
     {area, _line} = fields[:area] || {nil, nil}
     {address, _line} = fields[:home_assistant] || {nil, nil}
     {name, _line} = fields[:name] || {area || Word.title(name), nil}
-    %Place{id: id, folder: folder, name: name, area: area, home_assistant: address}
+    show? = not match?(%{show: {false, _line}}, fields)
+
+    %Place{
+      id: id,
+      folder: folder,
+      name: name,
+      area: area,
+      show?: show?,
+      home_assistant: address
+    }
   end
 
   # The activities of the files, then one for each player that needs no file for it. A thing behind a hub does need one,

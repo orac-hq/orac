@@ -40,12 +40,36 @@ defmodule Orac.House.ServerTest do
   test "success: a new room is there soon after somebody saves its file, and the link hears of it",
        context do
     save(context, "home/kitchen/roku.device", "type: roku\nentity: media_player.kitchen_roku\n")
-    assert_received {:rooms, [%{name: "Kitchen", devices: []}, %{name: "Loft"}]}
+    # Until its Roku reports, nothing is in it.
+    assert_received {:rooms, [%{name: "Loft"}, %{name: "Kitchen", devices: []}]}
     assert_received {:follow, [%{id: "home/kitchen", entities: entities}, _loft]}
     assert Enum.sort(entities) == ["media_player.kitchen_roku", "remote.kitchen_roku"]
 
     for entity <- entities, do: say(context.house, {:state, entity, on("idle")})
     assert [%{tiles: [%{name: "Watch Roku", state: :on}]}, _loft] = House.rooms(context.house)
+  end
+
+  test "success: a room with nothing in it comes last, also when a file names it first",
+       context do
+    save(context, "home/attic/attic.room", "name: Attic\n")
+    save(context, "home/home.orac", "Attic\nLoft\n")
+    assert Enum.map(House.rooms(context.house), & &1.name) == ["Loft", "Attic"]
+    assert_received {:follow, [%{id: "home/attic"}, %{id: "home/loft"}]}
+  end
+
+  test "success: nobody sees a room with show: no, and a group elsewhere still has its things",
+       context do
+    save(context, "home/cellar/heater.device", "type: heater\nentity: switch.cellar_heater\n")
+    save(context, "home/cellar/cellar.room", "show: no\n")
+    save(context, "home/anywhere/heat.device", "type: group\ndevices: cellar/heater\n")
+    say(context.house, {:state, "switch.cellar_heater", on("off")})
+
+    assert [%{house?: true, devices: [heat]}, %{id: "home/loft"}] = House.rooms(context.house)
+
+    assert %{id: "home/heat", state: :off, panel: %{rows: []}} = heat
+
+    assert House.push("home", "home/heat", context.house) == :ok
+    assert [%{service: "switch.turn_on", entity: "switch.cellar_heater"}] = sent()
   end
 
   test "success: a file with another name for a device changes that alone", context do

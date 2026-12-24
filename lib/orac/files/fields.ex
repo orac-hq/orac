@@ -92,7 +92,9 @@ defmodule Orac.Files.Fields do
 
   @room [
     {:area, "area", :text, "The area in Home Assistant, if the folder has another name."},
-    {:name, "name", :text, "Another name than the one in Home Assistant."}
+    {:name, "name", :text, "Another name than the one in Home Assistant."},
+    {:show, "show", :yes_or_no,
+     "With `no`, Orac shows the room and its things nowhere, and Claude does not see them."}
   ]
 
   @location [

@@ -269,7 +269,7 @@ defmodule Orac.House do
   @spec name(GenServer.server()) :: String.t()
   def name(server \\ Server), do: GenServer.call(server, :name)
 
-  @doc "The rooms as they are now, in order."
+  @doc "The rooms as they are now, in the order of the files. The ones with nothing in them come last."
   @spec rooms(GenServer.server()) :: [Room.t()]
   def rooms(server \\ Server), do: GenServer.call(server, :rooms)
 

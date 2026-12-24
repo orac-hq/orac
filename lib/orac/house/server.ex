@@ -782,12 +782,16 @@ defmodule Orac.House.Server do
     %{state | holds: Map.delete(state.holds, hold_ref)}
   end
 
-  # The whole house is there only while something is in it.
+  # The whole house is there only while something is in it. A room with nothing in it comes after all others, also when a
+  # file names it first.
   defp rooms(state) do
-    for plan <- state.plans,
-        room = State.room(state.house, plan),
-        not room.house? or room.devices != [],
-        do: room
+    rooms =
+      for %{place: %{show?: true}} = plan <- state.plans,
+          room = State.room(state.house, plan),
+          not room.house? or room.devices != [],
+          do: room
+
+    Enum.sort_by(rooms, &(&1.panel.rows == []))
   end
 
   defp publish(state) do
