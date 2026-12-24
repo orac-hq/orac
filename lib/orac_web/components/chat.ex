@@ -23,7 +23,7 @@ defmodule OracWeb.Chat do
 
     ~H"""
     <header class="top-chat">
-      <.name_key to={:home} label={"Back to the remote, #{@room.name}"} has={:chat}>
+      <.name_key to={:home} label={"Back to the remote, #{@room.name}"} buttons={:chat}>
         <span class="truncate">{@room.name}</span>
       </.name_key>
       <h1 class="sr-only">Talk to Claude</h1>

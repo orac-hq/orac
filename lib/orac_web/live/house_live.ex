@@ -13,13 +13,14 @@ defmodule OracWeb.HouseLive do
   use OracWeb, :live_view
 
   import OracWeb.Chat
+  import OracWeb.Panels, only: [of_room: 1]
   import OracWeb.Screens
 
   require Logger
 
   alias Orac.{Chat, House}
-  alias Orac.House.{Device, Key, Room}
-  alias OracWeb.{Buttons, Layouts, Ring, SentText}
+  alias Orac.House.{Device, Panel, Room}
+  alias OracWeb.{Buttons, Layouts, Ring, SentText, Tiles}
 
   # How long after its text an Apple TV can still say that its field is closed.
   @settles :timer.seconds(1)
@@ -59,10 +60,10 @@ defmodule OracWeb.HouseLive do
   @impl true
   def handle_params(%{"room" => room_id, "device" => device_id}, _uri, socket) do
     with %Room{} = room <- Enum.find(socket.assigns.rooms, &(&1.id == room_id)),
-         %Device{} <- find_device(room, device_id) do
+         %Device{panel: %Panel{rows: [_ | _]}} <- find_device(room, device_id) do
       {:noreply, socket |> assign(room: room, device: {room_id, device_id}) |> open()}
     else
-      nil -> {:noreply, push_patch(socket, to: ~p"/devices")}
+      _no_such_page -> {:noreply, push_patch(socket, to: ~p"/devices")}
     end
   end
 
@@ -114,17 +115,17 @@ defmodule OracWeb.HouseLive do
   # (`late` and `held`, assets/js/hands.js). They are for the log alone.
   @impl true
   def handle_event("button_down", %{"code" => code}, socket) do
-    action = Buttons.action(screen(socket.assigns), code, has(socket.assigns))
+    action = Buttons.action(screen(socket.assigns), code, buttons(socket.assigns))
     {:noreply, act(action, code, socket)}
   end
 
   def handle_event("button_up", %{"code" => code}, socket), do: {:noreply, let_go(socket, code)}
 
-  # A finger on a key of the remote.
+  # A finger on a key. The keys of the page can be others by now.
   def handle_event("press", %{"key" => name}, socket) do
-    case Key.parse(name) do
-      {:ok, key} -> {:noreply, hold(socket, name, key)}
-      {:error, reason} -> {:noreply, log_refusal(socket, name, reason)}
+    case Enum.find(thing(socket.assigns).has, &(to_string(&1) == name)) do
+      nil -> {:noreply, log_refusal(socket, name, :no_such_key)}
+      key -> {:noreply, hold(socket, name, key)}
     end
   end
 
@@ -134,8 +135,8 @@ defmodule OracWeb.HouseLive do
   def handle_event("still", %{"key" => name}, socket), do: {:noreply, still_down(socket, name)}
   def handle_event("still", %{"code" => code}, socket), do: {:noreply, still_down(socket, code)}
 
-  def handle_event("push", %{"room" => room_id, "tile" => tile_id}, socket),
-    do: {:noreply, push_tile(socket, {room_id, tile_id})}
+  def handle_event("push", %{"room" => room_id, "tile" => id}, socket),
+    do: {:noreply, push_tile(socket, {room_id, id})}
 
   def handle_event("room", %{"room" => room_id}, socket) do
     room = Enum.find(socket.assigns.rooms, &(&1.id == room_id))
@@ -207,6 +208,7 @@ defmodule OracWeb.HouseLive do
         room={@room}
         ring={ring(assigns)}
         refused={@refused}
+        buttons={buttons(assigns)}
         not_taken={@not_taken}
         sent={@sent}
       />
@@ -222,13 +224,20 @@ defmodule OracWeb.HouseLive do
         module={OracWeb.LetIn}
         id="let-in-tile"
       />
-      <.devices :if={@page == :devices} rooms={@rooms} room={@room} ring={ring(assigns)} />
+      <.devices
+        :if={@page == :devices}
+        rooms={@rooms}
+        room={@room}
+        ring={ring(assigns)}
+        refused={@refused}
+      />
       <.device
         :if={@page == :device}
         rooms={@rooms}
         room={@room}
         device={open_device(assigns)}
-        has={has(assigns)}
+        refused={@refused}
+        buttons={buttons(assigns)}
         not_taken={@not_taken}
       />
       <.chat :if={@page == :chat} chat={@chat} room={@room} yes?={@yes?} />
@@ -252,16 +261,15 @@ defmodule OracWeb.HouseLive do
 
   # Where the ring begins. On the page of the devices, that is in the room that this screen used last,
   # at the device that it used last there.
-  defp wanted(%{page: :devices, room: room, device: device}) do
-    places = for %Device{id: id} <- room.devices, do: {room.id, id}
+  defp wanted(%{page: :devices, rooms: rooms, room: room, device: device}) do
+    {_first, others} = Tiles.rows(rooms, room)
+    places = others |> Enum.concat() |> Tiles.places()
     [Enum.find(places, List.first(places), &(&1 == device))]
   end
 
-  defp wanted(%{room: room}), do: Ring.wanted(room)
+  defp wanted(%{rooms: rooms, room: room}), do: Ring.wanted(rooms, room)
 
-  defp rows(%{page: :home, room: room}), do: Ring.rows(room)
-  defp rows(%{page: :rooms, rooms: rooms}), do: Ring.rows(rooms, & &1.tiles)
-  defp rows(%{page: :devices, rooms: rooms}), do: Ring.rows(rooms, & &1.devices)
+  defp rows(%{page: page, rooms: rooms, room: room}), do: Ring.rows(page, rooms, room)
 
   # The device that this page is about.
   defp open_device(%{room: room, device: {_room_id, id}}), do: find_device(room, id)
@@ -272,18 +280,14 @@ defmodule OracWeb.HouseLive do
   defp target(%{page: :device, device: device}), do: device
   defp target(%{room: room}), do: room.id
 
-  # The keys that work now.
-  defp keys(%{page: :device} = assigns), do: open_device(assigns).keys
-  defp keys(%{room: %Room{remote: remote}}), do: remote.keys
+  # What the keys of this page belong to, and what they look like. The other pages have no keys.
+  defp thing(%{page: :device} = assigns), do: open_device(assigns)
+  defp thing(%{room: room}), do: of_room(room)
 
-  # Every key that the page of a device has. When the device has a key for both Play and Pause, that
-  # key is enough.
-  defp has(%{page: :device} = assigns) do
-    has = open_device(assigns).has
-    if :play_pause in has, do: has -- [:play, :pause], else: has
+  defp buttons(%{page: page} = assigns) do
+    %{panel: panel, has: has} = thing(assigns)
+    Buttons.of_panel(if(page == :device, do: :device, else: :remote), panel.rows, has)
   end
-
-  defp has(_other_page), do: []
 
   # The first picture of a page comes from the request, and the page then connects.
   defp last_room(socket, session) do
@@ -334,7 +338,7 @@ defmodule OracWeb.HouseLive do
 
   # Not every activity has every key, eg only some have channels. The same is true for a device.
   defp act({:key, key}, code, socket) do
-    if key in keys(socket.assigns), do: hold(socket, code, key), else: socket
+    if key in thing(socket.assigns).keys, do: hold(socket, code, key), else: socket
   end
 
   defp act({:ring, direction}, _code, %{assigns: %{page: :chat}} = socket),
@@ -354,12 +358,8 @@ defmodule OracWeb.HouseLive do
     end
   end
 
-  defp act(:push, _code, %{assigns: %{page: page}} = socket) do
-    case {ring(socket.assigns), page} do
-      {nil, _page} -> socket
-      {{room_id, id}, :devices} -> push_patch(socket, to: ~p"/devices/#{room_id}/#{id}")
-      {place, _page} -> push_tile(socket, place)
-    end
+  defp act(:push, _code, socket) do
+    if place = ring(socket.assigns), do: push_tile(socket, place), else: socket
   end
 
   # The browser alone can put a person into the field.
@@ -382,34 +382,43 @@ defmodule OracWeb.HouseLive do
   defp scroll(socket) do
     case place(socket.assigns) do
       nil -> socket
-      {room_id, tile_id} -> push_event(socket, "show", %{id: "tile-#{room_id}-#{tile_id}"})
+      place -> push_event(socket, "show", %{id: Tiles.dom_id(place)})
     end
   end
 
-  defp push_tile(socket, {room_id, tile_id} = place) do
+  # The tile of a device with a panel opens its page. Any other tile does something in its room.
+  defp push_tile(%{assigns: %{rooms: rooms}} = socket, place) do
+    case Tiles.at(rooms, place) do
+      %Tiles{path: path} when path != nil -> push_patch(socket, to: path)
+      %Tiles{of: of} -> do_push(socket, place, of)
+      nil -> do_push(socket, place, place)
+    end
+  end
+
+  defp do_push(socket, place, {room_id, id} = of) do
     house = socket.assigns.house
 
-    case House.push(room_id, tile_id, house) do
+    case House.push(room_id, id, house) do
       :ok ->
-        socket |> assign(ring: place, refused: nil) |> show(House.rooms(house)) |> follow(place)
+        socket |> assign(ring: place, refused: nil) |> show(House.rooms(house)) |> follow(of)
 
       {:error, reason} ->
-        socket |> assign(ring: place, refused: place) |> log_refusal(tile_id, reason)
+        socket |> assign(ring: place, refused: of) |> log_refusal(id, reason)
     end
   end
 
   # From the page of the rooms, a push on an activity opens its remote, also when it runs already.
   # Any other tile opens nothing.
-  defp follow(%{assigns: %{page: :rooms, rooms: rooms}} = socket, {room_id, tile_id}) do
+  defp follow(%{assigns: %{page: :rooms, rooms: rooms}} = socket, {room_id, id}) do
     room = Enum.find(rooms, &(&1.id == room_id))
 
     case Ring.running(room) do
-      %{id: ^tile_id} -> open_remote(socket, room)
+      %{id: ^id} -> open_remote(socket, room)
       _another_tile_or_none -> socket
     end
   end
 
-  defp follow(socket, _place), do: socket
+  defp follow(socket, _of), do: socket
 
   # A key belongs to the room or the device for which it went down, also when the page shows another
   # one by the time that it comes up. `by` is what holds it: the code of a button, or the key under a

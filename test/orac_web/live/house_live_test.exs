@@ -155,9 +155,9 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       page = watch(conn, test, "Watch Films")
-      assert has_element?(page, "#key-ok:not([disabled])")
-      assert has_element?(page, "#key-channel_up[disabled]")
-      assert has_element?(page, "#key-digit_5[disabled]")
+      assert has_element?(page, "[data-key=ok]:not([disabled])")
+      assert has_element?(page, "[data-key=channel_up][disabled]")
+      assert has_element?(page, "[data-key=digit_5][disabled]")
     end
 
     test "success: a held key repeats while the page says that it is down", %{
@@ -306,7 +306,7 @@ defmodule OracWeb.HouseLiveTest do
       assert_received {:action, %{service: "media_player.volume_set", data: louder}}
       assert louder.volume_level > 0.3
       set_speaker(house, 32)
-      assert page |> element("#level") |> render() =~ "32"
+      assert page |> element(".level span") |> render() =~ "32"
 
       button(page, "KeyL")
       assert_received {:action, %{service: "media_player.volume_set", data: quieter}}
@@ -322,7 +322,7 @@ defmodule OracWeb.HouseLiveTest do
       assert_received {:action, %{service: "media_player.volume_mute", data: data}}
       assert data == %{is_volume_muted: true}
       set_speaker(house, 30, true)
-      assert has_element?(page, "#key-mute[aria-label='Sound on']")
+      assert has_element?(page, "[data-key=mute][aria-label='Sound on']")
     end
 
     test "success: Tab and a number change the room, while the activity runs on", %{
@@ -467,7 +467,7 @@ defmodule OracWeb.HouseLiveTest do
       page = open(conn, house, "/devices")
       refute page |> element("#tile-the_shed-telly") |> render() =~ "42"
       push_tile(page, "the_shed", "telly")
-      assert page |> element("#level") |> render() =~ "42"
+      assert page |> element(".level span") |> render() =~ "42"
     end
 
     test "success: one push opens a device, and one push goes back to it in the list", %{
@@ -543,8 +543,8 @@ defmodule OracWeb.HouseLiveTest do
       for path <- ["/", "/devices/the_loft/apple_tv"] do
         page = conn |> last_used("the_loft") |> open(house, path)
         refute "mute" in keys(page)
-        assert has_element?(page, "#volume-name svg")
-        refute has_element?(page, "#level")
+        assert has_element?(page, ".rocker-name svg")
+        refute has_element?(page, ".level span")
 
         for key <- ~w(volume_up volume_down) do
           finger(page, key)
@@ -608,7 +608,7 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       page = open(conn, TestHouse.start(test), "/devices/the_den/television")
-      assert page |> element("#level") |> render() =~ "30"
+      assert page |> element(".level span") |> render() =~ "30"
       finger(page, "volume_down")
       assert_received {:action, %{entity: "media_player.the_den", data: %{volume_level: level}}}
       assert level < 0.3
@@ -633,20 +633,20 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       page = open(conn, TestHouse.start(test), "/devices/the_den/player")
-      assert has_element?(page, "#key-ok:not([disabled])")
-      assert has_element?(page, "#key-skip_forward", "Skip forward")
+      assert has_element?(page, "[data-key=ok]:not([disabled])")
+      assert has_element?(page, "[data-key=skip_forward]", "Skip forward")
 
       for key <- ~w(info channel_up digit_1 record),
-          do: assert(has_element?(page, "#key-#{key}[disabled]"))
+          do: assert(has_element?(page, "[data-key=#{key}][disabled]"))
 
-      assert has_element?(page, "#key-volume_up:not([disabled])")
+      assert has_element?(page, "[data-key=volume_up]:not([disabled])")
     end
 
     test "success: a device without arrows has its keys by their names", %{conn: conn, test: test} do
       page = open(conn, TestHouse.start(test), "/devices/the_den/radio")
       assert keys_that_work(page) == ["play", "power" | @volume]
-      assert has_element?(page, "#key-play", "Play")
-      assert has_element?(page, "#key-power", "Power")
+      assert has_element?(page, "[data-key=play]", "Play")
+      assert has_element?(page, "[data-key=power]", "Power")
       button(page, "KeyF")
       assert_received {:action, %{data: %{device: "Radio", command: "PowerToggle"}}}
     end
@@ -675,14 +675,14 @@ defmodule OracWeb.HouseLiveTest do
     } do
       house = TestHouse.start(test)
       page = open(conn, house, "/devices/the_den/speaker")
-      assert page |> element("#level") |> render() =~ "30"
+      assert page |> element(".level span") |> render() =~ "30"
 
       button(page, "KeyL")
       assert_received {:action, %{entity: "media_player.the_den", data: %{volume_level: level}}}
       assert level < 0.3
       set_speaker(house, 28, true)
-      assert page |> element("#level") |> render() =~ "28"
-      assert has_element?(page, "#key-mute[aria-label='Sound on']")
+      assert page |> element(".level span") |> render() =~ "28"
+      assert has_element?(page, "[data-key=mute][aria-label='Sound on']")
     end
 
     test "success: a television with no hub has its keys while it is on", %{
@@ -933,7 +933,7 @@ defmodule OracWeb.HouseLiveTest do
       page |> element("#remote-the_cellar") |> render_click()
       assert_patched(page, "/")
       assert page |> element("#nothing") |> render() =~ ">The Cellar is not set up yet."
-      refute has_element?(page, "#remote")
+      refute has_element?(page, "#panel")
       button(page, "KeyA")
       button(page, "ArrowRight")
       button(page, "Tab")
@@ -988,10 +988,10 @@ defmodule OracWeb.HouseLiveTest do
 
       TestHouse.report(house, :down)
       assert says(page, "#nothing") == @no_link
-      refute has_element?(page, "#remote")
+      refute has_element?(page, "#panel")
 
       TestHouse.report(house, :up)
-      assert has_element?(page, "#remote")
+      assert has_element?(page, "#panel")
     end
 
     # A browser shows the second line three seconds after the first (`.in-turn` in assets/css/app.css).
@@ -1062,10 +1062,10 @@ defmodule OracWeb.HouseLiveTest do
       TestHouse.report(house, silent("media_player.the_den"))
 
       page = open(conn, house, "/")
-      refute has_element?(page, "#level")
-      assert has_element?(page, "#key-volume_up[disabled]")
-      assert has_element?(page, "#key-mute[disabled]")
-      assert has_element?(page, "#key-ok:not([disabled])")
+      refute has_element?(page, ".level span")
+      assert has_element?(page, "[data-key=volume_up][disabled]")
+      assert has_element?(page, "[data-key=mute][disabled]")
+      assert has_element?(page, "[data-key=ok]:not([disabled])")
     end
   end
 

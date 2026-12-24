@@ -124,6 +124,28 @@ defmodule Orac.House.PanelTest do
                [[{:key, :input_hdmi_2, "HDMI 2"}, {:key, :input_hdmi_1, "TV Box"}]]
     end
 
+    test "success: with one key for play and pause, the other two come only when a row names them" do
+      keys = [play: "Play", pause: "Pause", play_pause: "Play or pause"]
+
+      assert Panel.new([[:rest]], [], %{keys: keys}).rows == [
+               [{:key, :play_pause, "Play or pause"}]
+             ]
+
+      assert Panel.new([[{:key, :pause, nil}, :rest]], [], %{keys: keys}).rows ==
+               [[{:key, :pause, "Pause"}, {:key, :play_pause, "Play or pause"}]]
+    end
+
+    # Two of the same block would show the same thing twice, and each key can have only one place there.
+    test "invariant: a block comes once, and a key can come again with another word" do
+      own = [
+        [{:block, :volume}, {:key, :sleep, nil}],
+        [{:block, :volume}, {:key, :sleep, "Doze"}, {:key, :sleep, nil}]
+      ]
+
+      assert Panel.new(own, @tv, tv()).rows ==
+               [[{:block, :volume}, {:key, :sleep, "Sleep"}], [{:key, :sleep, "Doze"}]]
+    end
+
     test "success: a word that nobody knows keeps its place" do
       own = [[{:key, :power_on, nil}, {:unknown, "Brightnes"}, {:key, :power_off, nil}]]
 
@@ -151,6 +173,20 @@ defmodule Orac.House.PanelTest do
     test "invariant: its first row stays, also with nothing in it, and any other one closes" do
       own = [[{:tile, "den/gone", nil}], [{:tile, "den/gone", nil}], [{:tile, "den/tv", nil}]]
       assert Panel.room(own, [], @tiles).rows == [[], [{:tile, "den/tv", nil}]]
+    end
+
+    # Its first row and its other rows are on two pages.
+    test "invariant: a tile comes once on each page, also with another word" do
+      own = [
+        [{:tile, "den/lamp", nil}, {:tile, "den/lamp", "Lamp"}],
+        [{:tile, "den/lamp", "Reading"}, {:tile, "den/tv", nil}],
+        [{:tile, "den/lamp", nil}]
+      ]
+
+      assert Panel.room(own, [], @tiles).rows == [
+               [{:tile, "den/lamp", nil}],
+               [{:tile, "den/lamp", "Reading"}, {:tile, "den/tv", nil}]
+             ]
     end
 
     test "success: a room with nothing to show has no rows" do

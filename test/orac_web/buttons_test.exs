@@ -2,94 +2,159 @@ defmodule OracWeb.ButtonsTest do
   use ExUnit.Case, async: true
 
   alias Orac.House
-  alias Orac.House.Key
+  alias Orac.House.{Key, Panel}
   alias OracWeb.Buttons
 
   # What the buttons of the handheld send, eg those of a PocketTerm35.
   @handheld ~w(ArrowUp ArrowDown ArrowLeft ArrowRight KeyA KeyB KeyX KeyY KeyL KeyR Pause PrintScreen)
+  @ways [{:go, :rooms}, {:go, :devices}, {:go, :chat}]
 
-  # A screen has one key for play and pause, where the contract also has one for each.
-  @keys Key.remote() -- [:play, :pause]
+  # The buttons of the page of an activity with every key of a remote, or with these.
+  defp remote(has \\ Key.remote()), do: Buttons.of_panel(:remote, [[{:block, :remote}]], has)
 
-  test "invariant: every button of the handheld does something on the remote" do
-    assert Enum.filter(@handheld, &(Buttons.action(:remote, &1) == nil)) == []
+  # Those of the page of a device: some single keys above its blocks.
+  defp device(alone, blocks, has),
+    do: Buttons.of_panel(:device, [single(alone) | for(b <- blocks, do: [{:block, b}])], has)
+
+  defp single(keys), do: for(key <- keys, do: {:key, key, to_string(key)})
+
+  # What each of these buttons does.
+  defp does(screen, buttons, action) do
+    codes = action |> Buttons.codes(buttons) |> String.split()
+    codes |> Enum.map(&Buttons.action(screen, &1, buttons)) |> Enum.uniq()
   end
 
-  test "invariant: on the remote each key and each way to another page has a button of its own" do
-    for action <- [{:go, :rooms}, {:go, :devices}, {:go, :chat}] ++ Enum.map(@keys, &{:key, &1}) do
-      assert [_code | _more] = codes = action |> Buttons.codes() |> String.split()
-      assert codes |> Enum.map(&Buttons.action(:remote, &1)) |> Enum.uniq() == [action]
+  describe "the remote" do
+    test "invariant: every button of the handheld does something" do
+      assert Enum.filter(@handheld, &(Buttons.action(:remote, &1, remote()) == nil)) == []
     end
-  end
 
-  # The made-up house, with which the app starts.
-  test "invariant: each key of each device in the house has a button of its own" do
-    for %{devices: devices} <- House.rooms(), %{has: keys} <- devices do
-      has = if :play_pause in keys, do: keys -- [:play, :pause], else: keys
+    test "invariant: each key and each way to another page has a button of its own" do
+      keys = for key <- Panel.keys(:remote, Key.remote()), do: {:key, key}
+      for action <- @ways ++ keys, do: assert(does(:remote, remote(), action) == [action])
+    end
 
-      for action <- [{:go, :rooms}, {:go, :devices}, {:go, :chat}] ++ Enum.map(has, &{:key, &1}) do
-        assert [_code | _more] = codes = action |> Buttons.codes(has) |> String.split()
-        assert codes |> Enum.map(&Buttons.action(:device, &1, has)) |> Enum.uniq() == [action]
+    test "invariant: the names on the keys are the buttons that do the same" do
+      for {key, name, codes} <- [
+            {:ok, "A", "KeyA Enter"},
+            {:channel_down, "Select", "PrintScreen"},
+            {:rewind, "<", "Comma"}
+          ] do
+        assert Buttons.name({:key, key}, remote()) == name
+        assert Buttons.codes({:key, key}, remote()) == codes
       end
     end
+
+    # A dim key has its button too, so its word stands where a person knows it.
+    test "success: a key keeps its button in an activity that does not have it" do
+      assert Enum.sort(remote([:ok, :up])) == Enum.sort(remote())
+    end
+
+    test "success: the place for play and pause has one button, also with only one of the two" do
+      assert Buttons.name({:key, :play}, remote([:ok, :play])) == "Y"
+      assert Buttons.action(:remote, "Space", remote([:ok, :play])) == {:key, :play}
+    end
   end
 
-  test "success: a key that no remote has takes the first button that is free" do
-    has = [:ok, :input_hdmi_1, :subtitles]
-    assert Buttons.name({:key, :input_hdmi_1}, has) == "W"
-    assert Buttons.name({:key, :subtitles}, has) == "F"
-    assert Buttons.name({:key, :subtitles}, [:ok, :subtitles]) == "W"
+  describe "a device" do
+    # The made-up house, with which the app starts.
+    test "invariant: each key of each device in the house has a button of its own" do
+      for %{devices: devices} <- House.rooms(), %{has: has, panel: panel} <- devices do
+        buttons = Buttons.of_panel(:device, panel.rows, has)
+        keys = if :play_pause in has, do: has -- [:play, :pause], else: has
+
+        for action <- @ways ++ for(key <- keys, do: {:key, key}),
+            do: assert(does(:device, buttons, action) == [action])
+      end
+    end
+
+    test "success: keys with no button of their own take the free ones in the order of the panel" do
+      has = [:input_hdmi_1, :subtitles]
+      buttons = device(has, [], has)
+      assert Buttons.name({:key, :input_hdmi_1}, buttons) == "W"
+      assert Buttons.name({:key, :subtitles}, buttons) == "F"
+      assert Buttons.name({:key, :subtitles}, device(Enum.reverse(has), [], has)) == "W"
+    end
+
+    test "success: when those are gone, one takes the letter of a key that the device does not have" do
+      others = Key.all() -- Key.remote()
+      has = others ++ (Key.remote() -- [:list])
+      assert Buttons.action(:device, "KeyT", device(others, [:remote], has)) in keys(others)
+
+      assert Buttons.action(:device, "KeyT", device(others, [:remote], [:list | has])) ==
+               {:key, :list}
+    end
+
+    test "failure: when no button is free, a key has none" do
+      others = Key.all() -- Key.remote()
+      buttons = device(others, [:remote], Key.all())
+      assert Buttons.name({:key, List.last(others)}, buttons) == nil
+      assert Buttons.codes({:key, List.last(others)}, buttons) == ""
+    end
+
+    test "success: a key that a person added has a button too" do
+      assert Buttons.name({:key, "Prime Video"}, device(["Prime Video"], [], ["Prime Video"])) ==
+               "W"
+    end
   end
 
-  test "success: when those are gone, it takes the letter of a key that the device does not have" do
-    has = Key.all() -- [:list]
-    assert [key] = for(key <- has, Buttons.name({:key, key}, has) == "T", do: key)
-    assert Buttons.action(:device, "KeyT", has) == {:key, key}
-    assert Buttons.action(:device, "KeyT", Key.all()) == {:key, :list}
-  end
+  describe "the blocks" do
+    for {block, names} <- [
+          volume: [volume_up: "R", mute: "M", volume_down: "L"],
+          brightness: [brightness_up: "R", power: "A", brightness_down: "L"],
+          speed: [speed_up: "R", power: "A", speed_down: "L"],
+          temperature: [temperature_up: "R", temperature_down: "L"],
+          position: [position_up: "Up", position_stop: "A", position_down: "Down"],
+          colours: [colour_warm: "1", colour_red: "4", colour_purple: "9"]
+        ] do
+      test "success: the buttons of the block for the #{block}" do
+        has = Keyword.keys(unquote(names))
+        buttons = device([], [unquote(block)], has)
+        assert for(key <- has, do: {key, Buttons.name({:key, key}, buttons)}) == unquote(names)
+      end
+    end
 
-  test "failure: when no button is free, a key has none" do
-    assert Buttons.name({:key, :subtitles}, Key.all()) == nil
-    assert Buttons.codes({:key, :subtitles}, Key.all()) == ""
-  end
+    test "success: with two levels, the first one has the buttons, and the second one gets free ones" do
+      has = Panel.keys(:brightness) ++ Panel.keys(:volume)
+      buttons = device([], [:brightness, :volume], has)
+      assert Buttons.name({:key, :brightness_up}, buttons) == "R"
+      assert Buttons.name({:key, :volume_up}, buttons) == "W"
+      assert Buttons.name({:key, :mute}, buttons) == "M"
+      for key <- has, do: assert(does(:device, buttons, {:key, key}) == [{:key, key}])
+    end
 
-  test "invariant: the names on the keys are the buttons that do the same" do
-    assert Buttons.name({:key, :ok}) == "A"
-    assert Buttons.codes({:key, :ok}) == "KeyA Enter"
-    assert Buttons.name({:key, :channel_down}) == "Select"
-    assert Buttons.codes({:key, :channel_down}) == "PrintScreen"
-    assert Buttons.name({:key, :rewind}) == "<"
-    assert Buttons.codes({:key, :rewind}) == "Comma"
+    test "success: a key that the thing does not have leaves its button to one that works" do
+      buttons = device([], [:volume, :brightness], [:mute | Panel.keys(:brightness)])
+      assert Buttons.name({:key, :brightness_up}, buttons) == "R"
+      assert Buttons.action(:device, "KeyR", buttons) == {:key, :brightness_up}
+    end
   end
 
   test "invariant: only the ways to the other pages work while a room does not answer" do
-    actions = for code <- String.split(Buttons.codes()), do: Buttons.action(:no_answer, code)
+    actions =
+      for code <- String.split(Buttons.codes()), do: Buttons.action(:no_answer, code, remote())
 
-    assert actions |> Enum.reject(&is_nil/1) |> Enum.sort() == [
-             go: :chat,
-             go: :devices,
-             go: :rooms
-           ]
+    assert actions |> Enum.reject(&is_nil/1) |> Enum.sort() == Enum.sort(@ways)
   end
 
   test "success: in both lists a number is a room, and on a remote it is a key" do
     for list <- [:rooms, :devices], do: assert(Buttons.action(list, "Digit3") == {:room, 3})
-
-    for remote <- [:remote, :device],
-        do: assert(Buttons.action(remote, "Digit3") == {:key, :digit_3})
-
+    assert Buttons.action(:remote, "Digit3", remote()) == {:key, :digit_3}
     assert Buttons.name({:room, 3}) == "3"
   end
 
   test "failure: a button that has no meaning does nothing" do
-    assert Buttons.action(:remote, "KeyZ") == nil
-    assert Buttons.action(:idle, "Digit1") == nil
-    assert Buttons.action(:device, "KeyF", [:ok, :subtitles]) == nil
+    assert Buttons.action(:remote, "KeyZ", remote()) == nil
+    assert Buttons.action(:idle, "Digit1", remote()) == nil
+    assert Buttons.action(:device, "KeyF", device([:subtitles], [], [:subtitles])) == nil
   end
 
   # What a person types there goes into the words (assets/js/chat.js).
   test "invariant: in the chat, no button that writes something does anything else" do
-    actions = for code <- String.split(Buttons.codes()), do: {code, Buttons.action(:chat, code)}
+    actions =
+      for code <- String.split(Buttons.codes()),
+          do: {code, Buttons.action(:chat, code, remote())}
+
     works = for {code, action} <- actions, action != nil, into: %{}, do: {code, action}
 
     assert works == %{
@@ -110,4 +175,16 @@ defmodule OracWeb.ButtonsTest do
       assert Buttons.action(:chat, Buttons.codes({:go, page}, :chat)) == {:go, page}
     end
   end
+
+  # hands.js tells the app only of these.
+  test "invariant: the page hears of every button that a panel can give a key" do
+    others = Key.all() -- Key.remote()
+    buttons = device(others, [:remote], others)
+    all = String.split(Buttons.codes())
+
+    for {action, _buttons} <- buttons,
+        do: assert(String.split(Buttons.codes(action, buttons)) -- all == [])
+  end
+
+  defp keys(keys), do: for(key <- keys, do: {:key, key})
 end

@@ -10,7 +10,7 @@ defmodule OracWeb.Buttons do
   what the button A does.
   """
 
-  alias Orac.House.Key
+  alias Orac.House.{Key, Panel}
 
   @typedoc """
   What a button asks for:
@@ -24,7 +24,7 @@ defmodule OracWeb.Buttons do
   - `{:room, number}`: the remote of the room that has this number in the list.
   """
   @type action ::
-          {:key, Key.t()}
+          {:key, Key.t() | String.t()}
           | {:ring, :up | :down | :left | :right}
           | {:go, :home | :rooms | :devices | :chat}
           | {:room, pos_integer()}
@@ -38,6 +38,9 @@ defmodule OracWeb.Buttons do
   while Claude waits for a yes or a no, and else `:chat`.
   """
   @type screen :: :remote | :idle | :no_answer | :rooms | :devices | :device | :chat | :asking
+
+  @typedoc "The keys of one page, each with its buttons, as `of_panel/3` gives them."
+  @type of_keys :: [{action(), [button :: String.t()]}]
 
   # Each action has its buttons. The page shows the name of the first one.
   @to_home {{:go, :home}, ["B", "Backspace"]}
@@ -57,6 +60,8 @@ defmodule OracWeb.Buttons do
     {:push, ["A", "Enter"]}
   ]
 
+  # The buttons that each key wants. For each level, R is more and L is less, as for the volume. The nine colours stand as
+  # the numbers do.
   @keys [
     {{:key, :up}, ["Up"]},
     {{:key, :down}, ["Down"]},
@@ -93,19 +98,37 @@ defmodule OracWeb.Buttons do
     {{:key, :digit_6}, ["6"]},
     {{:key, :digit_7}, ["7"]},
     {{:key, :digit_8}, ["8"]},
-    {{:key, :digit_9}, ["9"]}
+    {{:key, :digit_9}, ["9"]},
+    {{:key, :brightness_up}, ["R"]},
+    {{:key, :brightness_down}, ["L"]},
+    {{:key, :speed_up}, ["R"]},
+    {{:key, :speed_down}, ["L"]},
+    {{:key, :temperature_up}, ["R"]},
+    {{:key, :temperature_down}, ["L"]},
+    {{:key, :position_up}, ["Up"]},
+    {{:key, :position_stop}, ["A", "Enter"]},
+    {{:key, :position_down}, ["Down"]},
+    {{:key, :colour_warm}, ["1"]},
+    {{:key, :colour_white}, ["2"]},
+    {{:key, :colour_cold}, ["3"]},
+    {{:key, :colour_red}, ["4"]},
+    {{:key, :colour_orange}, ["5"]},
+    {{:key, :colour_yellow}, ["6"]},
+    {{:key, :colour_green}, ["7"]},
+    {{:key, :colour_blue}, ["8"]},
+    {{:key, :colour_purple}, ["9"]}
   ]
 
   # In a list of the rooms, the number of a room opens its remote.
   @room_numbers for number <- 1..9, do: {{:room, number}, [to_string(number)]}
 
   @screens %{
-    remote: @keys ++ [{:type, ["W"]}, @to_rooms, @to_devices, @to_chat],
+    remote: [{:type, ["W"]}, @to_rooms, @to_devices, @to_chat],
     idle: @tiles ++ [@to_rooms, @to_devices, @to_chat],
     no_answer: [@to_rooms, @to_devices, @to_chat],
     rooms: @tiles ++ @room_numbers ++ [@to_home, @to_devices, @to_chat],
     devices: @tiles ++ @room_numbers ++ [@to_home, @to_rooms, @to_chat],
-    device: @keys ++ [@to_rooms, @to_devices, @to_chat]
+    device: [@to_rooms, @to_devices, @to_chat]
   }
 
   # A person can push these without a look, because the ring of a question starts on the no.
@@ -116,23 +139,72 @@ defmodule OracWeb.Buttons do
     {:no, ["B", "Backspace"]}
   ]
 
-  @buttons @screens |> Map.values() |> Enum.concat() |> Map.new()
+  @buttons @screens |> Map.values() |> Enum.concat() |> Enum.uniq()
 
-  # For the keys of a device that have no button on a remote, eg the inputs of a television. There are
-  # more of them than letters that are free. So the first one that a device has gets the first of
-  # these, and so on.
+  # For the keys that want no button, eg the inputs of a television, and for those whose button another key has. There
+  # are more of them than letters that are free. So the first one of a page gets the first of these, and so on.
   @spare ["W", "F", "H", "J", "K", "Z", "N", "-", "=", ";", "'"]
 
-  # After those come the letters of the keys that the device does not have, eg "T" when it has no list.
-  @letters for {{:key, key}, [<<letter>>]} <- @keys, letter in ?A..?Z, do: {key, <<letter>>}
+  # After those come the letters that no key of the page has, eg "T" when a device has no list.
+  @letters for({_key, [<<letter>>]} <- @keys, letter in ?A..?Z, do: <<letter>>) |> Enum.uniq()
 
   @doc """
-  What the button with this code does on a screen, or `nil` when it does nothing there. On the page
-  of a device, `has` is every key that the page has.
+  The buttons for the keys of a page, from the rows of its panel.
+
+  Two blocks can want the same button, and then the first one has it. `has` is every key that the device or the activity
+  has. A key that it does not have is dim, and stands at the end of the list: its button goes to one that works.
   """
-  @spec action(screen(), String.t(), [Key.t()]) :: action() | nil
-  def action(screen, code, has \\ []) do
-    Enum.find_value(spare(has) ++ on(screen), fn {action, buttons} ->
+  @spec of_panel(screen(), [[Panel.part()]], [Key.t() | String.t()]) :: of_keys()
+  def of_panel(screen, rows, has) do
+    not_free = used(on(screen))
+    {work, dim} = rows |> wants(has) |> Enum.split_with(fn {{:key, key}, _} -> key in has end)
+
+    given = give(work, not_free)
+    free = Enum.uniq(@spare ++ @letters) -- (not_free ++ used(given))
+    {given, _free} = Enum.map_reduce(given, free, &spare/2)
+    given ++ dim
+  end
+
+  # What stands in a block has its button by its place. So the blocks come before the single keys.
+  defp wants(rows, has) do
+    parts = Enum.concat(rows)
+    in_blocks = for {:block, block} <- parts, key <- Panel.keys(block, has), do: want(block, key)
+    in_blocks ++ for({:key, key, _word} <- parts, do: want(nil, key))
+  end
+
+  defp want(block, :power) when block in [:brightness, :speed],
+    do: {{:key, :power}, ["A", "Enter"]}
+
+  defp want(:remote, key) when key in [:play, :pause],
+    do: put_elem(want(:remote, :play_pause), 0, {:key, key})
+
+  defp want(_block, key), do: List.keyfind(@keys, {:key, key}, 0, {{:key, key}, []})
+
+  # Each key gets what it wants, without what somebody before it has. A key can be on a page twice.
+  defp give(wants, not_free) do
+    wants
+    |> Enum.uniq_by(fn {action, _buttons} -> action end)
+    |> Enum.map_reduce(not_free, fn {action, buttons}, not_free ->
+      free = buttons -- not_free
+      {{action, free}, free ++ not_free}
+    end)
+    |> elem(0)
+  end
+
+  defp spare({action, []}, [button | free]), do: {{action, [button]}, free}
+  defp spare(given, free), do: {given, free}
+
+  defp used(given), do: Enum.flat_map(given, fn {_action, buttons} -> buttons end)
+
+  @doc """
+  What the button with this code does on a screen, or `nil` when it does nothing there. `keys` has the buttons of the keys
+  on the page. They work only on the screen of a device, and on that of an activity that runs.
+  """
+  @spec action(screen(), String.t(), of_keys()) :: action() | nil
+  def action(screen, code, keys \\ []) do
+    keys = if screen in [:remote, :device], do: keys, else: []
+
+    Enum.find_value(keys ++ on(screen), fn {action, buttons} ->
       if code in Enum.map(buttons, &code/1), do: action
     end)
   end
@@ -146,38 +218,27 @@ defmodule OracWeb.Buttons do
   defp on(screen), do: @screens[screen]
 
   @doc """
-  The name of the button for an action, eg `"A"`, or `nil` when it has none. In the chat, the ways to the
-  other pages have buttons of their own, and `:chat` in the place of `has` gives those.
+  The name of the button for an action, eg `"A"`, or `nil` when it has none. For a key, `keys` has the buttons of its page.
+  In the chat, the ways to the other pages have buttons of their own, and `:chat` in the place of `keys` gives those.
   """
-  @spec name(action(), [Key.t()] | :chat) :: String.t() | nil
-  def name(action, has \\ []), do: action |> names(has) |> List.first()
+  @spec name(action(), of_keys() | :chat) :: String.t() | nil
+  def name(action, keys \\ []), do: action |> names(keys) |> List.first()
 
-  @doc "The codes of the buttons for an action, eg `\"KeyA Enter\"`. `has` is as for `name/2`."
-  @spec codes(action(), [Key.t()] | :chat) :: String.t()
-  def codes(action, has \\ []), do: action |> names(has) |> Enum.map_join(" ", &code/1)
+  @doc "The codes of the buttons for an action, eg `\"KeyA Enter\"`. `keys` is as for `name/2`."
+  @spec codes(action(), of_keys() | :chat) :: String.t()
+  def codes(action, keys \\ []), do: action |> names(keys) |> Enum.map_join(" ", &code/1)
 
   @doc "The codes of all the buttons that do something on some screen."
   @spec codes() :: String.t()
   def codes do
-    @buttons
-    |> Map.values()
-    |> List.flatten()
-    |> Enum.concat(@spare)
-    |> Enum.uniq()
-    |> Enum.map_join(" ", &code/1)
+    (used(@keys) ++ used(@buttons) ++ @spare) |> Enum.uniq() |> Enum.map_join(" ", &code/1)
   end
 
-  defp names(action, :chat), do: Map.new(@from_chat)[action] || []
+  defp names(action, :chat), do: names(action, @from_chat)
 
-  defp names(action, has) do
-    spare = Map.new(spare(has))
-    @buttons[action] || spare[action] || []
-  end
-
-  defp spare(has) do
-    without = for key <- has, action = {:key, key}, not is_map_key(@buttons, action), do: action
-    free = @spare ++ for {key, letter} <- @letters, key not in has, do: letter
-    for {action, button} <- Enum.zip(without, free), do: {action, [button]}
+  defp names(action, keys) do
+    {_action, buttons} = List.keyfind(keys ++ @buttons, action, 0, {action, []})
+    buttons
   end
 
   # What a button sends, as `KeyboardEvent.code`. Select and Start are those of a PocketTerm35.

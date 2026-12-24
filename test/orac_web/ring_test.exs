@@ -1,18 +1,22 @@
 defmodule OracWeb.RingTest do
   use ExUnit.Case, async: true
 
-  alias Orac.House.{Remote, Room, Tile}
+  alias Orac.House.{Device, Panel, Remote, Room, Tile}
   alias OracWeb.Ring
 
-  # A room with this id, and with a tile for each letter.
-  defp room(id, letters) do
+  # A room with this id, and with a tile for each letter. All of them stand in the first row of its panel, or in the
+  # rows that a test gives.
+  defp room(id, letters, rows \\ nil) do
     %Room{
       id: id,
       name: id,
       answering?: true,
       tiles: for(id <- letters, do: %Tile{id: id, name: "Watch #{id}", state: :off}),
       remote: nil,
-      volume: nil
+      volume: nil,
+      panel: %Panel{
+        rows: for(row <- rows || [letters], do: for(id <- row, do: {:tile, id, nil}))
+      }
     }
   end
 
@@ -25,47 +29,50 @@ defmodule OracWeb.RingTest do
     %{room | tiles: tiles}
   end
 
-  defp rows(rooms), do: Ring.rows(rooms, & &1.tiles)
+  # On the page of all rooms, and on the home page.
+  defp rows(rooms), do: Ring.rows(:rooms, rooms, hd(rooms))
+  defp home(room), do: Ring.rows(:home, [room], room)
+  defp wanted(room), do: Ring.wanted([room], room)
 
   describe "the place of the ring" do
     test "success: it begins at the first tile, or at the activity that runs" do
       den = room("den", ~w(a b c))
-      assert Ring.place(Ring.rows(den), Ring.wanted(den)) == {"den", "a"}
-      assert Ring.place(Ring.rows(den), Ring.wanted(running(den, "b"))) == {"den", "b"}
+      assert Ring.place(home(den), wanted(den)) == {"den", "a"}
+      assert Ring.place(home(den), wanted(running(den, "b"))) == {"den", "b"}
     end
 
     test "success: it begins at a tile whose push failed, so that A tries it again" do
       den = "den" |> room(~w(a b c)) |> running("a") |> fails("c")
-      assert Ring.place(Ring.rows(den), Ring.wanted(den)) == {"den", "c"}
+      assert Ring.place(home(den), wanted(den)) == {"den", "c"}
     end
 
     test "success: among more rooms, it begins in the room that this screen used last" do
       den = room("den", ~w(a b))
       attic = room("attic", ~w(a b))
-      assert Ring.place(rows([den, attic]), Ring.wanted(attic)) == {"attic", "a"}
+      assert Ring.place(rows([den, attic]), wanted(attic)) == {"attic", "a"}
     end
 
     test "success: it stays on the tile that a person chose" do
       den = "den" |> room(~w(a b c)) |> running("b")
-      assert Ring.place(Ring.rows(den), [{"den", "c"} | Ring.wanted(den)]) == {"den", "c"}
+      assert Ring.place(home(den), [{"den", "c"} | wanted(den)]) == {"den", "c"}
     end
 
     test "failure: a tile that left the list loses the ring" do
       den = room("den", ~w(a b c))
-      assert Ring.place(Ring.rows(den), [{"den", "gone"} | Ring.wanted(den)]) == {"den", "a"}
+      assert Ring.place(home(den), [{"den", "gone"} | wanted(den)]) == {"den", "a"}
     end
 
     test "failure: a room that does not answer has no ring, and a page without tiles has none" do
       den = %{room("den", ~w(a b)) | answering?: false}
       attic = room("attic", ~w(a b))
-      assert Ring.place(rows([den, attic]), Ring.wanted(den)) == {"attic", "a"}
-      assert Ring.place(rows([den]), Ring.wanted(den)) == nil
+      assert Ring.place(rows([den, attic]), wanted(den)) == {"attic", "a"}
+      assert Ring.place(rows([den]), wanted(den)) == nil
     end
 
     test "failure: a room without tiles has no ring" do
       den = room("den", [])
-      assert Ring.place(Ring.rows(den), Ring.wanted(den)) == nil
-      assert Ring.place(rows([den]), Ring.wanted(den)) == nil
+      assert Ring.place(home(den), wanted(den)) == nil
+      assert Ring.place(rows([den]), wanted(den)) == nil
     end
   end
 
@@ -92,8 +99,39 @@ defmodule OracWeb.RingTest do
   end
 
   test "success: on the page of one room, its tiles are one row" do
-    rows = Ring.rows(room("den", ~w(a b c d e)))
+    rows = home(room("den", ~w(a b c d e)))
     assert Ring.move(rows, {"den", "d"}, :right) == {"den", "e"}
     assert Ring.move(rows, {"den", "d"}, :down) == {"den", "d"}
+  end
+
+  describe "the rows of a panel" do
+    test "success: the ring goes through the tiles in the order of the panel" do
+      den = room("den", ~w(a b c), [~w(c a), ~w(b)])
+      assert home(den) == [[{"den", "c"}, {"den", "a"}]]
+      assert Ring.place(home(den), wanted(den)) == {"den", "c"}
+    end
+
+    test "success: on the page of the devices, each row begins a new one, and the first row is not there" do
+      den = room("den", ~w(a b c d e f g), [~w(a), ~w(b c), ~w(d e f g)])
+
+      assert Ring.rows(:devices, [den], den) == [
+               [{"den", "b"}, {"den", "c"}],
+               [{"den", "d"}, {"den", "e"}, {"den", "f"}, {"den", "g"}]
+             ]
+    end
+
+    test "invariant: the ring does not stop at a word that nobody knows" do
+      den = room("den", ~w(a b))
+      den = %{den | panel: %Panel{rows: [[{:unknown, "Tele"}, {:tile, "b", nil}]]}}
+      assert home(den) == [[{"den", "b"}]]
+      assert Ring.place(home(den), wanted(den)) == {"den", "b"}
+    end
+
+    test "success: a tile can stand for something in another room, and keeps its place here" do
+      lamp = %Device{id: "lamp", name: "Lamp", has: [], keys: [], off?: false, volume: nil}
+      den = %{room("den", ~w(a), [~w(a lamp)]) | devices: []}
+      attic = %{room("attic", []) | devices: [lamp]}
+      assert Ring.rows(:home, [den, attic], den) == [[{"den", "a"}, {"den", "lamp"}]]
+    end
   end
 end

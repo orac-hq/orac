@@ -290,16 +290,116 @@ body {
     }
   }
 
-  /* A phone has the numbers below the hand, and a wider screen has them beside it. */
-  .remote {
+  /* ---- The panel of a device or an activity (OracWeb.Panels). On a phone, everything stands below each other. On a
+     wide screen, each row is a row. What has a place of its own there, eg the remote, shares the height, and the
+     other keys and the tiles are as high as they need to be. */
+
+  .panel {
     --gap: 0.375rem;
+    /* One row of keys, when the remote has the panel for itself. */
     --row: calc(((100% - 0.625rem) * 4 / 7 - 3 * var(--gap)) / 4);
     position: relative;
-    display: grid;
+    display: flex;
     flex: 1;
+    flex-direction: column;
+    gap: 0.625rem;
+    min-height: 0;
+    overflow: hidden auto;
+  }
+
+  .panel-row {
+    display: contents;
+  }
+
+  .panel > .panel-row > .tiles {
+    flex: none;
+  }
+
+  /* A phone has the numbers below the hand, and a wider screen has them beside it. */
+  .remote {
+    container: remote / size;
+    display: grid;
+    flex: 7 1 0;
     grid-template-rows: minmax(0, 4fr) minmax(0, 3fr);
     gap: 0.625rem;
     min-height: 0;
+  }
+
+  /* With more than itself on the panel, its keys stay large enough for a finger, and the panel can scroll. */
+  .panel:has(.panel-row + .panel-row) .remote {
+    min-height: 24rem;
+  }
+
+  .panel:has(.panel-row > :is(.levels, .colours, .tiles)) .remote {
+    min-height: 28rem;
+  }
+
+  .levels {
+    display: grid;
+    flex: 4 1 0;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: var(--gap);
+    min-height: 9rem;
+  }
+
+  .colours {
+    display: grid;
+    flex: 3 1 0;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+    gap: var(--gap);
+    min-height: 8rem;
+  }
+
+  /* A lamp with no colours has only its three whites. */
+  .colours:not(:has(> :nth-child(4))) {
+    flex: none;
+    height: 5rem;
+    min-height: 0;
+  }
+
+  /* Each key takes the width that its word needs, in as many rows as that makes. */
+  .keys {
+    --beside: var(--few);
+    --rows: var(--few-rows);
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: var(--gap);
+
+    & > .key {
+      flex: 1 1 auto;
+      min-width: 4rem;
+      min-height: 3.25rem;
+      padding-inline: 0.5rem;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .panel:has(.remote) > .panel-row > .keys > .key {
+    min-height: 3rem;
+  }
+
+  /* The keys beside a block, eg the modes of a heating, and keys that have the panel for themselves, eg those of a
+     vacuum cleaner. There, all keys are equally high. */
+  .panel-row:has(> :is(.levels, .colours)) > .keys > .key {
+    min-height: 5rem;
+    font-size: 1.375rem;
+    line-height: 1.625rem;
+  }
+
+  .panel:not(:has(> .panel-row > :not(.keys))) .keys {
+    display: grid;
+    flex: var(--rows) 1 calc((var(--rows) - 1) * var(--gap));
+    grid-template-columns: repeat(var(--beside), minmax(0, 1fr));
+    grid-auto-rows: minmax(2.75rem, 1fr);
+
+    & > .key {
+      min-height: 0;
+      font-size: 1.5rem;
+      line-height: 1.75rem;
+    }
   }
 
   .hand,
@@ -309,11 +409,6 @@ body {
     gap: var(--gap);
     min-width: 0;
     min-height: 0;
-  }
-
-  /* A speaker has the volume alone. */
-  .remote > .rocker {
-    grid-area: 1 / 1 / -1 / -1;
   }
 
   /* The volume, the arrows and the channels stand side by side, above one row of other keys. */
@@ -348,11 +443,86 @@ body {
   }
 
   @media (width >= 600px) {
-    .remote {
+    .panel {
       --gap: 0.4375rem;
       --row: calc((100% - 3 * var(--gap)) / 4);
+    }
+
+    .panel-row {
+      display: flex;
+      flex: none;
+      gap: 0.875rem;
+
+      &:has(> .levels) {
+        flex: 4 1 0;
+        min-height: 9rem;
+      }
+
+      &:has(> .colours):not(:has(> .levels)) {
+        flex: 3 1 0;
+        min-height: 8rem;
+      }
+
+      &:has(> .remote) {
+        flex: 7 1 0;
+        min-height: 0;
+      }
+    }
+
+    .panel > .panel-row > :is(.keys, .tiles) {
+      flex: 1;
+    }
+
+    .panel-row > .remote {
+      flex: 1;
       grid-template: minmax(0, 1fr) / minmax(0, 5fr) minmax(0, 4fr);
       gap: 0.875rem;
+    }
+
+    /* This fits below two rows of keys on the handheld. */
+    .panel:has(.panel-row + .panel-row) .panel-row:has(> .remote) {
+      min-height: 13.25rem;
+
+      & > .remote {
+        min-height: 0;
+      }
+    }
+
+    .panel-row > .levels {
+      flex: 5 1 0;
+    }
+
+    .panel-row > .colours,
+    .panel-row > .colours:not(:has(> :nth-child(4))) {
+      flex: 4 1 0;
+      height: auto;
+    }
+
+    /* Beside a level, the three whites and up to four keys stand below each other. */
+    .levels ~ .colours:not(:has(> :nth-child(4))) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .panel > .panel-row:has(> :is(.levels, .colours)) > .keys {
+      display: grid;
+      flex: 4 1 0;
+      grid-template-columns: repeat(var(--beside), minmax(0, 1fr));
+      grid-auto-rows: minmax(2.75rem, 1fr);
+
+      & > .key {
+        min-height: 0;
+      }
+    }
+
+    .panel:not(:has(> .panel-row > :not(.keys))) {
+      & > .panel-row {
+        display: contents;
+      }
+
+      & .keys {
+        --beside: var(--many);
+        --rows: var(--many-rows);
+      }
     }
   }
 
@@ -437,7 +607,7 @@ body {
     touch-action: none;
   }
 
-  .sound {
+  .level {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -452,18 +622,78 @@ body {
     line-height: 1.25rem;
   }
 
-  /* The volume of a speaker has the page for itself. */
-  .remote > .rocker {
-    & .key-icon {
-      height: 2.75rem;
+  /* A level with a place of its own is as large as that place allows, with the name of the button below it. */
+  .levels > .rocker {
+    --large: clamp(1.25rem, 33cqh - 2rem, 2.75rem);
+
+    & .key {
+      font-size: 1.5rem;
+      line-height: 1.75rem;
     }
 
-    & .sound {
+    & .key-icon {
+      height: var(--large);
+    }
+
+    & .level {
       flex-direction: row;
       gap: 0.75rem;
-      font-size: 2.75rem;
-      line-height: 2.75rem;
+      font-size: var(--large);
+      line-height: var(--large);
     }
+
+    /* Three of them beside each other on a phone. */
+    @container (width < 8rem) {
+      .level {
+        flex-direction: column;
+        gap: 0.25rem;
+      }
+    }
+  }
+
+  /* What a light shows in its nine colours. */
+  .key[data-key="colour_warm"] {
+    background: #ffc77d;
+  }
+
+  .key[data-key="colour_white"] {
+    background: #fff3e0;
+  }
+
+  .key[data-key="colour_cold"] {
+    background: #d8ebff;
+  }
+
+  .key[data-key="colour_red"] {
+    background: var(--color-red);
+  }
+
+  .key[data-key="colour_orange"] {
+    background: #f08a2c;
+  }
+
+  .key[data-key="colour_yellow"] {
+    background: var(--color-yellow);
+  }
+
+  .key[data-key="colour_green"] {
+    background: var(--color-green);
+  }
+
+  .key[data-key="colour_blue"] {
+    background: var(--color-blue);
+  }
+
+  .key[data-key="colour_purple"] {
+    background: #8a56c9;
+  }
+
+  .key[data-key^="colour_"] {
+    color: var(--color-ink);
+  }
+
+  .key:is([data-key="colour_red"], [data-key="colour_green"], [data-key="colour_blue"], [data-key="colour_purple"]) {
+    color: var(--color-paper);
   }
 
   /* The arrows are one cross round OK, with other keys in its corners. */
@@ -637,6 +867,13 @@ body {
     touch-action: manipulation;
   }
 
+  /* A word in the file of a panel that nobody knows. */
+  .tile:disabled {
+    background: color-mix(in srgb, var(--key) 40%, var(--ground));
+    color: var(--color-edge);
+    cursor: default;
+  }
+
   .tile-text {
     width: 100%;
     max-height: 2lh;
@@ -694,11 +931,22 @@ body {
         display: none;
       }
 
-      .sound {
+      .level {
         flex-direction: row;
         gap: 0.1875rem;
         font-size: 1.25rem;
         line-height: 1.25rem;
+      }
+    }
+
+    @container remote (height < 14.5rem) {
+      .key {
+        gap: 0;
+      }
+
+      .key[data-key="ok"] {
+        font-size: 1.375rem;
+        line-height: 1.375rem;
       }
     }
 
@@ -814,20 +1062,23 @@ body {
     grid-template-rows: 2.75rem minmax(0, 1fr);
   }
 
-  /* A phone has the name of the device, its power and the chat in one row, and the other keys below them. */
-  .top-device > .talk-key {
-    order: 1;
-  }
+  /* A phone has the name of the device, its power and the chat in one row, and the other keys below them. A wider screen
+     has all of them in the order of the panel. */
+  @media (width < 600px) {
+    .top-device > .talk-key {
+      order: 1;
+    }
 
-  .top-device::after {
-    order: 1;
-    flex-basis: 100%;
-    margin-top: -0.375rem;
-    content: "";
-  }
+    .top-device::after {
+      order: 1;
+      flex-basis: 100%;
+      margin-top: -0.375rem;
+      content: "";
+    }
 
-  .top-device .key:not([data-key^="power"]) {
-    order: 2;
+    .top-device .key:not([data-key^="power"]) {
+      order: 2;
+    }
   }
 
   .top-chat {
@@ -954,8 +1205,11 @@ body {
 
   /* ---- A text for the television, in the place of the numbers. The keys take the room that it leaves. */
 
-  .remote:has(.type) {
+  .panel:has(.type) {
     --row: calc((100% - 0.625rem - 3.25rem - 3 * var(--gap)) / 4);
+  }
+
+  .panel-row > .remote:has(.type) {
     grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
     gap: 0.625rem;
   }
@@ -1070,10 +1324,6 @@ body {
     .talk-key {
       flex-direction: column;
       width: 2.75rem;
-    }
-
-    .top-device::after {
-      content: none;
     }
 
     /* So many keys, eg the inputs of a television, still fit in two rows. */

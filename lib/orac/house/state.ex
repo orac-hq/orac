@@ -1150,12 +1150,15 @@ defmodule Orac.House.State do
   defp remote(state, plan) do
     case activity(state, plan) do
       {:ok, name, progress} ->
+        has = has(plan.keys[name])
+
         %Remote{
           name: name,
           state: progress,
+          has: has,
           keys: working(state, plan, :activity),
           text: text(state, plan, name),
-          panel: panel([[{:block, :remote}]], has(plan.keys[name]))
+          panel: panel([[{:block, :remote}]], has)
         }
 
       {:error, :nothing_runs} ->

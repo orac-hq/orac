@@ -1,8 +1,8 @@
 defmodule OracWeb.Parts do
   @moduledoc """
-  The parts that the screens are made of: the keys, the tiles, and the pictures and names on them.
+  The parts that the screens are made of: the tiles, and the pictures and names on them and on the keys.
 
-  Three attributes tie a part to a hand. `assets/js/hands.js` reads them.
+  Three attributes tie a part or a key (`OracWeb.Panels`) to a hand. `assets/js/hands.js` reads them.
 
   - `data-key`: a key of the remote or of a device. A finger on it presses that key, and lets it go.
   - `data-codes`: the buttons that do the same as this part. It lights up when one of them is down.
@@ -11,7 +11,6 @@ defmodule OracWeb.Parts do
 
   use Phoenix.Component
 
-  alias Orac.House.Key
   alias OracWeb.Buttons
 
   # Each picture is {width, shapes}, on a grid 24 high.
@@ -33,6 +32,8 @@ defmodule OracWeb.Parts do
     "play_pause" =>
       {34,
        ~s|<path d="M4 6l10 6-10 6z" fill="currentColor" stroke-width="3"/><path d="M22 6v12M30 6v12" stroke-width="4"/>|},
+    "play" => {24, ~s|<path d="M6.5 5l12 7-12 7z" fill="currentColor"/>|},
+    "pause" => {24, ~s|<path d="M8 6v12M16 6v12" stroke-width="4"/>|},
     "rewind" => {24, ~s|<path d="M11 6v12l-8.5-6zM21.5 6v12L13 12z" fill="currentColor"/>|},
     "fast_forward" => {24, ~s|<path d="M13 6v12l8.5-6zM2.5 6v12l8.5-6z" fill="currentColor"/>|},
     "stop" => {24, ~s|<rect x="5" y="5" width="14" height="14" rx="1.5" fill="currentColor"/>|},
@@ -40,27 +41,22 @@ defmodule OracWeb.Parts do
     "talk" =>
       {24,
        ~s|<rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5v3"/>|},
-    "again" => {24, ~s|<path d="M4.5 4v5.5H10"/><path d="M5 9.5a8 8 0 1 1-1 5"/>|}
+    "again" => {24, ~s|<path d="M4.5 4v5.5H10"/><path d="M5 9.5a8 8 0 1 1-1 5"/>|},
+    "bulb" =>
+      {24,
+       ~s|<path d="M8.6 15.6c0-1.3-.6-2.1-1.4-3A6.4 6.4 0 0 1 12 2.4a6.4 6.4 0 0 1 4.8 10.2c-.8.9-1.4 1.7-1.4 3z"/><path d="M9 19h6M10.4 22h3.2"/>|},
+    "fan" =>
+      {24,
+       for(
+         turn <- [0, 120, 240],
+         into: "",
+         do:
+           ~s|<path d="M12 12c-5-2-5.5-9.5-.5-9.5s4.5 6 .5 9.5z" transform="rotate(#{turn} 12 12)"/>|
+       )},
+    "thermometer" =>
+      {24,
+       ~s|<path d="M9.5 13.8V5a2.5 2.5 0 0 1 5 0v8.8a4.5 4.5 0 1 1-5 0z"/><path d="M12 9v8.5" stroke-width="3"/>|}
   }
-
-  # What stands on a key: one of the pictures above, or a colour. Any other key shows its words.
-  @key_icons %{
-    up: "up",
-    down: "down",
-    left: "left",
-    right: "right",
-    volume_up: "plus",
-    volume_down: "minus",
-    channel_up: "plus",
-    channel_down: "minus",
-    play_pause: "play_pause",
-    rewind: "rewind",
-    fast_forward: "fast_forward",
-    stop: "stop",
-    record: "record"
-  }
-
-  @key_colours %{red: "bg-red", green: "bg-green", yellow: "bg-yellow", blue: "bg-blue"}
 
   attr :name, :string, required: true
   attr :class, :any, required: true, doc: "its height, eg `h-8`"
@@ -103,57 +99,11 @@ defmodule OracWeb.Parts do
 
   @doc "The name of the button that does the same. Only a screen as large as that of the handheld shows it."
   attr :action, :any, required: true, doc: "as `OracWeb.Buttons` names it"
-  attr :has, :any, default: [], doc: "as for `key/1`, or `:chat` in the chat"
+  attr :buttons, :any, default: [], doc: "as `OracWeb.Buttons.name/2` takes them"
 
   def button_name(assigns) do
     ~H"""
-    <span class="button-name">{Buttons.name(@action, @has)}</span>
-    """
-  end
-
-  @doc "A key of the remote or of a device. A key that does nothing now is dim, and keeps its place."
-  attr :key, :atom, required: true
-  attr :keys, :list, required: true, doc: "the keys that work now"
-  attr :has, :list, default: [], doc: "on the page of a device, every key that the page has"
-  attr :label, :string, default: nil, doc: "for a key whose words depend on the moment"
-  attr :class, :any, default: nil
-  slot :inner_block, doc: "for a key that shows more than its own picture or words"
-
-  def key(assigns) do
-    assigns =
-      assign(assigns,
-        words: Key.label(assigns.key),
-        icon: @key_icons[assigns.key],
-        colour: @key_colours[assigns.key]
-      )
-
-    # While a person holds a key, an iPhone can take the finger for a gesture of its own, and then the page
-    # never hears it come up. `ontouchstart` stops such a gesture before it starts. It is here and not in
-    # hands.js, because an iPhone does not wait for a listener that comes after its first drawing.
-    ~H"""
-    <button
-      type="button"
-      id={"key-#{@key}"}
-      aria-label={@label || @words}
-      data-key={@key}
-      data-codes={Buttons.codes({:key, @key}, @has)}
-      data-repeats={Key.repeats?(@key)}
-      disabled={@key not in @keys}
-      class={["key", @class]}
-      ontouchstart="event.preventDefault()"
-    >
-      <%= cond do %>
-        <% @inner_block != [] -> %>
-          {render_slot(@inner_block)}
-        <% @icon -> %>
-          <.icon name={@icon} class="key-icon" />
-        <% @colour -> %>
-          <span class={["key-colour", @colour]}></span>
-        <% true -> %>
-          {@words}
-      <% end %>
-      <.button_name action={{:key, @key}} has={@has} />
-    </button>
+    <span class="button-name">{Buttons.name(@action, @buttons)}</span>
     """
   end
 
@@ -163,7 +113,7 @@ defmodule OracWeb.Parts do
   attr :turns_off?, :boolean, default: false, doc: "whether it turns a room off"
   attr :state, :atom, default: :off, doc: "as in `Orac.House.Tile`"
   attr :ring?, :boolean, required: true, doc: "whether the button A pushes this tile"
-  attr :class, :string, default: nil
+  attr :class, :any, default: nil
   attr :rest, :global, doc: "what a push does"
 
   def tile(assigns) do
@@ -191,7 +141,7 @@ defmodule OracWeb.Parts do
   # A room that is off is a room at rest, so its tile does not shine.
   defp look(:on, true), do: "bg-edge text-paper"
   defp look(:on, false), do: "light bg-yellow text-ink"
-  defp look(_state, _turns_off?), do: "bg-brick text-paper"
+  defp look(_state, _turns_off?), do: "bg-(--key) text-paper"
 
   # The mark says what the colour says, for a person who cannot tell the colours apart.
   attr :state, :atom, required: true

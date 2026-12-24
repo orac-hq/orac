@@ -4,18 +4,18 @@ defmodule OracWeb.Screens do
   device.
 
   They draw what `Orac.House` gives them. They hold no list of rooms, tiles or devices, so one that
-  is added shows here with no change. The remote has a place for each key of a classic remote, and it
-  lights the keys that work now. The page of a device has the same remote, with only the parts that
-  the device has, and a key with a name for everything else that it has.
+  is added shows here with no change. Which tiles and keys there are, and in which order, comes from the
+  panel of the room (`OracWeb.Tiles`), of the activity and of the device (`OracWeb.Panels`).
   """
 
   use OracWeb, :html
 
+  import OracWeb.Panels
   import OracWeb.Parts
   import OracWeb.Type
 
-  alias Orac.House.{Device, Room}
-  alias OracWeb.SentText
+  alias Orac.House.{Device, Room, Tile}
+  alias OracWeb.{SentText, Tiles}
 
   @doc "The way to the other pages. The page of one device belongs to the devices."
   attr :page, :atom, required: true
@@ -39,7 +39,7 @@ defmodule OracWeb.Screens do
         <.button_name
           :if={page != @here and Buttons.on?(@screen, {:go, page})}
           action={{:go, page}}
-          has={words(@screen)}
+          buttons={words(@screen)}
         />
       </button>
     </nav>
@@ -75,7 +75,7 @@ defmodule OracWeb.Screens do
   """
   attr :to, :atom, required: true
   attr :label, :string, required: true
-  attr :has, :any, default: [], doc: "as `OracWeb.Buttons.name/2` takes it"
+  attr :buttons, :any, default: [], doc: "as `OracWeb.Buttons.name/2` takes them"
 
   attr :button?, :boolean,
     default: false,
@@ -90,7 +90,7 @@ defmodule OracWeb.Screens do
       id={"to-#{@to}"}
       aria-label={@label}
       phx-click={go(@to)}
-      data-codes={Buttons.codes({:go, @to}, @has)}
+      data-codes={Buttons.codes({:go, @to}, @buttons)}
       class="name-key"
     >
       <span class="flex flex-none flex-col items-center gap-0.5">
@@ -108,7 +108,12 @@ defmodule OracWeb.Screens do
   attr :rooms, :list, required: true
   attr :room, Room, required: true
   attr :ring, :any, required: true, doc: "as `OracWeb.Ring.place/2` gives it, or `nil`"
-  attr :refused, :any, required: true, doc: "the place of a tile whose last push was refused"
+
+  attr :refused, :any,
+    required: true,
+    doc: "the room and the id of what the last push did not move"
+
+  attr :buttons, :list, required: true, doc: "as `OracWeb.Buttons.of_panel/3` gives them"
 
   attr :not_taken, :string,
     default: nil,
@@ -117,8 +122,17 @@ defmodule OracWeb.Screens do
   attr :sent, :any, default: nil, doc: "as `OracWeb.SentText` has it"
 
   def home(assigns) do
-    nothing = if silent?(assigns.rooms), do: :no_answer, else: nothing(assigns.room, :tiles)
-    assigns = assign(assigns, nothing: nothing, text: SentText.field(assigns.sent, assigns.room))
+    %{rooms: rooms, room: room} = assigns
+    nothing = if silent?(rooms), do: :no_answer, else: nothing(room, :tiles)
+    thing = of_room(room)
+
+    assigns =
+      assign(assigns,
+        nothing: nothing,
+        thing: thing,
+        rows: rows(thing.panel),
+        text: SentText.field(assigns.sent, room)
+      )
 
     ~H"""
     <header class="top">
@@ -126,11 +140,20 @@ defmodule OracWeb.Screens do
         <span id="room-name" class="line-clamp-2">{@room.name}</span>
       </.name_key>
       <div :if={!@nothing} id="tiles" class="tiles-row">
-        <.room_tiles room={@room} ring={@ring} refused={@refused} />
+        <.tiles rows={[first_row(@rooms, @room)]} ring={@ring} refused={@refused} />
       </div>
       <.talk_key />
     </header>
-    <.remote :if={!@nothing} keys={keys(@room)} volume={@room.volume}>
+    <.panel
+      :if={!@nothing}
+      rows={@rows}
+      thing={@thing}
+      buttons={@buttons}
+      levels={%{volume: @room.volume}}
+    >
+      <:tiles :let={parts}>
+        <.tiles rows={[Tiles.items(@rooms, @room, parts)]} refused={@refused} />
+      </:tiles>
       <:instead_of_numbers :if={@text}>
         <.type room_id={@room.id} text={@text} sent={SentText.word(@sent, @room)} />
       </:instead_of_numbers>
@@ -142,7 +165,7 @@ defmodule OracWeb.Screens do
         device={@text.device}
         what="text"
       />
-    </.remote>
+    </.panel>
     <.message :if={@nothing} id="nothing" why={@nothing} rooms={@rooms} room={@room} />
     """
   end
@@ -187,96 +210,6 @@ defmodule OracWeb.Screens do
     """
   end
 
-  defp keys(%Room{remote: nil}), do: []
-  defp keys(%Room{remote: remote}), do: remote.keys
-
-  # The parts of a remote, and the keys that each has a place for.
-  @parts [
-    volume: ~w(volume_up mute volume_down)a,
-    arrows: ~w(back up home left ok right menu down info)a,
-    channels: ~w(channel_up guide channel_down)a,
-    tape: ~w(rewind play_pause fast_forward stop record)a,
-    pad: ~w(digit_1 digit_2 digit_3 red digit_4 digit_5 digit_6 green
-            digit_7 digit_8 digit_9 yellow list digit_0 exit blue)a
-  ]
-
-  attr :keys, :list, required: true, doc: "the keys that work now"
-  attr :volume, :map, required: true
-  attr :parts, :list, default: Keyword.keys(@parts)
-  slot :instead_of_numbers
-  slot :inner_block, doc: "what stands over the keys"
-
-  defp remote(assigns) do
-    ~H"""
-    <section id="remote" class="remote">
-      <.volume :if={@parts == [:volume]} keys={@keys} volume={@volume} />
-      <div :if={:arrows in @parts} class="hand">
-        <.volume keys={@keys} volume={@volume} />
-        <div class="arrows">
-          <.key :for={key <- part(:arrows)} key={key} keys={@keys} />
-        </div>
-        <div role="group" aria-label="Channels" class="rocker">
-          <.key key={:channel_up} keys={@keys} />
-          <.key key={:guide} keys={@keys}><span class="caption">CH</span>Guide</.key>
-          <.key key={:channel_down} keys={@keys} />
-        </div>
-        <.key :for={key <- part(:tape)} key={key} keys={@keys} />
-      </div>
-      {render_slot(@instead_of_numbers)}
-      <div :if={:pad in @parts and @instead_of_numbers == []} class="pad">
-        <.key :for={key <- part(:pad)} key={key} keys={@keys} />
-      </div>
-      <%!-- It comes last. When it comes or goes, the browser then leaves the keys as they are, also a key
-            under a finger. --%>
-      {render_slot(@inner_block)}
-    </section>
-    """
-  end
-
-  defp part(name), do: Keyword.fetch!(@parts, name)
-
-  attr :keys, :list, required: true
-  attr :volume, :map, required: true, doc: "as in `Orac.House.Room`"
-
-  # An Apple TV makes its television louder and quieter, and it cannot mute it. There the middle is no key. It
-  # says what the two keys beside it are for, as on a classic remote.
-  defp volume(assigns) do
-    muted? = match?(%{muted?: true}, assigns.volume)
-    no_mute? = :volume_up in assigns.keys and :mute not in assigns.keys
-    assigns = assign(assigns, muted?: muted?, no_mute?: no_mute?)
-
-    ~H"""
-    <div role="group" aria-label="Volume" class="rocker">
-      <.key key={:volume_up} keys={@keys} />
-      <p :if={@no_mute?} id="volume-name" class="rocker-name">
-        <.sound volume={@volume} muted?={@muted?} />
-      </p>
-      <.key
-        :if={not @no_mute?}
-        key={:mute}
-        keys={@keys}
-        label={if @muted?, do: "Sound on", else: "Mute"}
-        class={@muted? && "light is-on"}
-      >
-        <.sound volume={@volume} muted?={@muted?} />
-      </.key>
-      <.key key={:volume_down} keys={@keys} />
-    </div>
-    """
-  end
-
-  attr :volume, :map, required: true
-  attr :muted?, :boolean, required: true
-
-  defp sound(assigns) do
-    ~H"""
-    <span class="sound">
-      <.icon name={if @muted?, do: "muted", else: "sound"} class="h-[1lh]" />
-      <span :if={@volume} id="level">{@volume.level}</span>
-    </span>
-    """
-  end
-
   # ---- The rooms
 
   @doc "The tiles of every room, in one row for each room."
@@ -288,7 +221,7 @@ defmodule OracWeb.Screens do
   def rooms(assigns) do
     ~H"""
     <.list :let={room} id="rooms" rooms={@rooms} room={@room} what={:tiles}>
-      <.room_tiles room={room} ring={@ring} refused={@refused} />
+      <.tiles rows={[first_row(@rooms, room)]} ring={@ring} refused={@refused} />
     </.list>
     """
   end
@@ -345,25 +278,68 @@ defmodule OracWeb.Screens do
     """
   end
 
-  attr :room, Room, required: true
+  defp first_row(rooms, room), do: rooms |> Tiles.rows(room) |> elem(0)
+
+  attr :rows, :list,
+    required: true,
+    doc: "as `OracWeb.Tiles` gives them. Each one begins a new line"
+
+  attr :ring, :any, default: nil
+  attr :refused, :any, required: true
+  attr :class, :string, default: nil
+
+  defp tiles(assigns) do
+    ~H"""
+    <%= for {row, y} <- Enum.with_index(@rows), {item, x} <- Enum.with_index(row) do %>
+      <.item
+        item={item}
+        ring={@ring}
+        refused={@refused}
+        class={[@class, (x == 0 and y > 0) && "col-start-1"]}
+      />
+    <% end %>
+    """
+  end
+
+  attr :item, :any, required: true
   attr :ring, :any, required: true
   attr :refused, :any, required: true
+  attr :class, :any, required: true
 
-  defp room_tiles(assigns) do
+  # Nobody knows this word. The tiles beside it work.
+  defp item(%{item: {:unknown, word}} = assigns) do
+    assigns = assign(assigns, word: word)
+
+    ~H"""
+    <button type="button" class={["tile", @class]} disabled>
+      <span class="tile-text">{@word}</span>
+    </button>
+    """
+  end
+
+  defp item(%{item: %Tiles{} = item} = assigns) do
+    assigns = assign(assigns, state: state(item.thing))
+
     ~H"""
     <.tile
-      :for={tile <- @room.tiles}
-      id={"tile-#{@room.id}-#{tile.id}"}
-      name={tile.name}
-      turns_off?={tile.id == "off"}
-      state={if {@room.id, tile.id} == @refused, do: :failed, else: tile.state}
-      ring?={{@room.id, tile.id} == @ring}
-      phx-click="push"
-      phx-value-room={@room.id}
-      phx-value-tile={tile.id}
+      id={Tiles.dom_id(@item.place)}
+      name={@item.name}
+      turns_off?={@item.thing.id == "off"}
+      state={if @item.of == @refused, do: :failed, else: @state}
+      ring?={@item.place == @ring}
+      class={@class}
+      {push(@item)}
     />
     """
   end
+
+  defp state(%Tile{state: state}), do: state
+  defp state(%Device{}), do: :off
+
+  defp push(%Tiles{path: nil, place: {room_id, id}}),
+    do: %{"phx-click": "push", "phx-value-room": room_id, "phx-value-tile": id}
+
+  defp push(%Tiles{path: path}), do: %{"phx-click": JS.patch(path)}
 
   # ---- The devices
 
@@ -371,31 +347,31 @@ defmodule OracWeb.Screens do
   attr :rooms, :list, required: true
   attr :room, Room, required: true, doc: "the room of the remote"
   attr :ring, :any, required: true
+  attr :refused, :any, required: true
 
   def devices(assigns) do
     ~H"""
     <.list :let={room} id="devices" rooms={@rooms} room={@room} what={:devices}>
-      <.tile
-        :for={device <- room.devices}
-        id={"tile-#{room.id}-#{device.id}"}
-        name={device.name}
-        ring?={{room.id, device.id} == @ring}
+      <.tiles
+        rows={@rooms |> Tiles.rows(room) |> elem(1)}
+        ring={@ring}
+        refused={@refused}
         class="tile-device"
-        phx-click={JS.patch(~p"/devices/#{room.id}/#{device.id}")}
       />
     </.list>
     """
   end
 
-  @doc "One device: its remote, and above it the keys that no remote has, eg its inputs."
+  @doc "One device: its panel, with the first row beside its name if there is room for it."
   attr :rooms, :list, required: true
   attr :room, Room, required: true
   attr :device, Device, required: true
-  attr :has, :list, required: true, doc: "every key that the page has"
+  attr :buttons, :list, required: true, doc: "as on the home page"
+  attr :refused, :any, required: true, doc: "as on the home page"
   attr :not_taken, :string, default: nil, doc: "as on the home page"
 
   def device(assigns) do
-    parts = parts(assigns.has)
+    {top, rows} = split(assigns.device.panel)
     changing? = Enum.any?(assigns.room.tiles, &(&1.state == :changing))
 
     # While an activity starts, the keys come in a moment.
@@ -407,12 +383,7 @@ defmodule OracWeb.Screens do
       end
 
     assigns =
-      assign(assigns,
-        parts: parts,
-        others: assigns.has -- Enum.flat_map(parts, &part/1),
-        changing?: changing?,
-        nothing: nothing
-      )
+      assign(assigns, top: top, rows: rows, changing?: changing?, nothing: nothing)
 
     ~H"""
     <header class="top-device">
@@ -427,14 +398,23 @@ defmodule OracWeb.Screens do
           <.lamps :if={@changing?} class="items-center gap-1 *:size-3.5 *:rounded-[0.3125rem]" />
         </span>
       </.name_key>
-      <div :if={@others != [] and !@nothing} class="others">
-        <.key :for={key <- @others} key={key} keys={@device.keys} has={@has} />
+      <div :if={@top != [] and !@nothing} class="others">
+        <.keys parts={@top} thing={@device} buttons={@buttons} />
       </div>
       <.talk_key />
     </header>
-    <.remote :if={!@nothing} keys={@device.keys} volume={@device.volume} parts={@parts}>
+    <.panel
+      :if={!@nothing}
+      rows={@rows}
+      thing={@device}
+      buttons={@buttons}
+      levels={%{volume: @device.volume}}
+    >
+      <:tiles :let={parts}>
+        <.tiles rows={[Tiles.items(@rooms, @room, parts)]} refused={@refused} />
+      </:tiles>
       <.not_taken :if={@not_taken} device={@not_taken} />
-    </.remote>
+    </.panel>
     <.message
       :if={@nothing}
       id="nothing"
@@ -444,17 +424,6 @@ defmodule OracWeb.Screens do
       device={@device}
     />
     """
-  end
-
-  # A device with arrows has the whole remote, so each key has the size and the place that a person knows, and the
-  # ones that the device does not have are dim. Without arrows it needs no remote: it has its volume, eg a speaker,
-  # and its other keys by their names.
-  defp parts(has) do
-    cond do
-      :ok in has -> Keyword.keys(@parts)
-      :volume_up in has -> [:volume]
-      true -> []
-    end
   end
 
   # ---- Nothing to do
@@ -483,10 +452,10 @@ defmodule OracWeb.Screens do
 
   # Why a person has nothing to push in a room, or `nil` when there is something. A room can be in the
   # list before its kit is set up, and it can have devices before it has an activity.
-  defp nothing(%Room{tiles: [], devices: []}, _what), do: :not_set_up
+  defp nothing(%Room{panel: %{rows: []}}, _what), do: :not_set_up
   defp nothing(%Room{answering?: false}, _what), do: :no_answer
-  defp nothing(%Room{tiles: []}, :tiles), do: :no_tiles
-  defp nothing(%Room{devices: []}, :devices), do: :no_devices
+  defp nothing(%Room{panel: %{rows: [[] | _]}, remote: nil}, :tiles), do: :no_tiles
+  defp nothing(%Room{panel: %{rows: [_tiles]}}, :devices), do: :no_devices
   defp nothing(_room, _what), do: nil
 
   # Whether no room answers. A room without kit does not say so. While the house is silent, nobody can

@@ -132,6 +132,14 @@ defmodule Orac.House.StateTest do
       end
     end
 
+    # So each key of the remote keeps its place and its button.
+    test "invariant: an activity has the same keys, also while it starts" do
+      starting = room(heard(hub_report("Watch TV", "Watch TV"))).remote
+      running = room(running("Watch TV")).remote
+      assert starting.has == running.has
+      assert :up in starting.has and :up not in starting.keys
+    end
+
     test "invariant: a device has the same keys, also while they do not work" do
       off = room(heard(hub_report("PowerOff")))
       starting = room(heard(hub_report("Watch TV", "Watch TV")))
