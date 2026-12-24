@@ -25,12 +25,25 @@ config :orac, OracWeb.Endpoint, http: [port: String.to_integer(port)]
 # `ORAC_DATA=<folder>` says where the app keeps what is its own, eg the key that signs its cookies. With nothing set, that
 # is the folder that this computer has for the data of a program.
 #
+# `ORAC_CONFIG=<folder>` says where the files of the house are (Orac.Files). With a real Home Assistant and nothing set,
+# that is the folder `config` in the one for the data. Both folders can be empty, or not there yet.
+#
 # The app answers under each address and each name that only a home network has, eg `orac.local` (lib/orac_web/at_home.ex).
 # `PHX_HOST=orac.example.org` adds a name of your own.
 #
 # A test reads none of these, so it never reaches a real house.
 if config_env() != :test do
-  config :orac, :data, System.get_env("ORAC_DATA") || :filename.basedir(:user_data, "orac")
+  data = System.get_env("ORAC_DATA") || :filename.basedir(:user_data, "orac")
+  config :orac, :data, data
+
+  # The made-up house has no files of a person.
+  if Enum.any?(~w(ORAC_CONFIG HOME_ASSISTANT SUPERVISOR_TOKEN), &System.get_env/1),
+    do:
+      config(
+        :orac,
+        :files,
+        Path.expand(System.get_env("ORAC_CONFIG") || Path.join(data, "config"))
+      )
 
   if host = System.get_env("PHX_HOST"), do: config(:orac, OracWeb.Endpoint, url: [host: host])
 

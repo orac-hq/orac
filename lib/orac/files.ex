@@ -4,7 +4,8 @@ defmodule Orac.Files do
 
   A person has a small text file for each thing, eg `home/living-room/lamp.device`. `read/2` takes the text of all of them,
   and gives the houses that they describe, and each mistake with its file, its line and what to write there. It has no
-  side effect, and it does not read the disk. So a test can give it any files.
+  side effect, and it does not read the disk. So a test can give it any files. `Orac.Files.Folder` reads the disk, and
+  `Orac.Files.Server` looks there again and again.
 
   A mistake costs as little as possible. A wrong line is left out, and the rest of the file counts. A device is missing
   only when nobody can read a line that it needs, as `Orac.Files.Fields` says.
@@ -13,14 +14,15 @@ defmodule Orac.Files do
   alias Orac.Files.{Activity, Catalog, Device, Entities, Fields, Mistake, Panel, Place, Source}
   alias Orac.Files.{Standard, Type, Word}
 
+  @typedoc "The text of each file by its path, or the reason why nobody can read it."
+  @type files :: %{(path :: String.t()) => String.t() | {:error, File.posix()}}
+
   @doc """
   The houses that these files describe, and every mistake in them, in the order of the files.
 
-  `files` has the text of each file by its path. `names` has the entities of Home Assistant, each with its name. With
-  `nil`, nobody checks whether an entity is there.
+  `names` has the entities of Home Assistant, each with its name. With `nil`, nobody checks whether an entity is there.
   """
-  @spec read(%{(path :: String.t()) => String.t()}, Entities.names()) ::
-          {[Place.t()], [Mistake.t()]}
+  @spec read(files(), Entities.names()) :: {[Place.t()], [Mistake.t()]}
   def read(files, names \\ nil) do
     {sources, misplaced} = Source.all(files)
     {by_orac, []} = Source.all(Standard.files())

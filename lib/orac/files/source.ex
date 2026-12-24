@@ -45,20 +45,35 @@ defmodule Orac.Files.Source do
   A file with another ending is none of ours. One that begins with a dot is none either: macOS and network drives leave
   such files behind.
   """
-  @spec all(%{(path :: String.t()) => String.t()}) :: {[t()], [Mistake.t()]}
+  @spec all(Orac.Files.files()) :: {[t()], [Mistake.t()]}
   def all(files) do
     {sources, mistakes} =
       for {path, text} <- Enum.sort(files),
           parts = String.split(path, "/", trim: true),
-          not Enum.any?(parts, &String.starts_with?(&1, ".")),
-          kind = @kinds[path |> Path.extname() |> String.downcase()] do
-        source(kind, parts, text)
+          not Enum.any?(parts, &hidden?/1),
+          source = source(kind(path), parts, text) do
+        source
       end
       |> Enum.split_with(&is_struct(&1, __MODULE__))
 
     {sources, twice} = once(sources)
     {sources, mistakes ++ twice}
   end
+
+  @doc "Whether the name of a file has an ending that Orac knows."
+  @spec ours?(path :: String.t()) :: boolean()
+  def ours?(path), do: kind(path) != nil
+
+  @doc "Whether nobody looks at a file or a folder with this name, and at what is in it."
+  @spec hidden?(name :: String.t()) :: boolean()
+  def hidden?(name), do: String.starts_with?(name, ".")
+
+  defp kind(path), do: @kinds[path |> Path.extname() |> String.downcase()]
+
+  defp source(_kind, parts, {:error, reason}),
+    do: mistake(parts, "Orac cannot read this: #{:file.format_error(reason)}")
+
+  defp source(nil, _parts, _text), do: nil
 
   defp source(kind, parts, text) do
     {folders, [file]} = Enum.split(parts, -1)

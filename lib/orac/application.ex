@@ -13,19 +13,22 @@ defmodule Orac.Application do
     Orac.SecretFreeFormatter.install()
     Orac.CrashReports.install()
 
-    children = [
-      OracWeb.Telemetry,
-      {Phoenix.PubSub, name: Orac.PubSub},
-      Orac.House.Supervisor,
-      Orac.Chat.Supervisor
-      | doors(App.here?())
-    ]
+    children =
+      [
+        OracWeb.Telemetry,
+        {Phoenix.PubSub, name: Orac.PubSub}
+      ] ++
+        files(Application.fetch_env(:orac, :files)) ++
+        [Orac.House.Supervisor, Orac.Chat.Supervisor | doors(App.here?())]
 
     # See https://elixir.hexdocs.pm/Supervisor.html
     # for other strategies and supported options
     opts = [strategy: :one_for_one, name: Orac.Supervisor]
     Supervisor.start_link(children, opts)
   end
+
+  defp files({:ok, folder}), do: [{Orac.Files.Server, folder: folder}]
+  defp files(:error), do: []
 
   # Inside Home Assistant OS, Orac's page is in the sidebar. Its own port is then open only when an administrator says so.
   defp doors(true = _an_app) do

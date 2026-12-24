@@ -49,6 +49,36 @@ defmodule OracWeb.SettingsTest do
     refute settings[OracWeb.Endpoint][:server]
   end
 
+  test "success: the files of the house are where ORAC_CONFIG says, also with no Home Assistant" do
+    settings = with_variable("ORAC_CONFIG", "/some/place", fn -> settings(:prod) end)
+
+    assert settings[:files] == "/some/place"
+    assert settings[:home_assistant] == {Orac.HomeAssistant.StandIn, []}
+  end
+
+  test "success: ORAC_CONFIG can start with the sign for a person's own folder" do
+    settings = with_variable("ORAC_CONFIG", "~/my-house", fn -> settings(:prod) end)
+
+    assert settings[:files] == Path.join(System.user_home!(), "my-house")
+  end
+
+  test "success: with a real Home Assistant, the files are in the folder of Orac's own data" do
+    settings =
+      with_variable("ORAC_DATA", "/some/data", fn ->
+        with_variable("HOME_ASSISTANT", "http://homeassistant.local", fn -> settings(:prod) end)
+      end)
+
+    assert settings[:data] == "/some/data"
+    assert settings[:files] == "/some/data/config"
+  end
+
+  test "success: with nothing set, Orac runs the made-up house and reads no files of a person" do
+    settings = settings(:prod)
+
+    assert settings[:home_assistant] == {Orac.HomeAssistant.StandIn, []}
+    refute Keyword.has_key?(settings, :files)
+  end
+
   defp with_variable(name, value, function) do
     System.put_env(name, value)
     function.()
