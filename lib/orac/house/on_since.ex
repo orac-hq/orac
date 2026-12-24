@@ -7,7 +7,7 @@ defmodule Orac.House.OnSince do
   it. So no push of a person does.
   """
 
-  use GenServer
+  use GenServer, shutdown: 30_000
 
   require Logger
 
@@ -34,7 +34,7 @@ defmodule Orac.House.OnSince do
 
   @impl true
   def init(opts) do
-    # So Orac writes the last change down before it stops.
+    # So Orac writes the last change down before it stops, also on a slow disk.
     Process.flag(:trap_exit, true)
     file = Keyword.fetch!(opts, :file)
     {:ok, %{file: file, on_since: read(file)}}

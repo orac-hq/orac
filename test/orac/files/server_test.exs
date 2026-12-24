@@ -300,6 +300,19 @@ defmodule Orac.Files.ServerTest do
       assert on_the_disk(context) == Map.put(@moved, "home/attic/attic.room", "area: Attic\n")
     end
 
+    test "success: before a stop, Orac finishes the files, and it knows them as its own after that",
+         context do
+      files = follow(context, :stops)
+      :ok = Server.hear(files, {:names, %{"light.loft_lamp" => "Loft Lamp"}})
+      :ok = Server.hear(files, {:inventory, inventory(@areas, [@lamp])})
+      stop_supervised!(:stops)
+      assert on_the_disk(context) == @first
+
+      files = follow(context, :later)
+      hear(files, [%{@lamp | used?: false}])
+      refute is_map_key(on_the_disk(context), "home/loft/lamp.device")
+    end
+
     test "success: Orac does nothing by itself until a person has been ready for a time",
          context do
       files = follow(context, :person)

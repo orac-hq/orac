@@ -22,9 +22,12 @@ defmodule Orac.Files.Server do
   Assistant.
 
   The log has each mistake once.
+
+  When Orac stops, this process first finishes what it writes. Else Orac would take such a file for one of a person after the
+  next start.
   """
 
-  use GenServer
+  use GenServer, shutdown: 30_000
 
   require Logger
 
@@ -126,6 +129,8 @@ defmodule Orac.Files.Server do
 
   @impl true
   def init(opts) do
+    Process.flag(:trap_exit, true)
+
     state = %__MODULE__{
       folder: Keyword.fetch!(opts, :folder),
       topic: topic(opts[:name]),
