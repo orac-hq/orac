@@ -60,8 +60,8 @@ defmodule Orac.Chat.Server do
   }
 
   # A puck listens for some seconds after a question. A lamp says that it is on in less than a second, and `settle` is for
-  # one that is slow. Home Assistant begins a new conversation after five quiet minutes, and nobody can come back to the old
-  # one.
+  # one that is slow, eg because its maker's cloud is. Home Assistant begins a new conversation after five quiet minutes, and
+  # nobody can come back to the old one.
   #
   # `silence` is the longest time in which nothing of an answer comes. A short command has its whole answer after one or two
   # seconds. One for the whole house has many calls, and Claude can write for longer than this.
@@ -69,7 +69,7 @@ defmodule Orac.Chat.Server do
     silence: 8_000,
     answer: 20_000,
     question: 30_000,
-    settle: 2_000,
+    settle: 4_000,
     forget: 600_000
   }
 

@@ -136,13 +136,22 @@ defmodule Orac.VoiceTest do
                before_last(asked())
     end
 
-    test "success: a slow light does not hold up the answer for more than two seconds", context do
+    test "success: the answer waits for a slow light", context do
       turn(context, "Turn on the ceiling light", "ceiling", "power_on")
       assert_receive {:action, %{service: "light.turn_on"}}
-      let_pass(context.chat, 1_999)
+      let_pass(context.chat, 3_999)
       refute_received {:answer, _too_early}
-      let_pass(context.chat, 1)
+      say(context.house, {:state, "light.barn_ceiling", switched("light.barn_ceiling", "on")})
       assert heard() == {:says, "Ceiling on."}
+    end
+
+    test "failure: after four seconds, nobody says that the light is on when it did not say so",
+         context do
+      turn(context, "Turn on the ceiling light", "ceiling", "power_on")
+      assert_receive {:action, %{service: "light.turn_on"}}
+      let_pass(context.chat, 4_000)
+      assert heard() == {:says, "No answer from Ceiling yet."}
+      refute_received {:asked, _claude, _request}
     end
 
     test "failure: a light that cannot do it does not get the word for it", context do

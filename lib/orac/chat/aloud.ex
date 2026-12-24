@@ -86,19 +86,13 @@ defmodule Orac.Chat.Aloud do
 
   defp fact(%{device: %{} = device} = call, {:pressed, %{end: :all}}, rooms, now) do
     device = Call.device_now(call, rooms) || device
-    word = word(call.keys, device.state)
+    key = List.last(Enum.filter(call.keys, &(&1 in @power)))
 
-    cond do
-      word == nil ->
-        nil
-
-      says_so?(call.device) and device.state in [:failed, :no_answer] ->
-        fact(call, :no_answer, device.name)
-
-      true ->
-        call
-        |> fact({:thing, word}, device.name)
-        |> Map.merge(%{members: device.members, until: until(word, device.off_at, now)})
+    case if(key && says_so?(call.device), do: device.state) do
+      # It can still do it.
+      :changing -> fact(call, :no_answer_yet, device.name)
+      state when state in [:failed, :no_answer] -> fact(call, :no_answer, device.name)
+      _it_did_it_or_nobody_knows -> on_or_off(call, word(key, device.state), device, now)
     end
   end
 
@@ -116,6 +110,14 @@ defmodule Orac.Chat.Aloud do
   defp fact(call, {:refused, :no_answer}, _rooms, _now), do: fact(call, :no_answer, name(call))
   defp fact(_call, _it_needs_no_words, _rooms, _now), do: nil
 
+  defp on_or_off(_call, nil, _device, _now), do: nil
+
+  defp on_or_off(call, word, device, now) do
+    call
+    |> fact({:thing, word}, device.name)
+    |> Map.merge(%{members: device.members, until: until(word, device.off_at, now)})
+  end
+
   defp fact(call, is, name) do
     id = if call.device, do: call.device.id
     %{is: is, name: name, room: call.room, id: id, members: [], until: nil}
@@ -127,15 +129,11 @@ defmodule Orac.Chat.Aloud do
   # A light, a plug and a group say whether they are on. A TV, a player and a speaker do not.
   defp says_so?(device), do: match?(%{state: state} when state not in [nil, :no_answer], device)
 
-  # The last key counts. Nobody knows what the one key for on and off did to a TV.
-  defp word(keys, state) do
-    case List.last(Enum.filter(keys, &(&1 in @power))) do
-      :power_on -> "on"
-      :power_off -> "off"
-      :power when state in [:on, :off] -> to_string(state)
-      _nobody_knows_or_another_key -> nil
-    end
-  end
+  # Nobody knows what the one key for on and off did to a TV.
+  defp word(:power_on, _state), do: "on"
+  defp word(:power_off, _state), do: "off"
+  defp word(:power, state) when state in [:on, :off], do: to_string(state)
+  defp word(_nobody_knows_or_another_key, _state), do: nil
 
   defp until("on", %NaiveDateTime{} = off_at, now),
     do: if(Words.soon?(off_at, now), do: Words.until(off_at, now))
@@ -172,6 +170,9 @@ defmodule Orac.Chat.Aloud do
 
   defp sentence(%{is: :no_answer, where: where}, names),
     do: "No answer from #{list(names)}#{in_rooms(where)}."
+
+  defp sentence(%{is: :no_answer_yet, where: where}, names),
+    do: "No answer from #{list(names)}#{in_rooms(where)} yet."
 
   defp sentence(%{is: :not_taken, where: where}, names),
     do: "#{list(names)}#{in_rooms(where)} did not take that."

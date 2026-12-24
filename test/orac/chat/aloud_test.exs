@@ -180,6 +180,18 @@ defmodule Orac.Chat.AloudTest do
       end
     end
 
+    test "failure: one that has not said so by now can still do it", %{rooms: rooms} do
+      ceiling = @living <> "/ceiling"
+      now = change(rooms, ceiling, state: :changing)
+
+      for key <- ["power_on", "power_off", "power"],
+          do:
+            assert(
+              says([{press(rooms, ceiling, [key]), @done}], now) ==
+                ["No answer from Ceiling yet."]
+            )
+    end
+
     test "success: what worked has its own sentence", %{rooms: rooms} do
       lamp = press(rooms, @living <> "/reading-lamp", ["power_off"])
       did = [off(rooms, @living <> "/ceiling"), {lamp, not_taken("Reading Lamp")}]
