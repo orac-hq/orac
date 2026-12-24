@@ -32,6 +32,7 @@ defmodule OracWeb.ConnCase do
   end
 
   setup _tags do
-    {:ok, conn: Phoenix.ConnTest.build_conn()}
+    # The app answers only under a name of a home network (OracWeb.AtHome).
+    {:ok, conn: %{Phoenix.ConnTest.build_conn() | host: "localhost"}}
   end
 end

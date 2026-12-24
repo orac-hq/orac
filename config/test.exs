@@ -4,9 +4,9 @@ import Config
 # you can enable the server option below.
 config :orac, OracWeb.Endpoint,
   http: [ip: {127, 0, 0, 1}, port: 4002],
-  # This is not a secret. The app has no login, so nothing that it signs is worth forging.
-  secret_key_base: String.duplicate("not a secret ", 5),
   server: false
+
+config :orac, :data, Path.expand("../tmp/data", __DIR__)
 
 # The stand-in finishes an activity at once, so that no test waits for it.
 config :orac, :home_assistant, {Orac.HomeAssistant.StandIn, start_time: 0, wake_time: 0}

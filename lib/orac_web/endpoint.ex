@@ -22,6 +22,9 @@ defmodule OracWeb.Endpoint do
     websocket: [timeout: 10_000, connect_info: [session: @session_options]],
     longpoll: [connect_info: [session: @session_options]]
 
+  # This stands in front of all that follows.
+  plug OracWeb.AtHome
+
   # Serve at "/" the static files from "priv/static" directory.
   #
   # When code reloading is disabled (e.g., in production),

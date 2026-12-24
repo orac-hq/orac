@@ -30,8 +30,13 @@ config :orac, OracWeb.Endpoint, http: [port: String.to_integer(System.get_env("P
 # `ws://<address>:8123/api/websocket` where Home Assistant runs in Docker. The rooms in config/config.exs then have to be
 # the real ones too.
 #
+# `ORAC_DATA=<folder>` says where the app keeps what is its own, eg the key that signs its cookies. With nothing set, that
+# is the folder that this computer has for the data of a program.
+#
 # A test reads none of these, so it never reaches a real house.
 if config_env() != :test do
+  config :orac, :data, System.get_env("ORAC_DATA") || :filename.basedir(:user_data, "orac")
+
   if missing = System.get_env("NOT_SET_UP") do
     missing = String.split(missing, ",", trim: true)
     config :orac, :home_assistant, {Orac.HomeAssistant.StandIn, missing: missing}
@@ -50,10 +55,14 @@ if config_env() == :dev do
   if System.get_env("LISTEN_ALL") == "1",
     do: config(:orac, OracWeb.Endpoint, http: [ip: {0, 0, 0, 0}])
 
-  # Reload browser tabs when matching files change.
+  # The app answers under each address and each name that only a home network has, eg `orac.local`
+  # (lib/orac_web/at_home.ex). `PHX_HOST=orac.example.org` adds a name of your own.
+  if host = System.get_env("PHX_HOST"), do: config(:orac, OracWeb.Endpoint, url: [host: host])
+
+  # Reload browser tabs when matching files change. Never add `web_console_logger: true`: it sends the log to every open
+  # page, and past the filters of the log.
   config :orac, OracWeb.Endpoint,
     live_reload: [
-      web_console_logger: true,
       patterns: [
         # Static assets, except user uploads
         ~r"priv/static/(?!uploads/).*\.(js|css|png|jpeg|jpg|gif|svg)$"E,
@@ -65,18 +74,6 @@ if config_env() == :dev do
 end
 
 if config_env() == :prod do
-  # The secret key base is used to sign/encrypt cookies and other secrets.
-  # A default value is used in config/dev.exs and config/test.exs but you
-  # want to use a different value for prod and you most likely don't want
-  # to check this value into version control, so we use an environment
-  # variable instead.
-  secret_key_base =
-    System.get_env("SECRET_KEY_BASE") ||
-      raise """
-      environment variable SECRET_KEY_BASE is missing.
-      You can generate one by calling: mix phx.gen.secret
-      """
-
   host = System.get_env("PHX_HOST") || "example.com"
 
   config :orac, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
@@ -89,8 +86,7 @@ if config_env() == :prod do
       # See the documentation on https://bandit.hexdocs.pm/Bandit.html#t:options/0
       # for details about using IPv6 vs IPv4 and loopback vs public addresses.
       ip: {0, 0, 0, 0, 0, 0, 0, 0}
-    ],
-    secret_key_base: secret_key_base
+    ]
 
   # ## SSL Support
   #

@@ -85,6 +85,8 @@ config :orac, :claude, {Orac.Claude.StandIn, []}
 # Configure the endpoint
 config :orac, OracWeb.Endpoint,
   url: [host: "localhost"],
+  # The app has no sign-in, so a live link has to come from a page at home.
+  check_origin: {OracWeb.AtHome, :origin?, []},
   adapter: Bandit.PhoenixAdapter,
   render_errors: [
     formats: [html: OracWeb.ErrorHTML, json: OracWeb.ErrorJSON],

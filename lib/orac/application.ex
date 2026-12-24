@@ -16,7 +16,8 @@ defmodule Orac.Application do
       {Phoenix.PubSub, name: Orac.PubSub},
       Orac.House.Supervisor,
       Orac.Chat.Supervisor,
-      OracWeb.Endpoint
+      {OracWeb.Endpoint,
+       secret_key_base: OracWeb.SigningKey.read!(Application.fetch_env!(:orac, :data))}
     ]
 
     # See https://elixir.hexdocs.pm/Supervisor.html

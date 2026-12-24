@@ -9,11 +9,9 @@ import Config
 config :orac, OracWeb.Endpoint,
   # The app has no login, so only this machine can open it. `LISTEN_ALL=1` in config/runtime.exs changes that.
   http: [ip: {127, 0, 0, 1}],
-  check_origin: false,
   code_reloader: true,
-  debug_errors: true,
-  # This is not a secret. The app has no login, so nothing that it signs is worth forging.
-  secret_key_base: String.duplicate("not a secret ", 5),
+  # Never add `debug_errors: true` here. Its page shows the code and what a person typed, and it can run commands on this
+  # computer.
   watchers: [
     esbuild: {Esbuild, :install_and_run, [:orac, ~w(--sourcemap=inline --watch)]},
     tailwind: {Tailwind, :install_and_run, [:orac, ~w(--watch)]}
