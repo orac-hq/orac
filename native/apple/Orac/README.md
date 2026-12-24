@@ -26,17 +26,17 @@ From then on, the app opens the house that answers. For the other one, push the 
 
 ## Keys outside the app
 
-On an iPhone and an iPad, a key of your house can stand outside the app: an activity, a light, a plug, a group, or the `Off` of a room. Open the app at home once, so that it knows your house.
+On an iPhone and an iPad, a key of your house can stand outside the app, eg `Watch TV`, a lamp, all the lights of a room, or the `Off` of a room. Open the app at home once, so that it knows your house.
 
 - **On the Lock Screen of an iPhone:** hold the Lock Screen, push `Customise`, and choose the Lock Screen. At the bottom, push the minus on one of the two keys, and then the plus.
 - **In the Control Center:** swipe down from the top right corner. Push the plus at the top, and then `Add a Control`.
-- **On the Home Screen:** hold an empty place. Push the key at the top left, and then `Add Widget`. This widget has four keys. To choose them, hold it and push `Edit Widget`.
+- **On the Home Screen:** hold an empty place. At the top left, push `Edit` (on an iPad, the picture there), and then `Add Widget`. This widget has four keys. To choose them, hold it and push `Edit Widget`.
 
-In each place, type `Orac` to find them.
+In each place, type `Orac` to find the keys. On the Lock Screen and in the Control Center, push `Choose`, and take the key that you want.
 
 You can push a key on the locked phone. If Orac has to ask first, eg before it turns a freezer off, the app opens with the question. When you are not at home, a key that you push shows that the house does not answer.
 
-On the Lock Screen and in the Control Center, a key is yellow while its thing is on. The phone looks only after a push on a key outside the app, and when you leave the app. So a key can show an old state, eg after somebody has pushed the switch on the wall. A yellow key never turns its thing on, and each other key does what a push on its tile does. So one push on the key turns the lights off, also when it does not know yet that they are on.
+On the Lock Screen and in the Control Center, a key is yellow while its thing is on. The phone asks Orac for that only after a push on such a key, and when you leave the app. So a key can show an old state, eg after somebody has pushed the switch on the wall. A yellow key never turns its thing on, and each other key does what the same key does in the app. So one push on the key turns the lights off, also when it does not know yet that they are on.
 
 ## Build it
 
