@@ -22,7 +22,7 @@ Do the steps in the README first. Then run this before each commit:
 mix precommit
 ```
 
-It compiles Orac, formats the code, and runs all the tests. They need no device and no account. So far they have run on macOS only. If one fails on Linux, please open an issue.
+It compiles Orac, formats the code, and runs all the tests. They need no device and no account, and they run on macOS and on Linux. GitHub runs the same checks for each pull request.
 
 ## What a change needs
 
