@@ -1,0 +1,113 @@
+#!/usr/bin/env zsh
+# Builds the app for the iPhone and the iPad from this commit, looks at it, and sends it to TestFlight.
+#
+#   packaging/testflight.zsh           build it, look at it, and send it to TestFlight
+#   packaging/testflight.zsh devices   make dist/apple/Orac.ipa for the registered devices of the team, with no TestFlight
+#   packaging/testflight.zsh check     build it and look at it, and no more. This needs no team and no login
+#
+# The app has the version of Orac, and the number of commits is the number of the build. So a build changes nothing in this
+# repo. The team at Apple is in no file here either: git config orac.appleTeam <its ten letters and digits>. Xcode signs with
+# the login in its settings, so there is no key and no certificate to keep.
+
+setopt err_exit no_unset pipe_fail
+readonly me=${0:A}
+cd $me:h:h
+
+fail() {
+  print -ru2 -- "testflight: $1"
+  exit 1
+}
+
+usage() {
+  sed -n '2,/^$/s/^# \{0,1\}//p' $me
+}
+
+case "$#:${1:-}" in
+  0:) readonly what=send ;;
+  1:devices | 1:check) readonly what=$1 ;;
+  1:-h | 1:--help) usage; exit ;;
+  *) usage >&2; exit 2 ;;
+esac
+[[ -n $(whence xcodegen) ]] || fail 'XcodeGen is not here. Get it with: brew install xcodegen'
+
+readonly out=dist/apple
+readonly archive=$out/Orac.xcarchive
+readonly app=$archive/Products/Applications/Orac.app
+readonly version=$(sed -nE 's/^ +version: "([^"]+)",$/\1/p' mix.exs)
+readonly number=$(git rev-list --count HEAD)
+
+typeset -a signature
+if [[ $what == check ]]; then
+  signature=(CODE_SIGNING_ALLOWED=NO)
+else
+  team=$(git config orac.appleTeam) || fail 'say which team signs: git config orac.appleTeam <its ten letters and digits>'
+  [[ -z $(git status --porcelain) ]] || fail 'an app for a phone is made from a commit, and something here is in none yet'
+  git fetch --quiet origin main
+  git merge-base --is-ancestor HEAD FETCH_HEAD || fail 'this commit is not on main at GitHub yet, so nobody could find it again'
+  signature=(-allowProvisioningUpdates DEVELOPMENT_TEAM=$team CODE_SIGN_STYLE=Automatic 'CODE_SIGN_IDENTITY=Apple Development')
+fi
+
+# xcode <words>: Xcode says very much, so that goes into a file. When it stops, a person sees why.
+xcode() {
+  if ! xcodebuild "$@" >>$out/log 2>&1; then
+    { grep -E '(^|[ :])error: ' $out/log || true } | sort -u >&2
+    fail "Xcode stopped. $out/log has all that it said"
+  fi
+}
+
+rm -rf $out
+mkdir -p $out
+print "Xcode makes the app of Orac $version, build $number."
+xcodegen generate --quiet --spec native/apple/Orac/project.yml
+xcode archive -project native/apple/Orac/Orac.xcodeproj -scheme Orac -configuration Release \
+  -destination generic/platform=iOS -derivedDataPath $out/build -archivePath $archive \
+  MARKETING_VERSION=$version CURRENT_PROJECT_VERSION=$number $signature
+
+# With one of these, Apple refuses the app some minutes after it came, or asks a question about each build.
+value() {
+  plutil -extract $1 raw -o - $app/Info.plist 2>/dev/null || true
+}
+[[ $(value CFBundleIdentifier) != *.test ]] || fail 'this is the app for tests'
+[[ "$(value CFBundleShortVersionString) $(value CFBundleVersion)" == "$version $number" ]] ||
+  fail "the app does not say that it is $version, build $number"
+[[ $(value ITSAppUsesNonExemptEncryption) == false ]] || fail 'the app does not say that its encryption needs no licence'
+[[ -f $app/PrivacyInfo.xcprivacy ]] || fail 'the app has no PrivacyInfo.xcprivacy'
+# A folder at home has the name of a person in it, and that goes to nobody.
+if grep -q -a -F ${HOME:h}/ $app/Orac; then fail 'the app names a folder of this computer'; fi
+
+if [[ $what == check ]]; then
+  print "The app is as Apple wants it: $app"
+  exit
+fi
+
+# option <name> <type> <value>: how the app leaves this computer
+option() {
+  plutil -insert $1 -$2 $3 $out/options.plist
+}
+plutil -create xml1 $out/options.plist
+option teamID string $team
+option signingStyle string automatic
+if [[ $what == devices ]]; then
+  option method string release-testing
+else
+  option method string app-store-connect
+  option destination string upload
+  # Else Xcode gives the build another number.
+  option manageAppVersionAndBuildNumber bool NO
+  # Only members of the team get this build. So nobody can give an app that is not ready to a stranger by mistake.
+  option testFlightInternalTestingOnly bool YES
+fi
+xcode -exportArchive -allowProvisioningUpdates -archivePath $archive -exportOptionsPlist $out/options.plist -exportPath $out
+
+if [[ $what == devices ]]; then
+  print "$out/Orac.ipa runs on each registered device of the team, for a year at most. Put it on one with:"
+  print "  xcrun devicectl device install app --device <the name of the device> $out/Orac.ipa"
+  exit
+fi
+
+# Xcode looks here for each app that went out. Without this, nobody can read the report of a crash.
+readonly kept="$HOME/Library/Developer/Xcode/Archives/$(date +%F)/Orac $version ($number).xcarchive"
+mkdir -p $kept:h
+rm -rf $kept
+mv $archive $kept
+print "Apple has the app of Orac $version, build $number. In some minutes, TestFlight offers it to the team."

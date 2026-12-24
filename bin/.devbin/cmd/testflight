@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#
+# devbin: summary = Send the app for the iPhone and the iPad to TestFlight
+# devbin: group = Ship
+#
+# packaging/testflight.zsh does the work, and `bin/devbin testflight --help` says what it knows. It is a file of its own,
+# because a Mac at GitHub runs it too, and that Mac has no bash that is new enough for Devbin.
+#
+set -euo pipefail
+: "${DEVBIN_LIB:?run me through the devbin dispatcher}"
+exec "$PROJECT_ROOT/packaging/testflight.zsh" "$@"

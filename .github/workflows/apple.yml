@@ -1,7 +1,8 @@
 name: apple
 
-# Runs the tests of the app for the iPhone, the iPad and the Mac. That needs a Mac and takes some minutes, so it runs only
-# after a change of the app, or of a file that the app and the pages share. No step here gets a key.
+# Runs the tests of the app for the iPhone, the iPad and the Mac, and looks at the app as TestFlight would get it. That needs
+# a Mac and takes some minutes, so it runs only after a change of the app, or of a file that the app and the pages share. No
+# step here gets a key, and nothing goes to Apple.
 on:
   push:
     branches: [main]
@@ -11,8 +12,10 @@ on:
       - assets/js/messages.json
       - lib/orac_web/components/screens.ex
       - native/apple/**
+      - packaging/testflight.zsh
       - priv/static/fonts/**
       - priv/static/images/icon.svg
+      - test/testflight.zsh
   pull_request:
     paths: *shared
 
@@ -36,6 +39,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The number of commits is the number of a build.
+          fetch-depth: 0
           persist-credentials: false
       - name: Install XcodeGen
         run: |
@@ -46,3 +51,7 @@ jobs:
       - run: swift format lint --strict --recursive App Tests
       - run: xcodegen generate
       - run: xcodebuild -project Orac.xcodeproj -scheme Orac -destination platform=macOS test
+      - run: test/testflight.zsh
+        working-directory: .
+      - run: packaging/testflight.zsh check
+        working-directory: .

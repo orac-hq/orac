@@ -66,6 +66,20 @@ From then on, it goes the whole way. GitHub runs all checks, makes the image on 
 
 If something stops it, put that right, and run the same command again. It goes on from there. Never change the folder `orac` and `repository.yaml` by hand: the checks refuse that.
 
+### Send the app to TestFlight
+
+The app for the iPhone and the iPad goes to Apple with a command of its own. You need Xcode, with your login in its settings, and you say once which team signs:
+
+```bash
+git config orac.appleTeam <its ten letters and digits>
+bin/devbin testflight
+```
+
+It makes the app from a commit that is on `main` at GitHub, looks at it, and sends it to TestFlight. Only the members of the team get it. The app has the version of Orac, and the number of commits is the number of the build, so nothing in the repo changes.
+
+- `bin/devbin testflight devices` makes a file for the registered devices of the team, with no TestFlight.
+- `bin/devbin testflight check` only makes the app and looks at it. It needs no login and no team, and GitHub does the same.
+
 ## What a change needs
 
 - **One subject.** Send two pull requests for two subjects.
