@@ -207,9 +207,9 @@ A line is a row, and a comma puts two things beside each other. Each word is one
 
 - **A key** goes by the word on it, eg `On` or `HDMI 1`.
 - **A block** is several keys that belong together, eg `Remote`.
-- **In the panel of a room**, a device or an activity goes by its name, eg `Reading Lamp`. The first line is the row of the room on the page `Rooms`. Put its activities there, because the remote of the room has only these. The other lines are its page `Devices`.
+- **In the panel of a room**, a device or an activity goes by its name, eg `Reading Lamp`. The first line is the row of the room on the page `Rooms`, and the other lines are its page `Devices`. The remote of the room has the activities of all lines.
 - **In `home.orac`**, the first line has what is for the whole house, eg a group. Below it, the names of the rooms give their order, as in [the one of the made-up house](../priv/made-up-house/home/home.orac). The other rooms come after them, by name.
-- **`...`** is everything that no line names. Without it, the panel of a room shows only what it names, and a new device is on no page. The same goes for `home.orac`, unless it names only rooms.
+- **`...`** is everything that no line names. Without it, the panel of a room shows only what it names, and a new device is on no page. The log names each such device. The same goes for `home.orac`, unless it names only rooms.
 - **`[PlayStation](HDMI 2)`** gives a key or a device a word of your own.
 - **A line that starts with `#`** is a note here too.
 
