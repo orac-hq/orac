@@ -17,7 +17,7 @@ Orac reads all these files, and the log says what is wrong in one. It runs the T
 
 With nothing set, Orac runs the made-up house. Its files are in [`priv/made-up-house`](../priv/made-up-house), and they are a good start. Change one while Orac runs, and look at the page.
 
-For your own house, the log names the folder at each start: `The files of the house are in ...`. On a Mac, Finder hides a part of that path. So copy the path, push `Command`, `Shift` and `G` in Finder, and paste it there. To take another folder, start Orac with `ORAC_CONFIG=<folder>`.
+For your own house, the log names the folder at each start. If it says that there is no such folder yet, make it in a terminal with `mkdir -p "<folder>"`. Orac then finds your files there without a new start. On a Mac, Finder hides a part of the path. So copy the path, push `Command`, `Shift` and `G` in Finder, and paste it there. To take another folder, start Orac with `ORAC_CONFIG=<folder>`.
 
 In Home Assistant OS, the folder belongs to the app Orac. [The help of the app](../packaging/app/DOCS.md) says how you open it.
 
