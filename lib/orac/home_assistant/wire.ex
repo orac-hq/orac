@@ -21,7 +21,7 @@ defmodule Orac.HomeAssistant.Wire do
           | {:sign_in_refused, String.t()}
           | {:state, String.t(), HomeAssistant.report()}
           | {:gone, String.t()}
-          | {:area_removed, id :: String.t()}
+          | {:removed, area_id_or_entity :: String.t()}
           | :other_lists
           | {:answer, pos_integer(),
              {:ok, term()} | {:error, String.t() | {:unexpected, String.t()}}}
@@ -115,7 +115,16 @@ defmodule Orac.HomeAssistant.Wire do
           "data" => %{"action" => "remove", "area_id" => id}
         }
       }),
-      do: {:area_removed, id}
+      do: {:removed, id}
+
+  def read(%{
+        "type" => "event",
+        "event" => %{
+          "event_type" => "entity_registry_updated",
+          "data" => %{"action" => "remove", "entity_id" => entity}
+        }
+      }),
+      do: {:removed, entity}
 
   def read(%{"type" => "event", "event" => %{"event_type" => type}}) when type in @changes,
     do: :other_lists

@@ -485,6 +485,48 @@ defmodule Orac.Files.FollowTest do
     end
   end
 
+  describe "a thing that somebody has removed in Home Assistant" do
+    @tv [
+      thing("media_player.loft_tv", "Loft TV", "loft", class: "tv", device: "tv"),
+      thing("remote.old_tv", "Loft TV", "loft", device: "tv")
+    ]
+    @tv_file "type: tv\nentity: media_player.loft_tv, remote.old_tv\n"
+
+    test "success: its file goes when Orac wrote it, and that of a person stays" do
+      before = inventory(@loft, [@lamp | @tv])
+
+      after_it =
+        inventory(@loft, [], ["light.loft_lamp", "media_player.loft_tv", "remote.old_tv"])
+
+      assert files_after([before])["home/loft/tv.device"] == @tv_file
+      assert files_after([before, after_it]) == %{"home/loft/loft.room" => "area: Loft\n"}
+
+      own = &Map.update!(&1, "home/loft/tv.device", fn text -> text <> "name: Big One\n" end)
+
+      assert files_after([before, own, after_it]) == %{
+               "home/loft/tv.device" => @tv_file <> "name: Big One\n"
+             }
+    end
+
+    test "success: while Home Assistant still has a part of it, its file stays" do
+      after_it = inventory(@loft, tl(@tv), ["media_player.loft_tv"])
+      assert files_after([inventory(@loft, @tv), after_it])["home/loft/tv.device"] == @tv_file
+    end
+
+    test "success: when somebody adds it again, its file is the same" do
+      before = inventory(@loft, [@lamp | @tv])
+      files = files_after([before])
+      assert files_after([before, inventory(@loft, @tv, ["light.loft_lamp"]), before]) == files
+    end
+
+    test "invariant: one that is only missing costs no file, until somebody removes its area" do
+      before = inventory(@loft, [@lamp | @tv])
+      files = files_after([before])
+      assert files_after([before, inventory(@loft, [])]) == files
+      assert files_after([before, inventory(@loft, []), inventory([], [], ["loft"])]) == %{}
+    end
+  end
+
   describe "an area" do
     # Orac makes such an area for a room that a person has made in the files.
     test "success: one with the name that a person gave a room is that room" do

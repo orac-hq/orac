@@ -272,8 +272,8 @@ defmodule Orac.HomeAssistant.Link do
     tell_names(%{state | there: there, names: Map.delete(names, id), said: Map.delete(said, id)})
   end
 
-  # The lists that are on their way can still have this area.
-  defp hear({:area_removed, id}, state),
+  # The lists that are on their way can still have this area or this thing.
+  defp hear({:removed, id}, state),
     do: ask_again_soon(%{forget_lists(state) | removed: [id | state.removed]})
 
   defp hear(:other_lists, state), do: ask_again_soon(state)

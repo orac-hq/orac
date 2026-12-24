@@ -258,6 +258,21 @@ defmodule Orac.HomeAssistant.LinkTest do
       assert %{areas: [], removed: []} = inventory()
     end
 
+    test "success: a thing that somebody removes there is named once, and one that is only missing is not" do
+      fan = %{@lamp | "id" => "fan", "entity_id" => "switch.fan"}
+      session = connect_and_wait(lists: lists([@loft], [@lamp, fan]), clock: clock())
+      assert %{things: [_lamp, _fan], removed: []} = inventory()
+
+      gone = %{action: "remove", entity_id: "switch.fan"}
+      Server.change_list(session, "entity", [@lamp], gone)
+      let_time_pass(:lists)
+      assert %{things: [%{entity: "light.lamp"}], removed: ["switch.fan"]} = inventory()
+
+      Server.change_list(session, "entity", [], %{action: "update", entity_id: "light.lamp"})
+      let_time_pass(:lists)
+      assert %{things: [], removed: []} = inventory()
+    end
+
     # Else one inventory could have the areas of today and the things of yesterday.
     test "invariant: an answer that comes too late does not count" do
       session = connect_and_wait(lists: lists([@loft, @stairs], [@lamp]), clock: clock())

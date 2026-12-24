@@ -177,9 +177,9 @@ defmodule Orac.Files.Server do
   def handle_cast({:names, names}, %{names: names} = state), do: {:noreply, state}
   def handle_cast({:names, names}, state), do: {:noreply, read(%{state | names: names})}
 
-  # An area that a person has removed counts until the files have followed.
+  # What somebody has removed counts until the files have followed.
   def handle_cast({:inventory, inventory}, %{inventory: before} = state) do
-    there = for area <- inventory.areas, do: area.id
+    there = Enum.map(inventory.areas, & &1.id) ++ Enum.map(inventory.things, & &1.entity)
     removed = if(before, do: before.removed, else: []) -- there
     inventory = %{inventory | removed: Enum.uniq(removed ++ inventory.removed)}
     now = %{state | inventory: inventory}

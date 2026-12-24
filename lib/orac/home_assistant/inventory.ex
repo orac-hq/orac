@@ -8,8 +8,8 @@ defmodule Orac.HomeAssistant.Inventory do
 
   - `areas`: each area, in the order that a person gave them.
   - `things`: each entity.
-  - `removed`: the ids of the areas that a person has removed there since the last inventory. An area that is only missing can
-    come back.
+  - `removed`: the ids of the areas and the entity IDs of the things that somebody has removed there since the last inventory.
+    What is only missing can come back.
   """
 
   defstruct areas: [], things: [], removed: []
@@ -55,7 +55,7 @@ defmodule Orac.HomeAssistant.Inventory do
   @type said :: %{(entity :: String.t()) => %{name: String.t(), class: String.t() | nil}}
 
   @doc """
-  What these three lists say. They have no names that a person sees, and no classes. `removed` has the ids of the areas that
+  What these three lists say. They have no names that a person sees, and no classes. `removed` has what
   Home Assistant has removed before them.
 
   An entry with no id is left out. So a later version of Home Assistant with other words costs a thing, and not the link.
@@ -88,7 +88,8 @@ defmodule Orac.HomeAssistant.Inventory do
         }
       end
 
-    %__MODULE__{areas: areas, things: things, removed: removed -- ids}
+    there = ids ++ Enum.map(things, & &1.entity)
+    %__MODULE__{areas: areas, things: things, removed: removed -- there}
   end
 
   # The device that another one is a part of is never a part itself.

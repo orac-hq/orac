@@ -11,8 +11,8 @@ defmodule Orac.Files.Follow do
 
   Orac changes and deletes only files that it wrote itself, and that nobody has changed since. It writes the new entity ID of
   a thing and the new name of an area into them. One goes away when nobody uses its thing any more, when a person names the
-  thing in another file of the room, or when a person has removed the area in Home Assistant. An area that is only missing
-  there costs no file.
+  thing in another file of the room, or when somebody has removed the thing or its area in Home Assistant. What is only
+  missing there costs no file.
 
   All of this is a list of steps. Nothing here reads or writes the disk.
 
@@ -263,11 +263,16 @@ defmodule Orac.Files.Follow do
   end
 
   defp goes?(%{kind: :device} = source, about) do
-    things = things(source, about)
-    nowhere? = Enum.all?(things, &(&1.area == nil))
+    case things(source, about) do
+      [] ->
+        entities = entities(source)
+        gone? = entities -- about.inventory.removed == []
+        entities != [] and (gone? or removed?(source.folder, about))
 
-    things != [] and
-      (not Enum.any?(things, & &1.used?) or (nowhere? and removed?(source.folder, about)))
+      things ->
+        nowhere? = Enum.all?(things, &(&1.area == nil))
+        not Enum.any?(things, & &1.used?) or (nowhere? and removed?(source.folder, about))
+    end
   end
 
   # A person can also give an area another folder.

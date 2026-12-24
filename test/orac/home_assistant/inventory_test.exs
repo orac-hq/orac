@@ -130,6 +130,11 @@ defmodule Orac.HomeAssistant.InventoryTest do
   test "success: an area that came back with its old id is not a removed one" do
     lists = %{areas: [%{"area_id" => "loft", "name" => "Loft"}], devices: [], entities: []}
     assert Inventory.new(lists, ["stairs", "loft"]).removed == ["stairs"]
+    lamp = %{"id" => "1", "entity_id" => "light.lamp"}
+
+    assert Inventory.new(%{lists | entities: [lamp]}, ["light.lamp", "light.fan"]).removed == [
+             "light.fan"
+           ]
   end
 
   test "success: the kind of a thing is the first part of its entity ID" do
