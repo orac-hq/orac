@@ -1,5 +1,6 @@
 #!/usr/bin/env zsh
 # Does what docs/docker.md says: starts Orac with the compose.yaml of that page, and later with the two lines for Claude.
+# It also asks at the port of the voice, as this computer and as another one.
 #
 #   test/docker.zsh <port> <image>     an image from `bin/devbin image`, eg orac:latest
 #
@@ -7,6 +8,7 @@
 # says that it cannot reach the one in the file. It needs Linux, and Docker with Compose.
 
 setopt no_unset pipe_fail
+zmodload zsh/net/tcp
 readonly here=${0:A:h:h}
 readonly port=${1:?which port?} image=${2:?which image? eg orac:latest}
 readonly url=http://localhost:$port folder=$(mktemp -d)
@@ -42,6 +44,19 @@ says() { repeat 10; do if $compose logs 2>/dev/null | grep -q -- "$1"; then retu
 setting() { $compose exec -T orac /opt/orac/bin/orac eval "{:ok, it} = Orac.Settings.read(\"$1\"); IO.write(it)" }
 signing_key() { $compose exec -T orac sha256sum /data/signing_key }
 
+# The port of the voice has no sign-in, so Orac looks where a connection comes from. One to this computer's own address in
+# the network comes from that address, so for Orac it is another computer.
+readonly own=$(hostname -I | cut -d ' ' -f 1)
+answer() {
+  local line=
+  ztcp $1 10460 2>/dev/null || return 1
+  print -u $REPLY '{"type": "describe"}'
+  read -t 5 -u $REPLY line
+  ztcp -c $REPLY
+  print -r -- $line
+}
+speaks() { repeat 10; do if [[ $(answer $1) == *'"info"'* ]]; then return; fi; sleep 1; done; return 1 }
+
 # The first block of YAML on the page. It stands in a list, so each line has three spaces in front.
 sed -n '/^ *```yaml$/,/^ *```$/p; /^ *```$/q' $here/docs/docker.md | sed -e '/```/d' -e 's/^   //' >$folder/compose.yaml
 change ghcr.io/builtwith-orac/orac:latest $image
@@ -66,6 +81,11 @@ $sudo cp -R $here/priv/made-up-house/home $folder/orac/config/
 says 'The files of the house are in /data/config\. Files: [1-9][0-9]*, mistakes: 0'
 right $? 'Orac reads the files in orac/config'
 
+speaks localhost
+right $? 'this computer gets in at the port of the voice'
+[[ -z $(answer $own) ]] && says "So $own got no answer"
+right $? 'another computer does not, because it is not the one in the file'
+
 # The page shows the two lines for Claude below the time zone.
 before=$(signing_key)
 sed -n 's/^ *\(ORAC_CLAUDE_.*\)/      \1/p' $here/docs/docker.md | sed 's/<your key>/sk-ant-made-up/' >$folder/claude
@@ -76,6 +96,14 @@ right $? 'Orac starts with the two lines for Claude'
 right $? 'it has the key and the limit'
 [[ -n $before && $(signing_key) == $before ]]
 right $? 'and it still has what it keeps for itself'
+
+sed -i "s|$home_assistant|http://localhost:8123|" $folder/compose.yaml
+start
+right $? 'Orac starts with Home Assistant on this computer, as on the page'
+speaks localhost
+right $? 'this computer gets in at the port of the voice'
+! ztcp $own 10460 2>/dev/null
+right $? 'and for another computer, the port is not there'
 
 if (( wrong )); then
   print "docker: $wrong wrong"
