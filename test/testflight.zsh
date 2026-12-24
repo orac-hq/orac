@@ -72,6 +72,7 @@ elif [[ $action == archive ]]; then
     [[ $3 == privacy ]] || touch $1/PrivacyInfo.xcprivacy
     print -n '\0program\0' >$1/$1:t:r
     [[ $3 != folder ]] || print -n "$HOME/orac/Shared/House.swift\0" >>$1/$1:t:r
+    [[ ${given[CODE_SIGNING_ALLOWED]:-} == NO || $3 == shared ]] || print "<string>group.$id</string>" >$1/signature
   }
   make $app $id $wrong
   [[ $wrong == encryption ]] || plutil -insert ITSAppUsesNonExemptEncryption -bool NO $app/Info.plist
@@ -85,6 +86,10 @@ else
   [[ $(plutil -extract destination raw -o - $XCODE/options 2>/dev/null) == upload ]] || touch $given[-exportPath]/Orac.ipa
 fi
 XCODE
+cat >$folder/bin/codesign <<'CODESIGN'
+#!/bin/zsh
+cat $argv[-1]/signature
+CODESIGN
 chmod +x $folder/bin/*
 export XCODE=$folder/xcode PATH=$folder/bin:$PATH
 
@@ -133,10 +138,12 @@ for wrong_app in \
   "number:Orac.app does not say that it is $version" \
   "privacy:Orac.app has no PrivacyInfo.xcprivacy" \
   "folder:Orac.app names a folder of this computer" \
+  "shared:the signature of Orac.app does not name group.com.example.orac" \
   "keys:Keys.appex does not say that it is $version" \
   "keys-number:Keys.appex does not say that it is $version" \
   "keys-privacy:Keys.appex has no PrivacyInfo.xcprivacy" \
-  "keys-folder:Keys.appex names a folder of this computer"; do
+  "keys-folder:Keys.appex names a folder of this computer" \
+  "keys-shared:the signature of Keys.appex does not name group.com.example.orac"; do
   forget
   print ${wrong_app%%:*} >$XCODE/wrong
   refused "an app does not go out with a wrong ${wrong_app%%:*}" "${wrong_app#*:}" $send

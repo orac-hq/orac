@@ -75,12 +75,16 @@ value() {
 [[ $(value $app CFBundleIdentifier) != *.test ]] || fail 'this is the app for tests'
 [[ $(value $app ITSAppUsesNonExemptEncryption) == false ]] ||
   fail 'the app does not say that its encryption needs no licence'
+readonly shared=group.$(value $app CFBundleIdentifier)
 for part in $app $keys; do
   [[ "$(value $part CFBundleShortVersionString) $(value $part CFBundleVersion)" == "$version $number" ]] ||
     fail "$part:t does not say that it is $version, build $number"
   [[ -f $part/PrivacyInfo.xcprivacy ]] || fail "$part:t has no PrivacyInfo.xcprivacy"
   # A folder at home has the name of a person in it, and that goes to nobody.
   if grep -q -a -F ${HOME:h}/ $part/$part:t:r; then fail "$part:t names a folder of this computer"; fi
+  # Without the folder that both share, the keys know no house, and nothing says so. A check signs nothing, so it cannot look.
+  [[ $what == check || $(codesign -d --entitlements - --xml $part 2>/dev/null) == *"<string>$shared</string>"* ]] ||
+    fail "the signature of $part:t does not name $shared"
 done
 
 if [[ $what == check ]]; then
