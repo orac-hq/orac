@@ -1236,7 +1236,7 @@ body {
       color: var(--color-edge);
     }
 
-    & > button {
+    & button {
       display: flex;
       align-items: center;
       justify-content: center;
@@ -1248,14 +1248,34 @@ body {
       color: var(--color-ink);
     }
 
-    & > button .button-name {
+    & button .button-name {
       color: inherit;
     }
 
-    & > button:disabled {
+    & button:disabled {
       background: var(--color-brick);
       color: var(--color-edge);
     }
+
+    & #listen {
+      display: none;
+    }
+  }
+
+  /* The native app can listen. There the key is the microphone, until the field has words. */
+  .can-listen .say:has(textarea:placeholder-shown) {
+    & #listen {
+      display: flex;
+    }
+
+    & #send {
+      display: none;
+    }
+  }
+
+  .listens .say textarea {
+    outline: 3px solid var(--color-yellow);
+    outline-offset: -3px;
   }
 
   /* ---- A text for the television, in the place of the numbers. The keys take the room that it leaves. */

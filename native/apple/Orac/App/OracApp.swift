@@ -36,6 +36,7 @@ enum Main {
       HouseView(pages: pages)
         .onChange(of: phase) {
           if phase == .active { pages.wake() }
+          if phase == .background { pages.talk.end() }
         }
     }
   }

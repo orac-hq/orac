@@ -32,6 +32,7 @@ final class Pages: NSObject {
 
   private(set) var stage = Stage.nowhere
   private(set) var house: House?
+  let talk: Talk
   @ObservationIgnored private(set) lazy var view = makeView()
 
   @ObservationIgnored private let patience: Patience
@@ -47,10 +48,17 @@ final class Pages: NSObject {
 
   init(
     patience: Patience = Patience(),
+    talk: Talk = Talk(),
     openInBrowser: @escaping @MainActor (URL) -> Void = Pages.openInBrowser
   ) {
     self.patience = patience
+    self.talk = talk
     self.openInBrowser = openInBrowser
+    super.init()
+    talk.tell = { [weak self] words, listens in
+      self?.tell(.heard, ["words": words, "listens": listens])
+    }
+    talk.leave = { [weak self] in _ = self?.view.goBack() }
   }
 
   /// Shows the pages of this house. Without one, nothing can answer.
@@ -76,12 +84,12 @@ final class Pages: NSObject {
     ask()
   }
 
-  func tell(_ word: FromApp) {
+  func tell(_ word: FromApp, _ detail: [String: Any] = [:]) {
     guard stage == .open else { return }
     // It fails only when the page has just gone, and then nobody needs the word.
     view.callAsyncJavaScript(
-      "window.dispatchEvent(new CustomEvent(word))",
-      arguments: ["word": "orac:\(word.rawValue)"], in: nil, in: .page)
+      "window.dispatchEvent(new CustomEvent(word, {detail}))",
+      arguments: ["word": "orac:\(word.rawValue)", "detail": detail], in: nil, in: .page)
   }
 
   /// Asks for the page until it says that it is there.
@@ -112,6 +120,7 @@ final class Pages: NSObject {
 
   private func move(to stage: Stage) {
     self.stage = stage
+    talk.stop()
     waiting?.cancel()
     guard stage == .reconnecting else { return }
     waiting = Task { [weak self, patience] in
@@ -130,10 +139,22 @@ final class Pages: NSObject {
     case .ready:
       asking?.cancel()
       move(to: .open)
+      Task { tell(.can, ["words": await known]) }
     case .tick:
       #if os(iOS)
         hand.impactOccurred()
       #endif
+    case .chat: talk.open()
+    case .listen: talk.listen(for: said["names"] as? [String] ?? [])
+    case .stop: talk.stop()
+    }
+  }
+
+  /// What a page can ask for on this device.
+  private var known: [String] {
+    get async {
+      let canListen = await talk.ear.canListen
+      return FromPage.allCases.filter { canListen || $0 != .listen }.map(\.rawValue)
     }
   }
 

@@ -6,6 +6,7 @@ This app shows the pages of your Orac. So a new panel is in the app at the same 
 - A key that you hold ends when your finger lifts, also when the page does not hear of it.
 - No grey bar stands above the keyboard of the phone.
 - When Orac is away, the app says so in one line. The page comes back by itself.
+- You can speak to Claude. Push the microphone on any page: the chat opens, the app listens, and your words appear in the field. Only you send them, with the arrow.
 
 The app is not in the App Store yet, and the project cannot put it on a real iPhone yet. You can build it for your own Mac and for a simulator.
 
@@ -30,7 +31,7 @@ A new file in `App` or in `Tests` is in the project after the next `xcodegen gen
 xcodebuild -project Orac.xcodeproj -scheme Orac -destination 'platform=macOS' test
 ```
 
-The tests run on the Mac, with a made-up Orac inside the app. They open no window. `mix precommit` does not run them. So run them also when you change one of the files below.
+The tests run on the Mac, with a made-up Orac inside the app. They open no window, and none of them uses the microphone. `mix precommit` does not run them. So run them also when you change one of the files below.
 
 ## What the app and the pages share
 
@@ -50,4 +51,7 @@ The tests run on the Mac, with a made-up Orac inside the app. They open no windo
 
 - It opens only the pages of the house. Every other link opens in the browser.
 - It has no address of a house in it. It asks for one, and keeps the one that answered last.
+- It sends no sound anywhere. The device itself writes down what it hears, with Apple's part for that. A device gets each language from Apple once.
+- It never listens by itself. It stops when you send, type, leave the chat or leave the app, 15 seconds after your last word, and after a minute in any case.
+- It sends nothing to Anthropic, the company that makes Claude, before you have said yes to that.
 - It asks nobody but your Orac. Orac has no https at home, so the app allows http, and only for its pages.

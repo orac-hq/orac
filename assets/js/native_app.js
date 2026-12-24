@@ -13,13 +13,18 @@ const check = (word, words) => {
 
 export const inApp = Boolean(app)
 
-export const tell = word => {
+export const tell = (word, more) => {
   check(word, from_the_page)
-  app?.postMessage({word})
+  app?.postMessage({word, ...more})
 }
 
 // A word of the app comes as an event of the window.
 export const hear = (word, heard, options) => {
   check(word, from_the_app)
-  window.addEventListener(`orac:${word}`, heard, options)
+  window.addEventListener(`orac:${word}`, ({detail}) => heard(detail), options)
 }
+
+// What this app can do, on this device. The style of the page asks for it too, eg with `.can-listen`.
+const root = document.documentElement.classList
+hear("can", ({words}) => words.forEach(word => root.add(`can-${word}`)))
+export const can = word => root.contains(`can-${word}`)

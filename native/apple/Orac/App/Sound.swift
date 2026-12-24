@@ -1,0 +1,86 @@
+import AVFoundation
+
+/// Sound as it comes in, until somebody stops it.
+struct Sound: Sendable {
+  /// Whoever gives a piece away never touches it again.
+  struct Piece: @unchecked Sendable { let buffer: AVAudioPCMBuffer }
+
+  let pieces: AsyncStream<Piece>
+  let stop: @Sendable () -> Void
+
+  /// The first time, the system asks the person.
+  static func microphone() async throws -> Sound {
+    guard await AVCaptureDevice.requestAccess(for: .audio) else { throw Trouble.notAllowed }
+    // The answer can come late, when nobody wants to speak any more.
+    try Task.checkCancellation()
+    let (pieces, out) = AsyncStream.makeStream(of: Piece.self)
+    let microphone = Microphone(out)
+    try microphone.start()
+    return Sound(pieces: pieces, stop: microphone.stop)
+  }
+}
+
+/// The microphone of this device. Its queue does one thing after the other.
+private final class Microphone: @unchecked Sendable {
+  private let engine = AVAudioEngine()
+  private let out: AsyncStream<Sound.Piece>.Continuation
+  private let queue = DispatchQueue(label: "microphone")
+  private var watching: [any NSObjectProtocol] = []
+  private var isOver = false
+
+  init(_ out: AsyncStream<Sound.Piece>.Continuation) { self.out = out }
+
+  func start() throws {
+    #if os(iOS)
+      let session = AVAudioSession.sharedInstance()
+      try session.setCategory(.record, mode: .measurement)
+      // A push on a key still gives its tick.
+      try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+      try session.setActive(true)
+      // Something else needs the microphone, eg a call.
+      watch(AVAudioSession.interruptionNotification, of: session) { $0.out.finish() }
+    #endif
+    try queue.sync(execute: open)
+    // The engine stops when another microphone takes over, eg that of a headset.
+    watch(.AVAudioEngineConfigurationChange, of: engine) { microphone in
+      do { try microphone.open() } catch { microphone.out.finish() }
+    }
+  }
+
+  @Sendable func stop() {
+    watching.forEach(NotificationCenter.default.removeObserver)
+    queue.sync {
+      isOver = true
+      engine.inputNode.removeTap(onBus: 0)
+      engine.stop()
+    }
+    out.finish()
+    #if os(iOS)
+      // The music goes on that played before. It fails only when nothing did.
+      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    #endif
+  }
+
+  private func open() throws {
+    let input = engine.inputNode
+    let format = input.outputFormat(forBus: 0)
+    // A computer can have no microphone.
+    guard format.sampleRate > 0, format.channelCount > 0 else { throw Trouble.other }
+    input.removeTap(onBus: 0)
+    input.installTap(onBus: 0, bufferSize: 4_096, format: format) { [out] buffer, _ in
+      out.yield(Sound.Piece(buffer: buffer))
+    }
+    engine.prepare()
+    try engine.start()
+  }
+
+  private func watch(
+    _ name: Notification.Name, of object: AnyObject, _ act: @escaping @Sendable (Microphone) -> Void
+  ) {
+    let token = NotificationCenter.default.addObserver(forName: name, object: object, queue: nil) {
+      [weak self, queue] _ in
+      queue.async { [weak self] in if let self, !isOver { act(self) } }
+    }
+    watching.append(token)
+  }
+}

@@ -52,5 +52,6 @@
     }
 
     func sceneDidBecomeActive(_: UIScene) { pages.wake() }
+    func sceneDidEnterBackground(_: UIScene) { pages.talk.end() }
   }
 #endif

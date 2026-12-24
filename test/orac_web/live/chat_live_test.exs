@@ -6,6 +6,7 @@ defmodule OracWeb.ChatLiveTest do
 
   import Phoenix.LiveViewTest
 
+  alias Orac.House
   alias OracWeb.TestHouse
 
   setup %{conn: conn, test: test} do
@@ -165,6 +166,24 @@ defmodule OracWeb.ChatLiveTest do
     page |> element("#again") |> render_click()
     until(:ready)
     refute has_element?(page, ".line-person")
+  end
+
+  test "success: the page gives the native app the name of each room, activity and device", %{
+    page: page,
+    house: house
+  } do
+    names = page |> render() |> LazyHTML.from_fragment() |> LazyHTML.query("#say") |> names()
+
+    for room <- House.rooms(house), thing <- [room | room.tiles ++ room.devices] do
+      assert thing.name in names
+    end
+
+    assert names == Enum.uniq(names)
+  end
+
+  defp names(form) do
+    [names] = LazyHTML.attribute(form, "data-names")
+    Jason.decode!(names)
   end
 
   # Plug.Conn has a push/2 too.

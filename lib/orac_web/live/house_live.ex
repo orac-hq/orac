@@ -239,7 +239,7 @@ defmodule OracWeb.HouseLive do
         buttons={buttons(assigns)}
         not_taken={@not_taken}
       />
-      <.chat :if={@page == :chat} chat={@chat} room={@room} yes?={@yes?} />
+      <.chat :if={@page == :chat} chat={@chat} room={@room} rooms={@rooms} yes?={@yes?} />
       <.pages page={@page} screen={screen(assigns)} />
     </main>
     <.lost />

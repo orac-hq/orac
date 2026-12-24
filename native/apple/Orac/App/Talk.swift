@@ -1,0 +1,139 @@
+import Foundation
+import OSLog
+import Observation
+
+/// Why the phone does not listen.
+enum Trouble: Error {
+  /// The person has said No to the microphone.
+  case notAllowed
+  /// The device does not have the language of the person, and could not get it.
+  case noLanguage
+  case other
+
+  var words: String {
+    switch self {
+    case .notAllowed: "Orac may not use the microphone."
+    case .noLanguage: "This device could not get your language from Apple. Is it on the internet?"
+    case .other: "The microphone did not work."
+    }
+  }
+}
+
+/// A person talks to Claude on a page. First the app asks if the words may go to
+/// Anthropic. Then it writes down what the person says. The page has the words,
+/// and only the person sends them.
+@MainActor @Observable
+final class Talk {
+  struct Patience {
+    /// It listens no longer than this after the last new word.
+    var afterWord = Duration.seconds(15)
+    /// It never listens longer than this, eg when a television goes on talking.
+    var inAll = Duration.seconds(60)
+  }
+
+  /// While this is true, the question about Anthropic is on the screen.
+  var isAsking = false
+  var trouble: Trouble?
+  let ear: any Ear
+
+  /// Gets all the words so far, and whether the phone still listens.
+  @ObservationIgnored var tell: (String, Bool) -> Void = { _, _ in }
+  /// Closes the chat.
+  @ObservationIgnored var leave: () -> Void = {}
+
+  @ObservationIgnored private let patience: Patience
+  @ObservationIgnored private let memory: UserDefaults
+  @ObservationIgnored private var names: [String]?
+  @ObservationIgnored private var words = ""
+  @ObservationIgnored private var listening: Task<Void, Never>?
+  @ObservationIgnored private var limit: Task<Void, any Error>?
+  @ObservationIgnored private var silence: Task<Void, any Error>?
+
+  init(
+    ear: any Ear = DeviceEar(), patience: Patience = Patience(), memory: UserDefaults = .standard
+  ) {
+    (self.ear, self.patience, self.memory) = (ear, patience, memory)
+  }
+
+  private var isAllowed: Bool {
+    get { memory.bool(forKey: "claude") }
+    set { memory.set(newValue, forKey: "claude") }
+  }
+
+  /// The page of the chat is there.
+  func open() { isAsking = !isAllowed }
+
+  /// The person has pushed the microphone. While the question is on the screen,
+  /// that waits.
+  func listen(for names: [String]) {
+    self.names = names
+    if isAllowed { start() }
+  }
+
+  /// A No closes the chat, so no word goes to Anthropic. The next push on the
+  /// microphone asks again.
+  func answer(_ isYes: Bool) {
+    isAsking = false
+    if isYes {
+      isAllowed = true
+      start()
+    } else {
+      stop()
+      leave()
+    }
+  }
+
+  /// The page wants no more words.
+  func stop() {
+    names = nil
+    for task in [limit, silence] { task?.cancel() }
+    listening?.cancel()
+  }
+
+  /// The phone listens no more. The page keeps the words that it has.
+  func end() {
+    guard listening?.isCancelled == false else { return }
+    stop()
+    tell("", false)
+  }
+
+  private func start() {
+    guard let names else { return }
+    stop()
+    words = ""
+    listening = Task { [weak self, ear, before = listening] in
+      // The time before first gives the microphone back.
+      await before?.value
+      guard !Task.isCancelled else { return }
+      do {
+        try await ear.listen(for: names) { words in
+          if !Task.isCancelled { self?.heard(words) }
+        }
+      } catch {
+        if !Task.isCancelled { self?.failed(error) }
+      }
+      if !Task.isCancelled { self?.end() }
+    }
+    limit = after(patience.inAll)
+  }
+
+  private func heard(_ words: String) {
+    tell(words, true)
+    guard words != self.words else { return }
+    self.words = words
+    silence?.cancel()
+    silence = after(patience.afterWord)
+  }
+
+  private func after(_ time: Duration) -> Task<Void, any Error> {
+    Task { [weak self] in
+      try await Task.sleep(for: time)
+      self?.end()
+    }
+  }
+
+  private func failed(_ why: any Error) {
+    trouble = why as? Trouble ?? .other
+    Logger().error("The microphone did not work: \(why)")
+  }
+}

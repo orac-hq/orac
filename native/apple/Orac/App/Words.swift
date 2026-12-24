@@ -4,6 +4,9 @@
 enum FromPage: String, CaseIterable {
   case ready
   case tick
+  case chat
+  case listen
+  case stop
 
   init?(_ word: Any?) {
     guard let word = word as? String else { return nil }
@@ -12,5 +15,7 @@ enum FromPage: String, CaseIterable {
 }
 
 enum FromApp: String, CaseIterable {
+  case can
   case fingers
+  case heard
 }

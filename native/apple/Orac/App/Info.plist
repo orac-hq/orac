@@ -8,6 +8,8 @@
 		<key>NSAllowsArbitraryLoadsInWebContent</key>
 		<true/>
 	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Orac writes down what you say to Claude. The sound stays on this device.</string>
 	<!-- What a person sees until the page is there. Without it, the screen is white in the daytime. -->
 	<key>UILaunchScreen</key>
 	<dict>

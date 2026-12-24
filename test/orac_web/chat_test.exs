@@ -98,7 +98,7 @@ defmodule OracWeb.ChatTest do
     chat = %{state: opts[:state] || :ready, lines: lines}
 
     (&OracWeb.Chat.chat/1)
-    |> render_component(chat: chat, room: @room, yes?: opts[:yes?] || false)
+    |> render_component(chat: chat, room: @room, rooms: [], yes?: opts[:yes?] || false)
     |> LazyHTML.from_fragment()
   end
 

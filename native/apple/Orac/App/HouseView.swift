@@ -21,6 +21,7 @@ struct HouseView: View {
       case let silence: lost(silence)
       }
     }
+    .talks(pages.talk)
     .preferredColorScheme(.dark)
     .onAppear {
       typed = kept

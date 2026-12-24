@@ -16,6 +16,7 @@ defmodule OracWeb.Chat do
   @doc "The chat, with the way back to the remote of the room above it, and the words to send below it."
   attr :chat, :map, required: true, doc: "as `Orac.Chat` gives it"
   attr :room, Room, required: true, doc: "the room of the remote"
+  attr :rooms, :list, required: true, doc: "every room, for the names that a person can say"
   attr :yes?, :boolean, required: true, doc: "whether the ring is on the yes of a question"
 
   def chat(assigns) do
@@ -65,7 +66,7 @@ defmodule OracWeb.Chat do
         </button>
       </div>
     </div>
-    <form id="say" class="say" phx-hook="Words">
+    <form id="say" class="say" phx-hook="Words" data-names={Jason.encode!(names(@rooms))}>
       <div id="field" class="contents" phx-update="ignore">
         <textarea
           id="words"
@@ -75,6 +76,9 @@ defmodule OracWeb.Chat do
           placeholder="Ask Claude"
           enterkeyhint="send"
         ></textarea>
+        <button type="button" id="listen" aria-label="Speak">
+          <.icon name="talk" class="h-6" />
+        </button>
       </div>
       <button type="submit" id="send" aria-label="Send" disabled={@chat.state == :thinking}>
         <.icon name="point_up" stroke={3} class="h-6" />
@@ -82,6 +86,14 @@ defmodule OracWeb.Chat do
       </button>
     </form>
     """
+  end
+
+  # The native app writes down what a person says. It knows these words then, eg a name of a maker.
+  defp names(rooms) do
+    for %{name: room, tiles: tiles, devices: devices} <- rooms,
+        name <- [room | Enum.map(tiles ++ devices, & &1.name)],
+        uniq: true,
+        do: name
   end
 
   defp question(%{device: nil, room: room}), do: "Turn off #{room}?"
