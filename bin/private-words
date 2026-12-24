@@ -1,0 +1,146 @@
+#!/usr/bin/env zsh
+# private-words: keep the words of your own house out of this repo, eg the names of your rooms and your machines.
+#
+#   private-words staged            check the files of the next commit
+#   private-words message <file>    check the message of the next commit
+#   private-words push <remote>     check each commit that a push sends, from the lines that git gives a pre-push hook
+#   private-words all               check each commit and each tag that is here
+#
+# The words are in lists of your own, outside the repo:
+#
+#   git config --add orac.privateWords <file>
+#   git config core.hooksPath .githooks
+#
+# Each line of a list is an extended regular expression, and capitals make no difference. A line that starts with
+# "allow: " is a text that may stay, and it is exact. A line that starts with # is a comment. In a picture or a font,
+# a short word turns up by chance, so there the check uses only the expressions with five letters or more in a row.
+
+setopt err_exit no_unset pipe_fail
+export LC_ALL=C
+
+readonly nothing=0000000000000000000000000000000000000000
+integer found=0
+
+fail() {
+  print -ru2 -- "private-words: $1"
+  exit 2
+}
+
+usage() {
+  sed -n '2,/^$/s/^# \{0,1\}//p' "$0"
+}
+
+read_lists() {
+  local list line
+  local -a lists=(${(f)"$(git config --get-all --path orac.privateWords || true)"})
+  ((${#lists})) || fail 'no list of words is set. Run: git config --add orac.privateWords <file>'
+
+  for list in $lists; do
+    [[ -r $list ]] || fail "cannot read the list $list"
+    while IFS= read -r line || [[ -n $line ]]; do
+      case $line in
+        '' | '#'*) ;;
+        'allow: '*) print -r -- "s/$(print -r -- "${line#allow: }" | sed 's/[][\/.*^$]/\\&/g')//g" >>"$allowed" ;;
+        *)
+          print -r -- "$line" >>"$words"
+          if [[ $line =~ '[A-Za-z]{5}' ]]; then print -r -- "$line" >>"$long_words"; fi
+          ;;
+      esac
+    done <"$list"
+  done
+
+  [[ -s $words ]] || fail 'the lists have no word in them'
+}
+
+# report <where>: reads "<line>:<match>" for each match, and prints it
+report() {
+  local match
+  while IFS= read -r match; do
+    print -ru2 -- "  $1:$match"
+    print x >>"$matches"
+  done
+}
+
+# check_text <where>: reads a text
+check_text() {
+  sed -f "$allowed" | { grep -n -o -i -E -f "$words" || true } | report "$1"
+}
+
+# check_file <where> <blob>
+check_file() {
+  if [[ -n $(git cat-file blob "$2" | tr -dc '\000' | head -c 1 | od -An -c) ]]; then
+    [[ -s $long_words ]] || return 0
+    git cat-file blob "$2" | { grep -a -o -i -E -f "$long_words" || true } | report "$1"
+  else
+    git cat-file blob "$2" | check_text "$1"
+  fi
+}
+
+# check_files <where>: reads what `git diff-tree -r -z` or `git diff-index -z` prints: a line on the change, and a path
+check_files() {
+  local change file
+  local -a parts
+  while IFS= read -r -d '' change && IFS= read -r -d '' file; do
+    parts=(${=change})
+    print -r -- "$file" | check_text "${1}the name of the file $file"
+    [[ $parts[2] == 160000 ]] || check_file "$1$file" "$parts[4]"
+  done
+}
+
+check_commit() {
+  local where="${1[1,9]} "
+  git show -s --format='%an <%ae>%n%cn <%ce>%n%B' "$1" | check_text "${where}the message"
+  git diff-tree -r -m -z --root --no-commit-id --no-renames --diff-filter=d "$1" | check_files "$where"
+}
+
+check_tag() {
+  if [[ $(git cat-file -t "$1") == tag ]]; then git cat-file tag "$1" | check_text "${1[1,9]} the tag"; fi
+}
+
+check_staged() {
+  local before=HEAD
+  git rev-parse -q --verify HEAD >/dev/null || before=$(git hash-object -t tree /dev/null)
+  git diff-index --cached -r -z --no-renames --diff-filter=d "$before" | check_files ''
+}
+
+check_push() {
+  local local_ref new remote_ref old commit
+  while read -r local_ref new remote_ref old; do
+    [[ $new != "$nothing" ]] || continue
+    print -r -- "$remote_ref" | check_text 'the name of the branch or tag'
+    check_tag "$new"
+    for commit in ${(f)"$(git rev-list "$new" --not --remotes="$1")"}; do check_commit "$commit"; done
+  done
+}
+
+check_all() {
+  local commit tag
+  for commit in ${(f)"$(git rev-list --all)"}; do check_commit "$commit"; done
+  for tag in ${(f)"$(git for-each-ref --format='%(objectname)' refs/tags)"}; do check_tag "$tag"; done
+  git for-each-ref --format='%(refname)' | check_text 'the name of a branch or tag'
+}
+
+case ${1:-} in
+  staged | all) (($# == 1)) || { usage >&2; exit 2 } ;;
+  message | push) (($# == 2)) || { usage >&2; exit 2 } ;;
+  -h | --help) usage; exit ;;
+  *) usage >&2; exit 2 ;;
+esac
+
+readonly folder=$(mktemp -d)
+trap 'rm -rf "$folder"' EXIT
+readonly words=$folder/words long_words=$folder/long-words allowed=$folder/allowed matches=$folder/matches
+: >"$words" >"$long_words" >"$allowed" >"$matches"
+read_lists
+
+case $1 in
+  staged) check_staged ;;
+  message) check_text 'the message' <"$2" ;;
+  push) check_push "$2" ;;
+  all) check_all ;;
+esac
+
+if [[ -s $matches ]]; then
+  print -ru2 -- "private-words: refused. Each line above has a word from your list."
+  exit 1
+fi

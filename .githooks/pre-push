@@ -1,0 +1,2 @@
+#!/bin/sh
+exec bin/private-words push "$1"
