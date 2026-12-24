@@ -24,6 +24,8 @@ There is no release yet, so each fix goes into `main`. After the first release, 
 - **From outside, use a VPN** into your home network.
 - **Some visitors must not push keys?** Put them on a guest network, if your router keeps that network apart.
 
+**Orac opens no lock and no garage.** It sends nothing to a lock, a door, a gate, a valve, an alarm or a camera, and it starts no scene and no script. No file can change that, and Claude cannot either. But a plug or a switch can open a gate too. Orac leaves it alone while its file has no `type`, so write none there.
+
 With `mix phx.server`, only your own computer can open the page. `LISTEN_ALL=1` lets in your home network, as the [README](README.md) says. The one file from `bin/devbin build` and the image for Docker let it in from the first start. In Home Assistant OS, only a person with a login there can open Orac, until an administrator lets in the phones and tablets.
 
 **A web site that you have open cannot push your keys.** Orac answers only to an address or a name that belongs to a home network:
@@ -51,5 +53,6 @@ Report each of these in private:
 - Somebody outside your home network can open the page or push a key. That includes a web site that you have open.
 - The log or an error shows one of your secrets, a text that you typed, or your chat.
 - A text that Claude reads, eg the name of a device, makes Claude push a key that nobody asked for.
+- Orac sends something to a lock, a door, a gate, a valve, an alarm or a camera.
 
 Everybody on your home network can use the page with no login. Orac works like that on purpose, so you do not need to report it.

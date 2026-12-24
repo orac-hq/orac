@@ -88,7 +88,7 @@ All of this is YAML, so other programs can read it too. A panel (`.orac`) is the
 
 <!-- end -->
 
-A device needs `type` and `entity`, or `type`, `hub` and `hub name`. A plug or a switch can go without `type`, and then Orac asks what is in it. A group needs `all` or `devices`.
+A device needs `type` and `entity`, or `type`, `hub` and `hub name`. A plug or a switch can go without `type`, and then Orac asks what is in it. For a switch that opens a door or a gate, write no `type`, and Orac leaves it alone. A group needs `all` or `devices`.
 
 `config/home/tv-room/samsung-tv.device`:
 
@@ -110,7 +110,7 @@ inputs:
   Record Player: Aux
 ```
 
-Claude asks you before each key that can turn the device off. A key of your own is such a key when its command has the word `power`, `off`, `standby`, `sleep` or `suspend` in it.
+Claude asks you before each key that can turn a TV, a player or a speaker off. A key of your own is such a key when its command has the word `power`, `off`, `standby`, `sleep` or `suspend` in it. A light, a plug and a group go off at once, unless their file has `ask: Off`.
 
 ## An activity: `.activity`
 
@@ -194,7 +194,7 @@ A line is a row, and a comma puts two things beside each other. Each word is one
 - **A key** goes by the word on it, eg `On` or `HDMI 1`.
 - **A block** is several keys that belong together, eg `Remote`.
 - **In the panel of a room**, a device or an activity goes by its name, eg `Reading Lamp`.
-- **`...`** is everything that no line names.
+- **`...`** is everything that no line names. A room without this line shows a new device only after you write its name there too.
 - **`[PlayStation](HDMI 2)`** gives a key or a device a word of your own.
 - **A line that starts with `#`** is a note here too.
 
