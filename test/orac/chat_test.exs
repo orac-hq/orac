@@ -565,6 +565,26 @@ defmodule Orac.ChatTest do
       assert words =~ "Player (home/the-den/player): up ok back volume_up"
     end
 
+    @tag in_house: [rooms: [snug([:apple_tv])]]
+    test "success: Claude hears what plays in the room that the person asks about", %{
+      house: house,
+      chat: chat
+    } do
+      film = %{"media_title" => "Blue Door", "app_name" => "Films"}
+
+      for {entity, report} <- snug_reports(:apple_tv, "playing", film),
+          do: say(house, {:state, entity, report})
+
+      _rooms = House.rooms(house)
+      :ok = Chat.say(chat, "What is playing?", "home/the-snug")
+      calls(asked(), [{"look", %{"room" => "home/the-snug"}}])
+      assert [%{content: words}] = results(asked())
+      assert "The Snug: Watch Apple TV is on" <> _ = words
+      assert words =~ ~s(\n  now on Apple TV: title "Blue Door", app "Films")
+      refute words =~ "The Den"
+      assert sent() == []
+    end
+
     @tag in_house: [activity: "Watch Films"]
     test "failure: it presses 30 keys at most, and the next message begins at none again", %{
       chat: chat

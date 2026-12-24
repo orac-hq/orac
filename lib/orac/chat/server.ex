@@ -294,7 +294,10 @@ defmodule Orac.Chat.Server do
     do: if(Turn.more?(state.turn), do: ask_claude(state), else: trouble(state, :too_much))
 
   defp check(state, %{act: :wrong, why: why} = call), do: done(state, call, {:wrong, why})
-  defp check(state, %{act: :look} = call), do: done(state, call, {:rooms, state.rooms})
+  defp check(state, %{act: :look, room: nil} = call), do: done(state, call, {:rooms, state.rooms})
+
+  defp check(state, %{act: :look, room: %{id: id}} = call),
+    do: done(state, call, {:room, room(state, id)})
 
   defp check(state, call) do
     case Turn.count(state.turn, call) do

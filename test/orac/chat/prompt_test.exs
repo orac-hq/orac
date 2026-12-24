@@ -110,6 +110,51 @@ defmodule Orac.Chat.PromptTest do
     end
   end
 
+  describe "what plays" do
+    setup do
+      snug = snug([:samsung_tv, :apple_tv, :roku])
+
+      song = %{"media_title" => "Blue Door", "media_artist" => "The Lamps", "app_name" => "Music"}
+      episode = %{"media_title" => "Say \"yes\"", "media_series_title" => "The Long Night"}
+
+      reports =
+        snug_reports(:samsung_tv, "on") ++
+          snug_reports(:apple_tv, "playing", song) ++ snug_reports(:roku, "paused", episode)
+
+      [room] = with_reports([snug], reports)
+      %{room: room}
+    end
+
+    test "success: a look at one room has the words of each device that names them", %{room: room} do
+      assert plays(room) == [
+               ~S(  now on Apple TV: title "Blue Door", artist "The Lamps", app "Music"),
+               ~S(  now on Roku: title "Say \"yes\"", series "The Long Night", paused)
+             ]
+    end
+
+    test "success: when no device names it, the look says so" do
+      [room] = with_reports([snug([:samsung_tv])], snug_reports(:samsung_tv, "on"))
+      assert plays(room) == ["  No device here says what it plays."]
+    end
+
+    # It goes out only when a person asks for it.
+    test "invariant: nothing else that Claude reads has these words", %{room: room} do
+      all = Prompt.result("call_1", {:rooms, [room]}).content
+      message = [room] |> lines(room.id) |> Enum.join("\n")
+
+      for text <- [Prompt.system([room]), message, all],
+          word <- ["Blue Door", "The Lamps", "Long Night", "now on"],
+          do: refute(text =~ word)
+    end
+
+    # What a look at this room has more than a look at all rooms.
+    defp plays(room) do
+      all = Prompt.result("call_1", {:rooms, [room]}).content
+      one = Prompt.result("call_1", {:room, room}).content
+      String.split(one, "\n") -- String.split(all, "\n")
+    end
+  end
+
   describe "the lights and the plugs" do
     test "success: with each message, Claude hears which ones are on, and at which level" do
       on = %{"light.barn_ceiling" => %{"brightness" => 153}, "switch.barn_coffee_machine" => %{}}

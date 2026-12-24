@@ -16,8 +16,8 @@ defmodule Orac.Chat.Call do
 
   @typedoc """
   - `id`: the name that Claude gave the call. Its result has the same one.
-  - `act`: what to do. `:look` reads the rooms, `:push` pushes `tile`, and `:press` presses `keys`, one after the
-    other.
+  - `act`: what to do. `:look` reads the rooms, or one `room` with what plays there. `:push` pushes `tile`, and `:press`
+    presses `keys`, one after the other.
   - `device`: the one that gets the keys, or `nil` for what runs in the room.
   - `why`: what does not fit, for a call that is `:wrong`.
   """
@@ -125,7 +125,11 @@ defmodule Orac.Chat.Call do
   defp room_id(%{room: nil}), do: nil
   defp room_id(%{room: room}), do: room.id
 
-  defp check("look", _input, _rooms), do: {:ok, act: :look}
+  defp check("look", %{"room" => id}, rooms) do
+    with {:ok, room} <- find(rooms, id, "room"), do: {:ok, act: :look, room: room}
+  end
+
+  defp check("look", _all_rooms, _rooms), do: {:ok, act: :look}
 
   defp check("push_tile", input, rooms) do
     with {:ok, room} <- find(rooms, input["room"], "room"),

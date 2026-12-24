@@ -24,6 +24,7 @@ defmodule Orac.House.Controls do
     :uses,
     :has,
     :level,
+    :player,
     :keyboard,
     asks: [],
     claude_asks: [],
@@ -34,8 +35,9 @@ defmodule Orac.House.Controls do
 
   @typedoc """
   `uses` says what each key does, and `has` has the keys in the order for a screen. `asks`, `claude_asks`, `words` and
-  `panel` are those of `Orac.House.Device`. `level` is the entity that reports the level of the sound. `asleep` is what has to be so while a
-  device is off. It is empty for a device with no report. `keyboard` is how a text goes to an activity.
+  `panel` are those of `Orac.House.Device`. `level` is the entity that reports the level of the sound, and `player` is the one
+  that says what the device plays. `asleep` is what has to be so while a device is off. It is empty for a device with no
+  report. `keyboard` is how a text goes to an activity.
   """
   @type t :: %__MODULE__{
           id: String.t(),
@@ -43,6 +45,7 @@ defmodule Orac.House.Controls do
           uses: uses(),
           has: [Key.t() | String.t()],
           level: String.t() | nil,
+          player: String.t() | nil,
           asks: [Key.t() | String.t()],
           claude_asks: [Key.t() | String.t()],
           asleep: [Appliance.condition()],
@@ -67,7 +70,8 @@ defmodule Orac.House.Controls do
     uses = appliance |> uses(sound) |> plain_power() |> start_by_tile(appliance, activities)
 
     controls = controls(device, uses, device.type, sound, device)
-    %{controls | asleep: asleep(appliance), level: sound && sound.player}
+    level = sound && sound.player
+    %{controls | asleep: asleep(appliance), level: level, player: appliance.player}
   end
 
   defp asleep(appliance) do

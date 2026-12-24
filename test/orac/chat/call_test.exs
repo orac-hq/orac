@@ -39,6 +39,16 @@ defmodule Orac.Chat.CallTest do
     assert why == ~s(["Random"]: no such key for Box.)
   end
 
+  test "success: it looks at all rooms, or at the one that it names", %{rooms: [barn] = rooms} do
+    assert %{act: :look, room: nil} = look(%{}, rooms)
+    assert %{act: :look, room: ^barn} = look(%{"room" => "home/barn"}, rooms)
+  end
+
+  test "failure: it cannot look at a room that is not there", %{rooms: rooms} do
+    assert %{act: :wrong, why: why} = look(%{"room" => "home/shed"}, rooms)
+    assert why == ~s(There is no room "home/shed" there. There is: home/barn.)
+  end
+
   # Claude acts at once, but not when a room or a device can go off.
   test "success: it asks first where the house says so" do
     [barn] =
@@ -120,8 +130,13 @@ defmodule Orac.Chat.CallTest do
     end
   end
 
+  defp look(input, rooms), do: read("look", input, rooms)
+
   defp press(keys, rooms) do
     input = %{"room" => "home/barn", "device" => "home/barn/box", "keys" => keys}
-    Call.read(%{"id" => "call_1", "name" => "press_keys", "input" => input}, rooms)
+    read("press_keys", input, rooms)
   end
+
+  defp read(name, input, rooms),
+    do: Call.read(%{"id" => "call_1", "name" => name, "input" => input}, rooms)
 end

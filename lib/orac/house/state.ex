@@ -87,6 +87,7 @@ defmodule Orac.House.State do
     House.Keyboard,
     House.OnOff,
     House.Plan,
+    House.Playing,
     House.Remote,
     House.Room,
     House.Tile,
@@ -1399,10 +1400,15 @@ defmodule Orac.House.State do
       claude_asks: claude_asks,
       off?: controls.asleep != [] and Enum.all?(controls.asleep, &holds?(state, &1)),
       volume: volume(state, plan, controls.level),
+      playing: playing(state, controls.player),
       panel: controls.panel,
       words: controls.words
     }
   end
+
+  # A player that is away keeps its last report, and that can be hours old.
+  defp playing(state, player),
+    do: if(answers(state, player) == :ok, do: Playing.read(state.heard[player]))
 
   # A key is on the screen when a press of it would do something now, and only then.
   @spec working(t(), Plan.t(), Controls.t()) :: [Key.t() | String.t()]

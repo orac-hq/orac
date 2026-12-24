@@ -21,6 +21,7 @@ defmodule Orac.House.Device do
   - `off?`: whether the app knows that it is off. It never knows that of a device that only a hub reaches,
     so there this is always `false`.
   - `volume`: the level that its volume keys change, as in `Orac.House.Room`.
+  - `playing`: what it plays, as far as it says so, or `nil`. A device that only a hub reaches never does.
   - `panel`: what a screen draws for it, as `Orac.House.Panel` says.
   - `words`: the keys that have another word here than in `Orac.House.Key`, eg `%{input_hdmi_1: "TV Box"}`. Each key that
     only its own files have is here too.
@@ -31,7 +32,7 @@ defmodule Orac.House.Device do
   - `off_at`: when it goes off by itself, by the clock of the house, or `nil`. Its file has `off after` then.
   """
 
-  alias Orac.House.{Key, Panel, Room, Tile}
+  alias Orac.House.{Key, Panel, Playing, Room, Tile}
 
   @enforce_keys [:id, :name, :has, :keys, :off?, :volume]
   defstruct [
@@ -42,6 +43,7 @@ defmodule Orac.House.Device do
     :keys,
     :off?,
     :volume,
+    :playing,
     :off_at,
     push: :opens,
     levels: %{},
@@ -64,6 +66,7 @@ defmodule Orac.House.Device do
           claude_asks: [Key.t() | String.t()],
           off?: boolean(),
           volume: Room.volume() | nil,
+          playing: Playing.t() | nil,
           panel: Panel.t(),
           words: %{optional(Key.t() | String.t()) => String.t()},
           push: :acts | :asks | :opens,

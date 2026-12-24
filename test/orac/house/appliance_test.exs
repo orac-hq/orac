@@ -3,11 +3,12 @@ defmodule Orac.House.ApplianceTest do
 
   use Orac.HouseCase, async: true
 
-  alias Orac.House.{Key, Room, State, TypedText}
+  alias Orac.House.{Key, Playing, Room, State, TypedText}
 
   @sound %{"volume_level" => 0.2, "is_volume_muted" => false}
   @can_be_turned_on %{"supported_features" => 128 + 256}
   @cannot_be_turned_on %{"supported_features" => 256}
+  @film %{"media_title" => "Blue Door", "app_name" => "Films"}
 
   describe "the room" do
     test "success: it has a tile for each player, then the one for off" do
@@ -154,6 +155,36 @@ defmodule Orac.House.ApplianceTest do
         assert State.push(state, snug(), "home/the-snug/off") == {:error, :no_answer}
       end
     end
+  end
+
+  describe "what a device plays" do
+    setup do
+      %{plays: hear(heard(samsung_tv: "on"), :apple_tv, "playing", @film)}
+    end
+
+    test "success: it is what the player says, and the television beside it says nothing", %{
+      plays: plays
+    } do
+      assert %{
+               "home/the-snug/apple-tv" => %Playing{title: "Blue Door", app: "Films"},
+               "home/the-snug/television" => nil
+             } == plays |> room() |> playing()
+    end
+
+    # What a player said last can be hours old.
+    test "failure: a player that is away, or that nobody can reach, says nothing", %{plays: plays} do
+      {[], unlinked} = State.link(plays, false)
+
+      for state <- [hear(plays, :apple_tv, "unavailable"), unlinked],
+          do: assert(playing(room(state))["home/the-snug/apple-tv"] == nil)
+    end
+
+    test "success: a device that only a hub reaches says nothing" do
+      barn = behind_hub("type: tv\nhub: remote.barn\nhub name: TV")
+      assert barn_with_hub() |> State.room(barn) |> playing() == %{"home/barn/tv" => nil}
+    end
+
+    defp playing(room), do: Map.new(room.devices, &{&1.id, &1.playing})
   end
 
   describe "a room that is not set up" do
