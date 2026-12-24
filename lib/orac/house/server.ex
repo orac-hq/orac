@@ -18,6 +18,9 @@ defmodule Orac.House.Server do
   turned off. What a person asks meanwhile waits, and it becomes one action with what waits already. So a light on a slow
   radio ends at the level where the finger stopped, and it does not go on after it.
 
+  A light or a plug with `off after` in its file goes off when its time is over. For that, this process looks at the clock of
+  the computer.
+
   Nothing goes out that is not on the list of `Orac.HomeAssistant.Allowed`.
   """
 
@@ -109,7 +112,8 @@ defmodule Orac.House.Server do
     key_lost: 10_000,
     key_out: 50,
     text_lost: 60_000,
-    text_counts: 120_000
+    text_counts: 120_000,
+    next_look: 60_000
   }
 
   # How many repeats one word of the page allows. A page says every 0.3 seconds that a key is still down, and the
@@ -122,6 +126,8 @@ defmodule Orac.House.Server do
 
   # `lights` has each light and each plug with an action that has gone out and has no answer yet: `id` tells it from an
   # older one, and `next` is what goes out after it, with those who asked for it.
+  #
+  # `look` has the moment when the next thing goes off by itself, and the timer that looks for it.
   defstruct [
     :files,
     :name,
@@ -130,6 +136,8 @@ defmodule Orac.House.Server do
     :topic,
     :timing,
     :clock,
+    :now,
+    :look,
     house: %State{},
     rooms: [],
     lines: %{},
@@ -137,7 +145,7 @@ defmodule Orac.House.Server do
     out: [],
     holds: %{},
     deadlines: %{},
-    not_yet: []
+    said: []
   ]
 
   @doc """
@@ -150,6 +158,7 @@ defmodule Orac.House.Server do
   - `:timing`: other values for the times, in milliseconds.
   - `:clock`: a function that sends a message to the house after a time, in milliseconds. A test
     gives one of its own, so that time passes only when the test says so.
+  - `:now`: a function that gives the moment of now. A test gives one of its own here too.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
@@ -174,7 +183,8 @@ defmodule Orac.House.Server do
           link: Keyword.fetch!(opts, :link),
           topic: topic(opts[:name]),
           timing: Map.merge(@timing, Map.new(opts[:timing] || [])),
-          clock: Keyword.get(opts, :clock, &Process.send_after(self(), &1, &2))
+          clock: Keyword.get(opts, :clock, &Process.send_after(self(), &1, &2)),
+          now: Keyword.get(opts, :now, &DateTime.utc_now/0)
         },
         opts[:plans] || houses(Keyword.fetch!(opts, :files))
       )
@@ -192,20 +202,24 @@ defmodule Orac.House.Server do
     for %{id: id} <- others,
         do: Logger.warning("Orac runs one house for now, #{house.id}. So it leaves #{id} out")
 
-    %{say_not_yet(state, Plan.not_yet(house)) | name: house.name, plans: Plan.all(house)}
+    plans = Plan.all(house)
+    lines = not_yet(Plan.not_yet(house)) ++ Enum.map(Plan.on_no_page(plans), &on_no_page/1)
+
+    # A person changes the files many times. So the log says a line only when it is new.
+    for line <- lines -- state.said, do: Logger.info(line)
+    %{state | name: house.name, plans: plans, said: lines}
   end
 
   # Until somebody has written a file, there is no room.
   defp take_house(state, plans), do: %{state | name: "Home", plans: plans}
 
-  # A person changes the files many times. So the log says it only when it is new.
-  defp say_not_yet(%{not_yet: not_yet} = state, not_yet), do: state
+  defp not_yet([]), do: []
+  defp not_yet(files), do: ["Orac does not use these files yet: #{Enum.join(files, ", ")}"]
 
-  defp say_not_yet(state, not_yet) do
-    if not_yet != [],
-      do: Logger.info("Orac does not use these files yet: #{Enum.join(not_yet, ", ")}")
-
-    %{state | not_yet: not_yet}
+  # The panel of a room has the name of its folder.
+  defp on_no_page(id) do
+    panel = Path.basename(Path.dirname(id)) <> ".orac"
+    "#{id} is on no page. Name it in #{panel}, or add a line with ... there"
   end
 
   @impl true
@@ -213,9 +227,9 @@ defmodule Orac.House.Server do
   def handle_call(:plans, _from, state), do: {:reply, state.plans, state}
   def handle_call(:name, _from, state), do: {:reply, state.name, state}
 
-  def handle_call({:push, room_id, tile_id}, {caller, _tag}, state) do
+  def handle_call({:push, room_id, tile_id, said_yes?}, {caller, _tag}, state) do
     with {:ok, plan} <- plan(state, room_id),
-         {:ok, actions, house} <- State.push(state.house, plan, tile_id) do
+         {:ok, actions, house} <- State.push(state.house, plan, tile_id, said_yes?) do
       {:reply, :ok, perform(state, actions, house, asker(caller, house, plan, tile_id))}
     else
       {:error, reason} -> {:reply, {:error, reason}, state}
@@ -226,7 +240,7 @@ defmodule Orac.House.Server do
     id = {caller, target, key}
 
     with nil <- find_hold(state, id),
-         {:ok, actions, house} <- find_actions(state, target, key) do
+         {:ok, actions, house} <- find_actions(state, target, key, false) do
       hold_ref = Process.monitor(caller)
       state = press(state, actions, house, {hold_ref, id})
       {:reply, :ok, take_hold(state, hold_ref, id, List.first(actions))}
@@ -237,8 +251,8 @@ defmodule Orac.House.Server do
   end
 
   # A tap has no hold. So nothing can repeat it, and nobody has to let it go.
-  def handle_call({:tap, target, key}, {caller, _tag}, state) do
-    case find_actions(state, target, key) do
+  def handle_call({:tap, target, key, said_yes?}, {caller, _tag}, state) do
+    case find_actions(state, target, key, said_yes?) do
       {:ok, actions, house} ->
         ref = make_ref()
         {:reply, {:ok, ref}, press(state, actions, house, {{:tap, ref}, {caller, target, key}})}
@@ -294,6 +308,15 @@ defmodule Orac.House.Server do
       _a_later_wait -> {:noreply, state}
     end
   end
+
+  def handle_info({:look_at_clock, id}, %{look: {_moment, id}} = state) do
+    {actions, house} = State.time_over(state.house, state.plans, state.now.())
+    for action <- actions, do: Logger.info("The time of #{action.entity} is over, so it goes off")
+    {:noreply, go_on(%{state | look: nil}, {actions, house})}
+  end
+
+  # Something else goes off first now, or nothing does.
+  def handle_info({:look_at_clock, _id}, state), do: {:noreply, state}
 
   def handle_info({:light_answer, entity, id}, state) do
     case state.lights do
@@ -420,11 +443,13 @@ defmodule Orac.House.Server do
   end
 
   # What a key sends now, and what the app knows when that has gone out.
-  defp find_actions(state, {room_id, of}, key) do
-    with {:ok, plan} <- plan(state, room_id), do: State.key(state.house, plan, of, key)
+  defp find_actions(state, {room_id, of}, key, said_yes?) do
+    with {:ok, plan} <- plan(state, room_id),
+         do: State.key(state.house, plan, of, key, said_yes?)
   end
 
-  defp find_actions(state, room_id, key), do: find_actions(state, {room_id, :activity}, key)
+  defp find_actions(state, room_id, key, said_yes?),
+    do: find_actions(state, {room_id, :activity}, key, said_yes?)
 
   # Who pressed a key hears of its first action. When the key does what a tile does, that tile shows the others. A key of a
   # group can change several lights, and then all of them count. With nothing to send, everything is as the key wants it.
@@ -444,7 +469,25 @@ defmodule Orac.House.Server do
 
   defp settle(state, house) do
     deadlines = deadlines(state, house)
-    publish(%{state | house: house, deadlines: deadlines, lines: lines(state, house)})
+    state = %{state | house: house, deadlines: deadlines, lines: lines(state, house)}
+    state |> look_at_clock() |> publish()
+  end
+
+  # A computer can sleep, and somebody can put its clock right. So a look comes every minute until the time is over.
+  defp look_at_clock(state) do
+    case {State.next_off(state.house, state.plans), state.look} do
+      {nil, _look} ->
+        %{state | look: nil}
+
+      {moment, {moment, _id}} ->
+        state
+
+      {moment, _another_or_none} ->
+        id = make_ref()
+        rest = moment |> DateTime.diff(state.now.(), :millisecond) |> max(0)
+        state.clock.({:look_at_clock, id}, min(rest, state.timing.next_look))
+        %{state | look: {moment, id}}
+    end
   end
 
   # Another app came to the front, or the app there does something else now. So the last text can be gone.
@@ -690,7 +733,7 @@ defmodule Orac.House.Server do
   end
 
   defp repeat(state, hold_ref, %{id: {_caller, target, key} = id} = hold) do
-    with {:ok, actions, house} <- find_actions(state, target, key),
+    with {:ok, actions, house} <- find_actions(state, target, key, false),
          false <- Enum.any?(actions, &busy?(state, &1)) do
       pause = pause(key, List.first(actions), state.timing)
       state.clock.({:repeat, hold_ref}, pause)

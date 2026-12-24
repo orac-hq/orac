@@ -109,7 +109,8 @@ defmodule Orac.House.StateTest do
                name: "Television",
                has: keys,
                keys: keys,
-               asks: [:power_off, :sleep],
+               asks: [],
+               claude_asks: [:power_off, :sleep],
                off?: false,
                volume: %{level: 30, muted?: false},
                panel: %Panel{

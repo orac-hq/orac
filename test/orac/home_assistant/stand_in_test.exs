@@ -666,6 +666,28 @@ defmodule Orac.HomeAssistant.StandInTest do
       assert comes_to(@coffee, &(&1.state == :on))
     end
 
+    # What goes off by itself counts from there.
+    test "success: only another state gives a thing a new moment", %{test: test} do
+      alone = start_alone(test, barn(), light_time: 0)
+      assert_receive {:home_assistant, {:state, "light.barn_ceiling", %{state: "off"} = start}}
+
+      [on, brighter, off] =
+        for {service, data, state} <- [
+              {"light.turn_on", %{brightness_pct: 40}, "on"},
+              {"light.turn_on", %{brightness_pct: 60}, "on"},
+              {"light.turn_off", %{}, "off"}
+            ] do
+          action = %{service: service, entity: "light.barn_ceiling", data: data}
+          :ok = StandIn.send_action(alone, action)
+          assert_receive {:home_assistant, {:state, "light.barn_ceiling", %{state: ^state} = now}}
+          now.since
+        end
+
+      assert brighter == on
+      assert DateTime.compare(start.since, on) == :lt
+      assert DateTime.compare(on, off) == :lt
+    end
+
     test "success: a light says first that it is so, and then Home Assistant is done", %{
       test: test
     } do

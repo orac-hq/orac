@@ -273,7 +273,7 @@ defmodule Orac.HouseCase do
   @doc """
   Starts a house in which `activity` runs in the Den, with the test as its link and its clock. The option
   `:den` has more lines for the files of the Den, and `:rooms` has more rooms. `:answers` says what becomes of each
-  action, eg `:by_hand`.
+  action, eg `:by_hand`. `:now` is the moment at which its clock begins.
   """
   def start_house(name, opts \\ []) do
     test = self()
@@ -285,7 +285,8 @@ defmodule Orac.HouseCase do
        plans: [den(Keyword.get(opts, :den, [])) | Keyword.get(opts, :rooms, [])],
        link: {__MODULE__, link},
        timing: Keyword.get(opts, :timing, []),
-       clock: TestClock.new(:house)}
+       clock: TestClock.new(:house),
+       now: TestClock.now(:house, Keyword.get(opts, :now, ~U[2026-02-03 19:00:00Z]))}
     )
 
     say(name, {:state, speaker(), speaker_report(30)})
@@ -359,6 +360,15 @@ defmodule Orac.HouseCase do
 
   @doc "Lets this many milliseconds pass for the house."
   def pass(house, time), do: TestClock.pass(:house, house, time, fn -> House.rooms(house) end)
+
+  @doc """
+  The log of the tests has only warnings. Until the end of this test, it has more of `module`. Only one file of tests can do
+  that for a module, because two of them run at the same time.
+  """
+  def log_from(module, level) do
+    Logger.put_module_level(module, level)
+    on_exit(fn -> Logger.delete_module_level(module) end)
+  end
 
   @doc "The state of each tile of a room, by the last part of its id."
   def tiles(room), do: Map.new(room.tiles, &{Path.basename(&1.id), &1.state})

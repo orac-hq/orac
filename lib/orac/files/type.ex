@@ -206,6 +206,21 @@ defmodule Orac.Files.Type do
     {if(wrong_ask == [], do: type, else: :lost), wrong ++ wrong_ask}
   end
 
+  @doc """
+  What is wrong with the line `off after`. A TV, a player or a speaker says something new with each film, so nobody knows since
+  when it is on.
+  """
+  @spec no_time(t(), Fields.value() | nil) :: [Fields.wrong()]
+  def no_time(_type, nil), do: []
+
+  def no_time(%{is: is}, {_time, line}) do
+    if Enum.any?(~w(tv player speaker), &(&1 in is)),
+      do: [
+        {line, "only a light, a plug or a group can go off after a time, so take this line out"}
+      ],
+      else: []
+  end
+
   # The questions of a file take the place of those of its type.
   defp ask(_type, %{ask: _own}), do: []
   defp ask(type, _fields), do: type.ask

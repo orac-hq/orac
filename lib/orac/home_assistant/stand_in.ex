@@ -233,8 +233,14 @@ defmodule Orac.HomeAssistant.StandIn do
   # What was there before stays as it is.
   defp take(state, plans) do
     things = for plan <- plans, thing <- plan.things, uniq: true, do: thing
-    reports = plans |> reports(things, state.lights) |> Map.merge(state.reports)
-    %{state | plans: plans, things: things, reports: reports}
+    now = DateTime.utc_now()
+
+    reports =
+      for {entity, report} <- reports(plans, things, state.lights),
+          into: %{},
+          do: {entity, Map.put(report, :since, now)}
+
+    %{state | plans: plans, things: things, reports: Map.merge(reports, state.reports)}
   end
 
   @impl GenServer
@@ -901,7 +907,15 @@ defmodule Orac.HomeAssistant.StandIn do
     say(state, entity, %{state: on_or_off, attributes: Map.merge(last.attributes, attributes)})
   end
 
-  defp say(state, entity, report) do
+  # As in Home Assistant, another level or another title does not change since when it is so.
+  defp say(state, entity, %{state: now} = report) do
+    since =
+      case state.reports[entity] do
+        %{state: ^now, since: since} -> since
+        _another_state -> DateTime.utc_now()
+      end
+
+    report = Map.put(report, :since, since)
     tell(state, {:state, entity, report})
     put_in(state.reports[entity], report)
   end

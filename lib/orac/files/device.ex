@@ -94,7 +94,8 @@ defmodule Orac.Files.Device do
         show?: not match?(%{show: {false, _line}}, fields)
       }
 
-      {device, gone ++ no_hub ++ wrong ++ no_type(fields[:all], catalog)}
+      no_time = Type.no_time(type, fields[:off_after])
+      {device, gone ++ no_hub ++ wrong ++ no_time ++ no_type(fields[:all], catalog)}
     else
       {:error, wrong} -> {:lost, List.wrap(wrong)}
       {:lost, wrong} -> {:lost, wrong}

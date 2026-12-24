@@ -19,6 +19,18 @@ defmodule Orac.TestClock do
   end
 
   @doc """
+  A function that says what time it is for the process with the clock `name`. It begins with `start`, and `pass/4` moves it.
+  """
+  def now(name, start) do
+    passed = :atomics.new(1, [])
+    Process.put({__MODULE__, name, :passed}, passed)
+    fn -> DateTime.add(start, :atomics.get(passed, 1), :millisecond) end
+  end
+
+  @doc "The computer of the process sleeps for so long, in milliseconds. Its clock goes on, and its timers do not."
+  def sleep(name, time), do: :atomics.add(Process.get({__MODULE__, name, :passed}), 1, time)
+
+  @doc """
   Lets this many milliseconds pass for a process.
 
   `settle` is a call that the process answers after everything that came before. So all timers that it has set are in
@@ -32,14 +44,19 @@ defmodule Orac.TestClock do
 
     case Enum.min_by(timers, &elem(&1, 0), fn -> :none end) do
       {due, message} = timer when due <= until ->
-        Process.put({__MODULE__, name}, {due, List.delete(timers, timer)})
+        go_on(name, now, due, List.delete(timers, timer))
         send(process, message)
         pass(name, process, until - due, settle)
 
       _nothing_before_then ->
-        Process.put({__MODULE__, name}, {until, timers})
-        :ok
+        go_on(name, now, until, timers)
     end
+  end
+
+  defp go_on(name, now, later, timers) do
+    if passed = Process.get({__MODULE__, name, :passed}), do: :atomics.add(passed, 1, later - now)
+    Process.put({__MODULE__, name}, {later, timers})
+    :ok
   end
 
   defp new_timers(name, now) do

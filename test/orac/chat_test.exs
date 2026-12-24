@@ -860,6 +860,24 @@ defmodule Orac.ChatTest do
     end
   end
 
+  # A file can name any key after ask, also one of what runs in the room.
+  describe "a key that is no Off, and that asks first" do
+    @describetag in_house: [activity: "Watch Films", den: [player: "ask: Play"]]
+
+    test "success: the question has the words of the page, and a yes sends the key", %{chat: chat} do
+      :ok = Chat.say(chat, "Go on", "home/the-den")
+      calls(asked(), [press("home/the-den", ["play"])])
+
+      assert %{kind: :ask, device: nil, text: "Play", turns_off?: false, answer: nil, id: line} =
+               List.last(until(:asking).lines)
+
+      assert sent() == []
+      :ok = Chat.answer(chat, line, :yes)
+      assert [%{content: "Taken: 1 of 1."}] = results(asked())
+      assert commands() == ["Play"]
+    end
+  end
+
   describe "a light, a plug and a group" do
     @describetag in_house: [rooms: [@barn]]
 
@@ -926,20 +944,78 @@ defmodule Orac.ChatTest do
       assert sent() == []
     end
 
-    # The core turns nothing off that asks first, until it can ask on each page itself.
-    test "failure: nobody is asked for a yes that changes nothing", %{house: house, chat: chat} do
-      on = switched("switch.barn_freezer", "on")
-      say(house, {:state, "switch.barn_freezer", on})
+    test "success: before a freezer goes off, the app asks, and only a yes turns it off", %{
+      house: house,
+      chat: chat
+    } do
+      say(house, {:state, "switch.barn_freezer", switched("switch.barn_freezer", "on")})
+      off = press("home/the-barn", "home/the-barn/freezer", ["power_off"])
+
+      for {answer, result} <- [{:no, "The person said no"}, {:yes, "Taken: 1 of 1."}] do
+        :ok = Chat.say(chat, "Turn the freezer off", "home/the-barn")
+        calls(asked(), [off])
+        question = List.last(until(:asking).lines)
+        assert %{kind: :ask, device: "Freezer", turns_off?: true, on?: true} = question
+        assert sent() == []
+        :ok = Chat.answer(chat, question.id, answer)
+        claude = asked()
+        assert [%{content: content}] = results(claude)
+        assert String.starts_with?(content, result)
+        answers(claude, "Fine.")
+        until(:ready)
+      end
+
+      assert [%{service: "switch.turn_off", entity: "switch.barn_freezer"}] = sent()
+    end
+
+    test "success: nobody is asked for a yes that changes nothing", %{chat: chat} do
       :ok = Chat.say(chat, "Turn the freezer off", "home/the-barn")
       calls(asked(), [press("home/the-barn", "home/the-barn/freezer", ["power_off"])])
       claude = asked()
-
-      assert [%{is_error: true, content: "Nothing went out. This key does not work there now."}] =
-               results(claude)
-
-      answers(claude, "That does not work.")
+      assert [%{content: "Taken: 1 of 1."}] = results(claude)
+      answers(claude, "It was off.")
       refute Enum.any?(until(:ready).lines, &(&1.kind == :ask))
       assert sent() == []
+    end
+
+    @both_ask barn(%{
+                "home/The Barn/coffee-machine.device" =>
+                  "type: switch\nentity: switch.barn_coffee_machine\nask: Off"
+              })
+
+    # Both calls came with one answer of Claude. The freezer was off then, and it comes on while the first question is open.
+    @tag in_house: [rooms: @both_ask]
+    test "invariant: a yes that the house wants since a moment ago is asked for too", %{
+      house: house,
+      chat: chat
+    } do
+      say(
+        house,
+        {:state, "switch.barn_coffee_machine", switched("switch.barn_coffee_machine", "on")}
+      )
+
+      _rooms = House.rooms(house)
+      :ok = Chat.say(chat, "Turn both off", nil)
+
+      calls(asked(), [
+        press("home/the-barn", "home/the-barn/coffee-machine", ["power_off"]),
+        press("home/the-barn", "home/the-barn/freezer", ["power_off"])
+      ])
+
+      assert %{device: "Coffee Machine", id: coffee} = List.last(until(:asking).lines)
+      say(house, {:state, "switch.barn_freezer", switched("switch.barn_freezer", "on")})
+      _rooms = House.rooms(house)
+      :ok = Chat.answer(chat, coffee, :no)
+
+      assert_receive {:chat, %{lines: [_said, %{answer: :no}, %{device: "Freezer"} = freezer]}}
+      assert %{kind: :ask, answer: nil} = freezer
+      assert sent() == []
+      :ok = Chat.answer(chat, freezer.id, :yes)
+
+      assert [%{content: "The person said no" <> _}, %{content: "Taken: 1 of 1."}] =
+               results(asked())
+
+      assert [%{service: "switch.turn_off", entity: "switch.barn_freezer"}] = sent()
     end
 
     # The lines of what Claude did since the last message of the person.

@@ -3,11 +3,14 @@ defmodule Orac.House.LightsTest do
 
   use Orac.HouseCase, async: true
 
+  alias Orac.TestClock
+
   @barn "home/the-barn"
   @ceiling "home/the-barn/ceiling"
   @lamp "home/the-barn/reading-lamp"
   @stairs "home/the-barn/stairs"
   @coffee "home/the-barn/coffee-machine"
+  @freezer "home/the-barn/freezer"
   @evening "home/the-barn/evening"
   @lights "home/the-barn/lights"
 
@@ -327,6 +330,139 @@ defmodule Orac.House.LightsTest do
     end
   end
 
+  describe "a thing that asks first" do
+    setup %{test: test} do
+      house = barn_house(test)
+      switches(house, "switch.barn_freezer", "on")
+      %{house: house}
+    end
+
+    test "invariant: with no yes, no push and no key turns it off", %{house: house} do
+      asks = {:error, :asks}
+      assert House.push(@barn, @freezer, house) == asks
+      assert House.press({@barn, @freezer}, :power_off, house) == asks
+      assert House.tap({@barn, @freezer}, :power_off, house) == asks
+      assert House.push(@barn, @evening, house) == :ok
+      refute "switch.barn_freezer" in Enum.map(sent(), & &1.entity)
+      assert device(house, @freezer).state == :on
+    end
+
+    test "success: after a yes, the same push turns it off", %{house: house} do
+      assert House.confirm_push(@barn, @freezer, house) == :ok
+      assert [%{service: "switch.turn_off", entity: "switch.barn_freezer"}] = sent()
+      assert device(house, @freezer).state == :changing
+    end
+
+    test "success: after a yes, the key goes out, and the caller hears that it was taken", %{
+      house: house
+    } do
+      assert {:ok, ref} = House.confirm_tap({@barn, @freezer}, :power_off, house)
+      assert [%{service: "switch.turn_off", entity: "switch.barn_freezer"}] = sent()
+      pass(house, 0)
+      assert tapped() == [{ref, :taken}]
+    end
+
+    test "failure: a yes makes nothing work that does not work", %{house: house} do
+      assert House.confirm_push(@barn, "home/the-barn/gate", house) == {:error, :unknown_tile}
+      say(house, :down)
+      assert House.confirm_push(@barn, @freezer, house) == {:error, :no_answer}
+
+      assert House.confirm_tap({@barn, @freezer}, :power_off, house) == {:error, :no_answer}
+      assert sent() == []
+    end
+  end
+
+  describe "a thing with a time" do
+    @now ~U[2026-02-03 19:00:00Z]
+    @minute 60_000
+    @blanket "home/the-barn/blanket"
+    @blanket_file "type: blanket\nentity: switch.barn_blanket\noff after: 90 minutes"
+
+    # The blanket came on 30 minutes ago, so it has an hour left.
+    setup %{test: test} do
+      barn = barn(%{"home/The Barn/blanket.device" => @blanket_file})
+      house = barn_house(test, rooms: barn, now: @now)
+      warm(house, "on", -30)
+      %{house: house}
+    end
+
+    test "success: it goes off when its time is over, and not before", %{house: house} do
+      pass(house, 60 * @minute - 1)
+      assert sent() == []
+
+      pass(house, 1)
+      assert [%{service: "switch.turn_off", entity: "switch.barn_blanket"}] = sent()
+      assert %{state: :changing, off_at: nil} = device(house, @blanket)
+      warm(house, "off", 60)
+      assert device(house, @blanket).state == :off
+    end
+
+    @tag :capture_log
+    test "failure: one Off goes out, and then its tile says that it failed", %{house: house} do
+      pass(house, 60 * @minute)
+      assert [_off] = sent()
+      pass(house, 600 * @minute)
+      assert sent() == []
+      assert device(house, @blanket).state == :failed
+    end
+
+    test "success: a person who turns it off and on again has the whole time", %{house: house} do
+      warm(house, "off", 10)
+      warm(house, "on", 20)
+      pass(house, 110 * @minute - 1)
+      assert sent() == []
+      pass(house, 1)
+      assert [%{service: "switch.turn_off", entity: "switch.barn_blanket"}] = sent()
+    end
+
+    test "success: when Orac starts after the end of the time, it goes off at once", %{
+      house: house
+    } do
+      warm(house, "on", -500)
+      pass(house, 0)
+      assert [%{service: "switch.turn_off", entity: "switch.barn_blanket"}] = sent()
+    end
+
+    # Its timers stand still then. So it looks at the clock again and again.
+    test "success: it goes off a minute at most after the computer woke up", %{house: house} do
+      pass(house, 5 * @minute)
+      TestClock.sleep(:house, 300 * @minute)
+      assert sent() == []
+      pass(house, @minute)
+      assert [%{service: "switch.turn_off", entity: "switch.barn_blanket"}] = sent()
+    end
+
+    test "failure: with no link, it goes off as soon as the link is back", %{house: house} do
+      say(house, :down)
+      pass(house, 100 * @minute)
+      assert sent() == []
+      warm(house, "on", -30)
+      say(house, :up)
+      pass(house, 0)
+      assert [%{service: "switch.turn_off", entity: "switch.barn_blanket"}] = sent()
+    end
+
+    test "success: a new file with another time counts at once, also for what is on", %{
+      house: house
+    } do
+      shorter = String.replace(@blanket_file, "90", "40")
+      [barn] = barn(%{"home/The Barn/blanket.device" => shorter})
+      send(house, {:files, [den(), barn]})
+      pass(house, 10 * @minute - 1)
+      assert sent() == []
+      pass(house, 1)
+      assert [%{service: "switch.turn_off", entity: "switch.barn_blanket"}] = sent()
+    end
+
+    # The blanket goes on or off so many minutes from the start.
+    defp warm(house, state, minutes) do
+      since = DateTime.add(@now, minutes, :minute)
+      say(house, {:state, "switch.barn_blanket", %{state: state, attributes: %{}, since: since}})
+      _rooms = House.rooms(house)
+      :ok
+    end
+  end
+
   # The file of a lamp can go while an action for it waits.
   test "success: what a file of the house takes away gets nothing more", %{test: test} do
     house = barn_house(test, answers: :by_hand)
@@ -340,7 +476,7 @@ defmodule Orac.House.LightsTest do
 
   # The Den, which has no such thing, and then the Barn, where each thing is off.
   defp barn_house(test, opts \\ []) do
-    house = start_house(test, [rooms: barn(), timing: @timing] ++ opts)
+    house = start_house(test, Keyword.merge([rooms: barn(), timing: @timing], opts))
     for {entity, report} <- barn_reports(), do: say(house, {:state, entity, report})
     _rooms = House.rooms(house)
     house

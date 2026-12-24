@@ -20,8 +20,8 @@ defmodule Orac.House.TilesTest do
 
       off = tile(den(), @off)
       assert {off.name, off.on} == {"Off", {:activity, "PowerOff"}}
-      assert {off.turns_off?, off.asks?} == {true, true}
-      assert {films.turns_off?, films.asks?} == {false, false}
+      assert {off.turns_off?, off.claude_asks?, off.asks?} == {true, true, false}
+      assert {films.turns_off?, films.claude_asks?, films.asks?} == {false, false, false}
       assert off.action == %{service: "remote.turn_off", entity: "remote.den", data: %{}}
     end
 
@@ -239,17 +239,39 @@ defmodule Orac.House.TilesTest do
     end
 
     test "success: Claude asks first for one that only turns things off, or where a file has a question" do
-      for {steps, more, turns_off?, asks?} <- [
-            {["tv: Off"], "", true, true},
-            {["tv: Off", "apple-tv: Off"], "", true, true},
-            {["tv: Power"], "", false, true},
-            {["tv: Power"], "wakes by: Power", false, false},
-            {["tv: Off", "apple-tv: On"], "", false, false},
-            {["tv: Off", "apple-tv: Play"], "", false, false},
-            {["tv: Off", "apple-tv: On"], "ask: Off", false, true}
+      for {steps, more, turns_off?, asks?, claude_asks?} <- [
+            {["tv: Off"], "", true, false, true},
+            {["tv: Off", "apple-tv: Off"], "", true, false, true},
+            {["tv: Power"], "", false, false, true},
+            {["tv: Power"], "wakes by: Power", false, false, false},
+            {["tv: Off", "apple-tv: On"], "", false, false, false},
+            {["tv: Off", "apple-tv: Play"], "", false, false, false},
+            {["tv: Off", "apple-tv: On"], "ask: Off", false, true, true}
           ] do
         tile = evening(steps, more)
-        assert {steps, more, tile.turns_off?, tile.asks?} == {steps, more, turns_off?, asks?}
+
+        assert {steps, more, tile.turns_off?, tile.asks?, tile.claude_asks?} ==
+                 {steps, more, turns_off?, asks?, claude_asks?}
+      end
+    end
+
+    test "success: the tile that turns the room off asks when something that it turns off does" do
+      tv = "type: samsung-tv\nentity: media_player.tv\n"
+      by_hub = "type: tv\nhub: remote.kitchen\nhub name: TV\n"
+
+      for {tv, activity, service} <- [
+            {tv, "remote: tv", nil},
+            {by_hub, "remote: tv\nhub: remote.kitchen\nhub name: Watch", "remote.turn_off"}
+          ] do
+        off = fn ask ->
+          files = %{"tv.device" => tv <> ask, "activities/watch.activity" => activity}
+          tile(kitchen(files, ["apple-tv"]), "home/kitchen/off")
+        end
+
+        assert off.("")[:action][:service] == service
+        assert %{asks?: false, claude_asks?: true} = off.("")
+        assert %{asks?: false} = off.("ask: Home")
+        assert %{asks?: true, claude_asks?: true} = off.("ask: Off")
       end
     end
 

@@ -20,14 +20,13 @@ defmodule Orac.FilesTest do
       OK: Select
     without: Volume
     ask: Off
-    off after: 4 hours
     wakes by: OK
     connect first: yes
     more wakes: 2
     keys at once: yes
     """,
     "meta/types/my-player.orac" => "Select, Inputs\n",
-    "meta/types/robot.device" => "can: power, modes\n",
+    "meta/types/robot.device" => "can: power, modes\noff after: 4 hours\n",
     # A hub that needs more time than the one of Orac's own type.
     "meta/types/harmony.device" => "type: harmony\nhold: 0.3 seconds\n",
     "home/home.location" => """
@@ -521,6 +520,19 @@ defmodule Orac.FilesTest do
                ]
     end
 
+    # Then the person wants only another order of them. The groups of the house would be on no page.
+    test "success: a house that names only rooms keeps what is for all of it" do
+      %{things: %{"home" => without_a_file}} = read(Map.delete(@house, "home/home.orac"))
+
+      %{messages: messages, things: %{"home" => house}} =
+        read(change(%{"home/home.orac" => "Garden\n"}))
+
+      assert messages == []
+      assert hd(house.rooms).name == "Garden"
+      assert house.rows == without_a_file.rows
+      assert {:tile, "home/blankets", nil} in List.flatten(house.rows)
+    end
+
     test "success: a panel can have a thing of another room, by its path" do
       files = %{"home/bedroom/bedroom.orac" => "[Hall](front-door/lamp), ...\n"}
 
@@ -705,6 +717,33 @@ defmodule Orac.FilesTest do
         refute is_map_key(things, "home/kitchen/freezer")
         assert changed(before, things) == ["home", "home/kitchen", "home/kitchen/freezer"]
       end
+    end
+
+    # A TV says something new with each film. So nobody knows since when it is on.
+    for {what, type} <- [tv: "samsung-tv", player: "roku", speaker: "speaker"] do
+      test "failure: a #{what} cannot go off after a time, and the rest of its file counts", %{
+        things: before
+      } do
+        text = "type: #{unquote(type)}\nentity: media_player.garage\noff after: 2 hours\n"
+
+        %{messages: messages, things: things} =
+          read(change(%{"home/garage/thing.device" => text}))
+
+        assert messages == [
+                 "garage/thing.device, line 3: only a light, a plug or a group can go off after a time, so take this line out"
+               ]
+
+        assert "home/garage/thing" in changed(before, things)
+        assert things["home/garage/thing"].entities == ["media_player.garage"]
+      end
+    end
+
+    test "failure: a person's own type for a player cannot go off after a time either" do
+      files = %{"meta/types/old-box.device" => "type: player\noff after: 2 hours\n"}
+
+      assert read(change(files)).messages == [
+               "meta/types/old-box.device, line 2: only a light, a plug or a group can go off after a time, so take this line out"
+             ]
     end
 
     test "failure: a line that the device needs, and that is there twice, costs the device too" do

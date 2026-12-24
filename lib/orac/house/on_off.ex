@@ -18,8 +18,12 @@ defmodule Orac.House.OnOff do
   Some things cannot say whether they are on, eg a plug that gets its orders by radio. Nobody knows what a push would do
   there. So the tile only opens a panel, with On and Off.
 
-  A thing whose file has `ask: Off` opens its panel too. Nobody asks a person on a screen yet, so its Off does nothing. The
-  same holds for each other key after `ask`.
+  A file can say that a key asks first, eg `ask: Off` for a freezer. `asks?/3` says when that is so now. Beside that, a push
+  and a key do the same there as everywhere.
+
+  A file can also say how long a thing may stay on, with `off after`. The count starts when Home Assistant saw the thing go
+  on, by whatever that was. So Orac keeps no time itself, and it can start again meanwhile. A group with that line has it for
+  each thing in it that does not ask first. With several such times, the shortest one counts.
   """
 
   alias Orac.{Files, House}
@@ -43,7 +47,7 @@ defmodule Orac.House.OnOff do
   One entity of Home Assistant that goes on and off. A chandelier has several, and so has a group.
 
   `of` and `name` are the device that has it, and `show?` says whether a person sees that one. `keys` has what its file
-  leaves in, and `asks?` is for one that asks before it goes on or off.
+  leaves in, and `asks?` is for one that asks before it goes on or off. `off_after` is how many seconds it may stay on.
   """
   @type part :: %{
           entity: String.t(),
@@ -51,7 +55,8 @@ defmodule Orac.House.OnOff do
           name: String.t(),
           keys: [Key.t() | String.t()],
           asks?: boolean(),
-          show?: boolean()
+          show?: boolean(),
+          off_after: pos_integer() | nil
         }
 
   @type t :: %__MODULE__{
@@ -71,6 +76,7 @@ defmodule Orac.House.OnOff do
           :linked? => boolean(),
           :heard => %{(entity :: String.t()) => House.State.heard()},
           :wanted => Wanted.t(),
+          :over => %{(entity :: String.t()) => since :: DateTime.t()},
           optional(atom()) => term()
         }
 
@@ -93,7 +99,20 @@ defmodule Orac.House.OnOff do
   @spec all([Files.Device.t()]) :: [t()]
   def all(devices) do
     single = for device <- devices, single?(device), into: %{}, do: {device.id, single(device)}
-    for device <- devices, one = single[device.id] || group(device, single), do: one
+    all = for device <- devices, one = single[device.id] || group(device, single), do: one
+    limits = limits(all)
+
+    for one <- all,
+        parts = Enum.map(one.parts, &%{&1 | off_after: limits[&1.entity]}),
+        do: %{one | parts: parts}
+  end
+
+  # How long each entity may stay on.
+  defp limits(all) do
+    for %{type: %{off_after: time}} = one when time != nil <- all,
+        %{entity: entity} <- acting(one),
+        reduce: %{},
+        do: (limits -> Map.update(limits, entity, time, &min(&1, time)))
   end
 
   defp single?(%{named?: named?, entities: entities, type: type} = device) do
@@ -107,7 +126,8 @@ defmodule Orac.House.OnOff do
       name: device.name,
       keys: keys(device.type),
       asks?: Enum.any?(@power, &(&1 in device.type.ask)),
-      show?: device.show?
+      show?: device.show?,
+      off_after: nil
     }
 
     new(device, for(entity <- device.entities, do: Map.put(part, :entity, entity)))
@@ -153,6 +173,13 @@ defmodule Orac.House.OnOff do
   def name_of(%{parts: parts}, entity),
     do: Enum.find_value(parts, &if(&1.entity == entity, do: &1.name))
 
+  @doc "The ids of what the page of a group shows."
+  @spec on_its_page(t()) :: [String.t()]
+  def on_its_page(%{rows: rows, standard: standard} = thing) do
+    %{rows: rows} = Panel.new(rows, standard, %{tiles: tiles(thing)})
+    for {:tile, id, _word} <- List.flatten(rows), do: id
+  end
+
   @doc "The thing as a screen shows it."
   @spec device(t(), known()) :: House.Device.t()
   def device(thing, known) do
@@ -160,6 +187,7 @@ defmodule Orac.House.OnOff do
     opens? = opens?(thing, known)
     words = Type.own_words(thing.type, has)
     state = state(thing, known)
+    asks = Enum.filter(has, &asks?(thing, &1, known))
 
     %House.Device{
       id: thing.id,
@@ -167,15 +195,25 @@ defmodule Orac.House.OnOff do
       state: state,
       has: has,
       keys: Enum.filter(has, &match?({:ok, _actions, _wanted}, press(&1, thing, known))),
-      asks: Enum.filter(has, &(&1 in thing.type.ask)),
+      asks: asks,
+      claude_asks: asks,
       off?: state == :off,
       volume: nil,
       panel: panel(thing, has, words, opens?),
       words: words,
-      push: if(opens?, do: :opens, else: :acts),
+      push: what_a_push_does(thing, known),
       levels: levels(thing, has, known),
-      chosen: chosen(thing, has, known)
+      chosen: chosen(thing, has, known),
+      off_at: off_at(thing, known)
     }
+  end
+
+  defp what_a_push_does(thing, known) do
+    cond do
+      opens?(thing, known) -> :opens
+      asks?(thing, :push, known) -> :asks
+      true -> :acts
+    end
   end
 
   @doc "A push on the tile of the thing. It does nothing where the tile only opens a panel."
@@ -187,6 +225,47 @@ defmodule Orac.House.OnOff do
   @spec key(t(), Key.t() | String.t(), known()) :: result()
   def key(thing, key, known),
     do: if(key in has(thing, known), do: press(key, thing, known), else: {:error, :no_such_key})
+
+  @doc """
+  Whether a push or this key needs the yes of a person first now, because the file of the thing says so.
+
+  Nobody has to say yes to what sends nothing, eg the Off of a thing that is off. The same holds for what is on its way
+  already, so a person who said yes can send it once more.
+  """
+  @spec asks?(t(), :push | Key.t() | String.t(), known()) :: boolean()
+  def asks?(thing, :push, known), do: asks?(thing, :power, known)
+
+  def asks?(thing, key, known) do
+    file_asks?(thing, key, known) and
+      match?({:ok, [_ | _], _wanted}, press(key, thing, known))
+  end
+
+  # The key between brighter and darker does what On or Off does.
+  defp file_asks?(thing, :power, known),
+    do: file_asks?(thing, if(goes_on?(thing, known), do: :power_on, else: :power_off), known)
+
+  defp file_asks?(%{type: %{ask: ask}} = thing, key, known) when key in [:power_on, :power_off] do
+    (key in ask or :power in ask) and
+      last_push(thing, known) != {:changing, key == :power_on}
+  end
+
+  # Any other key turns a light on that is off.
+  defp file_asks?(%{type: %{ask: ask}} = thing, key, known),
+    do: key in ask or (not any_on?(thing, known) and file_asks?(thing, :power_on, known))
+
+  @doc "The entities of the thing that go off by themselves, each with the moment for that."
+  @spec off_times(t(), known()) :: [{entity :: String.t(), DateTime.t()}]
+  def off_times(%{parts: parts}, known),
+    do: for(part <- parts, moment = goes_off(part, known), do: {part.entity, moment})
+
+  @doc "Turns an entity of the thing off, because its time is over."
+  @spec time_over(t(), entity :: String.t(), known()) :: {Orac.HomeAssistant.action(), Wanted.t()}
+  def time_over(%{id: id, parts: parts}, entity, known) do
+    part = Enum.find(parts, &(&1.entity == entity))
+
+    {action(part, false, %{}),
+     Wanted.turn(known.wanted, entity, false, report(part, known), [id])}
+  end
 
   # ---- What the parts say
 
@@ -213,11 +292,10 @@ defmodule Orac.House.OnOff do
 
   # A part that does not answer now is as it was before.
   defp opens?(thing, known) do
-    Enum.any?(@power, &(&1 in thing.type.ask)) or
-      Enum.all?(acting(thing), fn %{entity: entity} ->
-        report = Map.fetch!(known.heard, entity)
-        not sure?(report) and report.state != "unavailable"
-      end)
+    Enum.all?(acting(thing), fn part ->
+      report = report(part, known)
+      not sure?(report) and report.state != "unavailable"
+    end)
   end
 
   defp state(thing, known) do
@@ -245,11 +323,13 @@ defmodule Orac.House.OnOff do
 
   # ---- On and off
 
-  # A second push wants what the first one did, until that one is over.
-  defp toggle(thing, known) do
+  defp toggle(thing, known), do: thing |> goes_on?(known) |> turn(thing, known)
+
+  # Whether a push turns the thing on. A second one wants what the first one did, until that one is over.
+  defp goes_on?(thing, known) do
     case last_push(thing, known) do
-      {:changing, on?} -> turn(on?, thing, known)
-      _it_failed_or_none -> turn(not any_on?(thing, known), thing, known)
+      {:changing, on?} -> on?
+      _it_failed_or_none -> not any_on?(thing, known)
     end
   end
 
@@ -283,7 +363,7 @@ defmodule Orac.House.OnOff do
     answering = for part <- parts, says(part, known) != :no_answer, do: part
 
     cond do
-      parts == [] or key in thing.type.ask or key not in keys(thing.type) ->
+      parts == [] or key not in keys(thing.type) ->
         {:error, :no_such_key}
 
       answering == [] ->
@@ -306,6 +386,34 @@ defmodule Orac.House.OnOff do
   defp action(%{entity: entity}, on?, data) do
     [kind | _id] = String.split(entity, ".")
     %{service: "#{kind}.#{if on?, do: "turn_on", else: "turn_off"}", entity: entity, data: data}
+  end
+
+  # ---- The time that a thing may stay on
+
+  # A thing goes off with its last part. When one of those that are on has no time, nobody knows when that is.
+  defp off_at(thing, known) do
+    moments = for part <- acting(thing), on?(part, known), do: goes_off(part, known)
+    if moments != [] and nil not in moments, do: moments |> Enum.max(DateTime) |> by_the_clock()
+  end
+
+  # Orac sends one "off" when the time is over. If the part stays on after it, that is all.
+  defp goes_off(%{entity: entity, off_after: time} = part, known) do
+    since = report(part, known).since
+
+    if time != nil and since != nil and on?(part, known) and known.over[entity] != since,
+      do: DateTime.add(since, time)
+  end
+
+  # What Home Assistant says, also when it only guesses at that.
+  defp on?(part, known),
+    do: known.linked? and match?(%{state: "on", away?: false}, report(part, known))
+
+  # The variable `TZ` says which clock the house has, as for `Orac.Claude.Spending`.
+  defp by_the_clock(moment) do
+    moment
+    |> DateTime.to_unix()
+    |> :calendar.system_time_to_local_time(:second)
+    |> NaiveDateTime.from_erl!()
   end
 
   # ---- The keys

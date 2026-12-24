@@ -13,12 +13,14 @@ defmodule Orac.House.Tile do
     - `nil`: the tile has no state to show.
   - `turns_off?`: whether a push does nothing else than turn things off. That is the tile that turns the room off, and an
     activity that has no other step. A room can have none, eg while it has only a Roku.
-  - `asks?`: whether Claude asks a person before it pushes this. It does so for a push that turns things off and starts
-    nothing, and for one with a key that has a question in the files of the house.
+  - `asks?`: whether a push needs the yes of a person first, because the file of one of its things says so. Without it,
+    `Orac.House.push/2` gives `{:error, :asks}`.
+  - `claude_asks?`: whether Claude asks a person before it pushes this: for each tile with `asks?`, and for one that turns
+    things off and starts nothing.
   """
 
   @enforce_keys [:id, :name, :state]
-  defstruct [:id, :name, :state, turns_off?: false, asks?: false]
+  defstruct [:id, :name, :state, turns_off?: false, asks?: false, claude_asks?: false]
 
   @type state :: :on | :off | :changing | :failed | nil
   @type t :: %__MODULE__{
@@ -26,6 +28,7 @@ defmodule Orac.House.Tile do
           name: String.t(),
           state: state(),
           turns_off?: boolean(),
-          asks?: boolean()
+          asks?: boolean(),
+          claude_asks?: boolean()
         }
 end

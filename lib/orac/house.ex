@@ -62,9 +62,9 @@ defmodule Orac.House do
   - `:acts`: it turns off what is on, and else it turns the thing on. The tile shows `:changing` until Home Assistant says
     that the thing is so. Another push in that time sends the same once more. The tile shows `:failed` when Home
     Assistant refuses the push, or says nothing for 10 seconds.
+  - `:asks`: it does the same, but a person has to say yes first, as below.
   - `:opens`: the screen opens the panel of the device, where On and Off are keys, and `push/2` gives
-    `{:error, :unknown_tile}`. Such a thing cannot say whether it is on, and its `state` is `nil`. Or its file says that it
-    asks before its "off". Nobody can answer a question on a screen yet, so such an "off" is not in `keys`.
+    `{:error, :unknown_tile}`. Such a thing cannot say whether it is on, and its `state` is `nil`.
 
   A wall switch and other apps change these things too, and every screen hears of it as of a push.
 
@@ -84,8 +84,34 @@ defmodule Orac.House do
   - Each light and each plug gets one action at a time. What a person asks meanwhile waits, and it becomes one action. So a
     slow light ends where the finger stopped.
 
-  A plug or a switch whose file does not say what is in it is on no screen, because it can open a gate. The core opens no
-  lock, no door and no gate, and it turns no alarm off, whatever a file says.
+  A plug or a switch whose file does not say what is in it is on no screen, because it can open a gate. When its file says
+  `type: switch`, a push on it does what the switch does, also for a gate. Nothing ever goes to what Home Assistant itself
+  has as a lock, a door, a garage, a gate, a valve, an alarm or a camera, whatever a file says. `Orac.HomeAssistant.Allowed`
+  has the whole list.
+
+  ## Ask a person first
+
+  The file of a thing can say that a key asks first, eg `ask: Off` for a freezer. Then `push/2`, `press/2` and `tap/2` give
+  `{:error, :asks}`, and nothing goes out. The screen shows the question. After a yes, and only then, it calls
+  `confirm_push/2` or `confirm_tap/2` with the same ids. After a no it calls nothing.
+
+  - A screen can see it before that. The `push` of the device is `:asks`, the tile of an activity has `asks?`, and `asks`
+    of a device or of a remote has the keys.
+  - Nobody is asked about a push that sends nothing, eg the Off of what is off already, or about the same push once more.
+  - A group has an `ask` of its own. It leaves each thing alone that asks before it goes on or off.
+  - Claude asks for more, eg before a TV goes off. `claude_asks` and `claude_asks?` have that, and no page needs it.
+
+  ## A thing that goes off by itself
+
+  The file of a light, a plug or a group can say how long it may stay on, with `off after`. The core turns it off when that
+  time is over, whoever turned it on, also after a new start of Orac. `off_at` of the device says when that is, by the clock
+  of the house. For a group, it is the time of the last thing in it.
+
+  - The time counts from the moment at which Home Assistant heard that the thing is on. After a restart of Home Assistant,
+    or when the thing was away, that moment is a new one.
+  - With no link to Home Assistant, or while the thing does not answer, it goes off as soon as that is over.
+  - One "off" goes out. When the thing does not take it, its tile shows `:failed`, as after a push. The core does not try it
+    again, and `off_at` is `nil`. So this protects nobody from a heater.
 
   ## Press a key
 
@@ -223,8 +249,12 @@ defmodule Orac.House do
   @typedoc "A key that Orac knows, or the word of one that only the files of the house have, eg `\"Netflix\"`."
   @type key :: Key.t() | String.t()
 
+  @typedoc """
+  Why nothing goes out. With `:asks`, a person has to say yes first. Then `confirm_push/2` or `confirm_tap/2` does it.
+  """
   @type refusal ::
-          :unknown_room
+          :asks
+          | :unknown_room
           | :unknown_tile
           | :unknown_device
           | :no_answer
@@ -251,7 +281,12 @@ defmodule Orac.House do
   @doc "Does what the tile does. The tile can be the one of a device, eg of a light."
   @spec push(String.t(), String.t(), GenServer.server()) :: :ok | {:error, refusal()}
   def push(room_id, tile_id, server \\ Server),
-    do: GenServer.call(server, {:push, room_id, tile_id})
+    do: GenServer.call(server, {:push, room_id, tile_id, false})
+
+  @doc "Does what the tile does, after a person said yes to the question about it."
+  @spec confirm_push(String.t(), String.t(), GenServer.server()) :: :ok | {:error, refusal()}
+  def confirm_push(room_id, tile_id, server \\ Server),
+    do: GenServer.call(server, {:push, room_id, tile_id, true})
 
   @doc "The key went down."
   @spec press(target(), key(), GenServer.server()) :: :ok | {:error, refusal()}
@@ -259,7 +294,13 @@ defmodule Orac.House do
 
   @doc "Presses the key for a moment. The caller then gets one message, `{:tapped, ref, result}`."
   @spec tap(target(), key(), GenServer.server()) :: {:ok, reference()} | {:error, refusal()}
-  def tap(target, key, server \\ Server), do: GenServer.call(server, {:tap, target, key})
+  def tap(target, key, server \\ Server), do: GenServer.call(server, {:tap, target, key, false})
+
+  @doc "Presses the key as `tap/2` does, after a person said yes to the question about it."
+  @spec confirm_tap(target(), key(), GenServer.server()) ::
+          {:ok, reference()} | {:error, refusal()}
+  def confirm_tap(target, key, server \\ Server),
+    do: GenServer.call(server, {:tap, target, key, true})
 
   @doc "Types the text for a person. The caller then gets one message, `{:text, room_id, :ok | :failed}`."
   @spec send_text(String.t(), String.t(), GenServer.server()) ::

@@ -46,9 +46,12 @@ defmodule Orac.Chat.Call do
     end
   end
 
-  @doc "Whether the person has to say yes to this first, eg because it can turn a room or a device off."
+  @doc """
+  Whether the person has to say yes to this first, because it can turn a room or a device off, or because a file of the house
+  says so.
+  """
   @spec asks?(t()) :: boolean()
-  def asks?(%{act: :push, tile: %{asks?: asks?}}), do: asks?
+  def asks?(%{act: :push, tile: %{claude_asks?: asks?}}), do: asks?
 
   def asks?(%{act: :press, keys: keys, device: device, room: room}) do
     asks = asks(device || room.remote)
@@ -59,7 +62,21 @@ defmodule Orac.Chat.Call do
 
   # While nothing runs, a call can have only the keys of a classic remote.
   defp asks(nil), do: Enum.filter(Key.remote(), &Key.turns_off?/1)
-  defp asks(%{asks: keys}), do: keys
+  defp asks(%{claude_asks: keys}), do: keys
+
+  @doc "Whether it turns something off. A file can also say that another key asks first, eg the one that records."
+  @spec turns_off?(t()) :: boolean()
+  def turns_off?(%{act: :push, tile: %{turns_off?: turns_off?}}), do: turns_off?
+
+  def turns_off?(%{act: :press, keys: keys, device: device, room: room}),
+    do: Enum.any?(keys, &turns_off?(&1, device || room.remote))
+
+  defp turns_off?(:power, %{state: :off}), do: false
+  defp turns_off?(key, _what) when is_atom(key), do: Key.turns_off?(key)
+
+  # Only its command says it of a key that the files alone have. What a file asks for by name can be anything.
+  defp turns_off?(key, %{asks: asks, claude_asks: claude_asks}),
+    do: key in claude_asks and key not in asks
 
   @doc """
   The calls in the order in which to do them.

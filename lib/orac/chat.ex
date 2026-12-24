@@ -19,7 +19,8 @@ defmodule Orac.Chat do
 
   - `:ready`: Claude waits for the person.
   - `:thinking`: Claude answers, or the app does what Claude asked for. Only `clear/1` ends that early.
-  - `:asking`: Claude wants to turn something off, and the app waits for a yes or a no. The person can write too.
+  - `:asking`: Claude wants to turn something off, or something else that asks first, and the app waits for a yes or a no.
+    The person can write too.
 
   ## The lines
 
@@ -36,6 +37,8 @@ defmodule Orac.Chat do
     if the app knew at that moment that it was off already, and it never changes. The app does not know that of a
     device behind a hub, so there it is `true`. `answer` is `nil` while the app waits. Then it is `:yes`, `:no`, or
     `:dropped` when nobody answered in one minute, the person wrote something new, or it went off meanwhile.
+    A file of the house can say that something else asks first, eg the key that records. Then `turns_off?` is `false`, and
+    `text` has the words of the page for it, as in a line of `:did`.
   - `:trouble`: Claude could not answer, or not to the end. `reason` is one of `t:Orac.Claude.trouble/0`.
 
   Only one question is open at a time. The next one comes when the person has answered it.
@@ -63,6 +66,8 @@ defmodule Orac.Chat do
               kind: :ask,
               room: String.t(),
               device: String.t() | nil,
+              text: String.t(),
+              turns_off?: boolean(),
               on?: boolean(),
               answer: nil | :yes | :no | :dropped
             }

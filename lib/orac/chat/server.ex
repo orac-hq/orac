@@ -7,7 +7,7 @@ defmodule Orac.Chat.Server do
 
   - `{:claude, asked}`: an answer of Claude. The request runs in a process of its own, so the chat still hears the
     person, and it can stop the request.
-  - `{:question, question}`: a yes or a no of the person. `carry_out/2` is the only way to a push or a press, and
+  - `{:question, question}`: a yes or a no of the person. `carry_out/3` is the only way to a push or a press, and
     what turns something off gets there only by a yes.
   - `{:press, press}`: the keys of one call. They go out one after the other.
   - `nil`: the next message of the person.
@@ -147,7 +147,7 @@ defmodule Orac.Chat.Server do
         %{step: {:question, %{line: line, call: call}}} = state
       ) do
     state = state |> stop_time(:question) |> change_line(line, answer: answer)
-    state = if answer == :yes, do: carry_out(state, call), else: done(state, call, :said_no)
+    state = if answer == :yes, do: carry_out(state, call, true), else: done(state, call, :said_no)
     {:reply, :ok, state |> used() |> show()}
   end
 
@@ -303,19 +303,7 @@ defmodule Orac.Chat.Server do
     end
   end
 
-  defp begin_call(state, call, false), do: carry_out(state, call)
-
-  # Nobody has to say yes to what a light or a plug does not do now. A television can take the same key some seconds
-  # later, eg when its room has started.
-  defp begin_call(state, %{act: :press, device: %{state: now, keys: works}} = call, true)
-       when now != nil do
-    cond do
-      Enum.any?(call.keys, &(&1 in works)) -> ask_person(state, call)
-      now == :no_answer -> done(state, call, {:refused, :no_answer})
-      true -> done(state, call, {:refused, :no_such_key})
-    end
-  end
-
+  defp begin_call(state, call, false), do: carry_out(state, call, false)
   defp begin_call(state, call, true), do: ask_person(state, call)
 
   defp done(state, call, outcome),
@@ -324,9 +312,18 @@ defmodule Orac.Chat.Server do
   ## The question before something goes off
 
   defp ask_person(state, call) do
-    off? = off?(state, call)
-    {room, device} = {call.room.name, name(call.device)}
-    line = %{kind: :ask, room: room, device: device, on?: not off?, answer: nil}
+    off? = off_already?(state, call)
+
+    line = %{
+      kind: :ask,
+      room: call.room.name,
+      device: name(call.device),
+      text: Call.text(call),
+      turns_off?: Call.turns_off?(call),
+      on?: not off?,
+      answer: nil
+    }
+
     state = add_line(state, line)
     question = %{call: call, line: newest(state), off?: off?}
     set_time(%{state | step: {:question, question}}, :question)
@@ -349,7 +346,11 @@ defmodule Orac.Chat.Server do
 
   defp leave_question(state), do: state
 
-  # Whether the app knows that the room, or the device, is off already.
+  # Whether the app knows that what the call turns off is off already.
+  defp off_already?(state, call), do: Call.turns_off?(call) and off?(state, call)
+
+  # What runs in a room is not off.
+  defp off?(_state, %{act: :press, device: nil}), do: false
   defp off?(state, %{act: :push} = call), do: tile_state(state, call.room.id, call.tile.id) == :on
 
   defp off?(state, %{act: :press, device: %{id: id}} = call),
@@ -357,7 +358,7 @@ defmodule Orac.Chat.Server do
 
   # What waited for a change of the rooms.
   defp look_again(%{step: {:question, %{off?: false, call: call}}} = state),
-    do: if(off?(state, call), do: drop_question(state, :went_off), else: state)
+    do: if(off_already?(state, call), do: drop_question(state, :went_off), else: state)
 
   defp look_again(%{step: {:press, press}, times: %{key_comes: _waits}} = state),
     do: press(state, press)
@@ -366,8 +367,11 @@ defmodule Orac.Chat.Server do
 
   ## Pushes and presses
 
-  defp carry_out(state, %{act: :push, room: room, tile: tile} = call) do
-    case House.push(room.id, tile.id, state.house) do
+  # The house can want a yes that it did not want a moment ago, eg because a person has changed a file.
+  defp carry_out(state, %{act: :push, room: room, tile: tile} = call, said_yes?) do
+    push = if said_yes?, do: &House.confirm_push/3, else: &House.push/3
+
+    case push.(room.id, tile.id, state.house) do
       :ok ->
         state = %{state | rooms: House.rooms(state.house)}
         now = tile_state(state, room.id, tile.id)
@@ -375,14 +379,18 @@ defmodule Orac.Chat.Server do
         push = %{room: room.id, tile: tile.id}
         put_in(state.pushes[newest(state)], push) |> follow_pushes() |> done(call, {:pushed, now})
 
+      {:error, :asks} ->
+        ask_person(state, call)
+
       {:error, reason} ->
         done(state, call, {:refused, reason})
     end
   end
 
-  defp carry_out(state, %{act: :press} = call) do
+  defp carry_out(state, %{act: :press} = call, said_yes?) do
     press(state, %{
       call: call,
+      tap: if(said_yes?, do: &House.confirm_tap/3, else: &House.tap/3),
       left: call.keys,
       taken: 0,
       out: [],
@@ -395,11 +403,14 @@ defmodule Orac.Chat.Server do
   defp press(state, %{left: []} = press), do: set_time(%{state | step: {:press, press}}, :taken)
 
   defp press(state, %{left: [key | left], call: call} = press) do
-    case House.tap(Call.target(call), key, state.house) do
+    case press.tap.(Call.target(call), key, state.house) do
       {:ok, ref} ->
         state = stop_time(state, :key_comes)
         {state, press} = show_press(state, %{press | left: left, out: [ref | press.out]})
         if left == [], do: press(state, press), else: set_time(state, :next_key)
+
+      {:error, :asks} when press.line == nil ->
+        ask_person(state, call)
 
       {:error, reason} ->
         if comes?(state, call, reason),

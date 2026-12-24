@@ -152,45 +152,256 @@ defmodule Orac.House.OnOffTest do
       assert State.push(state, plan(), @coffee) == {:error, :unknown_tile}
     end
 
-    test "failure: one that asks first before its Off has no Off that works, and its On does" do
-      off = barn_with()
-      assert %{state: :off, push: :opens, asks: [:power_off]} = device = device(off, @freezer)
-      assert keys_on(device.panel) == [:power_on, :power_off]
-      assert State.push(off, plan(), @freezer) == {:error, :unknown_tile}
-      assert sent(off, @freezer, :power_on) == [{"switch.barn_freezer", "turn_on", %{}}]
-
-      on = barn_with(%{"switch.barn_freezer" => %{}})
-      assert %{state: :on, keys: [:power_on]} = device(on, @freezer)
-
-      for key <- [:power, :power_off],
-          do: assert(State.key(on, plan(), @freezer, key) == {:error, :no_such_key})
-    end
-
     test "success: a light has them there too, before its level and its colours" do
-      asks = "type: light\nentity: light.barn_reading_lamp\nask: Off"
-      [barn] = barn(%{"home/The Barn/reading-lamp.device" => asks})
+      guess = %{"assumed_state" => true, "supported_color_modes" => ["color_temp"]}
+      state = hear(barn_with(), "light.barn_reading_lamp", %{state: "on", attributes: guess})
 
-      assert device(barn_with(), @lamp, barn).panel.rows == [
+      assert device(state, @lamp).panel.rows == [
                [{:key, :power_on, "On"}, {:key, :power_off, "Off"}],
                [{:block, :brightness}, {:block, :colours}]
              ]
     end
 
     test "success: in a panel of a person's own, they stand where its file has them" do
-      own =
-        &Map.put(%{"home/The Barn/freezer.orac" => &1}, "home/The Barn/coffee-machine.orac", &1)
-
+      own = &%{"home/The Barn/coffee-machine.orac" => &1}
+      guess = %{state: "on", attributes: %{"assumed_state" => true}}
+      state = hear(barn_with(), "switch.barn_coffee_machine", guess)
       on = {:key, :power_on, "On"}
       off = {:key, :power_off, "Off"}
 
       for {text, rows} <- [{"Off\nOn", [[off], [on]]}, {"Off, ...", [[off, on]]}, {"On", [[on]]}] do
         [barn] = barn(own.(text))
-        assert device(barn_with(), @freezer, barn).panel.rows == rows
+        assert device(state, @coffee, barn).panel.rows == rows
       end
 
       # A tile that turns its thing on and off can have a panel with the two as well.
       [barn] = barn(own.("On, Off"))
       assert %{push: :acts, panel: %{rows: [[^on, ^off]]}} = device(barn_with(), @coffee, barn)
+    end
+  end
+
+  describe "a thing that asks first" do
+    test "success: a freezer asks before its Off, and never before its On" do
+      off = barn_with()
+      assert %{state: :off, push: :acts, asks: [], panel: %{rows: []}} = device(off, @freezer)
+      assert sent(off, @freezer) == [{"switch.barn_freezer", "turn_on", %{}}]
+      assert {:ok, [], _state} = State.key(off, plan(), @freezer, :power_off)
+
+      on = barn_with(%{"switch.barn_freezer" => %{}})
+      assert %{state: :on, push: :asks, asks: [:power_off] = asks} = device = device(on, @freezer)
+      assert %{keys: [:power_on, :power_off], claude_asks: ^asks} = device
+      assert State.push(on, plan(), @freezer) == {:error, :asks}
+      assert State.key(on, plan(), @freezer, :power_off) == {:error, :asks}
+    end
+
+    test "success: with the yes of a person, it goes off" do
+      on = barn_with(%{"switch.barn_freezer" => %{}})
+      {:ok, [action], pushed} = State.push(on, plan(), @freezer, true)
+      assert %{service: "switch.turn_off", entity: "switch.barn_freezer"} = action
+      assert {:ok, [^action], ^pushed} = State.key(on, plan(), @freezer, :power_off, true)
+      assert %{state: :changing} = device(pushed, @freezer)
+      assert device(turns(pushed, "switch.barn_freezer", "off"), @freezer).state == :off
+    end
+
+    # An impatient person pushes twice, and has said yes already.
+    test "success: one yes is enough while the Off is on its way, and after it failed the next push asks" do
+      on = barn_with(%{"switch.barn_freezer" => %{}})
+      {:ok, [action], pushed} = State.push(on, plan(), @freezer, true)
+      assert %{push: :acts, asks: []} = device(pushed, @freezer)
+      assert {:ok, [^action], _state} = State.push(pushed, plan(), @freezer)
+      failed = give_up(pushed, "switch.barn_freezer")
+      assert %{state: :failed, push: :asks} = device(failed, @freezer)
+      assert State.push(failed, plan(), @freezer) == {:error, :asks}
+    end
+
+    test "failure: nobody has to answer for a thing that does not answer itself" do
+      state = barn_with(%{"switch.barn_freezer" => %{}}, %{"switch.barn_freezer" => away()})
+      assert %{state: :no_answer, push: :acts, asks: []} = device(state, @freezer)
+      assert State.push(state, plan(), @freezer) == {:error, :no_answer}
+      assert State.key(state, plan(), @freezer, :power_off) == {:error, :no_answer}
+    end
+
+    test "success: a file can name any key, and the other ones of that thing ask nobody" do
+      [barn] = barn(%{"home/The Barn/reading-lamp.device" => lamp("ask: On, Red")})
+      off = barn_with()
+      assert %{push: :asks, asks: asks} = asks(off, @lamp, barn)
+      assert [:power, :power_on, :colour_red] -- asks == []
+      assert State.key(off, barn, @lamp, :power) == {:error, :asks}
+      on = barn_with(%{"light.barn_reading_lamp" => %{"brightness" => 153}})
+      assert %{push: :acts, asks: [:colour_red]} = asks(on, @lamp, barn)
+      assert sent(on, @lamp, barn) == [{"light.barn_reading_lamp", "turn_off", %{}}]
+    end
+
+    # Brighter and each colour turn a light on that is off.
+    test "invariant: what asks before its On comes on by no other key without a yes" do
+      [barn] = barn(%{"home/The Barn/reading-lamp.device" => lamp("ask: On")})
+      off = barn_with()
+
+      for key <- device(off, @lamp, barn).keys -- [:power_off],
+          do: assert({key, State.key(off, barn, @lamp, key)} == {key, {:error, :asks}})
+
+      on = barn_with(%{"light.barn_reading_lamp" => %{}})
+      assert %{push: :acts, asks: []} = asks(on, @lamp, barn)
+    end
+
+    # The key between brighter and darker does what the tile does.
+    test "success: with Power after ask, both ways ask" do
+      [barn] = barn(%{"home/The Barn/reading-lamp.device" => lamp("ask: Power")})
+      on = barn_with(%{"light.barn_reading_lamp" => %{}})
+      assert %{push: :asks, asks: [:power, :power_on | _more]} = asks(barn_with(), @lamp, barn)
+      assert %{push: :asks, asks: [:power, :power_off]} = asks(on, @lamp, barn)
+    end
+
+    test "success: a group asks when its own file says so" do
+      group = "type: group\ndevices: reading-lamp, coffee-machine\nask: Off"
+      [barn] = barn(%{"home/The Barn/evening.device" => group})
+      on = barn_with(%{"switch.barn_coffee_machine" => %{}})
+      assert %{push: :asks, asks: [:power, :power_off]} = asks(on, @evening, barn)
+      assert State.push(on, barn, @evening) == {:error, :asks}
+      assert sent(on, @coffee, barn) == [{"switch.barn_coffee_machine", "turn_off", %{}}]
+
+      assert {:ok, [%{entity: "switch.barn_coffee_machine"}], _state} =
+               State.push(on, barn, @evening, true)
+    end
+
+    defp lamp(line), do: "type: light\nentity: light.barn_reading_lamp\n" <> line
+    defp asks(state, id, barn), do: state |> device(id, barn) |> Map.take([:push, :asks])
+  end
+
+  describe "a thing with a time" do
+    @blanket "home/the-barn/blanket"
+    @heater "home/the-barn/heater"
+    @warm "home/the-barn/warm"
+
+    # The blanket may stay on for 90 minutes. The time of the group is shorter, and it does not count for the freezer.
+    @with_time %{
+      "home/The Barn/blanket.device" =>
+        "type: blanket\nentity: switch.barn_blanket\noff after: 90 minutes",
+      "home/The Barn/heater.device" => "type: heater\nentity: switch.barn_heater",
+      "home/The Barn/warm.device" =>
+        "type: group\ndevices: heater, freezer\noff after: 30 minutes"
+    }
+
+    @on_since ~U[2026-02-03 19:00:00Z]
+
+    test "success: its tile says until when it stays on, by the clock of the house" do
+      state = with_time(["switch.barn_blanket"])
+      assert device(state, @blanket, timed()).off_at == by_the_clock({20, 30, 0})
+      assert device(state, @heater, timed()).off_at == nil
+      off = hear(state, "switch.barn_blanket", since("off", 45))
+      assert device(off, @blanket, timed()).off_at == nil
+    end
+
+    test "success: the shorter time counts, of the thing and of a group with it" do
+      state = with_time(["switch.barn_heater", "switch.barn_blanket"])
+      assert device(state, @heater, timed()).off_at == by_the_clock({19, 30, 0})
+      assert device(state, @warm, timed()).off_at == by_the_clock({19, 30, 0})
+    end
+
+    test "success: a group says when its last thing goes off, if each one that is on has a time" do
+      heat = "type: group\ndevices: heater, blanket, coffee-machine"
+      [barn] = barn(Map.put(@with_time, "home/The Barn/heat.device", heat))
+      heat = "home/the-barn/heat"
+      state = with_time(["switch.barn_heater", "switch.barn_blanket"])
+      assert device(state, heat, barn).off_at == by_the_clock({20, 30, 0})
+      with_coffee = turns(state, "switch.barn_coffee_machine")
+      assert device(with_coffee, heat, barn).off_at == nil
+    end
+
+    test "invariant: a freezer that asks first has no time from its group" do
+      state = with_time(["switch.barn_freezer"])
+      assert device(state, @freezer, timed()).off_at == nil
+      assert State.next_off(state, [timed()]) == nil
+      assert {[], ^state} = State.time_over(state, [timed()], after_minutes(5_000))
+    end
+
+    test "success: at the end of its time, each thing goes off once, whoever turned it on" do
+      state = with_time(["switch.barn_heater", "switch.barn_blanket"])
+      assert State.next_off(state, [timed()]) == after_minutes(30)
+      assert {[], ^state} = State.time_over(state, [timed()], after_minutes(29))
+
+      {actions, state} = State.time_over(state, [timed()], after_minutes(30))
+      assert in_short(actions) == [{"switch.barn_heater", "turn_off", %{}}]
+      assert %{state: :changing, off_at: nil} = device(state, @heater, timed())
+      assert State.next_off(state, [timed()]) == after_minutes(90)
+      assert {[], ^state} = State.time_over(state, [timed()], after_minutes(31))
+
+      state = hear(state, "switch.barn_heater", since("off", 30))
+      assert device(state, @heater, timed()).state == :off
+      again = hear(state, "switch.barn_heater", since("on", 40))
+      assert State.next_off(again, [timed()]) == after_minutes(70)
+    end
+
+    test "failure: a thing that stays on says so on its tile, and gets no other Off" do
+      state = with_time(["switch.barn_blanket"])
+      {[_off], state} = State.time_over(state, [timed()], after_minutes(90))
+      failed = give_up(state, "switch.barn_blanket")
+      assert %{state: :failed, off_at: nil} = device(failed, @blanket, timed())
+      assert State.next_off(failed, [timed()]) == nil
+      assert {[], ^failed} = State.time_over(failed, [timed()], after_minutes(200))
+    end
+
+    test "failure: while nobody can reach it, it has no time, and then it goes off at once" do
+      state = with_time(["switch.barn_blanket"])
+      {[], down} = State.link(state, false)
+      gone = hear(state, "switch.barn_blanket", away())
+
+      for state <- [down, gone] do
+        assert device(state, @blanket, timed()).off_at == nil
+        assert {[], ^state} = State.time_over(state, [timed()], after_minutes(100))
+      end
+
+      {[], up} = State.link(down, true)
+      assert State.next_off(up, [timed()]) == after_minutes(90)
+
+      assert {[%{service: "switch.turn_off"}], _state} =
+               State.time_over(up, [timed()], after_minutes(100))
+    end
+
+    # Home Assistant says every minute how much power a plug takes, and another level of a lamp.
+    test "success: only another state begins its time again" do
+      state = with_time(["switch.barn_blanket"])
+      same = put_in(since("on", 0), [:attributes, "power"], 80)
+
+      assert State.next_off(hear(state, "switch.barn_blanket", same), [timed()]) ==
+               after_minutes(90)
+    end
+
+    test "failure: with no moment from Home Assistant, there is nothing to count from" do
+      state = turns(with_time([]), "switch.barn_blanket")
+      assert %{state: :on, off_at: nil} = device(state, @blanket, timed())
+      assert State.next_off(state, [timed()]) == nil
+    end
+
+    test "success: a thing whose file goes has no time any more" do
+      state = with_time(["switch.barn_blanket"])
+      {[_off], state} = State.time_over(state, [timed()], after_minutes(90))
+      assert State.keep(state, [plan()]).over == %{}
+    end
+
+    defp timed do
+      [barn] = barn(@with_time)
+      barn
+    end
+
+    # The Barn with a blanket and a heater. What is on there came on at the same moment.
+    defp with_time(on) do
+      for entity <- ["switch.barn_blanket", "switch.barn_heater", "switch.barn_freezer"],
+          reduce: barn_with() do
+        state -> hear(state, entity, since(if(entity in on, do: "on", else: "off"), 0))
+      end
+    end
+
+    defp since(state, minutes),
+      do: %{state: state, attributes: %{}, since: after_minutes(minutes)}
+
+    defp after_minutes(minutes), do: DateTime.add(@on_since, minutes, :minute)
+
+    # The computer of a test can have any time zone.
+    defp by_the_clock(time) do
+      {{2026, 2, 3}, time}
+      |> :calendar.universal_time_to_local_time()
+      |> NaiveDateTime.from_erl!()
     end
   end
 
@@ -540,6 +751,7 @@ defmodule Orac.House.OnOffTest do
     end
   end
 
+  # Some keys need the yes of a person first. They are on the screen too.
   test "invariant: a key is on the screen when a press of it is accepted, and only then" do
     lit = %{
       "light.barn_reading_lamp" => %{"brightness" => 153, "color_temp_kelvin" => 2_700},
@@ -565,10 +777,11 @@ defmodule Orac.House.OnOffTest do
     for state <- states, device <- State.room(state, plan()).devices do
       accepted =
         for key <- Key.all(),
-            match?({:ok, _actions, _state}, State.key(state, plan(), device.id, key)),
+            match?({:ok, _actions, _state}, State.key(state, plan(), device.id, key, true)),
             do: key
 
       assert Enum.sort(accepted) == Enum.sort(device.keys)
+      assert device.asks -- device.keys == []
       assert device.keys -- device.has == []
       assert keys_on(device.panel) -- device.has == []
     end

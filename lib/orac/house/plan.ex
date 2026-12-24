@@ -109,6 +109,28 @@ defmodule Orac.House.Plan do
     (others -- ids(OnOff.all(devices))) ++ of_the_house ++ steps
   end
 
+  @doc """
+  The devices that a person finds on no page, because the panel of their room names other ones and has no line with `...`. One
+  that is in a group stands on the page of that group.
+  """
+  @spec on_no_page([t()]) :: [device_id :: String.t()]
+  def on_no_page(plans) do
+    shown = for plan <- plans, {:tile, id, _word} <- List.flatten(plan.panel.rows), do: id
+
+    in_groups =
+      for %{devices: devices} <- plans,
+          %OnOff{group?: true} = group <- devices,
+          group.id in shown,
+          id <- OnOff.on_its_page(group),
+          do: id
+
+    for plan <- plans,
+        %{id: id} <- plan.devices,
+        id != plan.lights,
+        id not in shown and id not in in_groups,
+        do: id
+  end
+
   # The devices that a room can need: its own, and those of each other room that a line here names, eg for the sound.
   defp used(place, things) do
     steps = Enum.flat_map(place.activities, &(&1.start ++ &1.stop))

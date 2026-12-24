@@ -18,7 +18,7 @@ defmodule Orac.House.Tiles do
 
   @typedoc """
   A tile. `on` says when it is on: while that activity of a hub runs, while all of those conditions hold, or `nil` for a
-  tile that has no state. `turns_off?` and `asks?` are those of `Orac.House.Tile`.
+  tile that has no state. `turns_off?`, `asks?` and `claude_asks?` are those of `Orac.House.Tile`.
   """
   @type t :: hub_tile() | step_tile()
 
@@ -36,6 +36,7 @@ defmodule Orac.House.Tiles do
           entity: String.t(),
           turns_off?: boolean(),
           asks?: boolean(),
+          claude_asks?: boolean(),
           on: {:activity, String.t()},
           action: HomeAssistant.action(),
           before: %{optional(activity :: String.t()) => HomeAssistant.action()},
@@ -74,6 +75,7 @@ defmodule Orac.House.Tiles do
           required(:entity) => String.t(),
           required(:turns_off?) => boolean(),
           required(:asks?) => boolean(),
+          required(:claude_asks?) => boolean(),
           required(:on) => on_by_reports(),
           required(:steps) => [Appliance.step()],
           required(:again) => %{optional(:changing | :on) => [Appliance.condition()]},
@@ -124,6 +126,7 @@ defmodule Orac.House.Tiles do
       entity: hub,
       turns_off?: false,
       asks?: false,
+      claude_asks?: false,
       on: {:activity, name},
       action: action("remote.turn_on", hub, %{activity: name}),
       before: %{},
@@ -219,6 +222,7 @@ defmodule Orac.House.Tiles do
       entity: place.id,
       turns_off?: Enum.all?(keys, &match?({_one, :power_off}, &1)),
       asks?: asks?(keys),
+      claude_asks?: asks?(keys) or only_off?(keys),
       on: on(keys),
       steps: steps(keys),
       again: Map.put(on_its_way(keys), :on, Enum.reject(playing, &is_nil/1)),
@@ -226,13 +230,14 @@ defmodule Orac.House.Tiles do
     }
   end
 
-  # An activity can turn one thing off and start another. Then a person who asks Claude for it gets it at once. Claude
-  # asks first when it only turns things off, or when a file says so of one of its keys.
-  defp asks?(keys) do
-    Enum.any?(keys, fn {one, key} -> key in one.device.type.ask end) or
-      Enum.all?(keys, fn {one, key} ->
-        key in Type.asks(one.device.type) and not Appliance.turns_on?(one, key)
-      end)
+  # A file says so of one of the keys.
+  defp asks?(keys), do: Enum.any?(keys, fn {one, key} -> key in one.device.type.ask end)
+
+  # An activity can turn one thing off and start another. Then a person who asks Claude for it gets it at once.
+  defp only_off?(keys) do
+    Enum.all?(keys, fn {one, key} ->
+      key in Type.asks(one.device.type) and not Appliance.turns_on?(one, key)
+    end)
   end
 
   # A second push is what a person does when nothing happens, so it goes out while the activity is on its way. But a second
@@ -293,7 +298,14 @@ defmodule Orac.House.Tiles do
       name: Key.label(:power_off),
       entity: hub,
       turns_off?: true,
-      asks?: true,
+      # The hub turns off each device that is behind it, except what plays the sound.
+      asks?:
+        asks?(
+          for %{device: device} = one <- here,
+              one in goes_off or (device.hub != nil and not Appliance.is?(one, "speaker")),
+              do: {one, :power_off}
+        ),
+      claude_asks?: true,
       on: {:activity, Harmony.power_off()},
       action: action("remote.turn_off", hub, %{}),
       before: before_off(by_hub, hub, things),
@@ -326,23 +338,26 @@ defmodule Orac.House.Tiles do
   # awake then, and one more push sends it to sleep. A push that is on its way never goes out twice: the
   # second one could turn a TV on.
   defp step_off(place, by_steps, [first | _] = goes_off, things) do
-    stops =
+    off = for one <- goes_off, do: {one, :power_off}
+
+    own =
       for {%{stop: [_ | _] = stop} = activity, _tile} <- by_steps,
           [_ | _] = keys <- [keys(stop, activity, things)],
           into: %{},
-          do: {activity.id, %{on: on(keys), steps: steps(keys)}}
+          do: {activity.id, keys}
 
     %{
       id: place.off,
       name: Key.label(:power_off),
       entity: place.id,
       turns_off?: true,
-      asks?: true,
+      asks?: asks?(off ++ Enum.concat(Map.values(own))),
+      claude_asks?: true,
       on: on([{first, :power_off}]),
-      steps: steps(for one <- goes_off, do: {one, :power_off}),
+      steps: steps(off),
       again: %{on: []},
       wakes: nil,
-      stops: stops
+      stops: Map.new(own, fn {id, keys} -> {id, %{on: on(keys), steps: steps(keys)}} end)
     }
   end
 

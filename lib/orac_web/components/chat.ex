@@ -3,7 +3,8 @@ defmodule OracWeb.Chat do
   The page on which a person talks to Claude.
 
   It draws the chat that the core keeps: what the person said, what Claude answers, and a line for each
-  thing that Claude did. Before Claude turns a room off, a card asks the person.
+  thing that Claude did. Before Claude turns a room off, a card asks the person. The same card asks before anything else that
+  needs a yes in this house.
   """
 
   use OracWeb, :html
@@ -49,8 +50,8 @@ defmodule OracWeb.Chat do
         <button
           :for={
             {answer, words, ring?} <- [
-              {:no, if(@ask.on?, do: "No, leave it on", else: "No"), not @yes?},
-              {:yes, "Yes, turn it off", @yes?}
+              {:no, no(@ask), not @yes?},
+              {:yes, yes(@ask), @yes?}
             ]
           }
           type="button"
@@ -96,8 +97,15 @@ defmodule OracWeb.Chat do
         do: name
   end
 
+  defp question(%{turns_off?: false} = ask), do: "#{place(ask)}: #{ask.text}?"
   defp question(%{device: nil, room: room}), do: "Turn off #{room}?"
   defp question(%{device: device, room: room}), do: "Turn off #{device} in #{room}?"
+
+  defp no(%{turns_off?: true, on?: true}), do: "No, leave it on"
+  defp no(_it_is_off_or_something_else), do: "No"
+
+  defp yes(%{turns_off?: true}), do: "Yes, turn it off"
+  defp yes(_something_else), do: "Yes"
 
   defp open?(line), do: match?(%{kind: :ask, answer: nil}, line)
 
@@ -145,10 +153,12 @@ defmodule OracWeb.Chat do
   defp place(%{room: room, device: nil}), do: room
   defp place(%{room: room, device: device}), do: "#{room}, #{device}"
 
+  defp asked(%{answer: :dropped}), do: "Nothing was sent"
+  defp asked(%{turns_off?: false, answer: :yes, text: text}), do: text
+  defp asked(%{turns_off?: false, answer: :no}), do: "Nothing was sent"
   defp asked(%{answer: :yes}), do: "Off"
   defp asked(%{answer: :no, on?: true}), do: "Left on"
   defp asked(%{answer: :no}), do: "Not turned off"
-  defp asked(%{answer: :dropped}), do: "Nothing was sent"
 
   defp trouble(:no_key), do: "Claude is not set up yet."
   defp trouble(:no_money), do: "Claude has no credit left."

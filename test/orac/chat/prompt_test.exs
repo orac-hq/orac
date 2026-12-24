@@ -115,6 +115,19 @@ defmodule Orac.Chat.PromptTest do
       on = %{"light.barn_ceiling" => %{"brightness" => 153}, "switch.barn_coffee_machine" => %{}}
       assert lines(lit(barn(), %{}), nil) == [@no_page, "The Barn: nothing runs."]
 
+      # The same moment in another time zone can be another day. So the words come from the house here.
+      heater = "type: heater\nentity: switch.barn_coffee_machine"
+      since = %{state: "on", attributes: %{}, since: ~U[2026-02-03 19:00:00Z]}
+      reports = Map.put(barn_reports(), "switch.barn_coffee_machine", since)
+      rooms = with_reports(barn(%{"home/The Barn/coffee-machine.device" => heater}), reports)
+      off_at = Enum.find_value(hd(rooms).devices, & &1.off_at)
+      until = Calendar.strftime(off_at, "%a %H:%M")
+
+      assert lines(rooms, nil) == [
+               @no_page,
+               "The Barn: nothing runs. On: Coffee Machine until #{until}."
+             ]
+
       assert lines(lit(barn(), on), nil) == [
                @no_page,
                "The Barn: nothing runs. On: Ceiling at 60, Coffee Machine."

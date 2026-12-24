@@ -67,12 +67,40 @@ defmodule Orac.Chat.CallTest do
     end
   end
 
+  # The card says what goes off, and for anything else it has the words of the page.
+  test "success: it knows which calls turn something off" do
+    [barn] =
+      plans(%{
+        "home/barn/box.device" => @box <> "  Good bye: Standby\nask: Record",
+        "home/barn/activities/watch.activity" => "remote: box"
+      })
+
+    rooms = [State.room(%State{linked?: true}, barn)]
+
+    for {keys, answer} <- [
+          {["record"], false},
+          {["Shuffle"], false},
+          {["record", "power_off"], true},
+          {["Good bye"], true}
+        ] do
+      assert {keys, Call.turns_off?(press(keys, rooms))} == {keys, answer}
+    end
+
+    for {tile, answer} <- [{"watch", false}, {"off", true}] do
+      input = %{"room" => "home/barn", "tile" => "home/barn/#{tile}"}
+      call = Call.read(%{"id" => "call_1", "name" => "push_tile", "input" => input}, rooms)
+      assert {tile, Call.turns_off?(call)} == {tile, answer}
+    end
+  end
+
   # A push on their tiles asks nobody either. A file can say something else, eg for a freezer.
   test "success: a light, a plug and a group go off with no question, unless their file says so" do
     [barn] = barn()
 
+    on = %{"switch.barn_freezer" => %{}, "switch.barn_coffee_machine" => %{}}
+
     state =
-      for {entity, report} <- barn_reports(), reduce: %State{linked?: true} do
+      for {entity, report} <- barn_reports(on), reduce: %State{linked?: true} do
         state -> state |> State.hear(entity, report) |> elem(1)
       end
 

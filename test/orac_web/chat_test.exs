@@ -6,7 +6,16 @@ defmodule OracWeb.ChatTest do
   alias Orac.House.Room
 
   @room %Room{id: "den", name: "Den", answering?: true, tiles: [], remote: nil, volume: nil}
-  @off %{id: "9", kind: :ask, room: "Den", device: nil, on?: true, answer: nil}
+  @off %{
+    id: "9",
+    kind: :ask,
+    room: "Den",
+    device: nil,
+    text: "Off",
+    turns_off?: true,
+    on?: true,
+    answer: nil
+  }
 
   test "success: an empty chat has the field alone, and nothing to begin again" do
     page = chat([])
@@ -53,6 +62,22 @@ defmodule OracWeb.ChatTest do
       page = chat([@off], state: :asking, yes?: yes?)
       assert ids(page, "#ask [data-ring]") == [answer]
       assert ids(page, "#ask [data-codes~=KeyA]") == [answer]
+    end
+  end
+
+  # A file of the house can say that a key asks first, eg the one that records.
+  test "success: a question about anything else has the words of the page" do
+    record = %{@off | device: "Box", text: "Record", turns_off?: false}
+    page = chat([record])
+    assert text(page, "#ask-what") == "Den, Box: Record?"
+    assert {text(page, "#ask-no"), text(page, "#ask-yes")} == {"NoA", "Yes"}
+
+    for {answer, words} <- [
+          {:yes, "Den, Box Record"},
+          {:no, "Den, Box Nothing was sent"},
+          {:dropped, "Den, Box Nothing was sent"}
+        ] do
+      assert text(chat([%{record | answer: answer}]), ".line-did") == words
     end
   end
 

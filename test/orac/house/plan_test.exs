@@ -86,6 +86,35 @@ defmodule Orac.House.PlanTest do
              ]
     end
 
+    # Somebody wrote the panel of the loft before the other lamps came. The two in the group stand on its page.
+    test "success: the house says which devices a person finds on no page" do
+      files = %{
+        "home/loft/tv.device" => "type: samsung-tv\nentity: media_player.tv",
+        "home/loft/lamp.device" => "type: light\nentity: light.lamp",
+        "home/loft/desk.device" => "type: light\nentity: light.desk",
+        "home/loft/shelf.device" => "type: light\nentity: light.shelf",
+        "home/loft/work.device" => "type: group\ndevices: desk, shelf",
+        "home/hall/lamp.device" => "type: light\nentity: light.hall"
+      }
+
+      nowhere = &(files |> Map.merge(&1) |> plans() |> Plan.on_no_page() |> Enum.sort())
+      assert nowhere.(%{}) == []
+
+      for {panel, away} <- [
+            {"TV", ["home/loft/desk", "home/loft/lamp", "home/loft/shelf", "home/loft/work"]},
+            {"TV, Work", ["home/loft/lamp"]},
+            {"TV, Lights", ["home/loft/work"]},
+            {"TV\n...", []}
+          ] do
+        assert {panel, nowhere.(%{"home/loft/loft.orac" => panel})} == {panel, away}
+      end
+    end
+
+    test "success: a thing with show: no is on no page, because a person wants it so" do
+      lamp = "type: light\nentity: light.lamp\nshow: no"
+      assert Plan.on_no_page(plans(%{"home/loft/lamp.device" => lamp})) == []
+    end
+
     # A hub also answers while everything behind it is off. A speaker can be for another room.
     test "success: a hub answers for it, or else its TV and its players, and a speaker only where it is alone" do
       answers = fn files -> files |> plans() |> Enum.map(& &1.answers) end

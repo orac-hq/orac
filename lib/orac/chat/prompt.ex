@@ -79,8 +79,11 @@ defmodule Orac.Chat.Prompt do
     points of 100. "A bit brighter" is 2 presses. The device Lights has every light of its room. What
     belongs to no one room is in the room of the whole house.
   - When they want a TV, a player, a speaker or a whole room off, call the tool for it straight away.
-    The app then asks them itself, with a button, and waits for their touch. If they say no, or do not
-    answer, leave it on. You have no other way to turn it off, so do not look for one.
+    The app then asks them itself, with a button, and waits for their touch. It does the same for what
+    must stay on, eg a freezer. If they say no, or do not answer, leave it on. You have no other way to
+    turn it off, so do not look for one.
+  - Some things go off by themselves after a time, eg a heater. The state of the rooms then says until
+    when, eg "Heater until Thu 22:15". You cannot change that time.
   - One press of a volume key changes the level by #{State.volume_step()} points of 100. "A bit louder" is 3 presses. When a
     room shows no volume, the app does not know its level. Then say only that you turned it up or down.
 
@@ -242,8 +245,13 @@ defmodule Orac.Chat.Prompt do
   defp group?(%{panel: %{rows: rows}}),
     do: Enum.any?(List.flatten(rows), &match?({:tile, _id, _word}, &1))
 
-  defp lit(%{name: name, levels: %{brightness: level}}), do: "#{name} at #{level}"
-  defp lit(%{name: name}), do: name
+  defp lit(device), do: "#{device.name}#{level_of(device.levels)}#{until(device.off_at)}"
+
+  defp level_of(%{brightness: level}), do: " at #{level}"
+  defp level_of(_no_level), do: ""
+
+  defp until(nil), do: ""
+  defp until(off_at), do: Calendar.strftime(off_at, " until %a %H:%M")
 
   defp runs(%{remote: %{name: name, state: :changing}}), do: "#{name} is starting"
   defp runs(%{remote: %{name: name, state: :on}}), do: "#{name} is on"
@@ -339,6 +347,9 @@ defmodule Orac.Chat.Prompt do
   defp level(nil), do: ""
   defp level(:unknown), do: " The app does not know the level of this room."
   defp level(level), do: " The volume was #{level} before."
+
+  defp refusal(:asks),
+    do: "The app has to ask the person first. Call the tool once more, and it does."
 
   defp refusal(:no_answer), do: "The app cannot reach it now."
   defp refusal(:changing), do: "The room is still busy with a start or an off."

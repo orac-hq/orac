@@ -14,18 +14,21 @@ defmodule Orac.House.Device do
   - `keys`: the ones of them that work now. While the hub starts an activity or turns the room off,
     only the volume and the mute work. In a room with no hub, the keys of a television work while it
     is on, and its key for on works only if Home Assistant can turn it on.
-  - `asks`: the ones of `has` that Claude presses only after a person said yes. They can turn a TV, a player or a speaker
-    off, or a file of the house says so. A light, a plug and a group go off at once.
+  - `asks`: the ones of `has` that need the yes of a person first now, because a file of the house says so. A press gives
+    `{:error, :asks}` there, as `Orac.House` says.
+  - `claude_asks`: the ones of `has` that Claude presses only after a person said yes: those of `asks`, and each key that can
+    turn a TV, a player or a speaker off.
   - `off?`: whether the app knows that it is off. It never knows that of a device that only a hub reaches,
     so there this is always `false`.
   - `volume`: the level that its volume keys change, as in `Orac.House.Room`.
   - `panel`: what a screen draws for it, as `Orac.House.Panel` says.
   - `words`: the keys that have another word here than in `Orac.House.Key`, eg `%{input_hdmi_1: "TV Box"}`. Each key that
     only its own files have is here too.
-  - `push`: what a push on its tile does. `:acts` turns it on or off at once, and `:opens` only opens its panel.
+  - `push`: what a push on its tile does. `:acts` turns it on or off at once, `:asks` does so after a person said yes, and
+    `:opens` only opens its panel.
   - `levels`: what each of its levels is at, from 0 to 100, eg `%{brightness: 60}`. A thing that is off has none.
   - `chosen`: the keys that are on now, eg `[:colour_warm]`.
-  - `off_at`: when Orac turns it off, by the clock of the house, or `nil`.
+  - `off_at`: when it goes off by itself, by the clock of the house, or `nil`. Its file has `off after` then.
   """
 
   alias Orac.House.{Key, Panel, Room, Tile}
@@ -44,6 +47,7 @@ defmodule Orac.House.Device do
     levels: %{},
     chosen: [],
     asks: [],
+    claude_asks: [],
     panel: %Panel{rows: []},
     words: %{}
   ]
@@ -57,11 +61,12 @@ defmodule Orac.House.Device do
           has: [Key.t() | String.t()],
           keys: [Key.t() | String.t()],
           asks: [Key.t() | String.t()],
+          claude_asks: [Key.t() | String.t()],
           off?: boolean(),
           volume: Room.volume() | nil,
           panel: Panel.t(),
           words: %{optional(Key.t() | String.t()) => String.t()},
-          push: :acts | :opens,
+          push: :acts | :asks | :opens,
           levels: %{optional(Panel.block()) => 0..100},
           chosen: [Key.t()],
           off_at: NaiveDateTime.t() | nil

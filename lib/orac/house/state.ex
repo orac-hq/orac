@@ -102,7 +102,8 @@ defmodule Orac.House.State do
             paused: MapSet.new(),
             off: %{},
             used: MapSet.new(),
-            wanted: %{}
+            wanted: %{},
+            over: %{}
 
   @typedoc """
   A push that is on its way or came to nothing, a push whose key went out and that has not gone out itself, a
@@ -125,8 +126,8 @@ defmodule Orac.House.State do
           | {:level, 0..100}
 
   @typedoc """
-  What an entity last said about itself, and whether it is away since then. For a speaker that starts to play
-  its television, `back_to` is the level that it had before.
+  What an entity last said about itself, since when it is so, and whether it is away now. For a speaker that starts to
+  play its television, `back_to` is the level that it had before.
 
   When Home Assistant is done with a start, and the hub has not said yet that the activity runs, `last_word` is
   `:awaited`. After some seconds it is `:late`, and the activity counts as started.
@@ -134,6 +135,7 @@ defmodule Orac.House.State do
   @type heard :: %{
           state: String.t(),
           attributes: map(),
+          since: DateTime.t() | nil,
           away?: boolean(),
           back_to: 1..100 | nil,
           last_word: :awaited | :late | nil
@@ -170,7 +172,10 @@ defmodule Orac.House.State do
   @type about ::
           String.t() | {:off | :last_word, remote :: String.t()} | {:wanted, entity :: String.t()}
 
-  @typedoc "What the app knows. `used` has the hubs in whose room somebody used something else since the last push."
+  @typedoc """
+  What the app knows. `used` has the hubs in whose room somebody used something else since the last push. `over` has each
+  light and plug that got its "off" because its time was over, with the moment from which that time counted.
+  """
   @type t :: %__MODULE__{
           linked?: boolean(),
           heard: %{String.t() => heard()},
@@ -179,7 +184,8 @@ defmodule Orac.House.State do
           paused: MapSet.t({remote :: String.t(), device :: String.t() | nil}),
           off: %{(remote :: String.t()) => off()},
           used: MapSet.t(remote :: String.t()),
-          wanted: Wanted.t()
+          wanted: Wanted.t(),
+          over: %{(entity :: String.t()) => since :: DateTime.t()}
         }
 
   # The bit of `supported_features` that says that Home Assistant can turn a device on.
@@ -266,18 +272,35 @@ defmodule Orac.House.State do
 
   @doc """
   A push on a tile: the actions to send, and what the app then knows. It is the tile of an activity, the one for off, or the
-  one of a light, a plug or a group.
+  one of a light, a plug or a group. `said_yes?` is for a push after the question that some of them need.
   """
-  @spec push(t(), Plan.t(), String.t()) ::
+  @spec push(t(), Plan.t(), String.t(), said_yes? :: boolean()) ::
           {:ok, [HomeAssistant.action()], t()} | {:error, House.refusal()}
-  def push(state, plan, tile_id) do
+  def push(state, plan, tile_id, said_yes? \\ false) do
     plan = there(state, plan)
 
     case Plan.on_off(plan, tile_id) do
-      nil -> push_tile(state, plan, tile_id)
-      thing -> with_wanted(state, OnOff.push(thing, state))
+      nil ->
+        asks? = not said_yes? and tile_asks?(state, plan, tile_id)
+        state |> push_tile(plan, tile_id) |> only_after_yes(asks?)
+
+      thing ->
+        asks? = not said_yes? and OnOff.asks?(thing, :push, state)
+        state |> with_wanted(OnOff.push(thing, state)) |> only_after_yes(asks?)
     end
   end
+
+  # What is on its way already has had its yes.
+  defp tile_asks?(state, plan, tile_id) do
+    case Plan.tile(plan, tile_id) do
+      {:ok, %{asks?: true} = tile} -> shown(state, plan, tile) != :changing
+      _it_never_asks_or_is_gone -> false
+    end
+  end
+
+  # Nobody has to answer a question about something that does not work now.
+  defp only_after_yes({:ok, _actions, _state}, true), do: {:error, :asks}
+  defp only_after_yes(result, _asks?), do: result
 
   defp with_wanted(state, {:ok, actions, wanted}), do: {:ok, actions, %{state | wanted: wanted}}
   defp with_wanted(_state, {:error, reason}), do: {:error, reason}
@@ -314,16 +337,46 @@ defmodule Orac.House.State do
   The key for on of a player in a room with no hub does what a tile does. Its first action is the one for that player, and
   it has none when the push has nothing to send. And a key of a light, a plug or a group has one action for each thing that
   has to change.
+
+  `said_yes?` is as for `push/4`.
   """
-  @spec key(t(), Plan.t(), :activity | String.t(), Key.t() | String.t()) ::
+  @spec key(t(), Plan.t(), :activity | String.t(), Key.t() | String.t(), said_yes? :: boolean()) ::
           {:ok, [HomeAssistant.action()], t()} | {:error, House.refusal()}
-  def key(state, plan, of \\ :activity, key) do
+  def key(state, plan, of \\ :activity, key, said_yes? \\ false) do
     plan = there(state, plan)
 
     case Plan.on_off(plan, of) do
-      nil -> key_of_room(state, plan, of, key)
-      thing -> with_wanted(state, OnOff.key(thing, key, state))
+      nil ->
+        asks? = not said_yes? and key in asks_of(state, plan, of)
+        state |> key_of_room(plan, of, key) |> only_after_yes(asks?)
+
+      thing ->
+        asks? = not said_yes? and OnOff.asks?(thing, key, state)
+        state |> with_wanted(OnOff.key(thing, key, state)) |> only_after_yes(asks?)
     end
+  end
+
+  defp asks_of(state, plan, of) do
+    case controls(state, plan, of) do
+      {:ok, controls} -> asks(state, plan, controls)
+      {:error, _no_keys} -> []
+    end
+  end
+
+  # The keys that need a yes now. One that does what a tile does asks where that tile asks.
+  defp asks(state, plan, %{has: has, asks: asks, uses: uses}) do
+    Enum.filter(has, fn key ->
+      case uses[key] do
+        {:push, tile_id} -> tile_asks?(state, plan, tile_id)
+        _its_own_use -> key in asks
+      end
+    end)
+  end
+
+  # Claude asks for each of them too.
+  defp both_ask(state, plan, controls) do
+    asks = asks(state, plan, controls)
+    {asks, Enum.filter(controls.has, &(&1 in asks or &1 in controls.claude_asks))}
   end
 
   defp key_of_room(state, plan, of, key) do
@@ -507,7 +560,44 @@ defmodule Orac.House.State do
 
     next = Map.filter(state.next, fn {_hub, tile} -> tile.id in tiles end)
     lit = for plan <- plans, thing <- plan.on_off, entity <- OnOff.entities(thing), do: entity
-    %{state | asked: asked, next: next, wanted: Map.take(state.wanted, lit)}
+    {wanted, over} = {Map.take(state.wanted, lit), Map.take(state.over, lit)}
+    %{state | asked: asked, next: next, wanted: wanted, over: over}
+  end
+
+  @doc "When the next light or plug goes off by itself, because its file has `off after`. It is `nil` when none does."
+  @spec next_off(t(), [Plan.t()]) :: DateTime.t() | nil
+  def next_off(state, plans) do
+    moments = for {_thing, _entity, moment} <- off_times(state, plans), do: moment
+    Enum.min(moments, DateTime, fn -> nil end)
+  end
+
+  @doc """
+  Turns off each light and each plug whose time is over. Each of them gets one action. When that one does nothing, the tile
+  says so, as after a push.
+  """
+  @spec time_over(t(), [Plan.t()], now :: DateTime.t()) :: {[HomeAssistant.action()], t()}
+  def time_over(state, plans, now) do
+    over =
+      for {thing, entity, moment} <- off_times(state, plans),
+          DateTime.compare(moment, now) != :gt,
+          do: {entity, thing}
+
+    over
+    |> Enum.uniq_by(fn {entity, _thing} -> entity end)
+    |> Enum.map_reduce(state, fn {entity, thing}, state ->
+      {action, wanted} = OnOff.time_over(thing, entity, state)
+      since = state.heard[entity].since
+      {action, %{state | wanted: wanted, over: Map.put(state.over, entity, since)}}
+    end)
+  end
+
+  # Each thing says it for itself, so a group has nothing to add.
+  defp off_times(state, plans) do
+    for %{on_off: things} <- plans,
+        %{group?: false} = thing <- things,
+        thing = OnOff.only(thing, &is_map_key(state.heard, &1)),
+        {entity, moment} <- OnOff.off_times(thing, state),
+        do: {thing, entity, moment}
   end
 
   @doc "The room as a screen shows it."
@@ -532,17 +622,19 @@ defmodule Orac.House.State do
   end
 
   defp update(nil, report, _asked),
-    do: Map.merge(report, %{away?: report.state == "unavailable", back_to: nil, last_word: nil})
+    do: said(report, %{away?: report.state == "unavailable", back_to: nil, last_word: nil})
 
   defp update(last, %{state: "unavailable"}, _asked), do: go_away(last)
 
   defp update(last, report, asked) do
-    Map.merge(report, %{
+    said(report, %{
       away?: false,
       back_to: back_to(last, report, asked),
       last_word: last_word(last, report)
     })
   end
+
+  defp said(report, more), do: %{since: nil} |> Map.merge(report) |> Map.merge(more)
 
   # An entity that goes away keeps what it last said about itself.
   defp go_away(last), do: %{last | away?: true, back_to: nil}
@@ -1197,7 +1289,8 @@ defmodule Orac.House.State do
       name: tile.name,
       state: shown(state, plan, tile),
       turns_off?: tile.turns_off?,
-      asks?: tile.asks?
+      asks?: tile_asks?(state, plan, tile.id),
+      claude_asks?: tile.claude_asks?
     }
   end
 
@@ -1240,13 +1333,16 @@ defmodule Orac.House.State do
   defp remote(state, plan) do
     case activity(state, plan) do
       {:ok, controls, progress} ->
+        {asks, claude_asks} = both_ask(state, plan, controls)
+
         remote = %Remote{
           id: controls.id,
           name: controls.name,
           state: progress,
           has: controls.has,
           keys: working(state, plan, controls),
-          asks: controls.asks,
+          asks: asks,
+          claude_asks: claude_asks,
           text: text(state, controls),
           panel: controls.panel,
           words: controls.words
@@ -1291,13 +1387,16 @@ defmodule Orac.House.State do
   defp device(state, _plan, %OnOff{} = thing), do: OnOff.device(thing, state)
 
   defp device(state, plan, controls) do
+    {asks, claude_asks} = both_ask(state, plan, controls)
+
     %Device{
       id: controls.id,
       name: controls.name,
       state: nil,
       has: controls.has,
       keys: working(state, plan, controls),
-      asks: controls.asks,
+      asks: asks,
+      claude_asks: claude_asks,
       off?: controls.asleep != [] and Enum.all?(controls.asleep, &holds?(state, &1)),
       volume: volume(state, plan, controls.level),
       panel: controls.panel,

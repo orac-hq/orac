@@ -86,6 +86,36 @@ defmodule Orac.House.ServerTest do
     assert [%{entity: "remote.loft_apple_tv"}] = sent()
   end
 
+  # Somebody adds a device, and does not think of the panel that they wrote before.
+  test "failure: for a device on no page, the log names the panel that could have it, and says so once",
+       context do
+    log_from(Server, :info)
+
+    log =
+      capture_log([level: :info], fn ->
+        save(context, "home/loft/loft.orac", "Watch Apple TV\nTV, Apple TV\n")
+        save(context, "home/loft/lamp.device", "type: light\nentity: light.loft\n")
+        save(context, "home/loft/heater.device", "type: heater\nentity: switch.loft_heater\n")
+      end)
+
+    for thing <- ["lamp", "heater"] do
+      line =
+        "home/loft/#{thing} is on no page. Name it in loft.orac, or add a line with ... there"
+
+      assert {thing, length(String.split(log, line))} == {thing, 2}
+    end
+
+    refute log =~ "home/loft/lights is on no page"
+    refute log =~ "home/loft/tv is on no page"
+
+    quiet =
+      capture_log([level: :info], fn ->
+        save(context, "home/loft/loft.orac", "Watch Apple TV\nTV, Apple TV\n...\n")
+      end)
+
+    refute quiet =~ "is on no page"
+  end
+
   test "success: a room that is gone takes nothing, and a key that was down there ends",
        context do
     %{house: house} = context

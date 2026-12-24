@@ -180,7 +180,7 @@ defmodule Orac.House.ControlsTest do
     end
 
     # The Radio has two keys that only its file has.
-    test "success: Claude asks before a key that can turn it off, or that a file has a question for" do
+    test "success: a key asks where the file says so, and Claude asks before one that can turn it off too" do
       [attic] =
         plans(%{
           "home/attic/radio.device" => """
@@ -197,9 +197,28 @@ defmodule Orac.House.ControlsTest do
         })
 
       radio = device(attic, "home/attic/radio")
-      assert Enum.sort(radio.asks) == [:power_off, :record, :sleep, "Sleep now"]
+      assert radio.asks == [:record]
+      assert Enum.sort(radio.claude_asks) == [:power_off, :record, :sleep, "Sleep now"]
       assert [listen] = attic.activities
-      assert Enum.sort(listen.asks) == [:record, "Sleep now"]
+      assert listen.asks == [:record]
+      assert Enum.sort(listen.claude_asks) == [:record, "Sleep now"]
+    end
+
+    # The volume keys of the TV go to the speaker.
+    test "success: what plays the sound says whether the volume keys ask, on each page that has them" do
+      [attic] =
+        plans(%{
+          "home/attic/tv.device" =>
+            "type: samsung-tv\nentity: media_player.tv\nsound: speaker\nask: Mute, Home",
+          "home/attic/speaker.device" =>
+            "type: speaker\nentity: media_player.speaker\nask: Volume up",
+          "home/attic/activities/watch.activity" => "remote: tv"
+        })
+
+      assert [watch] = attic.activities
+
+      for page <- [device(attic, "home/attic/tv"), device(attic, "home/attic/speaker"), watch],
+          do: assert({page.id, page.asks -- [:home]} == {page.id, [:volume_up]})
     end
   end
 

@@ -13,8 +13,8 @@ defmodule Orac.HomeAssistant.LinkTest do
     test "success: the house hears the state of its own kit, then that Home Assistant is up" do
       connect()
       reports = reports_before_up()
-      assert reports["remote.den"] == hub_report("PowerOff")
-      assert reports["media_player.den"] == speaker_report(30)
+      assert reports["remote.den"] == heard(hub_report("PowerOff"))
+      assert reports["media_player.den"] == heard(speaker_report(30))
       assert Enum.sort(Map.keys(reports)) == Enum.sort(den().entities)
     end
 
@@ -22,14 +22,32 @@ defmodule Orac.HomeAssistant.LinkTest do
       session = connect_and_wait()
       Server.push(session, Server.changed("sun.sun", %{state: "below_horizon", attributes: %{}}))
       Server.push(session, Server.changed("remote.den", hub_report("Watch TV", "Watch TV")))
-      report = hub_report("Watch TV", "Watch TV")
-      assert_receive {:home_assistant, {:state, "remote.den", ^report}}
+      heard = heard(hub_report("Watch TV", "Watch TV"))
+      assert_receive {:home_assistant, {:state, "remote.den", ^heard}}
       refute_received {:home_assistant, {:state, "sun.sun", _report}}
+    end
+
+    # Home Assistant writes each moment with its own time zone, and it can leave one out.
+    test "success: the house hears since when a thing is in its state" do
+      report = Map.put(hub_report("PowerOff"), :last_changed, "2026-02-03T20:30:00.123456+01:00")
+      connect(states: [state(remote(), report)])
+      assert %{"remote.den" => %{since: ~U[2026-02-03 19:30:00.123456Z]}} = reports_before_up()
+      assert_received {:session, session}
+
+      for {changed, since} <- [
+            {"2026-02-03T21:00:00+00:00", ~U[2026-02-03 21:00:00Z]},
+            {"a moment ago", nil},
+            {nil, nil}
+          ] do
+        report = Map.put(hub_report("PowerOff"), :last_changed, changed)
+        Server.push(session, Server.changed("remote.den", report))
+        assert_receive {:home_assistant, {:state, "remote.den", %{since: ^since}}}
+      end
     end
 
     # A speaker that turns to its television shows that the television came on. The rest can hold a token.
     test "success: the log has each change, with the television of a speaker, and no more of it" do
-      log_from(:debug)
+      log_from(Link, :debug)
       report = television_report(30)
       picture = "/api/media_player_proxy/media_player.den?token=a.token"
 
@@ -39,9 +57,9 @@ defmodule Orac.HomeAssistant.LinkTest do
 
           for source <- ["TV", "Radio"] do
             more = %{"source" => source, "entity_picture" => picture}
-            report = %{report | attributes: Map.merge(report.attributes, more)}
-            Server.push(session, Server.changed(speaker(), report))
-            assert_receive {:home_assistant, {:state, _speaker, ^report}}
+            attributes = Map.merge(report.attributes, more)
+            Server.push(session, Server.changed(speaker(), %{report | attributes: attributes}))
+            assert_receive {:home_assistant, {:state, _speaker, %{attributes: ^attributes}}}
           end
         end)
 
@@ -52,7 +70,7 @@ defmodule Orac.HomeAssistant.LinkTest do
     end
 
     test "failure: the house hears what Home Assistant does not have yet, and the log names it" do
-      log_from(:info)
+      log_from(Link, :info)
 
       log =
         capture_log([level: :info], fn ->
@@ -151,9 +169,9 @@ defmodule Orac.HomeAssistant.LinkTest do
 
     # The link has all that the session said before this. No test begins with this report.
     defp heard_all(session) do
-      report = speaker_report(30)
-      Server.change(session, speaker(), report)
-      assert_receive {:home_assistant, {:state, "media_player.den", ^report}}
+      Server.change(session, speaker(), speaker_report(30))
+      heard = heard(speaker_report(30))
+      assert_receive {:home_assistant, {:state, "media_player.den", ^heard}}
     end
   end
 
@@ -311,7 +329,7 @@ defmodule Orac.HomeAssistant.LinkTest do
     end
 
     test "invariant: the log has each step of it, and none of the text" do
-      log_from(:debug)
+      log_from(Link, :debug)
 
       log =
         capture_log([level: :debug], fn ->
@@ -394,9 +412,9 @@ defmodule Orac.HomeAssistant.LinkTest do
         let_time_pass(:ping)
         assert_receive :pinged
         # The server says this after its answer, so the link has the answer by then.
-        report = speaker_report(level)
-        Server.push(session, Server.changed(speaker(), report))
-        assert_receive {:home_assistant, {:state, _speaker, ^report}}
+        Server.push(session, Server.changed(speaker(), speaker_report(level)))
+        heard = heard(speaker_report(level))
+        assert_receive {:home_assistant, {:state, _speaker, ^heard}}
       end
 
       refute_received {:home_assistant, :down}
@@ -550,14 +568,11 @@ defmodule Orac.HomeAssistant.LinkTest do
     end
   end
 
-  # The log of the tests has only warnings. This one has more of the link.
-  defp log_from(level) do
-    Logger.put_module_level(Link, level)
-    on_exit(fn -> Logger.delete_module_level(Link) end)
-  end
-
   # Each test has its own process, so the name of the link follows from it.
   defp link, do: {:global, {__MODULE__, self()}}
 
   defp state(entity, report), do: Map.put(report, :entity_id, entity)
+
+  # As the house gets this report. The server of these tests does not say since when, unless a test does.
+  defp heard(report), do: Map.put(report, :since, nil)
 end

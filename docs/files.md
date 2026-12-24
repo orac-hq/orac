@@ -9,8 +9,6 @@ You can change them with any text editor. Orac takes a new file or a changed one
 Orac reads all these files, and the log says what is wrong in one. It runs the lights, the plugs, the TVs, the players and the speakers, groups of them, and the activities of each room. The rest comes later:
 
 - **The activities for the whole house**, and a step of an activity for a light, a plug, a group or a room. The log names those that you have.
-- **`off after`.** Nothing goes off by itself yet, so do not count on it for a heater or a blanket.
-- **`ask`.** Claude asks you first before it turns off a TV, a player or a speaker, but a push with your hand does not show a question yet. A light or a plug with `ask: Off` does not go off in Orac at all yet.
 - **A plug or a switch without `type`.** Orac shows it nowhere yet, because it does not know what is in it. The log names it.
 - **`area`, `home assistant` and the type that a device gets by itself.** Orac does not look for devices in Home Assistant yet.
 
@@ -110,7 +108,21 @@ inputs:
   Record Player: Aux
 ```
 
-Claude asks you before each key that can turn a TV, a player or a speaker off. A key of your own is such a key when its command has the word `power`, `off`, `standby`, `sleep` or `suspend` in it. A light, a plug and a group go off at once, unless their file has `ask: Off`.
+### A thing that must stay on
+
+Write `ask: Off` for a freezer. Then nobody turns it off with one push: Orac asks first, for a hand and for Claude. A push on a group with the freezer in it leaves the freezer alone. The question comes only when a push does something, so nobody has to answer for a freezer that is off already.
+
+Claude asks you too before each key that can turn a TV, a player or a speaker off, with no line for it. A key of your own is such a key when its command has the word `power`, `off`, `standby`, `sleep` or `suspend` in it. A light, a plug and a group go off at once, unless their file has `ask: Off`.
+
+### A thing that gets hot
+
+Write `off after: 90 minutes` for an electric blanket. Orac turns it off when it has been on for so long, whoever turned it on. A thing with `type: heater` goes off after 2 hours, also with no such line. A line in a group counts for everything in it, apart from a thing that asks first, and the shorter time counts.
+
+- The time counts from the moment that Home Assistant has for the thing. This moment starts again when Home Assistant starts, and when the plug was away from the Wi-Fi.
+- Orac sends one Off. If the thing stays on, its tile shows that, and Orac does not try again.
+- Orac cannot turn anything off while it does not run, or while Home Assistant does not answer. It does so as soon as both are back.
+
+So do not leave a heater alone because it has this line. It helps when you forget one. It protects nobody.
 
 ## An activity: `.activity`
 
@@ -197,7 +209,7 @@ A line is a row, and a comma puts two things beside each other. Each word is one
 - **A block** is several keys that belong together, eg `Remote`.
 - **In the panel of a room**, a device or an activity goes by its name, eg `Reading Lamp`. The first line is the row of the room on the page `Rooms`. Put its activities there, because the remote of the room has only these. The other lines are its page `Devices`.
 - **In `home.orac`**, the first line has what is for the whole house, eg a group. Below it, the names of the rooms give their order, as in [the one of the made-up house](../priv/made-up-house/home/home.orac). The other rooms come after them, by name.
-- **`...`** is everything that no line names. Without it, the panel of a room shows only what it names, and a new device is on no page. The same goes for `home.orac`.
+- **`...`** is everything that no line names. Without it, the panel of a room shows only what it names, and a new device is on no page. The same goes for `home.orac`, unless it names only rooms.
 - **`[PlayStation](HDMI 2)`** gives a key or a device a word of your own.
 - **A line that starts with `#`** is a note here too.
 

@@ -26,14 +26,15 @@ defmodule Orac.House.Controls do
     :level,
     :keyboard,
     asks: [],
+    claude_asks: [],
     asleep: [],
     words: %{},
     panel: %Panel{rows: []}
   ]
 
   @typedoc """
-  `uses` says what each key does, and `has` has the keys in the order for a screen. `asks`, `words` and `panel` are those of
-  `Orac.House.Device`. `level` is the entity that reports the level of the sound. `asleep` is what has to be so while a
+  `uses` says what each key does, and `has` has the keys in the order for a screen. `asks`, `claude_asks`, `words` and
+  `panel` are those of `Orac.House.Device`. `level` is the entity that reports the level of the sound. `asleep` is what has to be so while a
   device is off. It is empty for a device with no report. `keyboard` is how a text goes to an activity.
   """
   @type t :: %__MODULE__{
@@ -43,6 +44,7 @@ defmodule Orac.House.Controls do
           has: [Key.t() | String.t()],
           level: String.t() | nil,
           asks: [Key.t() | String.t()],
+          claude_asks: [Key.t() | String.t()],
           asleep: [Appliance.condition()],
           keyboard: Keyboard.t() | nil,
           words: %{(Key.t() | String.t()) => String.t()},
@@ -64,7 +66,7 @@ defmodule Orac.House.Controls do
     sound = sound(appliance, things)
     uses = appliance |> uses(sound) |> plain_power() |> start_by_tile(appliance, activities)
 
-    controls = controls(device, uses, device.type, device)
+    controls = controls(device, uses, device.type, sound, device)
     %{controls | asleep: asleep(appliance), level: sound && sound.player}
   end
 
@@ -90,14 +92,15 @@ defmodule Orac.House.Controls do
           t()
   def of_activity(activity, nil, sound, _things) do
     uses = if sound, do: sound |> Appliance.uses() |> Map.take(Key.sound()), else: %{}
-    %{controls(activity, uses, Type.new("activity"), activity) | level: sound && sound.player}
+    controls = controls(activity, uses, Type.new("activity"), sound, activity)
+    %{controls | level: sound && sound.player}
   end
 
   def of_activity(activity, %{device: %{type: type}} = appliance, _sound, things) do
     sound = sound(appliance, things)
     uses = appliance |> uses(sound) |> Map.take(Key.remote() ++ named(activity.rows, type))
-    controls = %{controls(activity, uses, type, activity) | keyboard: Keyboard.new(appliance)}
-    %{controls | level: sound && sound.player}
+    controls = controls(activity, uses, type, sound, activity)
+    %{controls | keyboard: Keyboard.new(appliance), level: sound && sound.player}
   end
 
   @doc "The device that the sound of this one comes from, as far as Orac can change its volume, or `nil`."
@@ -166,7 +169,7 @@ defmodule Orac.House.Controls do
 
   defp inputs(type), do: for(%{key: key, input?: true} <- type.keys, do: key)
 
-  defp controls(%{id: id, name: name}, uses, type, %{rows: rows, standard: standard}) do
+  defp controls(%{id: id, name: name}, uses, type, sound, %{rows: rows, standard: standard}) do
     own = for %{key: key} <- type.keys, is_binary(key), do: key
     has = Enum.filter(Key.all() ++ own, &is_map_key(uses, &1))
     words = Type.own_words(type, has)
@@ -178,7 +181,23 @@ defmodule Orac.House.Controls do
         inputs: Enum.filter(inputs(type), &(&1 in has))
       })
 
-    asks = for key <- Type.asks(type), key in has, do: key
-    %__MODULE__{id: id, name: name, uses: uses, has: has, asks: asks, words: words, panel: panel}
+    ask = ask(type, sound)
+
+    %__MODULE__{
+      id: id,
+      name: name,
+      uses: uses,
+      has: has,
+      asks: Enum.filter(has, &(&1 in ask)),
+      claude_asks: Enum.filter(has, &(&1 in ask or &1 in Type.asks(type))),
+      words: words,
+      panel: panel
+    }
+  end
+
+  # The volume keys go to what plays the sound. So the file of that one says whether they ask first.
+  defp ask(type, sound) do
+    of_sound = if sound, do: sound.device.type.ask, else: []
+    (type.ask -- Key.sound()) ++ Enum.filter(of_sound, &(&1 in Key.sound()))
   end
 end

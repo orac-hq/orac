@@ -100,6 +100,16 @@ defmodule Orac.HomeAssistant.Wire do
 
   @doc "The report on an entity, from its state as Home Assistant sends it."
   @spec report(map()) :: HomeAssistant.report()
-  def report(%{"state" => state, "attributes" => attributes}),
-    do: %{state: state, attributes: attributes}
+  def report(%{"state" => state, "attributes" => attributes} = entity),
+    do: %{state: state, attributes: attributes, since: moment(entity["last_changed"])}
+
+  # Another level or another title does not change this moment, only another state does.
+  defp moment("" <> text) do
+    case DateTime.from_iso8601(text) do
+      {:ok, moment, _offset} -> moment
+      {:error, _reason} -> nil
+    end
+  end
+
+  defp moment(_nobody_says_it), do: nil
 end

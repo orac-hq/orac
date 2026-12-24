@@ -5,8 +5,8 @@ defmodule Orac.HomeAssistant do
   A link takes one action at a time and does not wait for its result. It tells its owner what it
   hears, as `{:home_assistant, event}`:
 
-  - `{:state, entity, report}`: the state of an entity. The link gives each one before `:up`, and
-    then after each change.
+  - `{:state, entity, report}`: the state of an entity, and `since` when it has that state. The link gives each one before
+    `:up`, and then after each change.
   - `{:missing, entity}`: Home Assistant does not have this entity, or not yet, or no more.
   - `:up`: Home Assistant answers, and the owner has heard every state.
   - `:down`: Home Assistant does not answer. The link tries again by itself.
@@ -20,7 +20,11 @@ defmodule Orac.HomeAssistant do
   """
 
   @type action :: %{service: String.t(), entity: String.t(), data: map()}
-  @type report :: %{state: String.t(), attributes: %{String.t() => term()}}
+  @type report :: %{
+          required(:state) => String.t(),
+          required(:attributes) => %{String.t() => term()},
+          optional(:since) => DateTime.t() | nil
+        }
 
   @type event ::
           :up

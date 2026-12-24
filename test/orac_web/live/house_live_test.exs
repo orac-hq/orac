@@ -803,16 +803,18 @@ defmodule OracWeb.HouseLiveTest do
     end
 
     # Nobody can answer a question on a screen yet.
-    test "success: a thing that asks before its Off just opens, and On works there", %{
+    @tag :capture_log
+    test "invariant: a push turns a thing that asks before its Off on, and never off", %{
       conn: conn,
       test: test
     } do
-      page = open(conn, TestHouse.start_with_the_barn(test), "/devices/home/the-barn")
+      house = TestHouse.start_with_the_barn(test)
+      page = open(conn, house, "/devices/home/the-barn")
       push_tile(page, "home/the-barn/freezer")
-      assert_patched(page, "/devices/home/the-barn/freezer")
-      assert {keys(page), keys_that_work(page)} == {~w(power_on power_off), ~w(power_on)}
-      finger(page, "power_on")
       assert turned("turn_on") == ["switch.barn_freezer"]
+      TestHouse.switched(house, "switch.barn_freezer", "on")
+      push_tile(page, "home/the-barn/freezer")
+      assert turned("turn_off") == []
     end
 
     @tag :capture_log

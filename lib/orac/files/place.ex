@@ -140,7 +140,10 @@ defmodule Orac.Files.Place do
     Enum.uniq([name, Word.title(file), file])
   end
 
-  @doc "The house with these rows for its panel. They can name rooms too, and then these rooms come first."
+  @doc """
+  The house with these rows for its panel. They can name rooms too, and then these rooms come first. A person who names only
+  rooms wants another order of them, so the house then keeps its standard rows.
+  """
   @spec arrange(t(), [[Orac.House.Panel.draft() | {:room, String.t()}]]) :: t()
   def arrange(house, rows) do
     first = for {:room, id} <- List.flatten(rows), do: id
@@ -149,6 +152,7 @@ defmodule Orac.Files.Place do
     rows =
       for row <- rows, tiles = Enum.reject(row, &match?({:room, _id}, &1)), tiles != [], do: tiles
 
+    rows = if rows == [], do: house.standard, else: rows
     %{house | rooms: Enum.sort_by(house.rooms, place), rows: rows}
   end
 end
