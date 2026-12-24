@@ -123,34 +123,36 @@ defmodule Orac.House.ServerTest do
     assert [%{entity: "remote.loft_apple_tv"}] = sent()
   end
 
-  # Somebody adds a device, and does not think of the panel that they wrote before.
+  # Somebody adds a device, and does not think of the panel that they wrote before. The log also has the lines of every other
+  # test that runs in this moment. So no other test has a room with this name.
   test "failure: for a device on no page, the log names the panel that could have it, and says so once",
        context do
     log_from(Server, :info)
 
     log =
       capture_log([level: :info], fn ->
-        save(context, "home/loft/loft.orac", "Watch Apple TV\nTV, Apple TV\n")
-        save(context, "home/loft/lamp.device", "type: light\nentity: light.loft\n")
-        save(context, "home/loft/heater.device", "type: heater\nentity: switch.loft_heater\n")
+        save(context, "home/boathouse/tv.device", "type: tv\nentity: media_player.boathouse\n")
+        save(context, "home/boathouse/boathouse.orac", "TV\n")
+        save(context, "home/boathouse/lamp.device", "type: light\nentity: light.boathouse\n")
+        save(context, "home/boathouse/heater.device", "type: heater\nentity: switch.boathouse\n")
       end)
 
     for thing <- ["lamp", "heater"] do
       line =
-        "home/loft/#{thing} is on no page. Name it in loft.orac, or add a line with ... there"
+        "home/boathouse/#{thing} is on no page. Name it in boathouse.orac, or add a line with ... there"
 
       assert {thing, length(String.split(log, line))} == {thing, 2}
     end
 
-    refute log =~ "home/loft/lights is on no page"
-    refute log =~ "home/loft/tv is on no page"
+    refute log =~ "home/boathouse/lights is on no page"
+    refute log =~ "home/boathouse/tv is on no page"
 
     quiet =
       capture_log([level: :info], fn ->
-        save(context, "home/loft/loft.orac", "Watch Apple TV\nTV, Apple TV\n...\n")
+        save(context, "home/boathouse/boathouse.orac", "TV\n...\n")
       end)
 
-    refute quiet =~ "is on no page"
+    refute quiet =~ "home/boathouse/"
   end
 
   test "success: a room that is gone takes nothing, and a key that was down there ends",

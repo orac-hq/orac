@@ -392,26 +392,30 @@ defmodule Orac.Files.ServerTest do
       assert on_the_disk(context) == Map.put(@first, "home/attic/attic.orac", "Off\n")
     end
 
+    # The log also has the lines of every other test that runs in this moment. So no other test has a thing with this name.
     test "success: with a folder that is read-only, the house is there, and the text of each file",
          context do
+      lantern = %{@lamp | name: "Storm Lantern"}
+      {text, other} = Map.pop!(@first, "home/loft/lamp.device")
+      first = Map.put(other, "home/loft/storm-lantern.device", text)
       File.mkdir_p!(context.config)
       File.chmod!(context.config, 0o500)
       on_exit(fn -> File.chmod!(context.config, 0o700) end)
       files = follow(context, :read_only)
 
-      log = capture_log(fn -> assert [%{rooms: [_loft, _attic]}] = hear(files, [@lamp]) end)
-      assert log =~ "home/loft/lamp.device"
-      assert Server.missing(files) == @first
+      log = capture_log(fn -> assert [%{rooms: [_loft, _attic]}] = hear(files, [lantern]) end)
+      assert log =~ "home/loft/storm-lantern.device"
+      assert Server.missing(files) == first
       assert on_the_disk(context) == %{}
       assert Server.mistakes(files) == []
 
       # The next news say nothing new.
-      assert capture_log(fn -> hear(files, [@lamp, thing("sensor.loft", "Loft", "loft")]) end) ==
-               ""
+      sensor = thing("sensor.loft", "Loft", "loft")
+      refute capture_log(fn -> hear(files, [lantern, sensor]) end) =~ "storm-lantern"
 
       File.chmod!(context.config, 0o700)
-      hear(files, [@lamp])
-      assert on_the_disk(context) == @first
+      hear(files, [lantern])
+      assert on_the_disk(context) == first
       assert Server.missing(files) == %{}
     end
 
