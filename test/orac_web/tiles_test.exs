@@ -116,6 +116,20 @@ defmodule OracWeb.TilesTest do
       assert names(:home, @hall) == [["Watch TV", "Tre"]]
     end
 
+    # So the first line of a person's file can have only a tree, and the room keeps its remote.
+    test "success: the remote has the activities of the other rows too, each one once" do
+      [first | others] = @hall.panel.rows
+      watch_tv = {:tile, "hall/watch-tv", nil}
+
+      below =
+        with_rows(@hall, [[{:tile, "hall/lamp", nil}, {:unknown, "Tre"}], [watch_tv] | others])
+
+      assert names(:rooms, below) == [["Lamp", "Tre"]]
+      assert names(:home, below) == [["Watch TV"]]
+      assert Tiles.remote?([below], below)
+      assert names(:home, with_rows(@hall, [first, [watch_tv] | others])) == [["Watch TV", "Tre"]]
+    end
+
     test "success: the others are the page of the room, without all its lights together" do
       assert names(:devices, @hall) == [["Lamp"], ["Telly"]]
       assert %Tiles{name: "Lights", place: {"hall", "hall/lights"}} = Tiles.lights([@hall], @hall)

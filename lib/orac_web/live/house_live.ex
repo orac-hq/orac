@@ -296,7 +296,7 @@ defmodule OracWeb.HouseLive do
   # Where the ring begins. On the page of the devices of a room, that is at the one that this screen used last.
   defp wanted(%{page: :devices, device: device}), do: [device]
   defp wanted(%{page: :device}), do: []
-  defp wanted(%{rooms: rooms, room: room}), do: Ring.wanted(rooms, room)
+  defp wanted(%{page: page, rooms: rooms, room: room}), do: Ring.wanted(page, rooms, room)
 
   defp rows(%{page: :device, rooms: rooms, here: here} = assigns),
     do: Ring.rows(open_device(assigns).panel, rooms, here)
@@ -495,9 +495,10 @@ defmodule OracWeb.HouseLive do
     end
   end
 
-  # From the page of the rooms, a push on an activity opens its remote, also when it runs already.
-  # Any other tile opens nothing.
-  defp follow(%{assigns: %{page: :rooms, rooms: rooms}} = socket, {room_id, id}) do
+  # From any page but its own, a push on an activity opens the remote, also when the activity runs already. Any other tile
+  # opens nothing.
+  defp follow(%{assigns: %{page: page, rooms: rooms}} = socket, {room_id, id})
+       when page != :home do
     with %Room{} = room <- find_room(rooms, room_id),
          %{id: ^id} <- Ring.running(room) do
       open_room(socket, room)
@@ -506,7 +507,7 @@ defmodule OracWeb.HouseLive do
     end
   end
 
-  defp follow(socket, _of), do: socket
+  defp follow(%{assigns: %{page: :home}} = socket, _of), do: socket
 
   # A key belongs to the room or the device for which it went down, also when the page shows another
   # one by the time that it comes up. `by` is what holds it: the code of a button, or the key under a

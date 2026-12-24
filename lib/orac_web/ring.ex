@@ -53,15 +53,15 @@ defmodule OracWeb.Ring do
   end
 
   @doc """
-  The tiles of a room that the ring goes to until a person chooses one: the one whose push failed, so
+  The tiles of a room on a page that the ring goes to until a person chooses one: the one whose push failed, so
   that A tries it again, then the activity that runs, then the first.
   """
-  @spec wanted([Room.t()], Room.t()) :: [Tiles.place() | nil]
-  def wanted(rooms, room) do
-    first = Enum.concat(Tiles.rows(:rooms, rooms, room))
-    failed = for %Tiles{state: :failed} = tile <- first, do: tile
+  @spec wanted(:home | :rooms, [Room.t()], Room.t()) :: [Tiles.place() | nil]
+  def wanted(page, rooms, room) do
+    tiles = Enum.concat(Tiles.rows(page, rooms, room))
+    failed = for %Tiles{state: :failed} = tile <- tiles, do: tile
     running = with %Tile{id: id} <- running(room), do: {room.id, id}
-    Tiles.places(failed) ++ [running | Tiles.places(first)]
+    Tiles.places(failed) ++ [running | Tiles.places(tiles)]
   end
 
   @doc "The tile of the activity that starts or runs, or `nil` when none does."

@@ -34,7 +34,7 @@ defmodule OracWeb.RingTest do
   # On the page of all rooms, and on the home page.
   defp rows(rooms), do: Ring.rows(:rooms, rooms, hd(rooms))
   defp home(room), do: Ring.rows(:home, [room], room)
-  defp wanted(room), do: Ring.wanted([room], room)
+  defp wanted(room), do: Ring.wanted(:home, [room], room)
 
   describe "the place of the ring" do
     test "success: it begins at the first tile, or at the activity that runs" do
@@ -126,9 +126,9 @@ defmodule OracWeb.RingTest do
   end
 
   describe "the rows of a panel" do
-    test "success: the ring goes through the tiles in the order of the panel" do
+    test "success: on the home page, the ring goes through the activities in the order of the panel" do
       den = room("den", ~w(a b c), [~w(c a), ~w(b)])
-      assert home(den) == [[{"den", "c"}, {"den", "a"}]]
+      assert home(den) == [[{"den", "c"}, {"den", "a"}, {"den", "b"}]]
       assert Ring.place(home(den), wanted(den)) == {"den", "c"}
     end
 

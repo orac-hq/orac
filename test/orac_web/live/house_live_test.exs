@@ -99,6 +99,39 @@ defmodule OracWeb.HouseLiveTest do
       assert has_element?(page, tile("home/the-attic/watch-tv"))
     end
 
+    # The first line of the file of a room is its row among all rooms.
+    test "success: a room keeps its remote when the first line of its file has only a lamp", %{
+      conn: conn,
+      test: test
+    } do
+      page = open(conn, start_with_a_lamp_first(test), "/rooms")
+      page |> element(room_key("home/the-den")) |> render_click()
+      assert_patched(page, "/")
+      assert has_element?(page, tile("home/the-den/watch-tv"))
+    end
+
+    test "success: there, an activity on the page of the devices opens the remote", %{
+      conn: conn,
+      test: test
+    } do
+      page = open(conn, start_with_a_lamp_first(test), "/devices/home/the-den")
+      push_tile(page, "home/the-den/watch-tv")
+      assert_patched(page, "/")
+      assert room(page) == "The Den"
+    end
+
+    defp start_with_a_lamp_first(test) do
+      house = TestHouse.start(test)
+
+      more = %{
+        "home/The Den/lamp.device" => "type: light\nentity: light.den",
+        "home/The Den/The Den.orac" => "Lamp\n..."
+      }
+
+      TestHouse.change_files(house, &Map.merge(&1, more))
+      house
+    end
+
     # The code of the screens does not know this activity.
     test "success: an activity that a person adds shows, and its tile works", %{
       conn: conn,

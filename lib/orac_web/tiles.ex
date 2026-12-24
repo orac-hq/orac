@@ -41,7 +41,8 @@ defmodule OracWeb.Tiles do
 
   - `:rooms`: its row among all rooms, which can be empty. While the kit of the room is silent, only what speaks for itself
     is there, eg the lights.
-  - `:home`: the activities in that row. The remote has no place for more.
+  - `:home`: the activities of the room, from all its rows, in one row. The remote has no place for more. A room keeps its
+    remote when a person writes only devices into the first row.
   - `:devices`: everything else of the room: each device in that row that does not come again below, and then the other
     rows. The lights of the room together are not among them, because they have a place of their own above these tiles
     (`lights/2`).
@@ -51,8 +52,16 @@ defmodule OracWeb.Tiles do
     for row <- first(rooms, room), do: Enum.filter(row, &(answering? or speaks?(&1)))
   end
 
-  def rows(:home, rooms, room),
-    do: for(row <- first(rooms, room), do: Enum.reject(row, &device?/1))
+  def rows(:home, rooms, %Room{panel: %Panel{rows: rows}} = room) do
+    tiles =
+      for row <- all(rooms, room, rows),
+          Enum.any?(row, &activity?/1),
+          item <- row,
+          not device?(item),
+          do: item
+
+    [once(tiles)]
+  end
 
   def rows(:devices, rooms, %Room{panel: %Panel{rows: rows}} = room) do
     {first, others} = rooms |> all(room, rows) |> Enum.split(1)
@@ -68,6 +77,15 @@ defmodule OracWeb.Tiles do
 
   defp without(rows, of), do: for(row <- rows, do: Enum.reject(row, &match?(%{of: ^of}, &1)))
 
+  # The first row and another one can name the same activity.
+  defp once(items) do
+    Enum.uniq_by(items, fn
+      %__MODULE__{place: place} -> place
+      {:unknown, word} -> word
+    end)
+  end
+
+  defp activity?(item), do: match?(%__MODULE__{thing: %Tile{}}, item)
   defp device?(item), do: match?(%__MODULE__{thing: %Device{}}, item)
 
   defp speaks?(%__MODULE__{thing: %Device{state: state}}), do: state != nil
@@ -77,12 +95,7 @@ defmodule OracWeb.Tiles do
   @spec remote?([Room.t()], Room.t()) :: boolean()
   def remote?(_rooms, %Room{house?: true}), do: false
 
-  def remote?(rooms, room) do
-    :home
-    |> rows(rooms, room)
-    |> Enum.concat()
-    |> Enum.any?(&match?(%__MODULE__{thing: %Tile{}}, &1))
-  end
+  def remote?(rooms, room), do: rows(:home, rooms, room) != [[]]
 
   @doc """
   Whether the house has a page for a remote: it has something to watch, or nobody has set up anything yet. That page then
