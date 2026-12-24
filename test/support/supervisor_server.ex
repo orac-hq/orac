@@ -14,18 +14,16 @@ defmodule Orac.SupervisorServer do
   @doc """
   Starts the server, and tells the app of it until the end of the test. `about` is what the Supervisor says about Orac.
   Its `:settings` are what a person typed on the page of the app, and its `:numbers` are the ones that Orac's own port can
-  get. With none, it can get the number that this function gives back: no other program has it. The address and the token
-  are settings of the whole app, so such a test runs alone.
+  get. With none, it can get the number that this function gives back: no other program has it. With `on: :file`, the
+  server listens on a file. The address and the token are settings of the whole app, so such a test runs alone.
   """
   def use_for_test(about \\ %{}, token \\ @token) do
-    options = [plug: {__MODULE__, %{test: self(), about: about}}, port: 0, ip: :loopback]
-    server = ExUnit.Callbacks.start_supervised!({Bandit, [startup_log: false] ++ options})
-    {:ok, {_address, port}} = ThousandIsland.listener_info(server)
-
+    {on, about} = Map.pop(about, :on, :port)
+    url = Orac.TestServer.start("http", {__MODULE__, %{test: self(), about: about}}, on)
     free = free_number()
 
     Application.put_env(:orac, :supervisor,
-      url: "http://127.0.0.1:#{port}",
+      url: url,
       machine: "127.0.0.1",
       numbers: Map.get(about, :numbers, [free])
     )

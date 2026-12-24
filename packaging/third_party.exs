@@ -9,6 +9,9 @@ defmodule ThirdParty do
   # Each of these lets a program under the MIT licence have the work in it, and asks for the text at most.
   @licences ["Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MIT"]
 
+  # A package with no text of its licence in it. Its repo has the text, and it is this one.
+  @left_out [mint_web_socket: "apache-2.0"]
+
   @texts Path.join(__DIR__, "licences")
   @fonts Path.expand("../priv/static/fonts", __DIR__)
 
@@ -36,6 +39,7 @@ defmodule ThirdParty do
       {:ok, about} = :file.consult(Path.join(source, "hex_metadata.config"))
       %{"version" => version, "licenses" => licences} = Map.new(about)
       files = Path.wildcard(Path.join(source, "{LICENSE,LICENCE,COPYING,NOTICE}*"))
+      files = files ++ for {^app, text} <- @left_out, do: own(text)
 
       if licences == [] or licences -- @licences != [],
         do:

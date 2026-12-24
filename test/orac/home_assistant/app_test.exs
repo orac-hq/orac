@@ -63,6 +63,13 @@ defmodule Orac.HomeAssistant.AppTest do
     end
   end
 
+  test "success: through a file, Orac asks and changes the same" do
+    use_for_test(%{on: :file, network: %{"4650/tcp" => 4650}})
+    assert {:ok, %{port: 4650}} = App.about()
+    capture_log(fn -> assert App.open_port(false) == :ok end)
+    assert_receive {:asked, "POST", "/addons/self/options", %{"network" => %{"4650/tcp" => nil}}}
+  end
+
   test "failure: when the Supervisor refuses the change, Orac does not start again" do
     use_for_test(%{refuses: "Port 4650 is in use"})
 

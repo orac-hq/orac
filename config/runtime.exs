@@ -20,7 +20,8 @@ config :orac, OracWeb.Endpoint, http: [port: String.to_integer(port)]
 # (Orac.HomeAssistant.SignIn).
 #
 # `SUPERVISOR_TOKEN` is there when Home Assistant OS runs Orac as one of its apps. Orac then needs no other setting to find
-# Home Assistant (Orac.HomeAssistant.App).
+# Home Assistant (Orac.HomeAssistant.App). `SUPERVISOR_SOCKET` names the file through which they talk. An older Supervisor
+# gives none, and then they talk over the network of the apps.
 #
 # `ORAC_DATA=<folder>` says where the app keeps what is its own, eg the key that signs its cookies. With nothing set, that
 # is the folder that this computer has for the data of a program.
@@ -69,10 +70,20 @@ if config_env() != :test do
   end
 
   if System.get_env("SUPERVISOR_TOKEN") do
-    link = [url: "ws://supervisor/core/websocket", token: &Orac.HomeAssistant.App.token/0]
+    supervisor = fn scheme ->
+      case System.get_env("SUPERVISOR_SOCKET") do
+        nil -> scheme <> "://supervisor"
+        file -> Orac.SocketFile.address(scheme, file)
+      end
+    end
+
+    link = [
+      url: supervisor.("ws") <> "/core/websocket",
+      token: &Orac.HomeAssistant.App.token/0
+    ]
 
     config :orac, :supervisor,
-      url: "http://supervisor",
+      url: supervisor.("http"),
       machine: "homeassistant",
       numbers: 4650..4659
 

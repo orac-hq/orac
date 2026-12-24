@@ -47,6 +47,11 @@ page() {
   docker exec hassio_supervisor curl -fsS "http://$(about .ip_address):$(about .ingress_port)/" | grep -q '<title'
 }
 reads() { docker logs "app_$app" 2>&1 | grep -q 'The files of the house are in /config\.'; }
+linked() { docker logs "app_$app" 2>&1 | grep -q 'The link to Home Assistant is up'; }
+# So the kernel writes an open connection to the Supervisor: 172.30.32.2, port 80.
+over_the_network() {
+  cat "/proc/$(docker inspect "app_$app" --format '{{.State.Pid}}')/net/tcp"* | grep -q '02201EAC:0050 01'
+}
 works() {
   within 60 runs
   right $? "Orac runs"
@@ -55,6 +60,10 @@ works() {
   right $? "its page opens in the sidebar"
   within 10 reads
   right $? "it reads the files of the house in its own folder of Home Assistant"
+  within 30 linked
+  right $? "it has its link to Home Assistant"
+  ! over_the_network
+  right $? "the link goes through the file of the Supervisor"
 }
 kept() {
   is "$(cat "$home/app_configs/$app/rooms/a-note")" "of a person" "a file of the person is the same"

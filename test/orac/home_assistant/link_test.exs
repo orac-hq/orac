@@ -349,6 +349,14 @@ defmodule Orac.HomeAssistant.LinkTest do
   end
 
   describe "the link" do
+    test "success: it also goes through a file, as inside Home Assistant OS" do
+      session = connect_and_wait(on: :file)
+      Link.send_action(link(), %{service: "remote.turn_off", entity: "remote.den", data: %{}})
+      assert_receive {:asked, %{"service" => "turn_off"}}
+      Server.push(session, Server.changed("remote.den", hub_report("Watch TV", "Watch TV")))
+      assert_receive {:home_assistant, {:state, "remote.den", %{state: "on"}}}
+    end
+
     test "success: it comes back by itself after Home Assistant went away" do
       capture_log(fn ->
         session = connect_and_wait()
@@ -370,6 +378,13 @@ defmodule Orac.HomeAssistant.LinkTest do
         let_time_pass(:connect)
         assert_receive {:home_assistant, :up}
       end)
+    end
+
+    # Home Assistant and the Supervisor end a connection that gives no answer to that.
+    test "success: it answers when Home Assistant asks whether it is still there" do
+      session = connect_and_wait()
+      Server.ping(session, "still there?")
+      assert_receive {:pong, "still there?"}
     end
 
     test "invariant: it stays up while Home Assistant answers the pings" do
@@ -501,7 +516,7 @@ defmodule Orac.HomeAssistant.LinkTest do
       state("sun.sun", %{state: "above_horizon", attributes: %{}})
     ]
 
-    url = Server.start(Keyword.get(opts, :states, states))
+    url = Server.start(Keyword.get(opts, :states, states), Keyword.get(opts, :on, :port))
     token = Keyword.get(opts, :token, fn -> {:ok, Server.token()} end)
     timing = Keyword.get(opts, :timing, @quick)
     owner = Keyword.get(opts, :owner, self())

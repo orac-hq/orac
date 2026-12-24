@@ -1,0 +1,25 @@
+defmodule Orac.TestServer do
+  @moduledoc "Starts a small server for one test, and gives the beginning of its address, eg `http://127.0.0.1:4711`."
+
+  alias Orac.SocketFile
+
+  @doc "It listens on a free port of this computer, or on a file, as the Supervisor of Home Assistant OS does."
+  @spec start(String.t(), {module(), term()}, :port | :file) :: String.t()
+  def start(scheme, plug, :port) do
+    {:ok, {_address, port}} = plug |> listen(:loopback) |> ThousandIsland.listener_info()
+    "#{scheme}://127.0.0.1:#{port}"
+  end
+
+  # Not in the folder of the test: the path of such a file has room for about 100 letters.
+  def start(scheme, plug, :file) do
+    file = Path.join(System.tmp_dir!(), "orac-#{System.unique_integer([:positive])}.sock")
+    ExUnit.Callbacks.on_exit(fn -> File.rm(file) end)
+    listen(plug, {:local, file})
+    SocketFile.address(scheme, file)
+  end
+
+  defp listen(plug, address) do
+    options = [plug: plug, port: 0, ip: address, startup_log: false]
+    ExUnit.Callbacks.start_supervised!({Bandit, options})
+  end
+end

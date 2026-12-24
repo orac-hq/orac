@@ -4,7 +4,8 @@ defmodule Orac.HomeAssistantServer do
 
   It answers as Home Assistant 2026.12.3 does in its source. The test gets `{:session, session}` for
   each connection that signed in, `{:asked, message}` for each call, and `:pinged`. It can `push/2` a message,
-  `change/3` a state, `refuse_states/1`, `hang/1` so that nothing is answered, and `close/1`.
+  `change/3` a state, `refuse_states/1`, `hang/1` so that nothing is answered, and `close/1`. With `ping/2` it asks as the
+  web socket itself does, and the test gets `{:pong, words}`.
 
   An entity whose state has an `:entry` is in the registry, with that entry of the config or with `nil`.
   """
@@ -15,12 +16,10 @@ defmodule Orac.HomeAssistantServer do
 
   def token, do: @token
 
-  @doc "Starts the server for a test, and gives its address."
-  def start(states) do
-    options = [plug: {__MODULE__, %{test: self(), states: states}}, port: 0, ip: :loopback]
-    server = ExUnit.Callbacks.start_supervised!({Bandit, [startup_log: false] ++ options})
-    {:ok, {_address, port}} = ThousandIsland.listener_info(server)
-    "ws://127.0.0.1:#{port}/api/websocket"
+  @doc "Starts the server for a test, on a port or on a file, and gives its address."
+  def start(states, on \\ :port) do
+    plug = {__MODULE__, %{test: self(), states: states}}
+    Orac.TestServer.start("ws", plug, on) <> "/api/websocket"
   end
 
   def push(session, message), do: send(session, {:push, message})
@@ -38,6 +37,7 @@ defmodule Orac.HomeAssistantServer do
   @doc "From now on, this session has an error for each question about the states."
   def refuse_states(session), do: send(session, :refuse_states)
 
+  def ping(session, words), do: send(session, {:ping, words})
   def hang(session), do: send(session, :hang)
   def close(session), do: send(session, :close)
 
@@ -62,7 +62,14 @@ defmodule Orac.HomeAssistantServer do
     def handle_in({text, opcode: :text}, state), do: text |> Jason.decode!() |> answer(state)
 
     @impl true
+    def handle_control({words, opcode: kind}, state) do
+      send(state.test, {kind, words})
+      {:ok, state}
+    end
+
+    @impl true
     def handle_info({:push, message}, state), do: {:push, text(message), state}
+    def handle_info({:ping, words}, state), do: {:push, {:ping, words}, state}
 
     def handle_info({:change, id, report}, state) do
       others = Enum.reject(state.states, &(&1.entity_id == id))

@@ -310,7 +310,7 @@ defmodule Orac.HomeAssistant.Link do
   defp describe({:shutdown, {:no_states, message}}),
     do: "it refused to give the states, #{inspect(message)}"
 
-  defp describe({:shutdown, how}), do: "the connection ended, #{inspect(how)}"
+  defp describe({:shutdown, how}), do: "the connection ended, #{describe(how)}"
   defp describe(reason) when is_binary(reason), do: reason
   defp describe(reason) when is_exception(reason), do: Exception.message(reason)
   defp describe(reason), do: inspect(reason)
