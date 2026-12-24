@@ -1401,6 +1401,7 @@ defmodule Orac.House.State do
     %Device{
       id: controls.id,
       name: controls.name,
+      is: controls.is,
       state: if(room_answers(state, plan) == :ok, do: nil, else: :no_answer),
       has: controls.has,
       keys: working(state, plan, controls),

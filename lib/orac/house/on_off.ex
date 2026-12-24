@@ -30,11 +30,12 @@ defmodule Orac.House.OnOff do
   alias Orac.Files.Type
   alias Orac.House.{Appliance, Key, Light, Panel, Wanted}
 
-  @enforce_keys [:id, :folder, :name, :type, :parts]
+  @enforce_keys [:id, :folder, :name, :is, :type, :parts]
   defstruct [
     :id,
     :folder,
     :name,
+    :is,
     :type,
     :parts,
     group?: false,
@@ -63,6 +64,7 @@ defmodule Orac.House.OnOff do
           id: String.t(),
           folder: String.t(),
           name: String.t(),
+          is: [String.t()],
           type: Type.t(),
           parts: [part(), ...],
           group?: boolean(),
@@ -138,10 +140,15 @@ defmodule Orac.House.OnOff do
   end
 
   defp group(%{members: members} = device, single) do
-    case for(id <- members, one <- List.wrap(single[id]), part <- one.parts, do: part) do
+    case for(id <- members, one <- List.wrap(single[id]), do: one) do
       [] -> nil
-      parts -> %{new(device, parts) | group?: true}
+      things -> group(device, things, Enum.flat_map(things, & &1.parts))
     end
+  end
+
+  defp group(device, [%{is: is} | others], parts) do
+    all_are = Enum.filter(is, fn type -> Enum.all?(others, &(type in &1.is)) end)
+    %{new(device, parts) | group?: true, is: device.type.is ++ all_are}
   end
 
   defp new(device, parts) do
@@ -149,6 +156,7 @@ defmodule Orac.House.OnOff do
       id: device.id,
       folder: device.folder,
       name: device.name,
+      is: device.type.is,
       type: device.type,
       parts: parts,
       show?: device.show?,
@@ -196,6 +204,7 @@ defmodule Orac.House.OnOff do
     %House.Device{
       id: thing.id,
       name: thing.name,
+      is: thing.is,
       state: state,
       members: tiles(thing),
       has: has,

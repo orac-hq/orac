@@ -39,6 +39,7 @@ defmodule OracWeb.Router do
 
   scope "/app", OracWeb do
     get "/house", AppController, :house
+    post "/push", AppController, :push_key
   end
 
   @doc """

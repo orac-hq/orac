@@ -1,29 +1,261 @@
 defmodule OracWeb.AppControllerTest do
   use OracWeb.ConnCase, async: true
 
-  alias OracWeb.ThisHouse
+  alias OracWeb.{TestHouse, ThisHouse}
 
-  defp from_the_app(conn), do: put_req_header(conn, "x-orac-app", "1.0")
+  @lamp "home/the-barn/reading-lamp"
+  @freezer "home/the-barn/freezer"
 
-  test "success: the app hears which house this is", %{conn: conn} do
-    assert %{"id" => id, "name" => name} =
-             conn |> from_the_app() |> get(~p"/app/house") |> json_response(200)
+  describe "which house this is" do
+    test "success: the app hears its id and its name", %{conn: conn} do
+      assert %{"id" => id, "name" => name} =
+               conn |> from_the_app() |> get(~p"/app/house") |> json_response(200)
 
-    assert %{id: ^id, name: ^name} = ThisHouse.about()
-    assert byte_size(id) == 22
+      assert %{id: ^id, name: ^name} = ThisHouse.about()
+      assert byte_size(id) == 22
+    end
+
+    test "invariant: the id does not give the key of the cookies away" do
+      refute OracWeb.Endpoint.config(:secret_key_base) =~ ThisHouse.about().id
+    end
   end
 
-  test "invariant: the id does not give the key of the cookies away" do
-    refute OracWeb.Endpoint.config(:secret_key_base) =~ ThisHouse.about().id
+  describe "the keys of the house" do
+    test "success: a room has its activities and its Off, with what each one is and shows",
+         context do
+      house = TestHouse.start(context.test)
+      TestHouse.runs(house, "home/the-den", "Watch TV")
+
+      assert keys(context.conn, house)["The Den"] == [
+               %{
+                 "id" => "home/the-den/watch-tv",
+                 "name" => "Watch TV",
+                 "is" => ["activity"],
+                 "state" => "on"
+               },
+               %{
+                 "id" => "home/the-den/watch-films",
+                 "name" => "Watch Films",
+                 "is" => ["activity"],
+                 "state" => "off"
+               },
+               %{
+                 "id" => "home/the-den/off",
+                 "name" => "Off",
+                 "is" => ["off"],
+                 "state" => "off"
+               }
+             ]
+    end
+
+    test "success: a room also has what goes on and off, and its groups", context do
+      house = TestHouse.start_with_the_barn(context.test)
+      TestHouse.switched(house, "light.barn_stairs", "on")
+      barn = keys(context.conn, house)["The Barn"]
+
+      assert Map.new(barn, &{&1["name"], {&1["is"], &1["state"]}}) == %{
+               "Reading Lamp" => {["light"], "off"},
+               "Ceiling" => {["light"], "off"},
+               "Stairs" => {["light"], "on"},
+               "Christmas Tree" => {["light"], "off"},
+               "Coffee Machine" => {["switch"], "off"},
+               "Freezer" => {["switch"], "off"},
+               "Evening" => {["group"], "off"},
+               "Lights" => {["group", "light"], "on"}
+             }
+    end
+
+    # The Shed has a television, and nothing to watch on it.
+    test "invariant: a tile that only opens a page is no key, and a room with no key is not there",
+         context do
+      rooms = keys(context.conn, TestHouse.start_with_the_barn(context.test))
+      assert rooms |> Map.keys() |> Enum.sort() == ["The Attic", "The Barn", "The Den"]
+      refute "Television" in Enum.map(rooms["The Den"], & &1["name"])
+    end
+
+    test "failure: what does not answer says so", context do
+      house = TestHouse.start_with_the_barn(context.test)
+      away(house, "remote.the_den")
+      away(house, "light.barn_ceiling")
+      rooms = keys(context.conn, house)
+
+      assert Enum.map(rooms["The Den"], & &1["state"]) == ["no_answer", "no_answer", "no_answer"]
+
+      assert for(%{"state" => "no_answer"} = key <- rooms["The Barn"], do: key["name"]) == [
+               "Ceiling"
+             ]
+    end
+  end
+
+  describe "a push" do
+    setup %{conn: conn, test: test} do
+      house = TestHouse.start_with_the_barn(test, by_hand: true)
+      %{conn: conn, house: house}
+    end
+
+    test "success: it starts an activity, and the answer does not wait for the end of that",
+         context do
+      push = %{id: "home/the-den/watch-tv", by: "hand"}
+
+      assert %{"name" => "Watch TV", "state" => "changing"} =
+               context |> send_push(push, 0) |> json_response(200)
+
+      assert_received {:action, %{service: "remote.turn_on", data: %{activity: "Watch TV"}}}
+    end
+
+    test "success: it turns a room off", context do
+      TestHouse.runs(context.house, "home/the-den", "Watch TV")
+      context |> send_push(%{id: "home/the-den/off", by: "hand"}, 0) |> json_response(200)
+      assert_received {:action, %{service: "remote.turn_off", entity: "remote.the_den"}}
+    end
+
+    test "success: the answer comes when the lamp says that it is on", context do
+      answer = push_later(context, %{id: @lamp, turn: "on", by: "hand"})
+      assert_receive {:action, %{service: "light.turn_on", entity: "light.barn_reading_lamp"}}
+      TestHouse.switched(context.house, "light.barn_reading_lamp", "on")
+
+      assert answer |> Task.await() |> json_response(200) ==
+               %{"id" => @lamp, "name" => "Reading Lamp", "is" => ["light"], "state" => "on"}
+    end
+
+    @tag :capture_log
+    test "failure: a lamp that does not take it says so", context do
+      answer = push_later(context, %{id: @lamp, turn: "on", by: "hand"})
+      assert_receive {:action, action}
+      TestHouse.refuse(context.house, action)
+      assert %{"state" => "failed"} = answer |> Task.await() |> json_response(200)
+    end
+
+    @tag :capture_log
+    test "failure: a lamp that does not answer says so, and nothing goes out", context do
+      away(context.house, "light.barn_reading_lamp")
+      push = %{id: @lamp, turn: "on", by: "hand"}
+      assert %{"state" => "no_answer"} = context |> send_push(push) |> json_response(200)
+      refute_received {:action, _action}
+    end
+
+    # The phone can show an old state.
+    test "invariant: with a turn, it never does the opposite of what the person saw", context do
+      TestHouse.switched(context.house, "light.barn_reading_lamp", "on")
+      push = %{id: @lamp, turn: "on", by: "hand"}
+      assert %{"state" => "on"} = context |> send_push(push) |> json_response(200)
+      refute_received {:action, _action}
+    end
+
+    test "success: with no turn, it does what a push on the tile does", context do
+      TestHouse.switched(context.house, "light.barn_reading_lamp", "on")
+      context |> send_push(%{id: @lamp, by: "hand"}, 0) |> json_response(200)
+      assert_received {:action, %{service: "light.turn_off", entity: "light.barn_reading_lamp"}}
+    end
+
+    # The file of the freezer says `ask: Off`.
+    for push <- [%{turn: "off"}, %{}] do
+      test "invariant: a thing that asks first says so, and nothing goes out: #{inspect(push)}",
+           context do
+        TestHouse.switched(context.house, "switch.barn_freezer", "on")
+        push = Map.merge(%{id: @freezer, by: "hand"}, unquote(Macro.escape(push)))
+
+        assert %{"asks" => true, "name" => "Freezer", "state" => "on"} =
+                 context |> send_push(push) |> json_response(200)
+
+        refute_received {:action, _action}
+      end
+    end
+
+    # The gate has no type in its file, so it is on no screen. The television only opens its page.
+    for id <- ~w(home/the-barn/gate home/the-den/television home/nowhere) do
+      test "failure: #{id} is no key", context do
+        assert context |> send_push(%{id: unquote(id), by: "hand"}) |> response(404)
+        refute_received {:action, _action}
+      end
+    end
+
+    test "failure: an activity has no on and off", context do
+      push = %{id: "home/the-den/watch-tv", turn: "off", by: "hand"}
+      assert context |> send_push(push) |> response(400)
+      refute_received {:action, _action}
+    end
+
+    # Its house can be at this address too, on the network of that house.
+    test "failure: a push for another house does nothing in this one", context do
+      push = %{house: "another-house", id: @lamp, turn: "on", by: "hand"}
+      assert context |> send_push(push) |> response(404)
+      refute_received {:action, _action}
+    end
+
+    for push <- [%{}, %{by: "claude"}, %{by: "hand", turn: "toggle"}] do
+      test "failure: a push that says something else does nothing: #{inspect(push)}", context do
+        push = Map.put(unquote(Macro.escape(push)), :id, @lamp)
+        assert_error_sent 400, fn -> send_push(context, push) end
+        refute_received {:action, _action}
+      end
+    end
+
+    test "failure: a push that names no house does nothing", context do
+      push = %{house: nil, id: @lamp, by: "hand"}
+      assert context |> send_push(push) |> response(404)
+      refute_received {:action, _action}
+    end
   end
 
   # A browser cannot send the header for a site from outside, because it first asks Orac if it may.
-  test "failure: nothing but the app gets an answer", %{conn: conn} do
-    assert conn |> get(~p"/app/house") |> response(403)
+  describe "a stranger" do
+    setup %{conn: conn, test: test},
+      do: %{conn: assign(conn, :house, TestHouse.start_with_the_barn(test))}
 
-    asks = %{conn | host: "localhost"} |> put_req_header("access-control-request-method", "GET")
-    answer = options(asks, "/app/house")
-    assert response(answer, 404)
-    assert get_resp_header(answer, "access-control-allow-origin") == []
+    test "failure: without the header of the app, nobody gets an answer", %{conn: conn} do
+      assert conn |> get(~p"/app/house") |> response(403)
+      assert conn |> post(~p"/app/push", %{id: @lamp, by: "hand"}) |> response(403)
+      refute_received {:action, _action}
+    end
+
+    for {method, door} <- [{"GET", "/app/house"}, {"POST", "/app/push"}] do
+      test "failure: no web site may send that header to #{door}", %{conn: conn} do
+        asks = put_req_header(conn, "access-control-request-method", unquote(method))
+        answer = options(asks, unquote(door))
+        assert response(answer, 404)
+        assert get_resp_header(answer, "access-control-allow-origin") == []
+      end
+    end
+
+    test "failure: a web site from outside pushes nothing, also with the header", %{conn: conn} do
+      conn = conn |> from_the_app() |> put_req_header("origin", "https://web-site.example")
+      assert conn |> post(~p"/app/push", %{id: @lamp, by: "hand"}) |> response(403)
+      refute_received {:action, _action}
+    end
+
+    # A web site can point its own name at the address of Orac.
+    test "failure: under a name from outside, nobody gets an answer", %{conn: conn} do
+      conn = from_the_app(%{conn | host: "web-site.example"})
+      assert conn |> get(~p"/app/house") |> response(403)
+      assert conn |> post(~p"/app/push", %{id: @lamp, by: "hand"}) |> response(403)
+      refute_received {:action, _action}
+    end
   end
+
+  defp from_the_app(conn), do: put_req_header(conn, "x-orac-app", "1.0")
+
+  # The keys of each room, by its name.
+  defp keys(conn, house) do
+    answer = conn |> from_the_app() |> assign(:house, house) |> get(~p"/app/house")
+    Map.new(json_response(answer, 200)["rooms"], &{&1["name"], &1["keys"]})
+  end
+
+  # A push for this house, unless it names another one. `waits` is longer than any test, so that a slow machine changes no
+  # result.
+  defp send_push(%{conn: conn, house: house}, push, waits \\ :timer.minutes(1)) do
+    push = Map.put_new(push, :house, ThisHouse.about().id)
+
+    conn
+    |> from_the_app()
+    |> put_req_header("content-type", "application/json")
+    |> assign(:house, house)
+    |> assign(:waits, waits)
+    |> post(~p"/app/push", Jason.encode!(push))
+  end
+
+  defp push_later(context, push), do: Task.async(fn -> send_push(context, push) end)
+
+  defp away(house, entity),
+    do: TestHouse.report(house, {:state, entity, %{state: "unavailable", attributes: %{}}})
 end

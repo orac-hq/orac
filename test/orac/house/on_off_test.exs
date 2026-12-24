@@ -606,6 +606,34 @@ defmodule Orac.House.OnOffTest do
     end
   end
 
+  # The native app has a picture for some of these words (OracWeb.AppKeys).
+  describe "what a thing is" do
+    test "success: it is its type, and then the types that this one builds on" do
+      [barn] =
+        barn(%{
+          "meta/types/lava-lamp.device" => "type: light",
+          "home/The Barn/lava.device" => "type: lava-lamp\nentity: light.barn_lava"
+        })
+
+      state = barn_with(%{}, off(["light.barn_lava"]))
+      assert device(state, "home/the-barn/lava", barn).is == ["lava-lamp", "light"]
+    end
+
+    test "success: a group is a group, and then what all its things are, also the hidden ones" do
+      [barn] =
+        barn(%{
+          "home/The Barn/bed.device" => "type: blanket\nentity: switch.barn_bed",
+          "home/The Barn/oven.device" => "type: heater\nentity: switch.barn_oven\nshow: no",
+          "home/The Barn/warm.device" => "type: group\ndevices: bed, oven"
+        })
+
+      state = barn_with(%{}, off(["switch.barn_bed", "switch.barn_oven"]))
+      assert device(state, "home/the-barn/warm", barn).is == ["group", "heater", "switch"]
+      assert device(barn_with(), @lights).is == ["group", "light"]
+      assert device(barn_with(), @evening).is == ["group"]
+    end
+  end
+
   describe "a plug or a switch whose file does not say what it is" do
     test "invariant: it is on no screen and in no group, and nothing turns it on" do
       [barn] =
@@ -894,6 +922,8 @@ defmodule Orac.House.OnOffTest do
   # Somebody or something turned it on or off, and it says so.
   defp turns(state, entity, on_or_off \\ "on"),
     do: hear(state, entity, switched(entity, on_or_off))
+
+  defp off(entities), do: Map.new(entities, &{&1, switched(&1, "off")})
 
   defp away, do: %{state: "unavailable", attributes: %{}}
 

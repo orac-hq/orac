@@ -57,6 +57,12 @@ defmodule Orac.House.StateTest do
       assert %Room{answering?: false, remote: nil, volume: nil} = room(missing)
     end
 
+    test "success: each device says what it is, and what its type builds on" do
+      devices = room(running("Watch Films")).devices
+      assert Map.new(devices, &{&1.name, &1.is})["Player"] == ["apple-tv", "player"]
+      assert Map.new(devices, &{&1.name, &1.is})["Television"] == ["tv"]
+    end
+
     # So a page that shows a device does not have to know its kind.
     test "invariant: a television, a player and a speaker answer as long as their room does" do
       answers = running("Watch Films")
@@ -116,6 +122,7 @@ defmodule Orac.House.StateTest do
       assert device(room(heard(hub_report("PowerOff"))), "home/the-den/television") == %Device{
                id: "home/the-den/television",
                name: "Television",
+               is: ["tv"],
                has: keys,
                keys: keys,
                asks: [],

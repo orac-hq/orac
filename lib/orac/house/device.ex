@@ -5,6 +5,9 @@ defmodule Orac.House.Device do
   - `id`: the handle for the calls in `Orac.House`, with the id of its room, eg `"home/kitchen/samsung-tv"`.
     It is unique in the house.
   - `name`: a plain name, without the room, eg `"Samsung TV"`.
+  - `is`: what it is: its type, and then the types that this one builds on, eg `["blanket", "heater", "switch"]`. A person
+    can have types of their own, so a screen takes the first one that it knows. A group is a `"group"` first, and then what
+    all its things are, eg `["group", "light"]`.
   - `state`: what the tile of the device shows, as in `Orac.House.Tile`, or `:no_answer` while the device does not answer.
     A TV, a player and a speaker do not answer while their room does not. A group is `:on` while anything in it is on. It
     is `nil` when the device answers and nobody knows whether it is on: so for a TV, a player and a speaker, and for a
@@ -48,6 +51,7 @@ defmodule Orac.House.Device do
     :volume,
     :playing,
     :off_at,
+    is: [],
     push: :opens,
     members: [],
     levels: %{},
@@ -63,6 +67,7 @@ defmodule Orac.House.Device do
   @type t :: %__MODULE__{
           id: String.t(),
           name: String.t(),
+          is: [String.t()],
           state: state(),
           members: [String.t()],
           has: [Key.t() | String.t()],
