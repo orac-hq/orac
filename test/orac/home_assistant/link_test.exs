@@ -293,11 +293,11 @@ defmodule Orac.HomeAssistant.LinkTest do
       capture_log(fn ->
         session = connect_and_wait(clock: clock())
         Server.hang(session)
-        let_time_pass()
+        let_time_pass(:ping)
         refute_received {:home_assistant, :down}
-        let_time_pass()
+        let_time_pass(:ping)
         assert_receive {:home_assistant, :down}
-        let_time_pass()
+        let_time_pass(:connect)
         assert_receive {:home_assistant, :up}
       end)
     end
@@ -306,12 +306,32 @@ defmodule Orac.HomeAssistant.LinkTest do
       session = connect_and_wait(clock: clock())
 
       for level <- 31..33 do
-        let_time_pass()
+        let_time_pass(:ping)
         assert_receive :pinged
         # The server says this after its answer, so the link has the answer by then.
         report = speaker_report(level)
         Server.push(session, Server.changed(speaker(), report))
         assert_receive {:home_assistant, {:state, _speaker, ^report}}
+      end
+
+      refute_received {:home_assistant, :down}
+    end
+
+    test "invariant: it asks for a token each day, because Home Assistant takes an unused login away" do
+      test = self()
+
+      token = fn ->
+        send(test, :asked_for_a_token)
+        {:ok, Server.token()}
+      end
+
+      connect_and_wait(clock: clock(), token: token)
+      for _time <- 1..2, do: assert_received(:asked_for_a_token)
+      refute_received :asked_for_a_token
+
+      for _day <- 1..3 do
+        let_time_pass(:new_token)
+        assert_receive :asked_for_a_token
       end
 
       refute_received {:home_assistant, :down}
@@ -415,9 +435,9 @@ defmodule Orac.HomeAssistant.LinkTest do
     fn message, _time -> send(test, {:timer, message}) end
   end
 
-  # Until the next timer of the link.
-  defp let_time_pass do
-    assert_receive {:timer, message}
+  # Until this timer of the link ends.
+  defp let_time_pass(until) do
+    assert_receive {:timer, message} when message == until when elem(message, 0) == until
     link() |> GenServer.whereis() |> send(message)
   end
 

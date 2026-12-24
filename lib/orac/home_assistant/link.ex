@@ -11,8 +11,8 @@ defmodule Orac.HomeAssistant.Link do
   Options, besides those of `Orac.HomeAssistant`:
 
   - `:url`: where the API is.
-  - `:token`: a function that gets a token. The link asks for one at each sign-in and does not keep it. With
-    nothing set, it comes from `Orac.HomeAssistant.SignIn`.
+  - `:token`: a function that gets a token. The link asks for one at each sign-in and each day, and does not
+    keep it. With nothing set, it comes from `Orac.HomeAssistant.SignIn`.
   - `:timing`: other values for the times, in milliseconds.
   - `:clock`: a function that sends a message to the link after a time, in milliseconds. A test gives one
     of its own where a busy machine would change the result.
@@ -28,7 +28,12 @@ defmodule Orac.HomeAssistant.Link do
 
   # In milliseconds. Home Assistant counts a refused sign-in as an attack, so the link waits longer
   # after one.
-  @timing %{retry: 2_000, retry_after_refusal: 60_000, ping: 5_000}
+  @timing %{
+    retry: 2_000,
+    retry_after_refusal: 60_000,
+    ping: 5_000,
+    new_token: 24 * 60 * 60 * 1_000
+  }
 
   defstruct [
     :owner,
@@ -105,11 +110,20 @@ defmodule Orac.HomeAssistant.Link do
     {:noreply, %{state | ping_id: id}}
   end
 
+  # Home Assistant takes a login away when it gave no token for it in 90 days, and the link can stand longer than that. So
+  # the link asks for one that it does not need. Another process waits for the answer, because a key cannot wait.
+  def handle_info({:new_token, socket}, %{socket: socket} = state) do
+    Task.start(state.token)
+    state.clock.({:new_token, socket}, state.timing.new_token)
+    {:noreply, state}
+  end
+
   def handle_info({about, _a_connection_that_ended, _what}, state)
       when about in [:from_socket, :EXIT],
       do: {:noreply, state}
 
-  def handle_info({:ping, _a_connection_that_ended}, state), do: {:noreply, state}
+  def handle_info({about, _a_connection_that_ended}, state) when about in [:ping, :new_token],
+    do: {:noreply, state}
 
   # The token has to be there before the link knocks: Home Assistant logs each caller that does not
   # sign in.
@@ -272,6 +286,7 @@ defmodule Orac.HomeAssistant.Link do
   defp up(%{phase: :asking} = state) do
     tell(state, :up)
     state.clock.({:ping, state.socket}, state.timing.ping)
+    state.clock.({:new_token, state.socket}, state.timing.new_token)
     %{state | phase: :up, trouble: nil}
   end
 
