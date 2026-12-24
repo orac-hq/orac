@@ -202,7 +202,7 @@ type: group
 devices: living-room/ceiling, kitchen/worktop
 ```
 
-It stands at the top of the page `Rooms`. If your house has the file `home.orac`, write the name of the group into its first line.
+It stands at the top of the page `Rooms`. If your house has the file `home.orac`, open the group on the page `Files`, and push `Show it` and then `Save`.
 
 ## An activity: `.activity`
 
@@ -248,7 +248,7 @@ stop:
   - samsung-tv: Off
 ```
 
-A player with an entity of its own needs no file for this, because Orac makes the activity by itself. It makes the `Off` of the room too, when a TV or a player there can go off. A Roku box is awake while it has power, so a room with only a Roku has no `Off`.
+A player with an entity of its own needs no file for this, because Orac makes the activity by itself. It makes the `Off` of the room too, when a TV or a player there can go off. A Roku box is awake while it has power, so a room with only a Roku has no `Off`. For a TV with no player, write `activities/watch-tv.activity` into the folder of its room. One line is enough, with the name of the TV's file, eg `remote: samsung-tv`.
 
 ## A room: `.room`
 

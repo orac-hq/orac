@@ -24,9 +24,9 @@ There is no release yet, so each fix goes into `main`. After the first release, 
 - **From outside, use a VPN** into your home network.
 - **Some visitors must not push keys?** Put them on a guest network, if your router keeps that network apart.
 
-**Orac opens no lock and no garage.** It sends nothing to a lock, a door, a gate, a valve, an alarm or a camera, and it starts no scene and no script. No file can change that, and Claude cannot either.
+**Orac sends nothing to a lock, a door, a garage, a gate, a valve, an alarm or a camera.** It starts no scene and no script either. No file can change that, and Claude cannot either.
 
-**A plug or a switch can open a gate too, and Orac cannot know that.** What Home Assistant calls an outlet works from the start. Any other switch works only when its file has a `type`. So write `show: no` into the file of one that opens something. Then it is on no page, and Claude does not see it.
+**But a plug or a switch can open a gate or a garage, and Orac cannot know that.** What Home Assistant calls an outlet works from the start. Any other switch works only when its file has a `type`. So write `show: no` into the file of one that opens something. Then it is on no page, and Claude does not see it.
 
 **Only an administrator of Home Assistant can change your files on Orac's page.** In Home Assistant OS, the page `Files` opens only in the sidebar, and not at Orac's own port. Elsewhere, eg with Docker, a person first signs in at Home Assistant. Their browser then has the page for 30 days, or until somebody pushes `Sign out`. So do that on a tablet that everybody uses. Before each change, Orac asks Home Assistant if the person still has that right. The made-up house has no login, so everybody who can open it can change its files.
 
@@ -61,6 +61,6 @@ Report each of these in private:
 - Somebody who is no administrator of Home Assistant changes a file of your house on Orac's page.
 - The log or an error shows one of your secrets, what you typed or said, or your chat.
 - A text that Claude reads, eg the name of a device, makes Claude push a key that nobody asked for.
-- Orac sends something to a lock, a door, a gate, a valve, an alarm or a camera.
+- Orac sends something to a lock, a door, a garage, a gate, a valve, an alarm or a camera.
 
 Everybody on your home network can use the page with no login. Orac works like that on purpose, so you do not need to report it.

@@ -47,10 +47,11 @@ If you can open Home Assistant away from home, you find Orac in its sidebar ther
 
 ## Claude
 
-Push the microphone at the top right, and write what you want, eg `turn the TV off`. Claude, the AI from Anthropic, does it. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
+Push the microphone at the top right, and write what you want, eg `turn the TV off`. On a phone, you can also say it, with the microphone on its keyboard. Claude, the AI from Anthropic, does it. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
 
-1. Make the key as [Anthropic's page](https://platform.claude.com/docs/en/get-api-key) says. Under `Expires`, choose `Never`, or a day on which you will make a new key. Under `Scope`, choose a workspace, because Orac cannot use a key for the whole `Organization`.
-2. In Home Assistant, open `Configuration` on the page of this app. Put the key into `Key for Claude`, and push `Save`. Home Assistant then asks if you want to restart Orac. Orac does not need that.
+1. Buy some credit on [Anthropic's page `Billing`](https://platform.claude.com/spending/billing), with `Buy credits`. The first time, you make an account there. The plans Claude Max, Ultra and Team [include some credit each month](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans).
+2. Make the key as [Anthropic's page](https://platform.claude.com/docs/en/get-api-key) says. Under `Expires`, choose `Never`, or a day on which you will make a new key. Under `Scope`, choose a workspace, because Orac cannot use a key for the whole `Organization`.
+3. In Home Assistant, open `Configuration` on the page of this app. Put the key into `Key for Claude`, and push `Save`. Home Assistant then asks if you want to restart Orac. Orac does not need that.
 
 Each message goes to Anthropic, with the names of your rooms and devices, and with what is on. When you ask what is playing in a room, the title and the app go there too. Everybody who can open Orac can write to Claude, and you pay for it. Two limits hold the cost down:
 
@@ -59,9 +60,9 @@ Each message goes to Anthropic, with the names of your rooms and devices, and wi
 
 ## Voice
 
-You can also speak to Orac, through a voice assistant in Home Assistant. If you have none yet, make one with `Whisper` and `Piper`, as [Home Assistant's page](https://www.home-assistant.io/voice_control/voice_remote_local_assistant/) says. The voice also needs your key for Claude, as above. This part is new, and nobody has used it in a real home yet.
+You can also speak to Orac, through a voice assistant in Home Assistant. You speak into Home Assistant's app on a phone, or into a voice device, eg the Home Assistant Voice Preview Edition. If you have no voice assistant yet, make one with `Whisper` and `Piper`, as [Home Assistant's page](https://www.home-assistant.io/voice_control/voice_remote_local_assistant/) says. The voice also needs your key for Claude, as above. This part is new, and nobody has used it in a real home yet.
 
-1. In Home Assistant, open `Settings` and `Devices & services`. On the card `Orac`, push `Add`, and then `Submit`.
+1. In Home Assistant, open `Settings` and `Devices & services`. On the card `Orac`, push `Add`, and then `Submit`. If that card is not there, restart Home Assistant once.
 2. Open `Settings` and `Voice assistants`, and there your assistant. Under `Conversation agent`, choose `Orac`. Under `Speech-to-text`, take one that writes down every sentence, eg `Whisper`. `Speech-to-Phrase` knows only its own phrases. Under `Text-to-speech`, take a voice, eg `Piper`.
 3. Turn `Prefer handling commands locally` off, and push `Update`. If it is on, Home Assistant does some commands without Orac. Then nobody asks before a freezer goes off.
 
@@ -87,9 +88,15 @@ Home Assistant says when there is a new version. Turn on `Create backup before u
 
 A backup has your key for Claude in it. So keep a backup that you download as safe as a password.
 
+## Take Orac away
+
+1. If you use the voice, open `Settings` and `Voice assistants`, and there your assistant. Under `Conversation agent`, choose `Home Assistant` again, and push `Update`.
+2. On the page of this app, push `Uninstall`. The files of your house stay, unless you also turn on `Also delete the app's configuration folder (if used)`.
+3. Delete your key for Claude on [platform.claude.com](https://platform.claude.com/keys/api-keys). An old backup can still have it.
+
 ## Help
 
-If something does not work, the log can say more:
+If Orac does not start, `Log` on the page of this app says why. If something else does not work, the log can say more:
 
 1. On the page of this app, open `Configuration`, and push `Show unused optional configuration options`.
 2. Turn on `Detailed log`, and push `Save`. Then Home Assistant asks for a restart of Orac: push `Restart`.

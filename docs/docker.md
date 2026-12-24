@@ -60,9 +60,9 @@ Orac takes in a new file about 2 seconds after you save it. The log calls the fo
 
 ## Claude
 
-Push the microphone at the top right, and write what you want, eg `turn the TV off`. Claude, the AI from Anthropic, does it. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
+Push the microphone at the top right, and write what you want, eg `turn the TV off`. On a phone, you can also say it, with the microphone on its keyboard. Claude, the AI from Anthropic, does it. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
 
-Make the key as the first step under `Claude` in [the help of the app](../packaging/app/DOCS.md#claude) says. Then put two more lines below `TZ` in `compose.yaml`, with as many spaces in front:
+Buy the credit and make the key, as the first two steps under `Claude` in [the help of the app](../packaging/app/DOCS.md#claude) say. Then put two more lines below `TZ` in `compose.yaml`, with as many spaces in front:
 
 ```yaml
 services:
@@ -105,6 +105,14 @@ docker compose up --detach orac
 The first line prints the version that you have, eg `orac 1.0.0`. Write it down, because you need it to go back. The other two leave your Home Assistant as it is, also when it is in the same file. An update changes nothing in the folder `orac`.
 
 To go back, put your old version into the line `image` of `compose.yaml`, eg `image: ghcr.io/builtwith-orac/orac:1.0.0`. Then run the last line again. When you want the next update, write `latest` there again.
+
+## Take Orac away
+
+1. If you use the voice, open `Settings` and `Voice assistants` in Home Assistant, and there your assistant. Under `Conversation agent`, choose `Home Assistant` again, and push `Update`. Then open `Settings`, `Devices & services` and `Wyoming Protocol`, and delete the entry `Orac`.
+2. Run `docker compose rm --stop orac`, and then take the lines of Orac out of `compose.yaml`.
+3. Delete the folder `orac`, in the folder with the configuration of Home Assistant. It has the files of your house and Orac's login.
+4. The person who signed in for Orac opens their profile in Home Assistant, and then `Security`. Under `Refresh tokens`, they delete the one with Orac's address.
+5. Delete your key for Claude on [platform.claude.com](https://platform.claude.com/keys/api-keys), if nothing else uses it.
 
 ## If something does not work
 
