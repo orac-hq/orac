@@ -2,9 +2,9 @@ defmodule OracWeb.LetIn do
   @moduledoc """
   The switch that opens Orac's own port for the phones and the tablets at home, and closes it again.
 
-  It is for an administrator, on Orac's page inside Home Assistant (`OracWeb.Doors`). The port changes only when Orac
-  starts again, so after a push every page is away for a few seconds. While the port is open, the address of Orac stands
-  next to the switch, because a person has to type it on their phone.
+  It is for an administrator, in the settings, on Orac's page inside Home Assistant (`OracWeb.Doors`). The port changes only
+  when Orac starts again, so after a push every page is away for a few seconds. While the port is open, the address of Orac
+  stands below the switch, because a person has to type it on their phone.
   """
   use OracWeb, :live_component
 
@@ -47,7 +47,7 @@ defmodule OracWeb.LetIn do
         name="Let phones and tablets in"
         state={@state}
         ring?={false}
-        class="tile"
+        class="setting"
         phx-click="push"
         phx-target={@myself}
       />

@@ -4,7 +4,7 @@ defmodule OracWeb.Question do
 
   `Orac.House` sends nothing then, and gives `{:error, :asks}`. The page shows the question on a card
   (`OracWeb.Screens.question_card/1`). Only after a yes it asks the house once more. Anything else that a person does takes the
-  question back.
+  question back. The page Files has questions of its own (`OracWeb.FileQuestion`), on the same card.
 
   A question is about what is so now. When somebody else turns the freezer off meanwhile, there is nothing to answer any
   more (`keep/2`). So a yes never does something else than its words say.
@@ -12,19 +12,21 @@ defmodule OracWeb.Question do
 
   alias Orac.House
   alias Orac.House.{Device, Key, Remote, Room, Tile}
-  alias OracWeb.Tiles
+  alias OracWeb.{FileQuestion, Tiles}
 
   @enforce_keys [:about, :text, :answers]
-  defstruct [:about, :text, :answers, :now, yes?: false]
+  defstruct [:about, :text, :answers, :says, :now, yes?: false]
 
-  @typedoc "What a person tried: a push on a tile, or a key."
-  @type about :: {:push, Tiles.place()} | {:key, House.target(), House.key()}
+  @typedoc "What a person tried: a push on a tile, or a key, or something with a file."
+  @type about ::
+          {:push, Tiles.place()} | {:key, House.target(), House.key()} | FileQuestion.about()
 
   @typedoc "The words for no, and those for yes."
   @type answers :: {no :: String.t(), yes :: String.t()}
 
   @typedoc """
   - `text`: the question, eg `"Turn off Freezer?"`.
+  - `says`: what a person has to know before the answer, or `nil`.
   - `now`: what must stay as it is until the answer, beside the words.
   - `yes?`: whether the ring is on the yes. It starts on the no.
   """
@@ -32,6 +34,7 @@ defmodule OracWeb.Question do
           about: about(),
           text: String.t(),
           answers: answers(),
+          says: String.t() | nil,
           now: term(),
           yes?: boolean()
         }

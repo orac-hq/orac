@@ -38,8 +38,8 @@ defmodule OracWeb.Buttons do
   @typedoc """
   The home page is `:remote` while something runs in its room, and `:idle` while nothing does.
   `:devices` is the page of the devices of a room, `:device` is the page of one, and `:group` is the page of one that has
-  tiles. The chat is `:asking` while Claude waits for a yes or a no, and else `:chat`. `{:question, screen}` is any
-  other page with a question over it.
+  tiles. The chat is `:asking` while Claude waits for a yes or a no, and else `:chat`. Among the `:files` no button does
+  anything, because each one can belong to a text. `{:question, screen}` is any other page with a question over it.
   """
   @type screen ::
           :remote
@@ -52,6 +52,7 @@ defmodule OracWeb.Buttons do
           | :group
           | :chat
           | :asking
+          | :files
           | {:question, screen()}
 
   @typedoc "The keys of one page, each with its buttons, as `of_panel/3` gives them."
@@ -147,7 +148,8 @@ defmodule OracWeb.Buttons do
     settings: @tiles ++ [@to_home, @to_rooms, @to_devices, @to_chat],
     devices: @tiles ++ [@more, @to_home, @to_rooms, @to_chat],
     device: [@to_rooms, @to_devices, @to_chat],
-    group: @tiles ++ [@more, @to_rooms, @to_devices, @to_chat]
+    group: @tiles ++ [@more, @to_rooms, @to_devices, @to_chat],
+    files: []
   }
 
   # The other pages have no keys.

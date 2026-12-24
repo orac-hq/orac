@@ -23,6 +23,8 @@ defmodule Orac.HomeAssistant do
   Any process can `ask/2` Home Assistant something, and that one waits for the answer.
   """
 
+  alias Orac.HomeAssistant.Registry
+
   @type action :: %{service: String.t(), entity: String.t(), data: map()}
   @type report :: %{
           required(:state) => String.t(),
@@ -54,6 +56,29 @@ defmodule Orac.HomeAssistant do
     {link, _options} = Application.fetch_env!(:orac, :home_assistant)
     link.ask(link, type, fields)
   end
+
+  @doc """
+  Whether the person with this id is an administrator now, by the rule of Home Assistant itself: the owner, or an active
+  person in its group of administrators.
+
+  Nothing here remembers the answer. So a right that somebody has taken away is gone here too. Home Assistant gives the list
+  of its people only to an administrator. So with another login of Orac, there is only its refusal.
+  """
+  @spec administrator(person_id :: String.t(), Registry.ask()) ::
+          {:ok, boolean()} | {:error, trouble()}
+  def administrator(id, ask \\ &ask/2) do
+    with {:ok, people} <- ask.("config/auth/list", %{}),
+         do: {:ok, Enum.any?(people, &(&1["id"] == id and administrator?(&1)))}
+  end
+
+  defp administrator?(%{"is_owner" => owner?, "is_active" => active?, "group_ids" => groups}),
+    do: owner? or (active? and "system-admin" in groups)
+
+  @doc "Why there is no answer, as a sentence for a person."
+  @spec why(trouble()) :: String.t()
+  def why(:down), do: "Home Assistant does not answer."
+  def why({:unexpected, words}), do: why(words)
+  def why(words), do: "Home Assistant says: #{String.trim_trailing(words, ".")}."
 
   @doc """
   Starts the link.

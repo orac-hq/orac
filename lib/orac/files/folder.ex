@@ -41,6 +41,19 @@ defmodule Orac.Files.Folder do
          do: {:ok, names |> Enum.flat_map(&look(folder, &1, @levels)) |> Map.new()}
   end
 
+  @doc "The text of one file of `read/1`, by its path there."
+  @spec read(Path.t(), path :: String.t()) ::
+          {:ok, text :: binary()} | {:error, :outside | File.posix()}
+  def read(folder, path) do
+    with :ok <- allowed(path) do
+      case look(folder, path, 1) do
+        [{^path, {:error, reason}}] -> {:error, reason}
+        [{^path, text}] -> {:ok, text}
+        [] -> {:error, :enoent}
+      end
+    end
+  end
+
   defp look(folder, path, levels) do
     case File.stat(Path.join(folder, path)) do
       {:ok, %{type: :directory}} -> inside(folder, path, levels - 1)
@@ -69,6 +82,19 @@ defmodule Orac.Files.Folder do
 
   defp text(file) do
     with {:ok, text} <- File.read(file), do: text
+  end
+
+  @doc """
+  Whether Orac may write into this folder, or into the nearest one around it while it is not there yet. Each file can still
+  have another answer.
+  """
+  @spec writable?(Path.t()) :: boolean()
+  def writable?(folder) do
+    case File.stat(folder) do
+      {:ok, %{access: access}} -> access in [:write, :read_write]
+      {:error, :enoent} -> writable?(Path.dirname(folder))
+      {:error, _reason} -> false
+    end
   end
 
   @doc "The mark of a text."

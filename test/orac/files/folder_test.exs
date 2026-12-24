@@ -33,6 +33,40 @@ defmodule Orac.Files.FolderTest do
               }}
   end
 
+  describe "one file" do
+    test "success: it is the text of its path", %{tmp_dir: folder} do
+      write(folder, "home/loft/lamp.device", "type: light\n")
+      assert Folder.read(folder, "home/loft/lamp.device") == {:ok, "type: light\n"}
+    end
+
+    test "failure: one that is not there, and a folder", %{tmp_dir: folder} do
+      write(folder, "home/loft.device/lamp.device", "")
+      assert Folder.read(folder, "home/loft/lamp.device") == {:error, :enoent}
+      assert Folder.read(folder, "home/loft.device") == {:error, :enoent}
+    end
+
+    test "failure: a path that leads out of the folder, or to something else", %{tmp_dir: folder} do
+      write(folder, "secret.device", "")
+      write(folder, "config/notes.txt", "")
+
+      for path <- ["../secret.device", "notes.txt", ".secret.device", "home//lamp.device"],
+          do: assert(Folder.read(Path.join(folder, "config"), path) == {:error, :outside})
+    end
+  end
+
+  describe "a folder" do
+    test "success: Orac may write there, also while it is not there yet", %{tmp_dir: folder} do
+      assert Folder.writable?(folder)
+      assert Folder.writable?(Path.join(folder, "config/home"))
+    end
+
+    test "failure: where nobody may write, it says so", %{tmp_dir: folder} do
+      read_only(folder)
+      refute Folder.writable?(folder)
+      refute Folder.writable?(Path.join(folder, "config"))
+    end
+  end
+
   test "success: an empty folder has no files", %{tmp_dir: folder} do
     assert Folder.read(folder) == {:ok, %{}}
   end

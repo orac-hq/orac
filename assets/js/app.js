@@ -1,6 +1,7 @@
 import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {Lines, ownChat, Words} from "./chat"
+import FileText from "./file_text"
 import Hands from "./hands"
 import {HiddenRooms, hiddenRooms} from "./hidden_rooms"
 import {LastRoom, ownRoom} from "./last_room"
@@ -27,7 +28,7 @@ const liveSocket = new LiveSocket(live, Socket, {
     chat: ownChat(),
     ...gap(),
   }),
-  hooks: {Hands, HiddenRooms, LastRoom, Lines, Type, Words},
+  hooks: {FileText, Hands, HiddenRooms, LastRoom, Lines, Type, Words},
 })
 
 liveSocket.connect()

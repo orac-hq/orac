@@ -20,7 +20,7 @@ defmodule OracWeb.LetInTest do
   # Under this name, the person has opened Home Assistant.
   @at_home "homeassistant.local"
 
-  defp open(conn, groups, path \\ "/rooms", host \\ @at_home) do
+  defp open(conn, groups, path \\ "/settings", host \\ @at_home) do
     {:ok, page, _html} = live(%{through_home_assistant(conn, groups) | host: host}, path)
     page
   end
@@ -69,7 +69,7 @@ defmodule OracWeb.LetInTest do
       on_exit(fn -> Phoenix.Config.put(Endpoint, :server, false) end)
     end
 
-    test "success: the switch is on, and beside it stands where a phone finds Orac", %{conn: conn} do
+    test "success: the switch is on, and below it stands where a phone finds Orac", %{conn: conn} do
       page = open(conn, @administrator)
       address = "http://#{@at_home}:#{Endpoint.struct_url().port}"
 
@@ -80,7 +80,7 @@ defmodule OracWeb.LetInTest do
 
     test "failure: Orac does not answer under a name from outside, so no address stands there",
          %{conn: conn} do
-      page = open(conn, @administrator, "/rooms", "my-house.example.org")
+      page = open(conn, @administrator, "/settings", "my-house.example.org")
 
       assert has_element?(page, "#let-in[data-state=on]")
       refute has_element?(page, ".address")
@@ -99,14 +99,14 @@ defmodule OracWeb.LetInTest do
     end
   end
 
-  test "success: the switch comes after the last room, and on no other page", %{conn: conn} do
-    assert conn |> open(@administrator) |> has_element?("#rooms > :last-child #let-in")
-    refute conn |> open(@administrator, "/") |> has_element?("#let-in")
+  test "success: the switch comes before the rooms, and on no other page", %{conn: conn} do
+    assert conn |> open(@administrator) |> has_element?("#settings > :has(#let-in) ~ h2")
+    refute conn |> open(@administrator, "/rooms") |> has_element?("#let-in")
   end
 
   test "invariant: at the port, a person who says to be an administrator is nobody", %{conn: conn} do
     conn = conn |> through_home_assistant(@administrator) |> Map.put(:host, "localhost")
-    {:ok, page, html} = conn |> dispatch(Endpoint, :get, "/rooms") |> live()
+    {:ok, page, html} = conn |> dispatch(Endpoint, :get, "/settings") |> live()
 
     refute html =~ "Let phones"
     refute has_element?(page, "#let-in")

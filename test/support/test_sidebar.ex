@@ -20,11 +20,12 @@ defmodule OracWeb.TestSidebar do
   end
 
   @doc """
-  A request as it comes from the Supervisor, for a person in these groups of Home Assistant. The name is the one that
-  the person typed for their Home Assistant.
+  A request as it comes from the Supervisor, for a person with the id `"anna"` in these groups of Home Assistant. The name is
+  the one that the person typed for their Home Assistant.
   """
   def through_home_assistant(conn, groups \\ "system-users") do
     %{conn | remote_ip: {172, 30, 32, 2}, host: "my-house.example.org"}
     |> Plug.Conn.put_req_header("x-remote-user-groups", groups)
+    |> Plug.Conn.put_req_header("x-remote-user-id", "anna")
   end
 end

@@ -1,7 +1,7 @@
-// What the two fields for words have in common: the one of the chat (./chat.js), and the one for a text on the television
-// (./type.js).
+// What the fields for words have in common: the one of the chat (./chat.js), the one for a text on the television (./type.js),
+// and the text of a file (./file_text.js).
 
-const field = () => document.querySelector(".say textarea, .type textarea")
+const field = () => document.querySelector(".say textarea, .type textarea, .file-text textarea")
 
 const onPhone = () => matchMedia("(width < 600px)").matches
 

@@ -89,7 +89,10 @@ defmodule Orac.Files.Server do
   @spec subscribe(GenServer.name()) :: :ok | {:error, term()}
   def subscribe(name \\ __MODULE__), do: Phoenix.PubSub.subscribe(Orac.PubSub, topic(name))
 
-  @typedoc "What `Orac.Editor` needs. `missing` is as in `missing/1`, and `names` as in `Orac.Files.read/4`."
+  @typedoc """
+  What `Orac.Editor` needs. `missing` is as in `missing/1`, and `names` as in `Orac.Files.read/4`. `follows?` says whether the
+  files follow Home Assistant.
+  """
   @type now :: %{
           files: Files.files(),
           missing: %{(path :: String.t()) => text :: String.t()},
@@ -97,12 +100,19 @@ defmodule Orac.Files.Server do
           mistakes: [Mistake.t()],
           names: Entities.names(),
           inventory: Inventory.t() | nil,
-          memory: Memory.t()
+          memory: Memory.t(),
+          follows?: boolean(),
+          writable?: boolean()
         }
 
   @doc "Everything that is in the files now."
   @spec now(GenServer.server()) :: now()
   def now(server \\ __MODULE__), do: ask(server, :now)
+
+  @doc "The text that a file has on the disk. After a person has changed it there, `now/1` has it a moment later."
+  @spec text(GenServer.server(), path :: String.t()) ::
+          {:ok, text :: binary()} | {:error, Folder.trouble()}
+  def text(server \\ __MODULE__, path), do: ask(server, {:text, path})
 
   @doc "The id of the room that a thing of Home Assistant is in by its area, or `nil`."
   @spec room_of(GenServer.server(), entity :: String.t()) :: String.t() | nil
@@ -165,8 +175,19 @@ defmodule Orac.Files.Server do
 
   def handle_call(:now, _from, state) do
     now = Map.take(state, [:files, :missing, :houses, :mistakes, :inventory])
-    {:reply, Map.merge(now, %{names: names(state), memory: state.memory || %Memory{}}), state}
+
+    more = %{
+      names: names(state),
+      memory: state.memory || %Memory{},
+      follows?: state.memory != nil,
+      writable?: Folder.writable?(state.folder)
+    }
+
+    {:reply, Map.merge(now, more), state}
   end
+
+  def handle_call({:text, path}, _from, state),
+    do: {:reply, Folder.read(state.folder, path), state}
 
   # The stand-in for Home Assistant has no areas.
   def handle_call({:room_of, _entity}, _from, %{inventory: nil} = state),

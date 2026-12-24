@@ -60,8 +60,8 @@ export default {
     hear("ask", () => this.ask(), {signal: this.ears.signal})
     // A window that loses the keyboard does not hear a button come up.
     on("blur", () => this.letAllGo())
-    // A long press holds a key. It must not open the menu of the browser.
-    on("contextmenu", event => event.target.closest("textarea") || event.preventDefault())
+    // A long press holds a key. It must not open the menu of the browser. A person can copy a word out of a message.
+    on("contextmenu", event => event.target.closest("textarea, .says-what") || event.preventDefault())
     // The card with a question came, or it goes (OracWeb.Screens.question_card).
     on("question", ({target: {firstElementChild: card}}) => this.question = {at: performance.now(), card: card.getBoundingClientRect()})
     on("back", ({target, detail: {dispatcher: question}}) => this.back(question, target))
@@ -92,8 +92,8 @@ export default {
 
   buttonDown(event) {
     const {code, repeat, ctrlKey, metaKey, altKey} = event
-    // Cmd+R and the like stay with the browser.
-    if (ctrlKey || metaKey || altKey || !this.el.dataset.codes.split(" ").includes(code)) return
+    // Cmd+R and the like stay with the browser. A keyboard on the glass can give no code at all.
+    if (ctrlKey || metaKey || altKey || !code || !this.el.dataset.codes.split(" ").includes(code)) return
 
     // A button that opened the chat can still be down, and it writes nothing.
     if (this.down.has(code)) return event.preventDefault()

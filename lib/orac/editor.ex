@@ -63,11 +63,13 @@ defmodule Orac.Editor do
 
   @type room :: %{id: String.t(), name: String.t()}
 
+  @typedoc "`read_only?` says that Orac may not write into the folder. A page needs that before a person tries."
   @type t :: %{
           places: [Overview.place()],
           types: [Overview.type()],
           mistakes: [Overview.mistake()],
-          differences: [difference()]
+          differences: [difference()],
+          read_only?: boolean()
         }
 
   @doc "Every file, by the room and the thing that it belongs to, every mistake, and every difference."
@@ -75,8 +77,16 @@ defmodule Orac.Editor do
   def all(files \\ Server) do
     now = Server.now(files)
     overview = overview(now)
-    Map.put(overview, :differences, differences(now, overview))
+
+    Map.merge(overview, %{
+      differences: differences(now, overview),
+      read_only?: not now.writable?
+    })
   end
+
+  @doc "Whether there is a mistake in a file now."
+  @spec wrong?(GenServer.server()) :: boolean()
+  def wrong?(files \\ Server), do: Server.mistakes(files) != []
 
   defp overview(now), do: Overview.new(all_files(now), now.houses, now.mistakes, now.names)
 
@@ -105,24 +115,28 @@ defmodule Orac.Editor do
   @spec subscribe(GenServer.name()) :: :ok | {:error, term()}
   def subscribe(files \\ Server), do: Server.subscribe_to_files(files)
 
-  @doc "The text of the file with this path."
+  @doc "The text of the file with this path, as it is on the disk now."
   @spec read(path :: String.t(), GenServer.server()) :: {:ok, file()} | {:error, trouble()}
   def read(path, files \\ Server) do
-    now = Server.now(files)
+    case Server.text(files, path) do
+      {:ok, text} ->
+        if String.valid?(text),
+          do: {:ok, file(path, text)},
+          else: {:error, "Orac cannot read this file. Save it as UTF-8."}
 
-    case all_files(now) do
-      %{^path => {:error, reason}} ->
+      {:error, reason} when reason in [:enoent, :outside] ->
+        read_missing(path, files)
+
+      {:error, reason} ->
         {:error, "Orac cannot read this file: #{Step.why(reason)}."}
+    end
+  end
 
-      %{^path => text} ->
-        cond do
-          not String.valid?(text) -> {:error, "Orac cannot read this file. Save it as UTF-8."}
-          is_map_key(now.files, path) -> {:ok, file(path, text)}
-          true -> {:ok, %{file(path, text) | mark: nil}}
-        end
-
-      _gone ->
-        {:error, :changed}
+  # Orac has the text of a file that it could not write.
+  defp read_missing(path, files) do
+    case Server.missing(files) do
+      %{^path => text} -> {:ok, %{file(path, text) | mark: nil}}
+      _gone -> {:error, :changed}
     end
   end
 
@@ -265,6 +279,25 @@ defmodule Orac.Editor do
   end
 
   @doc """
+  Whether Orac writes a new file once somebody has deleted this one. It does that for what Home Assistant has in an area, eg a
+  lamp, unless another file names the thing too.
+  """
+  @spec comes_back?(path :: String.t(), GenServer.server()) :: boolean()
+  def comes_back?(path, files \\ Server) do
+    now = Server.now(files)
+    there = all_files(now)
+
+    now.follows? and now.inventory != nil and
+      new_devices(Map.delete(there, path), now) -- new_devices(there, now) != []
+  end
+
+  defp new_devices(files, now) do
+    for {:create, path, _text} <- Follow.steps(files, now.inventory, now.memory),
+        Path.extname(path) == ".device",
+        do: path
+  end
+
+  @doc """
   Says in which room a thing is, and gives the path of its file then. `room` is the id of one of the two rooms of its
   difference.
 
@@ -306,7 +339,7 @@ defmodule Orac.Editor do
          :ok <- Registry.move(change.things, area, change.others, ask) do
       {:ok, path}
     else
-      {:error, reason} -> {:error, refusal(reason)}
+      {:error, reason} -> {:error, HomeAssistant.why(reason)}
     end
   end
 
@@ -317,8 +350,4 @@ defmodule Orac.Editor do
   end
 
   defp area(id, _room, _now, _ask), do: {:ok, id}
-
-  defp refusal(:down), do: "Home Assistant does not answer."
-  defp refusal({:unexpected, words}), do: refusal(words)
-  defp refusal(words), do: "Home Assistant says: #{String.trim_trailing(words, ".")}."
 end

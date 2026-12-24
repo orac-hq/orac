@@ -1,11 +1,12 @@
 defmodule Orac.EditorTest do
   use ExUnit.Case, async: true
 
+  import Orac.TestFiles, except: [hear: 3]
   import Orac.TestFolder
   import Orac.TestInventory
 
-  alias Orac.{Editor, TestClock}
-  alias Orac.Files.{Folder, Server}
+  alias Orac.{Editor, TestFiles}
+  alias Orac.Files.Folder
 
   @moduletag :tmp_dir
   @moduletag :capture_log
@@ -24,20 +25,7 @@ defmodule Orac.EditorTest do
     write(folder, @files)
     if context[:read_only], do: read_only(Path.join(folder, "home/Loft"))
     memory = if context[:follows], do: Path.join(tmp, "files.json")
-    name = Module.concat(__MODULE__, "Files#{System.unique_integer([:positive])}")
-    options = [folder: folder, name: name, memory: memory, clock: TestClock.new(:files)]
-    start_supervised!({Server, options})
-    %{files: name, folder: folder}
-  end
-
-  defp read_only(folder) do
-    File.chmod!(folder, 0o500)
-    on_exit(fn -> File.chmod!(folder, 0o700) end)
-  end
-
-  defp on_the_disk(folder) do
-    {:ok, files} = Folder.read(folder)
-    files
+    %{files: start(folder, memory: memory), folder: folder}
   end
 
   defp mark(path), do: Folder.mark(@files[path])
@@ -64,15 +52,44 @@ defmodule Orac.EditorTest do
                 }}
     end
 
+    test "success: the text is that of the disk, also before the change counts", context do
+      path = "home/Loft/lamp.device"
+      text = @lamp <> "show: no\n"
+      write(context.folder, path, text)
+
+      assert Editor.read(path, context.files) ==
+               {:ok, %{path: path, text: text, mark: Folder.mark(text)}}
+
+      assert {"home/loft/lamp", :on_page} in things(context.files)
+    end
+
     test "failure: a file that is gone, and one that nobody can read", context do
       assert Editor.read("home/Loft/fan.device", context.files) == {:error, :changed}
       assert Editor.read("../secret.device", context.files) == {:error, :changed}
 
       write(context.folder, "home/Loft/fan.device", <<"name: F", 0xFC>>)
-      pass(context.files)
 
       assert Editor.read("home/Loft/fan.device", context.files) ==
                {:error, "Orac cannot read this file. Save it as UTF-8."}
+    end
+
+    test "success: a file with a mistake shows, until a person puts it right", context do
+      refute Editor.wrong?(context.files)
+      write(context.folder, "home/Loft/lamp.device", @lamp <> "colour: red\n")
+      pass(context.files)
+      assert Editor.wrong?(context.files)
+      write(context.folder, "home/Loft/lamp.device", @lamp)
+      pass(context.files)
+      refute Editor.wrong?(context.files)
+    end
+
+    test "success: a person can change the files", %{files: files} do
+      refute Editor.all(files).read_only?
+    end
+
+    test "failure: a folder that is read-only says so before a person tries", context do
+      read_only(context.folder)
+      assert Editor.all(context.files).read_only?
     end
 
     @tag :read_only
@@ -89,15 +106,7 @@ defmodule Orac.EditorTest do
     end
   end
 
-  defp hear(files, areas \\ [{"loft", "Loft"}], things) do
-    names = for %{name: name} = thing <- things, into: %{}, do: {thing.entity, name}
-    :ok = Server.hear(files, {:names, names})
-    :ok = Server.hear(files, {:inventory, inventory(areas, things)})
-    Server.houses(files)
-  end
-
-  # The time in which a change in the folder counts.
-  defp pass(files), do: TestClock.pass(:files, files, 2_200, fn -> Server.houses(files) end)
+  defp hear(files, areas \\ [{"loft", "Loft"}], things), do: TestFiles.hear(files, areas, things)
 
   describe "save" do
     test "success: the text counts at once, and who subscribed hears of it", context do
@@ -283,6 +292,37 @@ defmodule Orac.EditorTest do
 
       assert on_the_disk(folder) ==
                @files |> Map.delete(lamp) |> Map.put("home/Loft/paper-lamp.device", @lamp)
+    end
+  end
+
+  describe "a file that comes back after a person has deleted it" do
+    @lamp_file "home/Loft/lamp.device"
+    @one_lamp [thing("light.loft", "Lamp", "loft")]
+
+    @tag :follows
+    test "success: that of a thing that Home Assistant has in the room", %{files: files} do
+      hear(files, @one_lamp)
+      assert Editor.comes_back?(@lamp_file, files)
+    end
+
+    @tag :follows
+    test "failure: that of a thing which another file names too", %{files: files, folder: folder} do
+      write(folder, "home/Loft/lantern.device", @lamp)
+      pass(files)
+      hear(files, @one_lamp)
+      refute Editor.comes_back?(@lamp_file, files)
+    end
+
+    @tag :follows
+    test "failure: an activity, and a thing that Home Assistant does not have", %{files: files} do
+      hear(files, @one_lamp)
+      refute Editor.comes_back?("home/Loft/activities/watch.activity", files)
+      refute Editor.comes_back?("home/Loft/tv.device", files)
+    end
+
+    test "failure: with files that do not follow Home Assistant, nothing", %{files: files} do
+      hear(files, @one_lamp)
+      refute Editor.comes_back?(@lamp_file, files)
     end
   end
 

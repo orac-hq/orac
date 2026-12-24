@@ -88,10 +88,11 @@ defmodule OracWeb.Parts do
 
   @doc "The small sign for what became of something."
   attr :mark, :atom, required: true, doc: "`:yes`, `:no` or `:failed`"
+  attr :class, :any, default: nil
 
   def sign(assigns) do
     ~H"""
-    <span class={["flex-none rounded-md", sign_look(@mark)]}>
+    <span class={["sign flex-none rounded-md", sign_look(@mark), @class]}>
       <.icon name={if @mark == :yes, do: "tick", else: "cross"} stroke={3.4} class="h-5" />
     </span>
     """
@@ -198,6 +199,7 @@ defmodule OracWeb.Parts do
   @doc "The card with a question, eg `Turn off Freezer?`, and its two answers."
   attr :to, :any, required: true, doc: "which question this is. Each answer brings it back"
   attr :text, :string, required: true
+  attr :says, :string, default: nil, doc: "below the question"
   attr :answers, :any, required: true, doc: "as `OracWeb.Question.answers/2` gives them"
   attr :yes?, :boolean, required: true, doc: "whether the ring is on the yes"
 
@@ -206,7 +208,7 @@ defmodule OracWeb.Parts do
 
     ~H"""
     <div id="ask" role="alertdialog" aria-labelledby="ask-what" class="ask">
-      <p id="ask-what">{@text}</p>
+      <p id="ask-what">{@text} <span :if={@says}>{@says}</span></p>
       <div>
         <button
           :for={{answer, words, ring?} <- @answers}

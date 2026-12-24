@@ -8,8 +8,8 @@ defmodule OracWeb.Doors do
   Both show the same pages, but inside Home Assistant each path starts with the one that Home Assistant gave to Orac. So
   `~p` asks this module for a path, and the module asks the door by which the person of this process came in.
 
-  Each page also gets `@administrator?`. It is true for an administrator of Home Assistant, and only inside Home
-  Assistant. At the port, nobody has signed in, so everybody there is nobody, whatever a request says.
+  Each page also gets `@person`, as `OracWeb.Person` has it. Only inside Home Assistant does a request say who that is. At
+  the port, nobody has signed in, so everybody there is nobody, whatever a request says.
 
   `use OracWeb.Doors, guard: guard` makes a door. The guard is a plug that stands in front of everything there, the live
   links included.
@@ -19,7 +19,7 @@ defmodule OracWeb.Doors do
   import Phoenix.Component, only: [assign: 3]
   import Phoenix.LiveView, only: [get_connect_info: 2]
 
-  alias OracWeb.{AtHome, Endpoint, Sidebar}
+  alias OracWeb.{AtHome, Endpoint, Layouts, Person, Sidebar}
 
   defmacro __using__(guard: guard) do
     quote do
@@ -104,18 +104,18 @@ defmodule OracWeb.Doors do
   @doc "The same for the process of a live page."
   def on_mount(:default, _params, _session, socket) do
     came_in_by(socket.endpoint)
-    {:cont, assign(socket, :administrator?, administrator?(socket))}
+    {:cont, assign(socket, :person, person(socket))}
   end
 
-  # The Supervisor of Home Assistant says who the person is. It takes such words out of what the browser sent.
-  defp administrator?(%{endpoint: Sidebar} = socket) do
-    {_name, groups} =
-      List.keyfind(get_connect_info(socket, :x_headers), "x-remote-user-groups", 0, {nil, ""})
+  # The Supervisor of Home Assistant takes such words out of what the browser sent.
+  defp person(%{endpoint: Sidebar} = socket),
+    do: socket |> get_connect_info(:x_headers) |> Person.from_home_assistant()
 
-    "system-admin" in String.split(groups, ",")
-  end
+  defp person(_at_the_port), do: Person.at_the_port(Layouts.made_up?())
 
-  defp administrator?(_at_the_port), do: false
+  @doc "Whether this page is the one inside Home Assistant."
+  @spec inside?(Phoenix.LiveView.Socket.t()) :: boolean()
+  def inside?(%{endpoint: endpoint}), do: endpoint == Sidebar
 
   @doc "Can the phones and the tablets at home open Orac's own port?"
   @spec port_open?() :: boolean()

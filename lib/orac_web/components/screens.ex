@@ -1,6 +1,7 @@
 defmodule OracWeb.Screens do
   @moduledoc """
-  The pages: the remote of one room, the tiles of every room, the devices of one room, one device, and the settings.
+  The pages: the remote of one room, the tiles of every room, the devices of one room, one device, and the settings. The files
+  have a module of their own (`OracWeb.FileScreens`).
 
   One rule holds on all of them. What goes on and off has a switch, and what opens a page has an arrow. Only the page of the
   rooms has no arrows, because it has no room for them.
@@ -17,23 +18,37 @@ defmodule OracWeb.Screens do
   import OracWeb.Type
 
   alias Orac.House.{Device, Room, Tile}
-  alias OracWeb.{HiddenRooms, Question, SentText, Tiles}
+  alias OracWeb.{HiddenRooms, Layouts, Question, SentText, Tiles}
+
+  # The pages that have no way of their own at the bottom.
+  @pages_of_others %{device: :devices, settings: :rooms, files: :rooms}
+
+  @doc "The made-up house says on each page that it is one."
+  def made_up(assigns) do
+    ~H"""
+    <p :if={Layouts.made_up?()} id="made-up">Made-up house: nothing real moves</p>
+    """
+  end
 
   @doc """
-  The way to the other pages. The page of one device belongs to the devices, and the settings to the rooms. A house with only
-  lamps has no remote.
+  The way to the other pages. The page of one device belongs to the devices, and the settings and the files to the rooms. A
+  house with only lamps has no remote.
   """
   attr :page, :atom, required: true
   attr :rooms, :list, required: true
-  attr :room, Room, required: true, doc: "the room whose devices the way to them opens"
+  attr :room, Room, default: nil, doc: "the room whose devices the way to them opens"
   attr :screen, :atom, required: true, doc: "as `OracWeb.Buttons` names it"
+
+  attr :asks?, :boolean,
+    default: false,
+    doc: "whether the page hears first where a person wants to go, as the event `leave`"
 
   def pages(assigns) do
     remote = if Tiles.remotes?(assigns.rooms), do: [home: "Remote"], else: []
 
     assigns =
       assign(assigns,
-        here: Map.get(%{device: :devices, settings: :rooms}, assigns.page, assigns.page),
+        here: Map.get(@pages_of_others, assigns.page, assigns.page),
         pages: remote ++ [rooms: "Rooms", devices: "Devices"]
       )
 
@@ -43,7 +58,7 @@ defmodule OracWeb.Screens do
         :for={{page, name} <- @pages}
         type="button"
         id={"page-#{page}"}
-        phx-click={go(page, @room)}
+        phx-click={if @asks?, do: leave(page), else: go(page, @room)}
         aria-current={page == @here && "page"}
         data-codes={Buttons.on?(@screen, {:go, page}) && Buttons.codes({:go, page}, words(@screen))}
         class={page == @here && "light bg-paper text-ink"}
@@ -79,19 +94,41 @@ defmodule OracWeb.Screens do
     """
   end
 
+  attr :wrong?, :boolean, required: true, doc: "as for `rooms/1`"
+
   # It stands beside the way to the chat, on the page of the rooms.
   defp settings_key(assigns) do
     ~H"""
     <button
       type="button"
       id="page-settings"
-      aria-label="Settings"
+      aria-label={if @wrong?, do: "Settings, a file has a mistake", else: "Settings"}
       phx-click={go(:settings, nil)}
       data-codes={Buttons.codes({:go, :settings})}
       class="talk-key"
     >
       <.icon name="settings" class="h-6" />
       <.button_name action={{:go, :settings}} />
+      <.sign :if={@wrong?} mark={:failed} class="at-the-corner" />
+    </button>
+    """
+  end
+
+  attr :wrong?, :boolean, required: true, doc: "as for `rooms/1`"
+
+  # Only an administrator has it, in the settings.
+  defp files_key(assigns) do
+    ~H"""
+    <button
+      type="button"
+      id="page-files"
+      aria-label={if @wrong?, do: "Files, one has a mistake", else: "Files"}
+      phx-click={go(:files, nil)}
+      class="setting files-key"
+    >
+      <span>Files</span>
+      <.sign :if={@wrong?} mark={:failed} />
+      <.icon name="more" class="h-6" />
     </button>
     """
   end
@@ -99,8 +136,12 @@ defmodule OracWeb.Screens do
   defp go(:home, _room), do: JS.patch(~p"/")
   defp go(:rooms, _room), do: JS.patch(~p"/rooms")
   defp go(:settings, _room), do: JS.patch(~p"/settings")
+  defp go(:files, _room), do: JS.navigate(~p"/files")
   defp go(:devices, room), do: JS.patch(Tiles.path(room))
   defp go(:houses, _room), do: tell_app("houses")
+
+  # The page Files can have a text that nobody has saved yet.
+  defp leave(page), do: JS.push("leave", value: %{to: page})
 
   # A word for the native app, if this page is in one (assets/js/native_app.js).
   defp tell_app(js \\ %JS{}, word), do: JS.dispatch(js, "app", detail: %{word: word})
@@ -117,6 +158,7 @@ defmodule OracWeb.Screens do
     default: false,
     doc: "for a way that the pages at the bottom do not name"
 
+  attr :asks?, :boolean, default: false, doc: "as for `pages/1`"
   slot :inner_block, required: true
 
   def name_key(assigns) do
@@ -125,7 +167,7 @@ defmodule OracWeb.Screens do
       type="button"
       id={"to-#{@to}"}
       aria-label={@label}
-      phx-click={go(@to, @room)}
+      phx-click={if @asks?, do: leave(@to), else: go(@to, @room)}
       data-codes={Buttons.codes({:go, @to}, @buttons)}
       class="name-key"
     >
@@ -270,7 +312,10 @@ defmodule OracWeb.Screens do
 
   attr :ring, :any, required: true
   attr :refused, :any, required: true
-  slot :last, doc: "what comes after everything else"
+
+  attr :wrong?, :boolean,
+    default: false,
+    doc: "whether a file has a mistake, for a person who can put it right"
 
   def rooms(assigns) do
     {whole, others} =
@@ -292,7 +337,7 @@ defmodule OracWeb.Screens do
         number={number}
         here?={false}
       />
-      <.settings_key />
+      <.settings_key wrong?={@wrong?} />
       <.talk_key />
     </header>
     <section :if={not silent?(@rooms)} id="rooms" class="rows">
@@ -324,7 +369,6 @@ defmodule OracWeb.Screens do
           refused={@refused}
         />
       </div>
-      <div :if={@last != []} class="last-row">{render_slot(@last)}</div>
     </section>
     <.message :if={silent?(@rooms)} id="nothing" why={:no_answer} />
     <.message :if={@rooms == []} id="nothing" why={:not_set_up} room={@room} />
@@ -423,10 +467,15 @@ defmodule OracWeb.Screens do
 
   # ---- The settings
 
-  @doc "Which rooms this screen shows. Each of the others can choose for itself."
+  @doc """
+  What an administrator has first, and then which rooms this screen shows. Each of the others can choose for itself.
+  """
   attr :rooms, :list, required: true
   attr :hidden, :list, required: true, doc: "as `OracWeb.HiddenRooms` has them"
   attr :ring, :any, required: true
+  attr :files?, :boolean, default: false, doc: "whether this person can open the files"
+  attr :wrong?, :boolean, default: false, doc: "as for `rooms/1`"
+  slot :let_in, doc: "the switch for the phones and the tablets at home"
 
   def settings(assigns) do
     ~H"""
@@ -440,6 +489,8 @@ defmodule OracWeb.Screens do
       phx-hook="HiddenRooms"
       data-hidden={HiddenRooms.write(@hidden)}
     >
+      <.files_key :if={@files?} wrong?={@wrong?} />
+      {render_slot(@let_in)}
       <h2>
         Rooms on this
         <span class="on-a-phone">phone</span><span class="on-a-tablet">tablet</span><span class="on-a-computer">computer</span>
@@ -720,6 +771,7 @@ defmodule OracWeb.Screens do
       <.ask
         to={@question.text}
         text={@question.text}
+        says={@question.says}
         answers={@question.answers}
         yes?={@question.yes?}
       />
@@ -729,6 +781,9 @@ defmodule OracWeb.Screens do
 
   defp pushed({:push, place}), do: "[id=#{inspect(Tiles.dom_id(place))}]"
   defp pushed({:key, _target, key}), do: "[data-key=#{inspect(to_string(key))}]"
+  defp pushed(:delete), do: "#delete"
+  defp pushed(:changed), do: "#save"
+  defp pushed({:leave, _way}), do: "#to-files"
 
   # ---- Nothing to do
 

@@ -22,9 +22,9 @@ defmodule OracWeb.HouseLive do
 
   require Logger
 
-  alias Orac.{Chat, House}
+  alias Orac.{Chat, Editor, Files, House}
   alias Orac.House.{Device, Panel, Room}
-  alias OracWeb.{AppKeys, Buttons, HiddenRooms, Layouts, Question, Ring, SentText, Tiles}
+  alias OracWeb.{AppKeys, Buttons, Doors, HiddenRooms, Question, Ring, SentText, Tiles}
 
   # How long after its text an Apple TV can still say that its field is closed.
   @settles :timer.seconds(1)
@@ -36,10 +36,12 @@ defmodule OracWeb.HouseLive do
   @no_room %Room{id: "", name: "Orac", answering?: true, tiles: [], remote: nil, volume: nil}
 
   @impl true
-  def mount(_params, session, socket) do
-    # A test gives its own house.
+  def mount(_params, session, %{assigns: %{person: person}} = socket) do
+    # A test gives its own house and its own files.
     house = Map.get(session, "house", House.Server)
+    files = Map.get(session, "files", Files.Server)
     if connected?(socket), do: :ok = House.subscribe(house)
+    if connected?(socket) and person.administrator?, do: :ok = Editor.subscribe(files)
     rooms = House.rooms(house)
     kept = if connected?(socket), do: get_connect_params(socket), else: session
     hidden = HiddenRooms.read(kept["hidden"])
@@ -61,7 +63,9 @@ defmodule OracWeb.HouseLive do
        asked: nil,
        from_the_app: nil,
        sent: nil,
-       made_up?: Layouts.made_up?()
+       files: files,
+       wrong?: person.administrator? and Editor.wrong?(files),
+       let_in?: person.administrator? and Doors.inside?(socket)
      )
      |> open_chat()}
   end
@@ -106,6 +110,10 @@ defmodule OracWeb.HouseLive do
 
   @impl true
   def handle_info({:rooms, rooms}, socket), do: {:noreply, show(socket, rooms)}
+
+  # Only an administrator hears of the files.
+  def handle_info(:files_changed, socket),
+    do: {:noreply, assign(socket, wrong?: Editor.wrong?(socket.assigns.files))}
 
   # A push on a tile that runs already leaves the tile as it is, so the page itself marks it.
   def handle_info({:push_not_taken, room_id, tile_id, _name}, socket),
@@ -310,7 +318,7 @@ defmodule OracWeb.HouseLive do
       data-room={@room.id}
       data-screen={screen(assigns)}
     >
-      <p :if={@made_up?} id="made-up">Made-up house: nothing real moves</p>
+      <.made_up />
       <.home
         :if={@page == :home}
         rooms={@rooms}
@@ -330,12 +338,20 @@ defmodule OracWeb.HouseLive do
         silent={@silent}
         ring={ring(assigns)}
         refused={@refused}
+        wrong?={@wrong?}
+      />
+      <.settings
+        :if={@page == :settings}
+        rooms={@rooms}
+        hidden={@hidden}
+        ring={ring(assigns)}
+        files?={@person.administrator?}
+        wrong?={@wrong?}
       >
-        <:last :if={@administrator?}>
+        <:let_in :if={@let_in?}>
           <.live_component module={OracWeb.LetIn} id="let-in-tile" />
-        </:last>
-      </.rooms>
-      <.settings :if={@page == :settings} rooms={@rooms} hidden={@hidden} ring={ring(assigns)} />
+        </:let_in>
+      </.settings>
       <.devices
         :if={@page == :devices}
         rooms={@rooms}
