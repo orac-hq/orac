@@ -32,9 +32,16 @@ export const pause = () => [10, 50, 100, 150, 200, 250, 500][tries++] ?? 1_000
 const NORMAL = 1000
 const LOST = 1006
 
+// At home, a link opens in some milliseconds. When nobody answers, eg while the computer of the app starts again, a browser
+// can wait for a link for minutes, and the page tries no other one in that time. So the page gives up each link that is
+// not open after this time, and then it tries again. The time is not shorter, because Chrome holds back each new link for up to
+// 5 seconds, once many have failed.
+const OPEN_IN = 5_000
+
 export default class Link extends WebSocket {
   constructor(...args) {
     super(...args)
+    setTimeout(() => this.readyState === WebSocket.CONNECTING && super.close(), OPEN_IN)
     this.addEventListener("message", () => {
       since = Date.now()
       tries = 0
