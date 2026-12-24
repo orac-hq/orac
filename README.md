@@ -38,6 +38,10 @@ LISTEN_ALL=1 mix phx.server
 
 On the phone, use the name of your computer, eg `http://my-computer.local:4640`. Orac has no login, so everybody on that network can open the page. Never open this port to the internet.
 
+## Help with Orac
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how you can help. If you find a security problem, do not open an issue. [SECURITY.md](SECURITY.md) says how to report it in private.
+
 ## Licence
 
 Orac is under the [MIT licence](LICENSE).

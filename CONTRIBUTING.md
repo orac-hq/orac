@@ -1,0 +1,60 @@
+# Help with Orac
+
+Orac has no release yet, and much of it still changes. You can help in three ways:
+
+- **Try the made-up house,** as the [README](README.md) says. Open an issue for each step that does not work, and for each sentence that you do not understand.
+- **Report a mistake.** Open an issue with the steps in the made-up house, what you expected, and what happened. For a security problem, read [SECURITY.md](SECURITY.md) first.
+- **Send a small fix** as a pull request.
+
+For a bigger change, open an issue before you write the code. Then nobody works on something that does not fit, or that somebody else has begun.
+
+## What happens with a pull request
+
+One person looks after Orac. Each pull request waits until that person has time to read it and to decide. That can take long, and this page promises no date.
+
+Your change comes under the [MIT licence](LICENSE), like the rest of Orac. You sign nothing.
+
+## Run the tests
+
+Do the steps in the README first. Then run this before each commit:
+
+```bash
+mix precommit
+```
+
+It compiles Orac, formats the code, and runs all the tests. They need no device and no account. So far they have run on macOS only. If one fails on Linux, please open an issue.
+
+## What a change needs
+
+- **One subject.** Send two pull requests for two subjects.
+- **A test** that fails without your change.
+- **No real home.** Use the made-up house in the code, the tests, the pictures and the messages. Leave out your own rooms, addresses and secrets.
+- **No Python.** Orac is written in Elixir, with some JavaScript for the page.
+- **No new package without a good reason.** Its licence must allow Orac to stay under MIT.
+- **Few words on the page.** Leave out each word and each icon that a person can do without.
+- **A commit message** that says what changes for a person, and why.
+
+You can write a change with the help of an AI. But you answer for it: read it, run it, and explain it in your own words.
+
+## Keep your own home out of it
+
+If you also run Orac at home, a check can keep your words out of your commits. Write them into a file outside the repo, one on each line, eg the names of your rooms and your machines. Then run this once in the repo. The check needs zsh.
+
+```bash
+git config --add orac.privateWords ~/my-words.txt
+git config core.hooksPath .githooks
+```
+
+From then on, git refuses a commit that has one of these words.
+
+## Where things are
+
+| Folder              | What is there                                                          |
+| ------------------- | ---------------------------------------------------------------------- |
+| `lib/orac`          | The rooms, the devices, the chat, and the link to Home Assistant       |
+| `lib/orac_web`      | The pages                                                              |
+| `assets`            | The JavaScript and the styles of the pages                             |
+| `config/config.exs` | The made-up house                                                      |
+| `test`              | The tests, with a made-up Home Assistant and a made-up Claude for them |
+
+Read `lib/orac/house.ex` and `lib/orac/chat.ex` first. They say what a page can ask for, and what it gets back.

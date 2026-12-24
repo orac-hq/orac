@@ -1,0 +1,49 @@
+# Security
+
+## Report a problem in private
+
+Do not open an issue for a security problem, because everybody can read an issue.
+
+1. Open this repo on GitHub, and select `Security and quality`.
+2. Select `Report a vulnerability`.
+3. Say what you did, what happened, and which version or commit of Orac you have. Steps in the made-up house help most, because anybody can repeat them.
+
+Only you and the person who looks after Orac can read your report. Even so, leave out your secrets, your addresses, and the names in your home.
+
+One person looks after Orac, so this page promises no date for an answer.
+
+## Which version gets a fix
+
+There is no release yet, so each fix goes into `main`. After the first release, only the newest one gets fixes.
+
+## How to stay safe
+
+**Orac has no login.** Everybody on your home network can open its page and push its keys. That is on purpose, so that a guest can turn on the TV.
+
+- **Keep the page at home.** Never open its port to the internet. A stranger could then use your devices, and see which rooms are in use.
+- **From outside, use a VPN** into your home network.
+- **Some visitors must not push keys?** Put them on a guest network, if your router keeps that network apart.
+
+At first, only your own computer can open the page. `LISTEN_ALL=1` lets in your home network, as the [README](README.md) says.
+
+**A web site that you have open cannot push your keys.** Orac answers only to an address or a name that belongs to a home network:
+
+- a private address
+- a name with no dot, eg `my-computer`
+- a name that ends in `.local`, `.internal` or `.home.arpa`, or in `.ts.net` from the VPN Tailscale
+
+If you use another name of your own, add it to the start: `LISTEN_ALL=1 PHX_HOST=orac.example.org mix phx.server`.
+
+**Keep your secrets to yourself.** They are your key for Claude, your token for Home Assistant, and a key of Orac's own. Orac writes none of them into its log. Put them into no issue, no picture and no pull request.
+
+Orac makes its own key at the first start, in the file `signing_key`. That file is in `~/Library/Application Support/orac` on a Mac, and in `~/.local/share/orac` on Linux. If somebody else has seen it, delete the file and start Orac again. Then Orac makes a new key.
+
+## What to report
+
+Report each of these in private:
+
+- Somebody outside your home network can open the page or push a key. That includes a web site that you have open.
+- The log or an error shows one of your secrets, a text that you typed, or your chat.
+- A text that Claude reads, eg the name of a device, makes Claude push a key that nobody asked for.
+
+Everybody on your home network can use the page with no login. Orac works like that on purpose, so you do not need to report it.
