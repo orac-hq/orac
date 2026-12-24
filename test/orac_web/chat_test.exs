@@ -12,7 +12,7 @@ defmodule OracWeb.ChatTest do
     room: "Den",
     device: nil,
     text: "Off",
-    turns_off?: true,
+    way: :off,
     on?: true,
     answer: nil
   }
@@ -67,17 +67,33 @@ defmodule OracWeb.ChatTest do
 
   # A file of the house can say that a key asks first, eg the one that records.
   test "success: a question about anything else has the words of the page" do
-    record = %{@off | device: "Box", text: "Record", turns_off?: false}
+    record = %{@off | device: "Box", text: "Record", way: nil}
     page = chat([record])
-    assert text(page, "#ask-what") == "Den, Box: Record?"
+    assert text(page, "#ask-what") == "Record on Box in Den?"
     assert {text(page, "#ask-no"), text(page, "#ask-yes")} == {"NoA", "Yes"}
 
     for {answer, words} <- [
           {:yes, "Den, Box Record"},
-          {:no, "Den, Box Nothing was sent"},
+          {:no, "Den, Box Not done"},
           {:dropped, "Den, Box Nothing was sent"}
         ] do
       assert text(chat([%{record | answer: answer}]), ".line-did") == words
+    end
+  end
+
+  test "success: so does one about an On" do
+    kettle = %{@off | device: "Kettle", text: "On", way: :on, on?: false}
+    page = chat([kettle])
+    assert text(page, "#ask-what") == "Turn on Kettle in Den?"
+    assert text(page, "#ask-no") =~ "No, leave it off"
+
+    for {answer, on?, words} <- [
+          {:yes, false, "Den, Kettle On"},
+          {:no, false, "Den, Kettle Left off"},
+          {:no, true, "Den, Kettle Not turned on"}
+        ] do
+      page = chat([%{kettle | answer: answer, on?: on?}])
+      assert text(page, ".line-did") == words
     end
   end
 

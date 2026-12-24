@@ -15,7 +15,7 @@ defmodule Orac.Chat.PromptTest do
          %{
            on: rooms
          } do
-      words = Prompt.system(rooms) <> "\n"
+      words = Prompt.system(rooms, :page) <> "\n"
 
       for room <- rooms, tile <- room.tiles do
         input = %{"room" => room.id, "tile" => tile.id}
@@ -37,25 +37,62 @@ defmodule Orac.Chat.PromptTest do
     # The API then has it in its cache for the next conversation too.
     test "invariant: this stays the same whatever happens in the rooms", %{on: on, off: off} do
       assert on != off
-      assert Prompt.system(on) == Prompt.system(off)
+      assert Prompt.system(on, :page) == Prompt.system(off, :page)
     end
 
     # Claude could say such a name to the person.
     test "invariant: the systems behind the rooms have no name there", %{on: rooms} do
-      look = Prompt.result("call_1", {:rooms, rooms})
-      [%{text: house}, _hello] = Prompt.message("Hello", rooms, nil)
-      words = [Prompt.system(rooms), Jason.encode!(Prompt.tools()), look.content, house]
+      for medium <- [:page, :voice] do
+        look = Prompt.result("call_1", {:rooms, rooms}, medium)
+        [%{text: house}, _hello] = Prompt.message("Hello", rooms, {medium, nil})
+        tools = Jason.encode!(Prompt.tools(medium))
 
-      for text <- words,
-          name <- ["home assistant", "harmony", "logitech", "hub", "entity", "sonos"],
-          do: refute(String.downcase(text) =~ name)
+        for text <- [Prompt.system(rooms, medium), tools, look.content, house],
+            name <- ["home assistant", "harmony", "logitech", "hub", "entity", "sonos"],
+            do: refute(String.downcase(text) =~ name)
+      end
     end
   end
 
-  test "invariant: the app can read a call of each tool" do
-    for %{name: name} <- Prompt.tools() do
+  test "invariant: the app can read a call of each tool, and both kinds of chat have the same ones" do
+    for %{name: name} <- Prompt.tools(:page) do
       call = read(name, %{}, [])
       refute (call.why || "") =~ "no tool"
+    end
+
+    shapes = fn medium -> for tool <- Prompt.tools(medium), do: Map.delete(tool, :description) end
+    assert shapes.(:page) == shapes.(:voice)
+  end
+
+  # Nobody who speaks sees a button. So Claude must not talk of one, and it must not say what the app says itself.
+  test "success: by voice, Claude hears that the app speaks for itself, and asks aloud" do
+    voice = Prompt.system([], :voice)
+    page = Prompt.system([], :page)
+
+    for {words, medium} <- [
+          {"The app speaks your words\naloud, and the person sees no screen.", voice},
+          {"After your calls, the app itself says in a few words what went on or off", voice},
+          {"Then it asks them aloud, and it hears the\n  answer itself.", voice},
+          {"The app then asks them itself, with a button, and waits for their touch.", page}
+        ],
+        do: assert(medium =~ words)
+
+    refute voice =~ "touch"
+    refute voice =~ "the app shows the person"
+  end
+
+  test "success: it hears of a push and of a new message in the words that fit" do
+    for {outcome, page, voice} <- [
+          {{:pushed, :changing},
+           "Pushed. It is on its way, and the app shows the person when it is done. That can take 20 seconds.",
+           "Pushed. It is on its way. That can take 20 seconds."},
+          {:new_message,
+           "Not done. The person wrote something new, and it comes next. A yes in words does not turn anything off. " <>
+             "For that, call the tool again, and say that the app needs their touch on its button.",
+           "Not done. The person said something new, and it comes next."}
+        ] do
+      assert Prompt.result("call_1", outcome, :page).content == page
+      assert Prompt.result("call_1", outcome, :voice).content == voice
     end
   end
 
@@ -139,18 +176,18 @@ defmodule Orac.Chat.PromptTest do
 
     # It goes out only when a person asks for it.
     test "invariant: nothing else that Claude reads has these words", %{room: room} do
-      all = Prompt.result("call_1", {:rooms, [room]}).content
+      all = Prompt.result("call_1", {:rooms, [room]}, :page).content
       message = [room] |> lines(room.id) |> Enum.join("\n")
 
-      for text <- [Prompt.system([room]), message, all],
+      for text <- [Prompt.system([room], :page), message, all],
           word <- ["Blue Door", "The Lamps", "Long Night", "now on"],
           do: refute(text =~ word)
     end
 
     # What a look at this room has more than a look at all rooms.
     defp plays(room) do
-      all = Prompt.result("call_1", {:rooms, [room]}).content
-      one = Prompt.result("call_1", {:room, room}).content
+      all = Prompt.result("call_1", {:rooms, [room]}, :page).content
+      one = Prompt.result("call_1", {:room, room}, :page).content
       String.split(one, "\n") -- String.split(all, "\n")
     end
   end
@@ -166,12 +203,16 @@ defmodule Orac.Chat.PromptTest do
       reports = Map.put(barn_reports(), "switch.barn_coffee_machine", since)
       rooms = with_reports(barn(%{"home/The Barn/coffee-machine.device" => heater}), reports)
       off_at = Enum.find_value(hd(rooms).devices, & &1.off_at)
-      until = Calendar.strftime(off_at, "%a %H:%M")
 
-      assert lines(rooms, nil) == [
-               @no_page,
-               "The Barn: nothing runs. On: Coffee Machine until #{until}."
-             ]
+      # A time of today needs no day.
+      for {hours, form} <- [{1, "%H:%M"}, {24, "%a %H:%M"}] do
+        until = Calendar.strftime(off_at, form)
+
+        assert lines(rooms, nil, NaiveDateTime.add(off_at, -hours, :hour)) == [
+                 @no_page,
+                 "The Barn: nothing runs. On: Coffee Machine until #{until}."
+               ]
+      end
 
       assert lines(lit(barn(), on), nil) == [
                @no_page,
@@ -189,7 +230,7 @@ defmodule Orac.Chat.PromptTest do
       assert [@no_page, "Home: the whole house. On: Porch.", "The Barn: nothing runs." <> _] =
                plans |> lit(%{"light.barn_stairs" => %{}}) |> lines(nil)
 
-      assert Prompt.system(lit(plans, %{})) =~
+      assert Prompt.system(lit(plans, %{}), :page) =~
                "Home (home), the whole house\n  Outside (home/outside): power_on power_off\n"
     end
 
@@ -210,7 +251,7 @@ defmodule Orac.Chat.PromptTest do
 
     test "success: a look says of each one what it does, and the keys that work now" do
       words =
-        Prompt.result("call_1", {:rooms, lit(barn(), %{"light.barn_stairs" => %{}})}).content
+        Prompt.result("call_1", {:rooms, lit(barn(), %{"light.barn_stairs" => %{}})}, :page).content
 
       assert words =~ "\n  Stairs (home/the-barn/stairs) is on: power_on power_off\n"
 
@@ -223,14 +264,14 @@ defmodule Orac.Chat.PromptTest do
       gone =
         Map.put(barn_reports(), "light.barn_stairs", %{state: "unavailable", attributes: %{}})
 
-      words = Prompt.result("call_1", {:rooms, with_reports(barn(), gone)}).content
+      words = Prompt.result("call_1", {:rooms, with_reports(barn(), gone)}, :page).content
       assert words =~ "\n  Stairs (home/the-barn/stairs) does not answer: \n"
     end
 
     # A light can be away at the start of a conversation, and no word of before may change later.
     test "invariant: the start of a conversation says what a light can do, and not whether it is on" do
       on = lit(barn(), %{"light.barn_ceiling" => %{"brightness" => 153}})
-      assert Prompt.system(on) == Prompt.system(lit(barn(), %{}))
+      assert Prompt.system(on, :page) == Prompt.system(lit(barn(), %{}), :page)
     end
 
     test "failure: the next message says that a push did nothing" do
@@ -262,8 +303,8 @@ defmodule Orac.Chat.PromptTest do
   # The state of the rooms, line by line, as it comes with a message.
   defp house(house, open), do: house |> House.rooms() |> lines(open)
 
-  defp lines(rooms, open) do
-    [%{text: words}, %{text: "Hello"}] = Prompt.message("Hello", rooms, open)
+  defp lines(rooms, open, now \\ ~N[2026-02-03 20:00:00]) do
+    [%{text: words}, %{text: "Hello"}] = Prompt.message("Hello", rooms, {:page, open}, now)
     ["<house>" | lines] = String.split(words, "\n")
     ["</house>" | lines] = Enum.reverse(lines)
     Enum.reverse(lines)

@@ -79,11 +79,28 @@ defmodule Orac.Claude.StandInTest do
   end
 
   test "failure: in a house with no room, it says so" do
-    said = %{role: "user", content: Prompt.message("Louder", [], nil)}
-    request = %{system: Prompt.system([]), messages: [said]}
-
     assert {:ok, %{content: [%{"text" => "There is no room yet."}], stop_reason: "end_turn"}} =
-             StandIn.answer(request, fn _word -> :ok end, word_time: 0)
+             hears("Louder", [], {:page, nil})
+  end
+
+  # Orac speaks each word of Claude aloud.
+  test "success: by voice, it does what it can, and says nothing beside it", %{test: test} do
+    rooms = Orac.House.rooms(test)
+
+    for room_id <- ["home/the-den", nil] do
+      assert {:ok, %{content: content, stop_reason: "tool_use"}} =
+               hears("Louder", rooms, {:voice, room_id})
+
+      assert [%{"text" => ""}, %{"name" => "press_keys", "input" => input}] = content
+      assert %{"room" => "home/the-den", "keys" => ["volume_up" | _twice_more]} = input
+    end
+  end
+
+  # Its answer to the first message of a conversation.
+  defp hears(text, rooms, {medium, _room_id} = person) do
+    said = %{role: "user", content: Prompt.message(text, rooms, person)}
+    request = %{system: Prompt.system(rooms, medium), messages: [said]}
+    StandIn.answer(request, fn _word -> :ok end, word_time: 0)
   end
 
   # Waits until keys go out, and gives their line.

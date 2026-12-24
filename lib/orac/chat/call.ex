@@ -5,14 +5,14 @@ defmodule Orac.Chat.Call do
   `read/2` checks a call of a tool against the rooms, so what comes out of it names a room, a tile, a device and keys
   that exist. A call that does not fit becomes `:wrong`, with words for Claude.
 
-  `asks?/1` says which calls need a yes of the person. It goes by what the house says of a tile and of a device, and nothing
-  else in the chat decides that.
+  `asks?/2` says which calls need a yes of the person. It goes by what the house says of a tile and of a device, and by where
+  the person is. Nothing else in the chat decides that.
   """
 
   alias Orac.House.{Device, Key, Room, Tile}
 
   @enforce_keys [:id, :act]
-  defstruct [:id, :act, :room, :tile, :device, :why, keys: []]
+  defstruct [:id, :act, :room, :tile, :device, :why, keys: [], yes?: false]
 
   @typedoc """
   - `id`: the name that Claude gave the call. Its result has the same one.
@@ -20,6 +20,7 @@ defmodule Orac.Chat.Call do
     presses `keys`, one after the other.
   - `device`: the one that gets the keys, or `nil` for what runs in the room.
   - `why`: what does not fit, for a call that is `:wrong`.
+  - `yes?`: whether the person said yes to it.
   """
   @type t :: %__MODULE__{
           id: String.t(),
@@ -28,8 +29,18 @@ defmodule Orac.Chat.Call do
           tile: Tile.t() | nil,
           device: Device.t() | nil,
           why: String.t() | nil,
-          keys: [Key.t() | String.t()]
+          keys: [Key.t() | String.t()],
+          yes?: boolean()
         }
+
+  @typedoc "How a person talks to Claude: they write at a page, or they speak to a voice assistant."
+  @type medium :: :page | :voice
+
+  @typedoc """
+  The person who wants it, with the room whose page is open, or with the room in which they speak. It is `nil` when nobody
+  knows the room, eg because they speak to a phone.
+  """
+  @type person :: {medium(), room_id :: String.t() | nil}
 
   # One call has so many keys at most. A person who holds a key for louder gets as far with it.
   @most_keys 10
@@ -47,28 +58,55 @@ defmodule Orac.Chat.Call do
   end
 
   @doc """
-  Whether the person has to say yes to this first, because it can turn a room or a device off, or because a file of the house
-  says so.
-  """
-  @spec asks?(t()) :: boolean()
-  def asks?(%{act: :push, tile: %{claude_asks?: asks?}}), do: asks?
+  Whether the person has to say yes to this first.
 
-  def asks?(%{act: :press, keys: keys, device: device, room: room}) do
-    asks = asks(device || room.remote)
+  - At a page, each call that can turn a room, a TV, a player or a speaker off needs it. Nobody knows there in which room the
+    person is.
+  - A person who speaks gets the Off of their own room at once, and the one of a single thing in each room. Another room needs
+    a yes, and so does the whole house. With no known room, each room is another one.
+  - What a file of the house says after `ask` needs a yes in every case.
+  """
+  @spec asks?(t(), person()) :: boolean()
+  def asks?(%{yes?: true}, _person), do: false
+  def asks?(%{act: :push, tile: tile}, {:page, _room_id}), do: tile.claude_asks?
+
+  def asks?(%{act: :push, tile: tile, room: room}, {:voice, here}),
+    do: tile.asks? or (tile.claude_asks? and (room.house? or room.id != here))
+
+  def asks?(%{act: :press, keys: keys, device: device, room: room}, {medium, _room_id}) do
+    asks = asks(device || room.remote, medium)
     Enum.any?(keys, &(&1 in asks))
   end
 
-  def asks?(_call), do: false
+  def asks?(_call, _person), do: false
 
   # While nothing runs, a call can have only the keys of a classic remote.
-  defp asks(nil), do: Enum.filter(Key.remote(), &Key.turns_off?/1)
-  defp asks(%{claude_asks: keys}), do: keys
+  defp asks(nil, _medium), do: Enum.filter(Key.remote(), &Key.turns_off?/1)
+  defp asks(%{claude_asks: keys}, :page), do: keys
+  defp asks(%{asks: keys}, :voice), do: keys
 
-  @doc "Whether it turns something off. A file can also say that another key asks first, eg the one that records."
-  @spec turns_off?(t()) :: boolean()
-  def turns_off?(%{act: :push, tile: %{turns_off?: turns_off?}}), do: turns_off?
+  @doc """
+  How it turns something, `:on` or `:off`, or `nil` when it does something else. A call that does both turns it off, because
+  that is what a person has to know first.
+  """
+  @spec way(t()) :: :on | :off | nil
+  def way(call) do
+    cond do
+      turns_off?(call) -> :off
+      turns_on?(call) -> :on
+      true -> nil
+    end
+  end
 
-  def turns_off?(%{act: :press, keys: keys, device: device, room: room}),
+  defp turns_on?(%{act: :press, keys: keys, device: %{state: state}}),
+    do: :power_on in keys or (:power in keys and state == :off)
+
+  defp turns_on?(_call), do: false
+
+  # A file can also say that another key asks first, eg the one that records.
+  defp turns_off?(%{act: :push, tile: %{turns_off?: turns_off?}}), do: turns_off?
+
+  defp turns_off?(%{act: :press, keys: keys, device: device, room: room}),
     do: Enum.any?(keys, &turns_off?(&1, device || room.remote))
 
   defp turns_off?(:power, %{state: :off}), do: false
@@ -78,17 +116,46 @@ defmodule Orac.Chat.Call do
   defp turns_off?(key, %{asks: asks, claude_asks: claude_asks}),
     do: key in claude_asks and key not in asks
 
+  @doc "Whether it is the tile that turns its whole room off. An activity can also turn only things off, eg `Goodnight`."
+  @spec room_off?(t()) :: boolean()
+  def room_off?(%{act: :push, tile: %{turns_off?: true, name: name}}),
+    do: name == Key.label(:power_off)
+
+  def room_off?(_call), do: false
+
+  @doc "Whether the app knows that what the call turns on or off is off now. What runs in a room is not off."
+  @spec off?(t(), [Room.t()]) :: boolean()
+  def off?(%{act: :push} = call, rooms),
+    do: match?(%{turns_off?: true, state: :on}, tile_now(call, rooms))
+
+  def off?(%{act: :press} = call, rooms), do: match?(%{off?: true}, device_now(call, rooms))
+
+  @doc "The tile of the call as it is now, or `nil` when it is gone."
+  @spec tile_now(t(), [Room.t()]) :: Tile.t() | nil
+  def tile_now(%{room: %{id: room}, tile: %{id: id}}, rooms),
+    do: Enum.find(in_room(rooms, room, :tiles), &(&1.id == id))
+
+  @doc "The device of the call as it is now, or `nil` when it has none, or when that one is gone."
+  @spec device_now(t(), [Room.t()]) :: Device.t() | nil
+  def device_now(%{device: nil}, _rooms), do: nil
+
+  def device_now(%{room: %{id: room}, device: %{id: id}}, rooms),
+    do: Enum.find(in_room(rooms, room, :devices), &(&1.id == id))
+
+  defp in_room(rooms, id, what),
+    do: Enum.find_value(rooms, [], &if(&1.id == id, do: Map.fetch!(&1, what)))
+
   @doc """
-  The calls in the order in which to do them.
+  The calls of this person in the order in which to do them.
 
   One that needs a yes can wait for a minute. So the others go before it, but not those of the same room: there, the
   order can matter, eg off and then an activity.
   """
-  @spec in_order([t()]) :: [t()]
-  def in_order(calls) do
+  @spec in_order([t()], person()) :: [t()]
+  def in_order(calls, person) do
     {at_once, later, _rooms} =
       Enum.reduce(calls, {[], [], []}, fn call, {at_once, later, rooms} ->
-        if asks?(call) or room_id(call) in rooms,
+        if asks?(call, person) or room_id(call) in rooms,
           do: {at_once, [call | later], [room_id(call) | rooms]},
           else: {[call | at_once], later, rooms}
       end)

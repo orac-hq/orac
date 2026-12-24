@@ -2,7 +2,8 @@ defmodule Orac.Chat.Words do
   @moduledoc """
   What a person gets to know about a chat with Claude, beside the words of Claude itself.
 
-  The page shows these words, and the voice says them. So a person reads and hears the same Orac.
+  The page shows these words, and the voice says them. So a person reads and hears the same Orac. What only the voice says
+  is in `Orac.Chat.Aloud`.
   """
 
   alias Orac.{Chat, Claude}
@@ -16,14 +17,58 @@ defmodule Orac.Chat.Words do
   def trouble(:too_much), do: "Ask for one thing at a time."
   def trouble(:other), do: "Claude could not answer that."
 
-  @doc "The question in a line of the kind `:ask`, eg `\"Turn off Samsung TV in Kitchen?\"`."
-  @spec question(Chat.line()) :: String.t()
-  def question(%{turns_off?: false} = ask), do: "#{place(ask)}: #{ask.text}?"
-  def question(%{device: nil, room: room}), do: "Turn off #{room}?"
-  def question(%{device: device, room: room}), do: "Turn off #{device} in #{room}?"
+  @doc """
+  The question in a line of the kind `:ask`, eg `"Turn off Samsung TV in Kitchen?"` or `"Record on TV Box in Living Room?"`.
+  Several lines are the Offs of several rooms, and they share a question.
+  """
+  @spec question(Chat.line() | [Chat.line(), ...]) :: String.t()
+  def question([ask]), do: question(ask)
+  def question([_ | _] = asks), do: "Turn off #{join(for ask <- asks, do: ask.room)}?"
+  def question(%{way: nil} = ask), do: "#{ask.text}#{on(ask)} in #{ask.room}?"
+  def question(%{way: way, device: nil} = ask), do: "Turn #{way} #{ask.room}?"
+  def question(%{way: way} = ask), do: "Turn #{way} #{ask.device} in #{ask.room}?"
+
+  defp on(%{device: nil}), do: ""
+  defp on(%{device: device}), do: " on #{device}"
+
+  @doc """
+  What came of a no. `way` is how a yes would have turned the thing, or `nil` when it does something else. `off?` is whether
+  the app knows that the thing is off.
+  """
+  @spec after_no(way :: :on | :off | nil, off? :: boolean()) :: String.t()
+  def after_no(:off, false), do: "Left on"
+  def after_no(:off, true), do: "Not turned off"
+  def after_no(:on, true), do: "Left off"
+  def after_no(:on, false), do: "Not turned on"
+  def after_no(nil, _off?), do: "Not done"
 
   @doc "What a line is about: a whole room, or one device in it."
   @spec place(Chat.line()) :: String.t()
   def place(%{room: room, device: nil}), do: room
   def place(%{room: room, device: device}), do: "#{room}, #{device}"
+
+  @doc """
+  When a thing goes off by itself, eg `"until 22:15"`. A moment that is a day away or more has its day too, eg
+  `"until Thu 22:15"`.
+  """
+  @spec until(NaiveDateTime.t(), now :: NaiveDateTime.t()) :: String.t()
+  def until(off_at, now) do
+    if soon?(off_at, now),
+      do: Calendar.strftime(off_at, "until %H:%M"),
+      else: Calendar.strftime(off_at, "until %a %H:%M")
+  end
+
+  @doc "Whether the hour alone says when that is, because it is less than a day away."
+  @spec soon?(NaiveDateTime.t(), now :: NaiveDateTime.t()) :: boolean()
+  def soon?(moment, now), do: NaiveDateTime.diff(moment, now, :day) < 1
+
+  @doc "Some names in a row, eg `\"Kitchen, Bedroom, and Loft\"`."
+  @spec join([String.t(), ...]) :: String.t()
+  def join([name]), do: name
+  def join([one, another]), do: "#{one} and #{another}"
+
+  def join(names) do
+    {names, [last]} = Enum.split(names, -1)
+    "#{Enum.join(names, ", ")}, and #{last}"
+  end
 end

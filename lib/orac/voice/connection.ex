@@ -18,7 +18,7 @@ defmodule Orac.Voice.Connection do
   alias ThousandIsland.Socket
 
   @enforce_keys [:from, :house, :files]
-  defstruct [:from, :house, :files, :since, rest: ""]
+  defstruct [:from, :house, :files, rest: ""]
 
   @doc "What a new connection begins with. The options are those of `Orac.Voice.Door.start_link/1`."
   @spec new(keyword()) :: %__MODULE__{}
@@ -58,16 +58,10 @@ defmodule Orac.Voice.Connection do
     end
   end
 
-  # What the chat of this sentence tells. After the answer, it can go on with something else.
+  # The answer to the sentence that this connection brought.
   @impl GenServer
-  def handle_info({:chat, chat}, {socket, %{since: since} = state}) when since != nil do
-    case Voice.answer(chat, since) do
-      :wait -> {:noreply, {socket, state}}
-      answer -> {:noreply, {socket, say(answer, socket, state)}}
-    end
-  end
-
-  def handle_info({:chat, _chat}, state), do: {:noreply, state}
+  def handle_info({:answer, answer}, {socket, state}),
+    do: {:noreply, {socket, say(answer, socket, state)}}
 
   defp take({"describe", _nothing}, socket, state),
     do: send_out({"info", %{handle: [service()]}}, socket, state)
@@ -85,7 +79,7 @@ defmodule Orac.Voice.Connection do
     }
 
     case Voice.hear(sentence, state.house, state.files) do
-      {:wait, since} -> %{state | since: since}
+      :wait -> state
       answer -> say(answer, socket, state)
     end
   end
@@ -93,12 +87,16 @@ defmodule Orac.Voice.Connection do
   # Each service leaves out what it does not know.
   defp take(_another_event, _socket, state), do: state
 
-  # Home Assistant also says the text of `not-handled`.
   defp say({:says, text}, socket, state),
-    do: send_out({"handled", %{text: text}}, socket, %{state | since: nil})
+    do: send_out({"handled", %{text: text}}, socket, state)
 
+  # The puck then listens again, with no wake word.
+  defp say({:asks, text}, socket, state),
+    do: send_out({"handled", %{text: text, continue_conversation: true}}, socket, state)
+
+  # Home Assistant also says the text of `not-handled`.
   defp say({:trouble, text}, socket, state),
-    do: send_out({"not-handled", %{text: text}}, socket, %{state | since: nil})
+    do: send_out({"not-handled", %{text: text}}, socket, state)
 
   # When Home Assistant has hung up in this moment, this process hears of it next.
   defp send_out(event, socket, state) do

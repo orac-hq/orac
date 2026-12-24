@@ -9,9 +9,11 @@ defmodule Orac.Chat.Turn do
   - The results of all calls of an answer go back together, in the order of the calls, whatever the app did first.
 
   It also counts. So one message of the person cannot run on for ever, press key after key, or make a room very loud.
+
+  A person who speaks hears what was done, in one answer or with a question of the app. Until then, this module keeps it.
   """
 
-  alias Orac.Chat.{Call, Prompt}
+  alias Orac.Chat.{Aloud, Call, Prompt}
   alias Orac.House.{Room, State}
 
   @most_answers 8
@@ -20,13 +22,17 @@ defmodule Orac.Chat.Turn do
   # As many as one long press on the page gives.
   @most_louder State.repeats(:volume_up) + 1
 
-  @enforce_keys [:before, :messages]
+  @enforce_keys [:before, :person, :messages]
   defstruct [
     :before,
+    :person,
     :messages,
     content: [],
     calls: [],
     results: %{},
+    did: [],
+    text: "",
+    goes_on?: false,
     answers: 0,
     keys: 0,
     louder: 0
@@ -34,25 +40,35 @@ defmodule Orac.Chat.Turn do
 
   @typedoc """
   - `before`: the conversation before this message.
+  - `person`: who said it, and in which room.
   - `messages`: the conversation as it goes to Claude.
   - `content`: the answer whose calls the app does now, with the `calls` that wait, and the `results` that are there.
+  - `did`: what became of each call since the person last heard of it.
+  - `text`: what Claude said in its last answer, if the person has not heard it. It is empty when that has no words.
+  - `goes_on?`: whether Claude has to see the results of this answer. Without that, the app can say itself what came of them.
   - `answers`, `keys`, `louder`: how many answers with calls, keys and presses for louder this message had so far.
   """
   @type t :: %__MODULE__{
           before: [map()],
+          person: Call.person(),
           messages: [map()],
           content: [map()],
           calls: [Call.t()],
           results: %{String.t() => map()},
+          did: Aloud.did(),
+          text: String.t(),
+          goes_on?: boolean(),
           answers: non_neg_integer(),
           keys: non_neg_integer(),
           louder: non_neg_integer()
         }
 
-  @doc "Begins a turn: what was said before, and the message of the person."
-  @spec new([map()], [map()]) :: t()
-  def new(before, content),
-    do: %__MODULE__{before: before, messages: before ++ [%{role: "user", content: content}]}
+  @doc "Begins a turn: what was said before, and the message of this person."
+  @spec new([map()], Call.person(), [map()]) :: t()
+  def new(before, person, content) do
+    messages = before ++ [%{role: "user", content: content}]
+    %__MODULE__{before: before, person: person, messages: messages}
+  end
 
   @doc "Takes in an answer that has calls."
   @spec take(t(), [map()], [Room.t()]) :: t()
@@ -62,10 +78,18 @@ defmodule Orac.Chat.Turn do
     %{
       turn
       | content: content,
-        calls: Call.in_order(calls),
+        calls: Call.in_order(calls, turn.person),
         results: %{},
+        text: text(content),
+        goes_on?: false,
         answers: turn.answers + 1
     }
+  end
+
+  # A dash alone is no word. With that, Claude says that nobody spoke to it.
+  defp text(content) do
+    text = for %{"type" => "text", "text" => text} <- content, into: "", do: text
+    if text =~ ~r/[\p{L}\p{N}]/u, do: String.trim(text), else: ""
   end
 
   @doc "The next call to do."
@@ -73,8 +97,40 @@ defmodule Orac.Chat.Turn do
   def next(%{calls: []}), do: :none
   def next(%{calls: [call | calls]} = turn), do: {call, %{turn | calls: calls}}
 
+  @doc """
+  The calls that one question can be about, with this one first. The others still wait.
+
+  Nobody wants to hear a question for each room after "Turn everything off". So by voice, all rooms that can only go off
+  after a yes come together.
+  """
+  @spec together(t(), Call.t()) :: {[Call.t()], t()}
+  def together(%{person: {:page, _room_id}} = turn, call), do: {[call], turn}
+
+  def together(turn, call) do
+    also? = &(Call.room_off?(&1) and Call.asks?(&1, turn.person))
+
+    if Call.room_off?(call) do
+      {same, others} = Enum.split_with(turn.calls, also?)
+      {[call | same], %{turn | calls: others}}
+    else
+      {[call], turn}
+    end
+  end
+
+  @doc "Puts these calls in front again. The person said yes to them."
+  @spec confirm(t(), [Call.t()]) :: t()
+  def confirm(turn, calls),
+    do: %{turn | calls: for(call <- calls, do: %{call | yes?: true}) ++ turn.calls}
+
+  @doc "Whether the person has to say yes to one of the calls that still wait."
+  @spec asks_later?(t()) :: boolean()
+  def asks_later?(turn), do: Enum.any?(turn.calls, &Call.asks?(&1, turn.person))
+
   @doc "Counts the keys of a call, or says that they are too many for one message."
   @spec count(t(), Call.t()) :: {:ok, t()} | {:error, Prompt.outcome()}
+  # They were counted before the question.
+  def count(turn, %{yes?: true}), do: {:ok, turn}
+
   def count(turn, %{keys: keys}) do
     turn = %{
       turn
@@ -91,13 +147,26 @@ defmodule Orac.Chat.Turn do
 
   @doc "Keeps what became of a call."
   @spec result(t(), Call.t(), Prompt.outcome()) :: t()
-  def result(turn, %{id: id}, outcome),
-    do: put_in(turn.results[id], Prompt.result(id, outcome))
+  def result(%{person: {medium, _room_id}} = turn, %{id: id} = call, outcome) do
+    %{
+      turn
+      | results: Map.put(turn.results, id, Prompt.result(id, outcome, medium)),
+        did: turn.did ++ [{call, outcome}],
+        goes_on?: turn.goes_on? or not Aloud.knows?(outcome)
+    }
+  end
+
+  @doc "The person has heard what was done, and what Claude said."
+  @spec told(t()) :: t()
+  def told(turn), do: %{turn | did: [], text: ""}
+
+  @doc "Gives each of these calls the same end."
+  @spec results(t(), [Call.t()], Prompt.outcome()) :: t()
+  def results(turn, calls, outcome), do: Enum.reduce(calls, turn, &result(&2, &1, outcome))
 
   @doc "Gives each call that still waits this same end."
   @spec leave(t(), Prompt.outcome()) :: t()
-  def leave(turn, outcome),
-    do: Enum.reduce(turn.calls, %{turn | calls: []}, &result(&2, &1, outcome))
+  def leave(turn, outcome), do: results(%{turn | calls: []}, turn.calls, outcome)
 
   @doc "Puts the answer and the results of its calls into the conversation. Each call needs its result by then."
   @spec close(t()) :: t()
@@ -112,12 +181,14 @@ defmodule Orac.Chat.Turn do
   @spec more?(t()) :: boolean()
   def more?(turn), do: turn.answers < @most_answers
 
-  @doc "The conversation after the last answer of the turn. An answer can have nothing in it to keep."
-  @spec finish(t(), [map()]) :: [map()]
+  @doc "Takes in the last answer of the turn. It can have nothing in it to keep."
+  @spec finish(t(), [map()]) :: t()
   def finish(turn, content) do
+    turn = %{turn | text: text(content)}
+
     case answer(content) do
-      %{content: []} -> turn.messages
-      answer -> turn.messages ++ [answer]
+      %{content: []} -> turn
+      answer -> %{turn | messages: turn.messages ++ [answer]}
     end
   end
 

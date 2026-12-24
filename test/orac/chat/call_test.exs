@@ -49,86 +49,179 @@ defmodule Orac.Chat.CallTest do
     assert why == ~s(There is no room "home/shed" there. There is: home/barn.)
   end
 
-  # Claude acts at once, but not when a room or a device can go off.
-  test "success: it asks first where the house says so" do
-    [barn] =
-      plans(%{
-        "home/barn/box.device" => @box <> "  Good bye: Standby\nask: Record",
-        "home/barn/activities/watch.activity" => "remote: box",
-        "home/barn/activities/evening.activity" => "start:\n  - box: Off"
-      })
+  describe "a call that can turn a room, a TV or a player off" do
+    setup do
+      [barn] =
+        plans(%{
+          "home/barn/box.device" => @box <> "  Good bye: Standby\nask: Record",
+          "home/barn/activities/watch.activity" => "remote: box",
+          "home/barn/activities/evening.activity" => "start:\n  - box: Off"
+        })
 
-    rooms = [State.room(%State{linked?: true}, barn)]
-
-    for {keys, answer} <- [
-          {["ok"], false},
-          {["Shuffle"], false},
-          {["ok", "power_off"], true},
-          {["Good bye"], true},
-          {["record"], true}
-        ] do
-      assert {keys, Call.asks?(press(keys, rooms))} == {keys, answer}
+      %{rooms: [State.room(%State{linked?: true}, barn)]}
     end
 
-    for {tile, answer} <- [{"watch", false}, {"evening", true}, {"off", true}] do
-      input = %{"room" => "home/barn", "tile" => "home/barn/#{tile}"}
-      call = Call.read(%{"id" => "call_1", "name" => "push_tile", "input" => input}, rooms)
-      assert {tile, call.act, Call.asks?(call)} == {tile, :push, answer}
+    # At a page, nobody knows in which room the person is. Who speaks gets the Off of a single thing in each room.
+    test "success: a key asks first at a page, and by voice only when its file says so", %{
+      rooms: rooms
+    } do
+      for {keys, at_a_page, by_voice} <- [
+            {["ok"], false, false},
+            {["Shuffle"], false, false},
+            {["ok", "power_off"], true, false},
+            {["Good bye"], true, false},
+            {["record"], true, true}
+          ],
+          room_id <- ["home/barn", "home/loft", nil] do
+        call = press(keys, rooms)
+
+        assert {keys, Call.asks?(call, {:page, room_id}), Call.asks?(call, {:voice, room_id})} ==
+                 {keys, at_a_page, by_voice}
+      end
+    end
+
+    test "success: a tile asks first at a page, and by voice for another room than that of the person",
+         %{rooms: rooms} do
+      for {tile, asks?} <- [{"watch", false}, {"evening", true}, {"off", true}] do
+        call = push(tile, rooms)
+
+        assert {tile,
+                for(room <- ["home/barn", "home/loft", nil], do: Call.asks?(call, {:page, room}))} ==
+                 {tile, [asks?, asks?, asks?]}
+
+        assert {tile,
+                for(room <- ["home/barn", "home/loft", nil], do: Call.asks?(call, {:voice, room}))} ==
+                 {tile, [false, asks?, asks?]}
+      end
+    end
+
+    test "success: by voice, the whole house always asks first", %{rooms: [barn]} do
+      call = push("off", [%{barn | house?: true}])
+      assert Call.asks?(call, {:voice, "home/barn"})
+    end
+
+    test "success: with a yes, nothing asks again", %{rooms: rooms} do
+      for call <- [push("off", rooms), press(["power_off"], rooms), press(["record"], rooms)],
+          person <- [{:page, nil}, {:voice, nil}],
+          do: refute(Call.asks?(%{call | yes?: true}, person))
+    end
+
+    # So the question can say what a yes does.
+    test "success: it knows how a call turns something", %{rooms: rooms} do
+      for {keys, way} <- [
+            {["record"], nil},
+            {["Shuffle"], nil},
+            {["power_on"], :on},
+            {["record", "power_off"], :off},
+            {["power_on", "power_off"], :off},
+            {["Good bye"], :off}
+          ],
+          do: assert({keys, Call.way(press(keys, rooms))} == {keys, way})
+
+      for {tile, way} <- [{"watch", nil}, {"evening", :off}, {"off", :off}],
+          do: assert({tile, Call.way(push(tile, rooms))} == {tile, way})
+    end
+
+    test "success: only the tile Off is for the whole room", %{rooms: rooms} do
+      for {tile, whole?} <- [{"watch", false}, {"evening", false}, {"off", true}],
+          do: assert({tile, Call.room_off?(push(tile, rooms))} == {tile, whole?})
+
+      refute Call.room_off?(press(["power_off"], rooms))
     end
   end
 
-  # The card says what goes off, and for anything else it has the words of the page.
-  test "success: it knows which calls turn something off" do
-    [barn] =
-      plans(%{
-        "home/barn/box.device" => @box <> "  Good bye: Standby\nask: Record",
-        "home/barn/activities/watch.activity" => "remote: box"
-      })
+  # Nobody waits behind such a call, and it does not make the others wait.
+  test "success: a call that needs a yes comes last, with the later ones of its room" do
+    {rooms, _state} = barn_with(%{"switch.barn_freezer" => %{}})
 
-    rooms = [State.room(%State{linked?: true}, barn)]
+    calls =
+      for {device, key} <- [
+            {"ceiling", "power_on"},
+            {"freezer", "power_off"},
+            {"stairs", "power_on"}
+          ],
+          do: press_device(device, key, rooms)
 
-    for {keys, answer} <- [
-          {["record"], false},
-          {["Shuffle"], false},
-          {["record", "power_off"], true},
-          {["Good bye"], true}
-        ] do
-      assert {keys, Call.turns_off?(press(keys, rooms))} == {keys, answer}
+    ids = fn person ->
+      for call <- Call.in_order(calls, person), do: Path.basename(call.device.id)
     end
 
-    for {tile, answer} <- [{"watch", false}, {"off", true}] do
-      input = %{"room" => "home/barn", "tile" => "home/barn/#{tile}"}
-      call = Call.read(%{"id" => "call_1", "name" => "push_tile", "input" => input}, rooms)
-      assert {tile, Call.turns_off?(call)} == {tile, answer}
+    assert ids.({:voice, "home/the-barn"}) == ["ceiling", "freezer", "stairs"]
+
+    loft = %{Enum.at(calls, 2) | room: %{hd(rooms) | id: "home/loft"}}
+    calls = [Enum.at(calls, 1), loft, Enum.at(calls, 0)]
+    order = for call <- Call.in_order(calls, {:voice, nil}), do: Path.basename(call.device.id)
+    assert order == ["stairs", "freezer", "ceiling"]
+  end
+
+  describe "a light, a plug and a group" do
+    # A push on their tiles asks nobody either. A file can say something else, eg for a freezer.
+    test "success: they go off with no question, unless their file says so" do
+      {rooms, _state} =
+        barn_with(%{"switch.barn_freezer" => %{}, "switch.barn_coffee_machine" => %{}})
+
+      for {device, key, answer} <- [
+            {"ceiling", "power_off", false},
+            {"coffee-machine", "power_off", false},
+            {"evening", "power_off", false},
+            {"lights", "power_off", false},
+            {"freezer", "power_on", false},
+            {"freezer", "power_off", true}
+          ],
+          person <- [{:page, nil}, {:voice, nil}, {:voice, "home/the-barn"}] do
+        call = press_device(device, key, rooms)
+        assert {device, key, call.act, Call.asks?(call, person)} == {device, key, :press, answer}
+      end
+    end
+
+    test "success: the one key for on and off turns on what is off" do
+      {rooms, _state} = barn_with(%{"light.barn_ceiling" => %{}})
+      assert "ceiling" |> press_device("power", rooms) |> Call.way() == :off
+      assert "reading-lamp" |> press_device("power", rooms) |> Call.way() == :on
+    end
+
+    test "success: it knows which of them is off now, and not only at the time of the call" do
+      {off, state} = barn_with(%{})
+
+      [ceiling, stairs] =
+        for device <- ["ceiling", "stairs"], do: press_device(device, "power_on", off)
+
+      assert {Call.off?(ceiling, off), Call.off?(stairs, off)} == {true, true}
+
+      on = switched("light.barn_ceiling", "on", %{"brightness" => 128})
+      {_actions, state} = State.hear(state, "light.barn_ceiling", on)
+      now = rooms(state)
+      assert {Call.off?(ceiling, now), Call.off?(stairs, now)} == {false, true}
+      assert %{state: :on, levels: %{brightness: 50}} = Call.device_now(ceiling, now)
+    end
+
+    test "failure: of one that a person has taken away, nobody knows it" do
+      {rooms, _state} = barn_with(%{})
+      ceiling = press_device("ceiling", "power_on", rooms)
+      assert Call.device_now(ceiling, []) == nil
+      refute Call.off?(ceiling, [])
     end
   end
 
-  # A push on their tiles asks nobody either. A file can say something else, eg for a freezer.
-  test "success: a light, a plug and a group go off with no question, unless their file says so" do
-    [barn] = barn()
-
-    on = %{"switch.barn_freezer" => %{}, "switch.barn_coffee_machine" => %{}}
-
+  # The Barn, with these things on.
+  defp barn_with(on) do
     state =
       for {entity, report} <- barn_reports(on), reduce: %State{linked?: true} do
         state -> state |> State.hear(entity, report) |> elem(1)
       end
 
-    rooms = [State.room(state, barn)]
-
-    for {device, key, answer} <- [
-          {"ceiling", "power_off", false},
-          {"coffee-machine", "power_off", false},
-          {"evening", "power_off", false},
-          {"lights", "power_off", false},
-          {"freezer", "power_on", false},
-          {"freezer", "power_off", true}
-        ] do
-      input = %{"room" => barn.id, "device" => "#{barn.id}/#{device}", "keys" => [key]}
-      call = Call.read(%{"id" => "call_1", "name" => "press_keys", "input" => input}, rooms)
-      assert {device, key, call.act, Call.asks?(call)} == {device, key, :press, answer}
-    end
+    {rooms(state), state}
   end
+
+  defp rooms(state), do: for(plan <- barn(), do: State.room(state, plan))
+
+  defp press_device(device, key, rooms) do
+    input = %{"room" => "home/the-barn", "device" => "home/the-barn/#{device}", "keys" => [key]}
+    read("press_keys", input, rooms)
+  end
+
+  defp push(tile, rooms),
+    do: read("push_tile", %{"room" => "home/barn", "tile" => "home/barn/#{tile}"}, rooms)
 
   defp look(input, rooms), do: read("look", input, rooms)
 

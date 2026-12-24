@@ -719,11 +719,11 @@ defmodule Orac.ChatTest do
                       }}
     end
 
-    test "failure: after a no, Claude hears to leave it on", %{chat: chat} do
+    test "failure: after a no, Claude hears to leave it as it is", %{chat: chat} do
       question = ask_for_off(chat)
       :ok = Chat.answer(chat, question.id, :no)
 
-      assert [%{content: "The person said no, so nothing went out. Leave it on."}] =
+      assert [%{content: "The person said no, so nothing went out. Leave it as it is."}] =
                results(asked())
     end
 
@@ -888,7 +888,7 @@ defmodule Orac.ChatTest do
       :ok = Chat.say(chat, "Go on", "home/the-den")
       calls(asked(), [press("home/the-den", ["play"])])
 
-      assert %{kind: :ask, device: nil, text: "Play", turns_off?: false, answer: nil, id: line} =
+      assert %{kind: :ask, device: nil, text: "Play", way: nil, answer: nil, id: line} =
                List.last(until(:asking).lines)
 
       assert sent() == []
@@ -975,7 +975,7 @@ defmodule Orac.ChatTest do
         :ok = Chat.say(chat, "Turn the freezer off", "home/the-barn")
         calls(asked(), [off])
         question = List.last(until(:asking).lines)
-        assert %{kind: :ask, device: "Freezer", turns_off?: true, on?: true} = question
+        assert %{kind: :ask, device: "Freezer", way: :off, on?: true} = question
         assert sent() == []
         :ok = Chat.answer(chat, question.id, answer)
         claude = asked()

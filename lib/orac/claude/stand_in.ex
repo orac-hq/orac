@@ -6,7 +6,7 @@ defmodule Orac.Claude.StandIn do
   one:
 
   - a word from the name of a tile, eg "apple" or "games": it pushes that tile;
-  - "off": it pushes the tile that turns the room off, so the app asks first;
+  - "off": it pushes the tile that turns the room off, and the app can ask first;
   - "louder", "quieter" and "mute";
   - "up", "down", "left", "right", "ok", "back" and "home", also in a row, eg "down down ok";
   - "what is on": it says what the app told it about the rooms;
@@ -52,6 +52,10 @@ defmodule Orac.Claude.StandIn do
     end
   end
 
+  # Before it does something, it says a few words, as Claude can do at a page. By voice, a person would hear them.
+  defp before_a_call(house),
+    do: if(house =~ ~r/^(No|The) page /m, do: "One moment.", else: "")
+
   defp hear(text, house, rooms, say) do
     trouble = Enum.find_value(@troubles, fn {words, trouble} -> if text =~ words, do: trouble end)
     keys = for word <- String.split(text), word in @keys, do: word
@@ -73,13 +77,22 @@ defmodule Orac.Claude.StandIn do
         say.("There is no room yet.")
 
       sound ->
-        call("press_keys", %{"room" => room.id, "keys" => sound}, say)
+        house
+        |> before_a_call()
+        |> say.()
+        |> call("press_keys", %{"room" => room.id, "keys" => sound})
 
       keys != [] ->
-        call("press_keys", %{"room" => room.id, "keys" => keys}, say)
+        house
+        |> before_a_call()
+        |> say.()
+        |> call("press_keys", %{"room" => room.id, "keys" => keys})
 
       tile = tile(room, text) ->
-        call("push_tile", %{"room" => room.id, "tile" => tile}, say)
+        house
+        |> before_a_call()
+        |> say.()
+        |> call("push_tile", %{"room" => room.id, "tile" => tile})
 
       true ->
         say.(@help)
@@ -124,9 +137,7 @@ defmodule Orac.Claude.StandIn do
     {:ok, %{content: [%{"type" => "text", "text" => text}], stop_reason: "end_turn"}}
   end
 
-  # It says a few words before it calls a tool, as Claude can do.
-  defp call(name, input, say) do
-    {:ok, %{content: text}} = say.("One moment.")
+  defp call({:ok, %{content: text}}, name, input) do
     id = "stand_in_#{System.unique_integer([:positive])}"
     call = %{"type" => "tool_use", "id" => id, "name" => name, "input" => input}
     {:ok, %{content: text ++ [call], stop_reason: "tool_use"}}

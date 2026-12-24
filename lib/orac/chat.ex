@@ -36,12 +36,12 @@ defmodule Orac.Chat do
     `room` is the name of the room, and `device` is the name of the device, or `nil` for what runs in the room.
     `result` is `:doing`, and then `:ok` or `:failed`. A push can take 20 seconds, so its result can come after the
     answer of Claude. `:ok` says that the device has the key, or that the tile is where the push wanted it.
-  - `:ask`: Claude wants to turn off `device` in `room`, or the whole room when `device` is `nil`. `on?` is `false`
-    if the app knew at that moment that it was off already, and it never changes. The app does not know that of a
-    device behind a hub, so there it is `true`. `answer` is `nil` while the app waits. Then it is `:yes`, `:no`, or
-    `:dropped` when nobody answered in one minute, the person wrote something new, or it went off meanwhile.
-    A file of the house can say that something else asks first, eg the key that records. Then `turns_off?` is `false`, and
-    `text` has the words of the page for it, as in a line of `:did`.
+  - `:ask`: Claude wants to do something that needs a yes. `way` is how a yes turns `device` in `room`, or the whole room
+    when `device` is `nil`: `:off`, or `:on` when a file of the house says that this asks first. It is `nil` when a yes does
+    something else, eg record. Then `text` has the words of the page for it, as in a line of `:did`. `on?` is `false` if the
+    app knew at that moment that the thing was off, and it never changes. The app does not know that of a device behind a
+    hub, so there it is `true`. `answer` is `nil` while the app waits. Then it is `:yes`, `:no`, or `:dropped` when nobody
+    answered in one minute, the person wrote something new, or it went off meanwhile.
   - `:trouble`: Claude could not answer, or not to the end. `reason` is one of `t:Orac.Claude.trouble/0`.
 
   Only one question is open at a time. The next one comes when the person has answered it.
@@ -70,7 +70,7 @@ defmodule Orac.Chat do
               room: String.t(),
               device: String.t() | nil,
               text: String.t(),
-              turns_off?: boolean(),
+              way: :on | :off | nil,
               on?: boolean(),
               answer: nil | :yes | :no | :dropped
             }
@@ -94,6 +94,9 @@ defmodule Orac.Chat do
 
   It gives `{:error, :busy}` while Claude is still `:thinking`. While the chat is `:asking`, the new text takes the
   place of the answer, and nothing goes off.
+
+  By voice, the text can be a yes or a no itself. There, the calling process also gets one `{:answer, answer}` for each text
+  that the chat took (`t:Orac.Voice.answer/0`).
   """
   @spec say(id(), String.t(), String.t() | nil, GenServer.server()) ::
           :ok | {:error, :busy | :too_long}

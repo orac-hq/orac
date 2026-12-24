@@ -9,6 +9,9 @@ defmodule Orac.Voice do
 
   A puck is in the room of its area in Home Assistant, so Claude hears which room the person is in. A phone moves, so nobody
   knows its room, and Claude hears that too.
+
+  Before another room goes off, or the whole house, the answer is a question. The next sentence of the conversation can be the
+  yes. With anything else, nothing goes off.
   """
 
   require Logger
@@ -29,22 +32,18 @@ defmodule Orac.Voice do
         }
 
   @typedoc """
-  What the person hears. After `:trouble`, Home Assistant also knows that it did not work. With an empty text, nobody says
-  anything.
+  What the person hears. After `:asks`, the puck listens again. After `:trouble`, Home Assistant also knows that it did not
+  work. With an empty text, nobody says anything.
   """
-  @type answer :: {:says, String.t()} | {:trouble, String.t()}
-
-  @typedoc "The last line of the chat before the sentence."
-  @opaque since :: integer()
+  @type answer :: {:says, String.t()} | {:asks, String.t()} | {:trouble, String.t()}
 
   @doc """
   Takes a sentence to its chat.
 
-  It gives the answer, or `{:wait, since}` when Claude has to think. The calling process then gets `{:chat, chat}` after each
-  change, and `answer/2` says what the answer is. When that process ends before it has one, the person has taken the
-  sentence back, and Orac does nothing more about it.
+  It gives the answer, or `:wait`. Then the calling process gets `{:answer, answer}`. When that process ends before it has it,
+  the person has taken the sentence back, and Orac does nothing more about it.
   """
-  @spec hear(sentence(), GenServer.server(), GenServer.server()) :: answer() | {:wait, since()}
+  @spec hear(sentence(), GenServer.server(), GenServer.server()) :: answer() | :wait
   def hear(%{text: text} = sentence, house \\ House.Server, files \\ Files.Server) do
     if String.trim(text) == "", do: {:says, ""}, else: say(sentence, house, files)
   end
@@ -56,32 +55,10 @@ defmodule Orac.Voice do
     # Not even the detailed log has the words.
     Logger.debug("Somebody spoke to #{satellite || "no puck"}, in #{room_id || "no known room"}")
 
-    since = id |> Chat.open() |> newest()
-
     case Chat.say(id, text, room_id, house) do
-      :ok -> {:wait, since}
+      :ok -> :wait
       # It is too long, or Claude still thinks about the sentence before it.
       {:error, _too_much_for_now} -> {:trouble, Words.trouble(:too_much)}
     end
   end
-
-  defp newest(%Chat{lines: []}), do: 0
-  defp newest(%Chat{lines: lines}), do: List.last(lines).id
-
-  @doc "The answer to the sentence, or `:wait` as long as there is none."
-  @spec answer(Chat.t(), since()) :: answer() | :wait
-  def answer(%Chat{state: :thinking}, _since), do: :wait
-
-  # Claude can say something before it does something. What it says or asks at the end is the answer.
-  def answer(%Chat{lines: lines}, since) do
-    case List.last(lines) do
-      %{id: id} = line when id > since -> words(line)
-      _an_older_one -> :wait
-    end
-  end
-
-  defp words(%{kind: :claude, text: text}), do: {:says, text}
-  defp words(%{kind: :ask} = ask), do: {:says, Words.question(ask)}
-  defp words(%{kind: :trouble, reason: reason}), do: {:trouble, Words.trouble(reason)}
-  defp words(_what_it_did), do: {:says, ""}
 end

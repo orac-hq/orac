@@ -107,7 +107,8 @@ defmodule Orac.Voice.DoorTest do
       assert sent() == []
     end
 
-    test "success: after the answer, one connection can bring the next sentence", %{
+    # Home Assistant opens the microphone again after that, with no wake word.
+    test "success: only behind a question of the app, Home Assistant listens again", %{
       chat: chat,
       port: port
     } do
@@ -115,9 +116,16 @@ defmodule Orac.Voice.DoorTest do
       answers(asked(), "How much?")
       assert hears(1) == [{"handled", %{"text" => "How much?"}}]
 
+      # One connection can bring the next sentence too.
       :ok = :gen_tcp.send(socket, Wyoming.write(transcript(chat, "Turn it off", nil)))
       calls(asked(), [push(@den, @den <> "/off")])
-      assert hears(1) == [{"handled", %{"text" => "Turn off The Den?"}}]
+
+      assert hears(1) == [
+               {"handled", %{"text" => "Turn off The Den?", "continue_conversation" => true}}
+             ]
+
+      say_to(port, transcript(chat, "Yes", nil))
+      assert hears(1) == [{"handled", %{"text" => "The Den off."}}]
     end
   end
 

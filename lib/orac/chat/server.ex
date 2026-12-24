@@ -7,19 +7,26 @@ defmodule Orac.Chat.Server do
 
   - `{:claude, asked}`: an answer of Claude. The request runs in a process of its own, so the chat still hears the
     person, and it can stop the request.
-  - `{:question, question}`: a yes or a no of the person. `carry_out/3` is the only way to a push or a press, and
-    what turns something off gets there only by a yes.
+  - `{:question, question}`: a yes or a no of the person. `carry_out/2` is the only way to a push or a press, and
+    what asks first gets there only by a yes.
   - `{:press, press}`: the keys of one call. They go out one after the other.
+  - `{:settle, next}`: the word of a thing that it is on or off now.
   - `nil`: the next message of the person.
 
   A push does not hold up a turn. The chat watches the tile, and changes the line of that push when the tile does.
 
-  The id says whether a chat is one of the voice, and three things differ then:
+  ## By voice
 
-  - It waits less for an answer of Claude, because nothing tells the person meanwhile that something happens.
-  - It watches the process that brought the sentence. When that one ends before the answer is there, the person has taken
-    the sentence back, and nothing more goes out.
-  - After a question, nobody waits for more. So a question with no answer ends the turn.
+  The id says whether a chat is one of the voice. Nobody looks at its lines. The process that brings a sentence is its
+  `listener`, and it gets one answer, as `{:answer, answer}` (`t:Orac.Voice.answer/0`).
+
+  - What the app did, it says itself (`Orac.Chat.Aloud`). It asks Claude again only for something that it cannot say. Before
+    it says that a lamp is on, it waits a moment for the word of that lamp.
+  - A question is an answer too. The person says a yes or a no with their next sentence (`Orac.Chat.Reply`). Any other
+    sentence takes the place of the question, and with none, the turn ends.
+  - A key can come late, after a start. Nobody waits for that. The answer goes out at once, and the key later.
+  - When the listener ends before it has its answer, the person has taken the sentence back, and nothing more goes out.
+  - The chat waits less for an answer of Claude, because nothing tells the person meanwhile that something happens.
 
   `Orac.Chat.Turn` keeps the conversation as Claude gets it, and `Orac.Chat.Prompt` has the words for Claude.
   """
@@ -29,7 +36,7 @@ defmodule Orac.Chat.Server do
   require Logger
 
   alias Orac.{Chat, House}
-  alias Orac.Chat.{Call, Prompt, Turn}
+  alias Orac.Chat.{Aloud, Call, Prompt, Reply, Turn, Words}
   alias Orac.Claude.Model
   alias Orac.House.Room
 
@@ -52,11 +59,13 @@ defmodule Orac.Chat.Server do
     forget: 3_600_000
   }
 
-  # Home Assistant begins a new conversation after five quiet minutes, and nobody can come back to the old one.
-  @timing_of_the_voice %{answer: 8_000, forget: 600_000}
+  # A puck listens for some seconds after a question. A lamp says that it is on in less than a second, and `settle` is for
+  # one that is slow. Home Assistant begins a new conversation after five quiet minutes, and nobody can come back to the old
+  # one.
+  @timing_of_the_voice %{answer: 8_000, question: 30_000, settle: 2_000, forget: 600_000}
 
   defstruct [
-    :way,
+    :medium,
     :topic,
     :house,
     :claude,
@@ -93,7 +102,7 @@ defmodule Orac.Chat.Server do
   end
 
   defp start_child(id, house) do
-    claude = claude(way(id), Application.fetch_env!(:orac, :claude))
+    claude = claude(medium(id), Application.fetch_env!(:orac, :claude))
     opts = [id: id, house: house, claude: claude]
 
     case DynamicSupervisor.start_child(Orac.Chat.Chats, {__MODULE__, opts}) do
@@ -119,8 +128,8 @@ defmodule Orac.Chat.Server do
   def topic({:voice, conversation}), do: "voice:#{conversation}"
   def topic(id), do: "chat:#{id}"
 
-  defp way({:voice, _conversation}), do: :voice
-  defp way(_id_of_a_tab), do: :page
+  defp medium({:voice, _conversation}), do: :voice
+  defp medium(_id_of_a_tab), do: :page
 
   @doc """
   Starts a chat.
@@ -141,15 +150,15 @@ defmodule Orac.Chat.Server do
   @impl true
   def init(opts) do
     house = Keyword.fetch!(opts, :house)
-    way = way(opts[:id])
+    medium = medium(opts[:id])
     :ok = House.subscribe(house)
 
     state = %__MODULE__{
-      way: way,
+      medium: medium,
       topic: topic(opts[:id]),
       house: house,
       claude: Keyword.fetch!(opts, :claude),
-      timing: Map.merge(timing(way), Map.new(opts[:timing] || [])),
+      timing: Map.merge(timing(medium), Map.new(opts[:timing] || [])),
       clock: Keyword.get(opts, :clock, &Process.send_after(self(), &1, &2)),
       rooms: House.rooms(house)
     }
@@ -164,23 +173,16 @@ defmodule Orac.Chat.Server do
   def handle_call(:open, _from, state), do: {:reply, state.shown, used(state)}
 
   def handle_call({:say, text, room_id}, {from, _tag}, state) do
-    if state_of(state) == :thinking do
+    if busy?(state) do
       {:reply, {:error, :busy}, state}
     else
-      state = state |> leave_question(:new_message) |> listen_to(from)
-      {:reply, :ok, state |> begin(text, room_id) |> used() |> show()}
+      state = state |> listen_to(from) |> hear_person(text, room_id)
+      {:reply, :ok, state |> used() |> show()}
     end
   end
 
-  def handle_call(
-        {:answer, line, answer},
-        _from,
-        %{step: {:question, %{line: line, call: call}}} = state
-      ) do
-    state = state |> stop_time(:question) |> change_line(line, answer: answer)
-    state = if answer == :yes, do: carry_out(state, call, true), else: done(state, call, :said_no)
-    {:reply, :ok, state |> used() |> show()}
-  end
+  def handle_call({:answer, line, answer}, _from, %{step: {:question, %{lines: [line]}}} = state),
+    do: {:reply, :ok, state |> answered(answer) |> used() |> show()}
 
   def handle_call({:answer, _an_old_line, _answer}, _from, state), do: {:reply, :ok, state}
 
@@ -217,13 +219,8 @@ defmodule Orac.Chat.Server do
       ),
       do: {:noreply, state |> stop_time(:answer) |> trouble(:other) |> show()}
 
-  def handle_info({:DOWN, listener, :process, _pid, _reason}, %{listener: listener} = state) do
-    state = %{state | listener: nil}
-
-    if state_of(state) == :thinking,
-      do: {:noreply, state |> take_back() |> show()},
-      else: {:noreply, state}
-  end
+  def handle_info({:DOWN, ref, :process, pid, _reason}, %{listener: {pid, ref}} = state),
+    do: {:noreply, state |> take_back() |> show()}
 
   # The message is only a sign that something changed. It can be older than the last push of this chat.
   def handle_info({:rooms, _rooms}, state) do
@@ -252,27 +249,55 @@ defmodule Orac.Chat.Server do
 
   def handle_info(_what_came_too_late, state), do: {:noreply, state}
 
-  # A page must not wait for a chat that is gone.
+  # Nobody must wait for a chat that is gone.
   @impl true
   def terminate(reason, _state) when reason in [:normal, :shutdown], do: :ok
 
-  def terminate(_a_fault, state),
-    do: tell(state, %Chat{lines: add_line(state, %{kind: :trouble, reason: :other}).lines})
+  def terminate(_a_fault, state) do
+    with {listener, _ref} <- state.listener,
+         do: send(listener, {:answer, {:trouble, Words.trouble(:other)}})
+
+    tell(state, %Chat{lines: add_line(state, %{kind: :trouble, reason: :other}).lines})
+  end
 
   ## Turns
 
+  # A page has one message at a time. By voice, a key that comes late holds up nobody.
+  defp busy?(%{medium: :page} = state), do: state_of(state) == :thinking
+  defp busy?(state), do: state.listener != nil
+
+  # A tab that goes away can come back for its answer. Nobody comes back to a voice assistant.
+  defp listen_to(%{medium: :page} = state, _from), do: state
+  defp listen_to(state, from), do: %{state | listener: {from, Process.monitor(from)}}
+
+  # After a question aloud, the words can be the answer to it.
+  defp hear_person(%{medium: :voice, step: {:question, question}} = state, text, room_id) do
+    %{calls: [call | others]} = question
+
+    case Reply.read(text, Call.way(call), others != []) do
+      :other -> state |> leave(:new_message) |> begin(text, room_id)
+      yes_or_no -> answered(state, yes_or_no)
+    end
+  end
+
+  defp hear_person(state, text, room_id),
+    do: state |> leave(:new_message) |> begin(text, room_id)
+
   defp begin(state, text, room_id) do
     rooms = House.rooms(state.house)
-    turn = Turn.new(state.history, Prompt.message(text, rooms, room_id, state.way))
+    person = {state.medium, room_id}
+    turn = Turn.new(state.history, person, Prompt.message(text, rooms, person))
+    system = state.system || Prompt.system(rooms, state.medium)
 
-    %{state | rooms: rooms, turn: turn, system: state.system || Prompt.system(rooms)}
+    %{state | rooms: rooms, turn: turn, system: system}
     |> add_line(%{kind: :person, text: text})
     |> ask_claude()
   end
 
   defp ask_claude(%{claude: {module, opts}} = state) do
     {chat, ref} = {self(), make_ref()}
-    request = %{system: state.system, tools: Prompt.tools(), messages: state.turn.messages}
+    tools = Prompt.tools(state.medium)
+    request = %{system: state.system, tools: tools, messages: state.turn.messages}
     tell = &send(chat, {:claude, ref, &1})
     work = fn -> module.answer(request, tell, opts) end
     task = Task.Supervisor.async_nolink(Orac.Chat.Requests, work)
@@ -286,11 +311,20 @@ defmodule Orac.Chat.Server do
     end
   end
 
-  defp hear(state, {:ok, %{stop_reason: reason, content: content}})
+  # At a page, each message needs an answer that a person can see.
+  defp hear(%{medium: :page} = state, {:ok, %{stop_reason: reason, content: content}})
        when reason in ["end_turn", "stop_sequence"] do
     if nothing_shown?(state),
       do: trouble(state, :other),
-      else: end_turn(state, Turn.finish(state.turn, content))
+      else: end_turn(state, Turn.finish(state.turn, content).messages)
+  end
+
+  # A voice assistant also hears a film. Claude then says nothing, and it does not hear that sentence again.
+  defp hear(state, {:ok, %{stop_reason: reason, content: content}})
+       when reason in ["end_turn", "stop_sequence"] do
+    turn = Turn.finish(state.turn, content)
+    history = if turn.text == "" and turn.answers == 0, do: turn.before, else: turn.messages
+    speak(%{state | turn: turn}, {:end, {:says, ""}, history})
   end
 
   defp hear(state, {:ok, %{stop_reason: reason}})
@@ -300,8 +334,7 @@ defmodule Orac.Chat.Server do
   # Claude can decline a message. It then declines each later one too, as long as that message is in the conversation.
   defp hear(state, {:ok, %{stop_reason: "refusal"}}) do
     Logger.warning("Claude declined a message")
-    before = state.turn.before
-    state |> add_line(%{kind: :trouble, reason: :other}) |> end_turn(before)
+    trouble(state, :other, state.turn.before)
   end
 
   defp hear(state, {:ok, %{stop_reason: reason}}) do
@@ -313,26 +346,53 @@ defmodule Orac.Chat.Server do
 
   defp nothing_shown?(state), do: match?(%{kind: :person}, List.last(state.lines))
 
-  defp trouble(state, reason) do
-    history = Turn.break_off(state.turn)
-    state |> add_line(%{kind: :trouble, reason: reason}) |> end_turn(history)
+  defp trouble(state, reason), do: trouble(state, reason, Turn.break_off(state.turn))
+
+  defp trouble(state, reason, history) do
+    state
+    |> add_line(%{kind: :trouble, reason: reason})
+    |> speak({:end, {:trouble, Words.trouble(reason)}, history})
   end
 
   defp end_turn(state, history), do: %{state | history: history, turn: nil, step: nil}
-
-  # A tab that goes away can come back for its answer. Nobody comes back to a voice assistant.
-  defp listen_to(%{way: :page} = state, _from), do: state
-
-  defp listen_to(state, from) do
-    if state.listener, do: Process.demonitor(state.listener, [:flush])
-    %{state | listener: Process.monitor(from)}
-  end
 
   # Claude does not hear of this sentence any more, so it cannot come back to it. What the app has done by then shows in the
   # state of the rooms.
   defp take_back(state) do
     stop_request(state)
-    %{end_turn(state, state.turn.before) | times: Map.take(state.times, [:forget])}
+    times = Map.take(state.times, [:forget])
+    %{end_turn(state, state.turn.before) | listener: nil, times: times}
+  end
+
+  ## The answer to a person who speaks
+
+  # At a page nobody listens. After an answer that could not wait for a key, nobody does any more.
+  defp speak(%{listener: nil} = state, {:ask, calls}), do: open_question(state, calls)
+  defp speak(%{listener: nil} = state, {:end, _answer, history}), do: end_turn(state, history)
+
+  defp speak(state, next) do
+    if Aloud.waits?(state.turn.did, state.rooms),
+      do: set_time(%{state | step: {:settle, next}}, :settle),
+      else: say_aloud(state, next)
+  end
+
+  defp say_aloud(state, {:end, answer, history}),
+    do: state |> reply(answer) |> end_turn(history)
+
+  defp say_aloud(state, {:ask, calls}) do
+    state = open_question(state, calls)
+    asks = Enum.take(state.lines, -length(calls))
+    reply(state, {:asks, Words.question(asks)})
+  end
+
+  # First what the app did, then what Claude says, and the question or the trouble at the end.
+  defp reply(%{listener: {listener, ref}, turn: turn} = state, {kind, words}) do
+    {:voice, here} = turn.person
+    did = Aloud.sentences(turn.did, state.rooms, here, NaiveDateTime.local_now())
+    text = (did ++ [turn.text, words]) |> Enum.reject(&(&1 == "")) |> Enum.join(" ")
+    send(listener, {:answer, {kind, text}})
+    Process.demonitor(ref, [:flush])
+    %{state | listener: nil, turn: Turn.told(turn)}
   end
 
   ## Calls
@@ -343,6 +403,11 @@ defmodule Orac.Chat.Server do
       :none -> go_on(%{state | turn: Turn.close(state.turn)})
     end
   end
+
+  # By voice, Claude goes on only when it has to see what came of a call, and when somebody still listens.
+  defp go_on(%{medium: :voice, turn: turn, listener: listener} = state)
+       when listener == nil or not turn.goes_on?,
+       do: speak(state, {:end, {:says, ""}, turn.messages})
 
   defp go_on(state),
     do: if(Turn.more?(state.turn), do: ask_claude(state), else: trouble(state, :too_much))
@@ -356,67 +421,100 @@ defmodule Orac.Chat.Server do
   defp check(state, call) do
     case Turn.count(state.turn, call) do
       {:error, limit} -> done(state, call, limit)
-      {:ok, turn} -> begin_call(%{state | turn: turn}, call, Call.asks?(call))
+      {:ok, turn} -> begin_call(%{state | turn: turn}, call)
     end
   end
 
-  defp begin_call(state, call, false), do: carry_out(state, call, false)
-  defp begin_call(state, call, true), do: ask_person(state, call)
+  defp begin_call(state, call) do
+    if Call.asks?(call, state.turn.person),
+      do: ask_person(state, call),
+      else: carry_out(state, call)
+  end
 
   defp done(state, call, outcome),
     do: next(%{state | turn: Turn.result(state.turn, call, outcome), step: nil})
 
   ## The question before something goes off
 
-  defp ask_person(state, call) do
-    off? = off_already?(state, call)
+  # Nobody is there any more who could say yes.
+  defp ask_person(%{medium: :voice, listener: nil} = state, call),
+    do: done(state, call, :no_answer)
 
-    line = %{
+  defp ask_person(state, call) do
+    {calls, turn} = Turn.together(state.turn, call)
+    speak(%{state | turn: turn}, {:ask, calls})
+  end
+
+  defp open_question(state, calls) do
+    {lines, state} =
+      Enum.map_reduce(calls, state, fn call, state ->
+        state = add_line(state, ask(call, state.rooms))
+        {newest(state), state}
+      end)
+
+    off? = Enum.any?(calls, &Call.off?(&1, state.rooms))
+    question = %{calls: calls, lines: lines, off?: off?}
+    set_time(%{state | step: {:question, question}}, :question)
+  end
+
+  defp ask(call, rooms) do
+    %{
       kind: :ask,
       room: call.room.name,
       device: name(call.device),
       text: Call.text(call),
-      turns_off?: Call.turns_off?(call),
-      on?: not off?,
+      way: Call.way(call),
+      on?: not Call.off?(call, rooms),
       answer: nil
     }
+  end
 
-    state = add_line(state, line)
-    question = %{call: call, line: newest(state), off?: off?}
-    set_time(%{state | step: {:question, question}}, :question)
+  defp answered(%{step: {:question, %{calls: calls, lines: lines}}} = state, answer) do
+    state = state |> stop_time(:question) |> change_lines(lines, answer: answer)
+
+    turn =
+      case answer do
+        :yes -> Turn.confirm(state.turn, calls)
+        :no -> Turn.results(state.turn, calls, :said_no)
+      end
+
+    next(%{state | turn: turn, step: nil})
   end
 
   # Nothing goes off by a question that nobody answered.
-  defp drop_question(%{way: :voice} = state, why), do: leave_question(state, why)
+  defp drop_question(%{medium: :voice} = state, why), do: leave(state, why)
 
-  defp drop_question(%{step: {:question, %{call: call, line: line}}} = state, why),
-    do: state |> stop_time(:question) |> change_line(line, answer: :dropped) |> done(call, why)
+  defp drop_question(%{step: {:question, %{calls: [call], lines: lines}}} = state, why),
+    do: state |> stop_time(:question) |> change_lines(lines, answer: :dropped) |> done(call, why)
 
   # The next message of the person comes behind the results of all calls that were there.
-  defp leave_question(%{step: {:question, %{call: call, line: line}}} = state, why) do
-    turn = state.turn |> Turn.result(call, why) |> Turn.leave(why) |> Turn.close()
-
-    state
-    |> stop_time(:question)
-    |> change_line(line, answer: :dropped)
-    |> end_turn(turn.messages)
+  defp leave(%{step: {:question, %{calls: calls, lines: lines}}} = state, why) do
+    state = state |> stop_time(:question) |> change_lines(lines, answer: :dropped)
+    leave_turn(state, Turn.results(state.turn, calls, why), why)
   end
 
-  defp leave_question(state, _no_question), do: state
+  defp leave(%{step: {:press, press}} = state, why) do
+    {state, pressed} = stop_press(state, press, why)
+    leave_turn(state, Turn.result(state.turn, press.call, pressed), why)
+  end
 
-  # Whether the app knows that what the call turns off is off already.
-  defp off_already?(state, call), do: Call.turns_off?(call) and off?(state, call)
+  defp leave(state, _nothing_waits), do: state
 
-  # What runs in a room is not off.
-  defp off?(_state, %{act: :press, device: nil}), do: false
-  defp off?(state, %{act: :push} = call), do: tile_state(state, call.room.id, call.tile.id) == :on
+  defp leave_turn(state, turn, why),
+    do: end_turn(state, (turn |> Turn.leave(why) |> Turn.close()).messages)
 
-  defp off?(state, %{act: :press, device: %{id: id}} = call),
-    do: Enum.any?(room(state, call.room.id).devices, &(&1.id == id and &1.off?))
+  # What waited for a change of the rooms. A question can stay open at a page for a minute, and the room goes off meanwhile.
+  defp look_again(%{medium: :page, step: {:question, %{off?: false, calls: [call]}}} = state) do
+    if Call.way(call) == :off and Call.off?(call, state.rooms),
+      do: drop_question(state, :went_off),
+      else: state
+  end
 
-  # What waited for a change of the rooms.
-  defp look_again(%{step: {:question, %{off?: false, call: call}}} = state),
-    do: if(off_already?(state, call), do: drop_question(state, :went_off), else: state)
+  defp look_again(%{step: {:settle, next}} = state) do
+    if Aloud.waits?(state.turn.did, state.rooms),
+      do: state,
+      else: state |> stop_time(:settle) |> say_aloud(next)
+  end
 
   defp look_again(%{step: {:press, press}, times: %{key_comes: _waits}} = state),
     do: press(state, press)
@@ -426,8 +524,8 @@ defmodule Orac.Chat.Server do
   ## Pushes and presses
 
   # The house can want a yes that it did not want a moment ago, eg because a person has changed a file.
-  defp carry_out(state, %{act: :push, room: room, tile: tile} = call, said_yes?) do
-    push = if said_yes?, do: &House.confirm_push/3, else: &House.push/3
+  defp carry_out(state, %{act: :push, room: room, tile: tile} = call) do
+    push = if call.yes?, do: &House.confirm_push/3, else: &House.push/3
 
     case push.(room.id, tile.id, state.house) do
       :ok ->
@@ -445,10 +543,10 @@ defmodule Orac.Chat.Server do
     end
   end
 
-  defp carry_out(state, %{act: :press} = call, said_yes?) do
+  defp carry_out(state, %{act: :press} = call) do
     press(state, %{
       call: call,
-      tap: if(said_yes?, do: &House.confirm_tap/3, else: &House.tap/3),
+      tap: if(call.yes?, do: &House.confirm_tap/3, else: &House.tap/3),
       left: call.keys,
       taken: 0,
       out: [],
@@ -471,7 +569,7 @@ defmodule Orac.Chat.Server do
         ask_person(state, call)
 
       {:error, reason} ->
-        if comes?(state, call, reason),
+        if comes?(state, call, reason) and can_wait?(state),
           do: wait_for_key(state, press),
           else: end_press(state, press, {:refused, reason})
     end
@@ -497,8 +595,14 @@ defmodule Orac.Chat.Server do
 
   defp comes?(_state, _call, _reason), do: false
 
+  # A question behind this key needs somebody who listens.
+  defp can_wait?(%{medium: :page}), do: true
+  defp can_wait?(state), do: not Turn.asks_later?(state.turn)
+
+  # Who speaks does not listen for half a minute. So the answer comes now, and the key later.
   defp wait_for_key(state, press) do
     {state, _press} = show_press(state, press)
+    state = if state.listener, do: reply(state, {:says, ""}), else: state
     if is_map_key(state.times, :key_comes), do: state, else: set_time(state, :key_comes)
   end
 
@@ -511,14 +615,22 @@ defmodule Orac.Chat.Server do
 
   defp tapped(state, press, _ref, not_taken), do: end_press(state, press, not_taken)
 
-  defp end_press(state, %{call: call} = press, ending) do
-    pressed = %{taken: press.taken, of: length(call.keys), end: ending, level: press.level}
+  defp end_press(state, press, ending) do
+    {state, pressed} = stop_press(state, press, ending)
+    done(state, press.call, pressed)
+  end
+
+  # Ends the keys of a call, and gives what became of it.
+  defp stop_press(state, press, ending) do
+    pressed = %{taken: press.taken, of: length(press.call.keys), end: ending, level: press.level}
     result = if ending == :all, do: :ok, else: :failed
 
-    [:next_key, :key_comes, :taken]
-    |> Enum.reduce(state, &stop_time(&2, &1))
-    |> change_line(press.line, result: result)
-    |> done(call, {:pressed, pressed})
+    state =
+      [:next_key, :key_comes, :taken]
+      |> Enum.reduce(state, &stop_time(&2, &1))
+      |> change_line(press.line, result: result)
+
+    {state, {:pressed, pressed}}
   end
 
   # A push is done when its tile is on, also the one for off. A tile with no state has nothing to wait for.
@@ -575,6 +687,9 @@ defmodule Orac.Chat.Server do
 
     %{state | lines: lines}
   end
+
+  defp change_lines(state, ids, changes),
+    do: Enum.reduce(ids, state, &change_line(&2, &1, changes))
 
   defp did(call),
     do: %{
@@ -657,6 +772,7 @@ defmodule Orac.Chat.Server do
   end
 
   defp over(:question, state), do: drop_question(state, :no_answer)
+  defp over(:settle, %{step: {:settle, next}} = state), do: say_aloud(state, next)
   defp over(:next_key, %{step: {:press, press}} = state), do: press(state, press)
 
   defp over(:key_comes, %{step: {:press, press}} = state),

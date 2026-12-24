@@ -7,7 +7,11 @@ defmodule Orac.VoiceTest do
   alias Orac.{Files, Voice}
 
   @den "home/the-den"
+  @barn "home/the-barn"
   @puck "assist_satellite.den_puck"
+
+  @snug snug([:samsung_tv, :apple_tv])
+  @barn_rooms barn()
 
   @moduletag :tmp_dir
 
@@ -23,13 +27,13 @@ defmodule Orac.VoiceTest do
 
   describe "what somebody says" do
     test "success: Claude hears it, with the room of the puck", context do
-      assert {:wait, _since} = hear(context, "Louder")
+      assert hear(context, "Louder") == :wait
       assert %{role: "user", content: [%{text: house}, %{text: "Louder"}]} = last_message(asked())
       assert ["<house>", "The person is in The Den.", "The Den: off" <> _ | _] = lines(house)
     end
 
     test "success: from a phone, Claude hears that nobody knows the room", context do
-      assert {:wait, _since} = hear(context, "Louder", nil)
+      assert hear(context, "Louder", nil) == :wait
       assert %{content: [%{text: house}, _louder]} = last_message(asked())
 
       assert ["<house>", "The app does not know in which room the person is." | _rooms] =
@@ -37,11 +41,11 @@ defmodule Orac.VoiceTest do
     end
 
     test "success: the next sentence of a conversation comes behind the first one", context do
-      {:wait, since} = hear(context, "Louder")
+      hear(context, "Louder")
       answers(asked(), "How much?")
-      assert heard(since) == {:says, "How much?"}
+      assert heard() == {:says, "How much?"}
 
-      {:wait, _since} = hear(context, "Three")
+      hear(context, "Three")
 
       assert [%{role: "user"}, %{role: "assistant"}, %{content: [_house, %{text: "Three"}]}] =
                asked().request.messages
@@ -52,8 +56,8 @@ defmodule Orac.VoiceTest do
       nameless = %{context | chat: {:voice, nil}}
 
       for _twice <- 1..2 do
-        {:wait, since} = hear(nameless, "What is on?")
-        assert {:says, "The Den: off" <> _} = heard(since)
+        hear(nameless, "What is on?")
+        assert {:says, "The Den: off" <> _} = heard()
       end
     end
 
@@ -67,11 +71,11 @@ defmodule Orac.VoiceTest do
       too_much = {:trouble, "Ask for one thing at a time."}
       assert hear(context, String.duplicate("a", 1_001)) == too_much
 
-      {:wait, since} = hear(context, "Louder")
+      hear(context, "Louder")
       claude = asked()
       assert hear(context, "Quieter") == too_much
       answers(claude, "How much?")
-      assert heard(since) == {:says, "How much?"}
+      assert heard() == {:says, "How much?"}
     end
 
     test "invariant: no log has the words, and the detailed one says who heard them", context do
@@ -80,9 +84,9 @@ defmodule Orac.VoiceTest do
 
       log =
         capture_log([level: :debug], fn ->
-          {:wait, since} = hear(context, "Play Casablanca")
+          hear(context, "Play Casablanca")
           let_pass(context.chat, 8_000)
-          heard(since)
+          heard()
         end)
 
       assert log =~ "Somebody spoke to assist_satellite.den_puck, in home/the-den"
@@ -90,34 +94,189 @@ defmodule Orac.VoiceTest do
     end
   end
 
-  describe "the answer" do
-    test "success: it is what Claude says at the end, and not what it says before", context do
-      {:wait, since} = hear(context, "Louder")
-      claude = asked()
-      says(claude, "One moment.")
-      calls(claude, [press(@den, @den <> "/speaker", ["volume_up"])])
-      answers(asked(), "Now it is at 32.")
-      assert heard(since) == {:says, "Now it is at 32."}
-    end
-
-    test "success: when Claude does something and says nothing, nobody hears a word", context do
-      {:wait, since} = hear(context, "Louder")
-      calls(asked(), [press(@den, @den <> "/speaker", ["volume_up"])])
-      ends(asked(), {:ok, %{content: [], stop_reason: "end_turn"}})
-      assert heard(since) == {:says, ""}
-    end
-
-    for {reason, words} <- [
-          no_key: "Claude is not set up yet.",
-          limit: "Claude has done enough for today. All buttons still work.",
-          no_internet: "Claude cannot be reached.",
-          other: "Claude could not answer that."
-        ] do
-      test "failure: with #{reason}, a person hears the words of the page", context do
-        {:wait, since} = hear(context, "Louder")
-        ends(asked(), {:error, unquote(reason)})
-        assert heard(since) == {:trouble, unquote(words)}
+  # A film can say the wake word.
+  describe "an answer with no words" do
+    test "success: nobody hears anything, and Claude does not hear that sentence again",
+         context do
+      for {text, content} <- [
+            {"He told her to turn it off.", [%{"type" => "text", "text" => "-"}]},
+            {"Never mind.", []}
+          ] do
+        hear(context, text)
+        ends(asked(), {:ok, %{content: content, stop_reason: "end_turn"}})
+        assert {text, heard()} == {text, {:says, ""}}
       end
+
+      hear(context, "Louder")
+      assert [%{content: [_house, %{text: "Louder"}]}] = asked().request.messages
+    end
+  end
+
+  describe "after a push that worked" do
+    @describetag in_house: [rooms: @barn_rooms]
+
+    setup %{house: house} do
+      for {entity, report} <- barn_reports(), do: say(house, {:state, entity, report})
+      _rooms = House.rooms(house)
+      :ok
+    end
+
+    # It costs a second and money.
+    test "success: the person hears the name and the state, and Claude is not asked again",
+         context do
+      turn(context, "Turn on the ceiling light", "ceiling", "power_on")
+      goes_on(context, "light.barn_ceiling")
+      assert heard() == {:says, "Ceiling on."}
+      refute_received {:asked, _claude, _request}
+
+      # Claude hears of it with the next sentence.
+      hear(context, "And off again")
+
+      assert %{content: [%{type: "tool_result", content: "Taken: 1 of 1."}]} =
+               before_last(asked())
+    end
+
+    test "success: a slow light does not hold up the answer for more than two seconds", context do
+      turn(context, "Turn on the ceiling light", "ceiling", "power_on")
+      assert_receive {:action, %{service: "light.turn_on"}}
+      let_pass(context.chat, 1_999)
+      refute_received {:answer, _too_early}
+      let_pass(context.chat, 1)
+      assert heard() == {:says, "Ceiling on."}
+    end
+
+    test "failure: a light that cannot do it does not get the word for it", context do
+      say(context.house, {:state, "light.barn_ceiling", away()})
+      turn(context, "Turn on the ceiling light", "ceiling", "power_on")
+      assert heard() == {:says, "No answer from Ceiling."}
+      refute_received {:asked, _claude, _request}
+    end
+
+    test "success: all calls of one sentence have one answer, and so has a word of Claude beside them",
+         context do
+      hear(context, "Turn the stairs and the coffee machine on, and set a timer")
+      calls = for thing <- ["stairs", "coffee-machine"], do: turns(thing, "power_on")
+      text = %{"type" => "text", "text" => "I can't set timers."}
+      ends(asked(), {:ok, %{content: [text | blocks(calls)], stop_reason: "tool_use"}})
+
+      for entity <- ["light.barn_stairs", "switch.barn_coffee_machine"],
+          do: goes_on(context, entity)
+
+      assert heard() == {:says, "Stairs and Coffee Machine on. I can't set timers."}
+      refute_received {:asked, _claude, _request}
+    end
+
+    test "success: after a level, nobody says a word", context do
+      turn(context, "Brighter", "ceiling", "brightness_up")
+      assert heard() == {:says, ""}
+      refute_received {:asked, _claude, _request}
+    end
+  end
+
+  describe "something that Orac cannot say itself" do
+    test "failure: Claude hears that a call was wrong, and tries again", context do
+      hear(context, "Watch TV")
+      calls(asked(), [push(@den, @den <> "/tv")])
+      claude = asked()
+
+      assert [%{is_error: true, content: "Nothing went out. There is no tile" <> _}] =
+               results(claude)
+
+      calls(claude, [push(@den, @den <> "/watch-tv")])
+      assert heard() == {:says, "Watch TV is starting."}
+    end
+
+    test "success: Claude looks, and says what it sees", context do
+      hear(context, "What is playing?")
+      calls(asked(), [{"look", %{"room" => @den}}])
+      answers(asked(), "Nothing is playing.")
+      assert heard() == {:says, "Nothing is playing."}
+    end
+
+    test "failure: when Claude fails after a push, the person hears of both", context do
+      hear(context, "Watch TV, and then dance")
+      calls(asked(), [push(@den, @den <> "/watch-tv"), {"dance", %{}}])
+      ends(asked(), {:error, :no_internet})
+      assert heard() == {:trouble, "Watch TV is starting. Claude cannot be reached."}
+    end
+  end
+
+  describe "a key" do
+    @describetag in_house: [activity: "Watch Films", rooms: [@snug]]
+
+    test "success: after one for the sound, nobody says a word", context do
+      hear(context, "Louder")
+      calls(asked(), [press(@den, @den <> "/speaker", ["volume_up"])])
+      assert heard() == {:says, ""}
+      refute_received {:asked, _claude, _request}
+    end
+
+    @tag in_house: [activity: "Watch Films", answers: {:refused, 100}]
+    test "failure: the person hears which device did not take it", context do
+      hear(context, "Louder")
+      calls(asked(), [press(@den, @den <> "/speaker", ["volume_up"])])
+      assert_receive {:action, %{service: "media_player.volume_set"}}
+      pass(context.house, 100)
+      assert heard() == {:says, "Speaker did not take that."}
+      refute_received {:asked, _claude, _request}
+    end
+  end
+
+  # Some keys of a TV work only half a minute after its start.
+  describe "a key that comes late" do
+    @describetag in_house: [rooms: [@snug]]
+
+    test "success: it does not hold up the answer, and it goes out later", context do
+      hear(context, "Watch TV, and go up")
+      calls(asked(), [push(@den, @den <> "/watch-tv"), press(@den, ["up"])])
+      assert heard() == {:says, "Watch TV is starting."}
+      assert [%{service: "remote.turn_on"}] = sent()
+
+      say(context.house, {:state, remote(), hub_report("Watch TV")})
+      assert_receive {:action, %{data: %{command: "DirectionUp"}}}
+      let_pass(context.chat, 0)
+      assert Chat.open(context.chat).state == :ready
+      refute_received {:asked, _claude, _request}
+    end
+
+    test "success: the next sentence does not wait for it, and the key never goes out", context do
+      hear(context, "Watch TV, and go up")
+      calls(asked(), [push(@den, @den <> "/watch-tv"), press(@den, ["up"])])
+      heard()
+      sent()
+
+      assert hear(context, "Louder") == :wait
+
+      assert %{content: [%{content: "Pushed." <> _}, %{content: up}]} = before_last(asked())
+      assert up == "Taken: 0 of 1. The person said something new, so the app stopped."
+
+      say(context.house, {:state, remote(), hub_report("Watch TV")})
+      let_pass(context.chat, 0)
+      assert sent() == []
+    end
+
+    # Only somebody who still listens can say yes.
+    test "success: with a question behind it, the key does not wait, and Claude hears so",
+         context do
+      snug_is_on(context.house)
+      hear(context, "Watch TV, go up, and turn off the snug")
+
+      calls(asked(), [
+        push(@den, @den <> "/watch-tv"),
+        press(@den, ["up"]),
+        push("home/the-snug", "home/the-snug/off")
+      ])
+
+      assert heard() == {:asks, "Watch TV is starting. Turn off The Snug?"}
+      hear(context, "No")
+      claude = asked()
+
+      assert [%{content: "Pushed." <> _}, %{content: up}, %{content: "The person said no" <> _}] =
+               results(claude)
+
+      assert up == "Taken: 0 of 1. The room is still busy with a start or an off."
+      answers(claude, "The arrow keys do not work yet.")
+      assert heard() == {:says, "Left on. The arrow keys do not work yet."}
     end
   end
 
@@ -126,7 +285,7 @@ defmodule Orac.VoiceTest do
 
     test "failure: after 8 seconds the person hears so, and nothing goes out after that",
          context do
-      {:wait, since} = hear(context, "Watch TV")
+      hear(context, "Watch TV")
       claude = asked()
       gone = Process.monitor(claude.pid)
 
@@ -134,60 +293,163 @@ defmodule Orac.VoiceTest do
       assert Chat.open(context.chat).state == :thinking
       let_pass(context.chat, 1)
 
-      assert heard(since) == {:trouble, "Claude cannot be reached."}
+      assert heard() == {:trouble, "Claude cannot be reached."}
       assert_receive {:DOWN, ^gone, :process, _claude, :killed}
       assert sent() == []
     end
 
     test "success: each answer of Claude has its own 8 seconds", context do
-      {:wait, since} = hear(context, "Louder")
+      hear(context, "Louder")
       claude = asked()
       let_pass(context.chat, 7_999)
       calls(claude, [{"look", %{}}])
       second = asked()
       let_pass(context.chat, 7_999)
       answers(second, "How much?")
-      assert heard(since) == {:says, "How much?"}
+      assert heard() == {:says, "How much?"}
     end
   end
 
-  describe "a question of the app" do
-    test "success: the person hears the words of the card, and nothing goes off", context do
-      {:wait, since} = hear(context, "Turn everything off here")
+  for {reason, words} <- [
+        no_key: "Claude is not set up yet.",
+        limit: "Claude has done enough for today. All buttons still work.",
+        no_internet: "Claude cannot be reached.",
+        other: "Claude could not answer that."
+      ] do
+    test "failure: with #{reason}, a person hears the words of the page", context do
+      hear(context, "Louder")
+      ends(asked(), {:error, unquote(reason)})
+      assert heard() == {:trouble, unquote(words)}
+    end
+  end
+
+  describe "an Off" do
+    @describetag in_house: [activity: "Watch Films", rooms: [@snug | @barn_rooms]]
+
+    setup %{house: house} do
+      freezer = %{"switch.barn_freezer" => %{}}
+      for {entity, report} <- barn_reports(freezer), do: say(house, {:state, entity, report})
+      snug_is_on(house)
+    end
+
+    test "success: the room of the person goes off at once", context do
+      hear(context, "Turn it off")
       calls(asked(), [push(@den, @den <> "/off")])
-      assert heard(since) == {:says, "Turn off The Den?"}
+      assert heard() == {:says, "The Den off."}
+      assert [%{service: "remote.turn_off"}] = sent()
+    end
+
+    test "success: so does one thing in another room", context do
+      hear(context, "Turn the TV in the snug off")
+      calls(asked(), [press("home/the-snug", "home/the-snug/television", ["power_off"])])
+      assert heard() == {:says, "Television off in The Snug."}
+      assert [_one_action] = sent()
+    end
+
+    test "success: before another room goes off, Orac asks aloud, and a yes turns it off",
+         context do
+      hear(context, "Turn off the snug")
+      calls(asked(), [push("home/the-snug", "home/the-snug/off")])
+      assert heard() == {:asks, "Turn off The Snug?"}
+      assert sent() == []
+
+      hear(context, "Yes, please.")
+      assert heard() == {:says, "The Snug off."}
+      assert [_ | _] = sent()
+
+      # The app itself hears the yes.
+      refute_received {:asked, _claude, _request}
+    end
+
+    test "success: from a phone, each room asks first", context do
+      hear(context, "Turn off the den", nil)
+      calls(asked(), [push(@den, @den <> "/off")])
+      assert heard() == {:asks, "Turn off The Den?"}
       assert sent() == []
     end
 
-    test "failure: another sentence is no yes, so nothing goes off", context do
-      {:wait, since} = hear(context, "Turn everything off here")
-      calls(asked(), [push(@den, @den <> "/off")])
-      heard(since)
+    test "success: so does a thing whose file says so", context do
+      turn(context, "Turn the freezer off", "freezer", "power_off")
+      assert heard() == {:asks, "Turn off Freezer in The Barn?"}
+      hear(context, "Do it")
+      assert_receive {:action, %{entity: "switch.barn_freezer", service: "switch.turn_off"}}
+    end
 
-      {:wait, since} = hear(context, "Yes")
+    test "success: several rooms share one question, behind what was done at once", context do
+      hear(context, "Turn everything off", nil)
+
+      calls(asked(), [
+        push(@den, @den <> "/off"),
+        turns("lights", "power_off"),
+        push("home/the-snug", "home/the-snug/off")
+      ])
+
+      assert heard() == {:asks, "Lights off. Turn off The Den and The Snug?"}
+      assert sent() == []
+      hear(context, "Yes, both of them")
+      assert heard() == {:says, "The Den and The Snug off."}
+    end
+
+    test "failure: after a no, it stays on, and the person hears that", context do
+      hear(context, "Turn off the snug")
+      calls(asked(), [push("home/the-snug", "home/the-snug/off")])
+      heard()
+      hear(context, "No, leave it on.")
+      assert heard() == {:says, "Left on."}
+      assert sent() == []
+      refute_received {:asked, _claude, _request}
+
+      # Claude hears of the no with the next sentence.
+      hear(context, "Louder")
+      assert %{content: [%{content: "The person said no" <> _}]} = before_last(asked())
+    end
+
+    test "failure: other words are no yes, and Claude hears them", context do
+      hear(context, "Turn off the snug")
+      calls(asked(), [push("home/the-snug", "home/the-snug/off")])
+      heard()
+
+      hear(context, "Yes, but not the TV")
       claude = asked()
+      assert %{content: [_house, %{text: "Yes, but not the TV"}]} = last_message(claude)
       assert %{content: [%{type: "tool_result", content: "Not done." <> _}]} = before_last(claude)
-      answers(claude, "Not yet.")
-      assert heard(since) == {:says, "Not yet."}
+      answers(claude, "Then I leave it on.")
+      assert heard() == {:says, "Then I leave it on."}
       assert sent() == []
     end
 
-    # A minute later, nobody expects the TV to go on.
+    # Half a minute later, nobody expects the TV to go on.
     test "failure: with no answer, nothing goes out, also not what comes after it", context do
-      {:wait, since} = hear(context, "Turn it off, and then watch TV")
-      calls(asked(), [push(@den, @den <> "/off"), push(@den, @den <> "/watch-tv")])
-      heard(since)
+      hear(context, "Turn the snug off, and then watch Apple TV there")
 
-      let_pass(context.chat, 60_000)
+      off_and_on =
+        for tile <- ["off", "watch-apple-tv"], do: push("home/the-snug", "home/the-snug/#{tile}")
+
+      calls(asked(), off_and_on)
+      heard()
+
+      let_pass(context.chat, 29_999)
+      assert Chat.open(context.chat).state == :asking
+      let_pass(context.chat, 1)
       assert Chat.open(context.chat).state == :ready
       refute_received {:asked, _claude, _request}
       assert sent() == []
 
-      # Claude hears of it with the next sentence.
-      {:wait, _since} = hear(context, "Hello")
+      # A yes comes too late now. Claude hears it, and it hears that nobody answered.
+      hear(context, "Yes")
 
       assert %{content: [%{content: "The person did not answer" <> _}, _the_same_for_the_other]} =
                before_last(asked())
+    end
+
+    # A page opens its chat by a text. Not even the name of the conversation gives it this one.
+    test "invariant: no page can show the question", context do
+      hear(context, "Turn off the snug")
+      calls(asked(), [push("home/the-snug", "home/the-snug/off")])
+      heard()
+      {:voice, name} = context.chat
+      assert Chat.open(name) == %Chat{state: :ready, lines: []}
+      assert %Chat{state: :asking} = Chat.open(context.chat)
     end
   end
 
@@ -201,7 +463,7 @@ defmodule Orac.VoiceTest do
       assert %{state: :ready} = until(:ready)
       assert sent() == []
 
-      {:wait, _since} = hear(context, "Louder")
+      hear(context, "Louder")
       assert [%{content: [_house, %{text: "Louder"}]}] = asked().request.messages
     end
 
@@ -220,7 +482,7 @@ defmodule Orac.VoiceTest do
     end
 
     test "success: after its answer, it changes nothing that Home Assistant hangs up", context do
-      speaker = speak(context, "Turn everything off here")
+      speaker = speak(context, "Turn everything off here", nil)
       claude = asked()
       calls(claude, [push(@den, @den <> "/off")])
       until(:asking)
@@ -229,25 +491,56 @@ defmodule Orac.VoiceTest do
     end
   end
 
+  # A crash of the chat must not leave the puck with no word.
+  @tag :capture_log
+  test "failure: when the chat ends by a fault, the person hears that it did not work", context do
+    hear(context, "Louder")
+    %{pid: claude} = asked()
+    chat = Chat.Server.find(context.chat)
+    GenServer.stop(chat, :a_fault)
+    assert heard() == {:trouble, "Claude could not answer that."}
+    Process.exit(claude, :kill)
+  end
+
   defp hear(%{chat: {:voice, name}} = context, text, satellite \\ @puck) do
     sentence = %{text: text, conversation: name, satellite: satellite}
     Voice.hear(sentence, context.house, context.files)
   end
 
   # What the person hears in the end.
-  defp heard(since) do
-    assert_receive {:chat, chat}
-
-    case Voice.answer(chat, since) do
-      :wait -> heard(since)
-      answer -> answer
-    end
+  defp heard do
+    assert_receive {:answer, answer}
+    answer
   end
 
+  # Somebody wants something of one thing in the Barn, and Claude does it.
+  defp turn(context, text, thing, key) do
+    hear(context, text)
+    calls(asked(), [turns(thing, key)])
+  end
+
+  defp turns(thing, key), do: press(@barn, @barn <> "/" <> thing, [key])
+
+  # The house turns it on, and then it says so itself.
+  defp goes_on(context, entity) do
+    assert_receive {:action, %{entity: ^entity}}
+    say(context.house, {:state, entity, switched(entity, "on")})
+  end
+
+  defp snug_is_on(house) do
+    for {entity, report} <- snug_reports(:samsung_tv, "on") ++ snug_reports(:apple_tv, "on"),
+        do: say(house, {:state, entity, report})
+
+    _rooms = House.rooms(house)
+    :ok
+  end
+
+  defp away, do: %{state: "unavailable", attributes: %{}}
+
   # Says this in a process of its own, as a connection does, and that one waits then.
-  defp speak(context, text) do
+  defp speak(context, text, satellite \\ @puck) do
     spawn(fn ->
-      {:wait, _since} = hear(context, text)
+      :wait = hear(context, text, satellite)
       Process.sleep(:infinity)
     end)
   end

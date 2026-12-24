@@ -77,8 +77,7 @@ defmodule OracWeb.Chat do
         do: name
   end
 
-  defp answers(%{turns_off?: turns_off?, on?: on?}),
-    do: Question.answers(if(turns_off?, do: :off), not on?)
+  defp answers(%{way: way, on?: on?}), do: Question.answers(way, not on?)
 
   defp open?(line), do: match?(%{kind: :ask, answer: nil}, line)
 
@@ -121,9 +120,8 @@ defmodule OracWeb.Chat do
   end
 
   defp asked(%{answer: :dropped}), do: "Nothing was sent"
-  defp asked(%{turns_off?: false, answer: :yes, text: text}), do: text
-  defp asked(%{turns_off?: false, answer: :no}), do: "Nothing was sent"
-  defp asked(%{answer: :yes}), do: "Off"
-  defp asked(%{answer: :no, on?: true}), do: "Left on"
-  defp asked(%{answer: :no}), do: "Not turned off"
+  defp asked(%{answer: :no, way: way, on?: on?}), do: Words.after_no(way, not on?)
+  defp asked(%{answer: :yes, way: :off}), do: "Off"
+  defp asked(%{answer: :yes, way: :on}), do: "On"
+  defp asked(%{answer: :yes, text: text}), do: text
 end
