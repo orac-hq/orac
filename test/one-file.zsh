@@ -26,7 +26,8 @@ exit 7" >"$folder/release/bin/orac"
   chmod +x "$folder/release/bin/orac"
   head -c 3000000 /dev/urandom >"$folder/release/lib/large"
   (cd "$folder/release" && tar -czf "$folder/$1.tar.gz" -- *)
-  ORAC_RELEASE=$folder/$1.tar.gz ORAC_NAME=orac-$1 cargo build --quiet --release --locked \
+  # The optimisation of the whole program takes most of the time of a build. The real file gets it, from `bin/devbin build`.
+  ORAC_RELEASE=$folder/$1.tar.gz ORAC_NAME=orac-$1 cargo build --quiet --release --locked --config 'profile.release.lto="off"' \
     --manifest-path "$here/packaging/one-file/Cargo.toml" --target-dir "$folder/target" || exit 1
   cp "$folder/target/release/orac" "$folder/$1"
 }

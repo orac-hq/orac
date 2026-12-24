@@ -30,6 +30,14 @@ jobs:
         with:
           version-file: .tool-versions
           version-type: strict
+      # What others wrote is compiled once for each mix.lock. Orac itself is never in here, so each run compiles all of it.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: tests-${{ hashFiles('.tool-versions', 'mix.lock', 'config/config.exs') }}
+          path: |
+            deps
+            _build/test/lib/*
+            !_build/test/lib/orac
       - run: mix deps.get --check-locked
       - run: mix deps.unlock --check-unused
       - run: mix format --check-formatted
@@ -50,7 +58,19 @@ jobs:
         with:
           version-file: .tool-versions
           version-type: strict
-      - run: sudo apt-get update && sudo apt-get install --yes zsh
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: one-file-${{ hashFiles('.tool-versions', 'mix.lock', 'config/config.exs') }}
+          path: |
+            deps
+            _build/esbuild-*
+            _build/tailwind-*
+            _build/one-file/lib/*
+            !_build/one-file/lib/orac
+      # The runner has the list with zsh already. A new list takes longer than all the rest, so it comes only when that fails.
+      - run: |
+          quick='--yes --option Dpkg::Options::=--force-unsafe-io'
+          sudo apt-get install $quick zsh || { sudo apt-get update && sudo apt-get install $quick zsh; }
       - run: test/app-folder.zsh
       - run: test/publish.zsh
       - run: test/private-words.zsh
