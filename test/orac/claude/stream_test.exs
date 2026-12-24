@@ -162,6 +162,32 @@ defmodule Orac.Claude.StreamTest do
     assert Stream.usage(stream) == %{"input_tokens" => 25, "output_tokens" => 89}
   end
 
+  # A text of 28 letters, a call with 38, and some thinking with 7.
+  test "success: until the last events come, it estimates how many tokens Claude wrote" do
+    {_pieces, stream} = read([bytes(Enum.take(@events, 2))])
+    assert Stream.usage(stream) == %{"input_tokens" => 25, "output_tokens" => 1}
+
+    {_pieces, stream} = read([bytes(Enum.drop(@events, -2))])
+    assert %{"input_tokens" => 25, "output_tokens" => estimate} = Stream.usage(stream)
+    assert estimate in 15..40
+  end
+
+  test "success: a later number of the API replaces the first one, and null changes nothing" do
+    delta = %{
+      type: "message_delta",
+      delta: %{stop_reason: "end_turn"},
+      usage: %{input_tokens: nil, cache_read_input_tokens: 700, output_tokens: 90}
+    }
+
+    {_pieces, stream} = read([bytes(@events ++ [delta])])
+
+    assert Stream.usage(stream) == %{
+             "input_tokens" => 25,
+             "cache_read_input_tokens" => 700,
+             "output_tokens" => 90
+           }
+  end
+
   defp read(parts) do
     Enum.reduce(parts, {[], Stream.new()}, fn bytes, {pieces, stream} ->
       {more, stream} = Stream.add(stream, bytes)

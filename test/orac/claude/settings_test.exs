@@ -4,8 +4,8 @@ defmodule Orac.Claude.SettingsTest do
 
   import ExUnit.CaptureLog
 
-  alias Orac.Claude.{Key, Limit}
-  alias Orac.SupervisorServer
+  alias Orac.Claude.{Api, Key, Limit, Prices, Spending}
+  alias Orac.{ClaudeServer, SupervisorServer}
 
   @variables ~w(ORAC_CLAUDE_KEY ORAC_CLAUDE_LIMIT)
 
@@ -38,6 +38,51 @@ defmodule Orac.Claude.SettingsTest do
       log = capture_log(fn -> assert Limit.of_a_day() == 2.0 end)
       assert log =~ "Invalid configuration data for the app"
     end
+  end
+
+  describe "a request to Claude" do
+    @describetag :tmp_dir
+
+    setup %{test: test, tmp_dir: folder} do
+      start_supervised!({Spending, name: test, file: Path.join(folder, "spending.json")})
+      %{claude: [url: ClaudeServer.start(), spending: test]}
+    end
+
+    test "success: it has the key of Home Assistant's page, and no keychain has to have one", %{
+      claude: claude
+    } do
+      SupervisorServer.use_for_test(%{settings: %{claude_key: "sk-ant-made-up"}})
+      assert key_of_a_request(claude) == "sk-ant-made-up"
+    end
+
+    test "success: on Docker, it has the one of the variable", %{claude: claude} do
+      System.put_env("ORAC_CLAUDE_KEY", "sk-ant-made-up")
+      assert key_of_a_request(claude) == "sk-ant-made-up"
+    end
+
+    test "failure: with no limit in the settings, the one of a new house stops it", %{
+      claude: claude
+    } do
+      System.put_env("ORAC_CLAUDE_KEY", "sk-ant-made-up")
+      :ok = Spending.add(claude[:spending], Prices.of_dollars(2))
+
+      log = capture_log(fn -> assert ask(claude) == {:error, :limit} end)
+      assert log =~ "the limit is US$2.0000"
+      refute_received {:request, _server, _request}
+    end
+
+    # The answer comes, so Orac took the key.
+    defp key_of_a_request(claude) do
+      asking = Task.async(fn -> ask(claude) end)
+      assert_receive {:request, server, %{headers: %{"x-api-key" => key}}}
+      :ok = ClaudeServer.stream(server, ClaudeServer.says("Yes."))
+      :ok = ClaudeServer.finish(server)
+      assert {:ok, %{stop_reason: "end_turn"}} = Task.await(asking)
+      key
+    end
+
+    defp ask(claude),
+      do: Api.answer(%{system: "", tools: [], messages: []}, fn _piece -> :ok end, claude)
   end
 
   describe "on Docker" do

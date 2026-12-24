@@ -26,9 +26,10 @@ Push the microphone at the top right, and write what you want, eg `turn the TV o
 1. Make the key as [Anthropic's page](https://platform.claude.com/docs/en/get-api-key) says. Under `Expires`, choose `Never`, or a day on which you will make a new key. Under `Scope`, choose a workspace, because Orac cannot use a key for the whole `Organization`.
 2. In Home Assistant, open `Configuration` on the page of this app. Put the key into `Key for Claude`, and push `Save`. Home Assistant then asks if you want to restart Orac. Orac does not need that.
 
-Each message goes to Anthropic, with the names of your rooms and devices, and with what is on. Everybody who can open Orac can write to Claude, and you pay for it.
+Each message goes to Anthropic, with the names of your rooms and devices, and with what is on. Everybody who can open Orac can write to Claude, and you pay for it. Two limits hold the cost down:
 
-So set a limit for each month [at Anthropic](https://platform.claude.com/spending/spend-limits). `Limit for Claude` does nothing yet, because Orac does not count the cost.
+- **For one day, in Orac:** `Limit for Claude` is in US dollars, for the whole house. It is 2 at first, and with 0, Claude is off. At the limit, the chat says "Claude has done enough for today. All buttons still work." The next day begins at midnight. An answer that has begun goes on to its end, so a day can cost some cents more.
+- **For one month, at Anthropic:** set [a limit there](https://platform.claude.com/spending/spend-limits) too. Orac counts with the prices of 24 December 2026, and nothing tells it when they change.
 
 ## Updates and backups
 

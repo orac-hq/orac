@@ -85,7 +85,7 @@ defmodule OracWeb.ChatTest do
   end
 
   test "failure: each trouble has words of its own" do
-    reasons = [:no_key, :no_money, :no_internet, :too_much, :other]
+    reasons = [:no_key, :no_money, :limit, :no_internet, :too_much, :other]
 
     words =
       for reason <- reasons,

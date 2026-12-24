@@ -152,6 +152,7 @@ defmodule OracWeb.Chat do
 
   defp trouble(:no_key), do: "Claude is not set up yet."
   defp trouble(:no_money), do: "Claude has no credit left."
+  defp trouble(:limit), do: "Claude has done enough for today. All buttons still work."
   defp trouble(:no_internet), do: "Claude cannot be reached."
   defp trouble(:too_much), do: "Ask for one thing at a time."
 

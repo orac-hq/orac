@@ -69,6 +69,11 @@ for file in /favicon.ico /apple-touch-icon.png; do opens $file; done
 if [[ -n $image ]]; then
   $containers exec $container /opt/orac/answers
   right $? 'the health check says that Orac answers'
+  # The limit for Claude is for one day of the house. The two places have 25 hours between them, so it is never the same
+  # day in both.
+  day() { $containers exec --env TZ=$1 $container /opt/orac/bin/orac eval 'IO.puts(Orac.Claude.Spending.date())' }
+  [[ $(day Pacific/Kiritimati) > $(day Pacific/Niue) ]]
+  right $? 'a day begins at midnight in the time zone of the house'
   # After ten seconds, Docker and Home Assistant end a container by force. Then the code is 137.
   $containers stop --time 10 $container >/dev/null
   [[ $($containers inspect --format '{{.State.ExitCode}}' $container) == 0 ]]

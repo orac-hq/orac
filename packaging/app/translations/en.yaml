@@ -4,7 +4,7 @@ configuration:
     description: Your own key from platform.claude.com. Orac needs it when somebody writes to Claude. Without it, everything else works.
   claude_limit:
     name: Limit for Claude
-    description: The most that Claude may cost in one day, for the whole house, in US dollars. It does nothing yet, because Orac does not count the cost. So set a limit on platform.claude.com.
+    description: The most that Claude may cost in one day, for the whole house, in US dollars. With 0, Claude is off. Also set a limit for each month on platform.claude.com, because Orac does not know when Anthropic changes its prices.
   detailed_log:
     name: Detailed log
     description: For the search after a fault. The log then also has each push and each command. It never has a text that a person types.

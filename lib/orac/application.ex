@@ -19,6 +19,7 @@ defmodule Orac.Application do
       {Phoenix.PubSub, name: Orac.PubSub},
       {Orac.Files.Server, folder: files(Application.fetch_env(:orac, :files))},
       Orac.House.Supervisor,
+      {Orac.Claude.Spending, file: Path.join(data(), "claude_spending.json")},
       Orac.Chat.Supervisor | doors(App.here?())
     ]
 

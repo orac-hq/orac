@@ -63,6 +63,7 @@ defmodule Orac.Claude.StandInTest do
     for {text, reason} <- [
           {"no key", :no_key},
           {"no money", :no_money},
+          {"limit", :limit},
           {"no internet", :no_internet},
           {"too much", :too_much},
           {"trouble", :other}

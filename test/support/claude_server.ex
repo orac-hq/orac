@@ -62,19 +62,20 @@ defmodule Orac.ClaudeServer do
     end
   end
 
+  # The listener ends with the test.
   defp accept(listener, test) do
-    {:ok, socket} = :gen_tcp.accept(listener)
+    with {:ok, socket} <- :gen_tcp.accept(listener) do
+      server =
+        spawn_link(fn ->
+          receive do
+            :go -> serve(socket, test)
+          end
+        end)
 
-    server =
-      spawn_link(fn ->
-        receive do
-          :go -> serve(socket, test)
-        end
-      end)
-
-    :ok = :gen_tcp.controlling_process(socket, server)
-    send(server, :go)
-    accept(listener, test)
+      :ok = :gen_tcp.controlling_process(socket, server)
+      send(server, :go)
+      accept(listener, test)
+    end
   end
 
   # One connection can bring more than one request, until one of the two ends it.

@@ -1,0 +1,75 @@
+defmodule Orac.Claude.Prices do
+  @moduledoc """
+  What Claude costs, in billionths of a US dollar. In them, each price is a whole number, so a sum of costs is exact.
+
+  They are the prices of Anthropic's own API, as <https://platform.claude.com/docs/en/about-claude/pricing> had them on
+  24 December 2026. Anthropic can change them, and nothing tells Orac.
+  """
+
+  @typedoc "Billionths of a US dollar."
+  @type cost :: integer()
+
+  # For one token each. US$4 for a million tokens are 4,000 billionths for one.
+  #
+  # - `new`: a token that Claude reads for the first time.
+  # - `kept_an_hour`, `kept_five_minutes`: the same, and it goes into the cache of the API for that long.
+  # - `from_cache`: a token that was in the cache.
+  # - `written`: a token of the answer, or of what Claude thinks.
+  @prices %{
+    "claude-opus-5-6" => %{
+      new: 4_000,
+      kept_an_hour: 8_000,
+      kept_five_minutes: 5_000,
+      from_cache: 200,
+      written: 20_000
+    },
+    "claude-sonnet-5-6" => %{
+      new: 2_000,
+      kept_an_hour: 4_000,
+      kept_five_minutes: 2_500,
+      from_cache: 100,
+      written: 10_000
+    }
+  }
+
+  # US$10 for a thousand searches of the web, with each model.
+  @search 10_000_000
+
+  @in_a_dollar 1_000_000_000
+
+  @doc """
+  The cost of an answer of this model. `usage` has its tokens and its searches, as the API counts them
+  (`Orac.Claude.Stream.usage/1`).
+  """
+  @spec of(String.t(), %{String.t() => term()}) :: cost()
+  def of(model, usage) do
+    price = Map.fetch!(@prices, model)
+    into_cache = count(usage["cache_creation_input_tokens"])
+
+    # The API says how long it keeps them. The web search puts its pages there by itself, for five minutes. Without a word
+    # on that, it is the hour that Orac asks for.
+    an_hour =
+      min(
+        get_in(usage, ["cache_creation", "ephemeral_1h_input_tokens"]) || into_cache,
+        into_cache
+      )
+
+    count(usage["input_tokens"]) * price.new +
+      an_hour * price.kept_an_hour +
+      (into_cache - an_hour) * price.kept_five_minutes +
+      count(usage["cache_read_input_tokens"]) * price.from_cache +
+      count(usage["output_tokens"]) * price.written +
+      count(get_in(usage, ["server_tool_use", "web_search_requests"])) * @search
+  end
+
+  @spec of_dollars(number()) :: cost()
+  def of_dollars(dollars), do: round(dollars * @in_a_dollar)
+
+  @doc "A cost for the log, eg `US$0.0132`."
+  @spec words(cost()) :: String.t()
+  def words(cost), do: "US$" <> :erlang.float_to_binary(cost / @in_a_dollar, decimals: 4)
+
+  # The API leaves out what it did not use, or says null.
+  defp count(nil), do: 0
+  defp count(number), do: number
+end

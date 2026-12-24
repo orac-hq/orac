@@ -152,7 +152,7 @@ defmodule Orac.ChatTest do
          %{
            chat: chat
          } do
-      for reason <- [:no_key, :no_money, :no_internet, :too_much, :other] do
+      for reason <- [:no_key, :no_money, :limit, :no_internet, :too_much, :other] do
         :ok = Chat.say(chat, "Hello?", nil)
         ends(asked(), {:error, reason})
         assert %{kind: :trouble, reason: ^reason} = List.last(until(:ready).lines)

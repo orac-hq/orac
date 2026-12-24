@@ -10,7 +10,16 @@ defmodule Orac.Claude.Stream do
   The events are those of version 2026-10-21 of the API. It can get new ones, and those change nothing here.
   """
 
-  defstruct rest: "", blocks: %{}, inputs: %{}, stop_reason: nil, usage: %{}, result: nil
+  defstruct rest: "",
+            blocks: %{},
+            inputs: %{},
+            stop_reason: nil,
+            usage: %{},
+            written: 0,
+            result: nil
+
+  # A token has three or four letters of English, as a rule.
+  @bytes_in_a_token 3
 
   @type t :: %__MODULE__{}
 
@@ -38,9 +47,19 @@ defmodule Orac.Claude.Stream do
   @spec result(t()) :: result() | nil
   def result(stream), do: stream.result
 
-  @doc "How many tokens the answer used, as the API counts them, eg `\"output_tokens\"`."
+  @doc """
+  How many tokens the answer has used until now, as the API counts them, eg `"output_tokens"`.
+
+  The API says at the start how many it read, and only at the end how many Claude wrote. Until then, that number is an
+  estimate from the length of what came. What Claude thinks comes without its words, so the estimate is too low by that.
+  """
   @spec usage(t()) :: %{String.t() => term()}
-  def usage(stream), do: stream.usage
+  def usage(%{usage: usage, written: 0}), do: usage
+
+  def usage(%{usage: usage, written: bytes}) do
+    estimate = div(bytes, @bytes_in_a_token) + 1
+    Map.update(usage, "output_tokens", estimate, &max(&1, estimate))
+  end
 
   # An event has its name in a line of its own. The data has that name too, so only the data counts.
   defp data(event) do
@@ -58,8 +77,12 @@ defmodule Orac.Claude.Stream do
     do: grow(stream, index, delta)
 
   defp take(stream, %{"type" => "message_delta", "delta" => delta} = event) do
-    usage = Map.merge(stream.usage, Map.get(event, "usage", %{}))
-    {[], %{stream | stop_reason: delta["stop_reason"] || stream.stop_reason, usage: usage}}
+    # Each number counts from the start of the answer. The API can say null for one that did not change.
+    usage =
+      Map.merge(stream.usage, event["usage"] || %{}, fn _name, before, now -> now || before end)
+
+    stop_reason = delta["stop_reason"] || stream.stop_reason
+    {[], %{stream | stop_reason: stop_reason, usage: usage, written: 0}}
   end
 
   defp take(stream, %{"type" => "message_stop"}) do
@@ -75,21 +98,25 @@ defmodule Orac.Claude.Stream do
   defp take(stream, _a_ping_or_a_new_event), do: {[], stream}
 
   defp grow(stream, index, %{"type" => "text_delta", "text" => text}),
-    do: {[text], append(stream, index, "text", text)}
+    do: {[text], stream |> append(index, "text", text) |> longer(text)}
 
   defp grow(stream, index, %{"type" => "thinking_delta", "thinking" => text}),
-    do: {[], append(stream, index, "thinking", text)}
+    do: {[], stream |> append(index, "thinking", text) |> longer(text)}
 
   defp grow(stream, index, %{"type" => "signature_delta", "signature" => signature}),
     do: {[], put_in(stream.blocks[index]["signature"], signature)}
 
-  defp grow(stream, index, %{"type" => "input_json_delta", "partial_json" => json}),
-    do: {[], %{stream | inputs: Map.update(stream.inputs, index, json, &(&1 <> json))}}
+  defp grow(stream, index, %{"type" => "input_json_delta", "partial_json" => json}) do
+    inputs = Map.update(stream.inputs, index, json, &(&1 <> json))
+    {[], longer(%{stream | inputs: inputs}, json)}
+  end
 
   defp grow(stream, _index, _a_new_kind), do: {[], stream}
 
   defp append(stream, index, field, text),
     do: update_in(stream.blocks[index], &Map.update(&1, field, text, fn old -> old <> text end))
+
+  defp longer(stream, piece), do: %{stream | written: stream.written + byte_size(piece)}
 
   # The input of a call comes as pieces of JSON. It is whole only when Claude stopped for its calls. A tool with no
   # input can have no piece at all.

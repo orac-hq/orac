@@ -11,10 +11,15 @@ defmodule Orac.Claude.Api do
   A request that fails goes out again, two times at most. That happens only for a fault that can pass, and only
   before the first word of the answer. After that, a second answer would begin in the middle of the first.
 
+  No request goes out when Claude has cost as much today as it may (`Orac.Claude.Spending`, `Orac.Claude.Limit`). An
+  answer that has begun goes on to its end, so the sum of a day can pass the limit by some cents.
+
   Options:
 
   - `:url`: another address, for a test.
   - `:key`: a function that gives the key, as `Orac.Claude.Key.read/0` does.
+  - `:limit`: a function that gives the limit of a day, as `Orac.Claude.Limit.of_a_day/0` does.
+  - `:spending`: the process that has the sum of the day.
   - `:timing`: other values for the times, in milliseconds.
   """
 
@@ -22,7 +27,7 @@ defmodule Orac.Claude.Api do
 
   require Logger
 
-  alias Orac.Claude.{Key, Stream}
+  alias Orac.Claude.{Key, Limit, Prices, Spending, Stream}
 
   @url "https://api.anthropic.com/v1/messages"
   @version "2026-10-21"
@@ -63,6 +68,8 @@ defmodule Orac.Claude.Api do
       ask(%{
         http: {url, headers, ~c"application/json", body(request)},
         tell: tell,
+        limit: Keyword.get(opts, :limit, &Limit.of_a_day/0),
+        spending: Keyword.get(opts, :spending, Spending),
         timing: Map.merge(@timing, Map.new(opts[:timing] || [])),
         try: 1
       })
@@ -97,16 +104,30 @@ defmodule Orac.Claude.Api do
     end
   end
 
+  # Every request goes past here, because each one costs money.
+  defp ask_once(asked) do
+    {today, limit} = {Spending.today(asked.spending), Prices.of_dollars(asked.limit.())}
+    if today < limit, do: send_out(asked), else: at_the_limit(today, limit)
+  end
+
+  defp at_the_limit(today, limit) do
+    Logger.warning(
+      "No request to Claude: it has cost #{Prices.words(today)} today, and the limit is #{Prices.words(limit)}"
+    )
+
+    {:error, :limit}
+  end
+
   # The client of Erlang has a way of its own to try again. It is off, because it waits as long as the API says. It also
   # follows a server to another address, and that is off too: the key must not go there.
-  defp ask_once(%{http: http, timing: timing} = asked) do
+  defp send_out(%{http: http, timing: timing} = asked) do
     http_options = [connect_timeout: timing.connect, autoretry: 0, autoredirect: false]
     options = [sync: false, stream: :self, body_format: :binary]
 
     case :httpc.request(:post, http, http_options, options) do
       {:ok, id} ->
         stop_with_me(id)
-        hear(asked, id, Stream.new(), %{since: now(), first: nil})
+        hear(asked, id, Stream.new(), %{since: now(), first: nil, cost: 0})
 
       {:error, reason} ->
         lost(reason, nil)
@@ -150,6 +171,7 @@ defmodule Orac.Claude.Api do
   end
 
   defp take(asked, id, {pieces, stream}, so_far) do
+    so_far = count(asked, stream, so_far)
     Enum.each(pieces, asked.tell)
     so_far = if pieces == [], do: so_far, else: %{so_far | first: so_far.first || now()}
 
@@ -158,7 +180,7 @@ defmodule Orac.Claude.Api do
         hear(asked, id, stream, so_far)
 
       {:ok, answer} ->
-        log(answer, Stream.usage(stream), so_far)
+        log(asked, answer, Stream.usage(stream), so_far)
         {:ok, answer}
 
       {:error, error} ->
@@ -168,8 +190,15 @@ defmodule Orac.Claude.Api do
     end
   end
 
-  # What it cost, and nothing of what anybody said. Each of the four kinds of tokens has a price of its own.
-  defp log(answer, usage, %{since: since, first: first}) do
+  # The chat can end this process in the middle of an answer. So the sum of the day grows with each piece of it.
+  defp count(%{spending: spending}, stream, %{cost: before} = so_far) do
+    cost = Prices.of(@model, Stream.usage(stream))
+    if cost != before, do: Spending.add(spending, cost - before)
+    %{so_far | cost: cost}
+  end
+
+  # What it cost, and nothing of what anybody said.
+  defp log(asked, answer, usage, %{since: since, first: first, cost: cost}) do
     [new, written, read, out] =
       for name <- ~w(input cache_creation_input cache_read_input output),
           do: usage["#{name}_tokens"] || 0
@@ -178,7 +207,8 @@ defmodule Orac.Claude.Api do
 
     Logger.info(
       "Claude answered in #{now() - since} ms, #{word} (#{answer.stop_reason}). Tokens in: #{new} new, " <>
-        "#{written} into its cache, #{read} from its cache. Tokens out: #{out}"
+        "#{written} into its cache, #{read} from its cache. Tokens out: #{out}. " <>
+        "It cost #{Prices.words(cost)}, and today #{Prices.words(Spending.today(asked.spending))} in all"
     )
   end
 
@@ -220,6 +250,8 @@ defmodule Orac.Claude.Api do
       code == "enforced_spend_limit_reached" -> :no_money
       (error["message"] || "") =~ ~r/credit balance|(spend|usage) limit/i -> :no_money
       status in [401, 403] -> :no_key
+      # A key for a whole organization needs a header that names a workspace, and Orac does not know any.
+      (error["message"] || "") =~ "anthropic-workspace-id" -> :no_key
       status == 413 -> :too_much
       true -> :other
     end

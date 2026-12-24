@@ -3,7 +3,7 @@ defmodule Orac.Claude.ApiTest do
 
   import ExUnit.CaptureLog
 
-  alias Orac.Claude.Api
+  alias Orac.Claude.{Api, Prices, Spending}
   alias Orac.ClaudeServer, as: Server
 
   @key "sk-ant-api03-not-a-real-one"
@@ -21,13 +21,28 @@ defmodule Orac.Claude.ApiTest do
     {529, "overloaded_error"}
   ]
 
-  setup do
-    %{url: Server.start()}
+  @moduletag :tmp_dir
+
+  # An answer can break off with this.
+  @overloaded %{type: "error", error: %{type: "overloaded_error", message: "Overloaded"}}
+
+  # The answer to a key that is for a whole organization.
+  @needs_a_workspace "This API key is not scoped to a workspace, so this request must include the " <>
+                       "anthropic-workspace-id header with the ID of the workspace to use. Add the header, or " <>
+                       "use an API key that is scoped to a workspace."
+
+  setup %{test: test, tmp_dir: folder} do
+    day = start_supervised!({Agent, fn -> ~D[2031-02-28] end})
+    file = Path.join(folder, "spending.json")
+    start_supervised!({Spending, name: test, file: file, date: fn -> Agent.get(day, & &1) end})
+    %{claude: [url: Server.start(), spending: test], day: day}
   end
 
   describe "a request" do
-    test "success: it asks as the API wants it, with the key in its header alone", %{url: url} do
-      ask(url)
+    test "success: it asks as the API wants it, with the key in its header alone", %{
+      claude: claude
+    } do
+      ask(claude)
       %{headers: headers, body: body} = served(Server.says("Yes."))
 
       assert %{
@@ -65,8 +80,8 @@ defmodule Orac.Claude.ApiTest do
              }
     end
 
-    test "success: each piece of the text comes as soon as the API has said it", %{url: url} do
-      ask(url)
+    test "success: each piece of the text comes as soon as the API has said it", %{claude: claude} do
+      ask(claude)
       assert_receive {:request, server, _request}
       [start, block, first, delta, stop] = Server.says("Es wird ")
       :ok = Server.stream(server, [start, block, first])
@@ -84,14 +99,14 @@ defmodule Orac.Claude.ApiTest do
                        }}}
     end
 
-    test "failure: with no key it asks nobody", %{url: url} do
-      ask(url, key: fn -> {:error, :no_key} end)
+    test "failure: with no key it asks nobody", %{claude: claude} do
+      ask(claude, key: fn -> {:error, :no_key} end)
       assert_receive {:answer, {:error, :no_key}}
       refute_received {:request, _server, _request}
     end
 
     test "invariant: the log says what the answer cost, and nothing that anybody said", %{
-      url: url
+      claude: claude
     } do
       # The tests keep the log to warnings.
       Logger.put_module_level(Api, :info)
@@ -99,7 +114,7 @@ defmodule Orac.Claude.ApiTest do
 
       log =
         capture_log([level: :info], fn ->
-          ask(url)
+          ask(claude)
           served(Server.says("Es wird lauter."))
           assert_receive {:answer, {:ok, _answer}}
         end)
@@ -108,20 +123,119 @@ defmodule Orac.Claude.ApiTest do
                ~r/in \d+ ms, with its first word after \d+ ms \(end_turn\)/
 
       assert log =~
-               "Tokens in: 20 new, 300 into its cache, 700 from its cache. Tokens out: 9"
+               "Tokens in: 20 new, 300 into its cache, 700 from its cache. Tokens out: 9. " <>
+                 "It cost US$0.0028, and today US$0.0028 in all"
 
       for secret <- [@key, "lauter", "Lauter", "remote control"], do: refute(log =~ secret)
+    end
+  end
+
+  # An answer of the server costs 20 * 4,000 + 300 * 8,000 + 700 * 200 for what it reads, and 9 * 20,000 for its words.
+  describe "what Claude costs" do
+    test "success: the sum of the day grows with each answer", %{claude: claude} do
+      for sum <- [2_800_000, 5_600_000] do
+        ask(claude)
+        served(Server.says("Yes."))
+        assert_receive {:answer, {:ok, _answer}}
+        assert today(claude) == sum
+      end
+    end
+
+    test "success: an answer that the chat stops counts too, up to its last word", %{
+      claude: claude
+    } do
+      asker = ask(claude)
+      assert_receive {:request, server, _request}
+      :ok = Server.stream(server, Enum.take(Server.says("Once upon"), 3))
+      hears(server, "Once upon")
+      Process.exit(asker, :kill)
+      assert Server.gone?(server)
+      # Nobody knows the exact number of tokens in nine letters.
+      assert_in_delta today(claude), 2_620_000 + 3 * 20_000, 20_000
+    end
+
+    test "success: at the end, the count of the API replaces the one of Orac", %{claude: claude} do
+      ask(claude)
+      assert_receive {:request, server, _request}
+      story = String.duplicate("Once upon a time. ", 20)
+      [start, block, piece, delta, stop] = Server.says(story)
+      :ok = Server.stream(server, [start, block, piece])
+      hears(server, story)
+      assert today(claude) > 2_800_000
+      :ok = Server.stream(server, [delta, stop])
+      assert_receive {:answer, {:ok, _answer}}
+      assert today(claude) == 2_800_000
+    end
+
+    @tag :capture_log
+    test "failure: at the limit no request goes out, and an answer that has begun goes on to its end",
+         %{claude: claude} do
+      below_one_answer = [limit: fn -> 0.0028 end]
+      ask(claude, below_one_answer)
+      served(Server.says("Yes."))
+      assert_receive {:answer, {:ok, %{stop_reason: "end_turn"}}}
+
+      ask(claude, below_one_answer)
+      assert_receive {:answer, {:error, :limit}}
+      refute_received {:request, _server, _request}
+    end
+
+    @tag :capture_log
+    test "failure: with 0 for the limit, no request goes out at all", %{claude: claude} do
+      ask(claude, limit: fn -> 0.0 end)
+      assert_receive {:answer, {:error, :limit}}
+      refute_received {:request, _server, _request}
+    end
+
+    @tag :capture_log
+    test "failure: a new try costs money again, so it does not go past the limit", %{
+      claude: claude
+    } do
+      ask(claude, limit: fn -> 0.0001 end)
+      assert_receive {:request, server, _request}
+      [start, block | _words] = Server.says("Yes.")
+      :ok = Server.stream(server, [start, block, @overloaded])
+      :ok = Server.finish(server)
+      assert_receive {:answer, {:error, :limit}}
+      refute_received {:request, _server, _again}
+    end
+
+    @tag :capture_log
+    test "success: after midnight, a request goes out again", %{claude: claude, day: day} do
+      :ok = Spending.add(claude[:spending], Prices.of_dollars(2))
+      ask(claude)
+      assert_receive {:answer, {:error, :limit}}
+
+      Agent.update(day, &Date.add(&1, 1))
+      ask(claude)
+      served(Server.says("Yes."))
+      assert_receive {:answer, {:ok, _answer}}
+    end
+
+    test "failure: the log says that Claude is at its limit", %{claude: claude} do
+      :ok = Spending.add(claude[:spending], 2_013_249_000)
+
+      log =
+        capture_log(fn ->
+          ask(claude)
+          assert_receive {:answer, {:error, :limit}}
+        end)
+
+      assert log =~ "it has cost US$2.0132 today, and the limit is US$2.0000"
     end
   end
 
   describe "a request that the API refuses" do
     @describetag :capture_log
 
-    test "failure: the chat hears why, and the same request does not go out again", %{url: url} do
+    test "failure: the chat hears why, and the same request does not go out again", %{
+      claude: claude
+    } do
       for {status, error, trouble} <- [
             {401, %{type: "authentication_error", message: "invalid x-api-key"}, :no_key},
             {403, %{type: "permission_error", message: "Your key cannot use this model"},
              :no_key},
+            {400, %{type: "invalid_request_error", message: @needs_a_workspace}, :no_key},
             {402, %{type: "billing_error", message: "Add a card"}, :no_money},
             {400,
              %{
@@ -143,7 +257,7 @@ defmodule Orac.Claude.ApiTest do
             {400, %{type: "invalid_request_error", message: "messages: wrong", details: nil},
              :other}
           ] do
-        ask(url)
+        ask(claude)
         assert_receive {:request, server, _request}
         :ok = Server.refuse(server, status, error)
         assert_receive {:answer, answer}
@@ -152,21 +266,36 @@ defmodule Orac.Claude.ApiTest do
       end
     end
 
+    test "failure: with a key for a whole organization, the log says that it needs a workspace",
+         %{claude: claude} do
+      log =
+        capture_log(fn ->
+          ask(claude)
+          assert_receive {:request, server, _request}
+          error = %{type: "invalid_request_error", message: @needs_a_workspace}
+          :ok = Server.refuse(server, 400, error)
+          assert_receive {:answer, {:error, :no_key}}
+        end)
+
+      assert log =~ "use an API key that is scoped to a workspace"
+      refute log =~ @key
+    end
+
     test "failure: so it hears of an answer that is no error of the API, eg of a machine between",
          %{
-           url: url
+           claude: claude
          } do
       for error <- ["Bad", ["Bad"], nil] do
-        ask(url)
+        ask(claude)
         assert_receive {:request, server, _request}
         :ok = Server.refuse(server, 400, error)
         assert_receive {:answer, {:error, :other}}
       end
     end
 
-    test "success: a fault that can pass gets two more tries", %{url: url} do
+    test "success: a fault that can pass gets two more tries", %{claude: claude} do
       for {status, type} <- @busy do
-        ask(url)
+        ask(claude)
 
         for _try <- 1..2 do
           assert_receive {:request, server, _request}
@@ -179,8 +308,8 @@ defmodule Orac.Claude.ApiTest do
       end
     end
 
-    test "failure: and no more than that", %{url: url} do
-      ask(url)
+    test "failure: and no more than that", %{claude: claude} do
+      ask(claude)
 
       for _try <- 1..3 do
         assert_receive {:request, server, _request}
@@ -192,10 +321,10 @@ defmodule Orac.Claude.ApiTest do
     end
 
     test "failure: there is no new try where the API says so, or when it wants a long pause", %{
-      url: url
+      claude: claude
     } do
       for headers <- [[{"x-should-retry", "false"}], [{"retry-after", "6"}]] do
-        ask(url)
+        ask(claude)
         assert_receive {:request, server, _request}
         :ok = Server.refuse(server, 529, %{type: "overloaded_error", message: "Busy"}, headers)
         assert_receive {:answer, {:error, :other}}
@@ -204,11 +333,11 @@ defmodule Orac.Claude.ApiTest do
     end
 
     test "invariant: the key goes to no other address, also when the server names one", %{
-      url: url
+      claude: claude
     } do
-      ask(url)
+      ask(claude)
       assert_receive {:request, server, _request}
-      :ok = Server.refuse(server, 307, %{type: "moved"}, [{"location", url}])
+      :ok = Server.refuse(server, 307, %{type: "moved"}, [{"location", claude[:url]}])
       assert_receive {:answer, {:error, :other}}
       refute_received {:request, _server, _again}
     end
@@ -217,13 +346,11 @@ defmodule Orac.Claude.ApiTest do
   describe "an answer that breaks off" do
     @describetag :capture_log
 
-    test "success: before the first word, the request goes out again", %{url: url} do
-      ask(url)
+    test "success: before the first word, the request goes out again", %{claude: claude} do
+      ask(claude)
       [start, block | _words] = Server.says("Yes.")
-      overloaded = %{type: "error", error: %{type: "overloaded_error", message: "Overloaded"}}
-
       assert_receive {:request, first, _request}
-      :ok = Server.stream(first, [start, block, overloaded])
+      :ok = Server.stream(first, [start, block, @overloaded])
       Server.finish(first)
       assert_receive {:request, second, _request}
       :ok = Server.stream(second, [start, block])
@@ -233,16 +360,14 @@ defmodule Orac.Claude.ApiTest do
     end
 
     test "failure: after the first word it does not, because the page has that word already", %{
-      url: url
+      claude: claude
     } do
-      overloaded = %{type: "error", error: %{type: "overloaded_error", message: "Overloaded"}}
-
       for {break_off, trouble} <- [
-            {&Server.stream(&1, [overloaded]), :other},
+            {&Server.stream(&1, [@overloaded]), :other},
             {&Server.finish/1, :no_internet},
             {&Server.hang_up/1, :no_internet}
           ] do
-        ask(url)
+        ask(claude)
         assert_receive {:request, server, _request}
         :ok = Server.stream(server, Enum.take(Server.says("Ye"), 3))
         hears(server, "Ye")
@@ -255,8 +380,8 @@ defmodule Orac.Claude.ApiTest do
     # The test itself asks here. So it is still there afterwards, and only the link can end a request. On a busy
     # machine, a request can be over before the server has read it. So the log counts them.
     test "failure: with no word for too long, the link hangs up and asks again, three times in all",
-         %{url: url} do
-      opts = opts(url, timing: [silence: 50, again: 0])
+         %{claude: claude} do
+      opts = opts(claude, timing: [silence: 50, again: 0])
 
       log =
         capture_log(fn ->
@@ -268,9 +393,9 @@ defmodule Orac.Claude.ApiTest do
     end
 
     test "invariant: a request ends with the process that asked, so that it costs no more", %{
-      url: url
+      claude: claude
     } do
-      asker = ask(url)
+      asker = ask(claude)
       assert_receive {:request, server, _request}
       :ok = Server.stream(server, Enum.take(Server.says("Once upon"), 3))
       hears(server, "Once upon")
@@ -278,23 +403,28 @@ defmodule Orac.Claude.ApiTest do
       assert Server.gone?(server)
     end
 
-    test "failure: where nobody answers, there is no internet" do
+    test "failure: where nobody answers, there is no internet", %{claude: claude} do
       {:ok, socket} = :gen_tcp.listen(0, ip: :loopback)
       {:ok, port} = :inet.port(socket)
       :ok = :gen_tcp.close(socket)
-      ask("http://127.0.0.1:#{port}/v1/messages")
+      ask(claude, url: "http://127.0.0.1:#{port}/v1/messages")
       assert_receive {:answer, {:error, :no_internet}}
     end
   end
 
   # Asks in a process of its own, as the chat does. The test gets each piece, and then the answer.
-  defp ask(url, more \\ []) do
-    {test, opts} = {self(), opts(url, more)}
+  defp ask(claude, more \\ []) do
+    {test, opts} = {self(), opts(claude, more)}
     spawn(fn -> send(test, {:answer, Api.answer(@request, &send(test, {:told, &1}), opts)}) end)
   end
 
-  defp opts(url, more),
-    do: Keyword.merge([url: url, key: fn -> {:ok, @key} end, timing: [again: 0]], more)
+  defp opts(claude, more) do
+    [key: fn -> {:ok, @key} end, limit: fn -> 2.0 end, timing: [again: 0]]
+    |> Keyword.merge(claude)
+    |> Keyword.merge(more)
+  end
+
+  defp today(claude), do: Spending.today(claude[:spending])
 
   # Answers the next request with these events. Gives the request.
   defp served(events) do

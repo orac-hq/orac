@@ -10,7 +10,7 @@ defmodule Orac.Claude.StandIn do
   - "up", "down", "left", "right", "ok", "back" and "home", also in a row, eg "down down ok";
   - "what is on": it says what the app told it about the rooms;
   - "story": a long answer;
-  - "no key", "no money", "no internet", "too much" and "trouble": this goes wrong.
+  - "no key", "no money", "limit", "no internet", "too much" and "trouble": this goes wrong.
 
   It says one word after the other. The option `:word_time` is the time between two of them, in milliseconds.
   """
@@ -22,6 +22,7 @@ defmodule Orac.Claude.StandIn do
   @troubles %{
     "no key" => :no_key,
     "no money" => :no_money,
+    "limit" => :limit,
     "no internet" => :no_internet,
     "too much" => :too_much,
     "trouble" => :other

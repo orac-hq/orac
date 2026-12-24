@@ -29,11 +29,12 @@ defmodule Orac.Claude do
 
   - `:no_key`: the app has no key for Claude, or Claude does not accept it;
   - `:no_money`: the account of that key has no money left, or it is at its limit;
+  - `:limit`: Claude has cost as much today as the settings of Orac allow (`Orac.Claude.Limit`);
   - `:no_internet`: the app cannot reach Claude;
   - `:too_much`: the answer got too long;
   - `:other`: something else. The log of the app says what.
   """
-  @type trouble :: :no_key | :no_money | :no_internet | :too_much | :other
+  @type trouble :: :no_key | :no_money | :limit | :no_internet | :too_much | :other
 
   @doc "Asks Claude, and gives the whole answer. `tell` gets each piece of its text meanwhile, in order."
   @callback answer(request(), tell :: (String.t() -> term()), opts :: keyword()) ::
