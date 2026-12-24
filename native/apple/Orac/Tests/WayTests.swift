@@ -336,6 +336,8 @@ final class WayTests: XCTestCase {
   }
 
   func testVoiceOverReadsTheListAndNotThePageBehindIt() async throws {
+    setVoiceOver(true)
+    defer { setVoiceOver(false) }
     let home = try await place("home")
     houses.opened(home.house)
     let way = way()
@@ -353,6 +355,14 @@ final class WayTests: XCTestCase {
         return (field, page) == (isChoosing, !isChoosing)
       }
     }
+  }
+
+  /// What VoiceOver does to each app when it starts. Without that, SwiftUI says
+  /// nothing about its views.
+  private func setVoiceOver(_ isOn: Bool) {
+    // By its name, because AppKit marks this call as old. VoiceOver still uses it.
+    let call = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+    NSApplication.shared.perform(call, with: isOn, with: "AXEnhancedUserInterface")
   }
 
   /// What VoiceOver gets of this part of the app.
