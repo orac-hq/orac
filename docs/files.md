@@ -9,7 +9,6 @@ You can change them with any text editor. Orac takes a new file or a changed one
 Orac reads all these files, and the log says what is wrong in one. It runs the lights, the plugs, the TVs, the players and the speakers, groups of them, and the activities of each room. The rest comes later:
 
 - **The activities for the whole house**, and a step of an activity for a light, a plug, a group or a room. The log names those that you have.
-- **The question of `ask` on the pages.** Claude asks you before it turns such a thing off. A push with your hand shows no question yet, and the thing stays on.
 - **A plug or a switch without `type`.** Orac shows it nowhere yet, because it does not know what is in it. The log names it.
 - **`home assistant`, and the type that a device gets by itself.** Orac writes no file for a device of Home Assistant yet. It already checks each `area`, and the log says when Home Assistant has no such one.
 
@@ -111,7 +110,14 @@ inputs:
 
 ### A thing that must stay on
 
-Write `ask: Off` for a freezer. Then nobody turns it off with one push: Orac asks first, for a hand and for Claude. A push on a group with the freezer in it leaves the freezer alone. The question comes only when a push does something, so nobody has to answer for a freezer that is off already.
+Write `ask: Off` for a freezer. Then a push does not turn it off at once, and neither does Claude. A card asks `Turn off Freezer?` first, and the freezer stays on until somebody says yes. With no answer, the card goes after one minute. To see it, push `Freezer` on the page `Devices` of the kitchen in the made-up house.
+
+A push on a group with the freezer in it leaves the freezer alone. The question comes only when a push does something, so nobody has to answer for a freezer that is off already.
+
+`ask` can also name another key, eg `ask: Record` for a TV box. The card then has the word of that key, eg `TV Box: Record?`. It comes for these two as well:
+
+- **The `Off` of a room,** when it turns off a thing with `ask: Off`.
+- **An activity,** when one of its steps is such a key. Orac does not see the steps that are in a hub, so an activity of a hub does not ask.
 
 Claude also asks before each key that can turn a TV, a player or a speaker off, and that needs no line. A key of your own is such a key when its command has the word `power`, `off`, `standby`, `sleep` or `suspend` in it. A light, a plug and a group go off at once, unless their file has `ask: Off`.
 
