@@ -42,9 +42,10 @@ If something does not work, the log can say more:
 
 1. On the page of this app, open `Configuration`, and push `Show unused optional configuration options`.
 2. Turn on `Detailed log`, and push `Save`. Then Home Assistant asks for a restart of Orac: push `Restart`.
-3. Do again what did not work. Then open `Log` on the page of this app.
+3. Do again what did not work. Then open `Log` on the page of this app, and copy the lines.
+4. Turn `Detailed log` off again in the same way, because it writes down each push in your home.
 
-Open an issue on [GitHub](https://github.com/builtwith-orac/orac/issues), and add these lines. They have no password and no key in them. But they can name your rooms and devices, and everybody can read an issue. So take out what you want to keep to yourself.
+Open an issue on [GitHub](https://github.com/builtwith-orac/orac/issues), and add the lines. They never have your key for Claude or a text that you typed, eg a password. But they name your rooms and devices, and each key that you pushed, eg the numbers of a PIN for the TV. Everybody can read an issue, so take out what you want to keep to yourself.
 
 Report a security problem in private, as [SECURITY.md](https://github.com/builtwith-orac/orac/blob/main/SECURITY.md) says.
 
