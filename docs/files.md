@@ -9,6 +9,7 @@ You can change them with any text editor. Orac takes a new file or a changed one
 Orac reads all these files, and the log says what is wrong in one. It runs the lights, the plugs, the TVs, the players and the speakers, groups of them, and the activities of each room. The rest comes later:
 
 - **The activities for the whole house**, and a step of an activity for a light, a plug, a group or a room. The log names those that you have.
+- **The question of `ask` on the pages.** Claude asks you before it turns such a thing off. A push with your hand shows no question yet, and the thing stays on.
 - **A plug or a switch without `type`.** Orac shows it nowhere yet, because it does not know what is in it. The log names it.
 - **`area`, `home assistant` and the type that a device gets by itself.** Orac does not look for devices in Home Assistant yet.
 
@@ -112,11 +113,11 @@ inputs:
 
 Write `ask: Off` for a freezer. Then nobody turns it off with one push: Orac asks first, for a hand and for Claude. A push on a group with the freezer in it leaves the freezer alone. The question comes only when a push does something, so nobody has to answer for a freezer that is off already.
 
-Claude asks you too before each key that can turn a TV, a player or a speaker off, with no line for it. A key of your own is such a key when its command has the word `power`, `off`, `standby`, `sleep` or `suspend` in it. A light, a plug and a group go off at once, unless their file has `ask: Off`.
+Claude also asks before each key that can turn a TV, a player or a speaker off, and that needs no line. A key of your own is such a key when its command has the word `power`, `off`, `standby`, `sleep` or `suspend` in it. A light, a plug and a group go off at once, unless their file has `ask: Off`.
 
 ### A thing that gets hot
 
-Write `off after: 90 minutes` for an electric blanket. Orac turns it off when it has been on for so long, whoever turned it on. A thing with `type: heater` goes off after 2 hours, also with no such line. A line in a group counts for everything in it, apart from a thing that asks first, and the shorter time counts.
+Write `off after: 90 minutes` for an electric blanket. Orac turns it off when it has been on for so long, whoever turned it on. With no such line, a thing with `type: blanket` or `type: heater` goes off after 2 hours. In the file of a group, the line counts for each thing in it, apart from one that asks first. With two times, the shorter one counts.
 
 - The time counts from the moment that Home Assistant has for the thing. This moment starts again when Home Assistant starts, and when the plug was away from the Wi-Fi.
 - Orac sends one Off. If the thing stays on, its tile shows that, and Orac does not try again.
