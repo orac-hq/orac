@@ -22,8 +22,8 @@ defmodule Orac.House.OnOff do
   and a key do the same there as everywhere.
 
   A file can also say how long a thing may stay on, with `off after`. The count starts when Home Assistant saw the thing go
-  on, by whatever that was. So Orac keeps no time itself, and it can start again meanwhile. A group with that line has it for
-  each thing in it that does not ask first. With several such times, the shortest one counts.
+  on, by whatever that was, and it ends only when the thing says that it is off. A group with that line has it for each thing
+  in it that does not ask first. With several such times, the shortest one counts.
   """
 
   alias Orac.{Files, House}
@@ -71,12 +71,16 @@ defmodule Orac.House.OnOff do
           standard: [[Panel.draft()]]
         }
 
+  @typedoc "Since when each light and each plug is on, by its entity."
+  @type on_since :: %{(entity :: String.t()) => DateTime.t()}
+
   @typedoc "What Orac knows now, as `Orac.House.State` has it. It has heard of each entity of the thing."
   @type known :: %{
           :linked? => boolean(),
           :heard => %{(entity :: String.t()) => House.State.heard()},
           :wanted => Wanted.t(),
-          :over => %{(entity :: String.t()) => since :: DateTime.t()},
+          :on_since => on_since(),
+          :over => on_since(),
           optional(atom()) => term()
         }
 
@@ -391,18 +395,37 @@ defmodule Orac.House.OnOff do
 
   # ---- The time that a thing may stay on
 
+  @doc """
+  Takes in what an entity says, for the moment since when it is on.
+
+  Home Assistant gives a thing a new moment when it was away and is back, and when Home Assistant itself starts again. An
+  electric blanket gets no more time for that, so only an "off" ends its moment. If somebody turned it off and on while
+  nobody heard it, it goes off too early, and that is the safe side.
+  """
+  @spec on_since(on_since(), entity :: String.t(), Orac.HomeAssistant.report()) :: on_since()
+  def on_since(moments, entity, %{state: "off"}), do: Map.delete(moments, entity)
+
+  def on_since(moments, entity, %{state: "on", since: %DateTime{} = since}) do
+    if String.starts_with?(entity, @kinds),
+      do: Map.put_new(moments, entity, since),
+      else: moments
+  end
+
+  def on_since(moments, _entity, _report), do: moments
+
   # A thing goes off with its last part. When one of those that are on has no time, nobody knows when that is.
   defp off_at(thing, known) do
     moments = for part <- acting(thing), on?(part, known), do: goes_off(part, known)
     if moments != [] and nil not in moments, do: moments |> Enum.max(DateTime) |> by_the_clock()
   end
 
-  # Orac sends one "off" when the time is over. If the part stays on after it, that is all.
+  # Orac sends one "off" when the time is over. If the part stays on after it, that is all, until nobody can reach it for a
+  # moment.
   defp goes_off(%{entity: entity, off_after: time} = part, known) do
-    since = report(part, known).since
+    on_since = known.on_since[entity]
 
-    if time != nil and since != nil and on?(part, known) and known.over[entity] != since,
-      do: DateTime.add(since, time)
+    if time != nil and on_since != nil and on?(part, known) and known.over[entity] != on_since,
+      do: DateTime.add(on_since, time)
   end
 
   # What Home Assistant says, also when it only guesses at that.

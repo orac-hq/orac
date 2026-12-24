@@ -3,6 +3,7 @@ defmodule Orac.House.LightsTest do
 
   use Orac.HouseCase, async: true
 
+  alias Orac.House.OnSince
   alias Orac.TestClock
 
   @barn "home/the-barn"
@@ -379,10 +380,10 @@ defmodule Orac.House.LightsTest do
     @blanket_file "type: blanket\nentity: switch.barn_blanket\noff after: 90 minutes"
 
     # The blanket came on 30 minutes ago, so it has an hour left.
-    setup %{test: test} do
+    setup %{test: test} = context do
       barn = barn(%{"home/The Barn/blanket.device" => @blanket_file})
       house = barn_house(test, rooms: barn, now: @now)
-      warm(house, "on", -30)
+      warm(house, "on", Map.get(context, :on_since, -30))
       %{house: house}
     end
 
@@ -415,10 +416,10 @@ defmodule Orac.House.LightsTest do
       assert [%{service: "switch.turn_off", entity: "switch.barn_blanket"}] = sent()
     end
 
+    @tag on_since: -500
     test "success: when Orac starts after the end of the time, it goes off at once", %{
       house: house
     } do
-      warm(house, "on", -500)
       pass(house, 0)
       assert [%{service: "switch.turn_off", entity: "switch.barn_blanket"}] = sent()
     end
@@ -442,6 +443,33 @@ defmodule Orac.House.LightsTest do
       assert [%{service: "switch.turn_off", entity: "switch.barn_blanket"}] = sent()
     end
 
+    test "success: a new start of Home Assistant gives it no more time", %{house: house} do
+      say(house, :down)
+      pass(house, 20 * @minute)
+      warm(house, "on", 20)
+      say(house, :up)
+      pass(house, 40 * @minute - 1)
+      assert sent() == []
+      pass(house, 1)
+      assert [%{service: "switch.turn_off", entity: "switch.barn_blanket"}] = sent()
+    end
+
+    @tag :tmp_dir
+    test "success: a new start of Orac and of Home Assistant gives it no more time", context do
+      warm(start_again(context), "on", -30)
+      house = start_again(context)
+      warm(house, "on", 0)
+      pass(house, 60 * @minute - 1)
+      assert sent() == []
+      pass(house, 1)
+      assert [%{service: "switch.turn_off", entity: "switch.barn_blanket"}] = sent()
+
+      warm(house, "off", 60)
+      house = start_again(context)
+      warm(house, "on", 70)
+      assert device(house, @blanket).off_at == by_the_clock(@now, 160)
+    end
+
     test "success: a new file with another time counts at once, also for what is on", %{
       house: house
     } do
@@ -452,6 +480,24 @@ defmodule Orac.House.LightsTest do
       assert sent() == []
       pass(house, 1)
       assert [%{service: "switch.turn_off", entity: "switch.barn_blanket"}] = sent()
+    end
+
+    # Orac ends, and it starts again with what it wrote down.
+    defp start_again(%{test: test, tmp_dir: folder}) do
+      for process <- [House.Server, OnSince], do: stop_supervised(process)
+      name = Module.concat(__MODULE__, OnSince)
+      start_supervised!({OnSince, name: name, file: Path.join(folder, "on_since.json")})
+      barn = barn(%{"home/The Barn/blanket.device" => @blanket_file})
+      barn_house(test, rooms: barn, now: @now, on_since: name)
+    end
+
+    # The computer of a test can have any time zone.
+    defp by_the_clock(moment, minutes) do
+      moment
+      |> DateTime.add(minutes, :minute)
+      |> DateTime.to_unix()
+      |> :calendar.system_time_to_local_time(:second)
+      |> NaiveDateTime.from_erl!()
     end
 
     # The blanket goes on or off so many minutes from the start.

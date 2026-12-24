@@ -104,6 +104,7 @@ defmodule Orac.House.State do
             off: %{},
             used: MapSet.new(),
             wanted: %{},
+            on_since: %{},
             over: %{}
 
   @typedoc """
@@ -127,8 +128,8 @@ defmodule Orac.House.State do
           | {:level, 0..100}
 
   @typedoc """
-  What an entity last said about itself, since when it is so, and whether it is away now. For a speaker that starts to
-  play its television, `back_to` is the level that it had before.
+  What an entity last said about itself, and whether it is away now. For a speaker that starts to play its television,
+  `back_to` is the level that it had before.
 
   When Home Assistant is done with a start, and the hub has not said yet that the activity runs, `last_word` is
   `:awaited`. After some seconds it is `:late`, and the activity counts as started.
@@ -136,7 +137,6 @@ defmodule Orac.House.State do
   @type heard :: %{
           state: String.t(),
           attributes: map(),
-          since: DateTime.t() | nil,
           away?: boolean(),
           back_to: 1..100 | nil,
           last_word: :awaited | :late | nil
@@ -174,8 +174,10 @@ defmodule Orac.House.State do
           String.t() | {:off | :last_word, remote :: String.t()} | {:wanted, entity :: String.t()}
 
   @typedoc """
-  What the app knows. `used` has the hubs in whose room somebody used something else since the last push. `over` has each
-  light and plug that got its "off" because its time was over, with the moment from which that time counted.
+  What the app knows. `used` has the hubs in whose room somebody used something else since the last push.
+
+  `on_since` has since when each light and each plug is on. `over` has the same moment of each one that got its "off" because
+  its time was over. One that was away after that, or that nobody could reach, is not in it: it gets its "off" again.
   """
   @type t :: %__MODULE__{
           linked?: boolean(),
@@ -186,7 +188,8 @@ defmodule Orac.House.State do
           off: %{(remote :: String.t()) => off()},
           used: MapSet.t(remote :: String.t()),
           wanted: Wanted.t(),
-          over: %{(entity :: String.t()) => since :: DateTime.t()}
+          on_since: OnOff.on_since(),
+          over: OnOff.on_since()
         }
 
   # The bit of `supported_features` that says that Home Assistant can turn a device on.
@@ -207,8 +210,8 @@ defmodule Orac.House.State do
   @spec link(t(), boolean()) :: {[HomeAssistant.action()], t()}
   def link(state, linked?) do
     state = change_requests(state, &nothing_more/1)
-    off = if linked?, do: state.off, else: %{}
-    go_on(%{state | linked?: linked?, off: off}, nil, nil)
+    {off, over} = if linked?, do: {state.off, state.over}, else: {%{}, %{}}
+    go_on(%{state | linked?: linked?, off: off, over: over}, nil, nil)
   end
 
   @doc """
@@ -234,7 +237,10 @@ defmodule Orac.House.State do
       |> look_for_off(entity)
 
     wanted = Wanted.hear(state.wanted, entity, report)
-    go_on(%{state | paused: paused, wanted: wanted}, entity, report)
+    on_since = OnOff.on_since(state.on_since, entity, report)
+    over = if heard.away?, do: Map.delete(state.over, entity), else: state.over
+    state = %{state | paused: paused, wanted: wanted, on_since: on_since, over: over}
+    go_on(state, entity, report)
   end
 
   @doc """
@@ -247,7 +253,8 @@ defmodule Orac.House.State do
     state =
       state.heard[entity] |> update_in(&go_away/1) |> look_at(entity) |> look_for_off(entity)
 
-    update_in(state.wanted, &Wanted.forget(&1, [entity]))
+    wanted = Wanted.forget(state.wanted, [entity])
+    %{state | wanted: wanted, over: Map.delete(state.over, entity)}
   end
 
   def miss(state, _entity), do: state
@@ -587,8 +594,8 @@ defmodule Orac.House.State do
     |> Enum.uniq_by(fn {entity, _thing} -> entity end)
     |> Enum.map_reduce(state, fn {entity, thing}, state ->
       {action, wanted} = OnOff.time_over(thing, entity, state)
-      since = state.heard[entity].since
-      {action, %{state | wanted: wanted, over: Map.put(state.over, entity, since)}}
+      over = Map.put(state.over, entity, state.on_since[entity])
+      {action, %{state | wanted: wanted, over: over}}
     end)
   end
 
@@ -635,7 +642,8 @@ defmodule Orac.House.State do
     })
   end
 
-  defp said(report, more), do: %{since: nil} |> Map.merge(report) |> Map.merge(more)
+  defp said(%{state: state, attributes: attributes}, more),
+    do: Map.merge(more, %{state: state, attributes: attributes})
 
   # An entity that goes away keeps what it last said about itself.
   defp go_away(last), do: %{last | away?: true, back_to: nil}

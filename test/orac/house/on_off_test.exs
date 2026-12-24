@@ -358,6 +358,50 @@ defmodule Orac.House.OnOffTest do
                State.time_over(up, [timed()], after_minutes(100))
     end
 
+    # Home Assistant gives it a new moment each time.
+    test "success: its time goes on while it is away, and while Home Assistant starts again" do
+      state = with_time(["switch.barn_blanket"])
+      {[], down} = State.link(state, false)
+      {[], up} = down |> hear("switch.barn_blanket", since("on", 40)) |> State.link(true)
+
+      for back <- [
+            up,
+            says(state, [away(), since("on", 40)]),
+            says(state, [away(), since("unknown", 39), since("on", 40), away(), since("on", 70)]),
+            state |> State.miss("switch.barn_blanket") |> says([since("on", 40)])
+          ] do
+        assert State.next_off(back, [timed()]) == after_minutes(90)
+        assert device(back, @blanket, timed()).off_at == by_the_clock({20, 30, 0})
+      end
+    end
+
+    test "success: only an off ends its time, also when it was away" do
+      state = with_time(["switch.barn_blanket"])
+      again = says(state, [away(), since("off", 40), away(), since("on", 50)])
+      assert State.next_off(again, [timed()]) == after_minutes(140)
+      new = says(with_time([]), [away(), since("unknown", 39), since("on", 40)])
+      assert State.next_off(new, [timed()]) == after_minutes(130)
+    end
+
+    test "failure: when its Off did nothing, it gets another one after it was away" do
+      state = with_time(["switch.barn_blanket"])
+      {[_off], state} = State.time_over(state, [timed()], after_minutes(90))
+      failed = give_up(state, "switch.barn_blanket")
+      {[], down} = State.link(failed, false)
+      {[], up} = State.link(down, true)
+
+      for back <- [
+            up,
+            says(failed, [away(), since("on", 100)]),
+            failed |> State.miss("switch.barn_blanket") |> says([since("on", 100)])
+          ] do
+        assert {[%{service: "switch.turn_off", entity: "switch.barn_blanket"}], after_it} =
+                 State.time_over(back, [timed()], after_minutes(100))
+
+        assert {[], _the_same} = State.time_over(after_it, [timed()], after_minutes(200))
+      end
+    end
+
     # Home Assistant says every minute how much power a plug takes, and another level of a lamp.
     test "success: only another state begins its time again" do
       state = with_time(["switch.barn_blanket"])
@@ -391,6 +435,10 @@ defmodule Orac.House.OnOffTest do
         state -> hear(state, entity, since(if(entity in on, do: "on", else: "off"), 0))
       end
     end
+
+    # What the blanket says, one after the other.
+    defp says(state, reports),
+      do: Enum.reduce(reports, state, &hear(&2, "switch.barn_blanket", &1))
 
     defp since(state, minutes),
       do: %{state: state, attributes: %{}, since: after_minutes(minutes)}

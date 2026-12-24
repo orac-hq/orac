@@ -273,7 +273,7 @@ defmodule Orac.HouseCase do
   @doc """
   Starts a house in which `activity` runs in the Den, with the test as its link and its clock. The option
   `:den` has more lines for the files of the Den, and `:rooms` has more rooms. `:answers` says what becomes of each
-  action, eg `:by_hand`. `:now` is the moment at which its clock begins.
+  action, eg `:by_hand`. `:now` is the moment at which its clock begins, and `:on_since` keeps since when each thing is on.
   """
   def start_house(name, opts \\ []) do
     test = self()
@@ -285,6 +285,7 @@ defmodule Orac.HouseCase do
        plans: [den(Keyword.get(opts, :den, [])) | Keyword.get(opts, :rooms, [])],
        link: {__MODULE__, link},
        timing: Keyword.get(opts, :timing, []),
+       on_since: opts[:on_since],
        clock: TestClock.new(:house),
        now: TestClock.now(:house, Keyword.get(opts, :now, ~U[2026-02-03 19:00:00Z]))}
     )

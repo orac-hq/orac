@@ -18,6 +18,7 @@ defmodule Orac.Application do
       OracWeb.Telemetry,
       {Phoenix.PubSub, name: Orac.PubSub},
       {Orac.Files.Server, folder: files(Application.fetch_env(:orac, :files))},
+      {Orac.House.OnSince, file: Path.join(data(), "on_since.json")},
       Orac.House.Supervisor,
       {Orac.Claude.Spending, file: Path.join(data(), "claude_spending.json")},
       Orac.Chat.Supervisor | doors(App.here?())

@@ -19,7 +19,7 @@ defmodule Orac.House.Server do
   radio ends at the level where the finger stopped, and it does not go on after it.
 
   A light or a plug with `off after` in its file goes off when its time is over. For that, this process looks at the clock of
-  the computer.
+  the computer, and `Orac.House.OnSince` keeps since when each of them is on.
 
   Nothing goes out that is not on the list of `Orac.HomeAssistant.Allowed`.
   """
@@ -30,7 +30,7 @@ defmodule Orac.House.Server do
 
   alias Orac.Files
   alias Orac.HomeAssistant.Allowed
-  alias Orac.House.{Keyboard, Light, Line, Plan, State}
+  alias Orac.House.{Keyboard, Light, Line, OnSince, Plan, State}
 
   # In milliseconds. Most of these times come from measurements on real devices, with some room for slower ones.
   #
@@ -138,6 +138,7 @@ defmodule Orac.House.Server do
     :clock,
     :now,
     :look,
+    :on_since,
     house: %State{},
     rooms: [],
     lines: %{},
@@ -159,6 +160,8 @@ defmodule Orac.House.Server do
   - `:clock`: a function that sends a message to the house after a time, in milliseconds. A test
     gives one of its own, so that time passes only when the test says so.
   - `:now`: a function that gives the moment of now. A test gives one of its own here too.
+  - `:on_since`: the process that keeps since when each thing is on, as `Orac.House.OnSince` does. Without it, a new start
+    forgets that.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
@@ -176,9 +179,13 @@ defmodule Orac.House.Server do
 
   @impl true
   def init(opts) do
+    on_since = opts[:on_since]
+
     state =
       take_house(
         %__MODULE__{
+          on_since: on_since,
+          house: %State{on_since: if(on_since, do: OnSince.all(on_since), else: %{})},
           files: opts[:files],
           link: Keyword.fetch!(opts, :link),
           topic: topic(opts[:name]),
@@ -466,10 +473,15 @@ defmodule Orac.House.Server do
     do: Enum.reduce(actions, settle(state, house), &send_out(&2, &1, asker))
 
   defp settle(state, house) do
+    write_down(state, house)
     deadlines = deadlines(state, house)
     state = %{state | house: house, deadlines: deadlines, lines: lines(state, house)}
     state |> look_at_clock() |> publish()
   end
+
+  defp write_down(%{on_since: nil}, _house), do: :ok
+  defp write_down(%{house: %{on_since: same}}, %{on_since: same}), do: :ok
+  defp write_down(%{on_since: server}, %{on_since: moments}), do: OnSince.keep(server, moments)
 
   # A computer can sleep, and somebody can put its clock right. So a look comes every minute until the time is over.
   defp look_at_clock(state) do

@@ -125,8 +125,9 @@ Claude also asks before each key that can turn a TV, a player or a speaker off, 
 
 Write `off after: 90 minutes` for an electric blanket. Orac turns it off when it has been on for so long, whoever turned it on. Its tile on the page `Devices` says until when it is on. With no such line, a thing with `type: blanket` or `type: heater` goes off after 2 hours. In the file of a group, the line counts for each thing in it, apart from one that asks first. With two times, the shorter one counts.
 
-- The time counts from the moment that Home Assistant has for the thing. This moment starts again when Home Assistant starts, and when the plug was away from the Wi-Fi.
-- Orac sends one Off. If the thing stays on, its tile shows that, and Orac does not try again.
+- Only an off ends the time. It goes on while the plug is away from the Wi-Fi, and while Home Assistant or Orac starts again.
+- If somebody turns the thing off and on again while Orac does not hear it, the thing goes off too early.
+- Orac sends one Off. If the thing stays on, its tile shows that. Orac tries again only after the plug, Home Assistant or Orac itself was away.
 - Orac cannot turn anything off while it does not run, or while Home Assistant does not answer. It does so as soon as both are back.
 
 So do not leave a heater alone because it has this line. It helps when you forget one. It protects nobody.
