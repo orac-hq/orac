@@ -7,9 +7,9 @@
 
 Orac is one remote control for the whole house. It is a web page, so it works on a phone, a tablet and a computer. One push on `Watch TV` turns on everything that it needs. You can also ask Claude, the AI from Anthropic, and Claude pushes the keys. Orac reaches the devices through [Home Assistant](https://www.home-assistant.io).
 
-![Orac on a phone: the remote of the living room, the rooms of the house, and its devices](docs/images/orac.png)
+![Orac on a phone: the remote of the living room, the rooms of the house, and the lights and devices of the living room](docs/images/orac.png)
 
-**Orac is not ready for your house yet.** There is no release. So far it runs TVs, players and speakers, and lights and plugs come next. But you can try it now in a made-up house, with no device and no account.
+**Orac is not ready for your house yet.** There is no release. So far it runs TVs, players, speakers, lights and plugs. But you can try it now in a made-up house, with no device and no account.
 
 ## Try the made-up house
 
@@ -25,7 +25,7 @@ mix phx.server
 `mix setup` needs the internet. Then open <http://localhost:4640>. Nothing real moves there, so you can push every key:
 
 1. Push `Watch TV`. The keys light up, and plus turns the volume up.
-2. Push `Rooms` to see what is on in each room. Push `Devices` for the remote of one device.
+2. Push `Rooms` to see what is on in each room. Push `Devices` for the lights, the plugs and the other devices of one room.
 3. Push the microphone at the top right, and write `what is on` or `off`. A stand-in answers here in place of Claude. It knows only a few words, and it costs nothing.
 4. This house is made of small text files. Open [`priv/made-up-house/home/living-room/tv.device`](priv/made-up-house/home/living-room/tv.device) in a text editor, write `name: Big TV` below its last line, and save it. After about 2 seconds, the page `Devices` has the new name. Take the line out again, and the old name is back.
 

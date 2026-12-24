@@ -6,33 +6,41 @@ defmodule OracWeb.Ring do
   it is.
   """
 
-  alias Orac.House.{Room, Tile}
+  alias Orac.House.{Panel, Room, Tile}
   alias OracWeb.Tiles
 
-  # As in assets/css/app.css, on a screen that shows the ring.
-  @columns 4
+  # As in assets/css/app.css, on a screen that shows the ring: the tiles of all rooms, and those of one room.
+  @among_rooms 4
+  @in_a_room 3
 
   @type rows :: [[Tiles.place()]]
 
   @doc """
-  The places on a page, in rows. On the home page, the first row of its room is one row, however long it is. On a page with
-  every room, each row of a room begins a new row, and a room that does not answer has none.
+  The places on a page, in rows.
+
+  On the home page, the row of its room is one row, however long it is. On the page with every room, each room begins a new
+  row. The page of the devices has the lights of the room together above its tiles. A panel has its tiles below its keys.
   """
-  @spec rows(:home | :rooms | :devices, [Room.t()], Room.t()) :: rows()
-  def rows(:home, rooms, room) do
-    {first, _others} = Tiles.rows(rooms, room)
-    [Tiles.places(first)]
+  @spec rows(:home | :rooms | :devices | Panel.t(), [Room.t()], Room.t()) :: rows()
+  def rows(:home, rooms, room), do: Enum.map(Tiles.rows(:home, rooms, room), &Tiles.places/1)
+
+  def rows(:rooms, rooms, _room),
+    do: Enum.flat_map(rooms, &in_rows(Tiles.rows(:rooms, rooms, &1), @among_rooms))
+
+  def rows(:devices, rooms, room) do
+    lights = rooms |> Tiles.lights(room) |> List.wrap()
+    in_rows([lights | Tiles.rows(:devices, rooms, room)], @in_a_room)
   end
 
-  def rows(page, rooms, _room) do
-    for %Room{answering?: true} = room <- rooms,
-        row <- of_room(page, Tiles.rows(rooms, room)),
-        part <- row |> Tiles.places() |> Enum.chunk_every(@columns),
-        do: part
+  def rows(%Panel{rows: rows}, rooms, room) do
+    tiles = for row <- rows, do: Tiles.items(rooms, room, Enum.filter(row, &tile?/1))
+    in_rows(tiles, @in_a_room)
   end
 
-  defp of_room(:rooms, {first, _others}), do: [first]
-  defp of_room(:devices, {_first, others}), do: others
+  defp tile?(part), do: match?({:tile, _id, _word}, part)
+
+  defp in_rows(rows, columns),
+    do: for(row <- rows, part <- row |> Tiles.places() |> Enum.chunk_every(columns), do: part)
 
   @doc """
   The tile that has the ring: the first of `wanted` that is on the page, or else the first tile. It
@@ -50,8 +58,8 @@ defmodule OracWeb.Ring do
   """
   @spec wanted([Room.t()], Room.t()) :: [Tiles.place() | nil]
   def wanted(rooms, room) do
-    {first, _others} = Tiles.rows(rooms, room)
-    failed = for %Tiles{thing: %Tile{state: :failed}} = tile <- first, do: tile
+    first = Enum.concat(Tiles.rows(:rooms, rooms, room))
+    failed = for %Tiles{state: :failed} = tile <- first, do: tile
     running = with %Tile{id: id} <- running(room), do: {room.id, id}
     Tiles.places(failed) ++ [running | Tiles.places(first)]
   end

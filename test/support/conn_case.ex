@@ -44,6 +44,9 @@ defmodule OracWeb.ConnCase do
   @doc "The selector of that tile, eg `tile(\"home/the-den/watch-tv\", \"[data-state=on]\")`."
   def tile(id, rest \\ ""), do: ~s([id="#{dom_id(id)}"]) <> rest
 
+  @doc "The selector of the arrow beside that tile. It opens the page with the rest of the thing, eg with the colours of a light."
+  def more(id), do: ~s([id="more-#{dom_id(id)}"])
+
   @doc "The selector of the row of a room, or of something in it."
   def row(room_id, inside \\ ""), do: ~s([id="room-#{room_id}"] ) <> inside
 

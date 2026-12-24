@@ -11,7 +11,7 @@ defmodule OracWeb.Panels do
 
   import OracWeb.Parts
 
-  alias Orac.House.{Key, Panel, Room}
+  alias Orac.House.{Device, Key, Panel, Room}
 
   # What stands on a key of a block: a picture, or a bar of its colour. Any other key shows its word.
   @pictures %{
@@ -56,12 +56,8 @@ defmodule OracWeb.Panels do
   @numbers ~w(digit_1 digit_2 digit_3 red digit_4 digit_5 digit_6 green
               digit_7 digit_8 digit_9 yellow list digit_0 exit blue)a
 
-  @nothing_runs %{
-    panel: %Panel{rows: [[{:block, :remote}]]},
-    has: [],
-    keys: [],
-    words: %{}
-  }
+  @no_keys %{panel: %Panel{rows: []}, has: [], keys: [], words: %{}}
+  @nothing_runs %{@no_keys | panel: %Panel{rows: [[{:block, :remote}]]}}
 
   @typedoc """
   What has a panel: an `Orac.House.Device`, an `Orac.House.Remote`, or a room in which nothing runs. That one has a remote
@@ -81,6 +77,18 @@ defmodule OracWeb.Panels do
   @spec of_room(Room.t()) :: thing()
   def of_room(%Room{remote: nil}), do: @nothing_runs
   def of_room(%Room{remote: remote}), do: remote
+
+  @doc """
+  What the page of the devices of a room has as keys: the two for the brightness of all its lights together. `lights` is
+  that device, or `nil`.
+  """
+  @spec of_lights(Device.t() | nil) :: thing()
+  def of_lights(nil), do: @no_keys
+
+  def of_lights(%Device{has: has} = lights) do
+    keys = for key <- [:brightness_down, :brightness_up], key in has, do: {:key, key, nil}
+    %{lights | panel: %Panel{rows: [keys]}}
+  end
 
   @doc "The rows of a panel, for `panel/1`."
   @spec rows(Panel.t()) :: rows()
@@ -136,6 +144,24 @@ defmodule OracWeb.Panels do
             under a finger. --%>
       {render_slot(@inner_block)}
     </section>
+    """
+  end
+
+  @doc "All lights of a room together: less, the tile that turns them on and off, and more. Without a level, only the tile."
+  attr :thing, :map, required: true, doc: "as `of_lights/1` gives it"
+  attr :buttons, :list, required: true
+  slot :inner_block, required: true, doc: "the tile"
+
+  def lights(assigns) do
+    assigns =
+      assign(assigns, dim?: :brightness_up in assigns.thing.has, here: here(assigns, "lights"))
+
+    ~H"""
+    <div class="lights">
+      <.key :if={@dim?} key={:brightness_down} {@here} />
+      {render_slot(@inner_block)}
+      <.key :if={@dim?} key={:brightness_up} {@here} />
+    </div>
     """
   end
 
@@ -232,7 +258,7 @@ defmodule OracWeb.Panels do
 
   defp band(%{kind: :tiles} = assigns) do
     ~H"""
-    <div class="tiles">{render_slot(@tiles, for({part, _place} <- @parts, do: part))}</div>
+    <div class="things">{render_slot(@tiles, for({part, _place} <- @parts, do: part))}</div>
     """
   end
 
@@ -265,10 +291,13 @@ defmodule OracWeb.Panels do
 
   # An Apple TV makes its television louder and quieter, and it cannot mute it. There the middle is no key. It
   # says what the two keys beside it are for, as on a classic remote.
+  #
+  # The middle is yellow while the sound is muted, or while the light is on. Its name says what a press does then.
   defp level(assigns) do
     {name, [more, middle, less], picture} = Map.fetch!(@levels, assigns.block)
-    has = assigns.here.thing.has
+    %{has: has} = thing = assigns.here.thing
     muted? = match?(%{muted?: true}, assigns.level)
+    on? = middle == :power and thing.state == :on
 
     assigns =
       assign(assigns,
@@ -277,7 +306,14 @@ defmodule OracWeb.Panels do
         middle: if(picture == nil or middle in has or more not in has, do: middle),
         less: less,
         picture: if(muted?, do: "muted", else: picture),
-        muted?: muted?
+        shines?: muted? or on?,
+        label:
+          cond do
+            muted? -> "Sound on"
+            on? -> "Turn off"
+            middle == :power -> "Turn on"
+            true -> nil
+          end
       )
 
     ~H"""
@@ -291,8 +327,8 @@ defmodule OracWeb.Panels do
         <% true -> %>
           <.key
             key={@middle}
-            label={@muted? && "Sound on"}
-            class={@muted? && "light is-on"}
+            label={@label}
+            class={@shines? && "light is-on"}
             {@here}
           >
             <.now picture={@picture} level={@level} />
@@ -356,7 +392,8 @@ defmodule OracWeb.Panels do
         word: if(bar == nil or word != Key.label(key), do: word),
         picture: @pictures[key],
         bar: bar,
-        light?: Panel.keys(:colours, [key]) == [key]
+        light?: Panel.keys(:colours, [key]) == [key],
+        chosen?: chosen?(thing, key)
       )
 
     # While a person holds a key, an iPhone can take the finger for a gesture of its own, and then the page
@@ -371,7 +408,8 @@ defmodule OracWeb.Panels do
       data-codes={Buttons.codes({:key, @key}, @buttons)}
       data-repeats={Key.repeats?(@key)}
       disabled={not @works?}
-      class={["key", @light? && "light", @class]}
+      aria-pressed={@chosen? && "true"}
+      class={["key", @light? && "light", @chosen? && "chosen", @class]}
       ontouchstart="event.preventDefault()"
     >
       <span :if={@bar} class={["key-colour", @bar]}></span>
@@ -390,4 +428,8 @@ defmodule OracWeb.Panels do
     </button>
     """
   end
+
+  # A light says which of its colours it has now. A remote says nothing like that.
+  defp chosen?(%{chosen: chosen}, key), do: key in chosen
+  defp chosen?(_remote, _key), do: false
 end

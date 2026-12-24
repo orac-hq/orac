@@ -50,9 +50,10 @@ defmodule OracWeb.TestHouse do
   - `:by_hand`: `true` for a test that itself answers each action. Else Home Assistant takes each one at once.
   - `:timing`: other times for the house, in milliseconds. Without it, time stands still in the house, so a
     busy machine changes no result.
+  - `:rooms`: the plans of more rooms, eg `Orac.HouseCase.barn/1`.
   """
   def start(name, opts \\ []) do
-    start_house(name, HouseCase.plans(files()), opts)
+    start_house(name, HouseCase.plans(files()) ++ Keyword.get(opts, :rooms, []), opts)
 
     for room <- ["the_den", "the_attic"] do
       report(name, {:state, "media_player.#{room}", HouseCase.speaker_report(30)})
@@ -60,6 +61,16 @@ defmodule OracWeb.TestHouse do
     end
 
     telly(name, "off")
+    name
+  end
+
+  @doc """
+  Starts the house with the Barn of `Orac.HouseCase` as its last room. The Barn has lights, plugs and a group, and nothing
+  to watch. Everything there is off.
+  """
+  def start_with_the_barn(name, opts \\ []) do
+    start(name, [rooms: HouseCase.barn()] ++ opts)
+    for {entity, report} <- HouseCase.barn_reports(), do: report(name, {:state, entity, report})
     name
   end
 
@@ -108,6 +119,10 @@ defmodule OracWeb.TestHouse do
     focus = %{open: "on", closed: "off"}
     says(house, "binary_sensor.loft_apple_tv_keyboard_focus", focus[state])
   end
+
+  @doc "Says that this light or plug of the Barn is on or off now, eg because of a wall switch. `more` is as for `Orac.HouseCase.switched/3`."
+  def switched(house, entity, on_or_off, more \\ %{}),
+    do: report(house, {:state, entity, HouseCase.switched(entity, on_or_off, more)})
 
   @doc "Says that this activity runs in the room now, eg because a person used the Harmony remote."
   def runs(house, room_id, activity),

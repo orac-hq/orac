@@ -76,6 +76,8 @@ export default {
     event.preventDefault()
     if (repeat) return
 
+    // From now on a person looks for the ring, also on a screen that shows none (assets/css/app.css).
+    document.documentElement.classList.add("by-keys")
     const parts = document.querySelectorAll(`[data-codes~="${code}"]:enabled`)
     this.press(code, [...parts], {down: "button_down", up: "button_up", payload: {code}}, event)
   },
@@ -119,6 +121,7 @@ export default {
 
   fingerDown(event) {
     const {target, button, pointerId, isPrimary} = event
+    document.documentElement.classList.remove("by-keys")
     const part = target.closest("button:enabled")
     if (isPrimary) this.firstFinger()
     this.fingers.set(pointerId, part?.id)

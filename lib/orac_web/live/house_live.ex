@@ -3,17 +3,20 @@ defmodule OracWeb.HouseLive do
   The remote of the house, for any screen in it.
 
   The home page is the remote of one room. The page of the rooms has the tiles of every room, and the
-  page of the devices has the devices of every room. A device has a page of its own.
+  page of the devices has the devices of one room. A device has a page of its own.
 
   `Orac.House` says what there is to show and does what a person asks. `OracWeb.Buttons` says
   what a button means. This page keeps what belongs to one screen only: the room and the device that
   it used last, which tile has the ring, and which keys a person holds down.
+
+  `room` is the room of the remote, and `here` is the room whose devices the page shows. They differ only for a room with
+  nothing to watch, eg a porch with a light: the remote then stays where it was.
   """
 
   use OracWeb, :live_view
 
   import OracWeb.Chat
-  import OracWeb.Panels, only: [of_room: 1]
+  import OracWeb.Panels, only: [of_lights: 1, of_room: 1]
   import OracWeb.Screens
 
   require Logger
@@ -42,6 +45,7 @@ defmodule OracWeb.HouseLive do
        house_name: House.name(house),
        rooms: rooms,
        room: room,
+       here: room,
        device: nil,
        held: %{},
        page: nil,
@@ -62,16 +66,32 @@ defmodule OracWeb.HouseLive do
   end
 
   @impl true
-  def handle_params(%{"device" => path}, _uri, socket) do
+  def handle_params(%{"id" => [_ | _] = path}, _uri, socket) do
+    rooms = socket.assigns.rooms
     id = Enum.join(path, "/")
 
-    case Enum.find(socket.assigns.rooms, &page?(&1, id)) do
-      nil -> {:noreply, push_patch(socket, to: ~p"/devices")}
-      room -> {:noreply, socket |> assign(room: room, device: {room.id, id}) |> open()}
+    case {find_room(rooms, id), Enum.find(rooms, &page?(&1, id))} do
+      {%Room{} = room, _device} ->
+        {:noreply, socket |> enter(room) |> open(:devices)}
+
+      {nil, %Room{} = room} ->
+        {:noreply, socket |> enter(room) |> assign(device: {room.id, id}) |> open(:device)}
+
+      {nil, nil} ->
+        {:noreply, push_patch(socket, to: ~p"/devices", replace: true)}
     end
   end
 
-  def handle_params(_params, _uri, socket), do: {:noreply, open(socket)}
+  def handle_params(_params, _uri, %{assigns: assigns} = socket) do
+    %{rooms: rooms, room: room, live_action: page} = assigns
+
+    if page == :home and not Tiles.remotes?(rooms),
+      do: {:noreply, push_patch(socket, to: ~p"/rooms", replace: true)},
+      else: {:noreply, socket |> enter(room) |> open(page)}
+  end
+
+  defp enter(%{assigns: %{rooms: rooms, room: before}} = socket, room),
+    do: assign(socket, here: room, room: if(Tiles.remote?(rooms, room), do: room, else: before))
 
   @impl true
   def handle_info({:rooms, rooms}, socket), do: {:noreply, show(socket, rooms)}
@@ -143,7 +163,7 @@ defmodule OracWeb.HouseLive do
     do: {:noreply, push_tile(socket, {room_id, id})}
 
   def handle_event("room", %{"room" => room_id}, socket),
-    do: {:noreply, open_remote(socket, find_room(socket.assigns.rooms, room_id))}
+    do: {:noreply, open_room(socket, find_room(socket.assigns.rooms, room_id))}
 
   def handle_event("say", %{"words" => words}, socket) do
     %{chat_id: id, room: room, house: house} = socket.assigns
@@ -229,21 +249,24 @@ defmodule OracWeb.HouseLive do
       <.devices
         :if={@page == :devices}
         rooms={@rooms}
-        room={@room}
+        room={@here}
         ring={ring(assigns)}
         refused={@refused}
+        buttons={buttons(assigns)}
+        not_taken={@not_taken}
       />
       <.device
         :if={@page == :device}
         rooms={@rooms}
-        room={@room}
+        room={@here}
         device={open_device(assigns)}
+        ring={ring(assigns)}
         refused={@refused}
         buttons={buttons(assigns)}
         not_taken={@not_taken}
       />
       <.chat :if={@page == :chat} chat={@chat} room={@room} rooms={@rooms} yes?={@yes?} />
-      <.pages page={@page} screen={screen(assigns)} />
+      <.pages page={@page} rooms={@rooms} room={@here} screen={screen(assigns)} />
     </main>
     <.lost />
     """
@@ -253,24 +276,32 @@ defmodule OracWeb.HouseLive do
   defp screen(%{page: :home, room: %Room{remote: nil}}), do: :idle
   defp screen(%{page: :home}), do: :remote
   defp screen(%{page: :chat, chat: chat}), do: if(question(chat), do: :asking, else: :chat)
+
+  # The arrows of the handheld go to the tiles of a group. A remote needs them for itself.
+  defp screen(%{page: :device} = assigns) do
+    parts = List.flatten(open_device(assigns).panel.rows)
+    tiles? = Enum.any?(parts, &match?({:tile, _id, _word}, &1))
+    if tiles? and {:block, :remote} not in parts, do: :group, else: :device
+  end
+
   defp screen(%{page: page}), do: page
 
   # While something runs, the arrows of the handheld are the arrows of the remote. So there is no ring.
-  defp ring(assigns), do: if(screen(assigns) in [:idle, :rooms, :devices], do: place(assigns))
+  defp ring(assigns),
+    do: if(screen(assigns) in [:idle, :rooms, :devices, :group], do: place(assigns))
 
-  defp place(%{page: page}) when page in [:device, :chat], do: nil
+  defp place(%{page: :chat}), do: nil
   defp place(assigns), do: Ring.place(rows(assigns), [assigns.ring | wanted(assigns)])
 
-  # Where the ring begins. On the page of the devices, that is in the room that this screen used last,
-  # at the device that it used last there.
-  defp wanted(%{page: :devices, rooms: rooms, room: room, device: device}) do
-    {_first, others} = Tiles.rows(rooms, room)
-    places = others |> Enum.concat() |> Tiles.places()
-    [Enum.find(places, List.first(places), &(&1 == device))]
-  end
-
+  # Where the ring begins. On the page of the devices of a room, that is at the one that this screen used last.
+  defp wanted(%{page: :devices, device: device}), do: [device]
+  defp wanted(%{page: :device}), do: []
   defp wanted(%{rooms: rooms, room: room}), do: Ring.wanted(rooms, room)
 
+  defp rows(%{page: :device, rooms: rooms, here: here} = assigns),
+    do: Ring.rows(open_device(assigns).panel, rooms, here)
+
+  defp rows(%{page: :devices, rooms: rooms, here: here}), do: Ring.rows(:devices, rooms, here)
   defp rows(%{page: page, rooms: rooms, room: room}), do: Ring.rows(page, rooms, room)
 
   # Whether a device of this room has a page.
@@ -278,21 +309,24 @@ defmodule OracWeb.HouseLive do
     do: match?(%Device{panel: %Panel{rows: [_ | _]}}, find_device(room, id))
 
   # The device that this page is about.
-  defp open_device(%{room: room, device: {_room_id, id}}), do: find_device(room, id)
+  defp open_device(%{here: here, device: {_room_id, id}}), do: find_device(here, id)
 
   defp find_device(room, id), do: Enum.find(room.devices, &(&1.id == id))
 
   # What the keys of this page belong to, as `Orac.House.press/2` takes it.
   defp target(%{page: :device, device: device}), do: device
+  defp target(%{page: :devices, here: here}), do: {here.id, here.lights}
   defp target(%{room: room}), do: room.id
 
   # What the keys of this page belong to, and what they look like. The other pages have no keys.
   defp thing(%{page: :device} = assigns), do: open_device(assigns)
+  defp thing(%{page: :devices, here: here}), do: here |> find_device(here.lights) |> of_lights()
   defp thing(%{room: room}), do: of_room(room)
 
   defp buttons(%{page: page} = assigns) do
     %{panel: panel, has: has} = thing(assigns)
-    Buttons.of_panel(if(page == :device, do: :device, else: :remote), panel.rows, has)
+    screen = if page in [:devices, :device], do: screen(assigns), else: :remote
+    Buttons.of_panel(screen, panel.rows, has)
   end
 
   # The first picture of a page comes from the request, and the page then connects.
@@ -302,10 +336,13 @@ defmodule OracWeb.HouseLive do
       else: session["last_room"]
   end
 
-  # A screen that has used no room yet begins where something runs. A room with no Off does not count,
-  # because something always runs there, eg on a Roku, which never sleeps.
+  # The room of the remote. A screen that has used no room yet begins where something runs. A room with no Off does not
+  # count, because something always runs there, eg on a Roku, which never sleeps.
   defp first_room(rooms, last) do
-    find_room(rooms, last) || Enum.find(rooms, &started?/1) || List.first(rooms, @no_room)
+    remotes = Enum.filter(rooms, &Tiles.remote?(rooms, &1))
+
+    find_room(remotes, last) || Enum.find(remotes, &started?/1) || List.first(remotes) ||
+      List.first(rooms, @no_room)
   end
 
   defp find_room(rooms, id), do: Enum.find(rooms, &(&1.id == id))
@@ -313,31 +350,36 @@ defmodule OracWeb.HouseLive do
   defp started?(%Room{remote: nil}), do: false
   defp started?(%Room{tiles: tiles}), do: Enum.any?(tiles, & &1.turns_off?)
 
-  # A person can take a room or a device away at any time, in the files of the house. A page of it then shows what is left.
-  defp show(%{assigns: %{room: %Room{id: id} = before, sent: sent}} = socket, rooms) do
-    case find_room(rooms, id) do
-      nil ->
-        socket |> assign(rooms: rooms, room: first_room(rooms, nil), sent: nil) |> leave_device()
+  # A person can take a room or a device away at any time, in the files of the house. Its page then gives way to another one.
+  defp show(%{assigns: %{room: before, here: here, sent: sent}} = socket, rooms) do
+    now = first_room(rooms, before.id)
+    sent = if now.id == before.id, do: SentText.change(sent, before, now)
 
-      now ->
+    socket
+    |> assign(rooms: rooms, room: now, here: find_room(rooms, here.id) || now, sent: sent)
+    |> leave(here.id)
+  end
+
+  defp leave(%{assigns: %{page: page, here: here, device: device, rooms: rooms}} = socket, before) do
+    cond do
+      page == :home and not Tiles.remotes?(rooms) ->
+        push_patch(socket, to: ~p"/rooms")
+
+      page == :devices and here.id != before ->
+        push_patch(socket, to: Tiles.path(here))
+
+      page == :device and not page?(here, elem(device, 1)) ->
+        push_patch(socket, to: Tiles.path(here))
+
+      true ->
         socket
-        |> assign(rooms: rooms, room: now, sent: SentText.change(sent, before, now))
-        |> leave_device()
     end
   end
 
-  defp leave_device(%{assigns: %{page: :device, room: room, device: {room_id, id}}} = socket) do
-    if room.id == room_id and page?(room, id),
-      do: socket,
-      else: push_patch(socket, to: ~p"/devices")
-  end
-
-  defp leave_device(socket), do: socket
-
-  defp open(socket) do
+  defp open(socket, page) do
     socket
     |> forget_word()
-    |> assign(page: socket.assigns.live_action, ring: nil, refused: nil, not_taken: nil)
+    |> assign(page: page, ring: nil, refused: nil, not_taken: nil)
     |> title()
     |> scroll()
   end
@@ -386,20 +428,42 @@ defmodule OracWeb.HouseLive do
     if place = ring(socket.assigns), do: push_tile(socket, place), else: socket
   end
 
+  # In a tile that has no more than its push, nothing opens.
+  defp act(:more, _code, %{assigns: %{rooms: rooms}} = socket) do
+    with {_room_id, _id} = place <- ring(socket.assigns),
+         %Tiles{path: path, more: more} when path != nil or more != nil <- Tiles.at(rooms, place) do
+      push_patch(socket, to: path || more)
+    else
+      _nothing_more -> socket
+    end
+  end
+
   # The browser alone can put a person into the field.
   defp act(:type, _code, socket), do: push_event(socket, "type", %{})
 
-  defp act({:room, number}, _code, socket),
-    do: open_remote(socket, Enum.at(socket.assigns.rooms, number - 1))
+  # A number can stand for no room.
+  defp act({:room, number}, _code, socket) do
+    case List.keyfind(numbered(socket.assigns.rooms), number, 1) do
+      nil -> socket
+      {room, _number} -> open_room(socket, room)
+    end
+  end
 
   defp act({:go, :home}, _code, socket), do: push_patch(socket, to: ~p"/")
   defp act({:go, :rooms}, _code, socket), do: push_patch(socket, to: ~p"/rooms")
   defp act({:go, :chat}, _code, socket), do: push_patch(socket, to: ~p"/chat")
-  defp act({:go, :devices}, _code, socket), do: push_patch(socket, to: ~p"/devices")
 
-  # A number can stand for no room, and a room can be gone.
-  defp open_remote(socket, nil), do: socket
-  defp open_remote(socket, room), do: socket |> assign(room: room) |> push_patch(to: ~p"/")
+  defp act({:go, :devices}, _code, socket),
+    do: push_patch(socket, to: Tiles.path(socket.assigns.here))
+
+  # Its remote, or its devices if it has nothing to watch. A room can be gone by now.
+  defp open_room(socket, nil), do: socket
+
+  defp open_room(%{assigns: %{rooms: rooms}} = socket, room) do
+    if Tiles.remote?(rooms, room),
+      do: socket |> assign(room: room) |> push_patch(to: ~p"/"),
+      else: push_patch(socket, to: Tiles.path(room))
+  end
 
   # A room can have more tiles than fit on a screen. The one with the ring, or the one that runs,
   # must be in sight.
@@ -436,7 +500,7 @@ defmodule OracWeb.HouseLive do
   defp follow(%{assigns: %{page: :rooms, rooms: rooms}} = socket, {room_id, id}) do
     with %Room{} = room <- find_room(rooms, room_id),
          %{id: ^id} <- Ring.running(room) do
-      open_remote(socket, room)
+      open_room(socket, room)
     else
       _another_tile_or_none -> socket
     end

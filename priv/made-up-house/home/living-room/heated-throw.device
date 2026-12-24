@@ -1,0 +1,3 @@
+type: blanket
+entity: switch.living_room_heated_throw
+off after: 90 minutes

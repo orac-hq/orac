@@ -15,7 +15,7 @@ defmodule Orac.Chat.PromptTest do
          %{
            on: rooms
          } do
-      words = Prompt.system(rooms)
+      words = Prompt.system(rooms) <> "\n"
 
       for room <- rooms, tile <- room.tiles do
         input = %{"room" => room.id, "tile" => tile.id}

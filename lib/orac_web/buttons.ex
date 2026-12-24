@@ -18,26 +18,29 @@ defmodule OracWeb.Buttons do
   - `{:key, key}`: a key of the remote or of a device, down for as long as the button is down.
   - `{:ring, direction}`: the ring moves to the next tile.
   - `:push`: the push of the tile that has the ring, or of the answer that has it.
+  - `:more`: the arrow of the tile that has the ring.
   - `:no`: the no to a question of Claude.
   - `:type`: the field for a text on the television.
   - `{:go, page}`: another page. No button goes to the houses, because only the native app has that list.
-  - `{:room, number}`: the remote of the room that has this number in the list.
+  - `{:room, number}`: the room that has this number in the list. The whole house has the 0.
   """
   @type action ::
           {:key, Key.t() | String.t()}
           | {:ring, :up | :down | :left | :right}
           | {:go, :home | :rooms | :devices | :chat | :houses}
-          | {:room, pos_integer()}
+          | {:room, non_neg_integer()}
           | :push
+          | :more
           | :no
           | :type
 
   @typedoc """
   The home page is `:remote` while something runs in its room, and `:idle` while nothing does.
-  `:devices` is the page of all the devices, and `:device` is the page of one. The chat is `:asking`
-  while Claude waits for a yes or a no, and else `:chat`.
+  `:devices` is the page of the devices of a room, `:device` is the page of one, and `:group` is the page of one that has
+  tiles. The chat is `:asking` while Claude waits for a yes or a no, and else `:chat`.
   """
-  @type screen :: :remote | :idle | :no_answer | :rooms | :devices | :device | :chat | :asking
+  @type screen ::
+          :remote | :idle | :no_answer | :rooms | :devices | :device | :group | :chat | :asking
 
   @typedoc "The keys of one page, each with its buttons, as `of_panel/3` gives them."
   @type of_keys :: [{action(), [button :: String.t()]}]
@@ -119,17 +122,22 @@ defmodule OracWeb.Buttons do
     {{:key, :colour_purple}, ["9"]}
   ]
 
-  # In a list of the rooms, the number of a room opens its remote.
-  @room_numbers for number <- 1..9, do: {{:room, number}, [to_string(number)]}
+  @more {:more, ["X"]}
+
+  @room_numbers for number <- 0..9, do: {{:room, number}, [to_string(number)]}
 
   @screens %{
     remote: [{:type, ["W"]}, @to_rooms, @to_devices, @to_chat],
     idle: @tiles ++ [@to_rooms, @to_devices, @to_chat],
     no_answer: [@to_rooms, @to_devices, @to_chat],
     rooms: @tiles ++ @room_numbers ++ [@to_home, @to_devices, @to_chat],
-    devices: @tiles ++ @room_numbers ++ [@to_home, @to_rooms, @to_chat],
-    device: [@to_rooms, @to_devices, @to_chat]
+    devices: @tiles ++ [@more, @to_home, @to_rooms, @to_chat],
+    device: [@to_rooms, @to_devices, @to_chat],
+    group: @tiles ++ [@more, @to_rooms, @to_devices, @to_chat]
   }
+
+  # The other pages have no keys.
+  @with_keys [:remote, :devices, :device, :group]
 
   # A person can push these without a look, because the ring of a question starts on the no.
   @asking [
@@ -198,11 +206,11 @@ defmodule OracWeb.Buttons do
 
   @doc """
   What the button with this code does on a screen, or `nil` when it does nothing there. `keys` has the buttons of the keys
-  on the page. They work only on the screen of a device, and on that of an activity that runs.
+  on the page. On the home page, they work only while an activity runs.
   """
   @spec action(screen(), String.t(), of_keys()) :: action() | nil
   def action(screen, code, keys \\ []) do
-    keys = if screen in [:remote, :device], do: keys, else: []
+    keys = if screen in @with_keys, do: keys, else: []
 
     Enum.find_value(keys ++ on(screen), fn {action, buttons} ->
       if code in Enum.map(buttons, &code/1), do: action

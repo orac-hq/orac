@@ -24,6 +24,7 @@ defmodule OracWeb.Parts do
     "tick" => {24, ~s|<path d="M4.5 12.5l5 5 10-11"/>|},
     "cross" => {24, ~s|<path d="M6 6l12 12M18 6L6 18"/>|},
     "back" => {24, ~s|<path d="M15.5 4l-8 8 8 8"/>|},
+    "more" => {24, ~s|<path d="M8.5 4l8 8-8 8"/>|},
     "point_up" => {24, ~s|<path d="M12 21V4M4.5 11.5L12 4l7.5 7.5"/>|},
     "sound" =>
       {24,
@@ -111,7 +112,9 @@ defmodule OracWeb.Parts do
   attr :id, :string, required: true
   attr :name, :string, required: true
   attr :shines?, :boolean, default: true, doc: "whether it is yellow while it is on"
-  attr :state, :atom, default: :off, doc: "as in `Orac.House.Tile`"
+  attr :state, :atom, default: :off, doc: "as in `Orac.House.Device`"
+  attr :says, :string, default: nil, doc: "in the place of the tick, eg when it goes off"
+  attr :opens?, :boolean, default: false, doc: "whether an arrow says that a push opens a page"
   attr :ring?, :boolean, required: true, doc: "whether the button A pushes this tile"
   attr :class, :any, default: nil
   attr :rest, :global, doc: "what a push does"
@@ -128,11 +131,16 @@ defmodule OracWeb.Parts do
       {@rest}
     >
       <span class="tile-text">
-        <span :if={@state in [:on, :changing, :failed]} class="tile-mark">
-          <.mark state={@state} />
+        <span :if={@state not in [nil, :off]} class="tile-mark">
+          <%= if @state == :on and @says do %>
+            {@says}
+          <% else %>
+            <.mark state={@state} />
+          <% end %>
         </span>
         {@name}
       </span>
+      <span :if={@opens?} class="arrow"><.icon name="more" class="h-6" /></span>
       <span :if={@ring?} class="ring-name">{Buttons.name(:push)}</span>
     </button>
     """
@@ -141,6 +149,7 @@ defmodule OracWeb.Parts do
   # Yellow says that something runs. A room that is off is a room at rest, so its tile does not shine.
   defp look(:on, true), do: "light bg-yellow text-ink"
   defp look(:on, false), do: "bg-edge text-paper"
+  defp look(:no_answer, _shines?), do: "dim"
   defp look(_state, _shines?), do: "bg-(--key) text-paper"
 
   # The mark says what the colour says, for a person who cannot tell the colours apart.
@@ -155,6 +164,12 @@ defmodule OracWeb.Parts do
   defp mark(%{state: :changing} = assigns) do
     ~H"""
     <.lamps count={1} class="*:size-(--picture) *:rounded-md" />
+    """
+  end
+
+  defp mark(%{state: :no_answer} = assigns) do
+    ~H"""
+    <span class="sr-only">Not answering</span>
     """
   end
 

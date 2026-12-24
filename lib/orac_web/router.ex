@@ -29,10 +29,9 @@ defmodule OracWeb.Router do
       session: {__MODULE__, :last_room, []} do
       live "/", HouseLive, :home
       live "/rooms", HouseLive, :rooms
-      live "/devices", HouseLive, :devices
       live "/chat", HouseLive, :chat
-      # The id of a device is a path, eg `home/kitchen/samsung-tv`.
-      live "/devices/*device", HouseLive, :device
+      # The id of a room or a device is a path, eg `home/kitchen/samsung-tv`.
+      live "/devices/*id", HouseLive, :devices
     end
   end
 

@@ -2,7 +2,7 @@ defmodule Orac.House.PlanTest do
   use Orac.HouseCase, async: true
 
   alias Orac.Files
-  alias Orac.House.{Key, Keyboard, Plan}
+  alias Orac.House.{Key, Keyboard, OnOff, Plan}
 
   @sound [:volume_up, :volume_down, :mute]
 
@@ -230,13 +230,34 @@ defmodule Orac.House.PlanTest do
     test "success: each room has its own devices, by plain names" do
       assert Map.new(made_up(), &{&1.name, Enum.map(&1.devices, fn device -> device.name end)}) ==
                %{
-                 "Living Room" => ["TV", "TV Box", "Apple TV", "Game Console", "Speaker"],
-                 "Kitchen" => ["Samsung TV", "Apple TV"],
-                 "Bedroom" => ["Roku"],
+                 "Home" => ["Outside Lights", "Blankets", "Garden Lights", "Porch Light"],
+                 "Living Room" =>
+                   ["Lights", "Reading Lamp", "Ceiling", "Christmas Tree", "Heated Throw"] ++
+                     ["TV", "TV Box", "Apple TV", "Game Console", "Speaker"],
+                 "Kitchen" => ["Lights", "Worktop", "Coffee Machine", "Samsung TV", "Apple TV"],
+                 "Bedroom" => ["Lights", "Bedside Lamp", "Electric Blanket", "Roku"],
                  "Guest Room" => ["Samsung TV", "Apple TV"],
                  "Loft" => ["Apple TV"],
-                 "Garage" => []
+                 "Garage" => [],
+                 "Stairs" => ["Lights", "Stairs Light"]
                }
+    end
+
+    test "success: a group of the house has things of several rooms, and a plug can be a light" do
+      [home | rooms] = made_up()
+      assert home.house?
+
+      assert for(%{group?: true} = group <- home.on_off, do: {group.name, OnOff.entities(group)}) ==
+               [
+                 {"Blankets",
+                  ["switch.bedroom_electric_blanket", "switch.living_room_heated_throw"]},
+                 {"Outside Lights", ["light.porch", "light.garden"]}
+               ]
+
+      living_room = Enum.find(rooms, &(&1.name == "Living Room"))
+      lights = Plan.on_off(living_room, living_room.lights)
+      assert "switch.living_room_christmas_tree" in OnOff.entities(lights)
+      refute "switch.living_room_heated_throw" in OnOff.entities(lights)
     end
 
     test "success: each room has a tile for what a person can do there, and off if something goes off" do
@@ -246,7 +267,9 @@ defmodule Orac.House.PlanTest do
                "Bedroom" => ["Watch Roku"],
                "Guest Room" => ["Watch Apple TV", "Off"],
                "Loft" => ["Watch Apple TV", "Off"],
-               "Garage" => []
+               "Home" => [],
+               "Garage" => [],
+               "Stairs" => []
              }
     end
 

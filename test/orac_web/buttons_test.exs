@@ -57,11 +57,15 @@ defmodule OracWeb.ButtonsTest do
   end
 
   describe "a device" do
-    # The made-up house, with which the app starts.
+    # The made-up house, with which the app starts. A tile that turns its thing on and off is the key for both.
+    @on_its_tile %{acts: [:power_on, :power_off], opens: []}
+
     test "invariant: each key of each device in the house has a button of its own" do
-      for %{devices: devices} <- House.rooms(), %{has: has, panel: panel} <- devices do
+      for %{devices: devices} <- House.rooms(),
+          %{has: has, panel: panel, push: push} <- devices do
         buttons = Buttons.of_panel(:device, panel.rows, has)
         keys = if :play_pause in has, do: has -- [:play, :pause], else: has
+        keys = keys -- @on_its_tile[push]
 
         for action <- @ways ++ for(key <- keys, do: {:key, key}),
             do: assert(does(:device, buttons, action) == [action])
@@ -137,10 +141,38 @@ defmodule OracWeb.ButtonsTest do
     assert actions |> Enum.reject(&is_nil/1) |> Enum.sort() == Enum.sort(@ways)
   end
 
-  test "success: in both lists a number is a room, and on a remote it is a key" do
-    for list <- [:rooms, :devices], do: assert(Buttons.action(list, "Digit3") == {:room, 3})
+  # The whole house has the 0.
+  test "success: among the rooms a number is a room, and on a remote it is a key" do
+    for number <- 0..9 do
+      assert Buttons.action(:rooms, "Digit#{number}") == {:room, number}
+      assert Buttons.name({:room, number}) == "#{number}"
+    end
+
     assert Buttons.action(:remote, "Digit3", remote()) == {:key, :digit_3}
-    assert Buttons.name({:room, 3}) == "3"
+  end
+
+  describe "the tiles of a room" do
+    # The page of the devices has two keys for all lights of the room together.
+    @dims [:brightness_down, :brightness_up]
+
+    test "success: L and R make the lights darker and brighter, and the arrows still move the ring" do
+      buttons = Buttons.of_panel(:devices, [single(@dims)], @dims)
+      assert Buttons.action(:devices, "KeyL", buttons) == {:key, :brightness_down}
+      assert Buttons.action(:devices, "KeyR", buttons) == {:key, :brightness_up}
+      assert Buttons.action(:devices, "ArrowUp", buttons) == {:ring, :up}
+    end
+
+    test "success: X opens what a tile has more than its push, and on a remote it is Home" do
+      for page <- [:devices, :group], do: assert(Buttons.action(page, "KeyX") == :more)
+      assert Buttons.action(:remote, "KeyX", remote()) == {:key, :home}
+      assert Buttons.name(:more) == "X"
+    end
+
+    test "success: a thing with tiles has the ring, and its keys take buttons that are free" do
+      buttons = Buttons.of_panel(:group, [[{:block, :brightness}]], Panel.keys(:brightness))
+      assert Buttons.action(:group, "KeyA", buttons) == :push
+      assert does(:group, buttons, {:key, :power}) == [{:key, :power}]
+    end
   end
 
   test "failure: a button that has no meaning does nothing" do
