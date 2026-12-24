@@ -1,0 +1,135 @@
+defmodule Orac.Files.Catalog do
+  @moduledoc """
+  The types that a house can use: those that come with Orac, and a person's own in `types/`.
+
+  A person's own type counts before one of Orac with the same name, also where another type builds on it. It can build on
+  that one itself, and so change only a part of it. The same is true for the panel of a type.
+  """
+
+  alias Orac.Files.{Fields, Panel, Source, Type, Word}
+
+  @enforce_keys [:types, :panels]
+  defstruct [:types, :panels]
+
+  @typedoc "Each type by its id, and the rows of each panel. A type is `:lost` when its own file has a mistake that it cannot do without."
+  @type t :: %__MODULE__{
+          types: %{String.t() => Type.t() | :lost},
+          panels: %{String.t() => [[Panel.word()]]}
+        }
+
+  @doc "The types from these files, and what is wrong in each file."
+  @spec read(own :: [Source.t()], by_orac :: [Source.t()]) ::
+          {t(), [{Source.t(), Fields.wrong()}]}
+  def read(own, by_orac) do
+    files =
+      for {whose, sources} <- [own: own, by_orac: by_orac],
+          %{kind: :type} = source <- sources,
+          into: %{} do
+        {{whose, source.id}, {source, Fields.read(:type, source.text)}}
+      end
+
+    built =
+      for {at, {source, {_fields, unreadable}}} <- files do
+        {type, wrong} = build(at, files, [])
+        {at, source, type, unreadable ++ wrong}
+      end
+
+    # What a person has takes the place of what Orac has with the same name.
+    types =
+      for whose <- [:by_orac, :own],
+          {{^whose, id}, _source, type, _wrong} <- built,
+          into: %{},
+          do: {id, type}
+
+    panels =
+      for %{kind: :type_panel, id: id} = source <- by_orac ++ own, into: %{}, do: {id, source}
+
+    rows = Map.new(panels, fn {id, source} -> {id, Panel.read(source.text)} end)
+    catalog = %__MODULE__{types: types, panels: rows}
+
+    wrong = for {_at, source, _type, wrong} <- built, one <- wrong, do: {source, one}
+    {catalog, wrong ++ Enum.flat_map(Map.values(panels), &panel(&1, catalog))}
+  end
+
+  # The type of one file, and what is wrong in this file. `path` has the files that build on it.
+  defp build({_whose, id} = at, files, path) do
+    {_source, {fields, _wrong}} = files[at]
+
+    with %{} <- fields,
+         {:ok, type} <- below(id, fields, files, [at | path]),
+         {%Type{} = type, wrong} <- Type.extend(type, fields) do
+      fits = for {name, _line} <- fields[:fits] || [], do: name
+      {%{type | id: id, is: Enum.uniq([id | type.is]), fits: fits}, wrong}
+    else
+      :lost -> {:lost, []}
+      {:error, wrong} -> {:lost, wrong}
+      {:lost, wrong} -> {:lost, wrong}
+    end
+  end
+
+  # What the lines of a file change: the type that it builds on, or else what `can` says.
+  defp below(_id, %{type: _type, can: [{_word, line} | _]}, _files, _path),
+    do: {:error, [{line, "take this line out, because the line type says it already"}]}
+
+  defp below(id, %{can: can}, _files, _path), do: Type.first(id, can)
+
+  defp below(id, fields, files, path) do
+    {on, line} = fields[:type] || {id, nil}
+    on = Word.slug(on)
+    at = Enum.find([own: on, by_orac: on], &(is_map_key(files, &1) and &1 not in path))
+
+    case at && build(at, files, path) do
+      nil ->
+        {:error, [{line, no_type(on, line, files, path)}]}
+
+      {:lost, _its_own_mistakes} ->
+        {:error, [{line, "the type #{on} has a mistake in its own file"}]}
+
+      {type, _its_own_mistakes} ->
+        {:ok, type}
+    end
+  end
+
+  defp no_type(_on, nil, _files, _path), do: "write what this type builds on, eg type: player"
+
+  defp no_type(on, _line, files, path) do
+    if Enum.any?(path, &(elem(&1, 1) == on)),
+      do: "this type builds on itself",
+      else: unknown(on, for({{_whose, id}, _file} <- files, uniq: true, do: id))
+  end
+
+  defp panel(%{id: id} = source, catalog) do
+    case catalog.types[id] do
+      nil ->
+        [{source, {nil, unknown(id, Map.keys(catalog.types))}}]
+
+      :lost ->
+        []
+
+      type ->
+        {_rows, wrong} = Panel.parts(catalog.panels[id], Type.words(type), Type.a(type))
+        for one <- wrong, do: {source, one}
+    end
+  end
+
+  defp unknown(id, ids), do: "there is no type #{id}#{Word.hint(id, ids)}"
+
+  @doc "The type with this name, or what is wrong with the name."
+  @spec type(t(), String.t()) :: {:ok, Type.t()} | {:error, String.t()}
+  def type(catalog, name) do
+    id = Word.slug(name)
+
+    case catalog.types do
+      %{^id => :lost} -> {:error, "the type #{id} has a mistake in its own file"}
+      %{^id => type} -> {:ok, type}
+      _other_types -> {:error, unknown(name, Map.keys(catalog.types))}
+    end
+  end
+
+  @doc "The rows of the standard panel for a thing of this type: the ones of the nearest type that has a panel."
+  @spec standard(t(), Type.t()) :: [[Orac.House.Panel.draft()]]
+  def standard(catalog, type) do
+    rows = Enum.find_value(type.is, [], &catalog.panels[&1])
+    rows |> Panel.parts(Type.words(type), Type.a(type)) |> elem(0)
+  end
+end

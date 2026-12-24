@@ -1,0 +1,61 @@
+defmodule Orac.Files.Index do
+  @moduledoc """
+  Finds the thing that a line names: a device, an activity or a room.
+
+  A line can have the name of its file, or the name that a person sees. `sonos` is a thing in the same folder, or beside
+  the rooms. `kitchen/roku` is one of another room, and `home/kitchen/roku` one of another house.
+  """
+
+  alias Orac.Files.Word
+
+  @typedoc """
+  A thing. `folder` is the id of its room, or of its house. `name` is the one that a person sees. With `lost?`, its own
+  file has a mistake, so it is there only for the lines that name it.
+  """
+  @type thing :: %{
+          :id => String.t(),
+          :folder => String.t(),
+          :name => String.t(),
+          optional(atom()) => term()
+        }
+
+  @doc "The thing with this name for a file in this folder, or what is wrong with the name."
+  @spec find([thing()], String.t(), folder :: String.t()) :: {:ok, thing()} | {:error, String.t()}
+  def find(things, text, folder) do
+    path = text |> String.split("/") |> Enum.map_join("/", &Word.slug/1)
+    [location | _room] = String.split(folder, "/")
+
+    by_path = for start <- [folder <> "/", location <> "/", ""], do: &(&1.id == start <> path)
+
+    by_name =
+      for near <- [folder, location],
+          do: &(&1.folder == near and Word.slug(&1.name) == Word.slug(text))
+
+    case Enum.find_value(by_path ++ by_name, &Enum.find(things, &1)) do
+      nil -> {:error, "there is no #{text} here#{hint(things, text, folder)}"}
+      thing -> {:ok, thing}
+    end
+  end
+
+  # What the line probably should say. A thing of another room goes by its path, also when it has the very name.
+  defp hint(things, text, folder) do
+    {here, others} = Enum.split_with(things, &(&1.folder == folder))
+    here = for one <- here, word <- [Path.basename(one.id), one.name], do: {word, word}
+
+    others =
+      for one <- others,
+          path = path(one, folder),
+          word <- [path, Path.basename(path), one.name],
+          do: {word, path}
+
+    near = Word.near(text, for({word, _says} <- here ++ others, do: word))
+    Word.is_it(Enum.find_value(here ++ others, fn {word, says} -> if word == near, do: says end))
+  end
+
+  @doc "The way to a thing of another room, for a file in this folder, eg `\"kitchen/roku\"`."
+  @spec path(thing(), folder :: String.t()) :: String.t()
+  def path(%{id: id}, folder) do
+    [location | _room] = String.split(folder, "/")
+    String.replace_prefix(id, location <> "/", "")
+  end
+end

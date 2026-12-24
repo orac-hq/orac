@@ -1,0 +1,229 @@
+defmodule Orac.Files do
+  @moduledoc """
+  Reads the files of a house.
+
+  A person has a small text file for each thing, eg `home/living-room/lamp.device`. `read/2` takes the text of all of them,
+  and gives the houses that they describe, and each mistake with its file, its line and what to write there. It has no
+  side effect, and it does not read the disk. So a test can give it any files.
+
+  A mistake costs as little as possible. A wrong line is left out, and the rest of the file counts. A device is missing
+  only when nobody can read a line that it needs, as `Orac.Files.Fields` says.
+  """
+
+  alias Orac.Files.{Activity, Catalog, Device, Entities, Fields, Mistake, Panel, Place, Source}
+  alias Orac.Files.{Standard, Type, Word}
+
+  @doc """
+  The houses that these files describe, and every mistake in them, in the order of the files.
+
+  `files` has the text of each file by its path. `names` has the entities of Home Assistant, each with its name. With
+  `nil`, nobody checks whether an entity is there.
+  """
+  @spec read(%{(path :: String.t()) => String.t()}, Entities.names()) ::
+          {[Place.t()], [Mistake.t()]}
+  def read(files, names \\ nil) do
+    {sources, misplaced} = Source.all(files)
+    {by_orac, []} = Source.all(Standard.files())
+    {catalog, wrong_types} = Catalog.read(sources, by_orac)
+
+    read =
+      for source <- sources, lines?(source), do: {source, Fields.read(source.kind, source.text)}
+
+    unreadable = for {source, {_fields, wrong}} <- read, one <- wrong, do: {source, one}
+
+    {devices, wrong_devices} = devices(read, catalog, names)
+    {rooms, houses} = places(sources, read)
+    {activities, wrong_activities} = activities(read, devices, rooms, names)
+
+    panels = for %{kind: :panel} = source <- sources, into: %{}, do: {source.id, source}
+    {devices, wrong_device_panels} = each(devices, &device_panel(&1, panels, devices, catalog))
+    {activities, wrong_activity_panels} = each(activities, &activity_panel(&1, panels, devices))
+    {houses, wrong_place_panels} = each(houses, &house(&1, rooms, devices ++ activities, panels))
+    alone = alone(panels, devices ++ activities ++ rooms ++ houses)
+
+    wrong =
+      Enum.concat([
+        wrong_types,
+        unreadable,
+        wrong_devices,
+        wrong_activities,
+        wrong_device_panels,
+        wrong_activity_panels,
+        wrong_place_panels,
+        alone
+      ])
+
+    {houses, mistakes(misplaced ++ Enum.map(wrong, &mistake/1))}
+  end
+
+  defp lines?(source), do: source.kind in [:device, :activity, :room, :location]
+
+  defp mistake({source, {line, text}}),
+    do: %Mistake{location: source.location, file: source.file, line: line, text: text}
+
+  # What a file misses can stand in a line that nobody can read. So a person first reads about that line.
+  defp mistakes(mistakes) do
+    with_line = for %{line: line} = one when line != nil <- mistakes, do: {one.location, one.file}
+
+    mistakes
+    |> Enum.reject(&(&1.line == nil and {&1.location, &1.file} in with_line))
+    |> Enum.sort_by(&{&1.location, &1.file, &1.line})
+  end
+
+  # Changes each value, and collects what is wrong.
+  defp each(values, change) do
+    {values, wrong} = values |> Enum.map(change) |> Enum.unzip()
+    {values, Enum.concat(wrong)}
+  end
+
+  defp devices(read, catalog, names) do
+    {found, wrong} =
+      each(for({%{kind: :device}, _read} = one <- read, do: one), fn
+        {source, {:lost, _wrong}} ->
+          {{source, %{}, lost(source)}, []}
+
+        {source, {fields, _wrong}} ->
+          {device, wrong} = Device.new(source, fields, catalog, names)
+          {{source, fields, or_lost(device, source)}, for(one <- wrong, do: {source, one})}
+      end)
+
+    things = for {_source, _fields, thing} <- found, do: thing
+
+    {devices, wrong_names} =
+      each(found, fn
+        {source, fields, %Device{} = device} ->
+          {device, wrong} = Device.join(device, fields, things)
+          {device, for(one <- wrong, do: {source, one})}
+
+        {_source, _fields, lost} ->
+          {lost, []}
+      end)
+
+    taken = for {source, _read} <- read, do: source.id
+    lights = Device.lights(for(%Device{} = one <- devices, do: one), taken, catalog)
+    {devices ++ lights, wrong ++ wrong_names}
+  end
+
+  # A thing whose own file has a mistake stays here with this mark. So a line that names it is not wrong too, and a person
+  # reads about each mistake once.
+  defp lost(source),
+    do: %{id: source.id, folder: source.folder, name: Word.title(source.name), lost?: true}
+
+  defp or_lost(:lost, source), do: lost(source)
+  defp or_lost(thing, _source), do: thing
+
+  # The rooms and the houses, with nothing in them. Each folder is one.
+  defp places(sources, read) do
+    fields =
+      for {%{kind: kind, id: id}, {%{} = fields, _wrong}} <- read,
+          kind in [:room, :location],
+          into: %{} do
+        {id, fields}
+      end
+
+    folders = for %{folders: folders, location: "" <> _name} <- sources, uniq: true, do: folders
+
+    rooms =
+      for [location, room] <- folders, house = Word.slug(location) do
+        place(house <> "/" <> Word.slug(room), house, room, fields)
+      end
+
+    houses =
+      for [location | _room] <- folders, do: place(Word.slug(location), "", location, fields)
+
+    {Enum.uniq_by(rooms, & &1.id), Enum.uniq_by(houses, & &1.id)}
+  end
+
+  defp place(id, folder, name, fields) do
+    fields = fields[id] || %{}
+    {area, _line} = fields[:area] || {nil, nil}
+    {address, _line} = fields[:home_assistant] || {nil, nil}
+    {name, _line} = fields[:name] || {area || Word.title(name), nil}
+    %Place{id: id, folder: folder, name: name, area: area, home_assistant: address}
+  end
+
+  # The activities of the files, then one for each player that needs no file for it. A thing behind a hub does need one,
+  # because the hub has the steps.
+  defp activities(read, devices, rooms, names) do
+    {found, wrong} =
+      each(for({%{kind: :activity}, _read} = one <- read, do: one), fn
+        {source, {:lost, _wrong}} ->
+          {lost(source), []}
+
+        {source, {fields, _wrong}} ->
+          {activity, wrong} = Activity.new(source, fields, devices ++ rooms, names)
+          {or_lost(activity, source), for(one <- wrong, do: {source, one})}
+      end)
+
+    taken = for {source, _read} <- read, do: source.id
+
+    by_themselves =
+      for %Device{hub: nil, show?: true} = player <- devices,
+          Device.is?(player, "player"),
+          activity = Activity.watch(player),
+          activity.id not in taken,
+          do: activity
+
+    {found ++ by_themselves, wrong}
+  end
+
+  # ---- The panels
+
+  defp device_panel(%Device{} = device, panels, devices, catalog) do
+    members = for %Device{id: id} = one <- devices, id in device.members, do: one
+    tiles = for one <- members, word <- Place.names(one), do: {word, {:tile, one.id, nil}}
+    device = %{device | standard: Catalog.standard(catalog, device.type)}
+    rows(device, panels, tiles ++ Type.words(device.type), Type.a(device.type))
+  end
+
+  defp device_panel(lost, _panels, _devices, _catalog), do: {lost, []}
+
+  defp activity_panel(%Activity{} = activity, panels, devices) do
+    remote = Enum.find(devices, &(&1.id == activity.remote))
+    words = if remote, do: Type.words(remote.type), else: Panel.words()
+    rows(activity, panels, words, "this activity")
+  end
+
+  defp activity_panel(lost, _panels, _devices), do: {lost, []}
+
+  # The thing with the rows of its own panel, or with the standard ones.
+  defp rows(thing, panels, words, whose) do
+    case panels[thing.id] do
+      nil ->
+        {%{thing | rows: thing.standard}, []}
+
+      source ->
+        {rows, wrong} = source.text |> Panel.read() |> Panel.parts(words, whose)
+        {%{thing | rows: rows}, for(one <- wrong, do: {source, one})}
+    end
+  end
+
+  # A house with its rooms, and the panel of each.
+  defp house(house, rooms, things, panels) do
+    things = for one <- things, String.starts_with?(one.id, house.id <> "/"), do: one
+    devices = fn folder -> for %Device{folder: ^folder} = one <- things, do: one end
+    activities = fn folder -> for %Activity{folder: ^folder} = one <- things, do: one end
+
+    {rooms, wrong_rooms} =
+      each(for(room <- rooms, room.folder == house.id, do: room), fn room ->
+        room = Place.furnish(room, devices.(room.id), activities.(room.id))
+        rows(room, panels, Place.words(room, things), "this room")
+      end)
+
+    house = Place.build(house, rooms, devices.(house.id), activities.(house.id))
+    {house, wrong} = rows(house, panels, Place.words(house, things), "this house")
+    {Place.arrange(house, house.rows), wrong_rooms ++ wrong}
+  end
+
+  # The panels of something that is not there.
+  defp alone(panels, things) do
+    ids = for thing <- things, do: thing.id
+
+    for {id, source} <- panels, id not in ids do
+      alike = for other <- ids, Path.dirname(other) == source.folder, do: Path.basename(other)
+
+      {source,
+       {nil, "there is no #{source.name} beside this panel#{Word.hint(source.name, alike)}"}}
+    end
+  end
+end

@@ -1,0 +1,45 @@
+# It has one key for HDMI, and none for each socket.
+type: tv
+fits: samsungtv
+keys:
+  Up: KEY_UP
+  Down: KEY_DOWN
+  Left: KEY_LEFT
+  Right: KEY_RIGHT
+  OK: KEY_ENTER
+  Back: KEY_RETURN
+  Home: KEY_HOME
+  Menu: KEY_MENU
+  Guide: KEY_GUIDE
+  Info: KEY_INFO
+  Exit: KEY_EXIT
+  List: KEY_CH_LIST
+  Volume up: KEY_VOLUP
+  Volume down: KEY_VOLDOWN
+  Mute: KEY_MUTE
+  Channel up: KEY_CHUP
+  Channel down: KEY_CHDOWN
+  Play: KEY_PLAY
+  Pause: KEY_PAUSE
+  Stop: KEY_STOP
+  Rewind: KEY_REWIND
+  Fast forward: KEY_FF
+  Red: KEY_RED
+  Green: KEY_GREEN
+  Yellow: KEY_YELLOW
+  Blue: KEY_CYAN
+  0: KEY_0
+  1: KEY_1
+  2: KEY_2
+  3: KEY_3
+  4: KEY_4
+  5: KEY_5
+  6: KEY_6
+  7: KEY_7
+  8: KEY_8
+  9: KEY_9
+  Last channel: KEY_PRECH
+inputs:
+  Input: KEY_SOURCE
+  TV: KEY_TV
+  HDMI: KEY_HDMI

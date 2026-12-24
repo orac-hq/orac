@@ -1,0 +1,854 @@
+defmodule Orac.FilesTest do
+  use ExUnit.Case, async: true
+
+  alias Orac.Files
+  alias Orac.Files.{Activity, Device, Fields, Mistake, Place}
+  alias Orac.House.Panel
+
+  # A house that has each line that a file can have.
+  @house %{
+    "types/my-player.device" => """
+    # A player that nobody else has.
+    type: player
+    fits: my_integration
+    keys:
+      OK: select
+      Prime Video: launch_prime
+    inputs:
+      Cable: aux
+    rename:
+      OK: Select
+    without: Volume
+    ask: Off
+    off after: 4 hours
+    wakes by: OK
+    """,
+    "types/my-player.orac" => "Select, Inputs\n",
+    "types/robot.device" => "can: power, modes\n",
+    "home/home.location" => """
+    home assistant: http://homeassistant.local
+    name: Our House
+    """,
+    "home/home.orac" => "Blankets, Outside Lights, Good Night\n",
+    "home/blankets.device" => """
+    type: group
+    all: blanket
+    """,
+    "home/outside-lights.device" => """
+    type: group
+    devices: front-door/lamp, garden/fairy-lights
+    """,
+    "home/good-night.activity" => """
+    start:
+      - tv-room: Off
+      - blankets: Off
+      - front-door/lamp: Off
+    """,
+    "home/front-door/lamp.device" => """
+    type: light
+    entity: light.front_door
+    """,
+    "home/garden/fairy-lights.device" => """
+    type: light
+    entity: switch.fairy_lights
+    """,
+    # This folder has another name than its area.
+    "home/tv-room/tv-room.room" => """
+    area: Living Room
+    """,
+    "home/tv-room/tv-room.orac" => """
+    Watch TV, Watch Apple TV, Off, Lights
+    Christmas Tree
+    ...
+    """,
+    "home/tv-room/lamp.device" => """
+    type: light
+    entity: light.living_room_lamp
+    name: Reading Lamp
+    """,
+    "home/tv-room/christmas-tree.device" => """
+    type: switch
+    entity: switch.christmas_tree
+    """,
+    "home/tv-room/samsung-tv.device" => """
+    type: tv
+    hub: remote.living_room
+    hub name: Living Room TV
+    sound: sonos
+    seen by: sonos
+    wakes by: Power
+    rename:
+      HDMI 1: TV Box
+      HDMI 2: Apple TV
+      HDMI 3: Steam
+    without: HDMI 4, Record
+    keys:
+      Prime Video: Amazon
+    inputs:
+      Record Player: Aux
+    """,
+    "home/tv-room/samsung-tv.orac" => """
+    # Samsung TV
+    On, Off, HDMI 1, [PlayStation](HDMI 2)
+    Remote
+    """,
+    "home/tv-room/sonos.device" => """
+    type: speaker
+    entity: media_player.living_room_speaker
+    """,
+    "home/tv-room/apple-tv.device" => """
+    type: apple-tv
+    entity: media_player.living_room_apple_tv
+    hub: remote.living_room
+    hub name: Living Room Apple TV
+    sound: sonos
+    """,
+    "home/tv-room/watch-tv.activity" => """
+    hub: remote.living_room
+    hub name: Watch TV
+    remote: samsung-tv
+    """,
+    "home/tv-room/watch-apple-tv.activity" => """
+    name: Movies
+    hub: remote.living_room
+    hub name: Watch Apple TV
+    remote: apple-tv
+    before off: Back
+    """,
+    "home/kitchen/kitchen.room" => "name: The Kitchen\n",
+    "home/kitchen/samsung-tv.device" => """
+    type: samsung-tv
+    entity: media_player.kitchen_tv
+    """,
+    "home/kitchen/apple-tv.device" => """
+    type: apple-tv
+    entity: media_player.kitchen_apple_tv
+    sound: samsung-tv
+    input: HDMI
+    """,
+    "home/kitchen/watch-apple-tv.activity" => """
+    remote: apple-tv
+    start:
+      - samsung-tv: On
+      - samsung-tv: HDMI
+      - apple-tv: On
+    stop:
+      - apple-tv: Off
+      - samsung-tv: Off
+    """,
+    "home/kitchen/freezer.device" => """
+    type: switch
+    entity: switch.freezer
+    ask: Off
+    """,
+    "home/kitchen/plug.device" => "entity: switch.plug\n",
+    "home/bedroom/roku.device" => """
+    type: roku
+    entity: media_player.bedroom_roku
+    """,
+    "home/bedroom/blanket.device" => """
+    type: blanket
+    entity: switch.blanket
+    off after: 90 minutes
+    """,
+    "home/bedroom/heater.device" => """
+    type: heater
+    entity: switch.heater
+    show: no
+    """,
+    "home/guest-room/chandelier.device" => """
+    type: light
+    entity: light.bulb_1, light.bulb_2
+    """,
+    "home/garage/garage.room" => ""
+  }
+
+  # What a read of these files gives, as a test can look at it: each thing by its id, and each message.
+  defp read(files, names \\ nil) do
+    {houses, mistakes} = Files.read(files, names)
+    places = Enum.flat_map(houses, &[&1 | &1.rooms])
+    things = Enum.flat_map(places, &[&1 | &1.devices ++ &1.activities])
+    %{things: Map.new(things, &{&1.id, &1}), messages: Enum.map(mistakes, &Mistake.message/1)}
+  end
+
+  # The house with other files in it.
+  defp change(files), do: Map.merge(@house, files)
+
+  # The ids of the things that are not the same in both.
+  defp changed(before, now) do
+    ids = Enum.uniq(Map.keys(before) ++ Map.keys(now))
+    ids |> Enum.reject(&(before[&1] == now[&1])) |> Enum.sort()
+  end
+
+  # The words on the keys of a device.
+  defp words(%Device{type: type}), do: for(%{words: [word | _old]} <- type.keys, do: word)
+
+  # Each way to a key: the command of the device itself, and the one of its hub.
+  defp ways(device, key) do
+    [found] = for %{key: ^key} = one <- device.type.keys, do: {one.command, one.by_hub}
+    found
+  end
+
+  setup_all do
+    read(@house)
+  end
+
+  describe "a whole house" do
+    test "success: it has no mistake", %{messages: messages} do
+      assert messages == []
+    end
+
+    test "invariant: it has each line that a file can have" do
+      kinds = [
+        device: "home/",
+        activity: "home/",
+        room: "home/",
+        location: "home/",
+        type: "types/"
+      ]
+
+      for {kind, folder} <- kinds, {_name, word, _how, _says} <- Fields.lines(kind) do
+        ending = if kind == :type, do: ".device", else: ".#{kind}"
+
+        texts =
+          for {path, text} <- @house,
+              String.starts_with?(path, folder),
+              Path.extname(path) == ending,
+              do: text
+
+        assert Enum.any?(texts, &(&1 =~ ~r/^#{word}:/m)),
+               "no example has the line #{word}: for a #{kind}"
+      end
+    end
+
+    test "success: the house has the address, the name and the rooms", %{things: things} do
+      assert %Place{name: "Our House", home_assistant: "http://homeassistant.local"} =
+               things["home"]
+
+      assert Enum.map(things["home"].rooms, & &1.name) ==
+               [
+                 "Bedroom",
+                 "Front Door",
+                 "Garage",
+                 "Garden",
+                 "Guest Room",
+                 "Living Room",
+                 "The Kitchen"
+               ]
+    end
+
+    test "success: a room is a folder, and it can have the name of another area", %{
+      things: things
+    } do
+      assert %Place{name: "Living Room", area: "Living Room"} = things["home/tv-room"]
+
+      assert %Place{name: "Garage", area: nil, devices: [], activities: []} =
+               things["home/garage"]
+    end
+
+    test "success: two lines are a whole device", %{things: things} do
+      assert %Device{name: "Christmas Tree", entities: ["switch.christmas_tree"], hub: nil} =
+               tree = things["home/tv-room/christmas-tree"]
+
+      assert tree.type.is == ["switch"]
+      assert words(tree) == ["On", "Off"]
+    end
+
+    test "success: a thing behind a hub has the keys of the hub, without what its file leaves out",
+         %{things: things} do
+      tv = things["home/tv-room/samsung-tv"]
+
+      assert tv.hub == %{entity: "remote.living_room", name: "Living Room TV"}
+      assert {tv.sound, tv.seen_by} == {"home/tv-room/sonos", "home/tv-room/sonos"}
+      assert tv.type.wakes_by == :power
+      assert ways(tv, :input_hdmi_1) == {nil, "InputHdmi1"}
+      assert ways(tv, "Prime Video") == {nil, "Amazon"}
+      assert "TV Box" in words(tv)
+      assert "Record Player" in words(tv)
+      refute "HDMI 4" in words(tv)
+      refute "Record" in words(tv)
+    end
+
+    test "success: with an entity too, a thing keeps both ways to its keys", %{things: things} do
+      apple_tv = things["home/tv-room/apple-tv"]
+
+      assert apple_tv.entities == ["media_player.living_room_apple_tv"]
+      assert ways(apple_tv, :ok) == {"select", "Select"}
+    end
+
+    test "success: a player can say the input of its TV", %{things: things} do
+      assert %Device{input: :input_hdmi, sound: "home/kitchen/samsung-tv"} =
+               things["home/kitchen/apple-tv"]
+    end
+
+    test "success: a chandelier has all its bulbs", %{things: things} do
+      assert %Device{name: "Chandelier", entities: ["light.bulb_1", "light.bulb_2"]} =
+               things["home/guest-room/chandelier"]
+    end
+
+    test "success: a thing goes off after its own time, or after the one of its type", %{
+      things: things
+    } do
+      assert things["home/bedroom/blanket"].type.off_after == 90 * 60
+      assert things["home/bedroom/heater"].type.off_after == 2 * 60 * 60
+      assert things["home/tv-room/christmas-tree"].type.off_after == nil
+    end
+
+    test "success: a freezer asks before its Off", %{things: things} do
+      assert things["home/kitchen/freezer"].type.ask == [:power_off]
+    end
+
+    test "success: a thing with show: no is there, and nobody sees it", %{things: things} do
+      assert things["home/bedroom/heater"].show? == false
+      assert things["home/bedroom/blanket"].show? == true
+    end
+
+    test "success: a plug with no type says that nobody knows what is in it", %{things: things} do
+      assert %Device{named?: false, type: %{id: "switch"}} = things["home/kitchen/plug"]
+      assert %Device{named?: true} = things["home/kitchen/freezer"]
+    end
+  end
+
+  describe "a group" do
+    test "success: it takes everything of a type, or the devices that it names", %{things: things} do
+      assert things["home/blankets"].members == ["home/bedroom/blanket"]
+
+      assert things["home/outside-lights"].members == [
+               "home/front-door/lamp",
+               "home/garden/fairy-lights"
+             ]
+    end
+
+    test "success: all the lights of a room are one", %{things: things} do
+      assert %Device{name: "Lights", members: ["home/tv-room/lamp"]} =
+               things["home/tv-room/lights"]
+
+      refute is_map_key(things, "home/bedroom/lights")
+    end
+
+    test "success: a person's own group with the name Lights takes its place" do
+      files = %{
+        "home/tv-room/lights.device" => "type: group\ndevices: christmas-tree\nname: All Lights\n"
+      }
+
+      %{messages: messages, things: %{"home/tv-room/lights" => lights}} = read(change(files))
+      assert messages == []
+      assert {lights.name, lights.members} == {"All Lights", ["home/tv-room/christmas-tree"]}
+    end
+
+    test "invariant: all leaves out what is hidden, and what is in another room" do
+      files = %{
+        "home/kitchen/all.device" => "type: group\nall: switch\n",
+        "home/all.device" => "type: group\nall: heater\n"
+      }
+
+      %{messages: messages, things: things} = read(change(files))
+      assert messages == []
+      assert things["home/kitchen/all"].members == ["home/kitchen/freezer", "home/kitchen/plug"]
+      assert things["home/all"].members == ["home/bedroom/blanket"]
+    end
+  end
+
+  describe "an activity" do
+    test "success: the hub does its steps, and a key can go out before the Off", %{things: things} do
+      assert %Activity{
+               name: "Movies",
+               hub: %{entity: "remote.living_room", name: "Watch Apple TV"},
+               remote: "home/tv-room/apple-tv",
+               before_off: :back
+             } = things["home/tv-room/watch-apple-tv"]
+    end
+
+    test "success: with no hub, it has its own steps in their order", %{things: things} do
+      watch = things["home/kitchen/watch-apple-tv"]
+
+      assert for(%{thing: thing, key: key} <- watch.start, do: {thing, key}) == [
+               {"home/kitchen/samsung-tv", :power_on},
+               {"home/kitchen/samsung-tv", :input_hdmi},
+               {"home/kitchen/apple-tv", :power_on}
+             ]
+
+      assert for(%{thing: thing, key: key} <- watch.stop, do: {thing, key}) == [
+               {"home/kitchen/apple-tv", :power_off},
+               {"home/kitchen/samsung-tv", :power_off}
+             ]
+    end
+
+    test "success: one for the whole house can name a room, a group and a device", %{
+      things: things
+    } do
+      assert for(%{thing: thing, key: :power_off} <- things["home/good-night"].start, do: thing) ==
+               ["home/tv-room", "home/blankets", "home/front-door/lamp"]
+    end
+
+    test "success: a player brings its own, and needs no file for it", %{things: things} do
+      assert %Activity{name: "Watch Roku", remote: "home/bedroom/roku", start: []} =
+               things["home/bedroom/watch-roku"]
+    end
+  end
+
+  describe "a panel" do
+    test "success: a thing with no panel of its own has the one of its type", %{things: things} do
+      assert things["home/tv-room/lamp"].rows == [[{:block, :brightness}, {:block, :colours}]]
+      assert things["home/tv-room/christmas-tree"].rows == []
+      assert things["home/tv-room/sonos"].rows == [[{:block, :volume}]]
+
+      assert things["home/kitchen/samsung-tv"].rows == [
+               [{:key, :power_on, nil}, {:key, :power_off, nil}, {:block, :inputs}, :rest],
+               [{:block, :remote}]
+             ]
+    end
+
+    test "success: a panel beside the thing counts before the one of its type", %{things: things} do
+      tv = things["home/tv-room/samsung-tv"]
+
+      assert tv.rows == [
+               [{:key, :power_on, nil}, {:key, :power_off, nil}, {:key, :input_hdmi_1, nil}] ++
+                 [{:key, :input_hdmi_2, "PlayStation"}],
+               [{:block, :remote}]
+             ]
+
+      assert [[{:key, :power_on, nil} | _more], [{:block, :remote}]] = tv.standard
+    end
+
+    test "success: the row of a room has its activities, its Off and its lights", %{
+      things: things
+    } do
+      assert %Place{off: "home/kitchen/off", rows: rows} = things["home/kitchen"]
+
+      assert rows == [
+               [{:tile, "home/kitchen/watch-apple-tv", nil}, {:tile, "home/kitchen/off", nil}],
+               [:rest]
+             ]
+
+      assert %Place{off: nil} = things["home/bedroom"]
+    end
+
+    test "success: the things of a room are in the order of a standard panel" do
+      files = %{
+        "home/attic/speaker.device" => "type: speaker\nentity: media_player.a\n",
+        "home/attic/tv.device" => "type: tv\nentity: media_player.b\n",
+        "home/attic/robot.device" => "type: robot\nentity: vacuum.c\n",
+        "home/attic/plug.device" => "type: switch\nentity: switch.d\n",
+        "home/attic/b.device" => "type: light\nentity: light.e\n",
+        "home/attic/a.device" => "type: light\nentity: light.f\n"
+      }
+
+      %{messages: messages, things: things} = read(change(files))
+      assert messages == []
+
+      assert Enum.map(things["home/attic"].devices, & &1.name) ==
+               ~w(Lights A B Plug Robot TV Speaker)
+    end
+
+    test "success: a room can say its own order", %{things: things} do
+      assert things["home/tv-room"].rows == [
+               for(
+                 name <- ~w(watch-tv watch-apple-tv off lights),
+                 do: {:tile, "home/tv-room/#{name}", nil}
+               ),
+               [{:tile, "home/tv-room/christmas-tree", nil}],
+               [:rest]
+             ]
+    end
+
+    test "success: a house can name its rooms, and then these come first" do
+      files = %{"home/home.orac" => "Good Night\nThe Kitchen, tv-room\n"}
+
+      %{messages: messages, things: %{"home" => house}} = read(change(files))
+      assert messages == []
+      assert house.rows == [[{:tile, "home/good-night", nil}]]
+
+      assert Enum.map(house.rooms, & &1.name) ==
+               [
+                 "The Kitchen",
+                 "Living Room",
+                 "Bedroom",
+                 "Front Door",
+                 "Garage",
+                 "Garden",
+                 "Guest Room"
+               ]
+    end
+
+    test "success: a panel can have a thing of another room, by its path" do
+      files = %{"home/bedroom/bedroom.orac" => "[Hall](front-door/lamp), ...\n"}
+
+      %{messages: messages, things: %{"home/bedroom" => room}} = read(change(files))
+      assert messages == []
+      assert room.rows == [[{:tile, "home/front-door/lamp", "Hall"}, :rest]]
+    end
+
+    test "invariant: a word that nobody knows keeps its place" do
+      files = %{"home/tv-room/lamp.orac" => "On, Brightnes\n"}
+
+      %{messages: messages, things: %{"home/tv-room/lamp" => lamp}} = read(change(files))
+
+      assert messages == [
+               "tv-room/lamp.orac, line 1: a light has no Brightnes. Is it Brightness?"
+             ]
+
+      assert lamp.rows == [[{:key, :power_on, nil}, {:unknown, "Brightnes"}]]
+    end
+
+    test "success: with the parts that the thing has, the rows make the panel for a screen", %{
+      things: things
+    } do
+      %{rows: rows, standard: standard} = things["home/tv-room/samsung-tv"]
+      has = %{keys: [power_on: "On", input_hdmi_1: "TV Box", input_hdmi_2: "Apple TV", up: "Up"]}
+
+      assert Panel.new(rows, standard, has).rows == [
+               [
+                 {:key, :power_on, "On"},
+                 {:key, :input_hdmi_1, "TV Box"},
+                 {:key, :input_hdmi_2, "PlayStation"}
+               ],
+               [{:block, :remote}]
+             ]
+    end
+  end
+
+  describe "a type" do
+    test "success: a person's own type builds on one of Orac, with a panel beside it" do
+      files = %{"home/garage/player.device" => "type: my-player\nentity: media_player.garage\n"}
+
+      %{messages: messages, things: %{"home/garage/player" => player}} = read(change(files))
+      assert messages == []
+      assert player.type.is == ["my-player", "player"]
+      assert words(player) == ["On", "Off", "Select", "Prime Video", "Cable"]
+      assert ways(player, :ok) == {"select", nil}
+      assert {player.type.ask, player.type.wakes_by} == {[:power_off], :ok}
+      assert player.rows == [[{:key, :ok, nil}, {:block, :inputs}]]
+    end
+
+    test "success: a person's own type counts before the one of Orac, also for those that build on it" do
+      files = %{
+        "types/switch.device" => "type: switch\nask: Off\n",
+        "types/light.orac" => "Brightness\n"
+      }
+
+      %{messages: messages, things: things} = read(change(files))
+      assert messages == []
+      assert things["home/tv-room/christmas-tree"].type.ask == [:power_off]
+      assert things["home/bedroom/heater"].type.ask == [:power_off]
+      assert things["home/tv-room/lamp"].rows == [[{:block, :brightness}]]
+    end
+
+    for {what, line} <- [
+          entity: "entity: light.living_room_lamp",
+          hub: "hub: remote.living_room",
+          "service in a key": "keys:\n  OK: lock.unlock",
+          "list of entities": "devices:\n  - lamp",
+          address: "keys:\n  OK: http://homeassistant.local"
+        ] do
+      test "failure: a type that names something of a house counts for nothing: #{what}" do
+        files = %{
+          "types/strange.device" => "type: player\n" <> unquote(line) <> "\n",
+          "home/garage/player.device" => "type: strange\nentity: media_player.garage\n"
+        }
+
+        assert %{messages: [strange, player], things: things} = read(change(files))
+
+        assert strange =~
+                 "types/strange.device, line 2: a type names nothing of a house, so take this line out"
+
+        assert player ==
+                 "garage/player.device, line 1: the type strange has a mistake in its own file"
+
+        refute is_map_key(things, "home/garage/player")
+      end
+    end
+
+    test "failure: a type that builds on itself says so" do
+      files = %{"types/a.device" => "type: b\n", "types/b.device" => "type: a\n"}
+
+      assert read(files).messages == [
+               "types/a.device, line 1: the type b has a mistake in its own file",
+               "types/b.device, line 1: the type a has a mistake in its own file"
+             ]
+    end
+  end
+
+  describe "a mistake" do
+    @freezer ["type: switch", "entity: switch.freezer", "ask: Off"]
+
+    # A device is missing when nobody can read a line that it needs, also when the word of that line has the mistake.
+    for {line, says} <- [
+          {"typ: switch", "line 1: a device has no line typ. Is it type?"},
+          {"type: swich", "line 1: there is no type swich. Is it switch?"},
+          {"type:switch", "line 1: put a space after the colon, so: type: switch"},
+          {"type:\tswitch", "line 1: use spaces in place of the tab"},
+          {"entity: switch.Freezer",
+           "line 1: write the entity ID in small letters, so: switch.freezer"},
+          {"entity: freezer",
+           "line 1: write an entity ID from Home Assistant, eg light.living_room_lamp"},
+          {"entiy: switch.freezer", "line 1: a device has no line entiy. Is it entity?"},
+          {"aks: Off", "line 1: a device has no line aks. Is it ask?"},
+          {"ask Off",
+           "line 1: a colon is missing. A line is a word, a colon, a space and a value"},
+          {"ask: Of", "line 1: a switch has no Of. Is it Off?"},
+          {"ask:", "line 1: write a value after ask:, or take the line out"},
+          {"off after: 2",
+           "line 1: write a number and minutes or hours, so: off after: 90 minutes"},
+          {"of after: 2 hours", "line 1: a device has no line of after. Is it off after?"},
+          {"hub: remote.living_room",
+           "line 1: write the line hub name: too, with the name that the hub has for it"},
+          {"hub: light.lamp",
+           "line 1: a hub is a remote in Home Assistant, eg remote.living_room"},
+          {"hub name: Freezer", "line 1: write the line hub: too, eg hub: remote.living_room"}
+        ],
+        rest = Enum.reject(@freezer, &String.starts_with?(line, String.slice(&1, 0, 2))) do
+      test "failure: a device is missing, and nothing else is, with the line #{inspect(line)}", %{
+        things: before
+      } do
+        text = Enum.join([unquote(line) | unquote(rest)], "\n")
+
+        %{messages: messages, things: things} =
+          read(change(%{"home/kitchen/freezer.device" => text}))
+
+        assert messages == ["kitchen/freezer.device, " <> unquote(says)]
+        refute is_map_key(things, "home/kitchen/freezer")
+        assert changed(before, things) == ["home", "home/kitchen", "home/kitchen/freezer"]
+      end
+    end
+
+    test "failure: a line that the device needs, and that is there twice, costs the device too" do
+      text = "type: switch\nentity: switch.freezer\nask: Off\nask: On\n"
+
+      %{messages: messages, things: things} =
+        read(change(%{"home/kitchen/freezer.device" => text}))
+
+      assert messages == [
+               "kitchen/freezer.device, line 4: ask is in line 3 already. Take one of the two out"
+             ]
+
+      refute is_map_key(things, "home/kitchen/freezer")
+    end
+
+    # Each other wrong line is left out, and the rest of the file counts.
+    for {line, says} <- [
+          {"nmae: Tree", "line 3: a device has no line nmae. Is it name?"},
+          {"colour: red", "line 3: a device has no line colour"},
+          {"name:", "line 3: write a value after name:, or take the line out"},
+          {"name: \"\"", "line 3: write something between the quotation marks"},
+          {"sound: sonoss", "line 3: there is no sonoss here. Is it sonos?"},
+          {"sound: roku", "line 3: there is no roku here. Is it bedroom/roku?"},
+          {"sound: lamp", "line 3: lamp has no volume"},
+          {"input: HDMI", "line 3: a tv has no input HDMI. Is it HDMI 1?"},
+          {"show: never", "line 3: write yes or no"},
+          {"name:\n  Tree: Big", "line 3: write the value on the same line, after name:"},
+          {"without:\n  Off: On",
+           "line 4: write only a word here, or all words after without: with commas"},
+          {"rename:\n  Netflix: Films", "line 4: a switch has no Netflix"},
+          {"all: switch", "line 3: only a group has this line. Write type: group for one"},
+          {"without: Of", "line 3: a switch has no Of. Is it Off?"},
+          {"without: [On]", "line 3: leave the brackets out, so: without: On"},
+          {"rename:\n  On:Go", "line 4: put a space after the colon, so: On: Go"},
+          {"rename:\n  On: Off", "line 4: Off is there already. Take another word"},
+          {"keys:\n  power_on: Go", "line 4: write this key so: On: Go"},
+          {"keys:\n  Remote: Go",
+           "line 4: Remote is a part of a panel, so take another word for this key"},
+          {"rename:\n\tOn: Go", "line 4: use spaces in place of the tab"},
+          {"keys: Netflix",
+           "line 3: write each one on a line of its own below this one, so: HDMI 1: TV Box"},
+          {"wakes by: Power", "line 3: a switch has no Power"},
+          {"- Off",
+           "line 3: a value stays on its line. Write this after entity: switch.christmas_tree"}
+        ] do
+      test "failure: it costs only its line: #{inspect(line)}", %{things: before} do
+        text = "type: switch\nentity: switch.christmas_tree\n" <> unquote(line)
+
+        %{messages: messages, things: things} =
+          read(change(%{"home/tv-room/christmas-tree.device" => text}))
+
+        assert messages == ["tv-room/christmas-tree.device, " <> unquote(says)]
+        assert changed(before, things) == []
+      end
+    end
+
+    test "success: a line with words can also be a list, and show: yes is what counts anyway" do
+      text = "type: switch\nentity: switch.freezer\nshow: yes\nask:\n  - Off\n  - On\n"
+
+      %{messages: messages, things: things} =
+        read(change(%{"home/kitchen/freezer.device" => text}))
+
+      assert messages == []
+
+      assert %Device{show?: true, type: %{ask: [:power_off, :power_on]}} =
+               things["home/kitchen/freezer"]
+    end
+
+    test "failure: a group with an unknown type says so, and it has its other things" do
+      files = %{"home/warm.device" => "type: group\nall: blankt\ndevices: bedroom/heater\n"}
+
+      %{messages: messages, things: things} = read(change(files))
+      assert messages == ["warm.device, line 2: there is no type blankt. Is it blanket?"]
+      assert things["home/warm"].members == ["home/bedroom/heater"]
+    end
+
+    test "failure: one wrong word of a line leaves the others" do
+      files = %{
+        "home/outside-lights.device" =>
+          "type: group\ndevices: front-door/lamp, garden/fary-lights, blankets\n"
+      }
+
+      assert %{messages: messages, things: things} = read(change(files))
+      assert things["home/outside-lights"].members == ["home/front-door/lamp"]
+
+      assert messages == [
+               "outside-lights.device, line 2: there is no garden/fary-lights here. Is it garden/fairy-lights?",
+               "outside-lights.device, line 2: blankets is a group. Name its devices here"
+             ]
+    end
+
+    test "failure: a person reads about a lost device once, also when other files name it" do
+      files = %{
+        "home/tv-room/sonos.device" => "type: speakr\nentity: media_player.living_room_speaker\n",
+        "home/front-door/lamp.device" => "typ: light\nentity: light.front_door\n",
+        "home/tv-room/samsung-tv.device" => "type: tb\nhub: remote.living_room\nhub name: TV\n"
+      }
+
+      %{messages: messages, things: things} = read(change(files))
+
+      assert messages == [
+               "front-door/lamp.device, line 1: a device has no line typ. Is it type?",
+               "tv-room/samsung-tv.device, line 1: there is no type tb. Is it tv?",
+               "tv-room/sonos.device, line 1: there is no type speakr. Is it speaker?"
+             ]
+
+      assert things["home/tv-room/apple-tv"].sound == nil
+      assert things["home/tv-room/watch-tv"].remote == nil
+      assert things["home/outside-lights"].members == ["home/garden/fairy-lights"]
+
+      assert for(%{thing: thing} <- things["home/good-night"].start, do: thing) == [
+               "home/tv-room",
+               "home/blankets"
+             ]
+    end
+
+    for {line, says} <- [
+          {"remote: bedroom", "bedroom is a room. Name a device of it, eg bedroom/tv"},
+          {"remote: front-door/lamp", "front-door/lamp has no remote"},
+          {"remote: rokku", "there is no rokku here. Is it bedroom/roku?"},
+          {"remote: bedroom/roku\nstrat:\n  - bedroom/roku: Home",
+           "an activity has no line strat. Is it start?"},
+          {"hub: remote.a\nhub name: Party\nstart:\n  - bedroom/roku: Home",
+           "the hub knows the steps of this activity, so take them out here"},
+          {"hub: remote.a\nhub name: Party\nbefore off: Back",
+           "write the line remote: too, because this key goes to that device"},
+          {"hub: remote.a\nhub name: Party\nremote: bedroom/roku\nbefore off: Backk",
+           "a roku has no Backk. Is it Back?"},
+          {"hub: light.a\nhub name: Party",
+           "a hub is a remote in Home Assistant, eg remote.living_room"},
+          {"start:\n  - bedroom: On",
+           "bedroom is a room, and a room only goes off, so: - bedroom: Off"},
+          {"start:\n  - bedroom/roku: On", "a roku has no On. Is it OK?"},
+          {"start:\n  - bedroom/roku:Home",
+           "put a space after the colon, so: bedroom/roku: Home"},
+          {"start:\n  bedroom/roku: Home", "write this line so: - tv: On"},
+          {"remote: bedroom/roku\nbefore off: Back",
+           "with no hub, this key is a step under stop:, so: - tv: Back"}
+        ] do
+      test "failure: an activity says what it cannot do: #{inspect(line)}" do
+        files = %{"home/party.activity" => "name: Party\n" <> unquote(line) <> "\n"}
+        [message] = read(change(files)).messages
+
+        assert message =~ ~r/^party\.activity, line \d: /
+        assert String.ends_with?(message, ": " <> unquote(says))
+      end
+    end
+
+    test "failure: an address that no browser can open is no address" do
+      files = %{"home/home.location" => "home assistant: homeassistant\n"}
+
+      %{messages: messages, things: things} = read(change(files))
+
+      says =
+        "write the address that opens Home Assistant in a browser, so: home assistant: http://homeassistant.local"
+
+      assert messages == ["home.location, line 1: " <> says]
+      assert things["home"].home_assistant == nil
+    end
+
+    test "failure: a file that says too little says what is missing" do
+      files = %{
+        "home/garage/a.device" => "entity: light.a\n",
+        "home/garage/b.device" => "type: light\n",
+        "home/garage/c.device" => "type: group\n",
+        "home/garage/d.device" => "type: group\nall: light\nentity: light.d\n",
+        "home/garage/e.activity" => "name: E\n"
+      }
+
+      assert read(change(files)).messages == [
+               "garage/a.device: write what it is, eg type: light",
+               "garage/b.device: write its entity ID, eg entity: light.living_room_lamp",
+               "garage/c.device: write what is in the group, eg devices: lamp, christmas-tree",
+               "garage/d.device: a group names its devices, and no entity and no hub",
+               "garage/e.activity: write what it does, eg start: and below it a line   - tv: On"
+             ]
+    end
+
+    test "failure: a panel with nothing beside it says so" do
+      assert read(change(%{"home/tv-room/lampp.orac" => "On\n"})).messages ==
+               ["tv-room/lampp.orac: there is no lampp beside this panel. Is it lamp?"]
+    end
+  end
+
+  describe "what Home Assistant has" do
+    @names %{"light.living_room_lamp" => "Lamp by the Window", "light.bulb_1" => "Bulb 1"}
+
+    test "success: a thing has its name from there, unless a file gives it another one" do
+      files = %{
+        "home/a/window.device" => "type: light\nentity: light.living_room_lamp\n",
+        "home/a/reading.device" =>
+          "type: light\nentity: light.living_room_lamp\nname: Reading Lamp\n"
+      }
+
+      %{messages: messages, things: things} = read(files, @names)
+      assert messages == []
+      assert things["home/a/window"].name == "Lamp by the Window"
+      assert things["home/a/reading"].name == "Reading Lamp"
+    end
+
+    test "failure: an entity that is not there is named, with the one that it probably is" do
+      files = %{"home/a/lamp.device" => "type: light\nentity: light.livin_room_lamp\n"}
+
+      %{messages: messages, things: things} = read(files, @names)
+
+      assert messages == [
+               "a/lamp.device, line 2: Home Assistant has no light.livin_room_lamp. Is it light.living_room_lamp?"
+             ]
+
+      refute is_map_key(things, "home/a/lamp")
+    end
+
+    test "success: a chandelier works with the bulbs that are there" do
+      files = %{"home/a/chandelier.device" => "type: light\nentity: light.bulb_1, light.bulb_2\n"}
+
+      %{messages: messages, things: things} = read(files, @names)
+
+      assert messages == [
+               "a/chandelier.device, line 2: Home Assistant has no light.bulb_2. Is it light.bulb_1?"
+             ]
+
+      assert %Device{name: "Chandelier", entities: ["light.bulb_1"]} = things["home/a/chandelier"]
+    end
+
+    test "failure: a hub that is not there costs the device, and the activity of the hub" do
+      files = %{
+        "home/a/tv.device" => "type: tv\nhub: remote.a\nhub name: TV\n",
+        "home/a/watch-tv.activity" => "hub: remote.a\nhub name: Watch TV\nremote: tv\n"
+      }
+
+      assert %{messages: messages, things: things} = read(files, @names)
+
+      assert messages ==
+               for(
+                 file <- ["tv.device, line 2", "watch-tv.activity, line 1"],
+                 do: "a/#{file}: Home Assistant has no remote.a"
+               )
+
+      assert Map.keys(things) == ["home", "home/a"]
+    end
+  end
+end

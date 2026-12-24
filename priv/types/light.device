@@ -1,0 +1,2 @@
+# A lamp, also one in a smart plug. Home Assistant says which of these it has.
+can: power, brightness, warmth, colour

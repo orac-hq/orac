@@ -1,0 +1,356 @@
+defmodule Orac.Files.Type do
+  @moduledoc """
+  What a type of thing can do, eg `light` or `samsung-tv`.
+
+  The first types say what such a thing can do, eg `can: power, brightness`. Every other type builds on one of them, and
+  its lines change that: they add keys, leave some out, or say when the thing goes off. The file of a device does the
+  same to its type. So a device has a type of its own here, which nobody else has.
+
+  A key has the command for the device itself, or the one for its hub, or both. With neither, Home Assistant has an
+  action for it, eg for the Off of a light.
+  """
+
+  alias Orac.Files.{Fields, Panel, Word}
+  alias Orac.House.Key
+
+  @enforce_keys [:id, :is, :can, :blocks, :keys]
+  defstruct [
+    :id,
+    :is,
+    :can,
+    :blocks,
+    :keys,
+    left_out: [],
+    fits: [],
+    ask: [],
+    off_after: nil,
+    wakes_by: nil
+  ]
+
+  @typedoc """
+  A key of a thing. The first of its words is the one that a person sees, and the others work in the files too. A key
+  that `Orac.House.Key` does not have has its first word as its name.
+  """
+  @type key :: %{
+          key: Key.t() | String.t(),
+          words: [String.t()],
+          input?: boolean(),
+          command: String.t() | nil,
+          by_hub: String.t() | nil
+        }
+
+  @typedoc """
+  A type. `is` has its id and those of all the types that it builds on, eg `["samsung-tv", "tv"]`. `off_after` is in
+  seconds. `ask` has the keys that show a question first.
+  """
+  @type t :: %__MODULE__{
+          id: String.t(),
+          is: [String.t()],
+          can: [String.t()],
+          blocks: [atom()],
+          keys: [key()],
+          left_out: [atom() | String.t()],
+          fits: [String.t()],
+          ask: [Key.t() | String.t()],
+          off_after: pos_integer() | nil,
+          wakes_by: Key.t() | String.t() | nil
+        }
+
+  # What each word after `can` stands for: a block of the panel, the keys that Home Assistant has an action for, and the keys
+  # that need a command. The middle of a block for a level is one key for on and off.
+  @can %{
+    "power" => {nil, [:power_on, :power_off], [:power, :sleep]},
+    "keys" =>
+      {:remote, [],
+       ~w(up down left right ok back home menu info exit play pause play_pause stop rewind fast_forward skip_back
+          skip_forward subtitles)a},
+    "channels" =>
+      {nil, [],
+       ~w(guide list channel_up channel_down last_channel record red green yellow blue digit_0 digit_1 digit_2
+          digit_3 digit_4 digit_5 digit_6 digit_7 digit_8 digit_9)a},
+    "inputs" => {:inputs, [], Key.inputs()},
+    "volume" => {:volume, [:volume_up, :volume_down], []},
+    "mute" => {nil, [:mute], []},
+    "text" => {nil, [], []},
+    "brightness" => {:brightness, [:brightness_up, :power, :brightness_down], []},
+    "warmth" => {:colours, [:colour_warm, :colour_white, :colour_cold], []},
+    "colour" =>
+      {:colours,
+       ~w(colour_red colour_orange colour_yellow colour_green colour_blue colour_purple)a, []},
+    "speed" => {:speed, [:speed_up, :power, :speed_down], []},
+    "temperature" => {:temperature, [:temperature_up, :temperature_down], []},
+    "modes" => {:modes, [], []},
+    "position" => {:position, [:position_up, :position_stop, :position_down], []}
+  }
+
+  # The word of each key of Orac, and each key by its name in the code.
+  @words Map.new(Key.all(), &{&1, Word.plain(Key.label(&1))})
+  @names Map.new(Key.all(), &{Atom.to_string(&1), &1})
+
+  @doc "Each word that can stand after `can`."
+  @spec abilities() :: [String.t()]
+  def abilities, do: Map.keys(@can)
+
+  @doc "A type that builds on no other one."
+  @spec first(String.t(), [Fields.value()]) :: {:ok, t()} | {:error, [Fields.wrong()]}
+  def first(id, can) do
+    case for {word, line} <- can, not is_map_key(@can, Word.plain(word)), do: {word, line} do
+      [] ->
+        can = for {word, _line} <- can, do: Word.plain(word)
+
+        blocks =
+          for word <- can,
+              {block, _actions, _keys} = @can[word],
+              block != nil,
+              uniq: true,
+              do: block
+
+        keys =
+          for word <- can,
+              {_block, actions, _keys} = @can[word],
+              key <- actions,
+              uniq: true,
+              do: named(key)
+
+        {:ok, %__MODULE__{id: id, is: [id], can: can, blocks: blocks, keys: keys}}
+
+      wrong ->
+        {:error,
+         for(
+           {word, line} <- wrong,
+           do: {line, "nothing can #{word}#{Word.hint(word, abilities())}"}
+         )}
+    end
+  end
+
+  # Every key that a thing with these abilities can have.
+  defp keys_of(can) do
+    for word <- can, {_block, actions, keys} = @can[word], key <- actions ++ keys, do: key
+  end
+
+  defp named(key),
+    do: %{
+      key: key,
+      words: [Key.label(key)],
+      input?: key in Key.inputs(),
+      command: nil,
+      by_hub: nil
+    }
+
+  @doc """
+  The type with the keys that a hub has for such a thing. `hub` is the type of the hub.
+
+  With an entity of its own, the thing keeps its own way too. With none, a key works only through the hub.
+  """
+  @spec through_hub(t(), hub :: t(), entity? :: boolean()) :: t()
+  def through_hub(type, hub, entity?) do
+    own = if entity?, do: type.keys, else: []
+    allowed = keys_of(type.can) -- type.left_out
+
+    keys =
+      for %{key: key, command: command} <- hub.keys,
+          command != nil,
+          key in allowed,
+          reduce: own do
+        keys -> put(keys, key, :by_hub, command)
+      end
+
+    %{type | keys: keys}
+  end
+
+  @doc """
+  The type with the lines of a file on top. `way` says where a command of that file goes: to the thing itself, or
+  through its hub.
+
+  In place of the type comes `:lost` when a line is wrong that the thing needs.
+  """
+  @spec extend(t(), Fields.t(), :command | :by_hub) :: {t() | :lost, [Fields.wrong()]}
+  def extend(type, fields, way \\ :command) do
+    {type, wrong} =
+      {type, []}
+      |> each(fields[:keys], &add(&1, &2, way, false))
+      |> each(fields[:inputs], &add(&1, &2, way, true))
+      |> each(fields[:rename], &rename/2)
+      |> each(fields[:without], &leave_out/2)
+      |> each(List.wrap(fields[:wakes_by]), &wakes_by/2)
+
+    {type, wrong_ask} = each({%{type | ask: ask(type, fields)}, []}, fields[:ask], &ask_first/2)
+
+    type =
+      with %{off_after: {seconds, _line}} <- fields,
+           do: %{type | off_after: seconds},
+           else: (_none -> type)
+
+    {if(wrong_ask == [], do: type, else: :lost), wrong ++ wrong_ask}
+  end
+
+  # The questions of a file take the place of those of its type.
+  defp ask(_type, %{ask: _own}), do: []
+  defp ask(type, _fields), do: type.ask
+
+  defp each(type_and_wrong, nil, _change), do: type_and_wrong
+
+  defp each(type_and_wrong, values, change) do
+    Enum.reduce(values, type_and_wrong, fn {value, line}, {type, wrong} ->
+      case change.(type, value) do
+        {:ok, type} -> {type, wrong}
+        {:error, text} -> {type, wrong ++ [{line, text}]}
+      end
+    end)
+  end
+
+  defp add(type, {word, command}, way, input?) do
+    with {:ok, key} <- name_for(type, word, command),
+         do: {:ok, %{type | keys: put(type.keys, key, way, command, input?)}}
+  end
+
+  # What a key with this word is in the code. A key that the thing has already only gets another command. Some words are on
+  # a remote and in a block too, eg Red. So the keys that such a thing can have come before all others.
+  defp name_for(type, word, command) do
+    plain = Word.plain(word)
+
+    case find(type, word) do
+      {:ok, {:key, %{key: key}}} ->
+        {:ok, key}
+
+      _no_key_yet ->
+        name_for(
+          Enum.find(keys_of(type.can) ++ Key.all(), &(@words[&1] == plain)),
+          plain,
+          word,
+          command
+        )
+    end
+  end
+
+  # A screen sends a key back by its name. So a new key cannot have the name of another one.
+  defp name_for(nil, plain, _word, command) when is_map_key(@names, plain),
+    do: {:error, "write this key so: #{Key.label(@names[plain])}: #{command}"}
+
+  defp name_for(nil, plain, word, _command) do
+    if Enum.any?(Panel.blocks(), fn {_block, name} -> Word.plain(name) == plain end),
+      do: {:error, "#{word} is a part of a panel, so take another word for this key"},
+      else: {:ok, word}
+  end
+
+  defp name_for(key, _plain, _word, _command), do: {:ok, key}
+
+  defp put(keys, key, way, command, input? \\ false) do
+    if Enum.any?(keys, &(&1.key == key)) do
+      Enum.map(keys, &if(&1.key == key, do: %{&1 | way => command}, else: &1))
+    else
+      new = if is_atom(key), do: named(key), else: %{named_by_text(key) | input?: input?}
+      keys ++ [%{new | way => command}]
+    end
+  end
+
+  defp named_by_text(word),
+    do: %{key: word, words: [word], input?: false, command: nil, by_hub: nil}
+
+  defp rename(type, {word, new}) do
+    with {:ok, {:key, key}} <- find(type, word),
+         :error <- find(%{type | keys: List.delete(type.keys, key)}, new) do
+      renamed = %{key | words: [new | key.words]}
+      {:ok, %{type | keys: Enum.map(type.keys, &if(&1 == key, do: renamed, else: &1))}}
+    else
+      :error ->
+        {:error, has_no(type, word)}
+
+      {:ok, {:block, _block}} ->
+        {:error, "#{word} keeps its own words. Rename only a key or an input"}
+
+      {:ok, _another} ->
+        {:error, "#{new} is there already. Take another word"}
+    end
+  end
+
+  defp leave_out(type, word) do
+    case find(type, word) do
+      {:ok, {:key, key}} ->
+        {:ok, %{type | keys: List.delete(type.keys, key), left_out: [key.key | type.left_out]}}
+
+      {:ok, {:block, block}} ->
+        keys = keys_of_block(type, block)
+
+        {:ok,
+         %{
+           type
+           | blocks: List.delete(type.blocks, block),
+             keys: Enum.reject(type.keys, &(&1.key in keys)),
+             left_out: keys ++ type.left_out
+         }}
+
+      :error ->
+        {:error, has_no(type, word)}
+    end
+  end
+
+  # A thing without its remote can still have the volume.
+  defp keys_of_block(_type, :remote), do: Orac.House.Panel.keys(:remote) -- Key.sound()
+  defp keys_of_block(type, :inputs), do: for(%{key: key, input?: true} <- type.keys, do: key)
+  defp keys_of_block(_type, :modes), do: []
+  defp keys_of_block(_type, block), do: Orac.House.Panel.keys(block)
+
+  defp ask_first(type, word) do
+    with {:ok, key} <- key(type, word), do: {:ok, %{type | ask: type.ask ++ [key]}}
+  end
+
+  defp wakes_by(type, word) do
+    with {:ok, key} <- key(type, word), do: {:ok, %{type | wakes_by: key}}
+  end
+
+  @doc "The key of the thing with this word, or what is wrong with the word."
+  @spec key(t(), String.t()) :: {:ok, Key.t() | String.t()} | {:error, String.t()}
+  def key(type, word) do
+    case find(type, word) do
+      {:ok, {:key, %{key: key}}} -> {:ok, key}
+      {:ok, {:block, _block}} -> {:error, "#{word} is more than one key. Write one of them"}
+      :error -> {:error, has_no(type, word)}
+    end
+  end
+
+  @doc "The input of the thing with this word, or what is wrong with the word."
+  @spec input(t(), String.t()) :: {:ok, Key.t() | String.t()} | {:error, String.t()}
+  def input(type, word) do
+    case find(type, word) do
+      {:ok, {:key, %{input?: true, key: key}}} ->
+        {:ok, key}
+
+      _no_input ->
+        inputs = for %{input?: true, words: words} <- type.keys, word <- words, do: word
+        {:error, "#{a(type)} has no input #{word}#{Word.hint(word, inputs)}"}
+    end
+  end
+
+  defp find(type, word) do
+    plain = Word.plain(word)
+
+    key =
+      Enum.find(type.keys, fn %{words: words} -> Enum.any?(words, &(Word.plain(&1) == plain)) end)
+
+    block = Enum.find(type.blocks, &(Word.plain(Panel.blocks()[&1]) == plain))
+
+    cond do
+      key -> {:ok, {:key, key}}
+      block -> {:ok, {:block, block}}
+      true -> :error
+    end
+  end
+
+  defp has_no(type, word) do
+    keys = for %{words: words} <- type.keys, word <- words, do: word
+    blocks = for block <- type.blocks, do: Panel.blocks()[block]
+    "#{a(type)} has no #{word}#{Word.hint(word, keys ++ blocks)}"
+  end
+
+  @doc "The type in a sentence, eg `\"an apple-tv\"`."
+  @spec a(t()) :: String.t()
+  def a(%{id: id}), do: if(String.first(id) in ~w(a e i o u), do: "an #{id}", else: "a #{id}")
+
+  @doc "The words that a panel of such a thing can have."
+  @spec words(t()) :: Panel.parts()
+  def words(type) do
+    own = for %{key: key, words: words} <- type.keys, word <- words, do: {word, {:key, key, nil}}
+    own ++ Panel.words()
+  end
+end

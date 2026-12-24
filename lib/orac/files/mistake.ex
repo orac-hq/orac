@@ -1,0 +1,25 @@
+defmodule Orac.Files.Mistake do
+  @moduledoc """
+  One thing that is wrong in the files of a house, for the person who can put it right.
+
+  - `location`: the folder of the house, eg `"home"`, or `nil` for a file that is in none, eg one of `types/`.
+  - `file`: the file in that folder, eg `"living-room/lamp.device"`.
+  - `line`: the number of the line, or `nil` when it is about the whole file.
+  - `text`: what is wrong, and what to write.
+  """
+
+  @enforce_keys [:location, :file, :line, :text]
+  defstruct [:location, :file, :line, :text]
+
+  @type t :: %__MODULE__{
+          location: String.t() | nil,
+          file: String.t(),
+          line: pos_integer() | nil,
+          text: String.t()
+        }
+
+  @doc "The whole message, eg `\"living-room/lamp.device, line 2: put a space after the colon, so: type: light\"`."
+  @spec message(t()) :: String.t()
+  def message(%{line: nil} = mistake), do: "#{mistake.file}: #{mistake.text}"
+  def message(mistake), do: "#{mistake.file}, line #{mistake.line}: #{mistake.text}"
+end

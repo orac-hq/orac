@@ -1,0 +1,18 @@
+# An old Samsung TV, eg one from 2011. Its player turns it on and off, over HDMI, so it has no On and no Off here.
+type: tv
+without: On, Off
+keys:
+  Up: KEY_UP
+  Down: KEY_DOWN
+  Left: KEY_LEFT
+  Right: KEY_RIGHT
+  OK: KEY_ENTER
+  Back: KEY_RETURN
+  Home: KEY_CONTENTS
+  Menu: KEY_MENU
+  Exit: KEY_EXIT
+  Volume up: KEY_VOLUP
+  Volume down: KEY_VOLDOWN
+  Mute: KEY_MUTE
+inputs:
+  Input: KEY_SOURCE

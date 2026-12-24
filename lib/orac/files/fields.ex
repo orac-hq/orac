@@ -1,0 +1,299 @@
+defmodule Orac.Files.Fields do
+  @moduledoc """
+  The lines that each kind of file can have, and how Orac reads the value of each.
+
+  A value keeps the number of its line, because a later check can still find that it is wrong, eg that Home Assistant has
+  no such entity.
+
+  A wrong line is left out, and the rest of the file counts. Where a line has more lines under it, only the wrong one of
+  those is left out. But a thing can need a line: without it, Orac could do the wrong thing, eg turn off a freezer with no
+  question. Then nothing of the file counts.
+  """
+
+  alias Orac.Files.{Text, Word}
+
+  @typedoc "A kind of file with lines. A type is a `.device` file in `types/`."
+  @type kind :: :device | :type | :activity | :room | :location
+
+  @typedoc "A value and the number of its line. A field that can have several values has a list of these."
+  @type value :: {term(), pos_integer()}
+
+  @type t :: %{optional(atom()) => value() | [value()]}
+
+  @typedoc "What is wrong in one line, and what to write."
+  @type wrong :: {number :: pos_integer(), text :: String.t()}
+
+  # Each line: its name in the code, its word in the file, how to read its value, and what it says.
+  @device [
+    {:type, "type", :text, "What the thing is for a person."},
+    {:entity, "entity", :entities,
+     "The thing in Home Assistant. A chandelier with five bulbs names all five, with commas."},
+    {:hub, "hub", :remote,
+     "The hub that reaches the thing. Beside an `entity`, the hub is the second way, if the first one fails."},
+    {:hub_name, "hub name", :text, "The hub's name for the thing."},
+    {:name, "name", :text, "Another name than the one in Home Assistant."},
+    {:rename, "rename", :pairs,
+     "The name that a person uses for a key or an input. The old name still works in the files."},
+    {:without, "without", :words, "What to leave out."},
+    {:keys, "keys", :pairs,
+     "Keys to add: first the word on the page, then the command that the device knows. Beside a `hub`, it is a command of the hub."},
+    {:inputs, "inputs", :pairs, "Inputs to add, in the same way."},
+    {:sound, "sound", :text, "The device that its sound comes from. The volume keys go there."},
+    {:input, "input", :text, "For a player: the input of the TV that it is plugged into."},
+    {:ask, "ask", :words,
+     "The keys that show a card first, for a hand and for Claude, eg `Off` for a freezer."},
+    {:all, "all", :text, "For a group: everything of one type."},
+    {:devices, "devices", :words, "For a group: its devices by name."},
+    {:off_after, "off after", :time,
+     "How long the thing may stay on, eg `2 hours` or `90 minutes`."},
+    {:show, "show", :yes_or_no,
+     "With `no`, Orac shows the thing nowhere, and Claude does not see it."},
+    {:seen_by, "seen by", :text,
+     "For a TV that is hard to wake: the speaker that shows if the TV is on."},
+    {:wakes_by, "wakes by", :text, "For a TV that is hard to wake: the key that wakes it."}
+  ]
+
+  # A type holds nothing of a house, so that other people can use it.
+  @in_a_type [:type, :rename, :without, :keys, :inputs, :ask, :off_after, :wakes_by]
+
+  # A type can come from a stranger, so it cannot have these.
+  @of_a_house [:entity, :hub, :hub_name, :sound, :input, :all, :devices, :seen_by]
+
+  @type_only [
+    {:fits, "fits", :words,
+     "The integrations of Home Assistant whose devices get this type by themselves."},
+    {:can, "can", :words, "What such a thing can do."}
+  ]
+
+  @activity [
+    {:name, "name", :text, "Its name on the page."},
+    {:hub, "hub", :remote, "The hub that knows the steps of this activity."},
+    {:hub_name, "hub name", :text, "The hub's name for the activity."},
+    {:remote, "remote", :text, "The device that gets the keys of the remote."},
+    {:start, "start", :steps,
+     "The steps that start it, in their order. Each is a device and a key of it."},
+    {:stop, "stop", :steps, "The steps that end it, in the same way."},
+    {:before_off, "before off", :text,
+     "The key that goes out some seconds before the hub turns this activity off."}
+  ]
+
+  @room [
+    {:area, "area", :text, "The area in Home Assistant, if the folder has another name."},
+    {:name, "name", :text, "Another name than the one in Home Assistant."}
+  ]
+
+  @location [
+    {:home_assistant, "home assistant", :address, "The address of Home Assistant in this house."},
+    {:name, "name", :text, "The name of the house."}
+  ]
+
+  @lines %{
+    device: @device,
+    type: Enum.filter(@device, &(elem(&1, 0) in @in_a_type)) ++ @type_only,
+    activity: @activity,
+    room: @room,
+    location: @location
+  }
+
+  @needed %{
+    device: [:type, :entity, :hub, :hub_name, :ask, :off_after],
+    type: [:type, :can, :ask, :off_after],
+    activity: [:hub, :hub_name],
+    room: [],
+    location: []
+  }
+
+  @several [:words, :entities, :pairs, :steps]
+  @seconds %{"minute" => 60, "minutes" => 60, "hour" => 3600, "hours" => 3600}
+
+  @doc "The lines that this kind of file can have: the name in the code, the word, how to read it, and what it says."
+  @spec lines(kind()) :: [{atom(), String.t(), atom(), String.t()}]
+  def lines(kind), do: Map.fetch!(@lines, kind)
+
+  @doc """
+  The fields of a file, and what is wrong in it.
+
+  In place of the fields comes `:lost` if a line is wrong that the thing needs.
+  """
+  @spec read(kind(), String.t()) :: {t() | :lost, [wrong()]}
+  def read(kind, text) do
+    {lines, unreadable} = Text.read(text)
+    unreadable = for one <- unreadable, do: {one.number, one.text, needed?(kind, one.about)}
+
+    {fields, wrong} =
+      Enum.reduce(lines, {%{}, unreadable}, fn line, {fields, wrong} ->
+        {field, more} =
+          if of_a_house?(line, kind), do: not_in_a_type(line), else: field(line, kind)
+
+        {Map.merge(fields, field), more ++ wrong}
+      end)
+
+    lost? = Enum.any?(wrong, fn {_number, _text, needed?} -> needed? end)
+    wrong = for {number, text, _needed?} <- Enum.sort(wrong), do: {number, text}
+    {if(lost?, do: :lost, else: fields), wrong}
+  end
+
+  # Whether a type has a line that names a thing, a hub, a service or an address, also deep in the line. Then nothing of the
+  # type counts.
+  defp of_a_house?(line, :type) do
+    Enum.any?(@device, &(elem(&1, 0) in @of_a_house and elem(&1, 1) == Word.plain(line.word))) or
+      Enum.any?(texts(line), &(entity?(String.downcase(&1)) or &1 =~ "://"))
+  end
+
+  defp of_a_house?(_line, _kind), do: false
+
+  defp texts(%{value: lines}) when is_list(lines), do: Enum.flat_map(lines, &texts/1)
+  defp texts(%{value: value}), do: for(text <- String.split(value, ","), do: String.trim(text))
+
+  defp not_in_a_type(line),
+    do: {%{}, [{line.number, "a type names nothing of a house, so take this line out", true}]}
+
+  defp field(line, kind) do
+    case Enum.find(lines(kind), &(elem(&1, 1) == Word.plain(line.word))) do
+      nil ->
+        {%{}, [unknown(line, kind)]}
+
+      {name, _word, how, _says} ->
+        results = read_value(how, line)
+        values = for {:ok, value, number} <- results, do: {value, number}
+        wrong = for {:error, text, number} <- results, do: {number, text, name in @needed[kind]}
+        {keep(name, how, values), wrong}
+    end
+  end
+
+  defp keep(_name, _how, []), do: %{}
+  defp keep(name, how, values) when how in @several, do: %{name => values}
+  defp keep(name, _how, [value]), do: %{name => value}
+
+  defp unknown(line, kind) do
+    {line.number, "#{a(kind)} has no line #{line.word}#{Word.hint(line.word, words(kind))}",
+     needed?(kind, line.word)}
+  end
+
+  defp words(kind), do: Enum.map(lines(kind), &elem(&1, 1))
+
+  defp a(:activity), do: "an activity"
+  defp a(kind), do: "a #{kind}"
+
+  # Whether a wrong line can be one that the thing needs, also when its word is not spelled right. The colon can be
+  # missing too, eg in `ask Off`.
+  defp needed?(kind, text) do
+    [start | _value] = String.split(text, ":", parts: 2)
+    tokens = String.split(start)
+
+    Enum.any?(1..2, fn count ->
+      near = tokens |> Enum.take(count) |> Enum.join(" ") |> Word.near(words(kind))
+      Enum.any?(lines(kind), &(elem(&1, 1) == near and elem(&1, 0) in @needed[kind]))
+    end)
+  end
+
+  # Each value of a line, or what is wrong with it. Most lines have one value.
+  defp read_value(_how, %{value: []} = line),
+    do: [{:error, "write a value after #{line.word}:, or take the line out", line.number}]
+
+  defp read_value(:words, %{value: value} = line) when is_binary(value) do
+    for word <- String.split(value, ","),
+        word = String.trim(word),
+        word != "",
+        do: {:ok, word, line.number}
+  end
+
+  defp read_value(:words, line) do
+    for one <- line.value do
+      case one do
+        %{item?: true, word: nil, value: value} when is_binary(value) ->
+          {:ok, value, one.number}
+
+        _another ->
+          {:error, "write only a word here, or all words after #{line.word}: with commas",
+           one.number}
+      end
+    end
+  end
+
+  defp read_value(how, %{value: value} = line) when how in [:pairs, :steps] and is_binary(value),
+    do: [
+      {:error, "write each one on a line of its own below this one, so: #{example(how)}",
+       line.number}
+    ]
+
+  defp read_value(how, line) when how in [:pairs, :steps] do
+    for one <- line.value do
+      if is_binary(one.word) and is_binary(one.value) and one.item? == (how == :steps),
+        do: {:ok, {one.word, one.value}, one.number},
+        else: {:error, "write this line so: #{example(how)}", one.number}
+    end
+  end
+
+  defp read_value(:entities, line) do
+    for result <- read_value(:words, line) do
+      with {:ok, text, number} <- result, do: single(:entity, text, line.word, number)
+    end
+  end
+
+  defp read_value(how, %{value: value} = line) when is_binary(value),
+    do: [single(how, value, line.word, line.number)]
+
+  defp read_value(_how, line),
+    do: [{:error, "write the value on the same line, after #{line.word}:", line.number}]
+
+  defp example(:pairs), do: "HDMI 1: TV Box"
+  defp example(:steps), do: "- tv: On"
+
+  defp single(:text, text, _word, number), do: {:ok, text, number}
+
+  defp single(:remote, text, word, number) do
+    with {:ok, entity, number} <- single(:entity, text, word, number) do
+      if String.starts_with?(entity, "remote."),
+        do: {:ok, entity, number},
+        else: {:error, "a hub is a remote in Home Assistant, eg remote.living_room", number}
+    end
+  end
+
+  defp single(:entity, text, _word, number) do
+    entity = String.downcase(text)
+
+    cond do
+      not entity?(entity) ->
+        {:error, "write an entity ID from Home Assistant, eg light.living_room_lamp", number}
+
+      entity != text ->
+        {:error, "write the entity ID in small letters, so: #{entity}", number}
+
+      true ->
+        {:ok, entity, number}
+    end
+  end
+
+  defp single(:time, text, word, number) do
+    with [_all, count, unit] <- Regex.run(~r/^([1-9][0-9]{0,3}) ?([a-z]+)$/, Word.plain(text)),
+         {:ok, seconds} <- Map.fetch(@seconds, unit) do
+      {:ok, String.to_integer(count) * seconds, number}
+    else
+      _no_time -> {:error, "write a number and minutes or hours, so: #{word}: 90 minutes", number}
+    end
+  end
+
+  defp single(:yes_or_no, text, _word, number) do
+    case Word.plain(text) do
+      "yes" -> {:ok, true, number}
+      "no" -> {:ok, false, number}
+      _another_word -> {:error, "write yes or no", number}
+    end
+  end
+
+  defp single(:address, text, word, number) do
+    case URI.new(text) do
+      {:ok, %{scheme: scheme, host: "" <> host}}
+      when scheme in ["http", "https"] and host != "" ->
+        {:ok, text, number}
+
+      _no_address ->
+        {:error,
+         "write the address that opens Home Assistant in a browser, so: #{word}: http://homeassistant.local",
+         number}
+    end
+  end
+
+  defp entity?(text), do: text =~ ~r/^[a-z][a-z0-9_]*\.[a-z0-9_]+$/
+end

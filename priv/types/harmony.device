@@ -1,0 +1,60 @@
+# A thing behind a Harmony Hub takes these commands, as far as its own type can do them. Where the hub has another command
+# for the same key, or none, the file of the thing says so.
+fits: harmony
+can: power, keys, channels, inputs, volume, mute
+keys:
+  Up: DirectionUp
+  Down: DirectionDown
+  Left: DirectionLeft
+  Right: DirectionRight
+  OK: Select
+  Back: Back
+  Home: Home
+  Menu: Menu
+  Guide: Guide
+  Info: Info
+  Exit: Exit
+  List: List
+  Volume up: VolumeUp
+  Volume down: VolumeDown
+  Mute: Mute
+  Channel up: ChannelUp
+  Channel down: ChannelDown
+  Play: Play
+  Pause: Pause
+  Stop: Stop
+  Rewind: Rewind
+  Fast forward: FastForward
+  Record: Record
+  Red: Red
+  Green: Green
+  Yellow: Yellow
+  Blue: Blue
+  0: Number0
+  1: Number1
+  2: Number2
+  3: Number3
+  4: Number4
+  5: Number5
+  6: Number6
+  7: Number7
+  8: Number8
+  9: Number9
+  Power: PowerToggle
+  On: PowerOn
+  Off: PowerOff
+  Sleep: Sleep
+  Skip back: SkipBackward
+  Skip forward: SkipForward
+  Last channel: PrevChannel
+  Subtitles: Subtitle
+inputs:
+  Input: Input
+  TV: InputTv
+  HDMI 1: InputHdmi1
+  HDMI 2: InputHdmi2
+  HDMI 3: InputHdmi3
+  HDMI 4: InputHdmi4
+  AV 1: InputAv1
+  AV 2: InputAv2
+  Component: InputComponent1

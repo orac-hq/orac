@@ -1,0 +1,3 @@
+# Something that gets hot, in a smart plug. This protects nobody: see the guide.
+type: switch
+off after: 2 hours

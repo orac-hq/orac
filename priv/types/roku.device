@@ -1,0 +1,17 @@
+# Its keys are the names of its integration in Home Assistant. It is awake while it has power, so it has no On and no Off.
+type: player
+fits: roku
+without: On, Off, Volume
+keys:
+  Up: up
+  Down: down
+  Left: left
+  Right: right
+  OK: select
+  Back: back
+  Home: home
+  Info: info
+  Play or pause: play
+  Rewind: reverse
+  Fast forward: forward
+  Skip back: replay
