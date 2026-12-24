@@ -30,7 +30,9 @@ It compiles Orac, formats the code, and runs all the tests. They need no device 
 bin/devbin build
 ```
 
-This makes `dist/orac`. The file runs on each computer of the same kind as yours, with no Elixir and no Erlang. The build needs Rust 1.89 or newer, and on a Mac also bash 5 from Homebrew.
+This makes `dist/orac`. The file runs with no Elixir and no Erlang, on a computer of the same kind as yours. A Mac needs macOS 15 or newer. On Linux, the file has run only on Ubuntu 24.04 so far, with an Intel or AMD processor.
+
+The build needs Rust 1.89 or newer, and on a Mac also bash 5 from Homebrew.
 
 Start `dist/orac`, and open <http://localhost:4650>. It lets in your home network from the first start.
 
