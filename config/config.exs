@@ -89,6 +89,9 @@ for door <- [OracWeb.Endpoint, OracWeb.Sidebar] do
     # The guard of each door asks each request and each live link where it comes from, so Phoenix does not ask again.
     check_origin: false,
     adapter: Bandit.PhoenixAdapter,
+    # When Orac stops, an open connection gets half a second. A browser keeps a spare one open, with nothing on it, and the
+    # server would wait 15 seconds for its first word. Home Assistant OS and Docker end a program by force after ten.
+    http: [thousand_island_options: [shutdown_timeout: 500]],
     render_errors: [
       formats: [html: OracWeb.ErrorHTML, json: OracWeb.ErrorJSON],
       layout: false

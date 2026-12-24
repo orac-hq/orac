@@ -3,7 +3,7 @@ import {LiveSocket} from "phoenix_live_view"
 import {Lines, ownChat, Words} from "./chat"
 import Hands from "./hands"
 import {LastRoom, ownRoom} from "./last_room"
-import Link, {gap} from "./link"
+import Link, {gap, pause} from "./link"
 import SameApp from "./same_app"
 import {drawStart} from "./start_picture"
 import Type from "./type"
@@ -18,8 +18,7 @@ const liveSocket = new LiveSocket(live, Socket, {
   // asks the app for a sign of life every two seconds, and waits two seconds for it. With Phoenix's own 30,
   // the page took up to a minute to say that it had lost the app (OracWeb.Screens.lost).
   heartbeatIntervalMs: 2_000,
-  // Phoenix waits up to five seconds between two tries. With one second, a page is back as soon as the app is.
-  reconnectAfterMs: tries => [10, 50, 100, 150, 200, 250, 500][tries - 1] ?? 1_000,
+  reconnectAfterMs: pause,
   params: () => ({_csrf_token: csrfToken, last_room: ownRoom(), chat: ownChat(), ...gap()}),
   hooks: {Hands, LastRoom, Lines, SameApp, Type, Words},
 })

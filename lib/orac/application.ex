@@ -6,7 +6,7 @@ defmodule Orac.Application do
   use Application
 
   alias Orac.HomeAssistant.App
-  alias OracWeb.{Endpoint, Sidebar, SigningKey}
+  alias OracWeb.{Closing, Endpoint, Sidebar, SigningKey}
 
   @impl true
   def start(_type, _args) do
@@ -37,11 +37,12 @@ defmodule Orac.Application do
 
     [
       {Endpoint, [server: about.port_open?] ++ key()},
-      {Sidebar, [url: [path: about.path], http: [port: about.sidebar_port]] ++ key()}
+      {Sidebar, [url: [path: about.path], http: [port: about.sidebar_port]] ++ key()},
+      {Closing, [Endpoint, Sidebar]}
     ]
   end
 
-  defp doors(false), do: [{Endpoint, key()}]
+  defp doors(false), do: [{Endpoint, key()}, {Closing, [Endpoint]}]
 
   defp key, do: [secret_key_base: SigningKey.read!(data())]
   defp data, do: Application.fetch_env!(:orac, :data)

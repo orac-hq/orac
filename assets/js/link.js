@@ -21,16 +21,33 @@ document.addEventListener("visibilitychange", () => {
 // The first link of a page has no such gap.
 export const gap = () => (since ? {gap: Date.now() - since} : {})
 
-// When the app gives no sign of life in time, Phoenix closes the link and opens a new one. Sometimes the old
-// link was only slow, and then the app still confirms the end of it. LiveView takes that for the wish of the
-// app: it stays away for 5 to 10 seconds, and then it loads the page again. So nobody hears the end of a
-// link that the page closes itself. Phoenix looks for that end on its own (waitForSocketClosed in socket.js).
+// Each new try waits longer, up to one second, so a page is back as soon as the app is. A link counts only when the app
+// has said a word on it: Home Assistant accepts each link to its sidebar, also while Orac is away.
+let tries = 0
+export const pause = () => [10, 50, 100, 150, 200, 250, 500][tries++] ?? 1_000
+
+// A link can end with the code for "all is done". LiveView takes that for the wish of the app: it stays away for 5 to 10
+// seconds, and then it loads the page again, also when nobody answers. The app never wishes that. It gives this code when it
+// stops, and Home Assistant gives it for each end. So LiveView hears of a lost link in its place, and tries again.
+const NORMAL = 1000
+const LOST = 1006
+
 export default class Link extends WebSocket {
   constructor(...args) {
     super(...args)
-    this.addEventListener("message", () => (since = Date.now()))
+    this.addEventListener("message", () => {
+      since = Date.now()
+      tries = 0
+    })
   }
 
+  set onclose(tell) {
+    super.onclose = tell && (end => tell(end.code === NORMAL ? new CloseEvent("close", {code: LOST}) : end))
+  }
+
+  // When the app gives no sign of life in time, Phoenix closes the link and opens a new one. Sometimes the old link was only
+  // slow, and then the app still confirms the end of it. Nobody has to hear that. Phoenix looks for the end on its own
+  // (waitForSocketClosed in socket.js).
   close(code, reason) {
     this.onclose = null
     super.close(code, reason)
