@@ -98,13 +98,13 @@ defmodule OracWeb.ChatLiveTest do
         |> render()
         |> LazyHTML.from_fragment()
         |> LazyHTML.query("#ask-yes")
-        |> LazyHTML.attribute("phx-value-line")
+        |> LazyHTML.attribute("phx-value-to")
 
       let_pass(id, 60_000)
       refute has_element?(page, "#ask")
       assert has_element?(page, ".line-did", "Nothing was sent")
 
-      render_hook(page, "answer", %{"line" => line, "answer" => "yes"})
+      render_hook(page, "answer", %{"to" => line, "answer" => "yes"})
       refute_received {:action, _action}
     end
 

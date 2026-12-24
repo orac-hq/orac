@@ -19,7 +19,7 @@ defmodule OracWeb.Buttons do
   - `{:ring, direction}`: the ring moves to the next tile.
   - `:push`: the push of the tile that has the ring, or of the answer that has it.
   - `:more`: the arrow of the tile that has the ring.
-  - `:no`: the no to a question of Claude.
+  - `:no`: the no to a question.
   - `:type`: the field for a text on the television.
   - `{:go, page}`: another page. No button goes to the houses, because only the native app has that list. The settings have
     a button on the page of the rooms alone, because their key is there.
@@ -38,7 +38,8 @@ defmodule OracWeb.Buttons do
   @typedoc """
   The home page is `:remote` while something runs in its room, and `:idle` while nothing does.
   `:devices` is the page of the devices of a room, `:device` is the page of one, and `:group` is the page of one that has
-  tiles. The chat is `:asking` while Claude waits for a yes or a no, and else `:chat`.
+  tiles. The chat is `:asking` while Claude waits for a yes or a no, and else `:chat`. `{:question, screen}` is any
+  other page with a question over it.
   """
   @type screen ::
           :remote
@@ -51,6 +52,7 @@ defmodule OracWeb.Buttons do
           | :group
           | :chat
           | :asking
+          | {:question, screen()}
 
   @typedoc "The keys of one page, each with its buttons, as `of_panel/3` gives them."
   @type of_keys :: [{action(), [button :: String.t()]}]
@@ -151,7 +153,7 @@ defmodule OracWeb.Buttons do
   # The other pages have no keys.
   @with_keys [:remote, :devices, :device, :group]
 
-  # A person can push these without a look, because the ring of a question starts on the no.
+  # The two answers to a question. A person can push these without a look, because its ring starts on the no.
   @asking [
     {{:ring, :left}, ["Left"]},
     {{:ring, :right}, ["Right"]},
@@ -235,6 +237,14 @@ defmodule OracWeb.Buttons do
 
   defp on(:chat), do: @from_chat
   defp on(:asking), do: @from_chat ++ @asking
+
+  # The keys and the tiles of the page wait then. The ways to the other pages work, as far as no answer has their button.
+  defp on({:question, screen}) do
+    answers = used(@asking)
+    ways = for {{:go, _page}, _buttons} = way <- on(screen), do: way
+    @asking ++ Enum.reject(ways, fn {_go, buttons} -> Enum.any?(buttons, &(&1 in answers)) end)
+  end
+
   defp on(screen), do: @screens[screen]
 
   @doc """

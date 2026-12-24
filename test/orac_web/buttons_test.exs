@@ -58,7 +58,8 @@ defmodule OracWeb.ButtonsTest do
 
   describe "a device" do
     # The made-up house, with which the app starts. A tile that turns its thing on and off is the key for both.
-    @on_its_tile %{acts: [:power_on, :power_off], opens: []}
+    @on_and_off [:power_on, :power_off]
+    @on_its_tile %{acts: @on_and_off, asks: @on_and_off, opens: []}
 
     test "invariant: each key of each device in the house has a button of its own" do
       for %{devices: devices} <- House.rooms(),
@@ -205,6 +206,22 @@ defmodule OracWeb.ButtonsTest do
   test "invariant: a question of Claude keeps the ways out, and B says no" do
     for {code, action} <- [{"Pause", {:go, :home}}, {"KeyA", :push}, {"KeyB", :no}],
         do: assert(Buttons.action(:asking, code) == action)
+  end
+
+  # B goes home from the page of the rooms. Here it says no.
+  test "invariant: a question on a page has its two answers, and no key and no tile of that page" do
+    for screen <- [:remote, :idle, :rooms, :settings, :devices, :device, :group] do
+      does =
+        for code <- String.split(Buttons.codes()),
+            action = Buttons.action({:question, screen}, code, remote()),
+            uniq: true,
+            do: action
+
+      {ways, answers} = Enum.split_with(does, &match?({:go, _page}, &1))
+      assert Enum.sort(answers) == [:no, :push, {:ring, :left}, {:ring, :right}]
+      assert {screen, {:go, :chat} in ways} == {screen, true}
+      assert Buttons.action({:question, screen}, "KeyB") == :no
+    end
   end
 
   test "invariant: the names in the chat are the buttons that do the same there" do

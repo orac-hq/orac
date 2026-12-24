@@ -20,6 +20,9 @@ const CARD_STAYS = 5_000
 // first repeat, and one word allows two repeats (Orac.House).
 const STILL = 300
 
+// How long after the first one of two quick taps the second one can come, in milliseconds.
+const TWO_TAPS = 500
+
 import {hear, tell} from "./native_app"
 import {writes} from "./writing"
 
@@ -28,6 +31,7 @@ export default {
     this.down = new Map()
     // The part under each finger, from the moment that it goes down until its click.
     this.fingers = new Map()
+    this.question = {at: -Infinity}
     this.ears = new AbortController()
     const on = (type, heard, options) => window.addEventListener(type, heard, {...options, signal: this.ears.signal})
 
@@ -48,6 +52,9 @@ export default {
     on("blur", () => this.letAllGo())
     // A long press holds a key. It must not open the menu of the browser.
     on("contextmenu", event => event.target.closest("textarea") || event.preventDefault())
+    // The card with a question came, or it goes (OracWeb.Screens.question_card).
+    on("question", ({target: {firstElementChild: card}}) => this.question = {at: performance.now(), card: card.getBoundingClientRect()})
+    on("back", ({target, detail: {dispatcher: question}}) => this.back(question, target))
 
     this.handleEvent("show", ({id}) => document.getElementById(id)?.scrollIntoView({block: "nearest"}))
     this.handleEvent("card", ({id}) => this.showCard(id))
@@ -87,13 +94,27 @@ export default {
     this.letGo(event.code, event)
   },
 
+  // Whether the card with a question came or went just now, where this tap is. A person who taps twice means the same part
+  // both times. So the second tap is no answer, and no push of what was below the card.
+  tooSoon({clientX: x, clientY: y}) {
+    const {at, card} = this.question
+    if (performance.now() - at > TWO_TAPS) return false
+
+    return x >= card.left && x <= card.right && y >= card.top && y <= card.bottom
+  },
+
+  // A person who went on to another part does not come back.
+  back(question, part) {
+    if (question.contains(document.activeElement)) part.focus({preventScroll: true})
+  },
+
   // The page can change under a finger. A part that comes there after the finger went down gets no push.
   click(event) {
     const byFinger = event.detail > 0
     if (!byFinger) return
 
     const part = event.target.closest("button:enabled")
-    if (this.fingers.size === 0) return this.clickAlone(part, event)
+    if (this.fingers.size === 0 && !this.tooSoon(event)) return this.clickAlone(part, event)
 
     const down = [...this.fingers].filter(([, id]) => id === part?.id)
     down.forEach(([pointerId]) => this.fingerGone(pointerId, event))
@@ -122,8 +143,10 @@ export default {
   fingerDown(event) {
     const {target, button, pointerId, isPrimary} = event
     document.documentElement.classList.remove("by-keys")
-    const part = target.closest("button:enabled")
     if (isPrimary) this.firstFinger()
+    if (this.tooSoon(event)) return this.fingers.set(pointerId, null)
+
+    const part = target.closest("button:enabled")
     this.fingers.set(pointerId, part?.id)
     if (button !== 0) return
     if (!part) return this.point()
@@ -156,9 +179,9 @@ export default {
   },
 
   // A person tried a part that does nothing now. While nothing runs in a room, a card then says why
-  // (OracWeb.Screens.start_here), and its arrow knocks twice on the tiles above it.
+  // (OracWeb.Screens.start_here), and its arrow knocks twice on the tiles above it. An open question comes first.
   point() {
-    this.showCard("start-here")
+    if (!document.getElementById("ask")) this.showCard("start-here")
   },
 
   // The app shows a card too, eg when a device did not take a key (OracWeb.Screens.not_taken). By the time

@@ -13,6 +13,7 @@ defmodule OracWeb.Chat do
   import OracWeb.Screens, only: [name_key: 1]
 
   alias Orac.House.Room
+  alias OracWeb.Question
 
   @doc "The chat, with the way back to the remote of the room above it, and the words to send below it."
   attr :chat, :map, required: true, doc: "as `Orac.Chat` gives it"
@@ -44,29 +45,7 @@ defmodule OracWeb.Chat do
       <.line :for={line <- @chat.lines} :if={not open?(line)} line={line} />
       <.lamps :if={@chat.state == :thinking} class="gap-1.5 py-2 *:size-3.5 *:rounded-[0.3125rem]" />
     </section>
-    <div :if={@ask} id="ask" role="alertdialog" aria-labelledby="ask-what" class="ask">
-      <p id="ask-what">{question(@ask)}</p>
-      <div>
-        <button
-          :for={
-            {answer, words, ring?} <- [
-              {:no, no(@ask), not @yes?},
-              {:yes, yes(@ask), @yes?}
-            ]
-          }
-          type="button"
-          id={"ask-#{answer}"}
-          phx-click="answer"
-          phx-value-line={@ask.id}
-          phx-value-answer={answer}
-          data-ring={ring?}
-          data-codes={ring? && Buttons.codes(:push)}
-          class={["tile text-paper", if(answer == :no, do: "bg-edge", else: "bg-ink")]}
-        >
-          {words}<span :if={ring?} class="ring-name">{Buttons.name(:push)}</span>
-        </button>
-      </div>
-    </div>
+    <.ask :if={@ask} to={@ask.id} text={question(@ask)} answers={answers(@ask)} yes?={@yes?} />
     <form id="say" class="say" phx-hook="Words" data-names={Jason.encode!(names(@rooms))}>
       <div id="field" class="contents" phx-update="ignore">
         <textarea
@@ -101,11 +80,8 @@ defmodule OracWeb.Chat do
   defp question(%{device: nil, room: room}), do: "Turn off #{room}?"
   defp question(%{device: device, room: room}), do: "Turn off #{device} in #{room}?"
 
-  defp no(%{turns_off?: true, on?: true}), do: "No, leave it on"
-  defp no(_it_is_off_or_something_else), do: "No"
-
-  defp yes(%{turns_off?: true}), do: "Yes, turn it off"
-  defp yes(_something_else), do: "Yes"
+  defp answers(%{turns_off?: turns_off?, on?: on?}),
+    do: Question.answers(if(turns_off?, do: :off), not on?)
 
   defp open?(line), do: match?(%{kind: :ask, answer: nil}, line)
 

@@ -1896,6 +1896,22 @@ body {
     }
   }
 
+  /* A question over the lower end of a page. It takes no height there, so nothing below it moves. Its dark edge keeps it
+     apart from what it covers. */
+  .over-page {
+    position: relative;
+    z-index: 3;
+    flex: none;
+    height: 0;
+    margin-top: -0.5rem;
+
+    & > .ask {
+      position: absolute;
+      inset: auto 0 0;
+      box-shadow: 0 0 0 0.5rem var(--ground);
+    }
+  }
+
   .ask {
     display: grid;
     flex: none;

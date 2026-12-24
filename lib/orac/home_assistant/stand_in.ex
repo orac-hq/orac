@@ -104,7 +104,7 @@ defmodule Orac.HomeAssistant.StandIn do
     "light.porch" => ["onoff"],
     "light.garden" => ["onoff"]
   }
-  @on_at_the_start ["switch.living_room_christmas_tree"]
+  @on_at_the_start ["switch.living_room_christmas_tree", "switch.kitchen_freezer"]
 
   # What a light says only while it is on.
   @dark %{

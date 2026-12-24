@@ -925,27 +925,6 @@ defmodule OracWeb.HouseLiveTest do
       assert_patched(page, "/devices/home/the-barn/reading-lamp")
     end
 
-    # Nobody can answer a question on a screen yet.
-    @tag :capture_log
-    test "invariant: a push turns a thing that asks before its Off on, and never off", %{
-      conn: conn,
-      test: test
-    } do
-      house = TestHouse.start_with_the_barn(test)
-      page = open(conn, house, "/devices/home/the-barn")
-      push_tile(page, "home/the-barn/freezer")
-      assert turned("turn_on") == ["switch.barn_freezer"]
-      TestHouse.switched(house, "switch.barn_freezer", "on")
-      push_tile(page, "home/the-barn/freezer")
-      assert turned("turn_off") == []
-
-      # The mark is for the push. The freezer is on.
-      assert has_element?(
-               page,
-               tile("home/the-barn/freezer", "[data-state=failed][aria-checked=true]")
-             )
-    end
-
     @tag :capture_log
     test "failure: a light that refuses a push says so on its tile, and the next push tries again",
          %{
@@ -1000,6 +979,234 @@ defmodule OracWeb.HouseLiveTest do
   end
 
   # It passes the volume on to a television that the house does not know. It cannot mute that one.
+  # The file of the freezer in the Barn says `ask: Off`.
+  describe "a thing that asks first" do
+    @freezer "home/the-barn/freezer"
+    @question "Turn off Freezer?"
+
+    test "success: a push that turns it on asks nobody", %{conn: conn, test: test} do
+      page = open(conn, TestHouse.start_with_the_barn(test), "/devices/home/the-barn")
+      push_tile(page, @freezer)
+      assert turned("turn_on") == ["switch.barn_freezer"]
+      refute has_element?(page, "#ask")
+    end
+
+    test "invariant: a push that turns it off asks, and nothing goes out before the answer", %{
+      conn: conn,
+      test: test
+    } do
+      {_house, page} = asked(conn, test)
+      assert has_element?(page, "#ask-what", @question)
+      assert has_element?(page, "#ask-no", "No, leave it on")
+      assert has_element?(page, "#ask-yes", "Yes, turn it off")
+      assert has_element?(page, tile(@freezer, "[data-state=on]"))
+      refute_received {:action, _action}
+    end
+
+    test "success: a yes turns it off", %{conn: conn, test: test} do
+      {_house, page} = asked(conn, test)
+      page |> element("#ask-yes") |> render_click()
+      assert turned("turn_off") == ["switch.barn_freezer"]
+      assert has_element?(page, tile(@freezer, "[data-state=changing]"))
+      refute has_element?(page, "#ask")
+    end
+
+    test "success: a no leaves it on", %{conn: conn, test: test} do
+      {_house, page} = asked(conn, test)
+      page |> element("#ask-no") |> render_click()
+      assert has_element?(page, tile(@freezer, "[data-state=on]"))
+      refute has_element?(page, "#ask")
+      refute_received {:action, _action}
+    end
+
+    @tag :capture_log
+    test "failure: a thing that does not take its Off says so, and the next push asks again", %{
+      conn: conn,
+      test: test
+    } do
+      {house, page} = asked(conn, test, by_hand: true)
+      page |> element("#ask-yes") |> render_click()
+      assert_received {:action, action}
+      TestHouse.refuse(house, action)
+      assert has_element?(page, tile(@freezer, "[data-state=failed]"))
+
+      push_tile(page, @freezer)
+      assert has_element?(page, "#ask-what", @question)
+      refute_received {:action, _action}
+    end
+
+    test "success: a push on anything else takes the question back", %{conn: conn, test: test} do
+      {_house, page} = asked(conn, test)
+      push_tile(page, "home/the-barn/stairs")
+      assert turned("turn_on") == ["light.barn_stairs"]
+      assert turned("turn_off") == []
+      refute has_element?(page, "#ask")
+    end
+
+    test "success: another page takes the question back", %{conn: conn, test: test} do
+      {_house, page} = asked(conn, test)
+      button(page, "Tab")
+      assert_patched(page, "/rooms")
+      refute has_element?(page, "#ask")
+      render_patch(page, "/devices/home/the-barn")
+      refute has_element?(page, "#ask")
+    end
+
+    # A push turns it the other way. So a late yes would turn it on.
+    test "invariant: the question goes when somebody else turned the thing off, and a late yes does nothing",
+         %{conn: conn, test: test} do
+      {house, page} = asked(conn, test)
+      TestHouse.switched(house, "switch.barn_freezer", "off")
+      refute has_element?(page, "#ask")
+
+      render_hook(page, "answer", %{"to" => @question, "answer" => "yes"})
+      refute_received {:action, _action}
+    end
+
+    # Else one tap would be enough, hours later.
+    test "invariant: a question that nobody answers goes, and a late yes does nothing", %{
+      conn: conn,
+      test: test
+    } do
+      {_house, page} = asked(conn, test)
+      %{socket: %{assigns: %{asked: asked}}} = :sys.get_state(page.pid)
+      send(page.pid, {:nobody_answered, asked})
+      refute has_element?(page, "#ask")
+
+      render_hook(page, "answer", %{"to" => @question, "answer" => "yes"})
+      refute_received {:action, _action}
+    end
+
+    test "success: the time of an older question takes no new one away", %{conn: conn, test: test} do
+      {_house, page} = asked(conn, test)
+      %{socket: %{assigns: %{asked: older}}} = :sys.get_state(page.pid)
+      push_tile(page, @freezer)
+      send(page.pid, {:nobody_answered, older})
+      assert has_element?(page, "#ask-what", @question)
+    end
+
+    test "invariant: by the buttons, A alone leaves the thing on, and so does B", %{
+      conn: conn,
+      test: test
+    } do
+      {_house, page} = asked(conn, test)
+      assert ring(page) == ["ask-no"]
+      button(page, "KeyA")
+      refute has_element?(page, "#ask")
+      assert ring(page) == [dom_id(@freezer)]
+
+      for no <- ["KeyA", "KeyB"] do
+        button(page, "KeyA")
+        button(page, "ArrowRight")
+        button(page, "ArrowLeft")
+        button(page, no)
+        refute has_element?(page, "#ask")
+      end
+
+      refute_received {:action, _action}
+    end
+
+    test "success: by the buttons, Right and then A turn it off", %{conn: conn, test: test} do
+      {_house, page} = asked(conn, test)
+      button(page, "ArrowRight")
+      assert ring(page) == ["ask-yes"]
+      button(page, "KeyA")
+      assert turned("turn_off") == ["switch.barn_freezer"]
+    end
+
+    # With nothing set, Orac runs this house. So everybody can see the question there.
+    test "success: the made-up house has a freezer that asks", %{conn: conn, test: test} do
+      house = TestHouse.start_made_up(test)
+      TestHouse.switched(house, "switch.kitchen_freezer", "on")
+      page = open(conn, house, "/devices/home/kitchen")
+      push_tile(page, "home/kitchen/freezer")
+      assert has_element?(page, "#ask-what", @question)
+    end
+
+    test "success: the Off of a room asks when the file of one of its things says so", %{
+      conn: conn,
+      test: test
+    } do
+      {_house, page} = watch_with(conn, test, "/", "box", "ask: Off")
+      push_tile(page, "home/the-den/off")
+      assert has_element?(page, "#ask-what", "Turn off The Den?")
+      refute_received {:action, _action}
+
+      page |> element("#ask-yes") |> render_click()
+      assert_received {:action, %{service: "remote.turn_off", entity: "remote.the_den"}}
+    end
+
+    test "success: a key of the remote asks, and after a yes it goes out once", %{
+      conn: conn,
+      test: test
+    } do
+      {_house, page} = watch_with(conn, test, "/", "box", "ask: Record")
+      finger(page, "record")
+      assert has_element?(page, "#ask-what", "The Den: Record?")
+      refute_received {:action, _action}
+
+      page |> element("#ask-yes") |> render_click()
+      assert_received {:action, %{data: %{device: "Box", command: "Record"}}}
+      refute_received {:action, _action}
+      refute has_element?(page, "#ask")
+    end
+
+    test "invariant: while a question is open, no button works a key", %{conn: conn, test: test} do
+      {_house, page} = watch_with(conn, test, "/", "box", "ask: Record")
+      button(page, "KeyC")
+      assert has_element?(page, "#ask")
+
+      for code <- ~w(ArrowUp ArrowDown KeyR KeyL Space Digit1), do: button(page, code)
+      assert has_element?(page, "#ask")
+      refute_received {:action, _action}
+    end
+
+    test "success: a key of one device asks by the name of the device", %{conn: conn, test: test} do
+      path = "/devices/home/the-den/television"
+      {_house, page} = watch_with(conn, test, path, "television", "ask: Off")
+      finger(page, "power_off")
+      assert has_element?(page, "#ask-what", "Turn off Television?")
+      page |> element("#ask-yes") |> render_click()
+      assert_received {:action, %{data: %{device: "Television", command: "PowerOff"}}}
+    end
+
+    @tag :capture_log
+    test "failure: a card says so when the device does not take the key after a yes", %{
+      conn: conn,
+      test: test
+    } do
+      {house, page} = watch_with(conn, test, "/", "box", "ask: Record", by_hand: true)
+      finger(page, "record")
+      page |> element("#ask-yes") |> render_click()
+      assert_received {:action, action}
+      TestHouse.refuse(house, action)
+      assert has_element?(page, "#not-taken", "Box")
+      assert_push_event(page, "card", %{id: "not-taken"})
+    end
+
+    # The freezer is on, and a push asks.
+    defp asked(conn, test, opts \\ []) do
+      house = TestHouse.start_with_the_barn(test, opts)
+      TestHouse.switched(house, "switch.barn_freezer", "on")
+      page = open(conn, house, "/devices/home/the-barn")
+      push_tile(page, @freezer)
+      {house, page}
+    end
+
+    # In the Den, `Watch TV` runs, and the file of this device has one more line.
+    defp watch_with(conn, test, path, device, line, opts \\ []) do
+      house = TestHouse.start(test, opts)
+
+      TestHouse.change_files(
+        house,
+        &Map.update!(&1, "home/The Den/#{device}.device", fn text -> text <> "\n" <> line end)
+      )
+
+      TestHouse.runs(house, "home/the-den", "Watch TV")
+      {house, open(conn, house, path)}
+    end
+  end
+
   describe "a room with one Apple TV" do
     test "success: louder and quieter go to it, and there is no key between them", %{
       conn: conn,
@@ -1092,7 +1299,8 @@ defmodule OracWeb.HouseLiveTest do
     end
 
     # A tile that turns its thing on and off is the key for both.
-    @on_its_tile %{acts: [:power_on, :power_off], opens: []}
+    @on_and_off [:power_on, :power_off]
+    @on_its_tile %{acts: @on_and_off, asks: @on_and_off, opens: []}
 
     test "invariant: each made-up device has all its keys on its page, with a button", %{
       conn: conn,

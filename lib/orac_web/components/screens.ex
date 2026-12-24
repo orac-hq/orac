@@ -17,7 +17,7 @@ defmodule OracWeb.Screens do
   import OracWeb.Type
 
   alias Orac.House.{Device, Room, Tile}
-  alias OracWeb.{HiddenRooms, SentText, Tiles}
+  alias OracWeb.{HiddenRooms, Question, SentText, Tiles}
 
   @doc """
   The way to the other pages. The page of one device belongs to the devices, and the settings to the rooms. A house with only
@@ -700,6 +700,36 @@ defmodule OracWeb.Screens do
   # The keys of a television change with its activity. Anything else speaks for itself.
   defp changing?(%Device{state: nil}, room), do: Enum.any?(room.tiles, &(&1.state == :changing))
   defp changing?(%Device{state: state}, _room), do: state == :changing
+
+  # ---- A question
+
+  @doc """
+  The question over the lower end of its page. The page says when the card comes and goes, because the second one of two quick
+  taps must not push what is there by then (assets/js/hands.js).
+
+  A screen reader goes to the card, and from there back to what the person pushed.
+  """
+  attr :question, Question, required: true
+
+  def question_card(assigns) do
+    ~H"""
+    <div
+      class="over-page"
+      phx-mounted={JS.dispatch("question") |> JS.focus_first()}
+      phx-remove={JS.dispatch("question") |> JS.dispatch("back", to: pushed(@question.about))}
+    >
+      <.ask
+        to={@question.text}
+        text={@question.text}
+        answers={@question.answers}
+        yes?={@question.yes?}
+      />
+    </div>
+    """
+  end
+
+  defp pushed({:push, place}), do: "[id=#{inspect(Tiles.dom_id(place))}]"
+  defp pushed({:key, _target, key}), do: "[data-key=#{inspect(to_string(key))}]"
 
   # ---- Nothing to do
 

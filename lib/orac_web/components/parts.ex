@@ -195,6 +195,37 @@ defmodule OracWeb.Parts do
     """
   end
 
+  @doc "The card with a question, eg `Turn off Freezer?`, and its two answers."
+  attr :to, :any, required: true, doc: "which question this is. Each answer brings it back"
+  attr :text, :string, required: true
+  attr :answers, :any, required: true, doc: "as `OracWeb.Question.answers/2` gives them"
+  attr :yes?, :boolean, required: true, doc: "whether the ring is on the yes"
+
+  def ask(%{answers: {no, yes}, yes?: yes?} = assigns) do
+    assigns = assign(assigns, answers: [{:no, no, not yes?}, {:yes, yes, yes?}])
+
+    ~H"""
+    <div id="ask" role="alertdialog" aria-labelledby="ask-what" class="ask">
+      <p id="ask-what">{@text}</p>
+      <div>
+        <button
+          :for={{answer, words, ring?} <- @answers}
+          type="button"
+          id={"ask-#{answer}"}
+          phx-click="answer"
+          phx-value-to={@to}
+          phx-value-answer={answer}
+          data-ring={ring?}
+          data-codes={ring? && Buttons.codes(:push)}
+          class={["tile text-paper", if(answer == :no, do: "bg-edge", else: "bg-ink")]}
+        >
+          {words}<span :if={ring?} class="ring-name">{Buttons.name(:push)}</span>
+        </button>
+      </div>
+    </div>
+    """
+  end
+
   # In a list of switches, the switch alone is yellow.
   defp switch_look(:on, false), do: look(:off, true)
   defp switch_look(state, _shines?), do: look(state, true)

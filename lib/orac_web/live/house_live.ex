@@ -24,10 +24,13 @@ defmodule OracWeb.HouseLive do
 
   alias Orac.{Chat, House}
   alias Orac.House.{Device, Panel, Room}
-  alias OracWeb.{Buttons, HiddenRooms, Layouts, Ring, SentText, Tiles}
+  alias OracWeb.{Buttons, HiddenRooms, Layouts, Question, Ring, SentText, Tiles}
 
   # How long after its text an Apple TV can still say that its field is closed.
   @settles :timer.seconds(1)
+
+  # How long a question waits for its answer. One of Claude waits as long (Orac.Chat).
+  @question_waits :timer.minutes(1)
 
   # What the page shows of a house with no room yet.
   @no_room %Room{id: "", name: "Orac", answering?: true, tiles: [], remote: nil, volume: nil}
@@ -54,6 +57,8 @@ defmodule OracWeb.HouseLive do
        device: nil,
        held: %{},
        page: nil,
+       question: nil,
+       asked: nil,
        sent: nil,
        made_up?: Layouts.made_up?()
      )
@@ -136,15 +141,27 @@ defmodule OracWeb.HouseLive do
   # The keys on the page can belong to something else by now.
   def handle_info({:not_taken, target, _key, name}, socket) do
     if target == target(socket.assigns),
-      do: {:noreply, socket |> assign(not_taken: name) |> push_event("card", %{id: "not-taken"})},
+      do: {:noreply, not_taken(socket, name)},
       else: {:noreply, socket}
   end
+
+  # Else the card would stand there for hours, and then one tap would do what needs two.
+  def handle_info({:nobody_answered, asked}, %{assigns: %{asked: asked}} = socket),
+    do: {:noreply, assign(socket, question: nil)}
+
+  def handle_info({:nobody_answered, _an_older_question}, socket), do: {:noreply, socket}
+
+  # A key that went out after a yes.
+  def handle_info({:tapped, _ref, {:not_taken, name}}, socket),
+    do: {:noreply, not_taken(socket, name)}
+
+  def handle_info({:tapped, _ref, :taken}, socket), do: {:noreply, socket}
 
   # A button of the handheld, or a key of any keyboard, by its code. A button and a finger also bring times
   # (`late` and `held`, assets/js/hands.js). They are for the log alone.
   @impl true
   def handle_event("button_down", %{"code" => code}, socket) do
-    action = Buttons.action(screen(socket.assigns), code, buttons(socket.assigns))
+    action = Buttons.action(with_question(socket.assigns), code, buttons(socket.assigns))
     {:noreply, act(action, code, socket)}
   end
 
@@ -202,9 +219,19 @@ defmodule OracWeb.HouseLive do
     end
   end
 
-  def handle_event("answer", %{"line" => id, "answer" => answer}, socket) do
-    answer = if answer == "yes", do: :yes, else: :no
-    {:noreply, answer(socket, String.to_integer(id), answer)}
+  def handle_event(
+        "answer",
+        %{"to" => id, "answer" => word},
+        %{assigns: %{page: :chat}} = socket
+      ),
+      do: {:noreply, answer_claude(socket, String.to_integer(id), yes_or_no(word))}
+
+  # An answer is for the question that the person saw, and that one can be over by now.
+  def handle_event("answer", %{"to" => text, "answer" => word}, socket) do
+    case socket.assigns.question do
+      %Question{text: ^text} -> {:noreply, answer(socket, yes_or_no(word))}
+      _another_or_none -> {:noreply, socket}
+    end
   end
 
   def handle_event("again", _params, socket) do
@@ -212,13 +239,48 @@ defmodule OracWeb.HouseLive do
     {:noreply, socket}
   end
 
-  defp answer(socket, id, answer) do
+  defp yes_or_no("yes"), do: :yes
+  defp yes_or_no("no"), do: :no
+
+  defp answer_claude(socket, id, answer) do
     :ok = Chat.answer(socket.assigns.chat_id, id, answer)
     socket
   end
 
   defp question(chat),
     do: Enum.find_value(chat.lines, &(match?(%{kind: :ask, answer: nil}, &1) && &1.id))
+
+  # The page can hear of a change a moment late. So it asks for what is so now, before the question and again before the
+  # push.
+  defp ask(socket, about) do
+    socket = show_now(socket)
+    asked = make_ref()
+    Process.send_after(self(), {:nobody_answered, asked}, @question_waits)
+    assign(socket, question: Question.new(about, socket.assigns.rooms), asked: asked)
+  end
+
+  defp answer(socket, :no), do: assign(socket, question: nil)
+
+  defp answer(socket, :yes) do
+    socket = show_now(socket)
+
+    case socket.assigns.question do
+      %Question{about: about} -> socket |> assign(question: nil) |> confirm(about)
+      nil -> socket
+    end
+  end
+
+  defp confirm(socket, {:push, place}) do
+    %Tiles{of: of} = Tiles.at(socket.assigns.rooms, place)
+    do_push(socket, place, of, &House.confirm_push/3)
+  end
+
+  defp confirm(socket, {:key, target, key}) do
+    case House.confirm_tap(target, key, socket.assigns.house) do
+      {:ok, _ref} -> socket
+      {:error, reason} -> log_refusal(socket, key, reason)
+    end
+  end
 
   @impl true
   def render(assigns) do
@@ -278,7 +340,8 @@ defmodule OracWeb.HouseLive do
         not_taken={@not_taken}
       />
       <.chat :if={@page == :chat} chat={@chat} room={@room} rooms={@rooms} yes?={@yes?} />
-      <.pages page={@page} rooms={@rooms} room={@here} screen={screen(assigns)} />
+      <.question_card :if={@question} question={@question} />
+      <.pages page={@page} rooms={@rooms} room={@here} screen={with_question(assigns)} />
     </main>
     <.lost />
     """
@@ -298,7 +361,13 @@ defmodule OracWeb.HouseLive do
 
   defp screen(%{page: page}), do: page
 
-  # While something runs, the arrows of the handheld are the arrows of the remote. So there is no ring.
+  defp with_question(%{question: nil} = assigns), do: screen(assigns)
+  defp with_question(assigns), do: {:question, screen(assigns)}
+
+  # While something runs, the arrows of the handheld are the arrows of the remote. So there is no ring. An open question has
+  # the ring for itself.
+  defp ring(%{question: %Question{}}), do: nil
+
   defp ring(assigns),
     do: if(screen(assigns) in [:idle, :rooms, :settings, :devices, :group], do: place(assigns))
 
@@ -345,6 +414,9 @@ defmodule OracWeb.HouseLive do
   defp thing(%{page: :devices, here: here}), do: here |> find_device(here.lights) |> of_lights()
   defp thing(%{room: room}), do: of_room(room)
 
+  # While a question is open, no button works a key. So the keys show none.
+  defp buttons(%{question: %Question{}}), do: []
+
   defp buttons(%{page: page} = assigns) do
     %{panel: panel, has: has} = thing(assigns)
     screen = if page in [:devices, :device], do: screen(assigns), else: :remote
@@ -366,6 +438,8 @@ defmodule OracWeb.HouseLive do
   defp started?(%Room{remote: nil}), do: false
   defp started?(%Room{tiles: tiles}), do: Enum.any?(tiles, & &1.turns_off?)
 
+  defp show_now(socket), do: show(socket, House.rooms(socket.assigns.house))
+
   # A person can take a room or a device away at any time, in the files of the house. Its page then gives way to another one.
   defp show(%{assigns: %{room: before, here: here, sent: sent}} = socket, rooms) do
     now = first_room(rooms, socket.assigns.hidden, before.id)
@@ -374,6 +448,7 @@ defmodule OracWeb.HouseLive do
     socket
     |> hear_again(rooms)
     |> assign(rooms: rooms, room: now, here: find_room(rooms, here.id) || now, sent: sent)
+    |> update(:question, &Question.keep(&1, rooms))
     |> leave(here.id)
   end
 
@@ -403,7 +478,7 @@ defmodule OracWeb.HouseLive do
   defp open(socket, page) do
     socket
     |> forget_word()
-    |> assign(page: page, ring: nil, refused: nil, not_taken: nil)
+    |> assign(page: page, ring: nil, refused: nil, not_taken: nil, question: nil)
     |> assign(silent: Tiles.silent(socket.assigns.rooms))
     |> title()
     |> scroll()
@@ -426,7 +501,10 @@ defmodule OracWeb.HouseLive do
   defp name(%{page: :device} = assigns), do: open_device(assigns).name
 
   # While nothing runs in a room, the page then points to its tiles (assets/js/hands.js).
-  defp act(nil, _code, socket), do: push_event(socket, "card", %{id: "start-here"})
+  defp act(nil, _code, %{assigns: %{question: nil}} = socket),
+    do: push_event(socket, "card", %{id: "start-here"})
+
+  defp act(nil, _code, socket), do: socket
 
   # Not every activity has every key, eg only some have channels. The same is true for a device.
   defp act({:key, key}, code, socket) do
@@ -438,7 +516,15 @@ defmodule OracWeb.HouseLive do
 
   defp act(answer, _code, %{assigns: %{page: :chat, chat: chat, yes?: yes?}} = socket)
        when answer in [:push, :no],
-       do: answer(socket, question(chat), if(answer == :push and yes?, do: :yes, else: :no))
+       do:
+         answer_claude(socket, question(chat), if(answer == :push and yes?, do: :yes, else: :no))
+
+  defp act({:ring, side}, _code, %{assigns: %{question: %Question{}}} = socket),
+    do: update(socket, :question, &%{&1 | yes?: side == :right})
+
+  defp act(answer, _code, %{assigns: %{question: %Question{yes?: yes?}}} = socket)
+       when answer in [:push, :no],
+       do: answer(socket, if(answer == :push and yes?, do: :yes, else: :no))
 
   defp act({:ring, direction}, _code, socket) do
     case ring(socket.assigns) do
@@ -515,6 +601,8 @@ defmodule OracWeb.HouseLive do
   # The tile of a device with a panel opens its page. Any other tile does something in its room, unless it says already that
   # it does not answer.
   defp push_tile(%{assigns: %{rooms: rooms}} = socket, place) do
+    socket = assign(socket, question: nil)
+
     case Tiles.at(rooms, place) do
       %Tiles{path: path} when path != nil -> push_patch(socket, to: path)
       %Tiles{state: :no_answer} -> assign(socket, ring: place)
@@ -523,12 +611,15 @@ defmodule OracWeb.HouseLive do
     end
   end
 
-  defp do_push(socket, place, {room_id, id} = of) do
+  defp do_push(socket, place, {room_id, id} = of, push \\ &House.push/3) do
     house = socket.assigns.house
 
-    case House.push(room_id, id, house) do
+    case push.(room_id, id, house) do
       :ok ->
-        socket |> assign(ring: place, refused: nil) |> show(House.rooms(house)) |> follow(of)
+        socket |> assign(ring: place, refused: nil) |> show_now() |> follow(of)
+
+      {:error, :asks} ->
+        socket |> assign(ring: place, refused: nil) |> ask({:push, place})
 
       {:error, reason} ->
         socket |> assign(ring: place, refused: of) |> log_refusal(id, reason)
@@ -554,9 +645,11 @@ defmodule OracWeb.HouseLive do
   # finger.
   defp hold(socket, by, key) do
     target = target(socket.assigns)
+    socket = assign(socket, question: nil)
 
     case House.press(target, key, socket.assigns.house) do
       :ok -> update(socket, :held, &Map.put(&1, by, {target, key}))
+      {:error, :asks} -> ask(socket, {:key, target, key})
       {:error, reason} -> log_refusal(socket, key, reason)
     end
   end
@@ -575,6 +668,9 @@ defmodule OracWeb.HouseLive do
     with {target, key} <- hold, do: :ok = House.release(target, key, socket.assigns.house)
     assign(socket, held: held)
   end
+
+  defp not_taken(socket, name),
+    do: socket |> assign(not_taken: name) |> push_event("card", %{id: "not-taken"})
 
   defp log_refusal(socket, what, reason) do
     Logger.warning("The house refused #{what} for #{inspect(target(socket.assigns))}: #{reason}")

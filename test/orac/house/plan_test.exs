@@ -263,7 +263,9 @@ defmodule Orac.House.PlanTest do
                  "Living Room" =>
                    ["Lights", "Reading Lamp", "Ceiling", "Christmas Tree", "Heated Throw"] ++
                      ["TV", "TV Box", "Apple TV", "Game Console", "Speaker"],
-                 "Kitchen" => ["Lights", "Worktop", "Coffee Machine", "Samsung TV", "Apple TV"],
+                 "Kitchen" =>
+                   ["Lights", "Worktop", "Coffee Machine", "Freezer"] ++
+                     ["Samsung TV", "Apple TV"],
                  "Bedroom" => ["Lights", "Bedside Lamp", "Electric Blanket", "Roku"],
                  "Guest Room" => ["Samsung TV", "Apple TV"],
                  "Loft" => ["Apple TV"],
