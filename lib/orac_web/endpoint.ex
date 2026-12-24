@@ -22,9 +22,6 @@ defmodule OracWeb.Endpoint do
     websocket: [timeout: 10_000, connect_info: [session: @session_options]],
     longpoll: [connect_info: [session: @session_options]]
 
-  # This stands in front of all that follows.
-  plug OracWeb.AtHome
-
   # Serve at "/" the static files from "priv/static" directory.
   #
   # When code reloading is disabled (e.g., in production),
@@ -57,4 +54,13 @@ defmodule OracWeb.Endpoint do
   plug Plug.Head
   plug Plug.Session, @session_options
   plug OracWeb.Router
+
+  # A plug would stand behind the live links. This is in front of them too.
+  @impl Plug
+  def call(conn, options) do
+    case OracWeb.AtHome.call(conn, []) do
+      %Plug.Conn{halted: true} = conn -> conn
+      conn -> super(conn, options)
+    end
+  end
 end

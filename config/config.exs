@@ -85,8 +85,8 @@ config :orac, :claude, {Orac.Claude.StandIn, []}
 # Configure the endpoint
 config :orac, OracWeb.Endpoint,
   url: [host: "localhost"],
-  # The app has no sign-in, so a live link has to come from a page at home.
-  check_origin: {OracWeb.AtHome, :origin?, []},
+  # `OracWeb.AtHome` asks each request and each live link where it comes from, so Phoenix does not ask again.
+  check_origin: false,
   adapter: Bandit.PhoenixAdapter,
   render_errors: [
     formats: [html: OracWeb.ErrorHTML, json: OracWeb.ErrorJSON],

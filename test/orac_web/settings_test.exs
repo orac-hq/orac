@@ -5,7 +5,7 @@ defmodule OracWeb.SettingsTest do
   # test sees them.
   for env <- [:dev, :test, :prod] do
     test "invariant: the settings for #{env} open no way in from outside" do
-      settings = OracWeb.Endpoint |> settings(unquote(env))
+      settings = settings(OracWeb.Endpoint, unquote(env))
 
       # The repo is public, so a key in it is no key.
       refute settings[:secret_key_base]
@@ -13,7 +13,6 @@ defmodule OracWeb.SettingsTest do
       refute settings[:debug_errors]
       # This sends the log to every open page.
       refute settings[:live_reload][:web_console_logger]
-      assert settings[:check_origin] == {OracWeb.AtHome, :origin?, []}
     end
   end
 
