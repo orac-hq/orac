@@ -49,6 +49,22 @@ defmodule OracWeb.SidebarTest do
     refute has_element?(sidebar, starts)
   end
 
+  # The names here are the ones of Home Assistant. A person can have one of their own, also for the way in from outside.
+  for site <- [
+        "http://homeassistant.local:8123",
+        "http://10.0.0.5:8123",
+        "https://house.example.org",
+        "https://a1b2c3.ui.nabu.casa"
+      ] do
+    test "success: the page and its live link open under #{site}", %{conn: conn} do
+      conn = %{conn | host: URI.parse(unquote(site)).host}
+      assert conn |> get("/rooms") |> html_response(200) =~ "Attic"
+
+      conn = put_req_header(conn, "origin", unquote(site))
+      assert %{"token" => _} = conn |> get("/live/longpoll?vsn=2.0.0") |> json_response(200)
+    end
+  end
+
   for address <- [{127, 0, 0, 1}, {172, 30, 32, 1}, {172, 30, 33, 2}, {10, 0, 0, 5}] do
     test "failure: a request from #{:inet.ntoa(address)} gets no page, no file and no live link",
          %{
