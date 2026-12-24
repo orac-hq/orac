@@ -477,12 +477,8 @@ defmodule OracWeb.Screens do
   defp nothing(%Room{panel: %{rows: [_tiles]}}, :devices), do: :no_devices
   defp nothing(_room, _what), do: nil
 
-  # Whether no room answers. A room without kit does not say so. While the house is silent, nobody can
-  # know what such a room has.
-  defp silent?(rooms) do
-    with_kit = Enum.reject(rooms, &(nothing(&1, :tiles) == :not_set_up))
-    with_kit != [] and not Enum.any?(with_kit, & &1.answering?)
-  end
+  # Whether Home Assistant is away. Then nobody can know what a room has, so no room says anything for itself.
+  defp silent?(rooms), do: match?([%Room{linked?: false} | _others], rooms)
 
   # A room with nothing to push has a dim name, and only a screen reader hears why. One that does not answer
   # says so to everybody.

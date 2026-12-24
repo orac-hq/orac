@@ -1193,19 +1193,42 @@ defmodule OracWeb.HouseLiveTest do
       refute_received {:action, _action}
     end
 
-    test "failure: a room without kit does not count as an answer of the house", %{
+    test "failure: while Home Assistant is away, a room without kit does not say what it has", %{
       conn: conn,
       test: test
     } do
       house = TestHouse.start(test)
-
-      for kit <- ["remote.the_den", "remote.the_attic", "media_player.shed_telly"],
-          do: TestHouse.report(house, silent(kit))
+      TestHouse.report(house, :down)
 
       for path <- ["/", "/rooms", "/devices"] do
         page = conn |> last_used("home/the-cellar") |> open(house, path)
         assert says(page, "#nothing") == @no_link
       end
+    end
+
+    # Else a person whose hub is off looks for the mistake in the network.
+    test "failure: while Home Assistant answers, each room speaks for itself, also if no kit does",
+         %{
+           conn: conn,
+           test: test
+         } do
+      house = TestHouse.start(test)
+
+      for kit <- ["remote.the_den", "remote.the_attic", "media_player.shed_telly"],
+          do: TestHouse.report(house, silent(kit))
+
+      for path <- ["/rooms", "/devices"], page = open(conn, house, path) do
+        refute has_element?(page, "#nothing")
+
+        for room <- ["home/the-den", "home/the-attic", "home/the-shed"],
+            do: assert(page |> element(row(room)) |> render() =~ "Not answering")
+
+        for room <- ["home/the-cellar", "home/the-loft"],
+            do: assert(page |> element(row(room)) |> render() =~ "Not set up yet")
+      end
+
+      page = open(conn, house, "/")
+      assert says(page, "#nothing") == ["The Den is not answering."]
     end
 
     test "failure: a speaker that is silent leaves the volume dim, without a level", %{
