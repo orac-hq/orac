@@ -7,40 +7,69 @@ defmodule OracWeb.Ring do
   """
 
   alias Orac.House.{Panel, Room, Tile}
-  alias OracWeb.Tiles
+  alias OracWeb.{HiddenRooms, Tiles}
 
-  # As in assets/css/app.css, on a screen that shows the ring: the tiles of all rooms, and those of one room.
-  @among_rooms 4
-  @in_a_room 3
+  # As in assets/css/app.css, on a screen that shows the ring.
+  @columns 3
+  @columns_of_settings 2
 
   @type rows :: [[Tiles.place()]]
 
-  @doc """
-  The places on a page, in rows.
+  @doc "The places on the home page: the activities of its room are one row, however many there are."
+  @spec of_remote([Room.t()], Room.t()) :: rows()
+  def of_remote(rooms, room), do: [rooms |> Tiles.of_remote(room) |> Tiles.places()]
 
-  On the home page, the row of its room is one row, however long it is. On the page with every room, each room begins a new
-  row. The page of the devices has the lights of the room together above its tiles. A panel has its tiles below its keys.
-  """
-  @spec rows(:home | :rooms | :devices | Panel.t(), [Room.t()], Room.t()) :: rows()
-  def rows(:home, rooms, room), do: Enum.map(Tiles.rows(:home, rooms, room), &Tiles.places/1)
-
-  def rows(:rooms, rooms, _room),
-    do: Enum.flat_map(rooms, &in_rows(Tiles.rows(:rooms, rooms, &1), @among_rooms))
-
-  def rows(:devices, rooms, room) do
-    lights = rooms |> Tiles.lights(room) |> List.wrap()
-    in_rows([lights | Tiles.rows(:devices, rooms, room)], @in_a_room)
-  end
-
-  def rows(%Panel{rows: rows}, rooms, room) do
-    tiles = for row <- rows, do: Tiles.items(rooms, room, Enum.filter(row, &tile?/1))
-    in_rows(tiles, @in_a_room)
-  end
+  @doc "The places on a panel. Its tiles are below its keys."
+  @spec of_panel(Panel.t(), [Room.t()], Room.t()) :: rows()
+  def of_panel(%Panel{rows: rows}, rooms, room),
+    do:
+      Enum.flat_map(
+        rows,
+        &(rooms |> Tiles.items(room, Enum.filter(&1, fn part -> tile?(part) end)) |> lines())
+      )
 
   defp tile?(part), do: match?({:tile, _id, _word}, part)
 
-  defp in_rows(rows, columns),
-    do: for(row <- rows, part <- row |> Tiles.places() |> Enum.chunk_every(columns), do: part)
+  @doc """
+  The places on the page with every room. `shown` are the rooms that it has.
+
+  Each room begins a new row. What goes on and off there stands below each other, at the end of the rows of its activities.
+  What is for the whole house is one row, and so is what comes after the last room.
+  """
+  @spec among_rooms([Room.t()], [Room.t()], Tiles.silent()) :: rows()
+  def among_rooms(rooms, shown, silent) do
+    rows = Enum.flat_map(shown, &of_a_room(rooms, &1, silent))
+    for [_ | _] = row <- rows ++ [Tiles.places(Tiles.last(rooms, silent))], do: row
+  end
+
+  defp of_a_room(rooms, room, silent) do
+    tiles = rooms |> Tiles.among_rooms(room, silent) |> Tiles.places()
+    switches = rooms |> Tiles.switches(room, silent) |> Tiles.places()
+    if room.house?, do: [switches ++ tiles], else: beside(tiles, switches)
+  end
+
+  defp beside(tiles, switches) do
+    tiles = Enum.chunk_every(tiles, @columns)
+    count = max(length(tiles), length(switches))
+
+    for at <- Enum.take(0..count, count),
+        do: Enum.at(tiles, at, []) ++ Enum.slice(switches, at, 1)
+  end
+
+  @doc "The places on the page of the devices of a room: each group, and below it what is in it."
+  @spec devices([Room.t()], Room.t(), Tiles.silent()) :: rows()
+  def devices(rooms, room, silent) do
+    for {group, items} <- Tiles.parts(rooms, room, silent),
+        row <- lines(List.wrap(group)) ++ lines(items),
+        do: row
+  end
+
+  defp lines(items), do: items |> Tiles.places() |> Enum.chunk_every(@columns)
+
+  @doc "The places of these rooms in the settings."
+  @spec settings([Room.t()]) :: rows()
+  def settings(rooms),
+    do: rooms |> Enum.map(&HiddenRooms.place(&1.id)) |> Enum.chunk_every(@columns_of_settings)
 
   @doc """
   The tile that has the ring: the first of `wanted` that is on the page, or else the first tile. It
@@ -53,12 +82,12 @@ defmodule OracWeb.Ring do
   end
 
   @doc """
-  The tiles of a room on a page that the ring goes to until a person chooses one: the one whose push failed, so
-  that A tries it again, then the activity that runs, then the first.
+  The activities of a room that the ring goes to until a person chooses a tile: the one whose push failed, so that A tries
+  it again, then the one that runs, then the first.
   """
-  @spec wanted(:home | :rooms, [Room.t()], Room.t()) :: [Tiles.place() | nil]
-  def wanted(page, rooms, room) do
-    tiles = Enum.concat(Tiles.rows(page, rooms, room))
+  @spec wanted([Room.t()], Room.t()) :: [Tiles.place() | nil]
+  def wanted(rooms, room) do
+    tiles = Tiles.of_remote(rooms, room)
     failed = for %Tiles{state: :failed} = tile <- tiles, do: tile
     running = with %Tile{id: id} <- running(room), do: {room.id, id}
     Tiles.places(failed) ++ [running | Tiles.places(tiles)]

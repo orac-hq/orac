@@ -22,10 +22,10 @@ Orac takes in a file about 2 seconds after you save it. If a line in it is wrong
 In the sidebar, each person has signed in to Home Assistant. Orac also has a page with no login, for the phones and the tablets at home. That page is closed until you open it:
 
 1. Open Orac in the sidebar as an administrator of Home Assistant, and push `Rooms`.
-2. Push `Let phones and tablets in`, after the last room. Orac starts again, so its page is away for a few seconds.
-3. The address now stands beside that tile, eg `http://homeassistant.local:4650`. Open it on the phone.
+2. Turn on `Let phones and tablets in`, after the last room. Orac starts again, so its page is away for a few seconds.
+3. The address now stands next to that switch, eg `http://homeassistant.local:4650`. Open it on the phone.
 
-Everybody on your home network can then push every key, also a guest. **Never open this port to the internet.** A second push on the tile closes the page.
+Everybody on your home network can then push every key, also a guest. **Never open this port to the internet.** Turn the switch off again, and the page is closed.
 
 If you can open Home Assistant away from home, you find Orac in its sidebar there too.
 

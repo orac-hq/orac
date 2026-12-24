@@ -70,6 +70,7 @@ defmodule OracWeb.TilesTest do
         name: "Lights",
         state: :on,
         push: :acts,
+        members: ["hall/lamp"],
         has: [],
         keys: [],
         off?: false,
@@ -99,59 +100,118 @@ defmodule OracWeb.TilesTest do
     ],
     panel: %Panel{
       rows: [
-        [{:tile, "hall/watch-tv", nil}, {:tile, "hall/lights", nil}, {:unknown, "Tre"}],
+        [{:tile, "hall/lights", nil}, {:tile, "hall/watch-tv", nil}, {:unknown, "Tre"}],
         [{:tile, "hall/lights", nil}, {:tile, "hall/lamp", nil}],
         [{:tile, "hall/tv", "Telly"}]
       ]
     }
   }
 
-  describe "the rows of a page" do
-    test "success: the first one is the row of the room among all rooms" do
-      assert names(:rooms, @hall) == [["Watch TV", "Lights", "Tre"]]
-      assert Tiles.rows(:rooms, @rooms, @loft) == []
+  describe "the row of a room among all rooms" do
+    test "success: it is the first row of the panel, and what goes on and off stands apart in it" do
+      assert names(Tiles.among_rooms([@hall], @hall, [])) == ["Watch TV", "Tre"]
+      assert names(Tiles.switches([@hall], @hall, [])) == ["Lights"]
+      assert Tiles.among_rooms(@rooms, @loft, []) ++ Tiles.switches(@rooms, @loft, []) == []
     end
 
-    test "success: the remote has the activities of that row, and no device" do
-      assert names(:home, @hall) == [["Watch TV", "Tre"]]
+    # So a thumb finds the lights at the same place in each room.
+    test "success: the lights of the room are the last of its switches, also when the file has them first" do
+      hall = @hall |> with_devices([plug("hall/blanket", "Blanket")]) |> add(0, "hall/blanket")
+      assert names(Tiles.switches([hall], hall, [])) == ["Blanket", "Lights"]
+    end
+
+    test "success: a thing that asks before it goes off has a switch too" do
+      hall = @hall |> with_devices([plug("hall/freezer", "Freezer", push: :asks)])
+      assert Tiles.switch?(Tiles.at([hall], {"hall", "hall/freezer"}))
+
+      for item <- [Tiles.at([hall], {"hall", "hall/tv"}), {:unknown, "Tre"}],
+          do: refute(Tiles.switch?(item))
+    end
+
+    test "failure: while the kit of a room is silent, only what speaks for itself stays there" do
+      silent = add(%{@hall | answering?: false}, 0, "hall/tv")
+      silent = with_state(silent, "hall/tv", :no_answer)
+      assert Tiles.among_rooms([silent], silent, []) == []
+      assert names(Tiles.switches([silent], silent, [])) == ["Lights"]
+    end
+
+    # Else a lamp that somebody took to another house is the first thing on the page.
+    test "failure: what is for the whole house and did not answer comes after the last room" do
+      house = with_state(%{@hall | house?: true}, "hall/lights", :no_answer)
+      silent = Tiles.silent([house, @loft])
+      assert silent == [{"hall", "hall/lights"}]
+      assert Tiles.switches([house, @loft], house, silent) == []
+      assert names(Tiles.last([house, @loft], silent)) == ["Lights"]
+    end
+
+    test "invariant: nothing moves while the page is open" do
+      house = %{@hall | house?: true}
+      no_answer = with_state(house, "hall/lights", :no_answer)
+
+      # It fell silent after the page opened, and it came back after the page opened.
+      for {now, silent, in_the_row, last} <- [
+            {no_answer, Tiles.silent([house]), ["Lights"], []},
+            {house, Tiles.silent([no_answer]), [], ["Lights"]}
+          ] do
+        assert names(Tiles.switches([now], now, silent)) == in_the_row
+        assert names(Tiles.last([now], silent)) == last
+      end
+    end
+
+    test "failure: in a room, what does not answer keeps its place" do
+      hall = with_state(@hall, "hall/lights", :no_answer)
+      silent = Tiles.silent([hall])
+      assert names(Tiles.switches([hall], hall, silent)) == ["Lights"]
+      assert Tiles.last([hall], silent) == []
+    end
+  end
+
+  describe "the remote of a room" do
+    test "success: it has the activities of the first row, and no device" do
+      assert names(Tiles.of_remote([@hall], @hall)) == ["Watch TV", "Tre"]
     end
 
     # So the first line of a person's file can have only a tree, and the room keeps its remote.
-    test "success: the remote has the activities of the other rows too, each one once" do
+    test "success: it has the activities of the other rows too, each one once" do
       [first | others] = @hall.panel.rows
       watch_tv = {:tile, "hall/watch-tv", nil}
 
       below =
         with_rows(@hall, [[{:tile, "hall/lamp", nil}, {:unknown, "Tre"}], [watch_tv] | others])
 
-      assert names(:rooms, below) == [["Lamp", "Tre"]]
-      assert names(:home, below) == [["Watch TV"]]
+      assert names(Tiles.among_rooms([below], below, [])) == ["Tre"]
+      assert names(Tiles.of_remote([below], below)) == ["Watch TV"]
       assert Tiles.remote?([below], below)
-      assert names(:home, with_rows(@hall, [first, [watch_tv] | others])) == [["Watch TV", "Tre"]]
-    end
 
-    test "success: the others are the page of the room, without all its lights together" do
-      assert names(:devices, @hall) == [["Lamp"], ["Telly"]]
-      assert %Tiles{name: "Lights", place: {"hall", "hall/lights"}} = Tiles.lights([@hall], @hall)
+      twice = with_rows(@hall, [first, [watch_tv] | others])
+      assert names(Tiles.of_remote([twice], twice)) == ["Watch TV", "Tre"]
+    end
+  end
+
+  describe "the page of the devices of a room" do
+    test "success: it has the lights with each lamp, and then the other rows of the panel" do
+      assert parts(@hall) == [{"Lights", ["Lamp"]}, {nil, ["Telly"]}]
+      assert %Tiles{place: {"hall", "hall/lights"}} = Tiles.lights([@hall], @hall)
       assert Tiles.lights(@rooms, @loft) == nil
     end
 
     # So a person finds each device and its panel on the page of its room.
-    test "success: a device that only the first row names comes first on the page of the room" do
-      [first | others] = @hall.panel.rows
-      more = [first ++ [{:tile, "hall/tv", nil}, {:tile, "hall/lamp", nil}] | others]
-      assert names(:devices, with_rows(@hall, more)) == [["Lamp"], ["Telly"]]
-      assert names(:devices, with_rows(@hall, Enum.take(more, 2))) == [["TV"], ["Lamp"]]
-      assert names(:devices, with_rows(@hall, Enum.take(more, 1))) == [["TV", "Lamp"]]
+    test "success: a device that only the first row names is there too" do
+      with_tv = add(@hall, 0, "hall/tv")
+      assert parts(with_tv) == [{"Lights", ["Lamp"]}, {nil, ["Telly"]}]
+
+      no_telly = with_rows(with_tv, Enum.take(with_tv.panel.rows, 2))
+      assert parts(no_telly) == [{"Lights", ["Lamp"]}, {nil, ["TV"]}]
     end
 
     test "success: a light that is alone in its room and just goes on and off is there once" do
       alone = with_panel(@hall, "hall/lights", @only_a_lamp)
+      assert Tiles.lights([alone], alone) == nil
+      assert parts(alone) == [{nil, ["Lamp"]}, {nil, ["Telly"]}]
 
       two =
-        with_panel(@hall, "hall/lights", [[{:tile, "hall/lamp", nil}, {:tile, "hall/tv", nil}]])
+        with_panel(@hall, "hall/lights", [[{:tile, "hall/lamp", nil}, {:tile, "hall/b", nil}]])
 
-      assert Tiles.lights([alone], alone) == nil
       assert %Tiles{name: "Lights"} = Tiles.lights([two], two)
     end
 
@@ -159,34 +219,95 @@ defmodule OracWeb.TilesTest do
     test "invariant: a room with a light has a tile for it" do
       hall = with_panel(@hall, "hall/lights", @only_a_lamp)
       hall = with_rows(hall, Enum.take(hall.panel.rows, 1))
-      assert names(:devices, hall) == []
-      assert %Tiles{name: "Lights"} = Tiles.lights([hall], hall)
+      assert parts(hall) == [{"Lights", []}]
     end
 
-    test "failure: while the kit of a room is silent, only what speaks for itself stays in its row" do
-      silent = %{@hall | answering?: false}
-      assert names(:rooms, silent) == [["Lights"]]
+    test "success: each group stands above what is in it, and that is nowhere else on the page" do
+      blankets = [plug("hall/left", "Left"), plug("hall/right", "Right")]
+      group = plug("hall/blankets", "Blankets", members: ["hall/right", "hall/left"])
+      hall = with_devices(@hall, [group | blankets])
+      hall = Enum.reduce(~w(left blankets right), hall, &add(&2, 1, "hall/" <> &1))
 
-      assert [%Tiles{state: :on}, %Tiles{state: :no_answer}] =
-               Enum.concat(Tiles.rows(:devices, [silent], silent))
+      assert parts(hall) == [
+               {"Lights", ["Lamp"]},
+               {"Blankets", ["Right", "Left"]},
+               {nil, ["Telly"]}
+             ]
     end
 
-    defp with_rows(room, rows), do: %{room | panel: %Panel{rows: rows}}
+    # So the file of a room need not name what is in its group.
+    test "success: a group has what is in another room too, and a push there goes to that room" do
+      group = plug("hall/blankets", "Blankets", members: ["den/tree", "den/gone"])
+      hall = @hall |> with_devices([group]) |> add(2, "hall/blankets")
 
-    defp with_panel(room, id, rows) do
-      devices =
-        for device <- room.devices,
-            do: if(device.id == id, do: %{device | panel: %Panel{rows: rows}}, else: device)
-
-      %{room | devices: devices}
+      parts = Tiles.parts([hall, @den], hall, [])
+      assert [{_lights, _lamp}, {%Tiles{name: "Blankets"}, [tree]}, _telly] = parts
+      assert %Tiles{name: "Tree", place: {"hall", "den/tree"}, of: {"den", "den/tree"}} = tree
     end
 
-    defp names(page, room),
-      do: for(row <- Tiles.rows(page, [room], room), do: Enum.map(row, &name/1))
+    test "success: a thing that is in two groups stands below the first one" do
+      groups = for name <- ~w(Warm Cosy), do: plug("hall/" <> name, name, members: ["hall/left"])
+      hall = with_devices(@hall, [plug("hall/left", "Left") | groups])
+      hall = hall |> add(2, "hall/Cosy") |> add(2, "hall/Warm")
+      assert [_lights, {"Warm", ["Left"]}, {"Cosy", []}, {nil, ["Telly"]}] = parts(hall)
+    end
 
-    defp name(%Tiles{name: name}), do: name
-    defp name({:unknown, word}), do: word
+    test "failure: what did not answer when the page opened is the last one in its part" do
+      lamps = [plug("hall/tree", "Tree", state: :no_answer), plug("hall/desk", "Desk")]
+      hall = with_devices(@hall, lamps)
+      hall = Enum.reduce(~w(desk tree), hall, &add(&2, 2, "hall/" <> &1))
+      silent = Tiles.silent([hall])
+      assert parts(hall) == [{"Lights", ["Lamp"]}, {nil, ["Tree", "Desk", "Telly"]}]
+      assert parts(hall, silent) == [{"Lights", ["Lamp"]}, {nil, ["Desk", "Telly", "Tree"]}]
+    end
+
+    test "failure: when nothing in a group answered, it comes after everything else" do
+      hall = with_state(@hall, "hall/lights", :no_answer)
+      assert parts(hall, Tiles.silent([hall])) == [{nil, ["Telly"]}, {"Lights", ["Lamp"]}]
+    end
   end
+
+  defp with_rows(room, rows), do: %{room | panel: %Panel{rows: rows}}
+
+  # One more tile, at the start of this row of the panel.
+  defp add(room, row, id),
+    do: with_rows(room, List.update_at(room.panel.rows, row, &[{:tile, id, nil} | &1]))
+
+  defp with_devices(room, devices), do: %{room | devices: room.devices ++ devices}
+  defp with_panel(room, id, rows), do: with_device(room, id, &%{&1 | panel: %Panel{rows: rows}})
+  defp with_state(room, id, state), do: with_device(room, id, &%{&1 | state: state})
+
+  defp with_device(room, id, change) do
+    devices =
+      for device <- room.devices, do: if(device.id == id, do: change.(device), else: device)
+
+    %{room | devices: devices}
+  end
+
+  # Something that just goes on and off.
+  defp plug(id, name, more \\ []) do
+    plug = %Device{
+      id: id,
+      name: name,
+      state: :off,
+      push: :acts,
+      has: [],
+      keys: [],
+      off?: false,
+      volume: nil
+    }
+
+    struct!(plug, more)
+  end
+
+  defp parts(room, silent \\ []) do
+    for {group, items} <- Tiles.parts([room], room, silent),
+        do: {group && name(group), names(items)}
+  end
+
+  defp names(items), do: Enum.map(items, &name/1)
+  defp name(%Tiles{name: name}), do: name
+  defp name({:unknown, word}), do: word
 
   test "success: a push on a light acts, and an arrow opens its page. A television opens its own" do
     for {id, path, more} <- [
@@ -197,6 +318,16 @@ defmodule OracWeb.TilesTest do
           {"hall/lights", nil, nil}
         ] do
       assert %Tiles{path: ^path, more: ^more} = Tiles.at([@hall], {"hall", id})
+    end
+  end
+
+  # What is in a group stands right below it on the page of its room.
+  test "success: a group has an arrow only when it has keys, eg for a level" do
+    tiles = [[{:tile, "hall/lamp", nil}]]
+
+    for {rows, more} <- [{tiles, nil}, {[[{:block, :brightness}] | tiles], "/devices/hall/warm"}] do
+      group = plug("hall/warm", "Warm", members: ["hall/lamp"], panel: %Panel{rows: rows})
+      assert %Tiles{more: ^more} = Tiles.at([with_devices(@hall, [group])], {"hall", "hall/warm"})
     end
   end
 

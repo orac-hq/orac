@@ -147,17 +147,17 @@ defmodule OracWeb.Panels do
     """
   end
 
-  @doc "All lights of a room together: less, the tile that turns them on and off, and more. Without a level, only the tile."
+  @doc "All lights of a room together: less, their switch, and more. Without a level, only the switch."
   attr :thing, :map, required: true, doc: "as `of_lights/1` gives it"
   attr :buttons, :list, required: true
-  slot :inner_block, required: true, doc: "the tile"
+  slot :inner_block, required: true, doc: "the switch"
 
   def lights(assigns) do
     assigns =
       assign(assigns, dim?: :brightness_up in assigns.thing.has, here: here(assigns, "lights"))
 
     ~H"""
-    <div class="lights">
+    <div class="together">
       <.key :if={@dim?} key={:brightness_down} {@here} />
       {render_slot(@inner_block)}
       <.key :if={@dim?} key={:brightness_up} {@here} />

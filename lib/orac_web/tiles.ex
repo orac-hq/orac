@@ -36,23 +36,20 @@ defmodule OracWeb.Tiles do
   @typedoc "A tile, or a word in the file of the panel that nobody knows."
   @type item :: t() | {:unknown, word :: String.t()}
 
+  @typedoc "Some tiles, below the group that they are in, or below nothing."
+  @type part :: {group :: t() | nil, [item()]}
+
+  @typedoc "Where the things are that did not answer when the page opened, as `silent/1` gives it."
+  @type silent :: [place()]
+
   @doc """
-  The tiles of a room on a page, in the rows of its panel.
+  The activities of a room for its remote, from all rows of its panel. The remote has no place for more.
 
-  - `:rooms`: its row among all rooms, which can be empty. While the kit of the room is silent, only what speaks for itself
-    is there, eg the lights.
-  - `:home`: the activities of the room, from all its rows, in one row. The remote has no place for more. A room keeps its
-    remote when a person writes only devices into the first row.
-  - `:devices`: everything else of the room: each device in that row that does not come again below, and then the other
-    rows. The lights of the room together are not among them, because they have a place of their own above these tiles
-    (`lights/2`).
+  So a room keeps its remote when a person writes only devices into the first row. A word that nobody knows is there too, if
+  it stands beside an activity.
   """
-  @spec rows(:home | :rooms | :devices, [Room.t()], Room.t()) :: [[item()]]
-  def rows(:rooms, rooms, %Room{answering?: answering?} = room) do
-    for row <- first(rooms, room), do: Enum.filter(row, &(answering? or speaks?(&1)))
-  end
-
-  def rows(:home, rooms, %Room{panel: %Panel{rows: rows}} = room) do
+  @spec of_remote([Room.t()], Room.t()) :: [item()]
+  def of_remote(rooms, %Room{panel: %Panel{rows: rows}} = room) do
     tiles =
       for row <- all(rooms, room, rows),
           Enum.any?(row, &activity?/1),
@@ -60,22 +57,125 @@ defmodule OracWeb.Tiles do
           not device?(item),
           do: item
 
-    [once(tiles)]
+    once(tiles)
   end
 
-  def rows(:devices, rooms, %Room{panel: %Panel{rows: rows}} = room) do
-    {first, others} = rooms |> all(room, rows) |> Enum.split(1)
-    below = for %__MODULE__{of: of} <- Enum.concat(others), do: of
-    first = for row <- first, do: Enum.filter(row, &(device?(&1) and &1.of not in below))
-    for [_ | _] = row <- without(first ++ others, {room.id, room.lights}), do: row
+  @doc """
+  The tiles of a room among all rooms: the first row of its panel, without what goes on and off (`switches/3`) and without
+  what comes after the last room (`last/2`).
+
+  While the kit of the room is silent, only what speaks for itself stays there. A television does not.
+  """
+  @spec among_rooms([Room.t()], Room.t(), silent()) :: [item()]
+  def among_rooms(rooms, room, silent) do
+    Enum.reject(first(rooms, room), fn item ->
+      switch?(item) or last?(room, item, silent) or not (room.answering? or speaks?(item))
+    end)
   end
+
+  defp speaks?(%__MODULE__{thing: %Device{state: state}}), do: state != :no_answer
+  defp speaks?(_activity_or_unknown), do: false
+
+  @doc """
+  What goes on and off in the same row, eg all lights of the room together. Each of these speaks for itself, so all of them
+  are there while the kit of the room is silent.
+
+  The lights are the last one. So they have the same place in each room, at the right.
+  """
+  @spec switches([Room.t()], Room.t(), silent()) :: [t()]
+  def switches(rooms, room, silent) do
+    rooms
+    |> first(room)
+    |> Enum.filter(&(switch?(&1) and not last?(room, &1, silent)))
+    |> Enum.sort_by(&(&1.of == {room.id, room.lights}))
+  end
+
+  @doc """
+  What is for the whole house and did not answer when the page opened. Its place is after the last room, because nobody
+  needs it at the top.
+  """
+  @spec last([Room.t()], silent()) :: [t()]
+  def last([%Room{house?: true} = house | _others] = rooms, silent),
+    do: Enum.filter(first(rooms, house), &last?(house, &1, silent))
+
+  def last(_rooms, _silent), do: []
+
+  defp last?(%Room{house?: house?}, item, silent), do: house? and of(item) in silent
+
+  @doc "Whether a push turns this on and off, so that it has a switch."
+  @spec switch?(item()) :: boolean()
+  def switch?(%__MODULE__{thing: thing}), do: acts?(thing)
+  def switch?({:unknown, _word}), do: false
+
+  defp acts?(%Device{push: push}), do: push in [:acts, :asks]
+  defp acts?(%Tile{}), do: false
+
+  @doc """
+  What does not answer now. A page asks this when it opens, and keeps the answer. So no tile moves while a finger comes
+  down.
+  """
+  @spec silent([Room.t()]) :: silent()
+  def silent(rooms) do
+    for %Room{id: room_id, devices: devices} <- rooms,
+        %Device{id: id, state: :no_answer} <- devices,
+        do: {room_id, id}
+  end
+
+  @doc """
+  The page of the devices of a room: its lights, then each group with what is in it, and then the rest, in the rows of the
+  panel. What did not answer when the page opened comes last: a thing in its part, and a group after all other parts.
+
+  A thing stands there only once, below the first group that has it. An activity is there only if a row below the first one
+  names it.
+  """
+  @spec parts([Room.t()], Room.t(), silent()) :: [part()]
+  def parts(rooms, room, silent) do
+    rows = devices(rooms, room)
+    items = Enum.concat(rows)
+    lights = lights(rooms, room)
+    lamps = if lights, do: inside(rooms, lights), else: []
+    lamps = Enum.filter(items, &(of(&1) in lamps))
+    groups = for %__MODULE__{thing: %Device{members: [_ | _]}} = group <- items, do: group
+
+    {groups, shown} =
+      Enum.map_reduce(groups, Enum.map(lamps ++ groups, &of/1), fn group, shown ->
+        inside = inside(rooms, group) -- shown
+        {{group, for(of <- inside, do: at(rooms, {room.id, elem(of, 1)}))}, inside ++ shown}
+      end)
+
+    rest = for row <- rows, do: {nil, Enum.reject(row, &(of(&1) in shown))}
+
+    parts =
+      for {group, items} <- [{lights, lamps} | groups] ++ rest,
+          group != nil or items != [],
+          do: {group, silent_last(items, silent)}
+
+    Enum.sort_by(parts, fn {group, _items} -> group != nil and of(group) in silent end)
+  end
+
+  defp silent_last(items, silent), do: Enum.sort_by(items, &(of(&1) in silent))
+
+  # Where each thing of a group is.
+  defp inside(rooms, %__MODULE__{place: {room_id, _id}, thing: %Device{members: members}}),
+    do: for(id <- members, tile = at(rooms, {room_id, id}), do: tile.of)
+
+  # The devices in the rows of the panel. One in the first row stands there only if it does not come again below. All lights
+  # of the room together have a place of their own.
+  defp devices(rooms, %Room{panel: %Panel{rows: rows}} = room) do
+    {first, others} = rooms |> all(room, rows) |> Enum.split(1)
+    below = others |> Enum.concat() |> Enum.map(&of/1)
+    first = for row <- first, do: Enum.filter(row, &(device?(&1) and of(&1) not in below))
+    for row <- first ++ others, do: Enum.reject(row, &(of(&1) == {room.id, room.lights}))
+  end
+
+  # Nobody knows where a word is that nobody knows.
+  defp of(%__MODULE__{of: of}), do: of
+  defp of({:unknown, _word} = item), do: item
 
   defp first(rooms, %Room{panel: %Panel{rows: rows}} = room),
-    do: all(rooms, room, Enum.take(rows, 1))
+    do: items(rooms, room, List.first(rows, []))
 
   defp all(rooms, room, rows), do: Enum.map(rows, &items(rooms, room, &1))
-
-  defp without(rows, of), do: for(row <- rows, do: Enum.reject(row, &match?(%{of: ^of}, &1)))
 
   # The first row and another one can name the same activity.
   defp once(items) do
@@ -88,14 +188,11 @@ defmodule OracWeb.Tiles do
   defp activity?(item), do: match?(%__MODULE__{thing: %Tile{}}, item)
   defp device?(item), do: match?(%__MODULE__{thing: %Device{}}, item)
 
-  defp speaks?(%__MODULE__{thing: %Device{state: state}}), do: state != nil
-  defp speaks?(_activity_or_unknown), do: false
-
   @doc "Whether a room has something to watch, so that it has a remote. The whole house has none."
   @spec remote?([Room.t()], Room.t()) :: boolean()
   def remote?(_rooms, %Room{house?: true}), do: false
 
-  def remote?(rooms, room), do: rows(:home, rooms, room) != [[]]
+  def remote?(rooms, room), do: of_remote(rooms, room) != []
 
   @doc """
   Whether the house has a page for a remote: it has something to watch, or nobody has set up anything yet. That page then
@@ -118,10 +215,10 @@ defmodule OracWeb.Tiles do
 
   def lights(rooms, %Room{lights: id} = room) do
     lights = at(rooms, {room.id, id})
-    below = for %__MODULE__{thing: %{id: id}} <- Enum.concat(rows(:devices, rooms, room)), do: id
+    below = rooms |> devices(room) |> Enum.concat() |> places()
 
     case lights.thing.panel.rows do
-      [[{:tile, only, _word}]] -> if only not in below, do: lights
+      [[{:tile, only, _word}]] -> if {room.id, only} not in below, do: lights
       _more_lights_or_a_level -> lights
     end
   end
@@ -151,17 +248,16 @@ defmodule OracWeb.Tiles do
     Enum.find_value(rooms, fn room ->
       with %{name: name} = thing <- Enum.find(room.tiles ++ room.devices, &(&1.id == id)) do
         page = page(thing)
-        acts? = match?(%Device{push: :acts}, thing)
-        # On the page of their room, each of these lights has a tile of its own.
-        more? = acts? and id != room.lights
+        acts? = acts?(thing)
 
         %__MODULE__{
           place: place,
           of: {room.id, id},
           name: word || name,
-          state: state(room, thing),
+          state: thing.state,
           path: if(not acts?, do: page),
-          more: if(more?, do: page),
+          # On the page of their room, each of these lights has a tile of its own.
+          more: if(acts? and id != room.lights and more?(thing), do: page),
           thing: thing
         }
       end
@@ -171,10 +267,13 @@ defmodule OracWeb.Tiles do
   defp page(%Device{id: id, panel: %Panel{rows: [_ | _]}}), do: address(id)
   defp page(_no_panel), do: nil
 
+  # What is in a group stands right below it on the page of its room. So its own page has something more only if it has keys,
+  # eg for a level.
+  defp more?(%Device{members: [_ | _], panel: %Panel{rows: rows}}),
+    do: rows |> Enum.concat() |> Enum.any?(&(not match?({:tile, _id, _word}, &1)))
+
+  defp more?(_no_group), do: true
+
   # An id is a path already.
   defp address(id), do: ~p"/devices/#{String.split(id, "/")}"
-
-  # A television does not speak for itself, so it is silent with its room.
-  defp state(%Room{answering?: false}, %Device{state: nil}), do: :no_answer
-  defp state(_room, %{state: state}), do: state
 end

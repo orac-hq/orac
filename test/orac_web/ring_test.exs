@@ -3,7 +3,7 @@ defmodule OracWeb.RingTest do
 
   alias Orac.House
   alias Orac.House.{Device, Panel, Remote, Room, Tile}
-  alias OracWeb.Ring
+  alias OracWeb.{Ring, Tiles}
 
   # A room with this id, and with a tile for each letter. All of them stand in the first row of its panel, or in the
   # rows that a test gives.
@@ -32,9 +32,9 @@ defmodule OracWeb.RingTest do
   end
 
   # On the page of all rooms, and on the home page.
-  defp rows(rooms), do: Ring.rows(:rooms, rooms, hd(rooms))
-  defp home(room), do: Ring.rows(:home, [room], room)
-  defp wanted(room), do: Ring.wanted(:home, [room], room)
+  defp rows(rooms), do: Ring.among_rooms(rooms, rooms, [])
+  defp home(room), do: Ring.of_remote([room], room)
+  defp wanted(room), do: Ring.wanted([room], room)
 
   describe "the place of the ring" do
     test "success: it begins at the first tile, or at the activity that runs" do
@@ -78,24 +78,24 @@ defmodule OracWeb.RingTest do
     end
   end
 
-  # The den has a b c d, then e. The attic has a b.
+  # The den has a b c, then d. The attic has a b.
   for {{room, tile}, direction, to} <- [
         {{"den", "a"}, :right, {"den", "b"}},
         {{"den", "b"}, :left, {"den", "a"}},
-        {{"den", "a"}, :down, {"den", "e"}},
-        {{"den", "e"}, :down, {"attic", "a"}},
-        {{"attic", "b"}, :up, {"den", "e"}},
+        {{"den", "a"}, :down, {"den", "d"}},
+        {{"den", "d"}, :down, {"attic", "a"}},
+        {{"attic", "b"}, :up, {"den", "d"}},
         # A row that is shorter ends below the tiles that stand past its end.
-        {{"den", "d"}, :down, {"den", "e"}},
+        {{"den", "c"}, :down, {"den", "d"}},
         # At an edge it stays.
         {{"den", "a"}, :left, {"den", "a"}},
         {{"den", "a"}, :up, {"den", "a"}},
+        {{"den", "c"}, :right, {"den", "c"}},
         {{"den", "d"}, :right, {"den", "d"}},
-        {{"den", "e"}, :right, {"den", "e"}},
         {{"attic", "b"}, :down, {"attic", "b"}}
       ] do
     test "success: #{direction} from #{tile} of the #{room} goes to #{inspect(to)}" do
-      rows = rows([room("den", ~w(a b c d e)), room("attic", ~w(a b))])
+      rows = rows([room("den", ~w(a b c d)), room("attic", ~w(a b))])
       assert Ring.move(rows, unquote({room, tile}), unquote(direction)) == unquote(to)
     end
   end
@@ -103,9 +103,9 @@ defmodule OracWeb.RingTest do
   # The made-up house, with which the app starts.
   test "invariant: from each tile of a page, the arrows reach every other one" do
     rooms = House.rooms()
-    devices = for room <- rooms, do: Ring.rows(:devices, rooms, room)
+    devices = for room <- rooms, do: Ring.devices(rooms, room, [])
 
-    for rows <- [rows(rooms) | devices],
+    for rows <- [rows(rooms), Ring.settings(rooms) | devices],
         places = Enum.concat(rows),
         place <- places,
         do: assert(rows |> reach([place], []) |> Enum.sort() == Enum.sort(places))
@@ -119,7 +119,7 @@ defmodule OracWeb.RingTest do
     reach(rows, Enum.uniq(next) -- seen, seen)
   end
 
-  test "success: on the page of one room, its tiles are one row" do
+  test "success: on the remote of one room, its tiles are one row" do
     rows = home(room("den", ~w(a b c d e)))
     assert Ring.move(rows, {"den", "d"}, :right) == {"den", "e"}
     assert Ring.move(rows, {"den", "d"}, :down) == {"den", "d"}
@@ -135,17 +135,24 @@ defmodule OracWeb.RingTest do
     test "success: on the page of the devices, each row begins a new one, and a long one goes on below" do
       den = room("den", ~w(a b c d e f g), [~w(a), ~w(b c), ~w(d e f g)])
 
-      assert Ring.rows(:devices, [den], den) == [
+      assert Ring.devices([den], den, []) == [
                [{"den", "b"}, {"den", "c"}],
                [{"den", "d"}, {"den", "e"}, {"den", "f"}],
                [{"den", "g"}]
              ]
     end
 
-    test "success: there, all lights of the room together are above the tiles" do
-      den = with_devices(room("den", ~w(a), [~w(a), ~w(lights lamp)]), ~w(lights lamp))
-      den = %{den | lights: "lights"}
-      assert Ring.rows(:devices, [den], den) == [[{"den", "lights"}], [{"den", "lamp"}]]
+    test "success: there, the lights and each group are a row above what is in them" do
+      den = with_devices(room("den", ~w(a), [~w(a), ~w(lamp group plug)]), ~w(lamp plug))
+      den = with_devices(%{den | lights: "lights"}, ~w(lights), members: ["lamp"])
+      den = with_devices(den, ~w(group), members: ["plug"])
+
+      assert Ring.devices([den], den, []) == [
+               [{"den", "lights"}],
+               [{"den", "lamp"}],
+               [{"den", "group"}],
+               [{"den", "plug"}]
+             ]
     end
 
     test "success: the ring goes through the tiles of a panel, and not through its keys" do
@@ -153,7 +160,7 @@ defmodule OracWeb.RingTest do
       tiles = for id <- ~w(a b c d), do: {:tile, id, nil}
       panel = %Panel{rows: [[{:block, :brightness}], [{:unknown, "Tele"} | tiles]]}
 
-      assert Ring.rows(panel, [den], den) == [
+      assert Ring.of_panel(panel, [den], den) == [
                [{"den", "a"}, {"den", "b"}, {"den", "c"}],
                [{"den", "d"}]
              ]
@@ -169,15 +176,63 @@ defmodule OracWeb.RingTest do
     test "success: a tile can stand for something in another room, and keeps its place here" do
       den = room("den", ~w(a), [~w(a lamp)])
       attic = with_devices(room("attic", []), ~w(lamp))
-      assert Ring.rows(:rooms, [den, attic], den) == [[{"den", "a"}, {"den", "lamp"}]]
+      assert rows([den, attic]) == [[{"den", "a"}, {"den", "lamp"}]]
+    end
+  end
+
+  # On the page they stand below each other, at the right.
+  describe "what goes on and off, on the page of the rooms" do
+    test "success: each of these ends one line of the activities, and the lights are the last one" do
+      den = room("den", ~w(a b c off), [~w(a b c off lights warm)])
+      den = with_devices(%{den | lights: "lights"}, ~w(lights warm), push: :acts)
+
+      assert rows([den]) == [
+               [{"den", "a"}, {"den", "b"}, {"den", "c"}, {"den", "warm"}],
+               [{"den", "off"}, {"den", "lights"}]
+             ]
     end
 
-    defp with_devices(room, ids) do
-      devices =
-        for id <- ids,
-            do: %Device{id: id, name: id, has: [], keys: [], off?: false, volume: nil}
-
-      %{room | devices: devices}
+    test "success: a room with more of these than lines has one alone in each further line" do
+      den = with_devices(room("den", ~w(a), [~w(a b c)]), ~w(b c), push: :acts)
+      hall = with_devices(room("hall", [], [~w(d)]), ~w(d), push: :acts)
+      assert rows([den, hall]) == [[{"den", "a"}, {"den", "b"}], [{"den", "c"}], [{"hall", "d"}]]
     end
+
+    test "success: what is for the whole house is one row, and what did not answer is the last one" do
+      house = with_devices(room("house", [], [~w(a b c)]), ~w(a b), push: :acts)
+      house = with_devices(%{house | house?: true}, ~w(c), push: :acts, state: :no_answer)
+      den = room("den", ~w(watch))
+
+      assert Ring.among_rooms([house, den], [house, den], Tiles.silent([house, den])) == [
+               [{"house", "a"}, {"house", "b"}],
+               [{"den", "watch"}],
+               [{"house", "c"}]
+             ]
+    end
+
+    test "success: the ring leaves out a room that this screen does not show" do
+      [den, attic] = rooms = [room("den", ~w(a)), room("attic", ~w(a))]
+      assert Ring.among_rooms(rooms, [attic], []) == [[{"attic", "a"}]]
+      assert Ring.among_rooms(rooms, [den], []) == [[{"den", "a"}]]
+    end
+  end
+
+  test "success: in the settings, two rooms stand beside each other" do
+    rooms = for id <- ~w(den attic hall), do: room(id, [])
+
+    assert Ring.settings(rooms) == [
+             [{"settings", "den"}, {"settings", "attic"}],
+             [{"settings", "hall"}]
+           ]
+  end
+
+  defp with_devices(room, ids, more \\ []) do
+    devices =
+      for id <- ids do
+        device = %Device{id: id, name: id, has: [], keys: [], off?: false, volume: nil}
+        struct!(device, more)
+      end
+
+    %{room | devices: room.devices ++ devices}
   end
 end

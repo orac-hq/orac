@@ -28,7 +28,7 @@ defmodule OracWeb.LetInTest do
   test "success: an administrator opens the port with one push", %{conn: conn} do
     number = SupervisorServer.use_for_test()
     page = open(conn, @administrator)
-    assert has_element?(page, "#let-in[data-state=off]", "Let phones and tablets in")
+    assert has_element?(page, "#let-in[role=switch][data-state=off]", "Let phones and tablets in")
     refute has_element?(page, ".address")
 
     capture_log(fn ->
@@ -42,7 +42,7 @@ defmodule OracWeb.LetInTest do
     end)
   end
 
-  test "failure: when Home Assistant refuses, the tile says so", %{conn: conn} do
+  test "failure: when Home Assistant refuses, the switch says so", %{conn: conn} do
     SupervisorServer.use_for_test(%{refuses: "No"})
     page = open(conn, @administrator)
 
@@ -57,7 +57,8 @@ defmodule OracWeb.LetInTest do
   end
 
   for groups <- ["", "system-users", "system-read-only", "not-system-admin"] do
-    test "failure: a person in the groups #{inspect(groups)} does not see the tile", %{conn: conn} do
+    test "failure: a person in the groups #{inspect(groups)} does not see the switch",
+         %{conn: conn} do
       refute conn |> open(unquote(groups)) |> has_element?("#let-in")
     end
   end
@@ -68,16 +69,16 @@ defmodule OracWeb.LetInTest do
       on_exit(fn -> Phoenix.Config.put(Endpoint, :server, false) end)
     end
 
-    test "success: the tile is on, and says where a phone finds Orac", %{conn: conn} do
+    test "success: the switch is on, and beside it stands where a phone finds Orac", %{conn: conn} do
       page = open(conn, @administrator)
       address = "http://#{@at_home}:#{Endpoint.struct_url().port}"
 
-      # Yellow is for what runs in a room.
-      assert has_element?(page, "#let-in[data-state=on]:not(.bg-yellow)")
+      # A key that is yellow as a whole runs in a room.
+      assert has_element?(page, "#let-in[aria-checked=true]:not(.bg-yellow)")
       assert has_element?(page, ".address[href='#{address}']", address)
     end
 
-    test "failure: Orac does not answer under a name from outside, so the tile names no address",
+    test "failure: Orac does not answer under a name from outside, so no address stands there",
          %{conn: conn} do
       page = open(conn, @administrator, "/rooms", "my-house.example.org")
 
@@ -98,7 +99,7 @@ defmodule OracWeb.LetInTest do
     end
   end
 
-  test "success: the tile comes after the last room, and on no other page", %{conn: conn} do
+  test "success: the switch comes after the last room, and on no other page", %{conn: conn} do
     assert conn |> open(@administrator) |> has_element?("#rooms > :last-child #let-in")
     refute conn |> open(@administrator, "/") |> has_element?("#let-in")
   end

@@ -6,8 +6,9 @@ defmodule Orac.House.Device do
     It is unique in the house.
   - `name`: a plain name, without the room, eg `"Samsung TV"`.
   - `state`: what the tile of the device shows, as in `Orac.House.Tile`, or `:no_answer` while the device does not answer.
-    A group is `:on` while anything in it is on. It is `nil` for a TV, a player and a speaker, and for a thing that cannot
-    say whether it is on.
+    A TV, a player and a speaker do not answer while their room does not. A group is `:on` while anything in it is on. It
+    is `nil` when the device answers and nobody knows whether it is on: so for a TV, a player and a speaker, and for a
+    thing that cannot say so.
   - `members`: the ids of what is in a group, in its order, without what nobody sees. Each of them is a device of its own,
     and it can be in another room. For anything else, this is empty.
   - `has`: every key of this device, as `Orac.House.Key` names them, and then the ones that only its own files have, by

@@ -11,6 +11,7 @@ defmodule OracWeb.Router do
     plug :put_root_layout, html: {OracWeb.Layouts, :root}
     plug :protect_from_forgery
     plug :put_secure_browser_headers
+    plug :keep_hidden_rooms
   end
 
   scope "/", OracWeb do
@@ -26,9 +27,10 @@ defmodule OracWeb.Router do
 
     live_session :house,
       on_mount: [OracWeb.Doors, OracWeb.OldPage, {OracWeb.SignInLive, :first}],
-      session: {__MODULE__, :last_room, []} do
+      session: {__MODULE__, :kept, []} do
       live "/", HouseLive, :home
       live "/rooms", HouseLive, :rooms
+      live "/settings", HouseLive, :settings
       live "/chat", HouseLive, :chat
       # The id of a room or a device is a path, eg `home/kitchen/samsung-tv`.
       live "/devices/*id", HouseLive, :devices
@@ -40,14 +42,27 @@ defmodule OracWeb.Router do
   end
 
   @doc """
-  The room that this browser used last. `assets/js/last_room.js` keeps it in a cookie, and a cookie that nobody can read
-  is none.
+  What this browser keeps: the room that it used last, and the rooms that it does not show. `assets/js/last_room.js` and
+  `assets/js/hidden_rooms.js` write them into cookies. A cookie that nobody can read is none.
   """
-  def last_room(conn) do
-    cookie = Map.get(conn.cookies, "room", "")
+  def kept(conn) do
+    room = Map.get(conn.cookies, "room", "")
+    hidden = Map.take(conn.cookies, ["hidden"])
 
-    if cookie =~ ~r/\A([^%]|%[0-9a-f]{2})*\z/i,
-      do: %{"last_room" => URI.decode(cookie)},
-      else: %{}
+    if room =~ ~r/\A([^%]|%[0-9a-f]{2})*\z/i,
+      do: Map.put(hidden, "last_room", URI.decode(room)),
+      else: hidden
   end
+
+  # Safari forgets a cookie after seven days when a script wrote it. When it comes from the app, it stays. So each page
+  # brings this one back, for one more year.
+  defp keep_hidden_rooms(%{cookies: %{"hidden" => hidden}} = conn, _opts),
+    do:
+      put_resp_cookie(conn, "hidden", hidden,
+        max_age: 31_536_000,
+        http_only: false,
+        same_site: "Lax"
+      )
+
+  defp keep_hidden_rooms(conn, _opts), do: conn
 end

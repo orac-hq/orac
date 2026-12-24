@@ -35,7 +35,7 @@ enum Silence: Equatable {
   /// What a person can do about it. A test compares the names with those in Orac.
   var help: String? {
     guard self == .which(.closed) else { return nil }
-    return "An administrator opens Orac in Home Assistant, goes to Rooms, and pushes "
+    return "An administrator opens Orac in Home Assistant, goes to Rooms, and turns on "
       + "“Let phones and tablets in” at the end."
   }
 }

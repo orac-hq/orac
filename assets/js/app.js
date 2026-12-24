@@ -2,6 +2,7 @@ import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {Lines, ownChat, Words} from "./chat"
 import Hands from "./hands"
+import {HiddenRooms, hiddenRooms} from "./hidden_rooms"
 import {LastRoom, ownRoom} from "./last_room"
 import Link, {gap, pause} from "./link"
 import {inApp, tell} from "./native_app"
@@ -19,8 +20,14 @@ const liveSocket = new LiveSocket(live, Socket, {
   // the page took up to a minute to say that it had lost the app (OracWeb.Screens.lost).
   heartbeatIntervalMs: 2_000,
   reconnectAfterMs: pause,
-  params: () => ({_csrf_token: csrfToken, last_room: ownRoom(), chat: ownChat(), ...gap()}),
-  hooks: {Hands, LastRoom, Lines, Type, Words},
+  params: () => ({
+    _csrf_token: csrfToken,
+    last_room: ownRoom(),
+    hidden: hiddenRooms(),
+    chat: ownChat(),
+    ...gap(),
+  }),
+  hooks: {Hands, HiddenRooms, LastRoom, Lines, Type, Words},
 })
 
 liveSocket.connect()

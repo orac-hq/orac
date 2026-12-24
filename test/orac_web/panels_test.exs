@@ -294,7 +294,10 @@ defmodule OracWeb.PanelsTest do
           [{:tile, "den/tree", nil}, {:tile, "den/off", nil}]
         ])
 
-      assert texts(devices(den), ".thing.col-start-1") == ["Tree"]
+      assert for(line <- LazyHTML.query(devices(den), ".things"), do: texts(line, ".tile")) == [
+               ["TV"],
+               ["Tree", "Off"]
+             ]
     end
 
     test "success: a room whose file has no devices on its panel says that it has none" do
@@ -356,14 +359,23 @@ defmodule OracWeb.PanelsTest do
     end
 
     # This page has every room. Here is the part with this one.
-    defp rooms(room, assigns \\ []),
-      do: draw(&Screens.rooms/1, room, [house: "Home"] ++ assigns, "#room-#{room.id}")
+    defp rooms(room, assigns \\ [], selector \\ nil) do
+      assigns = [house: "Home", shown: [room, @loft]] ++ assigns
+      draw(&Screens.rooms/1, room, assigns, selector || "#room-#{room.id}")
+    end
 
     defp devices(room, assigns \\ []),
       do: draw(&Screens.devices/1, room, assigns, ".top-room, #devices, #nothing")
 
     defp draw(page, room, assigns, selector) do
-      common = [rooms: [room, @loft], room: room, ring: nil, refused: nil, buttons: []]
+      common = [
+        rooms: [room, @loft],
+        room: room,
+        silent: [],
+        ring: nil,
+        refused: nil,
+        buttons: []
+      ]
 
       page
       |> render_component(Keyword.merge(common, assigns))
@@ -378,7 +390,11 @@ defmodule OracWeb.PanelsTest do
 
     defp attic(more \\ [], lights \\ @dims) do
       devices = [
-        thing("attic/lights", "Lights", [push: :acts, state: :on] ++ lights),
+        thing(
+          "attic/lights",
+          "Lights",
+          [push: :acts, state: :on, members: ["attic/lamp"]] ++ lights
+        ),
         thing("attic/lamp", "Lamp", [push: :acts, state: :on] ++ @dims),
         thing("attic/blanket", "Blanket",
           push: :acts,
@@ -408,17 +424,43 @@ defmodule OracWeb.PanelsTest do
     defp thing(id, name, more),
       do: struct!(%Device{id: id, name: name, has: [], keys: [], off?: false, volume: nil}, more)
 
-    test "success: all of them together stand above the tiles, between darker and brighter" do
+    # What does not answer, as Orac.House says it: a television and a hub are silent with their room.
+    defp silent(room, ids) do
+      devices =
+        for device <- room.devices,
+            do: if(device.id in ids, do: %{device | state: :no_answer, keys: []}, else: device)
+
+      %{room | answering?: false, devices: devices}
+    end
+
+    test "success: all of them together stand above the lamps, between darker and brighter" do
       page = devices(attic())
-      assert labels(page, ".lights > *") == ["Darker", "Lights", "Brighter"]
+      assert labels(page, ".together > *") == ["Darker", "Lights", "Brighter"]
       assert ids(page, "#devices .tile") == ["attic/lamp", "attic/blanket", "attic/tv"]
     end
 
     test "success: when none of them dims, they are one key, and no button belongs to a brightness" do
       attic = attic([], has: [:power], keys: [:power])
-      assert labels(devices(attic), ".lights > *") == ["Lights"]
+      assert labels(devices(attic), ".together > *") == ["Lights"]
       %{panel: panel, has: has} = attic.devices |> hd() |> Panels.of_lights()
       assert Buttons.of_panel(:devices, panel.rows, has) == []
+    end
+
+    test "success: what goes on and off has a switch, and what opens a page has an arrow" do
+      page = devices(attic())
+      switches = ["attic/lights", "attic/lamp", "attic/blanket"]
+      assert ids(page, "[role=switch]") == switches
+      assert ids(page, "button:has(> .switch)") == switches
+      assert texts(page, ".tile:has(> .arrow)") == ["TV"]
+    end
+
+    # A person who cannot see the page hears the state too.
+    test "success: a switch says what is so now" do
+      for {state, checked} <- [on: "true", off: "false", changing: "false", no_answer: "false"] do
+        page = devices(attic([], state: state))
+        assert attributes(page, ".wide", "aria-checked") == [checked]
+        assert attributes(page, ".wide", "data-state") == [to_string(state)]
+      end
     end
 
     test "success: a push acts, and an arrow opens the keys of a thing that has some" do
@@ -430,11 +472,10 @@ defmodule OracWeb.PanelsTest do
       assert opens =~ ~s("href":"/devices/attic/tv")
     end
 
-    test "success: a tile that opens a page says so with an arrow, and among the rooms there is none" do
-      assert texts(devices(attic()), ".tile:has(> .arrow)") == ["TV"]
+    test "success: among the rooms there is no arrow" do
       page = rooms(attic(panel: %Panel{rows: [[{:tile, "attic/tv", nil}]]}))
       assert texts(page, ".tile") == ["TV"]
-      assert texts(page, ".arrow") == []
+      assert texts(page, ".arrow, .more") == []
     end
 
     test "success: a button opens the arrow of the tile that has the ring, and no other one" do
@@ -443,42 +484,45 @@ defmodule OracWeb.PanelsTest do
       assert attributes(page, ".more", "data-codes") == ["KeyX"]
     end
 
-    test "success: a thing that goes off by itself says when, in the place of its tick" do
+    test "success: a thing that goes off by itself says until when it is on" do
       page = devices(attic())
-      assert texts(page, ~s([id="tile-attic-attic/blanket"] .tile-mark)) == ["Off 22:40"]
-      assert labels(page, ~s([id="tile-attic-attic/lamp"] .tile-mark > *)) == ["On"]
+      assert texts(page, ~s([id="tile-attic-attic/blanket"] .says)) == ["On until 22:40"]
+      assert texts(page, ~s([id="tile-attic-attic/lamp"] .says)) == []
     end
 
     test "success: they are among the rooms too, and the remote has only what there is to watch" do
-      assert ids(rooms(attic()), ".tile") == ["attic/watch-tv", "attic/lights"]
-      assert ids(home(attic()), ".tile") == ["attic/watch-tv"]
+      page = rooms(attic())
+      assert ids(page, ".tile") == ["attic/watch-tv"]
+      assert ids(page, ".switches > [role=switch]") == ["attic/lights"]
+      assert ids(home(attic()), ".tile, [role=switch]") == ["attic/watch-tv"]
     end
 
     test "failure: while the other kit of the room is silent, they work, and the rest says so" do
-      attic = attic(answering?: false)
+      attic = silent(attic(), ["attic/tv"])
       assert texts(home(attic), "h1") == ["Attic is not answering."]
       assert texts(rooms(attic), "p") == ["Not answering"]
-      assert ids(rooms(attic), ".tile") == ["attic/lights"]
+      assert ids(rooms(attic), ".tile, [role=switch]") == ["attic/lights"]
       assert ids(devices(attic), ".tile.dim") == ["attic/tv"]
-      assert labels(devices(attic), ".lights > .key:enabled") == ["Darker", "Brighter"]
+      assert labels(devices(attic), ".together > .key:enabled") == ["Darker", "Brighter"]
     end
 
-    test "failure: when no light answers, all of them together are dim" do
+    # A switch would say that they are off, and nobody knows that.
+    test "failure: when no light answers, all of them together are dim, and have no switch" do
       page = devices(attic([], state: :no_answer, has: @lamp, keys: []))
-      assert labels(page, ".lights > .key:disabled") == ["Darker", "Brighter"]
-      assert ids(page, ".lights > .tile.dim") == ["attic/lights"]
-      assert texts(page, ".lights .tile-mark") == ["Not answering"]
+      assert labels(page, ".together > .key:disabled") == ["Darker", "Brighter"]
+      assert ids(page, ".together > .dim") == ["attic/lights"]
+      assert texts(page, ".together .says") == ["Not answering"]
+      assert texts(page, ".together .switch") == []
     end
 
     test "failure: a room where nothing answers says so" do
-      attic = attic(answering?: false)
-      silent = for device <- attic.devices, do: %{device | state: device.state && :no_answer}
-      assert texts(devices(%{attic | devices: silent}), "h1") == ["Attic is not answering."]
+      attic = silent(attic(), for(%{id: id} <- attic().devices, do: id))
+      assert texts(devices(attic), "h1") == ["Attic is not answering."]
     end
 
     test "success: a room can have lights and no other device" do
       page = devices(attic(panel: %Panel{rows: [[{:tile, "attic/lights", nil}]]}))
-      assert ids(page, ".tile") == ["attic/lights"]
+      assert ids(page, ".tile, [role=switch]") == ["attic/lights"]
       assert texts(page, "h1") == []
     end
 
@@ -492,7 +536,9 @@ defmodule OracWeb.PanelsTest do
       house = attic(house?: true)
       assert Screens.numbered([house, @loft]) == [{house, 0}, {@loft, 1}]
       assert Screens.numbered([@loft, house]) == [{@loft, 1}, {house, 2}]
-      assert attributes(rooms(house), ".room-key", "data-codes") == ["Digit0"]
+      page = rooms(house, [], ".top-rooms")
+      assert labels(page, ".room-key") == ["Attic, the devices"]
+      assert attributes(page, ".room-key", "data-codes") == ["Digit0"]
     end
 
     test "success: the page of a light stays while the other kit of its room is silent" do
@@ -519,6 +565,28 @@ defmodule OracWeb.PanelsTest do
       assert ids(page, ".tile") == ["attic/blanket", "attic/lamp"]
       assert labels(page, ".more") == ["Night Lamp, more"]
       assert texts(page, "h1") == []
+    end
+
+    test "success: a group stands above what is in it, on the page of the room too" do
+      group = [push: :acts, state: :off, members: ["attic/blanket"]]
+      panel = %Panel{rows: [[{:block, :brightness}], [{:tile, "attic/blanket", nil}]]}
+
+      for {more, arrows} <- [{[], ["Lamp, more"]}, {[panel: panel], ["Lamp, more", "Warm, more"]}] do
+        room = attic()
+        warm = thing("attic/warm", "Warm", group ++ more)
+        first = [{:tile, "attic/warm", nil} | hd(room.panel.rows)]
+        rows = [first | tl(room.panel.rows)]
+        room = %{room | devices: [warm | room.devices], panel: %Panel{rows: rows}}
+        page = devices(room)
+
+        in_parts =
+          for part <- LazyHTML.query(page, ".part"), do: ids(part, "[role=switch], .tile")
+
+        warm = ["attic/warm", "attic/blanket"]
+        assert in_parts == [["attic/lights", "attic/lamp"], warm, ["attic/tv"]]
+        assert labels(page, ".more") == arrows
+        assert ids(rooms(room), "[role=switch]") == ["attic/warm", "attic/lights"]
+      end
     end
 
     # The page of the lamp, with what it says of itself, and what its room does.

@@ -793,24 +793,59 @@ body {
 
   /* ---- The tiles */
 
-  /* One row for each room: its name, and its tiles beside it. A phone has the name above the tiles.
-     Rows that do not fit scroll, and the way to the other pages stays. */
-  .rows {
-    display: grid;
-    flex: 1;
-    grid-auto-rows: minmax(min-content, 7rem);
-    gap: 0.5rem;
-    min-height: 0;
-    margin: -0.625rem;
-    padding: 0.625rem;
-    overflow-y: auto;
-    scroll-padding-block: 0.75rem;
+  /* The page of the rooms. Its first line has the whole house, the settings and the chat. Rows that do not fit scroll, and
+     that line stays. The space round the rows is for the ring. */
+  .top-rooms {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.375rem;
+    min-height: 2.75rem;
+
+    & > .room-key {
+      margin-right: auto;
+    }
   }
 
+  .rows {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-height: 0;
+    margin: -0.5rem -0.625rem;
+    padding: 0.5rem 0.625rem;
+    overflow-y: auto;
+    scroll-padding-block: 0.75rem;
+
+    & > * {
+      flex: none;
+    }
+  }
+
+  /* One room. A phone has what goes on and off beside the name, at the right, and the activities below them. */
   .row {
-    display: grid;
-    grid-template-rows: 1.75rem minmax(0, 1fr);
-    gap: 0.3125rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.375rem;
+
+    & > .room-key {
+      margin-right: auto;
+    }
+
+    & > .tiles {
+      flex: 0 0 100%;
+    }
+  }
+
+  .switches {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.375rem;
+    margin-left: auto;
   }
 
   .room-key {
@@ -818,8 +853,8 @@ body {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    justify-self: start;
     gap: 0.375rem;
+    min-height: 1.875rem;
     border-radius: 0.625rem;
     padding-inline: 0.625rem;
     font-family: var(--font-display);
@@ -832,7 +867,7 @@ body {
   /* The name is low on a phone, so the gaps above and below it belong to it too. */
   .room-key::before {
     position: absolute;
-    inset: -0.5rem 0 -0.3125rem;
+    inset: -0.5rem 0;
     content: "";
   }
 
@@ -843,33 +878,18 @@ body {
     gap: 0.375rem;
   }
 
-  @media (width >= 600px) {
-    .rows {
-      grid-auto-rows: minmax(min-content, 6rem);
-    }
+  .empty-rooms {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
 
-    /* Six rows of this height are as high as the page of the handheld. */
-    .row {
-      grid-template: minmax(3.75rem, 1fr) / 8.25rem minmax(0, 1fr);
-      gap: 0.5rem;
-    }
-
-    .room-key::before {
-      inset: 0;
-    }
-
-    .room-key {
-      justify-self: stretch;
-      border-radius: 0.875rem;
-      padding-inline: 0.75rem;
-      font-size: 1.1875rem;
-      line-height: 1.375rem;
-    }
-
-    .tiles {
-      grid-auto-rows: minmax(3.75rem, 1fr);
-      gap: 0.5rem;
-    }
+  /* It is no part of the last room, so it stands apart from it. */
+  .silent {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    margin-top: 0.75rem;
   }
 
   .not-answering {
@@ -881,72 +901,12 @@ body {
     line-height: 1.75rem;
   }
 
-  /* The page of the devices of one room. A phone has all its lights together below its name, and a wider screen has them
-     beside it. */
+  /* The page of the devices of one room, and the settings. */
   .top-room {
-    z-index: 2;
     display: grid;
     flex: none;
     grid-template: 2.75rem / minmax(0, 1fr) auto;
-    grid-auto-rows: 4rem;
-    gap: 0.5rem 0.375rem;
-
-    & > .talk-key {
-      grid-area: 1 / 2;
-    }
-
-    & > .lights {
-      grid-column: 1 / -1;
-    }
-  }
-
-  /* Less, all lights, and more: a level on its side. */
-  .lights {
-    display: grid;
-    gap: 2px;
-    border-radius: 1.25rem;
-    outline-offset: 3px;
-
-    & > :is(.key, .tile) {
-      border-radius: 0;
-    }
-
-    & > :first-child {
-      border-radius: 1.25rem 0 0 1.25rem;
-    }
-
-    & > :last-child {
-      border-radius: 0 1.25rem 1.25rem 0;
-    }
-
-    & > :only-child {
-      border-radius: 1.25rem;
-    }
-
-    &:has(> .key) {
-      grid-template-columns: 5.25rem minmax(0, 1fr) 5.25rem;
-    }
-
-    & > .key {
-      flex-direction: row;
-      gap: 0.5rem;
-    }
-
-    & > .tile {
-      font-size: 1.375rem;
-      line-height: 1.75rem;
-    }
-
-    & .tile-text {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 0.5rem;
-    }
-
-    & .tile-mark {
-      margin: 0;
-    }
+    gap: 0.375rem;
   }
 
   .room-things {
@@ -957,15 +917,25 @@ body {
     flex: 1;
     flex-direction: column;
     min-height: 0;
+  }
 
-    /* The space round the tiles is for the ring. */
-    & > .things {
-      min-height: 0;
-      margin: -0.5rem;
-      padding: 0.5rem;
-      overflow-y: auto;
-      scroll-padding-block: 0.5rem;
-    }
+  /* The lights of the room, each group, and the rest, below each other. */
+  .parts {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.875rem;
+    min-height: 0;
+    margin: -0.5rem;
+    padding: 0.5rem;
+    overflow-y: auto;
+    scroll-padding-block: 0.5rem;
+  }
+
+  .part {
+    display: grid;
+    flex: none;
+    gap: 0.375rem;
   }
 
   /* The tiles of one room, or of a group. */
@@ -973,18 +943,25 @@ body {
     display: grid;
     flex: 1;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: 3.625rem;
+    grid-auto-flow: dense;
+    grid-auto-rows: minmax(3.375rem, auto);
     align-content: start;
     gap: 0.375rem;
   }
 
-  /* A tile, and beside it the arrow to what it has more than its push. */
+  /* With a long name and a word below it, a tile is a little higher than the others. */
+  .things .tile {
+    padding-block: 0.25rem;
+  }
+
+  /* A tile, and beside it the arrow to what it has more than its push. With both, it needs the width of a phone. */
   .thing {
     display: grid;
     border-radius: 0.875rem;
     outline-offset: 3px;
 
     &:has(> .more) {
+      grid-column: 1 / -1;
       grid-template-columns: minmax(0, 1fr) 3.125rem;
       gap: 2px;
     }
@@ -1005,26 +982,125 @@ body {
     touch-action: manipulation;
   }
 
+  .settings {
+    display: grid;
+    flex: 1;
+    align-content: start;
+    gap: 0.375rem;
+    min-height: 0;
+    margin: -0.5rem;
+    padding: 0.5rem;
+    overflow-y: auto;
+    scroll-padding-block: 0.5rem;
+
+    & > h2 {
+      grid-column: 1 / -1;
+      padding: 0.25rem 0.875rem;
+      color: var(--color-quiet);
+      font-size: 1rem;
+      line-height: 1.5rem;
+    }
+
+    & > h2 > span {
+      display: none;
+    }
+  }
+
+  /* A phone is low while somebody holds it across. */
+  @media (device-width < 600px) or (device-height < 480px) {
+    .settings > h2 > .on-a-phone {
+      display: inline;
+    }
+  }
+
+  @media (device-width >= 600px) and (device-height >= 480px) and (pointer: coarse) {
+    .settings > h2 > .on-a-tablet {
+      display: inline;
+    }
+  }
+
+  @media (device-width >= 600px) and (device-height >= 480px) and (not (pointer: coarse)) {
+    .settings > h2 > .on-a-computer {
+      display: inline;
+    }
+  }
+
   @media (width >= 600px) {
-    .top-room {
-      grid-template: 3.75rem / 11rem minmax(0, 1fr) auto;
-      gap: 0.5rem;
+    .top-rooms {
+      min-height: 3.25rem;
 
-      & > .talk-key {
-        grid-area: 1 / 3;
-      }
-
-      & > .lights {
-        grid-column: 2;
-      }
-
-      &:not(:has(> .lights)) > .name-key {
-        grid-column: 1 / 3;
+      & > * {
+        align-self: stretch;
       }
     }
 
-    .lights:has(> .key) {
-      grid-template-columns: 5rem minmax(0, 1fr) 5rem;
+    .rows {
+      gap: 0.5rem;
+    }
+
+    /* The name, the activities, and then what goes on and off, below each other. */
+    .row:not(.whole-house) {
+      display: grid;
+      grid-template-columns: 8.25rem minmax(0, 1fr) 8.75rem;
+      align-items: stretch;
+      gap: 0.5rem;
+
+      & > .room-key {
+        grid-area: 1 / 1;
+        min-height: 3.75rem;
+        margin: 0;
+      }
+
+      & > .tiles {
+        grid-area: 1 / 2;
+      }
+
+      & > .switches {
+        grid-area: 1 / 3;
+        display: grid;
+        grid-auto-rows: minmax(3.75rem, 1fr);
+        gap: 0.5rem;
+        margin: 0;
+        justify-content: stretch;
+      }
+    }
+
+    /* What is for the whole house is one line below its name. */
+    .whole-house {
+      gap: 0.5rem;
+
+      & > :is(.switches, .tiles) {
+        display: contents;
+      }
+
+      & > * > * {
+        min-width: 8.75rem;
+        min-height: 3.25rem;
+      }
+    }
+
+    .room-key {
+      min-width: 8.25rem;
+      min-height: 2.25rem;
+      border-radius: 0.875rem;
+      padding-inline: 0.75rem;
+      font-size: 1.1875rem;
+      line-height: 1.375rem;
+    }
+
+    .room-key::before {
+      inset: 0;
+    }
+
+    .tiles {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-auto-rows: minmax(3.75rem, 1fr);
+      gap: 0.5rem;
+    }
+
+    .top-room {
+      grid-template-rows: 3.75rem;
+      gap: 0.5rem;
     }
 
     .room-things {
@@ -1032,10 +1108,23 @@ body {
       --gap: 0.5rem;
     }
 
+    .part,
+    .things,
+    .settings {
+      gap: 0.5rem;
+    }
+
     .things {
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      grid-auto-rows: 3.75rem;
-      gap: 0.5rem;
+      grid-auto-rows: minmax(3.75rem, auto);
+    }
+
+    .thing:has(> .more) {
+      grid-column: auto;
+    }
+
+    .settings {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 
@@ -1057,7 +1146,7 @@ body {
     }
   }
 
-  /* A person reads it, and types it on their phone. Beside the tile it stands only as a whole. */
+  /* A person reads it, and types it on their phone. It stands beside the switch only where it fits on one line. */
   .address {
     overflow-wrap: anywhere;
     color: var(--color-quiet);
@@ -1100,13 +1189,13 @@ body {
   }
 
   /* What does not answer, and a word in the file of a panel that nobody knows. */
-  .tile.dim,
-  .tile.dim + .more {
+  .dim,
+  .dim + .more {
     background: color-mix(in srgb, var(--key) 40%, var(--ground));
     color: var(--color-edge);
   }
 
-  .tile:disabled {
+  :is(.tile, .has-switch):disabled {
     cursor: default;
   }
 
@@ -1149,6 +1238,221 @@ body {
       line-height: 1.375rem;
     }
 
+  }
+
+  /* What goes on and off. A finger can land anywhere on it, and its switch says what is so. */
+  .has-switch {
+    /* The switch, and the mark that stands in its place when a push came to nothing. */
+    --long: 2.625rem;
+    --high: 1.5rem;
+    --picture: 1.125rem;
+    position: relative;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-width: 0;
+    font-family: var(--font-display);
+    text-align: left;
+    outline-offset: 3px;
+    touch-action: manipulation;
+
+    & .tile-text {
+      overflow-wrap: anywhere;
+      text-wrap: wrap;
+    }
+  }
+
+  @media (width >= 600px) {
+    .has-switch {
+      --picture: 1.375rem;
+    }
+  }
+
+  .switch-name {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .in-its-place {
+    display: grid;
+    flex: none;
+    place-content: center;
+    width: var(--long);
+  }
+
+  .says {
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.125rem;
+  }
+
+  .dim .says {
+    color: color-mix(in srgb, var(--color-quiet) 62%, var(--color-ink));
+  }
+
+  .switch {
+    flex: none;
+    width: var(--long);
+    height: var(--high);
+    border-radius: 99rem;
+    padding: 0.1875rem;
+    background: var(--color-edge);
+
+    & > i {
+      display: block;
+      width: calc(var(--high) - 0.375rem);
+      height: 100%;
+      border-radius: 50%;
+      background: var(--color-paper);
+      transition: translate 150ms;
+    }
+  }
+
+  [data-state="on"] > .switch {
+    background: var(--color-yellow);
+
+    & > i {
+      background: var(--color-ink);
+      translate: calc(var(--long) - var(--high));
+    }
+  }
+
+  .light > .switch {
+    background: var(--color-ink);
+
+    & > i {
+      background: var(--color-yellow);
+    }
+  }
+
+  /* On its way, and nobody knows yet whether it gets there. */
+  [data-state="changing"] > .switch > i {
+    translate: calc((var(--long) - var(--high)) / 2);
+    animation: lamp 1.2s steps(1, end) infinite;
+  }
+
+  /* Beside the name of a room. The measure in px is what a finger needs, also on a small phone. */
+  .small {
+    --long: 2.25rem;
+    --high: 1.375rem;
+    gap: 0.3125rem;
+    min-height: max(2.875rem, 44px);
+    border-radius: 0.875rem;
+    padding-inline: 0.5rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+
+    & .says {
+      font-size: 0.75rem;
+      line-height: 1rem;
+    }
+  }
+
+  @media (width >= 600px) {
+    .small {
+      padding-inline: 0.625rem;
+      font-size: 1.0625rem;
+    }
+  }
+
+  /* After the last room, there is room for the words. It is no key while it does not answer. */
+  .silent > .dim {
+    padding-inline: 0.625rem;
+    background: none;
+    color: color-mix(in srgb, var(--color-quiet) 62%, var(--color-ink));
+
+    & > .switch-name {
+      flex-direction: row;
+      align-items: baseline;
+      gap: 0.375rem;
+    }
+
+    & .tile-text {
+      font-size: 1.125rem;
+    }
+
+    & .says {
+      flex: none;
+      font-size: 1rem;
+      line-height: 1.25rem;
+    }
+  }
+
+  /* All that is in a group, above it. */
+  .wide {
+    min-height: 3.25rem;
+    padding-inline: 1.25rem 1.125rem;
+    font-size: 1.25rem;
+    line-height: 1.5rem;
+  }
+
+  .setting {
+    min-height: 3rem;
+    border-radius: 0.875rem;
+    padding-inline: 0.875rem 0.625rem;
+    font-size: 1.125rem;
+    line-height: 1.375rem;
+
+    & .says {
+      color: var(--color-quiet);
+      font-size: 0.9375rem;
+    }
+  }
+
+  :is(.wide, .setting) {
+    --long: 3.125rem;
+    --high: 1.875rem;
+
+    & > .switch-name {
+      flex: 1;
+      flex-direction: row;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    & .says {
+      flex: none;
+    }
+  }
+
+  /* Less, the switch of all of them together, and more. Or their switch, and the way to what else they have. */
+  .together {
+    display: grid;
+    gap: 2px;
+    border-radius: 99rem;
+    outline-offset: 3px;
+
+    & > * {
+      border-radius: 0;
+    }
+
+    & > :first-child {
+      border-start-start-radius: 99rem;
+      border-end-start-radius: 99rem;
+    }
+
+    & > :last-child {
+      border-start-end-radius: 99rem;
+      border-end-end-radius: 99rem;
+    }
+
+    &:has(> .key) {
+      grid-template-columns: 4.5rem minmax(0, 1fr) 4.5rem;
+    }
+
+    &:has(> .more) {
+      grid-template-columns: minmax(0, 1fr) 3.5rem;
+    }
+
+    & > .key {
+      flex-direction: row;
+      gap: 0.5rem;
+    }
   }
 
   .ring-name {
@@ -1202,18 +1506,18 @@ body {
       display: flex;
     }
 
-    .tile[data-ring] {
+    [data-ring] {
       outline: 4px solid var(--color-paper);
     }
   }
 
   /* The ring on any other screen, once a person has used an arrow there (assets/js/hands.js). */
-  .by-keys .tile[data-ring] {
+  .by-keys [data-ring] {
     outline: 4px solid var(--color-paper);
   }
 
   /* It goes round all that belongs to the tile. */
-  :is(.thing, .lights):has(> .tile[data-ring]) {
+  :is(.thing, .together):has(> [data-ring]) {
     @variant buttons {
       outline: 4px solid var(--color-paper);
     }
@@ -1222,11 +1526,11 @@ body {
       outline: 4px solid var(--color-paper);
     }
 
-    & > .tile {
+    & > [data-ring] {
       outline: none;
     }
 
-    & > .tile:not(:only-child) > .ring-name {
+    & > [data-ring]:not(:only-child) > .ring-name {
       right: 0;
       bottom: 0;
       border-radius: 0.75rem 0 0 0;
@@ -1300,7 +1604,7 @@ body {
 
   /* ---- The chat */
 
-  /* The way to the chat. In the list of the rooms it stands over the first row, which leaves room for it. */
+  /* The way to the chat, and the one to the settings. */
   .talk-key {
     position: relative;
     display: flex;
@@ -1335,24 +1639,16 @@ body {
     }
   }
 
-  .frame > .talk-key {
-    position: absolute;
-    z-index: 1;
-    top: var(--top);
-    right: 0.625rem;
+  /* The chat is right beside it. */
+  #page-settings::before {
+    right: 0;
   }
 
-  :where(html:not(.can-houses) #rooms) > .row:first-child {
-    grid-template-rows: 2.75rem minmax(0, 1fr);
-  }
-
-  /* When the native app knows two houses, the name of this one stands beside the way to the chat, on the page of the
-     rooms. The first row there is then like the others. */
+  /* When the native app knows two houses, the way to the other one is the first key on the page of the rooms. The name of
+     this house stands beside it, or on it. */
   #to-houses {
     display: none;
-    flex: none;
     min-height: 2.75rem;
-    margin-right: 3.625rem;
   }
 
   .can-houses #to-houses {
@@ -1656,23 +1952,15 @@ body {
       }
     }
 
-    .frame > .talk-key,
-    #to-houses {
-      height: 3.75rem;
-    }
-
     /* Beside the way to the chat, four tiles have less room. */
-    :is(.tiles-row, :where(html:not(.can-houses) #rooms) > .row:first-child) .tile {
+    .tiles-row .tile {
       --picture: 1.125rem;
       padding-inline: 0.5rem;
-    }
-
-    :is(.tiles-row, :where(html:not(.can-houses) #rooms) > .row:first-child) .tile {
       font-size: 1.125rem;
     }
 
     /* It covers no word there. */
-    :is(.tiles-row, :where(html:not(.can-houses) #rooms) > .row:first-child) .ring-name {
+    .tiles-row .ring-name {
       width: 1.375rem;
       font-size: 1rem;
     }
@@ -1688,11 +1976,6 @@ body {
         grid-column: 2;
         grid-auto-columns: minmax(6rem, 1fr);
       }
-    }
-
-    :where(html:not(.can-houses) #rooms) > .row:first-child {
-      grid-template-rows: minmax(3.75rem, 1fr);
-      padding-right: 3.25rem;
     }
   }
 }

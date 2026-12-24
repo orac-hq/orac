@@ -57,6 +57,15 @@ defmodule Orac.House.StateTest do
       assert %Room{answering?: false, remote: nil, volume: nil} = room(missing)
     end
 
+    # So a page that shows a device does not have to know its kind.
+    test "invariant: a television, a player and a speaker answer as long as their room does" do
+      answers = running("Watch Films")
+      gone = State.miss(answers, remote())
+
+      assert Enum.uniq(for device <- room(answers).devices, do: device.state) == [nil]
+      assert Enum.uniq(for device <- room(gone).devices, do: device.state) == [:no_answer]
+    end
+
     # A page can then say which of the two is away.
     test "success: a room whose hub is away still says that Home Assistant answers" do
       gone = State.miss(running("Watch Films"), remote())

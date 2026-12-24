@@ -21,13 +21,14 @@ defmodule OracWeb.Buttons do
   - `:more`: the arrow of the tile that has the ring.
   - `:no`: the no to a question of Claude.
   - `:type`: the field for a text on the television.
-  - `{:go, page}`: another page. No button goes to the houses, because only the native app has that list.
+  - `{:go, page}`: another page. No button goes to the houses, because only the native app has that list. The settings have
+    a button on the page of the rooms alone, because their key is there.
   - `{:room, number}`: the room that has this number in the list. The whole house has the 0.
   """
   @type action ::
           {:key, Key.t() | String.t()}
           | {:ring, :up | :down | :left | :right}
-          | {:go, :home | :rooms | :devices | :chat | :houses}
+          | {:go, :home | :rooms | :devices | :chat | :settings | :houses}
           | {:room, non_neg_integer()}
           | :push
           | :more
@@ -40,7 +41,16 @@ defmodule OracWeb.Buttons do
   tiles. The chat is `:asking` while Claude waits for a yes or a no, and else `:chat`.
   """
   @type screen ::
-          :remote | :idle | :no_answer | :rooms | :devices | :device | :group | :chat | :asking
+          :remote
+          | :idle
+          | :no_answer
+          | :rooms
+          | :settings
+          | :devices
+          | :device
+          | :group
+          | :chat
+          | :asking
 
   @typedoc "The keys of one page, each with its buttons, as `of_panel/3` gives them."
   @type of_keys :: [{action(), [button :: String.t()]}]
@@ -50,6 +60,7 @@ defmodule OracWeb.Buttons do
   @to_rooms {{:go, :rooms}, ["Tab"]}
   @to_devices {{:go, :devices}, ["D"]}
   @to_chat {{:go, :chat}, ["V"]}
+  @to_settings {{:go, :settings}, ["S"]}
 
   # In the chat, the letters and the numbers go into the words of the person. So the ways out are on
   # buttons that write nothing.
@@ -130,7 +141,8 @@ defmodule OracWeb.Buttons do
     remote: [{:type, ["W"]}, @to_rooms, @to_devices, @to_chat],
     idle: @tiles ++ [@to_rooms, @to_devices, @to_chat],
     no_answer: [@to_rooms, @to_devices, @to_chat],
-    rooms: @tiles ++ @room_numbers ++ [@to_home, @to_devices, @to_chat],
+    rooms: @tiles ++ @room_numbers ++ [@to_settings, @to_home, @to_devices, @to_chat],
+    settings: @tiles ++ [@to_home, @to_rooms, @to_devices, @to_chat],
     devices: @tiles ++ [@more, @to_home, @to_rooms, @to_chat],
     device: [@to_rooms, @to_devices, @to_chat],
     group: @tiles ++ [@more, @to_rooms, @to_devices, @to_chat]

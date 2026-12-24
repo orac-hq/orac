@@ -141,6 +141,12 @@ defmodule OracWeb.ButtonsTest do
     assert actions |> Enum.reject(&is_nil/1) |> Enum.sort() == Enum.sort(@ways)
   end
 
+  test "success: S opens the settings from the rooms, and on a remote it is a key" do
+    assert Buttons.action(:rooms, "KeyS") == {:go, :settings}
+    assert Buttons.name({:go, :settings}) == "S"
+    assert {:key, _key} = Buttons.action(:remote, "KeyS", remote())
+  end
+
   # The whole house has the 0.
   test "success: among the rooms a number is a room, and on a remote it is a key" do
     for number <- 0..9 do
