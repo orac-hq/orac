@@ -44,7 +44,15 @@ A new file in `App` or in `Tests` is in the project after the next `xcodegen gen
 xcodebuild -project Orac.xcodeproj -scheme Orac -destination 'platform=macOS' test
 ```
 
-The tests run on the Mac, with a made-up Orac inside the app. They open no window, and none of them uses the microphone or looks on your network. `mix precommit` does not run them. GitHub runs them after each change of the app, and of a file in the next table. So run them before you send in such a change.
+The tests run on the Mac, with a made-up Orac inside the app. They open no window, and none of them uses the microphone or looks on your network. `mix precommit` does not run them, and GitHub does not run them either, because nothing of Orac runs on a Mac there.
+
+So before you send in a change of the app, or of a file in the next table, run this one in the first folder of the repo:
+
+```bash
+test/apple.zsh
+```
+
+It runs the same tests, and looks at the code and at the app as TestFlight would get it. It takes some minutes.
 
 ## What the app and the pages share
 

@@ -78,7 +78,9 @@ bin/devbin testflight
 It makes the app from a commit that is on `main` at GitHub, looks at it, and sends it to TestFlight. Only the members of the team get it. The app has the version of Orac, and the number of commits is the number of the build, so nothing in the repo changes.
 
 - `bin/devbin testflight devices` makes a file for the registered devices of the team, with no TestFlight.
-- `bin/devbin testflight check` only makes the app and looks at it. It needs no login and no team, and GitHub does the same.
+- `bin/devbin testflight check` only makes the app and looks at it. It needs no login and no team.
+
+Run `test/apple.zsh` before you send an app. It runs the tests of the app, and GitHub does not, because nothing of Orac runs on a Mac there.
 
 ## What a change needs
 

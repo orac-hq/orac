@@ -80,7 +80,7 @@ export XCODE=$folder/xcode PATH=$folder/bin:$PATH
 git clone --quiet --bare $here $folder/origin
 git -c advice.detachedHead=false clone --quiet $folder/origin $folder/repo
 cd $folder/repo
-# GitHub tries a pull request on no branch at all.
+# The copy that this runs in can stand on no branch at all.
 git checkout --quiet -B main
 # What is not in a commit yet is a part of the test too.
 git -C $here diff --binary HEAD | git apply --index --allow-empty

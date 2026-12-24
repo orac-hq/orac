@@ -4,7 +4,7 @@
 # devbin: group = Ship
 #
 # packaging/testflight.zsh does the work, and `bin/devbin testflight --help` says what it knows. It is a file of its own,
-# because a Mac at GitHub runs it too, and that Mac has no bash that is new enough for Devbin.
+# because test/apple.zsh runs it too.
 #
 set -euo pipefail
 : "${DEVBIN_LIB:?run me through the devbin dispatcher}"
