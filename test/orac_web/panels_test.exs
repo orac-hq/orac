@@ -40,10 +40,10 @@ defmodule OracWeb.PanelsTest do
       "speaker" => {[keys: Key.sound()], [["Volume"]]},
       "tv" => {
         [
-          keys: @on_and_off ++ [:sleep, :input_hdmi_1, :input_hdmi_2 | @remote],
+          keys: @on_and_off ++ [:subtitles, :input_hdmi_1, :input_hdmi_2, :sleep | @remote],
           inputs: [:input_hdmi_1, :input_hdmi_2]
         ],
-        [["On", "Off", "HDMI 1", "HDMI 2", "Sleep"], ["Remote"]]
+        [["On", "Off", "Sleep", "HDMI 1", "HDMI 2", "Subtitles"], ["Remote"]]
       },
       "player" => {
         [keys: @on_and_off ++ [:skip_forward | @remote]],
@@ -91,7 +91,7 @@ defmodule OracWeb.PanelsTest do
 
     test "success: a radio has no arrows, so its volume stands in the place of the remote" do
       radio = page(@files["player"], keys: [:play, :power | Key.sound()])
-      assert drawn(radio) == [["Play", "Power"], ["Volume"]]
+      assert drawn(radio) == [["Power", "Play"], ["Volume"]]
     end
   end
 

@@ -394,7 +394,14 @@ defmodule Orac.FilesTest do
       assert things["home/tv-room/sonos"].rows == [[{:block, :volume}]]
 
       assert things["home/kitchen/samsung-tv"].rows == [
-               [{:key, :power_on, nil}, {:key, :power_off, nil}, {:block, :inputs}, :rest],
+               [
+                 {:key, :power, nil},
+                 {:key, :power_on, nil},
+                 {:key, :power_off, nil},
+                 {:key, :sleep, nil},
+                 {:block, :inputs},
+                 :rest
+               ],
                [{:block, :remote}]
              ]
     end
@@ -408,7 +415,7 @@ defmodule Orac.FilesTest do
                [{:block, :remote}]
              ]
 
-      assert [[{:key, :power_on, nil} | _more], [{:block, :remote}]] = tv.standard
+      assert [[{:key, :power, nil} | _more], [{:block, :remote}]] = tv.standard
     end
 
     test "success: the row of a room has its activities, its Off and its lights", %{

@@ -644,10 +644,10 @@ defmodule OracWeb.HouseLiveTest do
 
     test "success: a device without arrows has its keys by their names", %{conn: conn, test: test} do
       page = open(conn, TestHouse.start(test), "/devices/the_den/radio")
-      assert keys_that_work(page) == ["play", "power" | @volume]
+      assert keys_that_work(page) == ["power", "play" | @volume]
       assert has_element?(page, "[data-key=play]", "Play")
       assert has_element?(page, "[data-key=power]", "Power")
-      button(page, "KeyF")
+      button(page, "KeyW")
       assert_received {:action, %{data: %{device: "Radio", command: "PowerToggle"}}}
     end
 

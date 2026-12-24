@@ -109,8 +109,8 @@ defmodule Orac.House.StateTest do
                    [
                      {:key, :power_on, "On"},
                      {:key, :power_off, "Off"},
-                     {:key, :input_hdmi_1, "HDMI 1"},
-                     {:key, :sleep, "Sleep"}
+                     {:key, :sleep, "Sleep"},
+                     {:key, :input_hdmi_1, "HDMI 1"}
                    ],
                    [{:block, :remote}]
                  ]

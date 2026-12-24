@@ -187,7 +187,14 @@ defmodule Orac.House.State do
 
   # The standard panels: one for a television and a player, and one for a speaker.
   @panel [
-    [{:key, :power_on, nil}, {:key, :power_off, nil}, {:block, :inputs}, :rest],
+    [
+      {:key, :power, nil},
+      {:key, :power_on, nil},
+      {:key, :power_off, nil},
+      {:key, :sleep, nil},
+      {:block, :inputs},
+      :rest
+    ],
     [{:block, :remote}]
   ]
   @sound_panel [[{:block, :volume}]]
