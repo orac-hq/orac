@@ -198,7 +198,7 @@ defmodule OracWeb.HouseLiveTest do
         assert_push_event(page, "card", %{id: "not-taken"})
 
         assert page |> element("#not-taken[hidden]") |> render() =~
-                 "The Box did not take that key."
+                 "Box did not take that key."
 
         assert key in keys_that_work(page)
       end
@@ -691,7 +691,7 @@ defmodule OracWeb.HouseLiveTest do
     } do
       house = TestHouse.start(test)
       page = open(conn, house, "/devices/the_shed/telly")
-      assert page |> element("#nothing") |> render() =~ "The Telly is off, or not answering."
+      assert page |> element("#nothing") |> render() =~ ">Telly is off, or not answering."
       assert keys(page) == []
 
       TestHouse.telly(house, "on")
@@ -761,7 +761,7 @@ defmodule OracWeb.HouseLiveTest do
       page = open(conn, house, "/devices/the_den/television")
 
       press_and_refuse(page, house, "ok")
-      assert has_element?(page, "#not-taken", "The Television did not take that key.")
+      assert has_element?(page, "#not-taken", "Television did not take that key.")
 
       button(page, "KeyD")
       render_patch(page, "/devices/the_den/television")
@@ -772,11 +772,11 @@ defmodule OracWeb.HouseLiveTest do
       house = TestHouse.start(test)
       page = open(conn, house, "/devices/the_den/speaker")
       TestHouse.report(house, silent("media_player.the_den"))
-      assert page |> element("#nothing") |> render() =~ "The Speaker is off, or not answering."
+      assert page |> element("#nothing") |> render() =~ ">Speaker is off, or not answering."
       assert keys(page) == []
 
       TestHouse.report(house, silent("remote.the_den"))
-      assert page |> element("#nothing") |> render() =~ "The Den is not answering."
+      assert page |> element("#nothing") |> render() =~ ">The Den is not answering."
       button(page, "KeyD")
       assert_patched(page, "/devices")
     end
@@ -932,7 +932,7 @@ defmodule OracWeb.HouseLiveTest do
       page = open(conn, TestHouse.start(test), "/rooms")
       page |> element("#remote-the_cellar") |> render_click()
       assert_patched(page, "/")
-      assert page |> element("#nothing") |> render() =~ "The Cellar is not set up yet."
+      assert page |> element("#nothing") |> render() =~ ">The Cellar is not set up yet."
       refute has_element?(page, "#remote")
       button(page, "KeyA")
       button(page, "ArrowRight")
@@ -946,7 +946,7 @@ defmodule OracWeb.HouseLiveTest do
       page = open(conn, TestHouse.start(test), "/rooms")
       assert page |> element("#room-the_shed") |> render() =~ "No activities yet"
       button(page, "Digit3")
-      assert page |> element("#nothing") |> render() =~ "The Shed has no activities yet."
+      assert page |> element("#nothing") |> render() =~ ">The Shed has no activities yet."
       button(page, "KeyD")
       assert ring(page) == ["tile-the_shed-telly"]
     end
@@ -1006,7 +1006,7 @@ defmodule OracWeb.HouseLiveTest do
       TestHouse.report(house, silent("remote.the_den"))
 
       page = open(conn, house, "/")
-      assert page |> element("#nothing") |> render() =~ "The Den is not answering."
+      assert page |> element("#nothing") |> render() =~ ">The Den is not answering."
       button(page, "Tab")
       assert page |> element("#room-the_den") |> render() =~ "Not answering"
       assert ring(page) == ["tile-the_attic-watch_tv"]

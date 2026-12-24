@@ -51,7 +51,7 @@ defmodule OracWeb.TypeLiveTest do
     type(page, "the news")
     assert_receive {:action, action}
     TestHouse.refuse(house, action)
-    assert has_element?(page, "#text-not-taken[hidden]", "The Apple TV did not take that text.")
+    assert has_element?(page, "#text-not-taken[hidden]", "Apple TV did not take that text.")
     assert_push_event page, "card", %{id: "text-not-taken"}
     refute_push_event page, "typed", %{}, 0
   end
@@ -80,7 +80,7 @@ defmodule OracWeb.TypeLiveTest do
   } do
     TestHouse.text_field_in_the_loft(house, :closed)
     type(page, "the news")
-    assert has_element?(page, "#text-not-taken[hidden]", "The Apple TV did not take that text.")
+    assert has_element?(page, "#text-not-taken[hidden]", "Apple TV did not take that text.")
     assert_push_event page, "card", %{id: "text-not-taken"}
     refute_received {:action, %{service: "apple_tv.set_keyboard_text"}}
   end

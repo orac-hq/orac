@@ -58,7 +58,7 @@ defmodule OracWeb.ChatLiveTest do
     end
 
     test "success: the page asks, and nothing goes off", %{page: page} do
-      assert has_element?(page, "#ask", "Turn off the The Den?")
+      assert has_element?(page, "#ask", "Turn off The Den?")
       refute_received {:action, _action}
     end
 

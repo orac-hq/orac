@@ -181,7 +181,7 @@ defmodule OracWeb.Screens do
     <div class="over-keys pointer-events-none">
       <p id={@id} class="card" hidden>
         <span class="rounded-md bg-red text-paper"><.icon name="cross" stroke={3} class="h-9" /></span>
-        <strong>The {@device} did not take that {@what}.</strong>
+        <strong>{@device} did not take that {@what}.</strong>
       </p>
     </div>
     """
@@ -520,19 +520,20 @@ defmodule OracWeb.Screens do
     """
   end
 
+  # A name can be anything, eg "The Den" or "Emma's Room". So a sentence puts nothing in front of it.
   defp in_full(%{why: :no_answer, rooms: rooms, room: room}) do
-    who = if room == nil or silent?(rooms), do: "house", else: room.name
+    who = if room == nil or silent?(rooms), do: "The house", else: room.name
 
-    "The #{who} is not answering."
+    "#{who} is not answering."
   end
 
   defp in_full(%{why: :not_set_up, room: room}),
-    do: "The #{room.name} is not set up yet."
+    do: "#{room.name} is not set up yet."
 
   defp in_full(%{why: :no_tiles, room: room}),
-    do: "The #{room.name} has no activities yet."
+    do: "#{room.name} has no activities yet."
 
   defp in_full(%{why: :device_off, device: device}) do
-    "The #{device.name} is off, or not answering."
+    "#{device.name} is off, or not answering."
   end
 end

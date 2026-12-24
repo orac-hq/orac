@@ -84,8 +84,8 @@ defmodule OracWeb.Chat do
     """
   end
 
-  defp question(%{device: nil, room: room}), do: "Turn off the #{room}?"
-  defp question(%{device: device, room: room}), do: "Turn off the #{device} in the #{room}?"
+  defp question(%{device: nil, room: room}), do: "Turn off #{room}?"
+  defp question(%{device: device, room: room}), do: "Turn off #{device} in #{room}?"
 
   defp open?(line), do: match?(%{kind: :ask, answer: nil}, line)
 

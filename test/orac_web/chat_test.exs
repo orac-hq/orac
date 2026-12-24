@@ -57,10 +57,10 @@ defmodule OracWeb.ChatTest do
   end
 
   test "success: a question says what goes off: a room, or one device" do
-    assert text(chat([@off]), "#ask-what") == "Turn off the Den?"
+    assert text(chat([@off]), "#ask-what") == "Turn off Den?"
 
     assert text(chat([%{@off | device: "Box"}]), "#ask-what") ==
-             "Turn off the Box in the Den?"
+             "Turn off Box in Den?"
   end
 
   test "success: a question that is over is a line, and says what came of it" do

@@ -58,7 +58,7 @@ defmodule OracWeb.Type do
 
   defp says(_text, :doing), do: "On its way"
   defp says(_text, :ok), do: "Sent"
-  defp says(%{device: device}, :failed), do: "The #{device} did not take that text."
+  defp says(%{device: device}, :failed), do: "#{device} did not take that text."
   defp says(%{field: :closed}, nil), do: "Open a search on the TV first."
   defp says(_text, nil), do: nil
 end
