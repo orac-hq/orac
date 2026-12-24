@@ -1,7 +1,7 @@
 defmodule Orac.House.PanelTest do
   use ExUnit.Case, async: true
 
-  alias Orac.House.Panel
+  alias Orac.House.{Key, Panel}
 
   @tv [
     [{:key, :power_on, nil}, {:key, :power_off, nil}, {:block, :inputs}, :rest],
@@ -48,12 +48,46 @@ defmodule Orac.House.PanelTest do
       assert Panel.new(light, light, %{keys: [power_on: "On", power_off: "Off"]}).rows == []
     end
 
-    test "invariant: the keys for the sound alone make no remote" do
-      rows = [[{:block, :remote}, {:block, :volume}]]
+    test "invariant: without an arrow or OK, the remote is the volume, and the other keys are plain" do
+      radio = [volume_up: "Volume up", mute: "Mute", play: "Play", power: "Power"]
 
-      assert Panel.new(rows, rows, %{keys: [volume_up: "Volume up"]}).rows == [
+      assert Panel.new(@tv, @tv, %{keys: radio}).rows == [
+               [{:key, :play, "Play"}, {:key, :power, "Power"}],
                [{:block, :volume}]
              ]
+
+      for key <- [:up, :down, :left, :right, :ok] do
+        keys = [{key, Key.label(key)} | radio]
+
+        assert Panel.new(@tv, @tv, %{keys: keys}).rows == [
+                 [{:key, :power, "Power"}],
+                 [{:block, :remote}]
+               ]
+      end
+    end
+
+    test "invariant: such a remote closes where the volume has a place of its own, or where there is none" do
+      own = [[{:key, :play, nil}, {:block, :volume}], [{:block, :remote}, :rest]]
+      radio = [volume_up: "Volume up", play: "Play", power: "Power"]
+
+      assert Panel.new(own, @tv, %{keys: radio}).rows == [
+               [{:key, :play, "Play"}, {:block, :volume}],
+               [{:key, :power, "Power"}]
+             ]
+
+      assert Panel.new(@tv, @tv, %{keys: [play: "Play"]}).rows == [[{:key, :play, "Play"}]]
+    end
+
+    for block <- [:brightness, :speed, :temperature, :position, :colours] do
+      test "invariant: with the block for the #{block} on a panel, its keys do not come again" do
+        keys = for key <- Panel.keys(unquote(block)), do: {key, Key.label(key)}
+        has = %{blocks: [unquote(block)], keys: keys ++ [sleep: "Sleep"]}
+        rows = [[{:block, unquote(block)}, :rest]]
+
+        assert Panel.new(rows, rows, has).rows == [
+                 [{:block, unquote(block)}, {:key, :sleep, "Sleep"}]
+               ]
+      end
     end
   end
 
@@ -98,17 +132,30 @@ defmodule Orac.House.PanelTest do
     end
   end
 
-  test "success: the panel of a room has the tiles that are there, and the rest in the standard order" do
-    own = [
-      [{:tile, "den/watch-tv", nil}, {:tile, "den/gone", nil}],
-      [{:tile, "den/tree", "Tree"}, :rest]
-    ]
+  describe "the panel of a room" do
+    @tiles ["den/watch-tv", "den/lamp", "den/tree", "den/tv"]
 
-    tiles = ["den/watch-tv", "den/lamp", "den/tree", "den/tv"]
+    test "success: it has the tiles that are there, and the rest in the standard order" do
+      own = [
+        [{:tile, "den/watch-tv", nil}, {:tile, "den/gone", nil}],
+        [{:tile, "den/tree", "Tree"}, :rest]
+      ]
 
-    assert Panel.new(own, [], %{tiles: tiles}).rows == [
-             [{:tile, "den/watch-tv", nil}],
-             [{:tile, "den/tree", "Tree"}, {:tile, "den/lamp", nil}, {:tile, "den/tv", nil}]
-           ]
+      assert Panel.room(own, [], @tiles).rows == [
+               [{:tile, "den/watch-tv", nil}],
+               [{:tile, "den/tree", "Tree"}, {:tile, "den/lamp", nil}, {:tile, "den/tv", nil}]
+             ]
+    end
+
+    # Else the devices of a room without activities would be its row among all rooms.
+    test "invariant: its first row stays, also with nothing in it, and any other one closes" do
+      own = [[{:tile, "den/gone", nil}], [{:tile, "den/gone", nil}], [{:tile, "den/tv", nil}]]
+      assert Panel.room(own, [], @tiles).rows == [[], [{:tile, "den/tv", nil}]]
+    end
+
+    test "success: a room with nothing to show has no rows" do
+      assert Panel.room([[], [:rest]], [[], [:rest]], []) == %Panel{rows: []}
+      assert Panel.room([], [], @tiles) == %Panel{rows: []}
+    end
   end
 end

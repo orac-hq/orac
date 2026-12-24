@@ -56,17 +56,50 @@ defmodule Orac.House.Panel do
   @nothing %{blocks: [], keys: [], inputs: [], modes: [], tiles: []}
 
   # The keys that have a place in a block. With that block on the panel, they need no other place.
-  @places %{remote: Key.remote(), volume: Key.sound()}
+  @places %{
+    remote: Key.remote(),
+    volume: Key.sound(),
+    brightness: ~w(brightness_up power brightness_down)a,
+    speed: ~w(speed_up power speed_down)a,
+    temperature: ~w(temperature_up temperature_down)a,
+    position: ~w(position_up position_stop position_down)a,
+    colours: ~w(colour_warm colour_white colour_cold colour_red colour_orange colour_yellow
+                colour_green colour_blue colour_purple)a
+  }
+
+  # A thing with one of these has a remote.
+  @arrows ~w(up down left right ok)a
+
+  @doc "Every key that has a place in a block, also the ones that a thing does not have."
+  @spec keys(block()) :: [Key.t()]
+  def keys(block), do: Map.fetch!(@places, block)
 
   @doc """
   The panel of a thing, from the rows of its file and from the standard rows of its type.
 
   The rest is what the standard rows have beside the file's own, and then everything that has no place yet. In a row of
   its own it keeps these rows. Beside other parts, all of it goes into that row.
+
+  The remote needs an arrow or OK. For a thing with none of them, eg a radio, it stands for the volume.
   """
   @spec new([[draft()]], [[draft()]], has()) :: t()
-  def new(rows, standard, has) do
+  def new(rows, standard, has),
+    do: %__MODULE__{rows: rows |> arrange(standard, has) |> Enum.reject(&(&1 == []))}
+
+  @doc """
+  The panel of a room, from the ids of its tiles and its devices. Its first row is the row of the room among all rooms. So
+  that one stays, also with nothing in it.
+  """
+  @spec room([[draft()]], [[draft()]], [id :: String.t()]) :: t()
+  def room(rows, standard, tiles) do
+    {first, others} = rows |> arrange(standard, %{tiles: tiles}) |> Enum.split(1)
+    rows = first ++ Enum.reject(others, &(&1 == []))
+    %__MODULE__{rows: if(Enum.concat(rows) == [], do: [], else: rows)}
+  end
+
+  defp arrange(rows, standard, has) do
     has = @nothing |> Map.merge(has) |> add_blocks()
+    [rows, standard] = for rows <- [rows, standard], do: remote_or_volume(rows, has)
     taken = taken(rows, has)
     standard = if rows == standard, do: [], else: place(standard, taken, has)
     others = [others(taken ++ taken(standard, has), has)]
@@ -75,16 +108,29 @@ defmodule Orac.House.Panel do
     rest =
       if :rest in List.flatten(standard), do: fill(standard, others), else: standard ++ others
 
-    %__MODULE__{rows: rows |> place([], has) |> fill(rest) |> Enum.reject(&(&1 == []))}
+    rows |> place([], has) |> fill(rest)
   end
 
-  # The remote and the volume are there when the thing has one of their keys. The volume alone makes no remote.
   defp add_blocks(has) do
     keys = for {key, _word} <- has.keys, do: key
-    remote = if Enum.any?(keys, &(&1 in (Key.remote() -- Key.sound()))), do: [:remote], else: []
+    remote = if Enum.any?(keys, &(&1 in @arrows)), do: [:remote], else: []
     volume = if Enum.any?(keys, &(&1 in Key.sound())), do: [:volume], else: []
     %{has | blocks: Enum.uniq(has.blocks ++ remote ++ volume)}
   end
+
+  # With no remote, its place goes to the volume, unless the volume has a place of its own on this panel.
+  defp remote_or_volume(rows, has) do
+    volume = {:block, :volume}
+
+    cond do
+      :remote in has.blocks -> rows
+      volume in List.flatten(rows) -> change_remote(rows, [])
+      true -> change_remote(rows, [volume])
+    end
+  end
+
+  defp change_remote(rows, to),
+    do: for(row <- rows, do: Enum.flat_map(row, &if(&1 == {:block, :remote}, do: to, else: [&1])))
 
   # Everything that these rows show: each key, block and tile, and the keys inside a block.
   defp taken(rows, has) do
@@ -93,7 +139,7 @@ defmodule Orac.House.Panel do
     |> Enum.flat_map(fn
       {:block, :inputs} -> has.inputs
       {:block, :modes} -> has.modes
-      {:block, block} -> if block in has.blocks, do: [block | @places[block] || []], else: []
+      {:block, block} -> if block in has.blocks, do: [block | keys(block)], else: []
       {:key, key, _word} -> [key]
       {:tile, id, _word} -> [{:tile, id}]
       _unknown_or_rest -> []
@@ -107,19 +153,19 @@ defmodule Orac.House.Panel do
     for row <- rows do
       Enum.flat_map(row, fn
         {:block, :inputs} ->
-          keys(has.inputs -- (named ++ taken), has)
+          with_words(has.inputs -- (named ++ taken), has)
 
         {:block, :modes} ->
-          keys(has.modes -- (named ++ taken), has)
+          with_words(has.modes -- (named ++ taken), has)
 
         {:block, block} = part ->
           if block in (has.blocks -- taken), do: [part], else: []
 
         {:key, key, nil} ->
-          keys([key] -- taken, has)
+          with_words([key] -- taken, has)
 
         {:key, key, word} ->
-          for {:key, key, _word} <- keys([key] -- taken, has), do: {:key, key, word}
+          for {:key, key, _word} <- with_words([key] -- taken, has), do: {:key, key, word}
 
         {:tile, id, _word} = part ->
           if id in has.tiles and {:tile, id} not in taken, do: [part], else: []
@@ -130,7 +176,8 @@ defmodule Orac.House.Panel do
     end
   end
 
-  defp keys(keys, has), do: for({key, word} <- has.keys, key in keys, do: {:key, key, word})
+  defp with_words(keys, has),
+    do: for({key, word} <- has.keys, key in keys, do: {:key, key, word})
 
   defp others(taken, has) do
     tiles = for id <- has.tiles, {:tile, id} not in taken, do: {:tile, id, nil}

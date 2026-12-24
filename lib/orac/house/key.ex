@@ -85,7 +85,30 @@ defmodule Orac.House.Key do
     subtitles: {"Subtitles", ["Subtitle", "AD/Subt"]}
   ]
 
-  @keys @remote ++ @device
+  # The keys of the blocks that `Orac.House.Panel` has beside the remote, eg for a light. No hub has a name for one. They
+  # come last, because some words here are also words of a remote, and in a file the first key with that word counts.
+  @blocks [
+    brightness_up: {"Brighter", []},
+    brightness_down: {"Darker", []},
+    speed_up: {"Faster", []},
+    speed_down: {"Slower", []},
+    temperature_up: {"Warmer", []},
+    temperature_down: {"Cooler", []},
+    position_up: {"Up", []},
+    position_stop: {"Stop", []},
+    position_down: {"Down", []},
+    colour_warm: {"Warm", []},
+    colour_white: {"White", []},
+    colour_cold: {"Cold", []},
+    colour_red: {"Red", []},
+    colour_orange: {"Orange", []},
+    colour_yellow: {"Yellow", []},
+    colour_green: {"Green", []},
+    colour_blue: {"Blue", []},
+    colour_purple: {"Purple", []}
+  ]
+
+  @keys @remote ++ @device ++ @blocks
 
   # What Home Assistant's own remote for each kind of device calls the keys, from its source and its
   # pages. An Apple TV has the volume of its television, and no mute. A Roku has one key for play and
@@ -185,7 +208,7 @@ defmodule Orac.House.Key do
     }
   }
 
-  @repeating [:up, :down, :left, :right, :volume_up, :volume_down, :channel_up, :channel_down]
+  @repeating ~w(up down left right volume_up volume_down channel_up channel_down brightness_up brightness_down)a
   @sound [:volume_up, :volume_down, :mute]
   @inputs ~w(input input_tv input_hdmi input_hdmi_1 input_hdmi_2 input_hdmi_3 input_hdmi_4 input_av_1 input_av_2
              input_component_1)a
@@ -231,7 +254,7 @@ defmodule Orac.House.Key do
   @doc """
   Whether the key repeats while a person holds it.
 
-  The arrows, the volume and the channels repeat. The others act once for each press: a repeated
+  The arrows, the volume, the channels and the brightness repeat. The others act once for each press: a repeated
   mute would turn the sound off and on again.
   """
   @spec repeats?(t()) :: boolean()

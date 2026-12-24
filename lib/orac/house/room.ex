@@ -17,7 +17,8 @@ defmodule Orac.House.Room do
   - `devices`: the devices of the room, in order: what shows the picture, what plays, then the
     speaker. A person can control each of them, also while nothing runs.
   - `panel`: the tiles and the devices of the room, in the order for a screen, as `Orac.House.Panel` says. Its first row
-    is the row of the room among all rooms. The other rows are the page of the room.
+    is the row of the room among all rooms. It can be empty, eg in a room with no activity. The other rows are the page of
+    the room. A room with nothing to show has no rows.
   """
 
   alias Orac.House.{Device, Panel, Remote, Tile}

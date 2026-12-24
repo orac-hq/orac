@@ -1212,7 +1212,7 @@ defmodule Orac.House.State do
 
   defp room_panel(plan) do
     rows = [for(tile <- plan.tiles, do: {:tile, tile.id, nil}), [:rest]]
-    Panel.new(rows, rows, %{tiles: Enum.map(plan.tiles ++ plan.devices, & &1.id)})
+    Panel.room(rows, rows, Enum.map(plan.tiles ++ plan.devices, & &1.id))
   end
 
   # A key is on the screen when a press of it would do something now, and only then.
