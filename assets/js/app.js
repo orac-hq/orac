@@ -5,7 +5,6 @@ import Hands from "./hands"
 import {LastRoom, ownRoom} from "./last_room"
 import Link, {gap, pause} from "./link"
 import {inApp, tell} from "./native_app"
-import SameApp from "./same_app"
 import {drawStart} from "./start_picture"
 import Type from "./type"
 
@@ -21,7 +20,7 @@ const liveSocket = new LiveSocket(live, Socket, {
   heartbeatIntervalMs: 2_000,
   reconnectAfterMs: pause,
   params: () => ({_csrf_token: csrfToken, last_room: ownRoom(), chat: ownChat(), ...gap()}),
-  hooks: {Hands, LastRoom, Lines, SameApp, Type, Words},
+  hooks: {Hands, LastRoom, Lines, Type, Words},
 })
 
 liveSocket.connect()

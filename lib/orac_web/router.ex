@@ -16,7 +16,7 @@ defmodule OracWeb.Router do
   scope "/", OracWeb do
     pipe_through :browser
 
-    live_session :sign_in, on_mount: OracWeb.Doors do
+    live_session :sign_in, on_mount: [OracWeb.Doors, OracWeb.OldPage] do
       live "/sign-in", SignInLive
     end
 
@@ -25,7 +25,7 @@ defmodule OracWeb.Router do
     get "/signed-in", SignInController, :finish, log: false
 
     live_session :house,
-      on_mount: [OracWeb.Doors, {OracWeb.SignInLive, :first}],
+      on_mount: [OracWeb.Doors, OracWeb.OldPage, {OracWeb.SignInLive, :first}],
       session: {__MODULE__, :last_room, []} do
       live "/", HouseLive, :home
       live "/rooms", HouseLive, :rooms

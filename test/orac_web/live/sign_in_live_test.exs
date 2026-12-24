@@ -23,6 +23,13 @@ defmodule OracWeb.SignInLiveTest do
     %{conn: init_test_session(conn, %{"house" => TestHouse.start(test)})}
   end
 
+  # A tablet can wait with this page over an update (`OracWeb.OldPage`).
+  test "success: an old page with the key loads itself again", %{conn: conn} do
+    files = ["http://localhost/assets/js/app-before.js"]
+    conn = put_connect_params(conn, %{"_track_static" => files})
+    assert {:error, {:redirect, %{to: "http://localhost/sign-in"}}} = live(conn, ~p"/sign-in")
+  end
+
   # What the browser does with the form.
   defp begin(conn) do
     %{conn | host: "orac.local"}

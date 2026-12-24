@@ -1550,12 +1550,6 @@ defmodule OracWeb.HouseLiveTest do
       assert page |> render() |> texts("#to-houses") == ["Our House"]
     end
 
-    # The script of an open page loads it again when another app answers (assets/js/same_app.js).
-    test "invariant: the page says which app drew it", %{conn: conn, test: test} do
-      page = open(conn, TestHouse.start(test), "/")
-      assert has_element?(page, ~s(#lost[phx-hook="SameApp"][data-app="#{System.pid()}"]))
-    end
-
     test "failure: when only one room is silent, each page names it, and the other works", %{
       conn: conn,
       test: test

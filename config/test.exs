@@ -8,6 +8,15 @@ config :orac, OracWeb.Endpoint,
 
 config :orac, OracWeb.Sidebar, server: false
 
+# `mix release` writes these names, and `OracWeb.OldPage` compares them with those of an open page.
+for door <- [OracWeb.Endpoint, OracWeb.Sidebar] do
+  config :orac, door,
+    cache_static_manifest_latest: %{
+      "assets/css/app.css" => "assets/css/app-now.css",
+      "assets/js/app.js" => "assets/js/app-now.js"
+    }
+end
+
 config :orac, :data, Path.expand("../tmp/data", __DIR__)
 
 # The stand-in finishes an activity at once, and a light takes no time, so that no test waits for it.

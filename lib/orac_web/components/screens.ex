@@ -544,8 +544,6 @@ defmodule OracWeb.Screens do
     <div
       id="lost"
       hidden
-      phx-hook="SameApp"
-      data-app={System.pid()}
       phx-disconnected={"hidden" |> JS.remove_attribute() |> tell_app("lost")}
       phx-connected={{"hidden", ""} |> JS.set_attribute() |> tell_app("ready")}
       class="fixed inset-0 z-10 bg-(--ground)"
