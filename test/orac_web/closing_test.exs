@@ -27,8 +27,8 @@ defmodule OracWeb.ClosingTest do
   defp connect(port), do: :gen_tcp.connect({127, 0, 0, 1}, port, [:binary, active: false])
 
   defp ask(connection) do
-    :ok = :gen_tcp.send(connection, "GET / HTTP/1.1\r\nhost: localhost\r\n\r\n")
-    :gen_tcp.recv(connection, 0)
+    with :ok <- :gen_tcp.send(connection, "GET / HTTP/1.1\r\nhost: localhost\r\n\r\n"),
+         do: :gen_tcp.recv(connection, 0)
   end
 
   test "success: when Orac stops, nobody new comes in, and an open page gets its answers", %{
@@ -39,7 +39,9 @@ defmodule OracWeb.ClosingTest do
 
     :ok = stop_supervised(Closing)
 
-    assert connect(port) == {:error, :econnrefused}
+    # The system closes the port a moment after Orac does. A connection that begins in that moment is cut off.
+    assert {:error, reason} = with({:ok, late} <- connect(port), do: ask(late))
+    assert reason in [:econnrefused, :econnreset, :closed]
     assert {:ok, "HTTP/1.1 " <> _answer} = ask(page)
   end
 
