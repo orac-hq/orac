@@ -99,20 +99,28 @@ defmodule OracWeb.HouseLiveTest do
       assert has_element?(page, tile("home/the-attic/watch-tv"))
     end
 
-    # The code of the screens does not know this tile.
-    test "success: a tile that is added to the list of a room shows and works", %{
+    # The code of the screens does not know this activity.
+    test "success: an activity that a person adds shows, and its tile works", %{
       conn: conn,
       test: test
     } do
-      house = TestHouse.start(test, tiles: [HouseCase.lamp()])
-      TestHouse.report(house, {:state, "light.den", %{state: "off", attributes: %{}}})
-      page = open(conn, house, "/")
-      assert page |> element(tile("home/the-den/lamp")) |> render() =~ "Lamp"
+      house = TestHouse.start(test, by_hand: true)
 
-      push_tile(page, "home/the-den/lamp")
-      assert_received {:action, %{service: "light.toggle", entity: "light.den"}}
-      TestHouse.report(house, {:state, "light.den", %{state: "on", attributes: %{}}})
-      assert has_element?(page, tile("home/the-den/lamp", "[data-state=on]"))
+      TestHouse.change_files(house, fn files ->
+        Map.merge(files, %{
+          "home/The Den/The Den.orac" => "Watch TV, Play Music, Off",
+          "home/The Den/activities/play-music.activity" =>
+            "hub: remote.the_den\nhub name: Play Music\nremote: radio"
+        })
+      end)
+
+      page = open(conn, house, "/")
+      assert page |> element(tile("home/the-den/play-music")) |> render() =~ "Play Music"
+
+      push_tile(page, "home/the-den/play-music")
+      assert_receive {:action, %{service: "remote.turn_on", data: %{activity: "Play Music"}}}
+      TestHouse.runs(house, "home/the-den", "Play Music")
+      assert has_element?(page, tile("home/the-den/play-music", "[data-state=on]"))
     end
 
     @tag :capture_log
@@ -133,13 +141,13 @@ defmodule OracWeb.HouseLiveTest do
 
     @tag :capture_log
     test "failure: a tile that is refused says that it did not work", %{conn: conn, test: test} do
-      house = TestHouse.start(test, tiles: [HouseCase.lamp()])
-      TestHouse.report(house, silent("light.den"))
-      page = open(conn, house, "/")
-      push_tile(page, "home/the-den/lamp")
-
-      assert page |> element(tile("home/the-den/lamp", "[data-state=failed]")) |> render() =~
-               "Did not work"
+      house = TestHouse.start(test)
+      TestHouse.set_up_the_loft(house, "off")
+      TestHouse.report(house, silent("remote.loft_apple_tv"))
+      page = conn |> last_used("home/the-loft") |> open(house, "/")
+      push_tile(page, "home/the-loft/watch-apple-tv")
+      watch_apple_tv = tile("home/the-loft/watch-apple-tv", "[data-state=failed]")
+      assert page |> element(watch_apple_tv) |> render() =~ "Did not work"
     end
 
     test "invariant: every key of a classic remote is there, and works", %{conn: conn, test: test} do

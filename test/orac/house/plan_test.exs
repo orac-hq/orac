@@ -66,7 +66,7 @@ defmodule Orac.House.PlanTest do
       assert loft.entities == ["remote.loft"]
     end
 
-    # All the lights of a room are a group that Orac makes by itself. Nobody looks for that one.
+    # Nobody has said yet what is in the plug of the boiler.
     test "success: the house says what it does not use yet, and nothing else" do
       {[house], []} =
         Files.read(%{
@@ -74,13 +74,12 @@ defmodule Orac.House.PlanTest do
           "home/loft/lamp.device" => "type: light\nentity: light.loft",
           "home/loft/activities/film.activity" => "start:\n  - tv: On\n  - lamp: Off",
           "home/hall/activities/bye.activity" => "start:\n  - loft: Off\nstop:\n  - loft/tv: Off",
-          "home/anywhere/boiler.device" => "type: switch\nentity: switch.boiler",
+          "home/anywhere/boiler.device" => "entity: switch.boiler",
           "home/activities/night.activity" => "start:\n  - loft/lamp: Off"
         })
 
       assert Enum.sort(Plan.not_yet(house)) == [
                "home/boiler",
-               "home/loft/lamp",
                "home/night",
                "the step for home/loft in home/hall/bye",
                "the step for home/loft/lamp in home/loft/film"

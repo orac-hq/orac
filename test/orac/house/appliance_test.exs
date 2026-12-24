@@ -910,7 +910,7 @@ defmodule Orac.House.ApplianceTest do
     @one_key "type: tv\nhub: remote.barn\nhub name: TV\nwithout: On, Off\nwakes by: Power\n"
 
     test "success: a push sends it while the television says that it is off, and at no other time" do
-      barn = barn(@one_key <> "entity: media_player.barn_tv")
+      barn = behind_hub(@one_key <> "entity: media_player.barn_tv")
 
       for {says, sent} <- [{"off", ["PowerToggle"]}, {"unavailable", ["PowerToggle"]}, {"on", []}] do
         house = barn_with_hub() |> report("media_player.barn_tv", says)
@@ -921,11 +921,11 @@ defmodule Orac.House.ApplianceTest do
 
     test "invariant: with no report, nobody knows what that key would do, and no push sends it" do
       assert {:ok, [], _house} =
-               State.push(barn_with_hub(), barn(@one_key), "home/barn/news")
+               State.push(barn_with_hub(), behind_hub(@one_key), "home/barn/news")
     end
 
     test "success: a person can press it on the page of the television at any time" do
-      barn = barn(@one_key <> "entity: media_player.barn_tv")
+      barn = behind_hub(@one_key <> "entity: media_player.barn_tv")
 
       for says <- ["off", "unavailable", "on"] do
         house = report(barn_with_hub(), "media_player.barn_tv", says)
@@ -1038,7 +1038,7 @@ defmodule Orac.House.ApplianceTest do
     @console "type: player\nhub: remote.barn\nhub name: Console"
 
     setup do
-      %{barn: barn(@console, "remote: tv")}
+      %{barn: behind_hub(@console, "remote: tv")}
     end
 
     test "success: a push is done as soon as it is out, and the next one goes out too", %{
@@ -1396,8 +1396,8 @@ defmodule Orac.House.ApplianceTest do
     house
   end
 
-  # The Barn has this one device, behind a hub, and one activity with it.
-  defp barn(device, activity \\ "remote: tv") do
+  # A room with this one device, behind a hub, and one activity with it.
+  defp behind_hub(device, activity \\ "remote: tv") do
     [barn] =
       plans(%{
         "home/barn/tv.device" => device,

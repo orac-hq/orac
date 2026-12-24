@@ -10,8 +10,10 @@ config :orac, OracWeb.Sidebar, server: false
 
 config :orac, :data, Path.expand("../tmp/data", __DIR__)
 
-# The stand-in finishes an activity at once, so that no test waits for it.
-config :orac, :home_assistant, {Orac.HomeAssistant.StandIn, start_time: 0, wake_time: 0}
+# The stand-in finishes an activity at once, and a light takes no time, so that no test waits for it.
+config :orac,
+       :home_assistant,
+       {Orac.HomeAssistant.StandIn, start_time: 0, wake_time: 0, light_time: 0}
 
 # The stand-in for Claude says its words at once too. No test asks the real one.
 config :orac, :claude, {Orac.Claude.StandIn, word_time: 0}

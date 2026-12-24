@@ -3,12 +3,15 @@ defmodule Orac.House.Plan do
   What a room has, and what each push and each key does there.
 
   A plan comes from the files of the house, as `Orac.Files` reads them. It has the TVs, the players and the speakers of the
-  room, and its activities. `Orac.House.Tiles` says what a push does, and `Orac.House.Controls` what a key does.
+  room, and its activities. `Orac.House.Tiles` says what a push does, and `Orac.House.Controls` what a key does. For the
+  lights, the plugs and the groups, `Orac.House.OnOff` says both.
+
+  What belongs to the whole house is in a plan of its own, which comes first.
   """
 
-  alias Orac.Files.{Device, Place}
+  alias Orac.Files.Place
   alias Orac.HomeAssistant
-  alias Orac.House.{Appliance, Controls, Keyboard, Panel, Tiles}
+  alias Orac.House.{Appliance, Controls, Keyboard, OnOff, Panel, Tiles}
 
   @enforce_keys [:id, :name, :place]
   defstruct [
@@ -16,7 +19,10 @@ defmodule Orac.House.Plan do
     :name,
     :place,
     :level,
+    :lights,
+    house?: false,
     things: [],
+    on_off: [],
     hubs: [],
     speakers: [],
     answers: [],
@@ -31,55 +37,65 @@ defmodule Orac.House.Plan do
   A room.
 
   - `place`: what its files say.
-  - `things`: its devices, and those of each other room that it needs, eg for the sound.
+  - `house?`: whether it is the whole house.
+  - `things`: its TVs, players and speakers, and those of each other room that it needs, eg for the sound.
+  - `on_off`: its lights, its plugs and its groups.
   - `hubs`: the hubs that reach something here.
   - `speakers`: what reports on the speakers among them.
-  - `answers`: what answers for the room. One of them is enough. It is empty for a room with nothing in it.
+  - `answers`: what answers for the room. One of them is enough. It is empty for a room with no TV, player or speaker.
+    Whatever goes on and off answers for itself.
   - `entities`: every entity of Home Assistant that the room needs.
   - `activities`: the keys of each activity, by the id of its tile. The one that says the most about the room comes first.
-  - `devices`: the keys of each device.
+  - `devices`: the keys of each device, and all that goes on and off, in the order for a screen. A thing that nobody sees is
+    not here.
+  - `lights`: the id of the group with all its lights.
   - `level`: what reports the level of the sound while nothing runs.
   """
   @type t :: %__MODULE__{
           id: String.t(),
           name: String.t(),
           place: Place.t(),
+          house?: boolean(),
           things: [Appliance.t()],
+          on_off: [OnOff.t()],
           hubs: [String.t()],
           speakers: [String.t()],
           answers: [String.t()],
           entities: [String.t()],
           tiles: [Tiles.t()],
           activities: [Controls.t()],
-          devices: [Controls.t()],
+          devices: [Controls.t() | OnOff.t()],
+          lights: String.t() | nil,
           level: String.t() | nil,
           panel: Panel.t()
         }
 
-  @doc "The plan of each room of a house, in the order for a screen."
+  @doc """
+  The plan of each room of a house, in the order for a screen. The one for the whole house comes first, if anything is in
+  it. It has no activities yet.
+  """
   @spec all(Place.t()) :: [t()]
   def all(house) do
-    things =
-      for place <- house.rooms ++ [house],
-          device <- place.devices,
-          Appliance.one?(device),
-          do: Appliance.new(device)
+    devices = Enum.flat_map(house.rooms ++ [house], & &1.devices)
+    things = for device <- devices, Appliance.one?(device), do: Appliance.new(device)
+    on_off = OnOff.all(devices)
 
-    Enum.map(house.rooms, &build(&1, used(&1, things)))
+    whole = %{house | activities: []}
+    places = if whole.devices == [], do: house.rooms, else: [whole | house.rooms]
+
+    for place <- places do
+      build(place, used(place, things), Enum.filter(on_off, &(&1.folder == place.id)))
+    end
   end
 
   @doc """
-  What the files have, and Orac does not use yet: things of other types, eg a lamp, activities for the whole house, and
-  the steps of an activity for a room or for such a thing.
+  What the files have, and Orac does not use yet: things of other types, eg a blind, a plug that does not say what is in it,
+  activities for the whole house, and the steps of an activity for a room or for anything but a TV, a player or a speaker.
   """
   @spec not_yet(Place.t()) :: [String.t()]
   def not_yet(house) do
-    others =
-      for place <- [house | house.rooms],
-          device <- place.devices,
-          not Appliance.one?(device) and not Device.is?(device, "group"),
-          do: device.id
-
+    devices = Enum.flat_map([house | house.rooms], & &1.devices)
+    others = for device <- devices, not Appliance.one?(device), do: device.id
     of_the_house = for %{id: id} <- house.activities, do: id
     away = others ++ for(room <- house.rooms, do: room.id)
 
@@ -90,7 +106,7 @@ defmodule Orac.House.Plan do
           id in away,
           do: "the step for #{id} in #{activity.id}"
 
-    others ++ of_the_house ++ steps
+    (others -- ids(OnOff.all(devices))) ++ of_the_house ++ steps
   end
 
   # The devices that a room can need: its own, and those of each other room that a line here names, eg for the sound.
@@ -121,37 +137,59 @@ defmodule Orac.House.Plan do
   """
   @spec only(t(), (entity :: String.t() -> boolean())) :: t()
   def only(plan, there?) do
-    if Enum.all?(plan.entities, there?),
-      do: plan,
-      else: build(plan.place, for(one <- plan.things, one = Appliance.only(one, there?), do: one))
+    if Enum.all?(plan.entities, there?) do
+      plan
+    else
+      things = for one <- plan.things, one = Appliance.only(one, there?), do: one
+      on_off = for one <- plan.on_off, one = OnOff.only(one, there?), do: one
+      build(plan.place, things, on_off)
+    end
   end
 
-  defp build(place, things) do
+  defp build(place, things, on_off) do
     here = Enum.filter(things, &(&1.device.folder == place.id))
     tiles = Tiles.all(place, things)
     sound = here |> first_with_sound() |> sound(things)
     activities = activities(place, tiles, sound, things)
-    shown = for %{device: %{show?: true}} = one <- here, do: one
-    devices = Enum.map(shown, &Controls.of_device(&1, place.activities, things))
+    devices = devices(place, here, things, on_off)
     panel = Panel.room(place.rows, place.standard, ids(tiles) ++ ids(devices))
-
+    lights = place.id <> "/lights"
     hubs = hubs(place, here)
 
     %__MODULE__{
       id: place.id,
       name: place.name,
       place: place,
+      # Only a house is in no other folder.
+      house?: place.folder == "",
       things: things,
+      on_off: on_off,
       hubs: hubs,
       speakers: for(one <- things, Appliance.is?(one, "speaker"), one.player, do: one.player),
       answers: answers(hubs, here),
-      entities: Enum.uniq(hubs ++ Enum.flat_map(things, &Appliance.entities/1)),
+      entities:
+        Enum.uniq(
+          hubs ++
+            Enum.flat_map(things, &Appliance.entities/1) ++
+            Enum.flat_map(on_off, &OnOff.entities/1)
+        ),
       tiles: in_order(tiles, panel),
       activities: activities,
       devices: in_order(devices, panel),
+      lights: if(lights in ids(devices), do: lights),
       level: sound && sound.player,
       panel: panel
     }
+  end
+
+  # In the order of the files, which is the one of a standard panel.
+  defp devices(place, here, things, on_off) do
+    for %{id: id, show?: true} <- place.devices,
+        one = Enum.find(here, &(&1.device.id == id)) || Enum.find(on_off, &(&1.id == id)) do
+      if is_struct(one, OnOff),
+        do: one,
+        else: Controls.of_device(one, place.activities, things)
+    end
   end
 
   # The sound of the room while nothing runs.
@@ -205,9 +243,13 @@ defmodule Orac.House.Plan do
   @spec tile(t(), String.t()) :: {:ok, Tiles.t()} | {:error, :unknown_tile}
   def tile(plan, id), do: find(plan.tiles, id, :unknown_tile)
 
-  @doc "The device with this id."
+  @doc "The device with this id. It is not one that goes on and off, as `on_off/2` gives it."
   @spec device(t(), String.t()) :: {:ok, Controls.t()} | {:error, :unknown_device}
   def device(plan, id), do: find(plan.devices, id, :unknown_device)
+
+  @doc "The light, the plug or the group with this id, or `nil` when it is none, or when nobody sees it."
+  @spec on_off(t(), id :: String.t() | :activity) :: OnOff.t() | nil
+  def on_off(plan, id), do: Enum.find(plan.devices, &match?(%OnOff{id: ^id}, &1))
 
   defp find(things, id, unknown) do
     case Enum.find(things, &(&1.id == id)) do
@@ -228,7 +270,8 @@ defmodule Orac.House.Plan do
   @doc "The name of the device that an action goes to, or `nil` when it is none of the house."
   @spec name_of(t(), HomeAssistant.action()) :: String.t() | nil
   def name_of(plan, action) do
-    Enum.find_value(plan.things, &if(Appliance.takes?(&1, action), do: &1.device.name))
+    Enum.find_value(plan.things, &if(Appliance.takes?(&1, action), do: &1.device.name)) ||
+      Enum.find_value(plan.on_off, &OnOff.name_of(&1, action.entity))
   end
 
   @doc "What reports on the device that takes its commands by this remote, or `nil`."

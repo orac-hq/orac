@@ -11,7 +11,7 @@ defmodule Orac.Chat.Prompt do
 
   alias Orac.Chat.Call
   alias Orac.House
-  alias Orac.House.{Key, Room, State, Tile}
+  alias Orac.House.{Key, Light, Room, State, Tile}
 
   @typedoc """
   What became of a call:
@@ -74,16 +74,20 @@ defmodule Orac.Chat.Prompt do
     250 for the film channel." If you know none, ask for it. When they give you another number, press
     that one, and use it for this channel from then on. With a name or with a number, you do not see
     whether the channel changed, so do not say that it did.
-  - When they want something off, call the tool for it straight away. The app then asks them itself,
-    with a button, and waits for their touch. If they say no, or do not answer, leave it on. You have
-    no other way to turn something off, so do not look for one.
+  - Each light, each plug and each group of them is a device. Press power_on or power_off on it, and
+    never power. It goes on or off at once. brightness_up and brightness_down change a light by #{Light.step()}
+    points of 100. "A bit brighter" is 2 presses. The device Lights has every light of its room. What
+    belongs to no one room is in the room of the whole house.
+  - When they want a TV, a player, a speaker or a whole room off, call the tool for it straight away.
+    The app then asks them itself, with a button, and waits for their touch. If they say no, or do not
+    answer, leave it on. You have no other way to turn it off, so do not look for one.
   - One press of a volume key changes the level by #{State.volume_step()} points of 100. "A bit louder" is 3 presses. When a
     room shows no volume, the app does not know its level. Then say only that you turned it up or down.
 
-  You cannot see the TV. You know what the app knows: what runs in each room, its volume, and whether
-  a device took a key. So you can press the arrows and OK as the person tells you to, but you cannot
-  read a menu, find a film, or know what is playing. If they ask for that, say so in a few words, and
-  say what you can do.
+  You cannot see the TV. You know what the app knows: what runs in each room, its volume, which lights
+  and plugs are on, and whether a device took a key. So you can press the arrows and OK as the person
+  tells you to, but you cannot read a menu, find a film, or know what is playing. If they ask for that,
+  say so in a few words, and say what you can do.
 
   Be exact about what happened. After a push, a room needs up to 20 seconds, and the app shows the
   person when it is done. So say that it is on its way, and not that it is on. Say that a key went
@@ -135,8 +139,9 @@ defmodule Orac.Chat.Prompt do
         "Presses keys in a room, one after the other, as the person does on its remote. Leave `device` out for what " <>
           "runs in the room: the app knows which device takes each key. That is right for the arrows, OK, Back, Home, " <>
           "play and pause, the channels, the numbers and the volume. With `device`, the keys go to that one device, " <>
-          "also while nothing runs in the room, eg to the speaker for its volume. For a key that can turn a device off, " <>
-          "eg power, power_off or sleep, the app asks the person first. The result says how many of the keys were " <>
+          "also while nothing runs in the room, eg to the speaker for its volume, or to a light. For a key that can turn " <>
+          "a TV, a player or a speaker off, eg power, power_off or sleep, the app asks the person first. A light, a plug " <>
+          "and a group go off at once, unless their files say something else. The result says how many of the keys were " <>
           "taken. After a start, some keys come up to half a minute later, and the app waits for them.",
       input_schema: %{
         type: "object",
@@ -191,13 +196,14 @@ defmodule Orac.Chat.Prompt do
   defp things(%{tiles: [], devices: []} = room), do: "#{named(room)}: not set up yet"
 
   defp things(room) do
+    name = if room.house?, do: "#{named(room)}, the whole house", else: named(room)
     devices = for device <- room.devices, do: "  #{named(device)}: #{keys(device.has)}"
-
-    Enum.join(
-      [named(room), "  tiles: #{Enum.map_join(room.tiles, ", ", &named/1)}" | devices],
-      "\n"
-    )
+    Enum.join([name | tiles(room, &named/1)] ++ devices, "\n")
   end
+
+  # A room with lights alone has no tiles.
+  defp tiles(%{tiles: []}, _words), do: []
+  defp tiles(%{tiles: tiles}, words), do: ["  tiles: #{Enum.map_join(tiles, ", ", words)}"]
 
   defp named(%{name: name, id: id}), do: "#{name} (#{id})"
 
@@ -209,16 +215,35 @@ defmodule Orac.Chat.Prompt do
     end)
   end
 
-  # What runs in a room now, in one line.
+  # What runs in a room now, and which lights and plugs are on, in one line.
   defp now(%{tiles: [], devices: []} = room), do: "#{room.name}: not set up yet."
-  defp now(%{answering?: false} = room), do: "#{room.name}: the app cannot reach it now."
 
   defp now(room) do
     failed =
-      for %{state: :failed, name: name} <- room.tiles, do: " The last push on #{name} failed."
+      for %{state: :failed, name: name} <- room.tiles ++ room.devices,
+          do: " The last push on #{name} failed."
 
-    "#{room.name}: #{runs(room)}#{volume(room.volume)}.#{failed}"
+    "#{room.name}: #{what_runs(room)}#{on(room)}#{failed}"
   end
+
+  # In a room that does not answer, a light can still do so.
+  defp what_runs(%{answering?: false}), do: "the app cannot reach it now."
+  defp what_runs(%{house?: true}), do: "the whole house."
+  defp what_runs(room), do: "#{runs(room)}#{volume(room.volume)}."
+
+  # A group is on while anything in it is, so it says nothing new.
+  defp on(room) do
+    case for(%{state: :on} = device <- room.devices, not group?(device), do: lit(device)) do
+      [] -> ""
+      lit -> " On: #{Enum.join(lit, ", ")}."
+    end
+  end
+
+  defp group?(%{panel: %{rows: rows}}),
+    do: Enum.any?(List.flatten(rows), &match?({:tile, _id, _word}, &1))
+
+  defp lit(%{name: name, levels: %{brightness: level}}), do: "#{name} at #{level}"
+  defp lit(%{name: name}), do: name
 
   defp runs(%{remote: %{name: name, state: :changing}}), do: "#{name} is starting"
   defp runs(%{remote: %{name: name, state: :on}}), do: "#{name} is on"
@@ -242,16 +267,21 @@ defmodule Orac.Chat.Prompt do
   defp details(%{tiles: [], devices: []} = room), do: now(room)
 
   defp details(room) do
-    tiles = Enum.map_join(room.tiles, ", ", &"#{named(&1)} #{tile_state(&1.state)}")
+    tiles = tiles(room, &"#{named(&1)} #{tile_state(&1.state)}")
 
     what_runs =
       if room.remote, do: ["  keys of what runs: #{keys(room.remote.keys)}"], else: []
 
-    devices = for device <- room.devices, do: "  #{named(device)}: #{keys(device.keys)}"
-    Enum.join([now(room), "  tiles: #{tiles}" | what_runs] ++ devices, "\n")
+    devices = for device <- room.devices, do: "  #{state_of(device)}: #{keys(device.keys)}"
+    Enum.join([now(room) | tiles] ++ what_runs ++ devices, "\n")
   end
 
+  # The app does not know it of a TV, a player and a speaker.
+  defp state_of(%{state: nil} = device), do: named(device)
+  defp state_of(device), do: "#{named(device)} #{tile_state(device.state)}"
+
   defp tile_state(nil), do: "has no state"
+  defp tile_state(:no_answer), do: "does not answer"
   defp tile_state(:changing), do: "is on its way"
   defp tile_state(:failed), do: "failed"
   defp tile_state(on_or_off), do: "is #{on_or_off}"
@@ -316,6 +346,6 @@ defmodule Orac.Chat.Prompt do
   defp refusal(:nothing_runs),
     do: "Nothing runs in this room. Name a device, or push a tile first."
 
-  defp refusal(:no_such_key), do: "What runs in this room does not have this key now."
+  defp refusal(:no_such_key), do: "This key does not work there now."
   defp refusal(_it_is_gone), do: "The app does not have this any more. Look at the rooms again."
 end

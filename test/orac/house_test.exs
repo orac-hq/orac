@@ -1485,24 +1485,13 @@ defmodule Orac.HouseTest do
       end
     end
 
-    test "failure: so does the screen that pushed a tile with nothing to show", %{house: house} do
-      off_or_no_state = [{"light.den", "off"}, {"scene.night", "unknown"}]
-
-      say_all(
-        house,
-        for({id, state} <- off_or_no_state, do: {id, %{state: state, attributes: %{}}})
-      )
-
-      for {tile, device} <- [
-            {"home/the-den/watch-films", "Television"},
-            {"home/the-den/good-night", nil}
-          ] do
-        :ok = House.push("home/the-den", tile, house)
-        [action] = sent()
-        say(house, {:refused, action, "It does not answer"})
-        pass(house, 0)
-        assert not_taken() == [{:push, "home/the-den", tile, device}]
-      end
+    test "failure: so does the screen that pushed what runs already", %{house: house} do
+      :ok = House.push("home/the-den", "home/the-den/watch-films", house)
+      [action] = sent()
+      say(house, {:refused, action, "It does not answer"})
+      pass(house, 0)
+      watch_films = "home/the-den/watch-films"
+      assert not_taken() == [{:push, "home/the-den", watch_films, "Television"}]
     end
 
     test "failure: a push that is on its way shows it on its tile alone", %{house: house} do

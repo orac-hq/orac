@@ -183,14 +183,6 @@ defmodule Orac.HomeAssistant.StandInTest do
     assert_receive {:rooms, [%{remote: nil, volume: %{level: 32, muted?: false}}]}
   end
 
-  test "success: a tile that no hub knows turns on and off", %{house: house} do
-    :ok = House.push("home/the-den", "home/the-den/lamp", house)
-    assert_receive {:rooms, [%{tiles: [_, _, _, %{id: "home/the-den/lamp", state: :on} | _]}]}
-    forget_rooms()
-    :ok = House.push("home/the-den", "home/the-den/lamp", house)
-    assert_receive {:rooms, [%{tiles: [_, _, _, %{id: "home/the-den/lamp", state: :off} | _]}]}
-  end
-
   test "failure: a start that comes to nothing shows on its tile", %{house: house, link: link} do
     :ok = StandIn.miss_next_start(link)
     :ok = House.push("home/the-den", "home/the-den/watch-films", house)
@@ -580,6 +572,128 @@ defmodule Orac.HomeAssistant.StandInTest do
       :ok = StandIn.miss_next_start(context.stand_in)
       :ok = House.push("home/the-den", "home/the-den/watch-films", context.snug)
       assert_receive {:rooms, [%{tiles: [%{id: "home/the-den/watch-films", state: :failed} | _]}]}
+    end
+  end
+
+  describe "a room with lights and plugs" do
+    @ceiling "home/the-barn/ceiling"
+    @lamp "home/the-barn/reading-lamp"
+    @coffee "home/the-barn/coffee-machine"
+
+    setup %{test: test} do
+      lights = %{"light.barn_ceiling" => ["brightness"], "light.barn_stairs" => ["onoff"]}
+
+      # No light here ever takes so long, also on a busy machine.
+      options = [light_time: 0, lights: lights, timing: [tile_answer: 60_000]]
+      context = start_rooms(test, barn(), options)
+      forget_rooms()
+      context
+    end
+
+    test "success: a push turns a light on and off, and so it does with a plug", context do
+      for id <- [@ceiling, @coffee], state <- [:on, :off] do
+        :ok = House.push("home/the-barn", id, context.snug)
+        assert comes_to(id, &(&1.state == :changing))
+        assert comes_to(id, &(&1.state == state))
+      end
+    end
+
+    test "success: a light has only what the option says, and any other one can do everything", %{
+      snug: house
+    } do
+      [%{devices: devices}] = House.rooms(house)
+      has = Map.new(devices, &{&1.id, &1.has})
+      assert has["home/the-barn/stairs"] == [:power_on, :power_off]
+
+      assert has[@ceiling] -- has["home/the-barn/stairs"] == [
+               :power,
+               :brightness_up,
+               :brightness_down
+             ]
+
+      assert Enum.all?([:brightness_up, :colour_warm, :colour_red], &(&1 in has[@lamp]))
+    end
+
+    test "success: a light comes on as it was the last time", %{snug: house} do
+      :ok = press(house, @lamp, :colour_green)
+      assert comes_to(@lamp, &(&1.state == :on and &1.chosen == [:colour_green]))
+      :ok = press(house, @lamp, :brightness_up)
+      assert %{levels: level} = comes_to(@lamp, &(&1.keys != [] and &1.levels != %{}))
+      :ok = press(house, @lamp, :power_off)
+      assert %{levels: off, chosen: []} = comes_to(@lamp, &(&1.state == :off))
+      assert off == %{}
+      :ok = House.push("home/the-barn", @lamp, house)
+      assert %{levels: ^level, chosen: [:colour_green]} = comes_to(@lamp, &(&1.state == :on))
+    end
+
+    test "success: a white takes the place of a colour, and the level stays", %{snug: house} do
+      :ok = press(house, @lamp, :colour_blue)
+      assert %{levels: level} = comes_to(@lamp, &(&1.state == :on and &1.levels != %{}))
+      :ok = press(house, @lamp, :colour_cold)
+      assert %{levels: ^level} = comes_to(@lamp, &(&1.chosen == [:colour_cold]))
+    end
+
+    test "success: a wall switch shows on the page", %{snug: house, stand_in: stand_in} do
+      :ok = StandIn.wall_switch("light.barn_ceiling", stand_in)
+      assert comes_to(@ceiling, &(&1.state == :on))
+      :ok = StandIn.wall_switch("light.barn_ceiling", stand_in)
+      assert comes_to(@ceiling, &(&1.state == :off))
+      assert [%{devices: [_ | _]}] = House.rooms(house)
+    end
+
+    # Home Assistant does nothing then, and it says no word about that.
+    test "failure: one with no power does not answer, and it comes back as it was", context do
+      %{snug: house, stand_in: stand_in} = context
+      :ok = StandIn.wall_switch("light.barn_ceiling", stand_in)
+      assert %{levels: level} = comes_to(@ceiling, &(&1.state == :on))
+      :ok = StandIn.cut_power("light.barn_ceiling", stand_in)
+      assert %{has: [_ | _], keys: []} = comes_to(@ceiling, &(&1.state == :no_answer))
+      off = %{service: "light.turn_off", entity: "light.barn_ceiling", data: %{}}
+      :ok = StandIn.send_action(stand_in, off)
+      assert House.push("home/the-barn", @ceiling, house) == {:error, :no_answer}
+      :ok = StandIn.give_power("light.barn_ceiling", stand_in)
+      assert %{levels: ^level} = comes_to(@ceiling, &(&1.state == :on))
+    end
+
+    @tag :capture_log
+    test "failure: one that hangs refuses each action, until it is back", context do
+      %{snug: house, stand_in: stand_in} = context
+      :ok = StandIn.stop_taking_keys("switch.barn_coffee_machine", stand_in)
+      :ok = House.push("home/the-barn", @coffee, house)
+      assert comes_to(@coffee, &(&1.state == :failed))
+      :ok = StandIn.take_keys("switch.barn_coffee_machine", stand_in)
+      :ok = House.push("home/the-barn", @coffee, house)
+      assert comes_to(@coffee, &(&1.state == :on))
+    end
+
+    test "success: a light says first that it is so, and then Home Assistant is done", %{
+      test: test
+    } do
+      alone = start_alone(test, barn(), light_time: 1)
+      on = %{service: "light.turn_on", entity: "light.barn_ceiling", data: %{brightness_pct: 40}}
+      :ok = StandIn.send_action(alone, on)
+
+      assert_receive {:home_assistant,
+                      {:state, "light.barn_ceiling",
+                       %{state: "on", attributes: %{"brightness" => 102}}}}
+
+      assert_receive {:home_assistant, {:done, ^on}}
+    end
+
+    defp press(house, id, key) do
+      :ok = House.press({"home/the-barn", id}, key, house)
+      House.release({"home/the-barn", id}, key, house)
+    end
+
+    # This device, the first time that it is so.
+    defp comes_to(id, so?) do
+      receive do
+        {:rooms, [%{devices: devices}]} ->
+          device = Enum.find(devices, &(&1.id == id))
+          if so?.(device), do: device, else: comes_to(id, so?)
+      after
+        5_000 -> flunk("#{id} is never so")
+      end
     end
   end
 

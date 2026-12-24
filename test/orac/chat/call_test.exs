@@ -67,6 +67,31 @@ defmodule Orac.Chat.CallTest do
     end
   end
 
+  # A push on their tiles asks nobody either. A file can say something else, eg for a freezer.
+  test "success: a light, a plug and a group go off with no question, unless their file says so" do
+    [barn] = barn()
+
+    state =
+      for {entity, report} <- barn_reports(), reduce: %State{linked?: true} do
+        state -> state |> State.hear(entity, report) |> elem(1)
+      end
+
+    rooms = [State.room(state, barn)]
+
+    for {device, key, answer} <- [
+          {"ceiling", "power_off", false},
+          {"coffee-machine", "power_off", false},
+          {"evening", "power_off", false},
+          {"lights", "power_off", false},
+          {"freezer", "power_on", false},
+          {"freezer", "power_off", true}
+        ] do
+      input = %{"room" => barn.id, "device" => "#{barn.id}/#{device}", "keys" => [key]}
+      call = Call.read(%{"id" => "call_1", "name" => "press_keys", "input" => input}, rooms)
+      assert {device, key, call.act, Call.asks?(call)} == {device, key, :press, answer}
+    end
+  end
+
   defp press(keys, rooms) do
     input = %{"room" => "home/barn", "device" => "home/barn/box", "keys" => keys}
     Call.read(%{"id" => "call_1", "name" => "press_keys", "input" => input}, rooms)

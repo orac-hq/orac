@@ -7,6 +7,9 @@ defmodule Orac.House.Tiles do
   the player.
 
   One more tile turns the room off, as soon as there is an activity and something that goes off.
+
+  A light, a plug and a group have a tile too. It is the one of a device, and `Orac.House.OnOff` says what a push on it
+  does.
   """
 
   alias Orac.{Harmony, HomeAssistant}
@@ -14,11 +17,10 @@ defmodule Orac.House.Tiles do
   alias Orac.House.{Appliance, Key}
 
   @typedoc """
-  A tile. `on` says when it is on: while that activity of a hub runs, while the entity has that state, while
-  all of those conditions hold, or `nil` for a tile that has no state. `turns_off?` and `asks?` are those of
-  `Orac.House.Tile`.
+  A tile. `on` says when it is on: while that activity of a hub runs, while all of those conditions hold, or `nil` for a
+  tile that has no state. `turns_off?` and `asks?` are those of `Orac.House.Tile`.
   """
-  @type t :: hub_tile() | step_tile() | entity_tile()
+  @type t :: hub_tile() | step_tile()
 
   @typedoc """
   An activity of a hub, or the one that turns its room off. A push on it is one action. While the hub
@@ -83,17 +85,6 @@ defmodule Orac.House.Tiles do
 
   @typedoc "When a tile with steps is on: while all of these hold. It is `nil` where nothing reports."
   @type on_by_reports :: {:all, [Appliance.condition(), ...]} | nil
-
-  @typedoc "A tile for one entity, eg a light. A push on it is one action."
-  @type entity_tile :: %{
-          id: String.t(),
-          name: String.t(),
-          entity: String.t(),
-          turns_off?: boolean(),
-          asks?: boolean(),
-          on: {:state, String.t()} | nil,
-          action: HomeAssistant.action()
-        }
 
   # How many times a TV gets its key for on by itself, at most, when it missed the keys of the hub.
   @times_on 2

@@ -47,15 +47,12 @@ defmodule OracWeb.TestHouse do
   @doc """
   Starts the house. Every room is off, and every speaker is at 30.
 
-  - `:tiles`: more tiles for the Den, as `Orac.House.Tiles` has them.
   - `:by_hand`: `true` for a test that itself answers each action. Else Home Assistant takes each one at once.
   - `:timing`: other times for the house, in milliseconds. Without it, time stands still in the house, so a
     busy machine changes no result.
   """
   def start(name, opts \\ []) do
-    [den | others] = HouseCase.plans(files())
-    den = HouseCase.with_tiles(den, opts[:tiles] || [])
-    start_house(name, [den | others], opts)
+    start_house(name, HouseCase.plans(files()), opts)
 
     for room <- ["the_den", "the_attic"] do
       report(name, {:state, "media_player.#{room}", HouseCase.speaker_report(30)})

@@ -399,6 +399,16 @@ defmodule Orac.Files.Type do
       else: "#{a(type)} has no #{word}#{Word.is_it(near)}"
   end
 
+  @doc "The words of these keys, where the thing has another word than `Orac.House.Key`, or where only its files have the key."
+  @spec own_words(t(), [Key.t() | String.t()]) :: %{(Key.t() | String.t()) => String.t()}
+  def own_words(type, keys) do
+    for %{key: key, words: [word | _others]} <- type.keys,
+        key in keys,
+        is_binary(key) or word != Key.label(key),
+        into: %{},
+        do: {key, word}
+  end
+
   @doc "The type in a sentence, eg `\"an apple-tv\"`."
   @spec a(t()) :: String.t()
   def a(%{id: id}), do: if(String.first(id) in ~w(a e i o u), do: "an #{id}", else: "a #{id}")

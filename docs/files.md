@@ -6,11 +6,12 @@ You can change them with any text editor. Orac takes a new file or a changed one
 
 ## What Orac does with them today
 
-Orac reads all these files, and the log says what is wrong in one. It runs the TVs, the players and the speakers, and the activities of each room. The rest comes later:
+Orac reads all these files, and the log says what is wrong in one. It runs the lights, the plugs, the TVs, the players and the speakers, groups of them, and the activities of each room. The rest comes later:
 
-- **Lights, switches, plugs and groups**, and the activities for the whole house. The log names those that you have.
+- **The activities for the whole house**, and a step of an activity for a light, a plug, a group or a room. The log names those that you have.
 - **`off after`.** Nothing goes off by itself yet, so do not count on it for a heater or a blanket.
-- **`ask`.** Claude asks you first, but a push with your hand does not show a question yet.
+- **`ask`.** Claude asks you first before it turns off a TV, a player or a speaker, but a push with your hand does not show a question yet. A light or a plug with `ask: Off` does not go off in Orac at all yet.
+- **A plug or a switch without `type`.** Orac shows it nowhere yet, because it does not know what is in it. The log names it.
 - **`area`, `home assistant` and the type that a device gets by itself.** Orac does not look for devices in Home Assistant yet.
 
 ## Where they are

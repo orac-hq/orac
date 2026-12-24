@@ -10,6 +10,7 @@ defmodule Orac.ChatTest do
 
   # The sound of this room comes from the television, and that one joins later than the Apple TV.
   @snug snug([:old_samsung_tv, :apple_tv], apple_tv: "without: Volume")
+  @barn hd(barn())
 
   setup %{test: test} = context do
     house = start_house(test, Map.get(context, :in_house, []))
@@ -339,21 +340,6 @@ defmodule Orac.ChatTest do
       [action] = sent()
       refuse(house, action)
       assert %{lines: [_person, %{result: :failed}, _claude]} = until(:ready)
-    end
-
-    test "success: a lamp goes on and off by the same tile", %{house: house, chat: chat} do
-      say(house, {:state, "scene.night", %{state: "unknown", attributes: %{}}})
-
-      for {before, afterwards} <- [{"off", "on"}, {"on", "off"}] do
-        say(house, {:state, "light.den", %{state: before, attributes: %{}}})
-        :ok = Chat.say(chat, "The lamp, please", "home/the-den")
-        calls(asked(), [push("home/the-den", "home/the-den/lamp")])
-        answers(asked(), "Yes.")
-        assert %{result: :doing} = Enum.at(until(:ready).lines, -2)
-        say(house, {:state, "light.den", %{state: afterwards, attributes: %{}}})
-        assert %{result: :ok} = Enum.at(until(:ready).lines, -2)
-        sent()
-      end
     end
 
     test "failure: with no answer of the room, nothing goes out, and Claude hears why", %{
@@ -871,6 +857,97 @@ defmodule Orac.ChatTest do
 
       assert [%{content: "The person said no" <> _}, %{content: "Taken: 1 of 1."}] =
                results(asked())
+    end
+  end
+
+  describe "a light, a plug and a group" do
+    @describetag in_house: [rooms: [@barn]]
+
+    setup %{house: house} do
+      for {entity, report} <- barn_reports(), do: say(house, {:state, entity, report})
+      _rooms = House.rooms(house)
+      :ok
+    end
+
+    test "success: they go on and off at once, with no question", %{house: house, chat: chat} do
+      for {device, sends} <- [
+            {"ceiling", ["light.barn_ceiling"]},
+            {"coffee-machine", ["switch.barn_coffee_machine"]},
+            {"evening", ["light.barn_reading_lamp", "switch.barn_coffee_machine"]}
+          ],
+          {key, turn} <- [{"power_on", "on"}, {"power_off", "off"}] do
+        :ok = Chat.say(chat, "Do it", "home/the-barn")
+        calls(asked(), [press("home/the-barn", "home/the-barn/" <> device, [key])])
+        claude = asked()
+        assert [%{content: "Taken: 1 of 1."}] = results(claude)
+        actions = sent()
+        assert Enum.map(actions, & &1.entity) == sends
+        assert Enum.all?(actions, &String.ends_with?(&1.service, ".turn_" <> turn))
+        for entity <- sends, do: say(house, {:state, entity, switched(entity, turn)})
+        _rooms = House.rooms(house)
+        answers(claude, "Done.")
+        assert [%{kind: :did, result: :ok}] = did(until(:ready))
+      end
+    end
+
+    test "success: a bit brighter is two steps, and the next message has the new level", %{
+      house: house,
+      chat: chat
+    } do
+      dim = switched("light.barn_ceiling", "on", %{"brightness" => 77})
+      say(house, {:state, "light.barn_ceiling", dim})
+      :ok = Chat.say(chat, "A bit brighter", "home/the-barn")
+      two = List.duplicate("brightness_up", 2)
+      calls(asked(), [press("home/the-barn", "home/the-barn/ceiling", two)])
+      press_all(chat)
+      claude = asked()
+      assert [%{content: "Taken: 2 of 2."}] = results(claude)
+      assert Enum.map(sent(), & &1.data) == [%{brightness_pct: 40}, %{brightness_pct: 50}]
+      bright = switched("light.barn_ceiling", "on", %{"brightness" => 128})
+      say(house, {:state, "light.barn_ceiling", bright})
+      answers(claude, "Done.")
+      until(:ready)
+      assert talk(chat, "And now?", nil) =~ "The Barn: nothing runs. On: Ceiling at 50.\n"
+    end
+
+    # A television can still come, and a lamp with no power does not.
+    test "failure: for one that does not answer, nobody waits", %{house: house, chat: chat} do
+      away = %{state: "unavailable", attributes: %{}}
+      say(house, {:state, "light.barn_ceiling", away})
+      :ok = Chat.say(chat, "Turn the ceiling on", "home/the-barn")
+      calls(asked(), [press("home/the-barn", "home/the-barn/ceiling", ["power_on"])])
+      claude = asked()
+
+      assert [%{is_error: true, content: "Taken: 0 of 1. The app cannot reach it now."}] =
+               results(claude)
+
+      answers(claude, "The ceiling light has no power.")
+      assert did(until(:ready)) == []
+      assert sent() == []
+    end
+
+    # The core turns nothing off that asks first, until it can ask on each page itself.
+    test "failure: nobody is asked for a yes that changes nothing", %{house: house, chat: chat} do
+      on = switched("switch.barn_freezer", "on")
+      say(house, {:state, "switch.barn_freezer", on})
+      :ok = Chat.say(chat, "Turn the freezer off", "home/the-barn")
+      calls(asked(), [press("home/the-barn", "home/the-barn/freezer", ["power_off"])])
+      claude = asked()
+
+      assert [%{is_error: true, content: "Nothing went out. This key does not work there now."}] =
+               results(claude)
+
+      answers(claude, "That does not work.")
+      refute Enum.any?(until(:ready).lines, &(&1.kind == :ask))
+      assert sent() == []
+    end
+
+    # The lines of what Claude did since the last message of the person.
+    defp did(%{lines: lines}) do
+      lines
+      |> Enum.reverse()
+      |> Enum.take_while(&(&1.kind != :person))
+      |> Enum.filter(&(&1.kind == :did))
     end
   end
 

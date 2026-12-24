@@ -380,23 +380,6 @@ defmodule Orac.House.StateTest do
       assert %{"watch-tv" => :changing, "watch-films" => :off} = tiles(room(late))
     end
 
-    test "success: a tile that no hub knows works the same way" do
-      no_state = %{state: "unknown", attributes: %{}}
-
-      dark =
-        "Watch Films"
-        |> running()
-        |> hear("scene.night", no_state)
-        |> hear("light.den", %{state: "off", attributes: %{}})
-
-      {:ok, [%{service: "light.toggle", entity: "light.den"}], asked} =
-        State.push(dark, den(), "home/the-den/lamp")
-
-      lit = hear(asked, "light.den", %{state: "on", attributes: %{}})
-
-      assert [:off, :changing, :on] = Enum.map([dark, asked, lit], &tiles(room(&1))["lamp"])
-    end
-
     test "failure: a room that does not answer refuses a push" do
       assert State.push(%State{}, den(), "home/the-den/watch-tv") == {:error, :no_answer}
     end

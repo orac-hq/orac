@@ -169,7 +169,7 @@ defmodule Orac.House.Controls do
   defp controls(%{id: id, name: name}, uses, type, %{rows: rows, standard: standard}) do
     own = for %{key: key} <- type.keys, is_binary(key), do: key
     has = Enum.filter(Key.all() ++ own, &is_map_key(uses, &1))
-    words = words(type, has)
+    words = Type.own_words(type, has)
 
     panel =
       Panel.new(rows, standard, %{
@@ -180,13 +180,5 @@ defmodule Orac.House.Controls do
 
     asks = for key <- Type.asks(type), key in has, do: key
     %__MODULE__{id: id, name: name, uses: uses, has: has, asks: asks, words: words, panel: panel}
-  end
-
-  defp words(type, has) do
-    for %{key: key, words: [word | _others]} <- type.keys,
-        key in has,
-        is_binary(key) or word != Key.label(key),
-        into: %{},
-        do: {key, word}
   end
 end

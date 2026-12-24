@@ -1,0 +1,144 @@
+defmodule Orac.HomeAssistant.AllowedTest do
+  use Orac.HouseCase, async: true
+
+  import ExUnit.CaptureLog
+
+  alias Orac.Files
+  alias Orac.HomeAssistant.Allowed
+  alias Orac.House.TypedText
+
+  # The first words of what can open a house, guard it or watch it, and of what can do that for somebody else.
+  @never ~w(lock cover valve alarm_control_panel camera siren
+            scene script automation group button input_button input_boolean input_select)
+
+  # What Home Assistant can do with them, beside on and off.
+  @opens ~w(lock.unlock lock.open cover.open_cover cover.close_cover cover.toggle valve.open_valve
+            alarm_control_panel.alarm_disarm alarm_control_panel.alarm_arm_away camera.disable_motion_detection
+            scene.turn_on script.turn_on automation.trigger button.press input_button.press input_boolean.toggle
+            homeassistant.turn_on homeassistant.turn_off homeassistant.toggle homeassistant.restart)
+
+  test "success: the list has what the house sends to a light, a plug, a TV and a player" do
+    for {service, entity} <- [
+          {"light.turn_on", "light.den"},
+          {"light.turn_off", "light.den"},
+          {"switch.turn_on", "switch.den_fan_2"},
+          {"switch.turn_off", "switch.den_fan_2"},
+          {"media_player.turn_on", "media_player.den"},
+          {"media_player.turn_off", "media_player.den"},
+          {"media_player.volume_set", "media_player.den"},
+          {"media_player.volume_mute", "media_player.den"},
+          {"remote.turn_on", "remote.den"},
+          {"remote.turn_off", "remote.den"},
+          {"remote.send_command", "remote.den"},
+          {"apple_tv.set_keyboard_text", "remote.den"}
+        ],
+        do: assert(allowed?(service, entity))
+  end
+
+  test "failure: nothing opens, guards or watches the house, by its own service or by another one" do
+    for kind <- @never,
+        service <-
+          ["#{kind}.turn_on", "#{kind}.turn_off", "switch.turn_on", "light.turn_on"] ++ @opens,
+        do: refute(allowed?(service, "#{kind}.front"))
+
+    for service <- @opens,
+        entity <- ["light.den", "switch.den", "media_player.den", "remote.den"],
+        do: refute(allowed?(service, entity))
+  end
+
+  # Home Assistant takes several IDs in one text. A lock could hide behind a light there.
+  test "failure: an action for more than one thing is not on it" do
+    for entity <- [
+          "light.den,lock.front",
+          "light.den, lock.front",
+          "light.den\nlock.front",
+          "light.den\n",
+          "all",
+          "light.",
+          "light",
+          ""
+        ],
+        do: refute(allowed?("light.turn_on", entity))
+  end
+
+  test "invariant: what is typed changes nothing about that" do
+    {:ok, text} = TypedText.new("unlock")
+    action = %{service: "apple_tv.set_keyboard_text", entity: "remote.den", data: %{text: text}}
+    assert Allowed.allowed?(action)
+    refute Allowed.allowed?(%{action | entity: "lock.front"})
+  end
+
+  describe "a house whose files name such a thing" do
+    # Each type that a file can have, with each of these things behind it.
+    setup %{test: test} do
+      types = for path <- Path.wildcard(types()), do: Path.basename(path, ".device")
+
+      files =
+        for type <- types, kind <- @never, into: %{} do
+          {"home/#{type}/#{kind}.device", "type: #{type}\nentity: #{kind}.front"}
+        end
+
+      steps = "start:\n  - player/lock: Off\n  - tv/cover: Off"
+
+      {[place], _mistakes} =
+        Files.read(Map.put(files, "home/player/activities/in.activity", steps))
+
+      rooms = Orac.House.Plan.all(place)
+      %{house: start_house(test, rooms: rooms), rooms: rooms}
+    end
+
+    test "invariant: nothing goes out to it, whatever anybody pushes or presses", context do
+      %{house: house, rooms: rooms} = context
+      for room <- rooms, entity <- room.entities, do: say(house, {:state, entity, on()})
+      [_the_den | rooms] = House.rooms(house)
+
+      log =
+        capture_log(fn ->
+          for room <- rooms, %{id: id} <- room.tiles ++ room.devices do
+            House.push(room.id, id, house)
+          end
+
+          for room <- rooms, device <- room.devices, key <- device.has do
+            House.tap({room.id, device.id}, key, house)
+          end
+
+          # The word on each action comes in a message of its own.
+          House.rooms(house)
+        end)
+
+      assert sent() == []
+      assert log =~ "Orac never sends lock.turn_off to lock.front"
+      assert log =~ "Orac never sends alarm_control_panel.turn_off to alarm_control_panel.front"
+    end
+
+    test "failure: the push has failed then, and the key says that nobody took it", context do
+      %{house: house} = context
+      say(house, {:state, "lock.front", on()})
+
+      assert capture_log(fn ->
+               {:ok, ref} = House.tap({"home/tv", "home/tv/lock"}, :power_off, house)
+               assert_receive {:tapped, ^ref, {:not_taken, "Lock"}}
+             end) =~ "Orac never sends lock.turn_off to lock.front"
+    end
+  end
+
+  # An administrator picks the scenes and the scripts that everybody may start. None is there by itself.
+  test "failure: a scene and a script have no tile, so nobody can start them", %{test: test} do
+    house = start_house(test)
+
+    for id <- ["scene.movie", "script.open_the_gate", "home/the-den/movie", "automation.in"] do
+      assert House.push("home/the-den", id, house) == {:error, :unknown_tile}
+
+      assert House.press({"home/the-den", id}, :power_on, house) ==
+               {:error, :unknown_device}
+    end
+
+    assert sent() == []
+  end
+
+  defp types, do: Application.app_dir(:orac, "priv/types/*.device")
+  defp on, do: %{state: "on", attributes: %{}}
+
+  defp allowed?(service, entity),
+    do: Allowed.allowed?(%{service: service, entity: entity, data: %{}})
+end

@@ -7,6 +7,9 @@ defmodule Orac.House.State do
   for a busy hub (`next`), and which devices got a Pause last (`paused`). The rooms on the screen, and
   the action behind each push and each key, are worked out from those.
 
+  A light, a plug and a group answer for themselves, also in a room that does not answer. `Orac.House.OnOff` works out
+  what they do, and `wanted` has what a person asked of them.
+
   A hub does one thing at a time, and Home Assistant can drop a push that comes meanwhile. So the app
   keeps that push until the hub is free, and only the newest one: a room ends in what a person pushed
   last, and does nothing else on the way there.
@@ -82,12 +85,14 @@ defmodule Orac.House.State do
     House.Device,
     House.Key,
     House.Keyboard,
+    House.OnOff,
     House.Plan,
     House.Remote,
     House.Room,
     House.Tile,
     House.Tiles,
-    House.TypedText
+    House.TypedText,
+    House.Wanted
   }
 
   defstruct linked?: false,
@@ -96,7 +101,8 @@ defmodule Orac.House.State do
             next: %{},
             paused: MapSet.new(),
             off: %{},
-            used: MapSet.new()
+            used: MapSet.new(),
+            wanted: %{}
 
   @typedoc """
   A push that is on its way or came to nothing, a push whose key went out and that has not gone out itself, a
@@ -148,18 +154,21 @@ defmodule Orac.House.State do
   @typedoc """
   What the app waits for: an answer to a request, and the end of a start. A push that has woken its player
   waits for that one as `{:wake, tile}`. The end of the first minutes in which a room is off is `{:off, times}`. The last
-  word of a hub about an activity, after Home Assistant is done with its start, is `{:last_word, activity}`.
+  word of a hub about an activity, after Home Assistant is done with its start, is `{:last_word, activity}`. A light or a
+  plug that goes on or off is `{:power, times}`, and a light with another level or colour is `{:light, times}`.
   """
   @type wait ::
           {request() | {:wake, Tiles.step_tile()} | nil, start() | nil}
           | {:off, non_neg_integer()}
           | {:last_word, activity :: String.t()}
+          | {:power | :light, times :: pos_integer()}
 
   @typedoc """
   Who has to say what the app waits for: an entity, or a room by its id. Nobody says how long a room is off. The last
-  word of a hub has a time of its own, beside the one for the whole start.
+  word of a hub has a time of its own, beside the one for the whole start. A light and a plug are `{:wanted, entity}`.
   """
-  @type about :: String.t() | {:off | :last_word, remote :: String.t()}
+  @type about ::
+          String.t() | {:off | :last_word, remote :: String.t()} | {:wanted, entity :: String.t()}
 
   @typedoc "What the app knows. `used` has the hubs in whose room somebody used something else since the last push."
   @type t :: %__MODULE__{
@@ -169,7 +178,8 @@ defmodule Orac.House.State do
           next: %{(remote :: String.t()) => Tiles.hub_tile()},
           paused: MapSet.t({remote :: String.t(), device :: String.t() | nil}),
           off: %{(remote :: String.t()) => off()},
-          used: MapSet.t(remote :: String.t())
+          used: MapSet.t(remote :: String.t()),
+          wanted: Wanted.t()
         }
 
   # The bit of `supported_features` that says that Home Assistant can turn a device on.
@@ -216,7 +226,8 @@ defmodule Orac.House.State do
       |> look_for_sign(entity, last)
       |> look_for_off(entity)
 
-    go_on(%{state | paused: paused}, entity, report)
+    wanted = Wanted.hear(state.wanted, entity, report)
+    go_on(%{state | paused: paused, wanted: wanted}, entity, report)
   end
 
   @doc """
@@ -225,15 +236,20 @@ defmodule Orac.House.State do
   One that it had before is away. One that it never had stays unknown.
   """
   @spec miss(t(), String.t()) :: t()
-  def miss(state, entity) when is_map_key(state.heard, entity),
-    do: state.heard[entity] |> update_in(&go_away/1) |> look_at(entity) |> look_for_off(entity)
+  def miss(state, entity) when is_map_key(state.heard, entity) do
+    state =
+      state.heard[entity] |> update_in(&go_away/1) |> look_at(entity) |> look_for_off(entity)
+
+    update_in(state.wanted, &Wanted.forget(&1, [entity]))
+  end
 
   def miss(state, _entity), do: state
 
   @doc """
   Takes in that Home Assistant is done with an action.
 
-  This counts for the start of an activity. As a rule, the hub says a moment later that the activity runs.
+  This counts for the start of an activity. As a rule, the hub says a moment later that the activity runs. It counts too
+  for a light or a plug that says nothing new, because it was so already.
   """
   @spec done(t(), HomeAssistant.action()) :: t()
   def done(state, %{entity: hub, data: %{activity: name}}) do
@@ -246,12 +262,25 @@ defmodule Orac.House.State do
     end
   end
 
-  def done(state, _another_action), do: state
+  def done(state, another), do: update_in(state.wanted, &Wanted.done(&1, another))
 
-  @doc "A push on a tile: the actions to send, and what the app then knows."
+  @doc """
+  A push on a tile: the actions to send, and what the app then knows. It is the tile of an activity, the one for off, or the
+  one of a light, a plug or a group.
+  """
   @spec push(t(), Plan.t(), String.t()) ::
           {:ok, [HomeAssistant.action()], t()} | {:error, House.refusal()}
-  def push(state, plan, tile_id), do: push_tile(state, there(state, plan), tile_id)
+  def push(state, plan, tile_id) do
+    plan = there(state, plan)
+
+    case Plan.on_off(plan, tile_id) do
+      nil -> push_tile(state, plan, tile_id)
+      thing -> with_wanted(state, OnOff.push(thing, state))
+    end
+  end
+
+  defp with_wanted(state, {:ok, actions, wanted}), do: {:ok, actions, %{state | wanted: wanted}}
+  defp with_wanted(_state, {:error, reason}), do: {:error, reason}
 
   defp push_tile(state, plan, tile_id) do
     state = use_room(state, plan, tile_id)
@@ -281,14 +310,24 @@ defmodule Orac.House.State do
   @doc """
   A key that goes down, or that repeats: the actions to send, and what the app then knows.
 
-  It is a key of the activity that runs, or of the device with the id in `of`. A key is one action. Only the key for
-  on of a player in a room with no hub does what a tile does. Its first action is the one for that player, and it has
-  none when the push has nothing to send.
+  It is a key of the activity that runs, or of the device with the id in `of`. A key is one action, with two exceptions.
+  The key for on of a player in a room with no hub does what a tile does. Its first action is the one for that player, and
+  it has none when the push has nothing to send. And a key of a light, a plug or a group has one action for each thing that
+  has to change.
   """
   @spec key(t(), Plan.t(), :activity | String.t(), Key.t() | String.t()) ::
           {:ok, [HomeAssistant.action()], t()} | {:error, House.refusal()}
   def key(state, plan, of \\ :activity, key) do
-    with {:ok, actions, state} <- do_key(state, there(state, plan), of, key) do
+    plan = there(state, plan)
+
+    case Plan.on_off(plan, of) do
+      nil -> key_of_room(state, plan, of, key)
+      thing -> with_wanted(state, OnOff.key(thing, key, state))
+    end
+  end
+
+  defp key_of_room(state, plan, of, key) do
+    with {:ok, actions, state} <- do_key(state, plan, of, key) do
       state = use_room(state, plan, key)
       off = if Key.turns_off?(key), do: plan.hubs, else: []
       {:ok, actions, Enum.reduce(off, state, &off_again(&2, &1))}
@@ -357,11 +396,13 @@ defmodule Orac.House.State do
           not can_toggle?(state.asked[hub]),
           do: {{:last_word, hub}, {:last_word, starting(heard)}}
 
+    wishes = for {entity, wait} <- Wanted.waits(state.wanted), do: {{:wanted, entity}, wait}
+
     for entity <- Map.keys(state.heard) ++ Map.keys(state.asked),
         wait =
           wait(state.asked[entity], starting(state.heard[entity])) ||
             wait(newest(state, entity), nil),
-        into: Map.new(off ++ words),
+        into: Map.new(off ++ words ++ wishes),
         do: {entity, wait}
   end
 
@@ -374,10 +415,14 @@ defmodule Orac.House.State do
   goes out now. A push whose player sleeps on wakes it once more, as long as it has a wake left. An "off" whose player
   woke after it goes out once more. A push whose television gave no sign turns it on, and one whose television came on
   by that switches it to its input. A room that is off counts as off for a long time then. An activity whose hub says its
-  last word late counts as started, but a push on another one goes on to wait.
+  last word late counts as started, but a push on another one goes on to wait. A light or a plug that did not go on or off
+  shows that on its tile.
   """
   @spec give_up(t(), about()) :: {[HomeAssistant.action()], t()}
   def give_up(state, {:off, hub}), do: {[], %{state | off: Map.replace(state.off, hub, :long)}}
+
+  def give_up(state, {:wanted, entity}),
+    do: {[], update_in(state.wanted, &Wanted.give_up(&1, entity))}
 
   def give_up(state, {:last_word, hub}) do
     case state.heard[hub] do
@@ -443,12 +488,12 @@ defmodule Orac.House.State do
           into: %{},
           do: {about, request}
 
-    start_next(%{state | asked: asked})
+    start_next(%{state | asked: asked, wanted: Wanted.refuse(state.wanted, action)})
   end
 
   @doc """
-  Takes in the rooms that there are now. A person can take a room or an activity away at any time, in the files of the
-  house. What was on its way there ends.
+  Takes in the rooms that there are now. A person can take a room, an activity or a thing away at any time, in the files
+  of the house. What was on its way there ends.
   """
   @spec keep(t(), [Plan.t()]) :: t()
   def keep(state, plans) do
@@ -461,7 +506,8 @@ defmodule Orac.House.State do
       end)
 
     next = Map.filter(state.next, fn {_hub, tile} -> tile.id in tiles end)
-    %{state | asked: asked, next: next}
+    lit = for plan <- plans, thing <- plan.on_off, entity <- OnOff.entities(thing), do: entity
+    %{state | asked: asked, next: next, wanted: Map.take(state.wanted, lit)}
   end
 
   @doc "The room as a screen shows it."
@@ -479,7 +525,9 @@ defmodule Orac.House.State do
       remote: remote,
       volume: volume(state, plan, level),
       devices: Enum.map(plan.devices, &device(state, plan, &1)),
-      panel: plan.panel
+      lights: plan.lights,
+      panel: plan.panel,
+      house?: plan.house?
     }
   end
 
@@ -726,8 +774,6 @@ defmodule Orac.House.State do
   defp answered?(_state, {:tile, %{on: {:activity, name}}, progress}, report),
     do: running(report) == name or (progress == :failed and starting(report) != nil)
 
-  defp answered?(_state, {:tile, _tile, _progress}, _report), do: true
-
   # A person used the Harmony remote after the push. So the room does what that person wants.
   defp answered?(state, {:before, tile}, _report) do
     hub = state.heard[tile.entity]
@@ -832,11 +878,6 @@ defmodule Orac.House.State do
         {:ok, actions, state}
     end
   end
-
-  defp do_push(state, %{on: nil} = tile, _shown), do: {:ok, [tile.action], state}
-
-  defp do_push(state, tile, _shown),
-    do: {:ok, [tile.action], ask(state, tile.entity, {:tile, tile, :changing})}
 
   # The hub does that already, so this push is for the television. One that is off comes on and misses the key for
   # its input. So with no sign until now, the push goes on as one after which the television stayed off. Its one key for
@@ -1193,7 +1234,6 @@ defmodule Orac.House.State do
        do: :off
 
   defp reported({:activity, name}, %{attributes: %{"current_activity" => name}}), do: :on
-  defp reported({:state, on}, %{state: on}), do: :on
   defp reported(_on, _report), do: :off
 
   # The remote of the activity that starts or runs, and what reports the level of its sound.
@@ -1247,6 +1287,8 @@ defmodule Orac.House.State do
 
   defp takes_text(state, %{takes_text: takes_text}, _open_or_unknown),
     do: if(holds?(state, takes_text), do: :ok, else: {:error, :no_answer})
+
+  defp device(state, _plan, %OnOff{} = thing), do: OnOff.device(thing, state)
 
   defp device(state, plan, controls) do
     %Device{

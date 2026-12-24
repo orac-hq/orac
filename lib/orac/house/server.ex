@@ -13,6 +13,12 @@ defmodule Orac.House.Server do
   A Roku, and an Apple TV with a remote of its own, gets one key at a time, as `Orac.House.Line` says.
   Every other device gets its keys at once. The wake of a push has no place in that line. Home Assistant sends it
   beside a key, so no key of a person waits for it.
+
+  A light and a plug get one action at a time too. Actions that overtake each other could leave a light on that a person
+  turned off. What a person asks meanwhile waits, and it becomes one action with what waits already. So a light on a slow
+  radio ends at the level where the finger stopped, and it does not go on after it.
+
+  Nothing goes out that is not on the list of `Orac.HomeAssistant.Allowed`.
   """
 
   use GenServer
@@ -20,7 +26,8 @@ defmodule Orac.House.Server do
   require Logger
 
   alias Orac.Files
-  alias Orac.House.{Keyboard, Line, Plan, State}
+  alias Orac.HomeAssistant.Allowed
+  alias Orac.House.{Keyboard, Light, Line, Plan, State}
 
   # In milliseconds. Most of these times come from measurements on real devices, with some room for slower ones.
   #
@@ -69,10 +76,16 @@ defmodule Orac.House.Server do
   # seconds. So a text is never late, and when its answer never comes, the next key goes out after `text_lost`. The app
   # does not see the Roku's own remote. So the letters of a text count for `text_counts`, and a text after that takes
   # nothing away.
+  #
+  # Nobody has measured a light yet. Home Assistant is done with one when the radio of that light has answered. For a light
+  # that does not answer, that can take many seconds. So `light_answer` is the time after which the next action goes out,
+  # and after which a level or a colour that nobody has seen ends. A light takes `brighter` to come to its new level.
   @timing %{
     first_repeat: 400,
     repeat: 150,
     louder: 250,
+    brighter: 400,
+    light_answer: 3_000,
     between_holds: 50,
     longest_hold: 4_000,
     tile_answer: 10_000,
@@ -104,6 +117,11 @@ defmodule Orac.House.Server do
   # these repeats at most.
   @repeats_for_a_word 2
 
+  # The keys that change the level of a light.
+  @levels [:brightness_up, :brightness_down]
+
+  # `lights` has each light and each plug with an action that has gone out and has no answer yet: `id` tells it from an
+  # older one, and `next` is what goes out after it, with those who asked for it.
   defstruct [
     :files,
     :name,
@@ -115,6 +133,7 @@ defmodule Orac.House.Server do
     house: %State{},
     rooms: [],
     lines: %{},
+    lights: %{},
     out: [],
     holds: %{},
     deadlines: %{},
@@ -276,6 +295,13 @@ defmodule Orac.House.Server do
     end
   end
 
+  def handle_info({:light_answer, entity, id}, state) do
+    case state.lights do
+      %{^entity => %{id: ^id}} -> {:noreply, next_for_light(state, entity)}
+      _it_has_answered -> {:noreply, state}
+    end
+  end
+
   def handle_info({time, remote, id}, state)
       when time in [:key_waits, :key_answer, :key_lost, :text_counts],
       do: {:noreply, in_line(state, remote, &Line.time_over(&1, time, id))}
@@ -287,10 +313,14 @@ defmodule Orac.House.Server do
     state =
       Enum.reduce(Map.keys(state.lines), state, &in_line(&2, &1, fn line -> Line.clear(line) end))
 
-    for {action, {{:tap, _ref}, _who} = asker} <- state.out,
-        do: say_not_taken(state, asker, action)
+    # Several actions can have the same asker. The first word is the one that counts.
+    for {asker, action} <- askers(state), match?({{:tap, _ref}, _who}, asker), reduce: [] do
+      told ->
+        if asker not in told, do: say_not_taken(state, asker, action)
+        [asker | told]
+    end
 
-    go_on(%{state | out: []}, State.link(state.house, link == :up))
+    go_on(%{state | out: [], lights: %{}}, State.link(state.house, link == :up))
   end
 
   defp hear(state, {:state, entity, report}),
@@ -308,6 +338,11 @@ defmodule Orac.House.Server do
 
   defp hear(state, {:done, action}), do: answer(state, action, :done)
 
+  defp hear(state, {:refused, action, :not_allowed}) do
+    Logger.error("Orac never sends #{action.service} to #{action.entity}")
+    answer(state, action, :refused)
+  end
+
   defp hear(state, {:refused, action, reason}) do
     why = why(reason, Keyboard.types?(action))
     Logger.warning("Home Assistant refused #{action.service} for #{action.entity}: #{why}")
@@ -321,10 +356,40 @@ defmodule Orac.House.Server do
 
   # Most devices get their keys at once. So the same action can be out more than once.
   defp answer(state, action, result) do
-    case {List.keytake(state.out, action, 0), one_at_a_time?(state, action)} do
-      {{{_action, asker}, out}, _any} -> end_action(%{state | out: out}, action, asker, result)
-      {nil, true} -> in_line(state, action.entity, &Line.answer(&1, action, result))
-      {nil, false} -> end_action(state, action, :nobody, result)
+    if light?(action) do
+      answer_of_light(state, action, result)
+    else
+      case {List.keytake(state.out, action, 0), one_at_a_time?(state, action)} do
+        {{{_action, asker}, out}, _any} -> end_action(%{state | out: out}, action, asker, result)
+        {nil, true} -> in_line(state, action.entity, &Line.answer(&1, action, result))
+        {nil, false} -> end_action(state, action, :nobody, result)
+      end
+    end
+  end
+
+  defp answer_of_light(state, %{entity: entity} = action, result) do
+    {his, out} = Enum.split_with(state.out, fn {one, _asker} -> one == action end)
+    state = %{state | out: out}
+
+    # When something newer is out or waits, this answer says nothing about what a person wants now.
+    last? =
+      case state.lights do
+        %{^entity => %{action: out, next: nil}} -> out == action
+        %{^entity => _something_waits} -> false
+        _nothing_came_after_it -> true
+      end
+
+    state = if last?, do: end_action(state, action, :nobody, result), else: state
+
+    state =
+      for {_action, asker} <- his, reduce: state do
+        state when result == :done -> say_all_taken(state, asker)
+        state -> say_not_taken(state, asker, action)
+      end
+
+    case state.lights do
+      %{^entity => %{action: ^action}} -> next_for_light(state, entity)
+      _an_older_action -> state
     end
   end
 
@@ -347,8 +412,9 @@ defmodule Orac.House.Server do
   # itself that the push failed, so then it is nobody. A push on what runs already leaves its tile as it is.
   defp asker(caller, house, plan, tile_id) do
     on_its_way? = &match?(%{id: ^tile_id, state: :changing}, &1)
+    room = State.room(house, plan)
 
-    if Enum.any?(State.room(house, plan).tiles, on_its_way?),
+    if Enum.any?(room.tiles ++ room.devices, on_its_way?),
       do: :nobody,
       else: {{:push, make_ref()}, {caller, plan.id, tile_id}}
   end
@@ -360,12 +426,15 @@ defmodule Orac.House.Server do
 
   defp find_actions(state, room_id, key), do: find_actions(state, {room_id, :activity}, key)
 
-  # Who pressed a key hears of its first action. When the key does what a tile does, that tile shows the others. With
-  # nothing to send, everything is as the key wants it.
+  # Who pressed a key hears of its first action. When the key does what a tile does, that tile shows the others. A key of a
+  # group can change several lights, and then all of them count. With nothing to send, everything is as the key wants it.
   defp press(state, [], house, asker), do: state |> settle(house) |> say_taken(asker)
 
-  defp press(state, [action | others], house, asker),
-    do: state |> perform([action], house, asker) |> perform(others, house, :nobody)
+  defp press(state, [action | others] = actions, house, asker) do
+    if light?(action),
+      do: perform(state, actions, house, asker),
+      else: state |> perform([action], house, asker) |> perform(others, house, :nobody)
+  end
 
   # Sends the actions that follow from what the app now knows. `asker` hears of an action that its device did
   # not take. It is the name of the press or the push, and then the process that asked, with what it asked
@@ -388,16 +457,62 @@ defmodule Orac.House.Server do
   end
 
   defp send_out(state, action, asker) do
-    if one_at_a_time?(state, action) and not wakes?(state, action, asker) do
-      key = %{id: make_ref(), action: action, asker: asker, late?: false}
-      in_line(state, action.entity, &Line.add(&1, key))
-    else
-      send_action(%{state | out: state.out ++ [{action, asker}]}, action)
+    cond do
+      light?(action) ->
+        send_to_light(state, action, asker)
+
+      one_at_a_time?(state, action) and not wakes?(state, action, asker) ->
+        key = %{id: make_ref(), action: action, asker: asker, late?: false}
+        in_line(state, action.entity, &Line.add(&1, key))
+
+      true ->
+        send_action(%{state | out: state.out ++ [{action, asker}]}, action)
     end
   end
 
+  defp light?(%{service: service}), do: String.starts_with?(service, ["light.", "switch."])
+
+  defp send_to_light(state, %{entity: entity} = action, asker) do
+    case state.lights do
+      %{^entity => %{next: {before, askers}}} ->
+        put_in(state.lights[entity].next, {Light.join(before, action), askers ++ [asker]})
+
+      %{^entity => %{next: nil}} ->
+        put_in(state.lights[entity].next, {action, [asker]})
+
+      _nothing_is_out ->
+        goes_to_light(state, action, [asker])
+    end
+  end
+
+  # What waited goes out now, if anything did.
+  defp next_for_light(state, entity) do
+    case Map.pop!(state.lights, entity) do
+      {%{next: nil}, lights} -> %{state | lights: lights}
+      {%{next: {action, askers}}, _lights} -> goes_to_light(state, action, askers)
+    end
+  end
+
+  defp goes_to_light(state, %{entity: entity} = action, askers) do
+    id = make_ref()
+    state.clock.({:light_answer, entity, id}, state.timing.light_answer)
+
+    send_action(
+      %{
+        state
+        | out: state.out ++ Enum.map(askers, &{action, &1}),
+          lights: Map.put(state.lights, entity, %{id: id, action: action, next: nil})
+      },
+      action
+    )
+  end
+
+  # The last look before an action leaves the house. One that is not on the list ends as if Home Assistant refused it.
   defp send_action(%{link: {module, link}} = state, action) do
-    :ok = module.send_action(link, action)
+    if Allowed.allowed?(action),
+      do: :ok = module.send_action(link, action),
+      else: send(self(), {:home_assistant, {:refused, action, :not_allowed}})
+
     state
   end
 
@@ -463,6 +578,18 @@ defmodule Orac.House.Server do
 
   defp say_taken(state, _asker), do: state
 
+  # A key of a group is taken when the last of its lights has it.
+  defp say_all_taken(state, asker),
+    do: if(List.keymember?(askers(state), asker, 0), do: state, else: say_taken(state, asker))
+
+  # Who asked for the actions that are out, and for those that wait behind them.
+  defp askers(state) do
+    waiting =
+      for {_light, %{next: {action, askers}}} <- state.lights, one <- askers, do: {one, action}
+
+    for({action, one} <- state.out, do: {one, action}) ++ waiting
+  end
+
   defp say_not_taken(state, :nobody, _action), do: state
 
   # One press brings one message at most. So a key that a person holds repeats no more then, and nobody hears
@@ -471,7 +598,7 @@ defmodule Orac.House.Server do
     name = Enum.find_value(state.plans, &Plan.name_of(&1, action))
     Logger.warning("Not taken: #{what} for #{inspect(target)}, by #{name || "no device"}")
     send(caller, not_taken(press, target, what, name))
-    stop(%{state | out: Enum.map(state.out, &forget(&1, asker))}, press)
+    state |> forget(asker) |> stop(press)
   end
 
   defp not_taken({:tap, ref}, _target, _key, name), do: {:tapped, ref, {:not_taken, name}}
@@ -479,8 +606,19 @@ defmodule Orac.House.Server do
   defp not_taken({:push, _ref}, room_id, id, name), do: {:push_not_taken, room_id, id, name}
   defp not_taken(_a_press, target, key, name), do: {:not_taken, target, key, name}
 
-  defp forget({action, asker}, asker), do: {action, :nobody}
-  defp forget(another, _asker), do: another
+  defp forget(state, asker) do
+    lights =
+      Map.new(state.lights, fn
+        {light, %{next: {action, askers}} = line} ->
+          {light, %{line | next: {action, Enum.reject(askers, &(&1 == asker))}}}
+
+        nothing_waits ->
+          nothing_waits
+      end)
+
+    out = for {action, one} <- state.out, do: {action, if(one == asker, do: :nobody, else: one)}
+    %{state | out: out, lights: lights}
+  end
 
   # Each new wait gets a time to end in. The deadline of an older one no longer counts.
   defp deadlines(state, house) do
@@ -495,6 +633,8 @@ defmodule Orac.House.Server do
 
   defp patience({:off, _times}, timing), do: timing.long_off
   defp patience({:last_word, _activity}, timing), do: timing.last_word
+  defp patience({:power, _times}, timing), do: timing.tile_answer
+  defp patience({:light, _times}, timing), do: timing.light_answer
   defp patience({_request, {:television, 0, true}}, timing), do: timing.television_silence
   defp patience({_request, {:television, _level, _plays?}}, timing), do: timing.television_step
 
@@ -550,12 +690,12 @@ defmodule Orac.House.Server do
   end
 
   defp repeat(state, hold_ref, %{id: {_caller, target, key} = id} = hold) do
-    with {:ok, [action], house} <- find_actions(state, target, key),
-         false <- busy?(state, action) do
-      pause = pause(key, action, state.timing)
+    with {:ok, actions, house} <- find_actions(state, target, key),
+         false <- Enum.any?(actions, &busy?(state, &1)) do
+      pause = pause(key, List.first(actions), state.timing)
       state.clock.({:repeat, hold_ref}, pause)
       hold = %{hold | pause: pause, left: one_less(hold.left), allowed: hold.allowed - 1}
-      perform(put_in(state.holds[hold_ref], hold), [action], house, {hold_ref, id})
+      perform(put_in(state.holds[hold_ref], hold), actions, house, {hold_ref, id})
     else
       {:error, _reason} -> stop(state, hold_ref)
       _still_out -> look_again(state, hold_ref)
@@ -570,8 +710,9 @@ defmodule Orac.House.Server do
     state
   end
 
-  # The sound gets louder slowly, so that a person can stop where they want.
+  # The sound gets louder slowly, so that a person can stop where they want. So does a light, up and down.
   defp pause(:volume_up, _action, timing), do: timing.louder
+  defp pause(key, _action, timing) when key in @levels, do: timing.brighter
 
   # A hub holds one key at a time. The next one waits for that. If it came sooner, the keys would pile
   # up in Home Assistant, and the screen would go on after the finger is up.
@@ -598,7 +739,13 @@ defmodule Orac.House.Server do
     %{state | holds: Map.delete(state.holds, hold_ref)}
   end
 
-  defp rooms(state), do: Enum.map(state.plans, &State.room(state.house, &1))
+  # The whole house is there only while something is in it.
+  defp rooms(state) do
+    for plan <- state.plans,
+        room = State.room(state.house, plan),
+        not room.house? or room.devices != [],
+        do: room
+  end
 
   defp publish(state) do
     rooms = rooms(state)

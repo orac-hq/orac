@@ -45,6 +45,13 @@ defmodule Orac.HomeAssistant.StandIn do
       StandIn.text_field("home/loft", :closed)
       StandIn.text("home/loft")
 
+      # A person uses a wall switch, or another app. The light or the plug goes on, or it goes off.
+      StandIn.wall_switch("light.living_room_ceiling")
+
+      # A light or a plug has no power, eg because a person pulled it out. Later it has power again.
+      StandIn.cut_power("light.living_room_ceiling")
+      StandIn.give_power("light.living_room_ceiling")
+
   An activity takes 3 seconds to start. The option `:start_time` changes that, in milliseconds. A
   hub starts one activity at a time, and the next push waits for the end of that start. A push on the
   activity that the hub names already does nothing. Home Assistant is done with a push when the start ends, and the hub
@@ -72,6 +79,11 @@ defmodule Orac.HomeAssistant.StandIn do
   place of the one before. A Roku takes each text, one letter in the time of one key, and it adds it to the one before
   until Back or Home. A key that goes out before a text takes one letter away. One of those too many leaves the field, and
   the text goes nowhere. Nobody knows if a real one does that.
+
+  A light and a plug take 0.3 seconds, and the option `:light_time` changes that. The option `:lights` says what a light can
+  do, by its entity and in the words of Home Assistant, eg `%{"light.porch" => ["onoff"]}`. A light that is not there can do
+  everything. One that comes on shines as it did the last time. One that hangs, by `stop_taking_keys/1`, ends each action
+  with an error.
   """
 
   @behaviour Orac.HomeAssistant
@@ -80,9 +92,27 @@ defmodule Orac.HomeAssistant.StandIn do
 
   require Logger
 
-  alias Orac.{Harmony, House.Appliance, House.Key, House.Plan, House.TypedText}
+  alias Orac.{Harmony, House.Appliance, House.Key, House.OnOff, House.Plan, House.TypedText}
 
-  @services ~w(turn_on turn_off toggle send_command volume_set volume_mute)
+  @services ~w(turn_on turn_off send_command volume_set volume_mute)
+
+  # The made-up house: what its lights can do, as far as it is not everything, and what is on when the app starts.
+  @lights %{
+    "light.living_room_ceiling" => ["color_temp"],
+    "light.kitchen_worktop" => ["brightness"],
+    "light.stairs" => ["onoff"],
+    "light.porch" => ["onoff"],
+    "light.garden" => ["onoff"]
+  }
+  @on_at_the_start ["switch.living_room_christmas_tree"]
+
+  # What a light says only while it is on.
+  @dark %{
+    "brightness" => nil,
+    "color_mode" => nil,
+    "color_temp_kelvin" => nil,
+    "hs_color" => nil
+  }
 
   @impl Orac.HomeAssistant
   def start_link(opts),
@@ -148,6 +178,19 @@ defmodule Orac.HomeAssistant.StandIn do
   @spec text(String.t(), GenServer.server()) :: String.t()
   def text(room, server \\ __MODULE__), do: GenServer.call(server, {:text, room})
 
+  @doc "Turns a light or a plug on or off, with no push in the app."
+  @spec wall_switch(String.t(), GenServer.server()) :: :ok
+  def wall_switch(entity, server \\ __MODULE__),
+    do: GenServer.call(server, {:wall_switch, entity})
+
+  @doc "Takes the power away from a light or a plug."
+  @spec cut_power(String.t(), GenServer.server()) :: :ok
+  def cut_power(entity, server \\ __MODULE__), do: GenServer.call(server, {:cut_power, entity})
+
+  @doc "Gives that light or that plug its power back. It is then as it was."
+  @spec give_power(String.t(), GenServer.server()) :: :ok
+  def give_power(entity, server \\ __MODULE__), do: GenServer.call(server, {:give_power, entity})
+
   @impl GenServer
   def init(opts) do
     start_time = Keyword.get(opts, :start_time, 3_000)
@@ -162,6 +205,10 @@ defmodule Orac.HomeAssistant.StandIn do
       deaf_time: Keyword.get(opts, :deaf_time, 10_000),
       wake_time: Keyword.get(opts, :wake_time, 5_500),
       late_time: Keyword.get(opts, :late_time, 33_000),
+      light_time: Keyword.get(opts, :light_time, 300),
+      lights: Keyword.get(opts, :lights, @lights),
+      last_lit: %{},
+      no_power: %{},
       plans: [],
       things: [],
       reports: %{},
@@ -186,7 +233,7 @@ defmodule Orac.HomeAssistant.StandIn do
   # What was there before stays as it is.
   defp take(state, plans) do
     things = for plan <- plans, thing <- plan.things, uniq: true, do: thing
-    reports = plans |> reports(things) |> Map.merge(state.reports)
+    reports = plans |> reports(things, state.lights) |> Map.merge(state.reports)
     %{state | plans: plans, things: things, reports: reports}
   end
 
@@ -250,6 +297,23 @@ defmodule Orac.HomeAssistant.StandIn do
   def handle_call({:text, room}, _from, state),
     do: {:reply, Map.get(state.texts, keyboard(state, room).remote, ""), state}
 
+  def handle_call({:wall_switch, entity}, _from, state) do
+    turn = if state.reports[entity].state == "on", do: "turn_off", else: "turn_on"
+    [domain | _id] = String.split(entity, ".")
+    {:reply, :ok, act(state, %{service: "#{domain}.#{turn}", entity: entity, data: %{}})}
+  end
+
+  # An entity that is away says only what it can do.
+  def handle_call({:cut_power, entity}, _from, state) do
+    state = put_in(state.no_power[entity], state.reports[entity])
+    {:reply, :ok, change(state, entity, "unavailable", dark(entity))}
+  end
+
+  def handle_call({:give_power, entity}, _from, state) do
+    {report, no_power} = Map.pop!(state.no_power, entity)
+    {:reply, :ok, say(%{state | no_power: no_power}, entity, report)}
+  end
+
   @impl GenServer
   def handle_cast({:follow, plans}, %{reports: before} = state) do
     state = take(state, plans)
@@ -269,6 +333,10 @@ defmodule Orac.HomeAssistant.StandIn do
       {:at_its_end, activity} ->
         {:noreply, start_or_wait(state, action.entity, {activity, action})}
 
+      {:lit_after, time} ->
+        Process.send_after(self(), {:light, action}, time)
+        {:noreply, state}
+
       {time, answer} ->
         Process.send_after(self(), {:answer, answer}, time)
         {:noreply, if(answer == {:done, action}, do: act(state, action), else: state)}
@@ -278,6 +346,13 @@ defmodule Orac.HomeAssistant.StandIn do
   @impl GenServer
   def handle_info({:answer, answer}, state) do
     tell(state, answer)
+    {:noreply, state}
+  end
+
+  # Home Assistant does nothing with a light that is away, and it says no word about that.
+  def handle_info({:light, action}, state) do
+    state = if is_map_key(state.no_power, action.entity), do: state, else: act(state, action)
+    tell(state, {:done, action})
     {:noreply, state}
   end
 
@@ -312,6 +387,7 @@ defmodule Orac.HomeAssistant.StandIn do
       activity != nil and starts?(state, entity, activity) -> {:at_its_end, activity}
       no_field?(state, action) -> {0, {:refused, action, "No text input field is focused"}}
       one_at_a_time?(state, action) -> {state.key_time * keys_in(action), {:done, action}}
+      light?(action) -> {:lit_after, state.light_time}
       String.ends_with?(service, @services) -> {0, {:done, action}}
       true -> {0, {:refused, action, :unknown_service}}
     end
@@ -337,6 +413,8 @@ defmodule Orac.HomeAssistant.StandIn do
 
   defp no_field?(_state, _another_action), do: false
 
+  defp light?(%{service: service}), do: String.starts_with?(service, ["light.", "switch."])
+
   # A Roku takes a text one letter at a time, and each key before it.
   defp keys_in(%{data: %{command: %TypedText{text: "Lit_" <> letters, deletes: deletes}}}),
     do: length(deletes) + String.length(letters)
@@ -345,12 +423,34 @@ defmodule Orac.HomeAssistant.StandIn do
 
   # ---- What each device says at the start
 
-  defp reports(plans, things) do
+  defp reports(plans, things, lights) do
     others = for plan <- plans, entity <- plan.entities, do: {entity, plain("off")}
+
+    lights =
+      for plan <- plans, thing <- plan.on_off, entity <- OnOff.entities(thing) do
+        on_or_off = if entity in @on_at_the_start, do: "on", else: "off"
+        {entity, %{state: on_or_off, attributes: Map.merge(can(entity, lights), dark(entity))}}
+      end
+
     off = %{"current_activity" => Harmony.power_off(), "activity_starting" => nil}
     hubs = for plan <- plans, hub <- plan.hubs, do: {hub, %{state: "off", attributes: off}}
-    Map.new(others ++ Enum.flat_map(things, &at_the_start/1) ++ hubs)
+    Map.new(others ++ lights ++ Enum.flat_map(things, &at_the_start/1) ++ hubs)
   end
+
+  defp can("light." <> _id = light, lights) do
+    ways = Map.get(lights, light, ["color_temp", "xy"])
+    whites = %{"min_color_temp_kelvin" => 2_200, "max_color_temp_kelvin" => 6_500}
+
+    Map.merge(
+      %{"supported_color_modes" => ways},
+      if("color_temp" in ways, do: whites, else: %{})
+    )
+  end
+
+  defp can(_plug, _lights), do: %{}
+
+  defp dark("light." <> _id), do: @dark
+  defp dark(_plug), do: %{}
 
   defp at_the_start(thing) do
     says =
@@ -434,22 +534,59 @@ defmodule Orac.HomeAssistant.StandIn do
     end
   end
 
+  defp act(state, %{service: "light.turn_on", entity: light, data: data}) do
+    report = state.reports[light]
+    ways = report.attributes["supported_color_modes"]
+
+    last =
+      if report.state == "on",
+        do: report.attributes,
+        else: Map.get(state.last_lit, light, at_first(ways))
+
+    change(state, light, "on", shines(ways, last, data))
+  end
+
+  defp act(state, %{service: "light.turn_off", entity: light}) do
+    lit = Map.take(state.reports[light].attributes, Map.keys(@dark))
+    state = if lit["color_mode"], do: put_in(state.last_lit[light], lit), else: state
+    change(state, light, "off", @dark)
+  end
+
   defp act(state, action), do: switch(state, action)
 
   defp switch(state, %{service: service, entity: entity}) do
-    case {String.split(service, "."), state.reports[entity]} do
-      {[_domain, "turn_on"], _report} ->
-        change(state, entity, "on", %{})
+    on_or_off = if String.ends_with?(service, ".turn_on"), do: "on", else: "off"
+    change(state, entity, on_or_off, %{})
+  end
 
-      {[_domain, "turn_off"], _report} ->
-        change(state, entity, "off", %{})
+  # A light that nobody has used yet comes on at 60 in 100, and warm.
+  defp at_first(ways) do
+    warm = if "color_temp" in ways, do: 2_700
+    %{@dark | "brightness" => 153, "color_mode" => hd(ways), "color_temp_kelvin" => warm}
+  end
 
-      {[_domain, "toggle"], %{state: "on"}} ->
-        change(state, entity, "off", %{})
+  # How a light shines after this action: as it did before, with what the action changes.
+  defp shines(["onoff"], _last, _data), do: %{"color_mode" => "onoff"}
 
-      {[_domain, "toggle"], _report} ->
-        change(state, entity, "on", %{})
-    end
+  defp shines(_ways, last, data) do
+    level =
+      if percent = data[:brightness_pct],
+        do: round(255 * percent / 100),
+        else: last["brightness"]
+
+    colour =
+      case data do
+        %{hs_color: colour} ->
+          %{"color_mode" => "xy", "hs_color" => colour}
+
+        %{color_temp_kelvin: white} ->
+          %{"color_mode" => "color_temp", "color_temp_kelvin" => white}
+
+        _the_same_colour ->
+          Map.take(last, Map.keys(@dark))
+      end
+
+    @dark |> Map.merge(colour) |> Map.put("brightness", level)
   end
 
   defp plan(state, room), do: Enum.find(state.plans, &(&1.id == room))

@@ -2,7 +2,8 @@ defmodule Orac.HouseCase do
   @moduledoc """
   A house for a test. It comes from files, as a person writes them.
 
-  The Den has a Harmony Hub, and this hub has only a few keys, so that a test can name them all. The Snug has no hub.
+  The Den has a Harmony Hub, and this hub has only a few keys, so that a test can name them all. The Snug has no hub. The
+  Barn has only things that go on and off.
 
   `start_house/2` starts a house of its own for the test. The test is its link to Home Assistant and
   its clock: `sent/0` gives the actions of the house, `say/2` says what Home Assistant would say, and
@@ -19,7 +20,7 @@ defmodule Orac.HouseCase do
   use ExUnit.CaseTemplate
 
   alias Orac.{Files, House, TestClock}
-  alias Orac.House.{Panel, Plan, Server, TypedText}
+  alias Orac.House.{Plan, Server, TypedText}
 
   @remote "remote.den"
   @speaker "media_player.den"
@@ -90,36 +91,31 @@ defmodule Orac.HouseCase do
     """
   }
 
-  # The files have no tile for a lamp or for a scene yet. So the test puts these into the plan by hand.
-  @lamp %{
-    id: "home/the-den/lamp",
-    name: "Lamp",
-    entity: "light.den",
-    turns_off?: false,
-    asks?: false,
-    on: {:state, "on"},
-    action: %{service: "light.toggle", entity: "light.den", data: %{}}
-  }
-
-  @tiles [
-    @lamp,
-    %{
-      id: "home/the-den/good-night",
-      name: "Good Night",
-      entity: "scene.night",
-      turns_off?: false,
-      asks?: false,
-      on: nil,
-      action: %{service: "scene.turn_on", entity: "scene.night", data: %{}}
-    }
-  ]
-
   # What a person puts into the Snug, by the kind of the device: the name of the file, and its type.
   @snug %{
     samsung_tv: {"television", "type: samsung-tv"},
     old_samsung_tv: {"old-television", "type: old-samsung-tv\nwithout: On, Off"},
     apple_tv: {"apple-tv", "type: apple-tv"},
     roku: {"roku", "type: roku"}
+  }
+
+  # What a person puts into the Barn. Nobody has said yet what is in the last one.
+  @barn %{
+    "reading-lamp.device" => "type: light\nentity: light.barn_reading_lamp",
+    "ceiling.device" => "type: light\nentity: light.barn_ceiling",
+    "stairs.device" => "type: light\nentity: light.barn_stairs",
+    "christmas-tree.device" => "type: light\nentity: switch.barn_christmas_tree",
+    "coffee-machine.device" => "type: switch\nentity: switch.barn_coffee_machine",
+    "freezer.device" => "type: switch\nentity: switch.barn_freezer\nask: Off",
+    "evening.device" => "type: group\ndevices: reading-lamp, coffee-machine, freezer",
+    "gate.device" => "entity: switch.barn_gate"
+  }
+
+  # What the lights of the Barn can do, in the words of Home Assistant.
+  @lights %{
+    "light.barn_reading_lamp" => ["color_temp", "xy"],
+    "light.barn_ceiling" => ["brightness"],
+    "light.barn_stairs" => ["onoff"]
   }
 
   using do
@@ -132,9 +128,6 @@ defmodule Orac.HouseCase do
 
   def remote, do: @remote
   def speaker, do: @speaker
-
-  @doc "The tile for the lamp of the Den, for a test that puts it into a plan by hand."
-  def lamp, do: @lamp
 
   @doc """
   The plan of each room that these files describe. A mistake in one of them ends the test.
@@ -174,16 +167,7 @@ defmodule Orac.HouseCase do
       for {file, text} <- devices ++ activities, into: %{}, do: {"home/The Den/" <> file, text}
 
     [den] = files |> Map.put("meta/types/harmony.device", @hub) |> plans()
-    with_tiles(den, @tiles)
-  end
-
-  @doc "The room with these tiles too, behind its own."
-  def with_tiles(plan, more) do
-    tiles = plan.tiles ++ more
-    rows = [for(%{id: id} <- tiles, do: {:tile, id, nil}), [:rest]]
-    panel = Panel.room(rows, rows, for(%{id: id} <- tiles ++ plan.devices, do: id))
-    entities = plan.entities ++ for(%{entity: entity} <- more, do: entity)
-    %{plan | tiles: tiles, entities: entities, panel: panel}
+    den
   end
 
   @doc """
@@ -199,6 +183,36 @@ defmodule Orac.HouseCase do
 
     [snug] = plans(files)
     snug
+  end
+
+  @doc """
+  The Barn, as the plans of a house with this one room. It has a light for each thing that a light can do, a Christmas tree
+  in a plug, a coffee machine, a freezer that asks before its Off, and a group. `more` has more files, by their path.
+  """
+  def barn(more \\ %{}) do
+    files = for {file, text} <- @barn, into: %{}, do: {"home/The Barn/" <> file, text}
+    files |> Map.merge(more) |> plans()
+  end
+
+  @doc """
+  What each thing in the Barn says while it is off. `on` has what those that are on say more, by their entity, eg
+  `%{"light.barn_ceiling" => %{"brightness" => 153}}`.
+  """
+  def barn_reports(on \\ %{}) do
+    entities =
+      for {_file, text} <- @barn, "entity: " <> entity <- String.split(text, "\n"), do: entity
+
+    Map.new(entities, fn entity ->
+      if says = on[entity],
+        do: {entity, switched(entity, "on", says)},
+        else: {entity, switched(entity, "off")}
+    end)
+  end
+
+  @doc "What a light or a plug says of itself. `says` is what it says beside that, eg its level."
+  def switched(entity, on_or_off, says \\ %{}) do
+    can = if ways = @lights[entity], do: %{"supported_color_modes" => ways}, else: %{}
+    %{state: on_or_off, attributes: Map.merge(can, says)}
   end
 
   defp lines(nil), do: ""

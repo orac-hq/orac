@@ -5,21 +5,27 @@ defmodule Orac.House.Device do
   - `id`: the handle for the calls in `Orac.House`, with the id of its room, eg `"home/kitchen/samsung-tv"`.
     It is unique in the house.
   - `name`: a plain name, without the room, eg `"Samsung TV"`.
-  - `state`: what the tile of the device shows, as in `Orac.House.Tile`. It is `nil` for a TV, a player and a speaker.
+  - `state`: what the tile of the device shows, as in `Orac.House.Tile`, or `:no_answer` while the device does not answer.
+    A group is `:on` while anything in it is on. It is `nil` for a TV, a player and a speaker, and for a thing that cannot
+    say whether it is on.
   - `has`: every key of this device, as `Orac.House.Key` names them, and then the ones that only its own files have, by
     their words. It stays the same, so a screen knows which keys to draw. The keys for the sound are those of what plays
     it, as `Orac.House` says.
   - `keys`: the ones of them that work now. While the hub starts an activity or turns the room off,
     only the volume and the mute work. In a room with no hub, the keys of a television work while it
     is on, and its key for on works only if Home Assistant can turn it on.
-  - `asks`: the ones of `has` that Claude presses only after a person said yes. They can turn the device off, or a file
-    of the house says so.
+  - `asks`: the ones of `has` that Claude presses only after a person said yes. They can turn a TV, a player or a speaker
+    off, or a file of the house says so. A light, a plug and a group go off at once.
   - `off?`: whether the app knows that it is off. It never knows that of a device that only a hub reaches,
     so there this is always `false`.
   - `volume`: the level that its volume keys change, as in `Orac.House.Room`.
   - `panel`: what a screen draws for it, as `Orac.House.Panel` says.
   - `words`: the keys that have another word here than in `Orac.House.Key`, eg `%{input_hdmi_1: "TV Box"}`. Each key that
     only its own files have is here too.
+  - `push`: what a push on its tile does. `:acts` turns it on or off at once, and `:opens` only opens its panel.
+  - `levels`: what each of its levels is at, from 0 to 100, eg `%{brightness: 60}`. A thing that is off has none.
+  - `chosen`: the keys that are on now, eg `[:colour_warm]`.
+  - `off_at`: when Orac turns it off, by the clock of the house, or `nil`.
   """
 
   alias Orac.House.{Key, Panel, Room, Tile}
@@ -33,21 +39,31 @@ defmodule Orac.House.Device do
     :keys,
     :off?,
     :volume,
+    :off_at,
+    push: :opens,
+    levels: %{},
+    chosen: [],
     asks: [],
     panel: %Panel{rows: []},
     words: %{}
   ]
 
+  @type state :: Tile.state() | :no_answer
+
   @type t :: %__MODULE__{
           id: String.t(),
           name: String.t(),
-          state: Tile.state(),
+          state: state(),
           has: [Key.t() | String.t()],
           keys: [Key.t() | String.t()],
           asks: [Key.t() | String.t()],
           off?: boolean(),
           volume: Room.volume() | nil,
           panel: Panel.t(),
-          words: %{optional(Key.t() | String.t()) => String.t()}
+          words: %{optional(Key.t() | String.t()) => String.t()},
+          push: :acts | :opens,
+          levels: %{optional(Panel.block()) => 0..100},
+          chosen: [Key.t()],
+          off_at: NaiveDateTime.t() | nil
         }
 end

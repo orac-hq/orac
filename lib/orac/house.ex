@@ -54,6 +54,39 @@ defmodule Orac.House do
   follows 2.5 seconds later. The tile shows `:changing` from the push on, and the keys of that hub are out of
   `keys`. In that time, another push on it changes nothing, and a push on an activity takes the "off" back.
 
+  ## A light, a plug and a group
+
+  A light, a plug and a group of them are devices that go on and off. So the tile of such a device does something itself,
+  and `push/2` takes the id of the device too. Its `push` says what a push does:
+
+  - `:acts`: it turns off what is on, and else it turns the thing on. The tile shows `:changing` until Home Assistant says
+    that the thing is so. Another push in that time sends the same once more. The tile shows `:failed` when Home
+    Assistant refuses the push, or says nothing for 10 seconds.
+  - `:opens`: the screen opens the panel of the device, where On and Off are keys, and `push/2` gives
+    `{:error, :unknown_tile}`. Such a thing cannot say whether it is on, and its `state` is `nil`. Or its file says that it
+    asks before its "off". Nobody can answer a question on a screen yet, so such an "off" is not in `keys`.
+
+  A wall switch and other apps change these things too, and every screen hears of it as of a push.
+
+  A group is on while anything in it is on. A push then turns all of it off, and else all of it on. It leaves a thing alone
+  that asks first, and one that does not answer. All lights of a room are a group, and nobody has to write a file for it.
+
+  Each of these things says for itself whether it answers, as its `state`. So it works also while `answering?` of its room
+  is `false`, eg because the hub is away.
+
+  They have keys too, and `press/2` and `tap/2` work as below:
+
+  - `:brightness_up` and `:brightness_down` go 10 points up or down, between 1 and 100, and again every 0.4 seconds while a
+    person holds the key. In a group, each light that is on goes from its own level. No press turns a light off. When all
+    are off, `:brightness_up` turns on those that have a level, at 1, and `:brightness_down` is not in `keys`.
+  - A colour turns a light on that is off. In a group, it goes to the lights that are on and have it. When none of them is
+    on, it goes to all that have it.
+  - Each light and each plug gets one action at a time. What a person asks meanwhile waits, and it becomes one action. So a
+    slow light ends where the finger stopped.
+
+  A plug or a switch whose file does not say what is in it is on no screen, because it can open a gate. The core opens no
+  lock, no door and no gate, and it turns no alarm off, whatever a file says.
+
   ## Press a key
 
   `press/2` says that a key went down, and `release/2` that a person let it go. The core sends the
@@ -139,8 +172,8 @@ defmodule Orac.House do
   - One press brings one such message at most, also when the key repeats.
   - `keys` stays as it is, because the next press can work.
   - The tile of a push shows `:failed`, and no message comes. But a push on what runs already leaves its tile
-    as it is, so that one brings `{:push_not_taken, room_id, tile_id, device}`. There, `device` is `nil` when the
-    tile has no device of the room behind it, eg a scene.
+    as it is, so that one brings `{:push_not_taken, room_id, tile_id, device}`. There, `device` is `nil` when no
+    device of the room took the push, eg because it went to the hub.
 
   The message comes when Home Assistant refuses the key. A Roku, or an Apple TV with a remote of its own in
   Home Assistant, can also hang. Then each key ends after 5 seconds, and nobody can take one back. So such a
@@ -215,7 +248,7 @@ defmodule Orac.House do
   def subscribe(server \\ Server),
     do: Phoenix.PubSub.subscribe(Orac.PubSub, Server.topic(server))
 
-  @doc "Does what the tile does."
+  @doc "Does what the tile does. The tile can be the one of a device, eg of a light."
   @spec push(String.t(), String.t(), GenServer.server()) :: :ok | {:error, refusal()}
   def push(room_id, tile_id, server \\ Server),
     do: GenServer.call(server, {:push, room_id, tile_id})

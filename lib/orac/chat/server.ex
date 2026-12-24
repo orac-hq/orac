@@ -303,8 +303,20 @@ defmodule Orac.Chat.Server do
     end
   end
 
-  defp begin_call(state, call, true), do: ask_person(state, call)
   defp begin_call(state, call, false), do: carry_out(state, call)
+
+  # Nobody has to say yes to what a light or a plug does not do now. A television can take the same key some seconds
+  # later, eg when its room has started.
+  defp begin_call(state, %{act: :press, device: %{state: now, keys: works}} = call, true)
+       when now != nil do
+    cond do
+      Enum.any?(call.keys, &(&1 in works)) -> ask_person(state, call)
+      now == :no_answer -> done(state, call, {:refused, :no_answer})
+      true -> done(state, call, {:refused, :no_such_key})
+    end
+  end
+
+  defp begin_call(state, call, true), do: ask_person(state, call)
 
   defp done(state, call, outcome),
     do: next(%{state | turn: Turn.result(state.turn, call, outcome), step: nil})
@@ -355,19 +367,12 @@ defmodule Orac.Chat.Server do
   ## Pushes and presses
 
   defp carry_out(state, %{act: :push, room: room, tile: tile} = call) do
-    before = tile_state(state, room.id, tile.id)
-
     case House.push(room.id, tile.id, state.house) do
       :ok ->
         state = %{state | rooms: House.rooms(state.house)}
         now = tile_state(state, room.id, tile.id)
-
-        # A tile that was on and changes now is one that goes on and off in turns, eg a lamp.
-        wants = if before == :on and now == :changing, do: :off, else: :on
-
         state = add_line(state, did(call))
-        push = %{room: room.id, tile: tile.id, wants: wants}
-
+        push = %{room: room.id, tile: tile.id}
         put_in(state.pushes[newest(state)], push) |> follow_pushes() |> done(call, {:pushed, now})
 
       {:error, reason} ->
@@ -411,8 +416,10 @@ defmodule Orac.Chat.Server do
 
   defp show_press(state, press), do: {%{state | step: {:press, press}}, press}
 
-  # A key that does not work yet, but that comes when what starts in the room is there.
+  # A key that does not work yet, but that comes when what starts in the room is there. A light that does not answer has
+  # nothing to do with that.
   defp comes?(_state, _call, :changing), do: true
+  defp comes?(_state, %{device: %{state: now}}, _reason) when now != nil, do: false
 
   defp comes?(state, call, :no_answer) do
     room = room(state, call.room.id)
@@ -445,19 +452,19 @@ defmodule Orac.Chat.Server do
     |> done(call, {:pressed, pressed})
   end
 
-  # A push is done when its tile is where the push wanted it. A tile with no state has nothing to wait for.
+  # A push is done when its tile is on, also the one for off. A tile with no state has nothing to wait for.
   defp follow_pushes(state) do
     for %{kind: :did, result: :doing, id: line} <- state.lines,
         push = state.pushes[line],
-        result = pushed(tile_state(state, push.room, push.tile), push.wants),
+        result = pushed(tile_state(state, push.room, push.tile)),
         reduce: state do
       state -> change_line(state, line, result: result)
     end
   end
 
-  defp pushed(:changing, _wants), do: nil
-  defp pushed(state, wants) when state in [nil, wants], do: :ok
-  defp pushed(_failed_or_something_else, _wants), do: :failed
+  defp pushed(:changing), do: nil
+  defp pushed(state) when state in [nil, :on], do: :ok
+  defp pushed(_failed_or_something_else), do: :failed
 
   ## Rooms
 

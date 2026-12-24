@@ -41,7 +41,7 @@ defmodule OracWeb.ConnCase do
   @doc "The id on a page of the tile of a thing, in the row of its own room."
   def dom_id(id), do: OracWeb.Tiles.dom_id({Path.dirname(id), id})
 
-  @doc "The selector of that tile, eg `tile(\"home/the-den/lamp\", \"[data-state=on]\")`."
+  @doc "The selector of that tile, eg `tile(\"home/the-den/watch-tv\", \"[data-state=on]\")`."
   def tile(id, rest \\ ""), do: ~s([id="#{dom_id(id)}"]) <> rest
 
   @doc "The selector of the row of a room, or of something in it."
