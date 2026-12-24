@@ -46,13 +46,13 @@ xcodebuild -project Orac.xcodeproj -scheme Orac -destination 'platform=macOS' te
 
 The tests run on the Mac, with a made-up Orac inside the app. They open no window, and none of them uses the microphone or looks on your network. `mix precommit` does not run them, and GitHub does not run them either, because nothing of Orac runs on a Mac there.
 
-So before you send in a change of the app, or of a file in the next table, run this one in the first folder of the repo:
+So before you send in a change of the app, or of a file in the next table, run this one in the top folder of the repo:
 
 ```bash
 test/apple.zsh
 ```
 
-It runs the same tests, and looks at the code and at the app as TestFlight would get it. It takes some minutes.
+It runs the same tests, and looks at the code and at the app as TestFlight would get it. It takes about a minute.
 
 ## What the app and the pages share
 

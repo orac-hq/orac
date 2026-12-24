@@ -37,7 +37,7 @@ mkdir $folder/bin $folder/xcode $folder/home
 cat >$folder/bin/xcodegen <<'XCODEGEN'
 #!/bin/sh
 XCODEGEN
-# The file `wrong` says what is wrong with the next app, or that Apple refuses it.
+# The file `wrong` says what is wrong with the next app, that one of its tests fails, or that Apple refuses it.
 cat >$folder/bin/xcodebuild <<'XCODE'
 #!/bin/zsh
 print -r -- "$*" >>$XCODE/asked
@@ -51,7 +51,11 @@ while (($#)); do
   esac
   shift
 done
-if [[ $action == archive ]]; then
+if [[ $action == test ]]; then
+  [[ $wrong == red ]] || exit 0
+  print 'WayTests.swift:7: error: testTheWay : the list is empty'
+  exit 65
+elif [[ $action == archive ]]; then
   app=$given[-archivePath]/Products/Applications/Orac.app
   mkdir -p $app
   id=com.example.orac
@@ -96,8 +100,9 @@ forget() { rm -f $XCODE/*(N) }
 option() { plutil -extract $1 raw -o - $XCODE/options 2>/dev/null }
 
 passes "a check needs no team" "as Apple wants it" $send check
-is "$(asked | grep -c CODE_SIGNING_ALLOWED=NO)" "$(asked | wc -l | tr -d ' ')" "it signs nothing"
-is "$(asked | grep -c -e -allowProvisioningUpdates)" 0 "it uses no login"
+is "$(asked | cut -d' ' -f1 | xargs)" "test archive" "it runs the tests of the app first"
+is "$(asked | grep '^archive' | grep -c CODE_SIGNING_ALLOWED=NO)" 1 "it signs nothing"
+is "$(asked | grep -c -e -allowProvisioningUpdates -e DEVELOPMENT_TEAM)" 0 "it uses no login"
 is "$(ls $folder/home)" "" "it keeps nothing outside the repo"
 
 forget
@@ -109,6 +114,11 @@ git commit --quiet --all -m "One more line"
 refused "a commit that GitHub does not have does not go out" "not on main" $send
 is "$(asked)" "" "so Xcode did nothing"
 git push --quiet origin main
+
+forget
+print red >$XCODE/wrong
+refused "an app does not go out when one of its tests fails" "the list is empty" $send
+is "$(asked | cut -d' ' -f1 | xargs)" test "Xcode does not even make it"
 
 for wrong_app in \
   "tests:this is the app for tests" \

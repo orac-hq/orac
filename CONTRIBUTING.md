@@ -80,7 +80,7 @@ It makes the app from a commit that is on `main` at GitHub, looks at it, and sen
 - `bin/devbin testflight devices` makes a file for the registered devices of the team, with no TestFlight.
 - `bin/devbin testflight check` only makes the app and looks at it. It needs no login and no team.
 
-Run `test/apple.zsh` before you send an app. It runs the tests of the app, and GitHub does not, because nothing of Orac runs on a Mac there.
+All three run the tests of the app first, and stop when one fails. GitHub does not run these tests, because nothing of Orac runs on a Mac there.
 
 ## What a change needs
 

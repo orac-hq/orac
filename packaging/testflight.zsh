@@ -1,9 +1,9 @@
 #!/usr/bin/env zsh
-# Builds the app for the iPhone and the iPad from this commit, looks at it, and sends it to TestFlight.
+# Runs the tests of the app, builds it for the iPhone and the iPad from this commit, looks at it, and sends it to TestFlight.
 #
-#   packaging/testflight.zsh           build it, look at it, and send it to TestFlight
+#   packaging/testflight.zsh           test it, build it, look at it, and send it to TestFlight
 #   packaging/testflight.zsh devices   make dist/apple/Orac.ipa for the registered devices of the team, with no TestFlight
-#   packaging/testflight.zsh check     build it and look at it, and no more. This needs no team and no login
+#   packaging/testflight.zsh check     test it, build it and look at it, and no more. This needs no team and no login
 #
 # The app has the version of Orac, and the number of commits is the number of the build. So a build changes nothing in this
 # repo. The team at Apple is in no file here either: git config orac.appleTeam <its ten letters and digits>. Xcode signs with
@@ -50,15 +50,18 @@ fi
 # xcode <words>: Xcode says very much, so that goes into a file. When it stops, a person sees why.
 xcode() {
   if ! xcodebuild "$@" >>$out/log 2>&1; then
-    { grep -E '(^|[ :])error: ' $out/log || true } | sort -u >&2
+    { grep -a -E '(^|[ :])error: ' $out/log || true } | sort -u >&2
     fail "Xcode stopped. $out/log has all that it said"
   fi
 }
 
 rm -rf $out
 mkdir -p $out
-print "Xcode makes the app of Orac $version, build $number."
 xcodegen generate --quiet --spec native/apple/Orac/project.yml
+print 'The tests of the app run on this Mac.'
+xcode test -project native/apple/Orac/Orac.xcodeproj -scheme Orac -destination platform=macOS -derivedDataPath $out/build
+grep -a -E 'Executed [0-9]+ tests' $out/log | tail -1 || true
+print "Xcode makes the app of Orac $version, build $number."
 xcode archive -project native/apple/Orac/Orac.xcodeproj -scheme Orac -configuration Release \
   -destination generic/platform=iOS -derivedDataPath $out/build -archivePath $archive \
   MARKETING_VERSION=$version CURRENT_PROJECT_VERSION=$number $signature
