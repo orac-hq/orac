@@ -1,4 +1,4 @@
-import {underKeyboard} from "./writing"
+import {around, fieldEars, underKeyboard} from "./writing"
 
 // The text of a file on the page Files (OracWeb.FileScreens).
 //
@@ -21,7 +21,7 @@ for (const event of ["phx:text", "phx:saved"]) {
 
 export default {
   mounted() {
-    this.ears = new AbortController()
+    this.ears = fieldEars()
     const {signal} = this.ears
     this.words = this.el.querySelector("textarea")
     this.mark = this.words.dataset.mark ?? ""
@@ -29,7 +29,7 @@ export default {
     this.words.addEventListener("input", () => this.typed(), {signal})
     this.words.addEventListener("keydown", event => this.save(event), {signal})
     underKeyboard(signal)
-    visualViewport.addEventListener("resize", () => this.showLine(), {signal})
+    around.visualViewport.addEventListener("resize", () => this.showLine(), {signal})
     this.hear("text", ({text, mark}) => this.fill(text, mark))
     this.hear("saved", ({mark}) => this.mark = mark)
     this.bringBack()

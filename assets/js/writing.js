@@ -5,6 +5,10 @@ const field = () => document.querySelector(".say textarea, .type textarea, .file
 
 const onPhone = () => matchMedia("(width < 600px)").matches
 
+// Inside Home Assistant the page is in a frame. A keyboard on the glass then lies over the window around it, and only that
+// window hears of it.
+export const around = window.frameElement ? window.parent : window
+
 // Whether a keyboard on the glass covers the lower part of the page now, on a phone or on a tablet.
 export const keyboardIsUp = () => document.documentElement.classList.contains("keyboard-up")
 
@@ -36,6 +40,14 @@ export const openKeyboard = () => onPhone() || field()?.focus()
 // focus that ends late, or with its field. So it ends at the push itself.
 export const closeKeyboard = () => (onPhone() || keyboardIsUp()) && field()?.blur()
 
+// The ears of a field. They go with it, and with the page: when a frame is gone, Safari still calls its ears on the window
+// around it.
+export const fieldEars = () => {
+  const ears = new AbortController()
+  window.addEventListener("pagehide", () => ears.abort(), {signal: ears.signal})
+  return ears
+}
+
 // The keyboard of a phone comes over the page. It must not take the page along, and it must not stay behind.
 export const underKeyboard = signal => {
   // A browser takes the same function only once for an event. The field of the next page is there before the one of this page
@@ -46,18 +58,26 @@ export const underKeyboard = signal => {
   window.addEventListener("mousedown", event => event.target.closest("button") && event.preventDefault(), {signal})
   // Before another page comes. The browser's own way back says only the second of these.
   for (const leaves of ["phx:page-loading-start", "popstate"]) on(window, leaves, closeKeyboard)
-  for (const moves of ["resize", "scroll"]) on(window.visualViewport, moves, fitScreen)
+  for (const moves of ["resize", "scroll"]) on(around.visualViewport, moves, fitScreen)
   signal.addEventListener("abort", () => cover(0))
 }
 
 // The keyboard of an iPhone lies over the page, and does not make it smaller. So the page leaves out what the keyboard
 // covers. The phone also scrolls to the field by itself, which is not needed then.
 const fitScreen = () => {
-  const {height, scale} = window.visualViewport
+  const {height, scale} = around.visualViewport
   if (scale !== 1) return
 
-  cover(Math.round(window.innerHeight - height))
-  window.scrollTo(0, 0)
+  cover(Math.max(0, Math.round(lowerEdge() - height)))
+  around.scrollTo(0, 0)
+}
+
+// How far down the page goes in the window that the person sees.
+const lowerEdge = () => {
+  const {frameElement: frame, innerHeight} = window
+  if (!frame) return innerHeight
+
+  return innerHeight + around.scrollY + frame.getBoundingClientRect().top + parseFloat(getComputedStyle(frame).paddingTop)
 }
 
 // A tablet with a keyboard of its own shows only a low bar on the glass.

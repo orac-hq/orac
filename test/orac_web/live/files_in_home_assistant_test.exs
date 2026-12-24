@@ -3,6 +3,7 @@ defmodule OracWeb.FilesInHomeAssistantTest do
   use OracWeb.ConnCase, async: false
 
   import Orac.TestFolder
+  import Orac.TestInventory, only: [thing: 3]
   import OracWeb.TestSidebar, only: [through_home_assistant: 2]
   import Phoenix.LiveViewTest
 
@@ -25,14 +26,14 @@ defmodule OracWeb.FilesInHomeAssistantTest do
     write(folder, @files)
     files = TestFiles.start(folder)
     session = %{"house" => TestHouse.start(test), "files" => files}
-    %{conn: init_test_session(conn, session), folder: folder}
+    %{conn: init_test_session(conn, session), files: files, folder: folder}
   end
 
   # `answer` is what Home Assistant says when the page asks who has which right now.
-  defp open(conn, answer) do
+  defp open(conn, answer, path \\ @lamp) do
     ask = fn "config/auth/list", %{} -> answer end
     conn = conn |> through_home_assistant(@administrator) |> init_test_session(%{"ask" => ask})
-    {:ok, page, _html} = live(conn, "/files/" <> @lamp)
+    {:ok, page, _html} = live(conn, "/files/" <> path)
     page
   end
 
@@ -68,6 +69,16 @@ defmodule OracWeb.FilesInHomeAssistantTest do
       assert has_element?(page, "#trouble", words)
       assert TestFiles.on_the_disk(context.folder) == @files
     end
+  end
+
+  test "failure: without the right of now, nobody moves a thing to its other room", context do
+    areas = [{"loft", "Loft"}, {"attic", "Attic"}]
+    TestFiles.hear(context.files, areas, [thing("light.loft", "Lamp", "attic")])
+    page = open(context.conn, anna("system-users"), "")
+    question = ~s([id="difference-#{@lamp}"])
+    page |> element(question <> " button", "Home Assistant") |> render_click()
+    assert has_element?(page, question, "You are no longer an administrator of Home Assistant.")
+    assert TestFiles.on_the_disk(context.folder) == @files
   end
 
   test "failure: while Home Assistant does not answer, nothing changes", context do

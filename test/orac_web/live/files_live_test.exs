@@ -506,6 +506,12 @@ defmodule OracWeb.FilesLiveTest do
       assert_redirect(page, "/files")
     end
 
+    test "success: the name of the page leads back to the settings", %{conn: conn} do
+      page = open(conn)
+      page |> element(".name-key", "Files") |> render_click()
+      assert_redirect(page, "/settings")
+    end
+
     test "success: a mistake shows on both keys that lead there, until it is gone",
          %{conn: conn} = context do
       {:ok, rooms, _html} = live(conn, "/rooms")

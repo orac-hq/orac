@@ -242,7 +242,7 @@ defmodule OracWeb.FilesLive do
     with {:ok, person} <- Person.now(person, ask),
          {:ok, file} <- Editor.save(person, open.path, open.text, mark, files) do
       socket = assign(socket, open: OpenFile.saved(open, file), trouble: nil)
-      {:ok, socket |> push_event("saved", Map.take(file, [:path, :mark])) |> look()}
+      {:ok, push_event(socket, "saved", Map.take(file, [:path, :mark]))}
     else
       {:error, :changed} -> {:error, somebody_else(socket)}
       {:error, trouble} -> {:error, assign(socket, trouble: words(trouble))}

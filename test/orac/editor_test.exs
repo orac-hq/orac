@@ -320,6 +320,18 @@ defmodule Orac.EditorTest do
       refute Editor.comes_back?("home/Loft/tv.device", files)
     end
 
+    # After a change of a person, Orac waits a moment before it writes.
+    @tag :follows
+    test "failure: a file whose thing is gone, while another thing waits for its first file",
+         context do
+      %{files: files, folder: folder} = context
+      write(folder, "home/Loft/tv.device", "type: samsung-tv\nentity: media_player.tv\n")
+      pass(files)
+      hear(files, [thing("light.lantern", "Lantern", "loft") | @one_lamp])
+      refute Map.has_key?(on_the_disk(folder), "home/Loft/lantern.device")
+      refute Editor.comes_back?("home/Loft/tv.device", files)
+    end
+
     test "failure: with files that do not follow Home Assistant, nothing", %{files: files} do
       hear(files, @one_lamp)
       refute Editor.comes_back?(@lamp_file, files)

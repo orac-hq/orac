@@ -2199,8 +2199,13 @@ body {
     }
   }
 
-  /* On a tablet that lies on its side, the keyboard leaves little height. So everything else stands beside the text. */
+  /* On a tablet that lies on its side, the keyboard leaves little height. So the names above the text go, and everything else
+     stands beside it. */
   @media (width >= 600px) and (orientation: landscape) {
+    .keyboard-up .name-key:has(+ .file) {
+      display: none;
+    }
+
     .keyboard-up .file {
       display: grid;
       grid-template: minmax(0, 1fr) auto / minmax(0, 3fr) minmax(0, 2fr);

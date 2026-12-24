@@ -1,4 +1,4 @@
-import {closeKeyboard, underKeyboard} from "./writing"
+import {closeKeyboard, fieldEars, underKeyboard} from "./writing"
 
 // How long a text stays that nobody touches. It can be a password, and a handheld lies where everybody in the house sees it.
 const KEEP_MS = 60_000
@@ -6,7 +6,7 @@ const KEEP_MS = 60_000
 // The words for a text on the television (OracWeb.Type). They stay in the field until the device has them.
 export default {
   mounted() {
-    this.ears = new AbortController()
+    this.ears = fieldEars()
     const {signal} = this.ears
     this.words = this.el.querySelector("textarea")
     this.el.addEventListener("submit", event => this.send(event), {signal})

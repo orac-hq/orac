@@ -1,5 +1,5 @@
 import {can, hear, tell} from "./native_app"
-import {closeKeyboard, keyboardIsUp, openKeyboard, underKeyboard, writes} from "./writing"
+import {closeKeyboard, fieldEars, keyboardIsUp, openKeyboard, underKeyboard, writes} from "./writing"
 
 // The words that a person types or says to Claude (OracWeb.Chat), and the lines of the chat.
 
@@ -19,7 +19,7 @@ const isAsking = () => Boolean(document.getElementById("ask"))
 
 export const Words = {
   mounted() {
-    this.ears = new AbortController()
+    this.ears = fieldEars()
     const {signal} = this.ears
     this.el.addEventListener("submit", event => this.send(event), {signal})
     this.microphone().addEventListener("click", () => this.listens ? this.stop() : this.listen(), {signal})
