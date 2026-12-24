@@ -48,7 +48,7 @@ defmodule Orac.Chat.Server do
   # `next_key` is longer than a hub needs for one key, so no key piles up in Home Assistant. A device that hangs ends
   # a key after 2.5 seconds, and `taken` is for the case that no word comes at all, eg because Home Assistant hangs.
   #
-  # `answer` is for one answer of Claude. Its link ends by itself before that, unless something else in it hangs.
+  # `answer` is for one whole answer of Claude. Its link ends by itself before that, unless something else in it hangs.
   @timing %{
     answer: 120_000,
     question: 60_000,
@@ -62,7 +62,16 @@ defmodule Orac.Chat.Server do
   # A puck listens for some seconds after a question. A lamp says that it is on in less than a second, and `settle` is for
   # one that is slow. Home Assistant begins a new conversation after five quiet minutes, and nobody can come back to the old
   # one.
-  @timing_of_the_voice %{answer: 8_000, question: 30_000, settle: 2_000, forget: 600_000}
+  #
+  # `silence` is the longest time in which nothing of an answer comes. A short command has its whole answer after one or two
+  # seconds. One for the whole house has many calls, and Claude can write for longer than this.
+  @timing_of_the_voice %{
+    silence: 8_000,
+    answer: 20_000,
+    question: 30_000,
+    settle: 2_000,
+    forget: 600_000
+  }
 
   defstruct [
     :medium,
@@ -205,19 +214,22 @@ defmodule Orac.Chat.Server do
   end
 
   @impl true
+  def handle_info({:claude, ref, ""}, %{step: {:claude, %{ref: ref}}} = state),
+    do: {:noreply, wait_for_more(state)}
+
   def handle_info({:claude, ref, piece}, %{step: {:claude, %{ref: ref}}} = state),
-    do: {:noreply, state |> write(piece) |> show_soon()}
+    do: {:noreply, state |> wait_for_more() |> write(piece) |> show_soon()}
 
   def handle_info({request, result}, %{step: {:claude, %{task: %{ref: request}}}} = state) do
     Process.demonitor(request, [:flush])
-    {:noreply, state |> stop_time(:answer) |> hear(result) |> show()}
+    {:noreply, state |> wait_no_more() |> hear(result) |> show()}
   end
 
   def handle_info(
         {:DOWN, request, :process, _pid, _reason},
         %{step: {:claude, %{task: %{ref: request}}}} = state
       ),
-      do: {:noreply, state |> stop_time(:answer) |> trouble(:other) |> show()}
+      do: {:noreply, state |> wait_no_more() |> trouble(:other) |> show()}
 
   def handle_info({:DOWN, ref, :process, pid, _reason}, %{listener: {pid, ref}} = state),
     do: {:noreply, state |> take_back() |> show()}
@@ -301,8 +313,17 @@ defmodule Orac.Chat.Server do
     tell = &send(chat, {:claude, ref, &1})
     work = fn -> module.answer(request, tell, opts) end
     task = Task.Supervisor.async_nolink(Orac.Chat.Requests, work)
-    set_time(%{state | step: {:claude, %{task: task, ref: ref, line: nil}}}, :answer)
+
+    %{state | step: {:claude, %{task: task, ref: ref, line: nil}}}
+    |> set_time(:answer)
+    |> wait_for_more()
   end
+
+  # A page shows that Claude is still at it. Who speaks hears nothing meanwhile, so they do not wait long for a sign of it.
+  defp wait_for_more(%{medium: :page} = state), do: state
+  defp wait_for_more(state), do: set_time(state, :silence)
+
+  defp wait_no_more(state), do: state |> stop_time(:answer) |> stop_time(:silence)
 
   defp hear(state, {:ok, %{stop_reason: "tool_use", content: content}}) do
     case Turn.take(state.turn, content, state.rooms) do
@@ -765,10 +786,10 @@ defmodule Orac.Chat.Server do
 
   defp time_over(name, state), do: {:noreply, name |> over(state) |> show()}
 
-  defp over(:answer, state) do
+  defp over(name, state) when name in [:silence, :answer] do
     Logger.warning("Claude did not answer in time")
     stop_request(state)
-    trouble(state, :no_internet)
+    state |> wait_no_more() |> trouble(:no_internet)
   end
 
   defp over(:question, state), do: drop_question(state, :no_answer)

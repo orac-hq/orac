@@ -4,7 +4,8 @@ defmodule Orac.Claude do
 
   A link asks Claude one time and waits for the whole answer. Meanwhile it tells each piece of text as soon as it
   comes. A link knows nothing of the house, and it presses nothing. When Claude wants to use a button, the answer
-  has a call of a tool in it, and `Orac.Chat.Server` decides what becomes of that.
+  has a call of a tool in it, and `Orac.Chat.Server` decides what becomes of that. Calls have no text, and an answer with
+  many of them takes some seconds. So for each piece of a call, a link tells an empty piece.
 
   `config :orac, :claude` says which link the app uses, as `{module, opts}`:
 
@@ -38,7 +39,10 @@ defmodule Orac.Claude do
   """
   @type trouble :: :no_key | :no_money | :limit | :no_internet | :too_much | :other
 
-  @doc "Asks Claude, and gives the whole answer. `tell` gets each piece of its text meanwhile, in order."
+  @doc """
+  Asks Claude, and gives the whole answer. `tell` gets each piece of its text meanwhile, in order. An empty piece says that
+  something else of the answer came.
+  """
   @callback answer(request(), tell :: (String.t() -> term()), opts :: keyword()) ::
               {:ok, answer()} | {:error, trouble()}
 end

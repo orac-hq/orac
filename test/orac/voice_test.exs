@@ -283,7 +283,7 @@ defmodule Orac.VoiceTest do
   describe "an answer that takes too long" do
     @describetag :capture_log
 
-    test "failure: after 8 seconds the person hears so, and nothing goes out after that",
+    test "failure: after 8 seconds with nothing of it the person hears so, and nothing goes out after that",
          context do
       hear(context, "Watch TV")
       claude = asked()
@@ -306,6 +306,41 @@ defmodule Orac.VoiceTest do
       second = asked()
       let_pass(context.chat, 7_999)
       answers(second, "How much?")
+      assert heard() == {:says, "How much?"}
+    end
+
+    # One for the whole house has many calls, and each of them comes in many pieces with no text.
+    test "success: while something of it comes, the person waits longer", context do
+      hear(context, "Turn everything off")
+      claude = asked()
+      let_pass(context.chat, 7_999)
+      says(claude, "")
+      let_pass(context.chat, 7_999)
+      calls(claude, [press(@den, @den <> "/television", ["volume_down"])])
+      assert heard() == {:says, ""}
+    end
+
+    test "failure: they wait 20 seconds at most, also when it still comes", context do
+      hear(context, "Watch TV")
+      claude = asked()
+
+      for _second <- 1..19 do
+        let_pass(context.chat, 1_000)
+        says(claude, "")
+      end
+
+      let_pass(context.chat, 999)
+      assert Chat.open(context.chat).state == :thinking
+      let_pass(context.chat, 1)
+
+      assert heard() == {:trouble, "Claude cannot be reached."}
+      assert sent() == []
+
+      # The time of the silence is over too, so the next sentence has its own.
+      hear(context, "Louder")
+      next = asked()
+      let_pass(context.chat, 7_999)
+      answers(next, "How much?")
       assert heard() == {:says, "How much?"}
     end
   end

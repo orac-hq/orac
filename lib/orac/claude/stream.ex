@@ -29,7 +29,7 @@ defmodule Orac.Claude.Stream do
   @spec new() :: t()
   def new, do: %__MODULE__{}
 
-  @doc "Takes in the next bytes. Gives the pieces of text in them."
+  @doc "Takes in the next bytes. Gives the pieces of text in them, and an empty piece for a part of something else."
   @spec add(t(), binary()) :: {[String.t()], t()}
   def add(stream, bytes) do
     {events, [rest]} =
@@ -71,10 +71,10 @@ defmodule Orac.Claude.Stream do
     do: {[], %{stream | usage: Map.get(message, "usage", %{})}}
 
   defp take(stream, %{"type" => "content_block_start", "index" => index, "content_block" => block}),
-       do: {[], put_in(stream.blocks[index], block)}
+       do: {[""], put_in(stream.blocks[index], block)}
 
   defp take(stream, %{"type" => "content_block_delta", "index" => index, "delta" => delta}),
-    do: grow(stream, index, delta)
+    do: {[piece(delta)], grow(stream, index, delta)}
 
   defp take(stream, %{"type" => "message_delta", "delta" => delta} = event) do
     # Each number counts from the start of the answer. The API can say null for one that did not change.
@@ -97,21 +97,24 @@ defmodule Orac.Claude.Stream do
 
   defp take(stream, _a_ping_or_a_new_event), do: {[], stream}
 
+  defp piece(%{"type" => "text_delta", "text" => text}), do: text
+  defp piece(_no_text), do: ""
+
   defp grow(stream, index, %{"type" => "text_delta", "text" => text}),
-    do: {[text], stream |> append(index, "text", text) |> longer(text)}
+    do: stream |> append(index, "text", text) |> longer(text)
 
   defp grow(stream, index, %{"type" => "thinking_delta", "thinking" => text}),
-    do: {[], stream |> append(index, "thinking", text) |> longer(text)}
+    do: stream |> append(index, "thinking", text) |> longer(text)
 
   defp grow(stream, index, %{"type" => "signature_delta", "signature" => signature}),
-    do: {[], put_in(stream.blocks[index]["signature"], signature)}
+    do: put_in(stream.blocks[index]["signature"], signature)
 
   defp grow(stream, index, %{"type" => "input_json_delta", "partial_json" => json}) do
     inputs = Map.update(stream.inputs, index, json, &(&1 <> json))
-    {[], longer(%{stream | inputs: inputs}, json)}
+    longer(%{stream | inputs: inputs}, json)
   end
 
-  defp grow(stream, _index, _a_new_kind), do: {[], stream}
+  defp grow(stream, _index, _a_new_kind), do: stream
 
   defp append(stream, index, field, text),
     do: update_in(stream.blocks[index], &Map.update(&1, field, text, fn old -> old <> text end))

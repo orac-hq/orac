@@ -109,6 +109,19 @@ defmodule Orac.Claude.StreamTest do
     assert {:ok, %{content: @content}} = Stream.result(stream)
   end
 
+  # An answer that calls many buttons has no text. So this is all that shows that it still comes.
+  test "success: a part that is no text is an empty piece, and a sign of life is none" do
+    for {event, piece} <- [
+          {Enum.find(@events, &(&1[:content_block][:type] == "tool_use")), ""},
+          {Enum.find(@events, &(&1[:delta][:type] == "input_json_delta")), ""},
+          {Enum.find(@events, &(&1[:delta][:type] == "text_delta")), hd(@pieces)}
+        ] do
+      assert {[^piece], _stream} = Stream.add(started(), bytes([event]))
+    end
+
+    assert {[], _stream} = Stream.add(started(), bytes([%{type: "ping"}]))
+  end
+
   test "invariant: there is no result before the last event" do
     {_pieces, stream} = read([bytes(Enum.drop(@events, -1))])
     assert Stream.result(stream) == nil
@@ -188,11 +201,19 @@ defmodule Orac.Claude.StreamTest do
            }
   end
 
+  # The text of the answer, and the stream after it.
   defp read(parts) do
     Enum.reduce(parts, {[], Stream.new()}, fn bytes, {pieces, stream} ->
       {more, stream} = Stream.add(stream, bytes)
-      {pieces ++ more, stream}
+      {pieces ++ Enum.reject(more, &(&1 == "")), stream}
     end)
+  end
+
+  # Each block of the answer has begun, and nothing of it has come yet.
+  defp started do
+    starts = Enum.filter(@events, &(&1.type in ["message_start", "content_block_start"]))
+    {_pieces, stream} = Stream.add(Stream.new(), bytes(starts))
+    stream
   end
 
   # As the API writes them: the name of the event in a line of its own, then its data.

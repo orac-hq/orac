@@ -175,7 +175,8 @@ defmodule Orac.Claude.Api do
   defp take(asked, id, {pieces, stream}, so_far) do
     so_far = count(asked, stream, so_far)
     Enum.each(pieces, asked.tell)
-    so_far = if pieces == [], do: so_far, else: %{so_far | first: so_far.first || now()}
+    text? = Enum.any?(pieces, &(&1 != ""))
+    so_far = if text?, do: %{so_far | first: so_far.first || now()}, else: so_far
 
     case Stream.result(stream) do
       nil ->

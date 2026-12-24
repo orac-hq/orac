@@ -3,7 +3,8 @@ defmodule Orac.Chat.Call do
   One thing that Claude wants to do with the buttons of the page.
 
   `read/2` checks a call of a tool against the rooms, so what comes out of it names a room, a tile, a device and keys
-  that exist. A call that does not fit becomes `:wrong`, with words for Claude.
+  that exist. A call that does not fit becomes `:wrong`, with words for Claude. One that only leaves the room out does fit,
+  because each tile and each device is there only once.
 
   `asks?/2` says which calls need a yes of the person. It goes by what the house says of a tile and of a device, and by where
   the person is. Nothing else in the chat decides that.
@@ -199,14 +200,14 @@ defmodule Orac.Chat.Call do
   defp check("look", _all_rooms, _rooms), do: {:ok, act: :look}
 
   defp check("push_tile", input, rooms) do
-    with {:ok, room} <- find(rooms, input["room"], "room"),
+    with {:ok, room} <- room(rooms, input["room"], :tiles, input["tile"]),
          {:ok, tile} <- find(room.tiles, input["tile"], "tile") do
       {:ok, act: :push, room: room, tile: tile}
     end
   end
 
   defp check("press_keys", input, rooms) do
-    with {:ok, room} <- find(rooms, input["room"], "room"),
+    with {:ok, room} <- room(rooms, input["room"], :devices, input["device"]),
          {:ok, device} <- device(room, input["device"]),
          {:ok, keys} <- keys(input["keys"], device, room.remote) do
       {:ok, act: :press, room: room, device: device, keys: keys}
@@ -214,6 +215,16 @@ defmodule Orac.Chat.Call do
   end
 
   defp check(name, _input, _rooms), do: {:error, "There is no tool #{inspect(name)}."}
+
+  # The room with this id. When the call names none, it is the one that has the tile or the device.
+  defp room(rooms, nil, what, id) do
+    case Enum.find(rooms, fn room -> Enum.any?(Map.fetch!(room, what), &(&1.id == id)) end) do
+      nil -> find(rooms, nil, "room")
+      room -> {:ok, room}
+    end
+  end
+
+  defp room(rooms, id, _what, _id), do: find(rooms, id, "room")
 
   defp find(things, id, kind) do
     case Enum.find(things, &(&1.id == id)) do

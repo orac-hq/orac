@@ -39,6 +39,31 @@ defmodule Orac.Chat.CallTest do
     assert why == ~s(["Random"]: no such key for Box.)
   end
 
+  # A device and a tile have an id that is there only once.
+  test "success: a call can leave the room out when it names a device or a tile" do
+    files = %{
+      "home/barn/box.device" => @box,
+      "home/barn/activities/watch.activity" => "remote: box"
+    }
+
+    [barn] = for plan <- plans(files), do: State.room(%State{linked?: true}, plan)
+    keys = %{"device" => "home/barn/box", "keys" => ["ok"]}
+    tile = %{"tile" => "home/barn/watch"}
+
+    assert %{act: :press, room: ^barn, device: %{name: "Box"}} = read("press_keys", keys, [barn])
+    assert %{act: :push, room: ^barn, tile: %{name: "Watch"}} = read("push_tile", tile, [barn])
+  end
+
+  test "failure: it needs the room for what runs there, and a room that it names must fit", %{
+    rooms: rooms
+  } do
+    assert %{act: :wrong, why: why} = read("press_keys", %{"keys" => ["ok"]}, rooms)
+    assert why == "There is no room nil there. There is: home/barn."
+
+    elsewhere = %{"room" => "home/shed", "device" => "home/barn/box", "keys" => ["ok"]}
+    assert %{act: :wrong} = read("press_keys", elsewhere, rooms)
+  end
+
   test "success: it looks at all rooms, or at the one that it names", %{rooms: [barn] = rooms} do
     assert %{act: :look, room: nil} = look(%{}, rooms)
     assert %{act: :look, room: ^barn} = look(%{"room" => "home/barn"}, rooms)

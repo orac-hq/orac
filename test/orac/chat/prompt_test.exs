@@ -24,13 +24,25 @@ defmodule Orac.Chat.PromptTest do
       end
 
       for room <- rooms, device <- room.devices do
-        assert words =~ "  #{device.name} (#{device.id}): #{Enum.join(device.has, " ")}\n"
+        assert words =~ "  #{device.name} (#{device.id})"
+        assert words =~ ": #{Enum.join(device.has, " ")}\n"
 
         for keys <- Enum.chunk_every(device.has, Call.most_keys()) do
           names = Enum.map(keys, &Atom.to_string/1)
           input = %{"room" => room.id, "device" => device.id, "keys" => names}
           assert %{act: :press, device: ^device, keys: ^keys} = read("press_keys", input, rooms)
         end
+      end
+    end
+
+    # So Claude presses the group alone, and not each of its things as well.
+    test "success: a group has the ids of its things, also of those in other rooms", %{on: rooms} do
+      blankets = "home/bedroom/electric-blanket, home/living-room/heated-throw"
+
+      for medium <- [:page, :voice] do
+        words = Prompt.system(rooms, medium)
+        assert words =~ "  Blankets (home/blankets), a group of #{blankets}: power_on power_off\n"
+        assert words =~ "  Heated Throw (home/living-room/heated-throw): power_on power_off\n"
       end
     end
 
@@ -231,7 +243,8 @@ defmodule Orac.Chat.PromptTest do
                plans |> lit(%{"light.barn_stairs" => %{}}) |> lines(nil)
 
       assert Prompt.system(lit(plans, %{}), :page) =~
-               "Home (home), the whole house\n  Outside (home/outside): power_on power_off\n"
+               "Home (home), the whole house\n" <>
+                 "  Outside (home/outside), a group of home/porch: power_on power_off\n"
     end
 
     # The hub or the TV of a room can be away, and a lamp has nothing to do with that.
