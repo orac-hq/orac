@@ -45,8 +45,12 @@ defmodule Orac.JsonSocketTest do
     test "success: one of several megabytes comes whole" do
       long = String.duplicate("a", 5_000_000)
 
+      # The yes comes first, because the start waits for it only for a while.
       socket =
-        connect(fn server, yes -> say(server, yes <> frame(@text, ~s({"long": "#{long}"}))) end)
+        connect(fn server, yes ->
+          say(server, yes)
+          say(server, frame(@text, ~s({"long": "#{long}"})))
+        end)
 
       assert_receive {:from_socket, ^socket, %{"long" => ^long}}, 5_000
     end
