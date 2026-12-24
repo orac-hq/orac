@@ -1,0 +1,147 @@
+defmodule Orac.Files.TextTest do
+  use ExUnit.Case, async: true
+
+  alias Orac.Files.Text
+
+  # The lines as words and values. A line of a list has no word.
+  defp lines(text) do
+    {lines, []} = Text.read(text)
+    plain(lines)
+  end
+
+  defp plain(lines) when is_list(lines),
+    do: for(line <- lines, do: {line.word, plain(line.value)})
+
+  defp plain(value), do: value
+
+  defp wrong(text) do
+    {_lines, wrong} = Text.read(text)
+    for one <- wrong, do: {one.number, one.text}
+  end
+
+  describe "a line" do
+    for {text, lines} <- [
+          {"type: light", [{"type", "light"}]},
+          {"type:   light  ", [{"type", "light"}]},
+          {"hub name: Living Room TV", [{"hub name", "Living Room TV"}]},
+          {"power: on\nask: Off\nkeys: no\nLast: 2",
+           [{"power", "on"}, {"ask", "Off"}, {"keys", "no"}, {"Last", "2"}]},
+          {"name: Lamp # by the window", [{"name", "Lamp"}]},
+          {"name: Lamp#2", [{"name", "Lamp#2"}]},
+          {"# a note\n\n  # another one\nname: Lamp", [{"name", "Lamp"}]},
+          {"---\nname: Lamp", [{"name", "Lamp"}]},
+          {"name: 10:30", [{"name", "10:30"}]},
+          {"name: Rock & Roll!", [{"name", "Rock & Roll!"}]},
+          {"name: \"Lamp: Big # 1\" # a note", [{"name", "Lamp: Big # 1"}]},
+          {"name: 'The Cook''s Lamp'", [{"name", "The Cook's Lamp"}]},
+          {"name: \"a \\\"b\\\" \\\\\"", [{"name", "a \"b\" \\"}]},
+          {"\"HDMI 1\": TV", [{"HDMI 1", "TV"}]},
+          {"name : Lamp", [{"name", "Lamp"}]},
+          {"name: Küche 🛋", [{"name", "Küche 🛋"}]},
+          {"name:", [{"name", []}]},
+          {"name: # nothing yet", [{"name", []}]},
+          {"type: light\r\nname: Lamp\r\n", [{"type", "light"}, {"name", "Lamp"}]},
+          {"type: light\t\n\t\n\t# a note", [{"type", "light"}]},
+          {"", []}
+        ] do
+      test "success: every value is text: #{inspect(text)}" do
+        assert lines(unquote(text)) == unquote(Macro.escape(lines))
+      end
+    end
+
+    test "success: a word can have words under it, or a list" do
+      text = """
+      rename:
+        HDMI 1: TV Box
+        HDMI 2: Steam
+      start:
+        - tv: On
+        - Lamp
+      stop:
+      - tv: Off
+      """
+
+      assert lines(text) == [
+               {"rename", [{"HDMI 1", "TV Box"}, {"HDMI 2", "Steam"}]},
+               {"start", [{"tv", "On"}, {nil, "Lamp"}]},
+               {"stop", [{"tv", "Off"}]}
+             ]
+    end
+
+    test "success: each line has its number, also after a note" do
+      {[type, rename], []} = Text.read("type: tv\n# a note\nrename:\n\n  Red: Stop")
+
+      assert {type.number, rename.number} == {1, 3}
+      assert [%{number: 5, word: "Red", value: "Stop", item?: false}] = rename.value
+    end
+
+    test "success: what a person cannot see makes no difference" do
+      assert lines("\uFEFFtype:\u00A0light\u200B") == [{"type", "light"}]
+      assert lines("name: Ku\u0308che") == [{"name", "Küche"}]
+    end
+  end
+
+  describe "a mistake" do
+    for {text, line, says} <- [
+          {"type:light", 1, "put a space after the colon, so: type: light"},
+          {"type:\tlight", 1, "use spaces in place of the tab"},
+          {"keys:\n\tOK: select", 2, "use spaces in place of the tab"},
+          {"name: Big\tLamp", 1, "use spaces in place of the tab"},
+          {"type light", 1, "a colon is missing. A line is a word, a colon, a space and a value"},
+          {": light", 1, "write a word in front of the colon"},
+          {"name: Lamp: Big", 1, ~s(put the value in quotation marks, so: name: "Lamp: Big")},
+          {"name: *lamp", 1, ~s(put the value in quotation marks, so: name: "*lamp")},
+          {"name: &lamp", 1, ~s(put the value in quotation marks, so: name: "&lamp")},
+          {"name: !!str lamp", 1, ~s(put the value in quotation marks, so: name: "!!str lamp")},
+          {"name: @lamp", 1, ~s(put the value in quotation marks, so: name: "@lamp")},
+          {"name: {a: b}", 1, ~s(put the value in quotation marks, so: name: "{a: b}")},
+          {"name: \"Lamp", 1, ~s(close the quotation marks, so: name: "Lamp")},
+          {"name: 'Lamp", 1, ~s(close the quotation marks, so: name: "Lamp")},
+          {"name: \"Lamp\" Big", 1, ~s(close the quotation marks, so: name: 'Lamp" Big')},
+          {"name: ' '", 1, "write something between the quotation marks"},
+          {"without: [Off, On]", 1, "leave the brackets out, so: without: Off, On"},
+          {"name: |\n  Lamp", 1, "a value stays on its line. Write it after the colon"},
+          {"name: >", 1, "a value stays on its line. Write it after the colon"},
+          {"name: Lamp\n---", 2, "take this line out"},
+          {"name: Lamp\nname: Tree", 2, "name is in line 1 already. Take one of the two out"},
+          {"name: Lamp\nName: Tree", 2, "Name is in line 1 already. Take one of the two out"},
+          {"name: Lamp\n  Big", 2, "a value stays on its line. Write this after name: Lamp"},
+          {"name: Lamp\n  type: light", 2, "start this line at the left edge"},
+          {"  name: Lamp", 1, "start this line at the left edge"},
+          {"start:\n  -", 2, "write a value after the dash"},
+          {"start:\n  - # nothing yet", 2, "write a value after the dash"},
+          {"start:\n  -tv: On", 2, "put a space after the dash, so: - tv: On"},
+          {"start:\n  - tv: On\n    tv: Off", 3, "start this line right under line 2"},
+          {"start:\n  - tv: On\n  tv: Off", 3, "start this line with a dash, as line 2"},
+          {"keys:\n  OK: a\n  - Up: b", 3, "take the dash out, as in line 2"},
+          {"keys:\n  OK:", 2, "write a value after OK:"},
+          {"keys:\n  OK: a\n  ok: b", 3, "ok is in line 2 already. Take one of the two out"}
+        ] do
+      test "failure: it says what to write: #{inspect(text)}" do
+        assert wrong(unquote(text)) == [{unquote(line), unquote(says)}]
+      end
+    end
+
+    test "invariant: a wrong line costs only itself, and what is under it" do
+      text = """
+      type light
+        a: b
+      name: Lamp
+      keys: |
+        OK: select
+      rename:
+        Up:Louder
+        Down: Quieter
+      """
+
+      assert {lines, wrong} = Text.read(text)
+      assert plain(lines) == [{"name", "Lamp"}, {"rename", [{"Down", "Quieter"}]}]
+      assert Enum.map(wrong, & &1.number) == [1, 4, 7]
+      assert Enum.map(wrong, & &1.about) == ["type light", "keys: |", "rename"]
+    end
+
+    test "invariant: a word with only wrong lines under it is not empty" do
+      assert {[], [%{number: 2}]} = Text.read("rename:\n  Up:Louder")
+    end
+  end
+end

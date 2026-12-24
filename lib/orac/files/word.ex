@@ -1,0 +1,108 @@
+defmodule Orac.Files.Word do
+  @moduledoc """
+  Compares the words that a person writes in the files.
+
+  Capitals and spaces make no difference. When nobody knows a word, `near/2` finds the one that the person probably meant.
+  """
+
+  # In a name that Orac makes from the name of a file, these have capitals.
+  @capitals ~w(tv dvd pc)
+
+  @doc "The word as Orac compares it, eg `\"hdmi 1\"` for `\"HDMI  1\"`."
+  @spec plain(String.t()) :: String.t()
+  def plain(word),
+    do: word |> String.downcase() |> String.replace(~r/\s+/u, " ") |> String.trim()
+
+  @doc """
+  The name of a file or a folder as a part of an id, eg `"guest-room"` for `"Guest Room"`.
+
+  Letters of every language stay. macOS can store `ü` as two characters, and here it is always one.
+  """
+  @spec slug(String.t()) :: String.t()
+  def slug(name) do
+    name
+    |> String.normalize(:nfc)
+    |> String.downcase()
+    |> String.replace(~r/[^\p{L}\p{N}]+/u, "-")
+    |> String.trim("-")
+  end
+
+  @doc "The name of a file as a person reads it, eg `\"Watch Apple TV\"` for `\"watch-apple-tv\"`."
+  @spec title(String.t()) :: String.t()
+  def title(name) do
+    name = String.normalize(name, :nfc)
+
+    if name == slug(name),
+      do: name |> String.split("-") |> Enum.map_join(" ", &capital/1),
+      else: name
+  end
+
+  defp capital(word) when word in @capitals, do: String.upcase(word)
+  defp capital(word), do: String.capitalize(word)
+
+  @doc """
+  The one of these words that this one probably should be, or `nil` when none is near.
+
+  A word is near when few letters differ, or when it goes on after this one, as `HDMI 1` does after `HDMI`. Of two that are
+  as near, it is the one with the same start. So `Of` is `Off`, and not `On`.
+  """
+  @spec near(String.t(), [String.t()]) :: String.t() | nil
+  def near(word, words) do
+    plain = plain(word)
+
+    near =
+      for other <- words, distance = how_near(plain, plain(other)) do
+        {distance, -:binary.longest_common_prefix([plain, plain(other)]), other}
+      end
+
+    near |> Enum.min_by(&Tuple.delete_at(&1, 2), fn -> {0, 0, nil} end) |> elem(2)
+  end
+
+  # How many letters differ, or `nil` when that is too much.
+  defp how_near(word, other) do
+    more = String.length(other) - String.length(word)
+    most = div(String.length(word), 5) + 1
+
+    cond do
+      String.length(word) > 2 and String.starts_with?(other, word) -> more
+      abs(more) > most -> nil
+      true -> Enum.find([distance(word, other)], &(&1 <= most))
+    end
+  end
+
+  @doc "The end of a message about a word that nobody knows, eg `\". Is it HDMI 2?\"`. It is empty when no word is near."
+  @spec hint(String.t(), [String.t()]) :: String.t()
+  def hint(word, words), do: word |> near(words) |> is_it()
+
+  @doc "The same end of a message, about the word that it should be, or about none."
+  @spec is_it(String.t() | nil) :: String.t()
+  def is_it(nil), do: ""
+  def is_it(word), do: ". Is it #{word}?"
+
+  # How many letters differ. Two letters that changed places count as one. A row of the table has the distance from the
+  # first letters of `from` to each start of `to`, and each row comes from the two before it.
+  defp distance(from, to) do
+    to = String.graphemes(to)
+    first = Enum.to_list(0..length(to))
+
+    {row, _row_before, _letter} =
+      from
+      |> String.graphemes()
+      |> Enum.reduce({first, first, nil}, fn letter, {row, before, previous} ->
+        left = hd(row) + 1
+        {[left | row(to, row, [nil | before], left, {previous, letter}, nil)], row, letter}
+      end)
+
+    List.last(row)
+  end
+
+  defp row([], _row, _before, _left, _letters, _other_before), do: []
+
+  defp row([other | to], [diagonal, up | row], [earlier | before], left, letters, other_before) do
+    {previous, letter} = letters
+    changed = if letter == other, do: diagonal, else: diagonal + 1
+    swapped = if previous == other and letter == other_before, do: earlier + 1, else: changed
+    cell = Enum.min([up + 1, left + 1, changed, swapped])
+    [cell | row(to, [up | row], before, cell, letters, other)]
+  end
+end
