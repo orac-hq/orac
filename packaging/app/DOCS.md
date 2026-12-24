@@ -49,6 +49,22 @@ Each message goes to Anthropic, with the names of your rooms and devices, and wi
 - **For one day, in Orac:** `Limit for Claude` is in US dollars, for the whole house. It is 2 at first, and with 0, Claude is off. At the limit, the chat says "Claude has done enough for today. All buttons still work." The next day begins at midnight. An answer that has begun goes on to its end, so a day can cost some cents more.
 - **For one month, at Anthropic:** set [a limit there](https://platform.claude.com/spending/spend-limits) too. Orac counts with the prices of 24 December 2026, and nothing tells it when they change.
 
+## Voice
+
+If you have a voice assistant in Home Assistant, you can also speak to Orac. That needs your key for Claude, as above. This part is new, and nobody has used it in a real home yet.
+
+1. In Home Assistant, open `Settings` and `Devices & services`. On the card `Orac`, push `Add`, and then `Submit`.
+2. Open `Settings` and `Voice assistants`, and there your assistant. Under `Conversation agent`, choose `Orac`. Under `Speech-to-text`, take one that writes down every sentence, eg `Whisper`. `Speech-to-Phrase` knows only its own phrases.
+3. Turn `Prefer handling commands locally` off, and push `Update`. If it is on, Home Assistant does some commands without Orac. Then nobody asks before a freezer goes off.
+
+So far, the voice turns off only what needs no question, eg a lamp. Orac asks before the rest goes off, eg a TV, a freezer or a whole room. It does not understand a spoken yes yet, so the rest stays on.
+
+Give your voice device an area in Home Assistant. "Turn the lights off" then means the lights of that room. Orac does not know where a phone is, so say the room there too.
+
+Orac gets only the words, and never the sound. Each command goes to Anthropic as a message in the chat does, with the room of the device. If a film wakes the device by mistake, the next words of the film go there too.
+
+Under `Configuration`, `Claude for the voice` is `haiku` or `sonnet`. Both did nearly every command of our tests, and `sonnet` costs about 15 times as much. The limit for one day counts the chat and the voice.
+
 ## Updates and backups
 
 Home Assistant says when there is a new version. Turn on `Create backup before updating` first. With that backup, you can go back to the old version.
@@ -64,7 +80,7 @@ If something does not work, the log can say more:
 3. Do again what did not work. Then open `Log` on the page of this app, and copy the lines.
 4. Turn `Detailed log` off again in the same way, because it writes down each push in your home.
 
-Open an issue on [GitHub](https://github.com/builtwith-orac/orac/issues), and add the lines. They never have your key for Claude or a text that you typed, eg a password. But they name your rooms and devices, and each key that you pushed, eg the numbers of a PIN for the TV. Everybody can read an issue, so take out what you want to keep to yourself.
+Open an issue on [GitHub](https://github.com/builtwith-orac/orac/issues), and add the lines. They never have your key for Claude, or what you typed or said, eg a password. But they name your rooms and devices, and each key that you pushed, eg the numbers of a PIN for the TV. Everybody can read an issue, so take out what you want to keep to yourself.
 
 Report a security problem in private, as [SECURITY.md](https://github.com/builtwith-orac/orac/blob/main/SECURITY.md) says.
 

@@ -65,6 +65,17 @@ environment:
 
 The key is now in `compose.yaml`, so keep that file to yourself.
 
+## Voice
+
+If you have a voice assistant in Home Assistant, you can also speak to Orac, as [the help of the app](../packaging/app/DOCS.md#voice) says. With Docker, only the first step is different:
+
+1. In Home Assistant, open `Settings` and `Devices & services`. Push `Add integration`, and choose `Wyoming Protocol`.
+2. The host is `localhost`, and the port is `10460`. This needs `network_mode: host` for Home Assistant too, as in its own guide. If Home Assistant runs on another computer, the host is the address of Orac's computer.
+
+At that port, Orac lets in only its own computer and the one in the line `HOME_ASSISTANT`. So that line needs the address of Home Assistant itself, and not the one of a proxy on another computer. If Home Assistant does not get in, `docker compose logs orac` says which address came.
+
+The voice uses the model `haiku`. For the other one, put `ORAC_VOICE_MODEL: sonnet` under `environment`, and run `docker compose up --detach orac` again.
+
 ## Update, and go back
 
 ```bash
