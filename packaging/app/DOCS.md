@@ -9,11 +9,19 @@ Orac is new. [Its page on GitHub](https://github.com/builtwith-orac/orac) says w
 
 ## The files of your house
 
-At first, Orac says "Orac is not set up yet." It reads your house from small text files, one for each device, and you write them. [This page](https://github.com/builtwith-orac/orac/blob/main/docs/files.md) has every line that they can have.
+Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TVs, players and speakers. If one is missing, give it an area in Home Assistant. With no area at all, Orac says "Orac is not set up yet." Then make your first area in Home Assistant, under `Settings` and `Areas, labels & zones`.
+
+Each of them has a small text file, and Orac writes it. In three cases, you change that file:
+
+- **For a plug,** because Orac does not know what is in it. Until you say it, Orac asks before it turns the plug off, because a freezer can be in it. Write `type: light` for a lamp, and `type: switch` for something that needs no care. With `type: heater`, for something that gets hot, Orac turns it off after 2 hours.
+- **For a switch that is no plug,** because it can open a door or a gate. Orac shows it only when you write a `type`. If a plug opens a gate, write `show: no` into its file, because everybody at home can push it.
+- **For something else than what you see,** eg another name. [This page](https://github.com/builtwith-orac/orac/blob/main/docs/files.md) has every line that a file can have.
+
+This is how you open the files:
 
 1. Install the app `Samba share` in Home Assistant, as its own page says. Then your computer can open the folders of Home Assistant.
 2. On your computer, open the folder `app_configs`, and in it the folder whose name ends in `_orac`.
-3. Make a folder `home` there, and in `home` a folder for each room, eg `living-room`. The files of your devices go into these.
+3. Open the folder `home` there. It has a folder for each room, with the files of its devices.
 
 Orac takes in a file about 2 seconds after you save it. If a line in it is wrong, `Log` on the page of this app says which one, and what to write.
 

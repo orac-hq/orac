@@ -34,15 +34,15 @@ Everybody on your home network can then push every key, also a guest. **Never op
 
 ## The files of your house
 
-At first, Orac says "Orac is not set up yet." It reads your house from small text files, one for each device, and you write them. [This page](files.md) has every line that they can have.
+Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TVs, players and speakers. If one is missing, give it an area in Home Assistant. With no area at all, Orac says "Orac is not set up yet." Then make your first area in Home Assistant, under `Settings` and `Areas, labels & zones`.
 
-They go into the folder `orac/config`, in the folder with the configuration of Home Assistant. It is not there at first, so make it, with a folder for your first room:
+Each of them has a small text file, and Orac writes it. In three cases, you change that file:
 
-```bash
-sudo mkdir -p /PATH_TO_YOUR_CONFIG/orac/config/home/living-room
-```
+- **For a plug,** because Orac does not know what is in it. Until you say it, Orac asks before it turns the plug off, because a freezer can be in it. Write `type: light` for a lamp, and `type: switch` for something that needs no care. With `type: heater`, for something that gets hot, Orac turns it off after 2 hours.
+- **For a switch that is no plug,** because it can open a door or a gate. Orac shows it only when you write a `type`. If a plug opens a gate, write `show: no` into its file, because everybody at home can push it.
+- **For something else than what you see,** eg another name. [This page](files.md) has every line that a file can have.
 
-The file of a TV there is `tv.device`, for example. The folder belongs to the user `root`, as the one of Home Assistant does, so you may need `sudo` to write there. The log calls it `/data/config`.
+The files are in the folder `orac/config/home`, in the folder with the configuration of Home Assistant. Each room has a folder there. They belong to the user `root`, as the files of Home Assistant do, so you may need `sudo` to write there. The log calls this folder `/data/config`.
 
 Orac takes in a file about 2 seconds after you save it. If a line in it is wrong, `docker compose logs orac` says which one, and what to write.
 

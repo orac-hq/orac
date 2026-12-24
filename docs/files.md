@@ -1,6 +1,6 @@
 # The files of a house
 
-Orac reads your house from small text files, one for each device and one for each activity. This page has every line, every word and every type that they can have.
+Orac reads your house from small text files, one for each device and one for each activity. It writes the files of your devices itself, from what Home Assistant has. You change one when you want something else than what you see, eg another name. This page has every line, every word and every type that they can have.
 
 You can change them with any text editor. Orac takes a new file or a changed one about 2 seconds after you save it, and an open page follows by itself.
 
@@ -10,20 +10,20 @@ Orac reads all these files, and the log says what is wrong in one. It runs the l
 
 - **The activities for the whole house**, and a step of an activity for a light, a plug, a group or a room. The log names those that you have.
 - **A switch without `type`**, if Home Assistant does not call it an outlet. Orac shows it nowhere, because it can open a gate. The log names it.
-- **`home assistant`, and the type that a device gets by itself.** Orac writes no file for a device of Home Assistant yet. It already checks each `area`, and the log says when Home Assistant has no such one.
+- **`home assistant`** in the file of the house.
 
 ## Where they are
 
 With nothing set, Orac runs the made-up house. Its files are in [`priv/made-up-house`](../priv/made-up-house), and they are a good start. Change one while Orac runs, and look at the page.
 
-For your own house, the log names the folder at each start. If it says that there is no such folder yet, make it in a terminal with `mkdir -p "<folder>"`. Orac then finds your files there without a new start. On a Mac, Finder hides a part of the path. So copy the path, push `Command`, `Shift` and `G` in Finder, and paste it there. To take another folder, start Orac with `ORAC_CONFIG=<folder>`.
+For your own house, the log names the folder at each start. Orac makes it with the first file that it writes. On a Mac, Finder hides a part of the path. So copy the path, push `Command`, `Shift` and `G` in Finder, and paste it there. To take another folder, start Orac with `ORAC_CONFIG=<folder>`.
 
 In Home Assistant OS, the folder belongs to the app Orac. [The help of the app](../packaging/app/DOCS.md) says how you open it. With Docker, the log names the folder as Orac sees it. [Orac with Docker](docker.md) says where it is on your computer.
 
 ## The folders
 
 ```text
-config/                       what a person writes
+config/                       what Orac reads
   home/                       one house
     home.location             the address of its Home Assistant
     home.orac                 the top of the page Rooms, and the order of the rooms
@@ -32,7 +32,7 @@ config/                       what a person writes
     anywhere/                 what belongs to the house and to no one room
       blankets.device         a group of things in several rooms
     living-room/              a room
-      living-room.room        only when the area has another name
+      living-room.room        when the area has another name, or the room is empty
       living-room.orac        the panel of the room
       lamp.device             a device
       lamp.orac               a panel of its own
@@ -48,6 +48,34 @@ A lamp needs only its `.device` file.
 Orac keeps three names of folders for itself. No room can be called `activities` or `anywhere`, and no house can be called `meta`. A file in the wrong folder does not count, and a message says where it goes.
 
 The path of a file is its id, eg `home/living-room/lamp`. The folders `activities` and `anywhere` are not a part of it, so the id of `home/anywhere/blankets.device` is `home/blankets`. A line can name a thing with these two folders or without them. Capitals and spaces make no difference.
+
+## What Orac writes itself
+
+Orac writes a file for each light, plug, switch, TV, player and speaker that has an area in Home Assistant:
+
+```yaml
+type: light
+entity: light.living_room_lamp
+```
+
+- **The folder** is the one of its area, eg `living-room`. Each area gets a folder, also one with nothing in it.
+- **The name** is the one in Home Assistant, without the room in front. So `Living Room Lamp` gets the file `lamp.device`, and a second one gets `lamp-2.device`.
+- **The type** comes from Home Assistant too, eg `apple-tv`. A type of your own comes first, if its line `fits` has the integration. For a plug or a switch, Orac leaves `type` out, because only you know what is in it. Write it yourself, eg `type: light` for a lamp.
+
+A scene and a script get no file. Neither does a thing that is hidden or disabled in Home Assistant.
+
+Orac writes only when it has a Home Assistant. Without one, eg in the made-up house, the files stay as they are.
+
+Orac follows each later change in Home Assistant, and these rules hold:
+
+- **Your files stay yours.** Orac changes and deletes only files that it wrote, and that nobody has changed since. It can move a file of yours, as the next rule says.
+- **A thing with another area moves.** Its file and its `.orac` file go to the new room. A file that you have put into some other room stays there.
+- **A file that you delete comes back,** as long as the thing has its area. To hide the thing, write `show: no` into its file.
+- **A thing that you remove, hide or disable in Home Assistant** loses its file, if Orac wrote it. The same holds when you remove its area. A thing that is only missing for a while keeps its file.
+- **One file can have several things,** eg all bulbs of a chandelier. The files that Orac wrote for them in that room then go away.
+- **An area with another name keeps its folder.** Orac writes the new name into the file of the room, eg `area: Studio`.
+
+Orac waits until you are ready: after your last change in the folder, 10 seconds pass before it does something by itself. While it cannot read one of your files, it writes nothing. If it may not write into the folder, your house works all the same.
 
 ## How a line looks
 
@@ -274,7 +302,7 @@ A type says what a kind of device can do. These come with Orac. Each name opens 
 
 <!-- end -->
 
-The last column has the integration of Home Assistant whose devices will get this type by themselves.
+The last column has the integration of Home Assistant whose devices get this type by themselves.
 
 ## A type of your own: a `.device` file in `meta/types/`
 
