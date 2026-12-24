@@ -12,6 +12,7 @@ defmodule Orac.Application do
   def start(_type, _args) do
     Orac.SecretFreeFormatter.install()
     Orac.CrashReports.install()
+    Orac.DetailedLog.start()
 
     children =
       [

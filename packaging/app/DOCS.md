@@ -38,7 +38,13 @@ A backup has your key for Claude in it. So keep a backup that you download as sa
 
 ## Help
 
-If something does not work, open an issue on [GitHub](https://github.com/builtwith-orac/orac/issues). Add the lines from `Log` on the page of this app. They have no password and no key in them. But they can name your rooms and devices, and everybody can read an issue. So take out what you want to keep to yourself.
+If something does not work, the log can say more:
+
+1. On the page of this app, open `Configuration`, and push `Show unused optional configuration options`.
+2. Turn on `Detailed log`, and push `Save`. Then Home Assistant asks for a restart of Orac: push `Restart`.
+3. Do again what did not work. Then open `Log` on the page of this app.
+
+Open an issue on [GitHub](https://github.com/builtwith-orac/orac/issues), and add these lines. They have no password and no key in them. But they can name your rooms and devices, and everybody can read an issue. So take out what you want to keep to yourself.
 
 Report a security problem in private, as [SECURITY.md](https://github.com/builtwith-orac/orac/blob/main/SECURITY.md) says.
 

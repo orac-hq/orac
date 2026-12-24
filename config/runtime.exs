@@ -29,7 +29,8 @@ config :orac, OracWeb.Endpoint, http: [port: String.to_integer(port)]
 # that is the folder `config` in the one for the data. Both folders can be empty, or not there yet.
 #
 # `ORAC_CLAUDE_KEY=<key>` lets the chat ask Claude, and `ORAC_CLAUDE_LIMIT=<US dollars>` says how much that may cost in one
-# day (Orac.Claude.Settings). Inside Home Assistant OS, both are on the page of the app.
+# day (Orac.Claude.Settings). `ORAC_DETAILED_LOG=true` also writes each push and each command into the log
+# (Orac.DetailedLog). Inside Home Assistant OS, all three are on the page of the app.
 #
 # The app answers under each address and each name that only a home network has, eg `orac.local` (lib/orac_web/at_home.ex).
 # `PHX_HOST=orac.example.org` adds a name of your own.

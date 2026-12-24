@@ -5,5 +5,8 @@ configuration:
   claude_limit:
     name: Limit for Claude
     description: The most that Claude may cost in one day, for the whole house, in US dollars. It does nothing yet, because Orac does not count the cost. So set a limit on platform.claude.com.
+  detailed_log:
+    name: Detailed log
+    description: The log then also has each push and each command. It never has what a person types.
 network:
   4650/tcp: Orac's page for the phones and the tablets at home, with no login. Open and close it in Orac, on the page Rooms, because Orac finds a free number for it.
