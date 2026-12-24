@@ -491,6 +491,18 @@ defmodule Orac.House.OnOffTest do
       assert device.asks == []
     end
 
+    test "success: it says what is in it, in the order of its file, and nothing that is hidden" do
+      [barn] =
+        barn(%{
+          "home/The Barn/work.device" =>
+            "type: group\ndevices: coffee machine, hall, reading lamp",
+          "home/The Barn/hall.device" => "type: light\nentity: light.barn_stairs\nshow: no"
+        })
+
+      assert device(barn_with(), "home/the-barn/work", barn).members == [@coffee, @lamp]
+      assert device(barn_with(), @lamp, barn).members == []
+    end
+
     # The group of the whole house can hold things of each room.
     test "success: one of the whole house holds things of several rooms" do
       lamp = "type: light\nentity: light.cellar"
@@ -507,7 +519,10 @@ defmodule Orac.House.OnOffTest do
       state = barn_with(%{"light.barn_stairs" => %{}}, cellar)
       room = State.room(state, house)
       assert %{house?: true, tiles: [], lights: nil, remote: nil, volume: nil} = room
-      assert [%{name: "All Lights", state: :on, push: :acts}] = room.devices
+      assert [%{name: "All Lights", state: :on, push: :acts, members: lights}] = room.devices
+
+      assert Enum.sort(lights) ==
+               Enum.sort(["home/the-cellar/lamp", @ceiling, @lamp, @stairs, @tree])
 
       assert sent(state, "home/all-lights", house) == [
                {"light.barn_stairs", "turn_off", %{}},

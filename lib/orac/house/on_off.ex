@@ -193,6 +193,7 @@ defmodule Orac.House.OnOff do
       id: thing.id,
       name: thing.name,
       state: state,
+      members: tiles(thing),
       has: has,
       keys: Enum.filter(has, &match?({:ok, _actions, _wanted}, press(&1, thing, known))),
       asks: asks,

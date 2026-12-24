@@ -8,6 +8,8 @@ defmodule Orac.House.Device do
   - `state`: what the tile of the device shows, as in `Orac.House.Tile`, or `:no_answer` while the device does not answer.
     A group is `:on` while anything in it is on. It is `nil` for a TV, a player and a speaker, and for a thing that cannot
     say whether it is on.
+  - `members`: the ids of what is in a group, in its order, without what nobody sees. Each of them is a device of its own,
+    and it can be in another room. For anything else, this is empty.
   - `has`: every key of this device, as `Orac.House.Key` names them, and then the ones that only its own files have, by
     their words. It stays the same, so a screen knows which keys to draw. The keys for the sound are those of what plays
     it, as `Orac.House` says.
@@ -46,6 +48,7 @@ defmodule Orac.House.Device do
     :playing,
     :off_at,
     push: :opens,
+    members: [],
     levels: %{},
     chosen: [],
     asks: [],
@@ -60,6 +63,7 @@ defmodule Orac.House.Device do
           id: String.t(),
           name: String.t(),
           state: state(),
+          members: [String.t()],
           has: [Key.t() | String.t()],
           keys: [Key.t() | String.t()],
           asks: [Key.t() | String.t()],
