@@ -28,7 +28,7 @@ In Home Assistant OS, the folder belongs to the app Orac. [The help of the app](
 config/                       what a person writes
   home/                       one house
     home.location             the address of its Home Assistant
-    home.orac                 the first row on the page Rooms
+    home.orac                 the top of the page Rooms, and the order of the rooms
     activities/               the activities for the whole house
       good-night.activity
     anywhere/                 what belongs to the house and to no one room
@@ -189,12 +189,15 @@ name: Our House
 
 ## A panel: `.orac`
 
+A panel says what stands on a page, and in which row. A device, a type, an activity, a room and the house can each have one. Without a file, Orac takes a standard one.
+
 A line is a row, and a comma puts two things beside each other. Each word is one that a person sees.
 
 - **A key** goes by the word on it, eg `On` or `HDMI 1`.
 - **A block** is several keys that belong together, eg `Remote`.
-- **In the panel of a room**, a device or an activity goes by its name, eg `Reading Lamp`.
-- **`...`** is everything that no line names. A room without this line shows a new device only after you write its name there too.
+- **In the panel of a room**, a device or an activity goes by its name, eg `Reading Lamp`. The first line is the row of the room on the page `Rooms`. Put its activities there, because the remote of the room has only these. The other lines are its page `Devices`.
+- **In `home.orac`**, the first line has what is for the whole house, eg a group. Below it, the names of the rooms give their order, as in [the one of the made-up house](../priv/made-up-house/home/home.orac). The other rooms come after them, by name.
+- **`...`** is everything that no line names. Without it, the panel of a room shows only what it names, and a new device is on no page. The same goes for `home.orac`.
 - **`[PlayStation](HDMI 2)`** gives a key or a device a word of your own.
 - **A line that starts with `#`** is a note here too.
 
