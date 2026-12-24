@@ -1,4 +1,4 @@
-# It has no Mute. It sleeps on, with no error, when a wake comes in the first seconds after its Off.
+# An Apple TV. It has no Mute. It sleeps on, with no error, when a wake comes in the first seconds after its Off.
 type: player
 fits: apple_tv
 connect first: yes

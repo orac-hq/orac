@@ -55,10 +55,12 @@ defmodule Orac.Files.Fields do
   ]
 
   # A type holds nothing of a house, so that other people can use it.
-  @in_a_type [:type, :rename, :without, :keys, :inputs, :ask, :off_after, :wakes_by]
+  @in_a_type [:rename, :without, :keys, :inputs, :ask, :off_after, :wakes_by]
 
   # A type can come from a stranger, so it cannot have these.
   @of_a_house [:entity, :hub, :hub_name, :sound, :input, :all, :devices, :seen_by]
+
+  @builds_on {:type, "type", :text, "The type that this one builds on."}
 
   @type_only [
     {:fits, "fits", :words,
@@ -100,7 +102,7 @@ defmodule Orac.Files.Fields do
 
   @lines %{
     device: @device,
-    type: Enum.filter(@device, &(elem(&1, 0) in @in_a_type)) ++ @type_only,
+    type: [@builds_on | Enum.filter(@device, &(elem(&1, 0) in @in_a_type))] ++ @type_only,
     activity: @activity,
     room: @room,
     location: @location

@@ -1,5 +1,5 @@
-# A thing behind a Harmony Hub takes these commands, as far as its own type can do them. Where the hub has another command
-# for the same key, or none, the file of the thing says so.
+# A Harmony Hub. A thing behind it takes these commands, as far as its own type can do them. Where the hub has another
+# command for the same key, or none, the file of the thing says so.
 #
 # A hub can miss a key that goes up as soon as it goes down. So it holds each one for longer than its slowest answer on
 # the Wi-Fi.

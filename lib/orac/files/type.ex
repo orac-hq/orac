@@ -142,8 +142,9 @@ defmodule Orac.Files.Type do
 
   defp cannot(_plain, word), do: "nothing can #{word}#{Word.hint(word, abilities())}"
 
-  # Every key that a thing with these abilities can have.
-  defp keys_of(can) do
+  @doc "Every key that a thing with these words after `can` can have."
+  @spec keys_of([String.t()]) :: [Key.t()]
+  def keys_of(can) do
     for word <- can, {_block, actions, keys} = @can[word], key <- actions ++ keys, do: key
   end
 

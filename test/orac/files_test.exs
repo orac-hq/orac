@@ -315,6 +315,14 @@ defmodule Orac.FilesTest do
     end
   end
 
+  # A person copies these. So each one is a file of the house above, which has no mistake.
+  test "invariant: each example on the page for people works" do
+    page = File.read!("docs/files.md")
+    examples = Regex.scan(~r/^`config\/([^`]+)`:\n\n```\w+\n(.+?)^```$/ms, page)
+    assert [_ | _] = examples
+    for [_all, path, text] <- examples, do: assert({path, @house[path]} == {path, text})
+  end
+
   describe "a group" do
     test "success: it takes everything of a type, or the devices that it names", %{things: things} do
       assert things["home/blankets"].members == ["home/bedroom/blanket"]

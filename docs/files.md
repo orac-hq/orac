@@ -1,0 +1,310 @@
+# The files of a house
+
+Orac reads your house from small text files, one for each device and one for each activity. This page has every line, every word and every type that they can have.
+
+You can change them with any text editor. Orac takes a new file or a changed one about 2 seconds after you save it, and an open page follows by itself.
+
+## What Orac does with them today
+
+Orac reads all these files, and the log says what is wrong in one. It runs the TVs, the players and the speakers, and the activities of each room. The rest comes later:
+
+- **Lights, switches, plugs and groups**, and the activities for the whole house. The log names those that you have.
+- **`off after`.** Nothing goes off by itself yet, so do not count on it for a heater or a blanket.
+- **`ask`.** Claude asks you first, but a push with your hand does not show a question yet.
+- **`area`, `home assistant` and the type that a device gets by itself.** Orac does not look for devices in Home Assistant yet.
+
+## Where they are
+
+With nothing set, Orac runs the made-up house. Its files are in [`priv/made-up-house`](../priv/made-up-house), and they are a good start. Change one while Orac runs, and look at the page.
+
+For your own house, the log names the folder at each start: `The files of the house are in ...`. On a Mac, Finder hides a part of that path. So copy the path, push `Command`, `Shift` and `G` in Finder, and paste it there. To take another folder, start Orac with `ORAC_CONFIG=<folder>`.
+
+## The folders
+
+```text
+config/                       what a person writes
+  home/                       one house
+    home.location             the address of its Home Assistant
+    home.orac                 the first row on the page Rooms
+    activities/               the activities for the whole house
+      good-night.activity
+    anywhere/                 what belongs to the house and to no one room
+      blankets.device         a group of things in several rooms
+    living-room/              a room
+      living-room.room        only when the area has another name
+      living-room.orac        the panel of the room
+      lamp.device             a device
+      lamp.orac               a panel of its own
+      activities/             the activities of this room
+        watch-tv.activity
+        watch-tv.orac         a panel of its own
+  meta/                       what belongs to no house
+    types/                    types of your own, and their panels
+```
+
+A lamp needs only its `.device` file.
+
+Orac keeps three names of folders for itself. No room can be called `activities` or `anywhere`, and no house can be called `meta`. A file in the wrong folder does not count, and a message says where it goes.
+
+The path of a file is its id, eg `home/living-room/lamp`. The folders `activities` and `anywhere` are not a part of it, so the id of `home/anywhere/blankets.device` is `home/blankets`. A line can name a thing with these two folders or without them. Capitals and spaces make no difference.
+
+## How a line looks
+
+- A line is a word, a colon, a space and a value: `type: light`.
+- Some words have lines of their own below them. These start further in.
+- A list has a dash and a space before each value.
+- A line that starts with `#` is a note.
+- Every value is text, also `on`, `Off` and `2`.
+
+All of this is YAML, so other programs can read it too. A panel (`.orac`) is the one kind of file that is not YAML.
+
+## A device: `.device`
+
+<!-- from the code: lines of a device -->
+
+| Line        | What you write                       | What it says                                                                                                                 |
+| ----------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `type`      | a word or a name                     | What the thing is for a person.                                                                                              |
+| `entity`    | an entity ID, or several with commas | The thing in Home Assistant. A chandelier with five bulbs names all five, with commas.                                       |
+| `hub`       | the entity ID of a hub               | The hub that reaches the thing. Beside an `entity`, the hub is the second way, if the first one fails.                       |
+| `hub name`  | a word or a name                     | The hub's name for the thing.                                                                                                |
+| `name`      | a word or a name                     | Another name than the one in Home Assistant.                                                                                 |
+| `rename`    | lines below it, eg `HDMI 1: TV Box`  | The name that a person uses for a key or an input. The old name still works in the files.                                    |
+| `without`   | one word, or several with commas     | What to leave out.                                                                                                           |
+| `keys`      | lines below it, eg `HDMI 1: TV Box`  | Keys to add: first the word on the page, then the command that the device knows. Beside a `hub`, it is a command of the hub. |
+| `inputs`    | lines below it, eg `HDMI 1: TV Box`  | Inputs to add, in the same way.                                                                                              |
+| `sound`     | a word or a name                     | The device that its sound comes from. The volume keys go there.                                                              |
+| `input`     | a word or a name                     | For a player: the input of the TV that it is plugged into.                                                                   |
+| `ask`       | one word, or several with commas     | The keys that show a card first, for a hand and for Claude, eg `Off` for a freezer.                                          |
+| `all`       | a word or a name                     | For a group: everything of one type.                                                                                         |
+| `devices`   | one word, or several with commas     | For a group: its devices by name.                                                                                            |
+| `off after` | a number with `minutes` or `hours`   | How long the thing may stay on, eg `2 hours` or `90 minutes`.                                                                |
+| `show`      | `yes` or `no`                        | With `no`, Orac shows the thing nowhere, and Claude does not see it.                                                         |
+| `seen by`   | a word or a name                     | For a TV that is hard to wake: the speaker that shows if the TV is on.                                                       |
+| `wakes by`  | a word or a name                     | The key that wakes the thing, if its On does not. For a TV with `seen by`, it is the last way to turn it on.                 |
+
+<!-- end -->
+
+A device needs `type` and `entity`, or `type`, `hub` and `hub name`. A plug or a switch can go without `type`, and then Orac asks what is in it. A group needs `all` or `devices`.
+
+`config/home/tv-room/samsung-tv.device`:
+
+```yaml
+type: tv
+hub: remote.living_room
+hub name: Living Room TV
+sound: sonos
+seen by: sonos
+wakes by: Power
+rename:
+  HDMI 1: TV Box
+  HDMI 2: Apple TV
+  HDMI 3: Steam
+without: HDMI 4, Record
+keys:
+  Prime Video: Amazon
+inputs:
+  Record Player: Aux
+```
+
+Claude asks you before each key that can turn the device off. A key of your own is such a key when its command has the word `power`, `off`, `standby`, `sleep` or `suspend` in it.
+
+## An activity: `.activity`
+
+<!-- from the code: lines of an activity -->
+
+| Line         | What you write                 | What it says                                                                                                                                     |
+| ------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`       | a word or a name               | Its name on the page.                                                                                                                            |
+| `hub`        | the entity ID of a hub         | The hub that knows the steps of this activity.                                                                                                   |
+| `hub name`   | a word or a name               | The hub's name for the activity.                                                                                                                 |
+| `remote`     | a word or a name               | The device that gets the keys of the remote.                                                                                                     |
+| `input`      | a word or a name               | With a hub: the input of the TV that this activity needs. It counts before the `input` of the player. Orac sends it to a TV that missed the hub. |
+| `start`      | a list below it, eg `- tv: On` | The steps that start it, in their order. Each is a device and a key of it.                                                                       |
+| `stop`       | a list below it, eg `- tv: On` | The steps that end it, in the same way.                                                                                                          |
+| `before off` | a word or a name               | The key that goes out some seconds before the hub turns this activity off.                                                                       |
+
+<!-- end -->
+
+With a hub, the hub knows the steps, and the `Off` of the room is the one of the hub. So in such a room, no activity has `stop`.
+
+`config/home/tv-room/activities/watch-apple-tv.activity`:
+
+```yaml
+name: Movies
+hub: remote.living_room
+hub name: Watch Apple TV
+remote: apple-tv
+before off: Back
+```
+
+With no hub, the steps are in the file. A step can be any key of a device, but not one that changes the volume of a speaker.
+
+`config/home/kitchen/activities/watch-apple-tv.activity`:
+
+```yaml
+remote: apple-tv
+start:
+  - samsung-tv: On
+  - samsung-tv: HDMI
+  - apple-tv: On
+stop:
+  - apple-tv: Off
+  - samsung-tv: Off
+```
+
+A player with an entity of its own needs no file for this, because Orac makes the activity by itself.
+
+## A room: `.room`
+
+<!-- from the code: lines of a room -->
+
+| Line   | What you write   | What it says                                                |
+| ------ | ---------------- | ----------------------------------------------------------- |
+| `area` | a word or a name | The area in Home Assistant, if the folder has another name. |
+| `name` | a word or a name | Another name than the one in Home Assistant.                |
+
+<!-- end -->
+
+## A house: `.location`
+
+<!-- from the code: lines of a house -->
+
+| Line             | What you write   | What it says                                 |
+| ---------------- | ---------------- | -------------------------------------------- |
+| `home assistant` | an address       | The address of Home Assistant in this house. |
+| `name`           | a word or a name | The name of the house.                       |
+
+<!-- end -->
+
+`config/home/home.location`:
+
+```yaml
+home assistant: http://homeassistant.local
+name: Our House
+```
+
+## A panel: `.orac`
+
+A line is a row, and a comma puts two things beside each other. Each word is one that a person sees.
+
+- **A key** goes by the word on it, eg `On` or `HDMI 1`.
+- **A block** is several keys that belong together, eg `Remote`.
+- **In the panel of a room**, a device or an activity goes by its name, eg `Reading Lamp`.
+- **`...`** is everything that no line names.
+- **`[PlayStation](HDMI 2)`** gives a key or a device a word of your own.
+
+These are the blocks:
+
+<!-- from the code: blocks of a panel -->
+
+`Remote`, `Volume`, `Brightness`, `Speed`, `Temperature`, `Position`, `Colours`, `Inputs`, `Modes`
+
+<!-- end -->
+
+`config/home/tv-room/samsung-tv.orac`:
+
+```text
+# Samsung TV
+On, Off, HDMI 1, [PlayStation](HDMI 2)
+Remote
+```
+
+`config/home/tv-room/tv-room.orac`:
+
+```text
+Watch TV, Watch Apple TV, Off, Lights
+Christmas Tree
+...
+```
+
+## The types
+
+A type says what a kind of device can do. These come with Orac. Each name opens the file of the type, with its keys and their commands.
+
+<!-- from the code: types -->
+
+| Type                                                    | What it is                                                        | Builds on | Can do                                          | Integration |
+| ------------------------------------------------------- | ----------------------------------------------------------------- | --------- | ----------------------------------------------- | ----------- |
+| [`group`](../priv/types/group.device)                   | Several things that one push turns on or off.                     |           | power, brightness, warmth, colour, volume, mute |             |
+| [`harmony`](../priv/types/harmony.device)               | A Harmony Hub.                                                    |           | power, keys, channels, inputs, volume, mute     | `harmony`   |
+| [`light`](../priv/types/light.device)                   | A lamp, also one in a smart plug.                                 |           | power, brightness, warmth, colour               |             |
+| [`player`](../priv/types/player.device)                 | Something that plays on a TV, eg an Apple TV or a Roku.           |           | power, keys, volume                             |             |
+| [`apple-tv`](../priv/types/apple-tv.device)             | An Apple TV.                                                      | `player`  | power, keys, volume                             | `apple_tv`  |
+| [`roku`](../priv/types/roku.device)                     | A Roku box or stick.                                              | `player`  | power, keys, volume                             | `roku`      |
+| [`tv-box`](../priv/types/tv-box.device)                 | A box with channels, eg from a cable company.                     | `player`  | power, keys, volume, channels                   |             |
+| [`speaker`](../priv/types/speaker.device)               | A speaker or a soundbar.                                          |           | volume, mute                                    |             |
+| [`switch`](../priv/types/switch.device)                 | A smart plug or a switch with something in it that needs no care. |           | power                                           |             |
+| [`heater`](../priv/types/heater.device)                 | Something that gets hot, in a smart plug.                         | `switch`  | power                                           |             |
+| [`blanket`](../priv/types/blanket.device)               | An electric blanket.                                              | `heater`  | power                                           |             |
+| [`tv`](../priv/types/tv.device)                         | A TV of any make.                                                 |           | power, keys, channels, inputs, volume, mute     |             |
+| [`old-samsung-tv`](../priv/types/old-samsung-tv.device) | An old Samsung TV, eg one from 2011.                              | `tv`      | power, keys, channels, inputs, volume, mute     |             |
+| [`roku-tv`](../priv/types/roku-tv.device)               | A TV with Roku inside.                                            | `tv`      | power, keys, channels, inputs, volume, mute     | `roku`      |
+| [`samsung-tv`](../priv/types/samsung-tv.device)         | A Samsung TV.                                                     | `tv`      | power, keys, channels, inputs, volume, mute     | `samsungtv` |
+
+<!-- end -->
+
+The last column has the integration of Home Assistant whose devices will get this type by themselves.
+
+## A type of your own: a `.device` file in `meta/types/`
+
+A type names nothing of a house, so people can share it. One with the name of a type of Orac counts before that one.
+
+<!-- from the code: lines of a type -->
+
+| Line            | What you write                      | What it says                                                                                                                 |
+| --------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `type`          | a word or a name                    | The type that this one builds on.                                                                                            |
+| `rename`        | lines below it, eg `HDMI 1: TV Box` | The name that a person uses for a key or an input. The old name still works in the files.                                    |
+| `without`       | one word, or several with commas    | What to leave out.                                                                                                           |
+| `keys`          | lines below it, eg `HDMI 1: TV Box` | Keys to add: first the word on the page, then the command that the device knows. Beside a `hub`, it is a command of the hub. |
+| `inputs`        | lines below it, eg `HDMI 1: TV Box` | Inputs to add, in the same way.                                                                                              |
+| `ask`           | one word, or several with commas    | The keys that show a card first, for a hand and for Claude, eg `Off` for a freezer.                                          |
+| `off after`     | a number with `minutes` or `hours`  | How long the thing may stay on, eg `2 hours` or `90 minutes`.                                                                |
+| `wakes by`      | a word or a name                    | The key that wakes the thing, if its On does not. For a TV with `seen by`, it is the last way to turn it on.                 |
+| `fits`          | one word, or several with commas    | The integrations of Home Assistant whose devices get this type by themselves.                                                |
+| `can`           | one word, or several with commas    | What such a thing can do. Beside `type`, it adds to what that type can do.                                                   |
+| `connect first` | `yes` or `no`                       | With `yes`, a push first lets Home Assistant connect to the thing. It takes no key before that.                              |
+| `more wakes`    | a number from 0 to 9                | How many more times a push wakes the thing when it sleeps on, eg `3`.                                                        |
+| `keys at once`  | `yes` or `no`                       | With `yes`, a key does not wait until the thing is done with the one before it.                                              |
+| `hold`          | a number with `seconds`             | How long a hub holds each key, eg `0.2 seconds`.                                                                             |
+
+<!-- end -->
+
+A type has `type` when it builds on another one. It has `can` when it builds on none, or when it can do more than that one. These words can stand after `can`:
+
+<!-- from the code: words after can -->
+
+| Word          | Its keys                                                                                                                                            | Its block     |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `brightness`  | Brighter, Power, Darker                                                                                                                             | `Brightness`  |
+| `channels`    | Guide, List, Channel up, Channel down, Last channel, Record, Red, Green, Yellow, Blue, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9                                 |               |
+| `colour`      | Red, Orange, Yellow, Green, Blue, Purple                                                                                                            | `Colours`     |
+| `inputs`      | Input, TV, HDMI, HDMI 1, HDMI 2, HDMI 3, HDMI 4, AV 1, AV 2, Component                                                                              | `Inputs`      |
+| `keys`        | Up, Down, Left, Right, OK, Back, Home, Menu, Info, Exit, Play, Pause, Play or pause, Stop, Rewind, Fast forward, Skip back, Skip forward, Subtitles | `Remote`      |
+| `modes`       |                                                                                                                                                     | `Modes`       |
+| `mute`        | Mute                                                                                                                                                |               |
+| `position`    | Up, Stop, Down                                                                                                                                      | `Position`    |
+| `power`       | On, Off, Power, Sleep                                                                                                                               |               |
+| `speed`       | Faster, Power, Slower                                                                                                                               | `Speed`       |
+| `temperature` | Warmer, Cooler                                                                                                                                      | `Temperature` |
+| `volume`      | Volume up, Volume down                                                                                                                              | `Volume`      |
+| `warmth`      | Warm, White, Cold                                                                                                                                   | `Colours`     |
+
+<!-- end -->
+
+Take these words for the keys of your type. Then a key stands in its place on the page, and a step of an activity can name it. A key with any other word works too, and it comes after them.
+
+## When a line is wrong
+
+The log names the file and the line, and says what to write. This is one message:
+
+```text
+kitchen/roku.device, line 1: put a space after the colon, so: type: roku
+```
+
+Orac leaves out that line, and the rest of the file works. The whole thing waits only when it needs the line:
+
+- **A device:** `type`, `entity`, `hub`, `hub name`, `ask` and `off after`.
+- **An activity:** `hub` and `hub name`.
+- **A type:** `type`, `can`, `ask` and `off after`.
