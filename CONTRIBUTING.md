@@ -45,7 +45,7 @@ test/release.zsh 4655 orac:latest
 
 The first command makes the image `orac:latest`, for a processor like yours. It needs Docker or Podman, and on a Mac also bash 5 from Homebrew. The second one tests it: it starts the image on port 4655, opens the page of the made-up house, and stops the image again. It needs zsh.
 
-The words that a person reads in Home Assistant are in `packaging/app`. From these, `bin/devbin app` makes `dist/app`, the folder that Home Assistant OS reads.
+The words that a person reads in Home Assistant are in `packaging/app`. From these and from `CHANGELOG.md`, `bin/devbin app` makes `dist/app`, the folder that Home Assistant OS reads.
 
 GitHub goes further for each pull request that changes the image: a real Home Assistant OS installs it, updates it, and goes back. You can do the same on a Linux computer with an Intel or AMD processor and QEMU:
 
@@ -54,6 +54,17 @@ test/home-assistant-os/machine.zsh start
 test/home-assistant-os/try.zsh orac:latest
 test/home-assistant-os/machine.zsh stop
 ```
+
+## Make a release
+
+Only the people who look after this repo can do this.
+
+1. Say in `CHANGELOG.md` what is new, under a heading such as `## [1.1.0] - unreleased`, and commit it.
+2. Run `bin/devbin release v1.1.0`. It says what it will do, and asks once.
+
+From then on, it goes the whole way. GitHub runs all checks, makes the image on both processors, and tries it in a real Home Assistant OS. Only then does the version get its tag. GitHub gives these same images the version and a signature, and at the end each Home Assistant gets the new folder `orac`, and offers the update.
+
+If something stops it, put that right, and run the same command again. It goes on from there. Never change the folder `orac` and `repository.yaml` by hand: the checks refuse that.
 
 ## What a change needs
 

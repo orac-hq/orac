@@ -5,6 +5,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -42,12 +43,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The check of the folder orac needs the tag of the newest release.
+          fetch-depth: 0
           persist-credentials: false
       - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
           version-file: .tool-versions
           version-type: strict
       - run: sudo apt-get update && sudo apt-get install --yes zsh
+      - run: test/app-folder.zsh
+      - run: test/publish.zsh
       - run: test/private-words.zsh
       - run: test/one-file.zsh
       - run: bin/devbin build

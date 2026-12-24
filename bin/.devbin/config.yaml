@@ -11,3 +11,25 @@ project:
 
 # The devbin this project expects. Enforced by: devbin doctor
 devbin_version: "^0.1.43"
+
+commands:
+  release:
+    enabled: true
+  test:
+    options:
+      # Orac has no Credo.
+      credo:
+        enabled: false
+
+# `bin/devbin release v1.0.0` asks once, and then goes the whole way. CONTRIBUTING.md says what a person does before it.
+release:
+  remotes:
+    - origin
+  trailer:
+    - "(C) hello@matthewsinclair.com"
+  ci:
+    # The release commit goes to a branch of its own first, and gets no tag before everything in this workflow is green there.
+    workflow: release.yml
+  title: "Orac {version}"
+  after:
+    - bin/devbin publish

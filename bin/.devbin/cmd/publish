@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+#
+# devbin: summary = Offer the newest release to each Home Assistant, once its image is there
+# devbin: group = Ship
+#
+# bin/devbin publish
+#
+# The last step of `bin/devbin release`. It waits until GitHub has made the image of the newest tag public, and looks if a
+# person gets it for each processor. Then it puts the app of that version at the top of main: the folder orac, and
+# repository.yaml. Home Assistant reads these two, so it never offers a version whose image is not there. After a stop, run
+# it again: what is done stays as it is.
+#
+set -euo pipefail
+: "${DEVBIN_LIB:?run me through the devbin dispatcher}"
+. "$DEVBIN_LIB/helpers"
+
+if [[ $# -gt 0 ]]; then
+  sed -n '6,12s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+  [[ "$1" == -h || "$1" == --help ]] || die "publish takes no words, and it got: $*"
+  exit 0
+fi
+
+cd "$PROJECT_ROOT"
+git fetch --quiet --tags origin main
+tag="${DEVBIN_RELEASE_TARGET_TAG:-$(git describe --tags --abbrev=0 --match 'v*' origin/main)}" || die "there is no release yet"
+version="${tag#v}"
+image=builtwith-orac/orac
+
+# The run that gives the image its version. It starts some seconds after the tag gets to GitHub.
+run_of_tag() {
+  gh run list --workflow release.yml --event push --branch "$tag" --commit "$(git rev-parse "$tag^{commit}")" --limit 1 \
+    --json databaseId,status,conclusion --jq '.[] | "\(.databaseId) \(.status) \(.conclusion)"'
+}
+end=$((SECONDS + 1800))
+until read -r run state result <<<"$(run_of_tag)" && [[ "$state" == completed ]]; do
+  ((SECONDS < end)) || die "GitHub did not finish the image of $version in half an hour. Look at it, and then run bin/devbin publish"
+  sleep "${ORAC_PUBLISH_LOOKS_EACH:-5}"
+done
+[[ "$result" == success ]] ||
+  die "GitHub did not finish the image of $version: gh run view $run --log-failed. Then: gh run rerun $run --failed, and bin/devbin publish"
+
+# processors: what the registry has for this version, for a person with no login
+processors() {
+  local token
+  token="$(curl -fsS "https://ghcr.io/token?service=ghcr.io&scope=repository:$image:pull" | jq -er .token)" || return 1
+  curl -fsS -H "Authorization: Bearer $token" -H "Accept: application/vnd.docker.distribution.manifest.list.v2+json" \
+    "https://ghcr.io/v2/$image/manifests/$version" | jq -r '[.manifests[].platform.architecture] | sort | join(" ")'
+}
+if [[ "$(gh repo view --json isPrivate --jq .isPrivate)" == true ]]; then
+  echo "This repo is private, so its image is too, and only a person with a login gets it."
+elif [[ "$(processors)" != "amd64 arm64" ]]; then
+  die "nobody gets the image without a login. Open it once, at https://github.com/orgs/builtwith-orac/packages/container/orac/settings, and then run bin/devbin publish"
+fi
+
+# A copy of main beside this one, so nothing here changes, and a push that fails leaves nothing behind.
+work="$(mktemp -d)"
+trap 'git worktree remove --force "$work/main" 2>/dev/null; rm -rf "$work"' EXIT
+mkdir "$work/tag"
+git archive "$tag" | tar -x -C "$work/tag"
+(cd "$work/tag" && bin/devbin app >/dev/null)
+git worktree add --quiet --detach "$work/main" origin/main
+rm -rf "$work/main/orac" "$work/main/repository.yaml"
+cp -R "$work/tag/dist/app/." "$work/main/"
+git -C "$work/main" add -A orac repository.yaml
+if git -C "$work/main" diff --cached --quiet; then
+  echo "Home Assistant offers Orac $version already."
+  exit 0
+fi
+git -C "$work/main" commit --quiet --message "Offer Orac $version to each Home Assistant" \
+  --message "Its image is there for each processor. bin/devbin publish made this commit from $tag." \
+  --message "$(git log -1 --format=%b "$tag^{commit}" | sed '/^$/d' | tail -n 1)"
+git -C "$work/main" push --quiet origin HEAD:main
+echo "Home Assistant now offers Orac $version."

@@ -8,20 +8,21 @@
 # Makes dist/app from packaging/app, for the version of Orac in mix.exs. It is a repo of apps as Home Assistant reads one:
 #   repository.yaml   who makes the apps in it
 #   orac/             the app
+# A release puts the two at the top of this repo, with `bin/devbin publish`.
 #
 set -euo pipefail
 : "${DEVBIN_LIB:?run me through the devbin dispatcher}"
 . "$DEVBIN_LIB/helpers"
 
 if [[ $# -gt 0 ]]; then
-  sed -n '6,12s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+  sed -n '6,11s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
   [[ "$1" == -h || "$1" == --help ]] || die "app takes no words, and it got: $*"
   exit 0
 fi
 
 cd "$PROJECT_ROOT"
 version="$(sed -nE 's/^ +version: "([^"]+)",$/\1/p' mix.exs)"
-grep -qF "## $version" packaging/app/CHANGELOG.md || die "packaging/app/CHANGELOG.md does not say what is new in $version"
+grep -qF "## [$version]" CHANGELOG.md || die "CHANGELOG.md does not say what is new in $version"
 
 rm -rf dist/app
 mkdir -p dist/app/orac
@@ -31,6 +32,8 @@ rm dist/app/orac/app.yaml
   printf 'version: %s\n' "$version"
   grep -v '^#' packaging/app/app.yaml
 } >dist/app/orac/config.yaml
+# Home Assistant finds the words for a version under a heading with that version alone.
+sed -E 's/^## \[([^]]+)\].*/## \1/' CHANGELOG.md >dist/app/orac/CHANGELOG.md
 cat >dist/app/repository.yaml <<'YAML'
 name: Orac
 url: https://github.com/builtwith-orac/orac

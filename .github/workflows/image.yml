@@ -2,7 +2,7 @@ name: image
 
 # Makes the image of Orac on an ARM and on an Intel computer, and opens its page. On the Intel one, a real Home Assistant OS
 # then installs it, updates to it from the release before, and goes back. That takes some minutes, so it runs only after a
-# change of what the image is made with. The checks run after each change. No step here gets a key.
+# change of what the image is made with, and for a release. The checks run after each change. No step here gets a key.
 on:
   push:
     branches: [main]
@@ -18,6 +18,11 @@ on:
       - test/release.zsh
   pull_request:
     paths: *made-with
+  workflow_call:
+    inputs:
+      keep:
+        description: Keep the two images, because a release gives these a version
+        type: boolean
 
 permissions:
   contents: read
@@ -29,6 +34,8 @@ concurrency:
 
 jobs:
   image:
+    # A release has tried its commit already, before main gets it.
+    if: ${{ inputs.keep || !startsWith(github.event.head_commit.message, 'release:') }}
     strategy:
       matrix:
         computer: [ubuntu-24.04, ubuntu-24.04-arm]
@@ -53,3 +60,12 @@ jobs:
       - run: test/release.zsh 4655 orac:latest
       - if: runner.arch == 'X64'
         run: test/home-assistant-os/try.zsh orac:latest
+      - if: inputs.keep
+        run: mkdir image && docker save --output image/orac.tar orac:latest
+      - if: inputs.keep
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.computer }}
+          path: image
+          if-no-files-found: error
+          retention-days: 7

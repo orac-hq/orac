@@ -1,0 +1,59 @@
+name: release
+
+# `bin/devbin release` starts this two times.
+#
+#   candidate/v<version>   Before the version is there: the checks, and the image on an ARM and on an Intel computer. A real
+#                          Home Assistant OS installs it, updates to it from the release before, and goes back.
+#   v<version>             The same two images, byte for byte, get the version and a signature.
+on:
+  push:
+    branches: ["candidate/**"]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    if: github.ref_type == 'branch'
+    uses: ./.github/workflows/checks.yml
+
+  image:
+    if: github.ref_type == 'branch'
+    uses: ./.github/workflows/image.yml
+    with:
+      keep: true
+
+  publish:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Only this job may write, and only a person who may write to this repo can start it.
+    permissions:
+      actions: read
+      attestations: write
+      contents: read
+      id-token: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the images that the candidate's run tried
+        run: |
+          run=$(gh run list --workflow release.yml --event push --branch "candidate/$GITHUB_REF_NAME" \
+            --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq '.[].databaseId')
+          gh run download "$run" --dir images --pattern 'image-*'
+      - id: image
+        run: |
+          skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          packaging/publish.sh images ghcr.io/builtwith-orac/orac "${GITHUB_REF_NAME#v}" >>"$GITHUB_OUTPUT"
+      # GitHub signs for a private repo only on its largest plan.
+      - if: ${{ !github.event.repository.private }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/builtwith-orac/orac
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true

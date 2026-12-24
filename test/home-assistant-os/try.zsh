@@ -13,7 +13,7 @@ readonly folder=$(mktemp -d)
 trap 'rm -rf "$folder"' EXIT
 typeset -a containers=(${=CONTAINERS:-$(whence docker || whence podman)})
 typeset -a machine=(${=MACHINE:-$here/machine.zsh run})
-readonly registry=docker.io/library/registry:2
+readonly registry=docker.io/library/registry:2@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
 
 cd $root
 bin/devbin app
