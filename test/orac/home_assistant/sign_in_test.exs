@@ -1,0 +1,131 @@
+defmodule Orac.HomeAssistant.SignInTest do
+  # The address of Home Assistant and the folder of Orac are settings of the whole app.
+  use Orac.HouseCase, async: false
+
+  import ExUnit.CaptureLog
+
+  alias Orac.HomeAssistant.{Link, SignIn}
+  alias Orac.{HomeAssistantServer, LoginServer}
+
+  @moduletag :tmp_dir
+
+  @orac "http://orac.local:4650"
+
+  setup %{tmp_dir: folder} do
+    before = Application.fetch_env!(:orac, :data)
+    Application.put_env(:orac, :data, folder)
+    Application.put_env(:orac, :sign_in, LoginServer.start())
+
+    on_exit(fn ->
+      Application.put_env(:orac, :data, before)
+      Application.delete_env(:orac, :sign_in)
+    end)
+  end
+
+  defp code(begun) do
+    back = begun |> SignIn.page("a state") |> LoginServer.sign_in()
+    assert @orac <> "/signed-in?" <> query = back
+    assert %{"code" => code, "state" => "a state"} = URI.decode_query(query)
+    code
+  end
+
+  defp sign_in do
+    begun = SignIn.begin(@orac)
+    capture_log(fn -> assert SignIn.finish(begun, code(begun)) == :ok end)
+  end
+
+  test "success: after a sign-in, Orac has a token" do
+    :ok = SignIn.subscribe()
+    assert SignIn.needed?()
+    assert SignIn.token() == {:error, :no_token}
+
+    sign_in()
+
+    assert_received {:sign_in, false}
+    refute SignIn.needed?()
+    assert SignIn.token() == {:ok, HomeAssistantServer.token()}
+  end
+
+  test "success: the link finds Home Assistant as soon as somebody has signed in" do
+    options = [name: :a_link, owner: self(), plans: [den()], url: HomeAssistantServer.start([])]
+
+    capture_log(fn ->
+      start_supervised!({Link, [timing: [retry: 5]] ++ options})
+      refute_receive {:home_assistant, :up}, 50
+      sign_in()
+      assert_receive {:home_assistant, :up}
+    end)
+
+    # Home Assistant logs each caller that does not sign in.
+    refute_received :refused_a_token
+  end
+
+  test "failure: when somebody takes the login away, Orac asks once, and then for a new sign-in" do
+    sign_in()
+    LoginServer.take_away()
+    :ok = SignIn.subscribe()
+
+    log = capture_log(fn -> assert SignIn.token() == {:error, :no_token} end)
+
+    assert log =~ "invalid_grant"
+    assert_received {:sign_in, true}
+    assert SignIn.needed?()
+    assert SignIn.token() == {:error, :no_token}
+    assert_received :refused_a_login
+    refute_received :refused_a_login
+  end
+
+  test "failure: when Home Assistant is away, Orac keeps its login" do
+    sign_in()
+    there = Application.fetch_env!(:orac, :sign_in)
+    Application.put_env(:orac, :sign_in, "http://localhost:1")
+    assert {:error, _nobody_there} = SignIn.token()
+
+    # Home Assistant answers so while it starts.
+    Application.put_env(:orac, :sign_in, there <> "/not-there-yet")
+    assert {:error, _no_such_page} = SignIn.token()
+
+    Application.put_env(:orac, :sign_in, there)
+    assert SignIn.token() == {:ok, HomeAssistantServer.token()}
+  end
+
+  test "failure: a code of another sign-in gives no login" do
+    code = code(SignIn.begin(@orac))
+
+    assert SignIn.finish(SignIn.begin(@orac), code) == {:error, {:refused, "invalid_request"}}
+    assert SignIn.needed?()
+  end
+
+  test "invariant: only the user of Orac can read its login", %{tmp_dir: folder} do
+    sign_in()
+    assert [file] = File.ls!(folder)
+    assert %{mode: mode} = folder |> Path.join(file) |> File.stat!()
+    assert Bitwise.band(mode, 0o777) == 0o600
+  end
+
+  test "success: where Orac has a token already, nobody has to sign in" do
+    Application.delete_env(:orac, :sign_in)
+    refute SignIn.needed?()
+  end
+
+  describe "the address of the login page" do
+    # What the settings say, where the browser opened Orac, and where the browser finds Home Assistant.
+    for {home_assistant, orac, page} <- [
+          {"http://homeassistant.local:8123", "http://orac.local:4650",
+           "http://homeassistant.local:8123"},
+          {"https://house.example.org", "http://10.0.0.5:4650", "https://house.example.org"},
+          {"http://house.example.org/under", "http://10.0.0.5:4650",
+           "http://house.example.org/under"},
+          {"http://localhost:8123", "http://10.0.0.5:4650", "http://10.0.0.5:8123"},
+          {"http://127.0.0.1:8123", "https://orac.example.org", "http://orac.example.org:8123"},
+          {"http://[::1]:8123", "http://[fd00::5]:4650", "http://[fd00::5]:8123"},
+          {"http://localhost:8123", "http://localhost:4650", "http://localhost:8123"}
+        ] do
+      test "success: from #{orac}, #{home_assistant} is #{page}" do
+        Application.put_env(:orac, :sign_in, unquote(home_assistant))
+        found = unquote(orac) |> SignIn.begin() |> SignIn.page("a state")
+        assert String.starts_with?(found, unquote(page) <> "/auth/authorize?")
+      end
+    end
+  end
+end

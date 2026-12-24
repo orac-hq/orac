@@ -97,7 +97,7 @@ defmodule OracWeb do
   def verified_routes do
     quote do
       use Phoenix.VerifiedRoutes,
-        endpoint: OracWeb.Endpoint,
+        endpoint: OracWeb.Doors,
         router: OracWeb.Router,
         statics: OracWeb.static_paths()
     end

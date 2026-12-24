@@ -1,0 +1,101 @@
+defmodule OracWeb.SignInLiveTest do
+  # The address of Home Assistant and the folder of Orac are settings of the whole app.
+  use OracWeb.ConnCase, async: false
+
+  import ExUnit.CaptureLog
+  import Phoenix.LiveViewTest
+
+  alias Orac.{HomeAssistant.SignIn, LoginServer}
+  alias OracWeb.TestHouse
+
+  @moduletag :tmp_dir
+
+  setup %{conn: conn, test: test, tmp_dir: folder} do
+    before = Application.fetch_env!(:orac, :data)
+    Application.put_env(:orac, :data, folder)
+    Application.put_env(:orac, :sign_in, LoginServer.start())
+
+    on_exit(fn ->
+      Application.put_env(:orac, :data, before)
+      Application.delete_env(:orac, :sign_in)
+    end)
+
+    %{conn: init_test_session(conn, %{"house" => TestHouse.start(test)})}
+  end
+
+  # What the browser does with the form.
+  defp begin(conn) do
+    %{conn | host: "orac.local"}
+    |> put_req_header("origin", "http://orac.local:4650")
+    |> post(~p"/sign-in")
+  end
+
+  # The page of Home Assistant can open in another browser, and that one has no cookie of Orac.
+  defp come_back(begun) do
+    back = begun |> redirected_to() |> LoginServer.sign_in() |> URI.parse()
+    get(%{build_conn() | host: back.host}, "#{back.path}?#{back.query}")
+  end
+
+  test "success: a person signs in, and an open page goes on to the rooms", %{conn: conn} do
+    {:ok, page, _html} = live(conn, ~p"/sign-in")
+
+    assert has_element?(
+             page,
+             "form[action='/sign-in'][method=post]",
+             "Sign in with Home Assistant"
+           )
+
+    capture_log(fn -> assert conn |> begin() |> come_back() |> redirected_to() == ~p"/" end)
+
+    assert_redirect(page, ~p"/")
+    refute SignIn.needed?()
+    assert {:ok, _page, _html} = live(conn, ~p"/")
+  end
+
+  for path <- ["/", "/rooms", "/devices", "/chat", "/devices/the_den/box"] do
+    test "success: before that, #{path} leads to the key", %{conn: conn} do
+      assert conn |> get(unquote(path)) |> redirected_to() == ~p"/sign-in"
+    end
+  end
+
+  test "success: the button A pushes the key", %{conn: conn} do
+    {:ok, page, _html} = live(conn, ~p"/sign-in")
+    refute has_element?(page, "form[phx-trigger-action]")
+
+    page |> element("#screen[phx-key=A]") |> render_keydown(%{"key" => "a"})
+    assert has_element?(page, "form[phx-trigger-action]")
+  end
+
+  test "success: when somebody takes the login away, an open page leads to the key", %{conn: conn} do
+    capture_log(fn ->
+      conn |> begin() |> come_back()
+      {:ok, page, _html} = live(conn, ~p"/")
+      LoginServer.take_away()
+      SignIn.token()
+      assert_redirect(page, ~p"/sign-in")
+    end)
+  end
+
+  test "failure: nobody changes the login that Orac has", %{conn: conn} do
+    capture_log(fn -> conn |> begin() |> come_back() end)
+
+    assert conn |> begin() |> redirected_to() == ~p"/"
+    assert conn |> get(~p"/sign-in") |> redirected_to() == ~p"/"
+  end
+
+  for {what, params} <- [
+        {"without a code", %{}},
+        {"with a state that Orac did not make", %{"code" => "a-code", "state" => "made-up"}}
+      ] do
+    test "failure: a person who comes back #{what} can try again", %{conn: conn} do
+      log =
+        capture_log(fn ->
+          assert conn |> get(~p"/signed-in", unquote(Macro.escape(params))) |> redirected_to() ==
+                   ~p"/"
+        end)
+
+      assert log =~ "Nobody has signed in"
+      assert SignIn.needed?()
+    end
+  end
+end

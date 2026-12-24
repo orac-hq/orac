@@ -3,6 +3,7 @@ defmodule OracWeb.Router do
 
   pipeline :browser do
     plug :accepts, ["html"]
+    plug OracWeb.Doors
     plug :fetch_session
     # Every page sends the cookie of the session again, so its end date moves on (endpoint.ex).
     plug :configure_session, renew: true
@@ -15,7 +16,17 @@ defmodule OracWeb.Router do
   scope "/", OracWeb do
     pipe_through :browser
 
-    live_session :house, session: {__MODULE__, :last_room, []} do
+    live_session :sign_in, on_mount: OracWeb.Doors do
+      live "/sign-in", SignInLive
+    end
+
+    post "/sign-in", SignInController, :begin
+    # Its address has what Home Assistant gives to Orac, and that is not for the log.
+    get "/signed-in", SignInController, :finish, log: false
+
+    live_session :house,
+      on_mount: [OracWeb.Doors, {OracWeb.SignInLive, :first}],
+      session: {__MODULE__, :last_room, []} do
       live "/", HouseLive, :home
       live "/rooms", HouseLive, :rooms
       live "/devices", HouseLive, :devices

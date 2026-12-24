@@ -1,0 +1,65 @@
+#!/usr/bin/env zsh
+#
+# The key for Claude, in the keychain of this Mac.
+#
+#   claude-key put       asks for it, and stores it
+#   claude-key get       prints it, for the app
+#   claude-key check     says "there" or "not there", and does not read it
+#   claude-key delete    takes it out of the keychain
+#
+# The key does not show on the screen, in the shell's history or in the list of processes.
+
+set -euo pipefail
+
+fail() {
+  print -u2 -- "$1"
+  exit 1
+}
+
+# This entry is under the name of the user of this machine.
+service=orac-claude
+account=$(id -un)
+# A test has a keychain of its own.
+keychain=(${CLAUDE_KEYCHAIN:+"$CLAUDE_KEYCHAIN"})
+shape='^sk-ant-[A-Za-z0-9_-]+$'
+
+get() {
+  security find-generic-password -s "$service" -a "$account" -w "${keychain[@]}"
+}
+
+# With no -w, security gives the name of the entry and not the secret.
+check() {
+  if security find-generic-password -s "$service" -a "$account" "${keychain[@]}" >/dev/null 2>&1; then
+    print 'there'
+  else
+    print 'not there'
+    return 1
+  fi
+}
+
+put() {
+  local secret
+  read -rs "secret?Paste the key, then press Enter (it does not show): "
+  print
+
+  [[ $secret =~ $shape ]] || fail "That is not a whole key: it starts with sk-ant-. Nothing is stored."
+
+  # The command goes in through a pipe, because a secret among the arguments shows in the processes.
+  print -r -- "add-generic-password -U -s $service -a $account -w $secret ${keychain[*]}" | security -i
+
+  [[ $(get) == "$secret" ]] || fail "The keychain did not keep the key. Nothing else has changed."
+  print "The key is in the keychain. The app finds it by itself."
+}
+
+delete() {
+  security delete-generic-password -s "$service" -a "$account" "${keychain[@]}" >/dev/null
+  print "The key is out of the keychain."
+}
+
+case ${1:-} in
+  put) put ;;
+  get) get ;;
+  check) check ;;
+  delete) delete ;;
+  *) fail 'Usage: claude-key put|get|check|delete' ;;
+esac

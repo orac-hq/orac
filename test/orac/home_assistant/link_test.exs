@@ -354,7 +354,7 @@ defmodule Orac.HomeAssistant.LinkTest do
           for _try <- 1..3, do: assert_receive(:read_the_token)
         end)
 
-      assert [_before, _after] = String.split(log, "there is no token")
+      assert [_before, _after] = String.split(log, "nobody has signed in there")
     end
   end
 

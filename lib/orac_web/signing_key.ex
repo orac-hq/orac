@@ -7,6 +7,8 @@ defmodule OracWeb.SigningKey do
   new one, and each open page loads once more.
   """
 
+  alias Orac.PrivateFile
+
   @doc "The key in this folder. With none there, it makes one."
   @spec read!(Path.t()) :: String.t()
   def read!(folder) do
@@ -19,16 +21,9 @@ defmodule OracWeb.SigningKey do
     end
   end
 
-  # The file belongs to its user alone before the key is in it. It gets its name when it is whole.
   defp make!(file) do
     key = 64 |> :crypto.strong_rand_bytes() |> Base.encode64()
-    draft = file <> ".new"
-
-    File.mkdir_p!(Path.dirname(file))
-    File.write!(draft, "")
-    File.chmod!(draft, 0o600)
-    File.write!(draft, key)
-    File.rename!(draft, file)
+    PrivateFile.write!(file, key)
     key
   end
 end

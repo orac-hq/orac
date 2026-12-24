@@ -15,9 +15,12 @@ config :orac, OracWeb.Endpoint, http: [port: String.to_integer(port)]
 # empty, as before somebody has set up their devices. `REAL_CLAUDE=1` lets the chat ask the real Claude about the made-up
 # house, which costs money.
 #
-# `HOME_ASSISTANT=<url>` connects the app to a real Home Assistant, eg `ws://homeassistant.local/api/websocket`, or
-# `ws://<address>:8123/api/websocket` where Home Assistant runs in Docker. The rooms in config/config.exs then have to be
-# the real ones too.
+# `HOME_ASSISTANT=<address>` connects the app to a real Home Assistant, eg `http://homeassistant.local:8123`, or
+# `http://localhost:8123` where it runs on the same computer. A person then signs in on Orac's page
+# (Orac.HomeAssistant.SignIn). The rooms in config/config.exs have to be the real ones too.
+#
+# `SUPERVISOR_TOKEN` is there when Home Assistant OS runs Orac as one of its apps. Orac then needs no other setting to find
+# Home Assistant (Orac.HomeAssistant.App).
 #
 # `ORAC_DATA=<folder>` says where the app keeps what is its own, eg the key that signs its cookies. With nothing set, that
 # is the folder that this computer has for the data of a program.
@@ -38,8 +41,22 @@ if config_env() != :test do
 
   if System.get_env("REAL_CLAUDE") == "1", do: config(:orac, :claude, {Orac.Claude.Api, []})
 
-  if url = System.get_env("HOME_ASSISTANT") do
-    config :orac, :home_assistant, {Orac.HomeAssistant.Link, url: url}
+  if address = System.get_env("HOME_ASSISTANT") do
+    address = String.trim_trailing(address, "/")
+
+    if not (address =~ ~r"^https?://[^/]+$"),
+      do: raise("HOME_ASSISTANT has to be an address like http://homeassistant.local:8123")
+
+    api = String.replace_prefix(address, "http", "ws") <> "/api/websocket"
+    config :orac, :sign_in, address
+    config :orac, :home_assistant, {Orac.HomeAssistant.Link, url: api}
+    config :orac, :claude, {Orac.Claude.Api, []}
+  end
+
+  if System.get_env("SUPERVISOR_TOKEN") do
+    link = [url: "ws://supervisor/core/websocket", token: &Orac.HomeAssistant.App.token/0]
+    config :orac, :supervisor, "http://supervisor"
+    config :orac, :home_assistant, {Orac.HomeAssistant.Link, link}
     config :orac, :claude, {Orac.Claude.Api, []}
   end
 end
@@ -65,5 +82,8 @@ end
 
 if config_env() == :prod do
   # The phones and the tablets at home open the page, so a release answers on each address of this computer.
-  config :orac, OracWeb.Endpoint, server: true, http: [ip: {0, 0, 0, 0, 0, 0, 0, 0}]
+  config :orac, OracWeb.Endpoint, http: [ip: {0, 0, 0, 0, 0, 0, 0, 0}]
+
+  # Inside Home Assistant OS, `Orac.Application` asks whether this port is open.
+  if System.get_env("SUPERVISOR_TOKEN") == nil, do: config(:orac, OracWeb.Endpoint, server: true)
 end

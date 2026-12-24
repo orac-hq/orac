@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0B0E0F" />
     <meta name="csrf-token" content={get_csrf_token()} />
+    <%!-- Where the live link is. Inside Home Assistant it has another path (OracWeb.Doors). --%>
+    <meta name="live" content={OracWeb.Doors.path("/live")} />
     <.live_title default="Orac" prefix={if made_up?(), do: "Made-up house: "}>
       {assigns[:page_title]}
     </.live_title>

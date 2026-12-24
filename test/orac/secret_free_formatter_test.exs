@@ -9,6 +9,14 @@ defmodule Orac.SecretFreeFormatterTest do
              "x-api-key: <key>, then <token>."
   end
 
+  # 112 digits have the token of the Supervisor, and 128 have a login at Home Assistant.
+  for bytes <- [56, 64] do
+    test "invariant: a secret of #{2 * bytes} digits does not get through" do
+      secret = unquote(bytes) |> :crypto.strong_rand_bytes() |> Base.encode16(case: :lower)
+      assert write("Bearer #{secret} to 0123456789abcdef") == "Bearer <token> to 0123456789abcdef"
+    end
+  end
+
   test "invariant: a secret in the report of a crash is hidden" do
     headers = [{"x-api-key", "sk-ant-made-up"}, {~c"x-api-key", ~c"sk-ant-made-up"}]
 

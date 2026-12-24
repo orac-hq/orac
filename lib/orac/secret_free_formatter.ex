@@ -26,10 +26,12 @@ defmodule Orac.SecretFreeFormatter do
     end
   end
 
-  # A token for Home Assistant is a JSON Web Token, and each of those starts with "eyJ".
+  # A token for Home Assistant is a JSON Web Token, and each of those starts with "eyJ". Orac's own login there, and the
+  # token of the Supervisor, are long numbers.
   defp hide(text) do
     text
     |> String.replace(~r/sk-ant-[A-Za-z0-9_-]+/, "<key>")
     |> String.replace(~r/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/, "<token>")
+    |> String.replace(~r/[0-9a-f]{100,}/, "<token>")
   end
 end

@@ -5,7 +5,7 @@
 // own room, and asks for that one each time it connects (app.js). With the cookie alone, a page that loses
 // the app and finds it again could open in the room of the other page, and a key would go to that room.
 export const ownRoom = () =>
-  sessionStorage.getItem("room") ?? document.querySelector("[data-room]").dataset.room
+  sessionStorage.getItem("room") ?? document.querySelector("[data-room]")?.dataset.room
 
 export const LastRoom = {
   mounted() {

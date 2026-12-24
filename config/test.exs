@@ -6,6 +6,8 @@ config :orac, OracWeb.Endpoint,
   http: [ip: {127, 0, 0, 1}, port: 4002],
   server: false
 
+config :orac, OracWeb.Sidebar, server: false
+
 config :orac, :data, Path.expand("../tmp/data", __DIR__)
 
 # The stand-in finishes an activity at once, so that no test waits for it.

@@ -19,10 +19,10 @@ defmodule OracWeb.ConnCase do
 
   using do
     quote do
-      # The default endpoint for testing
-      @endpoint OracWeb.Endpoint
-
       use OracWeb, :verified_routes
+
+      # The door that a test opens, when it names no other one. `~p` has put its own word here before.
+      @endpoint OracWeb.Endpoint
 
       # Import conveniences for testing with connections
       import Plug.Conn

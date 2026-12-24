@@ -82,18 +82,23 @@ config :orac, :home_assistant, {Orac.HomeAssistant.StandIn, []}
 # In the made-up house, a stand-in answers for Claude too. It knows a few sentences.
 config :orac, :claude, {Orac.Claude.StandIn, []}
 
-# Configure the endpoint
-config :orac, OracWeb.Endpoint,
-  url: [host: "localhost"],
-  # `OracWeb.AtHome` asks each request and each live link where it comes from, so Phoenix does not ask again.
-  check_origin: false,
-  adapter: Bandit.PhoenixAdapter,
-  render_errors: [
-    formats: [html: OracWeb.ErrorHTML, json: OracWeb.ErrorJSON],
-    layout: false
-  ],
-  pubsub_server: Orac.PubSub,
-  live_view: [signing_salt: "oBWJ-vx5"]
+# Both doors to the pages have these settings (OracWeb.Doors).
+for door <- [OracWeb.Endpoint, OracWeb.Sidebar] do
+  config :orac, door,
+    url: [host: "localhost"],
+    # The guard of each door asks each request and each live link where it comes from, so Phoenix does not ask again.
+    check_origin: false,
+    adapter: Bandit.PhoenixAdapter,
+    render_errors: [
+      formats: [html: OracWeb.ErrorHTML, json: OracWeb.ErrorJSON],
+      layout: false
+    ],
+    pubsub_server: Orac.PubSub,
+    live_view: [signing_salt: "oBWJ-vx5"]
+end
+
+# The Supervisor of Home Assistant OS knows Orac by an address of the older kind. `Orac.Application` adds the port.
+config :orac, OracWeb.Sidebar, server: true, http: [ip: {0, 0, 0, 0}]
 
 # Configure LiveView
 config :phoenix_live_view,

@@ -11,8 +11,8 @@ defmodule Orac.HomeAssistant.Link do
   Options, besides those of `Orac.HomeAssistant`:
 
   - `:url`: where the API is.
-  - `:token`: a function that reads the token. The link asks for it at each sign-in and does not
-    keep it.
+  - `:token`: a function that gets a token. The link asks for one at each sign-in and does not keep it. With
+    nothing set, it comes from `Orac.HomeAssistant.SignIn`.
   - `:timing`: other values for the times, in milliseconds.
   - `:clock`: a function that sends a message to the link after a time, in milliseconds. A test gives one
     of its own where a busy machine would change the result.
@@ -24,7 +24,7 @@ defmodule Orac.HomeAssistant.Link do
 
   require Logger
 
-  alias Orac.{HomeAssistant.EntityId, HomeAssistant.Token, HomeAssistant.Wire, JsonSocket}
+  alias Orac.{HomeAssistant.EntityId, HomeAssistant.SignIn, HomeAssistant.Wire, JsonSocket}
 
   # In milliseconds. Home Assistant counts a refused sign-in as an attack, so the link waits longer
   # after one.
@@ -62,7 +62,7 @@ defmodule Orac.HomeAssistant.Link do
     state = %__MODULE__{
       owner: Keyword.fetch!(opts, :owner),
       url: Keyword.fetch!(opts, :url),
-      token: Keyword.get(opts, :token, &Token.read/0),
+      token: Keyword.get(opts, :token, &SignIn.token/0),
       names: opts |> Keyword.fetch!(:plans) |> Enum.flat_map(& &1.entities) |> Enum.uniq(),
       timing: Map.merge(@timing, Map.new(opts[:timing] || [])),
       clock: Keyword.get(opts, :clock, &Process.send_after(self(), &1, &2))
@@ -133,7 +133,7 @@ defmodule Orac.HomeAssistant.Link do
   defp hear(:sign_in_first, state) do
     case state.token.() do
       {:ok, token} -> JsonSocket.send_message(state.socket, Wire.sign_in(token))
-      {:error, :no_token} -> Process.exit(state.socket, :kill)
+      {:error, _reason} -> Process.exit(state.socket, :kill)
     end
 
     state
@@ -251,7 +251,7 @@ defmodule Orac.HomeAssistant.Link do
     %{state | trouble: reason}
   end
 
-  defp describe(:no_token), do: "there is no token. `priv/token put` stores one"
+  defp describe(:no_token), do: "nobody has signed in there for Orac. Open Orac's page for that"
   defp describe(:killed), do: "it stopped answering"
   defp describe({:shutdown, how}), do: "the connection ended, #{inspect(how)}"
   defp describe(reason) when is_binary(reason), do: reason

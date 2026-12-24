@@ -1,0 +1,66 @@
+defmodule Orac.SupervisorServer do
+  @moduledoc """
+  A small server that stands in for the Supervisor of Home Assistant OS, for the tests of Orac as an app there.
+
+  It answers as the Supervisor does in its source. The test gets `{:asked, method, path, body}` for each request that has
+  the right token.
+  """
+  @behaviour Plug
+
+  import Plug.Conn
+
+  @token "a-token-of-the-supervisor"
+
+  @doc """
+  Starts the server, and tells the app of it until the end of the test. `about` is what the Supervisor says about Orac.
+  The address and the token are settings of the whole app, so such a test runs alone.
+  """
+  def use_for_test(about \\ %{}, token \\ @token) do
+    options = [plug: {__MODULE__, %{test: self(), about: about}}, port: 0, ip: :loopback]
+    server = ExUnit.Callbacks.start_supervised!({Bandit, [startup_log: false] ++ options})
+    {:ok, {_address, port}} = ThousandIsland.listener_info(server)
+
+    Application.put_env(:orac, :supervisor, "http://127.0.0.1:#{port}")
+    System.put_env("SUPERVISOR_TOKEN", token)
+
+    ExUnit.Callbacks.on_exit(fn ->
+      Application.delete_env(:orac, :supervisor)
+      System.delete_env("SUPERVISOR_TOKEN")
+    end)
+  end
+
+  @impl Plug
+  def init(options), do: options
+
+  @impl Plug
+  def call(conn, %{test: test, about: about}) do
+    {:ok, body, conn} = read_body(conn)
+
+    if get_req_header(conn, "authorization") == ["Bearer " <> @token] do
+      send(test, {:asked, conn.method, conn.request_path, body != "" && Jason.decode!(body)})
+      answer(conn, conn.request_path, about)
+    else
+      say(conn, 401, %{result: "error", message: "Unauthorized"})
+    end
+  end
+
+  defp answer(conn, "/addons/self/info", about) do
+    orac = %{
+      ingress_entry: "/api/hassio_ingress/a-token",
+      ingress_port: 8099,
+      network: %{"4650/tcp" => nil}
+    }
+
+    say(conn, 200, %{result: "ok", data: Map.merge(orac, about)})
+  end
+
+  defp answer(conn, "/addons/self/options", %{refuses: message}),
+    do: say(conn, 400, %{result: "error", message: message})
+
+  defp answer(conn, path, _about) when path in ["/addons/self/options", "/addons/self/restart"],
+    do: say(conn, 200, %{result: "ok", data: %{}})
+
+  defp say(conn, status, answer) do
+    conn |> put_resp_content_type("application/json") |> send_resp(status, Jason.encode!(answer))
+  end
+end

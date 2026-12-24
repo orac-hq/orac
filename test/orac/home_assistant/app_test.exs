@@ -1,0 +1,86 @@
+defmodule Orac.HomeAssistant.AppTest do
+  # The Supervisor's address and its token are settings of the whole app.
+  use ExUnit.Case, async: false
+
+  import ExUnit.CaptureLog
+  import Orac.SupervisorServer, only: [use_for_test: 0, use_for_test: 1, use_for_test: 2]
+
+  alias Orac.HomeAssistant.App
+
+  test "success: Orac hears the path of its pages, and that its port is closed" do
+    use_for_test()
+
+    assert App.here?()
+
+    assert App.about() ==
+             {:ok, %{path: "/api/hassio_ingress/a-token", sidebar_port: 8099, port_open?: false}}
+  end
+
+  test "success: Orac hears that its port is open, also when a person chose another number for it" do
+    use_for_test(%{network: %{"4650/tcp" => 80}})
+    assert {:ok, %{port_open?: true}} = App.about()
+  end
+
+  for {open?, number} <- [{true, 4650}, {false, nil}] do
+    test "success: the port changes to #{inspect(number)}, and then Orac starts again" do
+      use_for_test()
+      capture_log(fn -> assert App.open_port(unquote(open?)) == :ok end)
+
+      assert_receive {:asked, "POST", "/addons/self/options",
+                      %{"network" => %{"4650/tcp" => unquote(number)}}}
+
+      assert_receive {:asked, "POST", "/addons/self/restart", _nothing}
+    end
+  end
+
+  test "failure: when the Supervisor refuses the change, Orac does not start again" do
+    use_for_test(%{refuses: "Port 4650 is in use"})
+
+    assert App.open_port(true) == {:error, {400, "Port 4650 is in use"}}
+    assert_receive {:asked, "POST", "/addons/self/options", _ports}
+    refute_received {:asked, "POST", "/addons/self/restart", _nothing}
+  end
+
+  test "failure: with a token that the Supervisor does not know, Orac hears a refusal" do
+    use_for_test(%{}, "another-token")
+    assert App.about() == {:error, {401, "Unauthorized"}}
+  end
+
+  test "failure: outside Home Assistant OS there is no token, and Orac is no app there" do
+    refute App.here?()
+    assert App.token() == {:error, :no_token}
+  end
+
+  describe "the first start" do
+    @describetag :tmp_dir
+
+    test "success: Orac puts itself into the sidebar once, so a person can take it out", %{
+      tmp_dir: folder
+    } do
+      use_for_test()
+      folder = Path.join(folder, "not there yet")
+
+      assert App.move_in(folder) == :ok
+
+      assert_received {:asked, "POST", "/addons/self/options",
+                       %{"ingress_panel" => true, "watchdog" => true}}
+
+      assert App.move_in(folder) == :ok
+      refute_received {:asked, _method, _path, _body}
+    end
+
+    test "failure: when the Supervisor refuses, Orac starts all the same, and tries at the next start",
+         %{
+           tmp_dir: folder
+         } do
+      use_for_test(%{refuses: "Not now"})
+
+      for _start <- 1..2 do
+        assert capture_log(fn -> assert App.move_in(folder) == :ok end) =~
+                 "not in the sidebar yet"
+
+        assert_received {:asked, "POST", "/addons/self/options", _options}
+      end
+    end
+  end
+end

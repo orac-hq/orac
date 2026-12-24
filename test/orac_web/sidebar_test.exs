@@ -1,0 +1,63 @@
+defmodule OracWeb.SidebarTest do
+  use OracWeb.ConnCase, async: true
+
+  import OracWeb.TestSidebar, only: [through_home_assistant: 1]
+  import Phoenix.LiveViewTest
+
+  alias OracWeb.{Endpoint, Sidebar, TestHouse, TestSidebar}
+
+  @endpoint Sidebar
+  @path TestSidebar.path()
+
+  setup_all {TestSidebar, :start}
+
+  setup %{conn: conn, test: test} do
+    house = TestHouse.start(test)
+    conn = conn |> through_home_assistant() |> init_test_session(%{"house" => house})
+    %{conn: conn, house: house}
+  end
+
+  test "success: each path in the page starts as Home Assistant says", %{conn: conn} do
+    page = conn |> get("/") |> html_response(200)
+    paths = Regex.scan(~r/(?:href|src|content)="(\/[^"]*)"/, page, capture: :all_but_first)
+
+    assert ["#{@path}/live"] in paths
+    assert ["#{@path}/assets/js/app.js"] in paths
+    assert Enum.reject(paths, fn [path] -> String.starts_with?(path, @path <> "/") end) == []
+  end
+
+  test "success: a live page moves to the next one under that path", %{conn: conn} do
+    {:ok, page, _html} = live(conn, "/")
+
+    page |> element("button", "Rooms") |> render_click()
+    assert_patch(page, "#{@path}/rooms")
+    assert render(page) =~ "Attic"
+  end
+
+  test "success: a push at one door shows at the other", %{conn: conn, house: house} do
+    port = init_test_session(%{build_conn() | host: "localhost"}, %{"house" => house})
+    {:ok, sidebar, _html} = live(conn, "/")
+    {:ok, phone, _html} = port |> dispatch(Endpoint, :get, "/") |> live()
+    tile = "#tile-the_den-watch_tv"
+    starts = tile <> "[data-state=changing]"
+
+    refute has_element?(phone, starts)
+    sidebar |> element(tile) |> render_click()
+    assert has_element?(phone, starts)
+
+    phone |> element("#tile-the_den-off") |> render_click()
+    refute has_element?(sidebar, starts)
+  end
+
+  for address <- [{127, 0, 0, 1}, {172, 30, 32, 1}, {172, 30, 33, 2}, {10, 0, 0, 5}] do
+    test "failure: a request from #{:inet.ntoa(address)} gets no page, no file and no live link",
+         %{
+           conn: conn
+         } do
+      for path <- ["/", "/favicon.ico", "/live/websocket?vsn=2.0.0", "/live/longpoll?vsn=2.0.0"] do
+        assert %{conn | remote_ip: unquote(Macro.escape(address))} |> get(path) |> response(403) =~
+                 "only for Home Assistant"
+      end
+    end
+  end
+end

@@ -5,6 +5,9 @@ defmodule Orac.Application do
 
   use Application
 
+  alias Orac.HomeAssistant.App
+  alias OracWeb.{Endpoint, Sidebar, SigningKey}
+
   @impl true
   def start(_type, _args) do
     Orac.SecretFreeFormatter.install()
@@ -14,9 +17,8 @@ defmodule Orac.Application do
       OracWeb.Telemetry,
       {Phoenix.PubSub, name: Orac.PubSub},
       Orac.House.Supervisor,
-      Orac.Chat.Supervisor,
-      {OracWeb.Endpoint,
-       secret_key_base: OracWeb.SigningKey.read!(Application.fetch_env!(:orac, :data))}
+      Orac.Chat.Supervisor
+      | doors(App.here?())
     ]
 
     # See https://elixir.hexdocs.pm/Supervisor.html
@@ -25,11 +27,38 @@ defmodule Orac.Application do
     Supervisor.start_link(children, opts)
   end
 
+  # Inside Home Assistant OS, Orac's page is in the sidebar. Its own port is then open only when an administrator says so.
+  defp doors(true = _an_app) do
+    about = about_orac()
+    :ok = App.move_in(data())
+
+    [
+      {Endpoint, [server: about.port_open?] ++ key()},
+      {Sidebar, [url: [path: about.path], http: [port: about.sidebar_port]] ++ key()}
+    ]
+  end
+
+  defp doors(false), do: [{Endpoint, key()}]
+
+  defp key, do: [secret_key_base: SigningKey.read!(data())]
+  defp data, do: Application.fetch_env!(:orac, :data)
+
+  # Without the Supervisor there is no page to open, so Orac ends with its words, and the Supervisor starts it again.
+  defp about_orac do
+    case App.about() do
+      {:ok, about} ->
+        about
+
+      {:error, reason} ->
+        raise "Home Assistant does not say how Orac's page is called: #{inspect(reason)}"
+    end
+  end
+
   # Tell Phoenix to update the endpoint configuration
   # whenever the application is updated.
   @impl true
   def config_change(changed, _new, removed) do
-    OracWeb.Endpoint.config_change(changed, removed)
+    Endpoint.config_change(changed, removed)
     :ok
   end
 end

@@ -9,9 +9,10 @@ import {drawStart} from "./start_picture"
 import Type from "./type"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
+const live = document.querySelector("meta[name='live']").getAttribute("content")
 
 // It has no fallback to long polling. At home nothing stops a websocket, and a remote must be quick.
-const liveSocket = new LiveSocket("/live", Socket, {
+const liveSocket = new LiveSocket(live, Socket, {
   transport: Link,
   // A link can die and still look open. Until the page knows that, each push is lost without a word. So it
   // asks the app for a sign of life every two seconds, and waits two seconds for it. With Phoenix's own 30,
