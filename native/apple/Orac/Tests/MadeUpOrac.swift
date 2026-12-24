@@ -7,7 +7,7 @@ import Synchronization
 /// name to itself.
 final class MadeUpOrac: Sendable {
   enum Answer: Sendable {
-    case page(String)
+    case page(String, after: Duration = .zero)
     case status(Int)
     case moved(to: String)
     /// It takes the question and says nothing.
@@ -22,6 +22,15 @@ final class MadeUpOrac: Sendable {
       say("ready")
     </script>
     """)
+
+  /// A page that says that it is there only after this many milliseconds.
+  static func page(saysReadyAfter time: Int) -> String {
+    """
+    <script>
+      setTimeout(() => webkit.messageHandlers.orac.postMessage({word: "ready"}), \(time))
+    </script>
+    """
+  }
 
   private struct State {
     var asked: [String] = []
@@ -99,7 +108,11 @@ final class MadeUpOrac: Sendable {
     case .nothing: break
     case .status(let status): send(status, "", on: connection)
     case .moved(let place): send(303, "", "Location: \(place)\r\n", on: connection)
-    case .page(let html): send(200, "<!doctype html><title>Orac</title>" + html, on: connection)
+    case .page(let html, let time):
+      Task {
+        try? await Task.sleep(for: time)
+        send(200, "<!doctype html><title>Orac</title>" + html, on: connection)
+      }
     }
   }
 

@@ -10,9 +10,11 @@ final class PagesTests: XCTestCase {
   private var opened: [URL] = []
 
   /// Pages with little patience, so that no test waits long.
-  private func pages(beforeWords: Duration = .milliseconds(200)) -> Pages {
+  private func pages(
+    beforeWords: Duration = .milliseconds(200), forAnswer: Duration = .seconds(1)
+  ) -> Pages {
     let patience = Pages.Patience(
-      beforeWords: beforeWords, beforeDown: .milliseconds(200), forAnswer: .seconds(1),
+      beforeWords: beforeWords, beforeDown: .milliseconds(200), forAnswer: forAnswer,
       afterNo: .milliseconds(50))
     return Pages(patience: patience) { [weak self] in self?.opened.append($0) }
   }
@@ -22,9 +24,10 @@ final class PagesTests: XCTestCase {
     return try await orac.start()
   }
 
-  /// The pages of this house, once its first page is there.
+  /// The pages of this house, once its first page is there. On a slow computer
+  /// that takes a while, and the app asks for it only once.
   private func open(_ orac: MadeUpOrac) async throws -> Pages {
-    let pages = pages()
+    let pages = pages(forAnswer: .seconds(10))
     pages.open(House(typed: try await start(orac)))
     try await until("the page is there") { pages.stage == .open }
     return pages
@@ -93,6 +96,35 @@ final class PagesTests: XCTestCase {
     XCTAssertTrue(pages.stage.isSilent)
     orac.answer(MadeUpOrac.page)
     try await until("the page is there") { pages.stage == .open }
+  }
+
+  /// The app asks again for a page that does not say that it is there. When the
+  /// page then says it, the next one is already on its way.
+  func testAPageThatGoesInAMomentDoesNotCount() async throws {
+    let orac = try MadeUpOrac(.page(MadeUpOrac.page(saysReadyAfter: 700)))
+    let pages = pages(forAnswer: .milliseconds(500))
+    pages.open(House(typed: try await start(orac)))
+    try await until("the app has asked") { orac.asked.count == 1 }
+    orac.answer(.nothing)
+    try await until("the app has asked again") { orac.asked.count == 2 }
+    try await Task.sleep(for: .milliseconds(400))
+    XCTAssertTrue(pages.stage.isSilent)
+    orac.answer(MadeUpOrac.page)
+    try await until("the page is there") { pages.stage == .open }
+  }
+
+  func testAPageThatHasBegunToComeGetsMoreTime() async throws {
+    let slow = MadeUpOrac.Answer.page(
+      MadeUpOrac.page(saysReadyAfter: 600), after: .milliseconds(600))
+    let orac = try MadeUpOrac(slow)
+    let address = try await start(orac)
+    // The first page of all takes a while, because the system starts a process.
+    let pages = pages()
+    pages.open(House(typed: try await start(MadeUpOrac())))
+    try await until("the first page is there") { pages.stage == .open }
+    pages.open(House(typed: address))
+    try await until("the slow page is there") { pages.stage == .open }
+    XCTAssertEqual(orac.asked, ["/"])
   }
 
   func testAPageThatIsNotOfOracIsNoHouse() async throws {

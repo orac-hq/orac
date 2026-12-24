@@ -24,7 +24,8 @@ final class Pages: NSObject {
     var beforeWords = Duration.seconds(1)
     /// How long the app is only reconnecting. After it, the connection is down.
     var beforeDown = Duration.seconds(3)
-    /// After this, it asks again for a page that does not come.
+    /// After this, it asks again for a page that does not come. A page that has
+    /// begun to come gets the same time once more.
     var forAnswer = Duration.seconds(10)
     /// How long it waits after a No.
     var afterNo = Duration.seconds(1)
@@ -39,6 +40,8 @@ final class Pages: NSObject {
   @ObservationIgnored private let openInBrowser: @MainActor (URL) -> Void
   /// The page that a person saw last. It comes back when the system has ended it.
   @ObservationIgnored private var last: URL?
+  /// The page that the app has asked for, until it begins to come.
+  @ObservationIgnored private var asked: WKNavigation?
   @ObservationIgnored private var watching: NSKeyValueObservation?
   @ObservationIgnored private var asking: Task<Void, any Error>?
   @ObservationIgnored private var waiting: Task<Void, any Error>?
@@ -94,24 +97,22 @@ final class Pages: NSObject {
 
   /// Asks for the page until it says that it is there.
   private func ask() {
-    asking?.cancel()
     guard let last else { return silent() }
-    view.load(URLRequest(url: last))
-    asking = Task { [weak self, patience] in
-      try await Task.sleep(for: patience.beforeWords)
-      self?.silent()
-      try await Task.sleep(for: patience.forAnswer - patience.beforeWords)
+    asked = view.load(URLRequest(url: last))
+    ask(after: patience.forAnswer)
+  }
+
+  private func ask(after time: Duration) {
+    asking?.cancel()
+    asking = Task { [weak self] in
+      try await Task.sleep(for: time)
       self?.ask()
     }
   }
 
   private func askLater() {
     silent()
-    asking?.cancel()
-    asking = Task { [weak self, patience] in
-      try await Task.sleep(for: patience.afterNo)
-      self?.ask()
-    }
+    ask(after: patience.afterNo)
   }
 
   private func silent() {
@@ -122,10 +123,17 @@ final class Pages: NSObject {
     self.stage = stage
     talk.stop()
     waiting?.cancel()
-    guard stage == .reconnecting else { return }
-    waiting = Task { [weak self, patience] in
-      try await Task.sleep(for: patience.beforeDown)
-      self?.stage = .down
+    switch stage {
+    case .opening: wait(patience.beforeWords) { $0.silent() }
+    case .reconnecting: wait(patience.beforeDown) { $0.stage = .down }
+    case .nowhere, .open, .down: break
+    }
+  }
+
+  private func wait(_ time: Duration, then act: @escaping @MainActor (Pages) -> Void) {
+    waiting = Task { [weak self] in
+      try await Task.sleep(for: time)
+      if let self { act(self) }
     }
   }
 
@@ -137,6 +145,8 @@ final class Pages: NSObject {
 
     switch word {
     case .ready:
+      // This page goes in a moment, because the app has asked for it again.
+      guard asked == nil else { return }
       asking?.cancel()
       move(to: .open)
       Task { tell(.can, ["words": await known]) }
@@ -220,6 +230,12 @@ extension Pages: WKNavigationDelegate {
     last = house?.url
     askLater()
     return .cancel
+  }
+
+  func webView(_: WKWebView, didCommit page: WKNavigation?) {
+    guard let page, page == asked else { return }
+    asked = nil
+    ask(after: patience.forAnswer)
   }
 
   func webView(
