@@ -24,7 +24,9 @@ There is no release yet, so each fix goes into `main`. After the first release, 
 - **From outside, use a VPN** into your home network.
 - **Some visitors must not push keys?** Put them on a guest network, if your router keeps that network apart.
 
-**Orac opens no lock and no garage.** It sends nothing to a lock, a door, a gate, a valve, an alarm or a camera, and it starts no scene and no script. No file can change that, and Claude cannot either. But a plug or a switch can open a gate too. Orac leaves it alone while its file has no `type`, so write none there.
+**Orac opens no lock and no garage.** It sends nothing to a lock, a door, a gate, a valve, an alarm or a camera, and it starts no scene and no script. No file can change that, and Claude cannot either.
+
+**A plug or a switch can open a gate too, and Orac cannot know that.** What Home Assistant calls an outlet works from the start. Any other switch works only when its file has a `type`. So write `show: no` into the file of one that opens something. Then it is on no page, and Claude does not see it.
 
 With `mix phx.server`, only your own computer can open the page. `LISTEN_ALL=1` lets in your home network, as the [README](README.md) says. The one file from `bin/devbin build` and the image for Docker let it in from the first start. In Home Assistant OS, only a person with a login there can open Orac, until an administrator lets in the phones and tablets.
 
