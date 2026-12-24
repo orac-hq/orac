@@ -59,7 +59,7 @@ test/home-assistant-os/machine.zsh stop
 
 Only the people who look after this repo can do this.
 
-1. Say in `CHANGELOG.md` what is new, under a heading such as `## [1.1.0] - unreleased`, and commit it.
+1. Say in `CHANGELOG.md` what is new, under a heading such as `## [1.1.0] - unreleased`, and commit it. A person reads this in Home Assistant before the update. So say what changes for them, and put first what they have to do themselves.
 2. Run `bin/devbin release v1.1.0`. It says what it will do, and asks once.
 
 From then on, it goes the whole way. GitHub runs all checks, makes the image on both processors, and tries it in a real Home Assistant OS. Only then does the version get its tag. GitHub gives these same images the version and a signature, and at the end each Home Assistant gets the new folder `orac`, and offers the update.
@@ -68,7 +68,7 @@ If something stops it, put that right, and run the same command again. It goes o
 
 ### Send the app to TestFlight
 
-The app for the iPhone and the iPad goes to Apple with a command of its own. You need Xcode, with your login in its settings, and you say once which team signs:
+The app for the iPhone and the iPad goes to Apple with a command of its own. You need Xcode, with your login in its settings, and XcodeGen (`brew install xcodegen`). Say once which team signs:
 
 ```bash
 git config orac.appleTeam <its ten letters and digits>
