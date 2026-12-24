@@ -36,6 +36,17 @@ The build needs Rust 1.89 or newer, and on a Mac also bash 5 from Homebrew.
 
 Start `dist/orac`, and open <http://localhost:4650>. It lets in your home network from the first start.
 
+## Make the image for Docker and Home Assistant OS
+
+```bash
+bin/devbin image
+test/release.zsh 4655 orac:latest
+```
+
+The first command makes the image `orac:latest`, for a processor like yours. It needs Docker or Podman, and on a Mac also bash 5 from Homebrew. The second one tests it: it starts the image on port 4655, opens the page of the made-up house, and stops the image again. It needs zsh.
+
+The words that a person reads in Home Assistant are in `packaging/app`. From these, `bin/devbin app` makes `dist/app`, the folder that Home Assistant OS reads.
+
 ## What a change needs
 
 - **One subject.** Send two pull requests for two subjects.
@@ -68,7 +79,7 @@ From then on, git refuses a commit that has one of these words.
 | `assets`            | The JavaScript and the styles of the pages                                                                                            |
 | `config/config.exs` | The made-up house                                                                                                                     |
 | `test`              | The tests, with a made-up Home Assistant and a made-up Claude for them                                                                |
-| `packaging`         | How Orac becomes one file, and the licences of the work of others in it                                                               |
+| `packaging`         | How Orac becomes one file, an image and an app, and the licences of the work of others in it                                          |
 | `bin/devbin`        | The command for the build. It comes from [Devbin](https://github.com/builtwith-intent/devbin), so change nothing in `bin/.devbin/lib` |
 
 Read `lib/orac/house.ex` and `lib/orac/chat.ex` first. They say what a page can ask for, and what it gets back.

@@ -2,36 +2,44 @@
 
 ## Start
 
-1. Push `Start`. Orac puts itself into the sidebar.
-2. Open Orac there. You need no other login and no token.
+1. Push `Install`, and then `Start`. Orac puts itself into the sidebar.
+2. Open Orac there. It needs no other login.
+
+Orac is new. [Its page on GitHub](https://github.com/builtwith-orac/orac) says what it can do so far.
 
 ## Phones and tablets
 
-Everybody in the sidebar has signed in to Home Assistant. For a page with no login, open Orac's own port:
+In the sidebar, each person has signed in to Home Assistant. Orac also has a page with no login, for the phones and the tablets at home. That page is closed until you open it:
 
-1. Open Orac in the sidebar, as an administrator. Push `Rooms`.
-2. Push `Let phones and tablets in`, at the end of that page. Orac starts again, and the page is away for a few seconds.
-3. On the phone, open the address that now stands beside this button, eg `http://homeassistant.local:4650`.
+1. Open Orac in the sidebar as an administrator of Home Assistant, and push `Rooms`.
+2. Push `Let phones and tablets in`, after the last room. Orac starts again, so its page is away for a few seconds.
+3. The address now stands beside that tile, eg `http://homeassistant.local:4650`. Open it on the phone.
 
-Everybody on your home network can now open Orac's page and push every key. Never open this port to the internet. A second push on `Let phones and tablets in` closes it.
+Everybody on your home network can then push every key, also a guest. **Never open this port to the internet.** A second push on the tile closes the page.
+
+If you can open Home Assistant away from home, you find Orac in its sidebar there too.
 
 ## Claude
 
-You can write to Orac, and Claude, the AI from Anthropic, pushes the keys. For that, Orac needs a key of your own, and Anthropic sends you the bill. With no key, everything else works.
+Push the microphone at the top right, and write what you want, eg `turn the TV off`. Claude, the AI from Anthropic, does it. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
 
-1. Make a key on [platform.claude.com](https://platform.claude.com).
-2. In Home Assistant, open `Configuration` of this app. Type the key under `Key for Claude`, and push `Save`.
+1. Make the key as [Anthropic's page](https://platform.claude.com/docs/en/get-api-key) says. Under `Expires`, choose `Never`, or a day on which you will make a new key. Under `Scope`, choose a workspace, because Orac cannot use a key for the whole `Organization`.
+2. In Home Assistant, open `Configuration` on the page of this app. Put the key into `Key for Claude`, and push `Save`. Home Assistant then asks if you want to restart Orac. Orac does not need that.
 
-`Limit for Claude` says how much Claude may cost in one day, for the whole house. With 0, Claude is off. Orac needs no new start for either of them.
+Each message goes to Anthropic, with the names of your rooms and devices, and with what is on. Everybody who can open Orac can write to Claude, and you pay for it.
 
-## The files of your house
+So set a limit for each month [at Anthropic](https://platform.claude.com/spending/spend-limits). `Limit for Claude` does nothing yet, because Orac does not count the cost.
 
-Orac keeps the files of your house in a folder of its own. You find it in the `app_configs` of Home Assistant. An update of Orac leaves these files alone, and a backup of Home Assistant has them. Such a backup also has your key for Claude in it, so keep it to yourself.
+## Updates and backups
 
-## Updates
+Home Assistant says when there is a new version. Turn on `Create backup before updating` first. With that backup, you can go back to the old version.
 
-Home Assistant shows when there is a new version. Turn on `Create backup before updating` before you push `Update`. With that backup, you can go back.
+A backup has your key for Claude in it. So keep a backup that you download as safe as a password.
 
 ## Help
 
-If something does not work, tell us on [GitHub](https://github.com/builtwith-orac/orac/issues). The `Log` of the app helps us. It has no password and no key in it.
+If something does not work, open an issue on [GitHub](https://github.com/builtwith-orac/orac/issues). Add the lines from `Log` on the page of this app. They have no password and no key in them. But they can name your rooms and devices, and everybody can read an issue. So take out what you want to keep to yourself.
+
+Report a security problem in private, as [SECURITY.md](https://github.com/builtwith-orac/orac/blob/main/SECURITY.md) says.
+
+Orac is under the [MIT licence](https://github.com/builtwith-orac/orac/blob/main/LICENSE).
