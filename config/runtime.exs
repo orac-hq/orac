@@ -72,7 +72,10 @@ if config_env() != :test do
   if System.get_env("SUPERVISOR_TOKEN") do
     link = [url: "ws://supervisor/core/websocket", token: &Orac.HomeAssistant.App.token/0]
 
-    config :orac, :supervisor, "http://supervisor"
+    config :orac, :supervisor,
+      url: "http://supervisor",
+      machine: "homeassistant",
+      numbers: 4650..4659
 
     config :orac, :home_assistant, {Orac.HomeAssistant.Link, link}
     config :orac, :claude, {Orac.Claude.Api, []}

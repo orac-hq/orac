@@ -13,21 +13,39 @@ defmodule Orac.SupervisorServer do
 
   @doc """
   Starts the server, and tells the app of it until the end of the test. `about` is what the Supervisor says about Orac.
-  Its `:settings` are what a person typed on the page of the app. The address and the token are settings of the whole app,
-  so such a test runs alone.
+  Its `:settings` are what a person typed on the page of the app, and its `:numbers` are the ones that Orac's own port can
+  get. With none, it can get the number that this function gives back: no other program has it. The address and the token
+  are settings of the whole app, so such a test runs alone.
   """
   def use_for_test(about \\ %{}, token \\ @token) do
     options = [plug: {__MODULE__, %{test: self(), about: about}}, port: 0, ip: :loopback]
     server = ExUnit.Callbacks.start_supervised!({Bandit, [startup_log: false] ++ options})
     {:ok, {_address, port}} = ThousandIsland.listener_info(server)
 
-    Application.put_env(:orac, :supervisor, "http://127.0.0.1:#{port}")
+    free = free_number()
+
+    Application.put_env(:orac, :supervisor,
+      url: "http://127.0.0.1:#{port}",
+      machine: "127.0.0.1",
+      numbers: Map.get(about, :numbers, [free])
+    )
+
     System.put_env("SUPERVISOR_TOKEN", token)
 
     ExUnit.Callbacks.on_exit(fn ->
       Application.delete_env(:orac, :supervisor)
       System.delete_env("SUPERVISOR_TOKEN")
     end)
+
+    free
+  end
+
+  # The system gives a new number to each program that asks for one.
+  defp free_number do
+    {:ok, socket} = :gen_tcp.listen(0, ip: {127, 0, 0, 1})
+    {:ok, number} = :inet.port(socket)
+    :ok = :gen_tcp.close(socket)
+    number
   end
 
   @impl Plug
@@ -52,7 +70,10 @@ defmodule Orac.SupervisorServer do
       network: %{"4650/tcp" => nil}
     }
 
-    say(conn, 200, %{result: "ok", data: orac |> Map.merge(about) |> Map.delete(:settings)})
+    say(conn, 200, %{
+      result: "ok",
+      data: orac |> Map.merge(about) |> Map.drop([:settings, :numbers])
+    })
   end
 
   defp answer(conn, "/addons/self/options/config", %{settings: :broken}),

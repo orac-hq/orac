@@ -21,15 +21,45 @@ defmodule Orac.HomeAssistant.AppTest do
     assert {:ok, %{port: 80}} = App.about()
   end
 
-  for {open?, number} <- [{true, 4650}, {false, nil}] do
-    test "success: the port changes to #{inspect(number)}, and then Orac starts again" do
-      use_for_test()
-      capture_log(fn -> assert App.open_port(unquote(open?)) == :ok end)
+  test "success: the port opens, and then Orac starts again" do
+    number = use_for_test()
+    capture_log(fn -> assert App.open_port(true) == :ok end)
 
-      assert_receive {:asked, "POST", "/addons/self/options",
-                      %{"network" => %{"4650/tcp" => unquote(number)}}}
+    assert_receive {:asked, "POST", "/addons/self/options",
+                    %{"network" => %{"4650/tcp" => ^number}}}
 
-      assert_receive {:asked, "POST", "/addons/self/restart", _nothing}
+    assert_receive {:asked, "POST", "/addons/self/restart", _nothing}
+  end
+
+  test "success: the port closes, and then Orac starts again" do
+    use_for_test()
+    capture_log(fn -> assert App.open_port(false) == :ok end)
+
+    assert_receive {:asked, "POST", "/addons/self/options", %{"network" => %{"4650/tcp" => nil}}}
+    assert_receive {:asked, "POST", "/addons/self/restart", _nothing}
+  end
+
+  describe "when another program has the first number" do
+    setup do
+      {:ok, socket} = :gen_tcp.listen(0, ip: {127, 0, 0, 1})
+      on_exit(fn -> :gen_tcp.close(socket) end)
+      {:ok, taken} = :inet.port(socket)
+      %{taken: taken}
+    end
+
+    test "success: the port gets the next number", %{taken: taken} do
+      # Nobody can open port 0, so nobody answers there.
+      use_for_test(%{numbers: [taken, 0]})
+      capture_log(fn -> assert App.open_port(true) == :ok end)
+
+      assert_receive {:asked, "POST", "/addons/self/options", %{"network" => %{"4650/tcp" => 0}}}
+    end
+
+    test "failure: with no other number, nothing changes", %{taken: taken} do
+      use_for_test(%{numbers: [taken]})
+
+      assert App.open_port(true) == {:error, :no_free_number}
+      refute_received {:asked, "POST", _path, _body}
     end
   end
 

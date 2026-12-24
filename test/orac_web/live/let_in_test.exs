@@ -26,7 +26,7 @@ defmodule OracWeb.LetInTest do
   end
 
   test "success: an administrator opens the port with one push", %{conn: conn} do
-    SupervisorServer.use_for_test()
+    number = SupervisorServer.use_for_test()
     page = open(conn, @administrator)
     assert has_element?(page, "#let-in[data-state=off]", "Let phones and tablets in")
     refute has_element?(page, ".address")
@@ -36,7 +36,7 @@ defmodule OracWeb.LetInTest do
       assert has_element?(page, "#let-in[data-state=changing]")
 
       assert_receive {:asked, "POST", "/addons/self/options",
-                      %{"network" => %{"4650/tcp" => 4650}}}
+                      %{"network" => %{"4650/tcp" => ^number}}}
 
       assert_receive {:asked, "POST", "/addons/self/restart", _nothing}
     end)
