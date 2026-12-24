@@ -48,11 +48,15 @@ defmodule Orac.Files.Overview do
   @typedoc "A type that a person has made or changed."
   @type type :: %{id: String.t(), files: [path :: String.t()]}
 
-  @typedoc "What is wrong. `about` is the id of the thing, the room or the house that has this file, or `nil`."
+  @typedoc """
+  What is wrong. `fix` is the whole right line, where Orac knows it. `about` is the id of the thing, the room or the house that
+  has this file, or `nil`.
+  """
   @type mistake :: %{
           path: String.t(),
           line: pos_integer() | nil,
           text: String.t(),
+          fix: String.t() | nil,
           about: String.t() | nil
         }
 
@@ -96,7 +100,8 @@ defmodule Orac.Files.Overview do
   defp mistake(mistake, sources) do
     path = Mistake.path(mistake)
     source = Enum.find(sources, &(Source.path(&1) == path and &1.folder != ""))
-    %{path: path, line: mistake.line, text: mistake.text, about: source && source.id}
+    said = Map.take(mistake, [:line, :text, :fix])
+    Map.merge(said, %{path: path, about: source && source.id})
   end
 
   defp places(house, sources, names) do
@@ -193,10 +198,26 @@ defmodule Orac.Files.Overview do
       end)
 
     panel = Enum.find(about.sources, &(&1.kind == :panel and &1.id == place.id))
-    if panel && word, do: change(panel, Text.add_line(panel.text, word))
+    if panel && word, do: change(panel, with_word(place, panel.text, word, words))
   end
 
   defp show_it(_where, _source, _place, _about), do: nil
+
+  # A person looks on the page Rooms for what is for the whole house. Its row there is the first one that names a thing.
+  defp with_word(%{folder: ""}, text, word, words) do
+    rows = Panel.read(text)
+    {parts, _wrong} = Panel.parts(rows, words, "a panel")
+
+    {[%{line: line} | _more], _parts} =
+      rows
+      |> Enum.zip(parts)
+      |> Enum.find(fn {_row, parts} -> Enum.any?(parts, &(not match?({:room, _id}, &1))) end)
+
+    row = text |> Text.at(line) |> String.replace(~r/[\s,]*\z/, "")
+    Text.with_line(text, line, "#{row}, #{word}")
+  end
+
+  defp with_word(_room, text, word, _words), do: Text.add_line(text, word)
 
   defp tile?(part, id), do: match?({:tile, ^id, nil}, part)
 

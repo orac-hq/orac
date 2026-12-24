@@ -48,10 +48,12 @@ defmodule Orac.Files.PanelTest do
         {"[Mine]", "write a word of your own so: [PlayStation](HDMI 2)"},
         {"[ ](On)", "write a word of your own so: [PlayStation](HDMI 2)"},
         {"[Mine]( )", "write a word of your own so: [PlayStation](HDMI 2)"},
-        {"[Mine](Offf)", "this thing has no Offf. Is it Off?"}
+        {"[Mine](Netflix)", "this thing has no Netflix"},
+        {"[Mine](Offf)", {"this thing has no Offf. Is it Off?", {:word, "Offf", "Off"}}}
       ] do
     test "failure: a word that does not fit says what to write: #{inspect(text)}" do
-      assert {[[{:unknown, _word}]], [{1, unquote(says)}]} = parts(unquote(text))
+      assert {[[{:unknown, _word}]], [{1, said}]} = parts(unquote(text))
+      assert said == unquote(Macro.escape(says))
     end
   end
 end

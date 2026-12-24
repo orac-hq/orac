@@ -6,7 +6,7 @@ defmodule Orac.Files.Catalog do
   that one itself, and so change only a part of it. The same is true for the panel of a type.
   """
 
-  alias Orac.Files.{Fields, Panel, Source, Type, Word}
+  alias Orac.Files.{Fields, Fix, Panel, Source, Type, Word}
 
   @enforce_keys [:types, :panels]
   defstruct [:types, :panels]
@@ -74,13 +74,12 @@ defmodule Orac.Files.Catalog do
     do: {:ok, Type.new(id)}
 
   defp below(id, fields, files, path) do
-    {on, line} = fields[:type] || {id, nil}
-    on = Word.slug(on)
-    at = file(on, files, path)
+    {name, line} = fields[:type] || {id, nil}
+    at = file(Word.slug(name), files, path)
 
     case at && build(at, files, path) do
       {%Type{} = type, _its_own_mistakes} -> {:ok, type}
-      _no_type -> {:error, [{line, no_type(on, line, files, hd(path))}]}
+      _no_type -> {:error, [{line, no_type(name, line, files, hd(path))}]}
     end
   end
 
@@ -89,13 +88,13 @@ defmodule Orac.Files.Catalog do
     do: Enum.find([own: on, by_orac: on], &(is_map_key(files, &1) and &1 not in path))
 
   # Why the type in this line of the file `at` gives nothing to build on.
-  defp no_type(_on, nil, _files, _at), do: "write what this type builds on, eg type: player"
+  defp no_type(_name, nil, _files, _at), do: "write what this type builds on, eg type: player"
 
-  defp no_type(on, _line, files, at) do
+  defp no_type(name, _line, files, at) do
     case circle(files, [at]) do
       [] ->
         ids = for {{_whose, id}, _file} <- files, uniq: true, do: id
-        if on in ids, do: "the type #{on} has a mistake in its own file", else: unknown(on, ids)
+        if Word.slug(name) in ids, do: lost(name), else: unknown(name, ids)
 
       [_itself] ->
         "this type builds on itself"
@@ -136,15 +135,16 @@ defmodule Orac.Files.Catalog do
     end
   end
 
-  defp unknown(id, ids), do: "there is no type #{id}#{Word.hint(id, ids)}"
+  defp lost(name), do: "the type #{Word.slug(name)} has a mistake in its own file"
+  defp unknown(name, ids), do: Fix.near("there is no type #{name}", name, ids)
 
   @doc "The type with this name, or what is wrong with the name."
-  @spec type(t(), String.t()) :: {:ok, Type.t()} | {:error, String.t()}
+  @spec type(t(), String.t()) :: {:ok, Type.t()} | {:error, Fix.said()}
   def type(catalog, name) do
     id = Word.slug(name)
 
     case catalog.types do
-      %{^id => :lost} -> {:error, "the type #{id} has a mistake in its own file"}
+      %{^id => :lost} -> {:error, lost(name)}
       %{^id => type} -> {:ok, type}
       _other_types -> {:error, unknown(name, Map.keys(catalog.types))}
     end

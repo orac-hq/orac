@@ -98,15 +98,6 @@ defmodule Orac.Files.Word do
     end
   end
 
-  @doc "The end of a message about a word that nobody knows, eg `\". Is it HDMI 2?\"`. It is empty when no word is near."
-  @spec hint(String.t(), [String.t()]) :: String.t()
-  def hint(word, words), do: word |> near(words) |> is_it()
-
-  @doc "The same end of a message, about the word that it should be, or about none."
-  @spec is_it(String.t() | nil) :: String.t()
-  def is_it(nil), do: ""
-  def is_it(word), do: ". Is it #{word}?"
-
   # How many letters differ. Two letters that changed places count as one. A row of the table has the distance from the
   # first letters of `from` to each start of `to`, and each row comes from the two before it.
   defp distance(from, to) do

@@ -10,7 +10,7 @@ defmodule Orac.Files.Fields do
   question. Then nothing of the file counts.
   """
 
-  alias Orac.Files.{Text, Word}
+  alias Orac.Files.{Fix, Text, Word}
 
   @typedoc "A kind of file with lines. A type is a `.device` file in `meta/types`."
   @type kind :: :device | :type | :activity | :room | :location
@@ -20,8 +20,8 @@ defmodule Orac.Files.Fields do
 
   @type t :: %{optional(atom()) => value() | [value()]}
 
-  @typedoc "What is wrong in one line, and what to write."
-  @type wrong :: {number :: pos_integer(), text :: String.t()}
+  @typedoc "What is wrong in one line, and what to write. With `nil` for the line, it is about the whole file."
+  @type wrong :: {number :: pos_integer() | nil, Fix.said()}
 
   # Each line: its name in the code, its word in the file, how to read its value, and what it says.
   @device [
@@ -41,13 +41,13 @@ defmodule Orac.Files.Fields do
     {:sound, "sound", :text, "The device that its sound comes from. The volume keys go there."},
     {:input, "input", :text, "For a player: the input of the TV that it is plugged into."},
     {:ask, "ask", :words,
-     "The keys that show a card first, for a hand and for Claude, eg `Off` for a freezer."},
+     "The keys that ask first, for a hand, for Claude and for a voice, eg `Off` for a freezer."},
     {:all, "all", :text, "For a group: everything of one type."},
     {:devices, "devices", :words, "For a group: its devices by name."},
     {:off_after, "off after", :time,
      "How long the thing may stay on, eg `2 hours` or `90 minutes`."},
     {:show, "show", :yes_or_no,
-     "With `no`, Orac shows the thing nowhere, and Claude does not see it."},
+     "With `no`, the thing is only on the page Files, and Claude does not see it."},
     {:seen_by, "seen by", :text,
      "For a TV that is hard to wake: the speaker that shows if the TV is on."},
     {:wakes_by, "wakes by", :text,
@@ -133,7 +133,7 @@ defmodule Orac.Files.Fields do
   @spec read(kind(), String.t()) :: {t() | :lost, [wrong()]}
   def read(kind, text) do
     {lines, unreadable} = Text.read(text)
-    unreadable = for one <- unreadable, do: {one.number, one.text, needed?(kind, one.about)}
+    unreadable = for one <- unreadable, do: {one.number, one.said, needed?(kind, one.about)}
 
     {fields, wrong} =
       Enum.reduce(lines, {%{}, unreadable}, fn line, {fields, wrong} ->
@@ -143,8 +143,8 @@ defmodule Orac.Files.Fields do
         {Map.merge(fields, field), more ++ wrong}
       end)
 
-    lost? = Enum.any?(wrong, fn {_number, _text, needed?} -> needed? end)
-    wrong = for {number, text, _needed?} <- Enum.sort(wrong), do: {number, text}
+    lost? = Enum.any?(wrong, fn {_number, _said, needed?} -> needed? end)
+    wrong = for {number, said, _needed?} <- List.keysort(wrong, 0), do: {number, said}
     {if(lost?, do: :lost, else: fields), wrong}
   end
 
@@ -171,7 +171,7 @@ defmodule Orac.Files.Fields do
       {name, _word, how, _says} ->
         results = read_value(how, line)
         values = for {:ok, value, number} <- results, do: {value, number}
-        wrong = for {:error, text, number} <- results, do: {number, text, name in @needed[kind]}
+        wrong = for {:error, said, number} <- results, do: {number, said, name in @needed[kind]}
         {keep(name, how, values), wrong}
     end
   end
@@ -181,8 +181,8 @@ defmodule Orac.Files.Fields do
   defp keep(name, _how, [value]), do: %{name => value}
 
   defp unknown(line, kind) do
-    {line.number, "#{a(kind)} has no line #{line.word}#{Word.hint(line.word, words(kind))}",
-     needed?(kind, line.word)}
+    said = Fix.near("#{a(kind)} has no line #{line.word}", line.word, words(kind))
+    {line.number, said, needed?(kind, line.word)}
   end
 
   defp words(kind), do: Enum.map(lines(kind), &elem(&1, 1))
@@ -273,7 +273,8 @@ defmodule Orac.Files.Fields do
         {:error, "write an entity ID from Home Assistant, eg light.living_room_lamp", number}
 
       entity != text ->
-        {:error, "write the entity ID in small letters, so: #{entity}", number}
+        said = "write the entity ID in small letters, so: #{entity}"
+        {:error, {said, {:word, text, entity}}, number}
 
       true ->
         {:ok, entity, number}

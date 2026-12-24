@@ -10,7 +10,7 @@ defmodule Orac.Files.Type do
   action for it, eg for the Off of a light.
   """
 
-  alias Orac.Files.{Fields, Panel, Word}
+  alias Orac.Files.{Fields, Fix, Panel, Word}
   alias Orac.House.Key
 
   @enforce_keys [:id, :is, :can, :blocks, :keys]
@@ -147,7 +147,7 @@ defmodule Orac.Files.Type do
   defp cannot("text", _word),
     do: "take the word text out, because a roku and an apple-tv take a text by themselves"
 
-  defp cannot(_plain, word), do: "nothing can #{word}#{Word.hint(word, abilities())}"
+  defp cannot(_plain, word), do: Fix.near("nothing can #{word}", word, abilities())
 
   @doc "Every key that a thing with these words after `can` can have."
   @spec keys_of([String.t()]) :: [Key.t()]
@@ -268,8 +268,10 @@ defmodule Orac.Files.Type do
   end
 
   # A screen sends a key back by its name. So a new key cannot have the name of another one.
-  defp name_for(nil, plain, _word, command) when is_map_key(@names, plain),
-    do: {:error, "write this key so: #{Key.label(@names[plain])}: #{command}"}
+  defp name_for(nil, plain, word, command) when is_map_key(@names, plain) do
+    label = Key.label(@names[plain])
+    {:error, {"write this key so: #{label}: #{command}", {:word, word, label}}}
+  end
 
   defp name_for(nil, plain, word, _command) do
     if Enum.any?(Panel.blocks(), fn {_block, name} -> Word.plain(name) == plain end),
@@ -370,7 +372,7 @@ defmodule Orac.Files.Type do
     do: Enum.any?(keys, &(&1.key == key and (&1.command != nil or &1.by_hub != nil)))
 
   @doc "The key of the thing with this word, or what is wrong with the word."
-  @spec key(t(), String.t()) :: {:ok, Key.t() | String.t()} | {:error, String.t()}
+  @spec key(t(), String.t()) :: {:ok, Key.t() | String.t()} | {:error, Fix.said()}
   def key(type, word) do
     case find(type, word) do
       {:ok, {:key, %{key: key}}} -> {:ok, key}
@@ -380,7 +382,7 @@ defmodule Orac.Files.Type do
   end
 
   @doc "The input of the thing with this word, or what is wrong with the word."
-  @spec input(t(), String.t()) :: {:ok, Key.t() | String.t()} | {:error, String.t()}
+  @spec input(t(), String.t()) :: {:ok, Key.t() | String.t()} | {:error, Fix.said()}
   def input(type, word) do
     case find(type, word) do
       {:ok, {:key, %{input?: true, key: key}}} ->
@@ -388,7 +390,7 @@ defmodule Orac.Files.Type do
 
       _no_input ->
         inputs = for %{input?: true, words: words} <- type.keys, word <- words, do: word
-        {:error, "#{a(type)} has no input #{word}#{Word.hint(word, inputs)}"}
+        {:error, Fix.near("#{a(type)} has no input #{word}", word, inputs)}
     end
   end
 
@@ -418,7 +420,7 @@ defmodule Orac.Files.Type do
 
     if known? and not String.starts_with?(Word.plain(near || ""), plain),
       do: "#{a(type)} has no #{word}, so take it out",
-      else: "#{a(type)} has no #{word}#{Word.is_it(near)}"
+      else: Fix.is_it("#{a(type)} has no #{word}", word, near)
   end
 
   @doc "The words of these keys, where the thing has another word than `Orac.House.Key`, or where only its files have the key."

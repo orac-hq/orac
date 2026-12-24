@@ -9,7 +9,7 @@ defmodule Orac.Files.Entities do
   not there, and a message says so.
   """
 
-  alias Orac.Files.{Fields, Text, Word}
+  alias Orac.Files.{Fields, Fix, Text}
 
   @type names :: %{(entity :: String.t()) => String.t()} | nil
 
@@ -24,14 +24,17 @@ defmodule Orac.Files.Entities do
   def check({entity, line}, names, named) do
     if names == nil or is_map_key(names, entity),
       do: [],
-      else: [{line, "Home Assistant has no #{entity}#{hint(entity, names, named)}"}]
+      else: [{line, unknown(entity, names, named)}]
   end
 
   # What the line has already is not the one that it should say.
-  defp hint(entity, names, named) do
+  defp unknown(entity, names, named) do
     [kind, _id] = String.split(entity, ".")
-    others = Map.keys(names) -- named
-    Word.hint(entity, Enum.filter(others, &String.starts_with?(&1, kind <> ".")))
+
+    others =
+      for other <- Map.keys(names) -- named, String.starts_with?(other, kind <> "."), do: other
+
+    Fix.near("Home Assistant has no #{entity}", entity, others)
   end
 
   @doc """

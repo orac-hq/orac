@@ -229,6 +229,18 @@ defmodule Orac.Files.OverviewTest do
                {"home/loft/loft.orac", "TV\nBig Lamp\n", ["home/loft/lamp"]}
     end
 
+    test "success: a thing of the whole house gets into its row on the page Rooms" do
+      files = %{
+        "home/anywhere/evening.device" => "type: group\ndevices: loft/lamp\n",
+        "home/anywhere/lamps.device" => "type: group\ndevices: loft/lamp\n",
+        "home/loft/lamp.device" => @lamp,
+        "home/home.orac" => "# The rooms\r\nLoft\r\nLamps, \r\nloft/lamp\r\n"
+      }
+
+      assert show(files, "home/evening") ==
+               {"home/home.orac", "# The rooms\r\nLoft\r\nLamps, Evening\r\nloft/lamp\r\n", []}
+    end
+
     test "success: a name that the panel would read as another thing is not in that line" do
       twice = %{
         "home/loft/a.device" => "type: light\nentity: light.a\nname: Lamp\n",
@@ -248,7 +260,7 @@ defmodule Orac.Files.OverviewTest do
         "home/home.orac" => "Tree\n"
       }
 
-      assert show(files, "home/lamp") == {"home/home.orac", "Tree\nLamp\n", []}
+      assert show(files, "home/lamp") == {"home/home.orac", "Tree, Lamp\n", []}
     end
 
     test "invariant: a thing on a page has nothing to show" do

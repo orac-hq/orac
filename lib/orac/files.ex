@@ -11,8 +11,8 @@ defmodule Orac.Files do
   only when nobody can read a line that it needs, as `Orac.Files.Fields` says.
   """
 
-  alias Orac.Files.{Activity, Areas, Catalog, Device, Entities, Fields, Mistake, Panel, Place}
-  alias Orac.Files.{Source, Standard, Type, Word}
+  alias Orac.Files.{Activity, Areas, Catalog, Device, Entities, Fields, Fix, Mistake, Panel}
+  alias Orac.Files.{Place, Source, Standard, Type, Word}
 
   @typedoc "The text of each file by its path, or the reason why nobody can read it."
   @type files :: %{(path :: String.t()) => String.t() | {:error, File.posix()}}
@@ -74,6 +74,9 @@ defmodule Orac.Files do
   end
 
   defp lines?(source), do: source.kind in [:device, :activity, :room, :location]
+
+  defp mistake({source, {line, {text, change}}}),
+    do: %{mistake({source, {line, text}}) | fix: Fix.line(source, line, change)}
 
   defp mistake({source, {line, text}}),
     do: %Mistake{location: source.location, file: source.file, line: line, text: text}
@@ -274,12 +277,12 @@ defmodule Orac.Files do
     for {id, source} <- panels, id not in ids do
       alike = for other <- ids, Path.dirname(other) == source.folder, do: Path.basename(other)
 
-      text =
+      said =
         if id in others,
           do: "put this file into the folder #{Source.folder(kind, id)}",
-          else: "there is no #{source.name} beside this panel#{Word.hint(source.name, alike)}"
+          else: Fix.near("there is no #{source.name} beside this panel", source.name, alike)
 
-      {source, {nil, text}}
+      {source, {nil, said}}
     end
   end
 end

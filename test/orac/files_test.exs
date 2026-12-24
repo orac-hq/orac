@@ -994,6 +994,62 @@ defmodule Orac.FilesTest do
       end
     end
 
+    # The rest of the line stays as it is, also a note.
+    for {path, text, right} <- [
+          {"home/kitchen/a.device", "typ: switch\nentity: switch.a", "type: switch"},
+          {"home/kitchen/a.device", "Typ :  switch # big\nentity: switch.a",
+           "type :  switch # big"},
+          {"home/kitchen/a.device", "type:switch\nentity: switch.a", "type: switch"},
+          {"home/kitchen/a.device", "type: Swich\nentity: switch.a", "type: switch"},
+          {"home/kitchen/a.device", "type: \"swich\"\nentity: switch.a", "type: \"switch\""},
+          {"home/kitchen/a.device", "type: light\nentity: light.a, Light.B",
+           "entity: light.a, light.b"},
+          {"home/tv-room/a.device", "type: switch\nentity: switch.a\nsound: sonoss",
+           "sound: sonos"},
+          {"home/tv-room/a.device", "type: player\nentity: media_player.a\nsound: roku",
+           "sound: bedroom/roku"},
+          {"home/tv-room/a.device", "type: player\nentity: media_player.a\ninput: HDMI",
+           "input: HDMI 1"},
+          {"home/tv-room/a.device", "type: switch\nentity: switch.a\nwithout: Off, Of",
+           "without: Off, Off"},
+          {"home/tv-room/a.device", "type: switch\nentity: switch.a\nkeys:\n  power_on: Go",
+           "  On: Go"},
+          {"home/anywhere/a.device", "type: group\nall: blankt", "all: blanket"},
+          {"home/anywhere/a.device", "type: group\ndevices: bedroom/blanket, garden/fary-lights",
+           "devices: bedroom/blanket, garden/fairy-lights"},
+          {"home/activities/a.activity", "remote: rokku", "remote: bedroom/roku"},
+          {"home/activities/a.activity", "start:\n  - bedroom/roku: Hom",
+           "  - bedroom/roku: Home"},
+          {"meta/types/a.device", "can: power, brightnes", "can: power, brightness"},
+          {"home/bedroom/roku.orac", "[Films](Homee), Back\nRemote", "[Films](Home), Back"}
+        ] do
+      test "success: a message brings the right line where Orac knows it: #{inspect(text)}" do
+        assert right_lines(unquote(path), unquote(text)) == [unquote(right)]
+      end
+    end
+
+    # Only the person knows what such a line should say, or the message is about no line.
+    for {path, text} <- [
+          {"home/kitchen/a.device", "type: switch\nentity: switch.a\noff after: 90"},
+          {"home/kitchen/a.device", "type: switch\nentity: switch.a\nshow: never"},
+          {"home/kitchen/a.device", "type: switch\nentity: switch.a\ncolour: red"},
+          {"home/kitchen/a.device", "type: light\nentity: worktop"},
+          {"home/kitchen/a.device", "type: switch\nentity: switch.a\nrename:\n  Of: Of"},
+          {"home/kitchen/a.device", "entity: light.a"},
+          {"home/activities/a.activity", "start:\n  - bedroom: On"},
+          {"home/home.location", "home assistant: homeassistant"},
+          {"home/tv-room/lampp.orac", "On"}
+        ] do
+      test "success: another message brings none: #{inspect(text)}" do
+        assert right_lines(unquote(path), unquote(text)) == [nil]
+      end
+    end
+
+    defp right_lines(path, text) do
+      {_houses, mistakes} = Files.read(change(%{path => text}))
+      for mistake <- mistakes, Mistake.path(mistake) == path, do: mistake.fix
+    end
+
     # In such a room, one push on Off turns all of it off, and the hub does that.
     test "failure: in a room with a hub, an activity with steps for its end says that they never go out" do
       evening = "start:\n  - bedroom/roku: Home\nstop:\n  - bedroom/roku: Back\n"

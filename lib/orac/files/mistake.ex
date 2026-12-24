@@ -6,16 +6,18 @@ defmodule Orac.Files.Mistake do
   - `file`: the file in that folder, eg `"living-room/lamp.device"`.
   - `line`: the number of the line, or `nil` when it is about the whole file.
   - `text`: what is wrong, and what to write.
+  - `fix`: the whole right line, or `nil` when only the person knows what it should say.
   """
 
   @enforce_keys [:location, :file, :line, :text]
-  defstruct [:location, :file, :line, :text]
+  defstruct [:location, :file, :line, :text, :fix]
 
   @type t :: %__MODULE__{
           location: String.t() | nil,
           file: String.t(),
           line: pos_integer() | nil,
-          text: String.t()
+          text: String.t(),
+          fix: String.t() | nil
         }
 
   @doc "The path of the file that it is about, or that of any other thing with these two parts, eg of an `Orac.Files.Source`."

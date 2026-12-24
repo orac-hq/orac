@@ -6,7 +6,7 @@ defmodule Orac.Files.Areas do
   that Home Assistant has. It is `nil` when nobody has asked for them, and then nobody checks such a line.
   """
 
-  alias Orac.Files.{Fields, Source, Word}
+  alias Orac.Files.{Fields, Fix, Source, Word}
   alias Orac.HomeAssistant.Inventory
 
   @type areas :: [Inventory.area()] | nil
@@ -52,8 +52,8 @@ defmodule Orac.Files.Areas do
   def check(_value, nil), do: []
 
   def check({word, line}, areas) do
-    hint = Word.hint(word, Enum.map(areas, & &1.name))
-    if find(word, areas), do: [], else: [{line, "Home Assistant has no area #{word}#{hint}"}]
+    said = Fix.near("Home Assistant has no area #{word}", word, Enum.map(areas, & &1.name))
+    if find(word, areas), do: [], else: [{line, said}]
   end
 
   @doc """

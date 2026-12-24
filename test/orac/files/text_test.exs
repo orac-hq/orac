@@ -14,10 +14,14 @@ defmodule Orac.Files.TextTest do
 
   defp plain(value), do: value
 
+  # Each wrong line: its number, what to write, and the whole right line if Orac knows it.
   defp wrong(text) do
     {_lines, wrong} = Text.read(text)
-    for one <- wrong, do: {one.number, one.text}
+    for one <- wrong, do: wrong(one.number, one.said)
   end
+
+  defp wrong(number, {text, {:line, right}}), do: {number, text, right}
+  defp wrong(number, text), do: {number, text, nil}
 
   describe "a line" do
     for {text, lines} <- [
@@ -40,6 +44,7 @@ defmodule Orac.Files.TextTest do
           {"name: Küche 🛋", [{"name", "Küche 🛋"}]},
           {"name:", [{"name", []}]},
           {"name: # nothing yet", [{"name", []}]},
+          {"without: []", [{"without", []}]},
           {"type: light\r\nname: Lamp\r\n", [{"type", "light"}, {"name", "Lamp"}]},
           {"type: light\t\n\t\n\t# a note", [{"type", "light"}]},
           {"", []}
@@ -82,44 +87,101 @@ defmodule Orac.Files.TextTest do
   end
 
   describe "a mistake" do
-    for {text, line, says} <- [
-          {"type:light", 1, "put a space after the colon, so: type: light"},
-          {"type:\tlight", 1, "use spaces in place of the tab"},
-          {"keys:\n\tOK: select", 2, "use spaces in place of the tab"},
-          {"name: Big\tLamp", 1, "use spaces in place of the tab"},
-          {"type light", 1, "a colon is missing. A line is a word, a colon, a space and a value"},
-          {": light", 1, "write a word in front of the colon"},
-          {"name: Lamp: Big", 1, ~s(put the value in quotation marks, so: name: "Lamp: Big")},
-          {"name: *lamp", 1, ~s(put the value in quotation marks, so: name: "*lamp")},
-          {"name: &lamp", 1, ~s(put the value in quotation marks, so: name: "&lamp")},
-          {"name: !!str lamp", 1, ~s(put the value in quotation marks, so: name: "!!str lamp")},
-          {"name: @lamp", 1, ~s(put the value in quotation marks, so: name: "@lamp")},
-          {"name: {a: b}", 1, ~s(put the value in quotation marks, so: name: "{a: b}")},
-          {"name: \"Lamp", 1, ~s(close the quotation marks, so: name: "Lamp")},
-          {"name: 'Lamp", 1, ~s(close the quotation marks, so: name: "Lamp")},
-          {"name: \"Lamp\" Big", 1, ~s(close the quotation marks, so: name: 'Lamp" Big')},
-          {"name: ' '", 1, "write something between the quotation marks"},
-          {"without: [Off, On]", 1, "leave the brackets out, so: without: Off, On"},
-          {"name: |\n  Lamp", 1, "a value stays on its line. Write it after the colon"},
-          {"name: >", 1, "a value stays on its line. Write it after the colon"},
-          {"name: Lamp\n---", 2, "take this line out"},
-          {"name: Lamp\nname: Tree", 2, "name is in line 1 already. Take one of the two out"},
-          {"name: Lamp\nName: Tree", 2, "Name is in line 1 already. Take one of the two out"},
-          {"name: Lamp\n  Big", 2, "a value stays on its line. Write this after name: Lamp"},
-          {"name: Lamp\n  type: light", 2, "start this line at the left edge"},
-          {"  name: Lamp", 1, "start this line at the left edge"},
-          {"start:\n  -", 2, "write a value after the dash"},
-          {"start:\n  - # nothing yet", 2, "write a value after the dash"},
-          {"start:\n  -tv: On", 2, "put a space after the dash, so: - tv: On"},
-          {"start:\n  - tv: On\n    tv: Off", 3, "start this line right under line 2"},
-          {"start:\n  - tv: On\n  tv: Off", 3, "start this line with a dash, as line 2"},
-          {"keys:\n  OK: a\n  - Up: b", 3, "take the dash out, as in line 2"},
-          {"keys:\n  OK:", 2, "write a value after OK:"},
-          {"keys:\n  OK: a\n  ok: b", 3, "ok is in line 2 already. Take one of the two out"}
+    for {text, line, says, right} <- [
+          {"type:light", 1, "put a space after the colon, so: type: light", "type: light"},
+          {"type:light # big", 1, "put a space after the colon, so: type: light # big",
+           "type: light # big"},
+          {~s("HDMI 1":TV), 1, ~s(put a space after the colon, so: "HDMI 1": TV),
+           ~s("HDMI 1": TV)},
+          {"type:\tlight", 1, "use spaces in place of the tab", "type: light"},
+          {"keys:\n\tOK: select", 2, "use spaces in place of the tab", "  OK: select"},
+          {"keys:\n\tOK:select", 2, "use spaces in place of the tab", "  OK: select"},
+          {"name: Big\tLamp", 1, "use spaces in place of the tab", "name: Big Lamp"},
+          {"name\tLamp", 1, "use spaces in place of the tab", nil},
+          {"type light", 1, "a colon is missing. A line is a word, a colon, a space and a value",
+           nil},
+          {"type #1: light", 1,
+           "a colon is missing. A line is a word, a colon, a space and a value", nil},
+          {": light", 1, "write a word in front of the colon", nil},
+          {":light", 1, "write a word in front of the colon", nil},
+          {"name: Lamp: Big", 1, ~s(put the value in quotation marks, so: name: "Lamp: Big"),
+           ~s(name: "Lamp: Big")},
+          {"name: *lamp", 1, ~s(put the value in quotation marks, so: name: "*lamp"),
+           ~s(name: "*lamp")},
+          {"name: &lamp # big", 1, ~s(put the value in quotation marks, so: name: "&lamp"),
+           ~s(name: "&lamp" # big)},
+          {"name: !!str lamp", 1, ~s(put the value in quotation marks, so: name: "!!str lamp"),
+           ~s(name: "!!str lamp")},
+          {"name: @lamp", 1, ~s(put the value in quotation marks, so: name: "@lamp"),
+           ~s(name: "@lamp")},
+          {"name: {a: b}", 1, ~s(put the value in quotation marks, so: name: "{a: b}"),
+           ~s(name: "{a: b}")},
+          {~S(name: Dad's "Den": \o/), 1,
+           ~S(put the value in quotation marks, so: name: 'Dad''s "Den": \o/'),
+           ~S(name: 'Dad''s "Den": \o/')},
+          {~s(name: "Lamp), 1, ~s(close the quotation marks, so: name: "Lamp"), ~s(name: "Lamp")},
+          {"name: 'Lamp", 1, ~s(close the quotation marks, so: name: "Lamp"), ~s(name: "Lamp")},
+          {~s(name: "Lamp" Big), 1, ~s(close the quotation marks, so: name: 'Lamp" Big'),
+           ~s(name: 'Lamp" Big')},
+          {~s("HDMI 1: TV), 1, ~s(close the quotation marks, so: "HDMI 1"), ~s("HDMI 1": TV)},
+          {~s(name: "), 1, "write something between the quotation marks", nil},
+          {"name: ' '", 1, "write something between the quotation marks", nil},
+          {"without: [Off, On]", 1, "leave the brackets out, so: without: Off, On",
+           "without: Off, On"},
+          {"without: [ Off ] # both", 1, "leave the brackets out, so: without: Off",
+           "without: Off # both"},
+          {"name: |\n  Lamp", 1, "a value stays on its line. Write it after the colon", nil},
+          {"name: >", 1, "a value stays on its line. Write it after the colon", nil},
+          {"name: Lamp\n---", 2, "take this line out", nil},
+          {"name: Lamp\nname: Tree", 2, "name is in line 1 already. Take one of the two out",
+           nil},
+          {"name: Lamp\nName: Tree", 2, "Name is in line 1 already. Take one of the two out",
+           nil},
+          {"name: Lamp\n  Big", 2, "a value stays on its line. Write this after name: Lamp", nil},
+          {"name: Lamp\n  type: light", 2, "start this line at the left edge", "type: light"},
+          {"name: Lamp\n  type:light", 2, "put a space after the colon, so: type: light",
+           "  type: light"},
+          {"name: Lamp\n- tv: On", 2, "write the word of this list on a line above it, eg start:",
+           nil},
+          {"- tv: On", 1, "write the word of this list on a line above it, eg start:", nil},
+          {"  name: Lamp", 1, "start this line at the left edge", "name: Lamp"},
+          {"start:\n  -", 2, "write a value after the dash", nil},
+          {"start:\n  - # nothing yet", 2, "write a value after the dash", nil},
+          {"start:\n  -tv: On", 2, "put a space after the dash, so: - tv: On", "  - tv: On"},
+          {"start:\n  -tv:On", 2, "put a space after the dash, so: - tv:On", "  - tv: On"},
+          {"start:\n  - tv:On", 2, "put a space after the colon, so: tv: On", "  - tv: On"},
+          {"start:\n  - tv: On\n    tv: Off", 3, "start this line right under line 2",
+           "  - tv: Off"},
+          {"start:\n  - tv: On\n  tv: Off", 3, "start this line with a dash, as line 2",
+           "  - tv: Off"},
+          {"keys:\n  OK: a\n  - Up: b", 3, "take the dash out, as in line 2", "  Up: b"},
+          {"keys:\n  OK: a\n  - Up", 3, "take the dash out, as in line 2", nil},
+          {"keys:\n  OK:", 2, "write a value after OK:", nil},
+          {"keys:\n  OK: a\n  ok: b", 3, "ok is in line 2 already. Take one of the two out", nil}
         ] do
-      test "failure: it says what to write: #{inspect(text)}" do
-        assert wrong(unquote(text)) == [{unquote(line), unquote(says)}]
+      test "failure: it says what to write, and the right line where that is clear: #{inspect(text)}" do
+        assert wrong(unquote(text)) == [{unquote(line), unquote(says), unquote(right)}]
       end
+    end
+
+    # A person can push once more for the next mistake of the same line.
+    for {text, right} <- [
+          {"\tname:Lamp", "name: Lamp"},
+          {"name: Lamp\n\t type:[light] # big", "type: light # big"},
+          {"start:\n  - tv: On\n\t\t-tv:'Off", "  - tv: \"Off\""}
+        ] do
+      test "success: the right line in the place of the wrong one, twice, puts it right: #{inspect(text)}" do
+        once = put_right(unquote(text))
+        twice = put_right(once)
+
+        assert wrong(twice) == []
+        assert twice |> Text.lines() |> List.last() |> elem(0) == unquote(right)
+      end
+    end
+
+    defp put_right(text) do
+      [{line, _says, right}] = wrong(text)
+      Text.with_line(text, line, right)
     end
 
     test "invariant: a wrong line costs only itself, and what is under it" do
@@ -150,7 +212,7 @@ defmodule Orac.Files.TextTest do
       assert Text.line("area", "Dad's Den") == "area: Dad's Den\n"
       assert Text.line("area", "Den # 1") == "area: \"Den # 1\"\n"
       assert Text.line("area", ~S(The "Den" \o/)) == ~S(area: The "Den" \o/) <> "\n"
-      assert Text.line("area", ~S("Den" \o/)) == ~S(area: "\"Den\" \\o/") <> "\n"
+      assert Text.line("area", ~S("Den" \o/)) == ~S(area: '"Den" \o/') <> "\n"
     end
 
     for value <- [
@@ -188,6 +250,18 @@ defmodule Orac.Files.TextTest do
       assert Text.without_line(text, 2) == "# a note\r\n\r\n  name: Lamp"
       assert Text.without_line("name: Lamp\nshow: no", 2) == "name: Lamp\n"
       assert Text.without_line("show: no", 1) == ""
+    end
+
+    test "success: another line comes in the place of one, and each other one stays as it is" do
+      text = "# a note\r\ntyp: light\r\n\r\n  name: Lamp"
+
+      assert Text.with_line(text, 2, "type: light") ==
+               "# a note\r\ntype: light\r\n\r\n  name: Lamp"
+
+      assert Text.with_line(text, 4, ~S(name: 'a\1')) ==
+               "# a note\r\ntyp: light\r\n\r\nname: 'a\\1'"
+
+      assert Text.with_line("name:Lamp", 1, "name: Lamp") == "name: Lamp"
     end
 
     test "invariant: the lines end as they did before" do

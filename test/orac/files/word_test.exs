@@ -39,11 +39,6 @@ defmodule Orac.Files.WordTest do
     assert Word.near("On", []) == nil
   end
 
-  test "success: the hint is the end of a message" do
-    assert Word.hint("aks", ["ask", "all"]) == ". Is it ask?"
-    assert Word.hint("Netflix", ["ask", "all"]) == ""
-  end
-
   test "success: in its room, a thing needs no name of the room" do
     assert Word.without_room("Loft Lamp", "Loft") == "Lamp"
     assert Word.without_room("LOFT  lamp", "Loft") == "lamp"

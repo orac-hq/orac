@@ -126,11 +126,11 @@ All of this is YAML, so other programs can read it too. A panel (`.orac`) is the
 | `inputs`    | lines below it, eg `HDMI 1: TV Box`  | Inputs to add, in the same way.                                                                                              |
 | `sound`     | a word or a name                     | The device that its sound comes from. The volume keys go there.                                                              |
 | `input`     | a word or a name                     | For a player: the input of the TV that it is plugged into.                                                                   |
-| `ask`       | one word, or several with commas     | The keys that show a card first, for a hand and for Claude, eg `Off` for a freezer.                                          |
+| `ask`       | one word, or several with commas     | The keys that ask first, for a hand, for Claude and for a voice, eg `Off` for a freezer.                                     |
 | `all`       | a word or a name                     | For a group: everything of one type.                                                                                         |
 | `devices`   | one word, or several with commas     | For a group: its devices by name.                                                                                            |
 | `off after` | a number with `minutes` or `hours`   | How long the thing may stay on, eg `2 hours` or `90 minutes`.                                                                |
-| `show`      | `yes` or `no`                        | With `no`, Orac shows the thing nowhere, and Claude does not see it.                                                         |
+| `show`      | `yes` or `no`                        | With `no`, the thing is only on the page Files, and Claude does not see it.                                                  |
 | `seen by`   | a word or a name                     | For a TV that is hard to wake: the speaker that shows if the TV is on.                                                       |
 | `wakes by`  | a word or a name                     | The key that wakes the thing, if its On does not. For a TV with `seen by`, it is the last way to turn it on.                 |
 
@@ -361,7 +361,7 @@ A type names nothing of a house, so people can share it. One with the name of a 
 | `without`       | one word, or several with commas    | What to leave out.                                                                                                           |
 | `keys`          | lines below it, eg `HDMI 1: TV Box` | Keys to add: first the word on the page, then the command that the device knows. Beside a `hub`, it is a command of the hub. |
 | `inputs`        | lines below it, eg `HDMI 1: TV Box` | Inputs to add, in the same way.                                                                                              |
-| `ask`           | one word, or several with commas    | The keys that show a card first, for a hand and for Claude, eg `Off` for a freezer.                                          |
+| `ask`           | one word, or several with commas    | The keys that ask first, for a hand, for Claude and for a voice, eg `Off` for a freezer.                                     |
 | `off after`     | a number with `minutes` or `hours`  | How long the thing may stay on, eg `2 hours` or `90 minutes`.                                                                |
 | `wakes by`      | a word or a name                    | The key that wakes the thing, if its On does not. For a TV with `seen by`, it is the last way to turn it on.                 |
 | `fits`          | one word, or several with commas    | The integrations of Home Assistant whose devices get this type by themselves.                                                |

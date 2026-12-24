@@ -7,7 +7,7 @@ defmodule Orac.Files.Index do
   keeps for itself can be there or not: `kitchen/activities/watch-roku` is `kitchen/watch-roku`.
   """
 
-  alias Orac.Files.{Source, Word}
+  alias Orac.Files.{Fix, Source, Word}
 
   @typedoc """
   A thing. `folder` is the id of its room, or of its house. `name` is the one that a person sees. With `lost?`, its own
@@ -21,7 +21,7 @@ defmodule Orac.Files.Index do
         }
 
   @doc "The thing with this name for a file in this folder, or what is wrong with the name."
-  @spec find([thing()], String.t(), folder :: String.t()) :: {:ok, thing()} | {:error, String.t()}
+  @spec find([thing()], String.t(), folder :: String.t()) :: {:ok, thing()} | {:error, Fix.said()}
   def find(things, text, folder) do
     path = text |> String.split("/") |> Enum.map_join("/", &Word.slug/1)
     [location | _room] = String.split(folder, "/")
@@ -37,13 +37,13 @@ defmodule Orac.Files.Index do
           do: &(&1.folder == near and Word.slug(&1.name) == Word.slug(text))
 
     case Enum.find_value(by_path ++ by_name, &Enum.find(things, &1)) do
-      nil -> {:error, "there is no #{text} here#{hint(things, text, folder)}"}
+      nil -> {:error, Fix.is_it("there is no #{text} here", text, near(things, text, folder))}
       thing -> {:ok, thing}
     end
   end
 
   # What the line probably should say. A thing of another room goes by its path, also when it has the very name.
-  defp hint(things, text, folder) do
+  defp near(things, text, folder) do
     {here, others} = Enum.split_with(things, &(&1.folder == folder))
     here = for one <- here, word <- [Path.basename(one.id), one.name], do: {word, word}
 
@@ -54,7 +54,7 @@ defmodule Orac.Files.Index do
           do: {word, path}
 
     near = Word.near(text, for({word, _says} <- here ++ others, do: word))
-    Word.is_it(Enum.find_value(here ++ others, fn {word, says} -> if word == near, do: says end))
+    Enum.find_value(here ++ others, fn {word, says} -> if word == near, do: says end)
   end
 
   @doc "The way to the thing of another room with this id, for a file in this folder, eg `\"kitchen/roku\"`."

@@ -7,7 +7,7 @@ defmodule Orac.Files.Panel do
   `#` is a note.
   """
 
-  alias Orac.Files.{Text, Word}
+  alias Orac.Files.{Fix, Text, Word}
   alias Orac.House.{Key, Panel}
 
   @typedoc "A word of the file, the word that a person sees in its place, if there is another one, and its line."
@@ -121,5 +121,5 @@ defmodule Orac.Files.Panel do
   end
 
   defp unknown(%{word: word, line: line}, words, whose),
-    do: {line, "#{whose} has no #{word}#{Word.hint(word, for({word, _part} <- words, do: word))}"}
+    do: {line, Fix.near("#{whose} has no #{word}", word, for({word, _part} <- words, do: word))}
 end
