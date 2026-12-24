@@ -64,6 +64,8 @@ entity: light.living_room_lamp
 
 A scene and a script get no file. Neither does a thing that is hidden or disabled in Home Assistant.
 
+A Harmony Hub gets none either. You write the files of its devices and of its activities yourself, with the lines `hub` and `hub name`.
+
 Orac writes only when it has a Home Assistant. Without one, eg in the made-up house, the files stay as they are.
 
 Orac follows each later change in Home Assistant, and these rules hold:
@@ -71,9 +73,16 @@ Orac follows each later change in Home Assistant, and these rules hold:
 - **Your files stay yours.** Orac changes and deletes only files that it wrote, and that nobody has changed since. It can move a file of yours, as the next rule says.
 - **A thing with another area moves.** Its file and its `.orac` file go to the new room. A file that you have put into some other room stays there.
 - **A file that you delete comes back,** as long as the thing has its area. To hide the thing, write `show: no` into its file.
-- **A thing that you remove, hide or disable in Home Assistant** loses its file, if Orac wrote it. The same holds when you remove its area. A thing that is only missing for a while keeps its file.
-- **One file can have several things,** eg all bulbs of a chandelier. The files that Orac wrote for them in that room then go away.
 - **An area with another name keeps its folder.** Orac writes the new name into the file of the room, eg `area: Studio`.
+
+Orac deletes a file that it wrote, and that nobody has changed, in these cases only:
+
+- You remove, hide or disable the thing in Home Assistant.
+- You remove its area there. The `.room` file of that room goes too.
+- You name the thing in a file of your own in the same room, eg in one file for all bulbs of a chandelier.
+- You give the area another folder, with a `.room` file of your own in it. The old `.room` file then goes.
+
+A thing that is only missing for a while keeps its file.
 
 Orac waits until you are ready: after your last change in the folder, 10 seconds pass before it does something by itself. While it cannot read one of your files, it writes nothing. If it may not write into the folder, your house works all the same.
 
