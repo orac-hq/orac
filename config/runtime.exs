@@ -28,6 +28,9 @@ config :orac, OracWeb.Endpoint, http: [port: String.to_integer(port)]
 # `ORAC_CONFIG=<folder>` says where the files of the house are (Orac.Files). With a real Home Assistant and nothing set,
 # that is the folder `config` in the one for the data. Both folders can be empty, or not there yet.
 #
+# `ORAC_CLAUDE_KEY=<key>` lets the chat ask Claude, and `ORAC_CLAUDE_LIMIT=<US dollars>` says how much that may cost in one
+# day (Orac.Claude.Settings). Inside Home Assistant OS, both are on the page of the app.
+#
 # The app answers under each address and each name that only a home network has, eg `orac.local` (lib/orac_web/at_home.ex).
 # `PHX_HOST=orac.example.org` adds a name of your own.
 #
@@ -68,7 +71,9 @@ if config_env() != :test do
 
   if System.get_env("SUPERVISOR_TOKEN") do
     link = [url: "ws://supervisor/core/websocket", token: &Orac.HomeAssistant.App.token/0]
+
     config :orac, :supervisor, "http://supervisor"
+
     config :orac, :home_assistant, {Orac.HomeAssistant.Link, link}
     config :orac, :claude, {Orac.Claude.Api, []}
   end

@@ -47,6 +47,10 @@ defmodule Orac.HomeAssistant.App do
     end
   end
 
+  @doc "What a person typed on the page `Configuration` of the app. A key can be in it, so keep none of it."
+  @spec settings() :: {:ok, map()} | {:error, term()}
+  def settings, do: ask(:get, "/addons/self/options/config")
+
   @doc """
   At its first start in Home Assistant, Orac puts itself into the sidebar, and asks for a new start after each crash.
 

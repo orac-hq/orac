@@ -13,7 +13,8 @@ defmodule Orac.SupervisorServer do
 
   @doc """
   Starts the server, and tells the app of it until the end of the test. `about` is what the Supervisor says about Orac.
-  The address and the token are settings of the whole app, so such a test runs alone.
+  Its `:settings` are what a person typed on the page of the app. The address and the token are settings of the whole app,
+  so such a test runs alone.
   """
   def use_for_test(about \\ %{}, token \\ @token) do
     options = [plug: {__MODULE__, %{test: self(), about: about}}, port: 0, ip: :loopback]
@@ -51,8 +52,14 @@ defmodule Orac.SupervisorServer do
       network: %{"4650/tcp" => nil}
     }
 
-    say(conn, 200, %{result: "ok", data: Map.merge(orac, about)})
+    say(conn, 200, %{result: "ok", data: orac |> Map.merge(about) |> Map.delete(:settings)})
   end
+
+  defp answer(conn, "/addons/self/options/config", %{settings: :broken}),
+    do: say(conn, 400, %{result: "error", message: "Invalid configuration data for the app"})
+
+  defp answer(conn, "/addons/self/options/config", about),
+    do: say(conn, 200, %{result: "ok", data: Map.get(about, :settings, %{})})
 
   defp answer(conn, "/addons/self/options", %{refuses: message}),
     do: say(conn, 400, %{result: "error", message: message})
