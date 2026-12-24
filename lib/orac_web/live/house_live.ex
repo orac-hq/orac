@@ -39,6 +39,7 @@ defmodule OracWeb.HouseLive do
     {:ok,
      assign(socket,
        house: house,
+       house_name: House.name(house),
        rooms: rooms,
        room: room,
        device: nil,
@@ -215,6 +216,7 @@ defmodule OracWeb.HouseLive do
       />
       <.rooms
         :if={@page == :rooms}
+        house={@house_name}
         rooms={@rooms}
         room={@room}
         ring={ring(assigns)}

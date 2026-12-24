@@ -1,32 +1,41 @@
-/// What a person reads while no page is there.
+/// What a person sees while no page is there.
 enum Silence: Equatable {
+  /// Why the app does not have the house by itself.
+  enum Reason {
+    /// Nothing answers at the address that the person has typed.
+    case noAnswer
+    /// The person has said No to Apple's question about the home network.
+    case notAllowed
+    /// Home Assistant is there, but no Orac answers beside it. Most often, it lets
+    /// no phone in yet.
+    case closed
+  }
+
   /// Nothing yet. Most pages come in a moment.
   case nothing
-  /// Where is the house? `isWrong` is true when nothing answers at the address
-  /// that a person has typed.
-  case address(isWrong: Bool)
+  /// The first start: the app looks for the house.
+  case looking
   case reconnecting
   case down
-
-  /// `isKnown` is true for a house that has answered before.
-  init(_ stage: Pages.Stage, isKnown: Bool) {
-    self =
-      switch (stage, isKnown) {
-      case (.nowhere, _), (.opening, false): .address(isWrong: false)
-      case (.reconnecting, false), (.down, false): .address(isWrong: true)
-      case (.reconnecting, true): .reconnecting
-      case (.down, true): .down
-      case (.opening, true), (.open, _): .nothing
-      }
-  }
+  /// Which house? The person pushes a name or types an address.
+  case which(Reason?)
 
   /// A page that has lost Orac says the same two lines, and a test compares them.
   var words: String {
     switch self {
-    case .nothing, .address(isWrong: false): ""
-    case .address(isWrong: true): "No answer at this address."
+    case .nothing, .looking, .which(nil): ""
     case .reconnecting: "Reconnecting…"
     case .down: "The connection is down."
+    case .which(.noAnswer): "No answer at this address."
+    case .which(.notAllowed): "Orac has no access to the local network."
+    case .which(.closed): "No Orac answers here."
     }
+  }
+
+  /// What a person can do about it. A test compares the names with those in Orac.
+  var help: String? {
+    guard self == .which(.closed) else { return nil }
+    return "An administrator opens Orac in Home Assistant, goes to Rooms, and pushes "
+      + "“Let phones and tablets in” at the end."
   }
 }

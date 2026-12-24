@@ -13,7 +13,7 @@
         fingers.allSatisfy({ $0.phase == .ended || $0.phase == .cancelled })
       else { return }
       for case let window as Window in connectedScenes.map(\.delegate) {
-        window.pages.tell(.fingers)
+        window.way.pages.tell(.fingers)
       }
     }
   }
@@ -38,20 +38,32 @@
 
   /// An iPad can have more than one, each with its own page.
   final class Window: UIResponder, UIWindowSceneDelegate {
-    let pages = Pages()
+    let way = Way()
     var window: UIWindow?
 
     func scene(
-      _ scene: UIScene, willConnectTo _: UISceneSession, options _: UIScene.ConnectionOptions
+      _ scene: UIScene, willConnectTo _: UISceneSession, options: UIScene.ConnectionOptions
     ) {
       guard let scene = scene as? UIWindowScene else { return }
       let window = UIWindow(windowScene: scene)
-      window.rootViewController = UIHostingController(rootView: HouseView(pages: pages))
+      window.rootViewController = UIHostingController(rootView: HouseView(way: way))
       window.makeKeyAndVisible()
       self.window = window
+      if options.shortcutItem != nil { way.showList() }
     }
 
-    func sceneDidBecomeActive(_: UIScene) { pages.wake() }
-    func sceneDidEnterBackground(_: UIScene) { pages.talk.end() }
+    /// `Info.plist` has the only action of the app's icon: the way out of a house
+    /// that is the wrong one.
+    func windowScene(
+      _: UIWindowScene, performActionFor _: UIApplicationShortcutItem
+    ) async -> Bool {
+      way.showList()
+      return true
+    }
+
+    func sceneDidBecomeActive(_: UIScene) { way.wake() }
+    func sceneWillResignActive(_: UIScene) { way.pause() }
+    func sceneDidEnterBackground(_: UIScene) { way.sleep() }
+    func sceneDidDisconnect(_: UIScene) { way.sleep() }
   }
 #endif

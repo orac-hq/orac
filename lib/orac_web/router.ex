@@ -36,6 +36,10 @@ defmodule OracWeb.Router do
     end
   end
 
+  scope "/app", OracWeb do
+    get "/house", AppController, :house
+  end
+
   @doc """
   The room that this browser used last. `assets/js/last_room.js` keeps it in a cookie, and a cookie that nobody can read
   is none.

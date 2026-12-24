@@ -33,7 +33,7 @@ final class TalkTests: XCTestCase {
     addTeardownBlock { orac.stop() }
     if isAllowed { memory.set(true, forKey: "claude") }
     let pages = Pages(talk: Talk(ear: ear ?? self.ear, patience: patience, memory: memory))
-    pages.open(House(typed: try await orac.start()))
+    pages.open(Address(typed: try await orac.start()))
     try await until("the page is there") { pages.stage == .open }
     try await until("the page has heard what the app can do") {
       try await heard(by: pages).count == 1
@@ -149,6 +149,37 @@ final class TalkTests: XCTestCase {
     try await until("the page knows it") { try await isLast("", false, in: pages) }
   }
 
+  /// On a Mac, the window of the app can still be in sight then.
+  func testTheAppStopsWhenAnotherOneComesToTheFront() async throws {
+    let pages = try await open()
+    try await openChat(in: pages)
+    try await until("the page knows that it listens") { try await isLast("", true, in: pages) }
+    pages.talk.leaveApp()
+    try await until("the app has stopped") { !ear.isListening }
+    try await until("the page knows it") { try await isLast("", false, in: pages) }
+  }
+
+  func testTheQuestionAboutTheMicrophoneIsNoOtherApp() async throws {
+    let ear = MadeUpEar(startsAfter: .milliseconds(200))
+    let pages = try await open(ear)
+    try await openChat(in: pages)
+    try await until("the question is there") { ear.asked.count == 1 }
+    pages.talk.leaveApp()
+    try await until("the page knows that it listens") { try await isLast("", true, in: pages) }
+  }
+
+  /// The page says nothing of such a loss, only again that it is there.
+  func testAShortLossDoesNotStopThePhone() async throws {
+    let pages = try await open()
+    try await openChat(in: pages)
+    try await until("the phone listens") { ear.isListening }
+    try await run("say('ready')", in: pages)
+    try await until("the page has heard again what the app can do") {
+      try await heard(by: pages).filter { $0["listens"] == nil }.count == 2
+    }
+    XCTAssertTrue(ear.isListening)
+  }
+
   func testThePhoneStopsWhenThePageHasGone() async throws {
     let pages = try await open()
     try await openChat(in: pages)
@@ -189,7 +220,7 @@ final class TalkTests: XCTestCase {
     for canListen in [true, false] {
       let pages = try await open(MadeUpEar(canListen: canListen))
       let known = try await heard(by: pages).first?["words"] as? [String] ?? []
-      let words = canListen ? FromPage.allCases : FromPage.allCases.filter { $0 != .listen }
+      let words = FromPage.allCases.filter { $0 != .houses && (canListen || $0 != .listen) }
       XCTAssertEqual(known, words.map(\.rawValue))
     }
   }

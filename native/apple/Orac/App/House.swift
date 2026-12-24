@@ -1,49 +1,66 @@
 import Foundation
-import WebKit
+import OSLog
+import Observation
 
-/// Where a page comes from. The pages of one house all have the same origin.
-struct Origin: Equatable {
-  let scheme: String
-  let host: String
-  let port: Int
+/// A house with an Orac in it.
+struct House: Codable, Hashable, Identifiable {
+  /// What an Orac says of its house, on each page and to the app
+  /// (`OracWeb.ThisHouse`). The id stays when the name or the address changes.
+  struct About: Codable, Hashable {
+    let id: String
+    let name: String
 
-  private init?(scheme: String?, host: String?, port: Int?) {
-    guard
-      let scheme = scheme?.lowercased(), let usual = ["http": 80, "https": 443][scheme],
-      let host = host?.lowercased(), !host.isEmpty
-    else { return nil }
-    (self.scheme, self.host, self.port) = (scheme, host, port ?? usual)
+    init?(_ said: Any?) {
+      guard let said = said as? [String: Any], let id = said["id"] as? String,
+        let name = said["name"] as? String
+      else { return nil }
+      (self.id, self.name) = (id, name)
+    }
   }
 
-  init?(_ url: URL) { self.init(scheme: url.scheme, host: url.host(), port: url.port) }
+  let about: About
+  let address: Address
 
-  @MainActor init?(_ page: WKSecurityOrigin) {
-    self.init(scheme: page.protocol, host: page.host, port: page.port == 0 ? nil : page.port)
-  }
+  var id: String { about.id }
+  var name: String { about.name }
 }
 
-/// The address of an Orac.
-struct House: Equatable {
-  /// The port of an address that a person types without one.
-  static let port = 4650
+/// The houses that a person has opened, the last one first. All windows of the
+/// app share them.
+@MainActor @Observable
+final class Houses {
+  static let shared = Houses()
 
-  /// Its first page.
-  let url: URL
-  let origin: Origin
+  private(set) var all: [House]
+  @ObservationIgnored private let memory: UserDefaults
+  private static let key = "houses"
 
-  /// A person types a name or a number, eg `orac.example`. With `http://` or
-  /// `https://` in front, the address counts as it is, also its port.
-  init?(typed: String) {
-    let typed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-    let isWhole = typed.contains("://")
-    let whole = isWhole ? typed : "http://" + typed
-    guard var parts = URLComponents(string: whole, encodingInvalidCharacters: false) else {
-      return nil
+  init(memory: UserDefaults = .standard) {
+    self.memory = memory
+    all = Self.read(memory)
+  }
+
+  /// One address belongs to one house. So when somebody installs Orac anew, the
+  /// new house takes the place of the old one.
+  func opened(_ house: House) {
+    keep([house] + all.filter { $0.id != house.id && $0.address != house.address })
+  }
+
+  func forget(_ house: House) { keep(all.filter { $0.id != house.id }) }
+
+  private func keep(_ houses: [House]) {
+    guard houses != all else { return }
+    all = houses
+    do { memory.set(try JSONEncoder().encode(houses), forKey: Self.key) } catch {
+      Logger().error("The app cannot keep the houses: \(error)")
     }
-    if !isWhole { parts.port = parts.port ?? Self.port }
-    (parts.user, parts.password, parts.query, parts.fragment) = (nil, nil, nil, nil)
-    parts.path = "/"
-    guard let url = parts.url, let origin = Origin(url) else { return nil }
-    (self.url, self.origin) = (url, origin)
+  }
+
+  private static func read(_ memory: UserDefaults) -> [House] {
+    guard let data = memory.data(forKey: key) else { return [] }
+    do { return try JSONDecoder().decode([House].self, from: data) } catch {
+      Logger().error("The app cannot read the houses that it has kept: \(error)")
+      return []
+    }
   }
 }

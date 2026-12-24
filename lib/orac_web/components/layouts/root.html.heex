@@ -7,6 +7,7 @@
     <meta name="csrf-token" content={get_csrf_token()} />
     <%!-- Where the live link is. Inside Home Assistant it has another path (OracWeb.Doors). --%>
     <meta name="live" content={OracWeb.Doors.path("/live")} />
+    <meta name="house" content={Jason.encode!(OracWeb.ThisHouse.about())} />
     <.live_title default="Orac" prefix={if made_up?(), do: "Made-up house: "}>
       {assigns[:page_title]}
     </.live_title>

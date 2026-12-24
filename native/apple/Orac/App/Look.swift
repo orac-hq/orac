@@ -15,15 +15,17 @@ extension Font {
   }
 }
 
-/// A key looks as it does on the pages.
+/// A key looks as it does on the pages. The one that is chosen is light.
 struct KeyStyle: ButtonStyle {
+  var isChosen = false
+
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .font(.text)
-      .foregroundStyle(Color.paper)
+      .foregroundStyle(isChosen ? Color.ink : .paper)
       .padding(.horizontal, 24)
       .frame(minHeight: 56)
-      .background(Color.brick, in: .rect(cornerRadius: 14))
+      .background(isChosen ? Color.paper : .brick, in: .rect(cornerRadius: 14))
       .opacity(configuration.isPressed ? 0.6 : 1)
   }
 }

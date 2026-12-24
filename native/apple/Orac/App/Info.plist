@@ -2,14 +2,33 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Orac runs on a computer at home, and there it has no https. -->
+	<!-- Orac runs on a computer at home, and there it has no https. Its address can be a number or any name. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<!-- The app looks for a Home Assistant, because Orac runs beside it. Apple asks the person first, with these words. -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_home-assistant._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Orac looks for your house there.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Orac writes down what you say to Claude. The sound stays on this device.</string>
+	<!-- A person holds the app's icon and gets the list of the houses, also with only one house. -->
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>houses</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Another address</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>house</string>
+		</dict>
+	</array>
 	<!-- What a person sees until the page is there. Without it, the screen is white in the daytime. -->
 	<key>UILaunchScreen</key>
 	<dict>

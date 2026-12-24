@@ -5,7 +5,7 @@ defmodule OracWeb.HouseLiveTest do
 
   alias Orac.{House, HouseCase}
   alias Orac.House.Key
-  alias OracWeb.TestHouse
+  alias OracWeb.{TestHouse, ThisHouse}
 
   describe "the home page, by touch alone" do
     test "success: one push starts an activity, its keys light, and every page shows it", %{
@@ -1126,6 +1126,36 @@ defmodule OracWeb.HouseLiveTest do
     } do
       page = open(conn, TestHouse.start(test), "/")
       assert says(page, "#lost") == @no_link
+    end
+
+    # The native app then looks for the house, eg at a new address (native/apple).
+    test "success: a page tells the app which house it is of, and when it has lost Orac", %{
+      conn: conn,
+      test: test
+    } do
+      page = open(conn, TestHouse.start(test), "/")
+      assert has_element?(page, ~s(#lost[phx-disconnected*="lost"][phx-connected*="ready"]))
+
+      [house] =
+        conn
+        |> get("/")
+        |> html_response(200)
+        |> LazyHTML.from_document()
+        |> LazyHTML.query("meta[name=house]")
+        |> LazyHTML.attribute("content")
+
+      assert Jason.decode!(house, keys: :atoms!) == ThisHouse.about()
+    end
+
+    # Only the native app shows it, to a person who has two houses (`.can-houses` in assets/css/app.css).
+    test "success: the page of the rooms has the name of the house from its files", %{
+      conn: conn,
+      test: test
+    } do
+      house = TestHouse.start(test)
+      TestHouse.change_files(house, &Map.put(&1, "home/home.location", "name: Our House"))
+      page = open(conn, house, "/rooms")
+      assert page |> render() |> texts("#to-houses") == ["Our House"]
     end
 
     # The script of an open page loads it again when another app answers (assets/js/same_app.js).

@@ -10,7 +10,9 @@ on:
       - .github/workflows/apple.yml
       - assets/css/app.css
       - assets/js/messages.json
+      - config/runtime.exs
       - lib/orac_web/components/screens.ex
+      - lib/orac_web/live/let_in.ex
       - native/apple/**
       - packaging/testflight.zsh
       - priv/static/fonts/**

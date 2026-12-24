@@ -8,6 +8,7 @@ import Synchronization
 final class MadeUpOrac: Sendable {
   enum Answer: Sendable {
     case page(String, after: Duration = .zero)
+    case json(String)
     case status(Int)
     case moved(to: String)
     /// It takes the question and says nothing.
@@ -48,6 +49,22 @@ final class MadeUpOrac: Sendable {
     listener = try NWListener(using: local)
   }
 
+  /// An Orac that says which house it is of, on its page and to the app.
+  convenience init(house id: String, name: String = "Home") throws {
+    let house = #"{"id": "\#(id)", "name": "\#(name)"}"#
+    let page = Answer.page(
+      """
+      <script>
+        const say = (word, more) => webkit.messageHandlers.orac.postMessage({word, ...more})
+        const ready = () => say("ready", {house: \(house)})
+        window.can = []
+        addEventListener("orac:can", ({detail}) => can.push(detail.words))
+        ready()
+      </script>
+      """)
+    try self.init(page, ["/app/house": .json(house)])
+  }
+
   /// Its address, as a person types it.
   func start() async throws -> String {
     let ready = AsyncThrowingStream<UInt16, any Error> { events in
@@ -74,6 +91,7 @@ final class MadeUpOrac: Sendable {
 
   /// From now on, each path gets this answer.
   func answer(_ usual: Answer) { state.withLock { $0.usual = usual } }
+  func answer(_ path: String, _ answer: Answer) { state.withLock { $0.answers[path] = answer } }
 
   /// The paths, in the order of the questions.
   var asked: [String] { state.withLock { $0.asked } }
@@ -83,13 +101,17 @@ final class MadeUpOrac: Sendable {
       [weak self] data, _, isDone, _ in
       let all = before + (data ?? Data())
       if let end = all.firstRange(of: Data("\r\n\r\n".utf8)) {
-        let words = String(decoding: all[..<end.lowerBound], as: UTF8.self).split(separator: " ")
+        let head = String(decoding: all[..<end.lowerBound], as: UTF8.self)
+        let words = head.split(separator: " ")
         if words.first == "CONNECT" {
           let yes = Data("HTTP/1.1 200 -\r\n\r\n".utf8)
           connection.send(content: yes, completion: .contentProcessed { _ in })
           self?.read(connection, Data())
         } else {
-          self?.reply(to: words.count > 1 ? String(words[1]) : "", on: connection)
+          let path = words.count > 1 ? String(words[1]) : ""
+          // Orac tells nobody but the app which house it is.
+          let isApp = head.lowercased().contains("\r\nx-orac-app: ")
+          self?.reply(to: path == "/app/house" && !isApp ? "a stranger" : path, on: connection)
         }
       } else if isDone {
         connection.cancel()
@@ -108,6 +130,7 @@ final class MadeUpOrac: Sendable {
     case .nothing: break
     case .status(let status): send(status, "", on: connection)
     case .moved(let place): send(303, "", "Location: \(place)\r\n", on: connection)
+    case .json(let said): send(200, said, on: connection)
     case .page(let html, let time):
       Task {
         try? await Task.sleep(for: time)

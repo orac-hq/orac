@@ -20,13 +20,13 @@ defmodule OracWeb.Buttons do
   - `:push`: the push of the tile that has the ring, or of the answer that has it.
   - `:no`: the no to a question of Claude.
   - `:type`: the field for a text on the television.
-  - `{:go, page}`: another page.
+  - `{:go, page}`: another page. No button goes to the houses, because only the native app has that list.
   - `{:room, number}`: the remote of the room that has this number in the list.
   """
   @type action ::
           {:key, Key.t() | String.t()}
           | {:ring, :up | :down | :left | :right}
-          | {:go, :home | :rooms | :devices | :chat}
+          | {:go, :home | :rooms | :devices | :chat | :houses}
           | {:room, pos_integer()}
           | :push
           | :no

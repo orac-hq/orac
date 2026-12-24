@@ -1113,8 +1113,21 @@ body {
     right: 0.625rem;
   }
 
-  .row:first-child {
+  :where(html:not(.can-houses) #rooms, #devices) > .row:first-child {
     grid-template-rows: 2.75rem minmax(0, 1fr);
+  }
+
+  /* When the native app knows two houses, the name of this one stands beside the way to the chat, on the page of the
+     rooms. The first row there is then like the others. */
+  #to-houses {
+    display: none;
+    flex: none;
+    min-height: 2.75rem;
+    margin-right: 3.625rem;
+  }
+
+  .can-houses #to-houses {
+    display: flex;
   }
 
   /* A phone has the name of the device, its power and the chat in one row, and the other keys below them. A wider screen
@@ -1414,26 +1427,27 @@ body {
       }
     }
 
-    .frame > .talk-key {
+    .frame > .talk-key,
+    #to-houses {
       height: 3.75rem;
     }
 
     /* Beside the way to the chat, four tiles have less room. */
-    :is(.tiles-row, .row:first-child) .tile {
+    :is(.tiles-row, :where(html:not(.can-houses) #rooms, #devices) > .row:first-child) .tile {
       --picture: 1.125rem;
       padding-inline: 0.5rem;
     }
 
-    :is(.tiles-row, .row:first-child) .tile {
+    :is(.tiles-row, :where(html:not(.can-houses) #rooms, #devices) > .row:first-child) .tile {
       font-size: 1.125rem;
     }
 
-    .row:first-child .tile-device {
+    :where(html:not(.can-houses) #rooms, #devices) > .row:first-child .tile-device {
       font-size: 1.0625rem;
     }
 
     /* It covers no word there. */
-    :is(.tiles-row, .row:first-child) .ring-name {
+    :is(.tiles-row, :where(html:not(.can-houses) #rooms, #devices) > .row:first-child) .ring-name {
       width: 1.375rem;
       font-size: 1rem;
     }
@@ -1451,7 +1465,7 @@ body {
       }
     }
 
-    .row:first-child {
+    :where(html:not(.can-houses) #rooms, #devices) > .row:first-child {
       grid-template-rows: minmax(3.75rem, 1fr);
       padding-right: 3.25rem;
     }

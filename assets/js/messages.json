@@ -1,13 +1,15 @@
 {
   "from_the_page": {
-    "ready": "The page is there, and it is a page of Orac.",
+    "ready": "The page is there, and it has Orac. `house` has the id of the house and its name.",
+    "lost": "The page has lost Orac. It goes on asking, and it says `ready` when Orac is back.",
     "tick": "A person pushed something, so the phone gives a small tick.",
     "chat": "A person can talk to Claude here. So the app asks first if the words may go to Anthropic.",
     "listen": "The phone listens and writes down what it hears. `names` is what a person can name in this house.",
-    "stop": "The phone stops listening."
+    "stop": "The phone stops listening.",
+    "houses": "A person wants to see another house. The page shows the key for it only when the app knows more than one."
   },
   "from_the_app": {
-    "can": "`words` has each word of the page that this app knows on this device.",
+    "can": "`words` has each word of the page that this app takes now, on this device.",
     "fingers": "No finger is on the screen, so each key that a finger held goes up.",
     "heard": "`words` is all that the phone has heard so far, and `listens` says if it still listens."
   }

@@ -339,7 +339,9 @@ defmodule OracWeb.PanelsTest do
     end
 
     # The two lists have every room. This is the part with the Den.
-    defp rooms(room, assigns \\ []), do: draw(&Screens.rooms/1, room, assigns, "#room-den")
+    defp rooms(room, assigns \\ []),
+      do: draw(&Screens.rooms/1, room, [house: "Home"] ++ assigns, "#room-den")
+
     defp devices(room), do: draw(&Screens.devices/1, room, [], "#room-den")
 
     defp draw(page, room, assigns, selector) do

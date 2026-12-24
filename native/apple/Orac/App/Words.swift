@@ -3,10 +3,12 @@
 
 enum FromPage: String, CaseIterable {
   case ready
+  case lost
   case tick
   case chat
   case listen
   case stop
+  case houses
 
   init?(_ word: Any?) {
     guard let word = word as? String else { return nil }

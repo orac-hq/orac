@@ -32,9 +32,18 @@ final class Pages: NSObject {
   }
 
   private(set) var stage = Stage.nowhere
+  private(set) var address: Address?
+  /// The house that the page is of, as the page itself says it. It counts only
+  /// while the page is open.
   private(set) var house: House?
   let talk: Talk
   @ObservationIgnored private(set) lazy var view = makeView()
+
+  /// Hears of each new stage, and of each page that is there.
+  @ObservationIgnored var changed: () -> Void = {}
+  /// The person has pushed the name of the house.
+  @ObservationIgnored var showHouses: () -> Void = {}
+  @ObservationIgnored var hasMoreHouses: () -> Bool = { false }
 
   @ObservationIgnored private let patience: Patience
   @ObservationIgnored private let openInBrowser: @MainActor (URL) -> Void
@@ -43,6 +52,7 @@ final class Pages: NSObject {
   /// The page that the app has asked for, until it begins to come.
   @ObservationIgnored private var asked: WKNavigation?
   @ObservationIgnored private var watching: NSKeyValueObservation?
+  /// It is `nil` while a page is there. One that has lost Orac asks by itself.
   @ObservationIgnored private var asking: Task<Void, any Error>?
   @ObservationIgnored private var waiting: Task<Void, any Error>?
   #if os(iOS)
@@ -64,18 +74,19 @@ final class Pages: NSObject {
     talk.leave = { [weak self] in _ = self?.view.goBack() }
   }
 
-  /// Shows the pages of this house. Without one, nothing can answer.
-  func open(_ house: House?) {
-    self.house = house
-    last = house?.url
+  /// Shows the pages at this address. Without one, nothing can answer.
+  func open(_ address: Address?) {
+    self.address = address
+    last = address?.url
     move(to: .opening)
     ask()
   }
 
-  /// Leaves the house.
+  /// Leaves the house, and hears no more of its page.
   func close() {
-    asking?.cancel()
+    askNoMore()
     view.stopLoading()
+    (address, last) = (nil, nil)
     move(to: .nowhere)
   }
 
@@ -84,8 +95,11 @@ final class Pages: NSObject {
   func wake() {
     guard stage.isSilent else { return }
     move(to: .reconnecting)
-    ask()
+    if asking != nil { ask() }
   }
+
+  /// The page shows only the keys that this app takes on this device.
+  func tellWhatItTakes() { Task { tell(.can, ["words": await known]) } }
 
   func tell(_ word: FromApp, _ detail: [String: Any] = [:]) {
     guard stage == .open else { return }
@@ -110,6 +124,11 @@ final class Pages: NSObject {
     }
   }
 
+  private func askNoMore() {
+    asking?.cancel()
+    asking = nil
+  }
+
   private func askLater() {
     silent()
     ask(after: patience.afterNo)
@@ -128,6 +147,7 @@ final class Pages: NSObject {
     case .reconnecting: wait(patience.beforeDown) { $0.stage = .down }
     case .nowhere, .open, .down: break
     }
+    changed()
   }
 
   private func wait(_ time: Duration, then act: @escaping @MainActor (Pages) -> Void) {
@@ -139,7 +159,7 @@ final class Pages: NSObject {
 
   fileprivate func heard(_ message: WKScriptMessage) {
     guard
-      let house, Origin(message.frameInfo.securityOrigin) == house.origin,
+      let address, Origin(message.frameInfo.securityOrigin) == address.origin,
       let said = message.body as? [String: Any], let word = FromPage(said["word"])
     else { return }
 
@@ -147,9 +167,11 @@ final class Pages: NSObject {
     case .ready:
       // This page goes in a moment, because the app has asked for it again.
       guard asked == nil else { return }
-      asking?.cancel()
-      move(to: .open)
-      Task { tell(.can, ["words": await known]) }
+      askNoMore()
+      house = House.About(said["house"]).map { House(about: $0, address: address) }
+      if stage == .open { changed() } else { move(to: .open) }
+      tellWhatItTakes()
+    case .lost: if stage == .open { move(to: .reconnecting) }
     case .tick:
       #if os(iOS)
         hand.impactOccurred()
@@ -157,14 +179,20 @@ final class Pages: NSObject {
     case .chat: talk.open()
     case .listen: talk.listen(for: said["names"] as? [String] ?? [])
     case .stop: talk.stop()
+    case .houses: showHouses()
     }
   }
 
-  /// What a page can ask for on this device.
   private var known: [String] {
     get async {
       let canListen = await talk.ear.canListen
-      return FromPage.allCases.filter { canListen || $0 != .listen }.map(\.rawValue)
+      return FromPage.allCases.filter { word in
+        switch word {
+        case .listen: canListen
+        case .houses: hasMoreHouses()
+        default: true
+        }
+      }.map(\.rawValue)
     }
   }
 
@@ -192,7 +220,7 @@ final class Pages: NSObject {
   }
 
   private func moved(to url: URL?) {
-    guard let url, Origin(url) == house?.origin else { return }
+    guard let url, Origin(url) == address?.origin else { return }
     last = url
   }
 
@@ -215,7 +243,7 @@ extension Pages: WKNavigationDelegate {
     _: WKWebView, decidePolicyFor action: WKNavigationAction
   ) async -> WKNavigationActionPolicy {
     guard let url = action.request.url, let place = Origin(url) else { return .cancel }
-    if action.targetFrame != nil, place == house?.origin { return .allow }
+    if action.targetFrame != nil, place == address?.origin { return .allow }
     if [.linkActivated, .formSubmitted].contains(action.navigationType) { openInBrowser(url) }
     return .cancel
   }
@@ -227,12 +255,14 @@ extension Pages: WKNavigationDelegate {
       return .allow
     }
     // The page can be gone for good, eg that of a device. The first page never is.
-    last = house?.url
+    last = address?.url
     askLater()
     return .cancel
   }
 
   func webView(_: WKWebView, didCommit page: WKNavigation?) {
+    // The page that wanted to hear the person has gone.
+    talk.stop()
     guard let page, page == asked else { return }
     asked = nil
     ask(after: patience.forAnswer)

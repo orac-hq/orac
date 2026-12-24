@@ -13,10 +13,16 @@ const check = (word, words) => {
 
 export const inApp = Boolean(app)
 
+// Which house this page is of (OracWeb.ThisHouse). The page says it each time that it says that it is there.
+const house = JSON.parse(document.querySelector("meta[name='house']").content)
+
 export const tell = (word, more) => {
   check(word, from_the_page)
-  app?.postMessage({word, ...more})
+  app?.postMessage({word, ...(word === "ready" && {house}), ...more})
 }
+
+// Some words come from the parts of the page themselves (OracWeb.Screens).
+window.addEventListener("app", ({detail: {word}}) => tell(word))
 
 // A word of the app comes as an event of the window.
 export const hear = (word, heard, options) => {
@@ -26,5 +32,7 @@ export const hear = (word, heard, options) => {
 
 // What this app can do, on this device. The style of the page asks for it too, eg with `.can-listen`.
 const root = document.documentElement.classList
-hear("can", ({words}) => words.forEach(word => root.add(`can-${word}`)))
+hear("can", ({words}) => {
+  for (const word in from_the_page) root.toggle(`can-${word}`, words.includes(word))
+})
 export const can = word => root.contains(`can-${word}`)

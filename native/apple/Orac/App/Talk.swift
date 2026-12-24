@@ -12,7 +12,7 @@ enum Trouble: Error {
 
   var words: String {
     switch self {
-    case .notAllowed: "Orac may not use the microphone."
+    case .notAllowed: "Orac has no access to the microphone."
     case .noLanguage: "This device could not get your language from Apple. Is it on the internet?"
     case .other: "The microphone did not work."
     }
@@ -45,6 +45,8 @@ final class Talk {
   @ObservationIgnored private let memory: UserDefaults
   @ObservationIgnored private var names: [String]?
   @ObservationIgnored private var words = ""
+  /// The microphone is on.
+  @ObservationIgnored private var hears = false
   @ObservationIgnored private var listening: Task<Void, Never>?
   @ObservationIgnored private var limit: Task<Void, any Error>?
   @ObservationIgnored private var silence: Task<Void, any Error>?
@@ -85,10 +87,14 @@ final class Talk {
 
   /// The page wants no more words.
   func stop() {
-    names = nil
+    (names, hears) = (nil, false)
     for task in [limit, silence] { task?.cancel() }
     listening?.cancel()
   }
+
+  /// The person has gone to another app. Before the first sound, it is only
+  /// Apple's question about the microphone that is in front.
+  func leaveApp() { if hears { end() } }
 
   /// The phone listens no more. The page keeps the words that it has.
   func end() {
@@ -118,6 +124,7 @@ final class Talk {
   }
 
   private func heard(_ words: String) {
+    hears = true
     tell(words, true)
     guard words != self.words else { return }
     self.words = words

@@ -69,9 +69,13 @@ defmodule OracWeb.Screens do
   defp go(:home), do: JS.patch(~p"/")
   defp go(:rooms), do: JS.patch(~p"/rooms")
   defp go(:devices), do: JS.patch(~p"/devices")
+  defp go(:houses), do: tell_app("houses")
+
+  # A word for the native app, if this page is in one (assets/js/native_app.js).
+  defp tell_app(js \\ %JS{}, word), do: JS.dispatch(js, "app", detail: %{word: word})
 
   @doc """
-  The name of the room or the device that a page is about, on the way to another page.
+  The name of the room, the device or the house that a page is about, on the way to another page.
   """
   attr :to, :atom, required: true
   attr :label, :string, required: true
@@ -212,7 +216,11 @@ defmodule OracWeb.Screens do
 
   # ---- The rooms
 
-  @doc "The tiles of every room, in one row for each room."
+  @doc """
+  The tiles of every room, in one row for each room. The name of the house is above them, for a person who has two houses
+  in the native app. It shows only there.
+  """
+  attr :house, :string, required: true, doc: "the name of the house"
   attr :rooms, :list, required: true
   attr :room, Room, required: true, doc: "the room of the remote"
   attr :ring, :any, required: true
@@ -221,6 +229,9 @@ defmodule OracWeb.Screens do
 
   def rooms(assigns) do
     ~H"""
+    <.name_key to={:houses} label={"#{@house}, change the house"}>
+      <span class="line-clamp-1">{@house}</span>
+    </.name_key>
     <.list :let={room} id="rooms" rooms={@rooms} room={@room} what={:tiles}>
       <.tiles rows={[first_row(@rooms, room)]} ring={@ring} refused={@refused} />
       <:last :if={@last != []}>{render_slot(@last)}</:last>
@@ -447,8 +458,8 @@ defmodule OracWeb.Screens do
       hidden
       phx-hook="SameApp"
       data-app={System.pid()}
-      phx-disconnected={JS.remove_attribute("hidden")}
-      phx-connected={JS.set_attribute({"hidden", ""})}
+      phx-disconnected={"hidden" |> JS.remove_attribute() |> tell_app("lost")}
+      phx-connected={{"hidden", ""} |> JS.set_attribute() |> tell_app("ready")}
       class="fixed inset-0 z-10 bg-(--ground)"
     >
       <div class="frame">

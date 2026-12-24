@@ -30,6 +30,20 @@ final class SameTests: XCTestCase {
     XCTAssertTrue(try text("assets/css/app.css").contains("--first: \(seconds)s;"))
   }
 
+  func testTheAppNamesTheKeyThatLetsAPhoneIn() throws {
+    let help = try XCTUnwrap(Silence.which(.closed).help)
+    let key = try XCTUnwrap(help.firstMatch(of: /“(.+)”/)?.1)
+    XCTAssertTrue(try text("lib/orac_web/live/let_in.ex").contains("name=\"\(key)\""), help)
+  }
+
+  func testTheAppAsksAtEachPortThatOracTakes() throws {
+    let (first, last) = (Address.ports.lowerBound, Address.ports.upperBound)
+    let settings = try text("config/runtime.exs")
+    XCTAssertTrue(settings.contains("numbers: \(first)..\(last)"))
+    // A person types no port when Orac has this one.
+    XCTAssertTrue(settings.contains("do: \"\(first)\""))
+  }
+
   func testTheAppHasTheColoursOfThePages() throws {
     let css = try text("assets/css/app.css")
     for (name, colour) in ["ink": NSColor.ink, "paper": .paper, "brick": .brick, "quiet": .quiet] {

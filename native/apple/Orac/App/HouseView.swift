@@ -3,64 +3,94 @@ import SwiftUI
 /// One window with the pages of a house. While no page is there, the app itself
 /// speaks.
 struct HouseView: View {
-  let pages: Pages
-  /// The house that answered last, so a wrong address never stays.
-  @AppStorage("house") private var kept = ""
-  @State private var typed = ""
-  @FocusState private var isTyping
+  let way: Way
 
   var body: some View {
     ZStack {
       Color.ink.ignoresSafeArea()
-      PagesView(pages: pages)
+      PagesView(pages: way.pages)
         .ignoresSafeArea()
-        .opacity(pages.stage == .open ? 1 : 0)
-      switch Silence(pages.stage, isKnown: isKnown) {
-      case .nothing: EmptyView()
-      case .address(let isWrong): address(says: Silence.address(isWrong: isWrong).words)
-      case let silence: lost(silence)
+        .opacity(way.silence == nil ? 1 : 0)
+        .accessibilityHidden(way.silence != nil)
+      switch way.silence {
+      case nil, .nothing: EmptyView()
+      case .looking: Looking()
+      case .which(let reason): Which(way: way, reason: reason)
+      case let silence?: Lost(way: way, silence: silence)
       }
     }
-    .talks(pages.talk)
+    .talks(way.pages.talk)
     .preferredColorScheme(.dark)
-    .onAppear {
-      typed = kept
-      if !kept.isEmpty { open() }
-    }
-    .onChange(of: pages.stage) {
-      if pages.stage == .open { kept = pages.house?.url.absoluteString ?? "" }
-    }
+    .onAppear(perform: way.wake)
+    .onDisappear(perform: way.sleep)
   }
+}
 
-  private var isKnown: Bool {
-    guard let house = pages.house else { return false }
-    return house == House(typed: kept)
+/// The first start. The icon is so high that Apple's question does not cover it.
+private struct Looking: View {
+  var body: some View {
+    VStack {
+      Color.clear.containerRelativeFrame(.vertical) { height, _ in height * 0.18 }
+      Image(.orac)
+        .resizable()
+        .frame(width: 88, height: 88)
+        .clipShape(.rect(cornerRadius: 21))
+        .accessibilityLabel("Orac")
+      Spacer()
+    }
+    .ignoresSafeArea()
   }
+}
+
+private struct Lost: View {
+  let way: Way
+  let silence: Silence
 
   /// The key comes with the second line. It has its place from the start, so the
   /// words do not move.
-  private func lost(_ silence: Silence) -> some View {
-    block(says: silence.words) {
-      Button("Another address") { pages.close() }
+  var body: some View {
+    VStack(spacing: 32) {
+      Words(silence.words)
+      Keys(way: way, houses: silence == .down ? way.strangers : [])
+      Button("Another address", action: way.showList)
         .buttonStyle(KeyStyle())
         .opacity(silence == .down ? 1 : 0)
         .disabled(silence != .down)
         .accessibilityHidden(silence != .down)
     }
-  }
-
-  private func address(says words: String) -> some View { block(says: words) { field } }
-
-  private func block(says words: String, @ViewBuilder below: () -> some View) -> some View {
-    VStack(spacing: 32) {
-      Text(words)
-        .font(.display)
-        .multilineTextAlignment(.center)
-      below()
-    }
-    .foregroundStyle(Color.quiet)
     .frame(maxWidth: 400)
     .padding(24)
+  }
+}
+
+/// The list of the houses, and the field for an address.
+private struct Which: View {
+  let way: Way
+  let reason: Silence.Reason?
+  @State private var typed = ""
+  @Environment(\.openURL) private var openURL
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: 32) {
+        VStack(spacing: 12) {
+          Words(Silence.which(reason).words)
+          if let help = Silence.which(reason).help {
+            Text(help).font(.text).multilineTextAlignment(.center).foregroundStyle(Color.quiet)
+          }
+        }
+        Keys(way: way, houses: way.houses.all + way.strangers)
+        if reason == .notAllowed, let settings = Self.settings {
+          Button("Settings") { openURL(settings) }.buttonStyle(KeyStyle())
+        }
+        field
+      }
+      .frame(maxWidth: 400)
+      .padding(24)
+      .frame(maxWidth: .infinity)
+    }
+    .defaultScrollAnchor(.center)
+    .scrollBounceBehavior(.basedOnSize)
   }
 
   private var field: some View {
@@ -68,6 +98,7 @@ struct HouseView: View {
     return TextField(
       name, text: $typed, prompt: Text(name).foregroundStyle(Color.ink.opacity(0.6))
     )
+    .accessibilityLabel(name)
     .textFieldStyle(.plain)
     .font(.text)
     .foregroundStyle(Color.ink)
@@ -80,10 +111,57 @@ struct HouseView: View {
       .keyboardType(.URL)
       .submitLabel(.go)
     #endif
-    .focused($isTyping)
-    .onAppear { isTyping = true }
-    .onSubmit(open)
+    .onSubmit { way.open(typed: typed) }
   }
 
-  private func open() { pages.open(House(typed: typed)) }
+  /// Where a person lets the app use the home network.
+  private static let settings = {
+    #if os(iOS)
+      URL(string: UIApplication.openSettingsURLString)
+    #else
+      URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork")
+    #endif
+  }()
+}
+
+private struct Words: View {
+  let words: String
+
+  init(_ words: String) { self.words = words }
+
+  var body: some View {
+    if !words.isEmpty {
+      Text(words)
+        .font(.display)
+        .multilineTextAlignment(.center)
+        .foregroundStyle(Color.quiet)
+    }
+  }
+}
+
+/// One key for each house, with its name. A long push on one that the person has
+/// opened before takes it off the list.
+private struct Keys: View {
+  let way: Way
+  let houses: [House]
+
+  var body: some View {
+    if !houses.isEmpty {
+      VStack(spacing: 12) {
+        ForEach(houses) { house in
+          Button {
+            way.choose(house)
+          } label: {
+            Text(house.name).frame(maxWidth: .infinity)
+          }
+          .buttonStyle(KeyStyle(isChosen: house.id == way.house?.id))
+          .contextMenu {
+            if way.houses.all.contains(house) {
+              Button("Forget", role: .destructive) { way.forget(house) }
+            }
+          }
+        }
+      }
+    }
+  }
 }

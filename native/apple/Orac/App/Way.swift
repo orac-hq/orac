@@ -1,0 +1,241 @@
+import Observation
+
+/// The way to the house, in one window. It opens the house that a person used
+/// last. While no page is there, it looks for the house, and for another one.
+@MainActor @Observable
+final class Way {
+  struct Patience {
+    /// On the first start, the app looks for this long before it shows the
+    /// field for an address.
+    var beforeField = Duration.seconds(3)
+    /// The computers at home show themselves one after the other.
+    var toSettle = Duration.milliseconds(500)
+    /// The time from the last answers to the next questions.
+    var betweenRounds = Duration.seconds(1)
+    /// A person who has a page for this long has arrived.
+    var toArrive = Duration.seconds(10)
+  }
+
+  let pages: Pages
+  let houses: Houses
+  /// The house in this window. It is `nil` before the first one, and while an
+  /// address that a person has typed gives no answer.
+  private(set) var house: House?
+  /// The houses that have answered just now.
+  private(set) var found: [House] = []
+  /// The person wants to see the list of the houses.
+  private(set) var isChoosing = false
+
+  private var needsField = false
+  private var isAllowed = true
+  /// A Home Assistant is there, but no Orac answers beside it.
+  private var isClosed = false
+
+  @ObservationIgnored private let nearby: any Nearby
+  @ObservationIgnored private let ports: [Int]
+  @ObservationIgnored private let patience: Patience
+  @ObservationIgnored private var computers: [any Computer] = []
+  @ObservationIgnored private var isAwake = true
+  /// The person comes from somewhere else, maybe from another house of theirs.
+  @ObservationIgnored private var isArriving = true
+  @ObservationIgnored private var looking: Task<Void, Never>?
+  @ObservationIgnored private var asking: Task<Void, any Error>?
+  @ObservationIgnored private var arriving: Task<Void, any Error>?
+  @ObservationIgnored private var waiting: Task<Void, any Error>?
+
+  init(
+    pages: Pages = Pages(), houses: Houses = .shared, nearby: any Nearby = HomeNetwork(),
+    ports: [Int] = Array(Address.ports), patience: Patience = Patience()
+  ) {
+    (self.pages, self.houses, self.nearby) = (pages, houses, nearby)
+    (self.ports, self.patience) = (ports, patience)
+    pages.changed = { [weak self] in self?.pagesChanged() }
+    pages.showHouses = { [weak self] in self?.showList() }
+    pages.hasMoreHouses = { houses.all.count > 1 }
+  }
+
+  /// A person looks at the app, for the first time or again.
+  func wake() {
+    (isAwake, isArriving) = (true, true)
+    if pages.stage == .nowhere, let last = houses.all.first { open(last) }
+    pages.wake()
+    arrive()
+    waitForField()
+    // Maybe the person has just answered Apple's question about the network.
+    looking?.cancel()
+    looking = nil
+    look()
+  }
+
+  /// Something else is in front of the app, eg Apple's question about the
+  /// network. So nobody waits for the field now.
+  func pause() { waiting?.cancel() }
+
+  /// The app is away, or its window has gone.
+  func sleep() {
+    isAwake = false
+    pause()
+    pages.talk.end()
+    look()
+  }
+
+  func showList() {
+    isChoosing = true
+    look()
+  }
+
+  /// The person has pushed the name of a house.
+  func choose(_ house: House) {
+    (isChoosing, isArriving) = (false, false)
+    if house.id == self.house?.id, pages.stage == .open { return look() }
+    open(found.first { $0.id == house.id } ?? house)
+  }
+
+  /// The person has typed an address.
+  func open(typed: String) {
+    (isChoosing, isArriving) = (false, false)
+    house = nil
+    pages.open(Address(typed: typed))
+  }
+
+  func forget(_ house: House) {
+    houses.forget(house)
+    pages.tellWhatItTakes()
+    guard house.id == self.house?.id else { return }
+    self.house = nil
+    pages.close()
+  }
+
+  private func open(_ house: House) {
+    self.house = house
+    pages.open(house.address)
+  }
+
+  private func pagesChanged() {
+    if pages.stage == .open, let now = pages.house {
+      house = now
+      houses.opened(now)
+    }
+    arrive()
+    look()
+  }
+
+  private func arrive() {
+    arriving?.cancel()
+    guard pages.stage == .open else { return }
+    arriving = Task { [weak self, patience] in
+      try await Task.sleep(for: patience.toArrive)
+      self?.isArriving = false
+    }
+  }
+
+  private func waitForField() {
+    waiting?.cancel()
+    waiting = Task { [weak self, patience] in
+      try await Task.sleep(for: patience.beforeField)
+      self?.needsField = true
+    }
+  }
+}
+
+// MARK: The search
+
+extension Way {
+  /// Looks for houses as long as a person needs one, and no longer.
+  private func look() {
+    let isNeeded = isAwake && (isChoosing || pages.stage == .nowhere || pages.stage.isSilent)
+    guard isNeeded == (looking == nil) else { return }
+    if isNeeded {
+      looking = Task { [weak self, nearby] in
+        for await sight in nearby.look() { self?.saw(sight) }
+      }
+      ask(after: .zero)
+    } else {
+      looking?.cancel()
+      asking?.cancel()
+      (looking, computers, found, isClosed) = (nil, [], [], false)
+    }
+  }
+
+  private func saw(_ sight: Sight) {
+    switch sight {
+    case .isAllowed(let isAllowed): self.isAllowed = isAllowed
+    case .computers(let computers):
+      self.computers = computers
+      ask(after: patience.toSettle)
+    }
+  }
+
+  private func ask(after time: Duration) {
+    asking?.cancel()
+    asking = Task { [weak self, patience] in
+      try await Task.sleep(for: time)
+      while true {
+        await self?.askAll()
+        try await Task.sleep(for: patience.betweenRounds)
+      }
+    }
+  }
+
+  /// Asks each address that the app knows, and each computer that it sees.
+  private func askAll() async {
+    let seen = await computers.numbers().sorted().flatMap { number in
+      ports.compactMap { Address(typed: "\(number):\($0)") }
+    }
+    let answers = await House.at(houses.all.map(\.address) + seen)
+    guard !Task.isCancelled else { return }
+
+    found = answers
+    isClosed = found.isEmpty && !seen.isEmpty
+    openByItself()
+  }
+
+  /// A person who has chosen a house or an address stays there. And nobody gets
+  /// another house while they use this one, eg while Orac starts again.
+  private func openByItself() {
+    if isChoosing { return }
+    if let house {
+      if let same = found.first(where: { $0.id == house.id }) {
+        // At its old address, the page comes by itself.
+        if same.address != house.address { open(same) }
+      } else if isArriving, let other = mine.first {
+        open(other)
+      }
+    } else if pages.stage == .nowhere, found.count == 1 {
+      open(found[0])
+    }
+  }
+}
+
+// MARK: What the app shows
+
+extension Way {
+  /// The houses that have answered and that the person has opened before.
+  private var mine: [House] {
+    houses.all.compactMap { known in found.first { $0.id == known.id } }
+  }
+
+  /// The houses that have answered and that the person has never opened.
+  var strangers: [House] {
+    found.filter { house in !houses.all.contains { $0.id == house.id } }
+  }
+
+  /// What the app itself shows. It is `nil` while the page is there.
+  var silence: Silence? {
+    if isChoosing { return .which(reason) }
+    switch pages.stage {
+    case .open: return nil
+    case .nowhere: return needsField || strangers.count > 1 ? .which(reason) : .looking
+    case .opening:
+      if house == nil { return .which(nil) }
+      return houses.all.isEmpty ? .looking : .nothing
+    case .reconnecting: return house == nil ? .which(.noAnswer) : .reconnecting
+    case .down: return house == nil ? .which(.noAnswer) : .down
+    }
+  }
+
+  private var reason: Silence.Reason? {
+    if !isAllowed { return .notAllowed }
+    return isClosed ? .closed : nil
+  }
+}

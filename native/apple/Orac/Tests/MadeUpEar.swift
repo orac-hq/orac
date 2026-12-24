@@ -8,14 +8,20 @@ import Synchronization
 final class MadeUpEar: Ear {
   let canListen: Bool
   private let trouble: Trouble?
+  private let startsAfter: Duration
   private let endsAfter: Duration
   private let state = Mutex((asked: [[String]](), now: 0, mostAtOnce: 0))
   private let said: AsyncStream<String>
   private let mouth: AsyncStream<String>.Continuation
 
-  /// `endsAfter` is how long it takes to give the microphone back.
-  init(canListen: Bool = true, trouble: Trouble? = nil, endsAfter: Duration = .zero) {
-    (self.canListen, self.trouble, self.endsAfter) = (canListen, trouble, endsAfter)
+  /// `startsAfter` is how long the person looks at Apple's question about the
+  /// microphone, and `endsAfter` is how long it takes to give that back.
+  init(
+    canListen: Bool = true, trouble: Trouble? = nil, startsAfter: Duration = .zero,
+    endsAfter: Duration = .zero
+  ) {
+    (self.canListen, self.trouble) = (canListen, trouble)
+    (self.startsAfter, self.endsAfter) = (startsAfter, endsAfter)
     (said, mouth) = AsyncStream.makeStream()
   }
 
@@ -34,6 +40,7 @@ final class MadeUpEar: Ear {
       $0.mostAtOnce = max($0.mostAtOnce, $0.now)
     }
     defer { state.withLock { $0.now -= 1 } }
+    try await Task.sleep(for: startsAfter)
     if let trouble { throw trouble }
     await heard("")
     for await words in said { await heard(words) }
