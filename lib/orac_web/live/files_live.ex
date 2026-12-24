@@ -15,11 +15,16 @@ defmodule OracWeb.FilesLive do
   import OracWeb.Screens, only: [lost: 1, made_up: 1, pages: 1, question_card: 1]
 
   alias Orac.{Editor, Files, HomeAssistant, House}
+  alias Orac.HomeAssistant.SignIn
   alias OracWeb.{FileOwner, FileQuestion, OpenFile, Person, Question}
 
+  # Eg in Docker, a person says first who they are.
   @impl true
-  def mount(_params, _session, %{assigns: %{person: %{administrator?: false}}} = socket),
-    do: {:ok, push_navigate(socket, to: ~p"/settings")}
+  def mount(_params, _session, %{assigns: %{person: %{administrator?: false}}} = socket) do
+    if SignIn.possible?(),
+      do: {:ok, redirect(socket, to: ~p"/sign-in/files")},
+      else: {:ok, push_navigate(socket, to: ~p"/settings")}
+  end
 
   def mount(_params, session, socket) do
     # A test gives its own house and its own files, and it answers for Home Assistant.

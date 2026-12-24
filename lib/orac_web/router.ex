@@ -18,10 +18,13 @@ defmodule OracWeb.Router do
     pipe_through :browser
 
     live_session :sign_in, on_mount: [OracWeb.Doors, OracWeb.OldPage] do
-      live "/sign-in", SignInLive
+      live "/sign-in", SignInLive, :orac
+      live "/sign-in/files", SignInLive, :files
     end
 
     post "/sign-in", SignInController, :begin
+    post "/sign-in/files", SignInController, :begin_for_files
+    post "/sign-out", SignInController, :sign_out
     # Its address has what Home Assistant gives to Orac, and that is not for the log.
     get "/signed-in", SignInController, :finish, log: false
 

@@ -474,6 +474,11 @@ defmodule OracWeb.Screens do
   attr :hidden, :list, required: true, doc: "as `OracWeb.HiddenRooms` has them"
   attr :ring, :any, required: true
   attr :files?, :boolean, default: false, doc: "whether this person can open the files"
+
+  attr :sign_out?, :boolean,
+    default: false,
+    doc: "whether they have signed in for that, in this browser"
+
   attr :wrong?, :boolean, default: false, doc: "as for `rooms/1`"
   slot :let_in, doc: "the switch for the phones and the tablets at home"
 
@@ -490,6 +495,9 @@ defmodule OracWeb.Screens do
       data-hidden={HiddenRooms.write(@hidden)}
     >
       <.files_key :if={@files?} wrong?={@wrong?} />
+      <.form :if={@sign_out?} for={%{}} id="sign-out" action={~p"/sign-out"} class="grid">
+        <button class="setting files-key"><span>Sign out</span></button>
+      </.form>
       {render_slot(@let_in)}
       <h2>
         Rooms on this

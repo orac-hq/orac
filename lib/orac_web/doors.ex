@@ -8,8 +8,8 @@ defmodule OracWeb.Doors do
   Both show the same pages, but inside Home Assistant each path starts with the one that Home Assistant gave to Orac. So
   `~p` asks this module for a path, and the module asks the door by which the person of this process came in.
 
-  Each page also gets `@person`, as `OracWeb.Person` has it. Only inside Home Assistant does a request say who that is. At
-  the port, nobody has signed in, so everybody there is nobody, whatever a request says.
+  Each page also gets `@person`, as `OracWeb.Person` has it. Inside Home Assistant, a request says who that is. At the port,
+  no such word counts, and only the cookie of a person who has signed in says it.
 
   `use OracWeb.Doors, guard: guard` makes a door. The guard is a plug that stands in front of everything there, the live
   links included.
@@ -102,16 +102,17 @@ defmodule OracWeb.Doors do
   end
 
   @doc "The same for the process of a live page."
-  def on_mount(:default, _params, _session, socket) do
+  def on_mount(:default, _params, session, socket) do
     came_in_by(socket.endpoint)
-    {:cont, assign(socket, :person, person(socket))}
+    {:cont, assign(socket, :person, person(socket, session))}
   end
 
   # The Supervisor of Home Assistant takes such words out of what the browser sent.
-  defp person(%{endpoint: Sidebar} = socket),
+  defp person(%{endpoint: Sidebar} = socket, _session),
     do: socket |> get_connect_info(:x_headers) |> Person.from_home_assistant()
 
-  defp person(_at_the_port), do: Person.at_the_port(Layouts.made_up?())
+  defp person(_at_the_port, session),
+    do: if(Layouts.made_up?(), do: Person.made_up(), else: Person.at_the_port(session["person"]))
 
   @doc "Whether this page is the one inside Home Assistant."
   @spec inside?(Phoenix.LiveView.Socket.t()) :: boolean()

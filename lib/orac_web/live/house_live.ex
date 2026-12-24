@@ -23,6 +23,7 @@ defmodule OracWeb.HouseLive do
   require Logger
 
   alias Orac.{Chat, Editor, Files, House}
+  alias Orac.HomeAssistant.SignIn
   alias Orac.House.{Device, Panel, Room}
   alias OracWeb.{AppKeys, Buttons, Doors, HiddenRooms, Question, Ring, SentText, Tiles}
 
@@ -346,6 +347,7 @@ defmodule OracWeb.HouseLive do
         hidden={@hidden}
         ring={ring(assigns)}
         files?={@person.administrator?}
+        sign_out?={@person.administrator? and SignIn.possible?()}
         wrong?={@wrong?}
       >
         <:let_in :if={@let_in?}>

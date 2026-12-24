@@ -1,5 +1,5 @@
 defmodule Orac.HomeAssistant.SignInTest do
-  # The address of Home Assistant and the folder of Orac are settings of the whole app.
+  # The login server is a setting of the whole app.
   use Orac.HouseCase, async: false
 
   import ExUnit.CaptureLog
@@ -11,16 +11,7 @@ defmodule Orac.HomeAssistant.SignInTest do
 
   @orac "http://orac.local:4650"
 
-  setup %{tmp_dir: folder} do
-    before = Application.fetch_env!(:orac, :data)
-    Application.put_env(:orac, :data, folder)
-    Application.put_env(:orac, :sign_in, LoginServer.start())
-
-    on_exit(fn ->
-      Application.put_env(:orac, :data, before)
-      Application.delete_env(:orac, :sign_in)
-    end)
-  end
+  setup %{tmp_dir: folder}, do: LoginServer.use_for_test(folder)
 
   defp code(begun) do
     back = begun |> SignIn.page("a state") |> LoginServer.sign_in()
@@ -59,6 +50,27 @@ defmodule Orac.HomeAssistant.SignInTest do
 
     # Home Assistant logs each caller that does not sign in.
     refute_received :refused_a_token
+  end
+
+  describe "a person who only says who they are" do
+    test "success: Orac hears their id, and gives the login back" do
+      begun = SignIn.begin(@orac)
+      assert SignIn.who(begun, code(begun)) == {:ok, "anna"}
+      assert LoginServer.logins() == []
+      assert SignIn.needed?()
+    end
+
+    test "failure: when Home Assistant does not say it, the login goes back all the same" do
+      LoginServer.refuse_web_sockets()
+      begun = SignIn.begin(@orac)
+      assert {:error, _no_web_socket} = SignIn.who(begun, code(begun))
+      assert LoginServer.logins() == []
+    end
+
+    test "failure: a code of another sign-in says nothing" do
+      code = code(SignIn.begin(@orac))
+      assert SignIn.who(SignIn.begin(@orac), code) == {:error, {:refused, "invalid_request"}}
+    end
   end
 
   test "failure: when somebody takes the login away, Orac asks once, and then for a new sign-in" do

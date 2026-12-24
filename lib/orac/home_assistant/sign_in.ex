@@ -9,11 +9,15 @@ defmodule Orac.HomeAssistant.SignIn do
   The person sees that login in Home Assistant, in their profile under "Security", and can take it away there. Orac then
   forgets it, and somebody has to sign in again.
 
+  A person can also sign in only to say who they are, because not everybody may change the files of the house. Orac keeps
+  no login of them (`who/2`).
+
   `config :orac, :sign_in` is the address of Home Assistant. Where Orac needs no sign-in, it is not set.
   """
 
   require Logger
 
+  alias Orac.HomeAssistant.OneQuestion
   alias Orac.{JsonRequest, PrivateFile}
 
   @topic "sign_in"
@@ -27,9 +31,13 @@ defmodule Orac.HomeAssistant.SignIn do
   @typedoc "Nobody answered at the address of Home Assistant."
   @type no_answer :: {:no_answer, home_assistant :: String.t(), reason :: term()}
 
+  @doc "Is there a Home Assistant with a page where a person can sign in for Orac?"
+  @spec possible?() :: boolean()
+  def possible?, do: home_assistant() != nil
+
   @doc "Must somebody sign in, before Orac can reach Home Assistant?"
   @spec needed?() :: boolean()
-  def needed?, do: home_assistant() != nil and not File.exists?(file())
+  def needed?, do: possible?() and not File.exists?(file())
 
   @doc "From now on, this process hears `{:sign_in, needed?}` when that changes."
   @spec subscribe() :: :ok
@@ -86,13 +94,50 @@ defmodule Orac.HomeAssistant.SignIn do
 
   @doc "Gets the login for Orac, with the `code` that the person brought from Home Assistant's page."
   @spec finish(begun(), String.t()) :: :ok | {:error, term()}
-  def finish({orac, secret}, code) do
-    fields = %{client_id: client(orac), code: code, code_verifier: secret}
-
-    with {:ok, login} <- ask("authorization_code", fields, "refresh_token") do
-      PrivateFile.write!(file(), Jason.encode!(%{client_id: client(orac), refresh_token: login}))
+  def finish(begun, code) do
+    with {:ok, login} <- login(begun, code) do
+      PrivateFile.write!(file(), Jason.encode!(login))
       Logger.info("Somebody has signed in for Orac at Home Assistant")
       tell()
+    end
+  end
+
+  @doc """
+  The id of the person who brought this `code` from Home Assistant's page. Orac asks that once, and then gives the login back.
+  """
+  @spec who(begun(), String.t()) :: {:ok, person_id :: String.t()} | {:error, term()}
+  def who(begun, code) do
+    with {:ok, login} <- login(begun, code) do
+      whose = with {:ok, token} <- ask("refresh_token", login, "access_token"), do: whose(token)
+      give_back(login)
+      whose
+    end
+  end
+
+  defp login({orac, secret}, code) do
+    fields = %{client_id: client(orac), code: code, code_verifier: secret}
+
+    with {:ok, login} <- ask("authorization_code", fields, "refresh_token"),
+         do: {:ok, %{client_id: client(orac), refresh_token: login}}
+  end
+
+  # The same address as the one of the link (config/runtime.exs).
+  defp whose(token) do
+    api = String.replace_prefix(home_assistant(), "http", "ws") <> "/api/websocket"
+
+    with {:ok, %{"id" => id}} <- OneQuestion.ask(api, token, "auth/current_user"), do: {:ok, id}
+  end
+
+  # Home Assistant itself takes a login away that nobody has used for 90 days.
+  defp give_back(%{refresh_token: login}) do
+    case request(&JsonRequest.post(&1 <> "/auth/revoke", {:form, %{token: login}})) do
+      {:ok, {200, _no_words}} ->
+        :ok
+
+      trouble ->
+        Logger.warning(
+          "Home Assistant did not take back a login that Orac does not need: #{inspect(trouble)}"
+        )
     end
   end
 

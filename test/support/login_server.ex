@@ -1,9 +1,12 @@
 defmodule Orac.LoginServer do
   @moduledoc """
-  A small server that stands in for the login page of Home Assistant and for its tokens, for the tests of the sign-in.
+  A small server that stands in for the login page of Home Assistant and for its tokens, for the tests of the sign-in. Who
+  signs in there is Anna (`Orac.HomeAssistantServer`).
 
   It answers as Home Assistant 2026.12.3 does in its source. The test gets `:refused_a_login` for each request that
   Home Assistant counts as an attack.
+
+  Its address and the folder with Orac's login are settings of the whole app, so such a test runs alone.
   """
   @behaviour Plug
 
@@ -13,19 +16,23 @@ defmodule Orac.LoginServer do
 
   alias Orac.HomeAssistantServer
 
-  @doc "Starts the server for a test, and gives its address."
-  def start do
-    test = self()
+  @doc "Starts the server. Until the end of the test, people sign in there for Orac, and Orac keeps its own login in `folder`."
+  def use_for_test(folder) do
+    kept = fn -> %{codes: %{}, logins: %{}, web_socket?: true} end
+    Process.put(__MODULE__, ExUnit.Callbacks.start_supervised!({Agent, kept}, id: __MODULE__))
 
-    ExUnit.Callbacks.start_supervised!({Agent, fn -> %{codes: %{}, logins: %{}} end},
-      id: __MODULE__
-    )
-    |> then(&Process.put(__MODULE__, &1))
-
-    options = [plug: {__MODULE__, %{test: test, kept: kept()}}, port: 0, ip: :loopback]
+    options = [plug: {__MODULE__, %{test: self(), kept: kept()}}, port: 0, ip: :loopback]
     server = ExUnit.Callbacks.start_supervised!({Bandit, [startup_log: false] ++ options})
     {:ok, {_address, port}} = ThousandIsland.listener_info(server)
-    "http://localhost:#{port}"
+
+    before = Application.fetch_env!(:orac, :data)
+    Application.put_env(:orac, :data, folder)
+    Application.put_env(:orac, :sign_in, "http://localhost:#{port}")
+
+    ExUnit.Callbacks.on_exit(fn ->
+      Application.put_env(:orac, :data, before)
+      Application.delete_env(:orac, :sign_in)
+    end)
   end
 
   defp kept, do: Process.get(__MODULE__)
@@ -41,8 +48,14 @@ defmodule Orac.LoginServer do
     asks["redirect_uri"] <> "?" <> URI.encode_query(code: code, state: asks["state"])
   end
 
+  @doc "The logins that Home Assistant has given and that nobody has taken away."
+  def logins, do: kept() |> Agent.get(& &1.logins) |> Map.keys()
+
   @doc "The person takes every login away, in their profile."
   def take_away, do: Agent.update(kept(), &%{&1 | logins: %{}})
+
+  @doc "From now on, no web socket gets through, eg because of a proxy."
+  def refuse_web_sockets, do: Agent.update(kept(), &%{&1 | web_socket?: false})
 
   @impl Plug
   def init(options), do: options
@@ -56,6 +69,19 @@ defmodule Orac.LoginServer do
 
     if status >= 400, do: send(test, :refused_a_login)
     conn |> put_resp_content_type("application/json") |> send_resp(status, Jason.encode!(answer))
+  end
+
+  def call(%{method: "POST", request_path: "/auth/revoke"} = conn, %{kept: kept}) do
+    {:ok, body, conn} = read_body(conn)
+    %{"token" => login} = URI.decode_query(body)
+    Agent.update(kept, &%{&1 | logins: Map.delete(&1.logins, login)})
+    send_resp(conn, 200, "")
+  end
+
+  def call(%{request_path: "/api/websocket"} = conn, %{test: test, kept: kept}) do
+    if Agent.get(kept, & &1.web_socket?),
+      do: HomeAssistantServer.call(conn, %{test: test, states: [], lists: %{}, held: nil}),
+      else: send_resp(conn, 400, "400: Bad Request")
   end
 
   # While Home Assistant starts, it has no such page yet.

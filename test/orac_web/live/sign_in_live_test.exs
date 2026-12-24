@@ -1,5 +1,5 @@
 defmodule OracWeb.SignInLiveTest do
-  # The address of Home Assistant and the folder of Orac are settings of the whole app.
+  # The login server is a setting of the whole app.
   use OracWeb.ConnCase, async: false
 
   import ExUnit.CaptureLog
@@ -11,14 +11,7 @@ defmodule OracWeb.SignInLiveTest do
   @moduletag :tmp_dir
 
   setup %{conn: conn, test: test, tmp_dir: folder} do
-    before = Application.fetch_env!(:orac, :data)
-    Application.put_env(:orac, :data, folder)
-    Application.put_env(:orac, :sign_in, LoginServer.start())
-
-    on_exit(fn ->
-      Application.put_env(:orac, :data, before)
-      Application.delete_env(:orac, :sign_in)
-    end)
+    LoginServer.use_for_test(folder)
 
     %{conn: init_test_session(conn, %{"house" => TestHouse.start(test)})}
   end
@@ -114,6 +107,17 @@ defmodule OracWeb.SignInLiveTest do
 
     assert conn |> begin() |> redirected_to() == ~p"/"
     assert conn |> get(~p"/sign-in") |> redirected_to() == ~p"/"
+  end
+
+  test "failure: a person who comes back after somebody else has signed in changes nothing", %{
+    conn: conn
+  } do
+    late = begin(conn)
+    capture_log(fn -> conn |> begin() |> come_back() end)
+    [_the_first_one] = before = LoginServer.logins()
+
+    assert late |> come_back() |> redirected_to() == ~p"/"
+    assert LoginServer.logins() == before
   end
 
   for {what, params} <- [

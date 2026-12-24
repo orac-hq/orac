@@ -24,9 +24,19 @@ defmodule OracWeb.PersonTest do
     assert Person.from_home_assistant([{"x-remote-user-groups", "system-admin"}]) == nobody
   end
 
-  test "success: only in the made-up house, everybody at the port may change the files" do
-    assert Person.at_the_port(true) == %{id: nil, administrator?: true}
-    assert Person.at_the_port(false) == %{id: nil, administrator?: false}
+  test "success: in the made-up house, everybody may change the files" do
+    assert Person.made_up() == %{id: nil, administrator?: true}
+  end
+
+  test "success: at the port, a browser keeps an administrator for 30 days" do
+    signed_in = System.os_time(:second)
+    the_end = signed_in + 30 * 24 * 60 * 60
+    kept = Person.keep(@anna, signed_in)
+    nobody = %{id: nil, administrator?: false}
+
+    assert Person.at_the_port(kept, the_end - 1) == @anna
+    assert Person.at_the_port(kept, the_end) == nobody
+    assert Person.at_the_port(nil, signed_in) == nobody
   end
 
   describe "at a change" do
@@ -48,8 +58,8 @@ defmodule OracWeb.PersonTest do
     end
 
     test "success: Home Assistant has no word on somebody who has not signed in" do
-      nobody = Person.at_the_port(true)
-      assert Person.now(nobody, fn _type, _fields -> flunk("It asked") end) == {:ok, nobody}
+      anybody = Person.made_up()
+      assert Person.now(anybody, fn _type, _fields -> flunk("It asked") end) == {:ok, anybody}
     end
   end
 end

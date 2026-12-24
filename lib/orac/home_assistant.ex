@@ -77,6 +77,11 @@ defmodule Orac.HomeAssistant do
   @doc "Why there is no answer, as a sentence for a person."
   @spec why(trouble()) :: String.t()
   def why(:down), do: "Home Assistant does not answer."
+
+  # Orac asks everything with its own login, so this is never about the person at the page.
+  def why("Unauthorized"),
+    do: "Orac itself is not signed in as an administrator of Home Assistant."
+
   def why({:unexpected, words}), do: why(words)
   def why(words), do: "Home Assistant says: #{String.trim_trailing(words, ".")}."
 

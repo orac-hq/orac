@@ -14,6 +14,8 @@ defmodule Orac.HomeAssistantServer do
 
   `lists` has the entries of its `"area"`, `"device"` and `"entity"` registry. With `change_list/4` one of them changes, and
   with `hold_lists/1` nobody gets an answer about them until `answer_lists/1`.
+
+  Anna has signed in here. With `"people"` in `lists`, she is an administrator, and these are the people of the house.
   """
 
   @behaviour Plug
@@ -63,6 +65,10 @@ defmodule Orac.HomeAssistantServer do
   @impl Plug
   def call(%{request_path: "/api/websocket"} = conn, options),
     do: WebSockAdapter.upgrade(conn, __MODULE__.Session, options, [])
+
+  @doc "Anna, as Home Assistant has her in the list of its people."
+  def anna(group),
+    do: %{"id" => "anna", "is_owner" => false, "is_active" => true, "group_ids" => [group]}
 
   defmodule Session do
     @moduledoc false
@@ -159,6 +165,18 @@ defmodule Orac.HomeAssistantServer do
 
     defp answer(%{"type" => "config/area_registry/create", "name" => "Taken", "id" => id}, state),
       do: {:push, error(id, "invalid_info", "The name Taken (taken) is already in use"), state}
+
+    defp answer(%{"type" => "auth/current_user", "id" => id}, state),
+      do: {:push, result(id, %{id: "anna", name: "Anna"}), state}
+
+    defp answer(
+           %{"type" => "config/auth/list", "id" => id},
+           %{lists: %{"people" => people}} = state
+         ),
+         do: {:push, result(id, people), state}
+
+    defp answer(%{"type" => "config/auth/list", "id" => id}, state),
+      do: {:push, error(id, "unauthorized", "Unauthorized"), state}
 
     defp answer(%{"type" => "config/" <> _change, "id" => id} = message, state) do
       send(state.test, {:asked, message})
