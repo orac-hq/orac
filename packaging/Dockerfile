@@ -1,7 +1,8 @@
 # The image of Orac, for Docker and for the app of Home Assistant OS. `bin/devbin image` makes it.
 #
-# Each image from others has its checksum here, because a tag can move. The Elixir and the Erlang are the ones of
-# .tool-versions, and `bin/devbin image` checks that.
+# Each image from others has its checksum here, because a tag can move. Take the checksum of the whole index: the one that
+# `docker images` shows can stand for one processor alone. The Elixir and the Erlang are the ones of .tool-versions, and
+# `bin/devbin image` checks that.
 
 FROM docker.io/hexpm/elixir:1.20.5-erlang-29.2.1-debian-trixie-20261218-slim@sha256:c371debfc69922b7effc240b8bf86b8a012c8b8c7edc2279ab3b426f3d867d25 AS build
 ENV MIX_ENV=prod
@@ -16,7 +17,7 @@ RUN mix local.hex --force && mix deps.get --only prod --check-locked && mix deps
 COPY . .
 RUN mix release --quiet
 
-FROM docker.io/library/debian:trixie-20261218-slim@sha256:ce37a7687975666b0c8a9df65d81d466f03c8bc7296f4e1d36ecc5e4a592e0e7
+FROM docker.io/library/debian:trixie-20261218-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 # With the certificates, Orac knows that the one who answers is Claude. Without the library, Erlang warns at each start.
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=build /usr/lib/*-linux-gnu/libsctp.so.1 /usr/lib/
