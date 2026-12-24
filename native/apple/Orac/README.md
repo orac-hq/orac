@@ -31,7 +31,7 @@ A new file in `App` or in `Tests` is in the project after the next `xcodegen gen
 xcodebuild -project Orac.xcodeproj -scheme Orac -destination 'platform=macOS' test
 ```
 
-The tests run on the Mac, with a made-up Orac inside the app. They open no window, and none of them uses the microphone. `mix precommit` does not run them. So run them also when you change one of the files below.
+The tests run on the Mac, with a made-up Orac inside the app. They open no window, and none of them uses the microphone. `mix precommit` does not run them. GitHub runs them after each change of the app, and of a file in the next table. So run them before you send in such a change.
 
 ## What the app and the pages share
 

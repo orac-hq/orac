@@ -1,7 +1,7 @@
 # The Orac app for the iPhone, the iPad and the Mac. README.md says how to build it.
 name: Orac
 options:
-  bundleIdPrefix: io.github.builtwith-orac
+  bundleIdPrefix: com.matthewsinclair.orac
   deploymentTarget:
     iOS: "26.0"
     macOS: "26.0"
@@ -42,12 +42,12 @@ targets:
       configs:
         # A build for tests is another app to the system, so it can never touch the house of the real one.
         Debug:
-          PRODUCT_BUNDLE_IDENTIFIER: io.github.builtwith-orac.orac.test
+          PRODUCT_BUNDLE_IDENTIFIER: com.matthewsinclair.orac.test
           INFOPLIST_KEY_CFBundleDisplayName: Orac Test
           # The tests run a made-up Orac in the app.
           ENABLE_INCOMING_NETWORK_CONNECTIONS: YES
         Release:
-          PRODUCT_BUNDLE_IDENTIFIER: io.github.builtwith-orac.orac
+          PRODUCT_BUNDLE_IDENTIFIER: com.matthewsinclair.orac
   OracTests:
     type: bundle.unit-test
     platform: macOS
