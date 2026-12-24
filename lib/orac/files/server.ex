@@ -86,7 +86,7 @@ defmodule Orac.Files.Server do
   @spec subscribe(GenServer.name()) :: :ok | {:error, term()}
   def subscribe(name \\ __MODULE__), do: Phoenix.PubSub.subscribe(Orac.PubSub, topic(name))
 
-  @typedoc "What `Orac.Editor` needs. `missing` is as in `missing/1`, and `names` as in `Orac.Files.read/3`."
+  @typedoc "What `Orac.Editor` needs. `missing` is as in `missing/1`, and `names` as in `Orac.Files.read/4`."
   @type now :: %{
           files: Files.files(),
           missing: %{(path :: String.t()) => text :: String.t()},
@@ -185,7 +185,7 @@ defmodule Orac.Files.Server do
     now = %{state | inventory: inventory}
 
     # Most news are about a thing that no file has a word of.
-    same? = {areas(now), names(now)} == {areas(state), names(state)}
+    same? = there(now) == there(state)
     {:noreply, follow(if(same?, do: say(now), else: read(now)))}
   end
 
@@ -293,7 +293,8 @@ defmodule Orac.Files.Server do
   # What the files say now. A process that starts again tells it too, because nobody knows what the one before it said.
   defp read(state) do
     files = Map.merge(state.missing, state.files)
-    {houses, mistakes} = Files.read(files, names(state), areas(state))
+    {names, areas, outlets} = there(state)
+    {houses, mistakes} = Files.read(files, names, areas, outlets)
     for mistake <- mistakes -- state.mistakes, do: Logger.warning(Mistake.message(mistake))
 
     if houses != state.houses, do: tell(state.topic, {:files, houses})
@@ -313,7 +314,11 @@ defmodule Orac.Files.Server do
 
   defp tell(topic, message), do: :ok = Phoenix.PubSub.broadcast(Orac.PubSub, topic, message)
 
-  defp areas(%{inventory: inventory}), do: inventory && inventory.areas
+  # What the files need from Home Assistant.
+  defp there(%{inventory: nil} = state), do: {names(state), nil, []}
+
+  defp there(%{inventory: %{areas: areas, things: things}} = state),
+    do: {names(state), areas, for(%{class: "outlet", entity: entity} <- things, do: entity)}
 
   # The inventory knows the better name for a plug.
   defp names(%{names: %{} = names, inventory: %{things: things}}) do

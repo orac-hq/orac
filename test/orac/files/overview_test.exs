@@ -9,8 +9,8 @@ defmodule Orac.Files.OverviewTest do
   @roku "type: roku\nentity: media_player.roku\n"
   @watch "remote: tv\nstart:\n  - tv: On\n"
 
-  defp overview(files, names \\ nil) do
-    {houses, mistakes} = Files.read(files, names)
+  defp overview(files, names \\ nil, outlets \\ []) do
+    {houses, mistakes} = Files.read(files, names, nil, outlets)
     Overview.new(files, houses, mistakes, names)
   end
 
@@ -165,6 +165,8 @@ defmodule Orac.Files.OverviewTest do
     test "success: Orac does not use a plug yet when its file does not say what is in it" do
       files = %{"home/loft/plug.device" => "entity: switch.plug\n"}
       assert places(files) == %{"home/loft/plug" => :unused}
+      assert %{places: [_house, loft]} = overview(files, nil, ["switch.plug"])
+      assert [%{id: "home/loft/plug", place: :on_page}] = loft.things
     end
 
     test "failure: a thing can be gone from Home Assistant, but not while a hub reaches it" do

@@ -635,6 +635,32 @@ defmodule Orac.House.OnOffTest do
   end
 
   describe "a plug or a switch whose file does not say what it is" do
+    test "success: an outlet goes on at once, it asks before its Off, and a group leaves it alone" do
+      files = %{
+        "home/The Loft/plug.device" => "entity: switch.loft_plug\n",
+        "home/The Loft/fan.device" => "type: switch\nentity: switch.loft_fan\n",
+        "home/The Loft/all.device" => "type: group\nall: switch\n"
+      }
+
+      {[house], []} = Orac.Files.read(files, nil, nil, ["switch.loft_plug"])
+      loft = Enum.find(Orac.House.Plan.all(house), &(&1.id == "home/the-loft"))
+      plug = "home/the-loft/plug"
+
+      off = barn_with(%{}, off(["switch.loft_plug", "switch.loft_fan"]))
+      assert %{state: :off, push: :acts, asks: []} = device(off, plug, loft)
+      assert sent(off, plug, loft) == [{"switch.loft_plug", "turn_on", %{}}]
+
+      on = turns(off, "switch.loft_plug")
+
+      assert %{push: :asks, asks: [:power_off], claude_asks: [:power_off]} =
+               device(on, plug, loft)
+
+      assert State.push(on, loft, plug) == {:error, :asks}
+      assert {:ok, [%{service: "switch.turn_off"}], _state} = State.push(on, loft, plug, true)
+
+      assert sent(off, "home/the-loft/all", loft) == [{"switch.loft_fan", "turn_on", %{}}]
+    end
+
     test "invariant: it is on no screen and in no group, and nothing turns it on" do
       [barn] =
         barn(%{

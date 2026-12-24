@@ -9,7 +9,7 @@ You can change them with any text editor. Orac takes a new file or a changed one
 Orac reads all these files, and the log says what is wrong in one. It runs the lights, the plugs, the TVs, the players and the speakers, groups of them, and the activities of each room. The rest comes later:
 
 - **The activities for the whole house**, and a step of an activity for a light, a plug, a group or a room. The log names those that you have.
-- **A plug or a switch without `type`.** Orac shows it nowhere yet, because it does not know what is in it. The log names it.
+- **A switch without `type`**, if Home Assistant does not call it an outlet. Orac shows it nowhere, because it can open a gate. The log names it.
 - **`home assistant`, and the type that a device gets by itself.** Orac writes no file for a device of Home Assistant yet. It already checks each `area`, and the log says when Home Assistant has no such one.
 
 ## Where they are
@@ -86,7 +86,7 @@ All of this is YAML, so other programs can read it too. A panel (`.orac`) is the
 
 <!-- end -->
 
-A device needs `type` and `entity`, or `type`, `hub` and `hub name`. A plug or a switch can go without `type`, and then Orac asks what is in it. For a switch that opens a door or a gate, write no `type`, and Orac leaves it alone. A group needs `all` or `devices`.
+A device needs `type` and `entity`, or `type`, `hub` and `hub name`. A plug or a switch can go without `type`. If Home Assistant calls it an outlet, it works, and Orac asks before its Off, because it can be a freezer. Orac leaves any other one alone, because it can open a door or a gate. For an outlet that does that, write `show: no`. A group needs `all` or `devices`.
 
 `config/home/tv-room/samsung-tv.device`:
 

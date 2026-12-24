@@ -100,7 +100,7 @@ defmodule Orac.House.OnOff do
   Everything among these devices that goes on and off. The devices are those of the whole house, because a group can have
   things of several rooms.
 
-  A plug or a switch whose file does not say what it is stays out, also of a group: it can open a gate.
+  A switch whose file does not say what it is stays out, also of a group: it can open a gate. An outlet does not.
   """
   @spec all([Files.Device.t()]) :: [t()]
   def all(devices) do
@@ -121,9 +121,9 @@ defmodule Orac.House.OnOff do
         do: (limits -> Map.update(limits, entity, time, &min(&1, time)))
   end
 
-  defp single?(%{named?: named?, entities: entities, type: type} = device) do
-    named? and entities != [] and "power" in type.can and not Appliance.one?(device) and
-      Enum.all?(entities, &String.starts_with?(&1, @kinds))
+  defp single?(%{entities: entities, type: type} = device) do
+    (device.named? or device.outlet?) and entities != [] and "power" in type.can and
+      not Appliance.one?(device) and Enum.all?(entities, &String.starts_with?(&1, @kinds))
   end
 
   defp single(device) do

@@ -21,10 +21,11 @@ defmodule Orac.Files do
   The houses that these files describe, and every mistake in them, in the order of the files.
 
   `names` has the entities of Home Assistant, each with its name, and `areas` has its areas. With `nil`, nobody checks
-  whether an entity or an area is there.
+  whether an entity or an area is there. `outlets` has the entities that Home Assistant calls an outlet.
   """
-  @spec read(files(), Entities.names(), Areas.areas()) :: {[Place.t()], [Mistake.t()]}
-  def read(files, names \\ nil, areas \\ nil) do
+  @spec read(files(), Entities.names(), Areas.areas(), outlets :: [String.t()]) ::
+          {[Place.t()], [Mistake.t()]}
+  def read(files, names \\ nil, areas \\ nil, outlets \\ []) do
     {sources, misplaced, mistakes} = Source.all(files)
     {catalog, wrong_types} = Catalog.read(sources, Standard.sources())
 
@@ -40,7 +41,7 @@ defmodule Orac.Files do
           do: {source, one}
 
     {rooms, houses} = places(sources, read, areas)
-    {devices, wrong_devices} = devices(read, rooms, catalog, names)
+    {devices, wrong_devices} = devices(read, rooms, catalog, {names, outlets})
     {activities, wrong_activities} = activities(read, devices, rooms, names)
 
     panels = panels(sources, :panel)
@@ -92,7 +93,7 @@ defmodule Orac.Files do
     {values, Enum.concat(wrong)}
   end
 
-  defp devices(read, rooms, catalog, names) do
+  defp devices(read, rooms, catalog, {names, outlets}) do
     hidden = for %{show?: false, id: id} <- rooms, do: id
     rooms = Map.new(rooms, &{&1.id, &1.name})
 
@@ -103,7 +104,10 @@ defmodule Orac.Files do
 
         {source, {fields, _wrong}} ->
           {device, wrong} = Device.new(source, fields, rooms[source.folder], catalog, names)
-          device = device |> or_lost(source) |> hide(source.folder in hidden)
+
+          device =
+            device |> or_lost(source) |> Device.outlet(outlets) |> hide(source.folder in hidden)
+
           {{source, fields, device}, for(one <- wrong, do: {source, one})}
       end)
 

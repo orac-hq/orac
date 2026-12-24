@@ -84,10 +84,10 @@ defmodule Orac.House do
   - Each light and each plug gets one action at a time. What a person asks meanwhile waits, and it becomes one action. So a
     slow light ends where the finger stopped.
 
-  A plug or a switch whose file does not say what is in it is on no screen, because it can open a gate. When its file says
-  `type: switch`, a push on it does what the switch does, also for a gate. Nothing ever goes to what Home Assistant itself
-  has as a lock, a door, a garage, a gate, a valve, an alarm or a camera, whatever a file says. `Orac.HomeAssistant.Allowed`
-  has the whole list.
+  A switch is on no screen until its file says what it is, because it can open a gate. A plug that Home Assistant calls an
+  outlet is there, and its Off asks first, because it can be a freezer. When a file says `type: switch`, a push on the thing
+  does what the switch does, also for a gate. Nothing ever goes to what Home Assistant itself has as a lock, a door, a
+  garage, a gate, a valve, an alarm or a camera, whatever a file says. `Orac.HomeAssistant.Allowed` has the whole list.
 
   ## Ask a person first
 

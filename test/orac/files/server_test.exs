@@ -357,6 +357,17 @@ defmodule Orac.Files.ServerTest do
       assert is_map_key(on_the_disk(context), "home/loft/lamp.device")
     end
 
+    test "success: a new plug works as soon as Home Assistant says that it is an outlet",
+         context do
+      files = follow(context, :outlet)
+      plug = thing("switch.loft_plug", "Loft Plug", "loft")
+      outlet? = fn houses -> List.last(List.last(hd(houses).rooms).devices).outlet? end
+
+      refute outlet?.(hear(files, [plug]))
+      assert outlet?.(hear(files, [%{plug | class: "outlet"}]))
+      assert on_the_disk(context)["home/loft/plug.device"] == "entity: switch.loft_plug\n"
+    end
+
     test "success: who shows the files hears when a thing gets another area, also with the same files",
          context do
       write(context.config, "home/loft/loft.room", "area: Loft\n")

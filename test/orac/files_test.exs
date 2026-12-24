@@ -174,8 +174,8 @@ defmodule Orac.FilesTest do
   }
 
   # What a read of these files gives, as a test can look at it: each thing by its id, and each message.
-  defp read(files, names \\ nil, areas \\ nil) do
-    {houses, mistakes} = Files.read(files, names, areas)
+  defp read(files, names \\ nil, areas \\ nil, outlets \\ []) do
+    {houses, mistakes} = Files.read(files, names, areas, outlets)
     places = Enum.flat_map(houses, &[&1 | &1.rooms])
     things = Enum.flat_map(places, &[&1 | &1.devices ++ &1.activities])
     %{things: Map.new(things, &{&1.id, &1}), messages: Enum.map(mistakes, &Mistake.message/1)}
@@ -326,6 +326,31 @@ defmodule Orac.FilesTest do
     test "success: a plug with no type says that nobody knows what is in it", %{things: things} do
       assert %Device{named?: false, type: %{id: "switch"}} = things["home/kitchen/plug"]
       assert %Device{named?: true} = things["home/kitchen/freezer"]
+    end
+
+    test "success: one that Home Assistant calls an outlet works, and it asks before its Off" do
+      %{things: things} = read(@house, nil, nil, ["switch.plug", "switch.freezer"])
+      assert %Device{named?: false, outlet?: true, type: type} = things["home/kitchen/plug"]
+      assert type.ask == [:power_off]
+
+      assert changed(read(@house).things, things) == ["home", "home/kitchen", "home/kitchen/plug"]
+    end
+
+    test "success: the questions of its own file count too" do
+      files = %{"home/loft/a.device" => "entity: switch.a\nask: On\n"}
+
+      assert %{outlet?: true, type: type} =
+               read(files, nil, nil, ["switch.a"]).things["home/loft/a"]
+
+      assert type.ask == [:power_off, :power_on]
+    end
+
+    test "invariant: a plug with several entities waits until each of them is an outlet" do
+      files = %{"home/loft/a.device" => "entity: switch.a, switch.b\n"}
+
+      for {outlets, works?} <- [{["switch.b"], false}, {["switch.b", "switch.a"], true}] do
+        assert read(files, nil, nil, outlets).things["home/loft/a"].outlet? == works?
+      end
     end
   end
 
