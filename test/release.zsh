@@ -1,41 +1,60 @@
 #!/usr/bin/env zsh
-# Starts dist/orac, which `bin/devbin build` makes, as on a computer that has only what every one has. Then it opens the
-# page and each file that the page asks for. Usage: test/release.zsh [port]
+# Starts an Orac that is ready for a person. Then it opens the page and each file that the page asks for.
+#
+#   test/release.zsh [port]             dist/orac from `bin/devbin build`, with only what every computer has
+#   test/release.zsh <port> <image>     an image from `bin/devbin image`, eg orac:0.1.0
+#
+# For an image it needs Docker or Podman. `CONTAINERS=<command>` names another one, as for `bin/devbin image`.
 
 setopt no_unset pipe_fail
 readonly here=${0:A:h:h}
-readonly port=${1:-4655}
+readonly port=${1:-4655} image=${2:-}
 readonly url=http://localhost:$port
 readonly folder=$(mktemp -d)
+typeset -a containers=(${=CONTAINERS:-$(whence docker || whence podman)})
 integer wrong=0 orac=0
+container=
 
 finish() {
   if (( orac )); then kill $orac; wait $orac; fi 2>/dev/null
+  if [[ -n $container ]]; then $containers rm --force $container >/dev/null; fi
   rm -rf "$folder"
 }
 trap finish EXIT
 
 if curl -s -o /dev/null "$url/"; then print -u2 "release: something else answers on port $port"; exit 1; fi
 
-env -i PATH=/usr/bin:/bin HOME="$folder" PORT=$port "$here/dist/orac" >"$folder/log" 2>&1 &
-orac=$!
+if [[ -n $image ]]; then
+  container=$($containers run --detach --publish $port:4650 $image) || exit 1
+  runs() { [[ $($containers inspect --format '{{.State.Running}}' $container) == true ]] }
+  says() { $containers logs $container 2>&1 }
+else
+  env -i PATH=/usr/bin:/bin HOME="$folder" PORT=$port "$here/dist/orac" >"$folder/log" 2>&1 &
+  orac=$!
+  runs() { kill -0 $orac 2>/dev/null }
+  says() { cat "$folder/log" }
+fi
+
 for second in {1..60}; do
   curl -fsS -o "$folder/page" "$url/" 2>/dev/null && break
-  kill -0 $orac 2>/dev/null || break
+  runs || break
   sleep 1
 done
 if [[ ! -s $folder/page ]]; then
   print 'release: no page. Orac says:'
-  cat "$folder/log"
+  says
   exit 1
 fi
 
+right() { if (( $1 )); then print -r -- "WRONG $2"; wrong+=1; else print -r -- "ok    $2"; fi }
 opens() {
   local kind
-  if kind=$(curl -fsS -o "$folder/file" -w '%{content_type}' "$url$1"); then print -r -- "ok    $1  $kind"; else print -r -- "WRONG $1"; wrong+=1; fi
+  kind=$(curl -fsS -o "$folder/file" -w '%{content_type}' "$url$1")
+  right $? "$1  $kind"
 }
 
-grep -q 'Made-up house' "$folder/page" && print 'ok    the page shows the made-up house' || { print 'WRONG the page does not show the made-up house'; wrong+=1; }
+grep -q 'Made-up house' "$folder/page"
+right $? 'the page shows the made-up house'
 typeset -aU files=(${(f)"$(grep -oE '(href|src)="/[^"]*"' "$folder/page" | cut -d'"' -f2)"})
 for file in $files; do
   opens $file
@@ -46,6 +65,15 @@ for file in $files; do
 done
 # Some browsers ask for these by themselves.
 for file in /favicon.ico /apple-touch-icon.png; do opens $file; done
+
+if [[ -n $image ]]; then
+  $containers exec $container /opt/orac/answers
+  right $? 'the health check says that Orac answers'
+  # After ten seconds, Docker and Home Assistant end a container by force. Then the code is 137.
+  $containers stop --time 10 $container >/dev/null
+  [[ $($containers inspect --format '{{.State.ExitCode}}' $container) == 0 ]]
+  right $? 'Orac stops by itself'
+fi
 
 if (( wrong )); then
   print "release: $wrong wrong"

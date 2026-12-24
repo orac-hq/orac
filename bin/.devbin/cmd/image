@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+#
+# devbin: summary = Make the image of Orac, for Docker and for Home Assistant OS
+# devbin: group = Build
+#
+# bin/devbin image
+#
+# Makes the image orac:<version>, which is orac:latest too, for the processor of this computer. It takes the files that git
+# knows here. It needs Docker or Podman. `CONTAINERS=<command>` names another one, eg `podman --connection <name>`.
+#
+set -euo pipefail
+: "${DEVBIN_LIB:?run me through the devbin dispatcher}"
+. "$DEVBIN_LIB/helpers"
+
+if [[ $# -gt 0 ]]; then
+  sed -n '6,11s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+  [[ "$1" == -h || "$1" == --help ]] || die "image takes no words, and it got: $*"
+  exit 0
+fi
+
+cd "$PROJECT_ROOT"
+if [[ -n "${CONTAINERS:-}" ]]; then
+  read -ra containers <<<"$CONTAINERS"
+else
+  containers=("$(command -v docker || command -v podman)") || die "image needs Docker or Podman"
+fi
+
+# One place says which Elixir and which Erlang, and the Dockerfile has to name the same.
+wanted="$(awk '$1 == "elixir" { sub(/-otp-.*/, "", $2); elixir = $2 } $1 == "erlang" { erlang = $2 }
+  END { print "hexpm/elixir:" elixir "-erlang-" erlang "-" }' .tool-versions)"
+grep -qF "$wanted" packaging/Dockerfile || die "packaging/Dockerfile does not start from $wanted..., as .tool-versions says"
+
+version="$(sed -nE 's/^ +version: "([^"]+)",$/\1/p' mix.exs)"
+commit="$(git rev-parse HEAD)"
+labels=(
+  "org.opencontainers.image.title=Orac"
+  "org.opencontainers.image.source=https://github.com/builtwith-orac/orac"
+  "org.opencontainers.image.licenses=MIT"
+  "org.opencontainers.image.version=$version"
+  "org.opencontainers.image.revision=$commit"
+  "io.hass.type=app"
+  "io.hass.version=$version"
+)
+
+# Podman has a format of its own, and that one has no place for a health check.
+export BUILDAH_FORMAT=docker
+
+# Only what git knows goes in, so no key and no file of a house can.
+git ls-files -z | COPYFILE_DISABLE=1 tar --null -T - -czf - |
+  "${containers[@]}" build --file packaging/Dockerfile --tag "orac:$version" --tag orac:latest "${labels[@]/#/--label=}" -
+printf '\norac:%s is ready, from %s\n' "$version" "${commit:0:12}"

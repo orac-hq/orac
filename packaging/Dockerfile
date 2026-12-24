@@ -1,0 +1,33 @@
+# The image of Orac, for Docker and for the app of Home Assistant OS. `bin/devbin image` makes it.
+#
+# Each image from others has its checksum here, because a tag can move. The Elixir and the Erlang are the ones of
+# .tool-versions, and `bin/devbin image` checks that.
+
+FROM docker.io/hexpm/elixir:1.20.5-erlang-29.2.1-debian-trixie-20261218-slim@sha256:c371debfc69922b7effc240b8bf86b8a012c8b8c7edc2279ab3b426f3d867d25 AS build
+ENV MIX_ENV=prod
+WORKDIR /orac
+RUN apt-get update && apt-get install --yes --no-install-recommends ca-certificates libsctp1
+
+# The packages change less often than Orac, so a second build has them already.
+COPY mix.exs mix.lock ./
+COPY config config
+RUN mix local.hex --force && mix deps.get --only prod --check-locked && mix deps.compile && mix assets.setup
+
+COPY . .
+RUN mix release --quiet
+
+FROM docker.io/library/debian:trixie-20261218-slim@sha256:ce37a7687975666b0c8a9df65d81d466f03c8bc7296f4e1d36ecc5e4a592e0e7
+# With the certificates, Orac knows that the one who answers is Claude. Without the library, Erlang warns at each start.
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=build /usr/lib/*-linux-gnu/libsctp.so.1 /usr/lib/
+COPY --from=build /usr/share/doc/ca-certificates/copyright /usr/share/doc/ca-certificates/
+COPY --from=build /usr/share/doc/libsctp1/copyright /usr/share/doc/libsctp1/
+COPY --from=build /orac/_build/prod/rel/orac /opt/orac
+COPY packaging/answers /opt/orac/
+
+# What Orac keeps for itself, and the files of the house.
+ENV ORAC_DATA=/data ORAC_CONFIG=/config
+EXPOSE 4650
+# With this, Home Assistant says "started" only when Orac answers, and it starts Orac again when it does not.
+HEALTHCHECK --start-period=1m --start-interval=1s --interval=1m --timeout=5s CMD ["/opt/orac/answers"]
+CMD ["/opt/orac/bin/orac", "start"]

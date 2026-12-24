@@ -1,0 +1,43 @@
+name: image
+
+# Makes the image of Orac on an ARM and on an Intel computer, and opens its page. That takes some minutes, so it runs only
+# after a change of what the image is made with. The checks run after each change. No step here gets a key.
+on:
+  push:
+    branches: [main]
+    paths: &made-with
+      - .github/workflows/image.yml
+      - .tool-versions
+      - bin/**
+      - config/**
+      - mix.exs
+      - mix.lock
+      - packaging/**
+      - test/release.zsh
+  pull_request:
+    paths: *made-with
+
+permissions:
+  contents: read
+
+# A newer change on the same branch ends the older run.
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    strategy:
+      matrix:
+        computer: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.computer }}
+    timeout-minutes: 20
+    steps:
+      # Each step that others wrote is pinned to a commit, because a tag can move.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install --yes zsh
+      - run: bin/devbin image
+      - run: test/release.zsh 4655 orac:latest
+      - run: bin/devbin app

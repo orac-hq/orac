@@ -1,0 +1,9 @@
+configuration:
+  claude_key:
+    name: Key for Claude
+    description: Orac asks Claude with this key when somebody writes in the chat. With no key, everything else works.
+  claude_limit:
+    name: Limit for Claude
+    description: How much Claude may cost in one day, in US dollars, for the whole house. With 0, Claude is off.
+network:
+  4650/tcp: The page for the phones and the tablets at home. It is easier to open it in Orac itself, on the page Rooms.

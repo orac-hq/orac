@@ -26,9 +26,9 @@ export const gap = () => (since ? {gap: Date.now() - since} : {})
 let tries = 0
 export const pause = () => [10, 50, 100, 150, 200, 250, 500][tries++] ?? 1_000
 
-// A link can end with the code for "all is done". LiveView takes that for the wish of the app: it stays away for 5 to 10
-// seconds, and then it loads the page again, also when nobody answers. The app never wishes that. It gives this code when it
-// stops, and Home Assistant gives it for each end. So LiveView hears of a lost link in its place, and tries again.
+// Inside Home Assistant, each link ends with the code for "all is done", also when Orac only starts again. LiveView takes
+// that code for the wish of the app: it stays away for 5 to 10 seconds, and then it loads the page again, also when nobody
+// answers. Orac never wishes that. So LiveView hears of a lost link in its place, and tries again.
 const NORMAL = 1000
 const LOST = 1006
 

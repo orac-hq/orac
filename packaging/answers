@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+#
+# Does Orac answer? The health check of the image asks this (packaging/Dockerfile).
+#
+# Inside Home Assistant OS, the page in the sidebar is always there, at 8099. Everywhere else, it is Orac's own port. Either
+# door answers for robots.txt without a line in the log.
+#
+for port in 8099 "${PORT:-4650}"; do
+  {
+    printf 'GET /robots.txt HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n' >&3
+    read -r answer <&3
+    [[ "$answer" == HTTP/* ]] && exit 0
+  } 2>/dev/null 3<>"/dev/tcp/127.0.0.1/$port"
+done
+exit 1

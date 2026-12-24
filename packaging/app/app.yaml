@@ -1,0 +1,39 @@
+# The app of Home Assistant OS. `bin/devbin app` makes the folder that Home Assistant reads from the files here, and gives
+# it the version. The name of this file is another one there: Home Assistant takes each config.yaml in a repo for an app.
+name: Orac
+slug: orac
+description: One remote control for the whole house
+url: https://github.com/builtwith-orac/orac
+image: ghcr.io/builtwith-orac/orac
+arch:
+  - aarch64
+  - amd64
+# Nobody has tried Orac with an older one.
+homeassistant: 2026.12.0
+stage: experimental
+
+# Orac reads the devices of Home Assistant, and sends them what a person pushes.
+homeassistant_api: true
+
+# Orac's page in the sidebar. Everybody who has a login there can open it.
+ingress: true
+panel_icon: mdi:remote
+panel_admin: false
+
+# Orac's own page, for the phones and the tablets at home. It asks for no login, so it is closed until an administrator
+# opens it, on Orac's page in the sidebar.
+ports:
+  4650/tcp: null
+
+# The files of the house. A person can read and change them, and a backup of Home Assistant has them.
+map:
+  - type: app_config
+    read_only: false
+
+# For the chat. With no key, everything else works. Orac reads both at each use, so a new value needs no new start.
+options:
+  claude_key: ""
+  claude_limit: 2
+schema:
+  claude_key: password?
+  claude_limit: float(0,)

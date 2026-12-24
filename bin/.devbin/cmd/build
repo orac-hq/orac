@@ -75,7 +75,7 @@ step "The release"
 rm -rf "$release"
 mix deps.get --only prod --check-locked
 mix assets.setup
-mix release --overwrite --quiet
+ORAC_RUST="$(rustc --version | awk '{ print $2 }')" mix release --overwrite --quiet
 [[ "$host" != *-apple-darwin ]] || check_libraries
 
 step "The one file"

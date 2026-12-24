@@ -15,7 +15,7 @@ defmodule ThirdParty do
   @doc "The page THIRD-PARTY.md for this release."
   @spec text(Mix.Release.t()) :: String.t()
   def text(%Mix.Release{} = release) do
-    parts = packages(release) ++ others()
+    parts = packages(release) ++ others() ++ wrapper()
 
     """
     # The work of others in Orac
@@ -65,8 +65,7 @@ defmodule ThirdParty do
       {"morphdom", "in phoenix_live_view", "MIT", [own("morphdom")]},
       {"Tailwind CSS", Application.fetch_env!(:tailwind, :version), "MIT", [own("tailwindcss")]},
       {"Inter", "", "OFL-1.1", [Path.join(@fonts, "Inter-OFL.txt")]},
-      {"Space Grotesk", "", "OFL-1.1", [Path.join(@fonts, "SpaceGrotesk-OFL.txt")]},
-      {"Rust, its standard library", rust(), "MIT", [own("rust")]}
+      {"Space Grotesk", "", "OFL-1.1", [Path.join(@fonts, "SpaceGrotesk-OFL.txt")]}
     ]
   end
 
@@ -84,9 +83,10 @@ defmodule ThirdParty do
     version |> String.split() |> hd()
   end
 
-  defp rust do
-    {"rustc " <> version, 0} = System.cmd("rustc", ["--version"])
-    version |> String.split() |> hd()
+  # The one file has a small program in Rust around the release. `bin/devbin build` says which Rust. The image has none.
+  defp wrapper do
+    for version <- List.wrap(System.get_env("ORAC_RUST")),
+        do: {"Rust, its standard library", version, "MIT", [own("rust")]}
   end
 
   # Many projects have the same text, eg the one of Apache. It stands here once, with all their names.
