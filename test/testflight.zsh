@@ -129,7 +129,7 @@ is "$(option method) $(option destination) $(option teamID)" "app-store-connect 
 is "$(option manageAppVersionAndBuildNumber)" false "it keeps its number"
 is "$(option testFlightInternalTestingOnly)" true "only the team gets it"
 is "$(ls $folder/home/Library/Developer/Xcode/Archives/*)" "Orac $version ($(git rev-list --count HEAD)).xcarchive" "Xcode finds the archive later"
-is "$(git status --porcelain)" "" "nothing in the repo is another"
+is "$(git status --porcelain)" "" "the repo stays as it is"
 readonly before=$(git rev-list --count HEAD)
 git commit --quiet --allow-empty -m "One more"
 git push --quiet origin main
