@@ -13,6 +13,7 @@ You need a Linux computer that is always on, with [Docker and Compose](https://d
      orac:
        image: ghcr.io/builtwith-orac/orac:latest
        restart: unless-stopped
+       stop_grace_period: 60s
        network_mode: host
        environment:
          HOME_ASSISTANT: http://localhost:8123
