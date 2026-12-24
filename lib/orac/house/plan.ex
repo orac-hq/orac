@@ -115,7 +115,7 @@ defmodule Orac.House.Plan do
   """
   @spec on_no_page([t()]) :: [device_id :: String.t()]
   def on_no_page(plans) do
-    shown = for plan <- plans, {:tile, id, _word} <- List.flatten(plan.panel.rows), do: id
+    shown = tiles_on_a_page(plans)
 
     in_groups =
       for %{devices: devices} <- plans,
@@ -130,6 +130,11 @@ defmodule Orac.House.Plan do
         id not in shown and id not in in_groups,
         do: id
   end
+
+  @doc "The ids of the tiles that the panels of these rooms have."
+  @spec tiles_on_a_page([t()]) :: [String.t()]
+  def tiles_on_a_page(plans),
+    do: for(plan <- plans, {:tile, id, _word} <- List.flatten(plan.panel.rows), do: id)
 
   # The devices that a room can need: its own, and those of each other room that a line here names, eg for the sound.
   defp used(place, things) do

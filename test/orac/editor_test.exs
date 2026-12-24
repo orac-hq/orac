@@ -1,0 +1,301 @@
+defmodule Orac.EditorTest do
+  use ExUnit.Case, async: true
+
+  import Orac.TestFolder
+  import Orac.TestInventory
+
+  alias Orac.{Editor, TestClock}
+  alias Orac.Files.{Folder, Server}
+
+  @moduletag :tmp_dir
+  @moduletag :capture_log
+
+  @admin %{administrator?: true}
+  @lamp "type: light\nentity: light.loft\n"
+  @files %{
+    "home/Loft/lamp.device" => @lamp,
+    "home/Loft/tv.device" => "type: samsung-tv\nentity: media_player.loft\n",
+    "home/Loft/activities/watch.activity" => "remote: tv\nstart:\n  - tv: On\n",
+    "home/Loft/activities/watch.orac" => "Off\n"
+  }
+
+  setup %{tmp_dir: tmp} = context do
+    folder = Path.join(tmp, "config")
+    write(folder, @files)
+    if context[:read_only], do: read_only(Path.join(folder, "home/Loft"))
+    memory = if context[:follows], do: Path.join(tmp, "files.json")
+    name = Module.concat(__MODULE__, "Files#{System.unique_integer([:positive])}")
+    options = [folder: folder, name: name, memory: memory, clock: TestClock.new(:files)]
+    start_supervised!({Server, options})
+    %{files: name, folder: folder}
+  end
+
+  defp read_only(folder) do
+    File.chmod!(folder, 0o500)
+    on_exit(fn -> File.chmod!(folder, 0o700) end)
+  end
+
+  defp on_the_disk(folder) do
+    {:ok, files} = Folder.read(folder)
+    files
+  end
+
+  defp mark(path), do: Folder.mark(@files[path])
+
+  # The place of each thing, by its id.
+  defp things(files) do
+    for %{things: things} <- Editor.all(files).places, one <- things, do: {one.id, one.place}
+  end
+
+  describe "read" do
+    test "success: all files, by their rooms, and the text of one with its mark", %{files: files} do
+      assert things(files) == [
+               {"home/loft/watch", :on_page},
+               {"home/loft/lamp", :on_page},
+               {"home/loft/tv", :on_page}
+             ]
+
+      assert Editor.read("home/Loft/lamp.device", files) ==
+               {:ok,
+                %{
+                  path: "home/Loft/lamp.device",
+                  text: @lamp,
+                  mark: mark("home/Loft/lamp.device")
+                }}
+    end
+
+    test "failure: a file that is gone, and one that nobody can read", context do
+      assert Editor.read("home/Loft/fan.device", context.files) == {:error, :changed}
+      assert Editor.read("../secret.device", context.files) == {:error, :changed}
+
+      write(context.folder, "home/Loft/fan.device", <<"name: F", 0xFC>>)
+      pass(context.files)
+
+      assert Editor.read("home/Loft/fan.device", context.files) ==
+               {:error, "Orac cannot read this file. Save it as UTF-8"}
+    end
+
+    @tag :read_only
+    @tag :follows
+    test "success: a file that Orac could not write has a text and no mark", %{files: files} do
+      hear(files, [thing("light.desk", "Desk", "loft")])
+
+      assert {:ok, %{text: "type: light\nentity: light.desk\n", mark: nil}} =
+               Editor.read("home/Loft/desk.device", files)
+
+      assert {"home/loft/desk", :on_page} in things(files)
+      assert Editor.save(@admin, "home/Loft/desk.device", "", nil, files) == {:error, :read_only}
+      assert Editor.delete(@admin, "home/Loft/desk.device", nil, files) == {:error, :read_only}
+    end
+  end
+
+  defp hear(files, things) do
+    names = for %{name: name} = thing <- things, into: %{}, do: {thing.entity, name}
+    :ok = Server.hear(files, {:names, names})
+    :ok = Server.hear(files, {:inventory, inventory([{"loft", "Loft"}], things)})
+    Server.houses(files)
+  end
+
+  # The time in which a change in the folder counts.
+  defp pass(files), do: TestClock.pass(:files, files, 2_200, fn -> Server.houses(files) end)
+
+  describe "save" do
+    test "success: the text counts at once, and who subscribed hears of it", context do
+      %{files: files, folder: folder} = context
+      :ok = Editor.subscribe(files)
+      text = @lamp <> "name: Lantern\nshow: no\n"
+
+      assert {:ok, %{path: path, text: ^text, mark: mark}} =
+               Editor.save(
+                 @admin,
+                 "home/Loft/lamp.device",
+                 text,
+                 mark("home/Loft/lamp.device"),
+                 files
+               )
+
+      assert_received :files_changed
+      refute_received :files_changed
+      assert on_the_disk(folder)[path] == text
+      assert {"home/loft/lamp", :hidden} in things(files)
+
+      # The mark is good for the next change.
+      assert {:ok, _file} = Editor.save(@admin, path, @lamp, mark, files)
+      assert on_the_disk(folder) == @files
+    end
+
+    test "success: a text with a mistake counts too, and the mistake is there", %{files: files} do
+      :ok = Editor.subscribe(files)
+      path = "home/Loft/lamp.device"
+      assert {:ok, _file} = Editor.save(@admin, path, @lamp <> "colour: red\n", mark(path), files)
+      assert [%{path: ^path, line: 3, about: "home/loft/lamp"}] = Editor.all(files).mistakes
+    end
+
+    test "success: the lines end as they did before", %{files: files, folder: folder} do
+      path = "home/Loft/lamp.device"
+
+      assert {:ok, %{text: "type: light\n"}} =
+               Editor.save(@admin, path, "type: light\r\n", mark(path), files)
+
+      assert on_the_disk(folder)[path] == "type: light\n"
+
+      write(folder, path, "type: light\r\n")
+      pass(files)
+      {:ok, %{mark: mark}} = Editor.read(path, files)
+      assert {:ok, _file} = Editor.save(@admin, path, "type: light\nask: Off\n", mark, files)
+      assert on_the_disk(folder)[path] == "type: light\r\nask: Off\r\n"
+    end
+
+    test "failure: nobody writes over a text that they have not seen", context do
+      path = "home/Loft/lamp.device"
+      before = on_the_disk(context.folder)
+
+      assert Editor.save(@admin, path, "", Folder.mark("another text"), context.files) ==
+               {:error, :changed}
+
+      assert Editor.save(@admin, "home/Loft/fan.device", "", mark(path), context.files) ==
+               {:error, :changed}
+
+      # Somebody has saved it a moment ago, and Orac has not looked since.
+      write(context.folder, path, "type: tv\n")
+      assert Editor.save(@admin, path, "", mark(path), context.files) == {:error, :changed}
+      assert on_the_disk(context.folder) == Map.put(before, path, "type: tv\n")
+    end
+
+    @tag :read_only
+    test "failure: Orac may not write there", %{files: files, folder: folder} do
+      path = "home/Loft/lamp.device"
+      assert Editor.save(@admin, path, "", mark(path), files) == {:error, :read_only}
+      assert Editor.save(@admin, {:panel, "home/loft"}, "...", nil, files) == {:error, :read_only}
+      assert Editor.delete(@admin, path, mark(path), files) == {:error, :read_only}
+      assert on_the_disk(folder) == @files
+    end
+  end
+
+  describe "save a new file" do
+    for {new, path} <- [
+          {{:group, "home/loft", "Reading"}, "home/Loft/reading.device"},
+          {{:group, "home", "Lamps"}, "home/anywhere/lamps.device"},
+          {{:activity, "home/loft", "Watch TV"}, "home/Loft/activities/watch-tv.activity"},
+          {{:panel, "home/loft/lamp"}, "home/Loft/lamp.orac"},
+          {{:panel, "home/loft"}, "home/Loft/Loft.orac"},
+          {{:panel, "home"}, "home/home.orac"},
+          {{:type_panel, "light"}, "meta/types/light.orac"}
+        ] do
+      test "success: #{inspect(new)} goes to #{path}", %{files: files, folder: folder} do
+        assert {:ok, %{path: unquote(path), text: "...\n", mark: mark}} =
+                 Editor.save(@admin, unquote(Macro.escape(new)), "...\r\n", nil, files)
+
+        assert on_the_disk(folder) == Map.put(@files, unquote(path), "...\n")
+        assert Folder.mark("...\n") == mark
+      end
+    end
+
+    test "success: the file says the name that its own name cannot say", context do
+      text = "type: group\ndevices: lamp\n"
+      new = {:group, "home/loft", "Film: 1 & 2"}
+
+      assert {:ok, %{path: path, text: with_name}} =
+               Editor.save(@admin, new, text, nil, context.files)
+
+      assert path == "home/Loft/film-1-2.device"
+      assert with_name == "name: \"Film: 1 & 2\"\n" <> text
+
+      assert [_house, %{things: things}] = Editor.all(context.files).places
+      assert "Film: 1 & 2" in Enum.map(things, & &1.name)
+      assert Editor.all(context.files).mistakes == []
+    end
+
+    test "success: a name that the person wrote into the text stays", %{files: files} do
+      text = "name: Films\ntype: group\ndevices: lamp\n"
+
+      assert {:ok, %{path: "home/Loft/film-night.device", text: ^text}} =
+               Editor.save(@admin, {:group, "home/loft", "FILM night"}, text, nil, files)
+    end
+
+    for {new, trouble} <- [
+          {{:group, "home/loft", "Lamp"}, :exists},
+          {{:group, "home/loft", "watch"}, :exists},
+          {{:group, "home/loft", "Loft"}, :exists},
+          {{:group, "home", "Loft"}, :exists},
+          {{:panel, "home/loft/watch"}, :exists},
+          {{:group, "home/attic", "Lamps"}, :changed},
+          {{:panel, "home/loft/fan"}, :changed},
+          {{:group, "home/loft", "!?"}, "Give it a name with letters."},
+          {{:activity, "home/loft", "Off"},
+           "Off is the tile that turns the room off. Give it another name."},
+          {{:type_panel, "../../light"},
+           "Orac cannot write this file: this is no place for a file of Orac"}
+        ] do
+      test "failure: #{inspect(new)} gives #{inspect(trouble)}", %{files: files, folder: folder} do
+        assert Editor.save(@admin, unquote(Macro.escape(new)), "", nil, files) ==
+                 {:error, unquote(trouble)}
+
+        assert on_the_disk(folder) == @files
+      end
+    end
+  end
+
+  describe "delete" do
+    test "success: an activity goes with its panel", %{files: files, folder: folder} do
+      path = "home/Loft/activities/watch.activity"
+      :ok = Editor.subscribe(files)
+      assert Editor.delete(@admin, path, mark(path), files) == :ok
+      assert_received :files_changed
+      refute_received :files_changed
+
+      assert on_the_disk(folder) ==
+               Map.take(@files, ["home/Loft/lamp.device", "home/Loft/tv.device"])
+
+      assert Editor.all(files).mistakes == []
+    end
+
+    test "success: a panel goes alone", %{files: files, folder: folder} do
+      path = "home/Loft/activities/watch.orac"
+      assert Editor.delete(@admin, path, mark(path), files) == :ok
+      assert on_the_disk(folder) == Map.delete(@files, path)
+    end
+
+    test "failure: with another text by now, nothing goes", %{files: files, folder: folder} do
+      path = "home/Loft/activities/watch.activity"
+      assert Editor.delete(@admin, path, Folder.mark(""), files) == {:error, :changed}
+
+      assert Editor.delete(@admin, "home/Loft/fan.device", Folder.mark(""), files) ==
+               {:error, :changed}
+
+      assert {:error, "Orac cannot write this file: " <> _why} =
+               Editor.delete(@admin, "../config.device", Folder.mark(""), files)
+
+      assert on_the_disk(folder) == @files
+    end
+
+    @tag :follows
+    test "success: a thing that Home Assistant has gets a new file at once", context do
+      %{files: files, folder: folder} = context
+      lamp = "home/Loft/lamp.device"
+
+      hear(files, [
+        thing("light.loft", "Paper Lamp", "loft"),
+        thing("media_player.loft", "TV", "loft")
+      ])
+
+      assert Editor.delete(@admin, lamp, mark(lamp), files) == :ok
+
+      assert on_the_disk(folder) ==
+               @files |> Map.delete(lamp) |> Map.put("home/Loft/paper-lamp.device", @lamp)
+    end
+  end
+
+  # The page of everybody at home has no such right.
+  for person <- [%{administrator?: false}, %{}, nil] do
+    test "failure: #{inspect(person)} changes nothing", %{files: files, folder: folder} do
+      person = unquote(Macro.escape(person))
+      path = "home/Loft/lamp.device"
+      assert Editor.save(person, path, "", mark(path), files) == {:error, :not_allowed}
+      assert Editor.save(person, {:panel, "home"}, "", nil, files) == {:error, :not_allowed}
+      assert Editor.delete(person, path, mark(path), files) == {:error, :not_allowed}
+      assert Editor.delete(person, path, nil, files) == {:error, :not_allowed}
+      assert on_the_disk(folder) == @files
+    end
+  end
+end

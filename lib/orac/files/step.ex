@@ -46,9 +46,11 @@ defmodule Orac.Files.Step do
   defp did({:delete, path, _mark}), do: "deleted #{path}"
   defp did({:move, from, to}), do: "moved #{from} to #{to}"
 
-  defp why(:changed), do: "somebody has changed it meanwhile"
-  defp why(:exists), do: "there is a file with this name already"
-  defp why(:read_only), do: "it may not write there"
-  defp why(:outside), do: "this is no place for a file of Orac"
-  defp why(reason), do: :file.format_error(reason)
+  @doc "Why something did not work with a file, in words that follow a colon."
+  @spec why(Folder.trouble()) :: String.t()
+  def why(:changed), do: "somebody has changed it meanwhile"
+  def why(:exists), do: "there is a file with this name already"
+  def why(:read_only), do: "it may not write there"
+  def why(:outside), do: "this is no place for a file of Orac"
+  def why(reason), do: to_string(:file.format_error(reason))
 end

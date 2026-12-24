@@ -96,11 +96,12 @@ defmodule Orac.Files.Source do
 
   @doc "The path of a file that `all/1` has read."
   @spec path(t()) :: String.t()
-  def path(%__MODULE__{location: nil, file: file}), do: file
-  def path(%__MODULE__{location: location, file: file}), do: location <> "/" <> file
+  def path(%__MODULE__{} = source), do: Mistake.path(source)
 
-  @doc "The path of the file of a thing, with no ending. `id/1` makes the id of it again."
-  @spec path(:device | :activity, id :: String.t()) :: String.t()
+  @doc "The path of the file of a thing or a type, with no ending. For a thing, `id/1` makes the id of it again."
+  @spec path(:device | :activity | :type, id :: String.t()) :: String.t()
+  def path(:type, id), do: Enum.join([@meta, @types, id], "/")
+
   def path(kind, id) do
     case {kind, String.split(id, "/")} do
       {:activity, parts} -> parts |> List.insert_at(-2, @activities) |> Enum.join("/")

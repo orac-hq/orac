@@ -1,0 +1,222 @@
+defmodule Orac.Files.Overview do
+  @moduledoc """
+  The files of a house, as a page lists them for the person who looks after them.
+
+  The whole house comes first, and then each room in its order. Each has its own files, eg its panel, and its things with the
+  files of each. What Orac makes by itself, eg the group with all lights of a room, has no file and is not here.
+
+  A person can miss a thing on the pages of the house. So `place` says where it is:
+
+  - `:on_page`: on the page of its room, or on that of its group.
+  - `:no_page`: the panel of its room names other things, and it has no line with `...`.
+  - `:hidden`: its file or that of its room has `show: no`.
+  - `:unused`: Orac does not use it yet, eg a plug whose file does not say what is in it.
+  - `:gone`: Home Assistant does not have it.
+  - `:lost`: its file has a mistake in a line that it needs.
+
+  `show_it` is the file that brings it back, with its whole new text. Nothing changes before a person saves that. It is `nil`
+  where no change of one file does it.
+  """
+
+  alias Orac.Files
+  alias Orac.Files.{Activity, Device, Entities, Fields, Folder, Mistake, Panel, Place, Source}
+  alias Orac.Files.{Text, Word}
+  alias Orac.House.Plan
+
+  @typedoc "Another text for a file. `mark` is that of the text that it has now."
+  @type change :: %{path: String.t(), text: String.t(), mark: Folder.mark()}
+
+  @typedoc "A device, a group or an activity. The first one of its `files` is its own, and the other one is its panel."
+  @type thing :: %{
+          id: String.t(),
+          name: String.t(),
+          kind: :device | :group | :activity,
+          files: [path :: String.t()],
+          place: :on_page | :no_page | :hidden | :unused | :gone | :lost,
+          show_it: change() | nil
+        }
+
+  @typedoc "A room, or the whole house. The file of the room or of the house comes first, and then its panel."
+  @type place :: %{
+          id: String.t(),
+          name: String.t(),
+          files: [path :: String.t()],
+          things: [thing()],
+          show_it: change() | nil
+        }
+
+  @typedoc "A type that a person has made or changed."
+  @type type :: %{id: String.t(), files: [path :: String.t()]}
+
+  @typedoc "What is wrong. `about` is the id of the thing, the room or the house that has this file, or `nil`."
+  @type mistake :: %{
+          path: String.t(),
+          line: pos_integer() | nil,
+          text: String.t(),
+          about: String.t() | nil
+        }
+
+  @type t :: %{places: [place()], types: [type()], mistakes: [mistake()]}
+
+  # The files that each of these can have, in their order.
+  @kinds %{
+    device: [:device, :panel],
+    activity: [:activity, :activity_panel],
+    place: [:room, :location, :panel],
+    type: [:type, :type_panel]
+  }
+
+  @doc """
+  The list. `houses` and `mistakes` are what `Orac.Files.read/3` says of these files with these names. Orac runs the first
+  house, so no other one is here.
+  """
+  @spec new(Files.files(), [Place.t()], [Mistake.t()], Entities.names()) :: t()
+  def new(files, houses, mistakes, names) do
+    {sources, misplaced, _mistakes} = Source.all(files)
+
+    %{
+      places: houses |> Enum.take(1) |> Enum.flat_map(&places(&1, sources, names)),
+      types: types(sources),
+      mistakes: for(mistake <- mistakes, do: mistake(mistake, sources ++ misplaced))
+    }
+  end
+
+  defp types(sources) do
+    ids = for %{kind: kind, id: id} <- sources, kind in @kinds.type, uniq: true, do: id
+    for id <- ids, do: %{id: id, files: files(sources, :type, id)}
+  end
+
+  defp files(sources, whose, id) do
+    for wanted <- @kinds[whose],
+        %{kind: ^wanted, id: ^id} = source <- sources,
+        do: Source.path(source)
+  end
+
+  # A type belongs to no room.
+  defp mistake(mistake, sources) do
+    path = Mistake.path(mistake)
+    source = Enum.find(sources, &(Source.path(&1) == path and &1.folder != ""))
+    %{path: path, line: mistake.line, text: mistake.text, about: source && source.id}
+  end
+
+  defp places(house, sources, names) do
+    places = [house | house.rooms]
+    plans = Plan.all(house)
+
+    about = %{
+      sources: sources,
+      names: names,
+      all: Enum.flat_map(places, &things/1),
+      tiles: Plan.tiles_on_a_page(plans),
+      nowhere: Plan.on_no_page(plans),
+      unused: Plan.not_yet(house)
+    }
+
+    for place <- places do
+      %{
+        id: place.id,
+        name: place.name,
+        files: files(sources, :place, place.id),
+        things: things(place, about),
+        show_it: sources |> Enum.find(&(&1.kind == :room and &1.id == place.id)) |> with_show()
+      }
+    end
+  end
+
+  defp things(place), do: place.activities ++ place.devices
+
+  # A thing whose file has a mistake is not in the house, so it comes last.
+  defp things(place, about) do
+    order = Enum.map(things(place), & &1.id)
+
+    about.sources
+    |> Enum.filter(&(&1.kind in [:device, :activity] and &1.folder == place.id))
+    |> Enum.sort_by(fn %{id: id} -> Enum.find_index(order, &(&1 == id)) || length(order) end)
+    |> Enum.map(&thing(&1, place, about))
+  end
+
+  defp thing(source, place, about) do
+    one = Enum.find(about.all, &(&1.id == source.id))
+    where = where(one, place, about)
+
+    %{
+      id: source.id,
+      name: if(one, do: one.name, else: Word.title(source.name)),
+      kind: kind(one, source),
+      files: files(about.sources, source.kind, source.id),
+      place: where,
+      show_it: show_it(where, source, place, about)
+    }
+  end
+
+  defp kind(%Device{} = device, _source),
+    do: if(Device.is?(device, "group"), do: :group, else: :device)
+
+  defp kind(_activity_or_lost, source), do: source.kind
+
+  defp where(nil, _place, _about), do: :lost
+
+  defp where(%{id: id} = one, place, about) do
+    cond do
+      gone?(reached_by(one), about.names) -> :gone
+      not place.show? or match?(%{show?: false}, one) -> :hidden
+      id in about.unused -> :unused
+      nowhere?(one, about) -> :no_page
+      true -> :on_page
+    end
+  end
+
+  defp nowhere?(%Activity{id: id}, about), do: id not in about.tiles
+  defp nowhere?(%Device{id: id}, about), do: id in about.nowhere
+
+  # What stands for the thing in Home Assistant. One way to it is enough. A group has none, and neither have the steps of an
+  # activity with no hub.
+  defp reached_by(%Device{entities: entities, hub: hub}), do: entities ++ hub(hub)
+  defp reached_by(%Activity{hub: hub}), do: hub(hub)
+
+  defp hub(nil), do: []
+  defp hub(%{entity: entity}), do: [entity]
+
+  # Before Home Assistant has answered for the first time, nobody knows.
+  defp gone?(entities, names),
+    do: entities != [] and names != nil and not Enum.any?(entities, &is_map_key(names, &1))
+
+  defp show_it(:hidden, source, _place, _about), do: with_show(source)
+
+  # Two things can have the same name, and a name can hold a comma. So only a word that the panel reads as this thing counts.
+  defp show_it(:no_page, %{id: id}, place, about) do
+    words = Place.words(place, about.all)
+
+    word =
+      Enum.find_value(words, fn {word, part} ->
+        if tile?(part, id) and names?(word, id, words), do: word
+      end)
+
+    panel = Enum.find(about.sources, &(&1.kind == :panel and &1.id == place.id))
+    if panel && word, do: change(panel, Text.add_line(panel.text, word))
+  end
+
+  defp show_it(_where, _source, _place, _about), do: nil
+
+  defp tile?(part, id), do: match?({:tile, ^id, nil}, part)
+
+  defp names?(word, id, words) do
+    case word |> Panel.read() |> Panel.parts(words, "a panel") do
+      {[[part]], []} -> tile?(part, id)
+      _other_things -> false
+    end
+  end
+
+  # The text without its line `show: no`.
+  defp with_show(nil), do: nil
+
+  defp with_show(source) do
+    case Fields.read(source.kind, source.text) do
+      {%{show: {false, line}}, _wrong} -> change(source, Text.without_line(source.text, line))
+      _it_shows -> nil
+    end
+  end
+
+  defp change(source, text),
+    do: %{path: Source.path(source), text: text, mark: Folder.mark(source.text)}
+end

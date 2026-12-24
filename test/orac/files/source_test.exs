@@ -51,6 +51,10 @@ defmodule Orac.Files.SourceTest do
     end
   end
 
+  test "success: a type has its path in meta/types" do
+    assert Source.path(:type, "my-tv") == "meta/types/my-tv"
+  end
+
   test "success: a panel with the name of its folder is the one of the room or the house" do
     assert all(["home/home.orac", "home/loft/loft.orac", "home/loft/lamp.orac"]) ==
              {[panel: "home", panel: "home/loft/lamp", panel: "home/loft"], []}

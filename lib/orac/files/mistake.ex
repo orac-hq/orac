@@ -18,6 +18,15 @@ defmodule Orac.Files.Mistake do
           text: String.t()
         }
 
+  @doc "The path of the file that it is about, or that of any other thing with these two parts, eg of an `Orac.Files.Source`."
+  @spec path(%{
+          :location => String.t() | nil,
+          :file => String.t(),
+          optional(atom()) => term()
+        }) :: String.t()
+  def path(%{location: nil, file: file}), do: file
+  def path(%{location: location, file: file}), do: location <> "/" <> file
+
   @doc "The whole message, eg `\"living-room/lamp.device, line 2: put a space after the colon, so: type: light\"`."
   @spec message(t()) :: String.t()
   def message(%{line: nil} = mistake), do: "#{mistake.file}: #{mistake.text}"

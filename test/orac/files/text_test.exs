@@ -175,4 +175,25 @@ defmodule Orac.Files.TextTest do
       assert Text.line("area", " Dad's\n  Den ") == "area: Dad's Den\n"
     end
   end
+
+  describe "a text that Orac changes" do
+    test "success: a new line is the last one, also when the one before it had no end" do
+      assert Text.add_line("On, Off\n", "Lamp") == "On, Off\nLamp\n"
+      assert Text.add_line("On, Off", "Lamp") == "On, Off\nLamp\n"
+      assert Text.add_line("", "Lamp") == "Lamp\n"
+    end
+
+    test "success: one line goes, and each other one stays as it is" do
+      text = "# a note\r\nshow: no\r\n\r\n  name: Lamp"
+      assert Text.without_line(text, 2) == "# a note\r\n\r\n  name: Lamp"
+      assert Text.without_line("name: Lamp\nshow: no", 2) == "name: Lamp\n"
+      assert Text.without_line("show: no", 1) == ""
+    end
+
+    test "invariant: the lines end as they did before" do
+      assert Text.add_line("On\r\nOff\r\n", "Lamp") == "On\r\nOff\r\nLamp\r\n"
+      assert Text.with_ends_of("On\nOff\r\nLamp", "Up\r\nDown") == "On\r\nOff\r\nLamp"
+      assert Text.with_ends_of("On\r\nOff\rLamp", "Up\nDown") == "On\nOff\nLamp"
+    end
+  end
 end

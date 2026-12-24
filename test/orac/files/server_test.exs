@@ -171,7 +171,7 @@ defmodule Orac.Files.ServerTest do
       assert Server.write(files, [
                {:create, "home/attic/lamp.device", "type: light\nentity: light.attic\n"},
                {:move, "home/loft/lamp.device", "home/attic/old-lamp.device"}
-             ]) == [:ok, :ok]
+             ]) == :ok
 
       assert_received {:files, [%{rooms: [%{id: "home/attic"}]}]}
       refute_received {:files, _houses}
@@ -189,24 +189,32 @@ defmodule Orac.Files.ServerTest do
       refute_received {:files, _houses}
     end
 
-    test "failure: a step that does not work says why, and it stops no other one", %{
+    test "failure: a step that does not work says why, and nothing comes after it", %{
       files: files,
       tmp_dir: folder
     } do
       lamp = "home/loft/lamp.device"
       text = File.read!(Path.join(folder, lamp))
+      named = {:change, lamp, text <> "name: Big Lamp\n", Folder.mark(text)}
 
       log =
         capture_log(fn ->
-          assert Server.write(files, [
-                   {:create, lamp, "type: tv\n"},
-                   {:change, lamp, "type: tv\n", Folder.mark("another text")},
-                   {:create, "../lamp.device", text},
-                   {:change, lamp, text <> "name: Big Lamp\n", Folder.mark(text)}
-                 ]) == [{:error, :exists}, {:error, :changed}, {:error, :outside}, :ok]
+          for {wrong, reason} <- [
+                {{:create, lamp, "type: tv\n"}, :exists},
+                {{:change, lamp, "type: tv\n", Folder.mark("another text")}, :changed},
+                {{:create, "../lamp.device", text}, :outside}
+              ] do
+            assert Server.write(files, [wrong, named]) == {:error, reason}
+          end
+
+          assert [%{name: "Lamp"}] = lamps(files)
+
+          assert Server.write(files, [named, {:delete, lamp, "an old mark"}]) ==
+                   {:error, :changed}
+
+          assert [%{name: "Big Lamp"}] = lamps(files)
         end)
 
-      assert [%{name: "Big Lamp"}] = lamps(files)
       assert log =~ "Orac left #{lamp} as it is: there is a file with this name already"
       assert log =~ "Orac left #{lamp} as it is: somebody has changed it meanwhile"
       assert log =~ "Orac left ../lamp.device as it is: this is no place for a file of Orac"
@@ -219,7 +227,7 @@ defmodule Orac.Files.ServerTest do
     } do
       write(folder, "home/kitchen/roku.device", "")
       heater = {"home/loft/heater.device", "type: heater\nentity: switch.loft\n"}
-      assert Server.write(files, [Tuple.insert_at(heater, 0, :create)]) == [:ok]
+      assert Server.write(files, [Tuple.insert_at(heater, 0, :create)]) == :ok
       refute is_map_key(devices(files), "home/kitchen")
 
       write(folder, "home/kitchen/roku.device", "type: roku\nentity: media_player.roku\n")
@@ -233,7 +241,7 @@ defmodule Orac.Files.ServerTest do
     test "success: a file that goes away counts no more", %{files: files, tmp_dir: folder} do
       lamp = "home/loft/lamp.device"
       mark = folder |> Path.join(lamp) |> File.read!() |> Folder.mark()
-      assert Server.write(files, [{:delete, lamp, mark}]) == [:ok]
+      assert Server.write(files, [{:delete, lamp, mark}]) == :ok
       assert devices(files) == %{}
       refute File.exists?(Path.join(folder, lamp))
     end
@@ -327,14 +335,25 @@ defmodule Orac.Files.ServerTest do
              }
     end
 
-    test "success: also after a change on a page, Orac waits", context do
+    test "success: after a change on a page, Orac follows at once", context do
       files = follow(context, :page)
       hear(files, [@lamp])
       delete = {:delete, "home/loft/lamp.device", Folder.mark(@lamp_file)}
-      assert Server.write(files, [delete]) == [:ok]
-      hear(files, [@lamp], [{"loft", "Loft"}])
+      assert Server.write(files, [delete]) == :ok
+      assert on_the_disk(context) == @first
+      assert Server.houses(files) != []
+    end
+
+    test "success: it waits when a person is busy in the folder at the same time", context do
+      files = follow(context, :both)
+      hear(files, [@lamp])
+      write(context.config, "home/attic/attic.orac", "Off\n")
+      pass(files, @look + @look_again, :both)
+
+      delete = {:delete, "home/loft/lamp.device", Folder.mark(@lamp_file)}
+      assert Server.write(files, [delete]) == :ok
       refute is_map_key(on_the_disk(context), "home/loft/lamp.device")
-      pass(files, @quiet, :page)
+      pass(files, @quiet, :both)
       assert is_map_key(on_the_disk(context), "home/loft/lamp.device")
     end
 

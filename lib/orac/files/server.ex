@@ -6,17 +6,19 @@ defmodule Orac.Files.Server do
   in a row see the same. When nobody can read the folder any more, eg because a network drive is away, the house stays as
   it was.
 
-  This process is also the only one that writes there, with `write/2`. What Orac writes counts at once.
+  This process is also the only one that writes there, with `write/2`. What it writes counts at once.
 
   This one also takes in what Home Assistant has (`hear/2`). Then a thing can have its name from there, and a line with an
   entity or an area that is not there is a mistake. With the option `:memory`, the files also follow Home Assistant, as
-  `Orac.Files.Follow` says. News from there count at once. After a change by a person, Orac waits until the files have been
-  the same for 10 seconds, because a person can be in the middle of something.
+  `Orac.Files.Follow` says. News from there count at once, and so does what a person changes on a page of Orac. After a
+  change in the folder, Orac waits until the files have been the same for 10 seconds, because a person can be in the middle
+  of something.
 
   When Orac cannot write a new file, eg because the folder is read-only, the house has the thing all the same. `missing/1`
   has the text of each such file.
 
-  A process that called `subscribe/1` gets `{:files, houses}` each time the houses change.
+  A process that called `subscribe/1` gets `{:files, houses}` each time the houses change. One that called
+  `subscribe_to_files/1` gets `:files_changed` each time a text or a mistake is new.
 
   The log has each mistake once.
   """
@@ -26,7 +28,7 @@ defmodule Orac.Files.Server do
   require Logger
 
   alias Orac.{Files, HomeAssistant}
-  alias Orac.Files.{Folder, Follow, Memory, Mistake, Place, Step}
+  alias Orac.Files.{Entities, Folder, Follow, Memory, Mistake, Place, Step}
 
   # In milliseconds.
   @timing %{look: 2_000, look_again: 200, quiet: 10_000}
@@ -42,6 +44,7 @@ defmodule Orac.Files.Server do
     :memory_file,
     :memory,
     :quiet,
+    :told,
     files: %{},
     seen: %{},
     missing: %{},
@@ -81,22 +84,41 @@ defmodule Orac.Files.Server do
   @spec subscribe(GenServer.name()) :: :ok | {:error, term()}
   def subscribe(name \\ __MODULE__), do: Phoenix.PubSub.subscribe(Orac.PubSub, topic(name))
 
+  @typedoc "What `Orac.Editor` needs. `missing` is as in `missing/1`, and `names` as in `Orac.Files.read/3`."
+  @type now :: %{
+          files: Files.files(),
+          missing: %{(path :: String.t()) => text :: String.t()},
+          houses: [Place.t()],
+          mistakes: [Mistake.t()],
+          names: Entities.names()
+        }
+
+  @doc "Everything that is in the files now."
+  @spec now(GenServer.server()) :: now()
+  def now(server \\ __MODULE__), do: ask(server, :now)
+
+  @doc "Sends the calling process `:files_changed` each time a text or a mistake is new."
+  @spec subscribe_to_files(GenServer.name()) :: :ok | {:error, term()}
+  def subscribe_to_files(name \\ __MODULE__),
+    do: Phoenix.PubSub.subscribe(Orac.PubSub, topic_of_files(topic(name)))
+
   @doc "Takes in the names or the inventory of Home Assistant, as `Orac.HomeAssistant` tells of them."
   @spec hear(GenServer.server(), HomeAssistant.event()) :: :ok
   def hear(server \\ __MODULE__, {about, _what} = event) when about in [:names, :inventory],
     do: GenServer.cast(server, event)
 
   @doc """
-  Changes the folder, one step after the other, and says what became of each. A step that does not work stops no other one.
-  The houses and the mistakes are the new ones when the answer comes.
+  Changes the folder for a person, one step after the other, up to the first one that does not work. The houses and the
+  mistakes are the new ones when the answer comes.
   """
-  @spec write(GenServer.server(), [Step.t()]) :: [Step.answer()]
+  @spec write(GenServer.server(), [Step.t()]) :: Step.answer()
   def write(server \\ __MODULE__, steps), do: ask(server, {:write, steps})
 
   # The first files of a large house can take many seconds on a slow disk, eg on the memory card of a small computer.
   defp ask(server, question), do: GenServer.call(server, question, :infinity)
 
   defp topic(name), do: "files:#{inspect(name)}"
+  defp topic_of_files(topic), do: topic <> ":files"
 
   @impl true
   def init(opts) do
@@ -128,11 +150,23 @@ defmodule Orac.Files.Server do
   def handle_call(:mistakes, _from, state), do: {:reply, state.mistakes, state}
   def handle_call(:missing, _from, state), do: {:reply, state.missing, state}
 
+  def handle_call(:now, _from, state) do
+    now = Map.take(state, [:files, :missing, :houses, :mistakes])
+    {:reply, Map.put(now, :names, names(state)), state}
+  end
+
   def handle_call({:write, steps}, _from, state) do
-    {done, files} = carry_out(steps, state)
-    for {step, answer} <- done, do: log(step, answer)
-    state = if files == state.files, do: state, else: state |> take(files) |> wait()
-    {:reply, Enum.map(done, &elem(&1, 1)), state}
+    {answer, files} =
+      Enum.reduce_while(steps, {:ok, state.files}, fn step, {:ok, files} ->
+        answer = Step.take(step, state.folder)
+        log(step, answer)
+
+        if answer == :ok,
+          do: {:cont, {:ok, Step.files(step, files)}},
+          else: {:halt, {answer, files}}
+      end)
+
+    {:reply, answer, if(files == state.files, do: state, else: state |> take(files) |> follow())}
   end
 
   @impl true
@@ -258,11 +292,13 @@ defmodule Orac.Files.Server do
     {houses, mistakes} = Files.read(files, names(state), areas(state))
     for mistake <- mistakes -- state.mistakes, do: Logger.warning(Mistake.message(mistake))
 
-    if houses != state.houses,
-      do: :ok = Phoenix.PubSub.broadcast(Orac.PubSub, state.topic, {:files, houses})
-
-    %{state | houses: houses, mistakes: mistakes}
+    if houses != state.houses, do: tell(state.topic, {:files, houses})
+    now = {state.files, state.missing, houses, mistakes}
+    if now != state.told, do: tell(topic_of_files(state.topic), :files_changed)
+    %{state | houses: houses, mistakes: mistakes, told: now}
   end
+
+  defp tell(topic, message), do: :ok = Phoenix.PubSub.broadcast(Orac.PubSub, topic, message)
 
   defp areas(%{inventory: inventory}), do: inventory && inventory.areas
 

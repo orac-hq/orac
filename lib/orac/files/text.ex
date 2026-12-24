@@ -74,6 +74,29 @@ defmodule Orac.Files.Text do
     |> Enum.with_index(1)
   end
 
+  @doc "The text with this line at its end."
+  @spec add_line(text :: String.t(), line :: String.t()) :: String.t()
+  def add_line(text, line) do
+    text = if text == "" or String.ends_with?(text, ["\n", "\r"]), do: text, else: text <> "\n"
+    with_ends_of(text <> line <> "\n", text)
+  end
+
+  @doc "The text without the line with this number, as `lines/1` counts them."
+  @spec without_line(text :: String.t(), number :: pos_integer()) :: String.t()
+  def without_line(text, number) do
+    ~r/[^\r\n]*(?:\r\n|\r|\n|\z)/
+    |> Regex.scan(text)
+    |> List.delete_at(number - 1)
+    |> Enum.join()
+  end
+
+  @doc "The text with the ends of the lines that the other text has. An editor on Windows writes two signs there."
+  @spec with_ends_of(text :: String.t(), other :: String.t()) :: String.t()
+  def with_ends_of(text, other) do
+    ending = if String.contains?(other, "\r\n"), do: "\r\n", else: "\n"
+    String.replace(text, ["\r\n", "\n", "\r"], ending)
+  end
+
   # What one line is, with no look at the others: where it starts, and its word and value, or what is wrong with it.
   defp look({text, number}) do
     line = String.trim(text)
