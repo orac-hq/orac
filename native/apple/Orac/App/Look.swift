@@ -1,0 +1,29 @@
+import CoreText
+import SwiftUI
+
+// The app writes with the pages' own fonts. Its colours are in
+// `Colours.xcassets`, and a test compares them with those of the pages.
+extension Font {
+  /// For what a person reads first.
+  static let display = custom("SpaceGroteskLight-Bold", size: 28, relativeTo: .title)
+
+  static let text = custom("Inter", size: 18, relativeTo: .body).weight(.semibold)
+
+  static func takeFromThePages() {
+    let fonts = Bundle.main.urls(forResourcesWithExtension: "woff2", subdirectory: "fonts") ?? []
+    CTFontManagerRegisterFontURLs(fonts as CFArray, .process, true, nil)
+  }
+}
+
+/// A key looks as it does on the pages.
+struct KeyStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .font(.text)
+      .foregroundStyle(Color.paper)
+      .padding(.horizontal, 24)
+      .frame(minHeight: 56)
+      .background(Color.brick, in: .rect(cornerRadius: 14))
+      .opacity(configuration.isPressed ? 0.6 : 1)
+  }
+}

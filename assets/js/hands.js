@@ -20,6 +20,7 @@ const CARD_STAYS = 5_000
 // first repeat, and one word allows two repeats (Orac.House).
 const STILL = 300
 
+import {hear, tell} from "./native_app"
 import {writes} from "./writing"
 
 export default {
@@ -41,6 +42,8 @@ export default {
     const glass = event => event.touches.length === 0 && this.letFingersGo(event)
     on("touchend", glass, {passive: true})
     on("touchcancel", glass, {passive: true})
+    // The native app sees each finger too, and it always knows when the last one has gone.
+    hear("fingers", () => this.letFingersGo(), {signal: this.ears.signal})
     // A window that loses the keyboard does not hear a button come up.
     on("blur", () => this.letAllGo())
     // A long press holds a key. It must not open the menu of the browser.
@@ -92,7 +95,11 @@ export default {
 
     const down = [...this.fingers].filter(([, id]) => id === part?.id)
     down.forEach(([pointerId]) => this.fingerGone(pointerId, event))
-    if (down.length > 0) return
+    if (down.length > 0) {
+      // A key gave its tick when the finger went down.
+      if (part && !part.dataset.key) tell("tick")
+      return
+    }
 
     event.stopPropagation()
     this.fingers.clear()
@@ -103,6 +110,7 @@ export default {
   clickAlone(part, event) {
     if (!part) return this.point()
 
+    tell("tick")
     this.letFingersGo()
     const by = Symbol("a click")
     this.press(by, [part], this.told(part), event)
@@ -118,7 +126,10 @@ export default {
     if (!part) return this.point()
 
     // A finger that slides off a key still ends in a release.
-    if (part.dataset.key) part.setPointerCapture(pointerId)
+    if (part.dataset.key) {
+      part.setPointerCapture(pointerId)
+      tell("tick")
+    }
     this.press(pointerId, [part], this.told(part), event)
   },
 

@@ -1,0 +1,237 @@
+import Observation
+import WebKit
+
+/// The pages of a house, as Orac serves them. So a new panel is in the app at
+/// the same moment as in a browser.
+@MainActor @Observable
+final class Pages: NSObject {
+  enum Stage {
+    /// Nobody has said yet where the house is.
+    case nowhere
+    /// The app has asked for the page a moment ago.
+    case opening
+    case open
+    /// The house is silent. The app asks it again and again.
+    case reconnecting
+    /// The house is silent for longer. The app still goes on asking.
+    case down
+
+    var isSilent: Bool { self == .reconnecting || self == .down }
+  }
+
+  struct Patience {
+    /// A page that comes within this time needs no words.
+    var beforeWords = Duration.seconds(1)
+    /// How long the app is only reconnecting. After it, the connection is down.
+    var beforeDown = Duration.seconds(3)
+    /// After this, it asks again for a page that does not come.
+    var forAnswer = Duration.seconds(10)
+    /// How long it waits after a No.
+    var afterNo = Duration.seconds(1)
+  }
+
+  private(set) var stage = Stage.nowhere
+  private(set) var house: House?
+  @ObservationIgnored private(set) lazy var view = makeView()
+
+  @ObservationIgnored private let patience: Patience
+  @ObservationIgnored private let openInBrowser: @MainActor (URL) -> Void
+  /// The page that a person saw last. It comes back when the system has ended it.
+  @ObservationIgnored private var last: URL?
+  @ObservationIgnored private var watching: NSKeyValueObservation?
+  @ObservationIgnored private var asking: Task<Void, any Error>?
+  @ObservationIgnored private var waiting: Task<Void, any Error>?
+  #if os(iOS)
+    @ObservationIgnored private lazy var hand = UIImpactFeedbackGenerator(style: .light, view: view)
+  #endif
+
+  init(
+    patience: Patience = Patience(),
+    openInBrowser: @escaping @MainActor (URL) -> Void = Pages.openInBrowser
+  ) {
+    self.patience = patience
+    self.openInBrowser = openInBrowser
+  }
+
+  /// Shows the pages of this house. Without one, nothing can answer.
+  func open(_ house: House?) {
+    self.house = house
+    last = house?.url
+    move(to: .opening)
+    ask()
+  }
+
+  /// Leaves the house.
+  func close() {
+    asking?.cancel()
+    view.stopLoading()
+    move(to: .nowhere)
+  }
+
+  /// A person looks at the app again. So it asks a silent house at once, and
+  /// says from the start that it is reconnecting.
+  func wake() {
+    guard stage.isSilent else { return }
+    move(to: .reconnecting)
+    ask()
+  }
+
+  func tell(_ word: FromApp) {
+    guard stage == .open else { return }
+    // It fails only when the page has just gone, and then nobody needs the word.
+    view.callAsyncJavaScript(
+      "window.dispatchEvent(new CustomEvent(word))",
+      arguments: ["word": "orac:\(word.rawValue)"], in: nil, in: .page)
+  }
+
+  /// Asks for the page until it says that it is there.
+  private func ask() {
+    asking?.cancel()
+    guard let last else { return silent() }
+    view.load(URLRequest(url: last))
+    asking = Task { [weak self, patience] in
+      try await Task.sleep(for: patience.beforeWords)
+      self?.silent()
+      try await Task.sleep(for: patience.forAnswer - patience.beforeWords)
+      self?.ask()
+    }
+  }
+
+  private func askLater() {
+    silent()
+    asking?.cancel()
+    asking = Task { [weak self, patience] in
+      try await Task.sleep(for: patience.afterNo)
+      self?.ask()
+    }
+  }
+
+  private func silent() {
+    if !stage.isSilent { move(to: .reconnecting) }
+  }
+
+  private func move(to stage: Stage) {
+    self.stage = stage
+    waiting?.cancel()
+    guard stage == .reconnecting else { return }
+    waiting = Task { [weak self, patience] in
+      try await Task.sleep(for: patience.beforeDown)
+      self?.stage = .down
+    }
+  }
+
+  fileprivate func heard(_ message: WKScriptMessage) {
+    guard
+      let house, Origin(message.frameInfo.securityOrigin) == house.origin,
+      let said = message.body as? [String: Any], let word = FromPage(said["word"])
+    else { return }
+
+    switch word {
+    case .ready:
+      asking?.cancel()
+      move(to: .open)
+    case .tick:
+      #if os(iOS)
+        hand.impactOccurred()
+      #endif
+    }
+  }
+
+  private func makeView() -> WebView {
+    let settings = WKWebViewConfiguration()
+    settings.userContentController.add(Ears(self), name: "orac")
+    let view = WebView(frame: .zero, configuration: settings)
+    view.navigationDelegate = self
+    view.allowsLinkPreview = false
+    view.underPageBackgroundColor = .ink
+    #if DEBUG
+      view.isInspectable = true
+    #endif
+    #if os(iOS)
+      view.isOpaque = false
+      view.backgroundColor = .ink
+      view.scrollView.contentInsetAdjustmentBehavior = .never
+      // Else iOS lays a shade over the top of the page, behind the clock.
+      view.scrollView.topEdgeEffect.isHidden = true
+    #endif
+    watching = view.observe(\.url) { [weak self] view, _ in
+      MainActor.assumeIsolated { self?.moved(to: view.url) }
+    }
+    return view
+  }
+
+  private func moved(to url: URL?) {
+    guard let url, Origin(url) == house?.origin else { return }
+    last = url
+  }
+
+  nonisolated static func openInBrowser(_ url: URL) {
+    Task { @MainActor in
+      #if os(iOS)
+        await UIApplication.shared.open(url)
+      #else
+        NSWorkspace.shared.open(url)
+      #endif
+    }
+  }
+}
+
+extension Pages: WKNavigationDelegate {
+  /// The app shows the pages of the house, and nothing else. When a person
+  /// pushes something that leads to another place, that opens in the browser, eg
+  /// the page where they sign in to Home Assistant.
+  func webView(
+    _: WKWebView, decidePolicyFor action: WKNavigationAction
+  ) async -> WKNavigationActionPolicy {
+    guard let url = action.request.url, let place = Origin(url) else { return .cancel }
+    if action.targetFrame != nil, place == house?.origin { return .allow }
+    if [.linkActivated, .formSubmitted].contains(action.navigationType) { openInBrowser(url) }
+    return .cancel
+  }
+
+  func webView(
+    _: WKWebView, decidePolicyFor answer: WKNavigationResponse
+  ) async -> WKNavigationResponsePolicy {
+    guard let http = answer.response as? HTTPURLResponse, http.statusCode >= 400 else {
+      return .allow
+    }
+    // The page can be gone for good, eg that of a device. The first page never is.
+    last = house?.url
+    askLater()
+    return .cancel
+  }
+
+  func webView(
+    _: WKWebView, didFailProvisionalNavigation _: WKNavigation?, withError error: any Error
+  ) { failed(error) }
+
+  func webView(_: WKWebView, didFail _: WKNavigation?, withError error: any Error) {
+    failed(error)
+  }
+
+  /// The page also fails when the app itself refuses a place, or ends a request
+  /// to send the next one. Neither says anything about the house.
+  private func failed(_ error: any Error) {
+    if let error = error as? URLError, error.code != .cancelled { askLater() }
+  }
+
+  /// The system ends a page to save memory, most often while the app is away.
+  func webViewWebContentProcessDidTerminate(_: WKWebView) {
+    // A page that ends while it opens would end again at once.
+    guard stage == .open else { return askLater() }
+    move(to: .opening)
+    ask()
+  }
+}
+
+/// A web view keeps whoever hears its page. So it gets these ears, and a window
+/// that closes takes its page with it.
+private final class Ears: NSObject, WKScriptMessageHandler {
+  private weak var pages: Pages?
+
+  init(_ pages: Pages) { self.pages = pages }
+
+  func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
+    pages?.heard(message)
+  }
+}

@@ -4,6 +4,7 @@ import {Lines, ownChat, Words} from "./chat"
 import Hands from "./hands"
 import {LastRoom, ownRoom} from "./last_room"
 import Link, {gap, pause} from "./link"
+import {inApp, tell} from "./native_app"
 import SameApp from "./same_app"
 import {drawStart} from "./start_picture"
 import Type from "./type"
@@ -24,9 +25,11 @@ const liveSocket = new LiveSocket(live, Socket, {
 })
 
 liveSocket.connect()
+tell("ready")
 
-// Only the browser of an iPhone or an iPad says false here. A page that is open from the Home Screen says true.
-if (navigator.standalone === false) drawStart()
+// Only the browser of an iPhone or an iPad says false here, and the native app. A page that is open from the Home Screen
+// says true.
+if (navigator.standalone === false && !inApp) drawStart()
 
 // For the console of the browser, eg liveSocket.enableDebug().
 window.liveSocket = liveSocket

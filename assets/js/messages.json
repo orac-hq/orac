@@ -1,0 +1,9 @@
+{
+  "from_the_page": {
+    "ready": "The page is there, and it is a page of Orac.",
+    "tick": "A person pushed something, so the phone gives a small tick."
+  },
+  "from_the_app": {
+    "fingers": "No finger is on the screen, so each key that a finger held goes up."
+  }
+}

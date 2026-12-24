@@ -1,0 +1,273 @@
+import Network
+import WebKit
+import XCTest
+
+@testable import Orac
+
+/// The pages of a made-up Orac on this Mac, in the app's own view.
+@MainActor
+final class PagesTests: XCTestCase {
+  private var opened: [URL] = []
+
+  /// Pages with little patience, so that no test waits long.
+  private func pages(beforeWords: Duration = .milliseconds(200)) -> Pages {
+    let patience = Pages.Patience(
+      beforeWords: beforeWords, beforeDown: .milliseconds(200), forAnswer: .seconds(1),
+      afterNo: .milliseconds(50))
+    return Pages(patience: patience) { [weak self] in self?.opened.append($0) }
+  }
+
+  private func start(_ orac: MadeUpOrac) async throws -> String {
+    addTeardownBlock { orac.stop() }
+    return try await orac.start()
+  }
+
+  private func until(_ what: String, _ isSo: () async throws -> Bool) async throws {
+    let end = ContinuousClock.now + .seconds(10)
+    while try await !isSo() {
+      guard ContinuousClock.now < end else { return XCTFail("10 seconds, and not yet: \(what)") }
+      try await Task.sleep(for: .milliseconds(10))
+    }
+  }
+
+  /// The pages of this house, once its first page is there.
+  private func open(_ orac: MadeUpOrac) async throws -> Pages {
+    let pages = pages()
+    pages.open(House(typed: try await start(orac)))
+    try await until("the page is there") { pages.stage == .open }
+    return pages
+  }
+
+  /// The system refuses http to such a name, if the app does not ask for it.
+  func testTheFullNameOfAComputerAtHomeNeedsNoHttps() async throws {
+    let orac = try MadeUpOrac()
+    let house = House(typed: try await start(orac))
+    let port = try XCTUnwrap(house?.origin.port)
+    let proxy = NWEndpoint.hostPort(host: "127.0.0.1", port: .init(integerLiteral: UInt16(port)))
+    WKWebsiteDataStore.default().proxyConfigurations = [ProxyConfiguration(httpCONNECTProxy: proxy)]
+    addTeardownBlock { @MainActor in WKWebsiteDataStore.default().proxyConfigurations = [] }
+    let pages = pages()
+    pages.open(House(typed: "orac.house.example"))
+    try await until("the page is there") { pages.stage == .open }
+    XCTAssertEqual(pages.view.url?.absoluteString, "http://orac.house.example:4650/")
+  }
+
+  func testASilentHouseOpensAsSoonAsItAnswers() async throws {
+    let orac = try MadeUpOrac(.nothing)
+    let pages = pages()
+    pages.open(House(typed: try await start(orac)))
+    XCTAssertEqual(pages.stage, .opening)
+    try await until("the app is reconnecting") { pages.stage == .reconnecting }
+    try await until("the connection is down") { pages.stage == .down }
+    orac.answer(MadeUpOrac.page)
+    try await until("the page is there") { pages.stage == .open }
+  }
+
+  func testAPersonWhoComesBackReadsFirstThatTheAppIsReconnecting() async throws {
+    let orac = try MadeUpOrac(.status(502))
+    let pages = pages()
+    pages.open(House(typed: try await start(orac)))
+    try await until("the connection is down") { pages.stage == .down }
+    pages.wake()
+    XCTAssertEqual(pages.stage, .reconnecting)
+    try await until("the connection is down again") { pages.stage == .down }
+  }
+
+  func testAPageThatComesBackSoonStays() async throws {
+    let orac = try MadeUpOrac(.status(502))
+    let pages = pages()
+    pages.open(House(typed: try await start(orac)))
+    try await until("the app is reconnecting") { pages.stage == .reconnecting }
+    orac.answer(MadeUpOrac.page)
+    try await until("the page is there") { pages.stage == .open }
+    // The second line would come by now.
+    try await Task.sleep(for: .milliseconds(300))
+    XCTAssertEqual(pages.stage, .open)
+  }
+
+  func testAPageThatIsThereStaysWhenAPersonComesBack() async throws {
+    let orac = try MadeUpOrac()
+    let pages = try await open(orac)
+    pages.wake()
+    XCTAssertEqual(pages.stage, .open)
+    XCTAssertEqual(orac.asked, ["/"])
+  }
+
+  func testAHouseThatSaysNoIsSilentUntilItSaysYes() async throws {
+    let orac = try MadeUpOrac(.status(502))
+    let pages = pages()
+    pages.open(House(typed: try await start(orac)))
+    try await until("the app has asked again") { orac.asked.count > 2 }
+    XCTAssertTrue(pages.stage.isSilent)
+    orac.answer(MadeUpOrac.page)
+    try await until("the page is there") { pages.stage == .open }
+  }
+
+  func testAPageThatIsNotOfOracIsNoHouse() async throws {
+    let orac = try MadeUpOrac(.page("<p>The page of something else</p>"))
+    let pages = pages()
+    pages.open(House(typed: try await start(orac)))
+    try await until("the app has asked again") { orac.asked.count > 1 }
+    XCTAssertTrue(pages.stage.isSilent)
+  }
+
+  func testAnAddressThatIsNoneIsSilent() {
+    let pages = pages()
+    pages.open(House(typed: "my house"))
+    XCTAssertTrue(pages.stage.isSilent)
+  }
+
+  func testAPersonWhoLeavesAHouseHearsNoMoreOfIt() async throws {
+    let orac = try MadeUpOrac(.nothing)
+    let pages = pages()
+    pages.open(House(typed: try await start(orac)))
+    try await until("the app has asked") { orac.asked.count == 1 }
+    pages.close()
+    orac.answer(MadeUpOrac.page)
+    try await Task.sleep(for: .milliseconds(1_200))
+    XCTAssertEqual(pages.stage, .nowhere)
+    XCTAssertEqual(orac.asked, ["/"])
+  }
+
+  func testThePageOfTheOldHouseSaysNothingAboutTheNewOne() async throws {
+    let pages = try await open(MadeUpOrac())
+    let new = try MadeUpOrac(.nothing)
+    pages.open(House(typed: try await start(new)))
+    try await pages.view.evaluateJavaScript("say('ready'); null")
+    try await until("the connection is down") { pages.stage == .down }
+  }
+
+  func testAPageThatEndsWhileItOpensDoesNotComeBackAtOnce() async throws {
+    let orac = try MadeUpOrac(.nothing)
+    let pages = pages(beforeWords: .seconds(60))
+    pages.open(House(typed: try await start(orac)))
+    try await until("the app has asked") { orac.asked.count == 1 }
+    end(pages)
+    try await until("the app is reconnecting") { pages.stage == .reconnecting }
+  }
+
+  func testTheSamePageComesBackWhenTheSystemEndedIt() async throws {
+    let orac = try MadeUpOrac()
+    let pages = try await open(orac)
+    try await pages.view.evaluateJavaScript("history.pushState({}, '', '/rooms'); null")
+    end(pages)
+    try await until("the app has asked again") { orac.asked.count == 2 }
+    try await until("the page is there") { pages.stage == .open }
+    XCTAssertEqual(orac.asked, ["/", "/rooms"])
+  }
+
+  func testTheFirstPageComesInThePlaceOfOneThatIsGone() async throws {
+    let orac = try MadeUpOrac(MadeUpOrac.page, ["/devices/lamp": .status(404)])
+    let pages = try await open(orac)
+    try await pages.view.evaluateJavaScript("history.pushState({}, '', '/devices/lamp'); null")
+    end(pages)
+    try await until("the app has asked twice more") { orac.asked.count == 3 }
+    try await until("the page is there") { pages.stage == .open }
+    XCTAssertEqual(orac.asked, ["/", "/devices/lamp", "/"])
+  }
+
+  /// Ends the process of the page, as the system does.
+  private func end(_ pages: Pages) {
+    pages.view.perform(NSSelectorFromString("_killWebContentProcessAndResetState"))
+  }
+
+  func testAWordThatTheAppDoesNotKnowDoesNothing() async throws {
+    let orac = try MadeUpOrac(
+      .page(
+        """
+        <script>
+          for (const said of ["ready", {word: "nonsense"}, {word: 7}, {ready: true}, null])
+            webkit.messageHandlers.orac.postMessage(said)
+        </script>
+        """))
+    let pages = pages()
+    pages.open(House(typed: try await start(orac)))
+    try await until("the app is reconnecting") { pages.stage == .reconnecting }
+  }
+
+  func testAWordOfTheAppReachesThePage() async throws {
+    let pages = try await open(MadeUpOrac())
+    try await pages.view.evaluateJavaScript(
+      "window.heard = 0; addEventListener('orac:fingers', () => heard++); null")
+    pages.tell(.fingers)
+    try await until("the page has heard it") {
+      try await pages.view.evaluateJavaScript("heard") as? Int == 1
+    }
+  }
+
+  func testALinkToAnotherPlaceOpensInTheBrowser() async throws {
+    let pages = try await open(MadeUpOrac())
+    let page = pages.view.url
+    try await click("https://elsewhere.example/a", in: pages)
+    try await until("the browser gets it") { !opened.isEmpty }
+    XCTAssertEqual(opened.map(\.absoluteString), ["https://elsewhere.example/a"])
+    XCTAssertEqual(pages.view.url, page)
+  }
+
+  func testALinkForAnotherWindowOpensInTheBrowser() async throws {
+    let orac = try MadeUpOrac()
+    let pages = try await open(orac)
+    try await click("/chat", in: pages, target: "_blank")
+    try await until("the browser gets it") { !opened.isEmpty }
+    XCTAssertEqual(opened.map(\.path), ["/chat"])
+    XCTAssertEqual(orac.asked, ["/"])
+  }
+
+  func testAFormThatLeadsToAnotherPlaceOpensThatInTheBrowser() async throws {
+    let orac = try MadeUpOrac(
+      MadeUpOrac.page, ["/sign-in": .moved(to: "https://elsewhere.example/login")])
+    let pages = try await open(orac)
+    try await pages.view.evaluateJavaScript(
+      """
+      const form = Object.assign(document.createElement("form"), {method: "post", action: "/sign-in"})
+      document.body.append(form)
+      form.submit()
+      """)
+    try await until("the browser gets it") { !opened.isEmpty }
+    XCTAssertEqual(opened.map(\.absoluteString), ["https://elsewhere.example/login"])
+    XCTAssertEqual(pages.stage, .open)
+  }
+
+  func testALinkThatIsNoWebPageOpensNothing() async throws {
+    let pages = try await open(MadeUpOrac())
+    for link in ["file:///etc/hosts", "shortcuts://run"] { try await click(link, in: pages) }
+    // This one comes after them, so the app has seen all three.
+    try await click("https://elsewhere.example/", in: pages)
+    try await until("the browser gets the last one") { !opened.isEmpty }
+    XCTAssertEqual(opened.map(\.absoluteString), ["https://elsewhere.example/"])
+  }
+
+  private func click(_ link: String, in pages: Pages, target: String = "") async throws {
+    _ = try await pages.view.callAsyncJavaScript(
+      """
+      const a = Object.assign(document.createElement("a"), {href: link, target})
+      document.body.append(a)
+      a.click()
+      """,
+      arguments: ["link": link, "target": target], contentWorld: .page)
+  }
+
+  func testNothingFromAnotherPlaceComesIntoTheApp() async throws {
+    let other = try MadeUpOrac()
+    let place = try await start(other)
+    let orac = try MadeUpOrac(
+      .page(
+        """
+        <iframe src="http://\(place)/frame"></iframe>
+        <script>
+          location.href = "http://\(place)/page"
+          setTimeout(() => webkit.messageHandlers.orac.postMessage({word: "ready"}), 200)
+        </script>
+        """))
+    _ = try await open(orac)
+    XCTAssertEqual(other.asked, [])
+    XCTAssertEqual(opened, [])
+  }
+
+  func testAWindowThatClosesTakesItsPageWithIt() async throws {
+    var pages: Pages? = try await open(MadeUpOrac())
+    weak let view = pages?.view
+    pages = nil
+    try await until("the page has gone") { view == nil }
+  }
+}

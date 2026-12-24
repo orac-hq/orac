@@ -88,7 +88,8 @@ body {
     height: calc(100dvh - var(--covered, 0px));
     margin: auto;
     --top: max(0.625rem, env(safe-area-inset-top));
-    padding: var(--top) 0.625rem max(0.625rem, env(safe-area-inset-bottom));
+    /* The keyboard covers the home bar too, so the margin for that bar goes while the keyboard is up. */
+    padding: var(--top) 0.625rem max(0.625rem, env(safe-area-inset-bottom) - var(--covered, 0px));
     background: var(--ground);
     overflow: clip;
   }

@@ -1,0 +1,120 @@
+import Foundation
+import Network
+import Synchronization
+
+/// A made-up Orac on this Mac. It gives each path the answer that a test sets,
+/// and it records what it was asked for. It is also a proxy that leads each
+/// name to itself.
+final class MadeUpOrac: Sendable {
+  enum Answer: Sendable {
+    case page(String)
+    case status(Int)
+    case moved(to: String)
+    /// It takes the question and says nothing.
+    case nothing
+  }
+
+  /// A page that says that it is there, as each page of Orac does.
+  static let page = Answer.page(
+    """
+    <script>
+      const say = word => webkit.messageHandlers.orac.postMessage({word})
+      say("ready")
+    </script>
+    """)
+
+  private struct State {
+    var asked: [String] = []
+    var answers: [String: Answer]
+    var usual: Answer
+  }
+
+  private let listener: NWListener
+  private let state: Mutex<State>
+
+  init(_ usual: Answer = page, _ answers: [String: Answer] = [:]) throws {
+    state = Mutex(State(answers: answers, usual: usual))
+    let local = NWParameters.tcp
+    local.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+    listener = try NWListener(using: local)
+  }
+
+  /// Its address, as a person types it.
+  func start() async throws -> String {
+    let ready = AsyncThrowingStream<UInt16, any Error> { events in
+      listener.stateUpdateHandler = { [listener] state in
+        switch state {
+        case .ready:
+          events.yield(listener.port?.rawValue ?? 0)
+          events.finish()
+        case .failed(let why), .waiting(let why): events.finish(throwing: why)
+        default: break
+        }
+      }
+    }
+    listener.newConnectionHandler = { [weak self] connection in
+      connection.start(queue: .global())
+      self?.read(connection, Data())
+    }
+    listener.start(queue: .global())
+    for try await port in ready { return "127.0.0.1:\(port)" }
+    throw CancellationError()
+  }
+
+  func stop() { listener.cancel() }
+
+  /// From now on, each path gets this answer.
+  func answer(_ usual: Answer) { state.withLock { $0.usual = usual } }
+
+  /// The paths, in the order of the questions.
+  var asked: [String] { state.withLock { $0.asked } }
+
+  private func read(_ connection: NWConnection, _ before: Data) {
+    connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) {
+      [weak self] data, _, isDone, _ in
+      let all = before + (data ?? Data())
+      if let end = all.firstRange(of: Data("\r\n\r\n".utf8)) {
+        let words = String(decoding: all[..<end.lowerBound], as: UTF8.self).split(separator: " ")
+        if words.first == "CONNECT" {
+          let yes = Data("HTTP/1.1 200 -\r\n\r\n".utf8)
+          connection.send(content: yes, completion: .contentProcessed { _ in })
+          self?.read(connection, Data())
+        } else {
+          self?.reply(to: words.count > 1 ? String(words[1]) : "", on: connection)
+        }
+      } else if isDone {
+        connection.cancel()
+      } else {
+        self?.read(connection, all)
+      }
+    }
+  }
+
+  private func reply(to path: String, on connection: NWConnection) {
+    let answer = state.withLock { state in
+      state.asked.append(path)
+      return state.answers[path] ?? state.usual
+    }
+    switch answer {
+    case .nothing: break
+    case .status(let status): send(status, "", on: connection)
+    case .moved(let place): send(303, "", "Location: \(place)\r\n", on: connection)
+    case .page(let html): send(200, "<!doctype html><title>Orac</title>" + html, on: connection)
+    }
+  }
+
+  private func send(
+    _ status: Int, _ body: String, _ more: String = "", on connection: NWConnection
+  ) {
+    let head = """
+      HTTP/1.1 \(status) -\r
+      Content-Type: text/html; charset=utf-8\r
+      Content-Length: \(body.utf8.count)\r
+      Connection: close\r
+      \(more)\r\n
+      """
+    connection.send(
+      content: Data((head + body).utf8), isComplete: true,
+      completion: .contentProcessed { _ in connection.cancel() })
+  }
+}

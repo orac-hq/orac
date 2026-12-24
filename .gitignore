@@ -29,6 +29,10 @@ orac-*.tar
 /dist/
 /packaging/one-file/target/
 
+# What XcodeGen and Xcode make for the app.
+/native/apple/Orac/Orac.xcodeproj/
+/native/apple/Orac/build/
+
 # Ignore assets that are produced by build tools.
 /priv/static/assets/
 

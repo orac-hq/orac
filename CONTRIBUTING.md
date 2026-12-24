@@ -98,6 +98,7 @@ From then on, git refuses a commit that has one of these words.
 | `assets`            | The JavaScript and the styles of the pages                                                                                            |
 | `config/config.exs` | The made-up house                                                                                                                     |
 | `test`              | The tests, with a made-up Home Assistant and a made-up Claude for them                                                                |
+| `native/apple/Orac` | The app for the iPhone, the iPad and the Mac. Its [README](native/apple/Orac/README.md) says how to build it                          |
 | `packaging`         | How Orac becomes one file, an image and an app, and the licences of the work of others in it                                          |
 | `bin/devbin`        | The command for the build. It comes from [Devbin](https://github.com/builtwith-intent/devbin), so change nothing in `bin/.devbin/lib` |
 
