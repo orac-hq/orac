@@ -53,6 +53,11 @@ defmodule Orac.HomeAssistant.InventoryTest do
              ]
     end
 
+    test "success: a thing says whether the area is its own" do
+      assert thing(%{"area_id" => "stairs", "device_id" => "lamp"}).own_area?
+      refute thing(%{"device_id" => "lamp"}).own_area?
+    end
+
     defp areas(entries), do: for({name, entry} <- entries, do: {name, thing(entry).area})
   end
 

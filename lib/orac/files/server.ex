@@ -18,7 +18,8 @@ defmodule Orac.Files.Server do
   has the text of each such file.
 
   A process that called `subscribe/1` gets `{:files, houses}` each time the houses change. One that called
-  `subscribe_to_files/1` gets `:files_changed` each time a text or a mistake is new.
+  `subscribe_to_files/1` gets `:files_changed` each time a text or a mistake is new, or the room of a thing in Home
+  Assistant.
 
   The log has each mistake once.
   """
@@ -29,6 +30,7 @@ defmodule Orac.Files.Server do
 
   alias Orac.{Files, HomeAssistant}
   alias Orac.Files.{Entities, Folder, Follow, Memory, Mistake, Place, Step}
+  alias Orac.HomeAssistant.Inventory
 
   # In milliseconds.
   @timing %{look: 2_000, look_again: 200, quiet: 10_000}
@@ -90,14 +92,16 @@ defmodule Orac.Files.Server do
           missing: %{(path :: String.t()) => text :: String.t()},
           houses: [Place.t()],
           mistakes: [Mistake.t()],
-          names: Entities.names()
+          names: Entities.names(),
+          inventory: Inventory.t() | nil,
+          memory: Memory.t()
         }
 
   @doc "Everything that is in the files now."
   @spec now(GenServer.server()) :: now()
   def now(server \\ __MODULE__), do: ask(server, :now)
 
-  @doc "Sends the calling process `:files_changed` each time a text or a mistake is new."
+  @doc "Sends the calling process `:files_changed` each time something of `now/1` is new that a person can see."
   @spec subscribe_to_files(GenServer.name()) :: :ok | {:error, term()}
   def subscribe_to_files(name \\ __MODULE__),
     do: Phoenix.PubSub.subscribe(Orac.PubSub, topic_of_files(topic(name)))
@@ -151,8 +155,8 @@ defmodule Orac.Files.Server do
   def handle_call(:missing, _from, state), do: {:reply, state.missing, state}
 
   def handle_call(:now, _from, state) do
-    now = Map.take(state, [:files, :missing, :houses, :mistakes])
-    {:reply, Map.put(now, :names, names(state)), state}
+    now = Map.take(state, [:files, :missing, :houses, :mistakes, :inventory])
+    {:reply, Map.merge(now, %{names: names(state), memory: state.memory || %Memory{}}), state}
   end
 
   def handle_call({:write, steps}, _from, state) do
@@ -182,7 +186,7 @@ defmodule Orac.Files.Server do
 
     # Most news are about a thing that no file has a word of.
     same? = {areas(now), names(now)} == {areas(state), names(state)}
-    {:noreply, follow(if(same?, do: now, else: read(now)))}
+    {:noreply, follow(if(same?, do: say(now), else: read(now)))}
   end
 
   @impl true
@@ -293,10 +297,19 @@ defmodule Orac.Files.Server do
     for mistake <- mistakes -- state.mistakes, do: Logger.warning(Mistake.message(mistake))
 
     if houses != state.houses, do: tell(state.topic, {:files, houses})
-    now = {state.files, state.missing, houses, mistakes}
-    if now != state.told, do: tell(topic_of_files(state.topic), :files_changed)
-    %{state | houses: houses, mistakes: mistakes, told: now}
+    say(%{state | houses: houses, mistakes: mistakes})
   end
+
+  defp say(state) do
+    now = {state.files, state.missing, state.houses, state.mistakes, rooms(state.inventory)}
+    if now != state.told, do: tell(topic_of_files(state.topic), :files_changed)
+    %{state | told: now}
+  end
+
+  defp rooms(nil), do: nil
+
+  defp rooms(%{areas: areas, things: things}),
+    do: {areas, for(thing <- things, do: {thing.entity, thing.area})}
 
   defp tell(topic, message), do: :ok = Phoenix.PubSub.broadcast(Orac.PubSub, topic, message)
 

@@ -4,16 +4,17 @@ defmodule Orac.Editor do
 
   ## Read
 
-  `all/0` gives the house and its rooms with their things, the files of each, and every mistake. `read/1` gives the text of one
-  file, and a mark that stands for this text.
+  `all/0` gives the house and its rooms with their things, the files of each, every mistake, and each thing that is in another
+  room in Home Assistant. `read/1` gives the text of one file, and a mark that stands for this text.
 
-  After `subscribe/0`, the calling process gets `:files_changed` each time a text or a mistake is new, whoever changed it.
+  After `subscribe/0`, the calling process gets `:files_changed` each time something of that is new, whoever changed it.
 
   ## Change
 
-  `save/4` writes a text, and `delete/3` takes a file away. When the answer comes, the change counts already.
+  `save/4` writes a text, and `delete/3` takes a file away. When the answer comes, the change counts already. `settle/3` says
+  in which of its two rooms a thing is.
 
-  Both take the person first, and only an administrator of Home Assistant changes something. So a page asks who the person is
+  Each takes the person first, and only an administrator of Home Assistant changes something. So a page asks who the person is
   at each change, and not only when it opens.
 
   Nobody writes over a text that they have not seen. So a change needs the mark of the text that the person had. It gives
@@ -22,7 +23,9 @@ defmodule Orac.Editor do
   A text with a mistake counts too, as in every file: only the wrong line is left out.
   """
 
-  alias Orac.Files.{Fields, Folder, Overview, Server, Source, Step, Text, Word}
+  alias Orac.Files.{Fields, Folder, Follow, Overview, Server, Source, Step, Text, Word}
+  alias Orac.HomeAssistant
+  alias Orac.HomeAssistant.Registry
 
   @typedoc "Who wants the change."
   @type person :: %{required(:administrator?) => boolean(), optional(atom()) => term()}
@@ -34,7 +37,7 @@ defmodule Orac.Editor do
   - `:changed`: the file has another text by now, or it is gone.
   - `:exists`: something has this name already.
   - `:read_only`: Orac may not write there.
-  - Everything else is a sentence for the person, eg when the disk is full.
+  - Everything else is a sentence for the person, eg when the disk is full or Home Assistant does not answer.
   """
   @type trouble :: :not_allowed | :changed | :exists | :read_only | String.t()
 
@@ -52,16 +55,53 @@ defmodule Orac.Editor do
           | {:panel, id :: String.t()}
           | {:type_panel, type :: String.t()}
 
-  @doc "Every file, by the room and the thing that it belongs to, and every mistake."
-  @spec all(GenServer.server()) :: Overview.t()
-  def all(files \\ Server), do: files |> Server.now() |> overview()
+  @typedoc """
+  A thing whose file is in one room, and that is in another one in Home Assistant. `room` is the one of the file, and `there`
+  is the other one.
+  """
+  @type difference :: %{path: String.t(), name: String.t(), room: room(), there: room()}
+
+  @type room :: %{id: String.t(), name: String.t()}
+
+  @type t :: %{
+          places: [Overview.place()],
+          types: [Overview.type()],
+          mistakes: [Overview.mistake()],
+          differences: [difference()]
+        }
+
+  @doc "Every file, by the room and the thing that it belongs to, every mistake, and every difference."
+  @spec all(GenServer.server()) :: t()
+  def all(files \\ Server) do
+    now = Server.now(files)
+    overview = overview(now)
+    Map.put(overview, :differences, differences(now, overview))
+  end
 
   defp overview(now), do: Overview.new(all_files(now), now.houses, now.mistakes, now.names)
+
+  # Before Home Assistant has said what it has, nobody knows.
+  defp differences(%{inventory: nil}, _overview), do: []
+
+  defp differences(now, %{places: places}) do
+    names = for place <- places, one <- [place | place.things], into: %{}, do: {one.id, one.name}
+
+    # A file of another house has no name here.
+    for one <- Follow.differences(all_files(now), now.inventory, now.memory),
+        name = names[one.id] do
+      %{
+        path: one.path,
+        name: name,
+        room: %{id: one.room, name: names[one.room]},
+        there: %{id: one.there, name: names[one.there] || one.area.name}
+      }
+    end
+  end
 
   # The house has a file that Orac could not write all the same.
   defp all_files(now), do: Map.merge(now.missing, now.files)
 
-  @doc "Sends the calling process `:files_changed` each time `all/0` or a text is new."
+  @doc "Sends the calling process `:files_changed` each time something of `all/0` or a text is new."
   @spec subscribe(GenServer.name()) :: :ok | {:error, term()}
   def subscribe(files \\ Server), do: Server.subscribe_to_files(files)
 
@@ -72,11 +112,11 @@ defmodule Orac.Editor do
 
     case all_files(now) do
       %{^path => {:error, reason}} ->
-        {:error, "Orac cannot read this file: #{Step.why(reason)}"}
+        {:error, "Orac cannot read this file: #{Step.why(reason)}."}
 
       %{^path => text} ->
         cond do
-          not String.valid?(text) -> {:error, "Orac cannot read this file. Save it as UTF-8"}
+          not String.valid?(text) -> {:error, "Orac cannot read this file. Save it as UTF-8."}
           is_map_key(now.files, path) -> {:ok, file(path, text)}
           true -> {:ok, %{file(path, text) | mark: nil}}
         end
@@ -127,7 +167,7 @@ defmodule Orac.Editor do
     case Server.write(files, steps) do
       :ok -> :ok
       {:error, reason} when reason in [:changed, :exists, :read_only] -> {:error, reason}
-      {:error, reason} -> {:error, "Orac cannot write this file: #{Step.why(reason)}"}
+      {:error, reason} -> {:error, "Orac cannot write this file: #{Step.why(reason)}."}
     end
   end
 
@@ -223,4 +263,62 @@ defmodule Orac.Editor do
         is_binary(now.files[panel]),
         do: panel
   end
+
+  @doc """
+  Says in which room a thing is, and gives the path of its file then. `room` is the id of one of the two rooms of its
+  difference.
+
+  - The one that Home Assistant has: the file goes there, with its panel.
+  - The one of the file: Orac puts the thing there in Home Assistant, and it makes an area for this room if there is none. Home
+    Assistant tells of that about a second later, and the difference is gone then.
+  """
+  @spec settle(
+          person(),
+          path :: String.t(),
+          room_id :: String.t(),
+          GenServer.server(),
+          Registry.ask()
+        ) :: {:ok, path :: String.t()} | {:error, trouble()}
+  def settle(person, path, room, files \\ Server, ask \\ &HomeAssistant.ask/2)
+
+  def settle(%{administrator?: true}, path, room, files, ask) do
+    now = Server.now(files)
+
+    case Enum.find(differences(now, overview(now)), &(&1.path == path)) do
+      %{there: %{id: ^room}} -> move_file(now, path, files)
+      %{room: %{id: ^room}} -> move_thing(now, path, room, ask)
+      _another_one_by_now -> {:error, :changed}
+    end
+  end
+
+  def settle(_nobody_with_that_right, _path, _room, _files, _ask), do: {:error, :not_allowed}
+
+  defp move_file(now, path, files) do
+    steps = Follow.to_its_area(all_files(now), now.inventory, now.memory, path)
+    [{:move, ^path, there} | _its_panel] = steps
+    with :ok <- write(steps, files), do: {:ok, there}
+  end
+
+  defp move_thing(now, path, room, ask) do
+    change = Follow.to_its_file(all_files(now), now.inventory, now.memory, path)
+
+    with {:ok, area} <- area(change.area, room, now, ask),
+         :ok <- Registry.move(change.things, area, change.others, ask) do
+      {:ok, path}
+    else
+      {:error, reason} -> {:error, refusal(reason)}
+    end
+  end
+
+  # The new area has the name that Orac finds this room by.
+  defp area(nil, room, %{houses: [house | _others]}, ask) do
+    %{area: area, name: name} = Enum.find(house.rooms, &(&1.id == room))
+    Registry.new_area(area || name, ask)
+  end
+
+  defp area(id, _room, _now, _ask), do: {:ok, id}
+
+  defp refusal(:down), do: "Home Assistant does not answer."
+  defp refusal({:unexpected, words}), do: refusal(words)
+  defp refusal(words), do: "Home Assistant says: #{String.trim_trailing(words, ".")}."
 end

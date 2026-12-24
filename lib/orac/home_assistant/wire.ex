@@ -52,6 +52,10 @@ defmodule Orac.HomeAssistant.Wire do
   def follow_list(id, list),
     do: %{id: id, type: "subscribe_events", event_type: @lists[list] <> "_updated"}
 
+  @doc "Asks anything else that the API has."
+  @spec question(pos_integer(), type :: String.t(), fields :: map()) :: map()
+  def question(id, type, fields), do: Map.merge(fields, %{id: id, type: type})
+
   @spec ping(pos_integer()) :: map()
   def ping(id), do: %{id: id, type: "ping"}
 

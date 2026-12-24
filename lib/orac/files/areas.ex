@@ -12,12 +12,13 @@ defmodule Orac.Files.Areas do
   @type areas :: [Inventory.area()] | nil
 
   @typedoc """
-  The folder of a room: its name, the area that the file of the room names, or `nil`, the ids of the areas that it was
-  before, and the id of the area of each thing in it.
+  The folder of a room: its name, the area and the name that the file of the room says, or `nil`, the ids of the areas that
+  it was before, and the id of the area of each thing in it.
   """
   @type folder :: %{
           :name => String.t(),
           :area => String.t() | nil,
+          :called => String.t() | nil,
           :before => [String.t()],
           :things => [String.t()],
           optional(atom()) => term()
@@ -59,7 +60,7 @@ defmodule Orac.Files.Areas do
   The folder of each area, by the id of the area. An area that has none yet is not there.
 
   An area keeps its folder when it gets another name. A person can give a folder a name of its own, and forget the line
-  `area`. Then the things in it say which area it is, if they are all of one.
+  `area`. Then the name of the room in its file says which area it is, or the things in it, if they are all of one.
   """
   @spec folders([folder()], [Inventory.area()]) :: %{(area_id :: String.t()) => folder()}
   def folders(folders, areas) do
@@ -71,6 +72,7 @@ defmodule Orac.Files.Areas do
       {others, &(&2.id in &1.before)},
       {others, &(plain(&1.name) == plain(&2.name))},
       {others, &(plain(&1.name) == plain(&2.id))},
+      {others, &(&1.called != nil and plain(&1.called) == plain(&2.name))},
       {fullest_first, &(Enum.uniq(&1.things) == [&2.id])}
     ]
 

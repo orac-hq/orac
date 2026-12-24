@@ -357,6 +357,25 @@ defmodule Orac.Files.ServerTest do
       assert is_map_key(on_the_disk(context), "home/loft/lamp.device")
     end
 
+    test "success: who shows the files hears when a thing gets another area, also with the same files",
+         context do
+      write(context.config, "home/loft/loft.room", "area: Loft\n")
+      write(context.config, "home/den/lamp.device", @lamp_file)
+      files = start(context.config, :rooms, __MODULE__.Rooms, memory: context.memory)
+      hear(files, [@lamp])
+      :ok = Server.subscribe_to_files(__MODULE__.Rooms)
+      hear(files, [%{@lamp | integration: "hue"}])
+      refute_received :files_changed
+
+      hear(files, [%{@lamp | area: "attic"}])
+      assert_received :files_changed
+
+      assert %{inventory: %{things: [%{area: "attic"}]}, memory: %{things: %{}}} =
+               Server.now(files)
+
+      assert is_map_key(on_the_disk(context), "home/den/lamp.device")
+    end
+
     # Home Assistant can have just started, or somebody has connected another one.
     test "invariant: an empty list of areas, or a shorter one, takes no file away", context do
       files = follow(context, :areas)

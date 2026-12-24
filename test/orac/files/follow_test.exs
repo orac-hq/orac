@@ -393,7 +393,107 @@ defmodule Orac.Files.FollowTest do
     end
   end
 
+  describe "a thing that a person has put into another room than Home Assistant has" do
+    @desk "type: light\nentity: light.loft_lamp\n"
+
+    test "success: it is a difference, with both rooms" do
+      files = %{"home/loft/fan.device" => "type: fan\n", "home/Attic/desk.device" => @desk}
+
+      assert Follow.differences(files, inventory(@both, [@lamp]), %Memory{}) == [
+               %{
+                 path: "home/Attic/desk.device",
+                 id: "home/attic/desk",
+                 room: "home/attic",
+                 there: "home/loft",
+                 area: %{id: "loft", name: "Loft"}
+               }
+             ]
+    end
+
+    test "success: there is none in the same room, for the whole house, with no area, or with two of them" do
+      bulbs = [thing("light.one", "One", "loft"), thing("light.two", "Two", "attic")]
+      things = [@lamp, thing("light.nowhere", "Nowhere", nil) | bulbs]
+
+      files = %{
+        "home/loft/lamp.device" => @desk,
+        "home/anywhere/lamp.device" => @desk,
+        "home/loft/nowhere.device" => "type: light\nentity: light.nowhere\n",
+        "home/loft/bulbs.device" => "type: light\nentity: light.one, light.two\n",
+        "home/attic/group.device" => "type: group\ndevices: lamp\n",
+        "home/attic/gone.device" => "type: light\nentity: light.gone\n"
+      }
+
+      assert Follow.differences(files, inventory(@both, things), %Memory{}) == []
+    end
+
+    test "success: the file can go to the other room, with its panel" do
+      files = %{"home/Attic/desk.device" => @desk, "home/Attic/desk.orac" => "On, Off\n"}
+
+      assert Follow.to_its_area(
+               files,
+               inventory(@both, [@lamp]),
+               %Memory{},
+               "home/Attic/desk.device"
+             ) == [
+               {:move, "home/Attic/desk.device", "home/loft/desk.device"},
+               {:move, "home/Attic/desk.orac", "home/loft/desk.orac"}
+             ]
+    end
+
+    # A person can delete the file of a thing and forget its panel.
+    test "success: it gets a number when the name is taken there, also by a panel alone" do
+      inventory = inventory(@both, [@lamp])
+      files = %{"home/Attic/desk.device" => @desk, "home/loft/desk.orac" => "Off\n"}
+      path = "home/Attic/desk.device"
+
+      to = fn files ->
+        files |> Follow.to_its_area(inventory, %Memory{}, path) |> Enum.map(&elem(&1, 2))
+      end
+
+      assert to.(files) == ["home/loft/desk.device"]
+
+      assert to.(Map.put(files, "home/Attic/desk.orac", "On\n")) ==
+               ["home/loft/desk-2.device", "home/loft/desk-2.orac"]
+
+      assert to.(Map.put(files, "home/loft/desk.device", "type: fan\n")) ==
+               ["home/loft/desk-2.device"]
+    end
+
+    test "success: Home Assistant can move the thing, and what other files name stays there" do
+      other = thing("light.other", "Other", "loft")
+
+      files = %{
+        "home/Attic/desk.device" => @desk,
+        "home/loft/other.device" => "entity: light.other\n"
+      }
+
+      assert Follow.to_its_file(
+               files,
+               inventory(@both, [@lamp, other]),
+               %Memory{},
+               "home/Attic/desk.device"
+             ) ==
+               %{things: [@lamp], others: [other], area: "attic"}
+
+      assert %{area: nil} =
+               Follow.to_its_file(
+                 files,
+                 inventory(@loft, [@lamp]),
+                 %Memory{},
+                 "home/Attic/desk.device"
+               )
+    end
+  end
+
   describe "an area" do
+    # Orac makes such an area for a room that a person has made in the files.
+    test "success: one with the name that a person gave a room is that room" do
+      files = %{"home/Attic/attic.room" => "name: Up There\n", "home/Attic/desk.device" => @desk}
+      inventory = inventory([{"up_there", "Up There"}], [%{@lamp | area: "up_there"}])
+      assert Follow.differences(files, inventory, %Memory{}) == []
+      assert Follow.steps(files, inventory) == []
+    end
+
     test "success: with another name it keeps its folder, also when another one takes the old name" do
       swapped = inventory([{"loft", "Attic"}, {"attic", "Loft"}], [@lamp])
       files = files_after([inventory(@both, [@lamp]), swapped])

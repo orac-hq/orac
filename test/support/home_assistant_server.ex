@@ -4,10 +4,13 @@ defmodule Orac.HomeAssistantServer do
 
   It answers as Home Assistant 2026.12.3 does in its source. The test gets `{:session, session}` for
   each connection that signed in, `{:asked, message}` for each call, and `:pinged`. It can `push/2` a message,
-  `change/3` a state, `refuse_states/1`, `hang/1` so that nothing is answered, and `close/1`. With `ping/2` it asks as the
+  `change/3` a state, `refuse_states/1`, `hang/1` so that it answers nothing and only tells the test `{:unanswered, message}`,
+  and `close/1`. With `ping/2` it asks as the
   web socket itself does, and the test gets `{:pong, words}`.
 
   An entity whose state has an `:entry` is in the registry, with that entry of the config or with `nil`.
+
+  An area with the name `Taken` is there already, and each other change of these lists only tells the test `{:asked, message}`.
 
   `lists` has the entries of its `"area"`, `"device"` and `"entity"` registry. With `change_list/4` one of them changes, and
   with `hold_lists/1` nobody gets an answer about them until `answer_lists/1`.
@@ -71,7 +74,11 @@ defmodule Orac.HomeAssistantServer do
     def init(state), do: {:push, text(%{type: "auth_required"}), Map.put(state, :hangs?, false)}
 
     @impl true
-    def handle_in(_frame, %{hangs?: true} = state), do: {:ok, state}
+    def handle_in({text, opcode: :text}, %{hangs?: true} = state) do
+      send(state.test, {:unanswered, Jason.decode!(text)})
+      {:ok, state}
+    end
+
     def handle_in({text, opcode: :text}, state), do: text |> Jason.decode!() |> answer(state)
 
     @impl true
@@ -148,6 +155,14 @@ defmodule Orac.HomeAssistantServer do
         %{entry: entry} -> {:push, result(id, %{config_entry_id: entry}), state}
         _not_there -> {:push, error(id, "not_found", "Entity not found"), state}
       end
+    end
+
+    defp answer(%{"type" => "config/area_registry/create", "name" => "Taken", "id" => id}, state),
+      do: {:push, error(id, "invalid_info", "The name Taken (taken) is already in use"), state}
+
+    defp answer(%{"type" => "config/" <> _change, "id" => id} = message, state) do
+      send(state.test, {:asked, message})
+      {:push, result(id, %{area_id: "attic"}), state}
     end
 
     defp answer(%{"type" => "call_service", "service" => "break", "id" => id}, state),

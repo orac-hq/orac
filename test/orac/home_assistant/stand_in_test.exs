@@ -719,6 +719,51 @@ defmodule Orac.HomeAssistant.StandInTest do
     end
   end
 
+  describe "the areas" do
+    test "success: each room is one, and a thing stays in its area when its file goes to another room",
+         %{
+           test: test
+         } do
+      link = start_alone(test, lamp_in("The Barn"))
+
+      assert %{areas: [barn], things: [%{entity: "light.lamp", area: "the-barn"} = lamp]} =
+               inventory()
+
+      assert barn == %{id: "the-barn", name: "The Barn"}
+
+      StandIn.follow(link, lamp_in("The Shed"))
+      assert %{areas: [^barn, %{name: "The Shed"}], things: [^lamp]} = inventory()
+    end
+
+    test "success: Orac puts a thing into another one, also into a new one", %{test: test} do
+      link = start_alone(test, lamp_in("The Barn"))
+      inventory()
+      new = {"config/area_registry/create", %{name: "The Shed"}}
+      assert {:ok, %{"area_id" => shed}} = ask(link, new)
+      assert %{areas: [_barn, %{id: ^shed, name: "The Shed"}]} = inventory()
+
+      move = {"config/entity_registry/update", %{entity_id: "light.lamp", area_id: shed}}
+      assert {:ok, _entry} = ask(link, move)
+      assert %{things: [%{area: ^shed, own_area?: true}]} = inventory()
+    end
+
+    test "failure: it takes no question while it does not answer", %{test: test} do
+      link = start_alone(test, lamp_in("The Barn"))
+      :ok = StandIn.stop_answering(link)
+      assert ask(link, {"config/area_registry/create", %{name: "The Shed"}}) == {:error, :down}
+    end
+
+    defp lamp_in(room),
+      do: plans(%{"home/#{room}/lamp.device" => "type: light\nentity: light.lamp"})
+
+    defp ask(link, {type, fields}), do: StandIn.ask(link, type, fields)
+
+    defp inventory do
+      assert_receive {:home_assistant, {:inventory, inventory}}
+      inventory
+    end
+  end
+
   test "invariant: a room comes back by itself, with what changed meanwhile", %{link: link} do
     :ok = StandIn.stop_answering(link)
     assert_receive {:rooms, [%{answering?: false}]}

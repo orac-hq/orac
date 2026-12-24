@@ -76,6 +76,10 @@ defmodule Orac.HomeAssistant.Link do
   @impl Orac.HomeAssistant
   def follow(server, plans), do: GenServer.cast(server, {:follow, plans})
 
+  # A connection that hangs ends soon, and then the answer is `:down`.
+  @impl Orac.HomeAssistant
+  def ask(server, type, fields), do: GenServer.call(server, {:ask, type, fields}, :infinity)
+
   @impl GenServer
   def init(opts) do
     Process.flag(:trap_exit, true)
@@ -109,6 +113,15 @@ defmodule Orac.HomeAssistant.Link do
     state = %{state | entities: entities(plans)}
     {:noreply, if(phase == :up, do: look(state), else: state)}
   end
+
+  @impl GenServer
+  def handle_call({:ask, type, fields}, from, %{phase: :up} = state) do
+    Logger.info("To Home Assistant: #{type} #{inspect(fields)}")
+    {id, state} = ask(state, &Wire.question(&1, type, fields))
+    {:noreply, put_in(state.calls[id], {:question, from})}
+  end
+
+  def handle_call({:ask, _type, _fields}, _from, state), do: {:reply, {:error, :down}, state}
 
   @impl GenServer
   def handle_info(:connect, state), do: {:noreply, connect(state)}
@@ -340,6 +353,11 @@ defmodule Orac.HomeAssistant.Link do
   defp take_answer({:error, message}, {:entry_of, action}, state),
     do: refuse(state, action, message)
 
+  defp take_answer(answer, {:question, from}, state) do
+    GenServer.reply(from, answer)
+    state
+  end
+
   defp take_answer(result, action, state) do
     report_result(result, action, state)
     state
@@ -371,6 +389,7 @@ defmodule Orac.HomeAssistant.Link do
   defp lose(state, reason), do: state |> say_trouble(reason) |> retry(state.timing.retry)
 
   defp retry(state, delay) do
+    for {_id, {:question, from}} <- state.calls, do: GenServer.reply(from, {:error, :down})
     state.clock.(:connect, delay)
     %{state | socket: nil, phase: :away, calls: %{}}
   end

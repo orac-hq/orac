@@ -84,6 +84,9 @@ defmodule Orac.HomeAssistant.StandIn do
   do, by its entity and in the words of Home Assistant, eg `%{"light.porch" => ["onoff"]}`. A light that is not there can do
   everything. One that comes on shines as it did the last time. One that hangs, by `stop_taking_keys/1`, ends each action
   with an error.
+
+  Each room is an area, and each thing is in the area of the room that it was in at first. So a file that somebody moves to
+  another room makes a difference, as with the real one. Orac can put a thing into another area here, and it can make one.
   """
 
   @behaviour Orac.HomeAssistant
@@ -92,7 +95,8 @@ defmodule Orac.HomeAssistant.StandIn do
 
   require Logger
 
-  alias Orac.{Harmony, House.Appliance, House.Key, House.OnOff, House.Plan, House.TypedText}
+  alias Orac.{Files.Word, Harmony, HomeAssistant.Inventory}
+  alias Orac.House.{Appliance, Key, OnOff, Plan, TypedText}
 
   @services ~w(turn_on turn_off send_command volume_set volume_mute)
 
@@ -123,6 +127,9 @@ defmodule Orac.HomeAssistant.StandIn do
 
   @impl Orac.HomeAssistant
   def follow(server, plans), do: GenServer.cast(server, {:follow, plans})
+
+  @impl Orac.HomeAssistant
+  def ask(server, type, fields), do: GenServer.call(server, {:ask, type, fields})
 
   @doc "Starts an activity as a Harmony remote does, with no push in the app."
   @spec harmony_remote(String.t(), String.t(), GenServer.server()) :: :ok
@@ -211,6 +218,7 @@ defmodule Orac.HomeAssistant.StandIn do
       no_power: %{},
       plans: [],
       things: [],
+      inventory: %Inventory{},
       reports: %{},
       missing: Keyword.get(opts, :missing, []),
       starts: %{},
@@ -240,13 +248,52 @@ defmodule Orac.HomeAssistant.StandIn do
           into: %{},
           do: {entity, Map.put(report, :since, now)}
 
-    %{state | plans: plans, things: things, reports: Map.merge(reports, state.reports)}
+    %{
+      state
+      | plans: plans,
+        things: things,
+        inventory: inventory(state.inventory, plans),
+        reports: Map.merge(reports, state.reports)
+    }
+  end
+
+  defp inventory(%{areas: areas, things: things}, plans) do
+    more =
+      for %{place: place, house?: house?} <- plans do
+        area = if not house?, do: area(place.area || place.name)
+        {area, for(one <- place.devices, id <- one.entities, do: listed(id, one.name, area[:id]))}
+      end
+
+    {more_areas, more_things} = Enum.unzip(more)
+
+    %Inventory{
+      areas: Enum.uniq_by(areas ++ Enum.reject(more_areas, &is_nil/1), & &1.id),
+      things: Enum.uniq_by(things ++ Enum.concat(more_things), & &1.id)
+    }
+  end
+
+  defp area(name), do: %{id: Word.slug(name), name: name}
+
+  defp listed(entity, name, area) do
+    %{
+      id: entity,
+      entity: entity,
+      name: name,
+      device_name: nil,
+      class: nil,
+      area: area,
+      own_area?: false,
+      device: nil,
+      integration: nil,
+      used?: true
+    }
   end
 
   @impl GenServer
   def handle_continue(:report_all, state) do
     report(state, Map.keys(state.reports))
     tell(state, :up)
+    tell(state, {:inventory, state.inventory})
     {:noreply, state}
   end
 
@@ -264,6 +311,24 @@ defmodule Orac.HomeAssistant.StandIn do
   @impl GenServer
   def handle_call({:harmony_remote, remote, activity}, _from, state),
     do: {:reply, :ok, start(state, remote, activity)}
+
+  def handle_call({:ask, _type, _fields}, _from, %{answering?: false} = state),
+    do: {:reply, {:error, :down}, state}
+
+  def handle_call({:ask, "config/area_registry/create", %{name: name}}, _from, state) do
+    %{id: id} = area = area(name)
+    state = update_in(state.inventory.areas, &Enum.uniq(&1 ++ [area]))
+    tell(state, {:inventory, state.inventory})
+    {:reply, {:ok, %{"area_id" => id}}, state}
+  end
+
+  def handle_call({:ask, "config/entity_registry/update", fields}, _from, state) do
+    %{entity_id: entity, area_id: area} = fields
+    {[thing], others} = Enum.split_with(state.inventory.things, &(&1.entity == entity))
+    state = put_in(state.inventory.things, [%{thing | area: area, own_area?: true} | others])
+    tell(state, {:inventory, state.inventory})
+    {:reply, {:ok, %{}}, state}
+  end
 
   def handle_call(:stop_answering, _from, state) do
     tell(state, :down)
@@ -321,9 +386,10 @@ defmodule Orac.HomeAssistant.StandIn do
   end
 
   @impl GenServer
-  def handle_cast({:follow, plans}, %{reports: before} = state) do
+  def handle_cast({:follow, plans}, %{reports: before, inventory: inventory} = state) do
     state = take(state, plans)
     report(state, Map.keys(state.reports) -- Map.keys(before))
+    if state.inventory != inventory, do: tell(state, {:inventory, state.inventory})
     {:noreply, state}
   end
 

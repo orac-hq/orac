@@ -409,6 +409,39 @@ defmodule Orac.HomeAssistant.LinkTest do
     end
   end
 
+  describe "a question" do
+    @describetag :capture_log
+    @new_area "config/area_registry/create"
+
+    test "success: it gets the answer of Home Assistant" do
+      connect_and_wait()
+      assert Link.ask(link(), @new_area, %{name: "Attic"}) == {:ok, %{"area_id" => "attic"}}
+      assert_received {:asked, %{"type" => @new_area, "name" => "Attic"}}
+    end
+
+    test "failure: it gets the reason when Home Assistant refuses it" do
+      connect_and_wait()
+
+      assert Link.ask(link(), @new_area, %{name: "Taken"}) ==
+               {:error, "The name Taken (taken) is already in use"}
+    end
+
+    test "failure: it hears that there is no link" do
+      connect(token: fn -> {:error, :no_token} end)
+      assert Link.ask(link(), @new_area, %{name: "Attic"}) == {:error, :down}
+    end
+
+    test "failure: it also hears when the link goes down before the answer" do
+      session = connect_and_wait()
+      Server.hang(session)
+      link = link()
+      question = Task.async(fn -> Link.ask(link, @new_area, %{name: "Attic"}) end)
+      assert_receive {:unanswered, %{"type" => @new_area}}
+      Server.close(session)
+      assert Task.await(question) == {:error, :down}
+    end
+  end
+
   # Home Assistant knows an Apple TV by its entry for this, and it refuses an action that names an entity too.
   describe "a typed text" do
     @describetag :capture_log

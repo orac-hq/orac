@@ -19,6 +19,8 @@ defmodule Orac.HomeAssistant do
     first `:up`, and when something there is new, has another name or another place, or is gone.
 
   Each action brings `:done` or `:refused`, unless the link goes down first.
+
+  Any process can `ask/2` Home Assistant something, and that one waits for the answer.
   """
 
   @type action :: %{service: String.t(), entity: String.t(), data: map()}
@@ -38,6 +40,21 @@ defmodule Orac.HomeAssistant do
           | {:names, %{String.t() => String.t()}}
           | {:inventory, Orac.HomeAssistant.Inventory.t()}
 
+  @typedoc "Why there is no answer. `:down`: Home Assistant does not answer. The others are as those of `:refused`."
+  @type trouble :: :down | String.t() | {:unexpected, String.t()}
+
+  @type answer :: {:ok, term()} | {:error, trouble()}
+
+  @doc """
+  Asks the Home Assistant of this house, eg to put a device into another area. `type` and `fields` are those of its WebSocket
+  API.
+  """
+  @spec ask(type :: String.t(), fields :: map()) :: answer()
+  def ask(type, fields) do
+    {link, _options} = Application.fetch_env!(:orac, :home_assistant)
+    link.ask(link, type, fields)
+  end
+
   @doc """
   Starts the link.
 
@@ -50,4 +67,7 @@ defmodule Orac.HomeAssistant do
 
   @doc "Sends an action to Home Assistant."
   @callback send_action(GenServer.server(), action()) :: :ok
+
+  @doc "Asks Home Assistant something, as `ask/2` does."
+  @callback ask(GenServer.server(), type :: String.t(), fields :: map()) :: answer()
 end

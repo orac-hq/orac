@@ -27,6 +27,7 @@ defmodule Orac.HomeAssistant.Inventory do
   - `device_name`: the name of its device, or `nil` when a person has given the entity a name of its own.
   - `class`: what kind of a plug or a player it is, eg `"tv"`, or `nil` when it does not say so.
   - `area`: the id of its area, or `nil`.
+  - `own_area?`: whether it has that area itself. Then it stays there when its device gets another one.
   - `device`: the id of its device, or `nil`.
   - `integration`: what brought it to Home Assistant, eg `"roku"`.
   - `used?`: whether it is there for a person. One that is hidden or turned off in Home Assistant is not, and neither is a
@@ -39,6 +40,7 @@ defmodule Orac.HomeAssistant.Inventory do
           device_name: String.t() | nil,
           class: String.t() | nil,
           area: String.t() | nil,
+          own_area?: boolean(),
           device: String.t() | nil,
           integration: String.t() | nil,
           used?: boolean()
@@ -79,6 +81,7 @@ defmodule Orac.HomeAssistant.Inventory do
           device_name: if(entry["name"] == nil, do: device["name_by_user"] || device["name"]),
           class: nil,
           area: if(area in ids, do: area),
+          own_area?: entry["area_id"] != nil,
           device: entry["device_id"],
           integration: entry["platform"],
           used?: Enum.all?(~w(hidden_by disabled_by entity_category), &(entry[&1] == nil))

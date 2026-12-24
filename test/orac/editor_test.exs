@@ -72,7 +72,7 @@ defmodule Orac.EditorTest do
       pass(context.files)
 
       assert Editor.read("home/Loft/fan.device", context.files) ==
-               {:error, "Orac cannot read this file. Save it as UTF-8"}
+               {:error, "Orac cannot read this file. Save it as UTF-8."}
     end
 
     @tag :read_only
@@ -89,10 +89,10 @@ defmodule Orac.EditorTest do
     end
   end
 
-  defp hear(files, things) do
+  defp hear(files, areas \\ [{"loft", "Loft"}], things) do
     names = for %{name: name} = thing <- things, into: %{}, do: {thing.entity, name}
     :ok = Server.hear(files, {:names, names})
-    :ok = Server.hear(files, {:inventory, inventory([{"loft", "Loft"}], things)})
+    :ok = Server.hear(files, {:inventory, inventory(areas, things)})
     Server.houses(files)
   end
 
@@ -225,7 +225,7 @@ defmodule Orac.EditorTest do
           {{:activity, "home/loft", "Off"},
            "Off is the tile that turns the room off. Give it another name."},
           {{:type_panel, "../../light"},
-           "Orac cannot write this file: this is no place for a file of Orac"}
+           "Orac cannot write this file: this is no place for a file of Orac."}
         ] do
       test "failure: #{inspect(new)} gives #{inspect(trouble)}", %{files: files, folder: folder} do
         assert Editor.save(@admin, unquote(Macro.escape(new)), "", nil, files) ==
@@ -286,6 +286,125 @@ defmodule Orac.EditorTest do
     end
   end
 
+  describe "a thing that is in another room in Home Assistant" do
+    @both [{"loft", "Loft"}, {"den", "Dad's Den"}]
+    @in_the_den thing("light.loft", "Lamp", "den", device: "lamp")
+
+    # Home Assistant, as far as Orac asks it here. The test hears each question.
+    defp answer(answer) do
+      test = self()
+
+      fn type, fields ->
+        send(test, {type, fields})
+        answer
+      end
+    end
+
+    defp settle(room, files, answer \\ {:error, :down}),
+      do: Editor.settle(@admin, "home/Loft/lamp.device", room, files, answer(answer))
+
+    test "success: it is a difference, with the name of the thing and of both rooms", context do
+      %{files: files, folder: folder} = context
+      assert Editor.all(files).differences == []
+      hear(files, @both, [@in_the_den])
+      room = %{id: "home/loft", name: "Loft"}
+      lamp = %{path: "home/Loft/lamp.device", name: "Lamp", room: room}
+
+      assert Editor.all(files).differences == [
+               Map.put(lamp, :there, %{id: "home/dad-s-den", name: "Dad's Den"})
+             ]
+
+      write(folder, "home/dad-s-den/dad-s-den.room", "area: Dad's Den\nname: The Den\n")
+      pass(files)
+
+      assert Editor.all(files).differences == [
+               Map.put(lamp, :there, %{id: "home/dad-s-den", name: "The Den"})
+             ]
+    end
+
+    test "success: with the room of Home Assistant, the file goes there", context do
+      %{files: files, folder: folder} = context
+      hear(files, @both, [@in_the_den])
+      assert settle("home/dad-s-den", files) == {:ok, "home/dad-s-den/lamp.device"}
+      refute_received {_type, _fields}
+      assert Editor.all(files).differences == []
+
+      assert on_the_disk(folder) ==
+               @files
+               |> Map.delete("home/Loft/lamp.device")
+               |> Map.put("home/dad-s-den/lamp.device", @lamp)
+    end
+
+    test "success: with the room of the file, Home Assistant puts the thing there", context do
+      %{files: files, folder: folder} = context
+      hear(files, @both, [@in_the_den])
+      assert settle("home/loft", files, {:ok, %{}}) == {:ok, "home/Loft/lamp.device"}
+      assert_received {"config/device_registry/update", %{device_id: "lamp", area_id: "loft"}}
+      refute_received {_type, _fields}
+      assert on_the_disk(folder) == @files
+
+      hear(files, @both, [%{@in_the_den | area: "loft"}])
+      assert Editor.all(files).differences == []
+    end
+
+    # Home Assistant has no area for the loft then. The den needs a file, or else Orac takes the loft for the den.
+    defp only_the_den(files, folder) do
+      write(folder, "home/den/den.room", "area: Den\n")
+      pass(files)
+      hear(files, [{"den", "Den"}], [@in_the_den])
+    end
+
+    for {text, name} <- [
+          {"show: yes\n", "Loft"},
+          {"name: Up There\n", "Up There"},
+          {"area: Attic\nname: Up\n", "Attic"}
+        ] do
+      test "success: a room with #{inspect(text)} and no area gets #{name}", %{
+        files: files,
+        folder: folder
+      } do
+        write(folder, "home/Loft/loft.room", unquote(text))
+        only_the_den(files, folder)
+        assert {:ok, _path} = settle("home/loft", files, {:ok, %{"area_id" => "new"}})
+        assert_received {"config/area_registry/create", %{name: unquote(name)}}
+        assert_received {"config/device_registry/update", %{area_id: "new"}}
+
+        # Orac finds the room by this name again.
+        hear(files, [{"den", "Den"}, {"new", unquote(name)}], [%{@in_the_den | area: "new"}])
+        assert Editor.all(files).differences == []
+      end
+    end
+
+    for {reason, words} <- [
+          {:down, "Home Assistant does not answer."},
+          {"Name is taken.", "Home Assistant says: Name is taken."},
+          {{:unexpected, "KeyError"}, "Home Assistant says: KeyError."}
+        ] do
+      test "failure: #{inspect(reason)} from Home Assistant is a sentence", context do
+        %{files: files, folder: folder} = context
+        no = {:error, unquote(reason)}
+        hear(files, @both, [@in_the_den])
+        assert settle("home/loft", files, no) == {:error, unquote(words)}
+
+        # The same for a new area.
+        only_the_den(files, folder)
+        assert settle("home/loft", files, no) == {:error, unquote(words)}
+        assert on_the_disk(folder) == Map.put(@files, "home/den/den.room", "area: Den\n")
+      end
+    end
+
+    test "failure: an answer to an older question changes nothing", %{
+      files: files,
+      folder: folder
+    } do
+      assert settle("home/loft", files) == {:error, :changed}
+      hear(files, @both ++ [{"attic", "Attic"}], [%{@in_the_den | area: "attic"}])
+      assert settle("home/dad-s-den", files) == {:error, :changed}
+      refute_received {_type, _fields}
+      assert on_the_disk(folder) == @files
+    end
+  end
+
   # The page of everybody at home has no such right.
   for person <- [%{administrator?: false}, %{}, nil] do
     test "failure: #{inspect(person)} changes nothing", %{files: files, folder: folder} do
@@ -295,6 +414,7 @@ defmodule Orac.EditorTest do
       assert Editor.save(person, {:panel, "home"}, "", nil, files) == {:error, :not_allowed}
       assert Editor.delete(person, path, mark(path), files) == {:error, :not_allowed}
       assert Editor.delete(person, path, nil, files) == {:error, :not_allowed}
+      assert Editor.settle(person, path, "home/loft", files) == {:error, :not_allowed}
       assert on_the_disk(folder) == @files
     end
   end

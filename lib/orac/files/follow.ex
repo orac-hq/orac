@@ -15,6 +15,9 @@ defmodule Orac.Files.Follow do
   there costs no file.
 
   All of this is a list of steps. Nothing here reads or writes the disk.
+
+  When a person has put a file into some other room, Orac and Home Assistant have the thing in two rooms.
+  `differences/3` finds these, and a person says which room is right.
   """
 
   alias Orac.Files
@@ -42,6 +45,18 @@ defmodule Orac.Files.Follow do
 
   @typedoc "The room of an area: its id, and its folder as it is on the disk, or as it is going to be."
   @type room :: %{id: String.t(), path: String.t()}
+
+  @typedoc """
+  The file of a thing that is in another room in Home Assistant. `room` is the id of the room of the file. `there` is the one
+  of the area.
+  """
+  @type difference :: %{
+          path: String.t(),
+          id: String.t(),
+          room: String.t(),
+          there: String.t(),
+          area: Inventory.area()
+        }
 
   # What each part of the plan needs to know. `rooms` has the room of each area, in the order of Home Assistant. `things` has
   # each thing by its entity ID, also by the one that a file still has for it.
@@ -103,6 +118,55 @@ defmodule Orac.Files.Follow do
 
   defp readable?(files),
     do: Enum.all?(files, fn {_path, text} -> is_binary(text) and String.valid?(text) end)
+
+  @doc "Each file in a room whose things are in one other room in Home Assistant."
+  @spec differences(Files.files(), Inventory.t(), Memory.t()) :: [difference()]
+  def differences(files, inventory, memory) do
+    about = about(files, inventory, memory)
+
+    for {path, source} <- sources(files), {area, room} <- [other_room(source, about)] do
+      %{path: path, id: source.id, room: source.folder, there: room.id, area: area}
+    end
+  end
+
+  @doc "The steps that bring one of these files to the room that its things have in Home Assistant, with its panel."
+  @spec to_its_area(Files.files(), Inventory.t(), Memory.t(), path :: String.t()) :: [Step.t()]
+  def to_its_area(files, inventory, memory, path) do
+    about = about(files, inventory, memory)
+    moves(files, fn {one, source} -> if one == path, do: other_room(source, about) end)
+  end
+
+  @doc """
+  What Home Assistant has to change so that it has the things of one of these files in the room of the file.
+
+  - `things`: what goes there.
+  - `others`: everything that other files name. It has to stay where it is.
+  - `area`: the id of the area that is this room, or `nil` when there is none yet.
+  """
+  @spec to_its_file(Files.files(), Inventory.t(), Memory.t(), path :: String.t()) :: %{
+          things: [Inventory.thing()],
+          others: [Inventory.thing()],
+          area: String.t() | nil
+        }
+  def to_its_file(files, inventory, memory, path) do
+    about = about(files, inventory, memory)
+
+    {[{_path, %{folder: folder}}] = this_one, others} =
+      Enum.split_with(sources(files), fn {one, _source} -> one == path end)
+
+    %{
+      things: named(this_one, about),
+      others: named(others, about),
+      area: Enum.find_value(about.rooms, fn {area, room} -> if room.id == folder, do: area.id end)
+    }
+  end
+
+  defp named(sources, about) do
+    for {_path, %{kind: :device} = source} <- sources,
+        entity <- entities(source),
+        thing = about.things[entity],
+        do: thing
+  end
 
   # Somebody can have changed a file meanwhile.
   defp own(files, memory, done) do
@@ -239,18 +303,24 @@ defmodule Orac.Files.Follow do
 
   # ---- Another room
 
-  defp move(files, about) do
+  defp move(files, about), do: moves(files, &new_room(&1, about))
+
+  # `where` gives the area of a file and its room, if the file goes there.
+  defp moves(files, where) do
     sources = sources(files)
+    panels = for {path, %{kind: :panel, id: id}} <- sources, do: {id, path}
 
     {moves, _taken} =
       Enum.flat_map_reduce(sources, taken(files), fn {path, source} = file, taken ->
-        case new_room(file, about) do
+        case where.(file) do
           nil ->
             {[], taken}
 
-          room ->
-            name = name_in(room, source, taken)
-            panel = for {path, %{kind: :panel, id: id}} <- sources, id == source.id, do: path
+          {_area, room} ->
+            # A panel that is there with no thing would stop the one of this thing.
+            panel = for {id, path} <- panels, id == source.id, do: path
+            alone = if panel == [], do: [], else: for({id, _path} <- panels, do: id)
+            name = name_in(room, source, alone ++ taken)
 
             moves =
               for from <- [path | panel],
@@ -263,34 +333,41 @@ defmodule Orac.Files.Follow do
     moves
   end
 
-  # Another room for the file of a thing, or `nil`. A file of Orac is always in the room of its thing. That of a person goes
-  # there only when the thing got this room in Home Assistant since the last time, and the file is still in the one before.
-  defp new_room({_path, %{kind: :device, folders: [_house, _room]} = source} = file, about) do
-    things = for %{area: "" <> _area} = thing <- things(source, about), do: thing
-
-    with [area] <- things |> Enum.map(& &1.area) |> Enum.uniq(),
-         %{id: id} = room when id != source.folder <- room_of(area, about),
+  # A file of Orac is always in the room of its thing. That of a person goes there only when the thing got this room in Home
+  # Assistant since the last time, and the file is still in the one before.
+  defp new_room({_path, source} = file, about) do
+    with {%{id: area}, _room} = there <- other_room(source, about),
+         things = for(%{area: ^area} = thing <- things(source, about), do: thing),
          true <- own?(file, about) or Enum.any?(things, &came_from?(&1, source.folder, about)) do
-      room
+      there
     else
       _it_stays -> nil
     end
   end
 
-  defp new_room(_no_device_of_a_room, _about), do: nil
+  # The area that the things of a file are in, and its room, when that is not the one of the file.
+  defp other_room(%{kind: :device, folders: [_house, _room]} = source, about) do
+    with [area] <- for(%{area: "" <> area} <- things(source, about), uniq: true, do: area),
+         {_area, %{id: id}} = there when id != source.folder <- there(area, about) do
+      there
+    else
+      _the_same_or_several -> nil
+    end
+  end
+
+  defp other_room(_no_device_of_a_room, _about), do: nil
 
   defp came_from?(thing, folder, about) do
     case about.memory.things[thing.id] do
       %{area: "" <> area} when area != thing.area ->
-        folder in [about.memory.rooms[area], room_of(area, about)[:id]]
+        folder == about.memory.rooms[area] or match?({_area, %{id: ^folder}}, there(area, about))
 
       _new_or_in_the_same_area ->
         false
     end
   end
 
-  defp room_of(area, about),
-    do: Enum.find_value(about.rooms, fn {%{id: id}, room} -> if id == area, do: room end)
+  defp there(area, about), do: Enum.find(about.rooms, fn {%{id: id}, _room} -> id == area end)
 
   # The file keeps its name, unless there is one with it already.
   defp name_in(room, source, taken) do
@@ -329,8 +406,8 @@ defmodule Orac.Files.Follow do
 
   # The folder of each room that the house has. On some disks, `Loft` and `loft` are two folders, and they are one room.
   defp folders(house, files, sources, things, memory) do
-    lines =
-      for %{kind: :room} = source <- sources, into: %{}, do: {source.id, line(source, memory)}
+    said =
+      for %{kind: :room} = source <- sources, into: %{}, do: {source.id, said(source, memory)}
 
     areas = for %{area: "" <> area} = thing <- things, into: %{}, do: {thing.entity, area}
 
@@ -345,27 +422,29 @@ defmodule Orac.Files.Follow do
     for {id, parts} <- Enum.group_by(in_rooms, &elem(&1, 0), &elem(&1, 1)) do
       [{path, _things} | _more] = parts
 
-      %{
+      Map.merge(said[id] || %{area: nil, called: nil}, %{
         id: id,
         path: path,
         name: Path.basename(path),
-        area: lines[id],
         before: for({area, ^id} <- memory.rooms, do: area),
         things: Enum.flat_map(parts, &elem(&1, 1))
-      }
+      })
     end
   end
 
-  # The area that a person has written into the file of the room. A line of Orac itself has only the name that the area had
-  # at that time.
-  defp line(source, memory) do
-    own? = Memory.own?(memory, Source.path(source), source.text)
-
-    case Fields.read(:room, source.text) do
-      {%{area: {area, _line}}, _wrong} when not own? -> area
-      _no_line_of_a_person -> nil
+  # The area and the name that a person has written into the file of the room. A line `area` of Orac itself has only the name
+  # that the area had at that time.
+  defp said(source, memory) do
+    if Memory.own?(memory, Source.path(source), source.text) do
+      %{area: nil, called: nil}
+    else
+      {fields, _wrong} = Fields.read(:room, source.text)
+      %{area: word(fields, :area), called: word(fields, :name)}
     end
   end
+
+  defp word(%{} = fields, name), do: with({word, _line} <- fields[name], do: word)
+  defp word(:lost, _name), do: nil
 
   # A room needs no file of its own when its folder has the name of the area, and something is in it.
   defp write_rooms(files, about) do
