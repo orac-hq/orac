@@ -70,6 +70,28 @@ defmodule Orac.Files.CatalogTest do
     assert [%{type: %{is: ["old-robot", "robot"], blocks: []}}] = room.devices
   end
 
+  test "success: a TV with Roku inside goes off and has a volume, and a box with Roku has neither" do
+    tv = keys(thing("roku-tv"))
+
+    assert Enum.all?(
+             [:power_on, :power_off, :volume_up, :mute, :input_hdmi_1, :home],
+             &(&1 in tv)
+           )
+
+    box = keys(thing("roku"))
+    assert :home in box
+    refute Enum.any?([:power_on, :power_off, :volume_up, :mute, :input_hdmi_1], &(&1 in box))
+  end
+
+  test "success: an old Samsung TV goes on and off, and the file of one TV can leave that out" do
+    assert [:power_on, :power_off | _others] = keys(thing("old-samsung-tv"))
+
+    refute Enum.any?(
+             [:power_on, :power_off],
+             &(&1 in keys(thing("old-samsung-tv", "without: On, Off\n")))
+           )
+  end
+
   test "success: another name for a key counts everywhere, and the old one still works" do
     {tv, []} = thing("samsung-tv", "rename:\n  HDMI: TV Box\n  OK: Select\nask: Select\n")
 

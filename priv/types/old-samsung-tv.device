@@ -1,6 +1,6 @@
-# An old Samsung TV, eg one from 2011. Its player turns it on and off, over HDMI, so it has no On and no Off here.
+# An old Samsung TV, eg one from 2011. Where its player turns it on and off, over HDMI, the file of the TV says
+# `without: On, Off`.
 type: tv
-without: On, Off
 keys:
   Up: KEY_UP
   Down: KEY_DOWN

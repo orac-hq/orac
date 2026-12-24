@@ -1,0 +1,29 @@
+# A TV with Roku inside. Its keys are the names of its integration in Home Assistant.
+type: tv
+fits: roku
+keys:
+  Up: up
+  Down: down
+  Left: left
+  Right: right
+  OK: select
+  Back: back
+  Home: home
+  Info: info
+  Volume up: volume_up
+  Volume down: volume_down
+  Mute: volume_mute
+  Channel up: channel_up
+  Channel down: channel_down
+  Play or pause: play
+  Rewind: reverse
+  Fast forward: forward
+  Skip back: replay
+  Sleep: sleep
+inputs:
+  TV: input_tuner
+  HDMI 1: input_hdmi1
+  HDMI 2: input_hdmi2
+  HDMI 3: input_hdmi3
+  HDMI 4: input_hdmi4
+  AV 1: input_av1

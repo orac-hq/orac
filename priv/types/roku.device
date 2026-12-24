@@ -1,4 +1,5 @@
-# Its keys are the names of its integration in Home Assistant. It is awake while it has power, so it has no On and no Off.
+# A box or a stick. A TV with Roku inside is a roku-tv. Its keys are the names of its integration in Home Assistant. It is
+# awake while it has power, so it has no On and no Off.
 type: player
 fits: roku
 without: On, Off, Volume
