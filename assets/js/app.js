@@ -16,8 +16,10 @@ const liveSocket = new LiveSocket(live, Socket, {
   transport: Link,
   // A link can die and still look open. Until the page knows that, each push is lost without a word. So it
   // asks the app for a sign of life every two seconds, and waits two seconds for it. With Phoenix's own 30,
-  // the page took up to a minute to say that the house is not answering (OracWeb.Screens.lost).
+  // the page took up to a minute to say that it had lost the app (OracWeb.Screens.lost).
   heartbeatIntervalMs: 2_000,
+  // Phoenix waits up to five seconds between two tries. With one second, a page is back as soon as the app is.
+  reconnectAfterMs: tries => [10, 50, 100, 150, 200, 250, 500][tries - 1] ?? 1_000,
   params: () => ({_csrf_token: csrfToken, last_room: ownRoom(), chat: ownChat(), ...gap()}),
   hooks: {Hands, LastRoom, Lines, SameApp, Type, Words},
 })

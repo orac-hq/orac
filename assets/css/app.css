@@ -748,6 +748,24 @@ body {
     animation-delay: 0.8s;
   }
 
+  /* Of two lines, the second one takes the place of the first after three seconds. */
+  .in-turn {
+    --first: 3s;
+    display: grid;
+
+    & > * {
+      grid-area: 1 / 1;
+    }
+
+    & > :first-child:not(:last-child) {
+      animation: not-shown 1s var(--first) forwards;
+    }
+
+    & > :nth-child(2) {
+      animation: not-shown var(--first);
+    }
+  }
+
   /* ---- The chat */
 
   /* The way to the chat. On the lists of the rooms and the devices it stands over the first row, which leaves room for it. */
@@ -1112,6 +1130,13 @@ body {
       grid-template-rows: minmax(3.75rem, 1fr);
       padding-right: 3.25rem;
     }
+  }
+}
+
+@keyframes not-shown {
+  from,
+  to {
+    visibility: hidden;
   }
 }
 

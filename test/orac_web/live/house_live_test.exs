@@ -979,17 +979,28 @@ defmodule OracWeb.HouseLiveTest do
   end
 
   describe "no answer" do
+    @no_link ["Reconnecting…", "The connection is down."]
+
     test "failure: the page says so, and comes back by itself", %{conn: conn, test: test} do
       house = TestHouse.start(test)
       TestHouse.runs(house, "the_den", "Watch TV")
       page = open(conn, house, "/")
 
       TestHouse.report(house, :down)
-      assert page |> element("#nothing") |> render() =~ "The house is not answering."
+      assert says(page, "#nothing") == @no_link
       refute has_element?(page, "#remote")
 
       TestHouse.report(house, :up)
       assert has_element?(page, "#remote")
+    end
+
+    # A browser shows the second line three seconds after the first (`.in-turn` in assets/css/app.css).
+    test "failure: a page that loses the app says first that it is coming back", %{
+      conn: conn,
+      test: test
+    } do
+      page = open(conn, TestHouse.start(test), "/")
+      assert says(page, "#lost") == @no_link
     end
 
     # The script of an open page loads it again when another app answers (assets/js/same_app.js).
@@ -1021,7 +1032,7 @@ defmodule OracWeb.HouseLiveTest do
       house = TestHouse.start(test)
       TestHouse.report(house, :down)
       page = open(conn, house, "/rooms")
-      assert page |> element("#nothing") |> render() =~ "The house is not answering."
+      assert says(page, "#nothing") == @no_link
       button(page, "ArrowDown")
       button(page, "KeyA")
       refute_received {:action, _action}
@@ -1038,7 +1049,7 @@ defmodule OracWeb.HouseLiveTest do
 
       for path <- ["/", "/rooms", "/devices"] do
         page = conn |> last_used("the_cellar") |> open(house, path)
-        assert page |> element("#nothing") |> render() =~ "The house is not answering."
+        assert says(page, "#nothing") == @no_link
       end
     end
 
@@ -1121,6 +1132,8 @@ defmodule OracWeb.HouseLiveTest do
   end
 
   defp ring(page), do: attributes(page, "[data-ring]", "id")
+
+  defp says(page, selector), do: page |> render() |> texts("#{selector} h1 > span")
 
   defp attributes(page, selector, name),
     do: page |> render() |> select(selector) |> LazyHTML.attribute(name)

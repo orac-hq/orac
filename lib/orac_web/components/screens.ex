@@ -511,29 +511,34 @@ defmodule OracWeb.Screens do
   attr :device, Device, default: nil, doc: "the device that this page shows"
 
   defp message(assigns) do
-    assigns = assign(assigns, title: in_full(assigns))
+    assigns = assign(assigns, lines: in_full(assigns))
 
     ~H"""
     <section id={@id} class="grid min-h-0 flex-1 place-content-center px-6 text-center">
-      <h1 class="font-display text-[1.75rem] leading-9 text-balance text-quiet">{@title}</h1>
+      <h1 class="in-turn font-display text-[1.75rem] leading-9 text-balance text-quiet">
+        <span :for={line <- @lines}>{line}</span>
+      </h1>
     </section>
     """
   end
 
+  # The page has lost the app, or the app has lost the house. Most such gaps are short, so the second line comes only after
+  # a moment (`.in-turn` in assets/css/app.css).
+  #
   # A name can be anything, eg "The Den" or "Emma's Room". So a sentence puts nothing in front of it.
   defp in_full(%{why: :no_answer, rooms: rooms, room: room}) do
-    who = if room == nil or silent?(rooms), do: "The house", else: room.name
-
-    "#{who} is not answering."
+    if room == nil or silent?(rooms),
+      do: ["Reconnecting…", "The connection is down."],
+      else: ["#{room.name} is not answering."]
   end
 
   defp in_full(%{why: :not_set_up, room: room}),
-    do: "#{room.name} is not set up yet."
+    do: ["#{room.name} is not set up yet."]
 
   defp in_full(%{why: :no_tiles, room: room}),
-    do: "#{room.name} has no activities yet."
+    do: ["#{room.name} has no activities yet."]
 
   defp in_full(%{why: :device_off, device: device}) do
-    "#{device.name} is off, or not answering."
+    ["#{device.name} is off, or not answering."]
   end
 end

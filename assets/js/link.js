@@ -5,7 +5,16 @@
 let since
 
 document.addEventListener("visibilitychange", () => {
-  if (since && !document.hidden) since = Date.now()
+  if (document.hidden) return
+  if (since) since = Date.now()
+
+  // A phone that was asleep can find its link dead, and then it opens a new one. So the page says again from the start that
+  // it is coming back, and not at once that the connection is down (OracWeb.Screens.lost). The lines start when they show.
+  const lost = document.getElementById("lost")
+  if (!lost || lost.hidden) return
+  lost.hidden = true
+  lost.getBoundingClientRect()
+  lost.hidden = false
 })
 
 // For the log of the app: how long a person saw this page without the app before this link, in milliseconds.
