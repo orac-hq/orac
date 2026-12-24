@@ -19,6 +19,8 @@ With nothing set, Orac runs the made-up house. Its files are in [`priv/made-up-h
 
 For your own house, the log names the folder at each start: `The files of the house are in ...`. On a Mac, Finder hides a part of that path. So copy the path, push `Command`, `Shift` and `G` in Finder, and paste it there. To take another folder, start Orac with `ORAC_CONFIG=<folder>`.
 
+In Home Assistant OS, the folder belongs to the app Orac. [The help of the app](../packaging/app/DOCS.md) says how you open it.
+
 ## The folders
 
 ```text
@@ -193,6 +195,7 @@ A line is a row, and a comma puts two things beside each other. Each word is one
 - **In the panel of a room**, a device or an activity goes by its name, eg `Reading Lamp`.
 - **`...`** is everything that no line names.
 - **`[PlayStation](HDMI 2)`** gives a key or a device a word of your own.
+- **A line that starts with `#`** is a note here too.
 
 These are the blocks:
 
@@ -297,14 +300,17 @@ Take these words for the keys of your type. Then a key stands in its place on th
 
 ## When a line is wrong
 
-The log names the file and the line, and says what to write. This is one message:
+The log names the file and the line, and says what to write. These are two messages:
 
 ```text
 kitchen/roku.device, line 1: put a space after the colon, so: type: roku
+kitchen/samsung-tv.device, line 2: Home Assistant has no media_player.kitchn_tv. Is it media_player.kitchen_tv?
 ```
 
-Orac leaves out that line, and the rest of the file works. The whole thing waits only when it needs the line:
+Orac leaves out a wrong line, and the rest of the file works. The whole thing waits only when it needs the line:
 
 - **A device:** `type`, `entity`, `hub`, `hub name`, `ask` and `off after`.
 - **An activity:** `hub` and `hub name`.
 - **A type:** `type`, `can`, `ask` and `off after`.
+
+A device waits too when Home Assistant does not have its entity. It comes into its room as soon as Home Assistant has it.

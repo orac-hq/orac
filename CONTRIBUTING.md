@@ -22,7 +22,7 @@ Do the steps in the README first. Then run this before each commit:
 mix precommit
 ```
 
-It compiles Orac, formats the code, and runs all the tests. They need no device and no account, and they run on macOS and on Linux. GitHub runs the same checks for each pull request.
+It compiles Orac, writes the tables of [docs/files.md](docs/files.md) from the code, formats the code, and runs all the tests. They need no device and no account, and they run on macOS and on Linux. GitHub runs the same checks for each pull request.
 
 ## Make one file with all of Orac
 
@@ -107,10 +107,11 @@ From then on, git refuses a commit that has one of these words.
 
 | Folder              | What is there                                                                                                                         |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `lib/orac`          | The rooms, the devices, the chat, and the link to Home Assistant                                                                      |
+| `lib/orac`          | The files of a house, its rooms and devices, the chat, and the link to Home Assistant                                                 |
 | `lib/orac_web`      | The pages                                                                                                                             |
 | `assets`            | The JavaScript and the styles of the pages                                                                                            |
 | `priv`              | The files of the made-up house, in `priv/made-up-house`, and the types of device that Orac knows, in `priv/types`                     |
+| `docs`              | The page on [the files of a house](docs/files.md), and the pictures of the README                                                     |
 | `test`              | The tests, with a made-up Home Assistant and a made-up Claude for them                                                                |
 | `native/apple/Orac` | The app for the iPhone, the iPad and the Mac. Its [README](native/apple/Orac/README.md) says how to build it                          |
 | `packaging`         | How Orac becomes one file, an image and an app, and the licences of the work of others in it                                          |

@@ -7,6 +7,16 @@
 
 Orac is new. [Its page on GitHub](https://github.com/builtwith-orac/orac) says what it can do so far.
 
+## The files of your house
+
+At first, Orac says "Orac is not set up yet." It reads your house from small text files, one for each device, and you write them. [This page](https://github.com/builtwith-orac/orac/blob/main/docs/files.md) has every line that they can have.
+
+1. Install the app `Samba share` in Home Assistant, as its own page says. Then your computer can open the folders of Home Assistant.
+2. On your computer, open the folder `app_configs`, and in it the folder whose name ends in `_orac`.
+3. Make a folder `home` there, and in `home` a folder for each room, eg `living-room`. The files of your devices go into these.
+
+Orac takes in a file about 2 seconds after you save it. If a line in it is wrong, `Log` on the page of this app says which one, and what to write.
+
 ## Phones and tablets
 
 In the sidebar, each person has signed in to Home Assistant. Orac also has a page with no login, for the phones and the tablets at home. That page is closed until you open it:
