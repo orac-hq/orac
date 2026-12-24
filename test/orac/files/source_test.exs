@@ -5,7 +5,7 @@ defmodule Orac.Files.SourceTest do
 
   # The kind and the id of each file, and the messages.
   defp all(paths) do
-    {sources, mistakes} = Source.all(Map.new(paths, &{&1, ""}))
+    {sources, _misplaced, mistakes} = Source.all(Map.new(paths, &{&1, ""}))
     {for(source <- sources, do: {source.kind, source.id}), Enum.map(mistakes, &Mistake.message/1)}
   end
 
@@ -74,7 +74,7 @@ defmodule Orac.Files.SourceTest do
     assert all(paths) == {[], []}
   end
 
-  @in_no_room "put this file into the folder of its room, or into anywhere if it belongs to the whole house"
+  @in_no_room "put this file into the folder of its room, or into the folder anywhere if it belongs to the whole house"
   @no_activity "put this file into the folder activities of its room or of the house"
   @only_types "put types and their panels into meta/types, and nothing else into meta"
 
@@ -107,6 +107,8 @@ defmodule Orac.Files.SourceTest do
         {"home/house.location", "house.location: call this file home.location, as its folder"},
         {"home/loft/home.location",
          "loft/home.location: put this file beside the folders of the rooms"},
+        {"types/lg.device", "lg.device: put types and their panels into meta/types"},
+        {"types/lg.orac", "lg.orac: put types and their panels into meta/types"},
         {"meta/lg.device", "meta/lg.device: " <> @only_types},
         {"meta/types/tvs/lg.device", "meta/types/tvs/lg.device: " <> @only_types},
         {"meta/types/watch.activity", "meta/types/watch.activity: " <> @only_types},
@@ -119,7 +121,8 @@ defmodule Orac.Files.SourceTest do
   end
 
   test "failure: a text that is not UTF-8 cannot be read" do
-    {sources, [mistake]} = Source.all(%{"home/loft/lamp.device" => <<"name: K", 0xFC, "che">>})
+    {sources, [], [mistake]} =
+      Source.all(%{"home/loft/lamp.device" => <<"name: K", 0xFC, "che">>})
 
     assert sources == []
     assert Mistake.message(mistake) == "loft/lamp.device: save this file as UTF-8"

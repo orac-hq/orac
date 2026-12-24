@@ -24,12 +24,13 @@ defmodule Orac.Files do
   """
   @spec read(files(), Entities.names()) :: {[Place.t()], [Mistake.t()]}
   def read(files, names \\ nil) do
-    {sources, misplaced} = Source.all(files)
-    {by_orac, []} = Source.all(Standard.files())
+    {sources, misplaced, mistakes} = Source.all(files)
+    {by_orac, [], []} = Source.all(Standard.files())
     {catalog, wrong_types} = Catalog.read(sources, by_orac)
 
     read =
-      for source <- sources, lines?(source), do: {source, Fields.read(source.kind, source.text)}
+      for(source <- sources, lines?(source), do: {source, Fields.read(source.kind, source.text)}) ++
+        for(source <- misplaced, do: {source, {:lost, []}})
 
     unreadable = for {source, {_fields, wrong}} <- read, one <- wrong, do: {source, one}
 
@@ -45,7 +46,10 @@ defmodule Orac.Files do
       each(activities, &activity_panel(&1, of_activities, devices))
 
     {houses, wrong_place_panels} = each(houses, &house(&1, rooms, devices ++ activities, panels))
-    alone = alone(panels, devices ++ rooms ++ houses) ++ alone(of_activities, activities)
+
+    alone =
+      alone(panels, devices ++ rooms ++ houses, {:activity, activities}) ++
+        alone(of_activities, activities, {:device, devices})
 
     wrong =
       Enum.concat([
@@ -59,7 +63,7 @@ defmodule Orac.Files do
         alone
       ])
 
-    {houses, mistakes(misplaced ++ Enum.map(wrong, &mistake/1))}
+    {houses, mistakes(mistakes ++ Enum.map(wrong, &mistake/1))}
   end
 
   defp lines?(source), do: source.kind in [:device, :activity, :room, :location]
@@ -224,15 +228,20 @@ defmodule Orac.Files do
     {Place.arrange(house, house.rows), wrong_rooms ++ wrong}
   end
 
-  # The panels of something that is not there.
-  defp alone(panels, things) do
+  # The panels of something that is not there, and those of a thing of the other kind, which has another folder.
+  defp alone(panels, things, {kind, others}) do
     ids = for thing <- things, do: thing.id
+    others = for other <- others, do: other.id
 
     for {id, source} <- panels, id not in ids do
       alike = for other <- ids, Path.dirname(other) == source.folder, do: Path.basename(other)
 
-      {source,
-       {nil, "there is no #{source.name} beside this panel#{Word.hint(source.name, alike)}"}}
+      text =
+        if id in others,
+          do: "put this file into the folder #{Source.folder(kind, id)}",
+          else: "there is no #{source.name} beside this panel#{Word.hint(source.name, alike)}"
+
+      {source, {nil, text}}
     end
   end
 end

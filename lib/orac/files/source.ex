@@ -56,22 +56,25 @@ defmodule Orac.Files.Source do
   @doc """
   The files that Orac knows, in the order of their paths, and what is wrong with the place of the others.
 
+  `misplaced` has the devices and the activities that are in a wrong folder of their house. They count for nothing. But
+  another file can name one, and then that line is not wrong too.
+
   A file with another ending is none of ours. One that begins with a dot is none either: macOS and network drives leave
   such files behind.
   """
-  @spec all(Orac.Files.files()) :: {[t()], [Mistake.t()]}
+  @spec all(Orac.Files.files()) :: {[t()], misplaced :: [t()], [Mistake.t()]}
   def all(files) do
-    {sources, mistakes} =
+    read =
       for {path, text} <- Enum.sort(files),
           parts = String.split(path, "/", trim: true),
           not Enum.any?(parts, &hidden?/1),
-          source = source(kind(path), parts, text) do
-        source
-      end
-      |> Enum.split_with(&is_struct(&1, __MODULE__))
+          do: source(kind(path), parts, text)
 
-    {sources, twice} = once(sources)
-    {sources, mistakes ++ twice}
+    {sources, twice} = once(for {%__MODULE__{} = source, nil} <- read, do: source)
+    there = for source <- sources, do: source.id
+    misplaced = for {%{id: id} = source, %Mistake{}} <- read, id not in there, do: source
+
+    {sources, misplaced, for({_source, %Mistake{} = wrong} <- read, do: wrong) ++ twice}
   end
 
   @doc "Whether the name of a file has an ending that Orac knows."
@@ -101,16 +104,24 @@ defmodule Orac.Files.Source do
     end
   end
 
+  @doc "The folder of the file of a thing, as a person sees it in the house, eg `\"loft/activities\"`."
+  @spec folder(:device | :activity, id :: String.t()) :: String.t()
+  def folder(kind, id) do
+    [_house | path] = kind |> path(id) |> Path.dirname() |> Path.split()
+    Path.join(path)
+  end
+
   @doc "Whether nobody looks at a file or a folder with this name, and at what is in it."
   @spec hidden?(name :: String.t()) :: boolean()
   def hidden?(name), do: String.starts_with?(name, ".")
 
   defp kind(path), do: @kinds[path |> Path.extname() |> String.downcase()]
 
+  # The source of a file, and what is wrong with its place.
   defp source(_kind, parts, {:error, reason}),
-    do: mistake(parts, "Orac cannot read this: #{:file.format_error(reason)}")
+    do: {nil, mistake(parts, "Orac cannot read this: #{:file.format_error(reason)}")}
 
-  defp source(nil, _parts, _text), do: nil
+  defp source(nil, _parts, _text), do: {nil, nil}
 
   defp source(kind, parts, text) do
     {folders, [file]} = Enum.split(parts, -1)
@@ -119,10 +130,10 @@ defmodule Orac.Files.Source do
     with :ok <- readable(parts, text),
          {:ok, path} <- slugs(folders ++ [name]),
          {folder, place} = folder(Enum.drop(path, -1)),
-         {:ok, kind, id} <- about(kind, folder, place, List.last(path)) do
+         {kind, id, wrong} <- about(kind, folder, place, List.last(path)) do
       {location, file} = in_location(parts)
 
-      %__MODULE__{
+      source = %__MODULE__{
         kind: kind,
         id: Enum.join(id, "/"),
         folder: Enum.join(place, "/"),
@@ -132,8 +143,10 @@ defmodule Orac.Files.Source do
         file: file,
         text: text
       }
+
+      {source, wrong && mistake(parts, wrong)}
     else
-      {:error, text} -> mistake(parts, text)
+      {:error, text} -> {nil, mistake(parts, text)}
     end
   end
 
@@ -172,30 +185,39 @@ defmodule Orac.Files.Source do
 
   defp folder(_deeper), do: {:nowhere, []}
 
-  # What a file is about: its kind, and the parts of its id. One with the name of its folder is about the room or the house.
-  defp about(:device, :types, [], name), do: {:ok, :type, [name]}
-  defp about(:panel, :types, [], name), do: {:ok, :type_panel, [name]}
+  # What a file is about: its kind, the parts of its id, and what is wrong with its folder. One with the name of its folder
+  # is about the room or the house.
+  defp about(:device, :types, [], name), do: {:type, [name], nil}
+  defp about(:panel, :types, [], name), do: {:type_panel, [name], nil}
 
   defp about(kind, :house, [house], house) when kind in [:location, :panel],
-    do: {:ok, kind, [house]}
+    do: {kind, [house], nil}
 
   defp about(kind, :room, [_house, room] = place, room) when kind in [:room, :panel],
-    do: {:ok, kind, place}
+    do: {kind, place, nil}
 
   defp about(kind, _folder, [_house, _room], "off") when kind in [:device, :activity, :panel],
     do: {:error, "Off is the tile that turns the room off, so give this file another name"}
 
   defp about(kind, folder, place, name)
        when kind in [:device, :panel] and folder in [:room, :anywhere],
-       do: {:ok, kind, place ++ [name]}
+       do: {kind, place ++ [name], nil}
 
-  defp about(:activity, :activities, place, name), do: {:ok, :activity, place ++ [name]}
-  defp about(:panel, :activities, place, name), do: {:ok, :activity_panel, place ++ [name]}
+  defp about(:activity, :activities, place, name), do: {:activity, place ++ [name], nil}
+  defp about(:panel, :activities, place, name), do: {:activity_panel, place ++ [name], nil}
+
+  defp about(kind, folder, [_house | _room] = place, name) when kind in [:device, :activity],
+    do: {kind, place ++ [name], goes(kind, folder, place, name)}
+
   defp about(kind, folder, place, name), do: {:error, goes(kind, folder, place, name)}
 
   # Where a file goes that Orac does not look for in this folder.
   defp goes(_kind, folder, _place, _name) when folder in [:meta, :types],
     do: "put types and their panels into #{@meta}/#{@types}, and nothing else into #{@meta}"
+
+  # It is easy to forget the folder around the types.
+  defp goes(kind, :house, [@types], _name) when kind in [:device, :panel],
+    do: "put types and their panels into #{@meta}/#{@types}"
 
   defp goes(:location, :house, [house], _name),
     do: "call this file #{house}.location, as its folder"
@@ -225,7 +247,7 @@ defmodule Orac.Files.Source do
 
   defp goes(:device, _folder, _place, _name),
     do:
-      "put this file into the folder of its room, or into #{@anywhere} if it belongs to the whole house"
+      "put this file into the folder of its room, or into the folder #{@anywhere} if it belongs to the whole house"
 
   defp goes(:panel, _folder, _place, _name),
     do: "put this file beside its device or its activity, or into the folder of its room"

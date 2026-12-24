@@ -532,7 +532,9 @@ defmodule Orac.FilesTest do
       assert things["home/bedroom/watch-roku"].rows == [[{:key, :home, nil}, {:key, :ok, nil}]]
     end
 
-    test "failure: the one of an activity does not count beside the devices", %{things: before} do
+    test "failure: one in the wrong folder of its room says which folder is the right one", %{
+      things: before
+    } do
       files = %{
         "home/tv-room/watch-tv.orac" => "Guide\n",
         "home/tv-room/activities/sonos.orac" => "Mute\n"
@@ -542,8 +544,8 @@ defmodule Orac.FilesTest do
       assert changed(before, things) == []
 
       assert messages == [
-               "tv-room/activities/sonos.orac: there is no sonos beside this panel",
-               "tv-room/watch-tv.orac: there is no watch-tv beside this panel"
+               "tv-room/activities/sonos.orac: put this file into the folder tv-room",
+               "tv-room/watch-tv.orac: put this file into the folder tv-room/activities"
              ]
     end
 
@@ -794,6 +796,42 @@ defmodule Orac.FilesTest do
                "home/tv-room",
                "home/blankets"
              ]
+    end
+
+    test "failure: a person reads about a thing in the wrong folder once, also when other files name it" do
+      files = %{
+        "home/loft/lamp.device" => "type: light\nentity: light.loft\n",
+        "home/loft/watch-tv.activity" => "name: Watch TV\nstart:\n  - bedroom/roku: Home\n",
+        "home/loft/loft.orac" => "Watch TV, Lamp\n",
+        "home/tree.device" => "type: switch\nentity: switch.tree\n",
+        "home/anywhere/all-lamps.device" => "type: group\ndevices: loft/lamp, tree\n"
+      }
+
+      %{messages: messages, things: things} = read(change(files))
+
+      assert messages == [
+               "loft/watch-tv.activity: put this file into the folder activities of its room or of the house",
+               "tree.device: put this file into the folder of its room, or into the folder anywhere if it belongs to the whole house"
+             ]
+
+      assert things["home/all-lamps"].members == ["home/loft/lamp"]
+      refute is_map_key(things, "home/loft/watch-tv")
+    end
+
+    test "failure: a thing in both folders counts in the right one" do
+      files = %{
+        "home/loft/activities/party.activity" => "start:\n  - bedroom/roku: Home\n",
+        "home/loft/party.activity" => "start:\n  - bedroom/roku: Back\n",
+        "home/loft/loft.orac" => "Party\n"
+      }
+
+      %{messages: messages, things: things} = read(change(files))
+
+      assert messages == [
+               "loft/party.activity: put this file into the folder activities of its room or of the house"
+             ]
+
+      assert for(%{key: key} <- things["home/loft/party"].start, do: key) == [:home]
     end
 
     for {line, says} <- [
