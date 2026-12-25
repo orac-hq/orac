@@ -16,7 +16,7 @@ private struct TalkView: ViewModifier {
         Button("Allow") { talk.answer(true) }
       } message: {
         Text(
-          "What you say goes to Anthropic, the company that makes Claude. So do the names in your house, and what is on."
+          "What you say goes to Anthropic, the company that makes Claude. So do the names in your house, what is on, and what plays."
         )
       }
       .alert(talk.trouble?.words ?? "", isPresented: hasTrouble) {
