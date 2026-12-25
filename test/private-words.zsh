@@ -56,6 +56,7 @@ cp "$here"/.githooks/* .githooks/
 git config core.hooksPath .githooks
 git add -A
 
+refused 'with nothing behind it, it says how to use it' 'private-words staged' bin/private-words
 refused 'with no list, a commit is refused' 'no list of words is set' git commit -q -m 'Start'
 git config orac.privateWords "$folder/words"
 passes 'a clean first commit passes' git commit -q -m 'Start'

@@ -18,6 +18,8 @@
 setopt err_exit no_unset pipe_fail
 export LC_ALL=C
 
+# In a function, $0 is the name of the function.
+readonly me=${0:A}
 readonly nothing=0000000000000000000000000000000000000000
 integer found=0
 
@@ -27,7 +29,7 @@ fail() {
 }
 
 usage() {
-  sed -n '2,/^$/s/^# \{0,1\}//p' "$0"
+  sed -n '2,/^$/s/^# \{0,1\}//p' "$me"
 }
 
 read_lists() {
