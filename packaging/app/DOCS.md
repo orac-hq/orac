@@ -83,7 +83,7 @@ Two limits hold the cost down:
 You can also speak to Orac, through a voice assistant in Home Assistant. You speak into Home Assistant's app on a phone, or into a voice device, eg the Home Assistant Voice Preview Edition. If you have no voice assistant yet, make one with `Whisper` and `Piper`, as [Home Assistant's page](https://www.home-assistant.io/voice_control/voice_remote_local_assistant/) says. These two use up to 1.5 GB of memory together. The voice also needs your key for Claude, as above. This part is new, and nobody has used it in a real home yet.
 
 1. In Home Assistant, open `Settings` and `Devices & services`. On the card `Orac`, push `Add`, and then `Submit`. If that card is not there, restart Home Assistant once.
-2. Open `Settings` and `Voice assistants`, and there your assistant. Under `Conversation agent`, choose `Orac`. Under `Speech-to-text`, take one that writes down every sentence, eg `Whisper` or `Home Assistant Link`. `Speech-to-Phrase` knows only its own phrases. Under `Text-to-speech`, take a voice, eg `Piper`.
+2. Open `Settings` and `Voice assistants`, and there your assistant. Under `Conversation agent`, choose `Orac`. Under `Speech-to-text`, take one that writes down every sentence, eg `faster-whisper`, which is Whisper, or `Home Assistant Link`. `speech-to-phrase` knows only its own phrases. Under `Text-to-speech`, take eg `piper`.
 3. Turn `Prefer handling commands locally` off, and push `Update`. If it is on, Home Assistant does some commands without Orac. Then nobody asks before a freezer goes off.
 
 Orac does most commands at once, and says so in one short line, eg "Reading Lamp on." After `louder` or `pause`, it says nothing. It asks aloud before these go off:
