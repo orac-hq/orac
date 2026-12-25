@@ -15,11 +15,12 @@ Orac is one remote control for the whole house. It is a web page, so it works on
 
 Orac reaches a device through Home Assistant, also one behind a Harmony Hub.
 
-| Device                                                                                                           | What it has in Orac            |
-| ---------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| Apple TV, Roku, and what is behind a Harmony Hub                                                                 | A whole remote                 |
-| Android TV, Google TV, Fire TV, Xbox, and a TV from LG, Panasonic, Philips, Samsung or Sony, or with Roku inside | A whole remote (not tried yet) |
-| Every other TV in Home Assistant, eg one from Vizio                                                              | On, Off, the volume and Mute   |
+| Device                                                                                                           | What it has in Orac                                                   |
+| ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Apple TV, Roku, and what is behind a Harmony Hub                                                                 | A whole remote                                                        |
+| Android TV, Google TV, Fire TV, Xbox, and a TV from LG, Panasonic, Philips, Samsung or Sony, or with Roku inside | A whole remote (not tried yet)                                        |
+| Every other TV or player in Home Assistant, eg a TV from Vizio or a Chromecast                                   | On, Off and the volume, and also Play, Pause and Skip (not tried yet) |
+| A speaker in Home Assistant, eg a Sonos                                                                          | The volume and Mute, and also Play, Pause and Skip (not tried yet)    |
 
 "Not tried yet" means that nobody has pushed these keys at a real device. If you have one, [you can help](CONTRIBUTING.md#add-a-type-for-your-tv-or-your-player).
 

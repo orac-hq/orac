@@ -86,7 +86,7 @@ entity: light.living_room_lamp
 
 A scene and a script get no file. Neither does a thing that is hidden or disabled in Home Assistant.
 
-A Harmony Hub gets none either. You write the files of its devices and of its activities yourself, with the lines `hub` and `hub name`.
+A Harmony Hub gets none either. You write the files of its devices and of its activities yourself, with the lines `hub` and `hub name`. [A house with a Harmony Hub](harmony-hub.md) shows how.
 
 Orac writes only when it has a Home Assistant. Without one, eg in the made-up house, the files stay as they are.
 
@@ -262,6 +262,8 @@ With no line `name`, an activity has the name of its file, eg `Film Night` for `
 
 A player with an entity of its own needs no file for this, because Orac makes the activity by itself. A TV brings one too, eg `Watch TV`, in a room with no player and no hub. A file with the same name takes its place, eg `watch-apple-tv.activity` for the player in `apple-tv.device`.
 
+For music, `remote` can also name a speaker of Home Assistant, eg `remote: sonos`. The page `Remote` then has its volume, Play, Pause and Skip. With no hub, such an activity also needs a step below `start`.
+
 Orac also makes the `Off` of the room, when a TV or a player there can go off. A Roku box is awake while it has power, so a room with only a Roku has no `Off`.
 
 ## A room: `.room`
@@ -392,6 +394,8 @@ When the TV has been on once, Orac knows its names. If one in your files is not 
 - **Something is missing,** because Orac takes it for another thing in its room. Give one of the two a new name in Home Assistant. If that does not help, put a file for the missing one into the folder.
 
 A TV, a player or a box behind a hub has every key that its type can have. One that Home Assistant reaches has only the keys in the file of its type, and as a rule On, Off and the volume. So a `samsung-tv` has one key `HDMI`, and none for each socket. A `tv` has no arrows and no inputs. To add them, write the commands of its integration below `keys` and `inputs`, as in the file of `samsung-tv`.
+
+**A device with no remote in Home Assistant,** eg a Chromecast or a Sonos, also has Play, Pause, Stop and Skip. No file needs a line for that. A key is dim while the device does not take it, eg Pause while nothing plays, and a key that it never takes is not there. If you write commands below `keys`, write Play and Pause there too, because Orac then takes them only from your file. A Chromecast has its volume, and no Mute yet.
 
 ## A type of your own: a `.device` file in `meta/types/`
 

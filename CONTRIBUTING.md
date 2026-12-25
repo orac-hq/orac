@@ -95,11 +95,11 @@ Write the address there that your browser shows for Home Assistant. That of a ne
 
 ## Add a type for your TV or your player
 
-A type is a small text file with the keys of one make, eg [`samsung-tv`](priv/types/samsung-tv.device). A TV without one has only On, Off, the volume and Mute in Orac. [This table](docs/files.md#the-types) has every type, and it says which ones are not tried yet.
+A type is a small text file with the keys of one make, eg [`samsung-tv`](priv/types/samsung-tv.device). A TV without one has no arrows and no `OK` in Orac. [This table](docs/files.md#the-types) has every type, and it says which ones are not tried yet.
 
 If your device has a type that is not tried yet, push each key once, and look at the device. Then open an issue with the model, the keys that work, and those that do nothing. That alone helps.
 
-You can make a type for a device that has a `remote` in Home Assistant, eg `remote.living_room`. Kodi has none, for example. Orac needs new code for such a device, so open an issue first.
+You can make a type for a device that has a `remote` in Home Assistant, eg `remote.living_room`. Kodi has none, for example. Arrows for such a device need new code in Orac, so open an issue first.
 
 This is how you make a type, or put one right. For that, Orac runs [with your own home](#run-it-with-your-own-home).
 
@@ -117,7 +117,7 @@ This is how you make a type, or put one right. For that, Orac runs [with your ow
    - **The first line** says what it is, with a full stop. This sentence goes into the table.
    - **`type`** is the type that yours builds on: `tv`, `player`, or `tv-box` for a box with channels.
    - **`fits`** is the last part of the address of the integration's page in Home Assistant. A new device from there then gets your type by itself.
-   - **`keys`** has a line for each key: [the word on Orac's page](docs/files.md#a-type-of-your-own-a-device-file-in-metatypes), and then the command. The page of the integration has the commands, eg [the one for Philips](https://www.home-assistant.io/integrations/philips_js/#remote). The arrows, `OK` and `Back` have to be there.
+   - **`keys`** has a line for each key: [the word on Orac's page](docs/files.md#a-type-of-your-own-a-device-file-in-metatypes), and then the command. The page of the integration has the commands, eg [the one for Philips](https://www.home-assistant.io/integrations/philips_js/#remote). The arrows, `OK` and `Back` have to be there. Write Play and Pause too, because a device with commands of its own gets these two only from its file.
 
 2. Leave out a command that you do not know, and one that starts the device again or changes how it is set up. Leave out On, Off and Power too, because Orac turns the device on and off through Home Assistant.
 3. Find the file that has the entity of your device, eg `media_player.living_room`. Write the name of your type into it, eg `type: acme-tv`. Push each key once, and take out what does nothing. If the device has no volume of its own, write `without: Volume`.
