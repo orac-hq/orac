@@ -637,6 +637,22 @@ defmodule Orac.ChatTest do
                results(asked())
     end
 
+    # Nobody knows when it comes back, and nothing starts it.
+    @tag in_house: [rooms: [@snug]]
+    test "failure: so it does when only the player of the room is away", %{
+      house: house,
+      chat: chat
+    } do
+      report(house, :old_samsung_tv, "on")
+      report(house, :apple_tv, "playing")
+      report(house, :apple_tv, "unavailable")
+      :ok = Chat.say(chat, "Up", "home/the-snug")
+      calls(asked(), [press("home/the-snug", ["up"])])
+
+      assert [%{is_error: true, content: "Taken: 0 of 1. The app cannot reach it now."}] =
+               results(asked())
+    end
+
     test "success: a key for the sound tells Claude the level from before", %{chat: chat} do
       :ok = Chat.say(chat, "Louder", "home/the-den")
       calls(asked(), [press("home/the-den", "home/the-den/speaker", ["volume_up"])])

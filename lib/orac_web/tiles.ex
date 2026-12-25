@@ -249,9 +249,9 @@ defmodule OracWeb.Tiles do
   def state(%{state: state}, _room), do: state
 
   @doc """
-  The name of what is away while the remote of this room can do nothing: the one thing that does not answer, or else the
-  room. It is `nil` while the activity that runs answers. While none runs, it is `nil` when one of them can start. The whole
-  house has no remote.
+  The name of what is away while the remote of this room does not work: the one thing that does not answer, or else the room.
+  Where only a part of the room is away, it is the first thing that the activity needs. It is `nil` while the activity that
+  runs answers. While none runs, it is `nil` when one of them can start. The whole house has no remote.
   """
   @spec away([Room.t()], Room.t()) :: String.t() | nil
   def away(_rooms, %Room{house?: true}), do: nil
@@ -265,6 +265,7 @@ defmodule OracWeb.Tiles do
     if needed != [] and not Enum.any?(needed, & &1.answering?) do
       case not_answering(room, needed) do
         [one] -> one
+        [first | _more] when remote != nil and room.answering? -> first
         _none_or_more -> name
       end
     end

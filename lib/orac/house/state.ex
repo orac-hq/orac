@@ -424,11 +424,14 @@ defmodule Orac.House.State do
     %{state | started: started}
   end
 
-  # An activity can have steps of its own for its end. Then those turn the room off.
+  # An activity can have steps of its own for its end. Then those turn the room off. A player that is away does not say that it
+  # is off, so the room goes off then as with no such steps, and only the lamps do what the end says.
   defp for_the_end(state, plan, %{stops: stops} = off) when stops != %{} do
     with {:ok, %{id: id}, _progress} <- activity(state, plan),
          %{^id => stop} <- stops do
-      Map.merge(off, stop)
+      {:ok, tile} = Plan.tile(plan, id)
+      was_on? = own_state(state, plan, tile) == :was_on
+      if was_on?, do: %{off | parts: stop.parts}, else: Map.merge(off, stop)
     else
       _nothing_runs_or_no_such_steps -> off
     end
@@ -1100,6 +1103,7 @@ defmodule Orac.House.State do
     later = Enum.filter(others, & &1.waits?)
 
     cond do
+      shown == :was_on -> {:error, :no_answer}
       shown in [:on, :changing] and not again?(state, tile, shown) -> {:ok, [], state}
       shown == :on -> {:ok, actions, state}
       not tile.runs? and wakes?(state, room) -> {:ok, actions, look_out(state, tile, actions)}
@@ -1464,6 +1468,13 @@ defmodule Orac.House.State do
   # What an entity said last, also when it is away now.
   defp said?(state, {entity, states}), do: state.heard[entity].state in states
 
+  # The last word of a player still counts while it is away, whatever its remote says: Home Assistant reports the two one after
+  # the other. That of a TV does not, because a TV that is away can be off.
+  defp held?(state, plan, {entity, _states} = condition) do
+    one = Enum.find(plan.things, &(&1.player == entity))
+    not Appliance.is?(one, "tv") and said?(state, condition) and answers(state, entity) != :ok
+  end
+
   defp answers(%{linked?: true, heard: heard}, entity) do
     case heard[entity] do
       %{away?: false} -> :ok
@@ -1554,7 +1565,7 @@ defmodule Orac.House.State do
   # How far a tile is, as a screen shows it.
   defp shown(state, plan, %{runs?: true} = tile) do
     case own_state(state, plan, tile) do
-      :on -> if fits_best?(state, plan, tile), do: :on, else: :off
+      on when on in [:on, :was_on] -> if fits_best?(state, plan, tile, on), do: :on, else: :off
       so_far -> so_far
     end
   end
@@ -1589,14 +1600,16 @@ defmodule Orac.House.State do
 
   defp so_far({thing, key}, state, _plan, _tile), do: OnOff.step(thing, key, state)
 
-  # The activities of a plan stand in the order in which they fit. Two of them with nothing in common can both be on.
-  defp fits_best?(state, plan, %{id: id, on: on}) do
-    alike =
+  # The activities of a plan stand in the order in which they fit. Two of them with nothing in common can both be on. One that
+  # was on before its player went away comes after each one that is on, but not when a person started it last.
+  defp fits_best?(state, plan, %{id: id, on: on}, so_far) do
+    others =
       for one <- plan.activities,
           {:ok, tile} = Plan.tile(plan, one.id),
-          alike?(tile.on, on),
-          own_state(state, plan, tile) == :on,
-          do: tile.id
+          so_far == :was_on or alike?(tile.on, on),
+          do: {own_state(state, plan, tile), tile.id}
+
+    alike = for now <- [:on, :was_on], {^now, id} <- others, do: id
 
     case Enum.find(state.started, &(&1.id in alike)) do
       nil -> List.first(alike, id) == id
@@ -1626,10 +1639,16 @@ defmodule Orac.House.State do
   defp own_state(_state, _plan, %{on: nil}, _request), do: nil
   defp own_state(_state, _plan, _tile, {:tile, _other, :changing}), do: :off
 
-  # A room that does not answer keeps what it said last.
-  defp own_state(state, plan, %{on: {:all, conditions}}, _request) do
-    so? = if room_answers(state, plan) == :ok, do: &holds?/2, else: &said?/2
-    if Enum.all?(conditions, &so?.(state, &1)), do: :on, else: :off
+  # A room that does not answer keeps what it said last. So does an activity whose player is away alone, and that is `:was_on`.
+  defp own_state(state, plan, %{on: {:all, conditions}} = tile, _request) do
+    all? = &Enum.all?(conditions, &1)
+
+    cond do
+      room_answers(state, plan) != :ok -> if all?.(&said?(state, &1)), do: :on, else: :off
+      all?.(&holds?(state, &1)) -> :on
+      tile.runs? and all?.(&(holds?(state, &1) or held?(state, plan, &1))) -> :was_on
+      true -> :off
+    end
   end
 
   defp own_state(state, _plan, tile, _request), do: reported(tile.on, state.heard[tile.entity])
@@ -1713,7 +1732,7 @@ defmodule Orac.House.State do
       id: controls.id,
       name: controls.name,
       is: controls.is,
-      state: if(thing_answers(state, plan, controls) == :ok, do: nil, else: :no_answer),
+      state: device_state(state, plan, controls, keys),
       has: controls.has,
       keys: keys,
       asks: asks,
@@ -1725,6 +1744,17 @@ defmodule Orac.House.State do
       panel: controls.panel,
       words: controls.words
     }
+  end
+
+  # A player or a speaker is away when nothing of its own answers, also while its room does. A TV that is away can be off. A
+  # stick that has its power from its TV is away too then, but its On works.
+  defp device_state(state, plan, %{is: is} = controls, keys) do
+    cond do
+      thing_answers(state, plan, controls) != :ok -> :no_answer
+      "tv" in is or here_answers(state, controls) == :ok -> nil
+      keys -- Key.sound() != [] -> nil
+      true -> :no_answer
+    end
   end
 
   # What a person can pause here, or go on with. `keys` are those that work now.

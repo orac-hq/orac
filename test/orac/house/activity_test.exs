@@ -403,6 +403,27 @@ defmodule Orac.House.ActivityTest do
       {actions, _state} = push(state, loft, @film_night)
       assert actions == [{"remote.loft_apple_tv", "wakeup"}, {"light.loft", "light.turn_off"}]
     end
+
+    # Its player does not say that it is off, and nobody waits for that.
+    test "success: with its player away, the room goes off by its television, and the lamp does what the end says" do
+      loft = plan(film_night(), @loft)
+      {_actions, state} = push(heard(), loft, @film_night)
+
+      gone = %{
+        "media_player.loft_apple_tv" => "unavailable",
+        "remote.loft_apple_tv" => "unavailable"
+      }
+
+      off = @loft <> "/off"
+      {actions, state} = state |> hear(@loft_on) |> hear(gone) |> push(loft, off)
+
+      assert actions == [
+               {"media_player.loft_tv", "media_player.turn_off"},
+               {"light.loft", "light.turn_on"}
+             ]
+
+      assert %{state: :on} = state |> hear("media_player.loft_tv", "off") |> tile(loft, off)
+    end
   end
 
   describe "a question before it" do

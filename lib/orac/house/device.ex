@@ -9,9 +9,10 @@ defmodule Orac.House.Device do
     can have types of their own, so a screen takes the first one that it knows. A group is a `"group"` first, and then what
     all its things are, eg `["group", "light"]`.
   - `state`: what the tile of the device shows, as in `Orac.House.Tile`, or `:no_answer` while the device does not answer.
-    A TV, a player and a speaker do not answer while their room does not. A group is `:on` while anything in it is on. It
-    is `nil` when the device answers and nobody knows whether it is on: so for a TV, a player and a speaker, and for a
-    thing that cannot say so.
+    A TV, a player and a speaker do not answer while their room does not. A player and a speaker also do not answer while
+    nothing of their own does, and no key works but those for the sound. A TV that is away can be off. A group is `:on`
+    while anything in it is on. It is `nil` when the device answers and nobody knows whether it is on: so for a TV, a player
+    and a speaker, and for a thing that cannot say so.
   - `members`: the ids of what is in a group, in its order, without what nobody sees. Each of them is a device of its own,
     and it can be in another room. For anything else, this is empty.
   - `has`: every key of this device, as `Orac.House.Key` names them, and then the ones that only its own files have, by

@@ -270,6 +270,16 @@ defmodule OracWeb.TilesTest do
       assert Tiles.away([another], another) == nil
     end
 
+    test "failure: where the rest of the room answers, it is the first of several things" do
+      hall = running_hall(answering?: false, silent: ["Box", "Speaker", "Lamp"])
+      assert Tiles.away([hall], hall) == "Box"
+    end
+
+    test "success: it is nothing while only a lamp of the activity is away" do
+      hall = running_hall(answering?: true, silent: ["Lamp"])
+      assert Tiles.away([hall], hall) == nil
+    end
+
     test "success: the whole house has no remote, so there it is nothing" do
       house = %{silent_hall() | house?: true}
       assert Tiles.away([house], house) == nil
@@ -279,6 +289,13 @@ defmodule OracWeb.TilesTest do
       [watch_tv] = @hall.tiles
       hall = %{@hall | answering?: false, tiles: [%{watch_tv | answering?: false}]}
       with_device(hall, "hall/tv", &%{&1 | is: ["lg-tv", "tv"], state: :no_answer})
+    end
+
+    # Its one activity runs, and `says` is what its tile says of itself.
+    defp running_hall(says) do
+      [%{id: id} = watch_tv] = @hall.tiles
+      remote = %Remote{id: id, name: "", state: :on, keys: []}
+      %{@hall | remote: remote, tiles: [struct!(watch_tv, [state: :on] ++ says)]}
     end
 
     defp with_activity(hall, %Tile{id: id} = tile),

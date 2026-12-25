@@ -12,8 +12,9 @@ defmodule Orac.House.Tile do
       shows this. `Orac.House` says what comes then.
     - `nil`: the tile has no state to show.
 
-    An activity with a TV, a player or a speaker is on by these alone, and its lights do not count. One without them is on
-    while each of its lights and rooms is as it wants them.
+    An activity with a TV, a player or a speaker is on by these alone, and its lights do not count. A player or a speaker that
+    goes away leaves it on, and `silent` names it. One without them is on while each of its lights and rooms is as it wants
+    them.
   - `answering?`: whether a push does something now, or finds that all of it is done. While it is `false`, a push gives
     `{:error, :no_answer}`. What plays in an activity has to answer, and else one light or one other room is enough.
   - `silent`: the names of what does not answer in it, or did not do its part of the last push, eg `["Kitchen"]` for an

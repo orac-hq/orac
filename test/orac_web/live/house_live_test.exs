@@ -1634,13 +1634,15 @@ defmodule OracWeb.HouseLiveTest do
     test "failure: a device that is silent, or whose room is, says so", %{conn: conn, test: test} do
       house = TestHouse.start(test)
       page = open(conn, house, "/devices/home/the-den/speaker")
-      TestHouse.report(house, silent("media_player.the_den"))
-      assert page |> element("#nothing") |> render() =~ ">Off, or not answering."
-      assert keys(page) == []
+      before = keys(page)
 
-      TestHouse.report(house, silent("remote.the_den"))
-      assert has_element?(page, "#away", "Not answering.")
-      assert keys_that_work(page) == []
+      for entity <- ["media_player.the_den", "remote.the_den"] do
+        TestHouse.report(house, silent(entity))
+        assert has_element?(page, "#away", "Not answering.")
+        assert keys(page) == before
+        assert keys_that_work(page) == []
+      end
+
       button(page, "KeyD")
       assert_patched(page, "/devices/home/the-den")
     end
@@ -2360,6 +2362,25 @@ defmodule OracWeb.HouseLiveTest do
       TestHouse.runs(house, "home/the-den", "Watch TV")
       refute has_element?(page, "#away")
       assert "ok" in keys_that_work(page)
+    end
+
+    # The television still answers, and so the keys for its sound still work.
+    test "invariant: it also keeps them while only its player is away", %{conn: conn, test: test} do
+      house = TestHouse.start(test)
+      roku = %{"home/The Shed/roku.device" => "type: roku\nentity: media_player.shed_roku"}
+      TestHouse.change_files(house, &Map.merge(&1, roku))
+      TestHouse.telly(house, "on")
+      idle = %{state: "idle", attributes: %{}}
+      both = ["remote.shed_roku", "media_player.shed_roku"]
+      for entity <- both, do: TestHouse.report(house, {:state, entity, idle})
+      page = open(conn, house, "/rooms")
+      page |> element(room_key("home/the-shed")) |> render_click()
+      before = {keys(page), attributes(page, "#tiles .tile", "id")}
+      for entity <- both, do: TestHouse.report(house, silent(entity))
+      assert {keys(page), attributes(page, "#tiles .tile", "id")} == before
+      assert keys_that_work(page) == ["volume_up", "mute", "volume_down"]
+      assert has_element?(page, "#away-now[hidden]", "Roku is not answering.")
+      assert has_element?(page, tile("home/the-shed/watch-roku", "[data-state=no_answer]"))
     end
 
     test "failure: a push on the tile of a silent room opens its remote, and that says what is away",

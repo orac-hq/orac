@@ -64,13 +64,16 @@ defmodule Orac.House.StateTest do
     end
 
     # So a page that shows a device does not have to know its kind.
-    test "invariant: a television and a player answer as long as their room does, and a speaker does so for itself too" do
+    test "invariant: what a hub reaches answers as long as the hub does, and a speaker answers for itself" do
+      away = %{state: "unavailable", attributes: %{}}
       answers = running("Watch Films")
       gone = State.miss(answers, remote())
-      silent = hear(gone, speaker(), %{state: "unavailable", attributes: %{}})
+      silent = hear(gone, speaker(), away)
 
       for {house, states} <- [
             {answers, %{"Television" => nil, "Player" => nil, "Speaker" => nil}},
+            {hear(answers, speaker(), away),
+             %{"Television" => nil, "Player" => nil, "Speaker" => :no_answer}},
             {gone, %{"Television" => :no_answer, "Player" => :no_answer, "Speaker" => nil}},
             {silent,
              %{"Television" => :no_answer, "Player" => :no_answer, "Speaker" => :no_answer}}

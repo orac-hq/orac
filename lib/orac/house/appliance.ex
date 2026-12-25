@@ -144,6 +144,10 @@ defmodule Orac.House.Appliance do
   defp own_entities(%{player: player, remote: remote, sensor: sensor}),
     do: [player, remote, sensor]
 
+  @doc "What answers for the device: its hub, its player and its remote. One of them is enough."
+  @spec answers(t()) :: [entity :: String.t()]
+  def answers(appliance), do: entities(%{appliance | sensor: nil})
+
   @doc """
   The device with only those of its entities that are there, and with only those keys of `player_keys/1` that its player can
   take. It is `nil` when no way to it is left.

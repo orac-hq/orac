@@ -954,13 +954,15 @@ defmodule Orac.Chat.Server do
   defp show_press(state, press), do: {%{state | step: {:press, press}}, press}
 
   # A key that does not work yet, but that comes when what starts in the room is there. A light that does not answer has
-  # nothing to do with that.
+  # nothing to do with that. An activity whose player is away does not start.
   defp comes?(_state, _call, :changing), do: true
   defp comes?(_state, %{device: %{state: now}}, _reason) when now != nil, do: false
 
   defp comes?(state, call, :no_answer) do
-    room = room(state, call.room.id)
-    room.answering? and room.remote != nil
+    %{remote: remote, tiles: tiles} = room = room(state, call.room.id)
+
+    room.answering? and remote != nil and
+      Enum.any?(tiles, &(&1.id == remote.id and &1.answering?))
   end
 
   defp comes?(_state, _call, _reason), do: false

@@ -157,6 +157,90 @@ defmodule Orac.House.ApplianceTest do
     end
   end
 
+  # One look of Home Assistant that brings nothing makes a Roku unavailable until the next one, some seconds later.
+  describe "a player that goes away while its room answers" do
+    setup do
+      playing = heard(samsung_tv: "on", roku: "playing")
+      %{playing: playing, away: hear(playing, :roku, "unavailable")}
+    end
+
+    test "invariant: its activity stays, with the same remote, and only the sound works", %{
+      playing: playing,
+      away: away
+    } do
+      assert %{"watch-roku" => :on, "off" => :off} = tiles(room(away))
+      sound = [:volume_up, :volume_down, :mute]
+      assert room(away).remote == %{room(playing).remote | keys: sound}
+      assert room(hear(away, :roku, "playing")) == room(playing)
+    end
+
+    # Home Assistant reports the player and its remote one after the other, and it promises no order.
+    test "invariant: its remote stays in each step while the two go away and come back", %{
+      playing: playing
+    } do
+      %{id: id, has: has} = room(playing).remote
+      go = snug_reports(:roku, "unavailable", %{})
+      come = snug_reports(:roku, "playing", %{})
+
+      for first <- [go, Enum.reverse(go)], then <- [come, Enum.reverse(come)] do
+        steps = Enum.scan(first ++ then, playing, &one_report/2)
+        for step <- steps, do: assert(%{id: ^id, has: ^has} = room(step).remote)
+        assert room(List.last(steps)) == room(playing)
+      end
+    end
+
+    # With an input, a push could still switch the television to a player that is not there.
+    test "failure: the tile names it, and a push is refused", %{away: away} do
+      watch = "home/the-snug/watch-roku"
+
+      for snug <- [snug(), snug([:samsung_tv, :roku], roku: "input: HDMI")] do
+        tile = away |> State.room(snug) |> Map.fetch!(:tiles) |> Enum.find(&(&1.id == watch))
+        assert %{state: :on, answering?: false, silent: ["Roku"]} = tile
+        assert State.push(away, snug, watch) == {:error, :no_answer}
+      end
+    end
+
+    test "success: with the television off, its activity has ended", %{away: away} do
+      off = room(hear(away, :samsung_tv, "off"))
+      assert %{"watch-roku" => :off, "off" => :on} = tiles(off)
+      assert off.remote == nil
+    end
+
+    test "success: another activity that is on comes first, unless a person started this one last" do
+      both = heard(samsung_tv: "on", apple_tv: "playing", roku: "playing")
+      by_hand = room(hear(both, :apple_tv, "unavailable"))
+      assert %{"watch-apple-tv" => :off, "watch-roku" => :on} = tiles(by_hand)
+      assert by_hand.remote.name == "Watch Roku"
+
+      {:ok, _actions, started} = State.push(both, snug(), "home/the-snug/watch-apple-tv")
+      by_orac = room(hear(started, :apple_tv, "unavailable"))
+      assert %{"watch-apple-tv" => :on, "watch-roku" => :off} = tiles(by_orac)
+      assert by_orac.remote.name == "Watch Apple TV"
+    end
+
+    # A television is away while it is off.
+    test "failure: a player says that it does not answer, and a television does not", %{
+      away: away
+    } do
+      assert states(away) == %{"Television" => nil, "Roku" => :no_answer}
+      no_television = heard(samsung_tv: "unavailable", roku: "idle")
+      assert states(no_television) == %{"Television" => nil, "Roku" => nil}
+    end
+
+    # So does a stick that has its power from its television, while that is off.
+    test "success: one that is away has no state while its On can start it" do
+      away = hear(heard(apple_tv: "unavailable"), :samsung_tv, "off", @can_be_turned_on)
+      assert %{devices: [_television, %{state: nil, keys: [:power_on]}]} = room(away)
+    end
+
+    defp states(state), do: Map.new(room(state).devices, &{&1.name, &1.state})
+
+    defp one_report({entity, report}, house) do
+      {[], house} = State.hear(house, entity, report)
+      house
+    end
+  end
+
   describe "what a device plays" do
     setup do
       %{plays: hear(heard(samsung_tv: "on"), :apple_tv, "playing", @film)}
