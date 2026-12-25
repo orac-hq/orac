@@ -987,6 +987,27 @@ body {
     gap: 0.375rem;
   }
 
+  /* What is for the whole house has no name before it. So its activities come first, and what goes on and off stands at the right
+     of them while there is room, and else below them. An activity is as wide as in a room, or a little less when that makes the
+     room. */
+  .whole-house {
+    align-items: stretch;
+
+    & > :where(.tiles) {
+      display: contents;
+
+      & > :where(:not(p)) {
+        flex: 1 0 calc(25% - 0.5625rem);
+        max-width: calc(25% - 0.28125rem);
+        min-height: 3.375rem;
+      }
+    }
+
+    & > :where(.switches) {
+      order: 1;
+    }
+  }
+
   .empty-rooms {
     display: flex;
     flex-wrap: wrap;
@@ -1255,10 +1276,16 @@ body {
         display: contents;
       }
 
+      & > .switches > * {
+        order: 1;
+      }
+
       /* Here, the name says how wide the tile is. */
       & > * > * {
         container-type: normal;
+        flex: none;
         min-width: 8.75rem;
+        max-width: none;
         min-height: 3.25rem;
       }
     }

@@ -221,12 +221,12 @@ defmodule OracWeb.RingTest do
     end
 
     test "success: what is for the whole house is one row, and what did not answer is the last one" do
-      house = with_devices(room("house", [], [~w(a b c)]), ~w(a b), push: :acts)
+      house = with_devices(room("house", ~w(night), [~w(a night b c)]), ~w(a b), push: :acts)
       house = with_devices(%{house | house?: true}, ~w(c), push: :acts, state: :no_answer)
       den = room("den", ~w(watch))
 
       assert Ring.among_rooms([house, den], [house, den], Tiles.silent([house, den])) == [
-               [{"house", "a"}, {"house", "b"}],
+               [{"house", "night"}, {"house", "a"}, {"house", "b"}],
                [{"den", "watch"}],
                [{"house", "c"}]
              ]

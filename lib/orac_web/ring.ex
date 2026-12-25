@@ -35,7 +35,7 @@ defmodule OracWeb.Ring do
   The places on the page with every room. `shown` are the rooms that it has.
 
   Each room begins a new row. What goes on and off there stands below each other, at the end of the rows of its activities.
-  What is for the whole house is one row, and so is what comes after the last room.
+  What is for the whole house is one row, with its activities first. What comes after the last room is one row too.
   """
   @spec among_rooms([Room.t()], [Room.t()], Tiles.silent()) :: rows()
   def among_rooms(rooms, shown, silent) do
@@ -46,7 +46,7 @@ defmodule OracWeb.Ring do
   defp of_a_room(rooms, room, silent) do
     tiles = rooms |> Tiles.among_rooms(room, silent) |> Tiles.places()
     switches = rooms |> Tiles.switches(room, silent) |> Tiles.places()
-    if room.house?, do: [switches ++ tiles], else: beside(tiles, switches)
+    if room.house?, do: [tiles ++ switches], else: beside(tiles, switches)
   end
 
   defp beside(tiles, switches) do
