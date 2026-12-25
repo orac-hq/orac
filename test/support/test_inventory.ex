@@ -18,6 +18,7 @@ defmodule Orac.TestInventory do
         entity: entity,
         name: name,
         device_name: nil,
+        own_name: nil,
         class: nil,
         inputs: nil,
         area: area,

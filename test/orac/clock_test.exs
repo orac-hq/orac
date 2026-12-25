@@ -12,6 +12,29 @@ defmodule Orac.ClockTest do
     assert NaiveDateTime.diff(Clock.now(), before) in 0..1
   end
 
+  describe "the moment at which the clock shows a time" do
+    test "success: at that moment, it shows this time" do
+      assert Clock.at(Clock.moment(@noon)) == @noon
+    end
+
+    test "success: a time that comes twice in the night counts for the first time" do
+      first = {{2026, 10, 25}, {0, 30, 0}}
+      twice = fn {{2026, 10, 25}, {1, 30, 0}} -> [first, {{2026, 10, 25}, {1, 30, 0}}] end
+      assert Clock.moment(~N[2026-10-25 01:30:00], twice) == ~U[2026-10-25 00:30:00Z]
+    end
+
+    # The clock goes from 00:59 to 02:00 there.
+    test "success: for a time that the clock jumps over, it is the end of the jump" do
+      jumps = fn
+        {_day, {1, _minute, _second}} -> []
+        {day, {hour, minute, second}} -> [{day, {hour - 1, minute, second}}]
+      end
+
+      for time <- [~N[2026-03-29 01:00:00], ~N[2026-03-29 01:30:20], ~N[2026-03-29 02:00:00]],
+          do: assert({time, Clock.moment(time, jumps)} == {time, ~U[2026-03-29 01:00:00Z]})
+    end
+  end
+
   describe "the time zone" do
     @describetag :tmp_dir
     setup :files

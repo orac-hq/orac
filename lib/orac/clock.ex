@@ -30,6 +30,21 @@ defmodule Orac.Clock do
   end
 
   @doc """
+  The first moment at which this clock shows this time. In the night in which it goes forward, it jumps over an hour. For a time in
+  that hour, it is the end of the jump. `to_utc` gives each moment at which it shows a time.
+  """
+  @spec moment(
+          NaiveDateTime.t(),
+          to_utc :: (:calendar.datetime() -> [:calendar.datetime()])
+        ) :: DateTime.t()
+  def moment(time, to_utc \\ &:calendar.local_time_to_universal_time_dst/1) do
+    case time |> NaiveDateTime.to_erl() |> to_utc.() do
+      [first | _an_hour_later] -> DateTime.from_naive!(NaiveDateTime.from_erl!(first), "Etc/UTC")
+      [] -> moment(NaiveDateTime.add(%{time | second: 0}, 1, :minute), to_utc)
+    end
+  end
+
+  @doc """
   The time zone of this clock, eg `"Europe/London"`, as `TZ` says it. When `TZ` has no such name, only the distance from UTC is known,
   eg `"UTC+01:00"`. It is `nil` when Orac does not know the time of the house. `here` is what this clock shows when it is `utc`.
   """

@@ -26,6 +26,8 @@ defmodule Orac.HomeAssistant.Inventory do
   - `name`: the name that a person sees, or `nil` until its device is there. After a start of Home Assistant that can take a
     minute, and one that is gone for good has none.
   - `device_name`: the name of its device, or `nil` when a person has given the entity a name of its own.
+  - `own_name`: how its integration calls it beside the name of its device, eg `"Timer ringing"`, or `nil`. It stays the same when a
+    person gives the entity another name.
   - `class`: what kind of a plug or a player it is, eg `"tv"`, or `nil` when it does not say so.
   - `inputs`: the names of what an LG TV can show, with its apps, or `nil` while nobody knows them.
   - `area`: the id of its area, or `nil`.
@@ -47,6 +49,7 @@ defmodule Orac.HomeAssistant.Inventory do
           entity: String.t(),
           name: String.t() | nil,
           device_name: String.t() | nil,
+          own_name: String.t() | nil,
           class: String.t() | nil,
           inputs: [String.t()] | nil,
           area: String.t() | nil,
@@ -71,6 +74,31 @@ defmodule Orac.HomeAssistant.Inventory do
   # What a device is for a person, whatever switches it has too. No light and no cover is here: a switch on the wall can have
   # a lamp on one key, and something else on the other one.
   @more_than_a_switch ~w(alarm_control_panel camera climate fan humidifier lawn_mower lock media_player vacuum water_heater)
+
+  @typedoc """
+  A device that hears a person, eg a voice assistant of Home Assistant, with the entity IDs that count for an alarm.
+
+  - `device`: the id of the device.
+  - `room`: the id of its room, or `nil` when nobody knows it.
+  - `satellite`: what hears and answers. It is `"unavailable"` while Home Assistant does not reach the device.
+  - `speakers`: what has the volume of its sound.
+  - `timers`: the list of its timers, or `nil`. A device with one can ring. One without can perhaps ring too.
+  - `ringing`: the switch that is on while a timer or an alarm rings there, or `nil`.
+  - `steady`: what a person sets there, eg its lamp and the switch of its microphone. All of these go away together with the device,
+    and come back with it.
+  """
+  @type voice_device :: %{
+          device: String.t(),
+          room: String.t() | nil,
+          satellite: String.t(),
+          speakers: [String.t()],
+          timers: String.t() | nil,
+          ringing: String.t() | nil,
+          steady: [String.t()]
+        }
+
+  # What a firmware for ESPHome calls that switch.
+  @ringing "Timer ringing"
 
   @typedoc "One of the three lists, as Home Assistant sends it."
   @type entries :: [map()]
@@ -110,6 +138,7 @@ defmodule Orac.HomeAssistant.Inventory do
           entity: entity,
           name: nil,
           device_name: if(entry["name"] == nil, do: device["name_by_user"] || device["name"]),
+          own_name: entry["original_name"],
           class: nil,
           inputs: nil,
           area: if(area in ids, do: area),
@@ -171,6 +200,35 @@ defmodule Orac.HomeAssistant.Inventory do
   def kind(%{entity: entity}), do: kind_of(entity)
 
   defp kind_of(entity), do: entity |> String.split(".") |> hd()
+
+  @doc """
+  The devices that hear a person. `room_of` gives the id of the room of an entity. Another integration can also have entities of the
+  same device, and those do not count.
+  """
+  @spec voice_devices(t(), room_of :: (entity :: String.t() -> String.t() | nil)) :: [
+          voice_device()
+        ]
+  def voice_devices(%{things: things}, room_of) do
+    for %{entity: "assist_satellite." <> _name, device: "" <> device} = satellite <- things do
+      parts =
+        Enum.filter(things, &(&1.device == device and &1.integration == satellite.integration))
+
+      kinds = Enum.group_by(parts, &kind/1)
+      {ringing, switches} = Enum.split_with(kinds["switch"] || [], &(&1.own_name == @ringing))
+
+      %{
+        device: device,
+        room: room_of.(satellite.entity),
+        satellite: satellite.entity,
+        speakers: entities(kinds["media_player"] || []),
+        timers: List.first(entities(kinds["timer_list"] || [])),
+        ringing: List.first(entities(ringing)),
+        steady: entities(switches ++ (kinds["light"] || []) ++ (kinds["number"] || []))
+      }
+    end
+  end
+
+  defp entities(things), do: Enum.map(things, & &1.entity)
 
   @doc """
   The same with what each entity says of itself.

@@ -135,6 +135,11 @@ defmodule Orac.Files.Server do
   @spec room_of(GenServer.server(), entity :: String.t()) :: String.t() | nil
   def room_of(server \\ __MODULE__, entity), do: ask(server, {:room_of, entity})
 
+  @doc "The devices of Home Assistant that hear a person. Before it has said what it has, nobody knows them."
+  @spec voice_devices(GenServer.server()) ::
+          {:ok, [Inventory.voice_device()]} | {:error, :not_known}
+  def voice_devices(server \\ __MODULE__), do: ask(server, :voice_devices)
+
   @doc "Sends the calling process `:files_changed` each time something of `now/1` is new that a person can see."
   @spec subscribe_to_files(GenServer.name()) :: :ok | {:error, term()}
   def subscribe_to_files(name \\ __MODULE__),
@@ -229,6 +234,12 @@ defmodule Orac.Files.Server do
     do: {:reply, Folder.read(state.folder, path), state}
 
   def handle_call({:room_of, entity}, _from, state), do: {:reply, its_room(entity, state), state}
+
+  def handle_call(:voice_devices, _from, %{inventory: nil} = state),
+    do: {:reply, {:error, :not_known}, state}
+
+  def handle_call(:voice_devices, _from, state),
+    do: {:reply, {:ok, Inventory.voice_devices(state.inventory, &its_room(&1, state))}, state}
 
   def handle_call({:write, steps}, _from, state) do
     {answer, files} =

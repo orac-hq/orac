@@ -602,6 +602,27 @@ defmodule Orac.Files.ServerTest do
     assert Server.room_of(files, puck) == "home/loft"
   end
 
+  test "success: it knows the voice devices with their rooms, and none before the news of them",
+       %{files: files} do
+    assert Server.voice_devices(files) == {:error, :not_known}
+    puck = thing("assist_satellite.puck", "Puck", "loft", device: "puck", integration: "esphome")
+    :ok = Server.hear(files, {:inventory, inventory([{"loft", "Loft"}], [puck])})
+
+    assert Server.voice_devices(files) ==
+             {:ok,
+              [
+                %{
+                  device: "puck",
+                  room: "home/loft",
+                  satellite: "assist_satellite.puck",
+                  speakers: [],
+                  timers: nil,
+                  ringing: nil,
+                  steady: []
+                }
+              ]}
+  end
+
   test "failure: when the folder goes away, the house stays as it was", context do
     %{files: files, tmp_dir: folder} = context
     away = folder <> "-away"

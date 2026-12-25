@@ -252,6 +252,58 @@ defmodule Orac.HomeAssistant.InventoryTest do
     assert Inventory.kind(Orac.TestInventory.thing("light.loft_lamp", "Lamp", "loft")) == "light"
   end
 
+  describe "a voice device" do
+    @voice [
+      {"assist_satellite.puck", "Assist satellite"},
+      {"media_player.puck", nil},
+      {"timer_list.puck", "Timers"},
+      {"switch.puck_timer_ringing", "Timer ringing"},
+      {"switch.puck_mute", "Mute"},
+      {"light.puck", "LED Ring"},
+      {"number.puck_gain", "Gain"},
+      {"select.puck_wake_word", "Wake word"}
+    ]
+
+    test "success: it has the parts that count for an alarm, and its room" do
+      parts = for {entity, name} <- @voice, do: part(entity, name, "esphome")
+
+      assert Inventory.voice_devices(inventory(parts), &("room of " <> &1)) == [
+               %{
+                 device: "puck",
+                 room: "room of assist_satellite.puck",
+                 satellite: "assist_satellite.puck",
+                 speakers: ["media_player.puck"],
+                 timers: "timer_list.puck",
+                 ringing: "switch.puck_timer_ringing",
+                 steady: ["switch.puck_mute", "light.puck", "number.puck_gain"]
+               }
+             ]
+    end
+
+    test "success: one of another make can have no such parts, and an entity of another integration is none" do
+      satellite = part("assist_satellite.box", nil, "wyoming")
+      from_another = part("media_player.box", nil, "music_assistant")
+
+      assert [%{speakers: [], timers: nil, ringing: nil, steady: []}] =
+               Inventory.voice_devices(inventory([satellite, from_another]), fn _entity -> nil end)
+    end
+
+    test "success: a phone hears a person too, and it is no voice device" do
+      phone = part("sensor.phone_battery", "Battery", "mobile_app")
+      assert Inventory.voice_devices(inventory([phone]), fn _entity -> nil end) == []
+    end
+
+    defp part(entity, name, integration) do
+      %{
+        "id" => entity,
+        "entity_id" => entity,
+        "original_name" => name,
+        "platform" => integration,
+        "device_id" => "puck"
+      }
+    end
+  end
+
   describe "the name of a plug" do
     @socket %{name: "Desk Lamp Socket", class: "outlet"}
 
