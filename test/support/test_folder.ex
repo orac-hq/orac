@@ -13,6 +13,12 @@ defmodule Orac.TestFolder do
     File.write!(file, text)
   end
 
+  @doc """
+  What the disk says of this file: it stays the same as long as nobody writes to it. The time when somebody read it last is
+  not in it, because each start of Orac reads the files.
+  """
+  def stat(folder, path), do: %{File.stat!(Path.join(folder, path)) | atime: nil}
+
   @doc "Nobody can write into this folder until the test is over."
   def read_only(folder) do
     File.chmod!(folder, 0o500)

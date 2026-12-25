@@ -3,7 +3,7 @@ defmodule Orac.NewHouseTest do
 
   use ExUnit.Case, async: true
 
-  alias Orac.{Files, House, HouseCase, TestClock}
+  alias Orac.{Files, House, HouseCase, TestClock, TestFolder}
   alias Orac.Files.{Entities, Folder}
   alias Orac.HomeAssistant.{Inventory, Link, StandIn}
   alias Orac.HomeAssistantServer, as: HomeAssistant
@@ -127,11 +127,11 @@ defmodule Orac.NewHouseTest do
     start(context)
     all_there()
     stop()
-    stats = for {path, _text} <- @files, do: File.stat!(Path.join(context.folder, path))
+    stats = for {path, _text} <- @files, do: TestFolder.stat(context.folder, path)
 
     %{files: files} = start(context)
     all_there()
-    assert stats == for({path, _text} <- @files, do: File.stat!(Path.join(context.folder, path)))
+    assert stats == for({path, _text} <- @files, do: TestFolder.stat(context.folder, path))
 
     File.rm!(Path.join(context.folder, "home/loft/lamp.device"))
     TestClock.pass(files, files, 15_000, fn -> Files.Server.houses(files) end)

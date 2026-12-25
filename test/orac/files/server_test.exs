@@ -288,11 +288,11 @@ defmodule Orac.Files.ServerTest do
       files = follow(context, :before)
       hear(files, [@lamp])
       stop_supervised!(:before)
-      stat = File.stat!(Path.join(context.config, "home/loft/lamp.device"))
+      before = stat(context.config, "home/loft/lamp.device")
 
       files = follow(context, :again)
       hear(files, [@lamp])
-      assert File.stat!(Path.join(context.config, "home/loft/lamp.device")) == stat
+      assert stat(context.config, "home/loft/lamp.device") == before
       stop_supervised!(:again)
 
       files = follow(context, :later)
