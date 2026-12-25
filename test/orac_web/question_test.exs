@@ -35,6 +35,10 @@ defmodule OracWeb.QuestionTest do
       assert %{text: "Turn off Den?", answers: @leave_on} = push(off)
       # A player there can still be awake, and one more push sends it to sleep.
       assert %{text: "Turn off Den?", answers: {"No", _yes}} = push(%{off | state: :on})
+
+      # What runs there can be a thing with no Off, eg a Roku. Then the room is on.
+      runs = [%{watching("roku") | tiles: [%{off | state: :on}]}]
+      assert %{answers: @leave_on} = Question.new({:push, {"den", off.id}}, runs)
     end
 
     test "success: an activity asks by its name" do

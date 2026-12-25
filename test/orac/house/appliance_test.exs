@@ -787,6 +787,17 @@ defmodule Orac.House.ApplianceTest do
       end
     end
 
+    test "success: with two players and no television, it is done when both sleep or are away" do
+      snug = snug([:apple_tv, :chromecast])
+      off = fn state -> tiles(State.room(state, snug))["off"] end
+      plays = heard(apple_tv: "off", chromecast: "playing")
+      {:ok, actions, asked} = State.push(plays, snug, "home/the-snug/off")
+      assert short(actions) == [{"media_player.snug_chromecast", "media_player.turn_off"}]
+      assert {off.(plays), off.(asked)} == {:off, :changing}
+      assert off.(hear(asked, :chromecast, "off")) == :on
+      assert off.(hear(asked, :chromecast, "unavailable")) == :on
+    end
+
     test "invariant: only a television that is on gets it, because its key also turns it on" do
       television_off = heard(samsung_tv: "off", apple_tv: "playing")
       {:ok, _wake, asked} = State.push(television_off, snug(), "home/the-snug/watch-apple-tv")

@@ -1,7 +1,7 @@
 defmodule OracWeb.TilesTest do
   use ExUnit.Case, async: true
 
-  alias Orac.House.{Device, Panel, Room, Tile}
+  alias Orac.House.{Device, Panel, Remote, Room, Tile}
   alias OracWeb.Tiles
 
   # In the Den, a television has a panel and a tree has none. Both rooms have a lamp.
@@ -52,6 +52,22 @@ defmodule OracWeb.TilesTest do
     row = [{:tile, "den/gone", nil}, {:unknown, "Tre"}, {:tile, "den/tv", nil}]
     assert [{:unknown, "Tre"}, %Tiles{}] = items = Tiles.items(@rooms, @den, row)
     assert Tiles.places(items) == [{"den", "den/tv"}]
+  end
+
+  test "failure: Off has no mark while something runs in its room, eg a Roku that has no Off" do
+    roku = %Remote{id: "den/watch-roku", name: "Watch Roku", state: :on, keys: []}
+
+    shown = fn id, state, remote ->
+      off = %Tile{id: id, name: "Off", state: state, turns_off?: true}
+      Tiles.at([%{@den | tiles: [off], remote: remote}], {"den", id}).state
+    end
+
+    assert for(state <- [:on, :changing, :failed], do: shown.("den/off", state, roku)) ==
+             [:off, :changing, :failed]
+
+    assert shown.("den/off", :on, nil) == :on
+    # One that turns only a part of the room off says whether that part is off.
+    assert shown.("den/goodnight", :on, roku) == :on
   end
 
   # The Hall has something to watch, a lamp and a television. All its lights together stand in both rows.

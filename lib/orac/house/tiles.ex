@@ -334,10 +334,9 @@ defmodule Orac.House.Tiles do
         do: {name, action}
   end
 
-  # The room is off while its TV is, or else while its player sleeps. A player can still be
-  # awake then, and one more push sends it to sleep. A push that is on its way never goes out twice: the
-  # second one could turn a TV on.
-  defp step_off(place, by_steps, [first | _] = goes_off, things) do
+  # A player can still be awake while its TV is off, and one more push sends it to sleep. A push that is on its way never
+  # goes out twice: the second one could turn a TV on.
+  defp step_off(place, by_steps, goes_off, things) do
     off = for one <- goes_off, do: {one, :power_off}
 
     own =
@@ -353,12 +352,26 @@ defmodule Orac.House.Tiles do
       turns_off?: true,
       asks?: asks?(off ++ Enum.concat(Map.values(own))),
       claude_asks?: true,
-      on: on([{first, :power_off}]),
+      on: on_while_off(goes_off),
       steps: steps(off),
       again: %{on: []},
       wakes: nil,
       stops: Map.new(own, fn {id, keys} -> {id, %{on: on(keys), steps: steps(keys)}} end)
     }
+  end
+
+  # The room is off while its TV is, or else while its player sleeps.
+  defp on_while_off([one]), do: on([{one, :power_off}])
+
+  # With several players and no TV, it is off while all of them sleep. One that does not answer counts too, eg a stick that
+  # gets its power from the TV.
+  defp on_while_off([first | _] = goes_off) do
+    if Appliance.is?(first, "tv") do
+      on_while_off([first])
+    else
+      with {:all, conditions} <- on(for one <- goes_off, do: {one, :power_off}),
+           do: {:all, for({player, states} <- conditions, do: {player, ["unavailable" | states]})}
+    end
   end
 
   defp action(service, entity, data), do: %{service: service, entity: entity, data: data}

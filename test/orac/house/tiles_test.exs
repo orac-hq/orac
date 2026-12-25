@@ -317,6 +317,27 @@ defmodule Orac.House.TilesTest do
              ]
     end
 
+    test "success: a TV says whether the room is off, and with no TV each player does" do
+      players = %{
+        "apple-tv.device" => "type: apple-tv\nentity: media_player.apple_tv",
+        "chromecast.device" => "type: player\nentity: media_player.cast"
+      }
+
+      on = fn files, without -> tile(kitchen(files, without), "home/kitchen/off").on end
+
+      assert on.(players, []) == {:all, [{"media_player.tv", ["off", "unavailable"]}]}
+
+      assert on.(Map.delete(players, "apple-tv.device"), ["tv", "apple-tv"]) ==
+               {:all, [{"media_player.cast", ["off"]}]}
+
+      assert on.(players, ["tv"]) ==
+               {:all,
+                [
+                  {"media_player.apple_tv", ["unavailable", "off"]},
+                  {"media_player.cast", ["unavailable", "off"]}
+                ]}
+    end
+
     test "failure: a room where nothing goes off has no tile for off" do
       kitchen =
         kitchen(%{"roku.device" => "type: roku\nentity: media_player.roku"}, [

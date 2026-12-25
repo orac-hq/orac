@@ -17,7 +17,7 @@ defmodule OracWeb.AppKeys do
 
   alias Orac.House
   alias Orac.House.{Device, Room, Tile}
-  alias OracWeb.Question
+  alias OracWeb.{Question, Tiles}
 
   @type t :: %{id: String.t(), name: String.t(), is: [String.t()], state: Device.state()}
 
@@ -139,7 +139,7 @@ defmodule OracWeb.AppKeys do
 
   # A lamp says for itself whether it answers. An activity does not, so there the room says it.
   defp state(%Tile{}, %Room{answering?: false}), do: :no_answer
-  defp state(%{state: state}, _room), do: state
+  defp state(thing, room), do: Tiles.state(thing, room)
 
   defp is(%Tile{turns_off?: true}), do: ["off"]
   defp is(%Tile{}), do: ["activity"]

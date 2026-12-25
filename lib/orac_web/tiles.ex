@@ -8,7 +8,7 @@ defmodule OracWeb.Tiles do
   - `place`: where the tile is: the id of the room whose panel has it, and the id of what it stands for.
   - `of`: what it stands for: the id of the room of that, and its id. A panel can name something of another room.
   - `name`: the word on the tile.
-  - `state`: as in `Orac.House.Device`.
+  - `state`: what it shows, as `state/2` gives it.
   - `path`: the page that a push opens, or `nil` when the push does the whole job.
   - `more`: the page that the arrow beside it opens, or `nil` when it has no arrow.
   - `thing`: what it stands for.
@@ -16,7 +16,7 @@ defmodule OracWeb.Tiles do
 
   use OracWeb, :verified_routes
 
-  alias Orac.House.{Device, Panel, Room, Tile}
+  alias Orac.House.{Device, Panel, Remote, Room, Tile}
 
   @enforce_keys [:place, :of, :name, :state, :path, :more, :thing]
   defstruct [:place, :of, :name, :state, :path, :more, :thing]
@@ -236,6 +236,19 @@ defmodule OracWeb.Tiles do
   @spec at([Room.t()], place()) :: t() | nil
   def at(rooms, place), do: find(rooms, place, nil)
 
+  @doc """
+  What the tile of this thing shows, in the words of `Orac.House.Device`. `room` is its own room.
+
+  The tile that turns a room off has its mark only while nothing runs there. Something can run that this tile does not look
+  at, eg a Roku, which has no Off.
+  """
+  @spec state(Tile.t() | Device.t(), Room.t()) :: Device.state()
+  def state(%Tile{id: id, state: :on} = tile, %Room{remote: %Remote{}} = room)
+      when tile.turns_off?,
+      do: if(id == room.id <> "/off", do: :off, else: :on)
+
+  def state(%{state: state}, _room), do: state
+
   @doc "The places of these tiles, in their order."
   @spec places([item()]) :: [place()]
   def places(items), do: for(%__MODULE__{place: place} <- items, do: place)
@@ -254,7 +267,7 @@ defmodule OracWeb.Tiles do
           place: place,
           of: {room.id, id},
           name: word || name,
-          state: thing.state,
+          state: state(thing, room),
           path: if(not acts?, do: page),
           # On the page of their room, each of these lights has a tile of its own.
           more: if(acts? and id != room.lights and more?(thing), do: page),

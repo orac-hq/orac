@@ -96,6 +96,7 @@ defmodule Orac.HouseCase do
     samsung_tv: {"television", "type: samsung-tv"},
     old_samsung_tv: {"old-television", "type: old-samsung-tv\nwithout: On, Off"},
     apple_tv: {"apple-tv", "type: apple-tv"},
+    chromecast: {"chromecast", "type: player"},
     roku: {"roku", "type: roku"}
   }
 
@@ -234,7 +235,13 @@ defmodule Orac.HouseCase do
   What Home Assistant says of a device in the Snug, by its entities. `state` is the one of its
   `media_player`, eg `"idle"`.
   """
-  def snug_reports(kind, state, attributes \\ %{}) do
+  def snug_reports(kind, state, attributes \\ %{})
+
+  # It has no remote in Home Assistant.
+  def snug_reports(:chromecast, state, attributes),
+    do: [{"media_player.snug_chromecast", %{state: state, attributes: attributes}}]
+
+  def snug_reports(kind, state, attributes) do
     [
       {"remote.snug_#{kind}", %{state: remote_state(kind, state), attributes: %{}}},
       {"media_player.snug_#{kind}", %{state: state, attributes: attributes}}

@@ -48,7 +48,7 @@ defmodule OracWeb.Question do
       %Tiles{thing: %Device{push: :asks} = device} ->
         turn(about, way(:power, device), device.name, device.off?)
 
-      %Tiles{thing: %Tile{asks?: true, turns_off?: true, state: state}, of: {room_id, _id}} ->
+      %Tiles{thing: %Tile{asks?: true, turns_off?: true}, state: state, of: {room_id, _id}} ->
         turn(about, :off, Enum.find(rooms, &(&1.id == room_id)).name, state == :on)
 
       %Tiles{thing: %Tile{asks?: true, name: name, state: state}} ->
