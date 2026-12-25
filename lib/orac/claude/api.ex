@@ -83,6 +83,14 @@ defmodule Orac.Claude.Api do
     end
   end
 
+  @impl true
+  def there?(opts) do
+    case opts[:key] do
+      nil -> Key.there?()
+      read -> match?({:ok, _key}, read.())
+    end
+  end
+
   # The mark behind `system` is for a new chat, which begins with the same words. The other one is for the conversation.
   defp body(%{system: system, tools: tools, messages: messages} = request, model) do
     second = if Model.second?(model), do: @second, else: %{}

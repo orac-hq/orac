@@ -25,6 +25,7 @@ defmodule Orac.Claude.KeyTest do
 
   test "failure: with no entry, there is no key" do
     assert Key.read() == {:error, :no_key}
+    refute Key.there?()
     assert check() == {"not there\n", 1}
   end
 
@@ -32,6 +33,7 @@ defmodule Orac.Claude.KeyTest do
     store("orac-claude", user(), "sk-ant-made-up", keychain)
 
     assert Key.read() == {:ok, "sk-ant-made-up"}
+    assert Key.there?()
     assert check() == {"there\n", 0}
   end
 

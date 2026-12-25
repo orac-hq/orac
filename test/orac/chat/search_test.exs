@@ -25,6 +25,9 @@ defmodule Orac.Chat.SearchTest do
 
   # This test is its Claude, with the answers that are in the options.
   @impl Orac.Claude
+  def there?(_opts), do: true
+
+  @impl Orac.Claude
   def answer(request, tell, opts) do
     send(opts[:test], {:asked, request, opts[:model]})
     tell.("")

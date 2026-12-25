@@ -21,6 +21,7 @@ defmodule Orac.Claude.SettingsTest do
         settings: %{claude_key: "sk-ant-made-up", claude_limit: 0.5, voice_model: "sonnet"}
       })
 
+      assert Key.there?()
       assert Key.read() == {:ok, "sk-ant-made-up"}
       assert Limit.of_a_day() == 0.5
       assert Model.of_the_voice() == "claude-sonnet-5-6"
@@ -44,6 +45,12 @@ defmodule Orac.Claude.SettingsTest do
       System.put_env("ORAC_CLAUDE_KEY", "sk-ant-made-up-too")
 
       assert Key.read() == {:ok, "sk-ant-made-up"}
+    end
+
+    # A page asks for that once, and the settings come back a moment later.
+    test "success: while Home Assistant does not give the settings, it is as if there were a key" do
+      SupervisorServer.use_for_test(%{settings: :broken})
+      capture_log(fn -> assert Key.there?() end)
     end
 
     test "failure: when Home Assistant does not give the settings, the log says so" do
@@ -129,6 +136,7 @@ defmodule Orac.Claude.SettingsTest do
       System.put_env("ORAC_CLAUDE_KEY", "sk-ant-made-up")
       System.put_env("ORAC_CLAUDE_LIMIT", "0.50")
 
+      assert Key.there?()
       assert Key.read() == {:ok, "sk-ant-made-up"}
       assert Limit.of_a_day() == 0.5
     end

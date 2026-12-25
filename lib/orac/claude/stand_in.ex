@@ -16,7 +16,8 @@ defmodule Orac.Claude.StandIn do
   - "story": a long answer;
   - "no key", "no money", "limit", "no internet", "too much" and "trouble": this goes wrong.
 
-  It says one word after the other. The option `:word_time` is the time between two of them, in milliseconds.
+  It says one word after the other. The option `:word_time` is the time between two of them, in milliseconds. With
+  `there?: false`, the house has no key for Claude.
   """
 
   @behaviour Orac.Claude
@@ -48,6 +49,9 @@ defmodule Orac.Claude.StandIn do
 
   @page "https://www.example.org/made-up"
   @found "This answer is made up, because a stand-in has no web."
+
+  @impl true
+  def there?(opts), do: Keyword.get(opts, :there?, true)
 
   @impl true
   def answer(%{tools: [%{type: "web_search" <> _version}]}, tell, opts) do

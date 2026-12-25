@@ -18,6 +18,11 @@ defmodule Orac.ChatTest do
     %{house: house, chat: start_chat(to_string(test), house: house)}
   end
 
+  test "success: with no key for Claude, there is nobody to talk to, and a page can ask for that" do
+    assert Chat.possible?()
+    refute Chat.possible?({Orac.Claude.StandIn, there?: false})
+  end
+
   describe "what the person says" do
     test "success: the page shows it and the answer, and when Claude is ready again", %{
       chat: chat

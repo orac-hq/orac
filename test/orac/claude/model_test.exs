@@ -8,6 +8,9 @@ defmodule Orac.Claude.ModelTest do
 
   # Stands in for the link to Claude, and tells the test which one the chat asks.
   @impl Orac.Claude
+  def there?(_opts), do: true
+
+  @impl Orac.Claude
   def answer(_request, _tell, options) do
     send(options[:test], {:asked, options[:model]})
     {:ok, %{content: [%{"type" => "text", "text" => "Yes."}], stop_reason: "end_turn"}}

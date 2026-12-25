@@ -97,6 +97,17 @@ defmodule Orac.Chat do
   # A person can put a letter into a message, and ask something about it.
   @longest_text 8_000
 
+  @doc """
+  Whether there is a Claude to talk to in this house. There is none while Orac has no key for Claude, and then a chat can only
+  say so. A key can be there and be a wrong one: nobody asks Claude for that.
+
+  On a Mac, the key can be in the keychain, and a look there takes some milliseconds. So a page asks once, when it opens.
+  A test gives a link to Claude of its own, eg `{Orac.Claude.StandIn, there?: false}`.
+  """
+  @spec possible?({module(), keyword()}) :: boolean()
+  def possible?({claude, opts} \\ Application.fetch_env!(:orac, :claude)),
+    do: claude.there?(opts)
+
   @doc "The chat as it is now. The caller then gets each change of it. It can call this again at any time."
   @spec open(id()) :: t()
   def open(id) do

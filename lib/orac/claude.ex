@@ -53,4 +53,10 @@ defmodule Orac.Claude do
   """
   @callback answer(request(), tell :: (String.t() -> term()), opts :: keyword()) ::
               {:ok, answer()} | {:error, trouble()}
+
+  @doc """
+  Whether there is a Claude to ask. For the real one, that is whether the app has a key. Nobody asks Claude whether the key is
+  a good one.
+  """
+  @callback there?(opts :: keyword()) :: boolean()
 end

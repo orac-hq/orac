@@ -56,6 +56,9 @@ defmodule Orac.ChatCase do
   end
 
   @impl Orac.Claude
+  def there?(_opts), do: true
+
+  @impl Orac.Claude
   def answer(request, tell, opts) do
     test = Keyword.fetch!(opts, :test)
     send(test, {:asked, self(), Map.put(request, :model, opts[:model])})

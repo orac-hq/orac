@@ -194,6 +194,7 @@ defmodule Orac.Claude.ApiTest do
     end
 
     test "failure: with no key it asks nobody", %{claude: claude} do
+      refute Api.there?(key: fn -> {:error, :no_key} end)
       ask(claude, key: fn -> {:error, :no_key} end)
       assert_receive {:answer, {:error, :no_key}}
       refute_received {:request, _server, _request}
