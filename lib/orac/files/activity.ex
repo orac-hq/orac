@@ -155,7 +155,8 @@ defmodule Orac.Files.Activity do
   end
 
   defp input({word, line}, nil, _remote, _things, _folder),
-    do: {nil, [{line, "with no hub, this input is a step under start:, so: - tv: #{word}"}]}
+    do:
+      {nil, [{line, "with no hub, this input is a step under start:, like this: - tv: #{word}"}]}
 
   # The keys of an activity can go to a TV itself. Then it is that one.
   defp input(input, _hub, remote, things, folder) do
@@ -195,13 +196,13 @@ defmodule Orac.Files.Activity do
   defp key(_room, word, text) do
     if Word.plain(word) == "off",
       do: {:ok, :power_off},
-      else: {:error, "#{text} is a room, and a room only goes off, so: - #{text}: Off"}
+      else: {:error, "#{text} is a room, and a room only goes off, like this: - #{text}: Off"}
   end
 
   defp before_off(nil, _hub, _remote), do: {nil, []}
 
   defp before_off({word, line}, nil, _remote),
-    do: {nil, [{line, "with no hub, this key is a step under stop:, so: - tv: #{word}"}]}
+    do: {nil, [{line, "with no hub, this key is a step under stop:, like this: - tv: #{word}"}]}
 
   defp before_off({_word, line}, _hub, nil),
     do: {nil, [{line, "write the line remote: too, because this key goes to that device"}]}

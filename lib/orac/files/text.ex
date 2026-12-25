@@ -180,7 +180,7 @@ defmodule Orac.Files.Text do
   end
 
   defp trimmed("-" <> item),
-    do: {:error, {"put a space after the dash, so: - #{item}", {:line, "- " <> item}}}
+    do: {:error, {"put a space after the dash, like this: - #{item}", {:line, "- " <> item}}}
 
   defp trimmed(line) do
     with {:ok, nil, _value} <- item(line), do: {:error, @no_colon}
@@ -217,7 +217,7 @@ defmodule Orac.Files.Text do
 
       [_all, word, value] ->
         right = "#{word}: #{value}"
-        {:error, {"put a space after the colon, so: #{right}", {:line, right}}}
+        {:error, {"put a space after the colon, like this: #{right}", {:line, right}}}
 
       nil ->
         with {:ok, value} <- value(text, ""), do: {:ok, nil, value}
@@ -264,7 +264,7 @@ defmodule Orac.Files.Text do
   end
 
   defp so(text, start, value, note),
-    do: {"#{text}, so: #{start}#{value}", {:line, Enum.join([value | note])}}
+    do: {"#{text}, like this: #{start}#{value}", {:line, Enum.join([value | note])}}
 
   defp inside(value) do
     if String.trim(value) == "",

@@ -459,7 +459,7 @@ Each new plug from TP-Link then gets `type: lamp-plug`, and it is a lamp for Ora
 On the page `Files`, a wrong line is red, and a message says what is wrong. It can also be about another file, if your text breaks a line there. The log has the same messages, with the file and the line. These are two:
 
 ```text
-kitchen/roku.device, line 1: put a space after the colon, so: type: roku
+kitchen/roku.device, line 1: put a space after the colon, like this: type: roku
 kitchen/samsung-tv.device, line 2: Home Assistant has no media_player.kitchn_tv. Is it media_player.kitchen_tv?
 ```
 

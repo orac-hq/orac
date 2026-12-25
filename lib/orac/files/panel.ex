@@ -131,7 +131,7 @@ defmodule Orac.Files.Panel do
 
   defp part(%{word: word, own: own}, _known)
        when word == "" or own == "" or binary_part(word, 0, 1) == "[",
-       do: {:error, "write a word of your own so: [PlayStation](HDMI 2)"}
+       do: {:error, "write a word of your own like this: [PlayStation](HDMI 2)"}
 
   defp part(%{word: word, own: own}, known) do
     case {known[Word.plain(word)], own} do

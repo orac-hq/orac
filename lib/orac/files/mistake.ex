@@ -29,7 +29,7 @@ defmodule Orac.Files.Mistake do
   def path(%{location: nil, file: file}), do: file
   def path(%{location: location, file: file}), do: location <> "/" <> file
 
-  @doc "The whole message, eg `\"living-room/lamp.device, line 2: put a space after the colon, so: type: light\"`."
+  @doc "The whole message, eg `\"living-room/lamp.device, line 2: put a space after the colon, like this: type: light\"`."
   @spec message(t()) :: String.t()
   def message(%{line: nil} = mistake), do: "#{mistake.file}: #{mistake.text}"
   def message(mistake), do: "#{mistake.file}, line #{mistake.line}: #{mistake.text}"

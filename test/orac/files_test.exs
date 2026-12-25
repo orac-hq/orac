@@ -820,10 +820,10 @@ defmodule Orac.FilesTest do
     for {line, says} <- [
           {"typ: switch", "line 1: a device has no line typ. Is it type?"},
           {"type: swich", "line 1: there is no type swich. Is it switch?"},
-          {"type:switch", "line 1: put a space after the colon, so: type: switch"},
+          {"type:switch", "line 1: put a space after the colon, like this: type: switch"},
           {"type:\tswitch", "line 1: use spaces in place of the tab"},
           {"entity: switch.Freezer",
-           "line 1: write the entity ID in small letters, so: switch.freezer"},
+           "line 1: write the entity ID in small letters, like this: switch.freezer"},
           {"entity: freezer",
            "line 1: write an entity ID from Home Assistant, eg light.living_room_lamp"},
           {"entiy: switch.freezer", "line 1: a device has no line entiy. Is it entity?"},
@@ -833,7 +833,7 @@ defmodule Orac.FilesTest do
           {"ask: Of", "line 1: a switch has no Of. Is it Off?"},
           {"ask:", "line 1: write a value after ask:, or take the line out"},
           {"off after: 2",
-           "line 1: write a number and minutes or hours, so: off after: 90 minutes"},
+           "line 1: write a number and minutes or hours, like this: off after: 90 minutes"},
           {"of after: 2 hours", "line 1: a device has no line of after. Is it off after?"},
           {"hub: remote.living_room",
            "line 1: write the line hub name: too, with the name that the hub has for it"},
@@ -913,15 +913,15 @@ defmodule Orac.FilesTest do
           {"rename:\n  Netflix: Films", "line 4: a switch has no Netflix"},
           {"all: switch", "line 3: only a group has this line. Write type: group for one"},
           {"without: Of", "line 3: a switch has no Of. Is it Off?"},
-          {"without: [On]", "line 3: leave the brackets out, so: without: On"},
-          {"rename:\n  On:Go", "line 4: put a space after the colon, so: On: Go"},
+          {"without: [On]", "line 3: leave the brackets out, like this: without: On"},
+          {"rename:\n  On:Go", "line 4: put a space after the colon, like this: On: Go"},
           {"rename:\n  On: Off", "line 4: Off is there already. Take another word"},
-          {"keys:\n  power_on: Go", "line 4: write this key so: On: Go"},
+          {"keys:\n  power_on: Go", "line 4: write this key like this: On: Go"},
           {"keys:\n  Remote: Go",
            "line 4: Remote is a part of a panel, so take another word for this key"},
           {"rename:\n\tOn: Go", "line 4: use spaces in place of the tab"},
           {"keys: Netflix",
-           "line 3: write each one on a line of its own below this one, so: HDMI 1: TV Box"},
+           "line 3: write each one on a line of its own below this one, like this: HDMI 1: TV Box"},
           {"wakes by: Power", "line 3: a switch has no Power, so take it out"},
           {"- Off",
            "line 3: a value stays on its line. Write this after entity: switch.christmas_tree"}
@@ -1071,17 +1071,17 @@ defmodule Orac.FilesTest do
            "a hub is a remote in Home Assistant, eg remote.living_room"},
           {"hub: remote.a\nhub name: Party\ninput: HDMI 1", "there is no tv in this room"},
           {"remote: bedroom/roku\ninput: HDMI 1",
-           "with no hub, this input is a step under start:, so: - tv: HDMI 1"},
+           "with no hub, this input is a step under start:, like this: - tv: HDMI 1"},
           {"start:\n  - bedroom: On",
-           "bedroom is a room, and a room only goes off, so: - bedroom: Off"},
+           "bedroom is a room, and a room only goes off, like this: - bedroom: Off"},
           {"start:\n  - bedroom/roku: On", "a roku has no On, so take it out"},
           {"start:\n  - tv-room/sonos: Volume up",
            "a step cannot change the volume of tv-room/sonos, so take this line out"},
           {"start:\n  - bedroom/roku:Home",
-           "put a space after the colon, so: bedroom/roku: Home"},
-          {"start:\n  bedroom/roku: Home", "write this line so: - tv: On"},
+           "put a space after the colon, like this: bedroom/roku: Home"},
+          {"start:\n  bedroom/roku: Home", "write this line like this: - tv: On"},
           {"remote: bedroom/roku\nbefore off: Back",
-           "with no hub, this key is a step under stop:, so: - tv: Back"}
+           "with no hub, this key is a step under stop:, like this: - tv: Back"}
         ] do
       test "failure: an activity says what it cannot do: #{inspect(line)}" do
         files = %{"home/activities/party.activity" => "name: Party\n" <> unquote(line) <> "\n"}
@@ -1171,7 +1171,7 @@ defmodule Orac.FilesTest do
       %{messages: messages, things: things} = read(change(files))
 
       says =
-        "write the address that opens Home Assistant in a browser, so: home assistant: http://homeassistant.local"
+        "write the address that opens Home Assistant in a browser, like this: home assistant: http://homeassistant.local"
 
       assert messages == ["home.location, line 1: " <> says]
       assert things["home"].home_assistant == nil

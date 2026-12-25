@@ -45,9 +45,9 @@ defmodule Orac.Files.PanelTest do
   for {text, says} <- [
         {"[Mine](Volume)", "Volume keeps its own words, so write only: Volume"},
         {"[Mine](The Loft)", "The Loft keeps its own words, so write only: The Loft"},
-        {"[Mine]", "write a word of your own so: [PlayStation](HDMI 2)"},
-        {"[ ](On)", "write a word of your own so: [PlayStation](HDMI 2)"},
-        {"[Mine]( )", "write a word of your own so: [PlayStation](HDMI 2)"},
+        {"[Mine]", "write a word of your own like this: [PlayStation](HDMI 2)"},
+        {"[ ](On)", "write a word of your own like this: [PlayStation](HDMI 2)"},
+        {"[Mine]( )", "write a word of your own like this: [PlayStation](HDMI 2)"},
         {"[Mine](Netflix)", "this thing has no Netflix"},
         {"[Mine](Offf)", {"this thing has no Offf. Is it Off?", {:word, "Offf", "Off"}}}
       ] do

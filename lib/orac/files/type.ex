@@ -293,7 +293,7 @@ defmodule Orac.Files.Type do
   # A screen sends a key back by its name. So a new key cannot have the name of another one.
   defp name_for(nil, plain, word, command) when is_map_key(@names, plain) do
     label = Key.label(@names[plain])
-    {:error, {"write this key so: #{label}: #{command}", {:word, word, label}}}
+    {:error, {"write this key like this: #{label}: #{command}", {:word, word, label}}}
   end
 
   defp name_for(nil, plain, word, _command) do

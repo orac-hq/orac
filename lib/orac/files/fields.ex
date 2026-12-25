@@ -228,7 +228,7 @@ defmodule Orac.Files.Fields do
 
   defp read_value(how, %{value: value} = line) when how in [:pairs, :steps] and is_binary(value),
     do: [
-      {:error, "write each one on a line of its own below this one, so: #{example(how)}",
+      {:error, "write each one on a line of its own below this one, like this: #{example(how)}",
        line.number}
     ]
 
@@ -236,7 +236,7 @@ defmodule Orac.Files.Fields do
     for one <- line.value do
       if is_binary(one.word) and is_binary(one.value) and one.item? == (how == :steps),
         do: {:ok, {one.word, one.value}, one.number},
-        else: {:error, "write this line so: #{example(how)}", one.number}
+        else: {:error, "write this line like this: #{example(how)}", one.number}
     end
   end
 
@@ -273,7 +273,7 @@ defmodule Orac.Files.Fields do
         {:error, "write an entity ID from Home Assistant, eg light.living_room_lamp", number}
 
       entity != text ->
-        said = "write the entity ID in small letters, so: #{entity}"
+        said = "write the entity ID in small letters, like this: #{entity}"
         {:error, {said, {:word, text, entity}}, number}
 
       true ->
@@ -286,14 +286,15 @@ defmodule Orac.Files.Fields do
          {:ok, seconds} <- Map.fetch(@seconds, unit) do
       {:ok, String.to_integer(count) * seconds, number}
     else
-      _no_time -> {:error, "write a number and minutes or hours, so: #{word}: 90 minutes", number}
+      _no_time ->
+        {:error, "write a number and minutes or hours, like this: #{word}: 90 minutes", number}
     end
   end
 
   defp single(:count, text, word, number) do
     if text =~ ~r/^[0-9]$/,
       do: {:ok, String.to_integer(text), number},
-      else: {:error, "write a number from 0 to 9, so: #{word}: 3", number}
+      else: {:error, "write a number from 0 to 9, like this: #{word}: 3", number}
   end
 
   defp single(:moment, text, word, number) do
@@ -301,7 +302,7 @@ defmodule Orac.Files.Fields do
          {seconds, ""} <- Float.parse(seconds) do
       {:ok, seconds, number}
     else
-      _no_moment -> {:error, "write a number of seconds, so: #{word}: 0.2 seconds", number}
+      _no_moment -> {:error, "write a number of seconds, like this: #{word}: 0.2 seconds", number}
     end
   end
 
@@ -321,7 +322,7 @@ defmodule Orac.Files.Fields do
 
       _no_address ->
         {:error,
-         "write the address that opens Home Assistant in a browser, so: #{word}: http://homeassistant.local",
+         "write the address that opens Home Assistant in a browser, like this: #{word}: http://homeassistant.local",
          number}
     end
   end
