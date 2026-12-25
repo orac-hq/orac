@@ -45,21 +45,38 @@ final class MacTests: XCTestCase {
     }
   }
 
-  func testThePageHearsTheKeysOfTheKeyboardBeforeAnyClick() async throws {
+  /// A key of the keyboard goes down, by its code and its letter.
+  private func push(_ code: UInt16, _ letter: Int) async throws {
     try await until("the page has the keyboard") { window.firstResponder === pages.view }
+    let letters = try String(XCTUnwrap(UnicodeScalar(letter)))
+    let event = NSEvent.keyEvent(
+      with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+      windowNumber: window.windowNumber, context: nil, characters: letters,
+      charactersIgnoringModifiers: letters, isARepeat: false, keyCode: code)
+    window.sendEvent(try XCTUnwrap(event))
+  }
+
+  func testThePageHearsTheKeysOfTheKeyboardBeforeAnyClick() async throws {
     let keys: [(UInt16, Int)] = [
       (126, NSUpArrowFunctionKey), (125, NSDownArrowFunctionKey), (123, NSLeftArrowFunctionKey),
       (124, NSRightArrowFunctionKey), (36, NSCarriageReturnCharacter), (53, 0x1b),
     ]
-    for (code, letter) in keys {
-      let letters = try String(XCTUnwrap(UnicodeScalar(letter)))
-      let event = NSEvent.keyEvent(
-        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
-        windowNumber: window.windowNumber, context: nil, characters: letters,
-        charactersIgnoringModifiers: letters, isARepeat: false, keyCode: code)
-      window.sendEvent(try XCTUnwrap(event))
-    }
+    for (code, letter) in keys { try await push(code, letter) }
     try await heard(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Escape"])
+  }
+
+  func testTabLeadsToEachKeyOfThePage() async throws {
+    try await pages.view.evaluateJavaScript(
+      """
+      document.body.innerHTML = '<button id="files">Files</button><a id="site" href="/">Tides</a>'
+      null
+      """)
+    for id in ["files", "site"] {
+      try await push(48, NSTabCharacter)
+      try await until("Tab is at \(id)") {
+        try await pages.view.evaluateJavaScript("document.activeElement.id") as? String == id
+      }
+    }
   }
 
   /// Else the first click would only bring the app to the front.

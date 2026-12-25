@@ -45,7 +45,7 @@ Push Orac's icon in the menu bar. A small panel shows the keys of one room: its 
 
 The icon stays in the menu bar when you close the window. `Quit Orac` ends both. To have Orac there each time that you start your Mac, hold its icon in the Dock, and push `Options` and then `Open at Login`.
 
-The keyboard works as in a browser on a computer. On the page `Files`, it belongs to the text alone. On all other pages, it does this:
+The keyboard works as in a browser on a computer. On every page, Tab goes from one key to the next one, a light line shows the place, and Enter then pushes that key. On the page `Files`, all else belongs to the text. On the other pages, the keyboard also does this:
 
 | Key on the keyboard | What it does                                                                                                     |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------- |

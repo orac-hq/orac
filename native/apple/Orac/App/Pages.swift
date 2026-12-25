@@ -225,6 +225,10 @@ final class Pages: NSObject {
   private func makeView() -> WebView {
     let settings = WKWebViewConfiguration()
     settings.userContentController.add(Ears(self), name: "orac")
+    #if os(macOS)
+      // Else Tab leads a person only from field to field, and to no key.
+      settings.preferences.tabFocusesLinks = true
+    #endif
     let view = WebView(frame: .zero, configuration: settings)
     view.navigationDelegate = self
     view.allowsLinkPreview = false
