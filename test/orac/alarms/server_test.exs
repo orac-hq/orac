@@ -1,0 +1,479 @@
+defmodule Orac.Alarms.ServerTest do
+  use ExUnit.Case, async: true
+
+  import ExUnit.CaptureLog
+
+  alias Orac.Alarms.{Alarm, Ring, Server}
+  alias Orac.{TestClock, TestFolder, TestPuck}
+
+  @moduletag :tmp_dir
+
+  # A Tuesday.
+  @evening ~U[2026-02-03 20:00:00Z]
+  @a_minute 60_000
+  @an_hour 60 * @a_minute
+  @until_seven 11 * @an_hour
+  @weekdays [1, 2, 3, 4, 5]
+  @seven {:once, ~N[2026-02-04 07:00:00]}
+
+  setup %{tmp_dir: folder} do
+    home = start_supervised!({Agent, &TestPuck.states/0})
+    %{kept: Path.join(folder, "alarms.json"), home: home}
+  end
+
+  describe "at its time" do
+    test "success: Home Assistant starts a timer of one second on the device, and the alarm is over",
+         context do
+      server = start(context)
+      set(server, @seven)
+
+      pass(server, @until_seven - 1)
+      refute_received {:intent, _name, _fields, _device}
+      pass(server, 1)
+      assert_received {:intent, "HassStartTimer", %{name: "Alarm", seconds: 1}, "puck"}
+      assert Server.book(server).alarms == []
+    end
+
+    test "success: one for each weekday rings on each of them", context do
+      server = start(context)
+      set(server, {:each, @weekdays, ~T[07:00:00]})
+
+      assert rings(server, 7) == [
+               ~U[2026-02-04 07:00:00Z],
+               ~U[2026-02-05 07:00:00Z],
+               ~U[2026-02-06 07:00:00Z],
+               ~U[2026-02-09 07:00:00Z],
+               ~U[2026-02-10 07:00:00Z]
+             ]
+
+      assert [_the_same_one] = Server.book(server).alarms
+    end
+
+    test "invariant: it is the same time of the clock after the clocks change", context do
+      server = start(context, [start: ~U[2026-03-27 20:00:00Z]] ++ TestPuck.summer_time())
+      set(server, {:each, [6, 7], ~T[07:00:00]})
+      assert rings(server, 2) == [~U[2026-03-28 07:00:00Z], ~U[2026-03-29 06:00:00Z]]
+    end
+
+    test "success: two of one device at the same time ring once", context do
+      server = start(context)
+      set(server, @seven)
+      set(server, {:each, @weekdays, ~T[07:00:00]})
+      pass(server, @until_seven)
+      assert_received {:intent, "HassStartTimer", _fields, "puck"}
+      refute_received {:intent, _name, _fields, _device}
+    end
+
+    # The timers of a computer stand still then.
+    test "success: when the computer slept, it rings within a minute", context do
+      server = start(context)
+      set(server, @seven)
+      pass(server, @an_hour)
+      TestClock.sleep(:alarms, 10 * @an_hour + 5 * @a_minute)
+      pass(server, @a_minute)
+      assert_received {:intent, "HassStartTimer", _fields, "puck"}
+    end
+
+    test "failure: when its time was over before it began, the log says that it does not ring",
+         context do
+      server = start(context)
+      set(server, {:once, ~N[2026-02-03 19:30:00]})
+      log = TestPuck.log_of([server], fn -> pass(server, @a_minute) end)
+      assert log =~ "the time of an alarm is over now. So it does not ring"
+      refute_received {:intent, _name, _fields, _device}
+      assert Server.book(server).alarms == []
+    end
+  end
+
+  describe "when the device does not ring at once" do
+    test "failure: one that is away rings when it is back", context do
+      server = start(context)
+      set(server, @seven)
+      says(context, TestPuck.away())
+
+      log = TestPuck.log_of([server], fn -> pass(server, @until_seven + 20 * @a_minute) end)
+      refute_received {:intent, _name, _fields, _device}
+      assert [_one, _after_it] = String.split(log, "An alarm cannot ring yet")
+
+      says(context, TestPuck.states(here: "2026-02-04T07:20:00+00:00"))
+      pass(server, 10_000)
+      assert_received {:intent, "HassStartTimer", _fields, "puck"}
+    end
+
+    test "failure: after an hour it is too late, and the log says so", context do
+      server = start(context)
+      set(server, @seven)
+      says(context, TestPuck.away())
+
+      log = TestPuck.log_of([server], fn -> pass(server, @until_seven + @an_hour) end)
+      assert log =~ "An alarm did not ring for an hour, and now it is too late"
+
+      says(context, TestPuck.states())
+      pass(server, @an_hour)
+      refute_received {:intent, _name, _fields, _device}
+      assert Server.book(server).rings == %{}
+    end
+
+    for {what, does} <- [
+          refuses: quote(do: {:error, "failed_to_handle"}),
+          crashes: quote(do: raise("Home Assistant is gone")),
+          hangs: quote(do: Process.exit(self(), :kill))
+        ] do
+      test "failure: when Home Assistant #{what}, Orac tries it again", context do
+        does = fn -> unquote(does) end
+        answers = start_supervised!({Agent, fn -> [does, fn -> {:ok, %{}} end] end}, id: :answers)
+        next = fn -> Agent.get_and_update(answers, fn [next | others] -> {next, others} end) end
+        server = start(context, answer: fn -> next.().() end)
+        set(server, @seven)
+
+        capture_log(fn -> pass(server, @until_seven) end)
+        assert_received {:intent, "HassStartTimer", _fields, "puck"}
+        pass(server, 10_000)
+        assert_received {:intent, "HassStartTimer", _fields, "puck"}
+        assert to_the_second(Server.book(server).rings["puck"].rang) == ~U[2026-02-04 07:00:10Z]
+      end
+    end
+
+    test "failure: when Home Assistant never answers, Orac does not wait for it", context do
+      never = fn ->
+        receive do
+          :never -> {:ok, %{}}
+        end
+      end
+
+      server = start(context, answer: never, patience: 10)
+      set(server, @seven)
+      log = TestPuck.log_of([server], fn -> pass(server, @until_seven) end)
+      assert log =~ "An alarm cannot ring yet"
+      assert_received {:intent, "HassStartTimer", _fields, "puck"}
+      assert Server.book(server).rings["puck"].rang == nil
+    end
+
+    test "failure: when Home Assistant answers too late, the alarm does not ring twice",
+         context do
+      never = fn ->
+        receive do
+          :never -> {:ok, %{}}
+        end
+      end
+
+      server = start(context, answer: never, patience: 10)
+      set(server, @seven)
+      capture_log(fn -> pass(server, @until_seven) end)
+      assert_received {:intent, "HassStartTimer", _fields, "puck"}
+
+      says(context, TestPuck.states(ringing: "on", rang: "2026-02-04T07:00:01+00:00"))
+      pass(server, 10_000)
+      assert to_the_second(Server.book(server).rings["puck"].rang) == ~U[2026-02-04 07:00:10Z]
+      says(context, TestPuck.states(rang: "2026-02-04T07:00:20+00:00"))
+      pass(server, @an_hour)
+      refute_received {:intent, _name, _fields, _device}
+    end
+
+    # The one of eight can ring until nine, and the one of half past seven only until half past eight.
+    test "failure: of two that wait for their device, the later one counts", context do
+      server = start(context)
+      set(server, {:once, ~N[2026-02-04 08:00:00]})
+      set(server, {:once, ~N[2026-02-04 07:30:00]})
+      says(context, TestPuck.away())
+
+      capture_log(fn ->
+        server = start_again(context, ~U[2026-02-04 08:20:00Z])
+        pass(server, 20 * @a_minute)
+        refute_received {:intent, _name, _fields, _device}
+        says(context, TestPuck.states(here: "2026-02-04T08:40:00+00:00"))
+        pass(server, 10_000)
+        assert_received {:intent, "HassStartTimer", _fields, "puck"}
+      end)
+    end
+
+    test "success: a person can take away one that still waits for its device", context do
+      server = start(context)
+      set(server, {:each, @weekdays, ~T[07:00:00]})
+      says(context, TestPuck.away())
+      capture_log(fn -> pass(server, @until_seven) end)
+
+      %{alarms: [of_each_day], rings: %{"puck" => ring}} = Server.book(server)
+      assert Server.change(server, [Ring.as_alarm(ring)], []) == :ok
+      assert %{alarms: [^of_each_day], rings: rings} = Server.book(server)
+      assert rings == %{}
+
+      says(context, TestPuck.states())
+      pass(server, @an_hour)
+      refute_received {:intent, _name, _fields, _device}
+    end
+
+    # The broken one is still in the list of Home Assistant.
+    test "failure: while a device is away, another one in the same room rings", context do
+      new = TestPuck.device(%{device: "new puck"})
+      old = TestPuck.device(%{satellite: "assist_satellite.old"})
+      server = start(context, devices: fn -> {:ok, [old, new]} end)
+      set(server, @seven)
+      pass(server, @until_seven)
+      assert_received {:intent, "HassStartTimer", _fields, "new puck"}
+      assert %{"new puck" => %{device: "new puck"}} = Server.book(server).rings
+    end
+
+    # Orac does not change the volume, so only the log can say why nobody heard it.
+    test "failure: when the sound of the device is off, the log says so", context do
+      server = start(context)
+      set(server, @seven)
+      says(context, TestPuck.states(volume: 0))
+      log = TestPuck.log_of([server], fn -> pass(server, @until_seven) end)
+      assert_received {:intent, "HassStartTimer", _fields, "puck"}
+      assert log =~ "The sound of its device is off"
+    end
+
+    test "success: a new device in the same room rings in place of one that is gone", context do
+      new = TestPuck.device(%{device: "new puck"})
+      server = start(context, devices: fn -> {:ok, [new]} end)
+      set(server, @seven)
+      pass(server, @until_seven)
+      assert_received {:intent, "HassStartTimer", _fields, "new puck"}
+    end
+  end
+
+  describe "after it has rung" do
+    test "failure: a device that lost its power rings once more", context do
+      server = start(context)
+      set(server, @seven)
+      pass(server, @until_seven)
+      assert_received {:intent, "HassStartTimer", _fields, "puck"}
+
+      says(context, TestPuck.away())
+      pass(server, 4 * @a_minute)
+      refute_received {:intent, _name, _fields, _device}
+      says(context, TestPuck.states(here: "2026-02-04T07:04:00+00:00"))
+      pass(server, 15_000)
+      assert_received {:intent, "HassStartTimer", _fields, "puck"}
+    end
+
+    # It has only lost its connection, and rings on. All its parts have changed when it is back.
+    test "failure: when somebody stops it after a short loss of the connection, it rings no more",
+         context do
+      server = start(context)
+      set(server, @seven)
+      pass(server, @until_seven)
+      assert_received {:intent, "HassStartTimer", _fields, "puck"}
+
+      back = "2026-02-04T07:01:00+00:00"
+
+      for states <- [
+            TestPuck.states(ringing: "on", rang: "2026-02-04T07:00:01+00:00"),
+            TestPuck.away(),
+            TestPuck.states(here: back, ringing: "on"),
+            TestPuck.states(here: back, rang: "2026-02-04T07:02:00+00:00")
+          ] do
+        says(context, states)
+        pass(server, 15_000)
+      end
+
+      pass(server, @an_hour)
+      refute_received {:intent, _name, _fields, _device}
+    end
+
+    test "success: when somebody has stopped it, it rings no more", context do
+      server = start(context)
+      set(server, @seven)
+      pass(server, @until_seven)
+      assert_received {:intent, "HassStartTimer", _fields, "puck"}
+
+      assert Server.stop_ring(server, "puck", nil) == :ok
+      says(context, TestPuck.states(here: "2026-02-04T07:04:00+00:00"))
+      pass(server, @an_hour)
+      refute_received {:intent, _name, _fields, _device}
+      assert Server.book(server).rings == %{}
+    end
+
+    test "success: some more minutes ring once more, and only the last wish counts", context do
+      server = start(context)
+      set(server, @seven)
+      pass(server, @until_seven)
+      assert_received {:intent, "HassStartTimer", _fields, "puck"}
+
+      for minutes <- [5, 9] do
+        again = %{
+          alarm({:at, DateTime.add(~U[2026-02-04 07:00:00Z], minutes, :minute)})
+          | snooze?: true
+        }
+
+        assert Server.stop_ring(server, "puck", again) == :ok
+      end
+
+      pass(server, 9 * @a_minute - 1)
+      refute_received {:intent, _name, _fields, _device}
+      pass(server, 1)
+      assert_received {:intent, "HassStartTimer", _fields, "puck"}
+      assert Server.book(server).alarms == []
+    end
+  end
+
+  describe "the file" do
+    test "success: after a new start, each alarm is still there", context do
+      server = start(context)
+      set(server, @seven)
+      set(server, {:each, @weekdays, ~T[09:00:00]})
+      %{alarms: alarms} = Server.book(server)
+
+      server = start_again(context, ~U[2026-02-04 06:59:00Z])
+      assert Server.book(server).alarms == alarms
+      pass(server, @a_minute)
+      assert_received {:intent, "HassStartTimer", _fields, "puck"}
+    end
+
+    test "success: one that was due while Orac was away rings at the start, for up to an hour",
+         context do
+      server = start(context)
+      set(server, {:each, @weekdays, ~T[07:00:00]})
+
+      start_again(context, ~U[2026-02-04 07:59:59Z])
+      assert_received {:intent, "HassStartTimer", _fields, "puck"}
+
+      log = capture_log(fn -> start_again(context, ~U[2026-02-05 08:00:00Z]) end)
+      refute_received {:intent, _name, _fields, _device}
+      assert log =~ "Orac was away for more than an hour after the time of an alarm"
+    end
+
+    test "success: only the user of this Orac can read it", context do
+      server = start(context)
+      set(server, @seven)
+      assert Bitwise.band(File.stat!(context.kept).mode, 0o777) == 0o600
+    end
+
+    test "failure: what is not in the file is not set, and a person hears so", context do
+      TestFolder.write(context.tmp_dir, %{"a file" => ""})
+      no_file = Path.join([context.tmp_dir, "a file", "alarms.json"])
+
+      log =
+        capture_log(fn ->
+          server = start(%{context | kept: no_file})
+          assert Server.change(server, [], [alarm(@seven)]) == {:error, :not_kept}
+          assert Server.book(server).alarms == []
+        end)
+
+      assert log =~ "Orac cannot write the alarms down"
+    end
+
+    test "failure: one that Orac did not write stays beside the new one", context do
+      File.write!(context.kept, "no alarms")
+      log = capture_log(fn -> start(context) end)
+
+      assert log =~
+               "Orac cannot read the alarms, so none is set. #{context.kept}: Orac did not write this text. " <>
+                 "The file is now #{context.kept}.old"
+
+      assert File.read!(context.kept <> ".old") == "no alarms"
+    end
+
+    test "failure: one alarm that Orac cannot read does not take the others with it", context do
+      server = start(context)
+      set(server, @seven)
+      [alarm] = Server.book(server).alarms
+      text = context.kept |> File.read!() |> String.replace(~s("alarms":[), ~s("alarms":[{},))
+      File.write!(context.kept, text)
+
+      log =
+        capture_log(fn ->
+          assert [^alarm] = Server.book(start_again(context, @evening)).alarms
+        end)
+
+      assert log =~
+               "Orac cannot read 1 of the alarms. #{context.kept}: The whole text is now also in"
+
+      assert File.read!(context.kept <> ".old") == text
+    end
+
+    # The next alarm would write over it.
+    test "failure: one that Orac cannot open stays beside the new one too", context do
+      File.mkdir!(context.kept)
+      log = capture_log(fn -> start(context) end)
+      assert log =~ "illegal operation on a directory. The file is now #{context.kept}.old"
+      assert File.dir?(context.kept <> ".old")
+    end
+  end
+
+  describe "the trial of a device" do
+    test "success: a long timer starts there and ends at once", context do
+      server = start(context)
+      assert Server.try_out(server, "puck") == :ok
+      assert_received {:intent, "HassStartTimer", %{name: name, seconds: length}, "puck"}
+      assert_received {:intent, "HassCancelTimer", %{name: ^name, start_seconds: ^length}, "puck"}
+    end
+
+    test "failure: one that takes no timer says so, and there is nothing to end", context do
+      server = start(context, answer: fn -> {:error, "failed_to_handle"} end)
+      assert Server.try_out(server, "puck") == {:error, :cannot}
+      assert_received {:intent, "HassStartTimer", _fields, "puck"}
+      refute_received {:intent, _name, _fields, _device}
+    end
+
+    # The timer can run all the same.
+    test "failure: with no answer, Orac ends it too, and says in the log when that does not work",
+         context do
+      server = start(context, answer: fn -> {:error, :down} end)
+      try_out = fn -> assert Server.try_out(server, "puck") == {:error, :no_answer} end
+      log = TestPuck.log_of([server], try_out)
+      assert_received {:intent, "HassCancelTimer", _fields, "puck"}
+      assert_received {:intent, "HassCancelTimer", _fields, "puck"}
+      assert log =~ "could not stop the timer for that"
+    end
+  end
+
+  # The test is Home Assistant here, and the clock too. `home` has what it says of the device.
+  defp start(%{kept: file, home: home}, opts \\ []) do
+    test = self()
+    {start, opts} = Keyword.pop(opts, :start, @evening)
+    {answer, opts} = Keyword.pop(opts, :answer, fn -> {:ok, %{}} end)
+
+    of_a_test =
+      [
+        name: nil,
+        file: file,
+        devices: fn -> {:ok, [TestPuck.device()]} end,
+        ask: fn "get_states", %{} -> {:ok, Agent.get(home, & &1)} end,
+        intent: fn name, fields, device ->
+          send(test, {:intent, name, fields, device})
+          answer.()
+        end,
+        now: TestClock.now(:alarms, start),
+        clock: TestClock.new(:alarms)
+      ] ++ TestPuck.clock()
+
+    server = start_supervised!({Server, Keyword.merge(of_a_test, opts)})
+    :sys.get_state(server)
+    server
+  end
+
+  defp start_again(context, now) do
+    stop_supervised!(Server)
+    Process.delete({TestClock, :alarms})
+    start(context, start: now)
+  end
+
+  defp says(%{home: home}, states), do: Agent.update(home, fn _before -> states end)
+
+  defp set(server, rings),
+    do: :ok = Server.change(server, [], [%{alarm(rings) | since: Server.book(server).now}])
+
+  defp alarm(rings), do: %Alarm{rings: rings, device: "puck", room: "loft", since: @evening}
+
+  # The moments of all rings in so many days.
+  defp rings(server, days) do
+    for _quarter <- 1..(days * 96), reduce: [] do
+      rings ->
+        pass(server, 15 * @a_minute)
+
+        receive do
+          {:intent, "HassStartTimer", _fields, "puck"} ->
+            rings ++ [to_the_second(Server.book(server).now)]
+        after
+          0 -> rings
+        end
+    end
+  end
+
+  defp to_the_second(moment), do: DateTime.truncate(moment, :second)
+
+  defp pass(server, time),
+    do: TestClock.pass(:alarms, server, time, fn -> :sys.get_state(server) end)
+end

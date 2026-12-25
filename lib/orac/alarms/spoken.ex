@@ -1,0 +1,136 @@
+defmodule Orac.Alarms.Spoken do
+  @moduledoc """
+  What a person says of the time of an alarm, eg "seven", "tomorrow at eight" or "each weekday at half past six".
+
+  Somebody who is still awake after midnight calls the next morning "tomorrow". And "tonight at one" is after midnight. So the night
+  ends at four here. Orac says the day back, so the person hears which one it took.
+  """
+
+  alias Orac.Alarms.Alarm
+
+  @typedoc "A number is a day of the week, from 1 for Monday to 7 for Sunday."
+  @type day :: :today | :tomorrow | 1..7 | Date.t()
+
+  @typedoc """
+  - `time`: what the clock shows.
+  - `minutes`: how long from now, in place of a time.
+  - `day`: the day, or `nil` when the person says none.
+  - `each`: the days of the week on which it repeats.
+  """
+  @type words :: %{
+          :time => Time.t() | nil,
+          :minutes => pos_integer() | nil,
+          :day => day() | nil,
+          :each => [1..7],
+          optional(atom()) => term()
+        }
+
+  @typedoc "The time it is, and the clock of the house: when it shows a time, and what it shows at a moment."
+  @type clock :: %{
+          :now => DateTime.t(),
+          :moment => Alarm.moment(),
+          :at => (DateTime.t() -> NaiveDateTime.t()),
+          optional(atom()) => term()
+        }
+
+  @end_of_the_night 4
+
+  @doc "When an alarm with these words rings. `{:over, time}` is one that would have been over by now."
+  @spec rings(words(), clock()) :: {:ok, Alarm.rings()} | {:over, NaiveDateTime.t()}
+  def rings(%{minutes: minutes}, clock) when minutes != nil,
+    do: {:ok, {:at, DateTime.add(clock.now, minutes, :minute)}}
+
+  def rings(%{each: [_ | _] = days, time: time}, _clock), do: {:ok, {:each, days, time}}
+
+  def rings(%{time: time, day: day}, clock) do
+    times = for date <- dates(day, time, here(clock)), do: NaiveDateTime.new!(date, time)
+
+    case Enum.find(times, &DateTime.after?(clock.moment.(&1), clock.now)) do
+      nil -> {:over, hd(times)}
+      time -> {:ok, {:once, time}}
+    end
+  end
+
+  @doc "What the clock of the house shows now."
+  @spec here(clock()) :: NaiveDateTime.t()
+  def here(clock), do: clock.at.(clock.now)
+
+  @doc "What it shows when the alarm rings next."
+  @spec next(Alarm.t(), clock()) :: NaiveDateTime.t()
+  def next(alarm, clock), do: alarm |> Alarm.next(clock.moment) |> clock.at.()
+
+  @doc """
+  The day that the person means, on which this alarm rings. It is `nil` when it rings on none of those, or when somebody has taken that
+  day out.
+  """
+  @spec day_of(Alarm.t(), day(), clock()) :: Date.t() | nil
+  def day_of(alarm, day, clock) do
+    date = with_each_day(alarm, day, clock)
+    if date not in alarm.except, do: date
+  end
+
+  @doc "The day that the person means, when somebody has taken it out of this alarm. Else it is `nil`."
+  @spec left_out(Alarm.t(), day(), clock()) :: Date.t() | nil
+  def left_out(alarm, day, clock) do
+    date = with_each_day(alarm, day, clock)
+    if date in alarm.except, do: date
+  end
+
+  # The day that the person means, if nobody had taken any out. So "No alarm on Friday" means the same Friday when they say it twice.
+  defp with_each_day(alarm, day, clock) do
+    day
+    |> dates_that_come(NaiveDateTime.to_time(next(alarm, clock)), here(clock))
+    |> Enum.find(&rings_on?(alarm, &1, clock))
+  end
+
+  defp rings_on?(%{rings: {:each, days, time}, since: since}, date, clock) do
+    at = clock.moment.(NaiveDateTime.new!(date, time))
+
+    Date.day_of_week(date) in days and DateTime.after?(at, since) and
+      DateTime.after?(at, clock.now)
+  end
+
+  defp rings_on?(alarm, date, clock), do: NaiveDateTime.to_date(next(alarm, clock)) == date
+
+  @doc "The day that the person means, when no alarm rings on it."
+  @spec date(day(), clock()) :: Date.t()
+  def date(day, clock), do: day |> dates_that_come(~T[12:00:00], here(clock)) |> hd()
+
+  @doc "Whether it is still night. Then nobody can be sure which day is \"tomorrow\"."
+  @spec night?(clock()) :: boolean()
+  def night?(clock), do: here(clock).hour < @end_of_the_night
+
+  @doc "Whether the alarm rings at this time of the clock."
+  @spec at?(Alarm.t(), Time.t(), clock()) :: boolean()
+  def at?(alarm, time, clock) do
+    next = next(alarm, clock)
+    {next.hour, next.minute} == {time.hour, time.minute}
+  end
+
+  # The days on which an alarm that is set can ring. At night, "tomorrow" is only the morning that comes. If Orac took the one after it,
+  # a person could lose a day that they never named.
+  defp dates_that_come(:tomorrow, _time, %{hour: hour} = here) when hour < @end_of_the_night,
+    do: [day(here, 0)]
+
+  defp dates_that_come(day, time, here), do: dates(day, time, here)
+
+  # The days that a person can mean. The first one that is still to come counts.
+  defp dates(nil, _time, here), do: [day(here, 0), day(here, 1)]
+  defp dates(%Date{} = date, _time, _here), do: [date]
+
+  defp dates(:today, %{hour: hour}, here) when hour < @end_of_the_night,
+    do: [day(here, 0), day(here, 1)]
+
+  defp dates(:today, _time, here), do: [day(here, 0)]
+
+  defp dates(:tomorrow, _time, %{hour: hour} = here) when hour < @end_of_the_night,
+    do: [day(here, 0), day(here, 1)]
+
+  defp dates(:tomorrow, _time, here), do: [day(here, 1)]
+
+  # Today, and the same day of the next week.
+  defp dates(weekday, _time, here),
+    do: for(days <- 0..7, date = day(here, days), Date.day_of_week(date) == weekday, do: date)
+
+  defp day(here, days), do: here |> NaiveDateTime.to_date() |> Date.add(days)
+end

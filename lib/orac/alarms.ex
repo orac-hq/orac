@@ -1,0 +1,563 @@
+defmodule Orac.Alarms do
+  @moduledoc """
+  Alarms that ring on a voice device, eg "Wake me at seven."
+
+  Home Assistant has timers, and no alarms. So Orac keeps them itself, and `Orac.Alarms.Server` lets them ring. A phone cannot ring for
+  Orac. So with no voice device in the house, there is no alarm.
+
+  An alarm belongs to the device that heard the person, or to a room that they name. A person who sits at a page or speaks to a phone
+  can set one too, for a room with a voice device.
+
+  The person trusts it with their morning. So Orac says the time and the day back, and it says at once when the device does not answer,
+  or when nobody would hear it.
+  """
+
+  alias Orac.Alarms.{Alarm, Home, Ring, Server, Spoken}
+
+  @typedoc """
+  What the person wants.
+
+  - `do`: `:set` one, `:list` them all, `:change` or `:cancel` one, or `:cancel_all`. For the one that has just rung, there are
+    `:snooze`, to hear it once more a little later, and `:stop`. That one never takes away an alarm that is still to ring.
+  - `time`, `minutes`, `day` and `each` are as in `Orac.Alarms.Spoken`. They say when it rings, or which one it is. For one that
+    repeats, a `day` is only this day, and `each` can be only some of its days, or `:all` of them. With neither, Orac asks which days the
+    person means.
+  - `old_time`, `old_day`: to change one, the time that it has now, and the day when that is another one than `day`.
+  - `room`: the id of the room that the person names.
+  """
+  @type wish :: %{
+          do: :set | :list | :change | :cancel | :cancel_all | :snooze | :stop,
+          time: Time.t() | nil,
+          old_time: Time.t() | nil,
+          day: Spoken.day() | nil,
+          old_day: Spoken.day() | nil,
+          each: [1..7] | :all,
+          minutes: pos_integer() | nil,
+          room: String.t() | nil
+        }
+
+  @typedoc """
+  Who wants it: the device that heard them, if it has one in Home Assistant, and the id of the room that they are in, or whose page is
+  open. `rooms` has the name of each room.
+  """
+  @type person :: %{
+          device: String.t() | nil,
+          room: String.t() | nil,
+          rooms: %{(id :: String.t()) => name :: String.t()}
+        }
+
+  @typedoc """
+  An alarm as a person hears of it.
+
+  - `rings`: when it rings next, by the clock of the house. That is in so many `days`, and 0 is today. `night?` is whether it is still
+    night now, because nobody can be sure then which day is "tomorrow".
+  - `each`: the days of the week on which it repeats. `except` has the ones to come on which it does not ring, each as in so many days.
+  - `room`: the name of its room, or `nil`. `here?` is whether the person speaks to a voice device there. Then they need no name.
+  """
+  @type shown :: %{
+          rings: NaiveDateTime.t(),
+          days: integer(),
+          night?: boolean(),
+          each: [1..7],
+          except: [integer()],
+          room: String.t() | nil,
+          here?: boolean()
+        }
+
+  @typedoc """
+  What came of a wish. Each alarm is as it is after that. When something has gone away, `next` is the one that rings next in that place,
+  or `nil`. So a person hears at once when Orac took the wrong one.
+
+  - `{:set, alarm, notes}`: with what a person has to know then.
+  - `{:already, alarm, notes}`: this one rings at that time already.
+  - `{:changed, alarm, before, notes}`: `before` is how it was.
+  - `{:moved, alarm, each, days, notes}`: only some days of an alarm that repeats have another time now, or one of them has gone to another
+    day. `each` is what is left of that one. The day that it has lost is in so many `days`. With `nil`, it rings on all the days that it
+    still has.
+  - `{:alarms, alarms, notes}`: these are set. Where a voice device has a note, it comes with the first alarm there.
+  - `{:skipped, alarms, others, next}`: these do not ring on one day. Each one is here as it would have been on that day. The `others` still
+    ring then. `{:no_alarm, alarms, others, next}` is the same, and nothing has changed, because it was so already.
+  - `{:cancelled, alarms, next, elsewhere}`: with no `next`, `elsewhere` says how many are still set in other rooms.
+  - `{:snoozed, seconds, room}`: it rings again after that time. The room is `nil` for somebody who speaks to its device.
+  - `{:stopped, again?, next}`: it had just rung. `again?` is whether it would have rung once more.
+  - `{:nothing_rings, alarms}`: these are still set there, because the person can mean one of these. Nothing has changed.
+  - `{:rings_on, room, then}`: it can still ring in this room, and only somebody at the device can stop it. After that, it does what it did
+    before (`nil`), or it does not ring again (`:not_again`), or it rings again in so many seconds.
+  - `{:which, alarms}`: it can be each of these. `{:which_room, names}`: there is a voice device in each of these. `{:which_days, alarm}`:
+    this one repeats, and the person can mean only its next day.
+  - `{:not_there, alarms}`: none goes by those words, and these are set. `:none`: none is set at all.
+  """
+  @type result ::
+          {:set, shown(), [note()]}
+          | {:already, shown(), [note()]}
+          | {:changed, shown(), before :: shown(), [note()]}
+          | {:moved, shown(), each :: shown(), days :: integer() | nil, [note()]}
+          | {:alarms, [shown(), ...], [{note(), shown()}]}
+          | {:skipped | :no_alarm, [shown(), ...], others :: [shown()], next :: shown() | nil}
+          | {:cancelled, [shown(), ...], next :: shown() | nil, elsewhere :: non_neg_integer()}
+          | {:snoozed, seconds :: pos_integer(), room :: String.t() | nil}
+          | {:stopped, again? :: boolean(), next :: shown() | nil}
+          | {:nothing_rings, [shown(), ...]}
+          | {:rings_on, room :: String.t() | nil, nil | :not_again | (seconds :: pos_integer())}
+          | {:which, [shown(), ...]}
+          | {:which_room, [String.t(), ...]}
+          | {:which_days, shown()}
+          | {:not_there, [shown(), ...]}
+          | :none
+          | {:error, trouble()}
+
+  @typedoc """
+  - `:away`: the device does not answer now. `:gone`: Home Assistant does not have it any more.
+  - `:late`: the alarm has not rung yet, because its device does not answer.
+  - `:silent`: the volume of the device is 0, or it is muted.
+  - `:other_zone`: Home Assistant has another time zone than Orac.
+  - `{:others, alarms}`: these ring on the same day in that place.
+  """
+  @type note :: :away | :gone | :late | :silent | :other_zone | {:others, [shown(), ...]}
+
+  @typedoc """
+  - `:no_clock`: Orac does not know the time of the house (`Orac.Clock.known?/2`).
+  - `:no_device`: the house has no voice device. `{:none_in, room}`: that room has none. `:no_rooms`: it has several, and none is in a
+    room, so a person cannot say which one.
+  - `{:cannot, room}`: the voice device there takes no timer. The room is `nil` when the person speaks to it.
+  - `{:over, alarm}`: that time is over. Its `room` counts for nothing.
+  - `:nothing_rang`: no alarm has just rung there.
+  - `:not_kept`: Orac cannot write it down, so nothing has changed. `:not_known`: Orac does not know yet what the house has.
+  - `:no_answer`, `:perhaps_not_set`, `:perhaps_not_changed`: something hangs, so nobody knows what came of it.
+  """
+  @type trouble ::
+          :no_clock
+          | :no_device
+          | {:none_in, String.t()}
+          | :no_rooms
+          | {:cannot, String.t() | nil}
+          | {:over, shown()}
+          | :nothing_rang
+          | :not_kept
+          | :not_known
+          | :no_answer
+          | :perhaps_not_set
+          | :perhaps_not_changed
+
+  # People mean this part of a day when they say "No alarm tomorrow".
+  @a_morning ~T[09:00:00]
+
+  # What an alarm clock gives, in minutes.
+  @snooze 9
+
+  @doc """
+  Does what the person wants.
+
+  - `:server`: the process that keeps the alarms.
+  - `:devices`, `:ask`, `:zone`, `:clock?`: for a test. The first two are as for `Orac.Alarms.Server`. `:zone` gives the time zone of Home
+    Assistant, or `nil`, and `:clock?` says whether Orac knows the time of the house.
+  """
+  @spec carry_out(wish(), person(), keyword()) :: result()
+  def carry_out(wish, person, opts \\ []), do: do_it(wish, Home.new(person, opts))
+
+  @doc "Whether an alarm has just rung where this person is."
+  @spec rang_here?(person(), keyword()) :: boolean()
+  def rang_here?(person, opts \\ []) do
+    home = Home.new(person, opts)
+    Enum.any?(home.bells, &(&1.rang != nil and Home.here?(&1, home)))
+  end
+
+  @doc "Lets the one that has just rung ring again after so many seconds."
+  @spec ring_again(seconds :: pos_integer(), person(), keyword()) :: result()
+  def ring_again(seconds, person, opts \\ []), do: again(seconds, nil, Home.new(person, opts))
+
+  @doc "What to say when nobody knows what came of it, because something hangs."
+  @spec no_answer(wish()) :: {:error, trouble()}
+  def no_answer(%{do: :list}), do: {:error, :no_answer}
+  def no_answer(%{do: what}) when what in [:set, :snooze], do: {:error, :perhaps_not_set}
+  def no_answer(_a_change), do: {:error, :perhaps_not_changed}
+
+  # A clock that is hours away from the one on the wall wakes nobody at seven.
+  defp do_it(%{do: what}, %{clock?: false}) when what in [:set, :change], do: {:error, :no_clock}
+
+  defp do_it(%{do: :set} = wish, home) do
+    with {:ok, rings} <- rings(wish, home),
+         home = Home.look(home),
+         {:ok, device} <- Home.device(wish.room, home) do
+      new = %Alarm{rings: rings, device: device.device, room: device.room, since: home.now}
+
+      case Enum.find(home.alarms, &Home.covers?(&1, new, home)) do
+        nil -> set(new, device, home)
+        alarm -> already(alarm, home)
+      end
+    end
+  end
+
+  defp do_it(%{do: :snooze, minutes: minutes, room: room}, home),
+    do: again((minutes || @snooze) * 60, room, home)
+
+  defp do_it(%{do: :stop}, %{alarms: [], bells: []}), do: :none
+
+  defp do_it(%{do: :stop, room: room} = wish, home) do
+    case Home.bell(room, home) do
+      nil -> nothing_to_stop(room, Home.look(home))
+      bell -> stop(bell, wish, home)
+    end
+  end
+
+  # Right after a ring, a person means this one. If Orac took away the one of the next morning, they would oversleep.
+  defp do_it(%{do: :cancel, time: nil, day: nil, each: []} = wish, home) do
+    case Home.bell(wish.room, home) do
+      nil -> cancel(wish, home)
+      bell -> stop(bell, wish, home)
+    end
+  end
+
+  defp do_it(_the_others_need_one, %{alarms: []}), do: :none
+
+  # One alarm says it for each other one on its device.
+  defp do_it(%{do: :list}, home) do
+    home = Home.look(home)
+
+    notes =
+      for alarm <- Enum.uniq_by(home.alarms, & &1.device),
+          note <- Home.notes(alarm, home),
+          do: {note, Home.shown(alarm, home)}
+
+    {:alarms, Home.shown(home.alarms, home), notes}
+  end
+
+  defp do_it(%{do: :cancel} = wish, home), do: cancel(wish, home)
+
+  defp do_it(%{do: :cancel_all, time: nil, each: [], day: day, room: room} = wish, home) do
+    place = Home.place(room, home)
+    there = Home.in_place(place, home)
+    then = Enum.filter(there, &(day == nil or Spoken.day_of(&1, day, home) != nil))
+
+    cond do
+      there == [] -> {:not_there, Home.shown(home.alarms, home)}
+      then == [] -> none_fits(wish, home)
+      day == nil -> take_away(then, place, home)
+      true -> skip(then, day, place, home)
+    end
+  end
+
+  # "All my alarms for seven" can still be only one.
+  defp do_it(%{do: :cancel_all} = wish, home), do: cancel(wish, home)
+
+  defp do_it(%{do: :change} = wish, home) do
+    case to_change(wish, home) do
+      [] -> {:not_there, Home.shown(home.alarms, home)}
+      [alarm] -> change(alarm, on_its_days(wish, alarm), Home.look(home))
+      several -> {:which, Home.shown(several, home)}
+    end
+  end
+
+  # One that does not repeat has no days to name.
+  defp on_its_days(%{each: :all} = wish, %{rings: {:each, days, _time}}), do: %{wish | each: days}
+  defp on_its_days(%{each: :all} = wish, _alarm), do: %{wish | each: []}
+  defp on_its_days(wish, _alarm), do: wish
+
+  # ---- A new one
+
+  defp set(new, device, home) do
+    with {:ok, notes} <- look_at(device, new, home),
+         {:ok, now} <- Home.put(new, [], [], home),
+         do: {:set, Home.shown(new, home), notes ++ others(new, now)}
+  end
+
+  defp rings(words, home) do
+    with {:over, time} <- Spoken.rings(words, home),
+         do: {:error, {:over, Home.shown(time, home)}}
+  end
+
+  # A device that keeps a list of its timers takes them. Each other one has to show that it can ring.
+  defp look_at(%{device: id, room: room, timers: list} = device, new, home) do
+    can? = Ring.away?(device, home.states) or is_map_key(home.states, list)
+
+    case if(can?, do: :ok, else: Server.try_out(home.server, id)) do
+      :ok -> {:ok, Home.notes(new, home)}
+      {:error, :no_answer} -> {:ok, [:away | Home.notes(new, home) -- [:silent]]}
+      {:error, :cannot} when id == home.person.device -> {:error, {:cannot, nil}}
+      {:error, :cannot} -> {:error, {:cannot, Home.name(room, home)}}
+    end
+  end
+
+  # Somebody who says "Set my alarm to eight" can mean the one for seven. Then they have to hear that it is still set.
+  defp others(new, home) do
+    day = new |> Spoken.next(home) |> NaiveDateTime.to_date()
+
+    case Home.on_that_day(new, day, home) -- [new] do
+      [] -> []
+      others -> [others: Home.shown(others, home)]
+    end
+  end
+
+  defp already(alarm, home), do: {:already, Home.shown(alarm, home), Home.notes(alarm, home)}
+
+  # ---- To take one away
+
+  defp cancel(_wish, %{alarms: []}), do: :none
+
+  defp cancel(wish, home) do
+    case Home.meant(wish, home) do
+      [] -> none_fits(wish, home)
+      [alarm] -> cancel(alarm, on_its_days(wish, alarm), home)
+      several -> {:which, Home.shown(several, home)}
+    end
+  end
+
+  defp cancel(%{rings: {:each, _days, _time}} = alarm, %{day: nil, each: []}, home),
+    do: {:which_days, Home.shown(alarm, home)}
+
+  defp cancel(%{rings: {:each, days, time}} = alarm, %{day: nil, each: each}, home) do
+    case days -- each do
+      [] -> take_away([alarm], alarm, home)
+      left -> replace(alarm, changed(alarm, {:each, left, time}, home), Home.look(home))
+    end
+  end
+
+  defp cancel(%{rings: {:each, _days, _time}} = alarm, %{day: day}, home),
+    do: skip([alarm], day, alarm, home)
+
+  defp cancel(alarm, _wish, home), do: take_away([alarm], alarm, home)
+
+  # With a day, it can be that none rings then anyway, eg when a person says "No alarm tomorrow" twice.
+  defp none_fits(%{day: nil}, home), do: {:not_there, Home.shown(home.alarms, home)}
+
+  defp none_fits(%{day: day, room: room} = wish, home) do
+    left_out =
+      for alarm <- Home.meant(%{wish | day: nil}, home),
+          date = Spoken.left_out(alarm, day, home),
+          do: {alarm, date}
+
+    case left_out do
+      [{alarm, date} | _others] ->
+        gone = [Home.shown_on(alarm, date, home)]
+        {:no_alarm, gone, still_then(alarm, date, home), Home.next_in(alarm, home)}
+
+      [] when wish.time == nil and wish.each == [] ->
+        that_day = day |> Spoken.date(home) |> NaiveDateTime.new!(@a_morning) |> Home.shown(home)
+        gone = [%{that_day | room: Home.name(room, home), here?: room == nil}]
+        {:no_alarm, gone, [], room |> Home.place(home) |> Home.next_in(home)}
+
+      [] ->
+        {:not_there, Home.shown(home.alarms, home)}
+    end
+  end
+
+  defp still_then(place, date, home),
+    do: place |> Home.on_that_day(date, home) |> Home.shown(home)
+
+  defp take_away(gone, place, home) do
+    with {:ok, now} <- Home.keep(gone, [], home), do: cancelled(gone, place, home, now)
+  end
+
+  defp cancelled(gone, place, home, now) do
+    next = Home.next_in(place, now)
+    {:cancelled, Home.shown(gone, home), next, if(next, do: 0, else: length(now.alarms))}
+  end
+
+  # One that repeats rings again after that day.
+  defp skip([first | _others] = alarms, day, place, home) do
+    then = for alarm <- alarms, do: {alarm, Spoken.day_of(alarm, day, home)}
+    gone = for {alarm, date} <- then, do: Home.shown_on(alarm, date, home)
+
+    left =
+      for {%{rings: {:each, _days, _time}} = alarm, date} <- then,
+          do: %{alarm | except: [date | alarm.except]}
+
+    with {:ok, now} <- Home.keep(alarms, left, home) do
+      others = still_then(place, Spoken.day_of(first, day, home), now)
+      {:skipped, gone, others, Home.next_in(place, now)}
+    end
+  end
+
+  # ---- To change one
+
+  # "Change tomorrow's alarm to eight" names the alarm of that day, and "Move my alarm to Saturday" names a new day. It is the same with
+  # the days of the week. So the one that rings then comes first, if it gets a new time.
+  defp to_change(%{day: day, old_day: old_day, time: time} = wish, home) do
+    which = %{wish | time: wish.old_time, day: old_day || day}
+    any_day = %{which | day: nil}
+
+    wishes =
+      cond do
+        old_day != nil -> [which]
+        time != nil -> [which, any_day]
+        true -> [any_day]
+      end
+
+    (wishes ++ Enum.map(wishes, &%{&1 | each: []}))
+    |> Enum.map(&Home.meant(&1, home))
+    |> Enum.find([], &(&1 != []))
+  end
+
+  defp change(
+         %{rings: {:each, _days, time}} = alarm,
+         %{day: nil, old_day: nil, each: [], time: new_time},
+         home
+       ) do
+    if new_time == time,
+      do: already(alarm, home),
+      else: {:which_days, Home.shown(alarm, home)}
+  end
+
+  # Some of its days get another time, and the others stay as they are.
+  defp change(
+         %{rings: {:each, days, time}} = alarm,
+         %{day: nil, old_day: nil, each: each} = wish,
+         home
+       ) do
+    new = changed(alarm, {:each, each, wish.time || time}, home)
+    left = %{alarm | rings: {:each, days -- each, time}}
+
+    if wish.time not in [nil, time] and each -- days == [] and days -- each != [],
+      do: move(alarm, new, left, nil, home),
+      else: replace(alarm, new, home)
+  end
+
+  # Only one day has another time then. Else a person oversleeps on the days after it.
+  defp change(
+         %{rings: {:each, _days, time}} = alarm,
+         %{day: new_day, old_day: old_day} = wish,
+         home
+       ) do
+    date = Spoken.day_of(alarm, old_day || new_day, home)
+    day = if old_day == nil or new_day in [nil, old_day], do: date || new_day, else: new_day
+
+    with {:ok, rings} <- rings(%{wish | time: wish.time || time, day: day, each: []}, home) do
+      new = changed(alarm, rings, home)
+      left = %{alarm | except: List.wrap(date) ++ alarm.except}
+
+      if Home.covers?(alarm, new, home),
+        do: already(alarm, home),
+        else: move(alarm, new, left, date && Home.days_until(date, home), home)
+    end
+  end
+
+  defp change(alarm, wish, home) do
+    before = Spoken.next(alarm, home)
+    to_the_minute = %{NaiveDateTime.to_time(before) | second: 0, microsecond: {0, 0}}
+    words = %{wish | time: wish.time || to_the_minute}
+
+    with {:ok, rings} <- rings_then(words, NaiveDateTime.to_date(before), home),
+         do: replace(alarm, changed(alarm, rings, home), home)
+  end
+
+  # It stays on its day. When the new time is over on that day, it is the next time that the clock shows it.
+  defp rings_then(%{day: nil} = words, date, home) do
+    with {:over, _time} <- Spoken.rings(%{words | day: date}, home), do: rings(words, home)
+  end
+
+  defp rings_then(words, _date, home), do: rings(words, home)
+
+  defp changed(alarm, rings, home) do
+    except = if match?({:each, _days, _time}, rings), do: alarm.except, else: []
+    %{alarm | id: nil, rings: rings, since: home.now, snooze?: false, except: except}
+  end
+
+  defp replace(%{rings: rings} = alarm, %{rings: rings}, home), do: already(alarm, home)
+
+  defp replace(alarm, new, home) do
+    with {:ok, _now} <- Home.put(new, [alarm], [], home),
+         do: {:changed, Home.shown(new, home), Home.shown(alarm, home), Home.notes(new, home)}
+  end
+
+  defp move(alarm, new, left, days, home) do
+    with {:ok, _now} <- Home.put(new, [alarm], [left], home),
+         do: {:moved, Home.shown(new, home), Home.shown(left, home), days, Home.notes(new, home)}
+  end
+
+  # ---- One that has just rung
+
+  # A timer rings too, and "Stop the alarm" can be for that one. So this takes away nothing that is still to ring.
+  defp nothing_to_stop(room, home) do
+    elsewhere = if room == nil, do: Enum.find(home.bells, &Home.rings?(&1, home))
+    set = room |> Home.place(home) |> Home.in_place(home)
+
+    cond do
+      elsewhere != nil -> {:rings_on, Home.name(elsewhere.room, home), nil}
+      home.alarms == [] -> :none
+      set == [] -> {:not_there, Home.shown(home.alarms, home)}
+      true -> {:nothing_rings, Home.shown(set, home)}
+    end
+  end
+
+  # Only somebody at the device can stop it now. From elsewhere, Orac can take away a ring that is still to come.
+  defp stop(%{device: device, soon: soon} = bell, wish, home) do
+    at_it? = device == home.person.device
+    theirs? = wish.room != nil or Home.here?(bell, home)
+
+    cond do
+      at_it? and (soon != [] or Home.open?(bell)) ->
+        with {:ok, now} <- Home.stop(bell, nil, home), do: stopped(bell, wish, home, now)
+
+      # In another room, "Stop the alarm" can be for a timer. If Orac took this one away, somebody else would oversleep.
+      soon != [] and (theirs? or wish.do == :cancel) ->
+        with {:ok, now} <- Home.keep(soon, [], home) do
+          cond do
+            Home.rings?(bell, Home.look(now)) ->
+              {:rings_on, Home.name(bell.room, now), :not_again}
+
+            theirs? ->
+              stopped(bell, wish, home, now)
+
+            true ->
+              cancelled(soon, bell, home, now)
+          end
+        end
+
+      true ->
+        rings_or_not(bell, Home.look(home))
+    end
+  end
+
+  # One that has never rung is an alarm like each other one.
+  defp stopped(%{soon: soon} = bell, wish, home, now) do
+    next = Home.next_in(bell, now)
+
+    cond do
+      Enum.any?(soon, &Home.late?(&1, home)) -> cancelled(soon, bell, home, now)
+      # After "stop", a person gets up. Then only one more of this morning counts.
+      wish.do == :cancel or match?(%{days: 0}, next) -> {:stopped, soon != [], next}
+      true -> {:stopped, soon != [], nil}
+    end
+  end
+
+  defp rings_or_not(bell, home) do
+    set = if bell.soon == [], do: Home.in_place(bell, home), else: bell.soon
+
+    cond do
+      Home.rings?(bell, home) -> {:rings_on, Home.name(bell.room, home), nil}
+      set == [] -> {:stopped, false, nil}
+      true -> {:nothing_rings, Home.shown(set, home)}
+    end
+  end
+
+  # The one of the person comes first, and then the only one in the house.
+  defp again(seconds, room, home) do
+    rang = Enum.filter(home.bells, &(&1.rang != nil and room in [nil, &1.room]))
+    own = Enum.find(rang, &Home.here?(&1, home))
+    names = for bell <- rang, name = Home.name(bell.room, home), uniq: true, do: name
+
+    cond do
+      rang == [] -> {:error, :nothing_rang}
+      own != nil -> snooze(own, seconds, home)
+      match?([_one, _another | _more], names) -> {:which_room, names}
+      true -> snooze(hd(rang), seconds, home)
+    end
+  end
+
+  defp snooze(%{device: device, room: room, soon: soon} = bell, seconds, home) do
+    at = DateTime.add(home.now, seconds)
+    again = %Alarm{rings: {:at, at}, device: device, room: room, since: home.now, snooze?: true}
+
+    if device == home.person.device do
+      with {:ok, _now} <- Home.stop(bell, again, home), do: {:snoozed, seconds, nil}
+    else
+      with {:ok, now} <- Home.keep(soon, [again], home) do
+        what = if Home.rings?(bell, Home.look(now)), do: :rings_on, else: :snoozed
+        snoozed(what, seconds, Home.name(room, home))
+      end
+    end
+  end
+
+  defp snoozed(:rings_on, seconds, room), do: {:rings_on, room, seconds}
+  defp snoozed(:snoozed, seconds, room), do: {:snoozed, seconds, room}
+end

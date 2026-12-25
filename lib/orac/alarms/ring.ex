@@ -1,0 +1,181 @@
+defmodule Orac.Alarms.Ring do
+  @moduledoc """
+  An alarm on one voice device, from the moment at which it has to ring.
+
+  Home Assistant also takes a timer for a device that is away, and then nobody hears its end. So Orac first looks whether the device
+  is there. While it is not, the alarm waits for it, up to an hour.
+
+  A device that loses its power forgets that it rings. So Orac looks at it for 15 minutes more, and it can ring once more. By then, a
+  voice device stops by itself.
+
+  - `id`: what no other ring and no alarm has. So a person can take away one that still waits for its device.
+  - `device`: the voice device, by its ID in Home Assistant.
+  - `room`: the id of its room, or `nil`.
+  - `due`: when the alarm had to ring.
+  - `rang`: when it rang last, or `nil`.
+  - `seen`: when each entity of the device had changed last, before Orac asked for the ring, or while it rang. Home Assistant says
+    that, and its clock can be another one.
+  - `over?`: whether nothing more is to do, eg because somebody has stopped it.
+  - `tried?`: whether it could not ring at the first try. So the log says that only once.
+  """
+
+  alias Orac.Alarms.Alarm
+  alias Orac.HomeAssistant.Inventory
+
+  @enforce_keys [:id, :device, :due]
+  defstruct [:id, :device, :room, :due, :rang, seen: %{}, over?: false, tried?: false]
+
+  @type t :: %__MODULE__{
+          id: String.t(),
+          device: String.t(),
+          room: String.t() | nil,
+          due: DateTime.t(),
+          rang: DateTime.t() | nil,
+          seen: %{(entity :: String.t()) => String.t()},
+          over?: boolean(),
+          tried?: boolean()
+        }
+
+  @typedoc "What Home Assistant says of each entity now, by its entity ID."
+  @type states :: %{(entity :: String.t()) => map()}
+
+  # In seconds.
+  @waits 3_600
+  @rings 900
+
+  @doc "The states as Home Assistant gives them, by entity ID."
+  @spec states([map()]) :: states()
+  def states(list), do: Map.new(list, &{&1["entity_id"], &1})
+
+  @doc "Whether an alarm that had to ring at this moment can still ring now."
+  @spec can_still?(due :: DateTime.t(), now :: DateTime.t()) :: boolean()
+  def can_still?(due, now), do: DateTime.diff(now, due) < @waits
+
+  @doc "Whether it has rung a short while ago. Then a person can ask for some more minutes."
+  @spec just_now?(t(), now :: DateTime.t()) :: boolean()
+  def just_now?(%{rang: nil}, _now), do: false
+  def just_now?(%{rang: rang}, now), do: DateTime.diff(now, rang) < @rings
+
+  @doc "Whether it is still to ring, because its device was not there at its time."
+  @spec late?(t()) :: boolean()
+  def late?(%{rang: rang, over?: over?}), do: rang == nil and not over?
+
+  @doc "Such a one, as an alarm that a person can still take away or change."
+  @spec as_alarm(t()) :: Alarm.t()
+  def as_alarm(%{id: id, device: device, room: room, due: due}),
+    do: %Alarm{
+      id: id,
+      rings: {:at, due},
+      device: device,
+      room: room,
+      since: DateTime.add(due, -1)
+    }
+
+  @doc """
+  The voice device that rings now, or `nil`. While the one of the alarm does not answer, it is another one in the same room, eg a new one
+  beside a broken one. After its ring, an alarm stays with its device. It is the same for an `Orac.Alarms.Alarm`.
+  """
+  @spec device(t() | Alarm.t(), [Inventory.voice_device()], states()) ::
+          Inventory.voice_device() | nil
+  def device(%{rang: %DateTime{}} = ring, devices, _states), do: Alarm.device(ring, devices)
+
+  def device(alarm, devices, states) do
+    own = Alarm.device(alarm, devices)
+    %{room: room} = own || alarm
+
+    another =
+      if room != nil and away?(own, states),
+        do: Enum.find(devices, &(&1.room == room and not away?(&1, states)))
+
+    another || own
+  end
+
+  @doc """
+  What to do about it now.
+
+  - `:ring`: the device has to ring, for the first time or once more.
+  - `:rings`: it rings.
+  - `:wait`: it is not there yet, or nothing says whether it still rings.
+  - `:over`: nothing more is to do.
+  - `:too_late`: it has never rung, and an hour is over.
+
+  `device` is the voice device of now, or `nil` when Home Assistant has none for it any more.
+  """
+  @spec what_now(t(), Inventory.voice_device() | nil, states(), now :: DateTime.t()) ::
+          :ring | :rings | :wait | :over | :too_late
+  def what_now(%{over?: true}, _device, _states, _now), do: :over
+
+  def what_now(%{rang: nil} = ring, device, states, now) do
+    cond do
+      not can_still?(ring.due, now) -> :too_late
+      away?(device, states) -> :wait
+      ring.seen == %{} -> :ring
+      # Orac has asked for it, and no answer came. It can have rung all the same.
+      rings?(device, states) -> :rings
+      stopped?(device, states, ring) and since_then(device, states, ring) == :here -> :over
+      true -> :ring
+    end
+  end
+
+  def what_now(ring, device, states, now) do
+    cond do
+      not can_still?(ring.due, now) -> :over
+      away?(device, states) -> :wait
+      rings?(device, states) -> :rings
+      since_then(device, states, ring) == :away -> :ring
+      stopped?(device, states, ring) -> :over
+      just_now?(ring, now) -> :wait
+      true -> :over
+    end
+  end
+
+  @doc """
+  The same after Orac has asked for the ring, or while it rings. `states` are those from before that. `rang` is when it rang, or `nil`
+  when no answer came.
+  """
+  @spec asked(t(), Inventory.voice_device(), states(), rang :: DateTime.t() | nil) :: t()
+  def asked(ring, device, states, rang) do
+    seen =
+      for entity <- [device.ringing | device.steady],
+          %{"last_changed" => changed} <- [states[entity]],
+          into: %{},
+          do: {entity, changed}
+
+    %{ring | device: device.device, room: device.room, rang: rang, seen: seen}
+  end
+
+  @doc "Whether Home Assistant does not reach the device now."
+  @spec away?(Inventory.voice_device() | nil, states()) :: boolean()
+  def away?(nil, _states), do: true
+  def away?(%{satellite: satellite}, states), do: says(states, satellite) in [nil, "unavailable"]
+
+  @doc "Whether nobody would hear it, because the volume of the device is 0, or because it is muted."
+  @spec silent?(Inventory.voice_device(), states()) :: boolean()
+  def silent?(%{speakers: speakers}, states), do: Enum.any?(speakers, &no_sound?(states[&1]))
+
+  defp no_sound?(%{"attributes" => %{"is_volume_muted" => true}}), do: true
+  defp no_sound?(%{"attributes" => %{"volume_level" => level}}), do: level == 0
+  defp no_sound?(_it_does_not_say), do: false
+
+  defp rings?(%{ringing: switch}, states), do: says(states, switch) == "on"
+
+  # While it rings, only a person turns this switch off.
+  defp stopped?(%{ringing: switch}, states, ring),
+    do: says(states, switch) == "off" and changed?(switch, states, ring)
+
+  # Whether the device was away for a while. Then all of its parts have changed. A person changes one of them, eg its lamp.
+  defp since_then(%{steady: steady}, states, ring) do
+    case Enum.filter(steady, &(is_map_key(states, &1) and is_map_key(ring.seen, &1))) do
+      [_one, _another | _more] = there ->
+        if Enum.all?(there, &changed?(&1, states, ring)), do: :away, else: :here
+
+      _too_few_to_know ->
+        nil
+    end
+  end
+
+  defp changed?(entity, states, %{seen: seen}),
+    do: states[entity]["last_changed"] != seen[entity]
+
+  defp says(states, entity), do: states[entity]["state"]
+end

@@ -24,6 +24,7 @@ defmodule Orac.Application do
         {Orac.Files.Server, files},
         {Orac.House.OnSince, file: Path.join(data(), "on_since.json")},
         Orac.House.Supervisor,
+        {Orac.Alarms.Server, file: Path.join(data(), "alarms.json")},
         {Orac.Claude.Spending, file: Path.join(data(), "claude_spending.json")},
         Orac.Chat.Supervisor
       ] ++ doors(App.here?()) ++ voice(Application.fetch_env(:orac, :voice))

@@ -1,0 +1,134 @@
+defmodule Orac.Alarms.SpokenTest do
+  use ExUnit.Case, async: true
+
+  alias Orac.Alarms.{Alarm, Spoken}
+  alias Orac.TestPuck
+
+  # A Tuesday.
+  @evening ~U[2026-02-03 20:00:00Z]
+  @one_in_the_night ~U[2026-02-04 01:00:00Z]
+  @weekdays [1, 2, 3, 4, 5]
+
+  describe "when a new one rings" do
+    test "success: with no day, it is the next time that the clock shows this" do
+      assert rings(%{time: ~T[07:00:00]}) == {:once, ~N[2026-02-04 07:00:00]}
+      assert rings(%{time: ~T[22:30:00]}) == {:once, ~N[2026-02-03 22:30:00]}
+      assert rings(%{time: ~T[20:00:00]}) == {:once, ~N[2026-02-04 20:00:00]}
+    end
+
+    test "success: with a day, it is on that one" do
+      for {day, rings} <- [
+            {:today, ~N[2026-02-03 21:00:00]},
+            {:tomorrow, ~N[2026-02-04 21:00:00]},
+            {6, ~N[2026-02-07 21:00:00]},
+            {2, ~N[2026-02-03 21:00:00]},
+            {~D[2026-03-01], ~N[2026-03-01 21:00:00]}
+          ],
+          do: assert({day, rings(%{time: ~T[21:00:00], day: day})} == {day, {:once, rings}})
+    end
+
+    test "success: today's day of the week is the one of next week, when the time is over" do
+      assert rings(%{time: ~T[07:00:00], day: 2}) == {:once, ~N[2026-02-10 07:00:00]}
+    end
+
+    test "success: tonight at one is after midnight" do
+      assert rings(%{time: ~T[01:00:00], day: :today}) == {:once, ~N[2026-02-04 01:00:00]}
+    end
+
+    test "success: for somebody who is awake after midnight, tomorrow is this morning" do
+      assert rings(%{time: ~T[07:00:00], day: :tomorrow}, @one_in_the_night) ==
+               {:once, ~N[2026-02-04 07:00:00]}
+
+      assert rings(%{time: ~T[00:30:00], day: :tomorrow}, @one_in_the_night) ==
+               {:once, ~N[2026-02-05 00:30:00]}
+    end
+
+    test "success: one that repeats keeps its days, and one so long from now its moment" do
+      assert rings(%{time: ~T[06:30:00], each: @weekdays}) == {:each, @weekdays, ~T[06:30:00]}
+      assert rings(%{minutes: 20}) == {:at, ~U[2026-02-03 20:20:00Z]}
+    end
+
+    test "failure: a time that is over on that day comes back" do
+      assert Spoken.rings(words(%{time: ~T[07:00:00], day: :today}), clock()) ==
+               {:over, ~N[2026-02-03 07:00:00]}
+
+      assert Spoken.rings(words(%{time: ~T[07:00:00], day: ~D[2026-02-01]}), clock()) ==
+               {:over, ~N[2026-02-01 07:00:00]}
+    end
+
+    defp rings(words, now \\ @evening) do
+      {:ok, rings} = Spoken.rings(words(words), clock(now))
+      rings
+    end
+
+    defp words(words), do: Map.merge(%{time: nil, minutes: nil, day: nil, each: []}, words)
+  end
+
+  describe "one that is set" do
+    test "success: it rings on the day that the person means, or on none of those" do
+      once = alarm({:once, ~N[2026-02-07 09:00:00]})
+      weekdays = alarm({:each, @weekdays, ~T[07:00:00]})
+
+      for {alarm, day, date} <- [
+            {once, 6, ~D[2026-02-07]},
+            {once, ~D[2026-02-07], ~D[2026-02-07]},
+            {once, :tomorrow, nil},
+            {weekdays, :tomorrow, ~D[2026-02-04]},
+            {weekdays, 5, ~D[2026-02-06]},
+            {weekdays, 2, ~D[2026-02-10]},
+            {weekdays, 7, nil},
+            {weekdays, :today, nil}
+          ],
+          do: assert({day, Spoken.day_of(alarm, day, clock())} == {day, date})
+    end
+
+    test "success: a day that a person has taken out is none of them, and Orac knows which one it is" do
+      weekdays = %{alarm({:each, @weekdays, ~T[07:00:00]}) | except: [~D[2026-02-04]]}
+      assert Spoken.day_of(weekdays, :tomorrow, clock()) == nil
+      assert Spoken.left_out(weekdays, :tomorrow, clock()) == ~D[2026-02-04]
+      # "No alarm on Wednesday" means the same day when they say it twice.
+      assert Spoken.day_of(weekdays, 3, clock()) == nil
+      assert Spoken.left_out(weekdays, 3, clock()) == ~D[2026-02-04]
+      assert Spoken.left_out(weekdays, 4, clock()) == nil
+      assert Spoken.next(weekdays, clock()) == ~N[2026-02-05 07:00:00]
+    end
+
+    # A person who is awake after midnight can mean both days. If Orac took the second one, they would lose a day that they did not name.
+    test "invariant: after midnight, tomorrow is never the day after the coming morning" do
+      clock = clock(@one_in_the_night)
+      assert Spoken.night?(clock)
+      refute Spoken.night?(clock())
+
+      thursday = alarm({:once, ~N[2026-02-05 07:00:00]})
+      assert Spoken.day_of(thursday, :tomorrow, clock) == nil
+      assert Spoken.day_of(thursday, 4, clock) == ~D[2026-02-05]
+
+      weekdays = alarm({:each, @weekdays, ~T[07:00:00]})
+      assert Spoken.day_of(weekdays, :tomorrow, clock) == ~D[2026-02-04]
+    end
+
+    test "success: a day on which none rings has a date too" do
+      for {day, now, date} <- [
+            {:today, @evening, ~D[2026-02-03]},
+            {:tomorrow, @evening, ~D[2026-02-04]},
+            {:tomorrow, @one_in_the_night, ~D[2026-02-04]},
+            {6, @evening, ~D[2026-02-07]},
+            {~D[2026-03-01], @evening, ~D[2026-03-01]}
+          ],
+          do: assert({day, Spoken.date(day, clock(now))} == {day, date})
+    end
+
+    test "success: its time is what the clock shows then" do
+      in_the_summer = Map.new([{:now, ~U[2026-03-30 05:00:00Z]} | TestPuck.summer_time()])
+      alarm = %{alarm({:each, @weekdays, ~T[07:00:00]}) | since: in_the_summer.now}
+
+      assert Spoken.here(in_the_summer) == ~N[2026-03-30 06:00:00]
+      assert Spoken.at?(alarm, ~T[07:00:00], in_the_summer)
+      refute Spoken.at?(alarm, ~T[06:00:00], in_the_summer)
+    end
+
+    defp alarm(rings), do: %Alarm{rings: rings, device: "puck", since: @evening}
+  end
+
+  defp clock(now \\ @evening), do: Map.new([{:now, now} | TestPuck.clock()])
+end
