@@ -10,13 +10,25 @@ defmodule Orac.Settings do
 
   alias Orac.HomeAssistant.App
 
+  @type value :: String.t() | number() | boolean()
+
   @doc "The value of a setting now. With an empty one, it is as if nobody had set it."
-  @spec read(String.t()) :: {:ok, String.t() | number() | boolean()} | :error
+  @spec read(String.t()) :: {:ok, value()} | :error
   def read(name) do
+    with nothing when nothing in [:not_set, :not_known] <- look_up(name), do: :error
+  end
+
+  @doc """
+  As `read/1`, for a setting where the value of a new house could do harm in place of the one that a person has set. It says
+  `:not_known` while Home Assistant does not give the settings.
+  """
+  @spec look_up(String.t()) :: {:ok, value()} | :not_set | :not_known
+  def look_up(name) do
     case if(App.here?(), do: from_home_assistant(name), else: from_system(name)) do
       # An empty field, or an empty line in compose.yaml.
-      {:ok, ""} -> :error
-      found_or_not -> found_or_not
+      {:ok, ""} -> :not_set
+      :error -> :not_set
+      found_or_not_known -> found_or_not_known
     end
   end
 
@@ -27,7 +39,7 @@ defmodule Orac.Settings do
 
       {:error, reason} ->
         Logger.warning("Home Assistant does not give Orac its settings: #{inspect(reason)}")
-        :error
+        :not_known
     end
   end
 

@@ -55,8 +55,13 @@ defmodule Orac.Application do
 
   defp doors(false), do: [{Endpoint, key()}, {Closing, [Endpoint]}]
 
-  # Only a real Home Assistant brings what somebody says.
-  defp voice({:ok, options}), do: [{Orac.Voice.Door, options}]
+  # Only a real Home Assistant brings what somebody says, and keeps the sound of the answers.
+  defp voice({:ok, options}),
+    do: [
+      {Orac.Voice.Door, options},
+      {Orac.Voice.OldSounds, file: Path.join(data(), "voice_days")}
+    ]
+
   defp voice(:error), do: []
 
   defp key, do: [secret_key_base: SigningKey.read!(data())]

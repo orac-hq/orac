@@ -8,6 +8,9 @@ configuration:
   voice_model:
     name: Claude for the voice
     description: Which Claude answers the voice assistant of Home Assistant. Both did nearly every command of our tests, and Sonnet costs about 15 times as much. The chat on the page stays as it is.
+  voice_days:
+    name: Days for the sound of the voice
+    description: Home Assistant keeps the sound of each sentence that its voice says. A sound that nobody has heard for this many days goes in the next night. That counts for every sentence of Home Assistant, and not only for the answers of Orac. The words that a person says stay in the log of Whisper, and this number does not change that.
   detailed_log:
     name: Detailed log
     description: For the search after a fault. The log then also has each push and each command. It never has what a person types or says.

@@ -32,8 +32,9 @@ config :orac, OracWeb.Endpoint, http: [port: String.to_integer(port)]
 #
 # `ORAC_CLAUDE_KEY=<key>` lets the chat ask Claude, and `ORAC_CLAUDE_LIMIT=<US dollars>` says how much that may cost in one
 # day (Orac.Claude.Settings). `ORAC_DETAILED_LOG=true` also writes each push and each command into the log
-# (Orac.DetailedLog). `ORAC_VOICE_MODEL=haiku` or `sonnet` says which Claude answers the voice (Orac.Claude.Model). Inside
-# Home Assistant OS, all four are on the page of the app.
+# (Orac.DetailedLog). `ORAC_VOICE_MODEL=haiku` or `sonnet` says which Claude answers the voice (Orac.Claude.Model), and
+# `ORAC_VOICE_DAYS=<days>` how long Home Assistant keeps the sound of an answer (Orac.Voice.OldSounds). Inside Home Assistant
+# OS, all five are on the page of the app.
 #
 # The app answers under each address and each name that only a home network has, eg `orac.local` (lib/orac_web/at_home.ex).
 # `PHX_HOST=orac.example.org` adds a name of your own.
