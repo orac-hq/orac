@@ -27,7 +27,7 @@ You need a Linux computer that is always on, with [Docker and Compose](https://d
 2. Change two lines, or three:
    - `TZ` is [your time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones).
    - `/PATH_TO_YOUR_CONFIG` is the folder with the configuration of Home Assistant. In the lines for Home Assistant, it stands in front of `:/config`. Orac makes its own folder `orac` there, so a backup of Home Assistant has it too.
-   - `HOME_ASSISTANT` stays as it is when Home Assistant runs on this same computer. If not, it is the address, eg `http://192.168.77.5:8123`. You find the number in Home Assistant, under `Settings`, `System` and `Network`. A name such as `homeassistant.local` often does not work inside Docker.
+   - `HOME_ASSISTANT` stays as it is when Home Assistant runs on this same computer. If not, it is the address, eg `http://192.168.77.5:8123`. You find the number in Home Assistant, under `Settings`, `System` and `Network`. A name such as `homeassistant.local` often does not work inside Docker. If your browser opens Home Assistant only with `https`, write that address, eg `https://my-home.example.org:8123`. Orac needs a certificate there that every browser trusts, so one that you made yourself does not work.
 3. In the folder of that file, run `docker compose up --detach orac`.
 4. In a browser, open port 4650 of this computer, eg `http://my-computer.local:4650`. If the name does not work, take the address of the computer in its place. Push `Sign in with Home Assistant`, and sign in there as an administrator. You do that once, and then nobody at home has to sign in.
 5. Does a plug or a switch open a door, a gate or a garage in your home? Write `show: no` into its file now, as [the next part](#the-files-of-your-house) says. Else one push on Orac's page can open it.
@@ -49,11 +49,13 @@ This is how you change a file:
 
 1. Open `/files` at Orac's address, eg `http://my-computer.local:4650/files`. Push `Sign in with Home Assistant`, and sign in there as an administrator.
 2. Push the thing. You see the text of its file.
-3. Change the text, and push `Save`. It counts at once. If a line is wrong, the page says which one, and what to write. Often, `Fix it` writes the right line for you.
+3. Change the text, and push `Save`. It counts at once. If a line is wrong, the page says which one, and why. Often, `Fix it` writes the right line for you.
 
 This browser stays signed in for 30 days. From then on, `Files` and `Sign out` are behind the cog on the page `Rooms`. On a tablet that everybody uses, push `Sign out` when you are done.
 
 On the page `Files`, a darker tile is a thing that Orac shows nowhere else, eg a switch with no `type`. While a file has a mistake, the cog has a red mark.
+
+You can also choose which keys a thing has on its page, and in which row. [This page](first-device.md) does it with one lamp, step by step.
 
 One push can also turn several things on or off, eg all lamps for a film. On the page `Files`, push the name of their room, and then `New group`. Give the group a name, take out what you do not want, and push `Save`. For things in several rooms, push `Home` in place of the room. [This page](files.md#several-things-with-one-push) says more.
 

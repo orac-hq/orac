@@ -41,7 +41,7 @@ mix phx.server
 3. Push the microphone at the top right, and write `what is on` or `off`. A stand-in answers here in place of Claude. It knows only a few words, and it costs nothing.
 4. This house is made of small text files. Push `Rooms`, then the cog, and then `Files`. Push `Reading Lamp` there, write `name: Story Lamp` below the last line, and push `Save`. The page `Devices` has the new name at once. Take the line out again, push `Save`, and the old name is back. The files are in [`priv/made-up-house`](priv/made-up-house), so a text editor works too.
 
-Your own house gets such files too. [docs/files.md](docs/files.md) has every line that they can have.
+Your own house gets such files too. [Your first device](docs/first-device.md) gives one lamp another name and another panel, step by step. [The files of a house](docs/files.md) has every line that you can write.
 
 ## Open it on a phone
 

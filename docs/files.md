@@ -1,6 +1,6 @@
 # The files of a house
 
-Orac reads your house from small text files, one for each device and one for each activity. It writes the files of your devices itself, from what Home Assistant has. You change one when you want something else than what you see, eg another name. This page has every line, every word and every type that they can have.
+Orac reads your house from small text files, one for each device and one for each activity. It writes the files of your devices itself, from what Home Assistant has. You change one when you want something else than what you see, eg another name. This page has every line, every word and every type that they can have. If you have never changed one, begin with [your first device](first-device.md).
 
 You can change them on [Orac's page `Files`](#the-page-files), or with any text editor. What you save on that page counts at once. From an editor, Orac takes a new file or a changed one about 2 seconds after you save it. An open page follows by itself.
 
@@ -20,7 +20,7 @@ Each thing has a tile, by its room. Push it, change the text of its file, and pu
 
 While you write, you see what the text makes, eg the remote of a TV. It is below the text on a phone, and beside it on a larger screen. You cannot push its keys. A message about a wrong line comes before you save, too.
 
-- **A mistake** is at the top of the page, with what to write. Push it, and its file opens at that line. The cog has a red mark until no file has a mistake any more.
+- **A mistake** is at the top of the page. Push it, and its file opens at that line. The cog has a red mark until no file has a mistake any more.
 - **`Fix it`** is below a message when Orac knows the right line. It writes that line into the text, and you push `Save`.
 - **A darker tile** is a thing that no other page shows. Open it, and push `Show it` and then `Save`. If it has no `Show it`, a line is wrong or missing, eg the `type` of a switch.
 - **`Delete`** takes the file away. If the thing has an area in Home Assistant, Orac then makes a new file, and you can start again.
@@ -30,7 +30,7 @@ You can also make a new file there. It starts with a text that works, so you cha
 
 - **A group:** push the name of a room, and then `New group`. For things in several rooms, push the name of the house, eg `Home`.
 - **An activity:** push the name of a room, and then `New activity`.
-- **A panel:** push a thing or the name of a room, and then `Change the panel`. For a device, Orac asks if you mean `This one`, or eg `Every light`.
+- **A panel:** push a thing or the name of a room, and then `Change the panel`. For a device, Orac asks if you mean `This one`, or eg `Every light`. The panel of every light is a file with a tile of its own, below `Types` at the end of the page.
 
 A group and an activity need a name, and the name of the file comes from that. Orac writes the file when you push `Save`. A key is there only when there is something for it, eg `New activity` in a room with a TV or a player. Every other new file goes into the folder, eg a type of your own.
 
@@ -299,7 +299,7 @@ name: Our House
 
 A panel says what stands on a page, and in which row. A device, a type, an activity, a room and the house can each have one. Without a file, Orac takes a standard one, and `Change the panel` on the page `Files` starts with that.
 
-A line is a row, and a comma puts two things beside each other. Each word is one that a person sees, or the name of a file. If both fit, the name of the file counts. So `Lights` is always the tile for all lights of the room, also when a lamp has that name.
+A line is a row, and a comma puts two things beside each other. On the page of a device, a first row with only keys stands beside the name, if a block comes below it. Each word is one that a person sees, or the name of a file. If both fit, the name of the file counts. So `Lights` is always the tile for all lights of the room, also when a lamp has that name.
 
 - **A key** goes by the word on it, eg `On` or `HDMI 1`.
 - **A block** is several keys that belong together, eg `Remote`.
@@ -307,6 +307,7 @@ A line is a row, and a comma puts two things beside each other. Each word is one
 - **In `home.orac`**, the first line has what is for the whole house, eg a group. Below it, the names of the rooms give their order, as in [the one of the made-up house](../priv/made-up-house/home/home.orac). Write the name that you see on the page, or the name of the folder. The other rooms come after them, by name. A room with nothing in it always comes last.
 - **`...`** is everything that no line names. Without it, the panel of a room shows only what it names, and a new device is on no page. The log names each such device, and its tile on the page `Files` is darker. In `home.orac`, `...` is for the groups, because the rooms are there in any case. If the first line names one group and there is no `...`, the other groups are on no page.
 - **`[PlayStation](HDMI 2)`** gives a key or a device a word of your own.
+- **A word that Orac does not know** is a dim key in its place. What the device does not have is not there, eg `Colours` for a lamp with no colours.
 - **A line that starts with `#`** is a note here too.
 
 These are the blocks:
@@ -440,7 +441,7 @@ Each new plug from TP-Link then gets `type: lamp-plug`, and it is a lamp for Ora
 
 ## When a line is wrong
 
-On the page `Files`, a wrong line is red, and a message says what to write. It can also be about another file, if your text breaks a line there. The log has the same messages, with the file and the line. These are two:
+On the page `Files`, a wrong line is red, and a message says what is wrong. It can also be about another file, if your text breaks a line there. The log has the same messages, with the file and the line. These are two:
 
 ```text
 kitchen/roku.device, line 1: put a space after the colon, so: type: roku
