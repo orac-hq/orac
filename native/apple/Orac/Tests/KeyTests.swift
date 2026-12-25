@@ -156,6 +156,41 @@ final class KeyTests: XCTestCase {
     XCTAssertEqual(ring.known([lights.id]), [])
   }
 
+  /// Also not the last pushes, and the room of the menu bar.
+  func testTheAppKeepsNothingOfAHouseThatAPersonForgets() async throws {
+    let id = "house-by-the-sea"
+    let orac = try await opened(id)
+    let lights = try await key("Lights")
+    _ = try await panel(of: "Kitchen")
+    Pushes(memory: memory).keep(lights, .on)
+    orac.stop()
+    _ = await ring.now(lights)
+    XCTAssertEqual(kept(of: id), ["houses", "keys.\(id)", "menu bar", "pushes", "silence.\(id)"])
+    houses.forget(try XCTUnwrap(houses.all.first))
+    XCTAssertEqual(kept(of: id), [])
+  }
+
+  /// The names of all that the app has kept of this house.
+  private func kept(of house: House.ID) -> [String] {
+    memory.dictionaryRepresentation().filter { name, thing in
+      let words = (thing as? Data).map { String(decoding: $0, as: UTF8.self) } ?? ""
+      return (name + words).contains(house)
+    }.keys.sorted()
+  }
+
+  func testAForgottenHouseTakesNothingOfAnotherOne() async throws {
+    try await opened("home")
+    let lights = try await key("Lights")
+    _ = try await panel(of: "Kitchen")
+    Pushes(memory: memory).keep(lights, .on)
+    try await opened("beach")
+    _ = await ring.rooms()
+    houses.forget(try XCTUnwrap(houses.all.first { $0.id == "beach" }))
+    XCTAssertEqual(ring.known([lights.id]), [lights])
+    XCTAssertEqual(ring.chosen, .init(house: "home", path: "home/kitchen"))
+    XCTAssertEqual(Pushes(memory: memory).at(.now).mapValues(\.state), [lights.id: .on])
+  }
+
   // MARK: What a key shows
 
   func testAKeyShowsWhatIsOnNow() async throws {

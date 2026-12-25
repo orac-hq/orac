@@ -41,7 +41,12 @@ final class Pages: NSObject {
   /// while the page is open.
   private(set) var house: House?
   let talk: Talk
-  @ObservationIgnored private(set) lazy var view = makeView()
+  /// It stays until a person forgets the house.
+  var view: WebView {
+    access(keyPath: \.view)
+    return shown
+  }
+  @ObservationIgnored private lazy var shown = makeView()
 
   /// Hears of each new stage, and of each page that is there.
   @ObservationIgnored var changed: () -> Void = {}
@@ -60,7 +65,7 @@ final class Pages: NSObject {
   @ObservationIgnored private var asking: Task<Void, any Error>?
   @ObservationIgnored private var waiting: Task<Void, any Error>?
   #if os(iOS)
-    @ObservationIgnored private lazy var hand = UIImpactFeedbackGenerator(style: .light, view: view)
+    @ObservationIgnored private var hand: UIImpactFeedbackGenerator?
   #endif
 
   init(
@@ -86,12 +91,20 @@ final class Pages: NSObject {
     ask()
   }
 
-  /// Leaves the house, and hears no more of its page.
+  /// Leaves the house. Its page ends with the view, and so does all that only
+  /// this window knows of the house, eg which chat was open.
   func close() {
     askNoMore()
     view.stopLoading()
-    (address, last) = (nil, nil)
+    view.navigationDelegate = nil
+    withMutation(keyPath: \.view) { shown = makeView() }
+    (address, last, asked) = (nil, nil, nil)
     move(to: .nowhere)
+  }
+
+  /// Takes away what the pages of all other houses have kept.
+  func keep(only houses: [House]) {
+    Task { [store = view.configuration.websiteDataStore] in await store.keep(only: houses) }
   }
 
   /// A person looks at the app again. So it asks a silent house at once, and
@@ -198,9 +211,9 @@ final class Pages: NSObject {
     case .lost: if stage == .open { move(to: .reconnecting) }
     case .tick:
       #if os(iOS)
-        hand.impactOccurred()
+        hand?.impactOccurred()
         // So the next one comes as soon as the finger does.
-        hand.prepare()
+        hand?.prepare()
       #endif
     case .chat: talk.open()
     case .listen: talk.listen(for: said["names"] as? [String] ?? [])
@@ -242,6 +255,7 @@ final class Pages: NSObject {
       view.scrollView.contentInsetAdjustmentBehavior = .never
       // Else iOS lays a shade over the top of the page, behind the clock.
       view.scrollView.topEdgeEffect.isHidden = true
+      hand = UIImpactFeedbackGenerator(style: .light, view: view)
     #endif
     watching = view.observe(\.url) { [weak self] view, _ in
       MainActor.assumeIsolated { self?.moved(to: view.url) }
@@ -331,6 +345,26 @@ private final class Ears: NSObject, WKScriptMessageHandler {
 
   func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
     pages?.heard(message)
+  }
+}
+
+extension WKWebsiteDataStore {
+  /// The pages keep the order of the rooms and the sign-in for the files in
+  /// cookies. Those of these houses stay. A cookie counts for a computer with all
+  /// its ports, so two houses can share theirs.
+  ///
+  /// The rest goes for each house, because it only makes a page faster. WebKit has
+  /// a list with what each site has kept, but no computer with a name of its own
+  /// at home is on it, eg `orac` or `orac.local`.
+  func keep(only houses: [House]) async {
+    let hosts = houses.compactMap(\.address.origin?.host)
+    for cookie in await httpCookieStore.allCookies() where !hosts.contains(cookie.domain) {
+      await httpCookieStore.deleteCookie(cookie)
+    }
+    let rest = Self.allWebsiteDataTypes()
+      // The last one is of the open windows, eg what a person has not saved yet.
+      .subtracting([WKWebsiteDataTypeCookies, WKWebsiteDataTypeSessionStorage])
+    await removeData(ofTypes: rest, modifiedSince: .distantPast)
   }
 }
 

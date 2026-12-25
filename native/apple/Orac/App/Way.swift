@@ -120,9 +120,11 @@ final class Way {
   func forget(_ house: House) {
     houses.forget(house)
     pages.tellWhatItTakes()
-    guard house.id == self.house?.id else { return }
-    self.house = nil
-    pages.close()
+    if house.id == self.house?.id {
+      self.house = nil
+      pages.close()
+    }
+    pages.keep(only: houses.all)
   }
 
   private func open(_ house: House) {

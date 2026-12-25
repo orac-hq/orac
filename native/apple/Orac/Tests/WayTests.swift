@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 import XCTest
 
 @testable import Orac
@@ -516,15 +517,58 @@ final class WayTests: XCTestCase {
     way.wake()
     try await untilOpen(home.house, in: way)
     way.showList()
+    let page = way.pages.view
     way.forget(home.house)
-    // Its page is still there for a while. It finds Orac again, and says so.
-    try await way.pages.view.evaluateJavaScript("ready(); null")
+    // Its page can still be there for a moment. It finds Orac again, and says so.
+    try await page.evaluateJavaScript("ready(); null")
     try await aWhile()
     XCTAssertEqual(houses.all, [office.house])
     XCTAssertNil(way.house)
     XCTAssertEqual(way.silence, .which(nil))
     way.choose(office.house)
     try await untilOpen(office.house, in: way)
+  }
+
+  /// Else it would still talk with the house, behind the list.
+  func testThePageOfAHouseThatAPersonForgetsEnds() async throws {
+    let home = try await place("home")
+    houses.opened(home.house)
+    let way = way()
+    let window = NSHostingView(rootView: HouseView(way: way))
+    window.frame = NSRect(x: 0, y: 0, width: 400, height: 800)
+    way.wake()
+    try await untilOpen(home.house, in: way)
+    way.showList()
+    window.layoutSubtreeIfNeeded()
+    weak let page = way.pages.view
+    way.forget(home.house)
+    try await until("the window has the next view") {
+      window.layoutSubtreeIfNeeded()
+      return page == nil && way.pages.view.isDescendant(of: window)
+    }
+  }
+
+  /// The pages keep the order of the rooms, the sign-in and the chat.
+  func testAHouseThatAPersonForgetsFindsNothingWhenItOpensAgain() async throws {
+    let home = try await place("home")
+    houses.opened(home.house)
+    let way = way()
+    way.wake()
+    try await untilOpen(home.house, in: way)
+    try await way.pages.view.evaluateJavaScript(
+      """
+      document.cookie = "room=loft; path=/; max-age=60"
+      for (const kept of [localStorage, sessionStorage]) kept.setItem("room", "loft")
+      null
+      """)
+    way.forget(home.house)
+    let (store, all) = (WKWebsiteDataStore.default(), WKWebsiteDataStore.allWebsiteDataTypes())
+    try await until("nothing is left") { await store.dataRecords(ofTypes: all).isEmpty }
+    way.choose(home.house)
+    try await untilOpen(home.house, in: way)
+    let found = try await way.pages.view.evaluateJavaScript(
+      "[document.cookie, localStorage.length, sessionStorage.length].join()")
+    XCTAssertEqual(found as? String, ",0,0")
   }
 
   func testAPageHasTheKeyForTheHousesOnlyWhenThereAreTwo() async throws {

@@ -346,6 +346,23 @@ final class PagesTests: XCTestCase {
     XCTAssertEqual(opened, [])
   }
 
+  func testOnlyTheCookiesOfTheHousesThatStayAreKept() async throws {
+    let store = WKWebsiteDataStore.nonPersistent()
+    for host in ["orac", "orac.local", "192.168.77.5"] {
+      let cookie = HTTPCookie(properties: [
+        .domain: host, .path: "/", .name: "room", .value: "loft",
+      ])
+      await store.httpCookieStore.setCookie(try XCTUnwrap(cookie))
+    }
+    let houses = try ["Orac:4651", "192.168.77.5"].map { typed in
+      let address = try XCTUnwrap(Address(typed: typed))
+      return House(about: .init(id: typed, name: "Home"), address: address)
+    }
+    await store.keep(only: houses)
+    let kept = await store.httpCookieStore.allCookies().map(\.domain)
+    XCTAssertEqual(kept.sorted(), ["192.168.77.5", "orac"])
+  }
+
   func testAWindowThatClosesTakesItsPageWithIt() async throws {
     var pages: Pages? = try await open(MadeUpOrac())
     weak let view = pages?.view

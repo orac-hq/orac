@@ -23,7 +23,7 @@ If no Orac answers, the app says what to do. If Orac and Home Assistant run on t
 
 **A second house,** eg one by the sea: open the app there. It does not find the first house, and shows the name of the new one. Push that. You can also type the address: hold the icon of the app, and push `Another address`. On a Mac, that is in the menu `File`. A house has its name from [its files](../../../docs/files.md#a-house-location). Without one, both are called `Home`, so give the second one a name.
 
-From then on, the app opens the house that answers. For the other one, push the name of the house on the page `Rooms`. To take a house off the list, hold its name and push `Forget`.
+From then on, the app opens the house that answers. For the other one, push the name of the house on the page `Rooms`. To take a house off the list, hold its name and push `Forget`. Then the app keeps nothing of it, eg no order of its rooms.
 
 ## Keys outside the app
 

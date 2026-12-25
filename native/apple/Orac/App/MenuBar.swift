@@ -26,14 +26,13 @@
     @ObservationIgnored private let memory: UserDefaults
     @ObservationIgnored private let questions: Questions
     @ObservationIgnored private let patience: Patience
-    private static let memo = "menu bar"
 
     init(
       memory: UserDefaults = .common, questions: Questions = .shared,
       patience: Patience = Patience()
     ) {
       (self.memory, self.questions, self.patience) = (memory, questions, patience)
-      chosen = memory.recall(Self.memo)
+      chosen = ring.chosen
     }
 
     /// The room that the person has chosen, or the first one with an activity. It
@@ -45,7 +44,7 @@
 
     func choose(_ room: Key.Room) async {
       chosen = room.id
-      memory.keep(room.id, as: Self.memo)
+      ring.choose(room.id)
       await look()
     }
 

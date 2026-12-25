@@ -75,8 +75,15 @@ struct Keyring {
     return answer ?? .done(.noAnswer)
   }
 
+  /// The room that a person has chosen for the menu bar of their Mac.
+  var chosen: Key.Room.ID? { memory.recall(Self.choice) }
+
+  func choose(_ room: Key.Room.ID) { memory.keep(room, as: Self.choice) }
+
   func forget(_ house: House.ID) {
     for name in [Self.place(house), Self.silence(house)] { memory.removeObject(forKey: name) }
+    if chosen?.house == house { memory.removeObject(forKey: Self.choice) }
+    Pushes(memory: memory).forget(house)
   }
 
   /// The system asks each key that a person sees for its state once more.
@@ -129,6 +136,7 @@ struct Keyring {
     if all != before { memory.keep(all, as: Self.place(house)) }
   }
 
+  private static let choice = "menu bar"
   private static func place(_ house: House.ID) -> String { "keys.\(house)" }
   private static func silence(_ house: House.ID) -> String { "silence.\(house)" }
 }

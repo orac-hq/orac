@@ -26,4 +26,8 @@ struct Pushes {
     let pushes: [Key.ID: Push] = memory.recall(Self.place) ?? [:]
     return pushes.filter { $0.value.until > now }
   }
+
+  func forget(_ house: House.ID) {
+    memory.keep(at(.now).filter { !$0.key.hasPrefix("\(house)/") }, as: Self.place)
+  }
 }

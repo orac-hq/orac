@@ -10,6 +10,7 @@ struct HouseView: View {
     ZStack {
       Color.ink.ignoresSafeArea()
       PagesView(pages: way.pages)
+        .id(ObjectIdentifier(way.pages.view))
         .ignoresSafeArea()
         .opacity(way.silence == nil ? 1 : 0)
         // A new page hears a moment late how high the clock is, and then it moves
