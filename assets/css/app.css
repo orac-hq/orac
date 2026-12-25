@@ -92,7 +92,8 @@
 }
 
 /* What the clock, the camera and the home bar of a phone take at each edge. In the app of Home Assistant they stand around
-   its page, which leaves room for them. So there they take nothing from the page of Orac. */
+   its page, which leaves room for them. So there they take nothing from the page of Orac, until Home Assistant gives it that
+   room (assets/js/edges.js). */
 html {
   --inset-top: env(safe-area-inset-top);
   --inset-right: env(safe-area-inset-right);
