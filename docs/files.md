@@ -81,7 +81,7 @@ entity: light.living_room_lamp
 ```
 
 - **The folder** is the one of its area, eg `living-room`. Each area gets a folder, also one with nothing in it.
-- **The name** is the one in Home Assistant, without the room in front. So `Living Room Lamp` gets the file `lamp.device`, and a second one gets `lamp-2.device`.
+- **The name** is the one in Home Assistant, without the room in front. So `Living Room Lamp` gets the file `lamp.device`, and a second one gets `lamp-2.device`. Only `Living Room Lights` keeps all of its name, because each room has a group `Lights` from Orac.
 - **The type** comes from Home Assistant too, eg `apple-tv`. For a plug or a switch, Orac leaves `type` out, because only you know what is in it. Write it yourself, eg `type: light` for a lamp. For all plugs of one make, [a type of your own](#all-plugs-of-one-make) can say it.
 
 A scene and a script get no file. Neither does a thing that is hidden or disabled in Home Assistant.

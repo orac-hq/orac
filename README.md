@@ -55,7 +55,7 @@ At first, only your own computer can open the page. This start lets in the phone
 LISTEN_ALL=1 mix phx.server
 ```
 
-On the phone, use the name of your computer, eg `http://my-computer.local:4640`. Orac has no login, so everybody on that network can open the page. Never open this port to the internet.
+On the phone, use the name or the address of your computer, eg `http://my-computer.local:4640`. Orac has no login, so everybody on that network can open the page. Never open this port to the internet.
 
 ## Help with Orac
 

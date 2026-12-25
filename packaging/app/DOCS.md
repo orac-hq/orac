@@ -50,7 +50,7 @@ In the sidebar, each person has signed in to Home Assistant. Orac also has a pag
 
 1. Open Orac in the sidebar as an administrator of Home Assistant. Push `Rooms`, and then the cog.
 2. Turn on `Let phones and tablets in`. Orac starts again, so its page is away for a few seconds.
-3. The address now stands below that switch, eg `http://homeassistant.local:4650`. Open it on the phone.
+3. The address now stands below that switch, eg `http://homeassistant.local:4650`. Open it on the phone. If the phone does not find that name, take the number of Home Assistant in its place, eg `http://192.168.77.5:4650`. You find the number under `Settings`, `System` and `Network`.
 
 Everybody on your home network can then use Orac, also a guest. They can also write to Claude, and you pay for that. Nobody can change your files there. **Never open this port to the internet.** Turn the switch off again, and the page is closed.
 
