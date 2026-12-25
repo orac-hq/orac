@@ -58,12 +58,16 @@ defmodule Orac.Application do
   defp doors(false), do: [{Endpoint, key()}, {Closing, [Endpoint]}]
 
   # Only a real Home Assistant brings what somebody says, and keeps the sound of the answers.
-  defp voice({:ok, options}),
-    do: [
-      {Orac.Voice.SpeechToText, file: Path.join(data(), "speech_to_text.json")},
-      {Orac.Voice.Door, [measures?: Orac.Settings.on?("measure_voice")] ++ options},
+  defp voice({:ok, options}) do
+    measures? = Orac.Settings.on?("measure_voice")
+
+    [
+      {Orac.Voice.SpeechToText,
+       file: Path.join(data(), "speech_to_text.json"), measures?: measures?},
+      {Orac.Voice.Door, [measures?: measures?] ++ options},
       {Orac.Voice.OldSounds, file: Path.join(data(), "voice_days")}
     ]
+  end
 
   defp voice(:error), do: []
 

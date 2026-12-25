@@ -7,7 +7,12 @@ defmodule Orac.Voice.SpeechToTextTest do
   alias Orac.Voice.SpeechToText
 
   # As Home Assistant 2026.12 gives them.
-  @orac %{"entity_id" => "stt.orac", "platform" => "wyoming", "original_name" => "Orac"}
+  @orac %{
+    "entity_id" => "stt.orac",
+    "platform" => "wyoming",
+    "original_name" => "Orac",
+    "config_entry_id" => "its card"
+  }
   @whisper %{"entity_id" => "stt.faster_whisper", "platform" => "wyoming"}
   @cloud %{"entity_id" => "stt.a_cloud", "platform" => "cloud"}
 
@@ -19,7 +24,9 @@ defmodule Orac.Voice.SpeechToTextTest do
   setup %{tmp_dir: folder} do
     home = %{
       entries: [@orac, @whisper, @cloud],
-      loaded: ["stt.orac", "stt.faster_whisper", "stt.a_cloud"]
+      loaded: ["stt.orac", "stt.faster_whisper", "stt.a_cloud"],
+      cards: [%{"entry_id" => "its card", "state" => "loaded"}],
+      loads: {:ok, nil}
     }
 
     home = Map.put(home, :assistants, [assistant("stt.faster_whisper")])
@@ -91,9 +98,10 @@ defmodule Orac.Voice.SpeechToTextTest do
     end
   end
 
-  # Home Assistant loads one thing after the other, and tells of each.
+  # Home Assistant loads one thing after the other, and tells of each. It asks what Orac can hear only when it loads Orac's card.
   @tag :capture_log
-  test "success: somebody adds Whisper, and Orac looks again once, a moment later", context do
+  test "success: somebody adds Whisper, and Orac looks again a moment later, and lets Home Assistant load its card, all once",
+       context do
     become(context, entries: [@orac], loaded: [])
     server = start(context)
     become(context, entries: [@orac, @whisper], loaded: ["stt.faster_whisper"])
@@ -101,6 +109,43 @@ defmodule Orac.Voice.SpeechToTextTest do
     assert SpeechToText.languages(server) == []
     look(server)
     assert SpeechToText.languages(server) == ["en"]
+    assert_received {:loads, "its card"}
+
+    # It did not help, eg because that card is of an older Orac.
+    send(server, {:assistants, []})
+    assert SpeechToText.languages(server) == ["en"]
+    look(server)
+    refute_received {:loads, _card}
+  end
+
+  # It also asks only then who says when a command is over. A person changes that with a setting, and then Orac starts again.
+  @tag :capture_log
+  test "success: after each change of the setting, Home Assistant loads the card once", context do
+    for {measures?, cards} <- [
+          {false, []},
+          {true, ["its card"]},
+          {true, []},
+          {false, ["its card"]}
+        ] do
+      server = start(context, measures?: measures?)
+      assert SpeechToText.languages(server) == ["en"]
+      assert {measures?, loads()} == {measures?, cards}
+    end
+  end
+
+  test "failure: when Home Assistant does not load the card, the log says what a person can do",
+       context do
+    become(context, loaded: ["stt.faster_whisper"])
+    says = "Load the card Orac again there, under Wyoming Protocol. Orac itself is not signed in"
+
+    # When Home Assistant starts, it loads each card anyway.
+    for {answer, says?} <- [{{:error, "Unauthorized"}, true}, {{:error, :down}, false}] do
+      become(context, loads: answer)
+      {_server, log} = with_log(fn -> context |> start() |> tap(&SpeechToText.languages/1) end)
+      assert_received {:loads, "its card"}
+      assert {answer, log =~ says} == {answer, says?}
+      assert log =~ "Load the card" == says?
+    end
   end
 
   test "failure: a file that nobody can read counts as none, and the log says so", context do
@@ -155,6 +200,15 @@ defmodule Orac.Voice.SpeechToTextTest do
     for _ <- 1..2, do: SpeechToText.languages(server)
   end
 
+  # Each card that Home Assistant had to load again since the last look.
+  defp loads do
+    receive do
+      {:loads, card} -> [card | loads()]
+    after
+      0 -> []
+    end
+  end
+
   defp assistant(entity) do
     %{"id" => "den", "language" => "en", "stt_engine" => entity, "stt_language" => "en"}
   end
@@ -169,7 +223,16 @@ defmodule Orac.Voice.SpeechToTextTest do
   # Each call is a new start of Orac. What it asks Home Assistant is there at once, unless a test wants it later.
   defp start(%{home: home, clock: clock, kept: kept}, more \\ []) do
     test = self()
-    ask = fn type, %{} -> home |> Agent.get(& &1) |> says(type) end
+
+    ask = fn
+      "call_service", %{service: "reload_config_entry", service_data: %{entry_id: card}} ->
+        send(test, {:loads, card})
+        Agent.get(home, & &1.loads)
+
+      type, %{} ->
+        home |> Agent.get(& &1) |> says(type)
+    end
+
     times = [now: fn -> Agent.get(clock, & &1) end, clock: &send(test, {:timer, &1, &2})]
     options = [file: kept, name: nil, ask: ask, follow: fn -> :ok end, begin: & &1.()]
     options = Keyword.merge(options ++ times, more)
@@ -183,6 +246,7 @@ defmodule Orac.Voice.SpeechToTextTest do
   end
 
   defp says(%{down?: true}, _type), do: {:error, :down}
+  defp says(home, "config_entries/get"), do: {:ok, home.cards}
   defp says(home, "config/entity_registry/list"), do: {:ok, home.entries}
 
   defp says(home, "stt/engine/list") do

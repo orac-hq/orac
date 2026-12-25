@@ -11,6 +11,10 @@ defmodule Orac.Voice.SpeechToText do
 
   Home Assistant can also be slow then, and it waits only some seconds for Orac. So another process asks it, and this one always
   has an answer. Orac asks when Home Assistant is there again, and when something in it has changed.
+
+  Home Assistant asks what Orac can hear only when it loads Orac's card. So when that has changed, eg because somebody has added
+  Whisper, Orac lets Home Assistant load the card again. The same is true of who says when a command is over
+  (`Orac.Voice.Trial`). Home Assistant does not tell what it knows of that, so Orac writes it down.
   """
 
   use GenServer
@@ -27,7 +31,8 @@ defmodule Orac.Voice.SpeechToText do
   @question 30_000
 
   @doc """
-  Starts the process. The options are `:file`, where it writes down what it has seen, and `:name`.
+  Starts the process. The options are `:file`, where it writes down what it has seen, `:measures?`, as for the door
+  (`Orac.Voice.Door.start_link/1`), and `:name`.
 
   For a test, `:ask` asks Home Assistant something, `:follow` follows its voice assistants, and `:begin` runs a function beside
   this process. `:now` is a clock, in milliseconds, and `:clock` sends this process a message after a time.
@@ -57,6 +62,7 @@ defmodule Orac.Voice.SpeechToText do
   def init(opts) do
     file = Keyword.fetch!(opts, :file)
     :ok = Keyword.get(opts, :follow, &HomeAssistant.follow_assistants/0).()
+    {choice, measured?} = read(file)
 
     state = %{
       file: file,
@@ -64,7 +70,10 @@ defmodule Orac.Voice.SpeechToText do
       begin: Keyword.get(opts, :begin, &Task.start/1),
       now: Keyword.get(opts, :now, fn -> System.monotonic_time(:millisecond) end),
       clock: Keyword.get(opts, :clock, &Process.send_after(self(), &1, &2)),
-      choice: read(file),
+      choice: choice,
+      measures?: Keyword.get(opts, :measures?, false),
+      measured?: measured?,
+      cards: %{},
       look: nil,
       waits?: false,
       asked: nil,
@@ -99,7 +108,11 @@ defmodule Orac.Voice.SpeechToText do
 
   def handle_info({:seen, look, seen}, %{look: look} = state) do
     choice = Choice.services(state.choice, seen.entries, seen.loaded)
-    {:noreply, know(state, Choice.assistants(choice, seen.assistants))}
+    choice = Choice.assistants(choice, seen.assistants)
+    # After a change of the setting, no card is right.
+    right = if state.measures? == state.measured?, do: seen.loaded, else: []
+    old = Choice.old_cards(choice, seen.entries, right, seen.cards)
+    {:noreply, state |> know(choice) |> load_again(old)}
   end
 
   def handle_info({:seen, _an_old_look, _seen}, state), do: {:noreply, state}
@@ -125,17 +138,57 @@ defmodule Orac.Voice.SpeechToText do
   end
 
   defp see(ask) do
-    with {:ok, entries} <- ask.("config/entity_registry/list", %{}),
+    with {:ok, cards} <- ask.("config_entries/get", %{domain: "wyoming"}),
+         {:ok, entries} <- ask.("config/entity_registry/list", %{}),
          {:ok, %{"providers" => loaded}} <- ask.("stt/engine/list", %{}),
          {:ok, %{"pipelines" => assistants}} <- ask.("assist_pipeline/pipeline/list", %{}),
-         do: {:ok, %{entries: entries, loaded: loaded, assistants: assistants}}
+         do: {:ok, %{cards: cards, entries: entries, loaded: loaded, assistants: assistants}}
+  end
+
+  defp load_again(state, []), do: state
+
+  # When that does not help, eg because the card is of an older Orac, the same languages bring no second try.
+  defp load_again(state, old) do
+    hears = Choice.languages(state.choice)
+    cards = Enum.reject(old, &(state.cards[&1] == hears))
+
+    # Home Assistant asks this process what Orac can hear while it loads the card. So another one waits for it.
+    for card <- cards, do: state.begin.(fn -> load(state.ask, card) end)
+    state = %{state | cards: Map.merge(state.cards, Map.new(cards, &{&1, hears}))}
+
+    if state.measures? == state.measured?,
+      do: state,
+      else: write(%{state | measured?: state.measures?})
+  end
+
+  defp load(ask, card) do
+    data = %{entry_id: card}
+    action = %{domain: "homeassistant", service: "reload_config_entry", service_data: data}
+
+    case ask.("call_service", action) do
+      {:ok, _done} ->
+        Logger.info(
+          "Home Assistant has loaded the card of Orac again, so it knows what Orac can do now"
+        )
+
+      # It loads each card when it starts.
+      {:error, :down} ->
+        :ok
+
+      {:error, trouble} ->
+        Logger.warning(
+          "Home Assistant does not know what Orac can do now. Load the card Orac again there, under Wyoming Protocol. " <>
+            HomeAssistant.why(trouble)
+        )
+    end
   end
 
   defp know(state, choice) do
-    if Choice.to_map(choice) != Choice.to_map(state.choice), do: write(state.file, choice)
+    new? = Choice.to_map(choice) != Choice.to_map(state.choice)
     words = Choice.in_words(choice)
     if words != state.said, do: say(words)
-    %{state | choice: choice, said: words}
+    state = %{state | choice: choice, said: words}
+    if new?, do: write(state), else: state
   end
 
   defp say(nil), do: :ok
@@ -145,27 +198,31 @@ defmodule Orac.Voice.SpeechToText do
     with {:ok, text} <- File.read(file),
          {:ok, map} <- Jason.decode(text),
          {:ok, choice} <- Choice.from_map(map) do
-      choice
+      {choice, map["measures"] == true}
     else
       {:error, :enoent} ->
-        %Choice{}
+        {%Choice{}, false}
 
       _something_else ->
         Logger.error(
           "Orac cannot read which speech-to-text the voice assistants had, so it asks Home Assistant. #{file}"
         )
 
-        %Choice{}
+        {%Choice{}, false}
     end
   end
 
   # With a disk that takes nothing, Orac asks again after its next start.
-  defp write(file, choice) do
-    PrivateFile.write!(file, choice |> Choice.to_map() |> Jason.encode!())
+  defp write(state) do
+    known = Map.put(Choice.to_map(state.choice), "measures", state.measured?)
+    PrivateFile.write!(state.file, Jason.encode!(known))
+    state
   rescue
     error in [File.Error, File.RenameError] ->
       Logger.error(
         "Orac cannot write down which speech-to-text the voice assistants had. #{Exception.message(error)}"
       )
+
+      state
   end
 end

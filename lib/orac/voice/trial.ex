@@ -16,8 +16,9 @@ defmodule Orac.Voice.Trial do
   that somebody said, and it does not say who spoke, or about what. The sound is gone when the command is over.
 
   A person turns this on with the setting `measure_voice` (`Orac.Settings`), and it counts from the next start of Orac. Home
-  Assistant has to load the card of Orac again after that, because it asks only then who says when a command is over. Until it
-  has done that, it waits for Orac. So Orac ends such a command after 16 seconds, and the line says what to do.
+  Assistant asks only when it loads the card of Orac who says when a command is over, so Orac lets it load the card again
+  (`Orac.Voice.SpeechToText`). Until it has done that, it waits for Orac. So Orac ends such a command after 16 seconds, and the
+  line says what to do.
 
   It has the same functions as `Orac.Voice.Ear`.
   """

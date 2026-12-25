@@ -126,6 +126,28 @@ defmodule Orac.Voice.Choice do
     (theirs ++ in_use) |> Enum.uniq() |> Enum.sort()
   end
 
+  @doc """
+  The cards of Orac that Home Assistant has to load again, by the ID of each.
+
+  Home Assistant asks what Orac can hear only when it loads such a card. So a person who adds Whisper after Orac would not find
+  Orac among the speech-to-texts. A card that is not loaded now needs nothing.
+  """
+  @spec old_cards(t(), entries :: [map()], loaded :: [map()], cards :: [map()]) :: [String.t()]
+  def old_cards(%__MODULE__{} = choice, entries, loaded, cards) do
+    hears = languages(choice)
+    known = Map.new(loaded, &{&1["engine_id"], Enum.sort(&1["supported_languages"])})
+
+    of_orac =
+      entries
+      |> Enum.filter(&orac?/1)
+      |> Enum.group_by(& &1["config_entry_id"], & &1["entity_id"])
+
+    for %{"entry_id" => card, "state" => "loaded"} <- cards,
+        %{^card => entities} <- [of_orac],
+        hears != [] and not Enum.any?(entities, &(known[&1] == hears)),
+        do: card
+  end
+
   # Each one that can get a sound at all.
   defp allowed(choice) do
     chosen = for {_id, one} <- choice.assistants, entity = chosen(choice, one), do: entity

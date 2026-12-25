@@ -404,6 +404,7 @@ defmodule Orac.Voice.DoorTest do
     {entries, loaded} = if context[:finds_words] == false, do: {[], []}, else: {[entry], [one]}
 
     ask = fn
+      "config_entries/get", %{} -> {:ok, []}
       "config/entity_registry/list", %{} -> {:ok, entries}
       "stt/engine/list", %{} -> {:ok, %{"providers" => loaded}}
       "assist_pipeline/pipeline/list", %{} -> {:ok, %{"pipelines" => []}}

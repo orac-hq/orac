@@ -232,6 +232,47 @@ defmodule Orac.Voice.ChoiceTest do
     end
   end
 
+  describe "the cards of Orac that Home Assistant has to load again" do
+    # Home Assistant gives the languages in any order.
+    test "success: each one that does not know what Orac can hear now" do
+      choice = home([@orac, @whisper])
+
+      for {known, old} <- [{["en", "de"], []}, {["en"], ["app"]}, {nil, ["app"]}] do
+        assert {known, old} == {known, old_cards(choice, %{"app" => known})}
+      end
+    end
+
+    # A home can have Orac twice, eg as an app and on Docker.
+    test "success: with two of them, only the old one" do
+      choice = home([@orac, @whisper])
+      assert old_cards(choice, %{"app" => ["de", "en"], "docker" => nil}) == ["docker"]
+    end
+
+    # Home Assistant asks when it loads it, and with no languages Orac is no speech-to-text.
+    test "invariant: none that is not loaded, and none while Orac hears nobody" do
+      choice = home([@orac, @whisper])
+      assert old_cards(choice, %{"app" => nil}, "setup_retry") == []
+      assert old_cards(home([@orac, @company]), %{"app" => nil}) == []
+    end
+
+    # For each card, the languages that Home Assistant knows of it, or `nil` where Orac is no speech-to-text there.
+    defp old_cards(choice, known, state \\ "loaded") do
+      cards =
+        for name <- ["another" | Map.keys(known)], do: %{"entry_id" => name, "state" => state}
+
+      entries =
+        for {name, _languages} <- known, kind <- ["conversation", "stt"] do
+          Map.merge(@orac, %{"entity_id" => "#{kind}.#{name}", "config_entry_id" => name})
+        end
+
+      loaded =
+        for {name, languages} when languages != nil <- known,
+            do: %{"engine_id" => "stt.#{name}", "supported_languages" => languages}
+
+      Choice.old_cards(choice, entries, loaded, cards)
+    end
+  end
+
   test "invariant: what Orac writes down is all that it needs after a new start" do
     choice = [@orac, @whisper, @cloud] |> home() |> then_orac("den", "stt.a_cloud")
     text = choice |> Choice.to_map() |> Jason.encode!()
