@@ -469,25 +469,13 @@ defmodule Orac.Chat.Server do
   defp open_question(state, calls) do
     {lines, state} =
       Enum.map_reduce(calls, state, fn call, state ->
-        state = add_line(state, ask(call, state.rooms))
+        state = add_line(state, Words.ask(call, state.rooms))
         {newest(state), state}
       end)
 
     off? = Enum.any?(calls, &Call.off?(&1, state.rooms))
     question = %{calls: calls, lines: lines, off?: off?}
     set_time(%{state | step: {:question, question}}, :question)
-  end
-
-  defp ask(call, rooms) do
-    %{
-      kind: :ask,
-      room: call.room.name,
-      device: name(call.device),
-      text: Call.text(call),
-      way: Call.way(call),
-      on?: not Call.off?(call, rooms),
-      answer: nil
-    }
   end
 
   defp answered(%{step: {:question, %{calls: calls, lines: lines}}} = state, answer) do

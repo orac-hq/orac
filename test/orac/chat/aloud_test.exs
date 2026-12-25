@@ -1,7 +1,7 @@
 defmodule Orac.Chat.AloudTest do
   use Orac.HouseCase, async: true
 
-  alias Orac.Chat.{Aloud, Call}
+  alias Orac.Chat.{Aloud, Call, Words}
   alias Orac.House.State
 
   @living "home/living-room"
@@ -33,6 +33,22 @@ defmodule Orac.Chat.AloudTest do
 
   setup do
     %{rooms: rooms()}
+  end
+
+  describe "the question before a call" do
+    test "success: it names the thing and its room, and the line says whether the thing is on" do
+      for {on, on?} <- [{%{"light.living_lamp" => %{}}, true}, {%{}, false}] do
+        rooms = rooms(on)
+        line = rooms |> press(@living <> "/reading-lamp", ["power_off"]) |> Words.ask(rooms)
+        assert %{kind: :ask, room: "Living Room", device: "Reading Lamp", on?: ^on?} = line
+        assert Words.question(line) == "Turn off Reading Lamp in Living Room?"
+      end
+    end
+
+    test "success: for a whole room, it has only the name of the room", %{rooms: rooms} do
+      assert %{device: nil} = line = rooms |> push(@living <> "/off") |> Words.ask(rooms)
+      assert Words.question(line) == "Turn off Living Room?"
+    end
   end
 
   describe "what went on or off" do

@@ -7,6 +7,8 @@ defmodule Orac.Chat.Words do
   """
 
   alias Orac.{Chat, Claude}
+  alias Orac.Chat.Call
+  alias Orac.House.Room
 
   @doc "Why no answer of Claude came, or not all of it."
   @spec trouble(Claude.trouble()) :: String.t()
@@ -16,6 +18,20 @@ defmodule Orac.Chat.Words do
   def trouble(:no_internet), do: "Claude cannot be reached."
   def trouble(:too_much), do: "Ask for one thing at a time."
   def trouble(:other), do: "Claude could not answer that."
+
+  @doc "The line that asks a person about this call. `question/1` has its words."
+  @spec ask(Call.t(), [Room.t()]) :: Chat.line()
+  def ask(%{room: room, device: device} = call, rooms) do
+    %{
+      kind: :ask,
+      room: room.name,
+      device: device && device.name,
+      text: Call.text(call),
+      way: Call.way(call),
+      on?: not Call.off?(call, rooms),
+      answer: nil
+    }
+  end
 
   @doc """
   The question in a line of the kind `:ask`, eg `"Turn off Samsung TV in Kitchen?"` or `"Record on TV Box in Living Room?"`.
