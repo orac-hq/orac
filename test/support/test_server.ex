@@ -11,7 +11,11 @@ defmodule Orac.TestServer do
   end
 
   # Not in the folder of the test: the path of such a file has room for about 100 letters.
+  #
+  # Erlang's client knows one such file for the whole program (`Orac.JsonRequest`). So only one test at a time has one, until it
+  # ends. Without this, a request of one test can go to the server of another.
   def start(scheme, plug, :file) do
+    true = :global.set_lock({SocketFile, self()}, [node()])
     file = Path.join(System.tmp_dir!(), "orac-#{System.unique_integer([:positive])}.sock")
     ExUnit.Callbacks.on_exit(fn -> File.rm(file) end)
     listen(plug, {:local, file})

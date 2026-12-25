@@ -99,6 +99,8 @@ defmodule Orac.HomeAssistant.StandIn do
 
   When the house has a bedroom, a voice device stands there (`Orac.HomeAssistant.MadeUpVoice`). It takes a new timer, and rings at
   its end. It takes no other wish about a timer, and no other device takes any.
+
+  Nobody there finds the words in a sound.
   """
 
   @behaviour Orac.HomeAssistant
@@ -155,6 +157,10 @@ defmodule Orac.HomeAssistant.StandIn do
     do: options |> Keyword.get(:name, __MODULE__) |> Orac.call({:timer, seconds})
 
   def intent(_options, _another_one, _fields, _device), do: {:error, "failed_to_handle"}
+
+  @impl Orac.HomeAssistant
+  def words(_options, _speech_to_text, _language, _sound),
+    do: {:error, {:unexpected, "status 404"}}
 
   @impl Orac.HomeAssistant
   def states(server, plans), do: Orac.call(server, {:states, plans})

@@ -24,6 +24,7 @@ defmodule Orac.HomeAssistant.Wire do
           | {:removed, area_id_or_entity :: String.t()}
           | :other_lists
           | :other_settings
+          | {:assistants, [{how :: String.t(), assistant :: map()}]}
           | {:answer, pos_integer(),
              {:ok, term()} | {:error, String.t() | {:unexpected, String.t()}}}
           | {:pong, pos_integer()}
@@ -61,6 +62,10 @@ defmodule Orac.HomeAssistant.Wire do
   @spec follow_settings(pos_integer()) :: map()
   def follow_settings(id),
     do: %{id: id, type: "subscribe_events", event_type: "core_config_updated"}
+
+  @doc "Asks for each change of a voice assistant from now on. The first message about it has all that are there."
+  @spec follow_assistants(pos_integer()) :: map()
+  def follow_assistants(id), do: %{id: id, type: "assist_pipeline/pipeline/subscribe"}
 
   @doc "The country and the time zone in these settings, and nothing else of them."
   @spec region(map()) :: HomeAssistant.region()
@@ -146,7 +151,31 @@ defmodule Orac.HomeAssistant.Wire do
   def read(%{"type" => "event", "event" => %{"event_type" => "core_config_updated"}}),
     do: :other_settings
 
+  # Only the voice assistants come as a list of changes.
+  def read(%{"type" => "event", "event" => [%{"pipeline_id" => _id} | _more] = changes}),
+    do: {:assistants, for(%{"change_type" => how, "item" => item} <- changes, do: {how, item})}
+
   def read(_message), do: :of_no_use
+
+  @doc """
+  Whether Home Assistant has loaded or lost something that a voice assistant uses, eg a speech-to-text. The state of one also
+  changes each time that somebody speaks to it, and that does not count.
+  """
+  @spec other_voices?(map()) :: boolean()
+  def other_voices?(%{
+        "type" => "event",
+        "event" => %{"event_type" => "state_changed", "data" => %{"entity_id" => id} = data}
+      }) do
+    String.starts_with?(id, ["stt.", "conversation."]) and
+      loaded?(data["old_state"]) != loaded?(data["new_state"])
+  end
+
+  def other_voices?(_message), do: false
+
+  # For a thing that is not loaded, Home Assistant itself fills in a state.
+  defp loaded?(nil), do: false
+  defp loaded?(%{"attributes" => %{"restored" => true}}), do: false
+  defp loaded?(_state), do: true
 
   # Home Assistant has a fixed sentence for each error that it knows. For any other one it gives the words of the code that
   # broke, and those can repeat a part of the action.

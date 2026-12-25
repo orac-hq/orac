@@ -12,8 +12,8 @@ defmodule Orac.HomeAssistant.Link do
   Options, besides those of `Orac.HomeAssistant`:
 
   - `:url`: where the API is.
-  - `:api`: where its part over HTTP is. Home Assistant takes an intent only there, so `intent/4` goes past the process of the
-    link.
+  - `:api`: where its part over HTTP is. Home Assistant takes an intent and a sound only there, so `intent/4` and `words/4` go
+    past the process of the link.
   - `:token`: a function that gets a token. The link asks for one at each sign-in and each day, and does not
     keep it. With nothing set, it comes from `Orac.HomeAssistant.SignIn`.
   - `:timing`: other values for the times, in milliseconds.
@@ -27,23 +27,26 @@ defmodule Orac.HomeAssistant.Link do
 
   require Logger
 
+  alias Orac.{HomeAssistant, JsonRequest, JsonSocket}
   alias Orac.HomeAssistant.{Inventory, SignIn, Wire}
-  alias Orac.{JsonRequest, JsonSocket}
 
   # In milliseconds. Home Assistant counts a refused sign-in as an attack, so the link waits longer
   # after one. After a start of Home Assistant, the devices come one after the other, so the link waits
   # a moment for more names. One push of a person there can change many entries of a list, so it also waits
-  # before it asks for the lists again.
+  # before it asks for the lists again. Home Assistant can answer before it has loaded its voice assistants, and refuses the
+  # question about them until then.
   @timing %{
     retry: 2_000,
     retry_after_refusal: 60_000,
     ping: 5_000,
     new_token: 24 * 60 * 60 * 1_000,
     names: 1_000,
-    lists: 1_000
+    lists: 1_000,
+    assistants: 30_000
   }
 
   defstruct [
+    :topic,
     :owner,
     :url,
     :token,
@@ -102,6 +105,34 @@ defmodule Orac.HomeAssistant.Link do
     end
   end
 
+  # In milliseconds. Whisper needs about 8 seconds for a command on a Raspberry Pi 4, and it can have two sounds of the same
+  # person to do.
+  @finds_the_words 20_000
+
+  # No log has a line for this, because it would say when somebody spoke.
+  @impl Orac.HomeAssistant
+  def words(opts, speech_to_text, language, sound) do
+    token = Keyword.get(opts, :token, &SignIn.token/0)
+    url = Keyword.fetch!(opts, :api) <> "/stt/" <> speech_to_text
+
+    about =
+      "format=wav; codec=pcm; sample_rate=16000; bit_rate=16; channel=1; language=#{language}"
+
+    with {:ok, token} <- token.(),
+         # The Supervisor of Home Assistant OS passes the second one on only with exactly these letters.
+         headers = [{"Authorization", "Bearer #{token}"}, {"X-Speech-Content", about}],
+         {:ok, answer} <-
+           JsonRequest.post(url, {:bytes, sound}, headers, timeout: @finds_the_words) do
+      found(answer)
+    else
+      {:error, _no_token_or_no_connection} -> {:error, :down}
+    end
+  end
+
+  defp found({200, %{"result" => "success", "text" => text}}), do: {:ok, text || ""}
+  defp found({200, _it_did_not_work}), do: {:error, {:unexpected, "no words"}}
+  defp found({status, _its_words}), do: {:error, {:unexpected, "status #{status}"}}
+
   # An intent that Home Assistant does not know, or a field that is wrong, ends as an error with plain text.
   defp came_of_it({200, %{"response_type" => "error", "data" => %{"code" => code}}}),
     do: {:error, code}
@@ -114,6 +145,7 @@ defmodule Orac.HomeAssistant.Link do
     Process.flag(:trap_exit, true)
 
     state = %__MODULE__{
+      topic: opts |> Keyword.get(:name, __MODULE__) |> HomeAssistant.assistants_topic(),
       owner: Keyword.fetch!(opts, :owner),
       url: Keyword.fetch!(opts, :url),
       token: Keyword.get(opts, :token, &SignIn.token/0),
@@ -170,8 +202,10 @@ defmodule Orac.HomeAssistant.Link do
   @impl GenServer
   def handle_info(:connect, state), do: {:noreply, connect(state)}
 
-  def handle_info({:from_socket, socket, message}, %{socket: socket} = state),
-    do: {:noreply, hear(Wire.read(message), state)}
+  def handle_info({:from_socket, socket, message}, %{socket: socket} = state) do
+    if Wire.other_voices?(message), do: tell_of_assistants(state, [])
+    {:noreply, hear(Wire.read(message), state)}
+  end
 
   def handle_info({:EXIT, socket, reason}, %{socket: socket} = state),
     do: {:noreply, lose(state, reason)}
@@ -196,6 +230,9 @@ defmodule Orac.HomeAssistant.Link do
     {:noreply, state}
   end
 
+  def handle_info({:assistants, socket}, %{socket: socket} = state),
+    do: {:noreply, follow_assistants(state)}
+
   def handle_info(:names, state) do
     tell(state, {:names, state.names})
     {:noreply, tell_inventory(%{state | names_wait?: false})}
@@ -211,8 +248,9 @@ defmodule Orac.HomeAssistant.Link do
       when about in [:from_socket, :EXIT],
       do: {:noreply, state}
 
-  def handle_info({about, _a_connection_that_ended}, state) when about in [:ping, :new_token],
-    do: {:noreply, state}
+  def handle_info({about, _a_connection_that_ended}, state)
+      when about in [:ping, :new_token, :assistants],
+      do: {:noreply, state}
 
   # The token has to be there before the link knocks: Home Assistant logs each caller that does not
   # sign in.
@@ -246,6 +284,7 @@ defmodule Orac.HomeAssistant.Link do
   defp hear(:signed_in, state) do
     {_id, state} = ask(state, &Wire.follow_states/1)
     {_id, state} = ask(state, &Wire.follow_settings/1)
+    state = follow_assistants(state)
 
     state =
       for list <- Wire.lists(), reduce: state do
@@ -323,6 +362,12 @@ defmodule Orac.HomeAssistant.Link do
 
   defp hear(:other_lists, state), do: ask_again_soon(state)
   defp hear(:other_settings, %{phase: :up} = state), do: ask_for_region(state)
+
+  defp hear({:assistants, changes}, state) do
+    tell_of_assistants(state, changes)
+    state
+  end
+
   defp hear({:pong, id}, %{ping_id: id} = state), do: %{state | ping_id: nil}
   defp hear(_of_no_use, state), do: state
 
@@ -373,6 +418,11 @@ defmodule Orac.HomeAssistant.Link do
     end
   end
 
+  defp follow_assistants(state) do
+    {id, state} = ask(state, &Wire.follow_assistants/1)
+    put_in(state.calls[id], :assistants)
+  end
+
   defp ask_for_region(state) do
     {id, state} = ask(state, &Wire.settings/1)
     put_in(state.calls[id], :region)
@@ -411,6 +461,13 @@ defmodule Orac.HomeAssistant.Link do
 
   defp take_answer({:error, message}, :region, state) do
     Logger.warning("Home Assistant does not say in which country it is: #{inspect(message)}")
+    state
+  end
+
+  defp take_answer({:ok, _nothing}, :assistants, state), do: state
+
+  defp take_answer({:error, _not_loaded_yet}, :assistants, state) do
+    state.clock.({:assistants, state.socket}, state.timing.assistants)
     state
   end
 
@@ -500,6 +557,7 @@ defmodule Orac.HomeAssistant.Link do
 
   defp up(%{phase: :asking} = state) do
     tell(state, :up)
+    tell_of_assistants(state, [])
     state.clock.({:ping, state.socket}, state.timing.ping)
     state.clock.({:new_token, state.socket}, state.timing.new_token)
     ask_for_lists(ask_for_region(%{state | phase: :up, trouble: nil}))
@@ -530,4 +588,7 @@ defmodule Orac.HomeAssistant.Link do
   end
 
   defp tell(state, event), do: send(state.owner, {:home_assistant, event})
+
+  defp tell_of_assistants(state, changes),
+    do: :ok = Phoenix.PubSub.broadcast(Orac.PubSub, state.topic, {:assistants, changes})
 end

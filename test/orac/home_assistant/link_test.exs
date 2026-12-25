@@ -3,6 +3,7 @@ defmodule Orac.HomeAssistant.LinkTest do
 
   import ExUnit.CaptureLog
 
+  alias Orac.HomeAssistant
   alias Orac.HomeAssistant.{Inventory, Link}
   alias Orac.HomeAssistantServer, as: Server
   alias Orac.House.Keyboard
@@ -393,6 +394,74 @@ defmodule Orac.HomeAssistant.LinkTest do
     # The answers come in the order of the questions, so the link has those to its own ones by then.
     defp has_answers,
       do: {:ok, _area} = Link.ask(link(), "config/area_registry/create", %{name: "Attic"})
+  end
+
+  describe "the voice assistants" do
+    @describetag :capture_log
+    @assistant %{"id" => "den", "language" => "en", "stt_engine" => "stt.whisper"}
+
+    test "success: who follows them hears of all that are there, and of each change" do
+      follow_assistants()
+      session = connect_and_wait(lists: %{"assistants" => [@assistant]})
+      assert_receive {:assistants, [{"added", @assistant}]}
+      other = %{@assistant | "stt_engine" => "stt.orac"}
+      Server.push(session, Server.changed_assistant("updated", other))
+      assert_receive {:assistants, [{"updated", ^other}]}
+    end
+
+    # Home Assistant loads one thing after the other when it starts, and it fills in for the others.
+    test "success: they hear when Home Assistant has loaded or lost something that these use, and not each time that somebody speaks" do
+      follow_assistants()
+      not_there = %{state: "unavailable", attributes: %{"restored" => true}}
+      session = connect_and_wait(states: [state("stt.whisper", not_there)])
+      assert heard_of(session) == [[]]
+
+      for {report, heard} <- [
+            {%{state: "unknown", attributes: %{}}, [[]]},
+            {%{state: "2031-02-28T10:00:00+00:00", attributes: %{}}, []},
+            {not_there, [[]]},
+            {nil, []}
+          ] do
+        Server.change(session, "stt.whisper", report)
+        assert {report, heard_of(session)} == {report, heard}
+      end
+
+      for {entity, heard} <- [{"conversation.orac", [[]]}, {"light.lamp", []}] do
+        Server.change(session, entity, %{state: "unknown", attributes: %{}})
+        assert {entity, heard_of(session)} == {entity, heard}
+      end
+    end
+
+    # It answers some questions before it has loaded them. In some homes it never has any.
+    test "success: while Home Assistant refuses them, the link asks again, and the log says nothing" do
+      follow_assistants()
+
+      log =
+        capture_log(fn ->
+          session = connect_and_wait(lists: %{"assistants" => :refused}, clock: clock())
+          assert_receive {:timer, {:assistants, _socket} = again}
+          Server.load_assistants(session, [@assistant])
+          link() |> GenServer.whereis() |> send(again)
+          assert_receive {:assistants, [{"added", @assistant}]}
+        end)
+
+      refute log =~ "nknown command"
+      refute log =~ "refused"
+    end
+
+    defp follow_assistants,
+      do: Phoenix.PubSub.subscribe(Orac.PubSub, HomeAssistant.assistants_topic(link()))
+
+    # All that came until now.
+    defp heard_of(session) do
+      Server.push(session, Server.changed_assistant("updated", @assistant))
+      heard_until([{"updated", @assistant}])
+    end
+
+    defp heard_until(last) do
+      assert_receive {:assistants, changes}
+      if changes == last, do: [], else: [changes | heard_until(last)]
+    end
   end
 
   test "success: Orac reads the weather through the link" do

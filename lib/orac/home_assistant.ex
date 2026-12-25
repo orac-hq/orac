@@ -23,7 +23,8 @@ defmodule Orac.HomeAssistant do
   Each action brings `:done` or `:refused`, unless the link goes down first.
 
   Any process can `ask/2` Home Assistant something, and that one waits for the answer. It can also get the `states/1` of rooms
-  that the link does not follow, and it can use an `intent/3`, eg for a timer.
+  that the link does not follow, it can use an `intent/3`, eg for a timer, and it can get the `words/3` in a sound. With
+  `follow_assistants/0`, it hears when somebody changes a voice assistant.
   """
 
   require Logger
@@ -99,6 +100,38 @@ defmodule Orac.HomeAssistant do
   end
 
   @doc """
+  The words that a speech-to-text of Home Assistant finds in a sound, eg `"stt.faster_whisper"`. When there are none, the text
+  is empty.
+
+  The sound has 16,000 samples of 16 bits in each second, and one channel. `language` is one of those that this
+  speech-to-text has, eg `"en"`.
+  """
+  @spec words(speech_to_text :: String.t(), language :: String.t(), sound :: binary()) ::
+          {:ok, String.t()} | {:error, trouble()}
+  def words("stt." <> _name = speech_to_text, language, sound) do
+    {link, options} = Application.fetch_env!(:orac, :home_assistant)
+    link.words(options, speech_to_text, language, sound)
+  end
+
+  @doc """
+  From now on, this process gets `{:assistants, changes}` for each change of a voice assistant in Home Assistant. A change is
+  `{how, assistant}`, with `"added"`, `"updated"` or `"removed"`, and with the voice assistant as Home Assistant gives it. With
+  each `:up`, all of them come as `"added"`.
+
+  The list is empty at each `:up`, and when Home Assistant has loaded or lost something that a voice assistant uses, eg a
+  speech-to-text.
+  """
+  @spec follow_assistants() :: :ok | {:error, term()}
+  def follow_assistants do
+    {link, _options} = Application.fetch_env!(:orac, :home_assistant)
+    Phoenix.PubSub.subscribe(Orac.PubSub, assistants_topic(link))
+  end
+
+  @doc "The topic on which the link with this name says that."
+  @spec assistants_topic(link :: GenServer.name()) :: String.t()
+  def assistants_topic(link), do: "assistants:#{inspect(link)}"
+
+  @doc """
   Whether the person with this id is an administrator now, by the rule of Home Assistant itself: the owner, or an active
   person in its group of administrators.
 
@@ -152,6 +185,14 @@ defmodule Orac.HomeAssistant do
               fields :: map(),
               device :: String.t() | nil
             ) :: {:ok, map()} | {:error, trouble()}
+
+  @doc "Finds the words in a sound, as `words/3` does. Home Assistant takes a sound only over HTTP too."
+  @callback words(
+              options :: keyword(),
+              speech_to_text :: String.t(),
+              language :: String.t(),
+              sound :: binary()
+            ) :: {:ok, String.t()} | {:error, trouble()}
 
   @doc "Gives the states of what these rooms need, as `states/1` does."
   @callback states(GenServer.server(), [Orac.House.Plan.t()]) ::

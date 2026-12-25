@@ -4,9 +4,10 @@ defmodule Orac.Voice.DoorTest do
 
   import ExUnit.CaptureLog
   import Orac.TestInventory
+  import Orac.TestSound
 
   alias Orac.{Alarms, Files, SupervisorServer, TestPuck, Wyoming}
-  alias Orac.Voice.{Connection, Door}
+  alias Orac.Voice.{Connection, Door, SpeechToText}
   alias ThousandIsland.Socket
 
   @den "home/the-den"
@@ -15,7 +16,7 @@ defmodule Orac.Voice.DoorTest do
     @describetag :tmp_dir
 
     # The test speaks as Home Assistant does, over a real connection.
-    setup %{test: test, tmp_dir: folder} do
+    setup %{test: test, tmp_dir: folder} = context do
       house = start_house(test)
       files = start_supervised!({Files.Server, folder: folder, name: nil})
       areas = [{"the_den", "The Den"}]
@@ -23,13 +24,14 @@ defmodule Orac.Voice.DoorTest do
       :ok = Files.Server.hear(files, {:inventory, inventory(areas, [puck])})
       alarms = TestPuck.start_alarms(folder, [TestPuck.device(%{device: "a-device", room: @den})])
       chat = start_chat({:voice, to_string(test)}, house: house, alarms: alarms)
-      port = open_door(from: "localhost", house: house, files: files, alarms: alarms)
+      ears = [speech_to_text: start_speech_to_text(context), words: find_words(self())]
+      port = open_door([from: "localhost", house: house, files: files, alarms: alarms] ++ ears)
       %{chat: chat, port: port, alarms: alarms[:server]}
     end
 
     test "success: it hears what Orac is, in the words that Home Assistant needs", %{port: port} do
       say_to(port, {"describe", %{}})
-      assert [{"info", %{"handle" => [orac]}}] = hears(1)
+      assert [{"info", %{"handle" => [orac], "asr" => [ear]}}] = hears(1)
 
       assert %{"name" => "Orac", "installed" => true, "supports_home_control" => true} = orac
       assert orac["version"] == to_string(Application.spec(:orac, :vsn))
@@ -37,8 +39,132 @@ defmodule Orac.Voice.DoorTest do
       # With no languages, Home Assistant takes each one.
       assert [%{"name" => "Orac", "installed" => true, "languages" => []}] = orac["models"]
 
-      for part <- [orac | orac["models"]],
+      # Orac hears by itself when a command is over, and only the languages of the one who finds the words.
+      assert %{"name" => "Orac", "installed" => true, "requires_external_vad" => false} = ear
+      assert [%{"name" => "Orac", "installed" => true, "languages" => ["en"]}] = ear["models"]
+
+      for part <- [orac, ear] ++ orac["models"] ++ ear["models"],
           do: assert(%{"attribution" => %{"name" => _, "url" => "https://" <> _}} = part)
+    end
+
+    @tag finds_words: false
+    test "success: in a home where nobody finds words, Orac does not say that it hears", %{
+      port: port
+    } do
+      say_to(port, {"describe", %{}})
+      assert [{"info", info}] = hears(1)
+      assert Map.keys(info) == ["handle"]
+    end
+
+    test "success: it gets the words of a command as soon as the command is over", %{port: port} do
+      socket = say_to(port, {"transcribe", %{"language" => "en"}})
+      said = quiet(0.5) <> speech(1)
+      send_sound(socket, said <> quiet(0.5))
+
+      # Orac asks early, so that the words are there when it has been quiet for long enough.
+      assert_receive {:find_words, finder, "stt.a_name", "en", sound}
+      assert String.starts_with?(sound, said)
+      send(finder, {:words, {:ok, "Louder."}})
+
+      send_sound(socket, quiet(0.5))
+      assert hears(1) == [{"transcript", %{"text" => "Louder."}}]
+
+      # What comes after the end counts no more.
+      send_sound(socket, speech(3))
+      :ok = :gen_tcp.send(socket, ping("still there"))
+      assert hears(1) == [{"pong", %{"text" => "still there"}}]
+      refute_received {:find_words, _finder, _speech_to_text, _language, _sound}
+    end
+
+    test "success: when a command is over, nobody looks for its words any more", %{port: port} do
+      socket = say_to(port, {"transcribe", %{"language" => "en"}})
+      # The person stops for a moment, and after that only the television goes on.
+      send_sound(socket, quiet(0.5) <> speech(1) <> quiet(0.4) <> television(3))
+      assert_receive {:find_words, too_early, _speech_to_text, _language, _sound}
+      assert_receive {:find_words, finder, _speech_to_text, _language, _sound}
+      gone = Process.monitor(too_early)
+      send(finder, {:words, {:ok, "Louder."}})
+      assert hears(1) == [{"transcript", %{"text" => "Louder."}}]
+      assert_receive {:DOWN, ^gone, :process, ^too_early, :killed}
+    end
+
+    # A person pushes the button of the puck again.
+    test "success: when the sound ends, its words are the command", %{port: port} do
+      socket = say_to(port, {"transcribe", %{"language" => "en-GB"}})
+      send_sound(socket, quiet(0.5) <> speech(0.5))
+      :ok = :gen_tcp.send(socket, Wyoming.write({"audio-stop", %{}}))
+      assert_receive {:find_words, finder, _speech_to_text, "en", sound}
+      assert seconds(sound) == 1.0
+      send(finder, {:words, {:ok, "Louder"}})
+      assert hears(1) == [{"transcript", %{"text" => "Louder"}}]
+    end
+
+    test "success: when nobody says anything, it gets an empty text", %{port: port} do
+      socket = say_to(port, {"transcribe", %{"language" => "en"}})
+      send_sound(socket, quiet(9))
+      assert hears(1) == [{"transcript", %{"text" => ""}}]
+    end
+
+    # A door that bangs can sound like a "Yeah." to the one who finds the words.
+    test "success: after a question of Orac, a bang is no answer", %{chat: chat, port: port} do
+      say_to(port, transcript(chat, "Turn it off", nil))
+      calls(asked(), [push(@den, @den <> "/off")])
+      assert [{"handled", %{"continue_conversation" => true}}] = hears(1)
+
+      socket = say_to(port, {"transcribe", %{"language" => "en"}})
+      send_sound(socket, quiet(1) <> knock() <> quiet(0.5))
+      assert_receive {:find_words, finder, _speech_to_text, _language, _sound}
+      send(finder, {:words, {:ok, "Yeah."}})
+      send_sound(socket, quiet(8))
+      assert hears(1) == [{"transcript", %{"text" => ""}}]
+    end
+
+    test "failure: when nobody finds the words, it hears that, and the log has no word of the command",
+         %{port: port} do
+      for {what, why} <- [
+            {{:error, {:unexpected, "status 404"}}, "Home Assistant says: status 404."},
+            {{:error, :down}, "Home Assistant does not answer."},
+            {:crash, "Home Assistant does not answer."}
+          ] do
+        socket = say_to(port, {"transcribe", %{"language" => "en"}})
+
+        log =
+          capture_log(fn ->
+            send_sound(socket, quiet(0.5) <> speech(1) <> quiet(1))
+            assert_receive {:find_words, finder, _speech_to_text, _language, _sound}
+            send(finder, {:words, what})
+            assert [{"error", %{"text" => says, "code" => "not-heard"}}] = hears(1)
+            assert says =~ why
+          end)
+
+        assert log =~
+                 "did not hear a command. The speech-to-text of Home Assistant did not find the words. #{why}"
+
+        # Neither the words nor the sound are in the report of the crash.
+        for private <- ["Casablanca", "<<"], do: refute(log =~ private)
+      end
+    end
+
+    @tag :capture_log
+    @tag finds_words: false
+    test "failure: with nobody who finds words, it hears that at once", %{port: port} do
+      say_to(port, {"transcribe", %{"language" => "en"}})
+      assert [{"error", %{"code" => "not-heard"}}] = hears(1)
+    end
+
+    @tag :capture_log
+    test "failure: the same is true for a language that nobody there knows", %{port: port} do
+      say_to(port, {"transcribe", %{"language" => "fr"}})
+      assert [{"error", %{"code" => "not-heard"}}] = hears(1)
+    end
+
+    test "success: when it hangs up, nobody looks for the words any more", %{port: port} do
+      socket = say_to(port, {"transcribe", %{"language" => "en"}})
+      send_sound(socket, quiet(0.5) <> speech(1) <> quiet(1))
+      assert_receive {:find_words, finder, _speech_to_text, _language, _sound}
+      gone = Process.monitor(finder)
+      :ok = :gen_tcp.close(socket)
+      assert_receive {:DOWN, ^gone, :process, ^finder, {:shutdown, :peer_closed}}
     end
 
     test "success: it gets the answer of Claude, and Claude hears which room it is", %{
@@ -234,6 +360,24 @@ defmodule Orac.Voice.DoorTest do
     port
   end
 
+  # A home in which one finds words, or with the tag `finds_words: false` nobody.
+  defp start_speech_to_text(%{tmp_dir: folder} = context) do
+    name = "stt.a_name"
+    entry = %{"entity_id" => name, "platform" => "wyoming", "original_name" => "a name"}
+    one = %{"engine_id" => name, "supported_languages" => ["en"]}
+    {entries, loaded} = if context[:finds_words] == false, do: {[], []}, else: {[entry], [one]}
+
+    ask = fn
+      "config/entity_registry/list", %{} -> {:ok, entries}
+      "stt/engine/list", %{} -> {:ok, %{"providers" => loaded}}
+      "assist_pipeline/pipeline/list", %{} -> {:ok, %{"pipelines" => []}}
+    end
+
+    file = Path.join(folder, "speech_to_text.json")
+    options = [file: file, name: nil, ask: ask, follow: fn -> :ok end, begin: & &1.()]
+    start_supervised!({SpeechToText, options})
+  end
+
   # Opens a connection, and says this. The test gets what comes back.
   defp say_to(port, {_type, _data} = event), do: say_to(port, Wyoming.write(event))
 
@@ -254,6 +398,28 @@ defmodule Orac.Voice.DoorTest do
   end
 
   defp ping(text), do: Wyoming.write({"ping", %{text: text}})
+
+  # In pieces, as Home Assistant sends a sound.
+  defp send_sound(socket, sound) do
+    data = %{rate: 16_000, width: 2, channels: 1}
+
+    for piece <- pieces(sound, 2_048) do
+      event = %{type: "audio-chunk", data: data, payload_length: byte_size(piece)}
+      :ok = :gen_tcp.send(socket, [Jason.encode!(event), "\n", piece])
+    end
+  end
+
+  # Finds no words itself: the test hears of the sound, and says what the words are.
+  defp find_words(test) do
+    fn speech_to_text, language, sound ->
+      send(test, {:find_words, self(), speech_to_text, language, sound})
+
+      receive do
+        {:words, :crash} -> raise "Casablanca"
+        {:words, words} -> words
+      end
+    end
+  end
 
   # With a puck, or from a phone. Both are devices of Home Assistant.
   defp transcript({:voice, name}, text, satellite) do

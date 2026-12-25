@@ -17,6 +17,9 @@ defmodule Orac.HomeAssistantServer do
 
   Anna has signed in here. With `"people"` in `lists`, she is an administrator, and these are the people of the house.
 
+  With `"assistants"` in `lists`, these are its voice assistants. With `:refused` it has not loaded them, until
+  `load_assistants/2`.
+
   The house is in Great Britain. With `"settings"` in `lists`, it has other settings, or none with `:refused`. Each `weather`
   has fog at 21:00.
   """
@@ -51,10 +54,10 @@ defmodule Orac.HomeAssistantServer do
   @doc "Changes the state of an entity, or takes it away with `nil`. The session hears of it."
   def change(session, id, report), do: send(session, {:change, id, report})
 
-  @doc "The message that says so."
-  def changed(id, report) do
-    state = report && Map.put(report, :entity_id, id)
-    data = %{entity_id: id, new_state: state}
+  @doc "The message that says so. `before` is what the entity said until then."
+  def changed(id, report, before \\ nil) do
+    [old, new] = for one <- [before, report], do: one && Map.put(one, :entity_id, id)
+    data = %{entity_id: id, old_state: old, new_state: new}
     %{id: 1, type: "event", event: %{event_type: "state_changed", data: data}}
   end
 
@@ -67,6 +70,15 @@ defmodule Orac.HomeAssistantServer do
 
   @doc "Gives Home Assistant other settings. The session hears of it."
   def change_settings(session, settings), do: send(session, {:change_settings, settings})
+
+  @doc "From now on, Home Assistant has these voice assistants. Nobody hears of it before the next question."
+  def load_assistants(session, assistants), do: send(session, {:load_assistants, assistants})
+
+  @doc "The message about a change of a voice assistant."
+  def changed_assistant(how, %{"id" => id} = assistant) do
+    change = %{change_type: how, pipeline_id: id, item: assistant}
+    %{id: 1, type: "event", event: [change]}
+  end
 
   @doc "From now on, this session has an error for each question about the lists."
   def refuse_lists(session), do: send(session, :refuse_lists)
@@ -117,9 +129,10 @@ defmodule Orac.HomeAssistantServer do
     def handle_info({:ping, words}, state), do: {:push, {:ping, words}, state}
 
     def handle_info({:change, id, report}, state) do
-      others = Enum.reject(state.states, &(&1.entity_id == id))
+      {before, others} = Enum.split_with(state.states, &(&1.entity_id == id))
       states = if report, do: [Map.put(report, :entity_id, id) | others], else: others
-      {:push, text(HomeAssistantServer.changed(id, report)), %{state | states: states}}
+      change = HomeAssistantServer.changed(id, report, List.first(before))
+      {:push, text(change), %{state | states: states}}
     end
 
     def handle_info({:change_list, list, entries, what}, state) do
@@ -133,6 +146,9 @@ defmodule Orac.HomeAssistantServer do
       lists = Map.put(state.lists, "settings", settings)
       {:push, text(%{id: 1, type: "event", event: event}), %{state | lists: lists}}
     end
+
+    def handle_info({:load_assistants, assistants}, state),
+      do: {:ok, %{state | lists: Map.put(state.lists, "assistants", assistants)}}
 
     def handle_info(:hold_lists, state), do: {:ok, %{state | held: []}}
 
@@ -177,6 +193,19 @@ defmodule Orac.HomeAssistantServer do
 
     defp answer(%{"type" => "subscribe_events", "id" => id}, state),
       do: {:push, result(id, nil), state}
+
+    defp answer(
+           %{"type" => "assist_pipeline/pipeline/subscribe", "id" => id},
+           %{lists: %{"assistants" => :refused}} = state
+         ),
+         do: {:push, error(id, "unknown_command", "Unknown command."), state}
+
+    # All of them come as one change, and with none this change is empty.
+    defp answer(%{"type" => "assist_pipeline/pipeline/subscribe", "id" => id}, state) do
+      all = Map.get(state.lists, "assistants", [])
+      changes = for one <- all, do: %{change_type: "added", pipeline_id: one["id"], item: one}
+      {:push, [result(id, nil), text(%{id: id, type: "event", event: changes})], state}
+    end
 
     defp answer(%{"type" => "config/area_registry/list"} = message, state),
       do: list("area", message, state)

@@ -60,6 +60,7 @@ defmodule Orac.Application do
   # Only a real Home Assistant brings what somebody says, and keeps the sound of the answers.
   defp voice({:ok, options}),
     do: [
+      {Orac.Voice.SpeechToText, file: Path.join(data(), "speech_to_text.json")},
       {Orac.Voice.Door, options},
       {Orac.Voice.OldSounds, file: Path.join(data(), "voice_days")}
     ]

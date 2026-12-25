@@ -35,13 +35,14 @@ defmodule Orac.WyomingTest do
     end
   end
 
-  test "success: a sound goes past, and the event behind it counts" do
+  test "success: a sound comes with its event, and the next one begins behind it" do
     sound =
       ~s({"type": "audio-chunk", "data": {"rate": 16000}, "payload_length": 4}\n) <>
         <<0, 10, 13, 255>>
 
     assert Wyoming.read(sound <> @describe) ==
-             {:ok, [{"audio-chunk", %{"rate" => 16_000}}, {"describe", %{}}], ""}
+             {:ok, [{"audio-chunk", %{"rate" => 16_000}, <<0, 10, 13, 255>>}, {"describe", %{}}],
+              ""}
   end
 
   test "invariant: what Orac writes is what the other side reads" do
