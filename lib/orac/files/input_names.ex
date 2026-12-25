@@ -86,9 +86,14 @@ defmodule Orac.Files.InputNames do
 
   defp on(_a_room_or_nothing, _word, _line), do: []
 
+  # A real TV has all its apps in this list too. So nobody has to read it when one name is near.
   defp in_its_own_file(%{name: name}, names) do
-    said = "this TV has no input #{name}. Write one of its names: #{Enum.join(names, ", ")}"
-    Fix.is_it(said, name, near(name, names))
+    said = "this TV has no input #{name}"
+
+    case near(name, names) do
+      nil -> "#{said}. Write one of its names: #{Enum.join(names, ", ")}"
+      near -> Fix.is_it(said, name, near)
+    end
   end
 
   defp in_another_file(%{word: word, name: name}, names, file) do

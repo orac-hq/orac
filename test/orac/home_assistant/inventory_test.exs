@@ -16,6 +16,7 @@ defmodule Orac.HomeAssistant.InventoryTest do
       "manufacturer" => "Sony",
       "model" => "BRAVIA 4K VH2"
     },
+    %{"id" => "tv", "manufacturer" => "Samsung", "model" => nil, "model_id" => "UN49MU8000"},
     %{"id" => "strip", "area_id" => "loft"},
     %{"id" => "socket-1", "area_id" => nil, "parent_device_id" => "strip"},
     %{"id" => "socket-2", "area_id" => "stairs", "parent_device_id" => "strip"},
@@ -76,6 +77,7 @@ defmodule Orac.HomeAssistant.InventoryTest do
 
     test "success: it has the maker and the model of its device, or none" do
       assert %{maker: "Sony", model: "BRAVIA 4K VH2"} = thing(%{"device_id" => "lamp"})
+      assert %{maker: "Samsung", model: "UN49MU8000"} = thing(%{"device_id" => "tv"})
       assert %{maker: nil, model: nil} = thing(%{"device_id" => "strip"})
       assert %{maker: nil, model: nil} = thing(%{})
     end

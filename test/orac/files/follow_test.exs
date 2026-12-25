@@ -217,6 +217,45 @@ defmodule Orac.Files.FollowTest do
                [@tcl.entity]
     end
 
+    # The names and the models of one TV, as each integration says them.
+    test "success: HomeKit and SmartThings bring a TV once more too" do
+      tv = &thing(&1, &2, "loft", class: "tv", integration: &3, maker: &4, model: &5)
+      lg = tv.("media_player.lg", "LG webOS TV", "webostv", "LG", "OLED55B9PUA")
+      homekit = tv.("media_player.lg_2", "LG AF80", "homekit_controller", nil, "OLED55B9PUA")
+      assert with_a_file([homekit, lg]) == [lg.entity]
+
+      samsung = tv.("media_player.tv", "Samsung 8 Series", "samsungtv", "Samsung", "UN49MU8000")
+      again = tv.("media_player.tv_2", "[TV] Samsung", "smartthings", nil, "UN49MU8000")
+      bar = %{again | entity: "media_player.bar", class: "speaker", model: "HW-Q990C"}
+      assert with_a_file([again, bar, samsung]) == [bar.entity, samsung.entity]
+    end
+
+    # A TV of Sony has one model in the shop, and another one in Android.
+    test "success: with one TV of a maker in the room, two integrations mean that one" do
+      sony = %{@tcl | integration: "braviatv", name: "TV", maker: "Sony", model: "XR-55A80J"}
+      cast = %{@cast | name: "Telly", maker: "Sony Corporation", model: "BRAVIA 4K VH2"}
+      both = [cast.entity, sony.entity]
+      assert with_a_file([cast, sony]) == [sony.entity]
+      assert with_a_file([%{cast | class: "speaker"}, sony]) == both
+      assert with_a_file([%{cast | area: "attic"}, sony]) == both
+      for maker <- ["TCL", nil], do: assert(with_a_file([%{cast | maker: maker}, sony]) == both)
+
+      # Nobody knows which one of these two it is.
+      second =
+        thing("media_player.telly_2", "Telly 2", "loft", integration: "cast", maker: "Sony")
+
+      assert with_a_file([cast, second, sony]) == both ++ [second.entity]
+
+      # A person can have a box and a stick of Google at one TV.
+      box = %{sony | maker: "Google", model: "Google TV Streamer"}
+      assert with_a_file([%{cast | maker: "Google Inc.", model: "Chromecast"}, box]) == both
+    end
+
+    test "invariant: a lamp with the name of a TV is another thing" do
+      lamp = thing("light.tcl", "TCL TV", "loft", integration: "smartthings", maker: "TCL")
+      assert with_a_file([lamp, @tcl]) == [lamp.entity, @tcl.entity]
+    end
+
     test "success: a speaker is no TV, and one of Music Assistant is the one that it plays on" do
       speaker = &thing(&1, &2, "loft", class: "speaker", integration: &3)
       sonos = speaker.("media_player.sonos", "Loft", "sonos")

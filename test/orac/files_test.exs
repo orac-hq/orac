@@ -1310,13 +1310,14 @@ defmodule Orac.FilesTest do
       messages
     end
 
-    test "failure: an LG TV has no input with this name, and the message says which ones it has" do
+    # Of two sockets, only a person knows the right one. So there the message has all names.
+    test "failure: an LG TV has no input with this name, and the message has the near one or all of them" do
       wrong = @lg <> "inputs:\n  HDMI 1: Sky Bix\n  HDMI 2: HDMI 3\n  HDMI 3: Sky Box\n"
-      has = "Write one of its names: Apple TV, HDMI 2, Live TV, Sky Box"
 
       assert lg(%{"tv.device" => wrong}) == [
-               "loft/tv.device, line 4: this TV has no input Sky Bix. #{has}. Is it Sky Box?",
-               "loft/tv.device, line 5: this TV has no input HDMI 3. #{has}"
+               "loft/tv.device, line 4: this TV has no input Sky Bix. Is it Sky Box?",
+               "loft/tv.device, line 5: this TV has no input HDMI 3. Write one of its names: " <>
+                 "Apple TV, HDMI 2, Live TV, Sky Box"
              ]
     end
 

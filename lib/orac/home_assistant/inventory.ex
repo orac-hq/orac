@@ -96,7 +96,8 @@ defmodule Orac.HomeAssistant.Inventory do
           own_area?: entry["area_id"] != nil,
           device: entry["device_id"],
           maker: device["manufacturer"],
-          model: device["model"],
+          # The integrations of Samsung and of Sony say it only here.
+          model: device["model"] || device["model_id"],
           integration: entry["platform"],
           used?: Enum.all?(~w(hidden_by disabled_by entity_category), &(entry[&1] == nil))
         }

@@ -2,9 +2,9 @@ defmodule Orac.Files.SameBox do
   @moduledoc """
   Finds a TV, a box or a speaker that Home Assistant has a second time.
 
-  The integration of its maker brings a TV with all its keys. Google Cast and DLNA bring the same TV once more, with little
-  more than its volume. Music Assistant brings each speaker once more that it plays on. A person sees one thing. So Orac takes
-  the one that comes from nearest to the thing itself.
+  The integration of its maker brings a TV with all its keys. SmartThings, HomeKit Device, Google Cast and DLNA bring the same
+  TV once more, with little more than its volume. Music Assistant brings each speaker once more that it plays on. A person sees
+  one thing. So Orac takes the one that comes from nearest to the thing itself.
 
   Home Assistant makes one device of two when it knows by their MAC that they are one. Google Cast tells no MAC. So in one
   area, these are the same too:
@@ -12,6 +12,8 @@ defmodule Orac.Files.SameBox do
   - Two with the same model. A TV with Android tells it to Google Cast and to the remote in the same words.
   - Two with the same name. But the name of the room alone proves nothing: an Apple TV and a TV can both be `Living Room`. And
     for a stick of Google only the model counts, because it often has the name of the TV that it is plugged into.
+  - Two TVs of the same maker, when each of the two integrations has only one of this maker there. A TV of Sony has one model
+    in the shop, and another one in Android.
 
   Music Assistant has no speaker of its own, so there the same name is enough.
   """
@@ -20,7 +22,7 @@ defmodule Orac.Files.SameBox do
   alias Orac.HomeAssistant.Inventory
 
   # What brings a thing that can be there from its maker too. Of these, the first one has the most to offer.
-  @again ~w(cast dlna_dmr music_assistant)
+  @again ~w(smartthings homekit_controller cast dlna_dmr music_assistant)
 
   @speakers ~w(speaker receiver)
 
@@ -35,11 +37,12 @@ defmodule Orac.Files.SameBox do
 
   def better(thing, others, area) do
     rank = rank(thing)
+    there = for other <- others, other.area == thing.area and player?(other), do: other
 
     found =
-      for other <- others,
-          rank(other) < rank and other.area == thing.area and player?(other),
-          same?(thing, other, area),
+      for other <- there,
+          rank(other) < rank,
+          same?(thing, other, area) or only_tv_of_its_maker?(thing, other, there),
           do: other
 
     with %{} = other <- Enum.min_by(found, &{rank(&1), &1.entity}, fn -> nil end),
@@ -49,8 +52,10 @@ defmodule Orac.Files.SameBox do
   # Google Cast says of a speaker that it is one. So a speaker is never a TV that is there twice.
   defp rank(%{integration: "cast", class: class}) when class in @speakers, do: 0
 
-  defp rank(%{integration: integration}),
-    do: (Enum.find_index(@again, &(&1 == integration)) || -1) + 1
+  # A plug of SmartThings can have the name of the TV that it gives power to. It is another thing all the same.
+  defp rank(%{integration: integration} = thing) do
+    if player?(thing), do: (Enum.find_index(@again, &(&1 == integration)) || -1) + 1, else: 0
+  end
 
   defp player?(thing), do: Inventory.kind(thing) == "media_player"
 
@@ -77,5 +82,23 @@ defmodule Orac.Files.SameBox do
     word != "" and word == Word.slug(other || "")
   end
 
-  defp of_google?(%{maker: maker}), do: String.starts_with?(Word.slug(maker || ""), "google")
+  defp only_tv_of_its_maker?(thing, other, there) do
+    maker(thing) == maker(other) and maker(thing) != "" and not of_google?(thing) and
+      Enum.all?([thing, other], &(tv?(&1) and alone?(&1, there)))
+  end
+
+  defp alone?(tv, there) do
+    not Enum.any?(there, fn other ->
+      other.entity != tv.entity and other.integration == tv.integration and
+        maker(other) == maker(tv) and tv?(other)
+    end)
+  end
+
+  # Google Cast says nothing of a TV, only of a speaker.
+  defp tv?(%{class: class, integration: integration}),
+    do: class == "tv" or (integration == "cast" and class not in @speakers)
+
+  # The first word of it, because one integration says Samsung, and another one Samsung Electronics.
+  defp maker(%{maker: maker}), do: (maker || "") |> Word.slug() |> String.split("-") |> hd()
+  defp of_google?(thing), do: maker(thing) == "google"
 end
