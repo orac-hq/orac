@@ -2936,8 +2936,9 @@ body {
     color: var(--color-ink);
 
     /* A question can be longer than the page, eg with everything that Orac puts on the shopping list. Then it scrolls, and
-       the answers stay in sight. A shade says that it goes on, and at its end the paper covers the shade. The letters go a
-       little below their last line, and that alone is nothing to scroll to. */
+       the answers stay in sight. A shade says that it goes on, and at its end the paper covers the shade. The shade stands a
+       pixel higher than the edge, because the paper can end a part of a pixel before it. The letters go a little below their
+       last line, and that alone is nothing to scroll to. */
     & > p {
       margin: calc(-1 * var(--edge)) calc(-1 * var(--edge)) -0.125rem;
       padding: var(--edge) var(--edge) 0.125rem;
@@ -2947,7 +2948,7 @@ body {
         linear-gradient(to top, var(--color-paper) 1rem, transparent) local bottom / 100% 2.5rem
           no-repeat,
         linear-gradient(to top, color-mix(in srgb, var(--color-ink) 28%, transparent), transparent)
-          bottom / 100% 0.875rem no-repeat;
+          left 0 bottom 1px / 100% 0.875rem no-repeat;
       overflow-wrap: anywhere;
       font-family: var(--font-display);
       font-size: 1.5rem;
@@ -3051,6 +3052,10 @@ body {
     display: flex;
     flex-direction: column;
     max-height: calc(100dvh - var(--covered, 0px) - var(--above) - var(--below));
+
+    & > p {
+      flex: none;
+    }
 
     &:has(> .next-one) > p {
       padding-right: 2.5rem;
