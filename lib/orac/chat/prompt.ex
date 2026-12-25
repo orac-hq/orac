@@ -81,11 +81,12 @@ defmodule Orac.Chat.Prompt do
 
   @typedoc """
   When a message comes, and where the house is: the time by the clock of the house, the time zone of that clock, and the
-  country, or `nil`. No town and no name of the house goes out. `stopped?` says whether the person stopped the last answer.
+  country, or `nil`. No town goes out. With no time zone, the time is in UTC, because Orac does not know the one of the house.
+  `stopped?` says whether the person stopped the last answer.
   """
   @type moment :: %{
           time: NaiveDateTime.t(),
-          zone: String.t(),
+          zone: String.t() | nil,
           country: String.t() | nil,
           stopped?: boolean()
         }
@@ -697,8 +698,15 @@ defmodule Orac.Chat.Prompt do
   defp clock(%{time: time, zone: zone, country: country}) do
     now = Calendar.strftime(time, "%A, %-d %B %Y, %H:%M")
     where = if country, do: " The country is #{country}.", else: ""
-    "It is #{now}, in the time zone #{zone}.#{where}"
+    "It is #{now}#{by_the_clock(zone)}#{where}"
   end
+
+  defp by_the_clock(nil) do
+    " in UTC. That is not the time at this home: the app does not know its time zone. For a question about the time or the day " <>
+      "there, say so, and do not guess."
+  end
+
+  defp by_the_clock(zone), do: ", in the time zone #{zone}."
 
   defp here(:page, nil), do: "No page of a room is open."
   defp here(:page, room), do: "The page of #{room.name} is open."

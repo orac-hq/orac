@@ -63,7 +63,8 @@ defmodule Orac.Chat.SearchTest do
       for {zone, country, place} <- [
             {"UTC+01:00", "GB", %{type: "approximate", country: "GB"}},
             {"Europe/London", nil, %{type: "approximate", timezone: "Europe/London"}},
-            {"UTC+01:00", nil, nil}
+            {"UTC+01:00", nil, nil},
+            {nil, "GB", %{type: "approximate", country: "GB"}}
           ] do
         search([{:ok, ends([text("At six.")])}], %{@moment | zone: zone, country: country})
         assert_received {:asked, %{tools: [tool]}, _model}

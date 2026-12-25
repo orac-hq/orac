@@ -184,6 +184,16 @@ defmodule Orac.Chat.PromptTest do
 
       assert clock == "It is Tuesday, 3 February 2026, 20:00, in the time zone UTC+01:00."
     end
+
+    test "failure: when Orac does not know the time zone, Claude hears that this is not the time of the home" do
+      for person <- [{:page, nil}, {:voice, nil}] do
+        assert [_house, clock | _rest] = message([], person, %{@moment | zone: nil})
+
+        assert clock ==
+                 "It is Tuesday, 3 February 2026, 20:00 in UTC. That is not the time at this home: the app does not know its " <>
+                   "time zone. For a question about the time or the day there, say so, and do not guess. The country is GB."
+      end
+    end
   end
 
   describe "the weather" do

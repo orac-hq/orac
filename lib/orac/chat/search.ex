@@ -78,7 +78,7 @@ defmodule Orac.Chat.Search do
   # The API takes a time zone only by its name. Without one, Orac knows how far its clock is from UTC, and no more.
   defp location(%{country: country, zone: zone}) do
     country = if country, do: %{country: country}, else: %{}
-    zone = if zone =~ "/", do: %{timezone: zone}, else: %{}
+    zone = if zone && zone =~ "/", do: %{timezone: zone}, else: %{}
 
     case Map.merge(country, zone) do
       nothing when nothing == %{} -> %{}
