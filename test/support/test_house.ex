@@ -1,8 +1,9 @@
 defmodule OracWeb.TestHouse do
   @moduledoc """
   A house for a test of the page, from files as a person writes them. The Den and the Attic have a hub, and all their kit.
-  The Shed has no hub: it has a television, and nothing to watch on it. In the Cellar, nobody has set up the Roku yet, and
-  in the Loft, nobody has set up the Apple TV. The house does not know the television of the Loft.
+  The Shed has no hub: it has a television that Orac cannot turn on, so there is nothing to watch on it. In the Cellar,
+  nobody has set up the Roku yet, and in the Loft, nobody has set up the Apple TV. The house does not know the television
+  of the Loft.
 
   In the Den and the Attic, the keys of `Watch TV` go to the Box, which has every key of a remote. Those of `Watch Films` go
   to the Player, which has no channels and no numbers. The hub has the commands of Orac's own type for a hub, eg
@@ -22,7 +23,8 @@ defmodule OracWeb.TestHouse do
 
   @house %{
     "home/home.orac" => "The Den\nThe Attic\nThe Shed\nThe Cellar\nThe Loft",
-    "home/The Shed/telly.device" => "type: samsung-tv\nentity: media_player.shed_telly",
+    "home/The Shed/telly.device" =>
+      "type: samsung-tv\nentity: media_player.shed_telly\nwithout: On",
     "home/The Cellar/roku.device" => "type: roku\nentity: media_player.cellar_roku",
     "home/The Loft/apple-tv.device" => "type: apple-tv\nentity: media_player.loft_apple_tv"
   }

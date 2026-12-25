@@ -1,6 +1,6 @@
 defmodule Orac.Files.Activity do
   @moduledoc """
-  An activity as its file describes it, or the one that a player brings by itself, eg Watch Roku.
+  An activity as its file describes it, or the one that a player or a TV brings by itself, eg Watch Roku.
 
   - `hub`: the entity of the hub that knows its steps, and the hub's name for it. The hub then does all of them.
   - `remote`: the device that gets the keys of the remote.
@@ -85,14 +85,14 @@ defmodule Orac.Files.Activity do
     end
   end
 
-  @doc "The activity that a player brings by itself."
+  @doc "The activity that a player or a TV brings by itself."
   @spec watch(Device.t()) :: t()
-  def watch(player) do
+  def watch(device) do
     %__MODULE__{
-      id: player.folder <> "/watch-" <> Path.basename(player.id),
-      folder: player.folder,
-      name: "Watch " <> player.name,
-      remote: player.id
+      id: device.folder <> "/watch-" <> Path.basename(device.id),
+      folder: device.folder,
+      name: "Watch " <> device.name,
+      remote: device.id
     }
   end
 

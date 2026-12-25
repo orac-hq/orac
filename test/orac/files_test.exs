@@ -467,6 +467,51 @@ defmodule Orac.FilesTest do
       assert %Activity{name: "Watch Roku", remote: "home/bedroom/roku", start: []} =
                things["home/bedroom/watch-roku"]
     end
+
+    test "success: a TV brings one too, in a room with no other" do
+      tv = "type: samsung-tv\nentity: media_player.attic\n"
+      %{messages: [], things: things} = read(change(%{"home/attic/tv.device" => tv}))
+
+      assert %Activity{name: "Watch TV", remote: "home/attic/tv", start: []} =
+               things["home/attic/watch-tv"]
+
+      assert %Place{off: "home/attic/off", rows: rows} = things["home/attic"]
+
+      assert rows == [
+               [{:tile, "home/attic/watch-tv", nil}, {:tile, "home/attic/off", nil}],
+               [:rest]
+             ]
+    end
+
+    @attic_tv "type: tv\nentity: media_player.attic\n"
+
+    for {what, files} <- [
+          {"beside a player",
+           %{
+             "home/attic/tv.device" => @attic_tv,
+             "home/attic/roku.device" => "type: roku\nentity: media_player.a\n"
+           }},
+          {"beside an activity",
+           %{
+             "home/attic/tv.device" => @attic_tv,
+             "home/attic/activities/party.activity" => "start:\n  - tv: On\n"
+           }},
+          {"beside an activity that nobody can read",
+           %{
+             "home/attic/tv.device" => @attic_tv,
+             "home/attic/activities/party.activity" => "remote:tv\n"
+           }},
+          {"with no key for on", %{"home/attic/tv.device" => @attic_tv <> "without: On\n"}},
+          {"behind a hub",
+           %{"home/attic/tv.device" => @attic_tv <> "hub: remote.attic\nhub name: TV\n"}},
+          {"that nobody sees", %{"home/attic/tv.device" => @attic_tv <> "show: no\n"}},
+          {"of the whole house", %{"home/anywhere/tv.device" => @attic_tv}}
+        ] do
+      test "invariant: a TV #{what} brings none" do
+        %{things: things} = read(change(unquote(Macro.escape(files))))
+        assert for(id <- Map.keys(things), id =~ "watch-tv", do: id) == ["home/tv-room/watch-tv"]
+      end
+    end
   end
 
   describe "a panel" do
