@@ -840,8 +840,10 @@ body {
     color: var(--color-ink);
   }
 
-  /* A key that does nothing now. It keeps its place, as on a remote in the hand. */
-  .key:disabled {
+  /* A key that does nothing now. It keeps its place, as on a remote in the hand. The sign between two such keys is as dim
+     as they are. */
+  .key:disabled,
+  .key:disabled + .rocker-name {
     background: color-mix(in srgb, var(--key) 40%, var(--ground));
     color: var(--color-edge);
     cursor: default;
