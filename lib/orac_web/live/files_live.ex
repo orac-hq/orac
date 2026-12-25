@@ -196,13 +196,17 @@ defmodule OracWeb.FilesLive do
     what = OpenFile.to_check(open, owner(socket.assigns).name)
 
     socket
+    |> wait_no_more()
     |> cancel_async(:check)
     |> start_async(:check, fn -> {asked, Editor.check(what, asked.text, files, house, states)} end)
   end
 
-  defp check_soon(%{assigns: %{soon: soon}} = socket) do
+  defp check_soon(socket),
+    do: socket |> wait_no_more() |> assign(soon: Process.send_after(self(), :check, @pause))
+
+  defp wait_no_more(%{assigns: %{soon: soon}} = socket) do
     if soon, do: Process.cancel_timer(soon)
-    assign(socket, soon: Process.send_after(self(), :check, @pause))
+    assign(socket, soon: nil)
   end
 
   @impl true
