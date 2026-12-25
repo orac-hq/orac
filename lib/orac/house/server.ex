@@ -175,11 +175,11 @@ defmodule Orac.House.Server do
 
   @doc "The plan of each room, as it is now. The link asks for them when it starts."
   @spec plans(GenServer.server()) :: [Plan.t()]
-  def plans(server \\ __MODULE__), do: GenServer.call(server, :plans)
+  def plans(server \\ __MODULE__), do: Orac.call(server, :plans)
 
   @doc "What the house knows now. `Orac.House.Preview` works out other rooms with it."
   @spec known(GenServer.server()) :: State.t()
-  def known(server \\ __MODULE__), do: GenServer.call(server, :known)
+  def known(server \\ __MODULE__), do: Orac.call(server, :known)
 
   @impl true
   def init(opts) do

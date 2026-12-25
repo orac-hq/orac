@@ -26,7 +26,7 @@ defmodule Orac.House.OnSince do
 
   @doc "The moments as the house said them last, also before this start of Orac."
   @spec all(GenServer.server()) :: OnOff.on_since()
-  def all(server \\ __MODULE__), do: GenServer.call(server, :all)
+  def all(server \\ __MODULE__), do: Orac.call(server, :all)
 
   @doc "Takes in the moments of now."
   @spec keep(GenServer.server(), OnOff.on_since()) :: :ok

@@ -35,7 +35,7 @@ defmodule Orac.Claude.Spending do
 
   @doc "What Claude has cost today."
   @spec today(GenServer.server()) :: Prices.cost()
-  def today(spending \\ __MODULE__), do: GenServer.call(spending, :today)
+  def today(spending \\ __MODULE__), do: Orac.call(spending, :today)
 
   @doc """
   Adds this cost to the sum. The process that asks Claude has to call this itself. The cost is below zero when that

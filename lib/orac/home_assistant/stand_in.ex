@@ -133,77 +133,77 @@ defmodule Orac.HomeAssistant.StandIn do
   def follow(server, plans), do: GenServer.cast(server, {:follow, plans})
 
   @impl Orac.HomeAssistant
-  def ask(server, type, fields), do: GenServer.call(server, {:ask, type, fields})
+  def ask(server, type, fields), do: Orac.call(server, {:ask, type, fields})
 
   @impl Orac.HomeAssistant
-  def states(server, plans), do: GenServer.call(server, {:states, plans})
+  def states(server, plans), do: Orac.call(server, {:states, plans})
 
   @doc "Starts an activity as a Harmony remote does, with no push in the app."
   @spec harmony_remote(String.t(), String.t(), GenServer.server()) :: :ok
   def harmony_remote(remote, activity, server \\ __MODULE__),
-    do: GenServer.call(server, {:harmony_remote, remote, activity})
+    do: Orac.call(server, {:harmony_remote, remote, activity})
 
   @doc "Goes away, as Home Assistant does when it restarts."
   @spec stop_answering(GenServer.server()) :: :ok
-  def stop_answering(server \\ __MODULE__), do: GenServer.call(server, :stop_answering)
+  def stop_answering(server \\ __MODULE__), do: Orac.call(server, :stop_answering)
 
   @doc "Comes back, and reports every state again."
   @spec answer(GenServer.server()) :: :ok
-  def answer(server \\ __MODULE__), do: GenServer.call(server, :answer)
+  def answer(server \\ __MODULE__), do: Orac.call(server, :answer)
 
   @doc "Lets the next start of an activity come to nothing."
   @spec miss_next_start(GenServer.server()) :: :ok
-  def miss_next_start(server \\ __MODULE__), do: GenServer.call(server, :miss_next_start)
+  def miss_next_start(server \\ __MODULE__), do: Orac.call(server, :miss_next_start)
 
   @doc "Lets a hub say late that its next activity runs."
   @spec delay_next_last_word(GenServer.server()) :: :ok
   def delay_next_last_word(server \\ __MODULE__),
-    do: GenServer.call(server, :delay_next_last_word)
+    do: Orac.call(server, :delay_next_last_word)
 
   @doc "Lets the television of the next activity of a hub stay off."
   @spec miss_next_television(GenServer.server()) :: :ok
   def miss_next_television(server \\ __MODULE__),
-    do: GenServer.call(server, :miss_next_television)
+    do: Orac.call(server, :miss_next_television)
 
   @doc "Lets the television of this hub sleep deeply, until its one key for on and off."
   @spec sleep_deeply(String.t(), GenServer.server()) :: :ok
   def sleep_deeply(remote, server \\ __MODULE__),
-    do: GenServer.call(server, {:sleep_deeply, remote})
+    do: Orac.call(server, {:sleep_deeply, remote})
 
   @doc "Sets up the devices of a room, as a person does in Home Assistant."
   @spec set_up(String.t(), GenServer.server()) :: :ok
-  def set_up(room, server \\ __MODULE__), do: GenServer.call(server, {:set_up, room})
+  def set_up(room, server \\ __MODULE__), do: Orac.call(server, {:set_up, room})
 
   @doc "Lets a device with a remote of its own hang. It takes no key then."
   @spec stop_taking_keys(String.t(), GenServer.server()) :: :ok
   def stop_taking_keys(remote, server \\ __MODULE__),
-    do: GenServer.call(server, {:stop_taking_keys, remote})
+    do: Orac.call(server, {:stop_taking_keys, remote})
 
   @doc "Lets that device take keys again."
   @spec take_keys(String.t(), GenServer.server()) :: :ok
-  def take_keys(remote, server \\ __MODULE__), do: GenServer.call(server, {:take_keys, remote})
+  def take_keys(remote, server \\ __MODULE__), do: Orac.call(server, {:take_keys, remote})
 
   @doc "Opens or closes the text field on the Apple TV of this room."
   @spec text_field(String.t(), :open | :closed, GenServer.server()) :: :ok
   def text_field(room, field, server \\ __MODULE__),
-    do: GenServer.call(server, {:text_field, room, field})
+    do: Orac.call(server, {:text_field, room, field})
 
   @doc "What is in the text field on the Apple TV or the Roku of this room."
   @spec text(String.t(), GenServer.server()) :: String.t()
-  def text(room, server \\ __MODULE__), do: GenServer.call(server, {:text, room})
+  def text(room, server \\ __MODULE__), do: Orac.call(server, {:text, room})
 
   @doc "Turns a light or a plug on or off, with no push in the app."
   @spec wall_switch(String.t(), GenServer.server()) :: :ok
   def wall_switch(entity, server \\ __MODULE__),
-    do: GenServer.call(server, {:wall_switch, entity})
+    do: Orac.call(server, {:wall_switch, entity})
 
   @doc "Takes the power away from a light or a plug."
   @spec cut_power(String.t(), GenServer.server()) :: :ok
-  def cut_power(entity, server \\ __MODULE__), do: GenServer.call(server, {:cut_power, entity})
+  def cut_power(entity, server \\ __MODULE__), do: Orac.call(server, {:cut_power, entity})
 
   @doc "Gives that light or that plug its power back. It is then as it was."
   @spec give_power(String.t(), GenServer.server()) :: :ok
-  def give_power(entity, server \\ __MODULE__), do: GenServer.call(server, {:give_power, entity})
+  def give_power(entity, server \\ __MODULE__), do: Orac.call(server, {:give_power, entity})
 
   @impl GenServer
   def init(opts) do

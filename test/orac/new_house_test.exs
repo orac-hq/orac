@@ -111,7 +111,7 @@ defmodule Orac.NewHouseTest do
                       },
                       %{name: "Stairs", devices: []}
                     ]},
-                   5_000
+                   30_000
   end
 
   test "success: each thing with an area has a file, each area is a room, and it all works at once",

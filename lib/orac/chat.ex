@@ -110,7 +110,7 @@ defmodule Orac.Chat do
 
   # A chat can forget itself in this very moment. Then the text goes to a new one.
   defp say_it(id, message, house) do
-    with {:ok, chat} <- Server.start(id, house), do: GenServer.call(chat, message)
+    with {:ok, chat} <- Server.start(id, house), do: Orac.call(chat, message)
   catch
     :exit, {gone, _call} when gone in [:noproc, :normal] -> say_it(id, message, house)
   end
@@ -131,7 +131,7 @@ defmodule Orac.Chat do
   defp ask(id, message, otherwise) do
     case Server.find(id) do
       nil -> otherwise
-      chat -> GenServer.call(chat, message)
+      chat -> Orac.call(chat, message)
     end
   catch
     :exit, {gone, _call} when gone in [:noproc, :normal] -> otherwise

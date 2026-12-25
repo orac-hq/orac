@@ -268,15 +268,15 @@ defmodule Orac.House do
   it changes.
   """
   @spec name(GenServer.server()) :: String.t()
-  def name(server \\ Server), do: GenServer.call(server, :name)
+  def name(server \\ Server), do: Orac.call(server, :name)
 
   @doc "The rooms as they are now, in the order of the files. The ones with nothing in them come last."
   @spec rooms(GenServer.server()) :: [Room.t()]
-  def rooms(server \\ Server), do: GenServer.call(server, :rooms)
+  def rooms(server \\ Server), do: Orac.call(server, :rooms)
 
   @doc "Whether the house has something on which a person can type a text (`send_text/3`), eg an Apple TV or a Roku."
   @spec takes_texts?(GenServer.server()) :: boolean()
-  def takes_texts?(server \\ Server), do: GenServer.call(server, :takes_texts?)
+  def takes_texts?(server \\ Server), do: Orac.call(server, :takes_texts?)
 
   @doc "Sends the calling process `{:rooms, rooms}` each time a room changes."
   @spec subscribe(GenServer.name()) :: :ok | {:error, term()}
@@ -286,33 +286,33 @@ defmodule Orac.House do
   @doc "Does what the tile does. The tile can be the one of a device, eg of a light."
   @spec push(String.t(), String.t(), GenServer.server()) :: :ok | {:error, refusal()}
   def push(room_id, tile_id, server \\ Server),
-    do: GenServer.call(server, {:push, room_id, tile_id, false})
+    do: Orac.call(server, {:push, room_id, tile_id, false})
 
   @doc "Does what the tile does, after a person said yes to the question about it."
   @spec confirm_push(String.t(), String.t(), GenServer.server()) :: :ok | {:error, refusal()}
   def confirm_push(room_id, tile_id, server \\ Server),
-    do: GenServer.call(server, {:push, room_id, tile_id, true})
+    do: Orac.call(server, {:push, room_id, tile_id, true})
 
   @doc "The key went down."
   @spec press(target(), key(), GenServer.server()) :: :ok | {:error, refusal()}
-  def press(target, key, server \\ Server), do: GenServer.call(server, {:press, target, key})
+  def press(target, key, server \\ Server), do: Orac.call(server, {:press, target, key})
 
   @doc "Presses the key for a moment. The caller then gets one message, `{:tapped, ref, result}`."
   @spec tap(target(), key(), GenServer.server()) :: {:ok, reference()} | {:error, refusal()}
-  def tap(target, key, server \\ Server), do: GenServer.call(server, {:tap, target, key, false})
+  def tap(target, key, server \\ Server), do: Orac.call(server, {:tap, target, key, false})
 
   @doc "Presses the key as `tap/2` does, after a person said yes to the question about it."
   @spec confirm_tap(target(), key(), GenServer.server()) ::
           {:ok, reference()} | {:error, refusal()}
   def confirm_tap(target, key, server \\ Server),
-    do: GenServer.call(server, {:tap, target, key, true})
+    do: Orac.call(server, {:tap, target, key, true})
 
   @doc "Types the text for a person. The caller then gets one message, `{:text, room_id, :ok | :failed}`."
   @spec send_text(String.t(), String.t(), GenServer.server()) ::
           :ok | {:error, refusal() | :closed | :empty | :too_long}
   def send_text(room_id, text, server \\ Server) do
     with {:ok, text} <- TypedText.new(text),
-         do: GenServer.call(server, {:send_text, room_id, text})
+         do: Orac.call(server, {:send_text, room_id, text})
   end
 
   @doc "How many characters a text can have."
@@ -322,9 +322,9 @@ defmodule Orac.House do
   @doc "The key is still down. It does nothing for a key that is not, eg when the word comes too late."
   @spec still_down(target(), key(), GenServer.server()) :: :ok
   def still_down(target, key, server \\ Server),
-    do: GenServer.call(server, {:still_down, target, key})
+    do: Orac.call(server, {:still_down, target, key})
 
   @doc "A person let the key go. A key that is not down stays as it is."
   @spec release(target(), key(), GenServer.server()) :: :ok
-  def release(target, key, server \\ Server), do: GenServer.call(server, {:release, target, key})
+  def release(target, key, server \\ Server), do: Orac.call(server, {:release, target, key})
 end
