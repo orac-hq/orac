@@ -65,13 +65,13 @@ defmodule OracWeb.RingTest do
       assert Ring.place(home(den), [{"den", "gone"} | wanted(den)]) == {"den", "a"}
     end
 
-    test "failure: a room that does not answer has no ring, and a page without tiles has none" do
-      den = room("den", ~w(a b))
+    # Else the next push would start something in another room.
+    test "failure: the ring stays in a room that does not answer" do
+      den = "den" |> room(~w(a b)) |> running("b")
       silent = for tile <- den.tiles, do: %{tile | answering?: false}
       den = %{den | answering?: false, tiles: silent}
       attic = room("attic", ~w(a b))
-      assert Ring.place(rows([den, attic]), wanted(den)) == {"attic", "a"}
-      assert Ring.place(rows([den]), wanted(den)) == nil
+      assert Ring.place(rows([den, attic]), wanted(den)) == {"den", "b"}
     end
 
     test "failure: a room without tiles has no ring" do

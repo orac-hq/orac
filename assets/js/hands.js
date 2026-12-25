@@ -72,6 +72,7 @@ export default {
 
     this.handleEvent("show", ({id}) => document.getElementById(id)?.scrollIntoView({block: "nearest"}))
     this.handleEvent("card", ({id}) => this.showCard(id))
+    this.handleEvent("point", () => this.point())
     this.ask()
   },
 
@@ -235,10 +236,11 @@ export default {
     return key ? {down: "press", up: "release", payload: {key}} : {}
   },
 
-  // A person tried a part that does nothing now. While nothing runs in a room, a card then says why
-  // (OracWeb.Screens.start_here), and its arrow knocks twice on the tiles above it. An open question comes first.
+  // A person tried a part that does nothing now. Some pages have a card that says why, eg while nothing runs in a room or
+  // while something is away (OracWeb.Screens). Its sign knocks twice. An open question comes first.
   point() {
-    if (!document.querySelector(".ask")) this.showCard("start-here")
+    const why = document.querySelector("[data-why]")
+    if (why && !document.querySelector(".ask")) this.showCard(why.id)
   },
 
   // The app shows a card too, eg when a device did not take a key (OracWeb.Screens.not_taken). By the time
@@ -248,13 +250,13 @@ export default {
     if (!card) return
 
     this.js().removeAttribute(card, "hidden")
-    card.querySelector("svg")?.animate({transform: ["none", up, "none", up, "none"]}, 500)
+    card.querySelector("span, svg")?.animate({transform: ["none", up, "none", up, "none"]}, 500)
     clearTimeout(this.card)
     this.card = setTimeout(() => this.hideCard(), CARD_STAYS)
   },
 
   hideCard() {
-    document.querySelectorAll(".card").forEach(card => this.js().setAttribute(card, "hidden", ""))
+    document.querySelectorAll(".card:not(.stays)").forEach(card => this.js().setAttribute(card, "hidden", ""))
   },
 
   press(by, parts, {down, up, payload}, {timeStamp}) {

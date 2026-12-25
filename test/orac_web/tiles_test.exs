@@ -162,17 +162,23 @@ defmodule OracWeb.TilesTest do
           do: refute(Tiles.switch?(item))
     end
 
-    test "failure: while the kit of a room is silent, only what speaks for itself stays there" do
-      [watch_tv] = @hall.tiles
+    # Mostly it is back after some seconds. An activity with only lamps works without the television.
+    test "failure: while the kit of a room is silent, each tile keeps its place, and says how it is" do
       dark = %Tile{id: "hall/dark", name: "Dark", state: :off, turns_off?: true}
-      silent = %{@hall | answering?: false, tiles: [%{watch_tv | answering?: false}, dark]}
-      silent = silent |> with_state("hall/tv", :no_answer) |> add(0, "hall/tv")
-      assert Tiles.among_rooms([silent], silent, []) == []
-      assert names(Tiles.switches([silent], silent, [])) == ["Lights"]
+      hall = %{@hall | tiles: @hall.tiles ++ [dark]}
+      hall = hall |> add(0, "hall/tv") |> add(0, "hall/dark")
 
-      # An activity with only lamps works without the television.
-      with_dark = add(silent, 0, "hall/dark")
-      assert names(Tiles.among_rooms([with_dark], with_dark, [])) == ["Dark"]
+      [watch_tv, dark] = hall.tiles
+      silent = %{hall | answering?: false, tiles: [%{watch_tv | answering?: false}, dark]}
+      silent = with_state(silent, "hall/tv", :no_answer)
+
+      places = &(&1 |> Tiles.among_rooms(&2, []) |> Tiles.places())
+      assert places.([silent], silent) == places.([hall], hall)
+
+      tiles = Tiles.among_rooms([silent], silent, [])
+
+      assert for(%Tiles{name: name, state: state} <- tiles, do: {name, state}) ==
+               [{"Dark", :off}, {"TV", :no_answer}, {"Watch TV", :no_answer}]
     end
 
     # Else a lamp that somebody took to another house is the first thing on the page.
@@ -226,6 +232,57 @@ defmodule OracWeb.TilesTest do
       twice = with_rows(@hall, [first, [watch_tv] | others])
       assert names(Tiles.of_remote([twice], twice)) == ["Watch TV", "Tre"]
     end
+  end
+
+  describe "what is away" do
+    # What Orac.House says of an activity while its Apple TV is away.
+    @no_apple_tv %Tile{
+      id: "hall/watch-apple-tv",
+      name: "Watch Apple TV",
+      state: :off,
+      answering?: false,
+      silent: ["Apple TV"]
+    }
+
+    test "success: it is nothing while an activity can start" do
+      assert Tiles.away([@hall], @hall) == nil
+      hall = with_activity(@hall, @no_apple_tv)
+      assert Tiles.away([hall], hall) == nil
+    end
+
+    test "failure: in a silent room, it is the one thing that plays there, and no lamp" do
+      hall = with_state(silent_hall(), "hall/lamp", :no_answer)
+      assert Tiles.away([hall], hall) == "TV"
+    end
+
+    test "failure: with a second one that plays, it is the room" do
+      player = plug("hall/roku", "Roku", is: ["roku", "player"], state: :no_answer)
+      hall = with_devices(silent_hall(), [player])
+      assert Tiles.away([hall], hall) == "Hall"
+    end
+
+    test "failure: while its activity runs, it is what that one needs" do
+      hall = with_activity(@hall, @no_apple_tv)
+      runs = &%Remote{id: &1, name: "", state: :on, keys: []}
+      one = %{hall | remote: runs.("hall/watch-apple-tv")}
+      assert Tiles.away([one], one) == "Apple TV"
+      another = %{hall | remote: runs.("hall/watch-tv")}
+      assert Tiles.away([another], another) == nil
+    end
+
+    test "success: the whole house has no remote, so there it is nothing" do
+      house = %{silent_hall() | house?: true}
+      assert Tiles.away([house], house) == nil
+    end
+
+    defp silent_hall do
+      [watch_tv] = @hall.tiles
+      hall = %{@hall | answering?: false, tiles: [%{watch_tv | answering?: false}]}
+      with_device(hall, "hall/tv", &%{&1 | is: ["lg-tv", "tv"], state: :no_answer})
+    end
+
+    defp with_activity(hall, %Tile{id: id} = tile),
+      do: add(%{hall | tiles: hall.tiles ++ [tile]}, 0, id)
   end
 
   describe "the page of the devices of a room" do

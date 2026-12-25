@@ -21,7 +21,7 @@ export default {
   // The field never goes away from a person who types. Else the next letters would be keys of the remote.
   updated() {
     const typing = this.words === document.activeElement
-    this.words.disabled = this.el.dataset.field === "closed" && !typing
+    this.words.disabled = ["closed", "away"].includes(this.el.dataset.field) && !typing
   },
 
   destroyed() {

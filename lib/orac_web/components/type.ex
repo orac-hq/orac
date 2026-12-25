@@ -26,12 +26,14 @@ defmodule OracWeb.Type do
   attr :kept?, :boolean, required: true, doc: "whether Home Assistant keeps a text"
 
   def type(assigns) do
+    assigns = assign(assigns, shut?: assigns.text.field in [:closed, :away])
+
     ~H"""
     <form id={"type-#{@room_id}"} class="type" phx-hook="Type" data-field={@text.field}>
       <p id={"type-says-#{@room_id}"} class="type-says sr-only" aria-live="polite">
         {says(@text, @sent)}
       </p>
-      <p :if={@kept? and @text.field != :closed} id={"text-kept-#{@room_id}"} class="text-kept">
+      <p :if={@kept? and not @shut?} id={"text-kept-#{@room_id}"} class="text-kept">
         Home Assistant keeps this text, also a password.
       </p>
       <div class="say">
@@ -41,7 +43,7 @@ defmodule OracWeb.Type do
             name="text"
             rows="1"
             maxlength={Orac.House.longest_text()}
-            disabled={@text.field == :closed}
+            disabled={@shut?}
             aria-label="Type on the TV"
             aria-describedby={"text-kept-#{@room_id} type-says-#{@room_id}"}
             placeholder="Type on the TV"
@@ -53,7 +55,7 @@ defmodule OracWeb.Type do
           ></textarea>
         </div>
         <.button_name action={:type} />
-        <button type="submit" aria-label="Send" disabled={@sent == :doing or @text.field == :closed}>
+        <button type="submit" aria-label="Send" disabled={@sent == :doing or @shut?}>
           <.lamps :if={@sent == :doing} count={1} class="*:size-5 *:rounded-md" />
           <.icon :if={@sent != :doing} name="point_up" stroke={3} class="h-6" />
           <span class="button-name">Enter</span>

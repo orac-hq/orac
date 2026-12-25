@@ -64,19 +64,11 @@ defmodule OracWeb.Tiles do
   The tiles of a room among all rooms: the first row of its panel, without what goes on and off (`switches/3`) and without
   what comes after the last room (`last/2`).
 
-  While the kit of the room is silent, only what speaks for itself stays there, eg an activity with nothing but lamps. A
-  television does not, and neither does an activity that needs it.
+  What does not answer keeps its place, because mostly it is back after some seconds.
   """
   @spec among_rooms([Room.t()], Room.t(), silent()) :: [item()]
-  def among_rooms(rooms, room, silent) do
-    Enum.reject(first(rooms, room), fn item ->
-      switch?(item) or last?(room, item, silent) or not (room.answering? or speaks?(item))
-    end)
-  end
-
-  defp speaks?(%__MODULE__{thing: %Device{state: state}}), do: state != :no_answer
-  defp speaks?(%__MODULE__{thing: %Tile{answering?: answering?}}), do: answering?
-  defp speaks?({:unknown, _word}), do: false
+  def among_rooms(rooms, room, silent),
+    do: Enum.reject(first(rooms, room), &(switch?(&1) or last?(room, &1, silent)))
 
   @doc """
   What goes on and off in the same row, eg all lights of the room together. Each of these speaks for itself, so all of them
@@ -245,14 +237,48 @@ defmodule OracWeb.Tiles do
   @doc """
   What the tile of this thing shows, in the words of `Orac.House.Device`. `room` is its own room.
 
-  The tile that turns a room off has its mark only while nothing runs there. Something can run that this tile does not look
-  at, eg a Roku, which has no Off.
+  An activity that can do nothing now says so, also while it runs as far as anybody knows. The tile that turns a room off
+  has its mark only while nothing runs there. Something can run that this tile does not look at, eg a Roku, which has no Off.
   """
   @spec state(Tile.t() | Device.t(), Room.t()) :: Device.state()
+  def state(%Tile{answering?: false}, _room), do: :no_answer
+
   def state(%Tile{state: :on} = tile, %Room{remote: %Remote{}} = room),
     do: if(off?(tile, room), do: :off, else: :on)
 
   def state(%{state: state}, _room), do: state
+
+  @doc """
+  The name of what is away while the remote of this room can do nothing: the one thing that does not answer, or else the
+  room. It is `nil` while the activity that runs answers. While none runs, it is `nil` when one of them can start. The whole
+  house has no remote.
+  """
+  @spec away([Room.t()], Room.t()) :: String.t() | nil
+  def away(_rooms, %Room{house?: true}), do: nil
+
+  def away(rooms, %Room{remote: remote, name: name} = room) do
+    activities =
+      for %__MODULE__{thing: %Tile{turns_off?: false} = tile} <- of_remote(rooms, room), do: tile
+
+    needed = if remote, do: Enum.filter(activities, &(&1.id == remote.id)), else: activities
+
+    if needed != [] and not Enum.any?(needed, & &1.answering?) do
+      case not_answering(room, needed) do
+        [one] -> one
+        _none_or_more -> name
+      end
+    end
+  end
+
+  # When nothing that plays in the room answers, its activities name only the room.
+  defp not_answering(%Room{answering?: false, devices: devices}, _activities) do
+    for %Device{state: :no_answer, is: is, name: name} <- devices,
+        Enum.any?(is, &(&1 in ["tv", "player", "speaker"])),
+        do: name
+  end
+
+  defp not_answering(_room, activities),
+    do: activities |> Enum.flat_map(& &1.silent) |> Enum.uniq()
 
   @doc "Whether this is the tile that turns the whole room off. An activity can also turn only lamps off."
   @spec off?(Tile.t(), Room.t()) :: boolean()

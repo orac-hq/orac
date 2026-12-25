@@ -231,9 +231,9 @@ defmodule OracWeb.Screens do
 
   attr :buttons, :list, required: true, doc: "as `OracWeb.Buttons.of_panel/3` gives them"
 
-  attr :not_taken, :string,
+  attr :not_taken, :map,
     default: nil,
-    doc: "the name of the device that did not take the last key"
+    doc: "the `device` that did not take the last key, and whether that was so `again?`"
 
   attr :sent, :any, default: nil, doc: "as `OracWeb.SentText` has it"
   attr :texts_kept?, :boolean, default: false, doc: "as `Orac.KeptTexts` says"
@@ -246,6 +246,7 @@ defmodule OracWeb.Screens do
     assigns =
       assign(assigns,
         nothing: nothing(:home, rooms, room),
+        away: Tiles.away(rooms, room),
         thing: thing,
         rows: rows(thing.panel),
         text: SentText.field(assigns.sent, room)
@@ -284,16 +285,19 @@ defmodule OracWeb.Screens do
           kept?={@texts_kept?}
         />
       </:instead_of_numbers>
-      <.start_here :if={!@room.remote} room={@room} />
-      <.not_taken :if={@room.remote && @not_taken} device={@not_taken} />
+      <.away :if={@away} says={"#{@away} is not answering."} thing={@thing} />
+      <.start_here :if={!@away and !@room.remote} room={@room} />
+      <.not_taken
+        :if={!@away && @room.remote && @not_taken}
+        says={refusal(@not_taken, "#{@not_taken.device} is not answering.")}
+      />
       <.not_taken
         :if={@text && SentText.word(@sent, @room) == :failed}
         id="text-not-taken"
-        device={@text.device}
-        what="text"
+        says={"#{@text.device} did not take that text."}
       />
     </.panel>
-    <.message :if={@nothing} id="nothing" why={@nothing} rooms={@rooms} room={@room} />
+    <.message :if={@nothing} id="nothing" why={@nothing} room={@room} />
     """
   end
 
@@ -308,7 +312,7 @@ defmodule OracWeb.Screens do
 
     ~H"""
     <div class="over-keys">
-      <p id="start-here" class="card" hidden>
+      <p id="start-here" class="card" data-why hidden>
         <%= if @turning_off? do %>
           <strong>This room is turning off.</strong>
         <% else %>
@@ -320,20 +324,59 @@ defmodule OracWeb.Screens do
     """
   end
 
+  # What does not answer keeps its keys, and they are dim until it is back. Mostly that is after some seconds, so nothing on
+  # the page moves for it. The card stays for all that time, and a push on a dim key knocks on it. While something else here
+  # takes a push, eg the volume of the television or the lamps of a group, the card shows only for some seconds after a push
+  # on a dim key.
+  attr :says, :string, required: true
+  attr :thing, :map, required: true, doc: "what the keys belong to"
+
+  defp away(assigns) do
+    parts = List.flatten(assigns.thing.panel.rows)
+    tiles? = Enum.any?(parts, &match?({:tile, _id, _word}, &1))
+    assigns = assign(assigns, stays?: assigns.thing.keys == [] and not tiles?)
+
+    ~H"""
+    <div :if={@stays?} class="over-keys">
+      <p id="away" class="card stays" data-why role="alert">
+        <.cross />
+        <strong>{@says}</strong>
+      </p>
+    </div>
+    <div :if={not @stays?} class="over-keys pointer-events-none">
+      <p id="away-now" class="card" data-why hidden>
+        <.cross />
+        <strong>{@says}</strong>
+      </p>
+    </div>
+    """
+  end
+
   # A key or a text that worked on the screen and not in the room. The card shows for some seconds after each one, and a
   # finger goes through it to the keys, because the next press can work.
   attr :id, :string, default: "not-taken"
-  attr :device, :string, required: true
-  attr :what, :string, default: "key"
+  attr :says, :string, required: true
 
   defp not_taken(assigns) do
     ~H"""
     <div class="over-keys pointer-events-none">
       <p id={@id} class="card" hidden>
-        <span class="rounded-md bg-red text-paper"><.icon name="cross" stroke={3} class="h-9" /></span>
-        <strong>{@device} did not take that {@what}.</strong>
+        <.cross />
+        <strong>{@says}</strong>
       </p>
     </div>
+    """
+  end
+
+  # The second time in a row says more about the device than about the key.
+  defp refusal(%{again?: true}, not_answering), do: not_answering
+  defp refusal(not_taken, _not_answering), do: refusal(not_taken)
+
+  defp refusal(%{device: device}), do: "#{device} did not take that key."
+
+  defp cross(assigns) do
+    ~H"""
+    <span class="rounded-md bg-red text-paper"><.icon name="cross" stroke={3} class="h-9" /></span>
     """
   end
 
@@ -469,8 +512,7 @@ defmodule OracWeb.Screens do
         here?={@here?}
       />
       <p :if={@nothing == :no_tiles} class="sr-only">No activities yet</p>
-      <div :if={@tiles != [] or @nothing == :no_answer} class="tiles">
-        <p :if={@nothing == :no_answer} class="not-answering">Not answering</p>
+      <div :if={@tiles != []} class="tiles">
         <.item :for={item <- @tiles} item={item} ring={@ring} refused={@refused} />
       </div>
       <div :if={@switches != []} class="switches">
@@ -809,7 +851,7 @@ defmodule OracWeb.Screens do
   attr :ring, :any, required: true
   attr :refused, :any, required: true
   attr :buttons, :list, required: true, doc: "as on the home page"
-  attr :not_taken, :string, default: nil, doc: "as on the home page"
+  attr :not_taken, :map, default: nil, doc: "as on the home page"
   attr :talk?, :boolean, default: true, doc: "as on the home page"
 
   def devices(assigns) do
@@ -831,9 +873,9 @@ defmodule OracWeb.Screens do
       refused={@refused}
       buttons={@buttons}
     >
-      <.not_taken :if={@not_taken} device={@not_taken} />
+      <.not_taken :if={@not_taken} says={refusal(@not_taken)} />
     </.things_of_room>
-    <.message :if={@nothing} id="nothing" why={@nothing} rooms={@rooms} room={@room} />
+    <.message :if={@nothing} id="nothing" why={@nothing} room={@room} />
     """
   end
 
@@ -884,7 +926,7 @@ defmodule OracWeb.Screens do
   attr :buttons, :list, required: true, doc: "as on the home page"
   attr :ring, :any, default: nil, doc: "on one of its tiles, if it has some"
   attr :refused, :any, required: true, doc: "as on the home page"
-  attr :not_taken, :string, default: nil, doc: "as on the home page"
+  attr :not_taken, :map, default: nil, doc: "as on the home page"
   attr :talk?, :boolean, default: true, doc: "as on the home page"
 
   def device(assigns) do
@@ -895,17 +937,9 @@ defmodule OracWeb.Screens do
     # While an activity starts, the keys come in a moment.
     nothing =
       cond do
-        not Tiles.linked?(rooms) or (device.state == :no_answer and not room.answering?) ->
-          :no_answer
-
-        device.state == :no_answer ->
-          :device_silent
-
-        device.state == nil and device.keys == [] and not changing? ->
-          :device_off
-
-        true ->
-          nil
+        not Tiles.linked?(rooms) -> :no_answer
+        device.state == nil and device.keys == [] and not changing? -> :device_off
+        true -> nil
       end
 
     assigns =
@@ -914,6 +948,7 @@ defmodule OracWeb.Screens do
         rows: rows,
         changing?: changing?,
         nothing: nothing,
+        silent?: device.state == :no_answer,
         levels: levels(device)
       )
 
@@ -946,15 +981,10 @@ defmodule OracWeb.Screens do
       <:tiles :let={parts}>
         <.things items={Tiles.items(@rooms, @room, parts)} ring={@ring} refused={@refused} />
       </:tiles>
-      <.not_taken :if={@not_taken} device={@not_taken} />
+      <.away :if={@silent?} says="Not answering." thing={@device} />
+      <.not_taken :if={!@silent? && @not_taken} says={refusal(@not_taken, "Not answering.")} />
     </.panel>
-    <.message
-      :if={@nothing}
-      id="nothing"
-      why={@nothing}
-      rooms={@rooms}
-      room={@room}
-    />
+    <.message :if={@nothing} id="nothing" why={@nothing} room={@room} />
     """
   end
 
@@ -1026,18 +1056,11 @@ defmodule OracWeb.Screens do
     cond do
       not Tiles.linked?(rooms) -> :no_answer
       room.panel.rows == [] -> :not_set_up
-      not answers?(page, room) -> :no_answer
       page != :devices and room.remote -> nil
       something?(page, rooms, room) -> nil
       true -> if(page == :devices, do: :no_devices, else: :no_tiles)
     end
   end
-
-  # Each light and each speaker of a room speaks for itself, also while the rest of its kit is silent.
-  defp answers?(:devices, room),
-    do: room.answering? or Enum.any?(room.devices, &(&1.state != :no_answer))
-
-  defp answers?(_page, room), do: room.answering?
 
   defp something?(:home, rooms, room), do: Tiles.of_remote(rooms, room) != []
   defp something?(:devices, rooms, room), do: Tiles.parts(rooms, room, []) != []
@@ -1048,7 +1071,6 @@ defmodule OracWeb.Screens do
   # In the place of the keys.
   attr :id, :string, required: true
   attr :why, :atom, required: true
-  attr :rooms, :list, default: []
   attr :room, Room, default: nil, doc: "the room that this page shows"
 
   defp message(assigns) do
@@ -1069,11 +1091,7 @@ defmodule OracWeb.Screens do
   #
   # A name can be anything, eg "The Den" or "Emma's Room". So a sentence puts nothing in front of it. The name of a thing can
   # also be a plural, eg "Lights". It is at the top of the page, so the lines about a thing leave it out.
-  defp in_full(%{why: :no_answer, rooms: rooms, room: room}) do
-    if room == nil or not Tiles.linked?(rooms),
-      do: ["Reconnecting…", "The connection is down."],
-      else: ["#{room.name} is not answering."]
-  end
+  defp in_full(%{why: :no_answer}), do: ["Reconnecting…", "The connection is down."]
 
   defp in_full(%{why: :not_set_up, room: room}),
     do: ["#{room.name} is not set up yet."]
@@ -1084,6 +1102,5 @@ defmodule OracWeb.Screens do
   defp in_full(%{why: :no_devices, room: room}),
     do: ["#{room.name} has no devices yet."]
 
-  defp in_full(%{why: :device_silent}), do: ["Not answering."]
   defp in_full(%{why: :device_off}), do: ["Off, or not answering."]
 end

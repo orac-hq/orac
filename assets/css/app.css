@@ -1038,15 +1038,6 @@ body {
     margin-top: 0.75rem;
   }
 
-  .not-answering {
-    grid-column: span 2;
-    align-self: center;
-    padding-inline: 0.5rem;
-    color: var(--color-quiet);
-    font-size: 1.25rem;
-    line-height: 1.75rem;
-  }
-
   /* The page of the devices of one room, and the settings. */
   .top-room {
     display: grid;

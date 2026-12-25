@@ -106,6 +106,20 @@ defmodule OracWeb.TypeLiveTest do
     assert has_element?(page, ~s(.type[data-field="closed"] button[disabled]))
   end
 
+  test "failure: while the Roku is away, its field rests, and stays where it is", %{
+    conn: conn,
+    house: house
+  } do
+    page = open(conn, house, "home/the-cellar")
+
+    for entity <- ["remote.cellar_roku", "media_player.cellar_roku"],
+        gone = %{state: "unavailable", attributes: %{}},
+        do: TestHouse.report(house, {:state, entity, gone})
+
+    assert has_element?(page, ~s(.type[data-field="away"] button[disabled]))
+    assert has_element?(page, "#away", "Roku is not answering.")
+  end
+
   test "failure: a text for a field that has closed goes nowhere, and the page says so", %{
     house: house,
     page: page

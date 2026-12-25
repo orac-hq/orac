@@ -39,7 +39,8 @@ defmodule OracWeb.Buttons do
           | :type
 
   @typedoc """
-  The home page is `:remote` while something runs in its room, and `:idle` while nothing does.
+  The home page is `:remote` while something runs in its room, `:idle` while nothing does, and `:no_answer` while nothing in
+  the room answers.
   `:devices` is the page of the devices of a room, `:device` is the page of one, and `:group` is the page of one that has
   tiles. The chat is `:asking` while Claude waits for a yes or a no, and else `:chat`. Among the `:files` no button does
   anything, because each one can belong to a text, and the same is true for the `:lamps`, a page with many ticks.

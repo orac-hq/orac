@@ -424,7 +424,7 @@ defmodule OracWeb.PanelsTest do
           state: :on,
           off_at: ~N[2026-01-02 22:40:00]
         ),
-        thing("attic/tv", "TV", panel: %Panel{rows: [[{:block, :remote}]]})
+        thing("attic/tv", "TV", is: ["tv"], panel: %Panel{rows: [[{:block, :remote}]]})
       ]
 
       first = [{:tile, "attic/watch-tv", nil}, {:tile, "attic/lights", nil}]
@@ -523,9 +523,9 @@ defmodule OracWeb.PanelsTest do
 
     test "failure: while the other kit of the room is silent, they work, and the rest says so" do
       attic = silent(attic(), ["attic/tv"])
-      assert texts(home(attic), "h1") == ["Attic is not answering."]
-      assert texts(rooms(attic), "p") == ["Not answering"]
-      assert ids(rooms(attic), ".tile, [role=switch]") == ["attic/lights"]
+      assert texts(home(attic), "#away") == ["TV is not answering."]
+      assert ids(rooms(attic), ".tile.dim") == ["attic/watch-tv"]
+      assert ids(rooms(attic), "[role=switch]:not([disabled])") == ["attic/lights"]
       assert ids(devices(attic), ".tile.dim") == ["attic/tv"]
       assert labels(devices(attic), ".together > .key:enabled") == ["Darker", "Brighter"]
     end
@@ -539,9 +539,13 @@ defmodule OracWeb.PanelsTest do
       assert texts(page, ".together .switch") == []
     end
 
-    test "failure: a room where nothing answers says so" do
+    test "failure: a room where nothing answers keeps all its tiles, and each one says so" do
       attic = silent(attic(), for(%{id: id} <- attic().devices, do: id))
-      assert texts(devices(attic), "h1") == ["Attic is not answering."]
+
+      assert ids(devices(attic), ".tile, [role=switch]") ==
+               ids(devices(attic()), ".tile, [role=switch]")
+
+      assert attic |> devices() |> texts(".says") |> Enum.uniq() == ["Not answering"]
     end
 
     test "success: a room can have lights and no other device" do
@@ -586,8 +590,10 @@ defmodule OracWeb.PanelsTest do
       assert texts(page, "h1") == []
     end
 
-    test "failure: the page of a light that does not answer says so" do
-      assert texts(lamp(state: :no_answer, keys: []), "h1, .key") == ["Not answering."]
+    test "failure: the page of a light that does not answer says so, and its keys stay" do
+      page = lamp(state: :no_answer, keys: [])
+      assert texts(page, "#away") == ["Not answering."]
+      assert attributes(page, ".key:disabled", "id") == attributes(lamp(state: :on), ".key", "id")
     end
 
     test "success: while a light changes, its page says so in the place of the room" do
@@ -604,6 +610,16 @@ defmodule OracWeb.PanelsTest do
       assert ids(page, ".tile") == ["attic/blanket", "attic/lamp"]
       assert labels(page, ".more") == ["Night Lamp, more"]
       assert texts(page, "h1") == []
+    end
+
+    # A card over the keys that stays would also lie over the way to its lamps.
+    test "failure: the page of a silent group says so only after a push on one of its dim keys" do
+      panel = %Panel{rows: [[{:block, :brightness}], [{:tile, "attic/lamp", nil}]]}
+      warm = thing("attic/warm", "Warm", push: :acts, state: :no_answer, panel: panel)
+      page = of_thing(attic(), warm)
+      assert texts(page, "#away-now[hidden]") == ["Not answering."]
+      assert attributes(page, "#away", "id") == []
+      assert ids(page, ".tile") == ["attic/lamp"]
     end
 
     test "success: a group stands above what is in it, on the page of the room too" do

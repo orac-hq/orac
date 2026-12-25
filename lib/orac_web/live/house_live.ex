@@ -26,7 +26,7 @@ defmodule OracWeb.HouseLive do
 
   alias Orac.{Chat, Editor, Files, HomeAssistant, House, KeptTexts, SetUp}
   alias Orac.HomeAssistant.SignIn
-  alias Orac.House.{Device, Panel, Room}
+  alias Orac.House.{Device, Panel, Room, Tile}
   alias OracWeb.{AppKeys, Buttons, Doors, HiddenRooms, NewDevices, Question, Ring, RoomOrder}
   alias OracWeb.{SentText, SettingUp, SetUpScreens, Tiles}
 
@@ -35,6 +35,9 @@ defmodule OracWeb.HouseLive do
 
   # How long a question waits for its answer. One of Claude waits as long (Orac.Chat).
   @question_waits :timer.minutes(1)
+
+  # Two keys that a device did not take in this time count as two in a row, also when it took one between them.
+  @in_a_row :timer.seconds(10)
 
   # What the page shows of a house with no room yet.
   @no_room %Room{id: "", name: "Orac", answering?: true, tiles: [], remote: nil, volume: nil}
@@ -693,14 +696,13 @@ defmodule OracWeb.HouseLive do
   defp name(%{page: :device} = assigns), do: open_device(assigns).name
 
   # While nothing runs in a room, the page then points to its tiles (assets/js/hands.js).
-  defp act(nil, _code, %{assigns: %{question: nil, set_up: nil}} = socket),
-    do: push_event(socket, "card", %{id: "start-here"})
+  defp act(nil, _code, %{assigns: %{question: nil, set_up: nil}} = socket), do: point(socket)
 
   defp act(nil, _code, socket), do: socket
 
   # Not every activity has every key, eg only some have channels. The same is true for a device.
   defp act({:key, key}, code, socket) do
-    if key in thing(socket.assigns).keys, do: hold(socket, code, key), else: socket
+    if key in thing(socket.assigns).keys, do: hold(socket, code, key), else: point(socket)
   end
 
   defp act({:ring, direction}, _code, %{assigns: %{page: :chat}} = socket),
@@ -845,6 +847,7 @@ defmodule OracWeb.HouseLive do
 
     case Tiles.at(rooms, place) do
       %Tiles{path: path} when path != nil -> push_patch(socket, to: path)
+      %Tiles{state: :no_answer, thing: %Tile{}, of: of} -> push_silent(socket, place, of)
       %Tiles{state: :no_answer} -> assign(socket, ring: place)
       %Tiles{thing: %Device{push: :names}, of: of} -> ask_about(socket, place, of)
       %Tiles{of: of} -> do_push(socket, place, of)
@@ -854,6 +857,25 @@ defmodule OracWeb.HouseLive do
 
   defp ask_about(socket, place, of),
     do: socket |> assign(ring: place, refused: nil) |> SettingUp.ask_about(of)
+
+  # An activity that can do nothing now. The remote of its room says what is away.
+  defp push_silent(%{assigns: %{page: page, rooms: rooms}} = socket, place, {room_id, _id} = of) do
+    room = find_room(rooms, room_id)
+
+    cond do
+      Tiles.away(rooms, room) == nil ->
+        do_push(socket, place, of)
+
+      page == :home and room.id == socket.assigns.room.id ->
+        socket |> assign(ring: place) |> point()
+
+      true ->
+        open_room(socket, room)
+    end
+  end
+
+  # The page then says why that does nothing, if it has a card for it (assets/js/hands.js).
+  defp point(socket), do: push_event(socket, "point", %{})
 
   defp do_push(socket, place, {room_id, id} = of, push \\ &House.push/3) do
     house = socket.assigns.house
@@ -913,8 +935,14 @@ defmodule OracWeb.HouseLive do
     assign(socket, held: held)
   end
 
-  defp not_taken(socket, name),
-    do: socket |> assign(not_taken: name) |> push_event("card", %{id: "not-taken"})
+  defp not_taken(%{assigns: %{not_taken: before}} = socket, name) do
+    now = System.monotonic_time(:millisecond)
+    again? = match?(%{device: ^name, at: at} when now - at < @in_a_row, before)
+
+    socket
+    |> assign(not_taken: %{device: name, at: now, again?: again?})
+    |> push_event("card", %{id: "not-taken"})
+  end
 
   defp log_refusal(socket, what, reason) do
     Logger.warning("The house refused #{what} for #{inspect(target(socket.assigns))}: #{reason}")

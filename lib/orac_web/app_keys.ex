@@ -146,11 +146,7 @@ defmodule OracWeb.AppKeys do
   @doc "The key for this thing of the room, as it is now."
   @spec key(Room.t(), Tile.t() | Device.t()) :: t()
   def key(room, thing),
-    do: %{id: thing.id, name: thing.name, is: is(thing, room), state: state(thing, room)}
-
-  # A device that does not answer has a state for that.
-  defp state(%Tile{answering?: false}, _room), do: :no_answer
-  defp state(thing, room), do: Tiles.state(thing, room)
+    do: %{id: thing.id, name: thing.name, is: is(thing, room), state: Tiles.state(thing, room)}
 
   defp is(%Tile{turns_off?: true} = tile, room) do
     push = %Call{id: tile.id, act: :push, room: room, tile: tile}

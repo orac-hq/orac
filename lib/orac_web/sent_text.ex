@@ -26,9 +26,16 @@ defmodule OracWeb.SentText do
   def word(%__MODULE__{room_id: id, word: word}, %Room{id: id}), do: word
   def word(_none_or_of_another_room, _room), do: nil
 
-  @doc "Where a text goes in this room, as `Orac.House.Remote` says it, or `nil`."
-  @spec field(t() | nil, Room.t()) :: Orac.House.Remote.text() | nil
+  @doc """
+  Where a text goes in this room, as `Orac.House.Remote` says it, or `nil`. While nothing in the room answers, its `field` is
+  `:away`.
+  """
+  @spec field(t() | nil, Room.t()) ::
+          Orac.House.Remote.text() | %{device: String.t(), field: :away} | nil
   def field(_sent, %Room{remote: nil}), do: nil
+
+  def field(_sent, %Room{answering?: false, remote: %{text: %{} = text}}),
+    do: %{text | field: :away}
 
   def field(%__MODULE__{room_id: id, settling?: true}, %Room{
         id: id,
