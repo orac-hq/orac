@@ -62,8 +62,10 @@ export const underKeyboard = signal => {
   // A push on a button would take the keyboard away before the click. The page then gets higher, and the button moves
   // away under the finger.
   window.addEventListener("mousedown", event => event.target.closest("button") && event.preventDefault(), {signal})
-  // Before another page comes. The browser's own way back says only the second of these.
-  for (const leaves of ["phx:page-loading-start", "popstate"]) on(window, leaves, closeKeyboard)
+  // Before another page comes. The browser's own way back says only the second of these. A gap in the connection says the
+  // first one too, but then the same page comes back, and a person goes on with their words.
+  window.addEventListener("phx:page-loading-start", ({detail}) => detail.kind !== "error" && closeKeyboard(), {signal})
+  on(window, "popstate", closeKeyboard)
   for (const moves of ["resize", "scroll"]) on(around.visualViewport, moves, fitScreen)
   if (SCROLLS_TO_FIELDS) window.addEventListener("focusin", standStill, {signal})
   signal.addEventListener("abort", () => cover(0))
