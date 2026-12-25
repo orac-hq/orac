@@ -9,7 +9,7 @@ export const onPhone = () => matchMedia("(width < 600px)").matches
 
 // Inside Home Assistant the page is in a frame. A keyboard on the glass then lies over the window around it, and only that
 // window hears of it.
-export const around = window.frameElement ? window.parent : window
+const around = window.frameElement ? window.parent : window
 
 // Whether a keyboard on the glass covers the lower part of the page now, on a phone or on a tablet.
 export const keyboardIsUp = () => document.documentElement.classList.contains("keyboard-up")

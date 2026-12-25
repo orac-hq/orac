@@ -2156,9 +2156,11 @@ body {
     flex-direction: column;
     gap: 0.625rem;
     min-height: 0;
+    container-type: size;
   }
 
-  /* A long text scrolls, and so do many messages. The keys stay in sight. */
+  /* A long text scrolls, and so do many messages. The keys stay in sight. A message comes with what a person can do, so the
+     text gives way first. */
   .written {
     display: flex;
     flex: 0 1 auto;
@@ -2246,7 +2248,7 @@ body {
      for a field with letters below 16 px. */
   .written > .file-text {
     display: grid;
-    flex: 0 1 auto;
+    flex: 0 1000 auto;
     min-height: 6.5rem;
     border-radius: 1rem;
     padding-block: 0.625rem;
@@ -2345,10 +2347,28 @@ body {
     flex: 0 1 auto;
     gap: 0.5rem;
     min-height: 3rem;
+    max-height: 45cqh;
     overflow-y: auto;
 
     & .says-what {
       user-select: text;
+    }
+
+    /* On a low page, and over a keyboard, what a person can do stands beside the message. */
+    @container (height < 27rem) {
+      & .card-file:has(> .answers) > .says-what {
+        grid-column-end: 3;
+      }
+
+      & .answers {
+        grid-area: 1 / 3;
+        align-self: start;
+        margin-top: 0;
+      }
+
+      & .answers > .tile {
+        padding-inline: 1rem;
+      }
     }
   }
 
@@ -2447,13 +2467,13 @@ body {
 
   /* The keyboard leaves room for these only on a tablet that stands upright. */
   @media (width < 600px) or (orientation: landscape) {
-    .keyboard-up :is(.preview, .new-files) {
+    .keyboard-up :is(.only-name, .file-names, .preview, .new-files) {
       display: none;
     }
   }
 
-  /* On a tablet that lies on its side, the keyboard leaves little height. So the names above the text go, and everything else
-     stands beside it. */
+  /* On a tablet that lies on its side, the keyboard leaves little height. So the name of the page goes too, and everything
+     else stands beside the text. */
   @media (width >= 600px) and (orientation: landscape) {
     .keyboard-up .name-key:has(+ .file) {
       display: none;
@@ -2468,10 +2488,6 @@ body {
       flex: 1;
       align-self: stretch;
       grid-template: auto minmax(0, 1fr) auto / minmax(0, 3fr) minmax(0, 2fr);
-
-      & > :is(.only-name, .file-names) {
-        display: none;
-      }
 
       & > .its-name {
         grid-area: 1 / 1;

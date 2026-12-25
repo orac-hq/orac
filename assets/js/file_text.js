@@ -1,4 +1,4 @@
-import {around, closeKeyboard, fieldEars, keyboardIsUp, onPhone, openKeyboard, underKeyboard} from "./writing"
+import {closeKeyboard, fieldEars, keyboardIsUp, onPhone, openKeyboard, underKeyboard} from "./writing"
 
 // The text of a file on the page Files (OracWeb.FileScreens), and above it the name of a new group or a new activity.
 //
@@ -23,6 +23,16 @@ addEventListener("phx:text", ({detail: {path, text, name, mark, unsaved: notSave
   else unsaved.forget(path)
 })
 
+// Where a letter of a line stands. An empty line has only itself.
+const letterOf = (line, at) => {
+  if (!line.firstChild) return line
+
+  const letter = new Range()
+  letter.setStart(line.firstChild, at)
+  letter.setEnd(line.firstChild, at + 1)
+  return letter
+}
+
 export default {
   mounted() {
     this.ears = fieldEars()
@@ -36,7 +46,8 @@ export default {
       field?.addEventListener("keydown", event => this.key(event), {signal})
     }
     underKeyboard(signal)
-    around.visualViewport.addEventListener("resize", () => this.showLine(), {signal})
+    this.size = new ResizeObserver(() => this.showCaret())
+    this.size.observe(this.el)
     this.hear("text", detail => this.fill(detail))
     this.hear("saved", detail => this.saved(detail))
     this.bringBack()
@@ -58,6 +69,7 @@ export default {
 
   destroyed() {
     this.ears.abort()
+    this.size.disconnect()
   },
 
   hear(event, act) {
@@ -70,6 +82,7 @@ export default {
     unsaved.keep(this.el.dataset.path, {text, name, mark, over})
     this.tell("type", {text, name})
     this.draw()
+    this.showCaret()
   },
 
   // Lines that Orac has written come before an older text, and not before what a person has typed after them.
@@ -122,15 +135,24 @@ export default {
       const [look] = marked.find(([, numbers]) => numbers.includes(String(at + 1))) ?? [""]
       return Object.assign(document.createElement("div"), {className: look, textContent: text})
     })
+    // Safari then goes back to the first line.
+    const {scrollTop} = this.el
     this.el.querySelector(".text-lines").replaceChildren(...lines)
+    this.el.scrollTop = scrollTop
   },
 
-  // The keyboard takes the lower part of the field away, and the line in which a person writes stays in sight.
-  showLine() {
+  // The keyboard takes the lower part of the field away, and so does a message. The row in which a person writes stays in
+  // sight. A long line has many rows, so it is the letter that counts. A browser does this too, but Safari only for some
+  // letters.
+  showCaret() {
     if (document.activeElement !== this.words) return
 
-    const above = this.words.value.slice(0, this.words.selectionEnd).split("\n").length - 1
-    this.line(above).scrollIntoView({block: "nearest"})
+    const above = this.words.value.slice(0, this.words.selectionEnd).split("\n")
+    const letter = letterOf(this.line(above.length - 1), Math.max(0, above.at(-1).length - 1)).getBoundingClientRect()
+    const field = this.el.getBoundingClientRect(), edge = parseFloat(getComputedStyle(this.el).paddingTop)
+    const below = letter.bottom + edge - field.bottom, before = field.top + edge - letter.top
+    if (below > 0) this.el.scrollTop += below
+    else if (before > 0) this.el.scrollTop -= before
   },
 
   // The line with so many others above it.
