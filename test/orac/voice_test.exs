@@ -110,12 +110,22 @@ defmodule Orac.VoiceTest do
     end
   end
 
-  # A film can say the wake word.
+  # A film can say the wake word. With a dash, Claude says that nobody spoke to it, and here it gives a reason.
   describe "an answer with no words" do
+    @a_reason "That is a remark to somebody else, so no tool and no answer.\n\n-"
+
+    test "success: a list has words, also when it begins with a dash", context do
+      hear(context, "What do I need for pancakes?")
+      answers(asked(), "- flour\n- eggs\n- milk")
+      assert heard() == {:says, "- flour\n- eggs\n- milk"}
+    end
+
     test "success: nobody hears anything, and Claude does not hear that sentence again",
          context do
       for {text, content} <- [
             {"He told her to turn it off.", [%{"type" => "text", "text" => "-"}]},
+            {"I told you to bring an umbrella!", [%{"type" => "text", "text" => @a_reason}]},
+            {"Never mind.", [%{"type" => "text", "text" => "- Nobody spoke to me."}]},
             {"Never mind.", []}
           ] do
         hear(context, text)

@@ -106,7 +106,7 @@ defmodule Orac.Chat.Turn do
           do: %{Call.read(block, rooms) | after_search?: turn.searched?}
 
     written? = written_call?(content)
-    text = if written?, do: "", else: text(content)
+    text = if written?, do: "", else: text(content, turn.person)
     owes? = turn.owes? and text == ""
 
     # An early call often says that there is more to answer, and means the next call. So only the word of the last one counts.
@@ -149,10 +149,22 @@ defmodule Orac.Chat.Turn do
     {:ok, %{turn | messages: turn.messages ++ messages, sent_back?: true}}
   end
 
-  # A dash alone is no word. With that, Claude says that nobody spoke to it.
-  defp text(content) do
+  # A dash alone is no word. With that, Claude says that nobody spoke to it. The smaller Claude, which answers a voice, sometimes
+  # writes the reason beside the dash. Nobody must hear that one.
+  defp text(content, {medium, _room_id}) do
     text = for %{"type" => "text", "text" => text} <- content, into: "", do: text
-    if text =~ ~r/[\p{L}\p{N}]/u, do: String.trim(text), else: ""
+
+    if text =~ ~r/[\p{L}\p{N}]/u and not (medium == :voice and dash?(text)),
+      do: String.trim(text),
+      else: ""
+  end
+
+  # It stands on a line of its own, or at the beginning. In a list, more lines have one.
+  defp dash?(text) do
+    alone? = text =~ ~r/^\s*[-–—]\s*$/mu
+    first? = text =~ ~r/\A\s*[-–—]\s/u
+    list? = text =~ ~r/\A\s*[-–—]\s.*^\s*[-–—]\s/msu
+    alone? or (first? and not list?)
   end
 
   @doc "The next call to do."
@@ -306,7 +318,7 @@ defmodule Orac.Chat.Turn do
   @doc "Takes in the last answer of the turn. It can have nothing in it to keep."
   @spec finish(t(), [map()]) :: t()
   def finish(turn, content) do
-    turn = %{turn | text: text(content)}
+    turn = %{turn | text: text(content, turn.person)}
 
     case answer(content) do
       %{content: []} -> turn
