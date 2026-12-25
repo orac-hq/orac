@@ -76,6 +76,15 @@ defmodule Orac.Chat.PromptTest do
     assert shapes.(:page) == shapes.(:voice)
   end
 
+  test "invariant: both kinds of chat tell Claude that it is an AI, and that children can talk to it" do
+    for medium <- [:page, :voice] do
+      words = Prompt.system([], medium)
+      assert words =~ "You are Claude, an AI from Anthropic, and"
+      assert words =~ "If they ask who or what you are, say so."
+      assert words =~ "Everybody at home can talk to you, children too"
+    end
+  end
+
   # Nobody who speaks sees a button. So Claude must not talk of one, and it must not say what the app says itself.
   test "success: by voice, Claude hears that the app speaks for itself, and asks aloud" do
     voice = Prompt.system([], :voice)
