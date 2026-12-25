@@ -85,7 +85,8 @@
   }
 }
 
-/* Most gaps in the connection are short. After this time, the page says that the connection is down. */
+/* Most gaps in the connection are short. After this time, the page says that the connection is down. The native app has the
+   same time (`Pages.Patience`). */
 :root {
   --until-down: 3s;
 }

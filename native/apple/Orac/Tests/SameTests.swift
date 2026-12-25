@@ -27,7 +27,7 @@ final class SameTests: XCTestCase {
     let lines = [Silence.reconnecting, .down].map { "\"\($0.words)\"" }.joined(separator: ", ")
     XCTAssertTrue(try text("lib/orac_web/components/screens.ex").contains("[\(lines)]"), lines)
     let seconds = Pages.Patience().beforeDown.components.seconds
-    XCTAssertTrue(try text("assets/css/app.css").contains("--first: \(seconds)s;"))
+    XCTAssertTrue(try text("assets/css/app.css").contains("--until-down: \(seconds)s;"))
   }
 
   func testTheAppNamesTheKeyThatLetsAPhoneIn() throws {
