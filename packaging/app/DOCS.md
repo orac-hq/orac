@@ -113,7 +113,7 @@ If Orac does not start, `Log` on the page of this app says why.
 
 If a TV does not go on from Orac, turn it on by hand for now: the rest of its remote works. The TV may need one more step first, eg a setting on the TV itself. Home Assistant's page on your TV has that step, eg the one for [Samsung](https://www.home-assistant.io/integrations/samsungtv/#turn-on-action) or for [LG](https://www.home-assistant.io/integrations/webostv/#turning-on-the-tv-from-home-assistant).
 
-If a key of your TV or your player does nothing, look for its type in [this table](https://github.com/builtwith-orac/orac/blob/main/docs/files.md#the-types). Nobody has tried some of them at a real device yet. Please tell us which keys work, on [GitHub](https://github.com/builtwith-orac/orac/issues).
+If a key of your TV or your player does nothing, look for its type in [this table](https://github.com/builtwith-orac/orac/blob/main/docs/files.md#the-types). Nobody has tried some of them at a real device yet. Please tell us which keys work, on [GitHub](https://github.com/builtwith-orac/orac/issues/new?template=keys.yml).
 
 If something else does not work, the log can say more:
 
@@ -122,7 +122,7 @@ If something else does not work, the log can say more:
 3. Do again what did not work. Then open `Log` on the page of this app, and copy the lines.
 4. Turn `Detailed log` off again in the same way, because it writes down each push in your home.
 
-Open an issue on [GitHub](https://github.com/builtwith-orac/orac/issues), and add the lines. They never have your key for Claude, or what you typed or said, eg a password. But they name your rooms and devices, and all that you pushed, eg the numbers of a PIN for the TV. Everybody can read an issue, so take out what you want to keep to yourself.
+Open an issue on [GitHub](https://github.com/builtwith-orac/orac/issues/new?template=mistake.yml), and add the lines. They never have your key for Claude, or what you typed or said, eg a password. But they name your rooms and devices, and all that you pushed, eg the numbers of a PIN for the TV. Everybody can read an issue, so take out what you want to keep to yourself.
 
 Report a security problem in private, as [SECURITY.md](https://github.com/builtwith-orac/orac/blob/main/SECURITY.md) says.
 

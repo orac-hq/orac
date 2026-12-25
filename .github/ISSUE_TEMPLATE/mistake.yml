@@ -1,0 +1,44 @@
+name: Something does not work
+description: You have found a mistake in Orac, or a sentence that you do not understand.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everybody can read this.** Leave out your keys, your passwords, your addresses, and the names of the people at home.
+
+        A hole in the security does not go here. Report it in private, as [SECURITY.md](https://github.com/builtwith-orac/orac/blob/main/SECURITY.md) says.
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: Steps in the made-up house help most, because anybody can repeat them.
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Orac
+    validations:
+      required: true
+  - type: dropdown
+    id: runs
+    attributes:
+      label: How does Orac run?
+      options:
+        - In Home Assistant OS
+        - With Docker
+        - From the source
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Lines of the log
+      description: Read them first, and take out what you want to keep to yourself. They name your rooms and your devices, and all that you pushed.
+      render: text

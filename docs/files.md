@@ -370,7 +370,7 @@ A type says what a kind of device can do. These come with Orac. Each name opens 
 
 The last column has the integration of Home Assistant whose devices get this type by themselves. A type of your own that has the same one after `fits` comes first. A file that is there keeps its type. So if a new version of Orac brings a type for your TV, write that type into its file.
 
-**Not tried yet** means that nobody has pushed these keys at a real device. Their names come from Home Assistant and from the makers. What a key does also depends on the model, and on the app that is open. If you have such a device, push each key once, and tell us in [an issue](https://github.com/builtwith-orac/orac/issues) which ones work. [CONTRIBUTING.md](../CONTRIBUTING.md#add-a-type-for-your-tv-or-your-player) says how you put a key right.
+**Not tried yet** means that nobody has pushed these keys at a real device. Their names come from Home Assistant and from the makers. What a key does also depends on the model, and on the app that is open. If you have such a device, push each key once, and tell us in [an issue](https://github.com/builtwith-orac/orac/issues/new?template=keys.yml) which ones work. [CONTRIBUTING.md](../CONTRIBUTING.md#add-a-type-for-your-tv-or-your-player) says how you put a key right.
 
 **A box or a stick with Android TV or Google TV,** eg a Chromecast with Google TV, is a TV too for Home Assistant. So Orac writes `type: android-tv` for it, and the room then has two TVs. Write `type: android-box` in its place. Then one push, eg on `Watch Chromecast`, turns on the box and the real TV.
 

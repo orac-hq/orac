@@ -3,7 +3,8 @@ defmodule Orac.GuidesTest do
 
   # What a person reads on GitHub and in Home Assistant.
   @pages ~w(README.md CONTRIBUTING.md SECURITY.md CHANGELOG.md native/apple/Orac/README.md) ++
-           Path.wildcard("docs/*.md") ++ Path.wildcard("packaging/app/*.md")
+           Path.wildcard("docs/*.md") ++
+           Path.wildcard("packaging/app/*.md") ++ Path.wildcard(".github/ISSUE_TEMPLATE/*.yml")
 
   # The help in Home Assistant is not beside the other pages, so it has whole addresses.
   @on_github "https://github.com/builtwith-orac/orac/blob/main/"

@@ -1,0 +1,33 @@
+name: The keys of my TV or my player
+description: You have pushed each key once, and you know which ones work.
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Make and model
+      placeholder: Samsung QE55Q80T
+    validations:
+      required: true
+  - type: input
+    id: type
+    attributes:
+      label: Type in Orac
+      description: The page `Files` has it, in the text for this device.
+      placeholder: samsung-tv
+    validations:
+      required: true
+  - type: textarea
+    id: works
+    attributes:
+      label: Which keys work?
+      placeholder: All, or eg the arrows, OK, Back
+    validations:
+      required: true
+  - type: textarea
+    id: does-not-work
+    attributes:
+      label: Which keys do nothing, or something else?
+  - type: input
+    id: version
+    attributes:
+      label: Version of Orac
