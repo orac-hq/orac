@@ -115,6 +115,26 @@ defmodule OracWeb.SignInLiveTest do
     assert LoginServer.logins() == before
   end
 
+  test "failure: after too many codes that Home Assistant refused, a person has to wait", %{
+    conn: conn
+  } do
+    capture_log(fn ->
+      for _twice <- 1..2, do: SignIn.finish(SignIn.begin("http://orac.local:4650"), "no-code")
+
+      back = conn |> begin() |> come_back()
+      assert redirected_to(back) == ~p"/sign-in"
+      {:ok, page, _html} = back |> recycle() |> live(~p"/sign-in")
+
+      assert has_element?(
+               page,
+               "main [role=alert]",
+               "Too many tries. Try again in 10 minutes."
+             )
+    end)
+
+    assert SignIn.needed?()
+  end
+
   for {what, params} <- [
         {"without a code", %{}},
         {"with a state that Orac did not make", %{"code" => "a-code", "state" => "made-up"}}

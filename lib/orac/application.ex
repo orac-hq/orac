@@ -5,7 +5,7 @@ defmodule Orac.Application do
 
   use Application
 
-  alias Orac.HomeAssistant.{App, StandIn}
+  alias Orac.HomeAssistant.{App, Codes, StandIn}
   alias OracWeb.{Closing, Endpoint, Sidebar, SigningKey}
 
   @impl true
@@ -21,6 +21,7 @@ defmodule Orac.Application do
       [
         OracWeb.Telemetry,
         {Phoenix.PubSub, name: Orac.PubSub},
+        Codes,
         {Orac.Files.Server, files},
         {Orac.House.OnSince, file: Path.join(data(), "on_since.json")},
         Orac.House.Supervisor,

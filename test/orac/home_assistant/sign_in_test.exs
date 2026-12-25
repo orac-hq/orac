@@ -144,6 +144,33 @@ defmodule Orac.HomeAssistant.SignInTest do
     assert SignIn.needed?()
   end
 
+  # It counts each code that it refuses as an attack.
+  test "failure: Orac brings Home Assistant one code for each sign-in, and none after two that it refused" do
+    begun = SignIn.begin(@orac)
+    assert SignIn.who(begun, "no-code") == {:error, {:refused, "invalid_request"}}
+    assert SignIn.who(begun, "no-code") == {:error, :brought_already}
+
+    assert SignIn.finish(SignIn.begin(@orac), "no-code") ==
+             {:error, {:refused, "invalid_request"}}
+
+    begun = SignIn.begin(@orac)
+    assert SignIn.finish(begun, code(begun)) == {:error, :too_many_codes}
+
+    assert_received :refused_a_login
+    assert_received :refused_a_login
+    refute_received :refused_a_login
+  end
+
+  # Then it begins to count anew for the address of Orac.
+  test "success: after a code that Home Assistant refused, Orac signs in there with its own login" do
+    sign_in()
+    assert_received {:session, _whose_login_it_is}
+    refute_received {:session, _another_one}
+
+    assert {:error, {:refused, _why}} = SignIn.who(SignIn.begin(@orac), "no-code")
+    assert_received {:session, _with_the_login_of_orac}
+  end
+
   test "invariant: only the user of Orac can read its login", %{tmp_dir: folder} do
     sign_in()
     assert [file] = File.ls!(folder)

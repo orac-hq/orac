@@ -14,11 +14,8 @@ defmodule OracWeb.SignInController do
 
   require Logger
 
-  alias Orac.HomeAssistant.SignIn
+  alias Orac.HomeAssistant.{Codes, SignIn}
   alias OracWeb.{Endpoint, Person}
-
-  # In seconds. A person can have to look for their password.
-  @lasts 600
 
   # Nobody at home changes the login that Orac has.
   def begin(conn, _nothing) do
@@ -75,7 +72,7 @@ defmodule OracWeb.SignInController do
   end
 
   defp brought(conn, %{"code" => code, "state" => state}) do
-    with {:ok, begun} <- read(conn, state, @lasts), do: {:ok, {begun, code}}
+    with {:ok, begun} <- read(conn, state, Codes.lasts()), do: {:ok, {begun, code}}
   end
 
   defp brought(_conn, _params), do: {:error, :no_code}
@@ -150,6 +147,9 @@ defmodule OracWeb.SignInController do
 
   defp in_words({:no_answer, home_assistant, _reason}),
     do: "Orac cannot reach Home Assistant at #{home_assistant}."
+
+  defp in_words(:too_many_codes),
+    do: "Too many tries. Try again in #{div(Codes.lasts(), 60)} minutes."
 
   defp in_words(_reason), do: "That did not work. Try again."
 end

@@ -17,7 +17,7 @@ defmodule Orac.HomeAssistant.SignIn do
 
   require Logger
 
-  alias Orac.HomeAssistant.OneQuestion
+  alias Orac.HomeAssistant.{Codes, OneQuestion}
   alias Orac.{JsonRequest, PrivateFile}
 
   @topic "sign_in"
@@ -131,17 +131,33 @@ defmodule Orac.HomeAssistant.SignIn do
   defp login({orac, secret}, code) do
     fields = %{client_id: client(orac), code: code, code_verifier: secret}
 
-    with {:ok, login} <- ask("authorization_code", fields, "refresh_token"),
-         do: {:ok, %{client_id: client(orac), refresh_token: login}}
+    with :ok <- Codes.bring(home_assistant(), secret),
+         {:ok, login} <- ask("authorization_code", fields, "refresh_token") do
+      Codes.has_a_login(home_assistant(), secret)
+      {:ok, %{client_id: client(orac), refresh_token: login}}
+    else
+      {:error, {:refused, _why}} = refused ->
+        show_the_own_login()
+        refused
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  # Home Assistant counts what it has refused from the address of Orac, until Orac comes from there with a login that is right.
+  defp show_the_own_login, do: with({:ok, token} <- token(), do: ask_who(token))
+
+  defp whose(login) do
+    with {:ok, token} <- ask("refresh_token", login, "access_token"),
+         {:ok, %{"id" => id} = says} <- ask_who(token),
+         do: {:ok, %{id: id, administrator?: says["is_admin"] == true}}
   end
 
   # The same address as the one of the link (config/runtime.exs).
-  defp whose(login) do
+  defp ask_who(token) do
     api = String.replace_prefix(home_assistant(), "http", "ws") <> "/api/websocket"
-
-    with {:ok, token} <- ask("refresh_token", login, "access_token"),
-         {:ok, %{"id" => id} = says} <- OneQuestion.ask(api, token, "auth/current_user"),
-         do: {:ok, %{id: id, administrator?: says["is_admin"] == true}}
+    OneQuestion.ask(api, token, "auth/current_user")
   end
 
   # Home Assistant itself takes a login away that nobody has used for 90 days.
