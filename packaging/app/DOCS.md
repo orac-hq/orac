@@ -53,7 +53,11 @@ Push the microphone at the top right, and write what you want, eg `turn the TV o
 2. Make the key as [Anthropic's page](https://platform.claude.com/docs/en/get-api-key) says. Under `Expires`, choose `Never`, or a day on which you will make a new key. Under `Scope`, choose a workspace, because Orac cannot use a key for the whole `Organization`.
 3. In Home Assistant, open `Configuration` on the page of this app. Put the key into `Key for Claude`, and push `Save`. Home Assistant then asks if you want to restart Orac. Orac does not need that.
 
-Each message goes to Anthropic, with the names of your rooms and devices, and with what is on. When you ask what is playing in a room, the title and the app go there too. Everybody who can open Orac can write to Claude, and you pay for it. Two limits hold the cost down:
+Each message goes to Anthropic, with the names of your rooms and devices, and with what is on. When you ask what is playing in a room, the title and the app go there too. Anthropic says that it [deletes each message within 30 days](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), with a few exceptions. It also says that it [trains no model with them](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training) by default.
+
+Claude can be wrong. Everybody who can open Orac can write to it, also a child, because Orac checks no age. The key is yours, so you pay for each message, and you answer for it under [Anthropic's rules](https://www.anthropic.com/legal/aup).
+
+Two limits hold the cost down:
 
 - **For one day, in Orac:** `Limit for Claude` is in US dollars, for the whole house. It is 2 at first, and with 0, Claude is off. At the limit, the chat says "Claude has done enough for today. All buttons still work." The next day begins at midnight. An answer that has begun goes on to its end, so a day can cost some cents more.
 - **For one month, at Anthropic:** set [a limit there](https://platform.claude.com/spending/spend-limits) too. Orac counts with the prices of 24 December 2026, and nothing tells it when they change.
@@ -96,7 +100,11 @@ A backup has your key for Claude in it. So keep a backup that you download as sa
 
 ## Help
 
-If Orac does not start, `Log` on the page of this app says why. If something else does not work, the log can say more:
+If Orac does not start, `Log` on the page of this app says why.
+
+If a TV does not go on from Orac, turn it on by hand for now: the rest of its remote works. The TV may need one more step first, eg a setting on the TV itself. Home Assistant's page on your TV has that step, eg the one for [Samsung](https://www.home-assistant.io/integrations/samsungtv/#turn-on-action) or for [LG](https://www.home-assistant.io/integrations/webostv/#turning-on-the-tv-from-home-assistant).
+
+If something else does not work, the log can say more:
 
 1. On the page of this app, open `Configuration`, and push `Show unused optional configuration options`.
 2. Turn on `Detailed log`, and push `Save`. Then Home Assistant asks for a restart of Orac: push `Restart`.

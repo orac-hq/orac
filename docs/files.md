@@ -248,7 +248,9 @@ stop:
   - samsung-tv: Off
 ```
 
-A player with an entity of its own needs no file for this, because Orac makes the activity by itself. It makes the `Off` of the room too, when a TV or a player there can go off. A Roku box is awake while it has power, so a room with only a Roku has no `Off`. For a TV with no player, write `activities/watch-tv.activity` into the folder of its room. One line is enough, with the name of the TV's file, eg `remote: samsung-tv`.
+A player with an entity of its own needs no file for this, because Orac makes the activity by itself. A TV brings one too, eg `Watch TV`, in a room with no player and no hub. A file with the same name takes its place, eg `watch-apple-tv.activity` for the player in `apple-tv.device`.
+
+Orac also makes the `Off` of the room, when a TV or a player there can go off. A Roku box is awake while it has power, so a room with only a Roku has no `Off`.
 
 ## A room: `.room`
 
