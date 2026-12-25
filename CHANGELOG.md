@@ -6,7 +6,7 @@ The first version. Orac is one remote control for the whole house, on a phone, a
 
 - One push on an activity, eg `Watch TV`, turns on everything that it needs. Orac runs TVs, players and speakers, also those behind a Harmony Hub.
 - Apple TV, Roku and what is behind a Harmony Hub have a whole remote. Android TV, Google TV, Fire TV, Xbox, a TV with Roku inside, and TVs from LG, Panasonic, Philips, Samsung and Sony have one too, but nobody has tried it at a real device yet.
-- Every other TV and player has On, Off and the volume, and a speaker has its volume and Mute. Each of them also has Play, Pause and Skip, as far as it takes them. Nobody has tried these three at a real device yet.
+- Every other TV and player has On, Off and the volume. A speaker has its volume and Mute, and a receiver has On and Off too. Each of them also has Play, Pause and Skip, as far as it takes them. Nobody has tried a receiver or these three keys at a real device yet.
 - The lights and the plugs of each room are there too. With one line in its file, a freezer goes off only after a question, and an electric blanket goes off by itself after a time.
 - A light, a plug, a TV, a player or a speaker comes into Orac by itself when it gets an area in Home Assistant.
 - An administrator of Home Assistant changes a name, a key or a panel on the page `Files`, and makes a group or an activity there.

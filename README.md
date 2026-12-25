@@ -21,6 +21,7 @@ Orac reaches a device through Home Assistant, also one behind a Harmony Hub.
 | Android TV, Google TV, Fire TV, Xbox, and a TV from LG, Panasonic, Philips, Samsung or Sony, or with Roku inside | A whole remote (not tried yet)                                        |
 | Every other TV or player in Home Assistant, eg a TV from Vizio or a Chromecast                                   | On, Off and the volume, and also Play, Pause and Skip (not tried yet) |
 | A speaker in Home Assistant, eg a Sonos                                                                          | The volume and Mute, and also Play, Pause and Skip (not tried yet)    |
+| A receiver or a radio in Home Assistant, eg one from Denon                                                       | The same as a speaker, and also On and Off (not tried yet)            |
 
 "Not tried yet" means that nobody has pushed these keys at a real device. If you have one, [you can help](CONTRIBUTING.md#add-a-type-for-your-tv-or-your-player).
 

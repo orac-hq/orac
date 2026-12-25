@@ -42,7 +42,7 @@ hub name: TiVo DVR
 The receiver is `config/home/living-room/receiver.device`:
 
 ```yaml
-type: speaker
+type: receiver
 hub: remote.living_room
 hub name: Yamaha AV Receiver
 ```
@@ -61,7 +61,8 @@ These are the words for `type`:
 - `tv` is a TV.
 - `tv-box` is a box with channels.
 - `player` is what else plays on the TV, eg a game console.
-- `speaker` is a speaker, a soundbar or a receiver.
+- `receiver` is a receiver.
+- `speaker` is a speaker or a soundbar.
 
 ## 4. Give the activity its keys
 
