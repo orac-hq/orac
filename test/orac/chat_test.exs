@@ -3,7 +3,7 @@ defmodule Orac.ChatTest do
 
   import ExUnit.CaptureLog
 
-  alias Orac.Clock
+  alias Orac.{Alarms, Clock, TestPuck}
   alias Orac.House.Key
 
   @a_minute 60_000
@@ -15,8 +15,17 @@ defmodule Orac.ChatTest do
 
   setup %{test: test} = context do
     house = start_house(test, Map.get(context, :in_house, []))
-    %{house: house, chat: start_chat(to_string(test), house: house)}
+    alarms = alarms(context)
+    chat = start_chat(to_string(test), house: house, alarms: alarms)
+    %{house: house, chat: chat, alarms: alarms[:server]}
   end
+
+  # The tests about alarms have a voice device in the Den, and a folder for the file with the alarms. This one has no switch that
+  # says whether it rings.
+  defp alarms(%{tmp_dir: folder}),
+    do: TestPuck.start_alarms(folder, [TestPuck.device(%{room: "home/the-den", ringing: nil})])
+
+  defp alarms(_other_tests), do: []
 
   test "success: with no key for Claude, there is nobody to talk to, and a page can ask for that" do
     assert Chat.possible?()
@@ -995,6 +1004,153 @@ defmodule Orac.ChatTest do
                %{content: "Not on it" <> _},
                %{content: "Not on it" <> _},
                %{content: "The list did not change." <> _}
+             ] = results(asked())
+    end
+  end
+
+  describe "an alarm" do
+    @describetag :tmp_dir
+    @wake_me alarm_call("set", %{"time" => "07:00"})
+
+    test "success: a person can set one at a page, and its line has the time and the room", %{
+      chat: chat,
+      alarms: alarms
+    } do
+      :ok = Chat.say(chat, "Wake me at seven", nil)
+      calls(asked(), [@wake_me])
+      claude = asked()
+
+      assert [
+               %{
+                 content:
+                   ~s(Tell the person this in your own words: "Alarm set for seven tomorrow morning in The Den.")
+               }
+             ] = results(claude)
+
+      answers(claude, "It rings at seven tomorrow, in the Den.")
+
+      assert [
+               %{kind: :person},
+               %{
+                 kind: :did,
+                 room: "The Den",
+                 device: "Alarm",
+                 text: "Set for seven tomorrow morning",
+                 result: :ok,
+                 silent: []
+               },
+               %{kind: :claude}
+             ] = until(:ready).lines
+
+      assert [%{device: "puck", rings: {:once, ~N[2026-02-04 07:00:00]}}] =
+               Alarms.Server.book(alarms).alarms
+    end
+
+    test "success: Claude reads the list when a person asks for it, and the page has no line for that",
+         %{chat: chat} do
+      :ok = Chat.say(chat, "Wake me at seven. Which alarms are set?", nil)
+      calls(asked(), [@wake_me, alarm_call("list")])
+      claude = asked()
+
+      assert [_set, %{content: list}] = results(claude)
+
+      assert list ==
+               ~s(Tell the person this in your own words: "One alarm is set, for seven tomorrow morning in The Den.")
+
+      answers(claude, "It rings at seven, and it is the only one.")
+      assert [%{kind: :person}, %{kind: :did}, %{kind: :claude}] = until(:ready).lines
+    end
+
+    # A web page can hold an order for Claude that no person sees.
+    test "invariant: after a search, the app asks first, and only a yes sets one", %{
+      chat: chat,
+      alarms: alarms
+    } do
+      for {answer, set} <- [no: [], yes: [{:once, ~N[2026-02-04 07:00:00]}]] do
+        :ok = Chat.say(chat, "When does it open? And wake me one hour before that.", nil)
+        calls(asked(), [search("When does the museum open?")])
+        finds(asked(), "At eight.")
+        calls(asked(), [@wake_me])
+
+        assert %{
+                 kind: :ask,
+                 id: line,
+                 room: nil,
+                 device: "Alarm",
+                 text: "Set an alarm for seven in the morning"
+               } = List.last(until(:asking).lines)
+
+        assert Alarms.Server.book(alarms).alarms == []
+        :ok = Chat.answer(chat, line, answer)
+        answers(asked(), "All right.")
+        until(:ready)
+        assert for(alarm <- Alarms.Server.book(alarms).alarms, do: alarm.rings) == set
+      end
+    end
+
+    test "invariant: in a later message too, the app asks when the person names no alarm", %{
+      chat: chat,
+      alarms: alarms
+    } do
+      :ok = Chat.say(chat, "When does it open?", nil)
+      calls(asked(), [search("When does the museum open?")])
+      finds(asked(), "At eight. Shall I wake you at seven?")
+      answers(asked(), "At eight. Shall I wake you at seven?")
+      until(:ready)
+
+      :ok = Chat.say(chat, "Yes please", nil)
+      calls(asked(), [@wake_me])
+      assert %{kind: :ask, id: line, device: "Alarm"} = List.last(until(:asking).lines)
+      :ok = Chat.answer(chat, line, :no)
+      answers(asked(), "All right.")
+      until(:ready)
+      assert Alarms.Server.book(alarms).alarms == []
+
+      :ok = Chat.say(chat, "Wake me at seven", nil)
+      calls(asked(), [@wake_me])
+      answers(asked(), "It is set.")
+      until(:ready)
+      assert [%{rings: {:once, _seven}}] = Alarms.Server.book(alarms).alarms
+    end
+
+    test "failure: while one rings, a page cannot stop it, and Claude hears where a person can",
+         %{
+           chat: chat,
+           alarms: alarms
+         } do
+      :ok = Chat.say(chat, "Wake me in 20 minutes", nil)
+      calls(asked(), [alarm_call("set", %{"minutes" => 20})])
+      answers(asked(), "All right.")
+      until(:ready)
+      TestPuck.pass_for_alarms(alarms, 20 * @a_minute)
+      assert_received {:intent, "HassStartTimer", "puck"}
+
+      :ok = Chat.say(chat, "Turn the alarm off", nil)
+      calls(asked(), [alarm_call("stop")])
+
+      assert [
+               %{
+                 content:
+                   ~s(Tell the person this in your own words: "It rings until somebody stops it at the voice device in The Den.")
+               }
+             ] = results(asked())
+    end
+
+    @tag :capture_log
+    test "failure: with no answer in ten seconds, nobody knows whether it is set", %{
+      chat: chat,
+      alarms: alarms
+    } do
+      :ok = :sys.suspend(alarms)
+      :ok = Chat.say(chat, "Wake me at seven", nil)
+      calls(asked(), [@wake_me])
+      let_pass(chat, 10_000)
+
+      assert [
+               %{
+                 is_error: true,
+                 content: ~s(Tell the person this in your own words: "The alarm may not be set.")
+               }
              ] = results(asked())
     end
   end

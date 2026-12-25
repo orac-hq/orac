@@ -1,7 +1,7 @@
 defmodule Orac.Chat.CallTest do
   use Orac.HouseCase, async: true
 
-  alias Orac.Chat.Call
+  alias Orac.Chat.{AlarmCall, Call}
   alias Orac.House.{Remote, State, Tile}
 
   # The files give two keys of this device other words, and one key is its own.
@@ -126,6 +126,8 @@ defmodule Orac.Chat.CallTest do
     assert Call.names(push) == ["Watch Films"]
 
     assert Call.names(read("shopping_list", %{"add" => ["milk"]}, [])) == ["list"]
+    alarm = read("alarm", %{"do" => "cancel"}, [])
+    assert Call.names(alarm) == ["alarm", "wake me", "remind me"]
     assert Call.names(look(%{}, rooms)) == []
   end
 
@@ -242,6 +244,161 @@ defmodule Orac.Chat.CallTest do
       louder = press(["volume_up"], rooms)
       weather = read("weather", %{}, [])
       assert Call.in_order([weather, louder, add, timer], person) == [timer, add, louder, weather]
+    end
+  end
+
+  describe "a call for an alarm" do
+    @nothing %{
+      time: nil,
+      old_time: nil,
+      day: nil,
+      old_day: nil,
+      each: [],
+      minutes: nil,
+      room: nil
+    }
+
+    test "success: it says what the person wants, when, and in which room", %{rooms: rooms} do
+      for {input, wish} <- [
+            {%{"do" => "set", "time" => "07:00"}, %{do: :set, time: ~T[07:00:00]}},
+            {%{"do" => "set", "time" => "7:05", "day" => "tomorrow", "room" => "home/barn"},
+             %{do: :set, time: ~T[07:05:00], day: :tomorrow, room: "home/barn"}},
+            {%{"do" => "set", "time" => "22:30", "every" => ["sunday", "monday", "sunday"]},
+             %{do: :set, time: ~T[22:30:00], each: [1, 7]}},
+            {%{"do" => "set", "minutes" => 20}, %{do: :set, minutes: 20}},
+            {%{"do" => "change", "old_time" => "07:00", "time" => "08:00"},
+             %{do: :change, old_time: ~T[07:00:00], time: ~T[08:00:00]}},
+            {%{"do" => "change", "day" => "saturday"}, %{do: :change, day: 6}},
+            {%{"do" => "change", "old_day" => "saturday", "day" => "sunday"},
+             %{do: :change, old_day: 6, day: 7}},
+            {%{"do" => "cancel", "day" => "2026-02-14"}, %{do: :cancel, day: ~D[2026-02-14]}},
+            # "On Fridays" is each Friday, and "tomorrow's weekday alarm" is only the one of tomorrow.
+            {%{"do" => "cancel", "day" => "friday", "every" => ["friday"]},
+             %{do: :cancel, each: [5]}},
+            {%{"do" => "change", "day" => "friday", "every" => ["friday"], "time" => "08:00"},
+             %{do: :change, time: ~T[08:00:00], each: [5]}},
+            {%{"do" => "cancel", "day" => "tomorrow", "every" => ["monday", "friday"]},
+             %{do: :cancel, day: :tomorrow, each: [1, 5]}},
+            {%{"do" => "cancel", "old_time" => "07:00"},
+             %{do: :cancel, time: ~T[07:00:00], old_time: ~T[07:00:00]}},
+            {%{"do" => "cancel", "old_day" => "today"},
+             %{do: :cancel, day: :today, old_day: :today}},
+            {%{"do" => "snooze", "minutes" => 5}, %{do: :snooze, minutes: 5}},
+            {%{"do" => "cancel_all"}, %{do: :cancel_all}},
+            {%{"do" => "list"}, %{do: :list}}
+          ] do
+        assert %{act: :alarm, room: nil, alarm: alarm} = read("alarm", input, rooms)
+        assert {input, alarm} == {input, Map.merge(@nothing, wish)}
+      end
+    end
+
+    # Claude does not know which days these are. When it guesses them, an alarm for each weekday rings on Saturday too.
+    test "success: \"all\" is each day that the alarm has, and for a new one it is each day of the week" do
+      week = AlarmCall.days()
+
+      for {input, wish} <- [
+            {%{"do" => "set", "time" => "07:00"},
+             %{do: :set, time: ~T[07:00:00], each: [1, 2, 3, 4, 5, 6, 7]}},
+            {%{"do" => "change", "time" => "08:00"},
+             %{do: :change, time: ~T[08:00:00], each: :all}},
+            {%{"do" => "change", "time" => "08:00", "every" => week},
+             %{do: :change, time: ~T[08:00:00], each: :all}},
+            {%{"do" => "change", "every" => ["saturday", "sunday"]},
+             %{do: :change, each: [6, 7]}},
+            {%{"do" => "cancel"}, %{do: :cancel, each: :all}},
+            {%{"do" => "cancel", "every" => ["friday"]}, %{do: :cancel, each: [5]}},
+            {%{"do" => "cancel_all"}, %{do: :cancel_all}}
+          ] do
+        assert %{act: :alarm, alarm: alarm} = read("alarm", Map.put(input, "day", "all"), [])
+        assert {input, alarm} == {input, Map.merge(@nothing, wish)}
+      end
+
+      assert %{alarm: %{each: :all, old_day: nil}} =
+               read("alarm", %{"do" => "cancel", "old_day" => "all"}, [])
+    end
+
+    test "success: Claude can call for each thing that a person can want of an alarm" do
+      for what <- AlarmCall.wishes() -- [:snooze] do
+        input = %{"do" => to_string(what), "time" => "07:00"}
+        assert %{act: :alarm, alarm: %{do: ^what}} = read("alarm", input, [])
+      end
+
+      assert %{act: :alarm, alarm: %{do: :snooze}} = read("alarm", %{"do" => "snooze"}, [])
+    end
+
+    test "failure: what does not fit is nothing, and Claude hears what does", %{rooms: rooms} do
+      time = ~s(Give a time as a clock with 24 hours shows it, eg "07:00".)
+      minutes = "Give `minutes` as a number from 1 to 1440."
+      days = ~s(Give `every` as a list of days of the week, eg ["monday", "tuesday"].)
+
+      for {input, words} <- [
+            {%{"do" => "ring"},
+             "Give `do` as one of: set, list, change, cancel, cancel_all, stop, snooze."},
+            {%{"do" => "set"}, "Say when it rings: give `time`, or `minutes` from now on."},
+            {%{"do" => "set", "time" => "24:00"}, time},
+            {%{"do" => "set", "time" => "seven"}, time},
+            {%{"do" => "set", "time" => 7}, time},
+            {%{"do" => "set", "minutes" => 0}, minutes},
+            {%{"do" => "set", "minutes" => "20"}, minutes},
+            {%{"do" => "set", "minutes" => 1_441}, minutes},
+            {%{"do" => "set", "minutes" => 20, "time" => "07:00"},
+             "Give `minutes` alone, or the time and the day without it."},
+            {%{"do" => "list", "minutes" => 20}, "Only set and snooze take `minutes`."},
+            {%{"do" => "set", "time" => "07:00", "day" => "someday"},
+             ~s(Give `day` as today, tomorrow, a day of the week, eg "monday", a date, eg "2027-01-31", or "all".)},
+            {%{"do" => "set", "time" => "07:00", "every" => "monday"}, days},
+            {%{"do" => "set", "time" => "07:00", "every" => ["weekday"]}, days},
+            {%{"do" => "change", "old_time" => "07:00", "old_day" => "monday"},
+             "Say what is new: give `time`, `day` or `every`."},
+            {%{"do" => "change", "old_time" => "07:00", "day" => "all"},
+             "Say what is new: give `time`, `day` or `every`."},
+            {%{"do" => "snooze", "time" => "07:00"},
+             "Snooze takes `minutes`. For a time of the clock, set a new alarm."}
+          ] do
+        assert %{act: :wrong, why: why} = read("alarm", input, rooms)
+        assert {input, why} == {input, words}
+      end
+
+      assert %{act: :wrong, why: why} =
+               read("alarm", %{"do" => "list", "room" => "home/nowhere"}, rooms)
+
+      assert why =~ "home/nowhere"
+    end
+
+    # "Cancel all alarms, and wake me at eight", in the order in which Claude happened to write it.
+    test "success: with several, a new one comes after what goes away, and the question for all of them at the end" do
+      calls =
+        [_all, _change, _set, _timer, _list] =
+        for {tool, input} <- [
+              {"alarm", %{"do" => "cancel_all"}},
+              {"alarm", %{"do" => "change", "time" => "08:00"}},
+              {"alarm", %{"do" => "set", "time" => "08:00"}},
+              {"timer", %{"do" => "start", "minutes" => 10}},
+              {"alarm", %{"do" => "list"}}
+            ],
+            do: read(tool, input, [])
+
+      [all, change, set, timer, list] = calls
+
+      for person <- [{:page, nil}, {:voice, nil}],
+          do: assert(Call.in_order([list, set, change, timer, all], person) == calls)
+    end
+
+    test "success: it asks nobody and comes first, but after a search a change of one asks", %{
+      rooms: rooms
+    } do
+      set = read("alarm", %{"do" => "set", "time" => "07:00"}, [])
+      list = read("alarm", %{"do" => "list"}, [])
+      refute Call.off?(set, rooms)
+      for person <- [{:page, nil}, {:voice, nil}], do: refute(Call.asks?(set, person))
+
+      louder = press(["volume_up"], rooms)
+      assert Call.in_order([louder, set], {:voice, nil}) == [set, louder]
+
+      [set, list] = for call <- [set, list], do: %{call | after_search?: true}
+      assert Call.asks?(set, {:page, nil})
+      refute Call.asks?(list, {:page, nil})
+      assert Call.in_order([set, louder, list], {:page, nil}) == [list, louder, set]
     end
   end
 

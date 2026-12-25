@@ -10,8 +10,9 @@ defmodule Orac.Chat.Call do
   the person is. Nothing else in the chat decides that.
   """
 
+  alias Orac.{Alarms, Timers}
+  alias Orac.Chat.AlarmCall
   alias Orac.House.{Device, Key, Room, Tile, TypedText}
-  alias Orac.Timers
 
   @enforce_keys [:id, :act]
   defstruct [
@@ -22,6 +23,7 @@ defmodule Orac.Chat.Call do
     :device,
     :question,
     :timer,
+    :alarm,
     :why,
     keys: [],
     add: [],
@@ -36,7 +38,7 @@ defmodule Orac.Chat.Call do
   - `act`: what to do. `:look` reads the rooms, or one `room` with what plays there, and `:weather` reads the forecast. `:search`
     asks the web a `question`. `:push` pushes `tile`, and `:press` presses `keys`, one after the other. `:list` puts the things in
     `add` on the shopping list, and takes those in `take_off` off it. With neither, it reads the list. `:timer` does with a timer
-    what `timer` says.
+    what `timer` says, and `:alarm` with an alarm what `alarm` says.
   - `device`: the one that gets the keys, or `nil` for what runs in the room.
   - `why`: what does not fit, for a call that is `:wrong`.
   - `after_search?`: whether words of the web can have led Claude to this call. After a search, that is so for each call. In a later
@@ -47,12 +49,13 @@ defmodule Orac.Chat.Call do
   """
   @type t :: %__MODULE__{
           id: String.t(),
-          act: :look | :weather | :search | :list | :timer | :push | :press | :wrong,
+          act: :look | :weather | :search | :list | :timer | :alarm | :push | :press | :wrong,
           room: Room.t() | nil,
           tile: Tile.t() | nil,
           device: Device.t() | nil,
           question: String.t() | nil,
           timer: Timers.wish() | nil,
+          alarm: Alarms.wish() | nil,
           why: String.t() | nil,
           keys: [Key.t() | String.t()],
           add: [String.t()],
@@ -105,10 +108,23 @@ defmodule Orac.Chat.Call do
     end
   end
 
-  @doc "Whether Claude reads something with it. Then Claude has to go on, because only Claude knows what for."
+  @doc """
+  Whether Claude reads something with it. Then Claude has to go on, because only Claude knows what for. The list of the alarms is such
+  a thing only when Claude goes on after it. Else the app can say it at once.
+  """
   @spec reads?(t()) :: boolean()
   def reads?(%{act: :list, add: [], take_off: []}), do: true
+  def reads?(%{act: :alarm, alarm: %{do: :list}, more?: more?}), do: more?
   def reads?(%{act: act}), do: act in [:look, :weather]
+
+  @doc """
+  Whether it takes away all timers or all alarms. "Cancel all alarms, and set one for seven" is two calls, and the smaller Claude mostly
+  makes only the first one. So it goes on after that one.
+  """
+  @spec takes_all?(t()) :: boolean()
+  def takes_all?(%{act: :timer, timer: %{do: what}}), do: what == :stop_all
+  def takes_all?(%{act: :alarm, alarm: %{do: what}}), do: what == :cancel_all
+  def takes_all?(_call), do: false
 
   @doc """
   Whether the person has to say yes to this first.
@@ -119,9 +135,9 @@ defmodule Orac.Chat.Call do
     a yes, and so does the whole house. With no known room, each room is another one.
   - An activity that turns a whole room off needs it in every case, because its name does not say so.
   - What a file of the house says after `ask` needs a yes in every case.
-  - After a search, each push, each press and each change of the shopping list needs it. A web page can hold an order for
-    Claude that no person sees. In a later message, only what the person has not named there needs it (`names/1`), because a page
-    can also hold an offer, and "Yes" is an answer to that.
+  - After a search, each push, each press and each change of the shopping list or of an alarm needs it. A web page can hold an
+    order for Claude that no person sees. In a later message, only what the person has not named there needs it (`names/1`),
+    because a page can also hold an offer, and "Yes" is an answer to that.
   """
   @spec asks?(t(), person()) :: boolean()
   def asks?(%{yes?: true}, _person), do: false
@@ -129,6 +145,7 @@ defmodule Orac.Chat.Call do
   def asks?(%{after_search?: true, act: act} = call, _person) when act in [:push, :press, :list],
     do: not reads?(call)
 
+  def asks?(%{after_search?: true, act: :alarm, alarm: %{do: what}}, _person), do: what != :list
   def asks?(%{act: :push, tile: tile}, {:page, _room_id}), do: tile.claude_asks?
 
   def asks?(%{act: :push, tile: tile, room: room}, {:voice, here}),
@@ -157,6 +174,7 @@ defmodule Orac.Chat.Call do
   def names(%{act: :press, device: %{name: name, is: kinds}}), do: [name | kinds]
   def names(%{act: :press, room: %{remote: %{name: name}}}), do: [name]
   def names(%{act: :list}), do: ["list"]
+  def names(%{act: :alarm}), do: ["alarm", "wake me", "remind me"]
   def names(_it_has_no_name), do: []
 
   @doc """
@@ -164,7 +182,7 @@ defmodule Orac.Chat.Call do
   that is what a person has to know first.
   """
   @spec way(t()) :: :on | :off | nil
-  def way(%{act: act}) when act in [:list, :timer], do: nil
+  def way(%{act: act}) when act in [:list, :timer, :alarm], do: nil
 
   def way(call) do
     cond do
@@ -213,7 +231,7 @@ defmodule Orac.Chat.Call do
     do: match?(%{turns_off?: true, state: :on}, tile_now(call, rooms))
 
   def off?(%{act: :press} = call, rooms), do: match?(%{off?: true}, device_now(call, rooms))
-  def off?(%{act: act}, _rooms) when act in [:list, :timer], do: false
+  def off?(%{act: act}, _rooms) when act in [:list, :timer, :alarm], do: false
 
   @doc "The tile of the call as it is now, or `nil` when it is gone."
   @spec tile_now(t(), [Room.t()]) :: Tile.t() | nil
@@ -237,12 +255,17 @@ defmodule Orac.Chat.Call do
   order can matter, eg off and then an activity. For an activity that turns rooms off, it matters in each room, eg for "good
   night, but leave the hall light on".
 
-  A timer comes first, and then a change of the shopping list. Each takes a moment, and a key for a TV that starts can take half a
-  minute. Home Assistant can take a while for the weather, and the web takes some seconds. So a lamp goes on before that.
+  A timer and an alarm come first, and then a change of the shopping list. Each takes a moment, and a key for a TV that starts can take
+  half a minute. Home Assistant can take a while for the weather, and the web takes some seconds. So a lamp goes on before that.
+
+  Of the timers and the alarms, a new one comes after the others. Else "Cancel all alarms, and wake me at eight" could take the new one
+  away too. The question which ones are there comes last.
   """
   @spec in_order([t()], person()) :: [t()]
   def in_order(calls, person) do
-    {timers, calls} = Enum.split_with(calls, &(&1.act == :timer))
+    {timers, calls} =
+      Enum.split_with(calls, &(&1.act in [:timer, :alarm] and not asks?(&1, person)))
+
     slow? = &(&1.act in [:weather, :search] or (&1.act == :list and reads?(&1)))
     {slow, calls} = Enum.split_with(calls, slow?)
     {changes, calls} = Enum.split_with(calls, &(&1.act == :list and not asks?(&1, person)))
@@ -254,8 +277,16 @@ defmodule Orac.Chat.Call do
           else: {[call | at_once], later}
       end)
 
-    timers ++ changes ++ Enum.reverse(at_once) ++ slow ++ Enum.reverse(later)
+    Enum.sort_by(timers, &turn/1) ++
+      changes ++ Enum.reverse(at_once) ++ slow ++ Enum.reverse(later)
   end
+
+  defp turn(%{act: :timer, timer: %{do: what}}), do: turn(what)
+  defp turn(%{act: :alarm, alarm: %{do: what}}), do: turn(what)
+  defp turn(all) when all in [:stop_all, :cancel_all], do: 1
+  defp turn(new) when new in [:start, :set], do: 3
+  defp turn(question) when question in [:time_left, :list], do: 4
+  defp turn(_a_change), do: 2
 
   defp before?(%{room: %{house?: true}}, _later), do: true
   defp before?(%{act: :push, tile: %{goes_off: [_ | _]}}, _later), do: true
@@ -319,6 +350,12 @@ defmodule Orac.Chat.Call do
          {:ok, seconds} <- seconds(input, what),
          {:ok, name} <- name(input["name"]),
          do: {:ok, act: :timer, timer: %{do: what, seconds: seconds, name: name}}
+  end
+
+  defp check("alarm", input, rooms) do
+    with {:ok, room} <- named_room(rooms, input["room"]),
+         {:ok, wish} <- AlarmCall.read(input, room),
+         do: {:ok, act: :alarm, alarm: wish}
   end
 
   defp check("push_tile", input, rooms) do
@@ -395,6 +432,9 @@ defmodule Orac.Chat.Call do
         {:error, "Give a name of #{TypedText.longest()} characters at most."}
     end
   end
+
+  defp named_room(_rooms, nil), do: {:ok, nil}
+  defp named_room(rooms, id), do: with({:ok, room} <- find(rooms, id, "room"), do: {:ok, room.id})
 
   # The room with this id. When the call names none, it is the one that has the tile or the device.
   defp room(rooms, nil, what, id) do

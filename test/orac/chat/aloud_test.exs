@@ -315,6 +315,49 @@ defmodule Orac.Chat.AloudTest do
     end
   end
 
+  describe "an alarm" do
+    @seven %{
+      rings: ~N[2026-02-04 07:00:00],
+      days: 1,
+      night?: false,
+      each: [],
+      except: [],
+      room: "Loft",
+      here?: true
+    }
+
+    test "success: it says what became of the alarms, after the timers", %{rooms: rooms} do
+      did = [alarm({:set, @seven, []}), timer(:none), alarm({:snoozed, 540, nil})]
+
+      assert says(did, rooms) == [
+               "No timer is running.",
+               "Alarm set for seven tomorrow morning.",
+               "It rings again in nine minutes."
+             ]
+    end
+
+    test "success: a question stands alone, at the end", %{rooms: rooms} do
+      eight = %{@seven | rings: ~N[2026-02-04 08:00:00]}
+
+      for {result, question} <- [
+            {{:which, [@seven, eight]},
+             "Which one: seven tomorrow morning, or eight tomorrow morning?"},
+            {{:which_room, ["Loft", "Attic"]}, "Which room: Loft, or Attic?"},
+            {{:which_days, %{@seven | each: [1, 2, 3, 4, 5]}}, "Only tomorrow, or each weekday?"}
+          ] do
+        assert says([alarm(result), alarm(:none)], rooms) == ["No alarm is set."]
+        assert Aloud.questions([alarm(result), alarm(:none)]) == [question]
+        assert Aloud.knows?({:alarm, result})
+      end
+    end
+
+    test "failure: when none goes by their words, Claude goes on", %{rooms: rooms} do
+      not_there = alarm({:not_there, [@seven]})
+      refute Aloud.knows?(elem(not_there, 1))
+      assert says([not_there], rooms) == []
+    end
+  end
+
   describe "after a no" do
     test "success: it says once what stays as it is", %{rooms: rooms} do
       offs = for room <- [@kitchen, @loft], do: {push(rooms, room <> "/off"), :said_no}
@@ -404,6 +447,8 @@ defmodule Orac.Chat.AloudTest do
 
   # A call for a timer, and what became of it.
   defp timer(result), do: {%Call{id: "call_1", act: :timer}, {:timer, result}}
+
+  defp alarm(result), do: {%Call{id: "call_1", act: :alarm}, {:alarm, result}}
 
   # What Orac says to a person in the living room, or in another place.
   defp says(did, rooms, here \\ @living),

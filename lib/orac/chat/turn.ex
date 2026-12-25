@@ -67,7 +67,7 @@ defmodule Orac.Chat.Turn do
     them.
   - `questions`: what the app asks the web when Claude is done. That is so only for a person who speaks.
   - `answers`, `keys`, `louder`, `searches`, `things`, `timers`: how many answers with calls, keys, presses for louder, questions to
-    the web, things for the shopping list and calls about timers this message had so far.
+    the web, things for the shopping list and calls about timers and alarms this message had so far.
   """
   @type t :: %__MODULE__{
           before: [map()],
@@ -114,12 +114,14 @@ defmodule Orac.Chat.Turn do
     owes? = turn.owes? and text == ""
 
     # An early call often says that there is more to answer, and means the next call. So only the word of the last one counts.
-    more? = owes? or match?(%{more?: true}, List.last(calls))
+    last = List.last(calls)
+    more? = owes? or last.more? or Call.takes_all?(last)
+    calls = calls |> Enum.map(&%{&1 | more?: more?}) |> with_what_it_reads()
 
     %{
       turn
       | content: content,
-        calls: calls |> Enum.map(&%{&1 | more?: more?}) |> Call.in_order(turn.person),
+        calls: Call.in_order(calls, turn.person),
         results: %{},
         text: text,
         goes_on?: written? or more?,
@@ -127,6 +129,14 @@ defmodule Orac.Chat.Turn do
         answers: turn.answers + 1
     }
   end
+
+  # After the forecast, Claude goes on in any case. Then it tells of the alarms too, and the app does not.
+  defp with_what_it_reads(calls) do
+    if Enum.any?(calls, &Call.reads?/1), do: Enum.map(calls, &read_the_list/1), else: calls
+  end
+
+  defp read_the_list(%{act: :alarm, alarm: %{do: :list}} = call), do: %{call | more?: true}
+  defp read_the_list(call), do: call
 
   # What Claude has from the web can be the wish of a stranger. So in a later message, the person has to name the thing.
   defp after_search?(%{searched?: true}, _call), do: true
@@ -220,8 +230,8 @@ defmodule Orac.Chat.Turn do
   end
 
   @doc """
-  Counts the keys of a call, its things for the shopping list, a timer, or a question to the web. Or it says that they are too many
-  for one message.
+  Counts the keys of a call, its things for the shopping list, a timer, an alarm, or a question to the web. Or it says that they are
+  too many for one message.
   """
   @spec count(t(), Call.t()) :: {:ok, t()} | {:error, Prompt.outcome()}
   def count(%{searches: @most_searches}, %{act: :search}),
@@ -229,13 +239,14 @@ defmodule Orac.Chat.Turn do
 
   def count(turn, %{act: :search}), do: {:ok, %{turn | searches: turn.searches + 1}}
 
-  def count(%{timers: @most_timers}, %{act: :timer}),
-    do: {:error, {:limit, :timers, @most_timers}}
-
-  def count(turn, %{act: :timer}), do: {:ok, %{turn | timers: turn.timers + 1}}
-
   # They were counted before the question.
   def count(turn, %{yes?: true}), do: {:ok, turn}
+
+  def count(%{timers: @most_timers}, %{act: act}) when act in [:timer, :alarm],
+    do: {:error, {:limit, :timers, @most_timers}}
+
+  def count(turn, %{act: act}) when act in [:timer, :alarm],
+    do: {:ok, %{turn | timers: turn.timers + 1}}
 
   def count(turn, %{act: :list, add: add, take_off: take_off}) do
     things = turn.things + length(add) + length(take_off)

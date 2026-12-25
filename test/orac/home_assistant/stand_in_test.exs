@@ -1,7 +1,7 @@
 defmodule Orac.HomeAssistant.StandInTest do
   use Orac.HouseCase, async: true
 
-  alias Orac.HomeAssistant.StandIn
+  alias Orac.HomeAssistant.{Inventory, StandIn}
   alias Orac.House.{Key, Keyboard, Plan, Server, TypedText}
   alias Orac.{ShoppingList, Weather}
 
@@ -159,6 +159,56 @@ defmodule Orac.HomeAssistant.StandInTest do
     defp off, do: hub_report("PowerOff").attributes
     defp starts(activity), do: hub_report(activity, activity).attributes
     defp runs(activity), do: hub_report(activity).attributes
+  end
+
+  describe "the voice device in the bedroom" do
+    setup %{test: test} do
+      lamp = "type: light\nentity: light.bedside\n"
+      [bedroom] = plans(%{"home/Bedroom/bedside-lamp.device" => lamp})
+      %{alone: start_alone(test, [bedroom], []), name: Module.concat(test, Alone)}
+    end
+
+    test "success: it is in the room, and a person sees no card for any part of it" do
+      assert_receive {:home_assistant, {:inventory, inventory}}
+
+      assert [%{device: "bedroom-voice", room: "bedroom", timers: "timer_list.bedroom_voice"}] =
+               Inventory.voice_devices(inventory, fn "assist_satellite.bedroom_voice" ->
+                 "bedroom"
+               end)
+
+      refute Enum.any?(inventory.things, &(&1.device == "bedroom-voice" and not &1.part?))
+    end
+
+    test "success: it rings at the end of a timer, until somebody stops it there", %{alone: alone} do
+      assert rings(alone) == "off"
+      timer = %{name: "Alarm", seconds: 0}
+      assert StandIn.intent([name: alone], "HassStartTimer", timer, "bedroom-voice") == {:ok, %{}}
+      until_it_rings(alone)
+      assert StandIn.stop_ring(alone) == :ok
+      assert rings(alone) == "off"
+    end
+
+    test "failure: no other device takes a timer, and none does while Home Assistant is away", %{
+      alone: alone
+    } do
+      timer = %{name: "Alarm", seconds: 1}
+
+      assert StandIn.intent([name: alone], "HassStartTimer", timer, "phone") ==
+               {:error, "failed_to_handle"}
+
+      :ok = StandIn.stop_answering(alone)
+
+      assert StandIn.intent([name: alone], "HassStartTimer", timer, "bedroom-voice") ==
+               {:error, :down}
+    end
+
+    # The timer ends in a moment.
+    defp until_it_rings(alone), do: rings(alone) == "on" or until_it_rings(alone)
+
+    defp rings(alone) do
+      {:ok, states} = StandIn.ask(alone, "get_states", %{})
+      Enum.find(states, &(&1["entity_id"] =~ "timer_ringing"))["state"]
+    end
   end
 
   test "success: a Harmony remote starts one and turns the room off", %{link: link} do

@@ -1,13 +1,17 @@
 defmodule Orac.Claude.StandInTest do
   use Orac.ChatCase, async: true
 
-  alias Orac.{Chat.Prompt, Claude.StandIn}
+  alias Orac.{Chat.Prompt, Claude.StandIn, TestPuck}
+
+  @moduletag :tmp_dir
 
   # The Snug has a Roku that is awake.
-  setup %{test: test} do
+  setup %{test: test, tmp_dir: folder} do
     house = start_house(test, activity: "Watch Films", rooms: [snug([:roku])])
     for {entity, report} <- snug_reports(:roku, "idle"), do: say(house, {:state, entity, report})
-    %{chat: start_chat(to_string(test), house: house, claude: {StandIn, word_time: 0})}
+    alarms = TestPuck.start_alarms(folder, [TestPuck.device(%{room: "home/the-den"})])
+    options = [house: house, claude: {StandIn, word_time: 0}, alarms: alarms]
+    %{chat: start_chat(to_string(test), options)}
   end
 
   test "success: a word from the name of a tile pushes it, in the room whose page is open", %{
@@ -125,6 +129,59 @@ defmodule Orac.Claude.StandInTest do
              %{kind: :searched, text: "search for the museum", result: :ok},
              %{text: "This answer is made up" <> _words, sources: [%{site: "example.org"}]}
            ] = until(:ready).lines
+  end
+
+  test "success: it sets an alarm, changes it, says which ones are set, and takes it away", %{
+    chat: chat
+  } do
+    for {text, line, words} <- [
+          {"Set an alarm for 7:30", "Set for half past seven tomorrow morning",
+           "Alarm set for half past seven tomorrow morning in The Den."},
+          {"Change the alarm to 8:00", "Changed from half past seven to eight tomorrow morning",
+           "Alarm changed from half past seven to eight tomorrow morning in The Den."},
+          {"Cancel the alarm", "Cancelled: eight tomorrow morning",
+           "Alarm for eight tomorrow morning in The Den cancelled. No alarm is set now."},
+          {"Set an alarm in 20 minutes", "Set for 20 past eight this evening",
+           "Alarm set for 20 past eight this evening in The Den."}
+        ] do
+      :ok = Chat.say(chat, text, nil)
+
+      assert [
+               %{text: "One moment."},
+               %{kind: :did, room: "The Den", device: "Alarm", text: ^line},
+               %{kind: :claude, text: ^words}
+             ] = Enum.take(until(:ready).lines, -3)
+    end
+
+    :ok = Chat.say(chat, "Which alarms are there?", nil)
+
+    assert [%{text: "One moment."}, %{text: "One alarm is set, for 20 past eight" <> _more}] =
+             Enum.take(until(:ready).lines, -2)
+  end
+
+  test "success: with a search in the same message, the app asks before the alarm", %{chat: chat} do
+    :ok = Chat.say(chat, "Search for the museum, and set an alarm for 7:30", nil)
+
+    assert [%{kind: :searched}, %{text: "This answer is made up" <> _found}, ask] =
+             Enum.take(until(:asking).lines, -3)
+
+    assert %{kind: :ask, device: "Alarm", text: "Set an alarm for half past seven in the morning"} =
+             ask
+
+    :ok = Chat.answer(chat, ask.id, :yes)
+
+    assert [%{kind: :did, text: "Set for half past seven tomorrow morning"}, %{kind: :claude}] =
+             Enum.take(until(:ready).lines, -2)
+  end
+
+  test "failure: with no alarm at the time of a wish, it says so", %{chat: chat} do
+    for {text, words} <- [
+          {"Cancel the alarm for 9:00", "No alarm is set."},
+          {"Snooze the alarm", "No alarm has just rung."}
+        ] do
+      :ok = Chat.say(chat, text, nil)
+      assert %{text: ^words} = List.last(until(:ready).lines)
+    end
   end
 
   test "failure: each thing that can go wrong has a word", %{chat: chat} do

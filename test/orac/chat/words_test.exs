@@ -56,6 +56,31 @@ defmodule Orac.Chat.WordsTest do
     end
   end
 
+  test "success: a question about an alarm has its time and its room" do
+    wish = %{
+      do: :set,
+      time: ~T[07:00:00],
+      old_time: nil,
+      day: :tomorrow,
+      old_day: nil,
+      each: [],
+      minutes: nil,
+      room: "home/loft"
+    }
+
+    rooms = [%{id: "home/kitchen", name: "Kitchen"}, %{id: "home/loft", name: "Loft"}]
+    ask = Words.ask(%Call{id: "call_1", act: :alarm, alarm: wish}, rooms)
+    assert Words.question(ask) == "Set an alarm for seven in the morning tomorrow in Loft?"
+    assert Words.place(ask) == "Alarm"
+    assert Words.after_no(ask.way, not ask.on?) == "Not done"
+  end
+
+  test "success: a line about an alarm has its room, when that is known" do
+    did = %{kind: :did, room: "Loft", device: "Alarm"}
+    assert Words.place(did) == "Loft, Alarm"
+    assert Words.place(%{did | room: nil}) == "Alarm"
+  end
+
   test "success: a page has a line for each thing that a call did to the shopping list" do
     change = %{added: ["milk", "tea"], taken_off: ["Bread"], failed: ["6 eggs"], there: ["jam"]}
 

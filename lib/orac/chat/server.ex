@@ -10,8 +10,8 @@ defmodule Orac.Chat.Server do
   - `{:question, question}`: a yes or a no of the person. `carry_out/2` is the only way to a push or a press, and
     what asks first gets there only by a yes.
   - `{:press, press}`: the keys of one call. They go out one after the other.
-  - `{:home_assistant, asked}`: the forecast, or what came of the shopping list or of a timer. A process of its own asks for that
-    too.
+  - `{:home_assistant, asked}`: the forecast, or what came of the shopping list, of a timer or of an alarm. A process of its own asks
+    for that too.
   - `{:search, asked}`: an answer of the web (`Orac.Chat.Search`), and that also has a process of its own.
   - `:offer`: a yes or a no of a person who speaks, before a search.
   - `{:settle, next}`: the word of a thing that it is on or off now.
@@ -34,10 +34,12 @@ defmodule Orac.Chat.Server do
     it says that a lamp is on, it waits a moment for the word of that lamp.
   - A question is an answer too. The person says a yes or a no with their next sentence (`Orac.Chat.Reply`). Any other
     sentence takes the place of the question, and with none, the turn ends.
-  - Which timer the person means is a question too, but its answer has to go to Claude. So there the turn is over, and the puck
-    listens for the next sentence.
+  - Which timer or which alarm the person means is a question too, but its answer has to go to Claude. So there the turn is over, and
+    the puck listens for the next sentence.
   - A key can come late, after a start. Nobody waits for that. The answer goes out at once, and the key later.
   - When the listener ends before it has its answer, the person has taken the sentence back, and nothing more goes out.
+  - The ring of an alarm is over as soon as somebody speaks to the puck. So when Claude does not answer, the app itself does what
+    "Snooze" or "Stop" asks for.
   - A search of the web comes last, and its answer goes to the person and never to the Claude with the buttons. So there, nobody
     can do what a page wants, and the app itself says the answer once more. Before the search, the app asks aloud, unless the
     person's own words ask for one.
@@ -50,8 +52,8 @@ defmodule Orac.Chat.Server do
 
   require Logger
 
-  alias Orac.{Chat, Clock, HomeAssistant, House, ShoppingList, Timers, Weather}
-  alias Orac.Chat.{Aloud, Call, Prompt, Reply, Search, Turn, Words}
+  alias Orac.{Alarms, Chat, Clock, HomeAssistant, House, ShoppingList, Timers, Weather}
+  alias Orac.Chat.{AlarmWords, Aloud, Call, Prompt, Reply, Search, Turn, Words}
   alias Orac.Claude.Model
   alias Orac.House.Room
 
@@ -106,6 +108,7 @@ defmodule Orac.Chat.Server do
     :now,
     :ask,
     :intent,
+    :alarms,
     :system,
     :turn,
     :step,
@@ -180,7 +183,7 @@ defmodule Orac.Chat.Server do
     own, so that time passes only when the test says so.
   - `:now`: a function that gives the time by the clock of the house, as `Orac.Clock.now/0` does.
   - `:ask`: a function that asks Home Assistant something, as `Orac.HomeAssistant.ask/2` does. `:intent` is one for the timers, as
-    `Orac.HomeAssistant.intent/3`.
+    `Orac.HomeAssistant.intent/3`. `:alarms` has the options of `Orac.Alarms.carry_out/3`.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
@@ -204,6 +207,7 @@ defmodule Orac.Chat.Server do
       now: Keyword.get(opts, :now, &Clock.now/0),
       ask: Keyword.get(opts, :ask, &HomeAssistant.ask/2),
       intent: Keyword.get(opts, :intent, &HomeAssistant.intent/3),
+      alarms: Keyword.get(opts, :alarms, []),
       rooms: House.rooms(house)
     }
 
@@ -462,8 +466,18 @@ defmodule Orac.Chat.Server do
   # A voice assistant also hears a film. Claude then says nothing, and it does not hear that sentence again.
   defp finish(state, content) do
     turn = Turn.finish(state.turn, content)
-    history = if turn.text == "" and turn.answers == 0, do: turn.before, else: turn.messages
-    end_aloud(%{state | turn: turn}, history)
+    state = %{state | turn: turn}
+
+    cond do
+      turn.text != "" or turn.answers > 0 ->
+        end_aloud(state, turn.messages)
+
+      call = after_a_ring(state, &Reply.perhaps_after_a_ring/1) ->
+        ask_for_the_ring(state, call, :silence)
+
+      true ->
+        end_aloud(state, turn.before)
+    end
   end
 
   defp send_back(state, content) do
@@ -475,13 +489,30 @@ defmodule Orac.Chat.Server do
     end
   end
 
-  defp trouble(state, reason), do: trouble(state, reason, Turn.break_off(state.turn))
+  defp trouble(state, reason) do
+    case after_a_ring(state, &Reply.after_a_ring/1) do
+      nil -> trouble(state, reason, Turn.break_off(state.turn))
+      call -> ask_for_the_ring(state, call, {:trouble, reason})
+    end
+  end
 
   defp trouble(state, reason, history) do
     state
     |> add_line(%{kind: :trouble, reason: reason})
     |> speak({:end, {:trouble, Words.trouble(reason)}, history})
   end
+
+  # What the person can want of an alarm that has just rung, as Claude would have asked for it. `read` says that of their words.
+  defp after_a_ring(%{medium: :voice, turn: %{answers: 0}, lines: lines, rooms: rooms}, read) do
+    %{text: text} = lines |> Enum.filter(&(&1.kind == :person)) |> List.last()
+
+    if what = read.(text) do
+      input = %{"do" => Atom.to_string(what)}
+      Call.read(%{"id" => "after_a_ring", "name" => "alarm", "input" => input}, rooms)
+    end
+  end
+
+  defp after_a_ring(_state, _read), do: nil
 
   # Nobody can take something out of a conversation with Claude. So after a search, the next message begins a new one.
   defp end_turn(%{turn: %{searched?: true}} = state, _history),
@@ -586,19 +617,50 @@ defmodule Orac.Chat.Server do
   defp done(state, call, outcome),
     do: next(%{state | turn: Turn.result(state.turn, call, outcome, state.now.()), step: nil})
 
-  ## The weather, the shopping list and the timers
+  ## The weather, the shopping list, the timers and the alarms
 
-  defp ask_home_assistant(state, call) do
-    way = Map.take(state, [:ask, :intent, :heard_by])
-    work = fn -> outcome(call, way) end
+  # A call of the app itself, when Claude has no answer. `instead` is what the person hears when no alarm has just rung, and after what
+  # comes of the call when one has. Claude hears nothing of it.
+  defp ask_for_the_ring(state, call, instead),
+    do: ask_home_assistant(state, call, %{instead: instead})
+
+  defp ask_home_assistant(state, call, more \\ %{}) do
+    way =
+      state |> Map.take([:ask, :intent, :alarms, :heard_by]) |> Map.put(:person, person(state))
+
+    work = fn -> outcome(call, Map.merge(way, more)) end
     task = Task.Supervisor.async_nolink(Orac.Chat.Requests, work)
-    set_time(%{state | step: {:home_assistant, %{task: task, call: call}}}, :home_assistant)
+    asked = Map.merge(more, %{task: task, call: call})
+    set_time(%{state | step: {:home_assistant, asked}}, :home_assistant)
+  end
+
+  # An alarm wants to know who that is.
+  defp person(%{turn: %{person: {_medium, room}}, heard_by: heard_by, rooms: rooms}) do
+    device = if heard_by, do: heard_by.device
+    %{device: device, room: room, rooms: Map.new(rooms, &{&1.id, &1.name})}
   end
 
   defp outcome(%{act: :weather}, %{ask: ask}), do: {:weather, Weather.read(ask)}
 
+  # "Five more minutes" can also be for the alarm that has just rung.
+  defp outcome(%{act: :timer, timer: %{do: :add, name: nil} = wish}, way) do
+    if Alarms.rang_here?(way.person, way.alarms) and not Timers.here?(way.heard_by, way.intent),
+      do: {:alarm, Alarms.ring_again(wish.seconds, way.person, way.alarms)},
+      else: {:timer, Timers.carry_out(wish, way.heard_by, way.intent)}
+  end
+
   defp outcome(%{act: :timer, timer: wish}, %{intent: intent, heard_by: heard_by}),
     do: {:timer, Timers.carry_out(wish, heard_by, intent)}
+
+  # Words that nobody understands count only where the alarm rang.
+  defp outcome(%{act: :alarm} = call, %{instead: :silence} = way) do
+    if Alarms.rang_here?(way.person, way.alarms),
+      do: outcome(call, Map.delete(way, :instead)),
+      else: {:alarm, {:error, :nothing_rang}}
+  end
+
+  defp outcome(%{act: :alarm, alarm: wish}, %{person: person, alarms: alarms}),
+    do: {:alarm, Alarms.carry_out(wish, person, alarms)}
 
   defp outcome(%{act: :list, add: [], take_off: []}, %{ask: ask}),
     do: {:list, ShoppingList.read(ask)}
@@ -613,18 +675,48 @@ defmodule Orac.Chat.Server do
   defp no_answer(%{act: :weather}), do: {:weather, {:error, :no_answer}}
   defp no_answer(%{act: :list}), do: {:list, {:error, :no_answer}}
   defp no_answer(%{act: :timer, timer: wish}), do: {:timer, Timers.no_answer(wish)}
+  defp no_answer(%{act: :alarm, alarm: wish}), do: {:alarm, Alarms.no_answer(wish)}
+
+  defp home_assistant_says(
+         %{step: {:home_assistant, %{instead: instead, call: call}}, turn: turn} = state,
+         {:alarm, result} = outcome
+       ) do
+    did = if has_rung?(result), do: [{call, outcome}], else: []
+
+    state =
+      %{state | turn: %{turn | did: did}} |> stop_time(:home_assistant) |> show_change(outcome)
+
+    case instead do
+      {:trouble, reason} -> trouble(state, reason, turn.before)
+      :silence -> end_aloud(state, turn.before)
+    end
+  end
 
   defp home_assistant_says(%{step: {:home_assistant, %{call: call}}} = state, outcome),
-    do: state |> stop_time(:home_assistant) |> show_list(outcome) |> done(call, outcome)
+    do: state |> stop_time(:home_assistant) |> show_change(outcome) |> done(call, outcome)
+
+  # When no alarm has just rung, the words were for something else. And with no Claude, nobody can hear the answer to a question.
+  defp has_rung?(:none), do: false
+  defp has_rung?({:error, :nothing_rang}), do: false
+  defp has_rung?({:which_room, _names}), do: false
+  defp has_rung?({nothing, _alarms}) when nothing in [:nothing_rings, :not_there], do: false
+  defp has_rung?(_an_alarm_rang), do: true
 
   # What came on the list has a line, and so has what went off it.
-  defp show_list(state, {:listed, change}) do
+  defp show_change(state, {:listed, change}) do
     for {text, result} <- Words.listed(change), reduce: state do
       state -> add_line(state, did(text, nil, nil, result))
     end
   end
 
-  defp show_list(state, _nothing_changed), do: state
+  # Each alarm that has changed has one too.
+  defp show_change(state, {:alarm, result}) do
+    for {room, text} <- AlarmWords.lines(result), reduce: state do
+      state -> add_line(state, did(text, room, AlarmWords.name(), :ok))
+    end
+  end
+
+  defp show_change(state, _nothing_changed), do: state
 
   ## The web
 
@@ -735,10 +827,15 @@ defmodule Orac.Chat.Server do
     leave_turn(state, Turn.result(state.turn, press.call, pressed, state.now.()), why)
   end
 
-  # A change of the shopping list or of a timer can be out by then, so nobody knows what is there.
+  defp leave(%{step: {:home_assistant, %{trouble: _reason}}, turn: turn} = state, _why) do
+    stop_request(state)
+    state |> stop_time(:home_assistant) |> end_turn(turn.before)
+  end
+
+  # A change of the shopping list, of a timer or of an alarm can be done by then, so nobody knows what is there.
   defp leave(%{step: {:home_assistant, %{call: call}}} = state, why) do
     stop_request(state)
-    outcome = if call.act in [:list, :timer], do: no_answer(call), else: why
+    outcome = if call.act in [:list, :timer, :alarm], do: no_answer(call), else: why
     state = stop_time(state, :home_assistant)
     leave_turn(state, Turn.result(state.turn, call, outcome, state.now.()), why)
   end
@@ -787,7 +884,8 @@ defmodule Orac.Chat.Server do
 
   ## Pushes and presses
 
-  defp carry_out(state, %{act: :list} = call), do: ask_home_assistant(state, call)
+  defp carry_out(state, %{act: act} = call) when act in [:list, :alarm],
+    do: ask_home_assistant(state, call)
 
   # A page cannot ring.
   defp carry_out(%{heard_by: nil} = state, %{act: :timer} = call),
@@ -1074,6 +1172,7 @@ defmodule Orac.Chat.Server do
   defp subject(%{act: :weather}), do: "weather"
   defp subject(%{act: :list}), do: "shopping list"
   defp subject(%{act: :timer}), do: "timers"
+  defp subject(%{act: :alarm}), do: "alarms"
 
   # The process that waits for Claude, for Home Assistant, or for the web.
   defp stop_request(%{step: {_waits_for, %{task: task}}}), do: Task.shutdown(task, :brutal_kill)

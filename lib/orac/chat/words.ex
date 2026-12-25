@@ -9,7 +9,7 @@ defmodule Orac.Chat.Words do
   """
 
   alias Orac.{Chat, Claude, ShoppingList}
-  alias Orac.Chat.Call
+  alias Orac.Chat.{AlarmWords, Call}
   alias Orac.House.Room
 
   @doc "Why no answer of Claude came, or not all of it."
@@ -32,17 +32,11 @@ defmodule Orac.Chat.Words do
 
   @doc "The line that asks a person about this call. `question/1` has its words."
   @spec ask(Call.t(), [Room.t()]) :: Chat.line()
-  def ask(%{act: :list} = call, _rooms) do
-    %{
-      kind: :ask,
-      room: nil,
-      device: nil,
-      goes_off: [],
-      text: change(call),
-      way: nil,
-      on?: true,
-      answer: nil
-    }
+  def ask(%{act: :list} = call, _rooms), do: ask_about(nil, change(call))
+
+  def ask(%{act: :alarm, alarm: wish}, rooms) do
+    room = Enum.find_value(rooms, &if(&1.id == wish.room, do: &1.name))
+    ask_about(AlarmWords.name(), AlarmWords.wish(wish, room))
   end
 
   def ask(%{room: room, device: device} = call, rooms) do
@@ -54,6 +48,19 @@ defmodule Orac.Chat.Words do
       text: Call.text(call),
       way: Call.way(call),
       on?: not Call.off?(call, rooms),
+      answer: nil
+    }
+  end
+
+  defp ask_about(device, text) do
+    %{
+      kind: :ask,
+      room: nil,
+      device: device,
+      goes_off: [],
+      text: text,
+      way: nil,
+      on?: true,
       answer: nil
     }
   end
@@ -101,10 +108,11 @@ defmodule Orac.Chat.Words do
 
   @doc """
   What a line is about: a whole room, or one device in it. For an activity that turns more off, it is all of that. A line with
-  no room is about the shopping list.
+  no room and no device is about the shopping list. An alarm stands there as a device, and its room can be unknown.
   """
   @spec place(Chat.line()) :: String.t()
-  def place(%{room: nil}), do: "Shopping list"
+  def place(%{room: nil, device: nil}), do: "Shopping list"
+  def place(%{room: nil, device: device}), do: device
   def place(%{kind: :ask, way: :off, goes_off: [_ | _] = names}), do: join(names)
   def place(%{room: room, device: nil}), do: room
   def place(%{room: room, device: device}), do: "#{room}, #{device}"

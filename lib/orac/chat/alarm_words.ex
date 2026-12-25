@@ -1,0 +1,545 @@
+defmodule Orac.Chat.AlarmWords do
+  @moduledoc """
+  What Orac says about alarms (`Orac.Alarms`), aloud and on a page. Claude reads the same words as the result of its call.
+
+  A time goes as people say it, eg `"half past seven tomorrow morning"`. The room is there only when it is not the one of the person,
+  or when they ask which alarms are set.
+  """
+
+  import Orac.Chat.Sentence
+
+  alias Orac.{Alarms, Timers}
+  alias Orac.Chat.Words
+
+  # Nobody wants to hear more alarms than that.
+  @most 5
+
+  @days ~w(Monday Tuesday Wednesday Thursday Friday Saturday Sunday)
+  @months ~w(January February March April May June July August September October November December)
+
+  @doc "What a line of the chat calls an alarm, in the place of a device."
+  @spec name() :: String.t()
+  def name, do: "Alarm"
+
+  @doc "What a page shows of a change, eg `\"Set for seven tomorrow morning\"`, with the name of the room, or `nil`."
+  @spec lines(Alarms.result()) :: [{room :: String.t() | nil, String.t()}]
+  def lines({:set, alarm, _notes}), do: [{alarm.room, "Set for #{rings(alarm)}"}]
+
+  def lines({:changed, alarm, before, _notes}) do
+    from =
+      cond do
+        same_days?(alarm, before) -> " from #{time_beside(before, alarm)}"
+        same_time?(alarm, before) -> ""
+        true -> " from #{rings(before)}"
+      end
+
+    [{alarm.room, "Changed#{from} to #{rings(alarm)}#{but_not(alarm)}"}]
+  end
+
+  def lines({:moved, %{days: days} = alarm, _each, days, _notes}),
+    do: [{alarm.room, "Changed to #{time(alarm)}, only #{day(alarm)}"}]
+
+  def lines({:moved, alarm, _each, nil, _notes}), do: lines({:set, alarm, []})
+
+  def lines({:moved, alarm, each, days, _notes}),
+    do: lines({:set, alarm, []}) ++ [{each.room, without_the_day(each, days)}]
+
+  def lines({:skipped, alarms, _others, _next}), do: for(alarm <- alarms, do: skipped(alarm))
+  def lines({:cancelled, alarms, _next, _elsewhere}), do: Enum.map(alarms, &cancelled/1)
+  def lines({:snoozed, seconds, room}), do: [{room, again(seconds)}]
+  def lines({:stopped, true, _next}), do: [{nil, "Does not ring again"}]
+  def lines({:rings_on, room, :not_again}), do: [{room, "Does not ring again"}]
+  def lines({:rings_on, room, seconds}) when seconds != nil, do: [{room, again(seconds)}]
+  def lines(_nothing_has_changed), do: []
+
+  defp again(seconds), do: "Rings again in #{Timers.in_words(seconds)}"
+  defp cancelled(alarm), do: {alarm.room, "Cancelled: #{rings(alarm)}"}
+
+  defp skipped(%{each: []} = alarm), do: cancelled(alarm)
+  defp skipped(alarm), do: {alarm.room, "Does not ring #{only_the_day(alarm)}"}
+
+  @doc """
+  What a page asks before Orac changes an alarm, eg `"Set an alarm for seven in the morning, each weekday"`. `room` is the name of the
+  room that the wish names, or `nil`.
+  """
+  @spec wish(Alarms.wish(), room :: String.t() | nil) :: String.t()
+  def wish(%{do: :set, minutes: nil, each: days} = wish, room),
+    do: "Set an alarm for #{wished(wish)}#{in_its_room(%{each: days, room: room})}"
+
+  def wish(%{do: :set, minutes: minutes}, room),
+    do: "Set an alarm#{in_room(room)} that rings#{after_that(minutes)}"
+
+  def wish(%{do: :change, old_time: time, old_day: day} = wish, room) do
+    which = if time || day, do: " for #{wished(%{time: time, day: day, each: []})}", else: ""
+    "Change the alarm#{which}#{in_room(room)} to #{wished(wish)}"
+  end
+
+  def wish(%{do: :cancel, time: nil, day: nil, each: []}, room),
+    do: "Cancel the alarm#{in_room(room)}"
+
+  def wish(%{do: :cancel, each: days} = wish, room),
+    do: "Cancel the alarm for #{wished(wish)}#{in_its_room(%{each: days, room: room})}"
+
+  def wish(%{do: :cancel_all, time: nil, day: nil, each: []}, room),
+    do: "Cancel all alarms#{in_room(room)}"
+
+  def wish(%{do: :cancel_all, each: days} = wish, room),
+    do: "Cancel all alarms for #{wished(wish)}#{in_its_room(%{each: days, room: room})}"
+
+  def wish(%{do: :stop}, room), do: "Stop the alarm#{in_room(room)}"
+
+  def wish(%{do: :snooze, minutes: minutes}, room),
+    do: "Let the alarm#{in_room(room)} ring again#{after_that(minutes)}"
+
+  defp after_that(nil), do: ""
+  defp after_that(minutes), do: " in #{Timers.in_words(minutes * 60)}"
+
+  defp wished(%{time: nil, day: nil, each: days}), do: each_of_them(days)
+  defp wished(%{time: nil, day: day}), do: wished_day(day)
+
+  defp wished(%{time: time, day: day, each: days}) do
+    day = if day in [nil, :today, :tomorrow], do: day, else: "on #{wished_day(day)}"
+    each = if days == [], do: "", else: ", #{each_of_them(days)}"
+    Enum.join([time_and_part(%{rings: time}) | List.wrap(day)], " ") <> each
+  end
+
+  defp each_of_them(:all), do: "each of its days"
+  defp each_of_them(days), do: "each #{days(days)}"
+
+  defp wished_day(%Date{} = date), do: weekday(date)
+  defp wished_day(number) when is_integer(number), do: weekday_name(number)
+  defp wished_day(today_or_tomorrow), do: to_string(today_or_tomorrow)
+
+  @doc "The sentences about what came of some wishes. There is none for an alarm that is not there, because Claude looks for it."
+  @spec sentences([Alarms.result()]) :: [String.t()]
+  def sentences(results) do
+    new = for {:set, alarm, _notes} <- results, do: alarm
+
+    for {result, number} <- Enum.with_index(results, 1),
+        sentence = sentence(result, Enum.drop(results, number), new),
+        do: sentence
+  end
+
+  # The wishes of one message come one after the other. What is left after this one counts only when no later one changes it.
+  defp sentence({kind, _gone, _left, _next} = result, later, new)
+       when kind in [:cancelled, :skipped, :no_alarm] do
+    if Enum.all?(later, &(lines(&1) == [])), do: sentence(result, new), else: gone(result)
+  end
+
+  defp sentence(result, _later, new), do: sentence(result, new)
+
+  # `new` has the ones that the person has set with this message. They know of these.
+  defp sentence({:set, alarm, notes}, new) do
+    notes = for note <- notes, words = note(note, alarm, new), do: words
+    Enum.join(["Alarm set for #{rings(alarm)}#{elsewhere(alarm)}." | notes], " ")
+  end
+
+  defp sentence({:already, alarm, notes}, _new),
+    do: noted("The alarm for #{in_full(alarm)} is set already.", notes)
+
+  # The person can have thought of another one. So they hear how it was before.
+  defp sentence({:changed, alarm, before, notes}, _new) do
+    place = elsewhere(alarm)
+
+    words =
+      cond do
+        same_days?(alarm, before) ->
+          "Alarm changed from #{time_beside(before, alarm)} to #{rings(alarm)}#{place}"
+
+        same_time?(alarm, before) ->
+          "The alarm for #{time_and_part(alarm)}#{elsewhere(%{alarm | each: []})} now rings each #{days(alarm.each)}" <>
+            no_longer(before.each, alarm.each)
+
+        true ->
+          "The alarm for #{in_full(before)} is now for #{rings(alarm)}"
+      end
+
+    noted("#{words}#{but_not(alarm)}.", notes)
+  end
+
+  # Only this day has another time.
+  defp sentence({:moved, %{days: days} = alarm, each, days, notes}, _new) do
+    usual = time_beside(each, alarm)
+
+    then =
+      if each.days > days,
+        do: "From #{name_of_day(each)}, it rings at #{usual} again.",
+        else: "The next one is at #{moment(each)}."
+
+    noted("Alarm changed to #{rings(alarm)}#{elsewhere(alarm)}. #{then}", notes)
+  end
+
+  defp sentence({:moved, %{each: [_ | _]} = alarm, each, nil, notes}, _new) do
+    words = "Alarm changed to #{rings(alarm)}#{elsewhere(alarm)}."
+    noted("#{words} The other days stay at #{time_beside(each, alarm)}.", notes)
+  end
+
+  defp sentence({:moved, alarm, each, days, notes}, _new) do
+    other = if days, do: without_the_day(each, days), else: "#{the_one_for(each)} stays as it is"
+    noted("Alarm set for #{rings(alarm)}#{elsewhere(alarm)}. #{other}.", notes)
+  end
+
+  defp sentence({:alarms, [alarm], notes}, _new) do
+    noted(
+      "One alarm is set, for #{rings(alarm)}#{in_its_room(alarm)}#{but_not(alarm)}.",
+      for({note, _this_one} <- notes, do: note)
+    )
+  end
+
+  defp sentence({:alarms, [%{room: room} | _others] = alarms, notes}, _new) do
+    {next, more} = Enum.split(alarms, @most)
+    more = if more == [], do: [], else: ["#{Timers.number(length(more))} more"]
+    place = if Enum.all?(alarms, &(&1.room == room)), do: in_room(room), else: ""
+
+    each =
+      for {alarm, words} <- Enum.zip(next, each_of(next, alarms)), do: words <> but_not(alarm)
+
+    words = "#{count(alarms)} alarms are set#{place}: #{in_a_row(each ++ more, "and")}."
+    Enum.join([words | notes |> Enum.map(&of_one_device/1) |> Enum.uniq()], " ")
+  end
+
+  defp sentence({kind, alarms, [], next}, _new) when kind in [:skipped, :no_alarm],
+    do: no_alarm(alarms) <> next(next)
+
+  defp sentence({kind, [alarm | _more], others, next}, _new)
+       when kind in [:skipped, :no_alarm] do
+    # The next one can be one of these.
+    next = if next not in others, do: next(next), else: ""
+    "#{does_not_ring(alarm)} #{still_set(others, alarm)}#{next}"
+  end
+
+  defp sentence({:cancelled, _alarms, next, elsewhere} = result, _new),
+    do: gone(result) <> what_is_left(next, elsewhere)
+
+  defp sentence({:snoozed, seconds, room}, _new),
+    do: "It rings again in #{Timers.in_words(seconds)}#{in_room(room)}."
+
+  defp sentence({:stopped, true, next}, _new), do: "It does not ring again.#{next(next)}"
+  defp sentence({:stopped, false, next}, _new), do: "The alarm has stopped.#{next(next)}"
+
+  defp sentence({:nothing_rings, [alarm]}, _new),
+    do: "No alarm rings now. The one for #{in_full(alarm)} is still set."
+
+  defp sentence({:nothing_rings, alarms}, _new),
+    do: "No alarm rings now. #{count(alarms)} are still set."
+
+  defp sentence({:rings_on, room, then}, _new) do
+    then =
+      case then do
+        nil -> ""
+        :not_again -> ", and then not again"
+        seconds -> ", and again in #{Timers.in_words(seconds)}"
+      end
+
+    "It rings until somebody stops it at the voice device#{in_room(room)}#{then}."
+  end
+
+  defp sentence({:which_days, alarm}, _new) do
+    question = "only #{only_the_day(alarm)}, or each #{days(alarm.each)}?"
+
+    if alarm.here? or alarm.room == nil,
+      do: capital(question),
+      else: "The alarm in #{alarm.room}: #{question}"
+  end
+
+  defp sentence({:which, alarms}, _new) when length(alarms) > @most,
+    do: "There are #{Timers.number(length(alarms))} alarms. Which one?"
+
+  defp sentence({:which, alarms}, _new),
+    do: "Which one: #{alarms |> each_of(alarms) |> in_a_row("or")}?"
+
+  defp sentence({:which_room, rooms}, _new), do: "Which room: #{in_a_row(rooms, "or")}?"
+  defp sentence({:not_there, _alarms}, _new), do: nil
+  defp sentence(:none, _new), do: "No alarm is set."
+
+  defp sentence({:error, :no_clock}, _new),
+    do:
+      "Orac does not know the time here, so it cannot set an alarm. Use the alarm of your phone."
+
+  defp sentence({:error, :no_device}, _new),
+    do: "Only a voice device can ring, and this home has none. Use the alarm of your phone."
+
+  defp sentence({:error, {:none_in, room}}, _new),
+    do: "There is no voice device in #{room}, so the alarm is not set."
+
+  defp sentence({:error, :no_rooms}, _new),
+    do: "The voice devices need a room in Home Assistant first, so the alarm is not set."
+
+  defp sentence({:error, {:cannot, nil}}, _new),
+    do: "The voice device cannot ring, so the alarm is not set."
+
+  defp sentence({:error, {:cannot, room}}, _new),
+    do: "The voice device in #{room} cannot ring, so the alarm is not set."
+
+  defp sentence({:error, {:over, alarm}}, _new), do: "#{capital(rings(alarm))} is over already."
+  defp sentence({:error, :nothing_rang}, _new), do: "No alarm has just rung."
+
+  defp sentence({:error, :not_kept}, _new),
+    do: "Orac cannot write the alarms down, so nothing has changed."
+
+  defp sentence({:error, :not_known}, _new),
+    do: "The voice devices do not answer now, so the alarm is not set."
+
+  defp sentence({:error, :no_answer}, _new), do: "The alarms do not answer now."
+  defp sentence({:error, :perhaps_not_set}, _new), do: "The alarm may not be set."
+  defp sentence({:error, :perhaps_not_changed}, _new), do: "The alarm may not have changed."
+
+  defp noted(words, notes), do: Enum.join([words | Enum.map(notes, &of_its_device/1)], " ")
+
+  defp note({:others, others}, alarm, new),
+    do: if(others -- new != [], do: still_set(others -- new, alarm))
+
+  defp note(note, _alarm, _new), do: of_its_device(note)
+
+  defp of_its_device(:away), do: "Its voice device does not answer now."
+  defp of_its_device(:gone), do: "Its voice device is gone, so it cannot ring."
+  defp of_its_device(:silent), do: "Its sound is off now, so nobody would hear it."
+
+  defp of_its_device(:late),
+    do: "It has not rung yet, because its voice device does not answer."
+
+  defp of_its_device(:other_zone),
+    do: "Orac has another time zone than Home Assistant, so it can ring at the wrong time."
+
+  # The same when the person hears of several alarms.
+  defp of_one_device({:away, %{room: room}}),
+    do: "The voice device#{in_room(room)} does not answer now."
+
+  defp of_one_device({:gone, %{room: room}}),
+    do: "The voice device#{in_room(room)} is gone, so no alarm rings there."
+
+  defp of_one_device({:silent, %{room: room}}),
+    do: "The sound of the voice device#{in_room(room)} is off now, so nobody would hear it."
+
+  defp of_one_device({:late, alarm}),
+    do:
+      "The one for #{in_full(alarm)} has not rung yet, because its voice device does not answer."
+
+  defp of_one_device({:other_zone, _alarm}),
+    do: "Orac has another time zone than Home Assistant, so they can ring at the wrong time."
+
+  defp still_set(others, alarm) do
+    case Enum.map(others, &time_beside(&1, alarm)) do
+      [one] -> "The one for #{one} is still set."
+      several -> "The ones for #{Words.join(several)} are still set."
+    end
+  end
+
+  # The other one rings on the same day.
+  defp time_beside(other, alarm),
+    do: if(part(other) == part(alarm), do: time(other), else: time_and_part(other))
+
+  # What has gone, without a word on what is left.
+  defp gone({:cancelled, [alarm], _next, _elsewhere}),
+    do: "Alarm for #{in_full(alarm)} cancelled."
+
+  defp gone({:cancelled, alarms, _next, _elsewhere}),
+    do: "#{count(alarms)} alarms cancelled#{in_rooms(alarms, ", ")}."
+
+  defp gone({:skipped, [alarm], _others, _next}), do: does_not_ring(alarm)
+  defp gone({_kind, alarms, _others, _next}), do: no_alarm(alarms)
+
+  defp does_not_ring(alarm),
+    do:
+      "The alarm for #{time(alarm)}#{elsewhere(%{alarm | each: []})} does not ring #{day(alarm)}."
+
+  defp no_alarm([alarm | _more] = alarms),
+    do: "No alarm #{only_the_day(alarm)}#{in_rooms(alarms, " ")}."
+
+  # A person hears it when Orac took the wrong one.
+  defp what_is_left(nil, 0), do: " No alarm is set now."
+  defp what_is_left(nil, 1), do: " One more is set in another room."
+
+  defp what_is_left(nil, more),
+    do: " #{capital(Timers.number(more))} more are set in other rooms."
+
+  defp what_is_left(next, _elsewhere), do: next(next)
+
+  defp next(nil), do: ""
+
+  defp next(alarm),
+    do: " The next one is at #{moment(alarm)}#{elsewhere(%{alarm | each: []})}."
+
+  defp count(alarms), do: alarms |> length() |> Timers.number() |> capital()
+
+  # ---- When and where an alarm rings
+
+  # The same alarm on another day.
+  defp on_the_day(alarm, days),
+    do: %{alarm | rings: NaiveDateTime.add(alarm.rings, days - alarm.days, :day), days: days}
+
+  defp without_the_day(each, days),
+    do: "#{the_one_for(each)} does not ring #{only_the_day(on_the_day(each, days))}"
+
+  defp the_one_for(%{each: days}), do: "The one for each #{days(days)}"
+
+  # Whether only the time of the clock is another one.
+  defp same_days?(%{each: []} = alarm, before), do: {[], alarm.days} == {before.each, before.days}
+  defp same_days?(%{each: days}, before), do: days == before.each
+
+  # Whether one that repeats only has other days.
+  defp same_time?(%{each: [_ | _]} = alarm, %{each: [_ | _]} = before),
+    do: time_and_part(alarm) == time_and_part(before)
+
+  defp same_time?(_alarm, _before), do: false
+
+  # Somebody who said "at weekends too", or "not on Fridays", has to hear when most of the other days are gone.
+  defp no_longer(before, now) do
+    gone = before -- now
+    if length(gone) > length(before -- gone), do: ", and no longer each #{days(gone)}", else: ""
+  end
+
+  # The days on which one that repeats does not ring.
+  defp but_not(%{except: []}), do: ""
+
+  defp but_not(%{except: days} = alarm) do
+    {next, more} = Enum.split(days, @most)
+    more = if more == [], do: [], else: ["on #{Timers.number(length(more))} more days"]
+    next = for day <- next, do: only_the_day(on_the_day(alarm, day))
+    ", but not #{in_a_row(next ++ more, "or")}"
+  end
+
+  # `among` are all that the person hears of together. When these are in several rooms, each one has its room.
+  defp each_of(alarms, among) do
+    several? = among |> Enum.uniq_by(& &1.room) |> length() > 1
+    for alarm <- alarms, do: rings(alarm) <> if(several?, do: in_its_room(alarm), else: "")
+  end
+
+  # In the middle of a sentence. After the days, a voice has to stop for a moment.
+  defp in_full(%{each: days} = alarm),
+    do: rings(alarm) <> elsewhere(alarm) <> if(days == [], do: "", else: ",")
+
+  defp elsewhere(%{here?: true}), do: ""
+  defp elsewhere(alarm), do: in_its_room(alarm)
+
+  # Somebody who hears of several at once has to know when they were somebody else's.
+  defp in_rooms(alarms, before) do
+    rooms = for %{here?: false, room: "" <> room} <- alarms, uniq: true, do: room
+    if rooms == [], do: "", else: "#{before}in #{Words.join(rooms)}"
+  end
+
+  defp in_its_room(%{each: [_ | _], room: "" <> room}), do: ", in #{room}"
+  defp in_its_room(%{room: room}), do: in_room(room)
+
+  defp in_room(nil), do: ""
+  defp in_room(room), do: " in #{room}"
+
+  defp rings(%{each: []} = alarm), do: moment(alarm)
+  defp rings(%{each: days} = alarm), do: "#{time_and_part(alarm)}, each #{days(days)}"
+
+  defp moment(alarm), do: "#{time(alarm)} #{day(alarm)}"
+
+  defp days([1, 2, 3, 4, 5]), do: "weekday"
+  defp days([1, 2, 3, 4, 5, 6, 7]), do: "day"
+
+  defp days(days) do
+    case {Enum.to_list(1..7) -- days, in_one_run(days)} do
+      {[the_other_one], _run} -> "day except #{weekday_name(the_other_one)}"
+      {_others, [first, _, _ | _] = run} -> day_from_to(first, List.last(run))
+      _several -> days |> Enum.map(&weekday_name/1) |> Words.join()
+    end
+  end
+
+  defp day_from_to(first, last), do: "day from #{weekday_name(first)} to #{weekday_name(last)}"
+
+  # The days in a row, eg Friday to Sunday, also over the end of the week. It is `nil` when there is a gap.
+  defp in_one_run(days) do
+    in_a_row? = fn run -> run |> Enum.chunk_every(2, 1, :discard) |> Enum.all?(&next_day?/1) end
+
+    0..(length(days) - 1)
+    |> Enum.map(&(Enum.drop(days, &1) ++ Enum.take(days, &1)))
+    |> Enum.find(in_a_row?)
+  end
+
+  defp next_day?([day, next]), do: rem(day, 7) + 1 == next
+
+  defp weekday_name(number), do: Enum.at(@days, number - 1)
+
+  # The day with its part, eg "tomorrow morning".
+  defp day(%{rings: rings, days: days} = alarm) do
+    case part(alarm) do
+      nil -> only_the_day(alarm)
+      part when days == 0 -> "this #{part}"
+      part when days in -1..6 -> "#{only_the_day(alarm)} #{part}"
+      part -> "in the #{part} #{on(rings)}"
+    end
+  end
+
+  # Midnight belongs to the evening before it.
+  defp only_the_day(%{rings: %{hour: 0, minute: 0} = rings, days: days} = alarm) do
+    case days - 1 do
+      0 ->
+        "tonight"
+
+      before ->
+        only_the_day(%{alarm | rings: NaiveDateTime.add(rings, -1, :minute), days: before})
+    end
+  end
+
+  # At night, a person calls the same day "today", "tomorrow" and "the morning". So they hear its name.
+  defp only_the_day(%{night?: true, days: 0} = alarm) do
+    case part(alarm) do
+      nil -> "today"
+      part -> "this #{part}"
+    end
+  end
+
+  defp only_the_day(%{night?: true, days: 1, rings: rings}), do: on_the_weekday(rings)
+  defp only_the_day(%{days: -1}), do: "yesterday"
+  defp only_the_day(%{days: 0}), do: "today"
+  defp only_the_day(%{days: 1}), do: "tomorrow"
+  defp only_the_day(%{rings: rings, days: days}) when days in 2..6, do: on_the_weekday(rings)
+  defp only_the_day(%{rings: rings}), do: on(rings)
+
+  # As in "from Thursday".
+  defp name_of_day(alarm), do: alarm |> only_the_day() |> String.replace_prefix("on ", "")
+
+  defp on_the_weekday(date), do: "on #{weekday_name(Date.day_of_week(date))}"
+
+  # A day of another week.
+  defp on(date), do: "on #{weekday(date)}"
+
+  defp weekday(%{day: day, month: month} = date) do
+    "#{weekday_name(Date.day_of_week(date))} the #{day}#{ending(day)} of #{Enum.at(@months, month - 1)}"
+  end
+
+  defp ending(day) when day in [1, 21, 31], do: "st"
+  defp ending(day) when day in [2, 22], do: "nd"
+  defp ending(day) when day in [3, 23], do: "rd"
+  defp ending(_day), do: "th"
+
+  defp time_and_part(alarm) do
+    case part(alarm) do
+      nil -> time(alarm)
+      part -> "#{time(alarm)} in the #{part}"
+    end
+  end
+
+  defp part(%{rings: %{hour: hour, minute: 0}}) when hour in [0, 12], do: nil
+  defp part(%{rings: %{hour: hour}}) when hour < 12, do: "morning"
+  defp part(%{rings: %{hour: hour}}) when hour < 18, do: "afternoon"
+  defp part(_alarm), do: "evening"
+
+  # ---- The time of the clock
+
+  defp time(%{rings: %{hour: 0, minute: 0}}), do: "midnight"
+  defp time(%{rings: %{hour: 12, minute: 0}}), do: "noon"
+  defp time(%{rings: %{hour: hour, minute: 0}}), do: hour(hour)
+  defp time(%{rings: %{hour: hour, minute: 15}}), do: "quarter past #{hour(hour)}"
+  defp time(%{rings: %{hour: hour, minute: 30}}), do: "half past #{hour(hour)}"
+  defp time(%{rings: %{hour: hour, minute: 45}}), do: "quarter to #{hour(hour + 1)}"
+
+  defp time(%{rings: %{hour: hour, minute: minute}}) when minute < 30,
+    do: "#{minutes(minute)} past #{hour(hour)}"
+
+  defp time(%{rings: %{hour: hour, minute: minute}}),
+    do: "#{minutes(60 - minute)} to #{hour(hour + 1)}"
+
+  defp hour(hour) when rem(hour, 12) == 0, do: "twelve"
+  defp hour(hour), do: Timers.number(rem(hour, 12))
+
+  # "Ten past seven", but "seven minutes past seven".
+  defp minutes(1), do: "one minute"
+  defp minutes(count) when rem(count, 5) == 0, do: Timers.number(count)
+  defp minutes(count), do: "#{Timers.number(count)} minutes"
+end

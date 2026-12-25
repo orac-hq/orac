@@ -52,6 +52,9 @@ defmodule Orac.HomeAssistant.StandIn do
       StandIn.cut_power("light.living_room_ceiling")
       StandIn.give_power("light.living_room_ceiling")
 
+      # An alarm rings on the voice device in the bedroom, and somebody there stops it.
+      StandIn.stop_ring()
+
   An activity takes 3 seconds to start. The option `:start_time` changes that, in milliseconds. A
   hub starts one activity at a time, and the next push waits for the end of that start. A push on the
   activity that the hub names already does nothing. Home Assistant is done with a push when the start ends, and the hub
@@ -93,7 +96,9 @@ defmodule Orac.HomeAssistant.StandIn do
 
   The house is in Great Britain, and its clock is the one of this computer. It has a forecast of the weather
   (`Orac.HomeAssistant.MadeUpWeather`) and a shopping list. The option `:shopping` has the things that are on it at the start.
-  None of its devices can take a timer.
+
+  When the house has a bedroom, a voice device stands there (`Orac.HomeAssistant.MadeUpVoice`). It takes a new timer, and rings at
+  its end. It takes no other wish about a timer, and no other device takes any.
   """
 
   @behaviour Orac.HomeAssistant
@@ -103,7 +108,7 @@ defmodule Orac.HomeAssistant.StandIn do
   require Logger
 
   alias Orac.{Files.Word, Harmony}
-  alias Orac.HomeAssistant.{Inventory, MadeUpWeather}
+  alias Orac.HomeAssistant.{Inventory, MadeUpVoice, MadeUpWeather}
   alias Orac.House.{Appliance, Key, OnOff, Plan, TypedText}
 
   @services ~w(turn_on turn_off send_command volume_set volume_mute select_source webostv.button media_play media_pause
@@ -118,6 +123,7 @@ defmodule Orac.HomeAssistant.StandIn do
     "light.garden" => ["onoff"]
   }
   @on_at_the_start ["switch.living_room_christmas_tree", "switch.kitchen_freezer"]
+  @voice MadeUpVoice.device()
   @list "todo.shopping_list"
   @shopping ["Bread", "6 eggs"]
 
@@ -144,6 +150,10 @@ defmodule Orac.HomeAssistant.StandIn do
 
   @impl Orac.HomeAssistant
   def intent(_options, "HassTimerStatus", _fields, _device), do: {:ok, %{"timers" => []}}
+
+  def intent(options, "HassStartTimer", %{seconds: seconds}, @voice),
+    do: options |> Keyword.get(:name, __MODULE__) |> Orac.call({:timer, seconds})
+
   def intent(_options, _another_one, _fields, _device), do: {:error, "failed_to_handle"}
 
   @impl Orac.HomeAssistant
@@ -216,6 +226,10 @@ defmodule Orac.HomeAssistant.StandIn do
   @spec give_power(String.t(), GenServer.server()) :: :ok
   def give_power(entity, server \\ __MODULE__), do: Orac.call(server, {:give_power, entity})
 
+  @doc "Stops the ring of the voice device, as a person does there."
+  @spec stop_ring(GenServer.server()) :: :ok
+  def stop_ring(server \\ __MODULE__), do: Orac.call(server, :stop_ring)
+
   @impl GenServer
   def init(opts) do
     start_time = Keyword.get(opts, :start_time, 3_000)
@@ -248,6 +262,7 @@ defmodule Orac.HomeAssistant.StandIn do
       texts: %{},
       went_off: %{},
       shopping: for(name <- Keyword.get(opts, :shopping, @shopping), do: to_buy(name)),
+      voice: MadeUpVoice.new(DateTime.utc_now()),
       answering?: true,
       miss_next_start?: false,
       miss_next_television?: false,
@@ -292,11 +307,19 @@ defmodule Orac.HomeAssistant.StandIn do
       end
 
     {more_areas, more_things} = Enum.unzip(more)
+    areas = Enum.uniq_by(areas ++ Enum.reject(more_areas, &is_nil/1), & &1.id)
+    voice = areas |> Enum.map(& &1.id) |> MadeUpVoice.entities() |> Enum.map(&part_of_the_voice/1)
 
     %Inventory{
-      areas: Enum.uniq_by(areas ++ Enum.reject(more_areas, &is_nil/1), & &1.id),
-      things: Enum.uniq_by(things ++ Enum.concat(more_things), & &1.id)
+      areas: areas,
+      things: Enum.uniq_by(things ++ Enum.concat(more_things) ++ voice, & &1.id)
     }
+  end
+
+  # A person sees no card and no file for any of these.
+  defp part_of_the_voice({entity, own_name, area}) do
+    part = %{own_name: own_name, device: @voice, integration: "esphome", part?: true}
+    entity |> listed("Bedroom Voice " <> own_name, area) |> Map.merge(part)
   end
 
   defp area(name), do: %{id: Word.slug(name), name: name}
@@ -307,6 +330,7 @@ defmodule Orac.HomeAssistant.StandIn do
       entity: entity,
       name: name,
       device_name: nil,
+      own_name: nil,
       class: nil,
       inputs: nil,
       area: area,
@@ -364,9 +388,11 @@ defmodule Orac.HomeAssistant.StandIn do
     {:reply, {:ok, %{}}, state}
   end
 
-  # The questions about the weather and the shopping list. The real one gives all its entities here.
-  def handle_call({:ask, "get_states", _nothing}, _from, state),
-    do: {:reply, {:ok, MadeUpWeather.states(DateTime.utc_now())}, state}
+  # The questions about the weather, the voice device and the shopping list. The real one gives all its entities here.
+  def handle_call({:ask, "get_states", _nothing}, _from, state) do
+    states = MadeUpWeather.states(DateTime.utc_now()) ++ MadeUpVoice.states(state.voice)
+    {:reply, {:ok, states}, state}
+  end
 
   def handle_call({:ask, "config/entity_registry/list", _nothing}, _from, state) do
     list = %{"entity_id" => @list, "platform" => "shopping_list", "disabled_by" => nil}
@@ -392,6 +418,16 @@ defmodule Orac.HomeAssistant.StandIn do
     %{service_data: %{type: type}} = fields
     {:reply, {:ok, MadeUpWeather.forecast(type, DateTime.utc_now())}, state}
   end
+
+  def handle_call({:timer, _seconds}, _from, %{answering?: false} = state),
+    do: {:reply, {:error, :down}, state}
+
+  def handle_call({:timer, seconds}, _from, state) do
+    Process.send_after(self(), :the_timer_ends, seconds * 1_000)
+    {:reply, {:ok, %{}}, state}
+  end
+
+  def handle_call(:stop_ring, _from, state), do: {:reply, :ok, voice_rings(state, false)}
 
   def handle_call({:states, _plans}, _from, %{answering?: false} = state),
     do: {:reply, {:error, :down}, state}
@@ -498,6 +534,11 @@ defmodule Orac.HomeAssistant.StandIn do
     state = if is_map_key(state.no_power, action.entity), do: state, else: act(state, action)
     tell(state, {:done, action})
     {:noreply, state}
+  end
+
+  def handle_info(:the_timer_ends, state) do
+    Logger.info("The voice device in the bedroom rings")
+    {:noreply, voice_rings(state, true)}
   end
 
   def handle_info({:timeout, timer, {speaker, says, source}}, state) do
@@ -1094,6 +1135,9 @@ defmodule Orac.HomeAssistant.StandIn do
     tell(state, {:state, entity, report})
     put_in(state.reports[entity], report)
   end
+
+  defp voice_rings(state, rings?),
+    do: update_in(state.voice, &MadeUpVoice.ring(&1, rings?, DateTime.utc_now()))
 
   defp tell(%{answering?: true, owner: owner}, event), do: send(owner, {:home_assistant, event})
   defp tell(_state, _event), do: :not_answering

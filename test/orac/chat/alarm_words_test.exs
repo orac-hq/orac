@@ -1,0 +1,642 @@
+defmodule Orac.Chat.AlarmWordsTest do
+  use ExUnit.Case, async: true
+
+  alias Orac.Chat.AlarmWords
+
+  # A Tuesday.
+  @today ~D[2026-02-03]
+  @weekdays [1, 2, 3, 4, 5]
+
+  test "success: a time goes as people say it" do
+    for {time, words} <- [
+          {~T[07:00:00], "seven"},
+          {~T[07:15:00], "quarter past seven"},
+          {~T[06:30:00], "half past six"},
+          {~T[06:45:00], "quarter to seven"},
+          {~T[07:10:00], "ten past seven"},
+          {~T[07:07:00], "seven minutes past seven"},
+          {~T[07:01:00], "one minute past seven"},
+          {~T[07:55:00], "five to eight"},
+          {~T[07:38:00], "22 minutes to eight"},
+          {~T[11:45:00], "quarter to twelve"},
+          {~T[00:30:00], "half past twelve"}
+        ],
+        do:
+          assert(
+            {time, says({:changed, alarm(1, time), alarm(1, ~T[05:00:00]), []})} ==
+              {time, "Alarm changed from five to #{words} tomorrow morning."}
+          )
+  end
+
+  test "success: the day is as near as the person thinks of it" do
+    for {days, time, words} <- [
+          {0, ~T[00:20:00], "20 past twelve this morning"},
+          {0, ~T[14:00:00], "two this afternoon"},
+          {0, ~T[21:00:00], "nine this evening"},
+          {1, ~T[18:30:00], "half past six tomorrow evening"},
+          {4, ~T[09:00:00], "nine on Saturday morning"},
+          {7, ~T[09:00:00], "nine in the morning on Tuesday the 10th of February"},
+          {27, ~T[12:30:00], "half past twelve in the afternoon on Monday the 2nd of March"},
+          {48, ~T[12:00:00], "noon on Monday the 23rd of March"},
+          {0, ~T[12:00:00], "noon today"},
+          {1, ~T[12:00:00], "noon tomorrow"}
+        ],
+        do:
+          assert({days, says({:set, alarm(days, time), []})} == {days, "Alarm set for #{words}."})
+  end
+
+  test "success: midnight belongs to the evening before it" do
+    for {days, words} <- [
+          {1, "midnight tonight"},
+          {2, "midnight tomorrow"},
+          {3, "midnight on Thursday"},
+          {29, "midnight on Tuesday the 3rd of March"}
+        ],
+        do:
+          assert(
+            {days, says({:set, alarm(days, ~T[00:00:00]), []})} ==
+              {days, "Alarm set for #{words}."}
+          )
+  end
+
+  test "success: one that repeats has its days" do
+    for {days, words} <- [
+          {@weekdays, "each weekday"},
+          {[1, 2, 3, 4, 5, 6, 7], "each day"},
+          {[6, 7], "each Saturday and Sunday"},
+          {[1, 2, 3, 4, 5, 6], "each day except Sunday"},
+          {[1, 3, 5], "each Monday, Wednesday, and Friday"}
+        ] do
+      alarm = alarm(1, ~T[06:30:00], each: days)
+      assert says({:set, alarm, []}) == "Alarm set for half past six in the morning, #{words}."
+    end
+
+    noon = alarm(1, ~T[12:00:00], each: @weekdays, here?: false)
+    assert says({:set, noon, []}) == "Alarm set for noon, each weekday, in Loft."
+  end
+
+  test "success: the room is there when it is another one" do
+    seven = alarm(1, ~T[07:00:00], here?: false)
+    assert says({:set, seven, []}) == "Alarm set for seven tomorrow morning in Loft."
+    assert says({:set, %{seven | room: nil}, []}) == "Alarm set for seven tomorrow morning."
+
+    assert says({:already, seven, []}) ==
+             "The alarm for seven tomorrow morning in Loft is set already."
+  end
+
+  test "success: before a person trusts a new one, they hear what is wrong with it" do
+    seven = alarm(1, ~T[07:00:00])
+
+    assert says({:set, seven, [:away]}) ==
+             "Alarm set for seven tomorrow morning. Its voice device does not answer now."
+
+    assert says({:set, seven, [:silent]}) ==
+             "Alarm set for seven tomorrow morning. Its sound is off now, so nobody would hear it."
+
+    assert says({:already, seven, [:silent]}) ==
+             "The alarm for seven tomorrow morning is set already. Its sound is off now, so nobody would hear it."
+
+    assert says({:changed, seven, alarm(1, ~T[06:00:00]), [:gone]}) ==
+             "Alarm changed from six to seven tomorrow morning. Its voice device is gone, so it cannot ring."
+
+    assert says({:moved, seven, alarm(2, ~T[06:30:00], each: @weekdays), 1, [:away]}) ==
+             "Alarm changed to seven tomorrow morning. From Thursday, it rings at half past six again. " <>
+               "Its voice device does not answer now."
+
+    assert says({:set, seven, [:away, :other_zone]}) ==
+             "Alarm set for seven tomorrow morning. Its voice device does not answer now. " <>
+               "Orac has another time zone than Home Assistant, so it can ring at the wrong time."
+  end
+
+  # At one in the night, nobody can be sure which morning is "tomorrow morning".
+  test "success: after midnight, the morning that comes is \"this morning\", and the one after it has its name" do
+    [this, next] = for days <- [0, 1], do: alarm(days, ~T[07:00:00], night?: true)
+    weekdays = %{this | each: @weekdays}
+
+    for {result, words} <- [
+          {{:set, this, []}, "Alarm set for seven this morning."},
+          {{:set, next, []}, "Alarm set for seven on Wednesday morning."},
+          {{:skipped, [weekdays], [], %{next | each: @weekdays}},
+           "No alarm this morning. The next one is at seven on Wednesday morning."},
+          {{:which_days, weekdays}, "Only this morning, or each weekday?"},
+          {{:alarms, [%{weekdays | except: [1]}], []},
+           "One alarm is set, for seven in the morning, each weekday, in Loft, but not on Wednesday."}
+        ],
+        do: assert({result, says(result)} == {result, words})
+  end
+
+  test "success: the person hears of the others on that day" do
+    eight = alarm(1, ~T[08:00:00])
+    [seven, half_past_nine] = for time <- [~T[07:00:00], ~T[09:30:00]], do: alarm(1, time)
+    in_the_evening = alarm(1, ~T[20:00:00])
+
+    for {others, words} <- [
+          {[seven], "The one for seven is still set."},
+          {[in_the_evening], "The one for eight in the evening is still set."},
+          {[seven, half_past_nine], "The ones for seven and half past nine are still set."}
+        ],
+        do:
+          assert(
+            says({:set, eight, [others: others]}) ==
+              "Alarm set for eight tomorrow morning. #{words}"
+          )
+  end
+
+  test "success: one that the same message has set is no news" do
+    [seven, eight] = for time <- [~T[07:00:00], ~T[08:00:00]], do: alarm(1, time)
+
+    assert AlarmWords.sentences([{:set, seven, []}, {:set, eight, [others: [seven]]}]) == [
+             "Alarm set for seven tomorrow morning.",
+             "Alarm set for eight tomorrow morning."
+           ]
+  end
+
+  # Else a person who said "tomorrow" thinks that it is so on all days, or the other way round.
+  test "success: a change of one day has the next one after it" do
+    each = alarm(2, ~T[07:00:00], each: @weekdays)
+
+    for {result, words} <- [
+          {{:moved, alarm(1, ~T[08:00:00]), each, 1, []},
+           "Alarm changed to eight tomorrow morning. From Thursday, it rings at seven again."},
+          {{:moved, alarm(1, ~T[19:00:00]), each, 1, []},
+           "Alarm changed to seven tomorrow evening. From Thursday, it rings at seven in the morning again."},
+          {{:moved, alarm(3, ~T[08:15:00], here?: false), each, 3, []},
+           "Alarm changed to quarter past eight on Friday morning in Loft. " <>
+             "The next one is at seven on Thursday morning."},
+          {{:moved, alarm(1, ~T[08:00:00]), %{each | rings: ~N[2026-02-10 07:00:00], days: 7}, 1,
+            []},
+           "Alarm changed to eight tomorrow morning. " <>
+             "From Tuesday the 10th of February, it rings at seven again."},
+          # It has no other time on that day, or it has moved from Friday to Saturday.
+          {{:moved, alarm(4, ~T[07:00:00]), each, nil, []},
+           "Alarm set for seven on Saturday morning. The one for each weekday stays as it is."},
+          {{:moved, alarm(4, ~T[07:00:00]), each, 3, []},
+           "Alarm set for seven on Saturday morning. The one for each weekday does not ring on Friday."}
+        ],
+        do: assert({words, says(result)} == {words, words})
+  end
+
+  test "success: a change of some days for good has the time of the others" do
+    each = alarm(1, ~T[07:00:00], each: [1, 2, 3, 4])
+
+    for {time, words} <- [
+          {~T[08:00:00],
+           "Alarm changed to eight in the morning, each Friday. The other days stay at seven."},
+          {~T[19:00:00],
+           "Alarm changed to seven in the evening, each Friday. The other days stay at seven in the morning."}
+        ],
+        do:
+          assert(
+            {words, says({:moved, alarm(3, time, each: [5]), each, nil, []})} == {words, words}
+          )
+  end
+
+  # "Change tomorrow's alarm to eight" can get the one of Saturday, when there is no other one.
+  test "success: one that gets another day has both, so a person hears which one is gone" do
+    [eight, nine] = [alarm(1, ~T[08:00:00]), alarm(4, ~T[09:00:00])]
+    weekdays = alarm(1, ~T[07:00:00], each: @weekdays)
+    each_day = %{weekdays | each: [1, 2, 3, 4, 5, 6, 7]}
+
+    for {now, before, words} <- [
+          {eight, nine,
+           "The alarm for nine on Saturday morning is now for eight tomorrow morning."},
+          {weekdays, nine,
+           "The alarm for nine on Saturday morning is now for seven in the morning, each weekday."},
+          {%{eight | here?: false}, %{nine | here?: false},
+           "The alarm for nine on Saturday morning in Loft is now for eight tomorrow morning."},
+          {each_day, weekdays, "The alarm for seven in the morning now rings each day."},
+          {%{weekdays | each: [1, 2, 3, 4], here?: false}, %{weekdays | here?: false},
+           "The alarm for seven in the morning in Loft now rings each day from Monday to Thursday."},
+          # Somebody who said "at weekends too", or "not on Fridays", has to hear that the other days are gone.
+          {%{weekdays | each: [6, 7]}, weekdays,
+           "The alarm for seven in the morning now rings each Saturday and Sunday, and no longer each weekday."},
+          {%{weekdays | each: [5]}, weekdays,
+           "The alarm for seven in the morning now rings each Friday, and no longer each day from Monday to Thursday."}
+        ],
+        do: assert({words, says({:changed, now, before, []})} == {words, words})
+
+    assert AlarmWords.lines({:changed, eight, nine, []}) ==
+             [{"Loft", "Changed from nine on Saturday morning to eight tomorrow morning"}]
+  end
+
+  test "success: days in a row are as short as people say them" do
+    for {days, words} <- [
+          {[1, 2, 3, 4], "each day from Monday to Thursday"},
+          {[5, 6, 7], "each day from Friday to Sunday"},
+          {[1, 6, 7], "each day from Saturday to Monday"},
+          {[1, 2, 6, 7], "each day from Saturday to Tuesday"},
+          {[1, 2], "each Monday and Tuesday"},
+          {[1, 2, 4], "each Monday, Tuesday, and Thursday"},
+          {[2], "each Tuesday"}
+        ],
+        do:
+          assert(
+            {days, says({:set, alarm(1, ~T[07:00:00], each: days), []})} ==
+              {days, "Alarm set for seven in the morning, #{words}."}
+          )
+  end
+
+  test "success: one that repeats has the days on which it does not ring" do
+    half_past_six = alarm(1, ~T[06:30:00], each: @weekdays)
+    seven = alarm(2, ~T[07:00:00], each: @weekdays)
+
+    for {except, words} <- [
+          {[1], "but not tomorrow"},
+          {[0, 3], "but not today, or on Friday"},
+          {[3, 6, 7], "but not on Friday, on Monday, or on Tuesday the 10th of February"},
+          {[1, 2, 3, 6, 7, 8, 9],
+           "but not tomorrow, on Thursday, on Friday, on Monday, on Tuesday the 10th of February, or on two more days"}
+        ] do
+      assert says({:alarms, [%{seven | except: except}], []}) ==
+               "One alarm is set, for seven in the morning, each weekday, in Loft, #{words}."
+
+      assert says({:changed, %{seven | except: except}, half_past_six, []}) ==
+               "Alarm changed from half past six to seven in the morning, each weekday, #{words}."
+    end
+
+    single = alarm(1, ~T[08:00:00])
+
+    assert says({:alarms, [single, %{seven | except: [1]}], []}) ==
+             "Two alarms are set in Loft: eight tomorrow morning, and seven in the morning, each weekday, but not tomorrow."
+
+    midnight = alarm(1, ~T[00:00:00], each: [1, 2, 3, 4, 5, 6, 7], except: [2])
+
+    assert says({:alarms, [midnight], []}) ==
+             "One alarm is set, for midnight, each day, in Loft, but not tomorrow."
+  end
+
+  # Somebody who asks wants to be sure of the morning.
+  test "failure: the list says of each voice device why an alarm would not wake anybody" do
+    late = alarm(0, ~T[07:00:00])
+    eight = alarm(1, ~T[08:00:00])
+    attic = alarm(1, ~T[08:00:00], room: "Attic", here?: false)
+
+    for {note, words} <- [
+          {{:away, eight}, "Its voice device does not answer now."},
+          {{:silent, eight}, "Its sound is off now, so nobody would hear it."},
+          {{:gone, eight}, "Its voice device is gone, so it cannot ring."}
+        ],
+        do:
+          assert(
+            {note, says({:alarms, [eight], [note]})} ==
+              {note, "One alarm is set, for eight tomorrow morning in Loft. #{words}"}
+          )
+
+    assert says({:alarms, [late], [late: late]}) ==
+             "One alarm is set, for seven this morning in Loft. " <>
+               "It has not rung yet, because its voice device does not answer."
+
+    for {note, words} <- [
+          {{:away, attic}, "The voice device in Attic does not answer now."},
+          {{:away, %{attic | room: nil}}, "The voice device does not answer now."},
+          {{:silent, attic},
+           "The sound of the voice device in Attic is off now, so nobody would hear it."},
+          {{:gone, attic}, "The voice device in Attic is gone, so no alarm rings there."},
+          {{:late, late},
+           "The one for seven this morning has not rung yet, because its voice device does not answer."}
+        ],
+        do:
+          assert(
+            {note, says({:alarms, [eight, attic], [note]})} ==
+              {note,
+               "Two alarms are set: eight tomorrow morning in Loft, and eight tomorrow morning in Attic. #{words}"}
+          )
+
+    assert says({:alarms, [eight, attic], [away: attic, away: attic]}) =~
+             ~r/in Attic\. The voice device in Attic does not answer now\.$/
+
+    # Each device has this one, and the person hears it once.
+    assert says({:alarms, [eight, attic], [other_zone: eight, away: attic, other_zone: attic]}) =~
+             ~r/in Attic\. Orac has another time zone than Home Assistant, so they can ring at the wrong time\. The voice device in Attic does not answer now\.$/
+  end
+
+  test "success: the list has each alarm with its room" do
+    seven = alarm(1, ~T[07:00:00])
+    weekdays = alarm(1, ~T[06:30:00], each: @weekdays)
+    attic = alarm(1, ~T[08:00:00], room: "Attic", here?: false)
+
+    assert says({:alarms, [seven], []}) ==
+             "One alarm is set, for seven tomorrow morning in Loft."
+
+    assert says({:alarms, [weekdays], []}) ==
+             "One alarm is set, for half past six in the morning, each weekday, in Loft."
+
+    assert says({:alarms, [weekdays, seven], []}) ==
+             "Two alarms are set in Loft: half past six in the morning, each weekday, and seven tomorrow morning."
+
+    assert says({:alarms, [seven, attic], []}) ==
+             "Two alarms are set: seven tomorrow morning in Loft, and eight tomorrow morning in Attic."
+
+    many = for hour <- 1..7, do: alarm(1, Time.new!(hour, 0, 0))
+
+    assert says({:alarms, many, []}) ==
+             "Seven alarms are set in Loft: one tomorrow morning, two tomorrow morning, three tomorrow morning, " <>
+               "four tomorrow morning, five tomorrow morning, and two more."
+
+    assert says(:none) == "No alarm is set."
+  end
+
+  # Orac can take the wrong one. The next one says it at once.
+  test "success: what is gone has its name, and the next one does too" do
+    seven = alarm(1, ~T[07:00:00])
+    saturday = alarm(4, ~T[09:00:00])
+    weekdays = alarm(2, ~T[07:00:00], each: @weekdays, except: [1])
+    attic = %{seven | room: "Attic", here?: false}
+
+    for {result, words} <- [
+          {{:cancelled, [seven], nil, 0},
+           "Alarm for seven tomorrow morning cancelled. No alarm is set now."},
+          {{:cancelled, [seven], saturday, 0},
+           "Alarm for seven tomorrow morning cancelled. The next one is at nine on Saturday morning."},
+          {{:cancelled, [seven], nil, 1},
+           "Alarm for seven tomorrow morning cancelled. One more is set in another room."},
+          {{:cancelled, [attic], nil, 2},
+           "Alarm for seven tomorrow morning in Attic cancelled. Two more are set in other rooms."},
+          {{:cancelled, [%{weekdays | except: []}], nil, 0},
+           "Alarm for seven in the morning, each weekday, cancelled. No alarm is set now."},
+          {{:cancelled, [seven, weekdays], nil, 0}, "Two alarms cancelled. No alarm is set now."},
+          # They can be somebody else's.
+          {{:cancelled, [attic, %{saturday | here?: false}], nil, 0},
+           "Two alarms cancelled, in Attic and Loft. No alarm is set now."},
+          {{:skipped, [seven], [], weekdays},
+           "No alarm tomorrow. The next one is at seven on Thursday morning."},
+          {{:skipped, [seven], [], nil}, "No alarm tomorrow."},
+          {{:skipped, [saturday], [], weekdays},
+           "No alarm on Saturday. The next one is at seven on Thursday morning."},
+          {{:skipped, [attic], [], %{weekdays | room: "Attic", here?: false}},
+           "No alarm tomorrow in Attic. The next one is at seven on Thursday morning in Attic."},
+          {{:no_alarm, [%{seven | room: nil}], [], weekdays},
+           "No alarm tomorrow. The next one is at seven on Thursday morning."}
+        ],
+        do: assert({result, says(result)} == {result, words})
+  end
+
+  test "success: when another one still rings on that day, the person hears which one goes and which one stays" do
+    seven = alarm(1, ~T[07:00:00])
+    [nine, evening] = for time <- [~T[09:00:00], ~T[21:00:00]], do: alarm(1, time)
+    this_evening = alarm(0, ~T[22:00:00])
+
+    for {result, words} <- [
+          {{:skipped, [seven], [nine], nine},
+           "The alarm for seven does not ring tomorrow morning. The one for nine is still set."},
+          {{:skipped, [seven], [evening], this_evening},
+           "The alarm for seven does not ring tomorrow morning. The one for nine in the evening is still set. " <>
+             "The next one is at ten this evening."},
+          {{:no_alarm, [%{seven | here?: false}], [nine, evening], nine},
+           "The alarm for seven in Loft does not ring tomorrow morning. " <>
+             "The ones for nine and nine in the evening are still set."}
+        ],
+        do: assert({result, says(result)} == {result, words})
+  end
+
+  # "Cancel all alarms, and set one for seven": else they hear "No alarm is set now" in the middle.
+  test "success: after several wishes in one message, only the last change says what is left" do
+    [seven, eight, nine] =
+      for hour <- 7..9, do: alarm(1, Time.new!(hour, 0, 0))
+
+    thursday = alarm(2, ~T[07:00:00], each: @weekdays, except: [1])
+    cancelled = {:cancelled, [seven, eight], nil, 0}
+
+    for {results, words} <- [
+          {[cancelled, {:set, nine, []}],
+           "Two alarms cancelled. Alarm set for nine tomorrow morning."},
+          {[{:cancelled, [seven], eight, 0}, {:cancelled, [eight], nil, 0}],
+           "Alarm for seven tomorrow morning cancelled. Alarm for eight tomorrow morning cancelled. No alarm is set now."},
+          {[{:skipped, [seven], [eight], eight}, {:cancelled, [eight], thursday, 0}],
+           "The alarm for seven does not ring tomorrow morning. Alarm for eight tomorrow morning cancelled. " <>
+             "The next one is at seven on Thursday morning."},
+          {[{:skipped, [seven], [], thursday}, {:set, nine, []}],
+           "The alarm for seven does not ring tomorrow morning. Alarm set for nine tomorrow morning."},
+          {[{:skipped, [seven, eight], [], thursday}, {:set, nine, []}],
+           "No alarm tomorrow. Alarm set for nine tomorrow morning."},
+          # Here the second one changes nothing.
+          {[cancelled, :none], "Two alarms cancelled. No alarm is set now. No alarm is set."},
+          {[{:cancelled, [seven], eight, 0}, {:already, eight, []}],
+           "Alarm for seven tomorrow morning cancelled. The next one is at eight tomorrow morning. " <>
+             "The alarm for eight tomorrow morning is set already."}
+        ],
+        do: assert({results, Enum.join(AlarmWords.sentences(results), " ")} == {results, words})
+  end
+
+  test "success: right after a ring, the person hears whether it rings again" do
+    seven = alarm(1, ~T[07:00:00])
+    weekdays = alarm(2, ~T[07:00:00], each: @weekdays)
+
+    for {result, words} <- [
+          {{:snoozed, 540, nil}, "It rings again in nine minutes."},
+          {{:snoozed, 540, "Loft"}, "It rings again in nine minutes in Loft."},
+          {{:stopped, true, nil}, "It does not ring again."},
+          {{:stopped, true, seven},
+           "It does not ring again. The next one is at seven tomorrow morning."},
+          {{:stopped, false, nil}, "The alarm has stopped."},
+          {{:stopped, false, alarm(0, ~T[08:00:00])},
+           "The alarm has stopped. The next one is at eight this morning."},
+          {{:nothing_rings, [seven]},
+           "No alarm rings now. The one for seven tomorrow morning is still set."},
+          {{:nothing_rings, [%{weekdays | here?: false}]},
+           "No alarm rings now. The one for seven in the morning, each weekday, in Loft, is still set."},
+          {{:nothing_rings, [seven, weekdays]}, "No alarm rings now. Two are still set."},
+          {{:rings_on, "Loft", nil},
+           "It rings until somebody stops it at the voice device in Loft."},
+          {{:rings_on, nil, nil}, "It rings until somebody stops it at the voice device."},
+          {{:rings_on, "Loft", :not_again},
+           "It rings until somebody stops it at the voice device in Loft, and then not again."},
+          {{:rings_on, "Loft", 540},
+           "It rings until somebody stops it at the voice device in Loft, and again in nine minutes."}
+        ],
+        do: assert({result, says(result)} == {result, words})
+  end
+
+  test "success: for one that repeats, Orac asks with its next day and with all its days" do
+    weekdays = alarm(1, ~T[07:00:00], each: @weekdays)
+    in_a_week = %{weekdays | rings: ~N[2026-02-10 07:00:00], days: 7, each: [2]}
+
+    for {alarm, words} <- [
+          {weekdays, "Only tomorrow, or each weekday?"},
+          {%{weekdays | days: 0, rings: ~N[2026-02-03 21:00:00]}, "Only today, or each weekday?"},
+          {alarm(6, ~T[07:00:00], each: @weekdays), "Only on Monday, or each weekday?"},
+          {alarm(4, ~T[09:00:00], each: [6, 7]),
+           "Only on Saturday, or each Saturday and Sunday?"},
+          {in_a_week, "Only on Tuesday the 10th of February, or each Tuesday?"},
+          {%{weekdays | here?: false}, "The alarm in Loft: only tomorrow, or each weekday?"},
+          {%{weekdays | here?: false, room: nil}, "Only tomorrow, or each weekday?"}
+        ],
+        do: assert({words, says({:which_days, alarm})} == {words, words})
+  end
+
+  test "success: when it can be more than one, Orac asks" do
+    [seven, eight] = for time <- [~T[07:00:00], ~T[08:00:00]], do: alarm(1, time)
+    attic = %{eight | room: "Attic"}
+
+    assert says({:which, [seven, eight]}) ==
+             "Which one: seven tomorrow morning, or eight tomorrow morning?"
+
+    assert says({:which, [seven, attic]}) ==
+             "Which one: seven tomorrow morning in Loft, or eight tomorrow morning in Attic?"
+
+    assert says({:which, List.duplicate(seven, 6)}) == "There are six alarms. Which one?"
+    assert says({:which_room, ["Loft", "Attic"]}) == "Which room: Loft, or Attic?"
+  end
+
+  test "failure: when nothing is set, the person hears why" do
+    for {trouble, words} <- [
+          {:no_clock,
+           "Orac does not know the time here, so it cannot set an alarm. Use the alarm of your phone."},
+          {:no_device,
+           "Only a voice device can ring, and this home has none. Use the alarm of your phone."},
+          {{:none_in, "Cellar"}, "There is no voice device in Cellar, so the alarm is not set."},
+          {:no_rooms,
+           "The voice devices need a room in Home Assistant first, so the alarm is not set."},
+          {{:cannot, nil}, "The voice device cannot ring, so the alarm is not set."},
+          {{:cannot, "Loft"}, "The voice device in Loft cannot ring, so the alarm is not set."},
+          {{:over, alarm(0, ~T[07:00:00])}, "Seven this morning is over already."},
+          {{:over, alarm(-1, ~T[12:00:00])}, "Noon yesterday is over already."},
+          {{:over, alarm(-2, ~T[07:00:00])},
+           "Seven in the morning on Sunday the 1st of February is over already."},
+          {:nothing_rang, "No alarm has just rung."},
+          {:not_kept, "Orac cannot write the alarms down, so nothing has changed."},
+          {:not_known, "The voice devices do not answer now, so the alarm is not set."},
+          {:no_answer, "The alarms do not answer now."},
+          {:perhaps_not_set, "The alarm may not be set."},
+          {:perhaps_not_changed, "The alarm may not have changed."}
+        ],
+        do: assert({trouble, says({:error, trouble})} == {trouble, words})
+  end
+
+  test "success: for one that is not there, Claude has the word" do
+    assert AlarmWords.sentences([{:not_there, [alarm(1, ~T[07:00:00])]}]) == []
+  end
+
+  test "success: a page has a line for each alarm that has changed, with its room" do
+    seven = alarm(1, ~T[07:00:00])
+    weekdays = alarm(2, ~T[07:00:00], each: @weekdays, room: "Attic")
+
+    for {result, lines} <- [
+          {{:set, seven, [:away]}, [{"Loft", "Set for seven tomorrow morning"}]},
+          {{:changed, seven, alarm(1, ~T[06:00:00]), [:away]},
+           [{"Loft", "Changed from six to seven tomorrow morning"}]},
+          {{:changed, weekdays, %{weekdays | rings: ~N[2026-02-05 06:30:00]}, []},
+           [{"Attic", "Changed from half past six to seven in the morning, each weekday"}]},
+          {{:changed, %{weekdays | each: [1, 2], except: [6]}, weekdays, []},
+           [
+             {"Attic",
+              "Changed to seven in the morning, each Monday and Tuesday, but not on Monday"}
+           ]},
+          {{:moved, alarm(1, ~T[08:00:00]), weekdays, 1, []},
+           [{"Loft", "Changed to eight, only tomorrow morning"}]},
+          {{:moved, alarm(4, ~T[08:00:00]), weekdays, nil, []},
+           [{"Loft", "Set for eight on Saturday morning"}]},
+          {{:moved, alarm(3, ~T[08:00:00], each: [5]), weekdays, nil, []},
+           [{"Loft", "Set for eight in the morning, each Friday"}]},
+          {{:moved, alarm(4, ~T[08:00:00]), weekdays, 3, []},
+           [
+             {"Loft", "Set for eight on Saturday morning"},
+             {"Attic", "The one for each weekday does not ring on Friday"}
+           ]},
+          {{:skipped, [%{weekdays | rings: ~N[2026-02-04 07:00:00], days: 1}], [seven], seven},
+           [{"Attic", "Does not ring tomorrow"}]},
+          {{:skipped, [seven, %{weekdays | rings: ~N[2026-02-04 07:00:00], days: 1}], [], nil},
+           [
+             {"Loft", "Cancelled: seven tomorrow morning"},
+             {"Attic", "Does not ring tomorrow"}
+           ]},
+          {{:cancelled, [seven, weekdays], nil, 0},
+           [
+             {"Loft", "Cancelled: seven tomorrow morning"},
+             {"Attic", "Cancelled: seven in the morning, each weekday"}
+           ]},
+          {{:snoozed, 540, "Loft"}, [{"Loft", "Rings again in nine minutes"}]},
+          {{:rings_on, "Loft", 540}, [{"Loft", "Rings again in nine minutes"}]},
+          {{:rings_on, "Loft", :not_again}, [{"Loft", "Does not ring again"}]},
+          {{:stopped, true, seven}, [{nil, "Does not ring again"}]}
+        ],
+        do: assert({result, AlarmWords.lines(result)} == {result, lines})
+  end
+
+  test "success: where nothing has changed, a page has no line" do
+    seven = alarm(1, ~T[07:00:00])
+
+    for result <- [
+          {:already, seven, []},
+          {:alarms, [seven], []},
+          {:no_alarm, [seven], [], nil},
+          {:stopped, false, seven},
+          {:nothing_rings, [seven]},
+          {:rings_on, "Loft", nil},
+          {:which, [seven, seven]},
+          {:which_days, seven},
+          {:which_room, ["Loft", "Attic"]},
+          {:not_there, [seven]},
+          :none,
+          {:error, :no_device}
+        ],
+        do: assert({result, AlarmWords.lines(result)} == {result, []})
+  end
+
+  @no_words %{
+    time: nil,
+    old_time: nil,
+    day: nil,
+    old_day: nil,
+    each: [],
+    minutes: nil,
+    room: nil
+  }
+
+  test "success: the question before a change has all that the person will get" do
+    for {wish, room, words} <- [
+          {[do: :set, time: ~T[07:00:00]], nil, "Set an alarm for seven in the morning"},
+          {[do: :set, time: ~T[07:00:00], day: :tomorrow], "Loft",
+           "Set an alarm for seven in the morning tomorrow in Loft"},
+          {[do: :set, time: ~T[12:00:00], day: 6], nil, "Set an alarm for noon on Saturday"},
+          {[do: :set, time: ~T[18:30:00], day: ~D[2026-02-14]], nil,
+           "Set an alarm for half past six in the evening on Saturday the 14th of February"},
+          {[do: :set, time: ~T[07:00:00], each: @weekdays], "Loft",
+           "Set an alarm for seven in the morning, each weekday, in Loft"},
+          {[do: :set, minutes: 20], "Loft", "Set an alarm in Loft that rings in 20 minutes"},
+          {[do: :change, old_time: ~T[07:00:00], time: ~T[08:00:00]], nil,
+           "Change the alarm for seven in the morning to eight in the morning"},
+          {[do: :change, day: 7], "Loft", "Change the alarm in Loft to Sunday"},
+          {[do: :change, old_day: 6, day: 7], nil, "Change the alarm for Saturday to Sunday"},
+          {[do: :change, old_time: ~T[09:00:00], old_day: 6, day: 7, time: ~T[10:00:00]], "Loft",
+           "Change the alarm for nine in the morning on Saturday in Loft to ten in the morning on Sunday"},
+          {[do: :change, each: [6, 7]], nil, "Change the alarm to each Saturday and Sunday"},
+          {[do: :change, time: ~T[08:00:00], each: :all], "Loft",
+           "Change the alarm in Loft to eight in the morning, each of its days"},
+          {[do: :cancel, each: :all], "Loft", "Cancel the alarm for each of its days in Loft"},
+          {[do: :cancel], "Loft", "Cancel the alarm in Loft"},
+          {[do: :cancel, time: ~T[07:00:00]], nil, "Cancel the alarm for seven in the morning"},
+          {[do: :cancel, day: :tomorrow], nil, "Cancel the alarm for tomorrow"},
+          {[do: :cancel, each: @weekdays], "Loft", "Cancel the alarm for each weekday, in Loft"},
+          {[do: :cancel_all], nil, "Cancel all alarms"},
+          {[do: :cancel_all, day: :tomorrow], nil, "Cancel all alarms for tomorrow"},
+          {[do: :cancel_all, each: @weekdays], "Loft",
+           "Cancel all alarms for each weekday, in Loft"},
+          {[do: :stop], nil, "Stop the alarm"},
+          {[do: :snooze], nil, "Let the alarm ring again"},
+          {[do: :snooze, minutes: 5], "Loft", "Let the alarm in Loft ring again in five minutes"}
+        ] do
+      assert {wish, AlarmWords.wish(Map.merge(@no_words, Map.new(wish)), room)} == {wish, words}
+    end
+  end
+
+  defp says(result) do
+    [words] = AlarmWords.sentences([result])
+    words
+  end
+
+  defp alarm(days, time, more \\ []) do
+    Map.merge(
+      %{
+        rings: NaiveDateTime.new!(Date.add(@today, days), time),
+        days: days,
+        night?: false,
+        each: [],
+        except: [],
+        room: "Loft",
+        here?: true
+      },
+      Map.new(more)
+    )
+  end
+end

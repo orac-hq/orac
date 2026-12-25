@@ -16,7 +16,8 @@ defmodule Orac.ChatCase do
   weather and the shopping list: `asked_home_assistant/0` waits for the next one, `gives_weather/1` answers all of them, and
   `gives_list/1` those before a change of the list. `takes_change/1` waits for such a change.
 
-  It has the timers too. `gives_timers/1` says which ones there are, and `takes_intent/1` waits for a new one or for a change.
+  It has the timers too. `gives_timers/1` says which ones there are, and `takes_intent/1` waits for a new one or for a change. For the
+  alarms, a chat gets the option `:alarms` with what `Orac.TestPuck.start_alarms/2` gives.
   """
 
   use ExUnit.CaseTemplate
@@ -213,6 +214,7 @@ defmodule Orac.ChatCase do
   def search(question), do: {"search", %{"question" => question}}
   def list(changes \\ %{}), do: {"shopping_list", changes}
   def timer_call(what, input \\ %{}), do: {"timer", Map.put(input, "do", what)}
+  def alarm_call(what, input \\ %{}), do: {"alarm", Map.put(input, "do", what)}
 
   @doc "Ends the answer of the Claude that searches the web: with these words, and a page of a museum as their source."
   def finds(claude, text) do

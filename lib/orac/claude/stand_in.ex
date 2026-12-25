@@ -14,7 +14,10 @@ defmodule Orac.Claude.StandIn do
   - "weather": it asks the app for the weather, and says how it is now;
   - "shopping list": it says what is on it. With eg "put milk and eggs on the shopping list" or "take milk off the shopping
     list", it changes the list;
-  - "search" and "look up": it asks the app to search the web, and says what that found. It is the web too, with one page;
+  - "alarm": it says which ones are set. With eg "set an alarm for 7:30", "set an alarm in 2 minutes", "change the alarm to 8:00",
+    "cancel the alarm" or "snooze the alarm", it does that;
+  - "search" and "look up": it asks the app to search the web, and says what that found. It is the web too, with one page. With an
+    alarm in the same message, eg "search for the museum, and set an alarm for 7:30", that comes after it, and the app asks first;
   - "story": a long answer;
   - "no key", "no money", "limit", "no internet", "too much" and "trouble": this goes wrong.
 
@@ -44,8 +47,17 @@ defmodule Orac.Claude.StandIn do
   }
   @keys ~w(up down left right ok back home)
 
+  # The first word that is there counts.
+  @wishes [
+    {"snooze", "snooze"},
+    {"cancel", "cancel"},
+    {"stop", "stop"},
+    {"change", "change"},
+    {"set an alarm", "set"}
+  ]
+
   @help "I am only a stand-in for Claude. Say the name of a tile, off, louder, quieter, mute, an arrow, what is on, " <>
-          "what time, weather, shopping list, or search."
+          "what time, weather, shopping list, alarm, or search."
   @story String.duplicate(
            "Once upon a time there was a house with a remote control that could talk. ",
            12
@@ -53,6 +65,13 @@ defmodule Orac.Claude.StandIn do
 
   @page "https://www.example.org/made-up"
   @found "This answer is made up, because a stand-in has no web."
+
+  # How the app gives it what a search found, and the words about an alarm.
+  @answer ~s({"answer":)
+  @about_an_alarm [
+    "Tell the person this in your own words: ",
+    "Nothing changed yet. Ask the person this: "
+  ]
 
   @impl true
   def there?(opts), do: Keyword.get(opts, :there?, true)
@@ -68,11 +87,25 @@ defmodule Orac.Claude.StandIn do
   def answer(%{system: system, messages: messages}, tell, opts) do
     say = &say(&1, tell, word_time(opts))
 
-    case List.last(messages).content do
-      [%{type: "tool_result"} | _more] = results -> say.(closing(results))
-      [%{text: house}, %{text: text}] -> hear(String.downcase(text), house, rooms(system), say)
+    case Enum.reverse(messages) do
+      [%{content: [%{type: "tool_result"} | _more] = results} | before] ->
+        results |> closing() |> say.() |> and_an_alarm(results, before)
+
+      [%{content: [%{text: house}, %{text: text}]} | _before] ->
+        hear(String.downcase(text), house, rooms(system), say)
     end
   end
+
+  # After a search, the app asks before it sets one.
+  defp and_an_alarm(answer, results, [_the_search, %{content: [_house, %{text: text}]} | _before]) do
+    text = String.downcase(text)
+
+    if text =~ "alarm" and List.last(results).content =~ @answer,
+      do: call(answer, "alarm", alarm(text)),
+      else: answer
+  end
+
+  defp and_an_alarm(answer, _results, _before), do: answer
 
   defp word_time(opts), do: Keyword.get(opts, :word_time, @word_time)
 
@@ -106,6 +139,9 @@ defmodule Orac.Claude.StandIn do
 
       text =~ ~r/search|look up/ ->
         house |> before_a_call() |> say.() |> call("search", %{"question" => text})
+
+      text =~ "alarm" ->
+        house |> before_a_call() |> say.() |> call("alarm", alarm(text))
 
       text =~ "story" ->
         say.(@story)
@@ -146,6 +182,20 @@ defmodule Orac.Claude.StandIn do
 
   defp things(words), do: String.split(words, ~r/, and |, | and /)
 
+  defp alarm(text) do
+    what =
+      Enum.find_value(@wishes, "list", fn {words, what} -> if text =~ words, do: what end)
+
+    time = Regex.run(~r/\b\d{1,2}:\d\d\b/, text)
+    minutes = Regex.run(~r/\bin (\d+) minutes?\b/, text)
+
+    cond do
+      time -> %{"do" => what, "time" => hd(time)}
+      minutes -> %{"do" => what, "minutes" => minutes |> List.last() |> String.to_integer()}
+      true -> %{"do" => what}
+    end
+  end
+
   # The words of the prompt name each room and each tile with its id in brackets.
   defp rooms(system) do
     for [_line, name, id, tiles] <-
@@ -174,12 +224,20 @@ defmodule Orac.Claude.StandIn do
     %{content: words} = List.last(results)
 
     cond do
+      String.starts_with?(words, @about_an_alarm) -> quoted(words)
       Enum.any?(results, &Map.get(&1, :is_error, false)) -> "That did not work. " <> words
       words =~ "\nNow: " -> words |> String.split("\n") |> Enum.at(1)
-      words =~ ~s({"answer":) -> Jason.decode!(words)["answer"]
+      words =~ @answer -> Jason.decode!(words)["answer"]
       words =~ ~r/\bon it\b|hopping list|\ATaken off/ -> about_the_list(words)
+      words =~ "There is no such alarm." -> "There is no such alarm."
       true -> "All right."
     end
+  end
+
+  # The app gives them in quotes. Claude would say the same in words of its own.
+  defp quoted(words) do
+    [quoted] = Regex.run(~r/"(?:\\.|[^\\"])*"/, words)
+    Jason.decode!(quoted)
   end
 
   # What the app gives about the shopping list, eg `Taken off: ["Milk"].`, with its names as a person reads them. After that, the

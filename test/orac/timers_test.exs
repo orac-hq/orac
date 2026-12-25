@@ -292,6 +292,22 @@ defmodule Orac.TimersTest do
     end
   end
 
+  test "success: some more minutes are for a timer only when one is there, on the person's own device" do
+    for {timers, here?} <- [
+          {[], false},
+          {[timer("Rice", 900, 300, device: "phone")], false},
+          {[timer("Rice", 900, 300)], true},
+          {[timer("Rice", 900, 300, paused?: true)], true}
+        ],
+        do: assert({timers, Timers.here?(@puck, home(timers))} == {timers, here?})
+  end
+
+  # An alarm has just rung there, and one ring too many is better than one too few.
+  @tag :capture_log
+  test "failure: when nobody knows the timers, some more minutes are for the alarm" do
+    refute Timers.here?(@puck, home([], HassTimerStatus: {:error, {:unexpected, "status 500"}}))
+  end
+
   # A name can say what somebody does at home.
   test "invariant: the log says what happened to a timer, and never its name" do
     log_from(Timers, :info)

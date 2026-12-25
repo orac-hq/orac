@@ -5,7 +5,7 @@ defmodule Orac.VoiceTest do
   import Orac.TestInventory
   import Orac.TestTimers
 
-  alias Orac.{Clock, Files, Voice}
+  alias Orac.{Alarms, Clock, Files, TestPuck, Voice}
 
   @den "home/the-den"
   @barn "home/the-barn"
@@ -16,14 +16,18 @@ defmodule Orac.VoiceTest do
 
   @moduletag :tmp_dir
 
+  # What an alarm needs to know of the puck.
+  @voice_device TestPuck.device(%{room: @den})
+
   # The puck stands in the Den, and Home Assistant has it in that area.
   setup %{test: test, tmp_dir: folder} = context do
     house = start_house(test, Map.get(context, :in_house, []))
     files = start_supervised!({Files.Server, folder: folder, name: nil})
     puck = thing(@puck, "Puck", "the_den")
     :ok = Files.Server.hear(files, {:inventory, inventory([{"the_den", "The Den"}], [puck])})
-    chat = start_chat({:voice, to_string(test)}, house: house)
-    %{house: house, files: files, chat: chat}
+    alarms = TestPuck.start_alarms(folder, Map.get(context, :voice_devices, [@voice_device]))
+    chat = start_chat({:voice, to_string(test)}, house: house, alarms: alarms)
+    %{house: house, files: files, chat: chat, alarms: alarms[:server]}
   end
 
   describe "what somebody says" do
@@ -591,6 +595,16 @@ defmodule Orac.VoiceTest do
       refute_received {:asked, _claude, _request}
     end
 
+    test "success: after \"all\", Claude gets another turn, eg for a new one", context do
+      hear(context, "Stop all timers and start one for ten minutes")
+      calls(asked(), [timer_call("stop_all")])
+      gives_timers([@pasta])
+      assert {"HassCancelAllTimers", _no_fields, nil} = takes_intent()
+      calls(asked(), [timer_call("start", @ten_minutes)])
+      assert takes_intent() == {"HassStartTimer", %{name: "Ten minutes", seconds: 600}, "puck"}
+      assert heard() == {:says, "Pasta timer stopped. Timer set for ten minutes."}
+    end
+
     test "success: a phone cannot ring, so the person hears that a message comes", context do
       hear(context, "Set a pasta timer for ten minutes", nil)
       calls(asked(), [timer_call("start", Map.put(@ten_minutes, "name", "pasta"))])
@@ -751,6 +765,384 @@ defmodule Orac.VoiceTest do
       answers(claude, "Eight o'clock.")
       heard()
       refute_received {:uses_intent, _pid, _intent}
+    end
+  end
+
+  describe "an alarm" do
+    @an_hour 3_600_000
+    @seven %{"time" => "07:00"}
+    @another TestPuck.device(%{device: "another puck", room: nil})
+
+    test "success: it rings on the puck, and Orac itself says when", context do
+      hear(context, "Wake me at seven")
+      calls(asked(), [alarm_call("set", @seven)])
+      assert heard() == {:says, "Alarm set for seven tomorrow morning."}
+      refute_received {:asked, _claude, _request}
+
+      hear(context, "What alarms are set?")
+      calls(asked(), [alarm_call("list")])
+      assert heard() == {:says, "One alarm is set, for seven tomorrow morning in The Den."}
+
+      hear(context, "Cancel it")
+      calls(asked(), [alarm_call("cancel")])
+      cancelled = "Alarm for seven tomorrow morning cancelled. No alarm is set now."
+      assert heard() == {:says, cancelled}
+      assert Alarms.Server.book(context.alarms).alarms == []
+    end
+
+    @weekdays ~w(monday tuesday wednesday thursday friday)
+
+    # Else somebody who means tomorrow oversleeps on all the other days.
+    test "success: for one that repeats, Orac asks for the days, and the answer goes to Claude",
+         context do
+      hear(context, "Wake me at seven every weekday")
+      calls(asked(), [alarm_call("set", Map.put(@seven, "every", @weekdays))])
+      assert heard() == {:says, "Alarm set for seven in the morning, each weekday."}
+
+      hear(context, "Cancel my alarm")
+      calls(asked(), [alarm_call("cancel")])
+      assert heard() == {:asks, "Only tomorrow, or each weekday?"}
+
+      hear(context, "Only tomorrow")
+      claude = asked()
+      assert messages(claude) =~ ~s(make the same call once more with day \\"2026-02-04\\")
+      calls(claude, [alarm_call("cancel", %{"day" => "2026-02-04"})])
+
+      assert heard() ==
+               {:says, "No alarm tomorrow. The next one is at seven on Thursday morning."}
+    end
+
+    test "success: with no clear answer, the alarm stays as it is", context do
+      hear(context, "Wake me at seven every weekday")
+      calls(asked(), [alarm_call("set", Map.put(@seven, "every", @weekdays))])
+      heard()
+
+      hear(context, "Change my alarm to eight")
+      calls(asked(), [alarm_call("change", %{"time" => "08:00"})])
+      assert heard() == {:asks, "Only tomorrow, or each weekday?"}
+
+      hear(context, "I don't know yet")
+      answers(asked(), "All right, it stays at seven.")
+      assert heard() == {:says, "All right, it stays at seven."}
+
+      assert [%{rings: {:each, [1, 2, 3, 4, 5], ~T[07:00:00]}, except: []}] =
+               Alarms.Server.book(context.alarms).alarms
+    end
+
+    # The smaller Claude mostly makes only the first call, and then nothing wakes the person at seven.
+    test "success: after \"all\", Claude gets another turn for the rest of the sentence",
+         context do
+      hear(context, "Wake me at eight")
+      calls(asked(), [alarm_call("set", %{"time" => "08:00"})])
+      heard()
+
+      hear(context, "Cancel all alarms and set one for seven")
+      calls(asked(), [alarm_call("cancel_all")])
+      claude = asked()
+      assert [%{content: words}] = results(claude)
+      assert words =~ "Make each call that is still missing, eg for a new alarm."
+      calls(claude, [alarm_call("set", @seven)])
+
+      assert heard() ==
+               {:says,
+                "Alarm for eight tomorrow morning cancelled. Alarm set for seven tomorrow morning."}
+
+      assert [%{rings: {:once, ~N[2026-02-04 07:00:00]}}] =
+               Alarms.Server.book(context.alarms).alarms
+    end
+
+    test "success: with nothing else to do after \"all\", the person hears only what Orac did",
+         context do
+      hear(context, "Wake me at eight")
+      calls(asked(), [alarm_call("set", %{"time" => "08:00"})])
+      heard()
+
+      hear(context, "Cancel all my alarms")
+      calls(asked(), [alarm_call("cancel_all")])
+      answers(asked(), "-")
+
+      assert heard() ==
+               {:says, "Alarm for eight tomorrow morning cancelled. No alarm is set now."}
+    end
+
+    # Else the person would hear them twice.
+    test "success: when Claude goes on after the list, it tells the person of the alarms itself",
+         context do
+      hear(context, "Wake me at seven")
+      calls(asked(), [alarm_call("set", @seven)])
+      heard()
+
+      hear(context, "How long until my alarm?")
+      calls(asked(), [alarm_call("list", %{"more_to_answer" => true})])
+      claude = asked()
+      assert [%{content: list}] = results(claude)
+
+      assert list =~
+               ~s(Tell the person this in your own words: "One alarm is set, for seven tomorrow morning in The Den.")
+
+      answers(claude, "It rings in eleven hours.")
+      assert heard() == {:says, "It rings in eleven hours."}
+
+      hear(context, "Which alarms are set, and what is the weather like?")
+      calls(asked(), [alarm_call("list"), {"weather", %{}}])
+      gives_weather([])
+      claude = asked()
+      assert [%{content: "Tell the person this" <> _list}, _no_weather] = results(claude)
+      answers(claude, "One, for seven, and I do not know the weather.")
+      assert heard() == {:says, "One, for seven, and I do not know the weather."}
+    end
+
+    test "success: from a phone, the person hears in which room it rings", context do
+      hear(context, "Wake me at seven", nil)
+      calls(asked(), [alarm_call("set", @seven)])
+      assert heard() == {:says, "Alarm set for seven tomorrow morning in The Den."}
+    end
+
+    @tag voice_devices: []
+    test "failure: with no voice device, the phone has an alarm of its own", context do
+      hear(context, "Wake me at seven", nil)
+      calls(asked(), [alarm_call("set", @seven)])
+
+      assert heard() ==
+               {:says,
+                "Only a voice device can ring, and this home has none. Use the alarm of your phone."}
+    end
+
+    # The puck listens again after that, with no wake word.
+    test "success: with several, Orac asks which one, and the answer goes to Claude", context do
+      hear(context, "Wake me at seven and at eight")
+      calls(asked(), [alarm_call("set", @seven), alarm_call("set", %{"time" => "08:00"})])
+
+      assert heard() ==
+               {:says,
+                "Alarm set for seven tomorrow morning. Alarm set for eight tomorrow morning."}
+
+      hear(context, "Cancel my alarm")
+      calls(asked(), [alarm_call("cancel")])
+
+      assert heard() ==
+               {:asks, "Which one: seven tomorrow morning, or eight tomorrow morning?"}
+
+      hear(context, "The one at eight")
+      calls(asked(), [alarm_call("cancel", %{"time" => "08:00"})])
+
+      assert heard() ==
+               {:says,
+                "Alarm for eight tomorrow morning cancelled. The next one is at seven tomorrow morning."}
+    end
+
+    test "failure: with a time that no alarm has, Claude looks for the one that they meant",
+         context do
+      hear(context, "Wake me at seven")
+      calls(asked(), [alarm_call("set", @seven)])
+      heard()
+
+      hear(context, "Cancel the alarm for six")
+      calls(asked(), [alarm_call("cancel", %{"time" => "06:00"})])
+      claude = asked()
+      assert [%{content: "There is no such alarm. These are set: " <> _alarms}] = results(claude)
+      answers(claude, "None is set for six. There is one for seven.")
+      assert heard() == {:says, "None is set for six. There is one for seven."}
+    end
+
+    test "success: right after a ring, five more minutes are for the alarm", context do
+      rings(context)
+      hear(context, "Five more minutes")
+      calls(asked(), [timer_call("add", %{"minutes" => 5})])
+      gives_timers([])
+      assert heard() == {:says, "It rings again in five minutes."}
+
+      hear(context, "Snooze")
+      calls(asked(), [alarm_call("snooze")])
+      assert heard() == {:says, "It rings again in nine minutes."}
+
+      hear(context, "Stop the alarm")
+      calls(asked(), [alarm_call("stop")])
+      assert heard() == {:says, "It does not ring again."}
+    end
+
+    # The wake word has ended the ring. So the person sleeps on, and nothing else wakes them.
+    test "failure: with no Claude, the app itself does what \"Snooze\" and \"Stop\" ask for",
+         context do
+      rings(context)
+
+      for {text, words} <- [
+            {"Let me sleep a bit longer", "It rings again in nine minutes."},
+            {"Stop", "It does not ring again."}
+          ] do
+        hear(context, text)
+        ends(asked(), {:error, :no_internet})
+        assert heard() == {:trouble, words <> " Claude cannot be reached."}
+        assert Chat.open(context.chat).state == :ready
+      end
+
+      # Claude never hears of a sentence that it has not answered.
+      hear(context, "Good morning")
+      assert [%{content: [_house, %{text: "Good morning"}]}] = asked().request.messages
+    end
+
+    test "failure: with no Claude and no ring, these words change nothing", context do
+      hear(context, "Wake me at seven")
+      calls(asked(), [alarm_call("set", @seven)])
+      heard()
+
+      for text <- ["Stop", "Set a timer for ten minutes", "Good night"] do
+        hear(context, text)
+        ends(asked(), {:error, :no_internet})
+        assert heard() == {:trouble, "Claude cannot be reached."}
+      end
+
+      assert [%{rings: {:once, _seven}}] = Alarms.Server.book(context.alarms).alarms
+      refute_received {:uses_intent, _pid, _intent}
+    end
+
+    test "failure: when Claude fails after it has done something, the app does not do it again",
+         context do
+      rings(context)
+      hear(context, "Snooze, and what is the weather like?")
+      calls(asked(), [alarm_call("snooze", %{"minutes" => 5}), {"weather", %{}}])
+      gives_weather([])
+      ends(asked(), {:error, :no_internet})
+
+      assert heard() ==
+               {:trouble, "It rings again in five minutes. Claude cannot be reached."}
+    end
+
+    # What was "Snooze" can come as another word, and who is half asleep does not say it twice.
+    test "success: right after a ring, a word that Claude does not understand lets it ring again",
+         context do
+      rings(context)
+      hear(context, "Smooth.")
+      answers(asked(), "-")
+      assert heard() == {:says, "It rings again in nine minutes."}
+      assert [%{snooze?: true}] = Alarms.Server.book(context.alarms).alarms
+
+      hear(context, "What time is it?")
+      %{request: %{messages: messages}} = asked()
+      assert [%{role: "user"}] = messages
+    end
+
+    # Nobody has said then that these words mean nothing.
+    test "invariant: with no Claude, other words right after a ring let nothing ring again",
+         context do
+      rings(context)
+      hear(context, "Good morning")
+      ends(asked(), {:error, :no_internet})
+      assert heard() == {:trouble, "Claude cannot be reached."}
+      assert Alarms.Server.book(context.alarms).alarms == []
+    end
+
+    test "invariant: with no ring, from a phone, or with more words, such a sentence gets no answer",
+         context do
+      hear(context, "Smooth.")
+      answers(asked(), "-")
+      assert heard() == {:says, ""}
+
+      rings(context)
+
+      for {text, satellite} <- [{"Smooth.", nil}, {"Can you pass me the towel?", @puck}] do
+        hear(context, text, satellite)
+        answers(asked(), "-")
+        assert heard() == {:says, ""}
+      end
+
+      assert Alarms.Server.book(context.alarms).alarms == []
+    end
+
+    # A timer can ring, and then a person can call it an alarm.
+    test "invariant: with no alarm that has rung, to stop one takes none away", context do
+      hear(context, "Wake me at seven")
+      calls(asked(), [alarm_call("set", @seven)])
+      heard()
+
+      hear(context, "Stop the alarm")
+      calls(asked(), [alarm_call("stop")])
+
+      assert heard() ==
+               {:says, "No alarm rings now. The one for seven tomorrow morning is still set."}
+
+      assert [%{rings: {:once, _seven}}] = Alarms.Server.book(context.alarms).alarms
+    end
+
+    test "success: with a timer on the puck, or with a name, they are for the timer", context do
+      rings(context)
+      hear(context, "Five more minutes")
+      calls(asked(), [timer_call("add", %{"minutes" => 5})])
+      for _twice <- 1..2, do: gives_timers([timer("Pasta", 480, 95)])
+      assert {"HassIncreaseTimer", _fields, "puck"} = takes_intent()
+      assert heard() == {:says, "Six minutes and 40 seconds left now."}
+
+      hear(context, "Five more minutes for the pasta")
+      calls(asked(), [timer_call("add", %{"minutes" => 5, "name" => "pasta"})])
+      gives_timers([timer("Pasta", 780, 395)])
+      assert {"HassIncreaseTimer", _fields, "puck"} = takes_intent()
+      assert heard() == {:says, "Twelve minutes left now."}
+    end
+
+    # The puck in the Den is in this room, and the phone is in none.
+    @tag voice_devices: [@voice_device, %{@another | room: "home/the-barn"}],
+         in_house: [rooms: @barn_rooms]
+    test "success: from a phone, with a voice device in two rooms, Orac asks for the room",
+         context do
+      hear(context, "Wake me at seven", nil)
+      calls(asked(), [alarm_call("set", @seven)])
+      assert heard() == {:asks, "Which room: The Den, or The Barn?"}
+
+      hear(context, "In the barn", nil)
+      calls(asked(), [alarm_call("set", Map.put(@seven, "room", "home/the-barn"))])
+      assert heard() == {:says, "Alarm set for seven tomorrow morning in The Barn."}
+      assert [%{device: "another puck"}] = Alarms.Server.book(context.alarms).alarms
+    end
+
+    test "failure: one sentence can do ten things with timers and alarms at most", context do
+      hear(context, "Set eleven of them")
+      timers = List.duplicate(timer_call("start", %{"minutes" => 10}), 5)
+      alarms = for hour <- 1..6, do: alarm_call("set", %{"time" => "#{hour}:00"})
+      calls(asked(), timers ++ alarms)
+      for _timer <- timers, do: takes_intent()
+
+      assert %{is_error: true, content: "This call did nothing. One message" <> _words} =
+               asked() |> results() |> List.last()
+
+      assert length(Alarms.Server.book(context.alarms).alarms) == length(alarms) - 1
+    end
+
+    # When somebody gets up says a lot of them.
+    test "invariant: before a person asks for the alarms, Claude hears nothing of them",
+         context do
+      rings(context)
+      hear(context, "What time is it?")
+      %{request: request} = claude = asked()
+
+      refute inspect(request.messages, limit: :infinity, printable_limit: :infinity) =~ ~r/alarm/i
+
+      answers(claude, "Nine o'clock.")
+      heard()
+    end
+
+    # An alarm of the puck has rung a moment ago.
+    defp rings(%{alarms: alarms}) do
+      wish = %{
+        do: :set,
+        time: ~T[21:00:00],
+        old_time: nil,
+        day: nil,
+        old_day: nil,
+        each: [],
+        minutes: nil,
+        room: nil
+      }
+
+      puck = fn -> {:ok, [@voice_device]} end
+      person = %{device: "puck", room: @den, rooms: %{}}
+
+      states = fn "get_states", %{} -> {:ok, TestPuck.states()} end
+
+      {:set, _alarm, []} =
+        Alarms.carry_out(wish, person, server: alarms, devices: puck, ask: states)
+
+      TestPuck.pass_for_alarms(alarms, @an_hour)
+      assert_received {:intent, "HassStartTimer", "puck"}
     end
   end
 

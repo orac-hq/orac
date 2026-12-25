@@ -6,6 +6,8 @@ defmodule Orac.Chat.TimerWords do
   minutes"`.
   """
 
+  import Orac.Chat.Sentence
+
   alias Orac.Timers
 
   # Nobody wants to hear more timers than that.
@@ -107,11 +109,6 @@ defmodule Orac.Chat.TimerWords do
   defp more(1), do: "One more runs on another device."
   defp more(others), do: "#{capital(Timers.number(others))} more run on other devices."
 
-  # The voice makes a short stop at each comma.
-  defp in_a_row([one], _word), do: one
-  defp in_a_row([one, another], word), do: "#{one}, #{word} #{another}"
-  defp in_a_row([one | others], word), do: "#{one}, #{in_a_row(others, word)}"
-
   # ---- A timer, and the time that it still has
 
   defp short(%{called: nil}), do: "timer"
@@ -138,10 +135,5 @@ defmodule Orac.Chat.TimerWords do
       end
 
     Timers.in_words(round(left / step) * step)
-  end
-
-  defp capital(words) do
-    {first, rest} = String.split_at(words, 1)
-    String.upcase(first) <> rest
   end
 end

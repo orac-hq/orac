@@ -11,7 +11,7 @@ defmodule Orac.Chat.Aloud do
     `"Lights off in Kitchen and Loft."`, or when it went to another room and the house has more than one with that name.
   """
 
-  alias Orac.Chat.{Call, Prompt, TimerWords, Words}
+  alias Orac.Chat.{AlarmWords, Call, Prompt, TimerWords, Words}
   alias Orac.House.Room
 
   @typedoc "The calls that are over, each with what became of it."
@@ -33,15 +33,18 @@ defmodule Orac.Chat.Aloud do
 
   # Claude looks for what the person meant.
   def knows?({:listed, %{not_there: [_ | _]}}), do: false
-  def knows?({:timer, {:not_there, _timers}}), do: false
+  def knows?({kind, {:not_there, _others}}) when kind in [:timer, :alarm], do: false
   def knows?({:limit, _keys, _most}), do: false
   def knows?({:refused, reason}), do: reason == :no_answer
   def knows?({:pressed, %{end: {:refused, reason}}}), do: reason == :no_answer
   def knows?(_it_is_over), do: true
 
-  @doc "What Orac asks at the end of all, when it can be more than one timer. The next sentence of the person is the answer."
+  @doc """
+  What Orac asks at the end of all, when it can be more than one timer, alarm, room or day. The next sentence of the person is the
+  answer.
+  """
   @spec questions(did()) :: [String.t()]
-  def questions(did), do: did |> timers() |> Enum.filter(&which?/1) |> TimerWords.sentences()
+  def questions(did), do: of_timers_and_alarms(did, &which?/1)
 
   @doc """
   Whether one of these things has not said yet that it is on or off. Only then Orac knows whether the push worked, and until
@@ -78,11 +81,23 @@ defmodule Orac.Chat.Aloud do
     after_no(for({call, :said_no} <- did, do: call), rooms) ++
       shared ++
       on_the_list(did) ++
-      (did |> timers() |> Enum.reject(&which?/1) |> TimerWords.sentences())
+      of_timers_and_alarms(did, &(not which?(&1)))
   end
 
-  defp timers(did), do: for({_call, {:timer, result}} <- did, do: result)
-  defp which?(result), do: match?({:which, _timers}, result)
+  # What Claude has read, it tells itself.
+  defp of_timers_and_alarms(did, these?) do
+    for {kind, words} <- [timer: &TimerWords.sentences/1, alarm: &AlarmWords.sentences/1],
+        results = results(did, kind, these?),
+        sentence <- words.(results),
+        do: sentence
+  end
+
+  defp results(did, kind, these?) do
+    for {call, {^kind, result}} <- did, these?.(result) and not Call.reads?(call), do: result
+  end
+
+  defp which?({question, _these}), do: question in [:which, :which_room, :which_days]
+  defp which?(_an_answer), do: false
 
   # What became of the shopping list, also by several calls.
   defp on_the_list(did) do

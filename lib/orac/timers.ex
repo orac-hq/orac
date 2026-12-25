@@ -141,6 +141,15 @@ defmodule Orac.Timers do
     end
   end
 
+  @doc "Whether a timer runs or waits on the device that heard the person, as far as anybody knows."
+  @spec here?(heard_by(), intent()) :: boolean()
+  def here?(%{device: device}, intent \\ &HomeAssistant.intent/3) do
+    case read(device, intent) do
+      {:ok, timers} -> Enum.any?(timers, &(&1.device == device))
+      {:error, :no_answer} -> false
+    end
+  end
+
   @doc "What to say when nobody knows what came of it, because Home Assistant hangs."
   @spec no_answer(wish()) :: {:error, trouble()}
   def no_answer(%{do: :start}), do: {:error, :perhaps_not_started}
