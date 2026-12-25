@@ -29,6 +29,7 @@ defmodule Orac.HomeAssistant.Inventory do
   - `area`: the id of its area, or `nil`.
   - `own_area?`: whether it has that area itself. Then it stays there when its device gets another one.
   - `device`: the id of its device, or `nil`.
+  - `maker`, `model`: what its device says of itself, eg `"Sony"` and `"BRAVIA 4K VH2"`, or `nil`.
   - `integration`: what brought it to Home Assistant, eg `"roku"`.
   - `used?`: whether it is there for a person. One that is hidden or turned off in Home Assistant is not, and neither is a
     setting of a device, or a part that only helps to find a fault.
@@ -42,6 +43,8 @@ defmodule Orac.HomeAssistant.Inventory do
           area: String.t() | nil,
           own_area?: boolean(),
           device: String.t() | nil,
+          maker: String.t() | nil,
+          model: String.t() | nil,
           integration: String.t() | nil,
           used?: boolean()
         }
@@ -83,6 +86,8 @@ defmodule Orac.HomeAssistant.Inventory do
           area: if(area in ids, do: area),
           own_area?: entry["area_id"] != nil,
           device: entry["device_id"],
+          maker: device["manufacturer"],
+          model: device["model"],
           integration: entry["platform"],
           used?: Enum.all?(~w(hidden_by disabled_by entity_category), &(entry[&1] == nil))
         }

@@ -1213,6 +1213,17 @@ defmodule Orac.FilesTest do
       assert things["home/a/reading"].name == "Reading Lamp"
     end
 
+    test "success: a player that names its remote too has the name of the player" do
+      names = %{"media_player.tcl_2" => "TCL TV", "remote.tcl" => "TCL TV Remote"}
+
+      for entities <- ["media_player.tcl_2, remote.tcl", "remote.tcl, media_player.tcl_2"] do
+        files = %{"home/a/tcl-tv-2.device" => "type: tv\nentity: #{entities}\n"}
+
+        assert %{messages: [], things: %{"home/a/tcl-tv-2" => %{name: "TCL TV"}}} =
+                 read(files, names)
+      end
+    end
+
     test "failure: an entity that is not there is named, with the one that it probably is" do
       files = %{"home/a/lamp.device" => "type: light\nentity: light.livin_room_lamp\n"}
 

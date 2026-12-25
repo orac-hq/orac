@@ -167,6 +167,134 @@ defmodule Orac.Files.FollowTest do
     end
   end
 
+  # Google Cast says of a speaker that it is one, and nothing of a TV or a stick.
+  describe "a TV that is there twice" do
+    @tcl thing("media_player.tcl_2", "TCL TV", "loft",
+           class: "tv",
+           integration: "androidtv_remote",
+           maker: "TCL",
+           model: "Smart TV Pro"
+         )
+    @cast thing("media_player.tcl", "TCL TV", "loft", integration: "cast", maker: "TCL")
+    @dlna thing("media_player.tcl_3", "TCL TV", "loft", integration: "dlna_dmr")
+    @tcl_file "type: android-tv\nentity: media_player.tcl_2\n"
+    @cast_file "type: player\nentity: media_player.tcl\n"
+
+    test "success: it gets one file, for the one with all the keys" do
+      for things <- [[@cast, @tcl], [@tcl, @dlna, @cast]],
+          do:
+            assert(
+              new(%{}, inventory(@loft, things)) == %{"home/loft/tcl-tv.device" => @tcl_file}
+            )
+
+      assert new(%{}, inventory(@loft, [@dlna, @cast])) == %{
+               "home/loft/tcl-tv.device" => @cast_file
+             }
+    end
+
+    test "success: the name of the room proves nothing, and the same model does" do
+      stick = %{@cast | maker: "Google Inc.", model: "Chromecast Ultra"}
+      apple_tv = %{@tcl | integration: "apple_tv", class: nil, model: "Apple TV 4K"}
+      with_model = %{@cast | model: "Smart TV Pro"}
+      named = &%{&1 | name: &2}
+      both = [@cast.entity, @tcl.entity]
+
+      assert with_a_file([named.(@cast, "Loft"), named.(apple_tv, "Loft")]) == both
+
+      assert with_a_file([named.(@dlna, "Loft"), named.(apple_tv, "Loft")]) == [
+               @tcl.entity,
+               @dlna.entity
+             ]
+
+      assert with_a_file([named.(with_model, "Loft"), named.(@tcl, "Loft")]) == [@tcl.entity]
+      assert with_a_file([named.(with_model, "Telly"), @tcl]) == [@tcl.entity]
+      assert with_a_file([%{@cast | area: "attic"}, @tcl]) == both
+
+      # Google often gives a stick the name of the TV that it is plugged into.
+      assert with_a_file([stick, @tcl]) == both
+
+      assert with_a_file([%{stick | model: "Chromecast"}, %{@tcl | model: "Chromecast"}]) ==
+               [@tcl.entity]
+    end
+
+    test "success: a speaker is no TV, and one of Music Assistant is the one that it plays on" do
+      speaker = &thing(&1, &2, "loft", class: "speaker", integration: &3)
+      sonos = speaker.("media_player.sonos", "Loft", "sonos")
+      nest = speaker.("media_player.nest", "Loft", "cast")
+      again = for id <- ["a", "b"], do: speaker.("media_player.#{id}", "Loft", "music_assistant")
+
+      assert with_a_file([nest, sonos | again]) == [nest.entity, sonos.entity]
+
+      assert with_a_file([%{@cast | name: "Beam"}, %{sonos | name: "Beam"}]) ==
+               [sonos.entity, @cast.entity]
+    end
+
+    # The entity IDs of these things that get a file.
+    defp with_a_file(things) do
+      named =
+        for {_path, text} <- new(%{}, inventory(@both, things)),
+            [_type, "entity: " <> entity] <- [String.split(text, "\n", trim: true)],
+            do: entity
+
+      Enum.sort(named)
+    end
+
+    test "success: the file of Orac gets the better one, with its old name and its panel" do
+      person = %{
+        "home/loft/tcl-tv.orac" => "Volume\n",
+        "home/loft/activities/films.activity" => "remote: tcl-tv\n"
+      }
+
+      assert files_after(person, [inventory(@loft, [@cast]), inventory(@loft, [@cast, @tcl])]) ==
+               Map.put(person, "home/loft/tcl-tv.device", @tcl_file)
+
+      # Home Assistant can make one device of the two.
+      one = fn things -> inventory(@loft, for(thing <- things, do: %{thing | device: "tcl"})) end
+
+      assert files_after([one.([@dlna]), one.([@dlna, %{@tcl | name: "Telly"}])]) == %{
+               "home/loft/tcl-tv.device" => @tcl_file
+             }
+    end
+
+    test "success: with two files, that of Google Cast goes, and the file of a person stays" do
+      both = inventory(@loft, [@cast, @tcl])
+      hidden = %{"home/loft/tcl-tv.device" => @cast_file <> "show: no\n"}
+
+      assert files_after(%{"home/loft/telly.device" => @tcl_file <> "name: Telly\n"}, [
+               inventory(@loft, [@cast]),
+               both
+             ]) == %{"home/loft/telly.device" => @tcl_file <> "name: Telly\n"}
+
+      assert files_after(hidden, [both, both]) ==
+               Map.put(hidden, "home/loft/tcl-tv-2.device", @tcl_file)
+    end
+
+    test "success: that of Google Cast comes back when somebody has removed the better one" do
+      both = inventory(@loft, [@cast, @tcl])
+      gone = inventory(@loft, [@cast], ["media_player.tcl_2"])
+
+      assert files_after([both, gone]) == %{"home/loft/tcl-tv.device" => @cast_file}
+    end
+
+    test "invariant: while one of them is still on its way, no file changes" do
+      late = &%{&1 | name: nil, class: nil, device_name: "TCL TV"}
+      both = inventory(@loft, [@cast, @tcl])
+      without_keys = inventory(@loft, [@cast, late.(@tcl)])
+
+      assert files_after([both, without_keys]) == %{"home/loft/tcl-tv.device" => @tcl_file}
+      assert files_after([without_keys]) == %{"home/loft/tcl-tv.device" => @cast_file}
+
+      # Nobody knows yet that this one is a speaker.
+      nest = thing("media_player.nest", "TCL TV", "loft", class: "speaker", integration: "cast")
+      files = files_after([inventory(@loft, [nest, @tcl])])
+
+      assert files_after([inventory(@loft, [nest, @tcl]), inventory(@loft, [late.(nest), @tcl])]) ==
+               files
+
+      assert files["home/loft/tcl-tv.device"] == "type: speaker\nentity: media_player.nest\n"
+    end
+  end
+
   describe "a room" do
     test "success: the folder of a person stays as it is, with its own name" do
       files = %{"Our House/Dad's Den/plug.device" => "entity: switch.plug\n"}
@@ -723,7 +851,7 @@ defmodule Orac.Files.FollowTest do
     things =
       for {{kind, class}, a} <- Enum.with_index(kinds),
           {integration, b} <- Enum.with_index(integrations) do
-        thing("#{kind}.thing_#{a}_#{b}", "Loft Thing", "loft",
+        thing("#{kind}.thing_#{a}_#{b}", "Loft Thing #{a} #{b}", "loft",
           class: class,
           integration: integration
         )

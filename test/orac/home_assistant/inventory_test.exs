@@ -10,7 +10,12 @@ defmodule Orac.HomeAssistant.InventoryTest do
 
   # Home Assistant gives each part of a device its own entry, with the device that it belongs to.
   @devices [
-    %{"id" => "lamp", "area_id" => "loft"},
+    %{
+      "id" => "lamp",
+      "area_id" => "loft",
+      "manufacturer" => "Sony",
+      "model" => "BRAVIA 4K VH2"
+    },
     %{"id" => "strip", "area_id" => "loft"},
     %{"id" => "socket-1", "area_id" => nil, "parent_device_id" => "strip"},
     %{"id" => "socket-2", "area_id" => "stairs", "parent_device_id" => "strip"},
@@ -67,6 +72,12 @@ defmodule Orac.HomeAssistant.InventoryTest do
 
       assert %{id: "1a2b", entity: "light.one", integration: "roku", device: "lamp", used?: true} =
                thing(entry)
+    end
+
+    test "success: it has the maker and the model of its device, or none" do
+      assert %{maker: "Sony", model: "BRAVIA 4K VH2"} = thing(%{"device_id" => "lamp"})
+      assert %{maker: nil, model: nil} = thing(%{"device_id" => "strip"})
+      assert %{maker: nil, model: nil} = thing(%{})
     end
 
     test "success: what is hidden, turned off, a setting or a help against faults is not for a person" do

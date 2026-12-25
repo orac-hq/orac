@@ -188,12 +188,18 @@ defmodule Orac.Files.Device do
     end
   end
 
-  # Each bulb of a chandelier has a name of its own, so the name of its file is the better one.
-  defp known_name(%{entity: [{entity, _line}]}, _hub, names) when is_map_key(names, entity),
-    do: names[entity]
+  # Each bulb of a chandelier has a name of its own, so the name of its file is the better one. The file of a player can name
+  # its remote too, and both are one thing.
+  defp known_name(fields, hub, names) do
+    entities = for {entity, _line} <- fields[:entity] || [], do: entity
+    players = Enum.filter(entities, &String.starts_with?(&1, "media_player."))
 
-  defp known_name(_fields, %{name: name}, _names), do: name
-  defp known_name(_fields, nil, _names), do: ""
+    case {if(players == [], do: entities, else: players), hub} do
+      {[entity], _hub} when is_map_key(names, entity) -> names[entity]
+      {_several_or_unknown, %{name: name}} -> name
+      {_several_or_unknown, nil} -> ""
+    end
+  end
 
   @doc "The device with the others that its file names, and what is wrong with these names."
   @spec join(t(), Fields.t(), [Index.thing()]) :: {t(), [Fields.wrong()]}

@@ -2,7 +2,8 @@ defmodule Orac.Files.Follow do
   @moduledoc """
   What Orac does in the files of a house by itself, so that they follow Home Assistant.
 
-  - A thing gets a file when it has an area there and no file names it, as `Orac.Files.FirstFile` says.
+  - A thing gets a file when it has an area there and no file names it, as `Orac.Files.FirstFile` says. A TV that is there
+    twice gets one, as `Orac.Files.SameBox` says.
   - When it gets another area, its file goes to that room. One that a person has put into some other room stays there.
   - Each area is a room. One gets a file of its own when its folder has another name than the area, or when nothing is in it.
 
@@ -10,9 +11,9 @@ defmodule Orac.Files.Follow do
   comes a second time.
 
   Orac changes and deletes only files that it wrote itself, and that nobody has changed since. It writes the new entity ID of
-  a thing and the new name of an area into them. One goes away when nobody uses its thing any more, when a person names the
-  thing in another file of the room, or when somebody has removed the thing or its area in Home Assistant. What is only
-  missing there costs no file.
+  a thing and the new name of an area into them, and the better one of a TV that is there twice. One goes away when nobody
+  uses its thing any more, when a person names the thing in another file of the room, or when somebody has removed the thing
+  or its area in Home Assistant. What is only missing there costs no file.
 
   All of this is a list of steps. Nothing here reads or writes the disk.
 
@@ -30,6 +31,7 @@ defmodule Orac.Files.Follow do
     FirstFile,
     Folder,
     Memory,
+    SameBox,
     Source,
     Standard,
     Step,
@@ -76,7 +78,15 @@ defmodule Orac.Files.Follow do
   def steps(files, inventory, memory \\ %Memory{}) do
     if readable?(files) do
       # A file can go because of the room that it comes to.
-      parts = [&new_ids/2, &leave/2, &move/2, &leave/2, &write_things/2, &write_rooms/2]
+      parts = [
+        &new_ids/2,
+        &better/2,
+        &leave/2,
+        &move/2,
+        &leave/2,
+        &write_things/2,
+        &write_rooms/2
+      ]
 
       {steps, _files, _about} =
         for part <- parts, reduce: {[], files, about(files, inventory, memory)} do
@@ -262,6 +272,41 @@ defmodule Orac.Files.Follow do
       %{entity: new} -> String.replace(text, ~r/\b#{Regex.escape(entity)}\b/, new)
       nil -> text
     end
+  end
+
+  # ---- A TV that is there twice
+
+  # Google Cast can be there before the integration of the maker. Then the file gets the better one, and it keeps its name. So
+  # each line that names it still counts.
+  defp better(files, about) do
+    there = Enum.filter(about.inventory.things, &FirstFile.one?/1)
+
+    found =
+      for {path, %{kind: :device} = source} = file <- sources(files),
+          own?(file, about),
+          thing <- source |> things(about) |> Enum.take(1),
+          better = better_one(thing, there, about),
+          do: {path, source, better}
+
+    {steps, _files} =
+      for {path, source, better} <- found, reduce: {[], files} do
+        {steps, files} ->
+          mark = Folder.mark(source.text)
+          others = files |> Map.delete(path) |> entities_in(about) |> boxes(about)
+
+          step =
+            if box(better) in others,
+              do: {:delete, path, mark},
+              else: {:change, path, first_text(better, types(files), about), mark}
+
+          {steps ++ [step], Step.files(step, files)}
+      end
+
+    steps
+  end
+
+  defp better_one(%{area: area} = thing, others, about) do
+    with {%{name: name}, _room} <- there(area, about), do: SameBox.better(thing, others, name)
   end
 
   # ---- Files that go away
@@ -493,27 +538,35 @@ defmodule Orac.Files.Follow do
 
   # ---- The things
 
+  # Most of the time there is nothing to write. Then nobody has to read the types.
   defp write_things(files, about) do
-    types = types(files)
+    case with_no_file(files, about) do
+      [] -> []
+      things -> write_things(things, types(files), files, about)
+    end
+  end
+
+  defp write_things(things, types, files, about) do
     rooms = Map.new(about.rooms, fn {area, room} -> {area.id, {area.name, room}} end)
 
     {steps, _taken} =
-      files
-      |> with_no_file(types, about)
+      things
+      |> one_of_each_box(types)
       |> Enum.map_reduce(taken(files), fn thing, taken ->
         {area, room} = rooms[thing.area]
         type = FirstFile.type(thing, types)
         folder = %{area: area, folder: Path.basename(room.id)}
         name = FirstFile.name(thing, type, folder, names_in(room.id, taken))
-
-        beside =
-          for one <- about.inventory.things, one.device && one.device == thing.device, do: one
-
-        text = FirstFile.text(thing, type, beside)
+        text = first_text(thing, types, about)
         {{:create, "#{room.path}/#{name}.device", text}, ["#{room.id}/#{name}" | taken]}
       end)
 
     steps
+  end
+
+  defp first_text(thing, types, about) do
+    beside = for one <- about.inventory.things, one.device && one.device == thing.device, do: one
+    FirstFile.text(thing, FirstFile.type(thing, types), beside)
   end
 
   # Those of a person come first.
@@ -524,24 +577,42 @@ defmodule Orac.Files.Follow do
     Enum.sort_by(for({_id, %Type{} = type} <- types, do: type), &{&1.id not in own, &1.id})
   end
 
-  # The things that get a file. The order is always the same, and so each gets the same name every time.
-  defp with_no_file(files, types, about) do
-    named = for {_path, text} <- files, entity <- Entities.named(text), do: entity
-
-    named =
-      for entity <- named,
-          into: MapSet.new(),
-          do: (about.things[entity] || %{entity: entity}).entity
-
+  # The things that need a file.
+  defp with_no_file(files, about) do
+    named = entities_in(files, about)
+    boxes = boxes(named, about)
     things = about.inventory.things
-    there = for thing <- things, thing.entity in named, into: MapSet.new(), do: box(thing)
+
+    # One with a file can still be on its way after a start of Home Assistant.
+    there = Enum.filter(things, &(FirstFile.one?(&1) or &1.entity in named))
+
+    things
+    |> Enum.filter(&(FirstFile.one?(&1) and &1.entity not in named and box(&1) not in boxes))
+    |> Enum.reject(&better_one(&1, there, about))
+  end
+
+  # The order is always the same, and so each thing gets the same name every time.
+  defp one_of_each_box(things, types) do
     fits? = fn thing -> Enum.any?(types, &Type.fits?(&1, thing.integration)) end
 
     things
-    |> Enum.filter(&(FirstFile.one?(&1) and &1.entity not in named and box(&1) not in there))
     |> Enum.sort_by(&{not fits?.(&1), &1.entity})
     |> Enum.uniq_by(&box/1)
     |> Enum.sort_by(& &1.entity)
+  end
+
+  # The entity ID of each thing that a file names, as Home Assistant has it now.
+  defp entities_in(files, about) do
+    for {_path, text} <- files, entity <- Entities.named(text), into: MapSet.new() do
+      (about.things[entity] || %{entity: entity}).entity
+    end
+  end
+
+  defp boxes(entities, about) do
+    for thing <- about.inventory.things,
+        thing.entity in entities,
+        into: MapSet.new(),
+        do: box(thing)
   end
 
   # A TV can have several players in Home Assistant, eg one from its maker and one for DLNA. A person sees one TV. But a

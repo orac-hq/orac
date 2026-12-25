@@ -22,6 +22,8 @@ defmodule Orac.TestInventory do
         area: area,
         own_area?: false,
         device: nil,
+        maker: nil,
+        model: nil,
         integration: nil,
         used?: true
       },
