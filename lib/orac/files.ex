@@ -11,8 +11,8 @@ defmodule Orac.Files do
   only when nobody can read a line that it needs, as `Orac.Files.Fields` says.
   """
 
-  alias Orac.Files.{Activity, Areas, Catalog, Device, Entities, Fields, Fix, Mistake, Panel}
-  alias Orac.Files.{Place, Source, Standard, Type, Word}
+  alias Orac.Files.{Activity, Areas, Catalog, Device, Entities, Fields, Fix, InputNames, Mistake}
+  alias Orac.Files.{Panel, Place, Source, Standard, Type, Word}
 
   @typedoc "The text of each file by its path, or the reason why nobody can read it."
   @type files :: %{(path :: String.t()) => String.t() | {:error, File.posix()}}
@@ -21,11 +21,17 @@ defmodule Orac.Files do
   The houses that these files describe, and every mistake in them, in the order of the files.
 
   `names` has the entities of Home Assistant, each with its name, and `areas` has its areas. With `nil`, nobody checks
-  whether an entity or an area is there. `outlets` has the entities that Home Assistant calls an outlet.
+  whether an entity or an area is there. `outlets` has the entities that Home Assistant calls an outlet. `inputs` has the
+  inputs of the LG TVs, as far as Home Assistant knows them.
   """
-  @spec read(files(), Entities.names(), Areas.areas(), outlets :: [String.t()]) ::
-          {[Place.t()], [Mistake.t()]}
-  def read(files, names \\ nil, areas \\ nil, outlets \\ []) do
+  @spec read(
+          files(),
+          Entities.names(),
+          Areas.areas(),
+          outlets :: [String.t()],
+          InputNames.inputs()
+        ) :: {[Place.t()], [Mistake.t()]}
+  def read(files, names \\ nil, areas \\ nil, outlets \\ [], inputs \\ %{}) do
     {sources, misplaced, mistakes} = Source.all(files)
     {catalog, wrong_types} = Catalog.read(sources, Standard.sources())
 
@@ -64,6 +70,7 @@ defmodule Orac.Files do
         wrong_areas,
         wrong_devices,
         wrong_activities,
+        InputNames.check(read, devices ++ rooms, inputs),
         wrong_device_panels,
         wrong_activity_panels,
         wrong_place_panels,

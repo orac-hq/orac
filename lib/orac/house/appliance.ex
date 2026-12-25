@@ -5,7 +5,7 @@ defmodule Orac.House.Appliance do
   There are two ways to such a device, and it can have both:
 
   - Its own way. Home Assistant has a `remote` for it, which takes the commands, and a `media_player`, which says whether
-    the device is on.
+    the device is on. An LG TV has no `remote`, and its `media_player` takes the commands.
   - The way through a Harmony Hub. The hub has a command for each key, and it reports nothing about the device.
 
   The file of a type has these commands. It also says how such a device behaves, eg `connect first` for an Apple TV. A key
@@ -39,12 +39,16 @@ defmodule Orac.House.Appliance do
         }
 
   @typedoc """
-  What has to be so before an action can go out: this entity has one of these states, or this device is off and Home
-  Assistant can turn it on. An entity that does not answer has the state `"unavailable"`.
+  What has to be so before an action can go out. An entity that does not answer has the state `"unavailable"`.
+
+  - `{entity, states}`: this entity has one of these states.
+  - `{:can_turn_on, player}`: this device is off, and Home Assistant can turn it on.
+  - `{:has_input, on, name}`: this TV is on, and it has an input or an app with this name.
   """
   @type condition ::
           {entity :: String.t(), states :: [String.t()]}
           | {:can_turn_on, player :: String.t()}
+          | {:has_input, on :: {player :: String.t(), states :: [String.t()]}, name :: String.t()}
 
   @typedoc """
   A part of a push: an action and its condition. When the condition does not hold at the push, the
@@ -111,7 +115,8 @@ defmodule Orac.House.Appliance do
       if Device.is?(device, "apple-tv"), do: named.("binary_sensor") || text_field(remote)
 
     # Without a command, nothing goes to its remote.
-    remote = if Enum.any?(type.keys, &(&1.command != nil)), do: remote
+    remote? = Enum.any?(type.keys, &(&1.command != nil)) and not Device.is?(device, "lg-tv")
+    remote = if remote?, do: remote
     %__MODULE__{device: device, player: player, remote: remote, sensor: sensor}
   end
 
@@ -200,7 +205,23 @@ defmodule Orac.House.Appliance do
   end
 
   defp own(%{player: "" <> _} = appliance, %{key: key, command: nil}), do: action(appliance, key)
+
+  # An LG TV hears nothing while it is off. So no command can turn it on, and a key for both would only turn it off.
+  defp own(%{player: "media_player." <> _} = appliance, %{key: key} = one)
+       when key not in [:power, :power_on] do
+    if is?(appliance, "lg-tv"), do: press_on_lg(appliance, one)
+  end
+
   defp own(_no_way, _key), do: nil
+
+  # Home Assistant takes an input only by the very name that the TV has for it. Its apps are in the same list.
+  defp press_on_lg(%{player: player} = tv, %{input?: true, command: name}) do
+    action = %{service: "media_player.select_source", entity: player, data: %{source: name}}
+    {:if, {:has_input, awake(tv), name}, action}
+  end
+
+  defp press_on_lg(%{player: player} = tv, %{command: button}),
+    do: {:if, awake(tv), %{service: "webostv.button", entity: player, data: %{button: button}}}
 
   # What Home Assistant can do with a device that has no command for it.
   defp action(%{player: player}, :power_on),

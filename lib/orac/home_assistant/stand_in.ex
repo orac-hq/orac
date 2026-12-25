@@ -98,7 +98,7 @@ defmodule Orac.HomeAssistant.StandIn do
   alias Orac.{Files.Word, Harmony, HomeAssistant.Inventory}
   alias Orac.House.{Appliance, Key, OnOff, Plan, TypedText}
 
-  @services ~w(turn_on turn_off send_command volume_set volume_mute)
+  @services ~w(turn_on turn_off send_command volume_set volume_mute select_source webostv.button)
 
   # The made-up house: what its lights can do, as far as it is not everything, and what is on when the app starts.
   @lights %{
@@ -284,6 +284,7 @@ defmodule Orac.HomeAssistant.StandIn do
       name: name,
       device_name: nil,
       class: nil,
+      inputs: nil,
       area: area,
       own_area?: false,
       device: nil,
@@ -563,10 +564,12 @@ defmodule Orac.HomeAssistant.StandIn do
 
   defp off(tv), do: plain(if(old?(tv), do: "unavailable", else: "off"))
 
-  # An old television says that it is not mute, also while it is.
+  # An old television says that it is not mute, also while it is. One of LG has a list of its inputs.
   defp on(tv) do
     attributes = if old?(tv), do: %{"is_volume_muted" => false}, else: sound(0.2)
-    %{state: "on", attributes: attributes}
+    inputs = for %{input?: true, command: name} <- tv.device.type.keys, do: name
+    inputs = if Appliance.is?(tv, "lg-tv"), do: %{"source_list" => Enum.sort(inputs)}, else: %{}
+    %{state: "on", attributes: Map.merge(attributes, inputs)}
   end
 
   defp old?(tv), do: Appliance.is?(tv, "old-samsung-tv")
@@ -605,6 +608,14 @@ defmodule Orac.HomeAssistant.StandIn do
       thing -> press(state, thing, keys(thing, data.command))
     end
   end
+
+  defp act(state, %{service: "webostv.button", entity: player, data: %{button: button}}) do
+    thing = thing(state, :player, player)
+    press(state, thing, keys(thing, button))
+  end
+
+  defp act(state, %{service: "media_player.select_source", entity: player, data: %{source: name}}),
+       do: change(state, player, %{"source" => name})
 
   defp act(state, %{service: "media_player.volume_set", entity: speaker, data: data}),
     do: change(state, speaker, %{"volume_level" => data.volume_level})

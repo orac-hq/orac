@@ -227,6 +227,25 @@ defmodule Orac.HomeAssistant.LinkTest do
       refute_received {:timer, :names}
     end
 
+    test "success: it hears the inputs of an LG TV, and they stay while the TV says none" do
+      lg = [%{@lamp | "entity_id" => "media_player.tv", "platform" => "webostv"}]
+      tv = fn state, inputs -> %{state: state, attributes: %{"source_list" => inputs}} end
+      options = [states: [state("media_player.tv", tv.("off", []))], lists: lists([], lg)]
+      session = connect_and_wait(options ++ [clock: clock()])
+      assert %{things: [%{inputs: nil}]} = inventory()
+
+      Server.change(session, "media_player.tv", tv.("on", ["HDMI 1", "Live TV"]))
+      heard_all(session)
+      let_time_pass(:names)
+      assert %{things: [%{inputs: ["HDMI 1", "Live TV"]}]} = inventory()
+
+      for says <- [tv.("off", []), %{state: "unavailable", attributes: %{}}],
+          do: Server.change(session, "media_player.tv", says)
+
+      heard_all(session)
+      refute_received {:timer, :names}
+    end
+
     test "invariant: when nothing is new there, it hears nothing, also from a new link" do
       session = connect_and_wait(lists: lists([@loft], [@lamp]), timing: [lists: 0] ++ @quick)
       assert %{areas: [_loft]} = inventory()

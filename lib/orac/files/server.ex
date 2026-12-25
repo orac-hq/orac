@@ -90,7 +90,7 @@ defmodule Orac.Files.Server do
   def subscribe(name \\ __MODULE__), do: Phoenix.PubSub.subscribe(Orac.PubSub, topic(name))
 
   @typedoc """
-  What `Orac.Editor` needs. `missing` is as in `missing/1`, and `names` as in `Orac.Files.read/4`. `follows?` says whether the
+  What `Orac.Editor` needs. `missing` is as in `missing/1`, and `names` as in `Orac.Files.read/5`. `follows?` says whether the
   files follow Home Assistant.
   """
   @type now :: %{
@@ -115,8 +115,8 @@ defmodule Orac.Files.Server do
   """
   @spec read(Files.files(), now()) :: {[Place.t()], [Mistake.t()]}
   def read(files, now) do
-    {names, areas, outlets} = there(now)
-    Files.read(files, names, areas, outlets)
+    {names, areas, outlets, inputs} = there(now)
+    Files.read(files, names, areas, outlets, inputs)
   end
 
   @doc "The text that a file has on the disk. After a person has changed it there, `now/1` has it a moment later."
@@ -362,10 +362,13 @@ defmodule Orac.Files.Server do
   defp tell(topic, message), do: :ok = Phoenix.PubSub.broadcast(Orac.PubSub, topic, message)
 
   # What the files need from Home Assistant.
-  defp there(%{inventory: nil} = state), do: {names(state), nil, []}
+  defp there(%{inventory: nil} = state), do: {names(state), nil, [], %{}}
 
-  defp there(%{inventory: %{areas: areas, things: things}} = state),
-    do: {names(state), areas, for(%{class: "outlet", entity: entity} <- things, do: entity)}
+  defp there(%{inventory: %{areas: areas, things: things}} = state) do
+    outlets = for %{class: "outlet", entity: entity} <- things, do: entity
+    inputs = for %{inputs: [_ | _] = names} = tv <- things, into: %{}, do: {tv.entity, names}
+    {names(state), areas, outlets, inputs}
+  end
 
   # The inventory knows the better name for a plug.
   defp names(%{names: %{} = names, inventory: %{things: things}}) do

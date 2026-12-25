@@ -54,7 +54,7 @@ defmodule Orac.Files.FirstFileTest do
           {"philips_js", "tv", "philips-tv"},
           {"panasonic_viera", "tv", "panasonic-tv"},
           {"xbox", nil, "xbox"},
-          {"webostv", "tv", "tv"},
+          {"webostv", "tv", "lg-tv"},
           {"epson", "projector", "tv"},
           {"sonos", "speaker", "speaker"},
           {"denonavr", "receiver", "speaker"},

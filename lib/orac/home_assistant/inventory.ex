@@ -26,6 +26,7 @@ defmodule Orac.HomeAssistant.Inventory do
     minute, and one that is gone for good has none.
   - `device_name`: the name of its device, or `nil` when a person has given the entity a name of its own.
   - `class`: what kind of a plug or a player it is, eg `"tv"`, or `nil` when it does not say so.
+  - `inputs`: the names of what an LG TV can show, with its apps, or `nil` while nobody knows them.
   - `area`: the id of its area, or `nil`.
   - `own_area?`: whether it has that area itself. Then it stays there when its device gets another one.
   - `device`: the id of its device, or `nil`.
@@ -40,6 +41,7 @@ defmodule Orac.HomeAssistant.Inventory do
           name: String.t() | nil,
           device_name: String.t() | nil,
           class: String.t() | nil,
+          inputs: [String.t()] | nil,
           area: String.t() | nil,
           own_area?: boolean(),
           device: String.t() | nil,
@@ -55,7 +57,13 @@ defmodule Orac.HomeAssistant.Inventory do
   @type entries :: [map()]
 
   @typedoc "What each entity says of itself, once its device is there."
-  @type said :: %{(entity :: String.t()) => %{name: String.t(), class: String.t() | nil}}
+  @type said :: %{
+          (entity :: String.t()) => %{
+            name: String.t(),
+            class: String.t() | nil,
+            inputs: [String.t()] | nil
+          }
+        }
 
   @doc """
   What these three lists say. They have no names that a person sees, and no classes. `removed` has what
@@ -83,6 +91,7 @@ defmodule Orac.HomeAssistant.Inventory do
           name: nil,
           device_name: if(entry["name"] == nil, do: device["name_by_user"] || device["name"]),
           class: nil,
+          inputs: nil,
           area: if(area in ids, do: area),
           own_area?: entry["area_id"] != nil,
           device: entry["device_id"],
@@ -115,12 +124,18 @@ defmodule Orac.HomeAssistant.Inventory do
   @spec with_names(t(), said()) :: t()
   def with_names(inventory, said) do
     things =
-      for %{entity: entity} = thing <- inventory.things,
-          do: Map.merge(thing, said[entity] || %{name: nil, class: nil})
+      for %{entity: entity} = thing <- inventory.things do
+        said = said[entity] || %{name: nil, class: nil, inputs: nil}
+        thing |> Map.merge(said) |> inputs_of_lg()
+      end
 
     outlets = Enum.frequencies(for %{class: "outlet", device: device} <- things, do: device)
     %{inventory | things: Enum.map(things, &name_of_plug(&1, outlets))}
   end
+
+  # Orac needs no such list of another player, and some change it all day, eg a speaker with its stations.
+  defp inputs_of_lg(%{integration: "webostv"} = thing), do: thing
+  defp inputs_of_lg(thing), do: %{thing | inputs: nil}
 
   defp name_of_plug(%{class: "outlet", device: device, device_name: "" <> name} = thing, outlets)
        when :erlang.map_get(device, outlets) == 1,

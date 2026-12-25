@@ -512,6 +512,35 @@ defmodule Orac.HomeAssistant.StandInTest do
     end
   end
 
+  describe "a room with an LG TV" do
+    @lg %{
+      "home/The Snug/television.device" => "type: lg-tv\nentity: media_player.snug_tv\n",
+      "home/The Snug/apple-tv.device" =>
+        "type: apple-tv\nentity: media_player.snug_apple_tv\ninput: HDMI 1\n"
+    }
+
+    test "success: the TV comes on with the player, and takes its keys and its inputs", %{
+      test: test
+    } do
+      %{snug: house} = start_rooms(test, plans(@lg))
+      :ok = House.push("home/the-snug", "home/the-snug/watch-apple-tv", house)
+      assert_receive {:rooms, [%{remote: %{state: :on}, volume: %{level: 20}}]}
+      :ok = House.press("home/the-snug", :volume_up, house)
+      assert_receive {:rooms, [%{volume: %{level: 21}}]}
+      {:ok, ref} = House.tap({"home/the-snug", "home/the-snug/television"}, :input_tv, house)
+      assert_receive {:tapped, ^ref, :taken}
+    end
+
+    test "success: it says which input it shows", %{test: test} do
+      alone = start_alone(test, plans(@lg))
+      input = %{service: "media_player.select_source", data: %{source: "HDMI 2"}}
+      :ok = StandIn.send_action(alone, Map.put(input, :entity, "media_player.snug_tv"))
+
+      assert_receive {:home_assistant,
+                      {:state, "media_player.snug_tv", %{attributes: %{"source" => "HDMI 2"}}}}
+    end
+  end
+
   describe "a room with an old television for its sound" do
     setup %{test: test} do
       context =

@@ -105,6 +105,19 @@ defmodule Orac.HomeAssistant.InventoryTest do
                [{"TV", "tv"}, {"Lamp", nil}, {nil, nil}]
     end
 
+    # Some speakers have a list of all their stations there, and Orac has no use for it.
+    test "success: an LG TV has the names of its inputs, and another player has none" do
+      entries =
+        for {id, integration} <- [tv: "webostv", speaker: "sonos"],
+            do: entry("media_player.#{id}", %{"platform" => integration})
+
+      said = %{name: "One", class: nil, inputs: ["HDMI 1", "Live TV"]}
+      said = %{"media_player.tv" => said, "media_player.speaker" => said}
+
+      assert [%{inputs: ["HDMI 1", "Live TV"]}, %{inputs: nil}] =
+               Inventory.with_names(inventory(entries), said).things
+    end
+
     test "success: a name that it had before goes when it says nothing any more" do
       with_name =
         Inventory.with_names(inventory([entry("light.one", %{})]), %{

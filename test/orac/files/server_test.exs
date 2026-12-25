@@ -381,6 +381,22 @@ defmodule Orac.Files.ServerTest do
       assert on_the_disk(context)["home/loft/plug.device"] == "entity: switch.loft_plug\n"
     end
 
+    test "failure: a wrong name for an input of an LG TV has a message as soon as the TV says its names",
+         context do
+      input = "type: lg-tv\nentity: media_player.loft_tv\ninputs:\n  HDMI 1: Roku\n"
+      write(context.config, "home/loft/tv.device", input)
+      tv = thing("media_player.loft_tv", "Loft TV", "loft", integration: "webostv")
+      files = follow(context, :lg)
+      houses = hear(files, [tv])
+      assert Server.mistakes(files) == []
+
+      assert hear(files, [%{tv | inputs: ["HDMI 1", "Live TV"]}]) == houses
+
+      assert Enum.map(Server.mistakes(files), &Mistake.message/1) == [
+               "loft/tv.device, line 4: this TV has no input Roku. Write one of its names: HDMI 1, Live TV"
+             ]
+    end
+
     test "success: who shows the files hears when a thing gets another area, also with the same files",
          context do
       write(context.config, "home/loft/loft.room", "area: Loft\n")

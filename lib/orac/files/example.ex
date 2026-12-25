@@ -30,7 +30,7 @@ defmodule Orac.Files.Example do
 
   @doc """
   The text, or `nil` when there is nothing for such a file, or when it is there already. A plug has no panel, and a room with
-  no TV and no player has no activity. `house` is what `Orac.Files.read/4` makes of the files.
+  no TV and no player has no activity. `house` is what `Orac.Files.read/5` makes of the files.
   """
   @spec text(what(), Files.files(), house :: Place.t()) :: String.t() | nil
   def text(what, files, house) do

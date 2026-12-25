@@ -148,13 +148,18 @@ defmodule Orac.HomeAssistant.Wire do
   @doc """
   What an entity says of itself, or `nil` while its device is not there. After a start, Home Assistant itself fills in for
   each device that it still waits for.
+
+  `inputs` has the names of what a TV can show, eg its sockets and its apps. It is `nil` while nobody says them, eg while the
+  TV is away.
   """
   @spec said(entity :: String.t(), HomeAssistant.report()) ::
-          %{name: String.t(), class: String.t() | nil} | nil
+          %{name: String.t(), class: String.t() | nil, inputs: [String.t()] | nil} | nil
   def said(_entity, %{attributes: %{"restored" => true}}), do: nil
 
-  def said(entity, %{attributes: attributes} = report),
-    do: %{name: name(entity, report), class: attributes["device_class"]}
+  def said(entity, %{attributes: attributes} = report) do
+    inputs = with [] <- attributes["source_list"], do: nil
+    %{name: name(entity, report), class: attributes["device_class"], inputs: inputs}
+  end
 
   @doc "The report on an entity, from its state as Home Assistant sends it."
   @spec report(map()) :: HomeAssistant.report()

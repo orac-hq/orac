@@ -75,7 +75,7 @@ defmodule Orac.Files.Overview do
   }
 
   @doc """
-  The list. `houses` and `mistakes` are what `Orac.Files.read/4` says of these files with these names. Orac runs the first
+  The list. `houses` and `mistakes` are what `Orac.Files.read/5` says of these files with these names. Orac runs the first
   house, so no other one is here.
   """
   @spec new(Files.files(), [Place.t()], [Mistake.t()], Entities.names()) :: t()

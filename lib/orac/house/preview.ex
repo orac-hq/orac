@@ -27,7 +27,7 @@ defmodule Orac.House.Preview do
 
   @doc """
   The rooms of these houses, as far as Orac runs them: only the first house counts. `names` has what Home Assistant has, as in
-  `Orac.Files.read/4`.
+  `Orac.Files.read/5`.
 
   The house has heard only of what is in its own rooms, so this asks Home Assistant for the rest. Without an answer, the thing
   is not in the rooms, as in the house itself.

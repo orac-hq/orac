@@ -27,6 +27,8 @@ defmodule Orac.HomeAssistant.AllowedTest do
           {"media_player.turn_off", "media_player.den"},
           {"media_player.volume_set", "media_player.den"},
           {"media_player.volume_mute", "media_player.den"},
+          {"media_player.select_source", "media_player.den"},
+          {"webostv.button", "media_player.den"},
           {"remote.turn_on", "remote.den"},
           {"remote.turn_off", "remote.den"},
           {"remote.send_command", "remote.den"},
@@ -43,6 +45,16 @@ defmodule Orac.HomeAssistant.AllowedTest do
 
     for service <- @opens,
         entity <- ["light.den", "switch.den", "media_player.den", "remote.den"],
+        do: refute(allowed?(service, entity))
+  end
+
+  # With `webostv.command`, a TV takes everything that it knows, also a change of its settings.
+  test "failure: a player takes its keys and an input, and nothing else of what an LG TV can do" do
+    for service <- ~w(webostv.command webostv.select_sound_output media_player.play_media),
+        do: refute(allowed?(service, "media_player.den"))
+
+    for service <- ~w(webostv.button media_player.select_source),
+        entity <- ~w(remote.den switch.den light.den),
         do: refute(allowed?(service, entity))
   end
 

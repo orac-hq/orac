@@ -18,7 +18,8 @@ defmodule Orac.HomeAssistant.Allowed do
     "light" => ~w(light.turn_on light.turn_off),
     "switch" => ~w(switch.turn_on switch.turn_off),
     "media_player" =>
-      ~w(media_player.turn_on media_player.turn_off media_player.volume_set media_player.volume_mute),
+      ~w(media_player.turn_on media_player.turn_off media_player.volume_set media_player.volume_mute
+         media_player.select_source webostv.button),
     "remote" => ~w(remote.turn_on remote.turn_off remote.send_command apple_tv.set_keyboard_text)
   }
 

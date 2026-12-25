@@ -243,7 +243,7 @@ defmodule Orac.HomeAssistant.Link do
 
     names = Map.merge(state.names, Map.new(reports, fn {id, one} -> {id, Wire.name(id, one)} end))
     tell(state, {:names, names})
-    said = for {id, one} <- reports, said = Wire.said(id, one), into: state.said, do: {id, said}
+    said = for {id, one} <- reports, said = said(state, id, one), into: state.said, do: {id, said}
     there = MapSet.new(Map.keys(reports))
     up(%{state | names: names, said: said, there: there, states_id: nil})
   end
@@ -270,7 +270,7 @@ defmodule Orac.HomeAssistant.Link do
 
     state = %{state | there: MapSet.put(state.there, id)}
     name = Wire.name(id, report)
-    said = Wire.said(id, report) || state.said[id]
+    said = said(state, id, report)
 
     if {state.names[id], state.said[id]} == {name, said} do
       state
@@ -302,6 +302,15 @@ defmodule Orac.HomeAssistant.Link do
   defp miss(state, entity) do
     Logger.info("Home Assistant does not have #{entity}, or not yet")
     tell(state, {:missing, entity})
+  end
+
+  # What an entity said before counts until it says something else.
+  defp said(state, id, report) do
+    case {Wire.said(id, report), state.said[id]} do
+      {nil, before} -> before
+      {%{inputs: nil} = said, %{inputs: inputs}} -> %{said | inputs: inputs}
+      {said, _before} -> said
+    end
   end
 
   # Several new names can come one after the other. So the owner gets them a moment later, all together.

@@ -174,8 +174,8 @@ defmodule Orac.FilesTest do
   }
 
   # What a read of these files gives, as a test can look at it: each thing by its id, and each message.
-  defp read(files, names \\ nil, areas \\ nil, outlets \\ []) do
-    {houses, mistakes} = Files.read(files, names, areas, outlets)
+  defp read(files, names \\ nil, areas \\ nil, outlets \\ [], inputs \\ %{}) do
+    {houses, mistakes} = Files.read(files, names, areas, outlets, inputs)
     places = Enum.flat_map(houses, &[&1 | &1.rooms])
     things = Enum.flat_map(places, &[&1 | &1.devices ++ &1.activities])
     %{things: Map.new(things, &{&1.id, &1}), messages: Enum.map(mistakes, &Mistake.message/1)}
@@ -1297,6 +1297,70 @@ defmodule Orac.FilesTest do
     defp area("c"), do: "area: living room\n"
     defp area("d"), do: "area: Attic\n"
     defp area("e"), do: "name: Anything\n"
+
+    # An LG TV takes an input only by the name that it has for it. It says which ones there are when it was on once.
+    @lg "type: lg-tv\nentity: media_player.tv\n"
+    @inputs ["Apple TV", "HDMI 2", "Live TV", "Sky Box"]
+
+    defp lg(files, inputs \\ %{"media_player.tv" => @inputs}) do
+      files = for {path, text} <- files, into: %{}, do: {"home/loft/" <> path, text}
+      %{messages: messages, things: things} = read(files, nil, nil, [], inputs)
+      # A person can give an input this name at any time. So each line still counts.
+      assert things == read(files).things
+      messages
+    end
+
+    test "failure: an LG TV has no input with this name, and the message says which ones it has" do
+      wrong = @lg <> "inputs:\n  HDMI 1: Sky Bix\n  HDMI 2: HDMI 3\n  HDMI 3: Sky Box\n"
+      has = "Write one of its names: Apple TV, HDMI 2, Live TV, Sky Box"
+
+      assert lg(%{"tv.device" => wrong}) == [
+               "loft/tv.device, line 4: this TV has no input Sky Bix. #{has}. Is it Sky Box?",
+               "loft/tv.device, line 5: this TV has no input HDMI 3. #{has}"
+             ]
+    end
+
+    test "failure: a player and an activity name an input that the TV has by another name" do
+      say = fn socket ->
+        "the TV has no input #{socket}. In loft/tv.device, write inputs: and below it #{socket}: with one of these names: " <>
+          "Apple TV, HDMI 2, Live TV, Sky Box"
+      end
+
+      files = %{
+        "tv.device" => @lg,
+        "roku.device" => "type: roku\nentity: media_player.roku\ninput: HDMI 1\n",
+        "activities/play.activity" => "start:\n  - tv: On\n  - tv: HDMI 2\n  - tv: HDMI 3\n"
+      }
+
+      assert lg(files) == [
+               "loft/activities/play.activity, line 4: " <> say.("HDMI 3"),
+               "loft/roku.device, line 3: " <> say.("HDMI 1")
+             ]
+
+      right = @lg <> "inputs:\n  HDMI 1: Apple TV\n  HDMI 3: Sky Box\n"
+      assert lg(%{files | "tv.device" => right}) == []
+    end
+
+    test "failure: a person reads about one wrong name once" do
+      files = %{
+        "tv.device" => @lg <> "inputs:\n  HDMI 1: Roku\n",
+        "roku.device" => "type: roku\nentity: media_player.roku\ninput: HDMI 1\n"
+      }
+
+      assert ["loft/tv.device, line 4: this TV has no input Roku. " <> _names] = lg(files)
+    end
+
+    test "success: nobody asks for the names of an input that no file names, or before the TV says them" do
+      assert lg(%{"tv.device" => @lg}) == []
+      wrong = @lg <> "inputs:\n  HDMI 1: Roku\n"
+      assert lg(%{"tv.device" => wrong}, %{}) == []
+      assert lg(%{"tv.device" => wrong}, %{"media_player.other" => @inputs}) == []
+    end
+
+    test "success: with a hub, the hub changes the input, and nobody checks its name" do
+      hub = "hub: remote.loft\nhub name: TV\n"
+      assert lg(%{"tv.device" => @lg <> hub <> "inputs:\n  HDMI 1: InputHdmi1\n"}) == []
+    end
 
     test "failure: a hub that is not there is named, and its device and its activity wait for it" do
       files = %{

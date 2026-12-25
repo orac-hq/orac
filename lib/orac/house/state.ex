@@ -1302,6 +1302,12 @@ defmodule Orac.House.State do
     end
   end
 
+  # After a start of Home Assistant, a TV has no list until it was on once.
+  defp holds?(state, {:has_input, {television, _states} = on, name}) do
+    inputs = if holds?(state, on), do: state.heard[television].attributes["source_list"]
+    name in (inputs || [])
+  end
+
   defp holds?(%{linked?: true, heard: heard}, {entity, states}) do
     case heard[entity] do
       %{away?: false, state: state} -> state in states

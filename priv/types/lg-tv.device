@@ -1,0 +1,44 @@
+# An LG TV with webOS (not tried yet). The names of its keys are those of its integration in Home Assistant. An input has the
+# name that the TV shows for it.
+type: tv
+fits: webostv
+keys:
+  Up: UP
+  Down: DOWN
+  Left: LEFT
+  Right: RIGHT
+  OK: ENTER
+  Back: BACK
+  Home: HOME
+  Menu: MENU
+  Guide: GUIDE
+  Info: INFO
+  Exit: EXIT
+  Subtitles: CC
+  Volume up: VOLUMEUP
+  Volume down: VOLUMEDOWN
+  Mute: MUTE
+  Channel up: CHANNELUP
+  Channel down: CHANNELDOWN
+  Play: PLAY
+  Pause: PAUSE
+  Red: RED
+  Green: GREEN
+  Yellow: YELLOW
+  Blue: BLUE
+  0: 0
+  1: 1
+  2: 2
+  3: 3
+  4: 4
+  5: 5
+  6: 6
+  7: 7
+  8: 8
+  9: 9
+inputs:
+  TV: Live TV
+  HDMI 1: HDMI 1
+  HDMI 2: HDMI 2
+  HDMI 3: HDMI 3
+  HDMI 4: HDMI 4
