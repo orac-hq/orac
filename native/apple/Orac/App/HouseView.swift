@@ -174,7 +174,7 @@ private struct Keys: View {
           .buttonStyle(KeyStyle(isChosen: house.id == way.house?.id))
           .contextMenu {
             if way.houses.all.contains(house) {
-              Button("Forget", role: .destructive) { way.forget(house) }
+              Button("Forget", role: .destructive) { way.houses.forget(house) }
             }
           }
         }

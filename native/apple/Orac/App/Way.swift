@@ -55,6 +55,7 @@ final class Way {
     pages.changed = { [weak self] in self?.pagesChanged() }
     pages.showHouses = { [weak self] in self?.showList() }
     pages.hasMoreHouses = { houses.all.count > 1 }
+    houses.whenForgotten.append { [weak self] in self?.leave($0) }
   }
 
   /// A person looks at the app, for the first time or again.
@@ -117,13 +118,14 @@ final class Way {
     pages.tell(.ask, push) { [questions] in questions.forget(question) }
   }
 
-  func forget(_ house: House) {
-    houses.forget(house)
-    pages.tellWhatItTakes()
-    if house.id == self.house?.id {
-      self.house = nil
+  /// A person has taken a house off the list, maybe in another window. An open page
+  /// of it would bring it back.
+  private func leave(_ forgotten: House.ID) {
+    if forgotten == house?.id {
+      (house, isChoosing) = (nil, true)
       pages.close()
     }
+    pages.tellWhatItTakes()
     pages.keep(only: houses.all)
   }
 

@@ -33,6 +33,8 @@ final class Houses {
   static let shared = Houses()
 
   private(set) var all: [House]
+  /// What each window does when a person forgets a house.
+  @ObservationIgnored var whenForgotten: [(House.ID) -> Void] = []
   @ObservationIgnored private let memory: UserDefaults
 
   init(memory: UserDefaults = .common) {
@@ -48,7 +50,10 @@ final class Houses {
     keep([house] + all.filter { $0.id != house.id && $0.address != house.address })
   }
 
-  func forget(_ house: House) { keep(all.filter { $0.id != house.id }) }
+  func forget(_ house: House) {
+    keep(all.filter { $0.id != house.id })
+    for tell in whenForgotten { tell(house.id) }
+  }
 
   private func keep(_ houses: [House]) {
     guard houses != all else { return }

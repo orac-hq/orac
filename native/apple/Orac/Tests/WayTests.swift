@@ -518,7 +518,7 @@ final class WayTests: XCTestCase {
     try await untilOpen(home.house, in: way)
     way.showList()
     let page = way.pages.view
-    way.forget(home.house)
+    houses.forget(home.house)
     // Its page can still be there for a moment. It finds Orac again, and says so.
     try await page.evaluateJavaScript("ready(); null")
     try await aWhile()
@@ -541,11 +541,34 @@ final class WayTests: XCTestCase {
     way.showList()
     window.layoutSubtreeIfNeeded()
     weak let page = way.pages.view
-    way.forget(home.house)
+    houses.forget(home.house)
     try await until("the window has the next view") {
       window.layoutSubtreeIfNeeded()
       return page == nil && way.pages.view.isDescendant(of: window)
     }
+  }
+
+  /// A Mac and an iPad can have more windows. The page there would bring the house back.
+  func testEachWindowLeavesAHouseThatAPersonForgets() async throws {
+    let (home, office) = (try await place("home"), try await place("office"))
+    for house in [office.house, home.house] { houses.opened(house) }
+    let (one, other, third) = (way(), way(), way())
+    for window in [one, other] {
+      window.wake()
+      try await untilOpen(home.house, in: window)
+    }
+    third.choose(office.house)
+    try await untilOpen(office.house, in: third)
+    one.showList()
+    let page = other.pages.view
+    houses.forget(home.house)
+    try await page.evaluateJavaScript("ready(); null")
+    try await aWhile()
+    XCTAssertEqual(houses.all, [office.house])
+    XCTAssertNil(other.house)
+    XCTAssertEqual(other.silence, .which(nil))
+    XCTAssertEqual(third.house, office.house)
+    XCTAssertNil(third.silence)
   }
 
   /// The pages keep the order of the rooms, the sign-in and the chat.
@@ -561,7 +584,7 @@ final class WayTests: XCTestCase {
       for (const kept of [localStorage, sessionStorage]) kept.setItem("room", "loft")
       null
       """)
-    way.forget(home.house)
+    houses.forget(home.house)
     let (store, all) = (WKWebsiteDataStore.default(), WKWebsiteDataStore.allWebsiteDataTypes())
     try await until("nothing is left") { await store.dataRecords(ofTypes: all).isEmpty }
     way.choose(home.house)
@@ -583,7 +606,7 @@ final class WayTests: XCTestCase {
     try await untilOpen(office.house, in: way)
     let two = try await takes(way.pages)
     XCTAssertTrue(two.contains("houses"))
-    way.forget(home.house)
+    houses.forget(home.house)
     try await until("the key has gone") { try await !takes(way.pages).contains("houses") }
   }
 
