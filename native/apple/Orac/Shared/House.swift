@@ -44,10 +44,12 @@ final class Houses {
 
   static func kept(in memory: UserDefaults) -> [House] { memory.recall("houses") ?? [] }
 
-  /// One address belongs to one house. So when somebody installs Orac anew, the
-  /// new house takes the place of the old one.
+  /// When somebody installs Orac anew, the new house takes the place of the old one.
+  /// A house with the same address and another name is a second one, in another
+  /// network.
   func opened(_ house: House) {
-    keep([house] + all.filter { $0.id != house.id && $0.address != house.address })
+    let others = all.filter { $0.id != house.id }
+    keep([house] + others.filter { ($0.address, $0.name) != (house.address, house.name) })
   }
 
   func forget(_ house: House) {

@@ -126,12 +126,12 @@ final class Way {
       pages.close()
     }
     pages.tellWhatItTakes()
-    pages.keep(only: houses.all)
+    pages.forget(forgotten)
   }
 
   private func open(_ house: House) {
     self.house = house
-    pages.open(house.address)
+    pages.open(house.address, of: house.id)
   }
 
   private func pagesChanged() {

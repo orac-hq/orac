@@ -28,8 +28,10 @@ enum Door {
     return Sight(house: House(about: about, address: address), rooms: rooms)
   }
 
-  /// Without a turn, a push does what a push on the tile does.
+  /// Without a turn, a push does what a push on the tile does. In another network,
+  /// another computer can have this address, and it hears nothing of the key.
   static func push(_ key: Key, _ turn: Key.Turn?, at address: Address) async -> Answer? {
+    guard await look(at: address, by: patient)?.house.id == key.house else { return nil }
     var push = ["house": key.house, "id": key.path, "by": "hand"]
     push["turn"] = turn?.rawValue
     var question = question(address, "app/push")

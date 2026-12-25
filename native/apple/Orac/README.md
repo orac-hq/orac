@@ -23,7 +23,7 @@ If no Orac answers, the app says what to do. If Orac and Home Assistant run on t
 
 **A second house,** eg one by the sea: open the app there. It does not find the first house, and shows the name of the new one. Push that. You can also type the address: hold the icon of the app, and push `Another address`. On a Mac, that is in the menu `File`. A house has its name from [its files](../../../docs/files.md#a-house-location). Without one, both are called `Home`, so give the second one a name.
 
-From then on, the app opens the house that answers. For the other one, push the name of the house on the page `Rooms`. To take a house off the list, hold its name and push `Forget`. Then the app keeps nothing of it, eg no order of its rooms. A key of it on the Lock Screen stays there empty, until you take it away.
+From then on, the app opens the house that answers. For the other one, push the name of the house on the page `Rooms`. When you install Orac anew, that is a new house for the app, so push its name once. To take a house off the list, hold its name and push `Forget`. Then the app keeps nothing of it, eg no order of its rooms. A key of it on the Lock Screen stays there empty, until you take it away.
 
 ## Keys outside the app
 
@@ -106,8 +106,9 @@ It runs the same tests, and looks at the code and at the app as TestFlight would
 ## What the app never does
 
 - It opens only the pages of the house. Every other link opens in the browser.
+- It never takes another Orac for yours. In another network, another Orac can have the same address. So the app asks which house answers before it opens a page or sends a push. What the pages of one house keep, eg the order of its rooms, goes to no other house.
 - It has no address of a house in it. It finds your house or asks for the address, and keeps the houses that you have opened.
 - It sends no sound anywhere. The device itself writes down what it hears, with Apple's part for that. A device gets each language from Apple once.
-- It never listens by itself. It stops when you send, type, leave the chat or leave the app, 15 seconds after your last word, and after a minute in any case.
+- It never listens by itself, but only right after you push something. It stops when you send, type, leave the chat or leave the app, 15 seconds after your last word, and after a minute in any case.
 - It sends nothing to Anthropic, the company that makes Claude, before you have said yes to that.
 - To find your house and to show it, the app asks only two computers: the one with Home Assistant, and the one with your Orac. Orac has no https at home, so the app allows http.

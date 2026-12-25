@@ -9,6 +9,7 @@ import XCTest
 final class WayTests: XCTestCase {
   private let nearby = MadeUpNearby()
   private let ear = MadeUpEar()
+  private let stores = MadeUpStores()
   private var memory = UserDefaults()
   private lazy var houses = Houses(memory: memory)
   private let questions = Questions()
@@ -53,7 +54,7 @@ final class WayTests: XCTestCase {
     let pages = Pages(
       patience: .init(
         beforeWords: little, beforeDown: beforeDown, forAnswer: .seconds(10), afterNo: little),
-      talk: Talk(ear: ear, memory: memory)
+      talk: Talk(ear: ear, memory: memory), store: stores.of
     ) { _ in }
     let way = Way(
       pages: pages, houses: houses, questions: questions, nearby: nearby, ports: places.map(\.port),
@@ -234,7 +235,7 @@ final class WayTests: XCTestCase {
     try await untilOpen(home.house, in: way)
     try await aWhile()
     XCTAssertFalse(nearby.isWatched)
-    XCTAssertEqual(home.orac.asked, ["/"])
+    XCTAssertEqual(home.orac.asked, ["/app/house", "/"])
     XCTAssertEqual(office.orac.asked, [])
   }
 
@@ -338,9 +339,36 @@ final class WayTests: XCTestCase {
     try await until("the name is there") { way.strangers == [friend.house] }
     try await until("the connection is down") { way.silence == .down }
     try await aWhile()
-    XCTAssertEqual(friend.orac.asked.filter { $0 == "/" }, [])
+    XCTAssertEqual(friend.orac.pages, [])
     way.choose(friend.house)
     try await untilOpen(friend.house, in: way)
+  }
+
+  /// Another Orac can have the address, in another network or after a new start.
+  func testANewHouseAtTheOldAddressOpensOnlyByHand() async throws {
+    let friend = try await place("friend", name: "Ana’s House")
+    let about = try XCTUnwrap(House.About(["id": "home", "name": "Home"]))
+    houses.opened(House(about: about, address: friend.house.address))
+    let way = way()
+    way.wake()
+    try await until("the connection is down") { way.silence == .down }
+    try await until("the name is there") { way.strangers == [friend.house] }
+    try await aWhile()
+    XCTAssertEqual(friend.orac.pages, [])
+    way.choose(friend.house)
+    try await untilOpen(friend.house, in: way)
+    XCTAssertEqual(houses.all.map(\.id), ["friend", "home"])
+  }
+
+  func testOfTwoHousesWithOneAddressTheOneThatAnswersOpens() async throws {
+    let office = try await place("office", name: "Office")
+    houses.opened(office.house)
+    let about = try XCTUnwrap(House.About(["id": "home", "name": "Home"]))
+    houses.opened(House(about: about, address: office.house.address))
+    let way = way()
+    way.wake()
+    try await untilOpen(office.house, in: way)
+    XCTAssertEqual(houses.all.map(\.id), ["office", "home"])
   }
 
   // MARK: The list
@@ -368,7 +396,7 @@ final class WayTests: XCTestCase {
     XCTAssertEqual(way.silence, .which(nil))
     way.choose(home.house)
     XCTAssertNil(way.silence)
-    XCTAssertEqual(home.orac.asked.filter { $0 == "/" }, ["/"])
+    XCTAssertEqual(home.orac.pages, ["/"])
   }
 
   func testVoiceOverReadsTheListAndNotThePageBehindIt() async throws {
@@ -585,7 +613,7 @@ final class WayTests: XCTestCase {
       null
       """)
     houses.forget(home.house)
-    let (store, all) = (WKWebsiteDataStore.default(), WKWebsiteDataStore.allWebsiteDataTypes())
+    let (store, all) = (stores.of("home"), WKWebsiteDataStore.allWebsiteDataTypes())
     try await until("nothing is left") { await store.dataRecords(ofTypes: all).isEmpty }
     way.choose(home.house)
     try await untilOpen(home.house, in: way)
@@ -627,6 +655,7 @@ final class WayTests: XCTestCase {
     let way = way()
     way.wake()
     try await untilOpen(home.house, in: way)
+    try await push(way.pages)
     try await way.pages.view.evaluateJavaScript("say('chat'); say('listen', {names: []}); null")
     try await until("the app listens") { ear.isListening }
     way.sleep()

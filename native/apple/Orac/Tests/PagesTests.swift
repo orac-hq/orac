@@ -8,6 +8,7 @@ import XCTest
 @MainActor
 final class PagesTests: XCTestCase {
   private var opened: [URL] = []
+  private let stores = MadeUpStores()
 
   /// Pages with little patience, so that no test waits long.
   private func pages(
@@ -16,7 +17,7 @@ final class PagesTests: XCTestCase {
     let patience = Pages.Patience(
       beforeWords: beforeWords, beforeDown: .milliseconds(200), forAnswer: forAnswer,
       afterNo: .milliseconds(50))
-    return Pages(patience: patience) { [weak self] in self?.opened.append($0) }
+    return Pages(patience: patience, store: stores.of) { [weak self] in self?.opened.append($0) }
   }
 
   private func start(_ orac: MadeUpOrac) async throws -> String {
@@ -38,10 +39,12 @@ final class PagesTests: XCTestCase {
     let orac = try MadeUpOrac()
     let address = Address(typed: try await start(orac))
     let port = try XCTUnwrap(address?.origin?.port)
-    let proxy = NWEndpoint.hostPort(host: "127.0.0.1", port: .init(integerLiteral: UInt16(port)))
-    WKWebsiteDataStore.default().proxyConfigurations = [ProxyConfiguration(httpCONNECTProxy: proxy)]
-    addTeardownBlock { @MainActor in WKWebsiteDataStore.default().proxyConfigurations = [] }
-    let pages = pages()
+    let end = NWEndpoint.hostPort(host: "127.0.0.1", port: .init(integerLiteral: UInt16(port)))
+    let proxy = ProxyConfiguration(httpCONNECTProxy: end)
+    let line = URLSessionConfiguration.ephemeral
+    line.proxyConfigurations = [proxy]
+    stores.of("made-up").proxyConfigurations = [proxy]
+    let pages = Pages(line: URLSession(configuration: line), store: stores.of) { _ in }
     pages.open(Address(typed: "orac.house.example"))
     try await until("the page is there") { pages.stage == .open }
     XCTAssertEqual(pages.view.url?.absoluteString, "http://orac.house.example:4650/")
@@ -97,14 +100,14 @@ final class PagesTests: XCTestCase {
     let pages = try await open(orac)
     pages.wake()
     XCTAssertEqual(pages.stage, .open)
-    XCTAssertEqual(orac.asked, ["/"])
+    XCTAssertEqual(orac.pages, ["/"])
   }
 
   func testAHouseThatSaysNoIsSilentUntilItSaysYes() async throws {
     let orac = try MadeUpOrac(.status(502))
     let pages = pages()
     pages.open(Address(typed: try await start(orac)))
-    try await until("the app has asked again") { orac.asked.count > 2 }
+    try await until("the app has asked again") { orac.pages.count > 2 }
     XCTAssertTrue(pages.stage.isSilent)
     orac.answer(MadeUpOrac.page)
     try await until("the page is there") { pages.stage == .open }
@@ -124,7 +127,7 @@ final class PagesTests: XCTestCase {
     XCTAssertEqual(pages.stage, .reconnecting)
     try await pages.view.evaluateJavaScript("say('ready'); null")
     try await until("the page is there") { pages.stage == .open }
-    XCTAssertEqual(orac.asked, ["/"])
+    XCTAssertEqual(orac.pages, ["/"])
   }
 
   func testAPageSaysWhichHouseItIsOf() async throws {
@@ -137,15 +140,51 @@ final class PagesTests: XCTestCase {
     try await until("the app has the new name") { pages.house?.name == "Home" }
   }
 
+  /// In another network, another Orac can have the address.
+  func testNoPageOpensBeforeItsHouseAnswers() async throws {
+    let orac = try MadeUpOrac(MadeUpOrac.page, ["/app/house": .house("beach")])
+    let pages = pages()
+    pages.open(Address(typed: try await start(orac)), of: "home")
+    try await until("the connection is down") { pages.stage == .down }
+    try await until("the app has asked again") { orac.asked.count > 2 }
+    XCTAssertEqual(orac.pages, [])
+    orac.answer("/app/house", .house("home"))
+    try await until("the page is there") { pages.stage == .open }
+  }
+
+  /// A page of Orac loads itself again after an update, or when it cannot go on.
+  func testAPageThatLoadsItselfWaitsForItsHouseToo() async throws {
+    let orac = try MadeUpOrac()
+    let pages = try await open(orac)
+    orac.answer("/app/house", .house("beach"))
+    try await pages.view.evaluateJavaScript("location.reload(); null")
+    try await until("the connection is down") { pages.stage == .down }
+    XCTAssertEqual(orac.pages, ["/"])
+    orac.answer("/app/house", .house("made-up"))
+    try await until("the page is there") { pages.stage == .open }
+    XCTAssertEqual(orac.pages, ["/", "/"])
+  }
+
+  func testAStepBackOnAPageAsksNobody() async throws {
+    let orac = try MadeUpOrac()
+    let pages = try await open(orac)
+    try await pages.view.evaluateJavaScript("history.pushState({}, '', '/chat'); null")
+    let asked = orac.asked
+    pages.view.goBack()
+    try await until("the page before is there") { pages.view.url?.path() == "/" }
+    XCTAssertEqual(orac.asked, asked)
+    XCTAssertEqual(pages.stage, .open)
+  }
+
   /// The app asks again for a page that does not say that it is there. When the
   /// page then says it, the next one is already on its way.
   func testAPageThatGoesInAMomentDoesNotCount() async throws {
     let orac = try MadeUpOrac(.page(MadeUpOrac.page(saysReadyAfter: 700)))
     let pages = pages(forAnswer: .milliseconds(500))
     pages.open(Address(typed: try await start(orac)))
-    try await until("the app has asked") { orac.asked.count == 1 }
+    try await until("the app has asked") { orac.pages.count == 1 }
     orac.answer(.nothing)
-    try await until("the app has asked again") { orac.asked.count == 2 }
+    try await until("the app has asked again") { orac.pages.count == 2 }
     try await Task.sleep(for: .milliseconds(400))
     XCTAssertTrue(pages.stage.isSilent)
     orac.answer(MadeUpOrac.page)
@@ -163,7 +202,7 @@ final class PagesTests: XCTestCase {
     try await until("the first page is there") { pages.stage == .open }
     pages.open(Address(typed: address))
     try await until("the slow page is there") { pages.stage == .open }
-    XCTAssertEqual(orac.asked, ["/"])
+    XCTAssertEqual(orac.pages, ["/"])
   }
 
   /// The house has answered then, so nobody reads that the app is reconnecting.
@@ -182,14 +221,22 @@ final class PagesTests: XCTestCase {
     XCTAssertEqual(stages, [.opening, .open])
   }
 
-  func testAPageThatIsNotOfOracIsNoHouse() async throws {
-    let other = MadeUpOrac.Answer.page(
-      "<p>The page of something else</p>", after: .milliseconds(300))
-    let orac = try MadeUpOrac(other)
+  func testAPageOfSomethingElseDoesNotOpen() async throws {
+    let other = MadeUpOrac.Answer.page("<p>The page of something else</p>")
+    let orac = try MadeUpOrac(other, ["/app/house": other])
     let pages = pages()
     pages.open(Address(typed: try await start(orac)))
     try await until("the connection is down") { pages.stage == .down }
-    try await until("the app has asked again") { orac.asked.count > 1 }
+    XCTAssertEqual(orac.pages, [])
+  }
+
+  func testAPageThatDoesNotSayThatItIsThereDoesNotCount() async throws {
+    let silent = MadeUpOrac.Answer.page("<p>A page</p>", after: .milliseconds(300))
+    let orac = try MadeUpOrac(silent)
+    let pages = pages()
+    pages.open(Address(typed: try await start(orac)))
+    try await until("the connection is down") { pages.stage == .down }
+    try await until("the app has asked again") { orac.pages.count > 1 }
     XCTAssertEqual(pages.stage, .down)
   }
 
@@ -203,27 +250,30 @@ final class PagesTests: XCTestCase {
     let orac = try MadeUpOrac(.nothing)
     let pages = pages()
     pages.open(Address(typed: try await start(orac)))
-    try await until("the app has asked") { orac.asked.count == 1 }
+    try await until("the app has asked") { orac.pages.count == 1 }
     pages.close()
     orac.answer(MadeUpOrac.page)
     try await Task.sleep(for: .milliseconds(1_200))
     XCTAssertEqual(pages.stage, .nowhere)
-    XCTAssertEqual(orac.asked, ["/"])
+    XCTAssertEqual(orac.pages, ["/"])
   }
 
   func testThePageOfTheOldHouseSaysNothingAboutTheNewOne() async throws {
-    let pages = try await open(MadeUpOrac())
-    let new = try MadeUpOrac(.nothing)
-    pages.open(Address(typed: try await start(new)))
-    try await pages.view.evaluateJavaScript("say('ready'); null")
-    try await until("the connection is down") { pages.stage == .down }
+    let orac = try MadeUpOrac()
+    let pages = try await open(orac)
+    let old = pages.view
+    orac.answer(.nothing)
+    orac.answer("/app/house", .house("new"))
+    pages.open(pages.address, of: "new")
+    try await old.evaluateJavaScript("say('ready'); null")
+    try await until("the app is reconnecting") { pages.stage == .reconnecting }
   }
 
   func testAPageThatEndsWhileItOpensDoesNotComeBackAtOnce() async throws {
     let orac = try MadeUpOrac(.nothing)
     let pages = pages(beforeWords: .seconds(60))
     pages.open(Address(typed: try await start(orac)))
-    try await until("the app has asked") { orac.asked.count == 1 }
+    try await until("the app has asked") { orac.pages.count == 1 }
     end(pages)
     try await until("the app is reconnecting") { pages.stage == .reconnecting }
   }
@@ -233,9 +283,9 @@ final class PagesTests: XCTestCase {
     let pages = try await open(orac)
     try await pages.view.evaluateJavaScript("history.pushState({}, '', '/rooms'); null")
     end(pages)
-    try await until("the app has asked again") { orac.asked.count == 2 }
+    try await until("the app has asked again") { orac.pages.count == 2 }
     try await until("the page is there") { pages.stage == .open }
-    XCTAssertEqual(orac.asked, ["/", "/rooms"])
+    XCTAssertEqual(orac.pages, ["/", "/rooms"])
   }
 
   func testTheFirstPageComesInThePlaceOfOneThatIsGone() async throws {
@@ -243,9 +293,9 @@ final class PagesTests: XCTestCase {
     let pages = try await open(orac)
     try await pages.view.evaluateJavaScript("history.pushState({}, '', '/devices/lamp'); null")
     end(pages)
-    try await until("the app has asked twice more") { orac.asked.count == 3 }
+    try await until("the app has asked twice more") { orac.pages.count == 3 }
     try await until("the page is there") { pages.stage == .open }
-    XCTAssertEqual(orac.asked, ["/", "/devices/lamp", "/"])
+    XCTAssertEqual(orac.pages, ["/", "/devices/lamp", "/"])
   }
 
   /// Ends the process of the page, as the system does.
@@ -292,7 +342,7 @@ final class PagesTests: XCTestCase {
     try await click("/chat", in: pages, target: "_blank")
     try await until("the browser gets it") { !opened.isEmpty }
     XCTAssertEqual(opened.map(\.path), ["/chat"])
-    XCTAssertEqual(orac.asked, ["/"])
+    XCTAssertEqual(orac.pages, ["/"])
   }
 
   func testAFormThatLeadsToAnotherPlaceOpensThatInTheBrowser() async throws {
@@ -346,21 +396,45 @@ final class PagesTests: XCTestCase {
     XCTAssertEqual(opened, [])
   }
 
-  func testOnlyTheCookiesOfTheHousesThatStayAreKept() async throws {
-    let store = WKWebsiteDataStore.nonPersistent()
+  /// Also not at the same address.
+  func testAHouseGetsNothingThatThePagesOfAnotherOneKeep() async throws {
+    let orac = try MadeUpOrac()
+    let pages = try await open(orac)
+    let (address, kept) = (pages.address, "document.cookie + ' ' + localStorage.length")
+    try await pages.view.evaluateJavaScript(
+      "document.cookie = 'room=loft; path=/'; localStorage.setItem('room', 'loft'); null")
+    orac.answer("/app/house", .house("beach"))
+    pages.open(address, of: "beach")
+    try await until("the other house is there") { pages.stage == .open }
+    let beach = try await pages.view.evaluateJavaScript(kept) as? String
+    XCTAssertEqual(beach, " 0")
+    orac.answer("/app/house", .house("made-up"))
+    pages.open(address, of: "made-up")
+    try await until("the first house is there") { pages.stage == .open }
+    let home = try await pages.view.evaluateJavaScript(kept) as? String
+    XCTAssertEqual(home, "room=loft 1")
+  }
+
+  func testEachHouseHasItsOwnPlaceForWhatItsPagesKeep() {
+    let ids = ["home", "beach", "home"].map { WKWebsiteDataStore.of($0).identifier }
+    XCTAssertNotNil(ids[0])
+    XCTAssertNotEqual(ids[0], ids[1])
+    XCTAssertEqual(ids[0], ids[2])
+  }
+
+  /// WebKit has a list of what each site has kept, but no computer with a name of
+  /// its own at home is on it, eg `orac`.
+  func testNothingStaysOfAHouseThatIsForgotten() async throws {
+    let (pages, cookies) = (pages(), stores.of("home").httpCookieStore)
     for host in ["orac", "orac.local", "192.168.77.5"] {
       let cookie = HTTPCookie(properties: [
         .domain: host, .path: "/", .name: "room", .value: "loft",
       ])
-      await store.httpCookieStore.setCookie(try XCTUnwrap(cookie))
+      await cookies.setCookie(try XCTUnwrap(cookie))
     }
-    let houses = try ["Orac:4651", "192.168.77.5"].map { typed in
-      let address = try XCTUnwrap(Address(typed: typed))
-      return House(about: .init(id: typed, name: "Home"), address: address)
-    }
-    await store.keep(only: houses)
-    let kept = await store.httpCookieStore.allCookies().map(\.domain)
-    XCTAssertEqual(kept.sorted(), ["192.168.77.5", "orac"])
+    pages.forget("beach")
+    pages.forget("home")
+    try await until("nothing is left") { await cookies.allCookies().isEmpty }
   }
 
   func testAWindowThatClosesTakesItsPageWithIt() async throws {

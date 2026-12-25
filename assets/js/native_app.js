@@ -14,7 +14,7 @@ const check = (word, words) => {
 export const inApp = Boolean(app)
 
 // Which house this page is of (OracWeb.ThisHouse). The page says it each time that it says that it is there.
-const house = JSON.parse(document.querySelector("meta[name='house']").content)
+export const house = JSON.parse(document.querySelector("meta[name='house']").content)
 
 export const tell = (word, more) => {
   check(word, from_the_page)

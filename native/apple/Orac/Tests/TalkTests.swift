@@ -6,6 +6,7 @@ import XCTest
 @MainActor
 final class TalkTests: XCTestCase {
   private let ear = MadeUpEar()
+  private let stores = MadeUpStores()
   private var memory = UserDefaults()
 
   override func setUp() async throws {
@@ -27,12 +28,15 @@ final class TalkTests: XCTestCase {
     """)
 
   private func open(
-    _ ear: MadeUpEar? = nil, isAllowed: Bool = true, patience: Talk.Patience = .init()
+    _ ear: MadeUpEar? = nil, isAllowed: Bool = true, patience: Talk.Patience = .init(),
+    afterPush: Duration = .seconds(5)
   ) async throws -> Pages {
     let orac = try MadeUpOrac(Self.page)
     addTeardownBlock { orac.stop() }
     if isAllowed { memory.set(true, forKey: "claude") }
-    let pages = Pages(talk: Talk(ear: ear ?? self.ear, patience: patience, memory: memory))
+    let pages = Pages(
+      patience: .init(afterPush: afterPush),
+      talk: Talk(ear: ear ?? self.ear, patience: patience, memory: memory), store: stores.of)
     pages.open(Address(typed: try await orac.start()))
     try await until("the page is there") { pages.stage == .open }
     try await until("the page has heard what the app can do") {
@@ -43,6 +47,7 @@ final class TalkTests: XCTestCase {
 
   /// The person opens the chat with the microphone.
   private func openChat(in pages: Pages) async throws {
+    try await push(pages)
     try await run("history.pushState({}, '', '/chat'); say('chat')", in: pages)
     try await run("say('listen', {names: ['Living Room', 'Lamp']})", in: pages)
   }
@@ -71,6 +76,29 @@ final class TalkTests: XCTestCase {
     try await until("the phone listens") { ear.isListening }
     XCTAssertFalse(pages.talk.isAsking)
     XCTAssertEqual(ear.asked, [["Living Room", "Lamp"]])
+  }
+
+  func testThePhoneListensOnlyAfterAPush() async throws {
+    let pages = try await open()
+    try await run("say('chat'); say('listen', {names: []})", in: pages)
+    try await until("the page knows that nobody listens") {
+      try await isLast("", false, in: pages)
+    }
+    // A page can make up a push, but the app sees that no person has done it.
+    try await run("document.body.click(); say('listen', {names: ['Lamp']})", in: pages)
+    try await until("the page knows it again") { try await heard(by: pages).count == 3 }
+    XCTAssertEqual(ear.asked, [])
+  }
+
+  func testThePushIsNotLongAgo() async throws {
+    let pages = try await open(afterPush: .milliseconds(100))
+    try await push(pages)
+    try await Task.sleep(for: .milliseconds(200))
+    try await run("say('chat'); say('listen', {names: []})", in: pages)
+    try await until("the page knows that nobody listens") {
+      try await isLast("", false, in: pages)
+    }
+    XCTAssertEqual(ear.asked, [])
   }
 
   func testAfterAYesTheAppNeverAsksAgain() async throws {

@@ -1,6 +1,7 @@
 defmodule OracWeb.AppController do
   @moduledoc """
-  What the native app (native/apple) asks for without a page. Each of its requests has the header `x-orac-app`.
+  What the native app (native/apple) asks for without a page. Each of its requests has the header `x-orac-app`. A page in the
+  app asks too which house answers, before it opens its link (assets/js/link.js).
 
   No web site from outside can send that header here. The browser first asks Orac if it may, and Orac never says yes. So
   only a program at home gets an answer.

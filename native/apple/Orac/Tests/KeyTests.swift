@@ -213,6 +213,17 @@ final class KeyTests: XCTestCase {
     XCTAssertEqual(now.state, .noAnswer)
   }
 
+  func testAnotherHouseAtTheAddressHearsNothingOfAPush() async throws {
+    let orac = try await opened("home")
+    let lights = try await key("Lights")
+    orac.answer("/app/house", .house("beach"))
+    orac.answer("/app/push", said("on"))
+    let answer = await ring.push(lights, nil)
+    XCTAssertEqual(answer, .done(.noAnswer))
+    let pushes = try orac.pushes
+    XCTAssertEqual(pushes, [])
+  }
+
   func testFarFromHomeThePushedKeySaysThatTheHouseDoesNotAnswer() async throws {
     let orac = try await opened("home")
     let (lights, lamp) = (try await key("Lights"), try await key("Lamp"))

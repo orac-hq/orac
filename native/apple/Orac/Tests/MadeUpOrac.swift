@@ -13,6 +13,11 @@ final class MadeUpOrac: Sendable {
     case moved(to: String)
     /// It takes the question and says nothing.
     case nothing
+
+    /// What an Orac says to the app when it asks which house this is.
+    static func house(_ id: String, name: String = "Home", rooms: String = "[]") -> Answer {
+      .json(#"{"id": "\#(id)", "name": "\#(name)", "rooms": \#(rooms)}"#)
+    }
   }
 
   /// A page that says that it is there, as each page of Orac does.
@@ -44,7 +49,8 @@ final class MadeUpOrac: Sendable {
   private let state: Mutex<State>
 
   init(_ usual: Answer = page, _ answers: [String: Answer] = [:]) throws {
-    state = Mutex(State(answers: answers, usual: usual))
+    let house = ["/app/house": Answer.house("made-up")]
+    state = Mutex(State(answers: house.merging(answers) { $1 }, usual: usual))
     let local = NWParameters.tcp
     local.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
     listener = try NWListener(using: local)
@@ -53,12 +59,11 @@ final class MadeUpOrac: Sendable {
   /// An Orac that says which house it is of, on its page and to the app. `rooms`
   /// has the keys, as Orac says them.
   convenience init(house id: String, name: String = "Home", rooms: String = "[]") throws {
-    let house = #"{"id": "\#(id)", "name": "\#(name)", "rooms": \#(rooms)}"#
     let page = Answer.page(
       """
       <script>
         const say = (word, more) => webkit.messageHandlers.orac.postMessage({word, ...more})
-        const ready = () => say("ready", {house: \(house)})
+        const ready = () => say("ready", {house: {id: "\(id)", name: "\(name)"}})
         window.can = []
         addEventListener("orac:can", ({detail}) => can.push(detail.words))
         window.asks = []
@@ -66,7 +71,7 @@ final class MadeUpOrac: Sendable {
         ready()
       </script>
       """)
-    try self.init(page, ["/app/house": .json(house)])
+    try self.init(page, ["/app/house": .house(id, name: name, rooms: rooms)])
   }
 
   /// Its address, as a person types it.
@@ -100,6 +105,8 @@ final class MadeUpOrac: Sendable {
 
   /// The paths, in the order of the questions.
   var asked: [String] { state.withLock { $0.asked } }
+  /// Only those of the pages.
+  var pages: [String] { asked.filter { !$0.hasPrefix("/app/") } }
 
   /// What came with the questions that brought something, eg a push.
   var pushes: [[String: String]] {

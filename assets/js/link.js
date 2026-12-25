@@ -1,4 +1,5 @@
 // The websocket between a page and the app.
+import {house, inApp} from "./native_app"
 
 // The last word of the app, or the moment after it when the page came into sight again. By the time of day,
 // because the other clocks of a page can stand still while a phone sleeps.
@@ -38,7 +39,7 @@ const LOST = 1006
 // 5 seconds, once many have failed.
 const OPEN_IN = 5_000
 
-export default class Link extends WebSocket {
+class Link extends WebSocket {
   constructor(...args) {
     super(...args)
     setTimeout(() => this.readyState === WebSocket.CONNECTING && super.close(), OPEN_IN)
@@ -60,3 +61,60 @@ export default class Link extends WebSocket {
     super.close(code, reason)
   }
 }
+
+// A phone can come into another network with this page open, and there another computer can have the address of the house. So
+// in the native app the page asks which house answers before it opens a link, as the app itself does before each page
+// (native/apple). No cookie goes with the question. Without the answer of this house there is no link, and the page tries
+// again.
+//
+// The Wi-Fi of a phone in a pocket can need a moment.
+const ANSWER_IN = 2_000
+
+const answers = async () => {
+  const signal = AbortSignal.timeout(ANSWER_IN)
+  try {
+    const answer = await fetch("/app/house", {headers: {"x-orac-app": "1"}, credentials: "omit", cache: "no-store", signal})
+    return (await answer.json()).id === house.id
+  } catch {
+    return false
+  }
+}
+
+// For Phoenix, the link is there from the question on (connection.js).
+class AskedLink {
+  constructor(...way) {
+    answers().then(yes => {
+      if (this.ended) return
+      if (yes) this.open(way)
+      else {
+        this.ended = true
+        this.onclose(new CloseEvent("close", {code: LOST}))
+      }
+    })
+  }
+
+  open(way) {
+    this.link = new Link(...way)
+    this.link.binaryType = this.binaryType
+    for (const heard of ["onopen", "onmessage", "onerror", "onclose"]) this.link[heard] = event => this[heard](event)
+  }
+
+  get readyState() {
+    return this.link?.readyState ?? (this.ended ? WebSocket.CLOSED : WebSocket.CONNECTING)
+  }
+
+  get bufferedAmount() {
+    return this.link?.bufferedAmount ?? 0
+  }
+
+  send(words) {
+    this.link.send(words)
+  }
+
+  close(code, reason) {
+    this.ended = true
+    this.link?.close(code, reason)
+  }
+}
+
+export default inApp ? AskedLink : Link

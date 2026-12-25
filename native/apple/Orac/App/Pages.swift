@@ -1,3 +1,4 @@
+import CryptoKit
 import Observation
 import WebKit
 
@@ -30,6 +31,9 @@ final class Pages: NSObject {
     var forAnswer = Duration.seconds(10)
     /// How long it waits after a No.
     var afterNo = Duration.seconds(1)
+    /// The microphone starts only this soon after a push. One on the microphone of
+    /// another page opens the chat first.
+    var afterPush = Duration.seconds(5)
   }
 
   /// In a smaller window, a remote with many keys would have no room for them.
@@ -41,12 +45,17 @@ final class Pages: NSObject {
   /// while the page is open.
   private(set) var house: House?
   let talk: Talk
-  /// It stays until a person forgets the house.
+  /// Each house has its own.
   var view: WebView {
     access(keyPath: \.view)
-    return shown
+    let view = shown ?? makeView()
+    shown = view
+    return view
   }
-  @ObservationIgnored private lazy var shown = makeView()
+  @ObservationIgnored private var shown: WebView?
+  /// The house that has to answer at the address. Nobody knows it yet when a person
+  /// has typed the address.
+  @ObservationIgnored private var id: House.ID?
 
   /// Hears of each new stage, and of each page that is there.
   @ObservationIgnored var changed: () -> Void = {}
@@ -55,11 +64,15 @@ final class Pages: NSObject {
   @ObservationIgnored var hasMoreHouses: () -> Bool = { false }
 
   @ObservationIgnored private let patience: Patience
+  @ObservationIgnored private let line: URLSession
+  @ObservationIgnored private let store: @MainActor (House.ID) -> WKWebsiteDataStore
   @ObservationIgnored private let openInBrowser: @MainActor (URL) -> Void
   /// The page that a person saw last. It comes back when the system has ended it.
   @ObservationIgnored private var last: URL?
   /// The page that the app has asked for, until it begins to come.
   @ObservationIgnored private var asked: WKNavigation?
+  /// When a person pushed something on the page, as the app itself has seen it.
+  @ObservationIgnored private var pushed: ContinuousClock.Instant?
   @ObservationIgnored private var watching: NSKeyValueObservation?
   /// It is `nil` while a page is there. One that has lost Orac asks by itself.
   @ObservationIgnored private var asking: Task<Void, any Error>?
@@ -71,11 +84,12 @@ final class Pages: NSObject {
   init(
     patience: Patience = Patience(),
     talk: Talk = Talk(),
+    line: URLSession = Door.calm,
+    store: @escaping @MainActor (House.ID) -> WKWebsiteDataStore = WKWebsiteDataStore.of,
     openInBrowser: @escaping @MainActor (URL) -> Void = Pages.openInBrowser
   ) {
-    self.patience = patience
-    self.talk = talk
-    self.openInBrowser = openInBrowser
+    (self.patience, self.talk, self.line) = (patience, talk, line)
+    (self.store, self.openInBrowser) = (store, openInBrowser)
     super.init()
     talk.tell = { [weak self] words, listens in
       self?.tell(.heard, ["words": words, "listens": listens])
@@ -83,28 +97,40 @@ final class Pages: NSObject {
     talk.leave = { [weak self] in _ = self?.view.goBack() }
   }
 
-  /// Shows the pages at this address. Without one, nothing can answer.
-  func open(_ address: Address?) {
+  /// Shows the pages of this house. Without an address, nothing can answer. When a
+  /// person has typed the address, the house that answers there counts.
+  func open(_ address: Address?, of house: House.ID? = nil) {
+    belong(to: house)
     self.address = address
     last = address?.url
     move(to: .opening)
     ask()
   }
 
-  /// Leaves the house. Its page ends with the view, and so does all that only
-  /// this window knows of the house, eg which chat was open.
+  /// Leaves the house.
   func close() {
     askNoMore()
-    view.stopLoading()
-    view.navigationDelegate = nil
-    withMutation(keyPath: \.view) { shown = makeView() }
+    belong(to: nil)
     (address, last, asked) = (nil, nil, nil)
     move(to: .nowhere)
   }
 
-  /// Takes away what the pages of all other houses have kept.
-  func keep(only houses: [House]) {
-    Task { [store = view.configuration.websiteDataStore] in await store.keep(only: houses) }
+  /// The page of the house before ends with its view, and so does all that only
+  /// this window knows of that house, eg which chat was open.
+  private func belong(to house: House.ID?) {
+    guard house != id else { return }
+    (id, pushed) = (house, nil)
+    shown?.stopLoading()
+    shown?.navigationDelegate = nil
+    withMutation(keyPath: \.view) { shown = nil }
+  }
+
+  /// Takes away all that the pages of this house have kept.
+  func forget(_ house: House.ID) {
+    Task { [store = store(house)] in
+      await store.removeData(
+        ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+    }
   }
 
   /// A person looks at the app again. So it asks a silent house at once, and
@@ -151,9 +177,27 @@ final class Pages: NSObject {
 
   /// Asks for the page until it says that it is there.
   private func ask() {
-    guard let last else { return silent() }
-    asked = view.load(URLRequest(url: last))
+    guard let address, let last else { return silent() }
     ask(after: patience.forAnswer)
+    if id != nil {
+      asked = view.load(URLRequest(url: last))
+    } else {
+      Task {
+        let there = await whoAnswers(at: address)
+        guard id == nil, address == self.address else { return }
+        guard let there else { return askLater() }
+        belong(to: there)
+        ask()
+      }
+    }
+  }
+
+  /// In another network, another computer can have the address of the house. So the
+  /// app asks before each page, and an open page asks before it connects again
+  /// (`assets/js/link.js`). No cookie goes with the question, and it does not say
+  /// which house has to answer.
+  private func whoAnswers(at address: Address) async -> House.ID? {
+    await Door.look(at: address, by: line)?.house.id
   }
 
   private func ask(after time: Duration) {
@@ -196,7 +240,8 @@ final class Pages: NSObject {
 
   fileprivate func heard(_ message: WKScriptMessage) {
     guard
-      let address, Origin(message.frameInfo.securityOrigin) == address.origin,
+      let address, message.webView == shown,
+      Origin(message.frameInfo.securityOrigin) == address.origin,
       let said = message.body as? [String: Any], let word = FromPage(said["word"])
     else { return }
 
@@ -205,7 +250,8 @@ final class Pages: NSObject {
       // This page goes in a moment, because the app has asked for it again.
       guard asked == nil else { return }
       askNoMore()
-      house = House.About(said["house"]).map { House(about: $0, address: address) }
+      let about = House.About(said["house"])
+      house = about?.id == id ? about.map { House(about: $0, address: address) } : nil
       if stage == .open { changed() } else { move(to: .open) }
       tellWhatItTakes()
     case .lost: if stage == .open { move(to: .reconnecting) }
@@ -216,11 +262,18 @@ final class Pages: NSObject {
         hand?.prepare()
       #endif
     case .chat: talk.open()
-    case .listen: talk.listen(for: said["names"] as? [String] ?? [])
+    case .listen:
+      if let pushed, pushed + patience.afterPush > .now {
+        talk.listen(for: said["names"] as? [String] ?? [])
+      } else {
+        tell(.heard, ["words": "", "listens": false])
+      }
     case .stop: talk.stop()
     case .houses: showHouses()
     }
   }
+
+  fileprivate func sawPush() { pushed = .now }
 
   private var known: [String] {
     get async {
@@ -237,7 +290,10 @@ final class Pages: NSObject {
 
   private func makeView() -> WebView {
     let settings = WKWebViewConfiguration()
+    settings.websiteDataStore = id.map(store) ?? .nonPersistent()
     settings.userContentController.add(Ears(self), name: "orac")
+    settings.userContentController.add(Eyes(self), contentWorld: .ofTheApp, name: "pushed")
+    settings.userContentController.addUserScript(Eyes.script)
     #if os(macOS)
       // Else Tab leads a person only from field to field, and to no key.
       settings.preferences.tabFocusesLinks = true
@@ -284,10 +340,18 @@ extension Pages: WKNavigationDelegate {
   /// pushes something that leads to another place, that opens in the browser, eg
   /// the page where they sign in to Home Assistant.
   func webView(
-    _: WKWebView, decidePolicyFor action: WKNavigationAction
+    _ view: WKWebView, decidePolicyFor action: WKNavigationAction
   ) async -> WKNavigationActionPolicy {
     guard let url = action.request.url, let place = Origin(url) else { return .cancel }
-    if action.targetFrame != nil, place == address?.origin { return .allow }
+    if let frame = action.targetFrame, let address, place == address.origin {
+      if !frame.isMainFrame { return .allow }
+      let there = await whoAnswers(at: address)
+      // The person can have gone to another house meanwhile.
+      guard view == shown, address == self.address else { return .cancel }
+      if let there, there == id { return .allow }
+      askLater()
+      return .cancel
+    }
     if [.linkActivated, .formSubmitted].contains(action.navigationType) { openInBrowser(url) }
     return .cancel
   }
@@ -348,23 +412,39 @@ private final class Ears: NSObject, WKScriptMessageHandler {
   }
 }
 
+/// The app itself sees each push of a person: a finger, the mouse, a key of a
+/// keyboard, and what VoiceOver does. A page cannot make one up, and it does not
+/// reach this script.
+private final class Eyes: NSObject, WKScriptMessageHandler {
+  static let script = WKUserScript(
+    source: """
+      for (const push of ["click", "keydown"])
+        addEventListener(push, ({isTrusted}) => {
+          if (isTrusted) webkit.messageHandlers.pushed.postMessage(null)
+        }, {capture: true})
+      """,
+    injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .ofTheApp)
+
+  private weak var pages: Pages?
+
+  init(_ pages: Pages) { self.pages = pages }
+
+  func userContentController(_: WKUserContentController, didReceive _: WKScriptMessage) {
+    pages?.sawPush()
+  }
+}
+
+extension WKContentWorld {
+  fileprivate static let ofTheApp = WKContentWorld.world(name: "the app")
+}
+
 extension WKWebsiteDataStore {
-  /// The pages keep the order of the rooms and the sign-in for the files in
-  /// cookies. Those of these houses stay. A cookie counts for a computer with all
-  /// its ports, so two houses can share theirs.
-  ///
-  /// The rest goes for each house, because it only makes a page faster. WebKit has
-  /// a list with what each site has kept, but no computer with a name of its own
-  /// at home is on it, eg `orac` or `orac.local`.
-  func keep(only houses: [House]) async {
-    let hosts = houses.compactMap(\.address.origin?.host)
-    for cookie in await httpCookieStore.allCookies() where !hosts.contains(cookie.domain) {
-      await httpCookieStore.deleteCookie(cookie)
-    }
-    let rest = Self.allWebsiteDataTypes()
-      // The last one is of the open windows, eg what a person has not saved yet.
-      .subtracting([WKWebsiteDataTypeCookies, WKWebsiteDataTypeSessionStorage])
-    await removeData(ofTypes: rest, modifiedSince: .distantPast)
+  /// What the pages of one house keep, eg the order of its rooms and the sign-in for
+  /// its files. Another house gets nothing of it, also not at the same address.
+  static func of(_ house: House.ID) -> WKWebsiteDataStore {
+    let hash = SHA256.hash(data: Data(house.utf8))
+    return WKWebsiteDataStore(
+      forIdentifier: UUID(uuid: hash.withUnsafeBytes { $0.loadUnaligned(as: uuid_t.self) }))
   }
 }
 
