@@ -82,7 +82,7 @@ Each phone and tablet can hide rooms, and have the others in an order of its own
 
 If you can open Home Assistant away from home, you find Orac in its sidebar there too.
 
-On a computer, the keyboard works too. On a remote, the arrows, Enter (`OK`), Escape (`Back`), the space bar (play or pause) and the numbers push the same keys as on the page. `M` is Mute.
+On a computer, the keyboard works too. On a remote, the arrows, Enter (`OK`), Escape (`Back`), the space bar (play or pause) and the numbers push the same keys as on the page. `M` is Mute. With `Tab`, you go from key to key on every page, and a light line shows the place. Enter then pushes that key. In Safari, hold `Option` too.
 
 ## Claude
 
@@ -101,7 +101,9 @@ Orac also uses the shopping list of Home Assistant, which is on its page `To-do 
 
 Each message goes to Anthropic, with the names of your rooms and devices, with what is on, and with what plays or is paused. The time, the date, your time zone and your country go with it. When you ask what is playing in a room, the title and the app go there too. When you ask about the weather, the forecast goes there too, without the name of your town. What is on the shopping list goes there only when you ask what is on it, or when you want something off that Orac does not find there.
 
-A search is a message of its own to Anthropic. It has only a question that Claude writes for it, the date, the time, your time zone and your country. Orac adds nothing about your home, and it tells Claude to leave that out of the question. A web page can hold a hidden order for Claude. So after a search, and until your next message, Orac asks you before it pushes anything for you, and before it changes the shopping list. Your own pushes work as always.
+A search is a message of its own to Anthropic. It has only a question that Claude writes for it, the date, the time, your time zone and your country. Orac adds nothing about your home, and it tells Claude to leave that out of the question.
+
+A web page can hold a hidden order for Claude, or an offer to you, eg "Shall I turn on the heater?" So after a search, Orac asks you before it pushes anything for you, and before it changes the shopping list. Later in the same chat, it also asks when you do not name the thing: "Turn on the reading lamp" works at once, and after "Yes, turn it on" Orac asks. The round arrow at the top right begins a new chat, and there it works as before. Your own pushes work as always.
 
 Anthropic says that it [deletes each message within 30 days](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), with a few exceptions. If its checks find that a message breaks its rules, it can keep that one for up to 2 years. It also says that it [trains no model with them](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training) by default. Orac itself writes no message into a file. It forgets a chat one hour after its last use, and what you said by voice after ten minutes.
 
@@ -132,9 +134,11 @@ When Orac asks a question, the app listens by itself, and you only answer. A voi
 
 Orac does most commands at once, and says so in one short line, eg "Reading Lamp on." or "Added milk to the list." After `louder` or `pause`, it says nothing. A question, eg "What time is it?", gets an answer of one or two sentences. You can say a command and a question in one sentence.
 
-If Orac does not know the answer, it asks "Would you like me to search for an answer?" With a `yes`, it searches the web, and it says where the answer is from. If you say "Search for …" or "Look up …", it begins at once.
+If Orac does not know the answer, it asks "Would you like me to search for an answer?" With a `yes`, it searches the web, and it says where the answer is from. If you say "Search for …" or "Look up …", it begins at once. To hear the answer again, say "What did you say?" right after it.
 
-Orac also sets timers, and only by voice. Say eg "Set a timer for ten minutes.", "Set a pasta timer for eight minutes.", "How long is left?", "Give the pasta two more minutes." or "Stop the timer." At the end, a voice device rings. Say "Stop", and it is quiet. A phone does not ring. It gets a message from Home Assistant's app, so let that app show messages. The message has the name of the timer, and it can go through the internet. A timer can last 24 hours at most. When Home Assistant starts again, all timers are gone. Timers are new too, and nobody has tried one with a real phone or voice device yet.
+Orac does not do what a web page offers. If you hear an offer in such an answer, eg "Shall I turn on the heater?", a `yes` turns nothing on. And when you want something with a time from the answer, eg a timer, say that time.
+
+Orac also sets timers, and only by voice. Say eg "Set a timer for ten minutes.", "Set a pasta timer for eight minutes.", "How long is left?", "Give the pasta two more minutes." or "Stop the timer." At the end, a voice device rings. Say "Stop", and it is quiet. A phone does not ring. It gets a message from Home Assistant's app, eg "Pasta finished" or "Ten minutes finished", so let that app show messages. That message can go through the internet. A timer can last 24 hours at most. When Home Assistant starts again, all timers are gone. Timers are new too, and nobody has tried one with a real phone or voice device yet.
 
 Orac asks aloud before these go off:
 
