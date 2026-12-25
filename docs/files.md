@@ -358,7 +358,7 @@ Its tile stands at the top of the page `Rooms`, and one push does all of it. If 
 
 Your push goes out at once. Orac asks first only when one of its steps asks by itself, eg the `Off` of a freezer. In the chat and by voice, Orac asks before each activity that turns a whole room off, eg `Turn off Living Room and Kitchen?`.
 
-If a thing does not answer, the rest goes on. The tile is yellow while everything is as the steps say.
+If a thing does not answer, the rest goes on. The tile has a tick while everything is as the steps say.
 
 ## A room: `.room`
 

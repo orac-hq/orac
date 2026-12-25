@@ -74,7 +74,7 @@ In the sidebar, each person has signed in to Home Assistant. Orac also has a pag
 
 Orac's page needs iOS or iPadOS 16.4, Chrome 111 or Firefox 128, or a later version. On a phone or a tablet with Android 7 or later, an up-to-date Chrome is new enough. An older iPhone or iPad with version 15 may work too, but nobody has tried one.
 
-Everybody on your home network can then use Orac, also a guest. They can also write to Orac, and you pay Anthropic for that. Nobody can change your files there. **Never open this port to the internet.** Turn the switch off again, and the page is closed.
+Everybody on your home network can then use Orac, also a guest. They can also write to Orac, eg to read or change the shopping list, and you pay Anthropic for that. Nobody can change your files there. **Never open this port to the internet.** Turn the switch off again, and the page is closed.
 
 Each phone and tablet can hide rooms, and have the others in an order of its own. Push `Rooms` there, and then the cog.
 
@@ -94,9 +94,11 @@ Orac knows the time and the date. For the weather, it takes the forecast of your
 
 For news, opening hours and much else, Orac searches the web. The pages that it used stand below the answer. Orac does not know your town, so it asks for it when it needs it, eg for the nearest pharmacy.
 
-Each message goes to Anthropic, with the names of your rooms and devices, with what is on, and with what plays or is paused. The time, the date, your time zone and your country go with it. When you ask what is playing in a room, the title and the app go there too. When you ask about the weather, the forecast goes there too, without the name of your town.
+Orac also uses the shopping list of Home Assistant, which is on its page `To-do lists`. Write eg `put milk and 6 eggs on the shopping list`, `take the bread off the list` or `what is on the shopping list`. Orac uses no other list. If yours is not there, add `Shopping list` in the same way as a weather service.
 
-A search is a message of its own to Anthropic. It has only a question that Claude writes for it, the date, the time, your time zone and your country. Orac adds nothing about your home, and it tells Claude to leave that out of the question. A web page can hold a hidden order for Claude. So after a search, Orac asks you before each push, until your next message.
+Each message goes to Anthropic, with the names of your rooms and devices, with what is on, and with what plays or is paused. The time, the date, your time zone and your country go with it. When you ask what is playing in a room, the title and the app go there too. When you ask about the weather, the forecast goes there too, without the name of your town. What is on the shopping list goes there only when you ask what is on it, or when you want something off that Orac does not find there.
+
+A search is a message of its own to Anthropic. It has only a question that Claude writes for it, the date, the time, your time zone and your country. Orac adds nothing about your home, and it tells Claude to leave that out of the question. A web page can hold a hidden order for Claude. So after a search, and until your next message, Orac asks you before each push and before it changes the shopping list.
 
 Anthropic says that it [deletes each message within 30 days](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), with a few exceptions. It also says that it [trains no model with them](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training) by default.
 
@@ -125,9 +127,9 @@ This is how you speak to it on an iPhone:
 
 When Orac asks a question, the app listens by itself, and you only answer. A voice device begins to listen when it hears its wake word, eg "Okay Nabu".
 
-Orac does most commands at once, and says so in one short line, eg "Reading Lamp on." After `louder` or `pause`, it says nothing. A question, eg "What time is it?", gets an answer of one or two sentences. You can say a command and a question in one sentence.
+Orac does most commands at once, and says so in one short line, eg "Reading Lamp on." or "Added milk to the list." After `louder` or `pause`, it says nothing. A question, eg "What time is it?", gets an answer of one or two sentences. You can say a command and a question in one sentence.
 
-If Orac does not know the answer, it asks "Would you like me to search for an answer?" With a `yes`, it searches the web, and it says which site the answer is from. If you say "Search for …" or "Look up …", it begins at once.
+If Orac does not know the answer, it asks "Would you like me to search for an answer?" With a `yes`, it searches the web, and it says where the answer is from. If you say "Search for …" or "Look up …", it begins at once.
 
 Orac asks aloud before these go off:
 
