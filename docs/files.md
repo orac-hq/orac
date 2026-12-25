@@ -16,7 +16,7 @@ Orac reads all these files, and it says what is wrong in one. It runs the lights
 
 Push the cog on the page `Rooms`, and then `Files`. In the made-up house, everybody can do that. In your own house, only an administrator of Home Assistant can. With Home Assistant OS, use Orac's page in the sidebar. With Docker, open `/files` at Orac's address, and sign in there.
 
-Each thing has a tile, by its room. Push it, change the text of its file, and push `Save`. The name of a room opens its panel or its `.room` file, if it has one of these.
+Each thing has a tile, by its room. Push it, change the text of its file, and push `Save`. A push on the name of a room opens the page of the room. If the room has a panel or a `.room` file of its own, that page has its text.
 
 While you write, you see what the text makes, eg the remote of a TV. It is below the text on a phone, and beside it on a larger screen. You cannot push its keys. A message about a wrong line comes before you save, too.
 
@@ -26,7 +26,13 @@ While you write, you see what the text makes, eg the remote of a TV. It is below
 - **`Delete`** takes the file away. If the thing has an area in Home Assistant, Orac then makes a new file, and you can start again.
 - **`Where is Reading Lamp?`** is at the end of the page when the file and Home Assistant have that lamp in two rooms. Push the right room, and both have it there.
 
-The page cannot make a new file yet. So you make a group, an activity, a type or a panel of your own in the folder.
+You can also make a new file there. It starts with a text that works, so you change only what you want:
+
+- **A group:** push the name of a room, and then `New group`. For things in several rooms, push the name of the house, eg `Home`.
+- **An activity:** push the name of a room, and then `New activity`.
+- **A panel:** push a thing or the name of a room, and then `Change the panel`. For a device, Orac asks if you mean `This one`, or eg `Every light`.
+
+A group and an activity need a name, and the name of the file comes from that. Orac writes the file when you push `Save`. A key is there only when there is something for it, eg `New activity` in a room with a TV or a player. Every other new file goes into the folder, eg a type of your own.
 
 ## Where they are
 
@@ -34,7 +40,7 @@ With nothing set, Orac runs the made-up house. Its files are in [`priv/made-up-h
 
 For your own house, the log names the folder at each start. Orac makes it with the first file that it writes. On a Mac, Finder hides a part of the path. So copy the path, push `Command`, `Shift` and `G` in Finder, and paste it there. To take another folder, start Orac with `ORAC_CONFIG=<folder>`.
 
-In Home Assistant OS, the folder belongs to the app Orac. [The help of the app](../packaging/app/DOCS.md) says how you open it. With Docker, the log names the folder as Orac sees it. [Orac with Docker](docker.md) says where it is on your computer.
+In Home Assistant OS, its app `Samba share` lets your computer open the folder. It is in `app_configs`, in the folder whose name ends in `_orac`. With Docker, the log names the folder as Orac sees it. [Orac with Docker](docker.md) says where it is on your computer.
 
 ## The folders
 
@@ -187,7 +193,7 @@ So do not leave a heater alone because it has this line. It helps when you forge
 
 ### Several things with one push
 
-A group turns several things on or off with one push. Make a new `.device` file for it, in the folder of its room. This one is `config/home/living-room/evening-lights.device`:
+A group turns several things on or off with one push. On the page `Files`, push the name of their room, and then `New group`. The text names the lamps and the plugs of the room, but nothing that asks before it goes off, eg a freezer. Give the group a name, and take out what you do not want. A group with the name `Evening Lights` is then the file `config/home/living-room/evening-lights.device`:
 
 ```yaml
 type: group
@@ -198,14 +204,14 @@ devices: reading-lamp, christmas-tree
 
 With `all: light` in place of `devices`, a group has each light of its room, also one that comes later. You need no such file for a room, because Orac makes that group by itself. Its name is `Lights`.
 
-A group for several rooms goes into the folder `anywhere`, beside the rooms. Make that folder if it is not there. The group then names the folder of each thing too. This one is `config/home/anywhere/downstairs-lights.device`:
+For things in several rooms, push the name of the house in place of the room. That group is in the folder `anywhere`, beside the rooms, and it names the folder of each thing too. This one is `config/home/anywhere/downstairs-lights.device`:
 
 ```yaml
 type: group
 devices: living-room/ceiling, kitchen/worktop
 ```
 
-It stands at the top of the page `Rooms`. If your house has the file `home.orac`, write the name of the group into its first line. Or open the group on the page `Files`, and push `Show it` and then `Save`.
+It stands at the top of the page `Rooms`. If your house has the file `home.orac`, the group can be on no page at first. Its page says so then: push `Show it` there, and then `Save`.
 
 ## An activity: `.activity`
 
@@ -236,7 +242,7 @@ remote: apple-tv
 before off: Back
 ```
 
-With no hub, the steps are in the file. A step is a device, by the name of its file, and a key of it. A step for a light, a plug or a group does nothing yet. No step can change the volume of a speaker.
+With no hub, the steps are in the file. `New activity` on the page `Files` starts with the ones for the TV and the first player of that room. A step is a device, by the name of its file, and a key of it. A step for a light, a plug or a group does nothing yet. No step can change the volume of a speaker.
 
 `config/home/kitchen/activities/watch-apple-tv.activity`:
 
@@ -291,7 +297,7 @@ name: Our House
 
 ## A panel: `.orac`
 
-A panel says what stands on a page, and in which row. A device, a type, an activity, a room and the house can each have one. Without a file, Orac takes a standard one.
+A panel says what stands on a page, and in which row. A device, a type, an activity, a room and the house can each have one. Without a file, Orac takes a standard one, and `Change the panel` on the page `Files` starts with that.
 
 A line is a row, and a comma puts two things beside each other. Each word is one that a person sees, or the name of a file. If both fit, the name of the file counts. So `Lights` is always the tile for all lights of the room, also when a lamp has that name.
 

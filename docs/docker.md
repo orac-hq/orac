@@ -55,9 +55,13 @@ This browser stays signed in for 30 days. From then on, `Files` and `Sign out` a
 
 On the page `Files`, a darker tile is a thing that Orac shows nowhere else, eg a switch with no `type`. While a file has a mistake, the cog has a red mark.
 
-With a file of your own, one push turns several things on or off. [This example](files.md#several-things-with-one-push) says what to write. The page cannot make a new file yet, so you make it in the folder `orac/config/home`, in the folder with the configuration of Home Assistant. Each room has a folder there. The files belong to the user `root`, as those of Home Assistant do, so you may need `sudo` to write there.
+One push can also turn several things on or off, eg all lamps for a film. On the page `Files`, push the name of their room, and then `New group`. Give the group a name, take out what you do not want, and push `Save`. For things in several rooms, push `Home` in place of the room. [This page](files.md#several-things-with-one-push) says more.
 
-Orac takes in a new file about 2 seconds after you save it. The log calls the folder `/data/config`.
+You can also open the files with an editor. They are in the folder `orac/config/home`, in the folder with the configuration of Home Assistant. They belong to the user `root`, as those of Home Assistant do, so you may need `sudo` to write there. Orac takes in a file about 2 seconds after you save it. The log calls the folder `/data/config`.
+
+## What you type on a TV
+
+When you type a text on a TV with Orac, Home Assistant keeps that text for 10 days, also a password. [The help of the app](../packaging/app/DOCS.md#what-you-type-on-a-tv) says how you stop that.
 
 ## Claude
 

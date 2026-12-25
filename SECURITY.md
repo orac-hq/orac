@@ -42,6 +42,8 @@ With `mix phx.server`, only your own computer can open the page. `LISTEN_ALL=1` 
 
 If you use another name of your own, add it to the start: `LISTEN_ALL=1 PHX_HOST=orac.example.org mix phx.server`. With Docker, put `PHX_HOST: orac.example.org` under `environment`.
 
+**Home Assistant keeps what you type on a TV with Orac** for 10 days, also a password. [Four lines in its settings](packaging/app/DOCS.md#what-you-type-on-a-tv) stop that.
+
 **Keep your secrets to yourself.** They are your key for Claude, Orac's login at Home Assistant, and a key of Orac's own. Orac writes none of them into its log. Put them into no issue, no picture and no pull request. If somebody else has seen one of them, make it worthless:
 
 - **The key for Claude:** delete it on [platform.claude.com](https://platform.claude.com/keys/api-keys), and make a new one.

@@ -27,12 +27,7 @@ This is how you change a file:
 
 On that page, a darker tile is a thing that Orac shows nowhere else, eg a switch with no `type`. While a file has a mistake, the cog has a red mark.
 
-With a file of your own, one push turns several things on or off. [This example](https://github.com/builtwith-orac/orac/blob/main/docs/files.md#several-things-with-one-push) says what to write. The page cannot make a new file yet, so you make it in the folder:
-
-1. Install the app `Samba share` in Home Assistant, as its own page says. Then your computer can open the folders of Home Assistant.
-2. On your computer, open the folder `app_configs`, in it the folder whose name ends in `_orac`, and there the folder `home`. It has a folder for each room, with the files of its devices.
-
-Orac takes in a new file about 2 seconds after you save it.
+One push can also turn several things on or off, eg all lamps for a film. On the page `Files`, push the name of their room, and then `New group`. Give the group a name, take out what you do not want, and push `Save`. For things in several rooms, push `Home` in place of the room. [This page](https://github.com/builtwith-orac/orac/blob/main/docs/files.md#several-things-with-one-push) says more.
 
 ## Phones and tablets
 
@@ -86,6 +81,17 @@ Give your voice device an area in Home Assistant. "Turn the lights off" then mea
 Orac gets only the words, and never the sound. Each command goes to Anthropic as a message in the chat does, with the room of the device. If a film wakes the device by mistake, the next words of the film go there too.
 
 Under `Configuration`, `Claude for the voice` is `haiku` or `sonnet`. Both did nearly every command of our tests, and `sonnet` costs about 15 times as much. The limit for one day counts the chat and the voice.
+
+## What you type on a TV
+
+When you type a text on a TV with Orac, Home Assistant keeps that text for 10 days, also a password. Its backups can have it too. So the remote says above the field: "Home Assistant keeps this text, also a password." Four lines in the settings of Home Assistant stop that:
+
+1. Open the page `Files`, as above. The lines are at its end. Push `Copy`.
+2. Put them at the end of the file `configuration.yaml` of Home Assistant, as [its own page](https://www.home-assistant.io/docs/configuration/) says. If that file has a part `recorder:` already, put only the lines into it that it does not have.
+3. Restart Home Assistant. The lines count only from then on.
+4. Push `Done` on the page `Files`. Orac cannot see the lines by itself. The next time that somebody opens the remote, the sentence is gone.
+
+From then on, Home Assistant writes down no action at all. So its page `Activity` still says that a lamp came on, but no longer which action did that. A text from before goes after 10 days, and an old backup can still have it.
 
 ## Updates and backups
 

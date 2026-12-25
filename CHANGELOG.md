@@ -8,7 +8,7 @@ The first version. Orac is one remote control for the whole house, on a phone, a
 - Apple TV, Roku and what is behind a Harmony Hub have a whole remote. Android TV, Google TV, Fire TV, Xbox, a TV with Roku inside, and TVs from Panasonic, Philips, Samsung and Sony have one too, but nobody has tried it at a real device yet. Every other TV has On, Off, the volume and Mute.
 - The lights and the plugs of each room are there too. With one line in its file, a freezer goes off only after a question, and an electric blanket goes off by itself after a time.
 - A light, a plug, a TV, a player or a speaker comes into Orac by itself when it gets an area in Home Assistant.
-- An administrator of Home Assistant changes a name, a key or a panel on the page `Files`.
+- An administrator of Home Assistant changes a name, a key or a panel on the page `Files`, and makes a group or an activity there.
 - Claude, the AI from Anthropic, does what you write or say. For that, you need a key of your own. The part for the voice is new, and nobody has used it in a real home yet.
 
 Orac runs no heating, no blinds, no fans and no cameras yet.
