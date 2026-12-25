@@ -6,7 +6,7 @@ defmodule OracWeb.SignInLiveTest do
   import Phoenix.LiveViewTest
 
   alias Orac.{HomeAssistant.SignIn, LoginServer}
-  alias OracWeb.TestHouse
+  alias OracWeb.{TestHouse, TestSignIn}
 
   @moduletag :tmp_dir
 
@@ -23,12 +23,7 @@ defmodule OracWeb.SignInLiveTest do
     assert {:error, {:redirect, %{to: "http://localhost/sign-in"}}} = live(conn, ~p"/sign-in")
   end
 
-  # What the browser does with the form.
-  defp begin(conn) do
-    %{conn | host: "orac.local"}
-    |> put_req_header("origin", "http://orac.local:4650")
-    |> post(~p"/sign-in")
-  end
+  defp begin(conn), do: TestSignIn.begin(conn, ~p"/sign-in")
 
   # The page of Home Assistant can open in another browser, and that one has no cookie of Orac.
   defp come_back(begun) do

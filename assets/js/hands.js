@@ -20,8 +20,11 @@ const CARD_STAYS = 5_000
 // first repeat, and one word allows two repeats (Orac.House).
 const STILL = 300
 
-// How long after the first one of two quick taps the second one can come, in milliseconds.
+// How long after the first one of two quick taps or pushes the second one can come, in milliseconds.
 const TWO_TAPS = 500
+
+// What a finger pushes: a button, or a tile with a box for a tick.
+const PARTS = "button:enabled, label.tile"
 
 // How long a push outside the page can wait for its question, in milliseconds.
 const ASK_WAITS = 60_000
@@ -62,7 +65,7 @@ export default {
     on("blur", () => this.letAllGo())
     // A long press holds a key. It must not open the menu of the browser. A person can copy a word out of a message or the chat.
     on("contextmenu", event => event.target.closest("textarea, .says-what, .line-person, .line-claude") || event.preventDefault())
-    // The card with a question came, or it goes (OracWeb.Screens.question_card).
+    // The card with a question came, or it goes (question_card of OracWeb.Screens, and card of OracWeb.SetUpScreens).
     on("question", ({target: {firstElementChild: card}}) => this.question = {at: performance.now(), card: card.getBoundingClientRect()})
     on("back", ({target, detail: {dispatcher: question}}) => this.back(question, target))
 
@@ -105,8 +108,13 @@ export default {
 
     // From now on a person looks for the ring, also on a screen that shows none (assets/css/app.css).
     document.documentElement.classList.add("by-keys")
-    const parts = document.querySelectorAll(`[data-codes~="${code}"]:enabled`)
-    this.press(code, [...parts], {down: "button_down", up: "button_up", payload: {code}}, event)
+    const parts = [...document.querySelectorAll(`[data-codes~="${code}"]:enabled`)]
+    // This would push what has the ring now, and the person has not seen that yet.
+    if (this.justAsked() && parts.some(part => "ring" in part.dataset)) return
+
+    // The app can be ahead of the page. So it hears which card about a new device the person saw.
+    const question = document.querySelector("[data-question]")?.dataset.question ?? null
+    this.press(code, parts, {down: "button_down", up: "button_up", payload: {code, question}}, event)
   },
 
   buttonUp(event) {
@@ -114,13 +122,20 @@ export default {
     this.letGo(event.code, event)
   },
 
-  // Whether the card with a question came or went just now, where this tap is. A person who taps twice means the same part
-  // both times. So the second tap is no answer, and no push of what was below the card.
-  tooSoon({clientX: x, clientY: y}) {
-    const {at, card} = this.question
-    if (performance.now() - at > TWO_TAPS) return false
+  // Whether the card with a question came or went just now. A person who taps or pushes twice means the same part both times.
+  // So the second one is no answer, and no push of what was below the card.
+  justAsked() {
+    return performance.now() - this.question.at < TWO_TAPS
+  },
 
-    return x >= card.left && x <= card.right && y >= card.top && y <= card.bottom
+  // Whether this tap is one of those. After a card has come, each tap is, because one beside the card takes it away again. After
+  // it has gone, only one in its place is.
+  tooSoon({clientX: x, clientY: y}) {
+    if (!this.justAsked()) return false
+    if (document.querySelector(".ask")) return true
+
+    const {left, right, top, bottom} = this.question.card
+    return x >= left && x <= right && y >= top && y <= bottom
   },
 
   // A person who went on to another part does not come back.
@@ -131,9 +146,10 @@ export default {
   // The page can change under a finger. A part that comes there after the finger went down gets no push.
   click(event) {
     const byFinger = event.detail > 0
-    if (!byFinger) return
+    // The browser itself clicks on the box of such a tile, after the click on the tile.
+    if (!byFinger || event.target.type === "checkbox") return
 
-    const part = event.target.closest("button:enabled")
+    const part = event.target.closest(PARTS)
     if (this.fingers.size === 0 && !this.tooSoon(event)) return this.clickAlone(part, event)
 
     const down = [...this.fingers].filter(([, id]) => id === part?.id)
@@ -145,6 +161,8 @@ export default {
     }
 
     event.stopPropagation()
+    // Else the browser would still send a form, or set a tick.
+    event.preventDefault()
     this.fingers.clear()
   },
 
@@ -166,7 +184,7 @@ export default {
     if (isPrimary) this.firstFinger()
     if (this.tooSoon(event)) return this.fingers.set(pointerId, null)
 
-    const part = target.closest("button:enabled")
+    const part = target.closest(PARTS)
     this.fingers.set(pointerId, part?.id)
     if (button !== 0) return
     if (!part) return this.point()
@@ -201,7 +219,7 @@ export default {
   // A person tried a part that does nothing now. While nothing runs in a room, a card then says why
   // (OracWeb.Screens.start_here), and its arrow knocks twice on the tiles above it. An open question comes first.
   point() {
-    if (!document.getElementById("ask")) this.showCard("start-here")
+    if (!document.querySelector(".ask")) this.showCard("start-here")
   },
 
   // The app shows a card too, eg when a device did not take a key (OracWeb.Screens.not_taken). By the time

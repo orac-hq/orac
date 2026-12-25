@@ -52,6 +52,10 @@ defmodule OracWeb.Person do
   def keep(%{id: id, administrator?: true}, now \\ System.os_time(:second)),
     do: %{"id" => id, "until" => now + @stays}
 
+  @doc "What a person reads who was an administrator when the page opened, and is none any more."
+  @spec no_administrator() :: String.t()
+  def no_administrator, do: "You are no longer an administrator of Home Assistant."
+
   @doc """
   The same person with the right that they have now, or a sentence that says why nobody knows it. `ask` is what asks Home
   Assistant.

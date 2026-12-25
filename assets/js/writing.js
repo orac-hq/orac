@@ -1,5 +1,5 @@
 // What the fields for words have in common: the one of the chat (./chat.js), the one for a text on the television (./type.js),
-// and the name and the text of a file (./file_text.js).
+// the name and the text of a file (./file_text.js), and the name of a new room (./new_room.js).
 
 const FIELDS = ".say textarea, .type textarea, .its-name, .file-text textarea"
 
@@ -32,10 +32,14 @@ export const writes = ({key, code}) => {
   const inHand = words === document.activeElement
   if (words.closest(".type")) return inHand && !WAYS_OUT.includes(code)
 
+  // Behind this field are the answers of a card. No button works them now.
+  const newRoom = words.closest(".new-room")
+  if (newRoom) return "open" in newRoom.dataset && !WAYS_OUT.includes(code)
+
   // It ends the writing. A second push then leaves the chat, and with it what nobody has sent.
   if (key === "Escape") return inHand && words.value !== ""
 
-  const listens = inHand || !document.getElementById("ask")
+  const listens = inHand || !document.querySelector(".ask")
   return listens && (key.length === 1 || WORDS.includes(key))
 }
 

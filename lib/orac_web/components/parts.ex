@@ -159,7 +159,8 @@ defmodule OracWeb.Parts do
 
   attr :tile, :atom,
     default: :name,
-    doc: "what stands on the tile: only the `:name`, or also an `:arrow` or a `:switch`"
+    doc:
+      "what stands on the tile: only the `:name`, or also an `:arrow` or a `:switch`. An `:answer` is one on a card"
 
   attr :mark, :atom, default: nil, doc: "the state that a mark beside the name says, or `nil`"
 

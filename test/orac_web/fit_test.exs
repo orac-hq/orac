@@ -17,6 +17,12 @@ defmodule OracWeb.FitTest do
       assert %{two: 4.44} = Fit.name("Samsung TV", :name)
     end
 
+    test "success: an answer on a card has less room than a tile with an arrow" do
+      assert Fit.name("Something else", :answer) == nil
+      assert Fit.name("It opens a door or a gate", :arrow) == nil
+      assert %{two: 6.85} = Fit.name("It opens a door or a gate", :answer)
+    end
+
     test "invariant: no name at all needs nothing" do
       assert Fit.name("", :name) == nil
     end

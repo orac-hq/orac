@@ -188,6 +188,10 @@ defmodule OracWeb.Tiles do
   defp activity?(item), do: match?(%__MODULE__{thing: %Tile{}}, item)
   defp device?(item), do: match?(%__MODULE__{thing: %Device{}}, item)
 
+  @doc "Whether Home Assistant answers. While it is away, nobody can know what a room has."
+  @spec linked?([Room.t()]) :: boolean()
+  def linked?(rooms), do: not match?([%Room{linked?: false} | _others], rooms)
+
   @doc "Whether a room has something to watch, so that it has a remote. The whole house has none."
   @spec remote?([Room.t()], Room.t()) :: boolean()
   def remote?(_rooms, %Room{house?: true}), do: false
@@ -258,11 +262,8 @@ defmodule OracWeb.Tiles do
   def dom_id({room_id, id}), do: "tile-#{room_id}-#{id}"
 
   defp find(rooms, {_room_id, id} = place, word) do
-    # No page can ask yet what a switch with no type is, so it has no tile.
-    this_one? = &(&1.id == id and not match?(%Device{push: :names}, &1))
-
     Enum.find_value(rooms, fn room ->
-      with %{name: name} = thing <- Enum.find(room.tiles ++ room.devices, this_one?) do
+      with %{name: name} = thing <- Enum.find(room.tiles ++ room.devices, &(&1.id == id)) do
         page = page(thing)
         acts? = acts?(thing)
 

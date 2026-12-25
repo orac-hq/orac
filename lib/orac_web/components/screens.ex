@@ -21,7 +21,7 @@ defmodule OracWeb.Screens do
   alias OracWeb.{HiddenRooms, Layouts, Question, RoomOrder, SentText, Tiles}
 
   # The pages that have no way of their own at the bottom.
-  @pages_of_others %{device: :devices, settings: :rooms, files: :rooms}
+  @pages_of_others %{device: :devices, settings: :rooms, files: :rooms, set_up: :rooms}
 
   @doc "The made-up house says on each page that it is one."
   def made_up(assigns) do
@@ -32,19 +32,23 @@ defmodule OracWeb.Screens do
 
   @doc """
   The way to the other pages. The page of one device belongs to the devices, and the settings and the files to the rooms. A
-  house with only lamps has no remote.
+  house with only lamps has no remote, and neither has one where nobody has set up anything yet.
   """
   attr :page, :atom, required: true
   attr :rooms, :list, required: true
   attr :room, Room, default: nil, doc: "the room whose devices the way to them opens"
   attr :screen, :atom, required: true, doc: "as `OracWeb.Buttons` names it"
 
+  attr :first_day?, :boolean,
+    default: false,
+    doc: "as `OracWeb.NewDevices.first_day?/2` says"
+
   attr :asks?, :boolean,
     default: false,
     doc: "whether the page hears first where a person wants to go, as the event `leave`"
 
-  def pages(assigns) do
-    remote = if Tiles.remotes?(assigns.rooms), do: [home: "Remote"], else: []
+  def pages(%{rooms: rooms, first_day?: first_day?} = assigns) do
+    remote = if Tiles.remotes?(rooms) and not first_day?, do: [home: "Remote"], else: []
 
     assigns =
       assign(assigns,
@@ -94,10 +98,10 @@ defmodule OracWeb.Screens do
     """
   end
 
+  @doc "The way to the settings. It stands beside the way to the chat, on the page of the rooms."
   attr :wrong?, :boolean, required: true, doc: "as for `rooms/1`"
 
-  # It stands beside the way to the chat, on the page of the rooms.
-  defp settings_key(assigns) do
+  def settings_key(assigns) do
     ~H"""
     <button
       type="button"
@@ -177,6 +181,18 @@ defmodule OracWeb.Screens do
       </span>
       {render_slot(@inner_block)}
     </button>
+    """
+  end
+
+  @doc "In the native app, a person with two houses has the way to the other one in the first line of the page of the rooms."
+  attr :house, :string, required: true, doc: "the name of the house"
+  attr :named?, :boolean, default: true, doc: "whether that name stands on it"
+
+  def houses_key(assigns) do
+    ~H"""
+    <.name_key to={:houses} label={"#{@house}, change the house"}>
+      <span :if={@named?} class="line-clamp-1">{@house}</span>
+    </.name_key>
     """
   end
 
@@ -302,7 +318,8 @@ defmodule OracWeb.Screens do
 
   @doc """
   The tiles of every room. The name of a room opens it. What goes on and off stands beside the name, apart from the
-  activities. The empty rooms at the end are small names, and what did not answer when the page opened comes after that.
+  activities. The empty rooms at the end are small names, and what did not answer when the page opened comes after that. The
+  last row has what is not set up yet.
 
   In the native app, a person with two houses has the way to the other one in the first line.
   """
@@ -322,6 +339,8 @@ defmodule OracWeb.Screens do
     default: false,
     doc: "whether a file has a mistake, for a person who can put it right"
 
+  slot :not_yet, doc: "the last row"
+
   def rooms(assigns) do
     {_others, empty} = RoomOrder.split(assigns.shown)
 
@@ -334,9 +353,7 @@ defmodule OracWeb.Screens do
 
     ~H"""
     <header class="top-rooms">
-      <.name_key to={:houses} label={"#{@house}, change the house"}>
-        <span :if={@whole == []} class="line-clamp-1">{@house}</span>
-      </.name_key>
+      <.houses_key house={@house} named?={@whole == []} />
       <.room_key
         :for={{room, number} <- @whole}
         rooms={@rooms}
@@ -347,7 +364,7 @@ defmodule OracWeb.Screens do
       <.settings_key wrong?={@wrong?} />
       <.talk_key />
     </header>
-    <section :if={not silent?(@rooms)} id="rooms" class="rows">
+    <section :if={Tiles.linked?(@rooms)} id="rooms" class="rows">
       <.line_of_room
         :for={{room, number} <- @whole ++ @others}
         rooms={@rooms}
@@ -376,9 +393,10 @@ defmodule OracWeb.Screens do
           refused={@refused}
         />
       </div>
+      {render_slot(@not_yet)}
     </section>
-    <.message :if={silent?(@rooms)} id="nothing" why={:no_answer} />
-    <.message :if={@rooms == []} id="nothing" why={:not_set_up} room={@room} />
+    <.message :if={not Tiles.linked?(@rooms)} id="nothing" why={:no_answer} />
+    <.message :if={@rooms == [] and @not_yet == []} id="nothing" why={:not_set_up} room={@room} />
     """
   end
 
@@ -689,8 +707,18 @@ defmodule OracWeb.Screens do
     """
   end
 
-  defp item(%{item: %Tiles{} = item, refused: refused} = assigns) do
-    assigns = assign(assigns, refused?: item.of == refused, switch?: Tiles.switch?(item))
+  # A switch that nobody has named asks what it is, and a push on it opens that question.
+  defp item(%{item: %Tiles{} = item, refused: refused, arrow?: arrow?} = assigns) do
+    refused? = item.of == refused
+    asks? = match?(%Tiles{thing: %Device{push: :names}}, item)
+
+    assigns =
+      assign(assigns,
+        refused?: refused?,
+        switch?: Tiles.switch?(item),
+        asks?: asks?,
+        says?: if(asks?, do: not refused?, else: arrow?)
+      )
 
     ~H"""
     <.switch
@@ -711,9 +739,10 @@ defmodule OracWeb.Screens do
       name={@item.name}
       shines?={shines?(@item.thing)}
       state={if @refused?, do: :failed, else: @item.state}
-      says={if @arrow?, do: says(@item, @form)}
+      says={if @says?, do: says(@item, @form)}
       opens?={@arrow? and @item.path != nil}
       ring?={@item.place == @ring}
+      class={if @asks?, do: "on-no-page"}
       {push(@item)}
     />
     """
@@ -723,6 +752,7 @@ defmodule OracWeb.Screens do
   defp shines?(_any_other), do: true
 
   # What a person sees below the name.
+  defp says(%Tiles{thing: %Device{push: :names}}, _form), do: "What is it?"
   defp says(%Tiles{state: :no_answer}, _form), do: "Not answering"
 
   defp says(%Tiles{state: :on, thing: %Device{off_at: %{} = time}}, "tile"),
@@ -831,10 +861,17 @@ defmodule OracWeb.Screens do
     # While an activity starts, the keys come in a moment.
     nothing =
       cond do
-        silent?(rooms) or (device.state == :no_answer and not room.answering?) -> :no_answer
-        device.state == :no_answer -> :device_silent
-        device.state == nil and device.keys == [] and not changing? -> :device_off
-        true -> nil
+        not Tiles.linked?(rooms) or (device.state == :no_answer and not room.answering?) ->
+          :no_answer
+
+        device.state == :no_answer ->
+          :device_silent
+
+        device.state == nil and device.keys == [] and not changing? ->
+          :device_off
+
+        true ->
+          nil
       end
 
     assigns =
@@ -953,7 +990,7 @@ defmodule OracWeb.Screens do
   # list before its kit is set up, and it can have devices before it has an activity.
   defp nothing(page, rooms, room) do
     cond do
-      silent?(rooms) -> :no_answer
+      not Tiles.linked?(rooms) -> :no_answer
       room.panel.rows == [] -> :not_set_up
       not answers?(page, room) -> :no_answer
       page != :devices and room.remote -> nil
@@ -973,9 +1010,6 @@ defmodule OracWeb.Screens do
 
   defp something?(:rooms, rooms, room),
     do: Tiles.among_rooms(rooms, room, []) ++ Tiles.switches(rooms, room, []) != []
-
-  # Whether Home Assistant is away. Then nobody can know what a room has, so no room says anything for itself.
-  defp silent?(rooms), do: match?([%Room{linked?: false} | _others], rooms)
 
   # In the place of the keys.
   attr :id, :string, required: true
@@ -1002,7 +1036,7 @@ defmodule OracWeb.Screens do
   # A name can be anything, eg "The Den" or "Emma's Room". So a sentence puts nothing in front of it. The name of a thing can
   # also be a plural, eg "Lights". It is at the top of the page, so the lines about a thing leave it out.
   defp in_full(%{why: :no_answer, rooms: rooms, room: room}) do
-    if room == nil or silent?(rooms),
+    if room == nil or not Tiles.linked?(rooms),
       do: ["Reconnecting…", "The connection is down."],
       else: ["#{room.name} is not answering."]
   end

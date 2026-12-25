@@ -1,9 +1,10 @@
 defmodule OracWeb.RingTest do
   use ExUnit.Case, async: true
 
+  alias Orac.Files.Waiting
   alias Orac.House
   alias Orac.House.{Device, Panel, Remote, Room, Tile}
-  alias OracWeb.{Ring, Tiles}
+  alias OracWeb.{NewDevices, Ring, Tiles}
 
   # A room with this id, and with a tile for each letter. All of them stand in the first row of its panel, or in the
   # rows that a test gives.
@@ -98,6 +99,25 @@ defmodule OracWeb.RingTest do
       rows = rows([room("den", ~w(a b c d)), room("attic", ~w(a b))])
       assert Ring.move(rows, unquote({room, tile}), unquote(direction)) == unquote(to)
     end
+  end
+
+  test "success: on a card about a new device, the answers stand in rows of four" do
+    rooms = for id <- ~w(a b c), do: room(id, [])
+
+    lamp = %Waiting{
+      id: nil,
+      entity: "light.lamp",
+      name: "Lamp",
+      full_name: "Lamp",
+      kind: :light,
+      room: nil,
+      what?: false
+    }
+
+    rows = [lamp] |> NewDevices.start(rooms) |> Ring.on_a_card()
+    assert Ring.move(rows, {"light.lamp", "c"}, :right) == {"light.lamp", "new-room"}
+    assert Ring.move(rows, {"light.lamp", "new-room"}, :right) == {"light.lamp", "new-room"}
+    assert Ring.move(rows, {"light.lamp", "a"}, :down) == {"light.lamp", "hidden"}
   end
 
   # The made-up house, with which the app starts.

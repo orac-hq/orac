@@ -25,6 +25,7 @@ defmodule OracWeb.FilesLive do
   alias Orac.HomeAssistant.SignIn
 
   alias OracWeb.{
+    Buttons,
     FileOwner,
     FileQuestion,
     HiddenRooms,
@@ -32,7 +33,8 @@ defmodule OracWeb.FilesLive do
     OpenFile,
     Person,
     Question,
-    RoomOrder
+    RoomOrder,
+    SettingUp
   }
 
   # How long after the last key Orac looks at the text, in milliseconds. Before that, a word can still be half a word.
@@ -72,7 +74,10 @@ defmodule OracWeb.FilesLive do
     all = Editor.all(files)
     {whole, rooms} = Enum.split(all.places, 1)
     all = %{all | places: whole ++ Enum.sort_by(rooms, &RoomOrder.rank(&1.id, order))}
-    assign(socket, all: all, rooms: House.rooms(house), kept?: kept?, settled: %{})
+
+    socket
+    |> assign(all: all, rooms: House.rooms(house), kept?: kept?, settled: %{})
+    |> assign(first_day?: SettingUp.first_day?(files))
   end
 
   @impl true
@@ -497,7 +502,7 @@ defmodule OracWeb.FilesLive do
   end
 
   defp words(trouble, room \\ nil)
-  defp words(:not_allowed, _room), do: "You are no longer an administrator of Home Assistant."
+  defp words(:not_allowed, _room), do: Person.no_administrator()
   defp words(:read_only, _room), do: "Orac cannot write into this folder."
   defp words(:changed, _room), do: "This room is gone."
   defp words(:exists, room), do: "#{room} has a file with this name already."
@@ -518,7 +523,7 @@ defmodule OracWeb.FilesLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <div id="hands" phx-hook="Hands" data-codes="" hidden></div>
+    <div id="hands" phx-hook="Hands" data-codes={Buttons.taken(:files)} hidden></div>
     <main id="screen" class="frame" data-screen="files">
       <.made_up />
       <.all_files
@@ -541,7 +546,7 @@ defmodule OracWeb.FilesLive do
         read_only?={@all.read_only?}
       />
       <.question_card :if={@question} question={@question} />
-      <.pages page={:files} rooms={@rooms} screen={:files} asks?={true} />
+      <.pages page={:files} rooms={@rooms} first_day?={@first_day?} screen={:files} asks?={true} />
     </main>
     <.lost />
     """

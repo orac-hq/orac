@@ -248,8 +248,8 @@ defmodule OracWeb.ButtonsTest do
     end
   end
 
-  # B goes home from the settings. Here it takes the card away.
-  test "invariant: a card over a page has the ring and a way out, and no key of that page" do
+  # B goes home from the rooms and from the settings. Here it takes the card away.
+  test "invariant: a card over a page has the ring, its X and a way out, and no key of that page" do
     for screen <- [:rooms, :settings, :devices, :device, :group] do
       does =
         for code <- String.split(Buttons.codes()),
@@ -264,6 +264,26 @@ defmodule OracWeb.ButtonsTest do
       for code <- ["KeyB", "Escape"],
           do: assert(Buttons.action({:card, screen}, code, remote()) == :no)
     end
+  end
+
+  test "success: on the first page of a new house, A pushes its one key, and S opens the settings" do
+    assert Buttons.action(:first_day, "KeyA") == :push
+    assert Buttons.action(:first_day, "KeyS") == {:go, :settings}
+  end
+
+  # On a page with many ticks, Enter and the space bar are those of the browser.
+  test "invariant: on a page with a form, the browser keeps every button but the one that goes back" do
+    codes = String.split(Buttons.codes())
+
+    works = fn screen ->
+      for code <- codes, action = Buttons.action(screen, code), do: {code, action}
+    end
+
+    assert works.(:lamps) == [{"Escape", {:go, :rooms}}]
+    assert works.(:files) == []
+
+    assert for(screen <- [:lamps, :files, :rooms], do: Buttons.taken(screen)) ==
+             ["Escape", "", Buttons.codes()]
   end
 
   # A computer has this key. The handheld has its B.

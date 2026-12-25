@@ -54,8 +54,8 @@ defmodule OracWeb.TilesTest do
     assert Tiles.places(items) == [{"den", "den/tv"}]
   end
 
-  # No page can ask yet what it switches.
-  test "failure: a switch that nobody has named has no tile" do
+  # A push on it asks what it switches (`OracWeb.SettingUp`).
+  test "success: a switch that nobody has named has a tile, with no state, no switch and no page" do
     gate = %Device{
       id: "den/gate",
       name: "Gate",
@@ -66,7 +66,10 @@ defmodule OracWeb.TilesTest do
       push: :names
     }
 
-    assert Tiles.at([%{@den | devices: [gate]}], {"den", "den/gate"}) == nil
+    assert %Tiles{name: "Gate", state: nil, path: nil, more: nil} =
+             tile = Tiles.at([%{@den | devices: [gate]}], {"den", "den/gate"})
+
+    refute Tiles.switch?(tile)
   end
 
   test "failure: Off has no mark while something runs in its room, eg a Roku that has no Off" do

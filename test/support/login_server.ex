@@ -16,9 +16,13 @@ defmodule Orac.LoginServer do
 
   alias Orac.HomeAssistantServer
 
-  @doc "Starts the server. Until the end of the test, people sign in there for Orac, and Orac keeps its own login in `folder`."
-  def use_for_test(folder) do
-    kept = fn -> %{codes: %{}, logins: %{}, web_socket?: true} end
+  @doc """
+  Starts the server. Until the end of the test, people sign in there for Orac, and Orac keeps its own login in `folder`.
+  `people` are those of the house, for a test that asks which right Anna has.
+  """
+  def use_for_test(folder, people \\ nil) do
+    lists = if people, do: %{"people" => people}, else: %{}
+    kept = fn -> %{codes: %{}, logins: %{}, web_socket?: true, lists: lists} end
     Process.put(__MODULE__, ExUnit.Callbacks.start_supervised!({Agent, kept}, id: __MODULE__))
 
     options = [plug: {__MODULE__, %{test: self(), kept: kept()}}, port: 0, ip: :loopback]
@@ -79,8 +83,10 @@ defmodule Orac.LoginServer do
   end
 
   def call(%{request_path: "/api/websocket"} = conn, %{test: test, kept: kept}) do
-    if Agent.get(kept, & &1.web_socket?),
-      do: HomeAssistantServer.call(conn, %{test: test, states: [], lists: %{}, held: nil}),
+    %{web_socket?: web_socket?, lists: lists} = Agent.get(kept, & &1)
+
+    if web_socket?,
+      do: HomeAssistantServer.call(conn, %{test: test, states: [], lists: lists, held: nil}),
       else: send_resp(conn, 400, "400: Bad Request")
   end
 

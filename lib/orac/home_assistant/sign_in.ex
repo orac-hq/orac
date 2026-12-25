@@ -28,6 +28,12 @@ defmodule Orac.HomeAssistant.SignIn do
   @typedoc "A sign-in on its way: the address of Orac in the browser of that person, and a secret."
   @type begun :: {orac :: String.t(), secret :: String.t()}
 
+  @typedoc """
+  Who has signed in. `administrator?` is what Home Assistant says in that moment, and it is only for what a page shows then.
+  Before each change, Orac asks again (`Orac.HomeAssistant.administrator/2`).
+  """
+  @type person :: %{id: String.t(), administrator?: boolean()}
+
   @typedoc "Nobody answered at the address of Home Assistant."
   @type no_answer :: {:no_answer, home_assistant :: String.t(), reason :: term()}
 
@@ -93,10 +99,10 @@ defmodule Orac.HomeAssistant.SignIn do
   defp client(orac), do: orac <> "/"
 
   @doc """
-  Gets the login for Orac, with the `code` that the person brought from Home Assistant's page. It gives the id of that person,
-  as `who/2` does, or `nil` when Home Assistant does not say it. Orac has its login all the same.
+  Gets the login for Orac, with the `code` that the person brought from Home Assistant's page. It gives that person too, or
+  `nil` when Home Assistant does not say who they are. Orac has its login all the same.
   """
-  @spec finish(begun(), String.t()) :: {:ok, person_id :: String.t() | nil} | {:error, term()}
+  @spec finish(begun(), String.t()) :: {:ok, person() | nil} | {:error, term()}
   def finish(begun, code) do
     with {:ok, login} <- login(begun, code) do
       PrivateFile.write!(file(), Jason.encode!(login))
@@ -118,7 +124,7 @@ defmodule Orac.HomeAssistant.SignIn do
     with {:ok, login} <- login(begun, code) do
       whose = whose(login)
       give_back(login)
-      whose
+      with {:ok, %{id: id}} <- whose, do: {:ok, id}
     end
   end
 
@@ -134,8 +140,8 @@ defmodule Orac.HomeAssistant.SignIn do
     api = String.replace_prefix(home_assistant(), "http", "ws") <> "/api/websocket"
 
     with {:ok, token} <- ask("refresh_token", login, "access_token"),
-         {:ok, %{"id" => id}} <- OneQuestion.ask(api, token, "auth/current_user"),
-         do: {:ok, id}
+         {:ok, %{"id" => id} = says} <- OneQuestion.ask(api, token, "auth/current_user"),
+         do: {:ok, %{id: id, administrator?: says["is_admin"] == true}}
   end
 
   # Home Assistant itself takes a login away that nobody has used for 90 days.

@@ -18,7 +18,8 @@ defmodule OracWeb.Buttons do
   - `{:key, key}`: a key of the remote or of a device, down for as long as the button is down.
   - `{:ring, direction}`: the ring moves to the next tile.
   - `:push`: the push of the tile that has the ring, or of the answer that has it.
-  - `:more`: the arrow of the tile that has the ring. In the settings, it is the handle of the room that has the ring.
+  - `:more`: the arrow of the tile that has the ring. In the settings, it is the handle of the room that has the ring, and on
+    a card about a new device it is the next one.
   - `:no`: the no to a question, or the end of a card without an answer.
   - `:type`: the field for a text on the television.
   - `{:go, page}`: another page. No button goes to the houses, because only the native app has that list. The settings have
@@ -39,8 +40,9 @@ defmodule OracWeb.Buttons do
   The home page is `:remote` while something runs in its room, and `:idle` while nothing does.
   `:devices` is the page of the devices of a room, `:device` is the page of one, and `:group` is the page of one that has
   tiles. The chat is `:asking` while Claude waits for a yes or a no, and else `:chat`. Among the `:files` no button does
-  anything, because each one can belong to a text. `{:question, screen}` is any other page with a question over it, and
-  `{:card, screen}` is one with a card that takes the arrows, eg the one that moves a room.
+  anything, because each one can belong to a text, and the same is true for the `:lamps`, a page with many ticks.
+  `:first_day` is the page of a house where nobody has set up anything yet. `{:question, screen}` is any other page with a
+  question over it, and `{:card, screen}` is one with a card that takes the arrows: about a new device, or to move a room.
   """
   @type screen ::
           :remote
@@ -54,6 +56,8 @@ defmodule OracWeb.Buttons do
           | :chat
           | :asking
           | :files
+          | :lamps
+          | :first_day
           | {:question, screen()}
           | {:card, screen()}
 
@@ -154,11 +158,18 @@ defmodule OracWeb.Buttons do
     devices: @tiles ++ [@more, @to_home, @to_rooms, @to_chat],
     device: [@to_rooms, @to_devices, @to_chat],
     group: @tiles ++ [@more, @to_rooms, @to_devices, @to_chat],
-    files: []
+    files: [],
+    lamps: [],
+    first_day: [{:push, ["A", "Enter"]}, @to_settings]
   }
+
+  # On these pages, each key of a keyboard does what it does on any page of a browser.
+  @forms [:files, :lamps]
 
   # The other pages have no keys.
   @with_keys [:remote, :devices, :device, :group]
+
+  @no {:no, ["B", "Backspace", "Escape"]}
 
   # The two answers to a question. A person can push these without a look, because its ring starts on the no.
   @asking [
@@ -168,10 +179,16 @@ defmodule OracWeb.Buttons do
     @no
   ]
 
+  # A card about a new device has as many answers as there are rooms.
   @card @tiles ++ [@more, @no]
 
   # Where Escape goes on a page that has no other meaning for it. A computer has that key, and there it always leads back.
-  @back %{chat: {:go, :home}, device: {:go, :devices}, group: {:go, :devices}}
+  @back %{
+    chat: {:go, :home},
+    device: {:go, :devices},
+    group: {:go, :devices},
+    lamps: {:go, :rooms}
+  }
 
   @buttons @screens |> Map.values() |> Enum.concat() |> Enum.uniq()
 
@@ -280,6 +297,11 @@ defmodule OracWeb.Buttons do
   def codes do
     (used(@keys) ++ used(@buttons) ++ @spare) |> Enum.uniq() |> Enum.map_join(" ", &code/1)
   end
+
+  @doc "The codes that the page takes for itself on this screen. The browser never sees them there."
+  @spec taken(screen()) :: String.t()
+  def taken(screen) when screen in @forms, do: if(@back[screen], do: "Escape", else: "")
+  def taken(_screen), do: codes()
 
   defp names(action, :chat), do: names(action, @from_chat)
 

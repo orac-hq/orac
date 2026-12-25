@@ -18,7 +18,7 @@ defmodule OracWeb.TestHouse do
 
   import ExUnit.Callbacks, only: [start_supervised!: 1]
 
-  alias Orac.{Files, House, HouseCase}
+  alias Orac.{Files, House, HouseCase, TestFiles}
   alias Orac.House.Server
 
   @house %{
@@ -55,7 +55,8 @@ defmodule OracWeb.TestHouse do
   - `:rooms`: the plans of more rooms, eg `Orac.HouseCase.barn/1`.
   """
   def start(name, opts \\ []) do
-    start_house(name, HouseCase.plans(files()) ++ Keyword.get(opts, :rooms, []), opts)
+    plans = HouseCase.plans(files()) ++ Keyword.get(opts, :rooms, [])
+    start_house(name, [plans: plans], opts)
 
     for room <- ["the_den", "the_attic"] do
       report(name, {:state, "media_player.#{room}", HouseCase.speaker_report(30)})
@@ -77,11 +78,25 @@ defmodule OracWeb.TestHouse do
   end
 
   @doc """
+  Starts the house of a person who has written no file. Home Assistant has these areas and these things
+  (`Orac.TestInventory`), and each thing is off. Each file that Orac makes is in the folder `config` below `folder`. It gives
+  the name of the server for the files.
+  """
+  def start_new(name, folder, areas, things) do
+    memory = Path.join(folder, "files.json")
+    files = folder |> Path.join("config") |> TestFiles.start(memory: memory)
+    TestFiles.hear(files, areas, things)
+    start_house(name, [files: files], [])
+    for %{entity: entity} <- things, do: switched(name, entity, "off")
+    files
+  end
+
+  @doc """
   Starts the made-up house, with which the app starts. Each device is on, and no activity of a hub runs.
   """
   def start_made_up(name) do
     plans = HouseCase.made_up()
-    start_house(name, plans, [])
+    start_house(name, [plans: plans], [])
     on = HouseCase.speaker_report(30).attributes
     for plan <- plans, entity <- plan.entities, do: says(name, entity, "on", on)
     name
@@ -140,11 +155,12 @@ defmodule OracWeb.TestHouse do
     :ok
   end
 
-  defp start_house(name, plans, opts) do
+  # `rooms` says where the rooms come from: the `:plans`, or a server for the `:files`.
+  defp start_house(name, rooms, opts) do
     timing = opts[:timing]
     time = if timing, do: [timing: timing], else: [clock: fn _message, _time -> :ok end]
     test = if opts[:by_hand], do: {:by_hand, self()}, else: self()
-    start_supervised!({Server, [name: name, plans: plans, link: {HouseCase, test}] ++ time})
+    start_supervised!({Server, [name: name, link: {HouseCase, test}] ++ rooms ++ time})
 
     report(name, :up)
   end

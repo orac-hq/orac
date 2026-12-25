@@ -7,11 +7,12 @@ defmodule OracWeb.Ring do
   """
 
   alias Orac.House.{Panel, Room, Tile}
-  alias OracWeb.{HiddenRooms, Tiles}
+  alias OracWeb.{HiddenRooms, NewDevices, Tiles}
 
   # As in assets/css/app.css, on a screen that shows the ring.
   @columns 3
   @columns_of_settings 2
+  @columns_of_a_card 4
 
   @type rows :: [[Tiles.place()]]
 
@@ -65,6 +66,10 @@ defmodule OracWeb.Ring do
   end
 
   defp lines(items), do: items |> Tiles.places() |> Enum.chunk_every(@columns)
+
+  @doc "The places of the keys on a card about a new device."
+  @spec on_a_card(NewDevices.t()) :: rows()
+  def on_a_card(run), do: run |> NewDevices.places() |> Enum.chunk_every(@columns_of_a_card)
 
   @doc "The places of these rooms in the settings."
   @spec settings([Room.t()]) :: rows()

@@ -200,6 +200,14 @@ defmodule Orac.HomeAssistantServer do
     defp answer(%{"type" => "config/area_registry/create", "name" => "Taken", "id" => id}, state),
       do: {:push, error(id, "invalid_info", "The name Taken (taken) is already in use"), state}
 
+    defp answer(
+           %{"type" => "auth/current_user", "id" => id},
+           %{lists: %{"people" => [%{"id" => "anna", "group_ids" => groups}]}} = state
+         ) do
+      anna = %{id: "anna", name: "Anna", is_admin: "system-admin" in groups}
+      {:push, result(id, anna), state}
+    end
+
     defp answer(%{"type" => "auth/current_user", "id" => id}, state),
       do: {:push, result(id, %{id: "anna", name: "Anna"}), state}
 

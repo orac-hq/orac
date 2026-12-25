@@ -1369,7 +1369,7 @@ body {
   }
 
   /* The grid says how wide these are, and not the name in them. */
-  :where(.tiles > *, .tiles-row > *, .things .tile, .own-rooms .setting):where(:has(.long-name)) {
+  :where(.tiles > *, .tiles-row > *, .things .tile, .own-rooms .setting, .one-of .tile):where(:has(.long-name)) {
     container: tile / inline-size;
   }
 
@@ -2174,24 +2174,27 @@ body {
 
   /* ---- The files */
 
-  [data-screen="files"] {
+  [data-screen="files"],
+  [data-screen="lamps"] {
     & > .name-key {
       flex: none;
       min-height: 2.75rem;
     }
 
+    /* No button does anything here, so Tab goes from part to part, as on any other page. */
+    & :is(button:focus-visible, .pick:has(:focus-visible)) {
+      outline: 3px solid var(--color-quiet);
+      outline-offset: 2px;
+    }
+  }
+
+  [data-screen="files"] {
     & > .name-key:has(.device-room) {
       min-height: 3.5rem;
     }
 
     & .rows > .row > .tiles {
       grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-
-    /* No button does anything here, so Tab goes from part to part, as on any other page. */
-    & button:focus-visible {
-      outline: 3px solid var(--color-quiet);
-      outline-offset: 2px;
     }
   }
 
@@ -2203,10 +2206,16 @@ body {
     line-height: 1.875rem;
   }
 
-  /* No page of the house shows it. */
+  /* No page of the house shows it. On a page of the house, it is a switch that does nothing yet, and a person can say what it
+     is. */
   .on-no-page {
     --key: color-mix(in srgb, var(--color-brick) 40%, var(--ground));
     --color-paper: color-mix(in srgb, var(--color-quiet) 75%, var(--color-ink));
+
+    & > .says {
+      color: var(--color-quiet);
+      font-weight: 600;
+    }
   }
 
   .cards {
@@ -2737,6 +2746,17 @@ body {
       inset: auto 0 0;
       box-shadow: 0 0 0 0.5rem var(--ground);
     }
+
+    & > .card {
+      --gap: 0.5rem;
+      position: absolute;
+      inset: auto 0 0;
+      height: auto;
+      min-height: 3.75rem;
+      margin: 0;
+      padding-block: 0.625rem;
+      text-align: center;
+    }
   }
 
   .ask {
@@ -2783,6 +2803,217 @@ body {
     & .ring-name {
       background: var(--color-ink);
       color: var(--color-paper);
+    }
+  }
+
+  /* ---- The devices that are not set up yet (OracWeb.SetUpScreens) */
+
+  .first-day {
+    display: grid;
+    flex: 1;
+    place-content: center;
+    justify-items: center;
+    gap: 1.5rem;
+    padding-inline: 1.5rem;
+    text-align: center;
+
+    & > h1 {
+      overflow-wrap: anywhere;
+      color: var(--color-quiet);
+      font-family: var(--font-display);
+      font-size: 1.75rem;
+      font-weight: 700;
+      line-height: 2.25rem;
+      text-wrap: balance;
+    }
+
+    & .tile {
+      align-items: center;
+      padding: 1.25rem 2rem;
+      font-size: 1.1875rem;
+    }
+  }
+
+  /* The last row on the page of the rooms. All of it is one key. */
+  .not-yet {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: 0.625rem;
+    text-align: left;
+    outline-offset: 3px;
+    touch-action: manipulation;
+  }
+
+  .which {
+    display: flex;
+    flex: 0 0 100%;
+    flex-wrap: wrap;
+    column-gap: 0.375rem;
+    padding-inline: 0.625rem;
+    color: var(--color-quiet);
+    font-size: 1.0625rem;
+    font-weight: 500;
+    line-height: 1.5rem;
+
+    & > span {
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  /* One question about one device. It has as many answers as the house has rooms. So it can be as high as the page between its
+     first line and its last one. Then the answers scroll, and the question stays. */
+  .one-of {
+    --above: calc(var(--top) + 3.75rem);
+    --below: calc(max(0.625rem, var(--inset-bottom)) + 4.25rem);
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - var(--covered, 0px) - var(--above) - var(--below));
+
+    &:has(> .next-one) > p {
+      padding-right: 2.5rem;
+    }
+
+    /* The space round the answers is for the ring. */
+    & > div {
+      grid-auto-rows: minmax(3.75rem, auto);
+      min-height: 4.5rem;
+      margin: -0.5rem;
+      padding: 0.5rem;
+      overflow-y: auto;
+      scroll-padding-block: 0.75rem;
+    }
+
+    & .tile {
+      text-align: center;
+    }
+
+    /* In the place of the answers, a person writes the name of a new room (assets/js/new_room.js). */
+    &:has(> .new-room[data-open]) > :is(div, .next-one) {
+      display: none;
+    }
+  }
+
+  .next-one {
+    position: absolute;
+    top: 0.375rem;
+    right: 0.375rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 0.875rem;
+    color: var(--color-edge);
+    touch-action: manipulation;
+
+    & > .button-name {
+      color: inherit;
+    }
+  }
+
+  .new-room {
+    display: none;
+    grid-template-columns: minmax(0, 1fr) 6.5rem;
+    gap: 0.5rem;
+
+    &[data-open] {
+      display: grid;
+    }
+
+    & > .its-name {
+      width: 100%;
+      min-width: 0;
+      background: #fff;
+      box-shadow: inset 0 0 0 2px var(--color-edge);
+      font-size: max(16px, 1.1875rem);
+    }
+
+    & > .tile:focus-visible {
+      outline: 3px solid var(--color-edge);
+      outline-offset: 2px;
+    }
+  }
+
+  /* An answer that is on its way. Most of them are quicker than this. */
+  :is(.one-of *, .save-it)[aria-busy="true"] {
+    animation: on-its-way 1.2s steps(1, end) 0.4s infinite;
+  }
+
+  /* A tile with a box for a tick. The browser keeps the tick, and the box of the browser itself is out of sight. */
+  .pick.tile {
+    padding-right: 2.75rem;
+    background: var(--key);
+    color: var(--color-paper);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+
+    & > .box {
+      position: absolute;
+      inset: 0 0.625rem 0 auto;
+      display: grid;
+      place-content: center;
+      width: 1.5rem;
+      height: 1.5rem;
+      margin-block: auto;
+      border-radius: 0.4375rem;
+      box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-quiet) 60%, var(--key));
+
+      & > svg {
+        visibility: hidden;
+      }
+    }
+
+    &:has(> :checked) {
+      background: var(--color-paper);
+      color: var(--color-ink);
+
+      &.pressed {
+        filter: brightness(0.8);
+      }
+
+      & > .box {
+        background: var(--color-ink);
+        color: var(--color-paper);
+        box-shadow: none;
+
+        & > svg {
+          visibility: visible;
+        }
+      }
+    }
+  }
+
+  .save-it.tile {
+    flex: none;
+    align-items: center;
+    min-height: 3.25rem;
+    margin-top: 0.375rem;
+    font-size: 1.1875rem;
+  }
+
+  @media (width >= 600px) {
+    .one-of > div {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .save-it.tile {
+      align-self: flex-end;
+      min-width: 14rem;
+    }
+
+    /* The name stands in the column of the rooms. */
+    .not-yet {
+      display: grid;
+      grid-template-columns: 8.25rem minmax(0, 1fr);
+      gap: 0.5rem;
+
+      & > .room-key {
+        min-height: 3.75rem;
+      }
     }
   }
 
@@ -2837,6 +3068,16 @@ body {
   from,
   to {
     visibility: hidden;
+  }
+}
+
+@keyframes on-its-way {
+  0% {
+    opacity: 0.5;
+  }
+
+  50% {
+    opacity: 1;
   }
 }
 

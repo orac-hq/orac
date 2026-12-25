@@ -33,12 +33,12 @@ defmodule OracWeb.Fit do
               into: %{},
               do: {letter, width}
 
-  # The room in a line of the narrowest tile, in the same measure: of one with only a name, of one with an arrow or a switch, and
-  # of an empty room in the settings. The narrowest row there is on the handheld.
-  @rooms %{name: 444, arrow: 744, switch: 416, setting: 620}
+  # The room in a line of the narrowest tile, in the same measure: of one with only a name, of one with an arrow or a switch, of
+  # an empty room in the settings, and of an answer on a card. The narrowest of the last two are on the handheld.
+  @rooms %{name: 444, arrow: 744, switch: 416, setting: 620, answer: 600}
 
-  # The mark of what is on, beside a name. A switch says that itself.
-  @marks %{name: 131, arrow: 131, switch: 0, setting: 0}
+  # The mark of what is on, beside a name. A switch says that itself, and an answer is not on.
+  @marks %{name: 131, arrow: 131, switch: 0, setting: 0, answer: 0}
 
   # The smallest letters, as a part of the normal ones.
   @smallest 3 / 5
@@ -54,7 +54,7 @@ defmodule OracWeb.Fit do
   @type t :: %{two: float(), three: float(), mark: :first | :last, breaks?: boolean()}
 
   @doc "What a long name needs on a tile, or `nil` for a name that fits onto each tile of that kind as it is."
-  @spec name(String.t(), :name | :arrow | :switch | :setting) :: t() | nil
+  @spec name(String.t(), :name | :arrow | :switch | :setting | :answer) :: t() | nil
   def name(name, tile) do
     %{^tile => room} = @rooms
     %{^tile => mark} = @marks

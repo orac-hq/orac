@@ -9,6 +9,7 @@ import {KeptRooms, keptRooms} from "./kept_rooms"
 import {LastRoom, ownRoom} from "./last_room"
 import Link, {gap, pause} from "./link"
 import {inApp, tell} from "./native_app"
+import NewRoom from "./new_room"
 import RoomOrder from "./room_order"
 import {drawStart} from "./start_picture"
 import Type from "./type"
@@ -31,7 +32,7 @@ const liveSocket = new LiveSocket(live, Socket, {
     chat: ownChat(),
     ...gap(),
   }),
-  hooks: {FileText, Hands, KeptRooms, LastRoom, Lines, RoomOrder, Type, Words},
+  hooks: {FileText, Hands, KeptRooms, LastRoom, Lines, NewRoom, RoomOrder, Type, Words},
 })
 
 liveSocket.connect()

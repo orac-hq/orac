@@ -27,6 +27,7 @@ defmodule OracWeb.Router do
 
     post "/sign-in", SignInController, :begin
     post "/sign-in/files", SignInController, :begin_for_files
+    post "/sign-in/set-up", SignInController, :begin_to_set_up
     post "/sign-out", SignInController, :sign_out
     # Its address has what Home Assistant gives to Orac, and that is not for the log.
     get "/signed-in", SignInController, :finish, log: false
@@ -36,6 +37,7 @@ defmodule OracWeb.Router do
       session: {__MODULE__, :kept, []} do
       live "/", HouseLive, :home
       live "/rooms", HouseLive, :rooms
+      live "/set-up", HouseLive, :set_up
       live "/settings", HouseLive, :settings
       live "/chat", HouseLive, :chat
       # The id of a room or a device is a path, eg `home/kitchen/samsung-tv`.

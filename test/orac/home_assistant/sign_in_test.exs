@@ -3,6 +3,7 @@ defmodule Orac.HomeAssistant.SignInTest do
   use Orac.HouseCase, async: false
 
   import ExUnit.CaptureLog
+  import Orac.HomeAssistantServer, only: [anna: 1]
 
   alias Orac.HomeAssistant.{Link, SignIn}
   alias Orac.{HomeAssistantServer, LoginServer}
@@ -11,7 +12,7 @@ defmodule Orac.HomeAssistant.SignInTest do
 
   @orac "http://orac.local:4650"
 
-  setup %{tmp_dir: folder}, do: LoginServer.use_for_test(folder)
+  setup %{tmp_dir: folder} = context, do: LoginServer.use_for_test(folder, context[:people])
 
   defp code(begun) do
     back = begun |> SignIn.page("a state") |> LoginServer.sign_in()
@@ -20,9 +21,11 @@ defmodule Orac.HomeAssistant.SignInTest do
     code
   end
 
+  # Who that was, as far as Home Assistant says it.
   defp sign_in do
     begun = SignIn.begin(@orac)
-    capture_log(fn -> assert SignIn.finish(begun, code(begun)) == {:ok, "anna"} end)
+    {{:ok, person}, _log} = with_log(fn -> SignIn.finish(begun, code(begun)) end)
+    person
   end
 
   test "success: after a sign-in, Orac has a token" do
@@ -35,6 +38,20 @@ defmodule Orac.HomeAssistant.SignInTest do
     assert_received {:sign_in, false}
     refute SignIn.needed?()
     assert SignIn.token() == {:ok, HomeAssistantServer.token()}
+  end
+
+  @tag people: [anna("system-admin")]
+  test "success: Orac hears that an administrator has signed in for it" do
+    assert sign_in() == %{id: "anna", administrator?: true}
+  end
+
+  @tag people: [anna("system-users")]
+  test "failure: any other person is not an administrator" do
+    assert sign_in() == %{id: "anna", administrator?: false}
+  end
+
+  test "failure: without a word on their right, a person has none" do
+    assert sign_in() == %{id: "anna", administrator?: false}
   end
 
   test "failure: when Home Assistant does not say who that was, Orac has its login all the same" do

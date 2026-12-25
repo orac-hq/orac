@@ -4,11 +4,12 @@ defmodule OracWeb.FilesAtThePortTest do
 
   import Orac.HomeAssistantServer, only: [anna: 1]
   import Orac.TestFolder
+  import OracWeb.TestSignIn, only: [orac_signs_in: 1]
   import Phoenix.LiveViewTest
 
   alias Orac.HomeAssistant.{Link, SignIn}
-  alias Orac.{HomeAssistantServer, LoginServer, TestFiles}
-  alias OracWeb.{Endpoint, TestHouse}
+  alias Orac.{LoginServer, TestFiles}
+  alias OracWeb.{Endpoint, TestHouse, TestSignIn}
 
   @moduletag :tmp_dir
   @moduletag :capture_log
@@ -40,33 +41,8 @@ defmodule OracWeb.FilesAtThePortTest do
   describe "with a Home Assistant to sign in at, eg in Docker" do
     setup %{tmp_dir: tmp}, do: LoginServer.use_for_test(Path.join(tmp, "data"))
 
-    # Orac has its own login. `people` are those of the house, when that login is the one of an administrator.
-    defp orac_signs_in(lists) do
-      begun = SignIn.begin("http://orac.local:4650")
-      {:ok, "anna"} = SignIn.finish(begun, begun |> SignIn.page("a state") |> code())
-      url = HomeAssistantServer.start([], :port, lists)
-      start_supervised!({Link, owner: self(), url: url, plans: fn -> [] end})
-      assert_receive {:home_assistant, :up}
-    end
-
-    defp code(page) do
-      %URI{query: query} = page |> LoginServer.sign_in() |> URI.parse()
-      query |> URI.decode_query() |> Map.fetch!("code")
-    end
-
-    # What the browser does with the form.
-    defp begin(conn) do
-      %{conn | host: "orac.local"}
-      |> put_req_header("origin", "http://orac.local:4650")
-      |> post(~p"/sign-in/files")
-    end
-
-    # Anna signs in at Home Assistant and comes back.
-    defp sign_in(conn) do
-      begun = begin(conn)
-      back = begun |> redirected_to() |> LoginServer.sign_in() |> URI.parse()
-      begun |> recycle() |> get("#{back.path}?#{back.query}")
-    end
+    defp begin(conn), do: TestSignIn.begin(conn, ~p"/sign-in/files")
+    defp sign_in(conn), do: TestSignIn.sign_in(conn, ~p"/sign-in/files")
 
     test "success: an administrator signs in, and that browser changes the files", context do
       orac_signs_in(%{"people" => [anna("system-admin")]})
