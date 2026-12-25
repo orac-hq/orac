@@ -70,14 +70,14 @@ defmodule Orac.Files.Device do
   def is?(device, type), do: type in device.type.is
 
   @doc """
-  The device of one file, with no look at the other files, and what is wrong in it. `room` is the name of its room, or
-  `nil` for a thing of the whole house.
+  The device of one file, with no look at the other files, and what is wrong in it. `prefixes` are
+  those of its room, as `Orac.Files.Place` has them, and none for a thing of the whole house.
 
   In place of the device comes `:lost` when a line is wrong that it needs.
   """
-  @spec new(Source.t(), Fields.t(), room :: String.t() | nil, Catalog.t(), Entities.names()) ::
+  @spec new(Source.t(), Fields.t(), prefixes :: [String.t()], Catalog.t(), Entities.names()) ::
           {t() | :lost, [Fields.wrong()]}
-  def new(source, fields, room, catalog, names) do
+  def new(source, fields, prefixes, catalog, names) do
     entities = for {entity, _line} <- fields[:entity] || [], do: entity
     gone = Enum.flat_map(fields[:entity] || [], &Entities.check(&1, names, entities))
 
@@ -90,7 +90,7 @@ defmodule Orac.Files.Device do
       device = %__MODULE__{
         id: source.id,
         folder: source.folder,
-        name: name(source, fields, room, hub, names),
+        name: name(source, fields, prefixes, hub, names),
         type: type,
         named?: named?,
         entities: entities,
@@ -176,12 +176,13 @@ defmodule Orac.Files.Device do
 
   # What a person wrote stays as it is. Home Assistant and a hub often put the name of the room first, and in that room
   # nobody needs it. A thing can also have the name of its room alone.
-  defp name(_source, %{name: {name, _line}}, _room, _hub, _names), do: name
+  defp name(_source, %{name: {name, _line}}, _prefixes, _hub, _names), do: name
 
-  defp name(source, fields, room, hub, names) do
+  defp name(source, fields, prefixes, hub, names) do
     name = known_name(fields, hub, names)
+    short = for prefix <- prefixes, do: Word.without_room(name, prefix)
 
-    case if(room, do: Word.without_room(name, room), else: name) do
+    case Enum.min_by([name | short], &String.length/1) do
       "" -> Word.title(source.name)
       name -> name
     end

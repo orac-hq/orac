@@ -98,7 +98,7 @@ defmodule Orac.Files do
 
   defp devices(read, rooms, catalog, {names, outlets}) do
     hidden = for %{show?: false, id: id} <- rooms, do: id
-    rooms = Map.new(rooms, &{&1.id, &1.name})
+    prefixes = Map.new(rooms, &{&1.id, &1.prefixes})
 
     {found, wrong} =
       each(for({%{kind: :device}, _read} = one <- read, do: one), fn
@@ -106,7 +106,8 @@ defmodule Orac.Files do
           {{source, %{}, lost(source)}, []}
 
         {source, {fields, _wrong}} ->
-          {device, wrong} = Device.new(source, fields, rooms[source.folder], catalog, names)
+          of_the_room = Map.get(prefixes, source.folder, [])
+          {device, wrong} = Device.new(source, fields, of_the_room, catalog, names)
 
           device =
             device |> or_lost(source) |> Device.outlet(outlets) |> hide(source.folder in hidden)
@@ -178,6 +179,7 @@ defmodule Orac.Files do
       id: id,
       folder: folder,
       name: name,
+      prefixes: [name, there.name],
       area: area,
       show?: show?,
       home_assistant: address

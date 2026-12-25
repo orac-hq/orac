@@ -1323,6 +1323,36 @@ defmodule Orac.FilesTest do
       end
     end
 
+    test "success: in a room with a name of its own in Orac, a thing loses the name of the area too" do
+      files = %{
+        "home/bedroom/bedroom.room" => "name: Our Room\n",
+        "home/bedroom/left.device" => "type: light\nentity: light.left\n",
+        "home/bedroom/right.device" => "type: light\nentity: light.right\n",
+        "home/bedroom/roku.device" => "type: roku\nentity: media_player.roku\n",
+        "home/tv-den/tv-den.room" => "area: Living Room\nname: Living\n",
+        "home/tv-den/lamp.device" => "type: light\nentity: light.lamp\n"
+      }
+
+      names = %{
+        "light.left" => "Bedroom Left",
+        "light.right" => "Our Room Right",
+        "media_player.roku" => "Bedroom Roku",
+        "light.lamp" => "Living Room Lamp"
+      }
+
+      for areas <- [
+            nil,
+            [%{id: "bedroom", name: "Bedroom"}, %{id: "living_room", name: "Living Room"}]
+          ] do
+        %{messages: messages, things: things} = read(files, names, areas)
+        assert messages == []
+        assert things["home/bedroom/left"].name == "Left"
+        assert things["home/bedroom/right"].name == "Right"
+        assert things["home/bedroom/watch-roku"].name == "Watch Roku"
+        assert things["home/tv-den/lamp"].name == "Lamp"
+      end
+    end
+
     test "success: the name that a hub has for a thing loses its room too, and the hub still gets all of it" do
       files = %{
         "home/Living Room/tv.device" =>
