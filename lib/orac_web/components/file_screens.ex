@@ -1,6 +1,6 @@
 defmodule OracWeb.FileScreens do
   @moduledoc """
-  The page Files: the list of all files, and one file with its text.
+  The page Files: the list of all files, and one file with its text and with what that makes (`OracWeb.Preview`).
 
   The list begins with what is wrong. Then each room has a tile for each of its things, and a push on one opens its file. Each
   message is that of the log, so the guide and the page use the same words.
@@ -9,6 +9,7 @@ defmodule OracWeb.FileScreens do
   use OracWeb, :html
 
   import OracWeb.Parts
+  import OracWeb.Preview
   import OracWeb.Screens, only: [name_key: 1]
 
   alias OracWeb.{FileOwner, OpenFile}
@@ -84,10 +85,18 @@ defmodule OracWeb.FileScreens do
     ~H"""
     <button type="button" id={@id} class="card-file" {open(@mistake.path, @id, @mistake.line)}>
       <.sign mark={:failed} />
-      <span class="whose">{@owner.name} <span :if={@owner.room}>{@owner.room}</span></span>
+      <.whose owner={@owner} />
       <.icon name="more" class="h-6" />
       <span class="says-what">{@mistake.text}</span>
     </button>
+    """
+  end
+
+  attr :owner, FileOwner, required: true
+
+  defp whose(assigns) do
+    ~H"""
+    <span class="whose">{@owner.name} <span :if={@owner.room}>{@owner.room}</span></span>
     """
   end
 
@@ -207,7 +216,11 @@ defmodule OracWeb.FileScreens do
   attr :owner, FileOwner, required: true
   attr :open, OpenFile, default: nil, doc: "or `nil` when Orac cannot read the file"
   attr :line, :string, default: nil, doc: "the line that comes into sight first"
-  attr :mistakes, :list, required: true, doc: "those of this file"
+
+  attr :others, :list,
+    required: true,
+    doc: "the mistakes that the text makes in other files, each with the owner of its file"
+
   attr :trouble, :string, default: nil, doc: "why the last push came to nothing"
   attr :read_only?, :boolean, required: true
 
@@ -219,7 +232,8 @@ defmodule OracWeb.FileScreens do
       assign(assigns,
         changes?: open != nil and open.mark != nil and not read_only?,
         unsaved?: unsaved?,
-        mistakes: if(open, do: Enum.sort_by(assigns.mistakes, & &1.line), else: [])
+        mistakes: if(open, do: Enum.sort_by(open.check.mistakes, & &1.line), else: []),
+        on_no_page?: FileOwner.on_no_page?(assigns.owner, open && open.check.shows)
       )
 
     ~H"""
@@ -230,48 +244,75 @@ defmodule OracWeb.FileScreens do
       </span>
     </.name_key>
     <section id="file" class="file">
-      <.file_names :if={@owner.name != Path.basename(@path)} path={@path} files={@owner.files} />
-      <.file_text
-        :if={@open}
-        open={@open}
-        line={@line}
-        mistakes={@mistakes}
-        changes?={@changes?}
-      />
-      <div :if={(@mistakes != [] or @trouble) || FileOwner.on_no_page?(@owner)} class="messages">
-        <div :for={mistake <- @mistakes} class="card-file">
-          <.sign mark={:failed} />
-          <span class="says-what">
-            <b :if={mistake.line}>Line {OpenFile.now(@open, mistake.line) || mistake.line}:</b>
-            {mistake.text}
-          </span>
-        </div>
-        <div :if={@trouble} id="trouble" class="card-file">
-          <.trouble>{@trouble}</.trouble>
-        </div>
-        <div :if={FileOwner.on_no_page?(@owner)} id="on-no-page" class="card-file">
-          <span class="says-what">{@owner.name} is on no page.</span>
-          <div :if={@owner.show_it && not @read_only?} class="answers">
-            <button type="button" id="show-it" phx-click="show_it" class="tile bg-edge text-paper">
-              Show it
-            </button>
+      <div class="written">
+        <.file_names :if={@owner.name != Path.basename(@path)} path={@path} files={@owner.files} />
+        <.file_text
+          :if={@open}
+          open={@open}
+          line={@line}
+          mistakes={@mistakes}
+          changes?={@changes?}
+        />
+        <div
+          :if={@mistakes != [] or @others != [] or @trouble != nil or @on_no_page?}
+          class="messages"
+        >
+          <div :for={mistake <- @mistakes} class="card-file">
+            <.sign mark={:failed} />
+            <span class="says-what">
+              <b :if={mistake.line}>Line {OpenFile.now(@open, mistake.line) || mistake.line}:</b>
+              {mistake.text}
+            </span>
+            <div :if={mistake.fix && @changes?} class="answers">
+              <button
+                type="button"
+                phx-click="fix"
+                phx-value-line={mistake.line}
+                phx-value-fix={mistake.fix}
+                class="tile bg-edge text-paper"
+              >
+                Fix it
+              </button>
+            </div>
+          </div>
+          <div :for={{owner, mistake} <- @others} class="card-file">
+            <.sign mark={:failed} />
+            <.whose owner={owner} />
+            <span class="says-what">{mistake.text}</span>
+          </div>
+          <div :if={@trouble} id="trouble" class="card-file">
+            <.trouble>{@trouble}</.trouble>
+          </div>
+          <div :if={@on_no_page?} id="on-no-page" class="card-file">
+            <span class="says-what">{@owner.name} is on no page.</span>
+            <div :if={@owner.show_it && not @read_only?} class="answers">
+              <button type="button" id="show-it" phx-click="show_it" class="tile bg-edge text-paper">
+                Show it
+              </button>
+            </div>
           </div>
         </div>
+        <div :if={@changes?} class="file-keys">
+          <button type="button" id="delete" phx-click="delete" class="tile bg-(--key) text-paper">
+            Delete
+          </button>
+          <button
+            type="button"
+            id="save"
+            phx-click="save"
+            disabled={not @unsaved?}
+            class={["tile", if(@unsaved?, do: "light bg-yellow text-ink", else: "dim")]}
+          >
+            Save
+          </button>
+        </div>
       </div>
-      <div :if={@changes?} class="file-keys">
-        <button type="button" id="delete" phx-click="delete" class="tile bg-(--key) text-paper">
-          Delete
-        </button>
-        <button
-          type="button"
-          id="save"
-          phx-click="save"
-          disabled={not @unsaved?}
-          class={["tile", if(@unsaved?, do: "light bg-yellow text-ink", else: "dim")]}
-        >
-          Save
-        </button>
-      </div>
+      <.preview
+        :if={@open && @open.check.shows}
+        rooms={@open.check.rooms}
+        shows={@open.check.shows}
+        from_its_end?={OpenFile.ends_with_new?(@open)}
+      />
     </section>
     """
   end

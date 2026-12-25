@@ -341,7 +341,7 @@ defmodule OracWeb.Screens do
       <.talk_key />
     </header>
     <section :if={not silent?(@rooms)} id="rooms" class="rows">
-      <.row
+      <.line_of_room
         :for={{room, number} <- @whole ++ @others}
         rooms={@rooms}
         room={room}
@@ -380,16 +380,19 @@ defmodule OracWeb.Screens do
   def numbered([%Room{house?: true} | _rooms] = rooms), do: Enum.with_index(rooms, 0)
   def numbered(rooms), do: Enum.with_index(rooms, 1)
 
+  @doc """
+  One room on the page of the rooms: its name, what goes on and off beside that, and its activities. The name of the whole
+  house is not here, because it is in the first line of that page.
+  """
   attr :rooms, :list, required: true
   attr :room, Room, required: true
-  attr :number, :integer, required: true
-  attr :here?, :boolean, required: true
-  attr :silent, :list, required: true
+  attr :number, :integer, required: true, doc: "as `numbered/1` gives it"
+  attr :here?, :boolean, required: true, doc: "whether it is the room of the remote"
+  attr :silent, :list, required: true, doc: "as for `rooms/1`"
   attr :ring, :any, required: true
   attr :refused, :any, required: true
 
-  # The name of the whole house is in the first line of the page.
-  defp row(assigns) do
+  def line_of_room(assigns) do
     %{rooms: rooms, room: room, silent: silent} = assigns
 
     assigns =
@@ -520,12 +523,12 @@ defmodule OracWeb.Screens do
 
   # ---- The tiles
 
+  @doc "The tiles of a room or of a panel. One that has more than its push has an arrow beside it."
   attr :items, :list, required: true, doc: "as `OracWeb.Tiles` gives them"
   attr :ring, :any, default: nil
   attr :refused, :any, required: true
 
-  # The tiles of a room or of a panel. One that has more than its push has an arrow beside it.
-  defp things(assigns) do
+  def things(assigns) do
     ~H"""
     <div :for={item <- @items} class="thing">
       <.item item={item} ring={@ring} refused={@refused} arrow?={true} />
@@ -637,14 +640,7 @@ defmodule OracWeb.Screens do
   attr :not_taken, :string, default: nil, doc: "as on the home page"
 
   def devices(assigns) do
-    %{rooms: rooms, room: room, silent: silent} = assigns
-    nothing = nothing(:devices, rooms, room)
-
-    assigns =
-      assign(assigns,
-        nothing: nothing,
-        parts: if(nothing, do: [], else: Tiles.parts(rooms, room, silent))
-      )
+    assigns = assign(assigns, nothing: nothing(:devices, assigns.rooms, assigns.room))
 
     ~H"""
     <header class="top-room">
@@ -653,7 +649,36 @@ defmodule OracWeb.Screens do
       </.name_key>
       <.talk_key />
     </header>
-    <section :if={!@nothing} id="devices" class="room-things">
+    <.things_of_room
+      :if={!@nothing}
+      rooms={@rooms}
+      room={@room}
+      silent={@silent}
+      ring={@ring}
+      refused={@refused}
+      buttons={@buttons}
+    >
+      <.not_taken :if={@not_taken} device={@not_taken} />
+    </.things_of_room>
+    <.message :if={@nothing} id="nothing" why={@nothing} rooms={@rooms} room={@room} />
+    """
+  end
+
+  @doc "The same without the head of the page."
+  attr :rooms, :list, required: true
+  attr :room, Room, required: true
+  attr :silent, :list, required: true, doc: "as for `rooms/1`"
+  attr :ring, :any, required: true
+  attr :refused, :any, required: true
+  attr :buttons, :list, required: true, doc: "as on the home page"
+  slot :inner_block, doc: "what stands over the tiles"
+
+  def things_of_room(assigns) do
+    %{rooms: rooms, room: room, silent: silent} = assigns
+    assigns = assign(assigns, parts: Tiles.parts(rooms, room, silent))
+
+    ~H"""
+    <section id="devices" class="room-things">
       <div class="parts">
         <section :for={{group, items} <- @parts} class="part">
           <.lights
@@ -672,9 +697,8 @@ defmodule OracWeb.Screens do
           </div>
         </section>
       </div>
-      <.not_taken :if={@not_taken} device={@not_taken} />
+      {render_slot(@inner_block)}
     </section>
-    <.message :if={@nothing} id="nothing" why={@nothing} rooms={@rooms} room={@room} />
     """
   end
 
@@ -703,15 +727,13 @@ defmodule OracWeb.Screens do
         true -> nil
       end
 
-    levels = Map.new(device.levels, fn {block, level} -> {block, %{level: level}} end)
-
     assigns =
       assign(assigns,
         top: top,
         rows: rows,
         changing?: changing?,
         nothing: nothing,
-        levels: Map.put(levels, :volume, device.volume)
+        levels: levels(device)
       )
 
     ~H"""

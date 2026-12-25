@@ -6,8 +6,15 @@ defmodule OracWeb.OpenFileTest do
 
   @text "type: light\nentity: light.loft\nname: Lamp\n"
 
-  defp open(text \\ @text),
-    do: OpenFile.new(%{path: "home/loft/lamp.device", text: text, mark: Folder.mark(text)})
+  defp open(text \\ @text, mistakes \\ []),
+    do:
+      OpenFile.new(
+        %{path: "home/loft/lamp.device", text: text, mark: Folder.mark(text)},
+        mistakes
+      )
+
+  defp mistake(line, fix), do: %{line: line, text: "is it #{fix}?", fix: fix}
+  defp check(mistakes), do: %{mistakes: mistakes, others: [], rooms: [], shows: nil}
 
   describe "what nobody has saved" do
     test "success: a text that a person has typed" do
@@ -62,6 +69,59 @@ defmodule OracWeb.OpenFileTest do
     end
   end
 
+  describe "what Orac says of the text" do
+    test "success: at the start, the mistakes of the file" do
+      mistake = mistake(1, "type: light")
+
+      assert %{check: %{text: "type:light\n", mistakes: [^mistake]}} =
+               open("type:light\n", [mistake])
+    end
+
+    test "success: a check of what is in the field takes its place" do
+      [older, newer] = [mistake(1, "type: light"), mistake(2, "entity: light.loft")]
+      typed = "type:light\n" |> open([older]) |> OpenFile.type(@text)
+
+      assert %{check: %{text: @text, mistakes: [^newer]}} =
+               OpenFile.checked(typed, @text, check([newer]))
+    end
+
+    test "failure: a check of an older text comes too late" do
+      typed = OpenFile.type(open(), @text <> "ask: Off\n")
+      assert OpenFile.checked(typed, @text, check([mistake(1, "type: light")])) == typed
+    end
+  end
+
+  describe "a mistake that Orac puts right" do
+    @wrong "type:light\nentity: light.loft\n"
+    @right "type: light\nentity: light.loft\n"
+
+    setup do
+      %{open: open(@wrong, [mistake(1, "type: light")])}
+    end
+
+    test "success: the line is right, and nothing is saved yet", %{open: open} do
+      fixed = OpenFile.fix(open, 1, "type: light")
+      assert %{text: @right, put: @right, saved: @wrong} = fixed
+      assert OpenFile.written(fixed) == [1]
+      assert OpenFile.unsaved?(fixed)
+    end
+
+    test "success: the line can be somewhere else by now", %{open: open} do
+      typed = OpenFile.type(open, "# A note\n" <> @wrong)
+      assert %{text: "# A note\n" <> @right} = OpenFile.fix(typed, 1, "type: light")
+    end
+
+    test "failure: a line that the person has changed stays", %{open: open} do
+      typed = OpenFile.type(open, "type:tv\nentity: light.loft\n")
+      assert OpenFile.fix(typed, 1, "type: light") == typed
+    end
+
+    test "failure: a mistake of an older text changes nothing", %{open: open} do
+      assert OpenFile.fix(open, 2, "type: light") == open
+      assert OpenFile.fix(open, 1, "type: lights") == open
+    end
+  end
+
   describe "a line of the file" do
     test "success: it is somewhere else when a person writes above it" do
       typed = OpenFile.type(open(), "# A note\n" <> @text)
@@ -102,6 +162,23 @@ defmodule OracWeb.OpenFileTest do
 
       assert open() |> OpenFile.put("type: light\nentity: light.loft\n") |> OpenFile.written() ==
                []
+    end
+
+    test "success: a second one leaves the first one, where it is by then" do
+      first = OpenFile.put(open(), @text <> "ask: Off\n")
+      assert first |> OpenFile.put("# A note\n" <> first.text) |> OpenFile.written() == [5, 1]
+    end
+
+    test "success: it can be the last one with words" do
+      put = OpenFile.put(open(), @text <> "ask: Off\n\n")
+      assert OpenFile.ends_with_new?(put)
+      refute put |> OpenFile.type(put.text <> "# A note\n") |> OpenFile.ends_with_new?()
+      refute OpenFile.ends_with_new?(open())
+    end
+
+    test "success: it goes with the text of the disk" do
+      back = open() |> OpenFile.put(@text <> "ask: Off\n") |> OpenFile.put_back()
+      assert back == open()
     end
 
     test "success: after a save it is a line as any other" do

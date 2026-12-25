@@ -54,6 +54,37 @@
   }
 }
 
+/* "wide" is a screen that is as wide as a handheld or wider, and "lying" is one that is also wider than high. What a file makes
+   is drawn beside its text, a little smaller than on its page. There, the room that it has counts, and not the screen. A rule
+   for "wide" or "lying" begins with "&". */
+@custom-variant wide {
+  @media (width >= 600px) {
+    :where(:not(.preview *)) {
+      @slot;
+    }
+  }
+
+  @container preview (width >= 29rem) {
+    :where(.preview *) {
+      @slot;
+    }
+  }
+}
+
+@custom-variant lying {
+  @media (width >= 600px) and (orientation: landscape) {
+    :where(:not(.preview *)) {
+      @slot;
+    }
+  }
+
+  @container preview (width >= 29rem) and (orientation: landscape) {
+    :where(.preview *) {
+      @slot;
+    }
+  }
+}
+
 /* Every size is in rem, so a screen grows and shrinks as one piece. One rem is 16 px on the
    handheld, and on a phone that is 390 px wide and has 650 px of height for the page. */
 html {
@@ -467,13 +498,13 @@ body {
     overflow: hidden;
   }
 
-  @media (width >= 600px) and (orientation: landscape) {
-    .panel {
+  @variant lying {
+    &.panel {
       --gap: 0.4375rem;
       --row: calc((100% - 3 * var(--gap)) / 4);
     }
 
-    .panel-row {
+    &.panel-row {
       display: flex;
       flex: none;
       gap: 0.875rem;
@@ -494,18 +525,18 @@ body {
       }
     }
 
-    .panel > .panel-row > :is(.keys, .things) {
+    &.panel > .panel-row > :is(.keys, .things) {
       flex: 1;
     }
 
-    .panel-row > .remote {
+    &.panel-row > .remote {
       flex: 1;
       grid-template: minmax(0, 1fr) / minmax(0, 5fr) minmax(0, 4fr);
       gap: 0.875rem;
     }
 
     /* This fits below two rows of keys on the handheld. */
-    .panel:has(.panel-row + .panel-row) .panel-row:has(> .remote) {
+    &.panel:has(.panel-row + .panel-row) .panel-row:has(> .remote) {
       min-height: 13.25rem;
 
       & > .remote {
@@ -513,22 +544,22 @@ body {
       }
     }
 
-    .panel-row > .levels {
+    &.panel-row > .levels {
       flex: 5 1 0;
     }
 
-    .panel-row > .colours,
-    .panel-row > .colours:not(:has(> :nth-child(4))) {
+    &.panel-row > .colours,
+    &.panel-row > .colours:not(:has(> :nth-child(4))) {
       flex: 4 1 0;
       height: auto;
     }
 
     /* Beside a level, the three whites and up to four keys stand below each other. */
-    .levels ~ .colours:not(:has(> :nth-child(4))) {
+    &.levels ~ .colours:not(:has(> :nth-child(4))) {
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .panel > .panel-row:has(> :is(.levels, .colours)) > .keys {
+    &.panel > .panel-row:has(> :is(.levels, .colours)) > .keys {
       display: grid;
       flex: 4 1 0;
       grid-template-columns: repeat(var(--beside), minmax(0, 1fr));
@@ -539,7 +570,7 @@ body {
       }
     }
 
-    .panel:not(:has(> .panel-row > :not(.keys))) {
+    &.panel:not(:has(> .panel-row > :not(.keys))) {
       & > .panel-row {
         display: contents;
       }
@@ -1033,8 +1064,8 @@ body {
     }
   }
 
-  @media (width >= 600px) {
-    .top-rooms {
+  @variant wide {
+    &.top-rooms {
       min-height: 3.25rem;
 
       & > * {
@@ -1042,12 +1073,12 @@ body {
       }
     }
 
-    .rows {
+    &.rows {
       gap: 0.5rem;
     }
 
     /* The name, the activities, and then what goes on and off, below each other. */
-    .row:not(.whole-house) {
+    &.row:not(.whole-house) {
       display: grid;
       grid-template-columns: 8.25rem minmax(0, 1fr) 8.75rem;
       align-items: stretch;
@@ -1074,7 +1105,7 @@ body {
     }
 
     /* What is for the whole house is one line below its name. */
-    .whole-house {
+    &.whole-house {
       gap: 0.5rem;
 
       & > :is(.switches, .tiles) {
@@ -1087,7 +1118,7 @@ body {
       }
     }
 
-    .room-key {
+    &.room-key {
       min-width: 8.25rem;
       min-height: 2.25rem;
       border-radius: 0.875rem;
@@ -1096,42 +1127,42 @@ body {
       line-height: 1.375rem;
     }
 
-    .room-key::before {
+    &.room-key::before {
       inset: 0;
     }
 
-    .tiles {
+    &.tiles {
       grid-template-columns: repeat(3, minmax(0, 1fr));
       grid-auto-rows: minmax(3.75rem, 1fr);
       gap: 0.5rem;
     }
 
-    .top-room {
+    &.top-room {
       grid-template-rows: 3.75rem;
       gap: 0.5rem;
     }
 
-    .room-things {
+    &.room-things {
       --row: 3.75rem;
       --gap: 0.5rem;
     }
 
-    .part,
-    .things,
-    .settings {
+    &.part,
+    &.things,
+    &.settings {
       gap: 0.5rem;
     }
 
-    .things {
+    &.things {
       grid-template-columns: repeat(3, minmax(0, 1fr));
       grid-auto-rows: minmax(3.75rem, auto);
     }
 
-    .thing:has(> .more) {
+    &.thing:has(> .more) {
       grid-column: auto;
     }
 
-    .settings {
+    &.settings {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
@@ -1232,8 +1263,8 @@ body {
     color: inherit;
   }
 
-  @media (width >= 600px) {
-    .tile {
+  @variant wide {
+    &.tile {
       --picture: 1.375rem;
       padding-inline: 0.625rem;
       font-size: 1.1875rem;
@@ -1266,8 +1297,8 @@ body {
     }
   }
 
-  @media (width >= 600px) {
-    .has-switch {
+  @variant wide {
+    &.has-switch {
       --picture: 1.375rem;
     }
   }
@@ -1354,8 +1385,8 @@ body {
     }
   }
 
-  @media (width >= 600px) {
-    .small {
+  @variant wide {
+    &.small {
       padding-inline: 0.625rem;
       font-size: 1.0625rem;
     }
@@ -1924,7 +1955,7 @@ body {
       min-height: 3.5rem;
     }
 
-    & .row > .tiles {
+    & .rows > .row > .tiles {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
@@ -2040,10 +2071,19 @@ body {
     }
   }
 
-  /* One file. A long text scrolls, and so do many messages. The keys stay in sight. */
+  /* One file: what a person has written, and below it what that makes. */
   .file {
     display: flex;
     flex: 1;
+    flex-direction: column;
+    gap: 0.625rem;
+    min-height: 0;
+  }
+
+  /* A long text scrolls, and so do many messages. The keys stay in sight. */
+  .written {
+    display: flex;
+    flex: 0 1 auto;
     flex-direction: column;
     gap: 0.5rem;
     min-height: 0;
@@ -2099,7 +2139,7 @@ body {
   /* The field lies over a copy of its text, which has the numbers and the colours of the lines (assets/js/file_text.js). Both
      have the same width and the same letters, so a long line ends at the same place in both. An iPhone makes the page larger
      for a field with letters below 16 px. */
-  .file > .file-text {
+  .written > .file-text {
     display: grid;
     flex: 0 1 auto;
     min-height: 6.5rem;
@@ -2175,7 +2215,7 @@ body {
     }
   }
 
-  .file > .messages {
+  .written > .messages {
     display: grid;
     flex: 0 1 auto;
     gap: 0.5rem;
@@ -2199,6 +2239,63 @@ body {
     }
   }
 
+  /* What the text makes, as the pages show it, and a little smaller. Nobody can push it, and a long one scrolls. Without
+     enough room there is none. */
+  .preview {
+    flex: 1 1 0;
+    min-height: 0;
+    border-radius: 1rem;
+    overflow-y: auto;
+    container: preview / size;
+
+    & > div {
+      --ground: var(--color-brick);
+      --key: var(--color-ink);
+      display: flex;
+      flex-direction: column;
+      border-radius: 1rem;
+      padding: 0.625rem;
+      background: var(--ground);
+
+      /* Tiles are as high as they need to be, and keys take the room that there is. */
+      &:has(> .panel > .panel-row > :not(.things)) {
+        min-height: 100%;
+      }
+
+      @container preview (height < 7rem) {
+        display: none;
+      }
+    }
+
+    & > div > :not(.things) {
+      zoom: 0.72;
+    }
+  }
+
+  /* After "Show it", the new tile of a room is the last one. */
+  .from-its-end {
+    display: flex;
+    flex-direction: column-reverse;
+
+    & > div {
+      margin-bottom: auto;
+    }
+  }
+
+  /* A room has a line on the page of the rooms, and a page of its own. */
+  .its-pages {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  /* The keyboard leaves room for it only beside the text on a tablet that stands upright. */
+  @media (width < 600px) or (orientation: landscape) {
+    .keyboard-up .preview {
+      display: none;
+    }
+  }
+
   /* On a tablet that lies on its side, the keyboard leaves little height. So the names above the text go, and everything else
      stands beside it. */
   @media (width >= 600px) and (orientation: landscape) {
@@ -2206,8 +2303,9 @@ body {
       display: none;
     }
 
-    .keyboard-up .file {
+    .keyboard-up .written {
       display: grid;
+      flex: 1;
       grid-template: minmax(0, 1fr) auto / minmax(0, 3fr) minmax(0, 2fr);
 
       & > :is(.only-name, .file-names) {
@@ -2238,17 +2336,17 @@ body {
       max-width: none;
     }
 
-    [data-screen="files"] {
-      & .row {
+    [data-screen="files"] > .rows {
+      & > .row {
         display: flex;
       }
 
-      & .row > .tiles {
+      & > .row > .tiles {
         flex: 0 0 100%;
         grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
       }
 
-      & :is(.row, .empty-rooms) > .room-key {
+      & > :is(.row, .empty-rooms) > .room-key {
         min-width: 0;
         min-height: 1.875rem;
       }
@@ -2257,6 +2355,22 @@ body {
     .row-name {
       padding-inline: 0.75rem;
       font-size: 1.1875rem;
+    }
+
+    /* The text is as wide as on a phone, and what it makes stands beside it. */
+    .file {
+      flex-direction: row;
+      gap: 0.75rem;
+    }
+
+    .written {
+      flex: 0 0 23rem;
+    }
+
+    .preview {
+      align-self: start;
+      height: 30rem;
+      max-height: 100%;
     }
   }
 

@@ -14,10 +14,12 @@ const unsaved = {
   forget: path => sessionStorage.removeItem(`unsaved ${path}`),
 }
 
-// A person can be on another page by now, with no field any more.
-for (const event of ["phx:text", "phx:saved"]) {
-  addEventListener(event, ({detail: {path}}) => unsaved.forget(path))
-}
+// A person can be on another page by now, with no field any more. A text from the app can have a line that nobody has saved yet.
+addEventListener("phx:saved", ({detail: {path}}) => unsaved.forget(path))
+addEventListener("phx:text", ({detail: {path, text, mark, unsaved: notSaved}}) => {
+  if (notSaved) unsaved.keep(path, {text, mark, over: text})
+  else unsaved.forget(path)
+})
 
 export default {
   mounted() {

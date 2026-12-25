@@ -1,0 +1,93 @@
+defmodule OracWeb.PreviewTest do
+  use ExUnit.Case, async: true
+
+  import Phoenix.LiveViewTest, only: [render_component: 2]
+
+  alias Orac.House
+  alias OracWeb.{Preview, TestHouse}
+
+  # The Barn has lights, plugs and a group. The Den has a hub, and what to watch.
+  setup %{test: test} do
+    house = TestHouse.start_with_the_barn(test)
+    %{house: house, rooms: House.rooms(house)}
+  end
+
+  test "success: a thing shows its panel, and each of its keys looks as if it worked", %{
+    rooms: rooms
+  } do
+    page = preview(rooms, {:device, "home/the-barn", "home/the-barn/reading-lamp"})
+    assert labels(page, "#panel .rocker") == ["Brightness"]
+    assert "Warm" in labels(page, ".colours .key")
+    assert labels(page, ".key:disabled") == []
+  end
+
+  test "success: a thing with no panel shows its tile", %{rooms: rooms} do
+    page = preview(rooms, {:device, "home/the-barn", "home/the-barn/coffee-machine"})
+    assert texts(page, ".things .tile") == ["Coffee Machine"]
+    assert labels(page, "#panel") == []
+  end
+
+  test "success: a group shows the tile of each of its things", %{rooms: rooms} do
+    page = preview(rooms, {:device, "home/the-barn", "home/the-barn/evening"})
+    assert texts(page, "#panel .tile") == ["Reading Lamp", "Coffee Machine", "Freezer"]
+  end
+
+  test "success: an activity shows its remote", %{house: house} do
+    TestHouse.runs(house, "home/the-den", "Watch TV")
+    rooms = House.rooms(house)
+    %{remote: remote} = Enum.find(rooms, &(&1.id == "home/the-den"))
+    page = preview(rooms, {:activity, "home/the-den", remote})
+    assert labels(page, "#panel .remote .rocker") == ["Volume", "Channels"]
+  end
+
+  test "success: an activity with no key shows its tile", %{house: house} do
+    TestHouse.runs(house, "home/the-den", "Watch TV")
+    rooms = House.rooms(house)
+    %{remote: remote} = Enum.find(rooms, &(&1.id == "home/the-den"))
+    remote = %{remote | panel: %{remote.panel | rows: []}}
+    page = preview(rooms, {:activity, "home/the-den", remote})
+    assert texts(page, ".things .tile") == ["Watch TV"]
+  end
+
+  test "success: a room shows its line and its things, and no id twice", %{rooms: rooms} do
+    page = preview(rooms, {:room, "home/the-barn"})
+    assert texts(page, ".row .room-key .line-clamp-2") == ["The Barn"]
+    assert "Freezer" in texts(page, "#devices .tile")
+    ids = page |> LazyHTML.query("[id]") |> LazyHTML.attribute("id")
+    assert ids == Enum.uniq(ids)
+  end
+
+  test "invariant: nobody can push a part of it", %{rooms: rooms} do
+    for shows <- [
+          {:room, "home/the-barn"},
+          {:device, "home/the-barn", "home/the-barn/freezer"}
+        ] do
+      page = preview(rooms, shows)
+      parts = LazyHTML.query(page, "#preview *")
+
+      assert Enum.count(LazyHTML.query(page, "#preview > [inert], #preview > [inert] *")) ==
+               Enum.count(parts)
+    end
+  end
+
+  defp preview(rooms, shows) do
+    (&Preview.preview/1)
+    |> render_component(rooms: rooms, shows: shows)
+    |> LazyHTML.from_fragment()
+  end
+
+  defp texts(page, selector) do
+    for part <- LazyHTML.query(page, selector),
+        do: part |> LazyHTML.text() |> String.split() |> Enum.join(" ")
+  end
+
+  # A part with a picture has its name for a screen reader only.
+  defp labels(page, selector) do
+    for part <- LazyHTML.query(page, selector) do
+      case LazyHTML.attribute(part, "aria-label") do
+        [label] -> label
+        [] -> part |> LazyHTML.text() |> String.trim()
+      end
+    end
+  end
+end

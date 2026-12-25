@@ -6,6 +6,7 @@ defmodule OracWeb.FileOwner do
 
   alias Orac.Editor
   alias Orac.Files.Overview
+  alias Orac.House.Preview
 
   @enforce_keys [:name, :files]
   defstruct [:name, :room, :kind, :place, :show_it, :files]
@@ -54,7 +55,11 @@ defmodule OracWeb.FileOwner do
   defp alone(path),
     do: %__MODULE__{name: Path.basename(path), room: Path.dirname(path), files: [path]}
 
-  @doc "Whether a person finds it on no page of the house, and no mistake says why."
-  @spec on_no_page?(t()) :: boolean()
-  def on_no_page?(%{place: place}), do: place in [:no_page, :hidden, :unused]
+  @doc """
+  Whether a person finds it on no page of the house, and no mistake says why. `shows` is what the text of its file makes now, as
+  `Orac.Editor.check/5` says. A person can have taken out the line that hides the thing.
+  """
+  @spec on_no_page?(t(), shows :: Preview.shown() | nil) :: boolean()
+  def on_no_page?(%{place: :no_page}, _shows), do: true
+  def on_no_page?(%{place: place}, shows), do: place in [:hidden, :unused] and shows == nil
 end

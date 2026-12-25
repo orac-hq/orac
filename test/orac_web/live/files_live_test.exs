@@ -27,6 +27,15 @@ defmodule OracWeb.FilesLiveTest do
     "home/garage/garage.room" => ""
   }
 
+  # How the things in these files are.
+  @states %{
+    "light.loft" => %{state: "on", attributes: %{"supported_color_modes" => ["brightness"]}},
+    "media_player.loft" => %{state: "off", attributes: %{}},
+    "remote.loft" => %{state: "off", attributes: %{}},
+    "switch.loft_fan" => %{state: "off", attributes: %{}},
+    "switch.attic" => %{state: "off", attributes: %{}}
+  }
+
   # At the port of the made-up house, everybody may change its files. The test hears what the page asks Home Assistant, and
   # Home Assistant does it.
   setup %{conn: conn, test: test, tmp_dir: tmp} = context do
@@ -42,7 +51,13 @@ defmodule OracWeb.FilesLiveTest do
       {:ok, %{}}
     end
 
-    session = %{"house" => TestHouse.start(test), "files" => files, "ask" => ask}
+    states = fn _rooms ->
+      send(owner, {:states, self()})
+      {:ok, @states}
+    end
+
+    house = TestHouse.start(test)
+    session = %{"house" => house, "files" => files, "ask" => ask, "states" => states}
     %{conn: init_test_session(conn, session), files: files, folder: folder}
   end
 
@@ -59,6 +74,18 @@ defmodule OracWeb.FilesLiveTest do
     do: page |> element(".file-text") |> render_hook(event, Map.put(words, :path, path))
 
   defp type(page, text, path \\ @lamp), do: say(page, "type", path, %{text: text})
+
+  # The page looks at a text a moment after the last key.
+  defp checked(page) do
+    send(page.pid, :check)
+    render_async(page)
+    page
+  end
+
+  defp type_and_wait(page, text, path \\ @lamp) do
+    type(page, text, path)
+    checked(page)
+  end
 
   defp text(page, selector),
     do: page |> element(selector) |> render() |> LazyHTML.from_fragment() |> LazyHTML.text()
@@ -168,6 +195,7 @@ defmodule OracWeb.FilesLiveTest do
       page = open(conn, @lamp)
       type(page, @text <> "colour: red\n")
       click(page, "#save")
+      render_async(page)
       assert has_element?(page, ".messages .card-file", "Line 3: a device has no line colour")
       assert has_element?(page, ".file-text[data-wrong='3']")
     end
@@ -214,6 +242,109 @@ defmodule OracWeb.FilesLiveTest do
     end
   end
 
+  describe "what Orac says of a text before anybody saves it" do
+    test "success: a file shows what it makes", %{conn: conn} do
+      page = open(conn, @lamp)
+      render_async(page)
+      assert has_element?(page, "#preview #panel .rocker[aria-label='Brightness']")
+    end
+
+    test "success: with a mistake that costs the thing, there is a message and no picture", %{
+      conn: conn
+    } do
+      page = conn |> open(@lamp) |> type_and_wait("type: lihgt\nentity: light.loft\n")
+      assert has_element?(page, ".messages .card-file", "Line 1:")
+      assert has_element?(page, ".file-text[data-wrong='1']")
+      refute has_element?(page, "#preview")
+    end
+
+    test "success: it looks by itself, a moment after the last key", %{conn: conn} do
+      page = open(conn, @lamp)
+      assert_receive {:states, _first}
+      type(page, @text <> "name: Lantern\n")
+      assert_receive {:states, _second}, 5_000
+    end
+
+    test "success: a newer text ends the look at an older one", %{conn: conn} do
+      owner = self()
+
+      no_answer_yet = fn _rooms ->
+        send(owner, {:looks, self()})
+        receive do: (:go_on -> {:ok, @states})
+      end
+
+      page = conn |> init_test_session(%{"states" => no_answer_yet}) |> open(@lamp)
+      assert_receive {:looks, older}
+      ended = Process.monitor(older)
+      type(page, @text <> "name: Lantern\n")
+      send(page.pid, :check)
+      assert_receive {:DOWN, ^ended, :process, ^older, _why}
+      assert_receive {:looks, newer}
+      send(newer, :go_on)
+      render_async(page)
+      assert has_element?(page, "#preview")
+    end
+
+    test "success: a mistake that it makes in another file names what is wrong there", context do
+      somebody_writes(context, "home/loft/activities/films.activity", "remote: tv\n")
+      page = open(context.conn, "home/loft/tv.device")
+      render_async(page)
+      refute has_element?(page, ".messages .whose")
+      type_and_wait(page, "type: speaker\nentity: media_player.loft\n", "home/loft/tv.device")
+      assert has_element?(page, ".messages .card-file .whose", "Films")
+    end
+
+    test "success: what somebody else saves counts there too", %{conn: conn} = context do
+      page = open(conn, @lamp)
+      somebody_writes(context, "meta/types/light.orac", "On, Off\n")
+      render_async(page)
+      refute has_element?(page, "#preview .rocker")
+      assert has_element?(page, "#preview .key", "Off")
+    end
+  end
+
+  describe "Fix it" do
+    @wrong "type:light\nentity: light.loft\n"
+
+    @tag more: %{@lamp => @wrong}
+    test "success: it writes the right line, and only a person saves it", context do
+      %{conn: conn, folder: folder} = context
+      page = open(conn, @lamp)
+      page |> element(".messages button", "Fix it") |> render_click()
+      assert_push_event(page, "text", %{path: @lamp, text: @text, unsaved: true})
+      render_async(page)
+      refute has_element?(page, ".messages")
+      assert has_element?(page, ".file-text[data-new='1'][data-wrong='']")
+      assert has_element?(page, "#preview")
+      assert %{@lamp => @wrong} = on_the_disk(folder)
+
+      click(page, "#save")
+      assert %{@lamp => @text} = on_the_disk(folder)
+    end
+
+    @tag more: %{@lamp => @wrong}
+    test "failure: a line that the person has changed stays as it is", %{conn: conn} do
+      page = open(conn, @lamp)
+      render_async(page)
+      type(page, "type:tv\nentity: light.loft\n")
+      page |> element(".messages button", "Fix it") |> render_click()
+      refute_push_event(page, "text", %{})
+    end
+
+    test "failure: where Orac does not know the right line, there is no key", %{conn: conn} do
+      page = conn |> open(@lamp) |> type_and_wait("type: light\n")
+      assert has_element?(page, ".messages .card-file")
+      refute has_element?(page, ".messages button")
+    end
+
+    @tag more: %{@lamp => @wrong}, read_only: true
+    test "failure: in a folder that is read-only, there is no key", %{conn: conn} do
+      page = open(conn, @lamp)
+      assert has_element?(page, ".messages .card-file")
+      refute has_element?(page, ".messages button")
+    end
+  end
+
   describe "a thing on no page" do
     test "success: Show it writes the line into the panel, and only a person saves it",
          %{conn: conn, folder: folder} do
@@ -223,6 +354,8 @@ defmodule OracWeb.FilesLiveTest do
       assert_patch(page, "/files/#{@panel}?show=home%2Floft%2Ftv.device")
       assert has_element?(page, ".file-text[data-new='2']")
       assert text(page, ".file-text textarea") == "Lamp\nTV\n"
+      render_async(page)
+      assert has_element?(page, "#preview.from-its-end #devices .tile", "TV")
       assert on_the_disk(folder)[@panel] == "Lamp\n"
 
       click(page, "#save")
@@ -238,6 +371,9 @@ defmodule OracWeb.FilesLiveTest do
       text = "type: switch\nentity: switch.loft_fan\n"
       assert_push_event(page, "text", %{path: "home/loft/fan.device", text: ^text})
       assert has_element?(page, "#save:not([disabled])")
+      render_async(page)
+      assert has_element?(page, "#preview .tile", "Fan")
+      refute has_element?(page, "#on-no-page")
     end
   end
 

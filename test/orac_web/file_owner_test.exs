@@ -63,11 +63,23 @@ defmodule OracWeb.FileOwnerTest do
     assert %{show_it: %{path: "home/attic/attic.room"}} =
              attic = FileOwner.of(all, "home/attic/attic.room")
 
-    assert Enum.all?([tv, fan, attic], &FileOwner.on_no_page?/1)
+    assert Enum.all?([tv, fan, attic], &FileOwner.on_no_page?(&1, nil))
+  end
+
+  test "success: a text without the line that hides it brings a thing back", %{all: all} do
+    shows = {:device, "home/loft", "home/loft/fan"}
+    refute all |> FileOwner.of("home/loft/fan.device") |> FileOwner.on_no_page?(shows)
+  end
+
+  test "failure: its own text does not bring back what the panel of the room leaves out", %{
+    all: all
+  } do
+    shows = {:device, "home/loft", "home/loft/tv"}
+    assert all |> FileOwner.of("home/loft/tv.device") |> FileOwner.on_no_page?(shows)
   end
 
   test "failure: a thing on a page, a room that shows, and a file in a wrong folder", %{all: all} do
     for path <- ["home/loft/lamp.device", "home/loft/loft.room", "home/loft/new/desk.device"],
-        do: refute(all |> FileOwner.of(path) |> FileOwner.on_no_page?())
+        do: refute(all |> FileOwner.of(path) |> FileOwner.on_no_page?(nil))
   end
 end

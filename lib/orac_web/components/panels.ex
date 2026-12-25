@@ -90,6 +90,13 @@ defmodule OracWeb.Panels do
     %{lights | panel: %Panel{rows: [keys]}}
   end
 
+  @doc "What each level of a device is at, for `panel/1`."
+  @spec levels(Device.t()) :: %{Panel.block() => %{level: 0..100}}
+  def levels(%Device{levels: levels, volume: volume}) do
+    levels = Map.new(levels, fn {block, level} -> {block, %{level: level}} end)
+    Map.put(levels, :volume, volume)
+  end
+
   @doc "The rows of a panel, for `panel/1`."
   @spec rows(Panel.t()) :: rows()
   def rows(%Panel{rows: rows}) do
