@@ -3,17 +3,25 @@
 ## Start
 
 1. Push `Install`, and then `Start`. Orac puts itself into the sidebar.
-2. Open Orac there. It needs no other login. Everybody who has a login in Home Assistant can use it.
-3. Does Orac say "Bedroom is not set up yet." or "Orac is not set up yet."? Then your things have no area in Home Assistant, or they are plugs and switches that need one more line. The next two parts say what to do.
-4. Does a plug or a switch open a door, a gate or a garage in your home? Write `show: no` into its file now, as the part `The files of your house` says. Else one push on Orac's page can open it.
+2. Open Orac there, as an administrator of Home Assistant. It needs no other login. Everybody who has a login in Home Assistant can use it.
+3. Does Orac say "20 devices are not set up yet.", or has its page `Rooms` a last row `Not set up yet`? Push `Set them up`, or that row. Orac then asks where each device is, and what is in a plug or behind a switch. The next two parts say more.
+4. Does a plug or a switch open a door, a gate or a garage in your home? Do not push its tile before you have given the answer `It opens a door or a gate`. Some plugs work before the answer, so one push could open the gate.
 
 Orac is new. [Its page on GitHub](https://github.com/builtwith-orac/orac) says what it can do so far.
 
 ## Your rooms
 
-Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TVs, players and speakers. A thing with no area is not in Orac. A new Home Assistant has areas such as `Bedroom`, and nothing is in them yet.
+Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TVs, players and speakers. In a new Home Assistant, most things have no area yet. Orac lists them at the end of the page `Rooms`, below `Not set up yet`. Only an administrator of Home Assistant sees that, in the sidebar.
 
-On a computer, you can give an area to many things at once:
+1. Push `Not set up yet`. Orac asks about one thing after the other, eg `Where is Bedroom Display?`
+2. Push its room. Home Assistant gets that area too. With `New room`, you make a new one, eg `Outside` for the lamps in the garden.
+3. Push `Hide it` for a thing that you do not want in Orac. It is then only on the page `Files`.
+
+The arrow beside the question leaves a thing for later. A push beside the card ends the questions, and `Not set up yet` brings back the rest. Was a room wrong? Give the thing another area in Home Assistant, and Orac follows.
+
+A room with nothing to push says "Garage is not set up yet.", eg when it has only a gate.
+
+Do you have very many things with no area? On a computer, Home Assistant gives an area to many at once:
 
 1. In Home Assistant, open `Settings`, `Devices & services`, and then `Devices`.
 2. Push the key with the small list, `Enter selection mode`, and choose what is in one room.
@@ -21,12 +29,23 @@ On a computer, you can give an area to many things at once:
 
 Orac shows them a few seconds later.
 
+## Your plugs and switches
+
+Orac does not know what a plug or a switch turns on. So after the rooms, it asks that too. If you have several, the first question is `Which ones are lamps?` A name such as `Hall Light` has its tick already. Look at each tick, and push `Save`, also when none of them is a lamp.
+
+Then Orac asks about each of the others, eg `What is Fan?`
+
+- **`A lamp`:** it goes on and off with the lights of its room.
+- **`It gets hot`,** eg a fan heater: Orac turns it off after 2 hours.
+- **`It stays on`,** eg a freezer: Orac asks before it turns it off.
+- **`It opens a door or a gate`:** it is only on the page `Files`, and Claude does not see it.
+- **`Something else`:** one push turns it on or off.
+
+Before the answer, a switch does nothing. Its tile says `What is it?`, and a push on it brings the question. Some plugs are an outlet for Home Assistant, eg those with Matter. They work before the answer, and Orac asks before it turns one off.
+
 ## The files of your house
 
-Each light, plug, switch, TV, player and speaker in your rooms has a small text file, and Orac writes it. In two cases, you change that file:
-
-- **For a plug or a switch,** because Orac does not know what it turns on. Write `type: light` for a lamp, also for a lamp behind a wall switch. Write `type: switch` for something that needs no care. With `type: heater`, for something that gets hot, Orac turns it off after 2 hours. Leave the file of a freezer as it is.
-- **For something else than what you see.** With the line `name: Big TV`, a TV gets that name. [This page](https://github.com/builtwith-orac/orac/blob/main/docs/files.md) has every line that a file can have.
+Each light, plug, switch, TV, player and speaker in your rooms has a small text file, and Orac writes it. Your answers are in there too. You change a file when you want something else than what you see. With the line `name: Big TV`, a TV gets that name. [This page](https://github.com/builtwith-orac/orac/blob/main/docs/files.md) has every line that a file can have.
 
 This is how you change a file:
 
@@ -34,7 +53,7 @@ This is how you change a file:
 2. Push the thing. You see the text of its file.
 3. Change the text, and push `Save`. It counts at once. If a line is wrong, the page says which one, and why. Often, `Fix it` writes the right line for you.
 
-With no `type`, Orac is careful, because a switch can open a gate, and a plug can hold a freezer. Most of them are then only on the page `Files`, as a darker tile. Nobody can turn them on or off, and Claude cannot either. That is so with Shelly, TP-Link, Tasmota, Z-Wave and most of Zigbee. Some plugs are an outlet for Home Assistant, eg those with Matter. They are on the other pages too, and Orac asks before it turns one off.
+**Was an answer wrong?** Change it in the file of that thing. Write `type: light` for a lamp, `type: heater` for what gets hot, or `type: switch` for anything else. With the line `ask: Off`, Orac asks before it turns the thing off. To bring back what you have hidden, push its darker tile on the page `Files`, and then `Delete`. Orac then asks about it again.
 
 **Do you have a Harmony Hub?** Orac writes no file for what is behind it. [This page](https://github.com/builtwith-orac/orac/blob/main/docs/harmony-hub.md) shows how you write them. Four short files give you a whole remote.
 
@@ -104,7 +123,7 @@ Orac does most commands at once, and says so in one short line, eg "Reading Lamp
 
 Orac asks aloud before these go off:
 
-- a thing that must stay on, eg a freezer, or a plug whose file has no `type` yet
+- a thing that must stay on, eg a freezer, or a plug of which nobody has said yet what it is
 - a whole room, if you are in another one
 - each whole room, if you speak to Home Assistant's app on a phone
 

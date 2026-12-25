@@ -30,8 +30,10 @@ You need a Linux computer that is always on, with [Docker and Compose](https://d
    - `HOME_ASSISTANT` stays as it is when Home Assistant runs on this same computer. If not, it is the address, eg `http://192.168.77.5:8123`. You find the number in Home Assistant, under `Settings`, `System` and `Network`. A name such as `homeassistant.local` often does not work inside Docker. If your browser opens Home Assistant only with `https`, write that address, eg `https://my-home.example.org:8123`. Orac needs a certificate there that every browser trusts, so one that you made yourself does not work.
 3. In the folder of that file, run `docker compose up --detach orac`.
 4. In a browser, open port 4650 of this computer, eg `http://my-computer.local:4650`. If the name does not work, take the address of the computer in its place. Push `Sign in with Home Assistant`, and sign in there as an administrator. You do that once, and then nobody at home has to sign in.
-5. Does Orac say "Bedroom is not set up yet." or "Orac is not set up yet."? Then your things have no area in Home Assistant, or they are plugs and switches that need one more line. The next two parts say what to do.
-6. Does a plug or a switch open a door, a gate or a garage in your home? Write `show: no` into its file now, as [The files of your house](#the-files-of-your-house) says. Else one push on Orac's page can open it.
+5. Does Orac say "20 devices are not set up yet.", or has its page `Rooms` a last row `Not set up yet`? Push `Set them up`, or that row. Orac then asks where each device is, and what is in a plug or behind a switch. The next two parts say more.
+6. Does a plug or a switch open a door, a gate or a garage in your home? Do not push its tile before you have given the answer `It opens a door or a gate`. Some plugs work before the answer, so one push could open the gate.
+
+**The browser in which you have signed in can change your house** for 30 days. Only there, you see `Not set up yet` on the page `Rooms`, and `Files` and `Sign out` behind the cog. In another browser, open `/files` at Orac's address, eg `http://my-computer.local:4650/files`, and sign in there. On a tablet that everybody uses, push `Sign out` when you are done.
 
 Everybody on your home network can then use Orac, also a guest. **Never open this port to the internet.**
 
@@ -39,9 +41,17 @@ Orac's page needs iOS or iPadOS 16.4, Chrome 111 or Firefox 128, or a later vers
 
 ## Your rooms
 
-Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TVs, players and speakers. A thing with no area is not in Orac. A new Home Assistant has areas such as `Bedroom`, and nothing is in them yet.
+Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TVs, players and speakers. In a new Home Assistant, most things have no area yet. Orac lists them at the end of the page `Rooms`, below `Not set up yet`. Only an administrator of Home Assistant sees that, in a browser that has signed in.
 
-On a computer, you can give an area to many things at once:
+1. Push `Not set up yet`. Orac asks about one thing after the other, eg `Where is Bedroom Display?`
+2. Push its room. Home Assistant gets that area too. With `New room`, you make a new one, eg `Outside` for the lamps in the garden.
+3. Push `Hide it` for a thing that you do not want in Orac. It is then only on the page `Files`.
+
+The arrow beside the question leaves a thing for later. A push beside the card ends the questions, and `Not set up yet` brings back the rest. Was a room wrong? Give the thing another area in Home Assistant, and Orac follows.
+
+A room with nothing to push says "Garage is not set up yet.", eg when it has only a gate.
+
+Do you have very many things with no area? On a computer, Home Assistant gives an area to many at once:
 
 1. In Home Assistant, open `Settings`, `Devices & services`, and then `Devices`.
 2. Push the key with the small list, `Enter selection mode`, and choose what is in one room.
@@ -49,22 +59,31 @@ On a computer, you can give an area to many things at once:
 
 Orac shows them a few seconds later.
 
+## Your plugs and switches
+
+Orac does not know what a plug or a switch turns on. So after the rooms, it asks that too. If you have several, the first question is `Which ones are lamps?` A name such as `Hall Light` has its tick already. Look at each tick, and push `Save`, also when none of them is a lamp.
+
+Then Orac asks about each of the others, eg `What is Fan?`
+
+- **`A lamp`:** it goes on and off with the lights of its room.
+- **`It gets hot`,** eg a fan heater: Orac turns it off after 2 hours.
+- **`It stays on`,** eg a freezer: Orac asks before it turns it off.
+- **`It opens a door or a gate`:** it is only on the page `Files`, and Claude does not see it.
+- **`Something else`:** one push turns it on or off.
+
+Before the answer, a switch does nothing. Its tile says `What is it?`, and a push on it brings the question. Some plugs are an outlet for Home Assistant, eg those with Matter. They work before the answer, and Orac asks before it turns one off.
+
 ## The files of your house
 
-Each light, plug, switch, TV, player and speaker in your rooms has a small text file, and Orac writes it. In two cases, you change that file:
-
-- **For a plug or a switch,** because Orac does not know what it turns on. Write `type: light` for a lamp, also for a lamp behind a wall switch. Write `type: switch` for something that needs no care. With `type: heater`, for something that gets hot, Orac turns it off after 2 hours. Leave the file of a freezer as it is.
-- **For something else than what you see.** With the line `name: Big TV`, a TV gets that name. [This page](files.md) has every line that a file can have.
+Each light, plug, switch, TV, player and speaker in your rooms has a small text file, and Orac writes it. Your answers are in there too. You change a file when you want something else than what you see. With the line `name: Big TV`, a TV gets that name. [This page](files.md) has every line that a file can have.
 
 This is how you change a file:
 
-1. Open `/files` at Orac's address, eg `http://my-computer.local:4650/files`. Push `Sign in with Home Assistant`, and sign in there as an administrator.
+1. In the browser in which you have signed in, push the cog on the page `Rooms`, and then `Files`.
 2. Push the thing. You see the text of its file.
 3. Change the text, and push `Save`. It counts at once. If a line is wrong, the page says which one, and why. Often, `Fix it` writes the right line for you.
 
-This browser stays signed in for 30 days. From then on, `Files` and `Sign out` are behind the cog on the page `Rooms`. On a tablet that everybody uses, push `Sign out` when you are done.
-
-With no `type`, Orac is careful, because a switch can open a gate, and a plug can hold a freezer. Most of them are then only on the page `Files`, as a darker tile. Nobody can turn them on or off, and Claude cannot either. That is so with Shelly, TP-Link, Tasmota, Z-Wave and most of Zigbee. Some plugs are an outlet for Home Assistant, eg those with Matter. They are on the other pages too, and Orac asks before it turns one off.
+**Was an answer wrong?** Change it in the file of that thing. Write `type: light` for a lamp, `type: heater` for what gets hot, or `type: switch` for anything else. With the line `ask: Off`, Orac asks before it turns the thing off. To bring back what you have hidden, push its darker tile on the page `Files`, and then `Delete`. Orac then asks about it again.
 
 **Do you have a Harmony Hub?** Orac writes no file for what is behind it. [This page](harmony-hub.md) shows how you write them. Four short files give you a whole remote.
 
@@ -144,7 +163,7 @@ If Orac's page does not open, take the address of the computer in place of its n
 
 `docker compose logs orac` shows what Orac says. It can say more: put `ORAC_DETAILED_LOG: "true"` under `environment`, and run `docker compose up --detach orac`. The log then has each push in your home, so take that line out again later.
 
-The page `Files` can say "Orac itself is not signed in as an administrator of Home Assistant." Then somebody else signed in at the start. Do one of these:
+Orac can say "Orac itself is not signed in as an administrator of Home Assistant." Then somebody else signed in at the start. Do one of these:
 
 - **They become an administrator:** you do that in Home Assistant, under `Settings` and `People`.
 - **You sign in for Orac:** first, they open their own profile in Home Assistant, and then `Security`. Under `Refresh tokens`, they delete the one with Orac's address. Orac's page then asks for a new sign-in, and that is yours.

@@ -9,7 +9,6 @@ You can change them on [Orac's page `Files`](#the-page-files), or with any text 
 Orac reads all these files, and it says what is wrong in one. It runs the lights, the plugs, the TVs, the players and the speakers, groups of them, and the activities of each room. The rest comes later:
 
 - **The activities for the whole house**, and a step of an activity for a light, a plug, a group or a room. The log names those that you have.
-- **A switch without `type`**, if Home Assistant does not call it an outlet. Orac does not show it with the other devices, because it can open a gate. The log names it, and its tile on the page `Files` is darker.
 - **`home assistant`** in the file of the house.
 
 ## The page `Files`
@@ -22,7 +21,7 @@ While you write, you see what the text makes, eg the remote of a TV. It is below
 
 - **A mistake** is at the top of the page. Push it, and its file opens at that line. The cog has a red mark until no file has a mistake any more.
 - **`Fix it`** comes with a message when Orac knows the right line. It writes that line into the text, and you push `Save`.
-- **A darker tile** is a thing that no other page shows. Open it, and push `Show it` and then `Save`. If it has no `Show it`, a line is wrong or missing, eg the `type` of a switch.
+- **A darker tile** is a thing that no other page shows. Open it, and push `Show it` and then `Save`. If it has no `Show it`, a line is wrong or missing.
 - **`Delete`** takes the file away. If the thing has an area in Home Assistant, Orac then makes a new file, and you can start again.
 - **`Where is Reading Lamp?`** is at the end of the page when the file and Home Assistant have that lamp in two rooms. Push the right room, and both have it there.
 
@@ -73,7 +72,7 @@ The path of a file is its id, eg `home/living-room/lamp`. The folders `activitie
 
 ## What Orac writes itself
 
-Orac writes a file for each light, plug, switch, TV, player and speaker that has an area in Home Assistant:
+Orac writes a file for each light, plug, switch, TV, player and speaker that has an area in Home Assistant. For one with no area, it first asks an administrator where it is. This is the file of a lamp:
 
 ```yaml
 type: light
@@ -82,7 +81,8 @@ entity: light.living_room_lamp
 
 - **The folder** is the one of its area, eg `living-room`. Each area gets a folder, also one with nothing in it.
 - **The name** is the one in Home Assistant, without the room in front. So `Living Room Lamp` gets the file `lamp.device`, and a second one gets `lamp-2.device`. Only `Living Room Lights` keeps all of its name, because each room has a group `Lights` from Orac.
-- **The type** comes from Home Assistant too, eg `apple-tv`. For a plug or a switch, Orac leaves `type` out, because only you know what is in it. Write it yourself, eg `type: light` for a lamp. For all plugs of one make, [a type of your own](#all-plugs-of-one-make) can say it.
+- **The type** comes from Home Assistant too, eg `apple-tv`. For a plug or a switch, Orac asks an administrator, and writes [the answer](#a-plug-or-a-switch) into the file. For all plugs of one make, [a type of your own](#all-plugs-of-one-make) can say it, and then nobody is asked.
+- **What you hide** with the answer `Hide it` has its file in the folder `anywhere`, with the line `show: no`. Push `Delete` on the page of that file, and Orac asks about the thing again.
 
 A scene and a script get no file. Neither does a thing that is hidden or disabled in Home Assistant.
 
@@ -153,7 +153,7 @@ All of this is YAML, so other programs can read it too. A panel (`.orac`) is the
 
 <!-- end -->
 
-A device needs `type` and `entity`, or `type`, `hub` and `hub name`. A plug or a switch can go without `type`. If Home Assistant calls it an outlet, it works, and Orac asks before its Off, because it can be a freezer. To see what Home Assistant calls it, open the settings of the plug there, and look at `Show as`. Orac leaves any other one alone, because it can open a door or a gate. For an outlet that does that, write `show: no`. A group needs `all` or `devices`.
+A device needs `type` and `entity`, or `type`, `hub` and `hub name`. A plug or a switch can go without `type` until somebody has said [what it is](#a-plug-or-a-switch). A group needs `all` or `devices`.
 
 `config/home/tv-room/samsung-tv.device`:
 
@@ -174,6 +174,22 @@ keys:
 inputs:
   Record Player: Aux
 ```
+
+### A plug or a switch
+
+Only a person knows what a plug or a switch turns on. So Orac asks an administrator, and writes the answer into the file:
+
+| Answer                      | What stands in the file       | What it means                                               |
+| --------------------------- | ----------------------------- | ----------------------------------------------------------- |
+| `A lamp`                    | `type: light`                 | It goes on and off with the lights of its room.             |
+| `It gets hot`               | `type: heater`                | It goes off by itself after 2 hours.                        |
+| `It stays on`               | `type: switch` and `ask: Off` | Orac asks before it goes off.                               |
+| `It opens a door or a gate` | `show: no`                    | It is only on the page `Files`, and Claude does not see it. |
+| `Something else`            | `type: switch`                | One push turns it on or off.                                |
+
+Before the answer, its file has no `type`. Then a switch does nothing, because it can open a door or a gate, and its tile says `What is it?`. What Home Assistant calls an outlet works at once, and Orac asks before its Off, because it can be a freezer. To see what Home Assistant calls it, open the settings of the plug there, and look at `Show as`.
+
+You can also write these lines yourself, and Orac then asks nothing.
 
 ### A thing that must stay on
 

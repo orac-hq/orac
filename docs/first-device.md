@@ -1,6 +1,6 @@
 # Your first device
 
-Connect a device to Home Assistant, and give it an area there. Then it is in Orac too, in the room with that name. Most devices need nothing more.
+Connect a device to Home Assistant. If it has an area there, it is in Orac too, in the room with that name. If not, Orac asks an administrator where it is. For a plug or a switch, Orac also asks what it is. Most devices need nothing more.
 
 This page gives one lamp another name and another panel. You can do it in [the made-up house](../README.md#try-the-made-up-house) first, because nothing real moves there. [The files of a house](files.md) has every line and every word that you can write.
 
