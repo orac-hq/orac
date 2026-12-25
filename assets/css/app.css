@@ -1979,10 +1979,12 @@ body {
     background: var(--color-brick);
   }
 
+  /* A person can copy them, eg a letter that Orac wrote. */
   .line-person,
   .line-claude {
     overflow-wrap: anywhere;
     white-space: pre-line;
+    user-select: text;
   }
 
   .line-claude {
@@ -2436,7 +2438,7 @@ body {
   }
 
   /* Lines for another program than Orac. */
-  .lines {
+  .to-copy {
     grid-column: 1 / -1;
     border-radius: 0.75rem;
     padding: 0.625rem 0.875rem;
@@ -2450,7 +2452,7 @@ body {
   }
 
   /* A browser marks words for a light page, and here they would be dark on dark. */
-  :is(.lines, .file-text > textarea)::selection {
+  :is(.line-person, .line-claude, .to-copy, .file-text > textarea)::selection {
     background: var(--color-quiet);
     color: var(--color-ink);
   }

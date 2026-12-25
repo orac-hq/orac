@@ -60,8 +60,8 @@ export default {
     hear("ask", () => this.ask(), {signal: this.ears.signal})
     // A window that loses the keyboard does not hear a button come up.
     on("blur", () => this.letAllGo())
-    // A long press holds a key. It must not open the menu of the browser. A person can copy a word out of a message.
-    on("contextmenu", event => event.target.closest("textarea, .says-what") || event.preventDefault())
+    // A long press holds a key. It must not open the menu of the browser. A person can copy a word out of a message or the chat.
+    on("contextmenu", event => event.target.closest("textarea, .says-what, .line-person, .line-claude") || event.preventDefault())
     // The card with a question came, or it goes (OracWeb.Screens.question_card).
     on("question", ({target: {firstElementChild: card}}) => this.question = {at: performance.now(), card: card.getBoundingClientRect()})
     on("back", ({target, detail: {dispatcher: question}}) => this.back(question, target))

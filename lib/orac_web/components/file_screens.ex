@@ -216,7 +216,7 @@ defmodule OracWeb.FileScreens do
       <p class="says-what">
         Home Assistant keeps what you type on a TV for 10 days. These lines in its configuration.yaml stop that after a restart:
       </p>
-      <pre id="lines-to-copy" class="lines" phx-no-format>{KeptTexts.lines()}</pre>
+      <pre id="lines-to-copy" class="to-copy" phx-no-format>{KeptTexts.lines()}</pre>
       <.trouble :if={@trouble}>{@trouble}</.trouble>
       <div class="answers">
         <button
