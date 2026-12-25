@@ -58,6 +58,25 @@ defmodule OracWeb.LogTest do
     refute log =~ "the news"
   end
 
+  test "invariant: a key that the house refuses has its name on one line, and a number has none",
+       %{page: page} do
+    log =
+      capture_log([level: :warning], fn ->
+        render_hook(page, "press", %{"key" => "digit_7"})
+        render_hook(page, "press", %{"key" => "up\nThe house is on fire"})
+
+        render_hook(page, "push", %{
+          "room" => "home/the-den",
+          "tile" => "up\nThe house is on fire"
+        })
+      end)
+
+    assert log =~ "The house refused a number for"
+    assert log =~ ~S(The house refused "up\nThe house is on fire" for)
+    refute log =~ "digit_7"
+    refute log =~ "\nThe house is on fire"
+  end
+
   test "success: it names the keys, the times and the rooms, for whoever looks for a fault", %{
     page: page
   } do

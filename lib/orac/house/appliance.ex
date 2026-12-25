@@ -319,6 +319,17 @@ defmodule Orac.House.Appliance do
       (hub != nil and hub == %{entity: entity, name: data[:device]})
   end
 
+  @doc "Whether this action is what one of its keys for a number sends."
+  @spec number?(t(), HomeAssistant.action()) :: boolean()
+  def number?(appliance, action) do
+    uses = appliance |> uses() |> Map.take(Key.numbers())
+    Enum.any?(uses, fn {_key, use} -> sends?(use, action) end)
+  end
+
+  defp sends?({:direct, use, other}, action), do: sends?(use, action) or sends?(other, action)
+  defp sends?({:if, _condition, use}, action), do: use == action
+  defp sends?(use, action), do: use == action
+
   @doc """
   The steps of a push for one key of this device, eg the On of a player. There are none for a key that it does not have.
 

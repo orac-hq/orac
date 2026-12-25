@@ -26,7 +26,7 @@ defmodule OracWeb.HouseLive do
 
   alias Orac.{Chat, Editor, Files, HomeAssistant, House, KeptTexts, SetUp}
   alias Orac.HomeAssistant.SignIn
-  alias Orac.House.{Device, Panel, Room, Tile}
+  alias Orac.House.{Device, Key, Panel, Room, Tile}
   alias OracWeb.{AppKeys, Buttons, Doors, HiddenRooms, NewDevices, Question, Ring, RoomOrder}
   alias OracWeb.{SentText, SettingUp, SetUpScreens, Tiles}
 
@@ -217,7 +217,7 @@ defmodule OracWeb.HouseLive do
   # A finger on a key. The keys of the page can be others by now.
   def handle_event("press", %{"key" => name}, socket) do
     case Enum.find(thing(socket.assigns).has, &(to_string(&1) == name)) do
-      nil -> {:noreply, log_refusal(socket, name, :no_such_key)}
+      nil -> {:noreply, log_refusal(socket, Key.for_log(name), :no_such_key)}
       key -> {:noreply, hold(socket, name, key)}
     end
   end
@@ -374,7 +374,7 @@ defmodule OracWeb.HouseLive do
   defp confirm(socket, {:key, target, key}) do
     case House.confirm_tap(target, key, socket.assigns.house) do
       {:ok, _ref} -> socket
-      {:error, reason} -> log_refusal(socket, key, reason)
+      {:error, reason} -> log_refusal(socket, Key.for_log(key), reason)
     end
   end
 
@@ -888,7 +888,7 @@ defmodule OracWeb.HouseLive do
         socket |> assign(ring: place, refused: nil) |> ask({:push, place})
 
       {:error, reason} ->
-        socket |> assign(ring: place, refused: of) |> log_refusal(id, reason)
+        socket |> assign(ring: place, refused: of) |> log_refusal(inspect(id), reason)
     end
   end
 
@@ -916,7 +916,7 @@ defmodule OracWeb.HouseLive do
     case House.press(target, key, socket.assigns.house) do
       :ok -> update(socket, :held, &Map.put(&1, by, {target, key}))
       {:error, :asks} -> ask(socket, {:key, target, key})
-      {:error, reason} -> log_refusal(socket, key, reason)
+      {:error, reason} -> log_refusal(socket, Key.for_log(key), reason)
     end
   end
 

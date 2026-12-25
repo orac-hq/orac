@@ -356,6 +356,10 @@ defmodule Orac.House.Plan do
       )
   end
 
+  @doc "Whether an action is what a key for a number sends, on any device of the room."
+  @spec number?(t(), HomeAssistant.action()) :: boolean()
+  def number?(plan, action), do: Enum.any?(things(plan), &Appliance.number?(&1, action))
+
   @doc "Whether an action is a wake for a player that can sleep on, as `Orac.House.Appliance.wakes/1` says."
   @spec wakes?(t(), HomeAssistant.action()) :: boolean()
   def wakes?(plan, action), do: Enum.any?(plan.tiles, &match?(%{wakes: %{action: ^action}}, &1))

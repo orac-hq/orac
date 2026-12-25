@@ -1767,7 +1767,7 @@ defmodule Orac.HouseTest do
                ~s(refused apple_tv.set_keyboard_text for remote.snug_apple_tv: "No text field)
 
       assert log =~ "remote.snug_apple_tv: an error that it did not expect"
-      assert log =~ ~s(Not taken: text for "home/the-snug", by Apple TV)
+      assert log =~ ~s(Not taken: :text for "home/the-snug", by Apple TV)
       refute log =~ "the news"
     end
 
@@ -1784,6 +1784,43 @@ defmodule Orac.HouseTest do
 
       assert log =~
                ~s|refused remote.send_command for remote.snug_apple_tv: "readexactly() called"|
+    end
+  end
+
+  # A person can type a PIN with the numbers.
+  describe "a key for a number, in the log" do
+    test "invariant: nothing says which one it was, also when Home Assistant repeats it", %{
+      test: test
+    } do
+      house =
+        start_house(test,
+          den: [television: "  5: Five\n"],
+          rooms: [snug([:roku], roku: "keys:\n  5: Lit_Five\n")],
+          activity: "Watch TV",
+          answers: :by_hand
+        )
+
+      say_all(house, snug_reports(:roku, "idle"))
+
+      for {room, remote, device} <- [
+            {"home/the-den", "remote.den", "Television"},
+            {"home/the-snug", "remote.snug_roku", "Roku"}
+          ] do
+        log =
+          capture_log(fn ->
+            tap(house, room, :digit_5)
+            [five] = sent()
+            say(house, {:refused, five, {:unexpected, "no idea what '#{five.data.command}' is"}})
+            pass(house, 0)
+          end)
+
+        assert log =~
+                 "refused remote.send_command for #{remote}: an error that it did not expect"
+
+        assert log =~ ~s(Not taken: a number for "#{room}", by #{device})
+        refute log =~ "Five"
+        refute log =~ "digit"
+      end
     end
   end
 

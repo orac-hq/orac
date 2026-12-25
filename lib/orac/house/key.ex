@@ -108,6 +108,7 @@ defmodule Orac.House.Key do
              input_component_1)a
   @playing ~w(play pause play_pause stop skip_back skip_forward)a
   @turns_off [:power, :power_off, :sleep]
+  @numbers ~w(digit_0 digit_1 digit_2 digit_3 digit_4 digit_5 digit_6 digit_7 digit_8 digit_9)a
 
   @type t :: atom()
 
@@ -130,6 +131,10 @@ defmodule Orac.House.Key do
   @doc "The keys for what plays that Home Assistant has an action for, as `Orac.House.PlayKeys` says."
   @spec playing() :: [t()]
   def playing, do: @playing
+
+  @doc "The keys for the numbers. A person can type a PIN with them."
+  @spec numbers() :: [t()]
+  def numbers, do: @numbers
 
   @doc "Whether a press of this key can turn its device off. One key for on and off counts too."
   @spec turns_off?(t()) :: boolean()
@@ -155,4 +160,17 @@ defmodule Orac.House.Key do
   end
 
   def parse(_name), do: {:error, :no_such_key}
+
+  @doc """
+  A key as the log has it, eg `":volume_up"`. The log does not say which number it was, because a person can type a PIN.
+
+  A page of a browser can send any text as the name of a key. It stays on its line of the log.
+  """
+  @spec for_log(t() | String.t()) :: String.t()
+  for key <- @numbers do
+    def for_log(unquote(key)), do: "a number"
+    def for_log(unquote(Atom.to_string(key))), do: "a number"
+  end
+
+  def for_log(key), do: inspect(key)
 end

@@ -30,7 +30,7 @@ defmodule Orac.House.Server do
 
   alias Orac.{Clock, Files}
   alias Orac.HomeAssistant.Allowed
-  alias Orac.House.{Keyboard, Light, Line, OnSince, Plan, State}
+  alias Orac.House.{Key, Keyboard, Light, Line, OnSince, Plan, State}
 
   # In milliseconds. Most of these times come from measurements on real devices, with some room for slower ones.
   #
@@ -389,15 +389,19 @@ defmodule Orac.House.Server do
   end
 
   defp hear(state, {:refused, action, reason}) do
-    why = why(reason, Keyboard.types?(action))
+    why = why(reason, secret?(state, action))
     Logger.warning("Home Assistant refused #{action.service} for #{action.entity}: #{why}")
     answer(state, action, :refused)
   end
 
-  # A text that a person typed can be a password, and the words of such an error can have it in them.
+  # The words of such an error can have the text or the command in them.
   defp why({:unexpected, _words}, true), do: "an error that it did not expect"
   defp why({:unexpected, words}, false), do: inspect(words)
-  defp why(reason, _types?), do: inspect(reason)
+  defp why(reason, _secret?), do: inspect(reason)
+
+  # A text that a person typed can be a password, and the numbers can be a PIN.
+  defp secret?(state, action),
+    do: Keyboard.types?(action) or Enum.any?(state.plans, &Plan.number?(&1, action))
 
   # Most devices get their keys at once. So the same action can be out more than once.
   defp answer(state, action, result) do
@@ -666,7 +670,8 @@ defmodule Orac.House.Server do
   # of its repeats that are out already.
   defp say_not_taken(state, {press, {caller, target, what}} = asker, action) do
     name = Enum.find_value(state.plans, &Plan.name_of(&1, action))
-    Logger.warning("Not taken: #{what} for #{inspect(target)}, by #{name || "no device"}")
+    key = Key.for_log(what)
+    Logger.warning("Not taken: #{key} for #{inspect(target)}, by #{name || "no device"}")
     send(caller, not_taken(press, target, what, name))
     state |> forget(asker) |> stop(press)
   end
