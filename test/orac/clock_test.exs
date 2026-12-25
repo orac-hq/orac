@@ -8,7 +8,8 @@ defmodule Orac.ClockTest do
   @noon ~N[2026-02-03 12:00:00]
 
   test "success: a moment is by the same clock as the time of now" do
-    assert NaiveDateTime.diff(Clock.now(), Clock.at(DateTime.utc_now())) in 0..1
+    before = Clock.at(DateTime.utc_now())
+    assert NaiveDateTime.diff(Clock.now(), before) in 0..1
   end
 
   describe "the time zone" do
