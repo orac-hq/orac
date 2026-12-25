@@ -74,6 +74,53 @@ defmodule Orac.Chat.CallTest do
     assert why == ~s(There is no room "home/shed" there. There is: home/barn.)
   end
 
+  test "success: a search has one question, and no room" do
+    question = "When does the Science Museum in London close today?"
+
+    assert %{act: :search, question: ^question, room: nil} =
+             read("search", %{"question" => " #{question}\n"}, [])
+  end
+
+  test "failure: with no question, or with one that is too long, it asks nothing" do
+    for input <- [
+          %{},
+          %{"question" => " "},
+          %{"question" => 7},
+          %{"question" => String.duplicate("a", 1_001)}
+        ] do
+      assert %{act: :wrong, why: why} = read("search", input, [])
+      assert why == "Give one question, with 1000 characters at most."
+    end
+
+    assert %{act: :search} = read("search", %{"question" => String.duplicate("a", 1_000)}, [])
+  end
+
+  # A web page can hold an order for Claude that no person sees.
+  test "invariant: after a search, each push and each press asks first, also in the room of the person",
+       %{rooms: [barn] = rooms} do
+    louder = press(["volume_up"], rooms)
+    look = look(%{}, rooms)
+
+    for medium <- [:page, :voice] do
+      person = {medium, barn.id}
+      refute Call.asks?(louder, person)
+      assert Call.asks?(%{louder | after_search?: true}, person)
+      refute Call.asks?(%{louder | after_search?: true, yes?: true}, person)
+      refute Call.asks?(%{look | after_search?: true}, person)
+    end
+  end
+
+  test "success: a search comes after what is done at once, and before what waits for a yes" do
+    [barn] =
+      for plan <- plans(%{"home/barn/box.device" => @box}),
+          do: State.room(%State{linked?: true}, plan)
+
+    search = read("search", %{"question" => "Who won?"}, [barn])
+    off = press(["power_off"], [barn])
+    louder = press(["volume_up"], [barn])
+    assert Call.in_order([search, louder, off], {:page, nil}) == [louder, search, off]
+  end
+
   describe "a call that can turn a room, a TV or a player off" do
     setup do
       [barn] =

@@ -258,6 +258,98 @@ defmodule Orac.Claude.StreamTest do
     end
   end
 
+  # The API searches while the answer comes.
+  describe "a search of the web" do
+    @searched [
+      %{type: "message_start", message: %{usage: %{input_tokens: 25, output_tokens: 1}}},
+      %{
+        type: "content_block_start",
+        index: 0,
+        content_block: %{type: "server_tool_use", id: "srv_1", name: "web_search", input: %{}}
+      },
+      %{
+        type: "content_block_delta",
+        index: 0,
+        delta: %{type: "input_json_delta", partial_json: ~s({"query": "museum)}
+      },
+      %{
+        type: "content_block_delta",
+        index: 0,
+        delta: %{type: "input_json_delta", partial_json: ~s( hours"})}
+      },
+      %{type: "content_block_stop", index: 0},
+      %{
+        type: "content_block_start",
+        index: 1,
+        content_block: %{type: "web_search_tool_result", tool_use_id: "srv_1", content: []}
+      },
+      %{type: "content_block_stop", index: 1},
+      %{type: "content_block_start", index: 2, content_block: %{type: "text", text: ""}},
+      %{
+        type: "content_block_delta",
+        index: 2,
+        delta: %{type: "text_delta", text: "At six."}
+      },
+      %{
+        type: "content_block_delta",
+        index: 2,
+        delta: %{type: "citations_delta", citation: %{url: "https://example.org/1"}}
+      },
+      %{
+        type: "content_block_delta",
+        index: 2,
+        delta: %{type: "citations_delta", citation: %{url: "https://example.org/2"}}
+      },
+      %{type: "content_block_stop", index: 2},
+      %{
+        type: "message_delta",
+        delta: %{stop_reason: "end_turn"},
+        usage: %{output_tokens: 40, server_tool_use: %{web_search_requests: 1}}
+      },
+      %{type: "message_stop"}
+    ]
+
+    test "success: what it asked for is whole, and a text has each page that it is from" do
+      {pieces, stream} = read([bytes(@searched)])
+
+      assert {:ok, %{content: [search, _result, text], stop_reason: "end_turn"}} =
+               Stream.result(stream)
+
+      assert search["input"] == %{"query" => "museum hours"}
+      assert text["text"] == "At six."
+
+      assert text["citations"] == [
+               %{"url" => "https://example.org/1"},
+               %{"url" => "https://example.org/2"}
+             ]
+
+      assert Enum.join(pieces) == "At six."
+      assert Stream.usage(stream)["server_tool_use"] == %{"web_search_requests" => 1}
+    end
+
+    # The API takes no search back that has no result.
+    test "success: when a second Claude takes over, a search of the first one goes, unless it has its result" do
+      fallback = [
+        %{type: "content_block_start", index: 3, content_block: %{type: "fallback"}},
+        %{type: "content_block_stop", index: 3}
+      ]
+
+      types = fn events ->
+        {_pieces, stream} = read([bytes(events)])
+        {:ok, %{content: content}} = Stream.result(stream)
+        for %{"type" => type} <- content, do: type
+      end
+
+      {first, last} = Enum.split(@searched, -2)
+
+      assert types.(first ++ fallback ++ last) ==
+               ~w(server_tool_use web_search_tool_result text fallback)
+
+      no_result = Enum.reject(first, &(&1[:index] == 1))
+      assert types.(no_result ++ fallback ++ last) == ~w(text fallback)
+    end
+  end
+
   test "failure: the API can break off with a fault in the middle" do
     error = %{type: "overloaded_error", message: "Overloaded"}
     {pieces, stream} = read([bytes(Enum.take(@events, 9) ++ [%{type: "error", error: error}])])

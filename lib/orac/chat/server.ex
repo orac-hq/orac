@@ -11,10 +11,15 @@ defmodule Orac.Chat.Server do
     what asks first gets there only by a yes.
   - `{:press, press}`: the keys of one call. They go out one after the other.
   - `{:weather, asked}`: the forecast of Home Assistant. A process of its own asks for that too.
+  - `{:search, asked}`: an answer of the web (`Orac.Chat.Search`), and that also has a process of its own.
+  - `:offer`: a yes or a no of a person who speaks, before a search.
   - `{:settle, next}`: the word of a thing that it is on or off now.
   - `nil`: the next message of the person.
 
   A push does not hold up a turn. The chat watches the tile, and changes the line of that push when the tile does.
+
+  At a page, Claude reads what a search has found, and answers with it. From then on, each of its calls for this message asks
+  the person. The next message begins a new conversation with what the page shows, so no word of the web stays in it.
 
   ## By voice
 
@@ -27,6 +32,9 @@ defmodule Orac.Chat.Server do
     sentence takes the place of the question, and with none, the turn ends.
   - A key can come late, after a start. Nobody waits for that. The answer goes out at once, and the key later.
   - When the listener ends before it has its answer, the person has taken the sentence back, and nothing more goes out.
+  - A search of the web comes last, and its answer goes to the person and not to Claude. So the Claude with the buttons never
+    acts on a word of the web that nobody has heard. Before the search, the app asks aloud, unless the person's own words ask for
+    one.
   - The chat waits less for an answer of Claude, because nothing tells the person meanwhile that something happens.
 
   `Orac.Chat.Turn` keeps the conversation as Claude gets it, and `Orac.Chat.Prompt` has the words for Claude.
@@ -37,7 +45,7 @@ defmodule Orac.Chat.Server do
   require Logger
 
   alias Orac.{Chat, Clock, HomeAssistant, House, Weather}
-  alias Orac.Chat.{Aloud, Call, Prompt, Reply, Turn, Words}
+  alias Orac.Chat.{Aloud, Call, Prompt, Reply, Search, Turn, Words}
   alias Orac.Claude.Model
   alias Orac.House.Room
 
@@ -50,10 +58,12 @@ defmodule Orac.Chat.Server do
   # a key after 2.5 seconds, and `taken` is for the case that no word comes at all, eg because Home Assistant hangs.
   #
   # `answer` is for one whole answer of Claude, and a long letter takes two minutes. The link to Claude ends by itself before
-  # that, unless something else in it hangs. Home Assistant answers a question about the weather at once, unless it hangs.
+  # that, unless something else in it hangs. Home Assistant answers a question about the weather at once, unless it hangs. The web
+  # needs three to ten seconds, and more when one search is not enough.
   @timing %{
     answer: 240_000,
     weather: 10_000,
+    search: 60_000,
     question: 60_000,
     key_comes: 30_000,
     next_key: 300,
@@ -67,11 +77,14 @@ defmodule Orac.Chat.Server do
   # nobody can come back to the old one.
   #
   # `silence` is the longest time in which nothing of an answer comes. A short command has its whole answer after one or two
-  # seconds. One for the whole house has many calls, and Claude can write for longer than this.
+  # seconds. One for the whole house has many calls, and Claude can write for longer than this. The web is slower, and the person
+  # knows that Orac searches. So `search` and `search_silence` are longer than the same two for an answer.
   @timing_of_the_voice %{
     silence: 8_000,
     answer: 20_000,
     weather: 4_000,
+    search_silence: 12_000,
+    search: 25_000,
     question: 30_000,
     settle: 4_000,
     forget: 600_000
@@ -259,6 +272,20 @@ defmodule Orac.Chat.Server do
       ),
       do: {:noreply, state |> end_weather({:error, :no_answer}) |> show()}
 
+  def handle_info({:searching, ref}, %{step: {:search, %{ref: ref}}} = state),
+    do: {:noreply, wait_for_the_web(state)}
+
+  def handle_info({request, found}, %{step: {:search, %{task: %{ref: request}}}} = state) do
+    Process.demonitor(request, [:flush])
+    {:noreply, state |> end_search(found) |> show()}
+  end
+
+  def handle_info(
+        {:DOWN, request, :process, _pid, _reason},
+        %{step: {:search, %{task: %{ref: request}}}} = state
+      ),
+      do: {:noreply, state |> end_search({:error, :other}) |> show()}
+
   def handle_info({:DOWN, ref, :process, pid, _reason}, %{listener: {pid, ref}} = state),
     do: {:noreply, state |> take_back() |> show()}
 
@@ -320,20 +347,32 @@ defmodule Orac.Chat.Server do
     end
   end
 
+  defp hear_person(%{step: :offer} = state, text, room_id) do
+    case Reply.read(text, :search) do
+      :yes -> state |> stop_time(:question) |> search_aloud()
+      :no -> state |> stop_time(:question) |> end_offer(:said_no, {:says, "All right."})
+      :other -> state |> leave(:new_message) |> begin(text, room_id)
+    end
+  end
+
   defp hear_person(state, text, room_id),
     do: state |> leave(:new_message) |> begin(text, room_id)
 
   defp begin(state, text, room_id) do
     rooms = House.rooms(state.house)
     person = {state.medium, room_id}
-    %{country: country} = House.region(state.house)
-    moment = %{time: state.now.(), zone: Clock.zone(), country: country, stopped?: state.stopped?}
-    turn = Turn.new(state.history, person, Prompt.message(text, rooms, person, moment))
+    turn = Turn.new(state.history, person, Prompt.message(text, rooms, person, moment(state)))
+    turn = %{turn | may_search?: Reply.wants_a_search?(text)}
     system = state.system || Prompt.system(rooms, state.medium)
 
     %{state | rooms: rooms, turn: turn, system: system, stopped?: false}
     |> add_line(%{kind: :person, text: text})
     |> ask_claude()
+  end
+
+  defp moment(state) do
+    %{country: country} = House.region(state.house)
+    %{time: state.now.(), zone: Clock.zone(), country: country, stopped?: state.stopped?}
   end
 
   defp ask_claude(%{claude: {module, opts}} = state) do
@@ -387,7 +426,7 @@ defmodule Orac.Chat.Server do
 
   # At a page, each message needs an answer that a person can see.
   defp finish_the_page(state, content) do
-    if match?(%{kind: :person}, List.last(state.lines)),
+    if List.last(state.lines).kind in [:person, :searched],
       do: trouble(state, :other),
       else: end_turn(state, Turn.finish(state.turn, content).messages)
   end
@@ -396,7 +435,7 @@ defmodule Orac.Chat.Server do
   defp finish(state, content) do
     turn = Turn.finish(state.turn, content)
     history = if turn.text == "" and turn.answers == 0, do: turn.before, else: turn.messages
-    speak(%{state | turn: turn}, {:end, {:says, ""}, history})
+    end_aloud(%{state | turn: turn}, history)
   end
 
   defp send_back(state, content) do
@@ -415,6 +454,10 @@ defmodule Orac.Chat.Server do
     |> add_line(%{kind: :trouble, reason: reason})
     |> speak({:end, {:trouble, Words.trouble(reason)}, history})
   end
+
+  # Nobody can take something out of a conversation with Claude. So after a search, the next message begins a new one.
+  defp end_turn(%{turn: %{searched?: true}} = state, _history),
+    do: %{state | history: Prompt.again(state.lines), system: nil, turn: nil, step: nil}
 
   defp end_turn(state, history), do: %{state | history: history, turn: nil, step: nil}
 
@@ -440,6 +483,9 @@ defmodule Orac.Chat.Server do
 
   defp say_aloud(state, {:end, answer, history}),
     do: state |> reply(answer) |> end_turn(history)
+
+  defp say_aloud(state, :offer),
+    do: set_time(%{reply(state, {:asks, Words.offer()}) | step: :offer}, :question)
 
   defp say_aloud(state, {:ask, calls}) do
     state = open_question(state, calls)
@@ -469,7 +515,7 @@ defmodule Orac.Chat.Server do
   # By voice, Claude goes on only when it has to see what came of a call, and when somebody still listens.
   defp go_on(%{medium: :voice, turn: turn, listener: listener} = state)
        when listener == nil or not turn.goes_on?,
-       do: speak(state, {:end, {:says, ""}, turn.messages})
+       do: end_aloud(state, turn.messages)
 
   defp go_on(state),
     do: if(Turn.more?(state.turn), do: ask_claude(state), else: trouble(state, :too_much))
@@ -492,6 +538,15 @@ defmodule Orac.Chat.Server do
     end
   end
 
+  # By voice, that comes after all the rest.
+  defp begin_call(%{medium: :voice} = state, %{act: :search} = call),
+    do: done(state, call, :search_comes)
+
+  defp begin_call(state, %{act: :search, question: question} = call) do
+    state = add_line(state, %{kind: :searched, text: question, result: :doing})
+    search(state, question, %{call: call, line: newest(state)})
+  end
+
   defp begin_call(state, call) do
     if Call.asks?(call, state.turn.person),
       do: ask_person(state, call),
@@ -503,6 +558,60 @@ defmodule Orac.Chat.Server do
 
   defp end_weather(%{step: {:weather, %{call: call}}} = state, weather),
     do: state |> stop_time(:weather) |> done(call, {:weather, weather})
+
+  ## The web
+
+  # What Claude wants to ask the web comes last. When the person's own words ask for a search, nobody has to ask them.
+  defp end_aloud(%{turn: %{questions: []}} = state, history),
+    do: speak(state, {:end, {:says, ""}, history})
+
+  defp end_aloud(%{listener: nil} = state, _history),
+    do: end_turn(state, Turn.searched(state.turn, :no_answer).messages)
+
+  defp end_aloud(%{turn: %{may_search?: true}} = state, _history), do: search_aloud(state)
+  defp end_aloud(state, _history), do: speak(state, :offer)
+
+  defp search_aloud(state), do: search(state, Turn.question(state.turn), %{})
+
+  # `about` has the call and the line that wait for the answer. By voice, nothing does but the person.
+  defp search(%{medium: medium, claude: claude} = state, question, about) do
+    {chat, ref, moment} = {self(), make_ref(), moment(state)}
+    tell = fn _piece -> send(chat, {:searching, ref}) end
+    work = fn -> Search.ask(question, medium, moment, claude, tell) end
+    task = Task.Supervisor.async_nolink(Orac.Chat.Requests, work)
+
+    %{state | step: {:search, Map.merge(about, %{task: task, ref: ref})}}
+    |> set_time(:search)
+    |> wait_for_the_web()
+  end
+
+  defp wait_for_the_web(%{medium: :page} = state), do: state
+  defp wait_for_the_web(state), do: set_time(state, :search_silence)
+
+  defp search_is_over(state), do: state |> stop_time(:search) |> stop_time(:search_silence)
+
+  defp end_search(%{step: {:search, %{call: call, line: line}}} = state, found) do
+    result = if match?({:ok, _answer}, found), do: :ok, else: :failed
+
+    state
+    |> search_is_over()
+    |> change_line(line, result: result)
+    |> done(call, {:searched, found})
+  end
+
+  defp end_search(state, found) do
+    answer =
+      case found do
+        {:ok, answer} -> {:says, Search.aloud(answer)}
+        {:error, reason} -> {:trouble, Words.no_search(reason)}
+      end
+
+    state |> search_is_over() |> end_offer({:searched, found}, answer)
+  end
+
+  # Claude hears what the person has heard, but only with their next sentence.
+  defp end_offer(%{turn: turn} = state, outcome, {_kind, words} = answer),
+    do: state |> reply(answer) |> end_turn(Turn.searched(turn, outcome, words).messages)
 
   ## The question before something goes off
 
@@ -562,6 +671,15 @@ defmodule Orac.Chat.Server do
     leave_turn(state, Turn.result(state.turn, call, why, state.now.()), why)
   end
 
+  defp leave(%{step: {:search, %{call: call, line: line}}} = state, why) do
+    stop_request(state)
+    state = state |> search_is_over() |> change_line(line, result: :failed)
+    leave_turn(state, Turn.result(state.turn, call, why, state.now.()), why)
+  end
+
+  defp leave(%{step: :offer} = state, why),
+    do: state |> stop_time(:question) |> end_turn(Turn.searched(state.turn, why).messages)
+
   # Only a person who stops it gets here. What Claude has written so far is its answer then.
   defp leave(%{step: {:claude, %{line: line}}} = state, _why) do
     stop_request(state)
@@ -572,8 +690,10 @@ defmodule Orac.Chat.Server do
 
   defp leave(state, _nothing_waits), do: state
 
-  defp leave_turn(state, turn, why),
-    do: end_turn(state, (turn |> Turn.leave(why, state.now.()) |> Turn.close()).messages)
+  defp leave_turn(state, turn, why) do
+    turn = turn |> Turn.leave(why, state.now.()) |> Turn.close() |> Turn.searched(why)
+    end_turn(state, turn.messages)
+  end
 
   # What waited for a change of the rooms. A question can stay open at a page for a minute, and the room goes off meanwhile.
   defp look_again(%{medium: :page, step: {:question, %{off?: false, calls: [call]}}} = state) do
@@ -791,8 +911,10 @@ defmodule Orac.Chat.Server do
         state
 
       text ->
-        state = add_line(state, %{kind: :claude, text: text})
-        %{state | step: {:claude, %{asked | line: newest(state)}}}
+        %{turn: turn} = state
+        state = add_line(state, %{kind: :claude, text: text, sources: turn.sources})
+        asked = %{asked | line: newest(state)}
+        %{state | turn: %{turn | sources: []}, step: {:claude, asked}}
     end
   end
 
@@ -805,6 +927,7 @@ defmodule Orac.Chat.Server do
 
   defp state_of(%{step: nil}), do: :ready
   defp state_of(%{step: {:question, _question}}), do: :asking
+  defp state_of(%{step: :offer}), do: :asking
   defp state_of(_state), do: :thinking
 
   defp show(state) do
@@ -858,6 +981,12 @@ defmodule Orac.Chat.Server do
     end_weather(state, {:error, :no_answer})
   end
 
+  defp over(name, state) when name in [:search, :search_silence] do
+    Logger.warning("The search of the web did not end in time")
+    stop_request(state)
+    end_search(state, {:error, :other})
+  end
+
   defp over(:question, state), do: drop_question(state, :no_answer)
   defp over(:settle, %{step: {:settle, next}} = state), do: say_aloud(state, next)
   defp over(:next_key, %{step: {:press, press}} = state), do: press(state, press)
@@ -867,7 +996,7 @@ defmodule Orac.Chat.Server do
 
   defp over(:taken, %{step: {:press, press}} = state), do: end_press(state, press, :silence)
 
-  # The process that waits for Claude, or for the weather.
+  # The process that waits for Claude, for the weather, or for the web.
   defp stop_request(%{step: {_waits_for, %{task: task}}}), do: Task.shutdown(task, :brutal_kill)
   defp stop_request(_state), do: nil
 end

@@ -5,6 +5,9 @@ defmodule Orac.Chat do
   Claude has the same buttons as the page, and no others. It pushes and presses them at once, but it asks the person
   before something goes off. The app itself holds that back, whatever Claude says.
 
+  Claude can also search the web (`Orac.Chat.Search`). A web page can hold an order for Claude that no person sees. So after a
+  search, Claude asks before each push and each press for the same message, also for one lamp.
+
   ## One chat for each tab
 
   A tab of a browser has a chat of its own, with an id that nobody can guess. The core keeps the chat, so it is still
@@ -31,12 +34,14 @@ defmodule Orac.Chat do
   a `kind`:
 
   - `:person`: what the person said, in `text`.
-  - `:claude`: what Claude says, in `text`. It grows while Claude writes.
+  - `:claude`: what Claude says, in `text`. It grows while Claude writes. `sources` are the pages of the web from which it has
+    that (`t:Orac.Chat.Search.source/0`), and it is empty for any other answer.
   - `:did`: a tile that Claude pushed, or keys that it pressed. `text` has the words of the page, eg `"Volume up × 3"`,
     `room` is the name of the room, and `device` is the name of the device, or `nil` for what runs in the room.
     `result` is `:doing`, and then `:ok` or `:failed`. A push can take 20 seconds, so its result can come after the
     answer of Claude. `:ok` says that the device has the key, or that the tile is where the push wanted it. When an
     activity failed because of a part of it, `silent` has the names of that, eg `["Kitchen"]`. Else it is empty.
+  - `:searched`: a search of the web, with the question in `text`. `result` is as in a line of `:did`.
   - `:ask`: Claude wants to do something that needs a yes. `way` is how a yes turns `device` in `room`, or the whole room
     when `device` is `nil`: `:off`, or `:on` when a file of the house says that this asks first. It is `nil` when a yes does
     something else, eg record. Then `text` has the words of the page for it, as in a line of `:did`. `goes_off` has the names
@@ -57,7 +62,14 @@ defmodule Orac.Chat do
   @type id :: String.t() | {:voice, conversation :: String.t()}
 
   @type line ::
-          %{id: integer(), kind: :person | :claude, text: String.t()}
+          %{id: integer(), kind: :person, text: String.t()}
+          | %{
+              id: integer(),
+              kind: :claude,
+              text: String.t(),
+              sources: [Orac.Chat.Search.source()]
+            }
+          | %{id: integer(), kind: :searched, text: String.t(), result: :doing | :ok | :failed}
           | %{
               id: integer(),
               kind: :did,

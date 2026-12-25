@@ -11,7 +11,8 @@ defmodule Orac.Voice do
   knows its room, and Claude hears that too.
 
   Before another room goes off, or the whole house, the answer is a question. The next sentence of the conversation can be the
-  yes. With anything else, nothing goes off.
+  yes. With anything else, nothing goes off. The same is true before a search of the web, unless the person's own words ask
+  for that.
   """
 
   require Logger

@@ -25,6 +25,9 @@ defmodule Orac.Claude.Stream do
   # The blocks that count only for the Claude that wrote them.
   @its_own ~w(thinking redacted_thinking tool_use)
 
+  # The input of these comes in pieces: a call of a tool, and a search of the web that the API does itself.
+  @calls ~w(tool_use server_tool_use)
+
   # A token has three or four letters of English, as a rule.
   @bytes_in_a_token 3
 
@@ -127,6 +130,10 @@ defmodule Orac.Claude.Stream do
   defp grow(stream, index, %{"type" => "signature_delta", "signature" => signature}),
     do: put_in(stream.blocks[index]["signature"], signature)
 
+  # Each one names a page from which the text of this block is.
+  defp grow(stream, index, %{"type" => "citations_delta", "citation" => citation}),
+    do: update_in(stream.blocks[index]["citations"], &((&1 || []) ++ [citation]))
+
   defp grow(stream, index, %{"type" => "input_json_delta", "partial_json" => json}) do
     inputs = Map.update(stream.inputs, index, json, &(&1 <> json))
     longer(%{stream | inputs: inputs}, json)
@@ -141,13 +148,19 @@ defmodule Orac.Claude.Stream do
 
   defp to_send_back(content) do
     {second, first} = content |> Enum.reverse() |> Enum.split_while(&(not took_over?(&1)))
-    Enum.reverse(second ++ Enum.reject(first, &(&1["type"] in @its_own)))
+    answered = for %{"tool_use_id" => id} <- content, do: id
+
+    left_over? =
+      &(&1["type"] in @its_own or
+          (&1["type"] == "server_tool_use" and &1["id"] not in answered))
+
+    Enum.reverse(second ++ Enum.reject(first, left_over?))
   end
 
   # The input of a call comes as pieces of JSON. It is whole unless the answer got too long in the middle of it, and a tool
   # with no input can have no piece at all. The reason for the end does not say that: the smaller Claude can also end its turn
   # with a whole call.
-  defp with_input(%{inputs: inputs}, index, %{"type" => "tool_use"} = block) do
+  defp with_input(%{inputs: inputs}, index, %{"type" => type} = block) when type in @calls do
     case inputs |> Map.get(index, "") |> Jason.decode() do
       {:ok, input} -> Map.put(block, "input", input)
       {:error, _nothing_or_a_part} -> block

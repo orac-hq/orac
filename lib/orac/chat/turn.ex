@@ -13,11 +13,12 @@ defmodule Orac.Chat.Turn do
   A person who speaks hears what was done, in one answer or with a question of the app. Until then, this module keeps it.
   """
 
-  alias Orac.Chat.{Aloud, Call, Prompt}
+  alias Orac.Chat.{Aloud, Call, Prompt, Search}
   alias Orac.House.{Room, State}
 
   @most_answers 8
   @most_keys 30
+  @most_searches 2
 
   # As many as one long press on the page gives.
   @most_louder State.repeats(:volume_up) + 1
@@ -34,9 +35,14 @@ defmodule Orac.Chat.Turn do
     text: "",
     goes_on?: false,
     sent_back?: false,
+    may_search?: false,
+    sources: [],
+    questions: [],
+    searched?: false,
     answers: 0,
     keys: 0,
-    louder: 0
+    louder: 0,
+    searches: 0
   ]
 
   @typedoc """
@@ -48,7 +54,12 @@ defmodule Orac.Chat.Turn do
   - `text`: what Claude said in its last answer, if the person has not heard it. It is empty when that has no words.
   - `goes_on?`: whether Claude has to see the results of this answer. Without that, the app can say itself what came of them.
   - `sent_back?`: whether an answer had a call as words, and went back to Claude for that.
-  - `answers`, `keys`, `louder`: how many answers with calls, keys and presses for louder this message had so far.
+  - `may_search?`: whether the person's own words ask for a search of the web (`Orac.Chat.Reply.wants_a_search?/1`).
+  - `searched?`: whether Claude has got words of the web for this message. `sources` are their pages, until a line of Claude has
+    them.
+  - `questions`: what the app asks the web when Claude is done. That is so only for a person who speaks.
+  - `answers`, `keys`, `louder`, `searches`: how many answers with calls, keys, presses for louder and questions to the web this
+    message had so far.
   """
   @type t :: %__MODULE__{
           before: [map()],
@@ -61,9 +72,14 @@ defmodule Orac.Chat.Turn do
           text: String.t(),
           goes_on?: boolean(),
           sent_back?: boolean(),
+          may_search?: boolean(),
+          sources: [Search.source()],
+          questions: [String.t()],
+          searched?: boolean(),
           answers: non_neg_integer(),
           keys: non_neg_integer(),
-          louder: non_neg_integer()
+          louder: non_neg_integer(),
+          searches: non_neg_integer()
         }
 
   @doc "Begins a turn: what was said before, and the message of this person."
@@ -76,7 +92,10 @@ defmodule Orac.Chat.Turn do
   @doc "Takes in an answer that has calls."
   @spec take(t(), [map()], [Room.t()]) :: t()
   def take(turn, content, rooms) do
-    calls = for %{"type" => "tool_use"} = block <- content, do: Call.read(block, rooms)
+    calls =
+      for %{"type" => "tool_use"} = block <- content,
+          do: %{Call.read(block, rooms) | after_search?: turn.searched?}
+
     written? = written_call?(content)
 
     %{
@@ -153,16 +172,24 @@ defmodule Orac.Chat.Turn do
 
   @doc """
   Whether the person has to hear something else after this call: a question about one that still waits, or what Claude says of
-  something that it wants to see, eg the weather.
+  something that it wants to see, eg the weather, or what the web says.
   """
   @spec more_to_hear?(t()) :: boolean()
   def more_to_hear?(turn) do
-    turn.goes_on? or
-      Enum.any?(turn.calls, &(&1.act in [:look, :weather] or Call.asks?(&1, turn.person)))
+    turn.goes_on? or turn.questions != [] or
+      Enum.any?(
+        turn.calls,
+        &(&1.act in [:look, :weather, :search] or Call.asks?(&1, turn.person))
+      )
   end
 
-  @doc "Counts the keys of a call, or says that they are too many for one message."
+  @doc "Counts the keys of a call, or a question to the web. Or it says that they are too many for one message."
   @spec count(t(), Call.t()) :: {:ok, t()} | {:error, Prompt.outcome()}
+  def count(%{searches: @most_searches}, %{act: :search}),
+    do: {:error, {:limit, :search, @most_searches}}
+
+  def count(turn, %{act: :search}), do: {:ok, %{turn | searches: turn.searches + 1}}
+
   # They were counted before the question.
   def count(turn, %{yes?: true}), do: {:ok, turn}
 
@@ -184,12 +211,21 @@ defmodule Orac.Chat.Turn do
   @spec result(t(), Call.t(), Prompt.outcome(), now :: NaiveDateTime.t()) :: t()
   def result(%{person: {medium, _room_id}} = turn, call, outcome, now) do
     %{
-      turn
+      took(turn, call, outcome)
       | results: Map.put(turn.results, call.id, Prompt.result(call, outcome, medium, now)),
         did: turn.did ++ [{call, outcome}],
         goes_on?: turn.goes_on? or not Aloud.knows?(outcome)
     }
   end
+
+  # What a search brings besides its result.
+  defp took(turn, _call, {:searched, {:ok, %{sources: sources}}}),
+    do: %{turn | searched?: true, sources: Enum.uniq(turn.sources ++ sources)}
+
+  defp took(turn, %{question: question}, :search_comes),
+    do: %{turn | questions: turn.questions ++ [question]}
+
+  defp took(turn, _call, _outcome), do: turn
 
   @doc "The person has heard what was done, and what Claude said."
   @spec told(t()) :: t()
@@ -211,6 +247,23 @@ defmodule Orac.Chat.Turn do
       for %{"type" => "tool_use", "id" => id} <- turn.content, do: Map.fetch!(turn.results, id)
 
     %{turn | messages: turn.messages ++ [answer(turn.content), %{role: "user", content: results}]}
+  end
+
+  @doc "All that Claude wants to ask the web, as one question."
+  @spec question(t()) :: String.t()
+  def question(%{questions: questions}), do: Enum.join(questions, "\n")
+
+  @doc """
+  Puts into the conversation what came of the questions to the web, and what the person heard of it. With no such question,
+  nothing changes.
+  """
+  @spec searched(t(), Prompt.outcome(), said :: String.t()) :: t()
+  def searched(turn, outcome, said \\ "")
+  def searched(%{questions: []} = turn, _outcome, _said), do: turn
+
+  def searched(turn, outcome, said) do
+    note = Prompt.after_search(question(turn), outcome, said)
+    %{turn | questions: [], messages: turn.messages ++ [note]}
   end
 
   @doc "Whether Claude can go on after its calls."
@@ -236,7 +289,7 @@ defmodule Orac.Chat.Turn do
   """
   @spec break_off(t()) :: [map()]
   def break_off(%{answers: 0} = turn), do: turn.before
-  def break_off(turn), do: turn.messages
+  def break_off(turn), do: searched(turn, :no_answer).messages
 
   # The API can give two things that it does not take back: a text with nothing in it, and thinking at the end.
   defp answer(content) do

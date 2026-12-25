@@ -27,7 +27,10 @@ defmodule OracWeb.ChatTest do
 
   test "success: it shows what the person said and what Claude answers, in that order" do
     page =
-      chat([%{id: "1", kind: :person, text: "Louder"}, %{id: "2", kind: :claude, text: "Yes."}])
+      chat([
+        %{id: "1", kind: :person, text: "Louder"},
+        %{id: "2", kind: :claude, text: "Yes.", sources: []}
+      ])
 
     assert text(page, ".line-person") == "Louder"
     assert text(page, ".line-claude") == "Yes."
@@ -36,9 +39,35 @@ defmodule OracWeb.ChatTest do
   end
 
   test "invariant: what a person or Claude writes is text, and never a part of the page" do
-    page = chat([%{id: "1", kind: :claude, text: "<img src=x onerror=alert(1)>"}])
+    page = chat([%{id: "1", kind: :claude, text: "<img src=x onerror=alert(1)>", sources: []}])
     assert find(page, "img") == []
     assert text(page, ".line-claude") == "<img src=x onerror=alert(1)>"
+  end
+
+  # In an app, a link in the same window would take the page away, and there is no way back.
+  test "success: an answer from the web has a link to each page that it is from, in a window of its own" do
+    sources =
+      for site <- ["bbc.co.uk", "example.org"],
+          do: %{site: site, title: "Opening <times>", url: "https://#{site}/1"}
+
+    page = chat([%{id: "1", kind: :claude, text: "At six.", sources: sources}])
+    assert text(page, ".line-claude") == "At six."
+    links = LazyHTML.query(page, "#lines a")
+    assert for(link <- links, do: text(link, "a")) == ["bbc.co.uk", "example.org"]
+    assert LazyHTML.attribute(links, "href") == ["https://bbc.co.uk/1", "https://example.org/1"]
+    assert LazyHTML.attribute(links, "title") == ["Opening <times>", "Opening <times>"]
+    assert LazyHTML.attribute(links, "target") == ["_blank", "_blank"]
+    assert LazyHTML.attribute(links, "rel") == ["noreferrer", "noreferrer"]
+  end
+
+  test "success: a search has its question, and the mark of what came of it" do
+    line = %{id: "1", kind: :searched, text: "Who won?", result: :doing}
+    assert mark(chat([line])) == {1, 0, 0}
+    assert mark(chat([%{line | result: :ok}])) == {0, 1, 0}
+    assert text(chat([%{line | result: :ok}]), ".line-did") == "Web Who won?"
+    failed = chat([%{line | result: :failed}])
+    assert mark(failed) == {0, 0, 1}
+    assert text(failed, ".line-did") == "Web Who won? The search did not work."
   end
 
   test "success: a thing that Claude does has a lamp until the house took it, and then a tick" do

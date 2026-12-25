@@ -21,6 +21,15 @@ defmodule Orac.Chat.Words do
   def trouble(:too_much), do: "Ask for one thing at a time."
   def trouble(:other), do: "Orac could not answer that."
 
+  @doc "The question before Orac searches the web for a person who speaks."
+  @spec offer() :: String.t()
+  def offer, do: "Would you like me to search for an answer?"
+
+  @doc "Why no answer came from the web."
+  @spec no_search(Claude.trouble()) :: String.t()
+  def no_search(reason) when reason in [:other, :too_much], do: "The search did not work."
+  def no_search(reason), do: trouble(reason)
+
   @doc "The line that asks a person about this call. `question/1` has its words."
   @spec ask(Call.t(), [Room.t()]) :: Chat.line()
   def ask(%{room: room, device: device} = call, rooms) do

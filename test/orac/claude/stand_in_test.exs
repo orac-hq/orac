@@ -72,6 +72,17 @@ defmodule Orac.Claude.StandInTest do
              Enum.take(until(:ready).lines, -3)
   end
 
+  test "success: it searches a web with one page", %{chat: chat} do
+    :ok = Chat.say(chat, "Search for the museum", nil)
+
+    assert [
+             %{kind: :person},
+             %{text: "One moment."},
+             %{kind: :searched, text: "search for the museum", result: :ok},
+             %{text: "This answer is made up" <> _words, sources: [%{site: "example.org"}]}
+           ] = until(:ready).lines
+  end
+
   test "failure: each thing that can go wrong has a word", %{chat: chat} do
     for {text, reason} <- [
           {"no key", :no_key},

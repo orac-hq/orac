@@ -12,6 +12,7 @@ defmodule Orac.Claude.StandIn do
   - "what is on": it says what the app told it about the rooms;
   - "what time": it says what the app told it about the time;
   - "weather": it asks the app for the weather, and says how it is now;
+  - "search" and "look up": it asks the app to search the web, and says what that found. It is the web too, with one page;
   - "story": a long answer;
   - "no key", "no money", "limit", "no internet", "too much" and "trouble": this goes wrong.
 
@@ -39,21 +40,33 @@ defmodule Orac.Claude.StandIn do
   @keys ~w(up down left right ok back home)
 
   @help "I am only a stand-in for Claude. Say the name of a tile, off, louder, quieter, mute, an arrow, what is on, " <>
-          "what time, or weather."
+          "what time, weather, or search."
   @story String.duplicate(
            "Once upon a time there was a house with a remote control that could talk. ",
            12
          )
 
+  @page "https://www.example.org/made-up"
+  @found "This answer is made up, because a stand-in has no web."
+
   @impl true
+  def answer(%{tools: [%{type: "web_search" <> _version}]}, tell, opts) do
+    {:ok, %{content: [text]} = answer} = say(@found, tell, word_time(opts))
+    page = %{"type" => "web_search_result", "url" => @page, "title" => "A made-up page | Example"}
+    result = %{"type" => "web_search_tool_result", "tool_use_id" => "search", "content" => [page]}
+    {:ok, %{answer | content: [result, Map.put(text, "citations", [%{"url" => @page}])]}}
+  end
+
   def answer(%{system: system, messages: messages}, tell, opts) do
-    say = &say(&1, tell, Keyword.get(opts, :word_time, @word_time))
+    say = &say(&1, tell, word_time(opts))
 
     case List.last(messages).content do
       [%{type: "tool_result"} | _more] = results -> say.(closing(results))
       [%{text: house}, %{text: text}] -> hear(String.downcase(text), house, rooms(system), say)
     end
   end
+
+  defp word_time(opts), do: Keyword.get(opts, :word_time, @word_time)
 
   # Before it does something, it says a few words, as Claude can do at a page. By voice, a person would hear them.
   defp before_a_call(house),
@@ -79,6 +92,9 @@ defmodule Orac.Claude.StandIn do
 
       text =~ "weather" ->
         house |> before_a_call() |> say.() |> call("weather", %{})
+
+      text =~ ~r/search|look up/ ->
+        house |> before_a_call() |> say.() |> call("search", %{"question" => text})
 
       text =~ "story" ->
         say.(@story)
@@ -138,6 +154,7 @@ defmodule Orac.Claude.StandIn do
     cond do
       Enum.any?(results, &Map.get(&1, :is_error, false)) -> "That did not work. " <> words
       words =~ "\nNow: " -> words |> String.split("\n") |> Enum.at(1)
+      words =~ ~s({"answer":) -> Jason.decode!(words)["answer"]
       true -> "All right."
     end
   end

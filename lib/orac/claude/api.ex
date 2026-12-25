@@ -84,20 +84,21 @@ defmodule Orac.Claude.Api do
   end
 
   # The mark behind `system` is for a new chat, which begins with the same words. The other one is for the conversation.
-  defp body(%{system: system, tools: tools, messages: messages}, model) do
+  defp body(%{system: system, tools: tools, messages: messages} = request, model) do
     second = if Model.second?(model), do: @second, else: %{}
+    keep = if request[:once?], do: %{}, else: %{cache_control: @keep}
 
-    second
-    |> Map.merge(%{
+    %{
       model: model,
       max_tokens: @longest_answer,
       stream: true,
-      system: [%{type: "text", text: system, cache_control: @keep}],
+      system: [Map.merge(%{type: "text", text: system}, keep)],
       tools: tools,
       messages: messages,
-      output_config: %{effort: @effort},
-      cache_control: @keep
-    })
+      output_config: %{effort: @effort}
+    }
+    |> Map.merge(keep)
+    |> Map.merge(second)
     |> Jason.encode!()
   end
 
@@ -217,6 +218,7 @@ defmodule Orac.Claude.Api do
       for name <- ~w(input cache_creation_input cache_read_input output),
           do: usage["#{name}_tokens"] || 0
 
+    searches = get_in(usage, ["server_tool_use", "web_search_requests"]) || 0
     word = if first, do: "with its first word after #{first - since} ms", else: "with no word"
     second = Stream.second(stream)
     model = if second, do: "#{second}, because #{asked.model} declined", else: asked.model
@@ -224,6 +226,7 @@ defmodule Orac.Claude.Api do
     Logger.info(
       "Claude answered in #{now() - since} ms, #{word} (#{answer.stop_reason}). Tokens in: #{new} new, " <>
         "#{written} into its cache, #{read} from its cache. Tokens out: #{out}. " <>
+        if(searches > 0, do: "Searches of the web: #{searches}. ", else: "") <>
         "Model: #{model}. " <>
         "It cost #{Prices.words(cost)}, and today #{Prices.words(Spending.today(asked.spending))} in all"
     )

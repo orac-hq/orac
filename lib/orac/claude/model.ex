@@ -1,6 +1,6 @@
 defmodule Orac.Claude.Model do
   @moduledoc """
-  Which Claude answers: one for the page of the chat, and one for the voice.
+  Which Claude answers: one for the page of the chat, one for the voice, and one that searches the web for both.
 
   A command to the voice is short, and a person waits for its end. So the voice has a smaller Claude, and its owner can choose
   another one in the settings of Orac (`Orac.Claude.Settings`). A new choice counts from the next conversation on. One that
@@ -13,6 +13,10 @@ defmodule Orac.Claude.Model do
 
   @page "claude-opus-5-6"
 
+  # It is as fast as the one of the page, it names its sources, and it costs half as much. The smallest one is slower at this, and
+  # it often names no source.
+  @search "claude-sonnet-5-6"
+
   # The page of the app in Home Assistant offers the same names (packaging/app/app.yaml).
   @voice %{"haiku" => "claude-haiku-5-5", "sonnet" => "claude-sonnet-5-6"}
 
@@ -24,6 +28,9 @@ defmodule Orac.Claude.Model do
 
   @spec of_the_page() :: String.t()
   def of_the_page, do: @page
+
+  @spec of_the_search() :: String.t()
+  def of_the_search, do: @search
 
   @spec of_the_voice() :: String.t()
   def of_the_voice do

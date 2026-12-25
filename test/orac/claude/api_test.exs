@@ -81,6 +81,34 @@ defmodule Orac.Claude.ApiTest do
              }
     end
 
+    # What goes into the cache costs more than what does not.
+    test "success: a request with no later one like it puts nothing into the cache", %{
+      claude: claude
+    } do
+      ask(claude, request: Map.put(@request, :once?, true))
+      %{body: body} = served(Server.says("Yes."))
+      refute Jason.encode!(body) =~ "cache_control"
+      assert [%{"type" => "text", "text" => "You are a remote control."}] = body["system"]
+      refute is_map_key(body, "once?")
+    end
+
+    test "success: the log says how often it searched the web, and the sum of the day has the price",
+         %{claude: claude} do
+      [start, block, text, delta, stop] = Server.says("Yes.")
+      delta = put_in(delta.usage[:server_tool_use], %{web_search_requests: 2})
+
+      log =
+        info(fn ->
+          ask(claude, model: "claude-sonnet-5-6")
+          served([start, block, text, delta, stop])
+          assert_receive {:answer, {:ok, _answer}}
+        end)
+
+      assert log =~ "Searches of the web: 2. Model: claude-sonnet-5-6."
+      # 20 new tokens, 300 into the cache, 700 from it, 9 written, and one cent for each search.
+      assert today(claude) == 20 * 2_000 + 300 * 4_000 + 700 * 100 + 9 * 10_000 + 2 * 10_000_000
+    end
+
     # The API has no second one for the smallest Claude, and it refuses a request that asks for it.
     test "success: it asks for a second Claude, in case that this one declines, and the smallest has none",
          %{claude: claude} do
@@ -487,8 +515,9 @@ defmodule Orac.Claude.ApiTest do
 
   # Asks in a process of its own, as the chat does. The test gets each piece, and then the answer.
   defp ask(claude, more \\ []) do
+    {request, more} = Keyword.pop(more, :request, @request)
     {test, opts} = {self(), opts(claude, more)}
-    spawn(fn -> send(test, {:answer, Api.answer(@request, &send(test, {:told, &1}), opts)}) end)
+    spawn(fn -> send(test, {:answer, Api.answer(request, &send(test, {:told, &1}), opts)}) end)
   end
 
   defp opts(claude, more) do

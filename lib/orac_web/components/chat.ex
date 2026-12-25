@@ -88,8 +88,38 @@ defmodule OracWeb.Chat do
   defp line(%{line: %{kind: :person}} = assigns),
     do: ~H|<p id={"line-#{@line.id}"} class="line-person">{@line.text}</p>|
 
-  defp line(%{line: %{kind: :claude}} = assigns),
+  defp line(%{line: %{kind: :claude, sources: []}} = assigns),
     do: ~H|<p id={"line-#{@line.id}"} class="line-claude">{@line.text}</p>|
+
+  # In an app, a link in the same window would take this page away, and there is no way back.
+  defp line(%{line: %{kind: :claude}} = assigns) do
+    ~H"""
+    <p id={"line-#{@line.id}"} class="line-claude">{@line.text}</p>
+    <p id={"sources-#{@line.id}"} class="line-did">
+      <a
+        :for={source <- @line.sources}
+        href={source.url}
+        title={source.title}
+        target="_blank"
+        rel="noreferrer"
+        class="underline"
+      >{source.site}</a>
+    </p>
+    """
+  end
+
+  defp line(%{line: %{kind: :searched}} = assigns) do
+    ~H"""
+    <p id={"line-#{@line.id}"} class="line-did">
+      <.lamps :if={@line.result == :doing} count={1} class="*:size-5 *:rounded-md" />
+      <.sign :if={@line.result != :doing} mark={if @line.result == :ok, do: :yes, else: :failed} />
+      <span>
+        <strong>Web</strong> {@line.text}
+        <span :if={@line.result == :failed}>{Words.no_search(:other)}</span>
+      </span>
+    </p>
+    """
+  end
 
   defp line(%{line: %{kind: :did}} = assigns) do
     ~H"""

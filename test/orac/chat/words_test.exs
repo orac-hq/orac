@@ -43,6 +43,17 @@ defmodule Orac.Chat.WordsTest do
     assert Words.question(asks) == "Turn off Kitchen, Loft, and Bedroom?"
   end
 
+  # Only a person can do something about the key, the credit and the connection of Claude.
+  test "failure: after a search that did not work, they name Claude only when that needs something" do
+    for {reason, words} <- [
+          other: "The search did not work.",
+          too_much: "The search did not work.",
+          no_internet: "Claude cannot be reached.",
+          limit: "Orac has done enough for today. All buttons still work."
+        ],
+        do: assert({reason, Words.no_search(reason)} == {reason, words})
+  end
+
   # A thing that is off is not left on, and nobody knows it of a TV behind a hub.
   test "success: after a no, they say only what the app knows" do
     for {way, off?, words} <- [

@@ -60,11 +60,34 @@ defmodule Orac.Chat.Reply do
   # The answer to a question about several rooms.
   @several ["both", "both of them", "all of them", "everything"]
 
+  # A yes to a search of the web, and with a "don't" before it, a no.
+  @searches [
+    "search",
+    "search it",
+    "search for it",
+    "search for that",
+    "search for an answer",
+    "search the web",
+    "look it up",
+    "look that up",
+    "google it"
+  ]
+
+  # The question before a search is "Would you like me to ...?".
+  @likes [
+    "i would",
+    "id like that",
+    "that would be good",
+    "that would be great",
+    "that would be nice"
+  ]
+
   @doc """
-  Whether these words are a yes, a no, or something else. `way` is how a yes turns the thing, or `nil` when it does
-  something else. `several?` is whether the question was about more than one room.
+  Whether these words are a yes, a no, or something else. `way` is how a yes turns the thing, `:search` when it searches the web,
+  or `nil` when it does something else. `several?` is whether the question was about more than one room.
   """
-  @spec read(String.t(), way :: :on | :off | nil, several? :: boolean()) :: :yes | :no | :other
+  @spec read(String.t(), way :: :on | :off | :search | nil, several? :: boolean()) ::
+          :yes | :no | :other
   def read(text, way, several? \\ false) do
     parts = text |> words() |> parts(phrases(way, several?))
 
@@ -74,6 +97,27 @@ defmodule Orac.Chat.Reply do
       :yes in parts -> :yes
       true -> :other
     end
+  end
+
+  @doc """
+  Whether a person says in so many words that they want a search of the web, eg "Search for ..." or "Look up ...". That is a yes
+  to it, so nobody has to ask them.
+  """
+  @spec wants_a_search?(String.t()) :: boolean()
+  def wants_a_search?(text) do
+    text
+    |> String.split(~r/[.,:;!?]+/)
+    |> Enum.any?(&(&1 |> words() |> Enum.join(" ") |> orders_a_search?()))
+  end
+
+  # The words stand where an order has its verb. So "Is Google down?" is no such order, and "a search engine" is none.
+  defp orders_a_search?(part) do
+    order = ~r/(^|\b(orac|please|you|to|and|then|just|now|lets) )(#{search_words()})\b/
+    part =~ order and not (part =~ ~r/\b(dont|not|never|without)\b/)
+  end
+
+  defp search_words do
+    "search|google|look (\\w+ ){0,8}up|do an? (\\w+ )?search|(check|look|find) (\\w+ ){0,8}(online|on the (web|internet))"
   end
 
   # What each part of the words is. The rest of them is `:other` as soon as no phrase fits.
@@ -88,7 +132,7 @@ defmodule Orac.Chat.Reply do
 
   # The longest ones come first, so that "do not turn it off" is no yes.
   defp phrases(way, several?) do
-    yes = @yes ++ turns(way) ++ if(several?, do: @several, else: [])
+    yes = @yes ++ turns(way) ++ likes(way) ++ if(several?, do: @several, else: [])
 
     [yes: yes, no: @no ++ leaves(way), beside: @beside]
     |> Enum.flat_map(fn {is, texts} -> for text <- texts, do: {words(text), is} end)
@@ -96,18 +140,23 @@ defmodule Orac.Chat.Reply do
   end
 
   defp turns(nil), do: []
+  defp turns(:search), do: @searches
   defp turns(way), do: for(turn <- @turns, do: "#{turn} #{way}")
+
+  defp likes(:search), do: @likes
+  defp likes(_way), do: []
 
   defp leaves(nil), do: []
 
   defp leaves(way) do
-    stays = for leave <- @leaves, do: "#{leave} #{other(way)}"
+    stays = for leave <- @leaves, on_or_off = other(way), do: "#{leave} #{on_or_off}"
     not_so = for no <- ["dont", "do not"], turn <- turns(way), do: "#{no} #{turn}"
     stays ++ not_so
   end
 
   defp other(:off), do: :on
   defp other(:on), do: :off
+  defp other(:search), do: nil
 
   # "Don't" is one word, with each kind of apostrophe.
   defp words(text) do

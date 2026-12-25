@@ -13,26 +13,41 @@ defmodule Orac.Chat.Call do
   alias Orac.House.{Device, Key, Room, Tile}
 
   @enforce_keys [:id, :act]
-  defstruct [:id, :act, :room, :tile, :device, :why, keys: [], more?: false, yes?: false]
+  defstruct [
+    :id,
+    :act,
+    :room,
+    :tile,
+    :device,
+    :question,
+    :why,
+    keys: [],
+    after_search?: false,
+    more?: false,
+    yes?: false
+  ]
 
   @typedoc """
   - `id`: the name that Claude gave the call. Its result has the same one.
-  - `act`: what to do. `:look` reads the rooms, or one `room` with what plays there, and `:weather` reads the forecast. `:push`
-    pushes `tile`, and `:press` presses `keys`, one after the other.
+  - `act`: what to do. `:look` reads the rooms, or one `room` with what plays there, and `:weather` reads the forecast. `:search`
+    asks the web a `question`. `:push` pushes `tile`, and `:press` presses `keys`, one after the other.
   - `device`: the one that gets the keys, or `nil` for what runs in the room.
   - `why`: what does not fit, for a call that is `:wrong`.
+  - `after_search?`: whether Claude had words of the web in front of it when it made this call.
   - `more?`: whether the message of the person also asks for something else, which Claude wants to answer after this. Only one who
     speaks gets that from Claude, because at a page it always goes on.
   - `yes?`: whether the person said yes to it.
   """
   @type t :: %__MODULE__{
           id: String.t(),
-          act: :look | :weather | :push | :press | :wrong,
+          act: :look | :weather | :search | :push | :press | :wrong,
           room: Room.t() | nil,
           tile: Tile.t() | nil,
           device: Device.t() | nil,
+          question: String.t() | nil,
           why: String.t() | nil,
           keys: [Key.t() | String.t()],
+          after_search?: boolean(),
           more?: boolean(),
           yes?: boolean()
         }
@@ -48,6 +63,9 @@ defmodule Orac.Chat.Call do
 
   # One call has so many keys at most. A person who holds a key for louder gets as far with it.
   @most_keys 10
+
+  # In characters. A whole question has some hundred of them.
+  @longest_question 1_000
 
   @spec most_keys() :: pos_integer()
   def most_keys, do: @most_keys
@@ -72,9 +90,11 @@ defmodule Orac.Chat.Call do
     a yes, and so does the whole house. With no known room, each room is another one.
   - An activity that turns a whole room off needs it in every case, because its name does not say so.
   - What a file of the house says after `ask` needs a yes in every case.
+  - After a search, each push and each press needs it. A web page can hold an order for Claude that no person sees.
   """
   @spec asks?(t(), person()) :: boolean()
   def asks?(%{yes?: true}, _person), do: false
+  def asks?(%{after_search?: true, act: act}, _person) when act in [:push, :press], do: true
   def asks?(%{act: :push, tile: tile}, {:page, _room_id}), do: tile.claude_asks?
 
   def asks?(%{act: :push, tile: tile, room: room}, {:voice, here}),
@@ -169,11 +189,11 @@ defmodule Orac.Chat.Call do
   order can matter, eg off and then an activity. For an activity that turns rooms off, it matters in each room, eg for "good
   night, but leave the hall light on".
 
-  Home Assistant can take a while for the weather. So a lamp goes on before that.
+  Home Assistant can take a while for the weather, and the web takes some seconds. So a lamp goes on before that.
   """
   @spec in_order([t()], person()) :: [t()]
   def in_order(calls, person) do
-    {weather, calls} = Enum.split_with(calls, &(&1.act == :weather))
+    {slow, calls} = Enum.split_with(calls, &(&1.act in [:weather, :search]))
 
     {at_once, later} =
       Enum.reduce(calls, {[], []}, fn call, {at_once, later} ->
@@ -182,7 +202,7 @@ defmodule Orac.Chat.Call do
           else: {[call | at_once], later}
       end)
 
-    Enum.reverse(at_once) ++ weather ++ Enum.reverse(later)
+    Enum.reverse(at_once) ++ slow ++ Enum.reverse(later)
   end
 
   defp before?(%{room: %{house?: true}}, _later), do: true
@@ -224,6 +244,17 @@ defmodule Orac.Chat.Call do
 
   defp check("look", _all_rooms, _rooms), do: {:ok, act: :look}
   defp check("weather", _nothing, _rooms), do: {:ok, act: :weather}
+
+  defp check("search", input, _rooms) do
+    with "" <> question <- input["question"],
+         question = String.trim(question),
+         true <- question != "" and String.length(question) <= @longest_question do
+      {:ok, act: :search, question: question}
+    else
+      _none_or_too_long ->
+        {:error, "Give one question, with #{@longest_question} characters at most."}
+    end
+  end
 
   defp check("push_tile", input, rooms) do
     with {:ok, room} <- room(rooms, input["room"], :tiles, input["tile"]),

@@ -7,7 +7,8 @@ defmodule Orac.ChatCase do
 
   - `asked/0` waits for the next request of the chat;
   - `says/2` gives the next piece of the answer, and nothing shows that more will come;
-  - `answers/2`, `calls/2` and `ends/2` end the answer: with a text, with calls of tools, or with anything else.
+  - `answers/2`, `calls/2` and `ends/2` end the answer: with a text, with calls of tools, or with anything else;
+  - `finds/2` ends the answer of the Claude that searches the web (`Orac.Chat.Search`).
 
   `until/1` waits until the chat is in a state, and gives it as a page gets it. `let_pass/2` lets time pass for the chat.
 
@@ -43,7 +44,7 @@ defmodule Orac.ChatCase do
 
     defaults = [
       id: id,
-      claude: {__MODULE__, test},
+      claude: {__MODULE__, test: test},
       clock: TestClock.new(:chat),
       now: fn -> ~N[2026-02-03 20:00:00] end,
       ask: &ask(test, &1, &2)
@@ -55,8 +56,9 @@ defmodule Orac.ChatCase do
   end
 
   @impl Orac.Claude
-  def answer(request, tell, test) do
-    send(test, {:asked, self(), request})
+  def answer(request, tell, opts) do
+    test = Keyword.fetch!(opts, :test)
+    send(test, {:asked, self(), Map.put(request, :model, opts[:model])})
     speak(tell, test)
   end
 
@@ -151,6 +153,27 @@ defmodule Orac.ChatCase do
 
   def press(room, device, keys),
     do: {"press_keys", %{"room" => room, "device" => device, "keys" => keys}}
+
+  def search(question), do: {"search", %{"question" => question}}
+
+  @doc "Ends the answer of the Claude that searches the web: with these words, and a page of a museum as their source."
+  def finds(claude, text) do
+    page = %{
+      "type" => "web_search_result",
+      "url" => "https://www.sciencemuseum.org.uk/visit",
+      "title" => "Opening times | Science Museum",
+      "encrypted_content" => "Ab1="
+    }
+
+    found = %{
+      "type" => "web_search_tool_result",
+      "tool_use_id" => "srvtoolu_1",
+      "content" => [page]
+    }
+
+    text = %{"type" => "text", "text" => text, "citations" => [Map.take(page, ["url", "title"])]}
+    ends(claude, {:ok, %{content: [found, text], stop_reason: "end_turn"}})
+  end
 
   @doc "Waits until the chat is in this state, and gives it. It passes over the changes before that."
   def until(state) do

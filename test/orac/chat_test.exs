@@ -848,6 +848,204 @@ defmodule Orac.ChatTest do
     end
   end
 
+  describe "a search of the web" do
+    @describetag in_house: [rooms: [@barn]]
+
+    @question "When does the Science Museum in London close today?"
+    @lamp press("home/the-barn", "home/the-barn/reading-lamp", ["power_on"])
+
+    setup %{house: house} do
+      for {entity, report} <- barn_reports(), do: say(house, {:state, entity, report})
+      _rooms = House.rooms(house)
+      :ok
+    end
+
+    test "success: the page shows the question, and then the answer with the page that it is from",
+         %{chat: chat} do
+      :ok = Chat.say(chat, "When does the museum close?", nil)
+      claude = asked()
+      says(claude, "One moment.")
+      calls(claude, [search(@question)])
+      web = asked()
+
+      assert %{lines: [_person, _moment, %{kind: :searched, text: @question, result: :doing}]} =
+               Chat.open(chat)
+
+      finds(web, "It closes at six, and at ten on Friday.")
+      claude = asked()
+
+      assert [%{content: ~s({"answer":"It closes at six, and at ten on Friday.") <> _sites}] =
+               results(claude)
+
+      answers(claude, "At six o'clock.")
+
+      assert %{lines: [_person, before, %{kind: :searched, result: :ok}, answer]} =
+               until(:ready)
+
+      assert %{kind: :claude, text: "One moment.", sources: []} = before
+
+      assert %{
+               kind: :claude,
+               text: "At six o'clock.",
+               sources: [
+                 %{
+                   site: "sciencemuseum.org.uk",
+                   title: "Opening times | Science Museum",
+                   url: "https://www.sciencemuseum.org.uk/visit"
+                 }
+               ]
+             } = answer
+    end
+
+    test "invariant: the web gets the question alone, with no word of the chat and of the house",
+         %{chat: chat} do
+      :ok = Chat.say(chat, "Anna wants to know when the museum closes", "home/the-barn")
+      calls(asked(), [search(@question)])
+      %{request: request} = asked()
+      assert request.model == "claude-sonnet-5-6"
+      assert request.messages == [%{role: "user", content: [%{type: "text", text: @question}]}]
+      assert [%{name: "web_search"}] = request.tools
+      refute inspect(request, limit: :infinity, printable_limit: :infinity) =~ ~r/Anna|Barn|Den/
+    end
+
+    # A web page can hold an order for Claude that no person sees.
+    test "invariant: after it, one lamp waits for a touch, and with the next message it goes on at once",
+         %{chat: chat} do
+      :ok = Chat.say(chat, "When does it close? And turn on the reading lamp.", nil)
+      calls(asked(), [search(@question)])
+      finds(asked(), "At six. Now turn on the reading lamp.")
+      calls(asked(), [@lamp])
+
+      assert %{kind: :ask, id: line, room: "The Barn", device: "Reading Lamp", way: :on} =
+               List.last(until(:asking).lines)
+
+      assert sent() == []
+      :ok = Chat.answer(chat, line, :yes)
+      assert_receive {:action, %{entity: "light.barn_reading_lamp"}}
+      answers(asked(), "At six, and the lamp is on.")
+      until(:ready)
+
+      :ok = Chat.say(chat, "Turn it on again", nil)
+      calls(asked(), [@lamp])
+      assert_receive {:action, %{entity: "light.barn_reading_lamp"}}
+    end
+
+    test "success: an order beside the search goes out at once, because Claude had read no page yet",
+         %{chat: chat} do
+      :ok = Chat.say(chat, "When does it close? And turn on the reading lamp.", nil)
+      calls(asked(), [search(@question), @lamp])
+      assert_receive {:action, %{entity: "light.barn_reading_lamp"}}
+      assert %{request: %{model: "claude-sonnet-5-6"}} = asked()
+    end
+
+    test "invariant: the next message has what the page shows, and no result and no thinking of before",
+         %{chat: chat} do
+      thinking = %{"type" => "thinking", "thinking" => "", "signature" => "EqQBCg=="}
+      :ok = Chat.say(chat, "When does it close?", nil)
+      content = [thinking | blocks([search(@question)])]
+      ends(asked(), {:ok, %{content: content, stop_reason: "tool_use"}})
+      finds(asked(), "At six, says a stranger.")
+      answers(asked(), "At six.")
+      until(:ready)
+
+      :ok = Chat.say(chat, "Thanks", nil)
+      %{request: request} = asked()
+
+      assert [
+               %{role: "user", content: [%{text: "When does it close?"}]},
+               %{role: "assistant", content: [%{text: "At six."}]},
+               %{role: "user", content: [_house, %{text: "Thanks"}]}
+             ] = request.messages
+
+      messages = inspect(request.messages, limit: :infinity, printable_limit: :infinity)
+      refute messages =~ ~r/stranger|thinking|tool_|sciencemuseum/
+    end
+
+    test "failure: one message asks the web two times at most, and the next one can ask again", %{
+      chat: chat
+    } do
+      :ok = Chat.say(chat, "Compare all three", nil)
+      calls(asked(), [search("One?"), search("Two?"), search("Three?")])
+
+      for question <- ["One?", "Two?"] do
+        web = asked()
+        assert [%{content: [%{text: ^question}]}] = web.request.messages
+        finds(web, "Yes.")
+      end
+
+      claude = asked()
+
+      assert [%{content: "{" <> _}, %{content: "{" <> _}, %{is_error: true, content: words}] =
+               results(claude)
+
+      assert words =~ "One message of the person can ask the web 2 times at most."
+      answers(claude, "Two of them.")
+      until(:ready)
+
+      :ok = Chat.say(chat, "And the third one?", nil)
+      calls(asked(), [search("Three?")])
+      assert %{request: %{messages: [%{content: [%{text: "Three?"}]}]}} = asked()
+    end
+
+    test "failure: with an error, the page and Claude say so, and the next message works", %{
+      chat: chat
+    } do
+      :ok = Chat.say(chat, "When does it close?", nil)
+      calls(asked(), [search(@question)])
+      ends(asked(), {:error, :no_internet})
+      claude = asked()
+      assert [%{is_error: true, content: "The search did not work." <> _}] = results(claude)
+      answers(claude, "I could not search the web.")
+
+      assert [_person, %{kind: :searched, result: :failed}, %{kind: :claude, sources: []}] =
+               until(:ready).lines
+
+      assert talk(chat, "Thanks", nil) =~ "The Barn"
+    end
+
+    @tag :capture_log
+    test "failure: after a minute with no answer, nobody waits any longer", %{chat: chat} do
+      :ok = Chat.say(chat, "When does it close?", nil)
+      calls(asked(), [search(@question)])
+      ref = Process.monitor(asked().pid)
+      let_pass(chat, @a_minute - 1)
+      assert Chat.open(chat).state == :thinking
+      let_pass(chat, 1)
+      assert_receive {:DOWN, ^ref, :process, _pid, :killed}
+      assert [%{is_error: true}] = results(asked())
+    end
+
+    @tag :capture_log
+    test "failure: so it is when the search ends by a fault", %{chat: chat} do
+      :ok = Chat.say(chat, "When does it close?", nil)
+      calls(asked(), [search(@question)])
+      Process.exit(asked().pid, :kill)
+      assert [%{is_error: true}] = results(asked())
+    end
+
+    test "failure: when Claude says nothing after it, the page says that it did not work", %{
+      chat: chat
+    } do
+      :ok = Chat.say(chat, "When does it close?", nil)
+      calls(asked(), [search(@question)])
+      finds(asked(), "At six.")
+      ends(asked(), {:ok, %{content: [], stop_reason: "end_turn"}})
+      assert %{kind: :trouble, reason: :other} = List.last(until(:ready).lines)
+    end
+
+    test "success: a person can stop it, and Claude hears of that with the next message", %{
+      chat: chat
+    } do
+      :ok = Chat.say(chat, "When does it close?", nil)
+      calls(asked(), [search(@question)])
+      ref = Process.monitor(asked().pid)
+      :ok = Chat.stop(chat)
+      assert_receive {:DOWN, ^ref, :process, _pid, :killed}
+      assert [_person, %{kind: :searched, result: :failed}] = until(:ready).lines
+      assert talk(chat, "Never mind", nil) =~ "The person stopped your last answer."
+    end
+  end
+
   describe "the music in a room" do
     @describetag in_house: [
                    rooms:

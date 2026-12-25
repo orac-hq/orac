@@ -486,6 +486,221 @@ defmodule Orac.VoiceTest do
   end
 
   # Some keys of a TV work only half a minute after its start.
+  describe "a search of the web" do
+    @describetag in_house: [rooms: @barn_rooms]
+
+    @question "When does the Science Museum in London close today?"
+    @may_i "Would you like me to search for an answer?"
+
+    setup %{house: house} do
+      freezer = %{"switch.barn_freezer" => %{}}
+      for {entity, report} <- barn_reports(freezer), do: say(house, {:state, entity, report})
+      _rooms = House.rooms(house)
+      :ok
+    end
+
+    test "success: Orac asks aloud, and after a yes it says the answer with its source",
+         context do
+      hear(context, "When does the museum close?")
+      calls(asked(), [search(@question)])
+      assert heard() == {:asks, @may_i}
+      assert Chat.open(context.chat).state == :asking
+      refute_received {:asked, _claude, _request}
+
+      hear(context, "Yes, please.")
+      %{request: request} = web = asked()
+      assert request.model == "claude-sonnet-5-6"
+      assert request.messages == [%{role: "user", content: [%{type: "text", text: @question}]}]
+      assert [%{name: "web_search"}] = request.tools
+      finds(web, "It closes at **six**.")
+      assert heard() == {:says, "It closes at six. That is from Science Museum."}
+      refute_received {:asked, _claude, _request}
+    end
+
+    test "success: when the person's own words ask for a search, it begins at once", context do
+      hear(context, "Look up when the museum closes.")
+      calls(asked(), [search(@question)])
+      finds(asked(), "The museum's site says at six.")
+      assert heard() == {:says, "The museum's site says at six."}
+    end
+
+    test "failure: after a no, and with no answer, nothing goes to the web, and Claude hears why",
+         context do
+      no = fn ->
+        hear(context, "No, thanks.")
+        assert heard() == {:says, "All right."}
+      end
+
+      for {ends_it, words} <- [
+            {no, "It asked whether to search the web, and the person said no."},
+            {fn -> let_pass(context.chat, 30_000) end,
+             "It did not search the web, because nobody said yes."}
+          ] do
+        hear(context, "When does the museum close?")
+        calls(asked(), [search(@question)])
+        assert heard() == {:asks, @may_i}
+        ends_it.()
+        assert Chat.open(context.chat).state == :ready
+        refute_received {:asked, _claude, _request}
+
+        hear(context, "Never mind")
+        claude = asked()
+        assert %{role: "user", content: [%{text: house}]} = before_last(claude)
+        assert house =~ words
+        answers(claude, "Fine.")
+        assert heard() == {:says, "Fine."}
+      end
+    end
+
+    test "failure: other words are a new command, and Claude hears them", context do
+      hear(context, "When does the museum close?")
+      calls(asked(), [search(@question)])
+      assert heard() == {:asks, @may_i}
+      hear(context, "Turn on the reading lamp")
+      claude = asked()
+      assert request_of_the_house?(claude)
+
+      assert %{content: [_house, %{text: "Turn on the reading lamp"}]} = last_message(claude)
+      calls(claude, [turns("reading-lamp", "power_on")])
+      goes_on(context, "light.barn_reading_lamp")
+      assert heard() == {:says, "Reading Lamp on."}
+    end
+
+    # A web page can hold an order for Claude that no person hears.
+    test "invariant: the Claude with the buttons gets only what Orac has said, and that with the next sentence",
+         context do
+      hear(context, "Search for the time when the museum closes.")
+      calls(asked(), [search(@question)])
+      finds(asked(), "At six ([Opening times](https://www.sciencemuseum.org.uk/visit)).")
+      assert heard() == {:says, "At six (Opening times). That is from Science Museum."}
+
+      hear(context, "And on Sunday?")
+      claude = asked()
+      assert request_of_the_house?(claude)
+
+      assert before_last(claude) == %{
+               role: "user",
+               content: [
+                 %{
+                   type: "text",
+                   text: """
+                   <house>
+                   The app is done with this question: "#{@question}" It asked the web, and it said this aloud: \
+                   "At six (Opening times). That is from Science Museum."
+                   </house>\
+                   """
+                 }
+               ]
+             }
+
+      messages = inspect(claude.request.messages, limit: :infinity, printable_limit: :infinity)
+      refute messages =~ ~r/web_search|sciencemuseum\.org/
+    end
+
+    test "success: a lamp in the same sentence goes on before the question", context do
+      hear(context, "Turn on the reading lamp, and when does the museum close?")
+      calls(asked(), [search(@question), turns("reading-lamp", "power_on")])
+      goes_on(context, "light.barn_reading_lamp")
+      assert heard() == {:asks, "Reading Lamp on. " <> @may_i}
+    end
+
+    test "success: a question before an Off comes first, and the search after it", context do
+      hear(context, "When does the museum close? And turn the freezer off.")
+      calls(asked(), [search(@question), turns("freezer", "power_off")])
+      assert heard() == {:asks, "Turn off Freezer in The Barn?"}
+      hear(context, "No")
+      assert heard() == {:asks, "Left on. " <> @may_i}
+      hear(context, "OK")
+      finds(asked(), "The museum's site says at six.")
+      assert heard() == {:says, "The museum's site says at six."}
+    end
+
+    test "success: Claude can answer the other part first", context do
+      hear(context, "Set a timer, and when does the museum close?")
+      {name, input} = search(@question)
+      calls(asked(), [{name, Map.put(input, "more_to_answer", true)}])
+      answers(asked(), "I can't set timers yet.")
+      assert heard() == {:asks, "I can't set timers yet. " <> @may_i}
+    end
+
+    test "success: two questions of one sentence go out together, and a third one does not",
+         context do
+      hear(context, "Look up who won, when they play next, and against whom.")
+      calls(asked(), [search("Who won?"), search("When next?"), search("Against whom?")])
+      claude = asked()
+      assert [_first, _second, %{is_error: true}] = results(claude)
+      answers(claude, "I look up two of them.")
+      web = asked()
+      assert [%{content: [%{text: "Who won?\nWhen next?"}]}] = web.request.messages
+      finds(web, "According to the BBC, they won, and they play on Sunday.")
+
+      assert heard() ==
+               {:says,
+                "I look up two of them. According to the BBC, they won, and they play on Sunday."}
+    end
+
+    for {reason, words} <- [
+          limit: "Orac has done enough for today. All buttons still work.",
+          no_internet: "Claude cannot be reached.",
+          too_much: "The search did not work."
+        ] do
+      test "failure: with #{reason}, the person hears so in one sentence, and the next command works",
+           context do
+        hear(context, "Look up when the museum closes.")
+        calls(asked(), [search(@question)])
+        ends(asked(), {:error, unquote(reason)})
+        assert heard() == {:trouble, unquote(words)}
+
+        hear(context, "Turn on the reading lamp")
+        claude = asked()
+        assert %{content: [%{text: house}]} = before_last(claude)
+        assert house =~ "It could not ask the web, and it said so."
+        calls(claude, [turns("reading-lamp", "power_on")])
+        goes_on(context, "light.barn_reading_lamp")
+        assert heard() == {:says, "Reading Lamp on."}
+      end
+    end
+
+    @tag :capture_log
+    test "failure: after 12 seconds with nothing of the answer, nobody waits any longer",
+         context do
+      hear(context, "Look up when the museum closes.")
+      calls(asked(), [search(@question)])
+      gone = Process.monitor(asked().pid)
+      let_pass(context.chat, 11_999)
+      assert Chat.open(context.chat).state == :thinking
+      let_pass(context.chat, 1)
+      assert heard() == {:trouble, "The search did not work."}
+      assert_receive {:DOWN, ^gone, :process, _web, :killed}
+    end
+
+    @tag :capture_log
+    test "failure: they wait 25 seconds at most, also when it still comes", context do
+      hear(context, "Look up when the museum closes.")
+      calls(asked(), [search(@question)])
+      web = asked()
+
+      for _step <- 1..4 do
+        let_pass(context.chat, 6_000)
+        says(web, "")
+      end
+
+      let_pass(context.chat, 999)
+      assert Chat.open(context.chat).state == :thinking
+      let_pass(context.chat, 1)
+      assert heard() == {:trouble, "The search did not work."}
+    end
+
+    test "success: when the person hangs up, the search ends, and Claude does not hear of it later",
+         context do
+      speaker = speak(context, "Look up when the museum closes.")
+      calls(asked(), [search(@question)])
+      hang_up(speaker, asked())
+      hear(context, "Louder")
+      assert [%{content: [_house, %{text: "Louder"}]}] = asked().request.messages
+    end
+  end
+
   describe "a key that comes late" do
     @describetag in_house: [rooms: [@snug]]
 
@@ -911,6 +1126,10 @@ defmodule Orac.VoiceTest do
     Process.exit(elem(speaker, 0), :kill)
     for {pid, gone} <- [speaker, claude], do: assert_receive({:DOWN, ^gone, _, ^pid, _reason})
   end
+
+  # The one with the buttons, and not the one that searches the web.
+  defp request_of_the_house?(%{request: %{tools: tools}}),
+    do: Enum.any?(tools, &(&1.name == "press_keys"))
 
   defp last_message(%{request: %{messages: messages}}), do: List.last(messages)
   defp before_last(%{request: %{messages: messages}}), do: Enum.at(messages, -2)

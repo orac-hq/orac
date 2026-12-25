@@ -12,14 +12,22 @@ defmodule Orac.Claude do
   - `Orac.Claude.Api` asks the real Claude;
   - `Orac.Claude.StandIn` knows a few sentences. It needs no key, no money and no internet.
 
-  A chat of the voice adds `:model` to these options, because it has a Claude of its own (`Orac.Claude.Model`).
+  A chat of the voice adds `:model` to these options, because it has a Claude of its own (`Orac.Claude.Model`). A search of the
+  web does so too (`Orac.Chat.Search`).
   """
 
   @typedoc """
   What Claude gets: what it has to know, the tools that it can call, and the conversation so far. `messages` are as
   the Claude API wants them. The last one is of the person.
+
+  With `once?`, no later request begins with the same words. So it is not worth the money to keep them for that.
   """
-  @type request :: %{system: String.t(), tools: [map()], messages: [map()]}
+  @type request :: %{
+          required(:system) => String.t(),
+          required(:tools) => [map()],
+          required(:messages) => [map()],
+          optional(:once?) => boolean()
+        }
 
   @typedoc """
   What Claude said. `content` has the blocks of the answer, as they came. They go back with the next message, so
