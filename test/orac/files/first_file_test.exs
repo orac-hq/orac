@@ -35,10 +35,31 @@ defmodule Orac.Files.FirstFileTest do
           do: refute(FirstFile.one?(thing))
     end
 
-    test "failure: a switch that is a setting gets none, and an outlet is never a setting" do
-      switch = &thing("switch.loft", "Do not disturb", "loft", [{:setting?, true} | &1])
+    test "failure: a switch that is a part of something gets none, and an outlet is never a part" do
+      switch = &thing("switch.loft", "Do not disturb", "loft", [{:part?, true} | &1])
       refute FirstFile.one?(switch.([]))
       assert FirstFile.one?(switch.(class: "outlet"))
+    end
+
+    test "success: in no area, the same things wait for a person, but not those of a service" do
+      in_no_area = &thing(&1, "Thing", nil, &2)
+
+      for entity <- ["light.a", "switch.a", "media_player.a"],
+          do: assert(FirstFile.no_room?(in_no_area.(entity, [])))
+
+      for {entity, more} <- [
+            {"light.a", used?: false},
+            {"light.a", name: nil},
+            {"switch.a", part?: true},
+            {"media_player.a", service?: true},
+            {"media_player.a", integration: "playstation_network"},
+            {"scene.a", []}
+          ],
+          do: refute(FirstFile.no_room?(in_no_area.(entity, more)))
+
+      # A person can put it into an area, eg a player of a service for music.
+      radio = thing("media_player.a", "Radio", "loft", service?: true)
+      assert {FirstFile.one?(radio), FirstFile.no_room?(radio)} == {true, false}
     end
 
     test "failure: a player that takes no key gets none" do

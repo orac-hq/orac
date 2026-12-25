@@ -63,7 +63,7 @@ defmodule Orac.Files.Example do
 
   defp new({:group, id}, _sources, house) do
     here =
-      for %{group?: false, show?: true} = one <-
+      for %{group?: false, named?: true, show?: true} = one <-
             OnOff.all(Enum.flat_map([house | house.rooms], & &1.devices)),
           id in [one.folder, house.id],
           not Enum.any?(one.parts, & &1.asks?),

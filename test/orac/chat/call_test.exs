@@ -199,6 +199,12 @@ defmodule Orac.Chat.CallTest do
       end
     end
 
+    test "failure: a switch that nobody has named has no key" do
+      {rooms, _state} = barn_with(%{})
+      assert %{act: :wrong, why: why} = press_device("gate", "power_on", rooms)
+      assert why == "Gate has no keys yet, because nobody has said what it switches."
+    end
+
     test "success: the one key for on and off turns on what is off" do
       {rooms, _state} = barn_with(%{"light.barn_ceiling" => %{}})
       assert "ceiling" |> press_device("power", rooms) |> Call.way() == :off

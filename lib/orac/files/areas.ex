@@ -6,7 +6,7 @@ defmodule Orac.Files.Areas do
   that Home Assistant has. It is `nil` when nobody has asked for them, and then nobody checks such a line.
   """
 
-  alias Orac.Files.{Fields, Fix, Source, Word}
+  alias Orac.Files.{Fields, Fix, Place, Source, Word}
   alias Orac.HomeAssistant.Inventory
 
   @type areas :: [Inventory.area()] | nil
@@ -38,6 +38,18 @@ defmodule Orac.Files.Areas do
     Enum.find(areas, &(&1.name == word)) || Enum.find(areas, &(plain(&1.name) == plain)) ||
       Enum.find(areas, &(plain(&1.id) == plain))
   end
+
+  @doc """
+  The area that a person means with the name of a room, or `nil`. A space more or less makes no difference here, so
+  `Livingroom` is the area `Living Room`. Home Assistant takes no second area with such a name.
+  """
+  @spec named(name :: String.t(), [Inventory.area()]) :: Inventory.area() | nil
+  def named(name, areas) do
+    Enum.find(areas, &(&1.name == name)) ||
+      Enum.find(areas, &(letters(&1.name) == letters(name)))
+  end
+
+  defp letters(name), do: name |> plain() |> String.replace(["-", " "], "")
 
   # As with the name of a folder, only letters and digits count. A name can also have none, eg a picture of a sofa.
   defp plain(word) do
@@ -86,6 +98,10 @@ defmodule Orac.Files.Areas do
         end
     end
   end
+
+  @doc "The area for a room that has none in Home Assistant yet. It has the name by which Orac finds this room."
+  @spec new(Place.t()) :: %{id: nil, name: String.t()}
+  def new(%{area: area, name: name}), do: %{id: nil, name: area || name}
 
   @doc "The name of a new folder for this area. `taken` has the names that nothing else can get any more."
   @spec new_folder(Inventory.area(), taken :: [String.t()]) :: String.t()

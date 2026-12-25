@@ -54,6 +54,21 @@ defmodule OracWeb.TilesTest do
     assert Tiles.places(items) == [{"den", "den/tv"}]
   end
 
+  # No page can ask yet what it switches.
+  test "failure: a switch that nobody has named has no tile" do
+    gate = %Device{
+      id: "den/gate",
+      name: "Gate",
+      has: [],
+      keys: [],
+      off?: false,
+      volume: nil,
+      push: :names
+    }
+
+    assert Tiles.at([%{@den | devices: [gate]}], {"den", "den/gate"}) == nil
+  end
+
   test "failure: Off has no mark while something runs in its room, eg a Roku that has no Off" do
     roku = %Remote{id: "den/watch-roku", name: "Watch Roku", state: :on, keys: []}
 

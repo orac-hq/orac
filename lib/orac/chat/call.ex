@@ -237,7 +237,11 @@ defmodule Orac.Chat.Call do
   defp ids(things), do: Enum.map_join(things, ", ", & &1.id)
 
   defp device(_room, nil), do: {:ok, nil}
-  defp device(room, id), do: find(room.devices, id, "device")
+
+  defp device(room, id) do
+    with {:ok, %{push: :names, name: name}} <- find(room.devices, id, "device"),
+         do: {:error, "#{name} has no keys yet, because nobody has said what it switches."}
+  end
 
   # An activity can start only by the call before this one. So each key of a classic remote is fine, also one that the
   # activity does not have.

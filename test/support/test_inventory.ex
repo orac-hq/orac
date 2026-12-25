@@ -27,7 +27,8 @@ defmodule Orac.TestInventory do
         model: nil,
         integration: nil,
         used?: true,
-        setting?: false
+        service?: false,
+        part?: false
       },
       Map.new(more)
     )

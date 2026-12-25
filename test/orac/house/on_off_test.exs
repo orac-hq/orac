@@ -661,7 +661,7 @@ defmodule Orac.House.OnOffTest do
       assert sent(off, "home/the-loft/all", loft) == [{"switch.loft_fan", "turn_on", %{}}]
     end
 
-    test "invariant: it is on no screen and in no group, and nothing turns it on" do
+    test "invariant: it is in no group, and no push and no key turns it on, also after a yes" do
       [barn] =
         barn(%{
           "home/The Barn/all.device" => "type: group\nall: switch",
@@ -669,14 +669,28 @@ defmodule Orac.House.OnOffTest do
         })
 
       state = barn_with()
-      ids = Enum.map(State.room(state, barn).devices, & &1.id)
-      refute "home/the-barn/gate" in ids
-      refute "home/the-barn/named" in ids
-      refute "switch.barn_gate" in barn.entities
-      assert State.push(state, barn, "home/the-barn/gate") == {:error, :unknown_tile}
+      gate = "home/the-barn/gate"
 
-      assert State.key(state, barn, "home/the-barn/gate", :power_on) ==
-               {:error, :unknown_device}
+      assert %{
+               push: :names,
+               name: "Gate",
+               state: nil,
+               has: [],
+               keys: [],
+               asks: [],
+               claude_asks: []
+             } =
+               device(state, gate, barn)
+
+      refute "home/the-barn/named" in Enum.map(State.room(state, barn).devices, & &1.id)
+
+      assert device(state, "home/the-barn/all", barn).members ==
+               ["home/the-barn/coffee-machine", "home/the-barn/freezer"]
+
+      for yes? <- [false, true] do
+        assert State.push(state, barn, gate, yes?) == {:error, :not_named}
+        assert State.key(state, barn, gate, :power_on, yes?) == {:error, :not_named}
+      end
 
       assert sent(state, "home/the-barn/all", barn) ==
                [{"switch.barn_coffee_machine", "turn_on", %{}}]

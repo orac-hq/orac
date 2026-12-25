@@ -252,6 +252,20 @@ defmodule Orac.Files.TextTest do
       assert Text.add_line("", "Lamp") == "Lamp\n"
     end
 
+    test "success: a new line can be the first one, and the start of a file in YAML stays above it" do
+      for {before, now} <- [
+            {"", "type: light\n"},
+            {"entity: light.a\n", "type: light\nentity: light.a\n"},
+            {"\uFEFF# A note\r\nentity: light.a",
+             "type: light\r\n\uFEFF# A note\r\nentity: light.a"},
+            {"# A note\n--- \nentity: light.a\n",
+             "# A note\n--- \ntype: light\nentity: light.a\n"},
+            {"---", "---\ntype: light\n"}
+          ] do
+        assert Text.add_first(before, "type: light") == now
+      end
+    end
+
     test "success: one line goes, and each other one stays as it is" do
       text = "# a note\r\nshow: no\r\n\r\n  name: Lamp"
       assert Text.without_line(text, 2) == "# a note\r\n\r\n  name: Lamp"

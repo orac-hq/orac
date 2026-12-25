@@ -46,6 +46,11 @@ defmodule Orac.Files.Step do
   defp did({:delete, path, _mark}), do: "deleted #{path}"
   defp did({:move, from, to}), do: "moved #{from} to #{to}"
 
+  @doc "Why a change of a person did not work: a word that a page knows, or a sentence for the person."
+  @spec trouble(Folder.trouble()) :: :changed | :exists | :read_only | String.t()
+  def trouble(reason) when reason in [:changed, :exists, :read_only], do: reason
+  def trouble(reason), do: "Orac cannot write this file: #{why(reason)}."
+
   @doc "Why something did not work with a file, in words that follow a colon."
   @spec why(Folder.trouble()) :: String.t()
   def why(:changed), do: "somebody has changed it meanwhile"

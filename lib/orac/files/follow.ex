@@ -60,6 +60,31 @@ defmodule Orac.Files.Follow do
           area: Inventory.area()
         }
 
+  @typedoc """
+  What Home Assistant has to change so that it has some things in a room, as `Orac.HomeAssistant.Registry.move/4` takes it.
+
+  - `things`: what goes there.
+  - `others`: everything that has to stay where it is.
+  - `area`: the area that is this room, or `nil` when there is none yet.
+  """
+  @type change :: %{
+          things: [Inventory.thing()],
+          others: [Inventory.thing()],
+          area: Inventory.area() | nil
+        }
+
+  @typedoc """
+  A thing that no file names. `type` is the one that its file is going to have, or `nil` when only a person can say what the
+  thing is. `is` has this type, and those that it builds on. `room` is the room of its area, or `nil` when it is in none.
+  """
+  @type new_thing :: %{
+          thing: Inventory.thing(),
+          name: String.t(),
+          type: String.t() | nil,
+          is: [String.t()],
+          room: String.t() | nil
+        }
+
   # What each part of the plan needs to know. `rooms` has the room of each area, in the order of Home Assistant. `things` has
   # each thing by its entity ID, also by the one that a file still has for it.
   @typep about :: %{
@@ -146,18 +171,8 @@ defmodule Orac.Files.Follow do
     moves(files, fn {one, source} -> if one == path, do: other_room(source, about) end)
   end
 
-  @doc """
-  What Home Assistant has to change so that it has the things of one of these files in the room of the file.
-
-  - `things`: what goes there.
-  - `others`: everything that other files name. It has to stay where it is.
-  - `area`: the id of the area that is this room, or `nil` when there is none yet.
-  """
-  @spec to_its_file(Files.files(), Inventory.t(), Memory.t(), path :: String.t()) :: %{
-          things: [Inventory.thing()],
-          others: [Inventory.thing()],
-          area: String.t() | nil
-        }
+  @doc "What Home Assistant has to change so that it has the things of one of these files in the room of the file."
+  @spec to_its_file(Files.files(), Inventory.t(), Memory.t(), path :: String.t()) :: change()
   def to_its_file(files, inventory, memory, path) do
     about = about(files, inventory, memory)
 
@@ -167,8 +182,99 @@ defmodule Orac.Files.Follow do
     %{
       things: named(this_one, about),
       others: named(others, about),
-      area: Enum.find_value(about.rooms, fn {area, room} -> if room.id == folder, do: area.id end)
+      area: area_of(folder, about)
     }
+  end
+
+  @doc """
+  Each thing that a person can use and that no file names. One in an area gets its file with the next `steps/3`. One in no
+  area waits for a person to say where it is.
+
+  As with `steps/3`, it is nothing while nobody can read one of the files.
+  """
+  @spec new_things(Files.files(), Inventory.t(), Memory.t()) :: [new_thing()]
+  def new_things(files, inventory, memory) do
+    about = about(files, inventory, memory)
+    new? = &(FirstFile.one?(&1) or FirstFile.no_room?(&1))
+
+    # Most of the time there is none, and then nobody has to read the types.
+    with true <- readable?(files), [_ | _] = things <- with_no_file(files, about, new?) do
+      types = types(files)
+      for thing <- one_of_each_box(things, types), do: new_thing(thing, types, about)
+    else
+      _nobody_knows_or_none -> []
+    end
+  end
+
+  defp new_thing(%{name: name} = thing, types, about) do
+    {rooms, room} =
+      case there(thing.area, about) do
+        {area, room} -> {[area.name], room.id}
+        nil -> {[], nil}
+      end
+
+    short = Word.in_room(name, rooms)
+    type = FirstFile.type(thing, types)
+
+    %{
+      thing: thing,
+      name: if(short == "", do: name, else: short),
+      type: type,
+      is: Enum.find_value(types, List.wrap(type), &(&1.id == type && &1.is)),
+      room: room
+    }
+  end
+
+  @doc """
+  What Home Assistant has to change so that it has these things of `new_things/3` in the room with this id. It is `nil` for a
+  room that is not there yet.
+
+  A part of another kind goes along, eg the light of a TV. But of several plugs or lights, each one can be for another room.
+  """
+  @spec to_room(
+          Files.files(),
+          Inventory.t(),
+          Memory.t(),
+          entities :: [String.t()],
+          room_id :: String.t() | nil
+        ) :: change()
+  def to_room(files, inventory, memory, entities, room) do
+    about = about(files, inventory, memory)
+    new = with_no_file(files, about, &FirstFile.no_room?/1)
+    boxes = boxes(entities, about)
+    {things, others} = Enum.split_with(new, &(box(&1) in boxes))
+    kinds = for thing <- things, do: {thing.device, Inventory.kind(thing)}
+    alike = Enum.filter(others, &({&1.device, Inventory.kind(&1)} in kinds))
+    %{things: things, others: named(sources(files), about) ++ alike, area: area_of(room, about)}
+  end
+
+  @doc """
+  The new files for these things of `new_things/3`, when they belong to the whole house and to no room. Home Assistant has
+  no area for that.
+  """
+  @spec for_the_house(Files.files(), Inventory.t(), Memory.t(), entities :: [String.t()]) ::
+          [Step.t()]
+  def for_the_house(files, inventory, memory, entities) do
+    about = about(files, inventory, memory)
+    house = house(files)
+    rooms = for {_area, room} <- about.rooms, do: room.id
+    folders = for {_path, source} <- sources(files), do: source.folder
+    things = for thing <- inventory.things, thing.entity in entities, do: thing
+    taken = rooms ++ folders ++ taken(files)
+    first_files(things, types(files), taken, about, fn _thing -> {%{name: ""}, house} end)
+  end
+
+  @doc "The house that Orac runs: its id, and the name of its folder. It is there as soon as it has a file."
+  @spec house(Files.files()) :: room()
+  def house(files) do
+    {sources, _misplaced, _mistakes} = Source.all(files)
+    house_of(sources)
+  end
+
+  # Orac runs the first house.
+  defp house_of(sources) do
+    path = Enum.find_value(sources, @house, &List.first(&1.folders))
+    %{id: Word.slug(path), path: path}
   end
 
   @doc "The id of the room that a thing is in by its area, or `nil`. No file has to name it, eg for a puck."
@@ -432,6 +538,9 @@ defmodule Orac.Files.Follow do
 
   defp there(area, about), do: Enum.find(about.rooms, fn {%{id: id}, _room} -> id == area end)
 
+  defp area_of(room, about),
+    do: Enum.find_value(about.rooms, fn {area, %{id: id}} -> if id == room, do: area end)
+
   # The file keeps its name, unless there is one with it already.
   defp name_in(room, source, taken) do
     slug = Word.slug(source.name)
@@ -445,14 +554,12 @@ defmodule Orac.Files.Follow do
   @spec rooms(Files.files(), Inventory.t(), Memory.t()) :: [{Inventory.area(), room()}]
   defp rooms(files, inventory, memory) do
     {sources, _misplaced, _mistakes} = Source.all(files)
-
-    # Orac runs the first house.
-    house = Enum.find_value(sources, @house, &List.first(&1.folders))
+    house = house_of(sources)
     folders = folders(house, files, sources, inventory.things, memory)
     found = Areas.folders(folders, inventory.areas)
 
     # A thing of the whole house and a room cannot have the same id.
-    names = names_in(Word.slug(house), Enum.map(folders, & &1.id) ++ taken(files))
+    names = names_in(house.id, Enum.map(folders, & &1.id) ++ taken(files))
 
     {rooms, _names} =
       Enum.map_reduce(inventory.areas, names, fn area, names ->
@@ -460,7 +567,7 @@ defmodule Orac.Files.Follow do
           {{area, Map.take(folder, [:id, :path])}, names}
         else
           name = Areas.new_folder(area, names)
-          {{area, %{id: "#{Word.slug(house)}/#{name}", path: "#{house}/#{name}"}}, [name | names]}
+          {{area, %{id: "#{house.id}/#{name}", path: "#{house.path}/#{name}"}}, [name | names]}
         end
       end)
 
@@ -477,7 +584,7 @@ defmodule Orac.Files.Follow do
     in_rooms =
       for {path, text} <- files,
           {location, room} <- [Source.room(path)],
-          Word.slug(location) == Word.slug(house) do
+          Word.slug(location) == house.id do
         here = for entity <- Entities.named(text), area = areas[entity], do: area
         {Word.slug(location) <> "/" <> Word.slug(room), {location <> "/" <> room, here}}
       end
@@ -540,25 +647,30 @@ defmodule Orac.Files.Follow do
 
   # Most of the time there is nothing to write. Then nobody has to read the types.
   defp write_things(files, about) do
-    case with_no_file(files, about) do
-      [] -> []
-      things -> write_things(things, types(files), files, about)
+    case with_no_file(files, about, &FirstFile.one?/1) do
+      [] ->
+        []
+
+      things ->
+        types = types(files)
+        there = Map.new(about.rooms, fn {%{id: id}, _room} = there -> {id, there} end)
+
+        things
+        |> one_of_each_box(types)
+        |> first_files(types, taken(files), about, &there[&1.area])
     end
   end
 
-  defp write_things(things, types, files, about) do
-    rooms = Map.new(about.rooms, fn {area, room} -> {area.id, {area.name, room}} end)
-
+  # `where` gives the area of a thing and its room. In the place of a room it can also be the house.
+  defp first_files(things, types, taken, about, where) do
     {steps, _taken} =
-      things
-      |> one_of_each_box(types)
-      |> Enum.map_reduce(taken(files), fn thing, taken ->
-        {area, room} = rooms[thing.area]
+      Enum.map_reduce(things, taken, fn thing, taken ->
+        {area, %{id: folder, path: path}} = where.(thing)
         type = FirstFile.type(thing, types)
-        folder = %{area: area, folder: Path.basename(room.id)}
-        name = FirstFile.name(thing, type, folder, names_in(room.id, taken))
-        text = first_text(thing, types, about)
-        {{:create, "#{room.path}/#{name}.device", text}, ["#{room.id}/#{name}" | taken]}
+        room = %{area: area.name, folder: Path.basename(folder)}
+        id = "#{folder}/#{FirstFile.name(thing, type, room, names_in(folder, taken))}"
+        file = :device |> Source.path(id) |> String.replace_prefix(folder, path)
+        {{:create, file <> ".device", first_text(thing, types, about)}, [id | taken]}
       end)
 
     steps
@@ -577,8 +689,8 @@ defmodule Orac.Files.Follow do
     Enum.sort_by(for({_id, %Type{} = type} <- types, do: type), &{&1.id not in own, &1.id})
   end
 
-  # The things that need a file.
-  defp with_no_file(files, about) do
+  # The things of this kind that no file has.
+  defp with_no_file(files, about, wanted?) do
     named = entities_in(files, about)
     boxes = boxes(named, about)
     things = about.inventory.things
@@ -587,7 +699,7 @@ defmodule Orac.Files.Follow do
     there = Enum.filter(things, &(FirstFile.one?(&1) or &1.entity in named))
 
     things
-    |> Enum.filter(&(FirstFile.one?(&1) and &1.entity not in named and box(&1) not in boxes))
+    |> Enum.filter(&(wanted?.(&1) and &1.entity not in named and box(&1) not in boxes))
     |> Enum.reject(&better_one(&1, there, about))
   end
 

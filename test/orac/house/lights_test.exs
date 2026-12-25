@@ -364,7 +364,7 @@ defmodule Orac.House.LightsTest do
     end
 
     test "failure: a yes makes nothing work that does not work", %{house: house} do
-      assert House.confirm_push(@barn, "home/the-barn/gate", house) == {:error, :unknown_tile}
+      assert House.confirm_push(@barn, "home/the-barn/gate", house) == {:error, :not_named}
       say(house, :down)
       assert House.confirm_push(@barn, @freezer, house) == {:error, :no_answer}
 

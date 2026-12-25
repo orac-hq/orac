@@ -15,8 +15,8 @@ defmodule Orac.HomeAssistant do
     `reason` is `{:unexpected, words}`, and those words can repeat a part of the action.
   - `{:names, names}`: every entity that Home Assistant has, also those of no use here, each with the name that a person
     sees. It comes with the states of all, eg before the first `:up`, and when one of them is new or has another name.
-  - `{:inventory, inventory}`: its areas and what is in them, as `Orac.HomeAssistant.Inventory` says. It comes soon after the
-    first `:up`, and when something there is new, has another name or another place, or is gone.
+  - `{:inventory, inventory}`: its areas and what is in them, as `Orac.HomeAssistant.Inventory` says. It comes soon after each
+    `:up`, and each time Home Assistant has changed its lists, or a thing has another name. Often nothing in it is of use here.
 
   Each action brings `:done` or `:refused`, unless the link goes down first.
 

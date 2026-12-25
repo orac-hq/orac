@@ -258,8 +258,11 @@ defmodule OracWeb.Tiles do
   def dom_id({room_id, id}), do: "tile-#{room_id}-#{id}"
 
   defp find(rooms, {_room_id, id} = place, word) do
+    # No page can ask yet what a switch with no type is, so it has no tile.
+    this_one? = &(&1.id == id and not match?(%Device{push: :names}, &1))
+
     Enum.find_value(rooms, fn room ->
-      with %{name: name} = thing <- Enum.find(room.tiles ++ room.devices, &(&1.id == id)) do
+      with %{name: name} = thing <- Enum.find(room.tiles ++ room.devices, this_one?) do
         page = page(thing)
         acts? = acts?(thing)
 

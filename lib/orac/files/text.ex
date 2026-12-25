@@ -96,6 +96,15 @@ defmodule Orac.Files.Text do
     with_ends_of(text <> line <> "\n", text)
   end
 
+  @doc "The text with this line on top. In YAML, a file can begin with `---`, and that stays above it."
+  @spec add_first(text :: String.t(), line :: String.t()) :: String.t()
+  def add_first(text, line) do
+    lines = with_their_ends(text)
+    first = Enum.find_index(lines, &(String.trim(visible(&1)) == "---"))
+    {start, rest} = Enum.split(lines, if(first, do: first + 1, else: 0))
+    with_ends_of(add_line(Enum.join(start), line) <> Enum.join(rest), text)
+  end
+
   @doc "The text without the line with this number, as `lines/1` counts them."
   @spec without_line(text :: String.t(), number :: pos_integer()) :: String.t()
   def without_line(text, number),

@@ -65,6 +65,9 @@ defmodule Orac.House do
   - `:asks`: it does the same, but a person has to say yes first, as below.
   - `:opens`: the screen opens the panel of the device, where On and Off are keys, and `push/2` gives
     `{:error, :unknown_tile}`. Such a thing cannot say whether it is on, and its `state` is `nil`.
+  - `:names`: it is a switch, and its file does not say what it switches. That can be a gate, so nothing turns it on or
+    off. Each push and each key gives `{:error, :not_named}`, and it is in no group. A person says what it is, with
+    `Orac.SetUp.say_what/4`.
 
   A wall switch and other apps change these things too, and every screen hears of it as of a push.
 
@@ -84,8 +87,8 @@ defmodule Orac.House do
   - Each light and each plug gets one action at a time. What a person asks meanwhile waits, and it becomes one action. So a
     slow light ends where the finger stopped.
 
-  A switch is on no screen until its file says what it is, because it can open a gate. A plug that Home Assistant calls an
-  outlet is there, and its Off asks first, because it can be a freezer. When a file says `type: switch`, a push on the thing
+  A plug that Home Assistant calls an outlet works before its file says what is in it. Its Off asks first, because that can
+  be a freezer. When a file says `type: switch`, a push on the thing
   does what the switch does, also for a gate. Nothing ever goes to what Home Assistant itself has as a lock, a door, a
   garage, a gate, a valve, an alarm or a camera, whatever a file says. `Orac.HomeAssistant.Allowed` has the whole list.
 
@@ -251,7 +254,8 @@ defmodule Orac.House do
 
   @typedoc """
   Why nothing goes out. With `:asks`, a person has to say yes first. Then `confirm_push/2` or `confirm_tap/2` does it. With
-  `:no_such_key`, the thing does not have the key, or a player does not take it now, eg a Pause while nothing plays.
+  `:no_such_key`, the thing does not have the key, or a player does not take it now, eg a Pause while nothing plays. With
+  `:not_named`, nobody has said yet what the switch is.
   """
   @type refusal ::
           :asks
@@ -262,6 +266,7 @@ defmodule Orac.House do
           | :changing
           | :nothing_runs
           | :no_such_key
+          | :not_named
 
   @doc """
   The name of the house, eg `"Home"`. A line in its files gives it, or else the name of their folder. No message comes when

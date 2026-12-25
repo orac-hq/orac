@@ -11,7 +11,7 @@ defmodule Orac.Files.FirstFile do
   door or turn an alarm off. A person writes a file for those that everybody at home may start.
 
   A switch gets none when it only sets something in another thing, eg `Do not disturb` in a speaker. And neither does a
-  player that takes no key.
+  player that takes no key, or the one with which a voice assistant speaks.
   """
 
   alias Orac.Files.{Type, Word}
@@ -36,14 +36,19 @@ defmodule Orac.Files.FirstFile do
   @typedoc "The room of a thing: the name of its area, and the name of its folder as a part of an id."
   @type room :: %{area: String.t(), folder: String.t()}
 
-  @doc """
-  Whether such a thing gets a file by itself. It has to be there for a person, and in an area. It has a name once its
-  device was there. A setting of another thing gets none, and an outlet is never a setting.
-  """
+  @doc "Whether such a thing gets a file by itself. It has to be there for a person, and in an area."
   @spec one?(Inventory.thing()) :: boolean()
-  def one?(%{used?: used?, area: area, name: name} = thing) do
-    used? and area != nil and name != nil and is_map_key(@types, Inventory.kind(thing)) and
-      thing.integration not in @no_keys and (not thing.setting? or thing.class == "outlet")
+  def one?(%{area: area} = thing), do: area != nil and for_a_person?(thing)
+
+  @doc "Whether a thing would get one in an area, and is in none. A service is in no room, eg one that plays music."
+  @spec no_room?(Inventory.thing()) :: boolean()
+  def no_room?(%{area: area, service?: service?} = thing),
+    do: area == nil and not service? and for_a_person?(thing)
+
+  # It has a name once its device was there. A part of something else gets no file, and an outlet is never such a part.
+  defp for_a_person?(%{used?: used?, name: name, part?: part?} = thing) do
+    used? and name != nil and is_map_key(@types, Inventory.kind(thing)) and
+      thing.integration not in @no_keys and (not part? or thing.class == "outlet")
   end
 
   @doc """

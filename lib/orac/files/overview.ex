@@ -10,7 +10,7 @@ defmodule Orac.Files.Overview do
   - `:on_page`: on the page of its room, or on that of its group.
   - `:no_page`: the panel of its room names other things, and it has no line with `...`.
   - `:hidden`: its file or that of its room has `show: no`.
-  - `:unused`: Orac does not use it yet, eg a switch whose file does not say what it is.
+  - `:unused`: Orac does not use it yet, eg a blind.
   - `:gone`: Home Assistant does not have it.
   - `:lost`: its file has a mistake in a line that it needs.
 

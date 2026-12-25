@@ -640,7 +640,7 @@ defmodule Orac.Files.FollowTest do
                %Memory{},
                "home/Attic/desk.device"
              ) ==
-               %{things: [@lamp], others: [other], area: "attic"}
+               %{things: [@lamp], others: [other], area: %{id: "attic", name: "Attic"}}
 
       assert %{area: nil} =
                Follow.to_its_file(
@@ -649,6 +649,124 @@ defmodule Orac.Files.FollowTest do
                  %Memory{},
                  "home/Attic/desk.device"
                )
+    end
+  end
+
+  describe "a thing that no file names" do
+    @fan thing("switch.fan", "Fan", nil)
+    @telly thing("media_player.telly", "Telly", nil, class: "tv", integration: "samsungtv")
+
+    defp new_things(files, things) do
+      for one <- Follow.new_things(files, inventory(@loft, things), %Memory{}),
+          do: {one.thing.entity, one.name, one.type, one.room}
+    end
+
+    test "success: it has a name, the room of its area, and a type if Orac knows one" do
+      assert new_things(%{}, [@telly, @lamp, @fan]) == [
+               {"light.loft_lamp", "Lamp", "light", "home/loft"},
+               {"media_player.telly", "Telly", "samsung-tv", nil},
+               {"switch.fan", "Fan", nil, nil}
+             ]
+
+      assert [%{is: is}] = Follow.new_things(%{}, inventory(@loft, [@telly]), %Memory{})
+      assert "tv" in is
+    end
+
+    test "success: the types and the rooms of a person count" do
+      files = %{
+        "meta/types/frame.device" => "type: tv\nfits: samsungtv\n",
+        "home/up/up.room" => "area: Loft\n"
+      }
+
+      assert new_things(files, [@telly, @lamp]) == [
+               {"light.loft_lamp", "Lamp", "light", "home/up"},
+               {"media_player.telly", "Telly", "frame", nil}
+             ]
+    end
+
+    test "success: with a file in any folder it is no new one, and neither is another part of it" do
+      again = %{@telly | entity: "media_player.telly_2", integration: "dlna_dmr"}
+      parts = for one <- [@telly, again], do: %{one | device: "telly"}
+      file = "type: samsung-tv\nentity: media_player.telly\n"
+
+      assert [{"media_player.telly", _name, _type, nil}] = new_things(%{}, parts)
+
+      for path <- ["home/loft/tv.device", "home/anywhere/tv.device", "home/tv.device"],
+          do: assert(new_things(%{path => file}, parts) == [])
+    end
+
+    # Only in its room does Orac see that two of them are one.
+    test "success: a TV that comes from two integrations is there twice until it has a room" do
+      cast = %{@telly | entity: "media_player.cast", integration: "cast", class: nil}
+      assert [{_cast, _, _, nil}, {_telly, _, _, nil}] = new_things(%{}, [@telly, cast])
+
+      in_the_loft = for one <- [@telly, cast], do: %{one | area: "loft"}
+      assert [{"media_player.telly", _, _, "home/loft"}] = new_things(%{}, in_the_loft)
+    end
+
+    test "failure: while nobody can read a file, there is none, because it can name the thing" do
+      assert new_things(%{"home/loft/a.device" => {:error, :eacces}}, [@fan]) == []
+    end
+
+    test "success: Home Assistant can put it into a room, and what else is new or in a file stays" do
+      [one, two] = for n <- 1..2, do: %{@fan | entity: "switch.fan_#{n}", device: "plug"}
+      files = %{"home/loft/lamp.device" => @lamp_file, "home/attic/attic.orac" => "Off\n"}
+      inventory = inventory(@loft, [@lamp, one, two])
+
+      assert Follow.to_room(files, inventory, %Memory{}, [one.entity], "home/loft") ==
+               %{things: [one], others: [@lamp, two], area: %{id: "loft", name: "Loft"}}
+
+      assert %{area: nil, things: [^one, ^two], others: [@lamp]} =
+               Follow.to_room(files, inventory, %Memory{}, [two.entity, one.entity], "home/attic")
+
+      assert %{area: nil} = Follow.to_room(files, inventory, %Memory{}, [one.entity], nil)
+    end
+
+    test "success: the light of a TV goes along with it, but of two lights each one goes alone" do
+      telly = %{@telly | device: "telly"}
+      [one, two] = for n <- 1..2, do: thing("light.telly_#{n}", "Glow #{n}", nil, device: "telly")
+      inventory = inventory(@loft, [telly, one, two])
+      to_room = &Follow.to_room(%{}, inventory, %Memory{}, [&1.entity], "home/loft")
+      assert %{things: [^telly], others: []} = to_room.(telly)
+      assert %{things: [^one], others: [^two]} = to_room.(one)
+    end
+
+    test "success: with one part of a TV, all of them go" do
+      parts =
+        for {id, kind} <- [a: "dlna_dmr", b: "samsungtv"],
+            do: %{@telly | entity: "media_player.#{id}", integration: kind, device: "telly"}
+
+      inventory = inventory(@loft, parts)
+
+      assert %{things: ^parts, others: []} =
+               Follow.to_room(%{}, inventory, %Memory{}, ["media_player.b"], "home/loft")
+    end
+
+    test "success: one that belongs to the whole house gets its file there" do
+      for_the_house =
+        &Follow.for_the_house(&1, inventory(@loft, [@lamp, @fan, @telly]), %Memory{}, &2)
+
+      assert for_the_house.(%{}, ["switch.fan"]) ==
+               [{:create, "home/anywhere/fan.device", "entity: switch.fan\n"}]
+
+      # A thing of the house has the id that a room can have too.
+      files = %{
+        "My House/Fan/lamp.device" => "type: light\nentity: light.other\n",
+        "My House/anywhere/telly.device" => "type: light\nentity: light.telly\n"
+      }
+
+      assert for_the_house.(files, ["switch.fan", "media_player.telly"]) == [
+               {:create, "My House/anywhere/fan-2.device", "entity: switch.fan\n"},
+               {:create, "My House/anywhere/telly-2.device",
+                "type: samsung-tv\nentity: media_player.telly\n"}
+             ]
+    end
+
+    test "success: the house is there before it has a file" do
+      assert Follow.house(%{}) == %{id: "home", path: "home"}
+
+      assert Follow.house(%{"My House/anywhere/lamp.device" => @lamp_file}) ==
+               %{id: "my-house", path: "My House"}
     end
   end
 

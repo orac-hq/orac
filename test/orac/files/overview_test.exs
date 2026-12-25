@@ -162,11 +162,20 @@ defmodule Orac.Files.OverviewTest do
              }
     end
 
-    test "success: Orac does not use a plug yet when its file does not say what is in it" do
+    test "success: a plug is on its page also when its file does not say what is in it" do
       files = %{"home/loft/plug.device" => "entity: switch.plug\n"}
-      assert places(files) == %{"home/loft/plug" => :unused}
+      assert places(files) == %{"home/loft/plug" => :on_page}
       assert %{places: [_house, loft]} = overview(files, nil, ["switch.plug"])
       assert [%{id: "home/loft/plug", place: :on_page}] = loft.things
+    end
+
+    test "success: Orac does not use a blind yet, and no group that has nothing to turn on and off" do
+      files = %{
+        "home/loft/blind.device" => "type: switch\nentity: cover.blind\n",
+        "home/loft/blinds.device" => "type: group\ndevices: blind\n"
+      }
+
+      assert places(files) == %{"home/loft/blind" => :unused, "home/loft/blinds" => :unused}
     end
 
     test "failure: a thing can be gone from Home Assistant, but not while a hub reaches it" do

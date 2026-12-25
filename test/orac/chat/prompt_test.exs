@@ -298,6 +298,22 @@ defmodule Orac.Chat.PromptTest do
       assert words =~ "\n  Stairs (home/the-barn/stairs) does not answer: \n"
     end
 
+    test "failure: of a switch that nobody has named, Claude hears that, and that no key works" do
+      rooms = lit(barn(), %{"switch.barn_gate" => %{}})
+      look = Prompt.result("call_1", {:rooms, rooms}, :page).content
+
+      for words <- [Prompt.system(rooms, :page), look] do
+        assert words =~
+                 "\n  Gate (home/the-barn/gate): no keys. Nobody has said yet what it switches, " <>
+                   "so the app does not use it. An administrator can say it on its tile."
+      end
+
+      refute rooms |> lines(nil) |> Enum.join() =~ "Gate"
+
+      assert %{is_error: true, content: "Nothing went out. Nobody has said yet what it" <> _} =
+               Prompt.result("call_1", {:refused, :not_named}, :page)
+    end
+
     # A light can be away at the start of a conversation, and no word of before may change later.
     test "invariant: the start of a conversation says what a light can do, and not whether it is on" do
       on = lit(barn(), %{"light.barn_ceiling" => %{"brightness" => 153}})

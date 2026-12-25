@@ -150,7 +150,7 @@ defmodule Orac.Files.ExampleTest do
         })
 
       assert example(files, {:panel, "home/loft"}) ==
-               "Watch Apple TV, Off, Lights\nLamp, Kettle, Apple TV\n...\n"
+               "Watch Apple TV, Off, Lights\nLamp, Gate, Kettle, Apple TV\n...\n"
     end
 
     test "invariant: each word means its own thing, whatever name a person gives to another one" do

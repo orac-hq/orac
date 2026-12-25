@@ -296,7 +296,8 @@ defmodule Orac.HomeAssistant.StandIn do
       model: nil,
       integration: nil,
       used?: true,
-      setting?: false
+      service?: false,
+      part?: false
     }
   end
 

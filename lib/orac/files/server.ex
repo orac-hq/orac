@@ -19,7 +19,7 @@ defmodule Orac.Files.Server do
 
   A process that called `subscribe/1` gets `{:files, houses}` each time the houses change. One that called
   `subscribe_to_files/1` gets `:files_changed` each time a text or a mistake is new, or the room of a thing in Home
-  Assistant.
+  Assistant, or what waits for a person.
 
   The log has each mistake once.
 
@@ -32,8 +32,8 @@ defmodule Orac.Files.Server do
   require Logger
 
   alias Orac.{Files, HomeAssistant}
-  alias Orac.Files.{Entities, Folder, Follow, Memory, Mistake, Place, Step}
-  alias Orac.HomeAssistant.Inventory
+  alias Orac.Files.{Entities, Folder, Follow, Memory, Mistake, Place, Step, Waiting}
+  alias Orac.HomeAssistant.{Inventory, Registry}
 
   # In milliseconds.
   @timing %{look: 2_000, look_again: 200, quiet: 10_000}
@@ -55,7 +55,9 @@ defmodule Orac.Files.Server do
     missing: %{},
     failed: [],
     houses: [],
-    mistakes: []
+    mistakes: [],
+    waiting: [],
+    moves: []
   ]
 
   @doc """
@@ -85,6 +87,10 @@ defmodule Orac.Files.Server do
   @spec missing(GenServer.server()) :: %{(path :: String.t()) => text :: String.t()}
   def missing(server \\ __MODULE__), do: ask(server, :missing)
 
+  @doc "What waits for a person now."
+  @spec waiting(GenServer.server()) :: [Waiting.t()]
+  def waiting(server \\ __MODULE__), do: ask(server, :waiting)
+
   @doc "Sends the calling process `{:files, houses}` each time the houses change."
   @spec subscribe(GenServer.name()) :: :ok | {:error, term()}
   def subscribe(name \\ __MODULE__), do: Phoenix.PubSub.subscribe(Orac.PubSub, topic(name))
@@ -98,6 +104,7 @@ defmodule Orac.Files.Server do
           missing: %{(path :: String.t()) => text :: String.t()},
           houses: [Place.t()],
           mistakes: [Mistake.t()],
+          waiting: [Waiting.t()],
           names: Entities.names(),
           inventory: Inventory.t() | nil,
           memory: Memory.t(),
@@ -145,6 +152,27 @@ defmodule Orac.Files.Server do
   @spec write(GenServer.server(), [Step.t()]) :: Step.answer()
   def write(server \\ __MODULE__, steps), do: ask(server, {:write, steps})
 
+  @doc """
+  Puts some things into an area of Home Assistant, and makes the area if it is not there yet. It gives the id of their room.
+  `ask` is as for `Orac.HomeAssistant.Registry.move/4`, and it runs in the calling process.
+
+  Home Assistant tells of the change only about a second later. This process takes it in at once, and older news do not undo
+  it. The id is `nil` when a person has taken the first thing out again in that moment.
+  """
+  @spec move(GenServer.server(), change, Registry.ask()) ::
+          {:ok, room_id :: String.t() | nil} | {:error, HomeAssistant.trouble()}
+        when change: %{
+               things: [Inventory.thing()],
+               others: [Inventory.thing()],
+               area: Registry.to()
+             }
+  def move(server \\ __MODULE__, %{things: things, others: others, area: area}, ask) do
+    with {:ok, area} <- Registry.move(things, area, others, ask) do
+      done = %{things: things, others: others, area: area, at: System.monotonic_time()}
+      ask(server, {:moved, done})
+    end
+  end
+
   # The first files of a large house can take many seconds on a slow disk, eg on the memory card of a small computer.
   defp ask(server, question), do: GenServer.call(server, question, :infinity)
 
@@ -182,9 +210,10 @@ defmodule Orac.Files.Server do
   def handle_call(:houses, _from, state), do: {:reply, state.houses, state}
   def handle_call(:mistakes, _from, state), do: {:reply, state.mistakes, state}
   def handle_call(:missing, _from, state), do: {:reply, state.missing, state}
+  def handle_call(:waiting, _from, state), do: {:reply, state.waiting, state}
 
   def handle_call(:now, _from, state) do
-    now = Map.take(state, [:files, :missing, :houses, :mistakes, :inventory])
+    now = Map.take(state, [:files, :missing, :houses, :mistakes, :waiting, :inventory])
 
     more = %{
       names: names(state),
@@ -199,14 +228,7 @@ defmodule Orac.Files.Server do
   def handle_call({:text, path}, _from, state),
     do: {:reply, Folder.read(state.folder, path), state}
 
-  # The stand-in for Home Assistant has no areas.
-  def handle_call({:room_of, _entity}, _from, %{inventory: nil} = state),
-    do: {:reply, nil, state}
-
-  def handle_call({:room_of, entity}, _from, state) do
-    files = Map.merge(state.missing, state.files)
-    {:reply, Follow.room_of(files, state.inventory, state.memory || %Memory{}, entity), state}
-  end
+  def handle_call({:room_of, entity}, _from, state), do: {:reply, its_room(entity, state), state}
 
   def handle_call({:write, steps}, _from, state) do
     {answer, files} =
@@ -222,21 +244,15 @@ defmodule Orac.Files.Server do
     {:reply, answer, if(files == state.files, do: state, else: state |> take(files) |> follow())}
   end
 
+  def handle_call({:moved, %{things: [thing | _others]} = move}, _from, state) do
+    state = take_in(%{state | moves: state.moves ++ [move]}, state.inventory)
+    {:reply, {:ok, its_room(thing.entity, state)}, state}
+  end
+
   @impl true
   def handle_cast({:names, names}, %{names: names} = state), do: {:noreply, state}
   def handle_cast({:names, names}, state), do: {:noreply, read(%{state | names: names})}
-
-  # What somebody has removed counts until the files have followed.
-  def handle_cast({:inventory, inventory}, %{inventory: before} = state) do
-    there = Enum.map(inventory.areas, & &1.id) ++ Enum.map(inventory.things, & &1.entity)
-    removed = if(before, do: before.removed, else: []) -- there
-    inventory = %{inventory | removed: Enum.uniq(removed ++ inventory.removed)}
-    now = %{state | inventory: inventory}
-
-    # Most news are about a thing that no file has a word of.
-    same? = there(now) == there(state)
-    {:noreply, follow(if(same?, do: say(now), else: read(now)))}
-  end
+  def handle_cast({:inventory, inventory}, state), do: {:noreply, take_in(state, inventory)}
 
   @impl true
   def handle_info(:look, state), do: {:noreply, look(state, Folder.read(state.folder))}
@@ -245,6 +261,39 @@ defmodule Orac.Files.Server do
     do: {:noreply, follow(%{state | quiet: nil})}
 
   def handle_info({:quiet, _an_older_one}, state), do: {:noreply, state}
+
+  # Before the first news of Home Assistant, nobody knows it.
+  defp its_room(_entity, %{inventory: nil}), do: nil
+
+  defp its_room(entity, state) do
+    files = Map.merge(state.missing, state.files)
+    Follow.room_of(files, state.inventory, state.memory || %Memory{}, entity)
+  end
+
+  # What Orac has changed in Home Assistant counts on top of lists that can be older than that. What somebody has removed
+  # there counts until the files have followed.
+  defp take_in(%{inventory: before} = state, inventory) do
+    moves = Enum.filter(state.moves, &Inventory.older?(inventory, &1.at))
+    inventory = Enum.reduce(moves, inventory, &moved/2)
+    there = Enum.map(inventory.areas, & &1.id) ++ Enum.map(inventory.things, & &1.entity)
+    removed = if(before, do: before.removed, else: []) ++ inventory.removed
+    inventory = %{inventory | removed: Enum.uniq(removed) -- there}
+    now = %{state | moves: moves, inventory: inventory}
+
+    cond do
+      nothing_new?(inventory, before) -> now
+      # Most news are about a thing that no file has a word of.
+      there(now) == there(state) -> now |> say() |> follow()
+      true -> now |> read() |> follow()
+    end
+  end
+
+  defp moved(%{things: things, area: area, others: others}, inventory),
+    do: Registry.moved(inventory, things, area, others)
+
+  # Home Assistant changes its lists all day, eg when a speaker begins to play. Orac needs little of that.
+  defp nothing_new?(_inventory, nil), do: false
+  defp nothing_new?(inventory, before), do: %{inventory | asked: before.asked} == before
 
   # Each step with its answer, and the files after them. What a person saves at the same moment is not in these files yet, so
   # it still needs its two looks.
@@ -349,9 +398,24 @@ defmodule Orac.Files.Server do
   end
 
   defp say(state) do
-    now = {state.files, state.missing, state.houses, state.mistakes, rooms(state.inventory)}
+    state = %{state | waiting: Waiting.all(state.houses, new_things(state), state.inventory)}
+
+    now =
+      {state.files, state.missing, state.houses, state.mistakes, rooms(state.inventory),
+       state.waiting}
+
     if now != state.told, do: tell(topic_of_files(state.topic), :files_changed)
     %{state | told: now}
+  end
+
+  # While the files do not follow Home Assistant, a thing gets no file, also with a room.
+  defp new_things(%{memory: memory, inventory: inventory})
+       when memory == nil or inventory == nil,
+       do: []
+
+  defp new_things(state) do
+    files = Map.merge(state.missing, state.files)
+    Follow.new_things(files, state.inventory, state.memory)
   end
 
   defp rooms(nil), do: nil

@@ -92,7 +92,7 @@ defmodule Orac.HomeAssistant.InventoryTest do
           do: refute(thing(%{word => value}).used?)
     end
 
-    test "success: a switch of a speaker or of a service is a setting, and one beside a lamp is none" do
+    test "success: a switch in a speaker or of a service is a part of it, and one beside a lamp is none" do
       devices = [
         %{"id" => "speaker", "entry_type" => nil},
         %{"id" => "blocker", "entry_type" => "service"},
@@ -112,10 +112,46 @@ defmodule Orac.HomeAssistant.InventoryTest do
         entry("switch.with_no_device", %{"device_id" => nil})
       ]
 
-      inventory = Inventory.new(%{areas: @areas, devices: devices, entities: entities})
+      assert parts(devices, entities) == ["switch.do_not_disturb", "switch.safe_search"]
+    end
 
-      assert for(%{setting?: true, entity: entity} <- inventory.things, do: entity) ==
-               ["switch.do_not_disturb", "switch.safe_search"]
+    test "success: the player with which a voice assistant speaks is a part of it" do
+      devices = for id <- ["puck", "speaker"], do: %{"id" => id}
+
+      entities = [
+        entry("media_player.puck", %{"device_id" => "puck"}),
+        entry("switch.puck_timer_ringing", %{"device_id" => "puck"}),
+        entry("assist_satellite.puck", %{"device_id" => "puck"}),
+        entry("media_player.speaker", %{"device_id" => "speaker"}),
+        entry("assist_satellite.phone", %{"device_id" => nil}),
+        entry("media_player.with_no_device", %{"device_id" => nil})
+      ]
+
+      assert parts(devices, entities) == ["media_player.puck", "switch.puck_timer_ringing"]
+    end
+
+    defp parts(devices, entities) do
+      inventory = Inventory.new(%{areas: @areas, devices: devices, entities: entities})
+      for %{part?: true, entity: entity} <- inventory.things, do: entity
+    end
+
+    # Zigbee2MQTT is a program, and Home Assistant calls it a thing.
+    test "success: a service and the bridge of Zigbee2MQTT are no things in the house" do
+      for {device, service?} <- [
+            {%{"entry_type" => "service"}, true},
+            {%{"entry_type" => nil}, false},
+            {%{"manufacturer" => "Zigbee2MQTT", "model" => "Bridge"}, true},
+            {%{"manufacturer" => "Another One", "model" => "Bridge"}, false},
+            {%{"manufacturer" => "Zigbee2MQTT", "model" => "Group"}, false}
+          ] do
+        devices = [Map.put(device, "id", "one")]
+        entities = [entry("switch.permit_join", %{"device_id" => "one"})]
+
+        assert [%{service?: ^service?, part?: ^service?}] =
+                 Inventory.new(%{areas: @areas, devices: devices, entities: entities}).things
+      end
+
+      refute thing(%{}).service?
     end
 
     test "success: it has the name and the class that it says itself, and none before that" do
@@ -187,6 +223,16 @@ defmodule Orac.HomeAssistant.InventoryTest do
     assert Inventory.new(%{lists | entities: [lamp]}, ["light.lamp", "light.fan"]).removed == [
              "light.fan"
            ]
+  end
+
+  test "success: what changed after Orac asked for the lists can be missing, and what changed before is there" do
+    assert Inventory.older?(%Inventory{asked: 6}, 7)
+    refute Inventory.older?(%Inventory{asked: 7}, 7)
+    refute Inventory.older?(%Inventory{asked: 8}, 7)
+  end
+
+  test "failure: when nobody knows the time of the question, each change can be missing" do
+    assert Inventory.older?(%Inventory{asked: nil}, 7)
   end
 
   test "success: the kind of a thing is the first part of its entity ID" do

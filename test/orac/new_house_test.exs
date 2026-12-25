@@ -96,7 +96,7 @@ defmodule Orac.NewHouseTest do
     files
   end
 
-  # The gate has a file, and it is on no page. Nobody has said yet that it is safe to push it.
+  # Nobody has said yet that it is safe to push the gate.
   defp all_there do
     assert_receive {:rooms,
                     [
@@ -106,7 +106,8 @@ defmodule Orac.NewHouseTest do
                         devices: [
                           %{name: "Lights", state: :on},
                           %{name: "Lamp", state: :on, push: :acts},
-                          %{name: "Fan", state: :on, push: :asks}
+                          %{name: "Fan", state: :on, push: :asks},
+                          %{name: "Gate", state: nil, push: :names}
                         ]
                       },
                       %{name: "Stairs", devices: []}

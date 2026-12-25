@@ -10,9 +10,10 @@ defmodule Orac.HomeAssistant.Inventory do
   - `things`: each entity.
   - `removed`: the ids of the areas and the entity IDs of the things that somebody has removed there since the last inventory.
     What is only missing can come back.
+  - `asked`: when Orac asked for the lists, by `System.monotonic_time/0`, or `nil` when nobody knows.
   """
 
-  defstruct areas: [], things: [], removed: []
+  defstruct areas: [], things: [], removed: [], asked: nil
 
   @typedoc "An area. A person can give it another name, and `id` stays the same then."
   @type area :: %{id: String.t(), name: String.t()}
@@ -34,9 +35,10 @@ defmodule Orac.HomeAssistant.Inventory do
   - `integration`: what brought it to Home Assistant, eg `"roku"`.
   - `used?`: whether it is there for a person. One that is hidden or turned off in Home Assistant is not, and neither is a
     setting of a device, or a part that only helps to find a fault.
-  - `setting?`: whether it is a switch that very probably is a setting too, and Home Assistant does not say so. The device of
-    such a switch is a thing of another kind, eg a speaker with `Do not disturb`, or a service, eg one that blocks
-    advertisements.
+  - `service?`: whether its device is no thing in a house, but a service or a program, eg one that blocks advertisements.
+  - `part?`: whether it very probably is only a part of something else, and Home Assistant does not say so. That is a switch
+    of a service, and one in a thing of another kind, eg `Do not disturb` in a speaker. It is also the player with which a
+    voice assistant speaks.
   """
   @type thing :: %{
           id: String.t(),
@@ -52,10 +54,16 @@ defmodule Orac.HomeAssistant.Inventory do
           model: String.t() | nil,
           integration: String.t() | nil,
           used?: boolean(),
-          setting?: boolean()
+          service?: boolean(),
+          part?: boolean()
         }
 
-  @type t :: %__MODULE__{areas: [area()], things: [thing()], removed: [String.t()]}
+  @type t :: %__MODULE__{
+          areas: [area()],
+          things: [thing()],
+          removed: [String.t()],
+          asked: integer() | nil
+        }
 
   # What a device is for a person, whatever switches it has too. No light and no cover is here: a switch on the wall can have
   # a lamp on one key, and something else on the other one.
@@ -87,7 +95,7 @@ defmodule Orac.HomeAssistant.Inventory do
     areas = for %{"area_id" => id, "name" => name} <- areas, do: %{id: id, name: name}
     devices = for %{"id" => id} = device <- devices, into: %{}, do: {id, device}
     ids = Enum.map(areas, & &1.id)
-    more_than_switches = more_than_switches(entities)
+    kinds = kinds(entities)
 
     things =
       for %{"id" => id, "entity_id" => entity} = entry <- entities do
@@ -109,7 +117,8 @@ defmodule Orac.HomeAssistant.Inventory do
           model: device["model"] || device["model_id"],
           integration: entry["platform"],
           used?: Enum.all?(~w(hidden_by disabled_by entity_category), &(entry[&1] == nil)),
-          setting?: setting?(entry, device, more_than_switches)
+          service?: service?(device),
+          part?: part?(entry, device, kinds)
         }
       end
 
@@ -122,18 +131,30 @@ defmodule Orac.HomeAssistant.Inventory do
   defp area_of(%{"parent_device_id" => id}, devices), do: devices[id]["area_id"]
   defp area_of(_no_device, _devices), do: nil
 
-  defp setting?(%{"entity_id" => "switch." <> _name} = entry, device, more_than_switches),
-    do: device["entry_type"] == "service" or entry["device_id"] in more_than_switches
+  # Zigbee2MQTT is a program, and it does not say so. Its switch lets new things into its network.
+  defp service?(%{"entry_type" => "service"}), do: true
+  defp service?(%{"manufacturer" => "Zigbee2MQTT", "model" => "Bridge"}), do: true
+  defp service?(_a_thing_or_none), do: false
 
-  defp setting?(_no_switch, _device, _more_than_switches), do: false
+  defp part?(%{"entity_id" => "switch." <> _name, "device_id" => id}, device, kinds),
+    do: service?(device) or Enum.any?(@more_than_a_switch, &({id, &1} in kinds))
 
-  defp more_than_switches(entities) do
+  defp part?(%{"entity_id" => "media_player." <> _name, "device_id" => id}, _device, kinds),
+    do: {id, "assist_satellite"} in kinds
+
+  defp part?(_a_thing, _device, _kinds), do: false
+
+  # Each device with each kind of thing that a person has in it.
+  defp kinds(entities) do
     for %{"entity_id" => entity, "device_id" => "" <> device} = entry <- entities,
         entry["entity_category"] == nil,
-        kind_of(entity) in @more_than_a_switch,
         into: MapSet.new(),
-        do: device
+        do: {device, kind_of(entity)}
   end
+
+  @doc "Whether something that changed in Home Assistant before this time can still be missing here."
+  @spec older?(t(), time :: integer()) :: boolean()
+  def older?(%{asked: asked}, time), do: asked == nil or asked < time
 
   @doc "What kind of an entity it is for Home Assistant, eg `\"light\"`."
   @spec kind(thing()) :: String.t()

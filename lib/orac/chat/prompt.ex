@@ -337,7 +337,8 @@ defmodule Orac.Chat.Prompt do
     name = if room.house?, do: "#{named(room)}, the whole house", else: named(room)
 
     devices =
-      for device <- room.devices, do: "  #{named(device)}#{group(device)}: #{keys(device.has)}"
+      for device <- room.devices,
+          do: "  #{named(device)}#{group(device)}: #{keys_of(device, device.has)}"
 
     Enum.join([name | tiles(room, &named/1)] ++ devices, "\n")
   end
@@ -350,6 +351,12 @@ defmodule Orac.Chat.Prompt do
   defp tiles(%{tiles: tiles}, words), do: ["  tiles: #{Enum.map_join(tiles, ", ", words)}"]
 
   defp named(%{name: name, id: id}), do: "#{name} (#{id})"
+
+  # What Claude reads of a switch whose file does not say what it switches.
+  @not_named "Nobody has said yet what it switches, so the app does not use it. An administrator can say it on its tile."
+
+  defp keys_of(%{push: :names}, _none), do: "no keys. #{@not_named}"
+  defp keys_of(_device, keys), do: keys(keys)
 
   # A key that only the files of the house have goes by its words.
   defp keys(keys) do
@@ -431,7 +438,9 @@ defmodule Orac.Chat.Prompt do
     what_runs =
       if room.remote, do: ["  keys of what runs: #{keys(room.remote.keys)}"], else: []
 
-    devices = for device <- room.devices, do: "  #{state_of(device)}: #{keys(device.keys)}"
+    devices =
+      for device <- room.devices, do: "  #{state_of(device)}: #{keys_of(device, device.keys)}"
+
     Enum.join([now(room, time) | tiles] ++ what_runs ++ devices, "\n")
   end
 
@@ -529,5 +538,6 @@ defmodule Orac.Chat.Prompt do
     do: "Nothing runs in this room. Name a device, or push a tile first."
 
   defp refusal(:no_such_key), do: "This key does not work there now."
+  defp refusal(:not_named), do: @not_named
   defp refusal(_it_is_gone), do: "The app does not have this any more. Look at the rooms again."
 end

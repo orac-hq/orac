@@ -92,8 +92,8 @@ defmodule Orac.House.Plan do
   end
 
   @doc """
-  What the files have, and Orac does not use yet: things of other types, eg a blind, a switch that does not say what it is,
-  activities for the whole house, and the steps of an activity for a room or for anything but a TV, a player or a speaker.
+  What the files have, and Orac does not use yet: things of other types, eg a blind, activities for the whole house, and the
+  steps of an activity for a room or for anything but a TV, a player or a speaker.
   """
   @spec not_yet(Place.t()) :: [String.t()]
   def not_yet(house) do

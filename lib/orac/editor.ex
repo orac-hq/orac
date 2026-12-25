@@ -33,7 +33,19 @@ defmodule Orac.Editor do
   asks only for a person who may change the files.
   """
 
-  alias Orac.Files.{Example, Fields, Folder, Follow, Mistake, Overview, Server, Source, Step}
+  alias Orac.Files.{
+    Areas,
+    Example,
+    Fields,
+    Folder,
+    Follow,
+    Mistake,
+    Overview,
+    Server,
+    Source,
+    Step
+  }
+
   alias Orac.Files.{Text, Word}
   alias Orac.{HomeAssistant, House}
   alias Orac.HomeAssistant.Registry
@@ -329,11 +341,7 @@ defmodule Orac.Editor do
   end
 
   defp write(steps, files) do
-    case Server.write(files, steps) do
-      :ok -> :ok
-      {:error, reason} when reason in [:changed, :exists, :read_only] -> {:error, reason}
-      {:error, reason} -> {:error, "Orac cannot write this file: #{Step.why(reason)}."}
-    end
+    with {:error, reason} <- Server.write(files, steps), do: {:error, Step.trouble(reason)}
   end
 
   # ---- The path of a new file
@@ -453,8 +461,7 @@ defmodule Orac.Editor do
   difference.
 
   - The one that Home Assistant has: the file goes there, with its panel.
-  - The one of the file: Orac puts the thing there in Home Assistant, and it makes an area for this room if there is none. Home
-    Assistant tells of that about a second later, and the difference is gone then.
+  - The one of the file: Orac puts the thing there in Home Assistant, and it makes an area for this room if there is none.
   """
   @spec settle(
           person(),
@@ -470,7 +477,7 @@ defmodule Orac.Editor do
 
     case Enum.find(differences(now, overview(now)), &(&1.path == path)) do
       %{there: %{id: ^room}} -> move_file(now, path, files)
-      %{room: %{id: ^room}} -> move_thing(now, path, room, ask)
+      %{room: %{id: ^room}} -> move_thing(now, path, room, files, ask)
       _another_one_by_now -> {:error, :changed}
     end
   end
@@ -483,22 +490,13 @@ defmodule Orac.Editor do
     with :ok <- write(steps, files), do: {:ok, there}
   end
 
-  defp move_thing(now, path, room, ask) do
+  defp move_thing(%{houses: [house | _others]} = now, path, room, files, ask) do
     change = Follow.to_its_file(all_files(now), now.inventory, now.memory, path)
+    area = change.area || Areas.new(Enum.find(house.rooms, &(&1.id == room)))
 
-    with {:ok, area} <- area(change.area, room, now, ask),
-         :ok <- Registry.move(change.things, area, change.others, ask) do
-      {:ok, path}
-    else
+    case Server.move(files, %{change | area: area}, ask) do
+      {:ok, _room} -> {:ok, path}
       {:error, reason} -> {:error, HomeAssistant.why(reason)}
     end
   end
-
-  # The new area has the name that Orac finds this room by.
-  defp area(nil, room, %{houses: [house | _others]}, ask) do
-    %{area: area, name: name} = Enum.find(house.rooms, &(&1.id == room))
-    Registry.new_area(area || name, ask)
-  end
-
-  defp area(id, _room, _now, _ask), do: {:ok, id}
 end

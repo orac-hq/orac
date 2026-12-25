@@ -201,11 +201,11 @@ defmodule Orac.HomeAssistant.LinkTest do
     test "success: it hears of another name" do
       states = [state("light.lamp", lamp("Lamp"))]
       session = connect_and_wait(states: states, lists: lists([], [@lamp]), clock: clock())
-      assert %{things: [%{name: "Lamp"}]} = inventory()
+      assert %{asked: asked, things: [%{name: "Lamp"}]} = inventory()
       Server.change(session, "light.lamp", lamp("Big Lamp"))
       heard_all(session)
       let_time_pass(:names)
-      assert %{things: [%{name: "Big Lamp"}]} = inventory()
+      assert %{asked: ^asked, things: [%{name: "Big Lamp"}]} = inventory()
     end
 
     # A Roku TV and a Roku stick have the same integration, and only one of them is a TV.
@@ -246,18 +246,24 @@ defmodule Orac.HomeAssistant.LinkTest do
       refute_received {:timer, :names}
     end
 
-    test "invariant: when nothing is new there, it hears nothing, also from a new link" do
+    # Orac can have changed something in Home Assistant after it asked. So the house has to know which news are older.
+    test "invariant: they come with the time of the question, also when nothing else is new, and from a new link" do
       session = connect_and_wait(lists: lists([@loft], [@lamp]), timing: [lists: 0] ++ @quick)
-      assert %{areas: [_loft]} = inventory()
+      %{asked: first} = lists = inventory()
+      changed = System.monotonic_time()
+      assert first <= changed
+
       told = %{action: "update", area_id: "loft"}
       Server.change_list(session, "area", [Map.put(@loft, "icon", "mdi:sofa")], told)
-      for _twice <- 1..2, do: assert_receive({:asked_for, "entity"})
-      heard_all(session)
+      %{asked: second} = again = inventory()
+      assert again == %{lists | asked: second}
+      assert second >= changed
+
+      closed = System.monotonic_time()
       Server.close(session)
-      assert_receive {:session, again}
-      assert_receive {:asked_for, "entity"}
-      heard_all(again)
-      refute_received {:home_assistant, {:inventory, _inventory}}
+      %{asked: third} = again = inventory()
+      assert again == %{lists | asked: third}
+      assert third >= closed
     end
 
     test "success: an area that a person removes there is named once, and one that is only missing is not" do

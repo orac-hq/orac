@@ -74,12 +74,13 @@ defmodule Orac.House.PlanTest do
           "home/loft/lamp.device" => "type: light\nentity: light.loft",
           "home/loft/activities/film.activity" => "start:\n  - tv: On\n  - lamp: Off",
           "home/hall/activities/bye.activity" => "start:\n  - loft: Off\nstop:\n  - loft/tv: Off",
+          "home/anywhere/blind.device" => "type: switch\nentity: cover.blind",
           "home/anywhere/boiler.device" => "entity: switch.boiler",
           "home/activities/night.activity" => "start:\n  - loft/lamp: Off"
         })
 
       assert Enum.sort(Plan.not_yet(house)) == [
-               "home/boiler",
+               "home/blind",
                "home/night",
                "the step for home/loft in home/hall/bye",
                "the step for home/loft/lamp in home/loft/film"

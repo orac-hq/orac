@@ -478,6 +478,78 @@ defmodule Orac.Files.ServerTest do
       assert Server.missing(files) == %{}
     end
 
+    test "success: who shows what waits for a person hears of each change", context do
+      files = start(context.config, :waiting, __MODULE__.Waiting, memory: context.memory)
+      hear(files, [@lamp])
+      :ok = Server.subscribe_to_files(__MODULE__.Waiting)
+      assert Server.waiting(files) == []
+
+      hear(files, [@lamp, thing("light.new", "New One", nil)])
+      assert_received :files_changed
+      assert [%{entity: "light.new", name: "New One", room: nil}] = Server.waiting(files)
+      assert Server.now(files).waiting == Server.waiting(files)
+
+      hear(files, [%{@lamp | integration: "hue"}, thing("light.new", "New One", nil)])
+      refute_received :files_changed
+
+      hear(files, [@lamp, thing("light.new", "New One", "attic")])
+      assert_received :files_changed
+      assert Server.waiting(files) == []
+    end
+
+    test "success: what Orac changes in Home Assistant counts at once, and it says why it could not",
+         context do
+      files = follow(context, :moves)
+      hear(files, [@lamp])
+      change = %{things: [@lamp], others: [], area: %{id: "attic", name: "Attic"}}
+
+      assert Server.move(files, change, fn _type, _fields -> {:error, :down} end) ==
+               {:error, :down}
+
+      assert on_the_disk(context) == @first
+
+      assert Server.move(files, change, fn _type, _fields -> {:ok, %{}} end) ==
+               {:ok, "home/attic"}
+
+      assert on_the_disk(context) == Map.put(@moved, "home/attic/attic.room", "area: Attic\n")
+      assert Server.room_of(files, @lamp.entity) == "home/attic"
+    end
+
+    # Home Assistant can still have older lists on their way.
+    test "invariant: older news do not undo what Orac has changed, and newer ones count",
+         context do
+      files = follow(context, :older)
+      fan = thing("light.fan", "Fan", nil)
+      older = %{inventory(@areas, [@lamp, fan]) | asked: System.monotonic_time()}
+      :ok = Server.hear(files, {:inventory, older})
+      yes = fn _type, _fields -> {:ok, %{"area_id" => "den"}} end
+      den = %{id: nil, name: "Den"}
+
+      assert {:ok, "home/attic"} =
+               Server.move(files, %{things: [@lamp], others: [], area: hd(tl(older.areas))}, yes)
+
+      assert {:ok, "home/den"} =
+               Server.move(files, %{things: [fan], others: [], area: den}, yes)
+
+      there = on_the_disk(context)
+      named = %{older | things: [%{@lamp | integration: "hue"}, fan]}
+      for news <- [older, named], do: :ok = Server.hear(files, {:inventory, news})
+
+      assert for(one <- [@lamp, fan], do: Server.room_of(files, one.entity)) ==
+               ["home/attic", "home/den"]
+
+      assert on_the_disk(context) == there
+
+      # A person has put the lamp back meanwhile.
+      newer = inventory(@areas ++ [{"den", "Den"}], [@lamp, %{fan | area: "den"}])
+      :ok = Server.hear(files, {:inventory, %{newer | asked: System.monotonic_time()}})
+
+      assert for(one <- [@lamp, fan], do: Server.room_of(files, one.entity)) ==
+               ["home/loft", "home/den"]
+
+      assert is_map_key(on_the_disk(context), "home/loft/lamp.device")
+    end
+
     test "success: a plug has the name of its device, also on the page", context do
       files = follow(context, :plug)
 
@@ -506,6 +578,18 @@ defmodule Orac.Files.ServerTest do
     :ok = Server.hear(files, {:inventory, inventory([{"attic", "Attic"}], things, ["loft"])})
     pass(files, @look + @quiet)
     assert Folder.read(folder) == before
+  end
+
+  # Then a lamp with no room gets no file, so nobody has to say where it is.
+  test "success: without a memory, only a switch with a file waits for a person", context do
+    %{files: files, tmp_dir: folder} = context
+    write(folder, "home/loft/fan.device", "entity: switch.fan\n")
+    pass(files, @look + @look_again)
+    assert [%{id: "home/loft/fan", what?: true}] = Server.waiting(files)
+
+    things = [thing("light.new", "New One", nil), thing("switch.fan", "Fan", nil)]
+    :ok = Server.hear(files, {:inventory, inventory([], things)})
+    assert [%{id: "home/loft/fan"}] = Server.waiting(files)
   end
 
   test "success: a thing of Home Assistant has the room of its area, and none before the news of it",

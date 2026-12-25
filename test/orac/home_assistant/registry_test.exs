@@ -5,6 +5,8 @@ defmodule Orac.HomeAssistant.RegistryTest do
 
   alias Orac.HomeAssistant.Registry
 
+  @loft %{id: "loft", name: "Loft"}
+
   # Tells the test of each question, and gives this answer.
   defp ask(answer) do
     test = self()
@@ -15,24 +17,12 @@ defmodule Orac.HomeAssistant.RegistryTest do
     end
   end
 
-  describe "a new area" do
-    test "success: it gives the id" do
-      answer = {:ok, %{"area_id" => "loft_2", "name" => "Loft"}}
-      assert Registry.new_area("Loft", ask(answer)) == {:ok, "loft_2"}
-      assert_received {"config/area_registry/create", %{name: "Loft"}}
-    end
-
-    test "failure: it gives the reason" do
-      assert Registry.new_area("Loft", ask({:error, :down})) == {:error, :down}
-    end
-  end
-
   describe "another area" do
     test "success: the whole device goes there, and once" do
       things =
         for kind <- ["media_player", "remote"], do: thing("#{kind}.tv", "TV", "den", device: "tv")
 
-      assert Registry.move(things, "loft", [], ask({:ok, %{}})) == :ok
+      assert Registry.move(things, @loft, [], ask({:ok, %{}})) == {:ok, @loft}
       assert_received {"config/device_registry/update", %{device_id: "tv", area_id: "loft"}}
       refute_received {_type, _fields}
     end
@@ -46,10 +36,10 @@ defmodule Orac.HomeAssistant.RegistryTest do
           ] do
         assert Registry.move(
                  [thing("switch.one", "One", "den", more)],
-                 "loft",
+                 @loft,
                  others,
                  ask({:ok, %{}})
-               ) == :ok
+               ) == {:ok, @loft}
 
         assert_received {"config/entity_registry/update",
                          %{entity_id: "switch.one", area_id: "loft"}}
@@ -61,11 +51,68 @@ defmodule Orac.HomeAssistant.RegistryTest do
     test "failure: it stops at the first one that does not go" do
       things = for n <- 1..3, do: thing("light.bulb_#{n}", "Bulb", "den")
 
-      assert Registry.move(things, "loft", [], ask({:error, "Unauthorized"})) ==
+      assert Registry.move(things, @loft, [], ask({:error, "Unauthorized"})) ==
                {:error, "Unauthorized"}
 
       assert_received {"config/entity_registry/update", %{entity_id: "light.bulb_1"}}
       refute_received {_type, _fields}
+    end
+
+    test "success: one that is not there yet comes first, and Home Assistant gives it its id" do
+      answer = ask({:ok, %{"area_id" => "loft_2", "name" => "Loft"}})
+      new = %{id: nil, name: "Loft"}
+
+      assert Registry.move([thing("light.one", "One", nil)], new, [], answer) ==
+               {:ok, %{id: "loft_2", name: "Loft"}}
+
+      assert_received {"config/area_registry/create", %{name: "Loft"}}
+      assert_received {"config/entity_registry/update", %{area_id: "loft_2"}}
+    end
+
+    test "failure: without the new one, nothing goes anywhere" do
+      things = [thing("light.one", "One", nil)]
+
+      assert Registry.move(things, %{id: nil, name: "Loft"}, [], ask({:error, :down})) ==
+               {:error, :down}
+
+      assert_received {"config/area_registry/create", %{name: "Loft"}}
+      refute_received {_type, _fields}
+    end
+  end
+
+  describe "what Home Assistant has after that" do
+    defp areas_after(things, moved, others \\ []) do
+      before = inventory([{"den", "Den"}], things)
+      now = Registry.moved(before, moved, @loft, others)
+      assert now.areas == [%{id: "den", name: "Den"}, @loft]
+      for thing <- now.things, do: {thing.entity, thing.area, thing.own_area?}
+    end
+
+    test "success: each part of the device is there, but not one with an area of its own" do
+      tv = thing("media_player.tv", "TV", "den", device: "tv")
+      light = thing("light.tv", "Light", "den", device: "tv")
+      own = thing("switch.tv", "Socket", "den", device: "tv", own_area?: true)
+      other = thing("light.other", "Other", "den", device: "other")
+
+      assert areas_after([tv, light, own, other], [tv]) == [
+               {"media_player.tv", "loft", false},
+               {"light.tv", "loft", false},
+               {"switch.tv", "den", true},
+               {"light.other", "den", false}
+             ]
+    end
+
+    test "success: a thing that goes alone has this area as its own" do
+      [one, two] = for n <- 1..2, do: thing("switch.plug_#{n}", "Plug", nil, device: "plug")
+
+      assert areas_after([one, two], [one], [two]) ==
+               [{"switch.plug_1", "loft", true}, {"switch.plug_2", nil, false}]
+    end
+
+    test "success: an area that was there before is there once" do
+      lamp = thing("light.lamp", "Lamp", nil)
+      now = Registry.moved(inventory([{"loft", "Loft"}], [lamp]), [lamp], @loft, [])
+      assert now == inventory([{"loft", "Loft"}], [%{lamp | area: "loft", own_area?: true}])
     end
   end
 end

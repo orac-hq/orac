@@ -24,6 +24,9 @@ defmodule Orac.House.OnOff do
   A file can also say how long a thing may stay on, with `off after`. The count starts when Home Assistant saw the thing go
   on, by whatever that was, and it ends only when the thing says that it is off. A group with that line has it for each thing
   in it that does not ask first. With several such times, the shortest one counts.
+
+  A switch can open a gate. Until its file says what it is, it has a tile where a person can say so, and nothing else: no
+  push and no key does anything there, and it is in no group. An outlet works at once.
   """
 
   alias Orac.{Files, House}
@@ -38,6 +41,7 @@ defmodule Orac.House.OnOff do
     :is,
     :type,
     :parts,
+    named?: true,
     group?: false,
     show?: true,
     rows: [],
@@ -67,6 +71,7 @@ defmodule Orac.House.OnOff do
           is: [String.t()],
           type: Type.t(),
           parts: [part(), ...],
+          named?: boolean(),
           group?: boolean(),
           show?: boolean(),
           rows: [[Panel.draft()]],
@@ -100,13 +105,12 @@ defmodule Orac.House.OnOff do
   @doc """
   Everything among these devices that goes on and off. The devices are those of the whole house, because a group can have
   things of several rooms.
-
-  A switch whose file does not say what it is stays out, also of a group: it can open a gate. An outlet does not.
   """
   @spec all([Files.Device.t()]) :: [t()]
   def all(devices) do
     single = for device <- devices, single?(device), into: %{}, do: {device.id, single(device)}
-    all = for device <- devices, one = single[device.id] || group(device, single), do: one
+    named = Map.filter(single, fn {_id, one} -> one.named? end)
+    all = for device <- devices, one = single[device.id] || group(device, named), do: one
     limits = limits(all)
 
     for one <- all,
@@ -123,8 +127,8 @@ defmodule Orac.House.OnOff do
   end
 
   defp single?(%{entities: entities, type: type} = device) do
-    (device.named? or device.outlet?) and entities != [] and "power" in type.can and
-      not Appliance.one?(device) and Enum.all?(entities, &String.starts_with?(&1, @kinds))
+    entities != [] and "power" in type.can and not Appliance.one?(device) and
+      Enum.all?(entities, &String.starts_with?(&1, @kinds))
   end
 
   defp single(device) do
@@ -137,7 +141,8 @@ defmodule Orac.House.OnOff do
       off_after: nil
     }
 
-    new(device, for(entity <- device.entities, do: Map.put(part, :entity, entity)))
+    parts = for entity <- device.entities, do: Map.put(part, :entity, entity)
+    %{new(device, parts) | named?: device.named? or device.outlet?}
   end
 
   defp group(%{members: members} = device, single) do
@@ -211,6 +216,19 @@ defmodule Orac.House.OnOff do
 
   @doc "The thing as a screen shows it."
   @spec device(t(), known()) :: House.Device.t()
+  def device(%{named?: false} = thing, _known) do
+    %House.Device{
+      id: thing.id,
+      name: thing.name,
+      is: thing.is,
+      has: [],
+      keys: [],
+      off?: false,
+      volume: nil,
+      push: :names
+    }
+  end
+
   def device(thing, known) do
     has = has(thing, known)
     opens? = opens?(thing, known)
@@ -249,11 +267,15 @@ defmodule Orac.House.OnOff do
 
   @doc "A push on the tile of the thing. It does nothing where the tile only opens a panel."
   @spec push(t(), known()) :: result()
+  def push(%{named?: false}, _known), do: {:error, :not_named}
+
   def push(thing, known),
     do: if(opens?(thing, known), do: {:error, :unknown_tile}, else: toggle(thing, known))
 
   @doc "A key of the thing that goes down, or that repeats."
   @spec key(t(), Key.t() | String.t(), known()) :: result()
+  def key(%{named?: false}, _key, _known), do: {:error, :not_named}
+
   def key(thing, key, known),
     do: if(key in has(thing, known), do: press(key, thing, known), else: {:error, :no_such_key})
 
@@ -264,6 +286,7 @@ defmodule Orac.House.OnOff do
   already, so a person who said yes can send it once more.
   """
   @spec asks?(t(), :push | Key.t() | String.t(), known()) :: boolean()
+  def asks?(%{named?: false}, _push_or_key, _known), do: false
   def asks?(thing, :push, known), do: asks?(thing, :power, known)
 
   def asks?(thing, key, known) do
@@ -316,6 +339,7 @@ defmodule Orac.House.OnOff do
   defp sure?(%{state: state}), do: state in ["on", "off"]
 
   # The parts that a push is for. A thing that asks first has only its own tile, and a group leaves it alone.
+  defp acting(%{named?: false}), do: []
   defp acting(%{group?: true, parts: parts}), do: Enum.reject(parts, & &1.asks?)
   defp acting(%{parts: parts}), do: parts
 

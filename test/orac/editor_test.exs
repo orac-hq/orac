@@ -409,7 +409,9 @@ defmodule Orac.EditorTest do
       assert_received {"config/device_registry/update", %{device_id: "lamp", area_id: "loft"}}
       refute_received {_type, _fields}
       assert on_the_disk(folder) == @files
+      assert Editor.all(files).differences == []
 
+      # Home Assistant tells of it a moment later.
       hear(files, @both, [%{@in_the_den | area: "loft"}])
       assert Editor.all(files).differences == []
     end
@@ -435,6 +437,7 @@ defmodule Orac.EditorTest do
         assert {:ok, _path} = settle("home/loft", files, {:ok, %{"area_id" => "new"}})
         assert_received {"config/area_registry/create", %{name: unquote(name)}}
         assert_received {"config/device_registry/update", %{area_id: "new"}}
+        assert Editor.all(files).differences == []
 
         # Orac finds the room by this name again.
         hear(files, [{"den", "Den"}, {"new", unquote(name)}], [%{@in_the_den | area: "new"}])

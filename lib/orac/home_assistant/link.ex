@@ -58,6 +58,7 @@ defmodule Orac.HomeAssistant.Link do
     names_wait?: false,
     said: %{},
     lists: %{},
+    lists_asked: nil,
     lists_wait?: false,
     inventory: nil,
     removed: [],
@@ -335,14 +336,15 @@ defmodule Orac.HomeAssistant.Link do
   end
 
   defp ask_for_lists(state) do
-    for list <- Wire.lists(), reduce: forget_lists(state) do
+    for list <- Wire.lists(),
+        reduce: forget_lists(%{state | lists_asked: System.monotonic_time()}) do
       state ->
         {id, state} = ask(state, &Wire.all_of(&1, list))
         put_in(state.calls[id], {:list, list})
     end
   end
 
-  # Before the first lists there is nothing to tell, and later only a change.
+  # Before the first lists there is nothing to tell. Later the owner hears of each new list, and of each change of a name.
   defp tell_inventory(%{inventory: nil} = state), do: state
 
   defp tell_inventory(state) do
@@ -355,7 +357,7 @@ defmodule Orac.HomeAssistant.Link do
     lists = Map.put(state.lists, list, entries)
 
     if Enum.all?(Wire.lists(), &is_map_key(lists, &1)) do
-      inventory = Inventory.new(lists, state.removed)
+      inventory = %{Inventory.new(lists, state.removed) | asked: state.lists_asked}
       tell_inventory(%{state | lists: %{}, removed: [], inventory: inventory})
     else
       %{state | lists: lists}
