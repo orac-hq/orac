@@ -25,8 +25,9 @@ defmodule OracWeb.FilesInHomeAssistantTest do
     folder = Path.join(tmp, "config")
     write(folder, @files)
     files = TestFiles.start(folder)
-    session = %{"house" => TestHouse.start(test), "files" => files}
-    %{conn: init_test_session(conn, session), files: files, folder: folder}
+    house = TestHouse.start(test)
+    session = %{"house" => house, "files" => files}
+    %{conn: init_test_session(conn, session), files: files, folder: folder, house: house}
   end
 
   # `answer` is what Home Assistant says when the page asks who has which right now.
@@ -81,10 +82,10 @@ defmodule OracWeb.FilesInHomeAssistantTest do
     assert TestFiles.on_the_disk(context.folder) == @files
   end
 
-  test "failure: without the right of now, nobody says that the lines for the texts are in", %{
-    conn: conn,
-    tmp_dir: texts
-  } do
+  test "failure: without the right of now, nobody says that the lines for the texts are in",
+       context do
+    %{conn: conn, tmp_dir: texts, house: house} = context
+    TestHouse.set_up_the_cellar(house)
     page = conn |> init_test_session(%{"texts" => texts}) |> open(anna("system-users"), "")
     page |> element("#kept-texts button", "Done") |> render_click()
     words = "You are no longer an administrator of Home Assistant."

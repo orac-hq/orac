@@ -60,7 +60,7 @@ defmodule OracWeb.FilesLiveTest do
 
     house = TestHouse.start(test)
     session = %{"house" => house, "files" => files, "ask" => ask, "states" => states}
-    %{conn: init_test_session(conn, session), files: files, folder: folder}
+    %{conn: init_test_session(conn, session), files: files, folder: folder, house: house}
   end
 
   defp open(conn, path \\ nil) do
@@ -712,9 +712,10 @@ defmodule OracWeb.FilesLiveTest do
   end
 
   describe "the lines that keep the texts of a TV out of Home Assistant" do
-    setup %{conn: conn, tmp_dir: tmp} do
+    setup %{conn: conn, tmp_dir: tmp, house: house} do
       texts = Path.join(tmp, "data")
       File.mkdir!(texts)
+      TestHouse.set_up_the_cellar(house)
       %{conn: init_test_session(conn, %{"texts" => texts}), texts: texts}
     end
 
@@ -737,6 +738,12 @@ defmodule OracWeb.FilesLiveTest do
                "Orac cannot write this down: permission denied."
              )
     end
+  end
+
+  test "success: a house with nothing that takes a text does not ask for these lines", context do
+    %{conn: conn, tmp_dir: texts} = context
+    page = conn |> init_test_session(%{"texts" => texts}) |> open()
+    refute has_element?(page, "#kept-texts")
   end
 
   test "success: in the made-up house, nobody keeps a text", %{conn: conn} do

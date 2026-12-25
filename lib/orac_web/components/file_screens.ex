@@ -27,7 +27,8 @@ defmodule OracWeb.FileScreens do
 
   attr :kept?, :boolean,
     required: true,
-    doc: "whether Home Assistant keeps the texts of a TV, as `Orac.KeptTexts` says"
+    doc:
+      "whether Home Assistant keeps the texts that a person types on a TV of this house, as `Orac.KeptTexts` says"
 
   attr :trouble, :string, required: true, doc: "why the push on `Done` came to nothing, or `nil`"
 

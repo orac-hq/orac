@@ -239,6 +239,9 @@ defmodule Orac.House.Server do
   def handle_call(:known, _from, state), do: {:reply, state.house, state}
   def handle_call(:name, _from, state), do: {:reply, state.name, state}
 
+  def handle_call(:takes_texts?, _from, state),
+    do: {:reply, State.takes_texts?(state.house, state.plans), state}
+
   def handle_call({:push, room_id, tile_id, said_yes?}, {caller, _tag}, state) do
     with {:ok, plan} <- plan(state, room_id),
          {:ok, actions, house} <- State.push(state.house, plan, tile_id, said_yes?) do

@@ -644,6 +644,14 @@ defmodule Orac.House.State do
     Enum.sort_by(rooms, &(&1.panel.rows == []))
   end
 
+  @doc "Whether a person can type a text on something in these rooms, eg on an Apple TV, while its activity runs."
+  @spec takes_texts?(t(), [Plan.t()]) :: boolean()
+  def takes_texts?(state, plans) do
+    Enum.any?(plans, fn plan ->
+      Enum.any?(there(state, plan).activities, &(text(state, &1) != nil))
+    end)
+  end
+
   @doc """
   The remote of each activity of a room, as if that activity ran and each of its keys worked. One that only turns something
   off never runs, so it has no key.

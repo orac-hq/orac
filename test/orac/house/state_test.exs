@@ -1269,6 +1269,18 @@ defmodule Orac.House.StateTest do
         assert type(state, plan) == {:error, :no_such_key}
       end
     end
+
+    test "success: a house has something for a text also while nothing runs there" do
+      state = "PowerOff" |> running() |> text_field("off")
+      assert State.takes_texts?(state, [den(), direct()])
+    end
+
+    test "failure: it has nothing while only a hub reaches the device, or before Home Assistant has it" do
+      state = running("Watch Films")
+
+      for {state, plan} <- [{text_field(state, "on"), den()}, {state, direct()}],
+          do: refute(State.takes_texts?(state, [plan]))
+    end
   end
 
   describe "a volume key while the speaker starts to play its television" do

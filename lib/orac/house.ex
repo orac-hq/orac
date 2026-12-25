@@ -273,6 +273,10 @@ defmodule Orac.House do
   @spec rooms(GenServer.server()) :: [Room.t()]
   def rooms(server \\ Server), do: GenServer.call(server, :rooms)
 
+  @doc "Whether the house has something on which a person can type a text (`send_text/3`), eg an Apple TV or a Roku."
+  @spec takes_texts?(GenServer.server()) :: boolean()
+  def takes_texts?(server \\ Server), do: GenServer.call(server, :takes_texts?)
+
   @doc "Sends the calling process `{:rooms, rooms}` each time a room changes."
   @spec subscribe(GenServer.name()) :: :ok | {:error, term()}
   def subscribe(server \\ Server),

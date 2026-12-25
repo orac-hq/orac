@@ -49,13 +49,15 @@ defmodule OracWeb.FilesLive do
      socket
      |> assign(house: house, files: files, ask: ask, states: states, texts: texts)
      |> assign(path: nil, new: nil, line: nil, from: nil, open: nil, offers: [])
-     |> assign(trouble: nil, question: nil, soon: nil, kept?: KeptTexts.kept?(texts))
+     |> assign(trouble: nil, question: nil, soon: nil)
      |> look()}
   end
 
-  # What is there now.
-  defp look(%{assigns: %{files: files, house: house}} = socket),
-    do: assign(socket, all: Editor.all(files), rooms: House.rooms(house), settled: %{})
+  # What is there now. In a house with nothing that takes a text, Home Assistant has none to keep.
+  defp look(%{assigns: %{files: files, house: house, texts: texts}} = socket) do
+    kept? = KeptTexts.kept?(texts) and House.takes_texts?(house)
+    assign(socket, all: Editor.all(files), rooms: House.rooms(house), kept?: kept?, settled: %{})
+  end
 
   @impl true
   def handle_params(%{"path" => [_ | _] = parts} = params, _uri, socket) do
