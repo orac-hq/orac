@@ -147,6 +147,15 @@ defmodule Orac.Chat.PromptTest do
         do: assert(in_one_line(medium) =~ words)
   end
 
+  test "success: Claude hears which signs a page can show, and by voice that there are none" do
+    assert in_one_line(:page) =~
+             "The page can show **bold** words, a list with a dash before each line, and steps with a number"
+
+    assert in_one_line(:page) =~ ~s(so write no "#", no table and no code)
+    assert in_one_line(:voice) =~ "So write no list, no markup, no sign"
+    refute in_one_line(:voice) =~ "**"
+  end
+
   test "success: Claude hears that timers work by voice, and there how it uses them" do
     assert in_one_line(:page) =~ "Timers work by voice, because a page cannot ring."
     refute in_one_line(:page) =~ "call timer"

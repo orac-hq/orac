@@ -135,7 +135,9 @@ defmodule Orac.Chat.Prompt do
 
     Any other answer is as long as it has to be: a few words for a sum or a date, a few sentences for a
     child's question, and a whole letter when they ask for one. Begin with the answer itself. The page
-    shows plain text, so use no markup. Begin each line of a list with a dash. Never write an id.\
+    can show **bold** words, a list with a dash before each line, and steps with a number before each
+    line, eg "1." For a heading, write a line in bold. The page shows every other sign as it stands, so
+    write no "#", no table and no code. Never write an id.\
     """,
     tile_off:
       "The tile Off turns the whole room off. For that one, and for some others, eg one that turns another room off, the " <>
