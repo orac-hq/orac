@@ -903,6 +903,17 @@ defmodule Orac.VoiceTest do
       assert %{content: [_house, %{text: "What did you say?"}]} = last_message(asked())
     end
 
+    # The turn goes on until the TV takes that key. Else the person hears the old answer from the web.
+    test "failure: so it is while a key still waits for a TV that starts", context do
+      looks_up(context, "At six.")
+      hear(context, "Watch TV, and go up")
+      calls(asked(), [push(@den, @den <> "/watch-tv"), press(@den, ["up"])])
+      assert heard() == {:says, "Watch TV is starting."}
+
+      hear(context, "What did you say?")
+      assert %{content: [_house, %{text: "What did you say?"}]} = last_message(asked())
+    end
+
     test "success: a yes to a question of Claude itself is one, also after a search", context do
       looks_up(context, "At six.")
       hear(context, "It is dark here.")

@@ -377,7 +377,7 @@ defmodule Orac.Chat.Server do
   end
 
   # Claude never gets an answer from the web that Orac has said aloud. So the app says it again itself.
-  defp once_more(%{from_the_web: {history, words}, history: history}, text),
+  defp once_more(%{turn: nil, from_the_web: {history, words}, history: history}, text),
     do: if(Reply.again?(text), do: words)
 
   defp once_more(_state, _text), do: nil
