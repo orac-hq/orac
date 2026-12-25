@@ -541,7 +541,7 @@ defmodule OracWeb.HouseLive do
   defp name(%{page: :rooms}), do: "Rooms"
   defp name(%{page: :settings}), do: "Settings"
   defp name(%{page: :devices}), do: "Devices"
-  defp name(%{page: :chat}), do: "Talk to Claude"
+  defp name(%{page: :chat}), do: "Talk to Orac"
   defp name(%{page: :device} = assigns), do: open_device(assigns).name
 
   # While nothing runs in a room, the page then points to its tiles (assets/js/hands.js).

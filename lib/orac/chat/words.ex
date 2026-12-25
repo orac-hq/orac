@@ -4,6 +4,8 @@ defmodule Orac.Chat.Words do
 
   The page shows these words, and the voice says them. So a person reads and hears the same Orac. What only the voice says
   is in `Orac.Chat.Aloud`.
+
+  A person talks to Orac. So a sentence names Claude only when the key, the credit or the connection of Claude needs something.
   """
 
   alias Orac.{Chat, Claude}
@@ -14,10 +16,10 @@ defmodule Orac.Chat.Words do
   @spec trouble(Claude.trouble()) :: String.t()
   def trouble(:no_key), do: "Claude is not set up yet."
   def trouble(:no_money), do: "Claude has no credit left."
-  def trouble(:limit), do: "Claude has done enough for today. All buttons still work."
+  def trouble(:limit), do: "Orac has done enough for today. All buttons still work."
   def trouble(:no_internet), do: "Claude cannot be reached."
   def trouble(:too_much), do: "Ask for one thing at a time."
-  def trouble(:other), do: "Claude could not answer that."
+  def trouble(:other), do: "Orac could not answer that."
 
   @doc "The line that asks a person about this call. `question/1` has its words."
   @spec ask(Call.t(), [Room.t()]) :: Chat.line()

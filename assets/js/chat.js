@@ -1,7 +1,7 @@
 import {can, hear, tell} from "./native_app"
 import {closeKeyboard, fieldEars, keyboardIsUp, openKeyboard, underKeyboard, writes} from "./writing"
 
-// The words that a person types or says to Claude (OracWeb.Chat), and the lines of the chat.
+// The words that a person types or says to Orac (OracWeb.Chat), and the lines of the chat.
 
 // The chat of this tab. The app keeps the chat, so it is still there after a phone slept. Nobody can guess
 // the id, so nobody reads the chat of another screen.

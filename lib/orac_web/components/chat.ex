@@ -1,6 +1,7 @@
 defmodule OracWeb.Chat do
   @moduledoc """
-  The page on which a person talks to Claude.
+  The page on which a person talks to Orac. Claude answers there, and a person has to know that only when something is wrong
+  with the key, the credit or the connection (`Orac.Chat.Words`).
 
   It draws the chat that the core keeps: what the person said, what Claude answers, and a line for each
   thing that Claude did. Before Claude turns a room off, a card asks the person. The same card asks before anything else that
@@ -30,7 +31,7 @@ defmodule OracWeb.Chat do
       <.name_key to={:home} label={"Back to the remote, #{@room.name}"} buttons={:chat}>
         <span class="truncate">{@room.name}</span>
       </.name_key>
-      <h1 class="sr-only">Talk to Claude</h1>
+      <h1 class="sr-only">Talk to Orac</h1>
       <button
         :if={@chat.lines != []}
         type="button"
@@ -53,8 +54,8 @@ defmodule OracWeb.Chat do
           id="words"
           name="words"
           rows="1"
-          aria-label="What you say to Claude"
-          placeholder="Ask Claude"
+          aria-label="What you say to Orac"
+          placeholder="Ask Orac"
           enterkeyhint="send"
         ></textarea>
         <button type="button" id="listen" aria-label="Speak">

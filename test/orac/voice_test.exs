@@ -428,9 +428,9 @@ defmodule Orac.VoiceTest do
 
   for {reason, words} <- [
         no_key: "Claude is not set up yet.",
-        limit: "Claude has done enough for today. All buttons still work.",
+        limit: "Orac has done enough for today. All buttons still work.",
         no_internet: "Claude cannot be reached.",
-        other: "Claude could not answer that."
+        other: "Orac could not answer that."
       ] do
     test "failure: with #{reason}, a person hears the words of the page", context do
       hear(context, "Louder")
@@ -614,7 +614,7 @@ defmodule Orac.VoiceTest do
     %{pid: claude} = asked()
     chat = Chat.Server.find(context.chat)
     GenServer.stop(chat, :a_fault)
-    assert heard() == {:trouble, "Claude could not answer that."}
+    assert heard() == {:trouble, "Orac could not answer that."}
     Process.exit(claude, :kill)
   end
 

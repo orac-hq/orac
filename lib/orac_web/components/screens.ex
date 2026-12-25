@@ -83,7 +83,7 @@ defmodule OracWeb.Screens do
     <button
       type="button"
       id="page-chat"
-      aria-label="Talk to Claude"
+      aria-label="Talk to Orac"
       phx-click={JS.patch(~p"/chat")}
       data-codes={Buttons.codes({:go, :chat})}
       class="talk-key"

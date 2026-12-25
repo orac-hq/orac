@@ -29,6 +29,11 @@ defmodule OracWeb.ChatLiveTest do
     refute has_element?(page, "#lines > .lamps")
   end
 
+  test "invariant: a person talks to Orac, and the page never says Claude", %{page: page} do
+    assert has_element?(page, "h1", "Talk to Orac")
+    refute render(page) =~ "Claude"
+  end
+
   test "failure: words that come while Claude thinks are not taken, so the field keeps them", %{
     page: page
   } do
