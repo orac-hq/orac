@@ -80,14 +80,14 @@ defmodule Orac.Files.Device do
 
   In place of the device comes `:lost` when a line is wrong that it needs.
   """
-  @spec new(Source.t(), Fields.t(), prefixes :: [String.t()], Catalog.t(), Entities.names()) ::
+  @spec new(Source.t(), Fields.t(), prefixes :: [String.t()], Catalog.t(), Entities.known()) ::
           {t() | :lost, [Fields.wrong()]}
-  def new(source, fields, prefixes, catalog, names) do
+  def new(source, fields, prefixes, catalog, {names, _named} = known) do
     entities = for {entity, _line} <- fields[:entity] || [], do: entity
-    gone = Enum.flat_map(fields[:entity] || [], &Entities.check(&1, names, entities))
+    gone = Enum.flat_map(fields[:entity] || [], &Entities.check(&1, known))
 
     with {:ok, type, named?} <- type(fields, catalog),
-         {:ok, hub, no_hub} <- Entities.hub(fields, names),
+         {:ok, hub, no_hub} <- Entities.hub(fields, known),
          :ok <- way(type, entities, hub, fields),
          {:ok, type} <- through(type, hub, entities, fields, catalog),
          way = if(hub, do: :by_hub, else: :command),

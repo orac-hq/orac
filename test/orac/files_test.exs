@@ -1221,6 +1221,25 @@ defmodule Orac.FilesTest do
       assert %Device{name: "Lamp", entities: ["light.livin_room_lamp"]} = things["home/a/lamp"]
     end
 
+    # A person would put this right with one push, and then the keys of one TV would work the one in the next room.
+    test "invariant: it never asks for one that another file has, or that only begins in the same way" do
+      names = Map.new(~w(den attic), &{"media_player.#{&1}_tv", "TV"})
+      names = Map.put(names, "remote.den_tv", "Remote")
+      tv = &"type: tv\nentity: media_player.#{&1}_tv\n"
+      asks = &"a/tv.device, line 2: Home Assistant has no media_player.#{&1}_tv#{&2}"
+
+      for {files, message} <- [
+            {%{"home/a/tv.device" => tv.("dan")}, asks.("dan", ". Is it media_player.den_tv?")},
+            {%{"home/a/tv.device" => tv.("dan"), "home/den/tv.device" => tv.("den")},
+             asks.("dan", "")},
+            {%{"home/a/tv.device" => tv.("dan"), "den/tv.device" => tv.("den")},
+             asks.("dan", "")},
+            {%{"home/a/tv.device" => tv.("loft")}, asks.("loft", "")}
+          ] do
+        assert message in read(files, names).messages
+      end
+    end
+
     test "success: a chandelier waits for the bulb that is not there" do
       files = %{"home/a/chandelier.device" => "type: light\nentity: light.bulb_1, light.bulb_2\n"}
 
@@ -1246,6 +1265,24 @@ defmodule Orac.FilesTest do
              ]
 
       assert things["home/d"].name == "Attic"
+    end
+
+    test "invariant: it never asks for an area that another room is" do
+      areas = [%{id: "guest_1", name: "Guest Room 1"}, %{id: "guest_3", name: "Guest Room 3"}]
+      gone = %{"home/a/a.room" => "area: Guest Room 2\n"}
+      says = "a/a.room, line 1: Home Assistant has no area Guest Room 2"
+
+      for {files, ending} <- [
+            {%{}, ". Is it Guest Room 1?"},
+            {%{"home/guest-room-1/lamp.device" => "type: light\nentity: light.a\n"},
+             ". Is it Guest Room 3?"},
+            {%{
+               "home/guest-room-1/lamp.device" => "type: light\nentity: light.a\n",
+               "home/b/b.room" => "area: Guest Room 3\n"
+             }, ""}
+          ] do
+        assert read(Map.merge(gone, files), nil, areas).messages == [says <> ending]
+      end
     end
 
     test "success: only the letters and the digits of an area count, and its id is right too" do

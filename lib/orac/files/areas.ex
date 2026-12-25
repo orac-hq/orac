@@ -59,12 +59,16 @@ defmodule Orac.Files.Areas do
     end
   end
 
-  @doc "What is wrong with the area of this line, when Home Assistant does not have it."
-  @spec check(Fields.value(), areas()) :: [Fields.wrong()]
-  def check(_value, nil), do: []
+  @doc """
+  What is wrong with the area of this line, when Home Assistant does not have it. `taken` are the areas that the rooms of the
+  house are. It never asks for one of these, because then two rooms would be the same one.
+  """
+  @spec check(Fields.value(), areas(), taken :: [Inventory.area()]) :: [Fields.wrong()]
+  def check(_value, nil, _taken), do: []
 
-  def check({word, line}, areas) do
-    said = Fix.near("Home Assistant has no area #{word}", word, Enum.map(areas, & &1.name))
+  def check({word, line}, areas, taken) do
+    free = for area <- areas -- taken, do: area.name
+    said = Fix.near("Home Assistant has no area #{word}", word, free)
     if find(word, areas), do: [], else: [{line, said}]
   end
 

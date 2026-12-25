@@ -9,32 +9,35 @@ defmodule Orac.Files.Entities do
   not there, and a message says so.
   """
 
-  alias Orac.Files.{Fields, Fix, Text}
+  alias Orac.Files.{Fields, Fix, Text, Word}
 
   @type names :: %{(entity :: String.t()) => String.t()} | nil
+
+  @typedoc "What Home Assistant has, and every entity that a file of the house names."
+  @type known :: {names(), named :: [entity :: String.t()]}
 
   @typedoc "A hub, and its own name for a thing or for an activity."
   @type hub :: %{entity: String.t(), name: String.t()}
 
   @doc """
-  What is wrong with the entity of this line, when Home Assistant does not have it. `named` has every entity that the line
-  names.
+  What is wrong with the entity of this line, when Home Assistant does not have it.
+
+  It asks for the one that the person probably meant, but never for one that a file has already. With that one, the keys of
+  this thing would work another one, perhaps in the next room.
   """
-  @spec check(Fields.value(), names(), named :: [String.t()]) :: [Fields.wrong()]
-  def check({entity, line}, names, named) do
+  @spec check(Fields.value(), known()) :: [Fields.wrong()]
+  def check({entity, line}, {names, named}) do
     if names == nil or is_map_key(names, entity),
       do: [],
-      else: [{line, unknown(entity, names, named)}]
+      else: [{line, unknown(entity, Map.keys(names) -- named)}]
   end
 
-  # What the line has already is not the one that it should say.
-  defp unknown(entity, names, named) do
-    [kind, _id] = String.split(entity, ".")
-
-    others =
-      for other <- Map.keys(names) -- named, String.starts_with?(other, kind <> "."), do: other
-
-    Fix.near("Home Assistant has no #{entity}", entity, others)
+  # Every entity of a kind begins with the same letters, eg `media_player.`. So only the rest says how near two of them are.
+  defp unknown(entity, free) do
+    [kind, id] = String.split(entity, ".")
+    ids = for other <- free, [^kind, id] <- [String.split(other, ".")], do: id
+    near = Word.near(id, ids)
+    Fix.is_it("Home Assistant has no #{entity}", entity, near && "#{kind}.#{near}")
   end
 
   @doc """
@@ -52,16 +55,16 @@ defmodule Orac.Files.Entities do
   end
 
   @doc "The hub of a file, or `nil` when the file names none, and what is wrong with it."
-  @spec hub(Fields.t(), names()) ::
+  @spec hub(Fields.t(), known()) ::
           {:ok, hub() | nil, [Fields.wrong()]} | {:error, Fields.wrong()}
-  def hub(%{hub: {entity, _line} = hub, hub_name: {name, _name_line}}, names),
-    do: {:ok, %{entity: entity, name: name}, check(hub, names, [entity])}
+  def hub(%{hub: {entity, _line} = hub, hub_name: {name, _name_line}}, known),
+    do: {:ok, %{entity: entity, name: name}, check(hub, known)}
 
-  def hub(%{hub: {_entity, line}}, _names),
+  def hub(%{hub: {_entity, line}}, _known),
     do: {:error, {line, "write the line hub name: too, with the name that the hub has for it"}}
 
-  def hub(%{hub_name: {_name, line}}, _names),
+  def hub(%{hub_name: {_name, line}}, _known),
     do: {:error, {line, "write the line hub: too, eg hub: remote.living_room"}}
 
-  def hub(_fields, _names), do: {:ok, nil, []}
+  def hub(_fields, _known), do: {:ok, nil, []}
 end

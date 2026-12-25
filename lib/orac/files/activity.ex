@@ -61,12 +61,12 @@ defmodule Orac.Files.Activity do
 
   In place of the activity comes `:lost` when a line is wrong that it needs.
   """
-  @spec new(Source.t(), Fields.t(), [Index.thing()], Entities.names()) ::
+  @spec new(Source.t(), Fields.t(), [Index.thing()], Entities.known()) ::
           {t() | :lost, [Fields.wrong()]}
-  def new(source, fields, things, names) do
+  def new(source, fields, things, known) do
     {fields, not_here} = for_the_place(fields, source.folder)
 
-    with {:ok, hub, no_hub} <- Entities.hub(fields, names),
+    with {:ok, hub, no_hub} <- Entities.hub(fields, known),
          :ok <- does_something(fields, source.folder) do
       start = steps(fields[:start], hub, things, source.folder)
       starts? = hub != nil or Enum.any?(start, &plays_perhaps?/1)

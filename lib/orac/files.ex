@@ -41,14 +41,21 @@ defmodule Orac.Files do
 
     unreadable = for {source, {_fields, wrong}} <- read, one <- wrong, do: {source, one}
 
+    {rooms, houses} = places(sources, read, areas)
+
+    taken =
+      for room <- rooms,
+          area = Areas.find(room.area || Path.basename(room.id), areas),
+          do: area
+
     wrong_areas =
       for {%{kind: :room} = source, {%{area: area}, _wrong}} <- read,
-          one <- Areas.check(area, areas),
+          one <- Areas.check(area, areas, taken),
           do: {source, one}
 
-    {rooms, houses} = places(sources, read, areas)
-    {devices, wrong_devices} = devices(read, rooms, catalog, {names, outlets})
-    {activities, wrong_activities} = activities(read, devices, rooms, names)
+    known = {names, for({_path, text} <- files, entity <- Entities.named(text), do: entity)}
+    {devices, wrong_devices} = devices(read, rooms, catalog, {known, outlets})
+    {activities, wrong_activities} = activities(read, devices, rooms, known)
 
     panels = panels(sources, :panel)
     of_activities = panels(sources, :activity_panel)
@@ -104,7 +111,7 @@ defmodule Orac.Files do
     {values, Enum.concat(wrong)}
   end
 
-  defp devices(read, rooms, catalog, {names, outlets}) do
+  defp devices(read, rooms, catalog, {known, outlets}) do
     hidden = for %{show?: false, id: id} <- rooms, do: id
     prefixes = Map.new(rooms, &{&1.id, &1.prefixes})
 
@@ -115,7 +122,7 @@ defmodule Orac.Files do
 
         {source, {fields, _wrong}} ->
           of_the_room = Map.get(prefixes, source.folder, [])
-          {device, wrong} = Device.new(source, fields, of_the_room, catalog, names)
+          {device, wrong} = Device.new(source, fields, of_the_room, catalog, known)
 
           device =
             device |> or_lost(source) |> Device.outlet(outlets) |> hide(source.folder in hidden)
@@ -197,14 +204,14 @@ defmodule Orac.Files do
   # The activities of the files, then one for each player that needs no file for it. A thing behind a hub does need one,
   # because the hub has the steps. A TV brings one too, but not beside a player or a hub, because it is there for those.
   # Without a key for on, it could never start.
-  defp activities(read, devices, rooms, names) do
+  defp activities(read, devices, rooms, known) do
     {found, wrong} =
       each(for({%{kind: :activity}, _read} = one <- read, do: one), fn
         {source, {:lost, _wrong}} ->
           {lost(source), []}
 
         {source, {fields, _wrong}} ->
-          {activity, wrong} = Activity.new(source, fields, devices ++ rooms, names)
+          {activity, wrong} = Activity.new(source, fields, devices ++ rooms, known)
           {or_lost(activity, source), for(one <- wrong, do: {source, one})}
       end)
 
