@@ -30,6 +30,13 @@ final class SameTests: XCTestCase {
     XCTAssertTrue(try text("assets/css/app.css").contains("--until-down: \(seconds)s;"))
   }
 
+  /// A page has the role of an alert only for the second line.
+  func testVoiceOverSaysThatTheConnectionIsDown() {
+    XCTAssertNil(Silence.reconnecting.alert)
+    XCTAssertEqual(Silence.down.alert, "The connection is down.")
+    XCTAssertEqual(Silence.which(.noAnswer).alert, "No answer at this address.")
+  }
+
   func testTheAppNamesTheKeyThatLetsAPhoneIn() throws {
     let help = try XCTUnwrap(Silence.which(.closed).help)
     let key = try XCTUnwrap(help.firstMatch(of: /“(.+)”/)?.1)

@@ -32,6 +32,9 @@ enum Silence: Equatable {
     }
   }
 
+  /// The words that VoiceOver says by itself, because a person has to act on them.
+  var alert: String? { words.isEmpty || self == .reconnecting ? nil : words }
+
   /// What a person can do about it. A test compares the names with those in Orac.
   var help: String? {
     guard self == .which(.closed) else { return nil }

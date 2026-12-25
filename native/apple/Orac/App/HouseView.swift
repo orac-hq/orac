@@ -1,3 +1,4 @@
+import Accessibility
 import SwiftUI
 
 /// One window with the pages of a house. While no page is there, the app itself
@@ -27,8 +28,17 @@ struct HouseView: View {
     .onAppear(perform: way.wake)
     .onDisappear(perform: way.sleep)
     .onChange(of: way.silence == nil, initial: true) { if $1 { way.pages.takeKeyboard() } }
+    .onChange(of: way.silence?.alert) { if let words = $1 { say(words) } }
     // The Action button works also while the app is in front.
     .onChange(of: way.questions.waiting) { way.askPage() }
+  }
+
+  /// VoiceOver hears of new words on the screen only when the app tells it. A
+  /// page does that itself.
+  private func say(_ words: String) {
+    var words = AttributedString(words)
+    words.accessibilitySpeechAnnouncementPriority = .high
+    AccessibilityNotification.Announcement(words).post()
   }
 }
 
