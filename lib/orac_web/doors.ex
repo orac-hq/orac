@@ -115,8 +115,8 @@ defmodule OracWeb.Doors do
     do: if(Layouts.made_up?(), do: Person.made_up(), else: Person.at_the_port(session["person"]))
 
   @doc "Whether this page is the one inside Home Assistant."
-  @spec inside?(Phoenix.LiveView.Socket.t()) :: boolean()
-  def inside?(%{endpoint: endpoint}), do: endpoint == Sidebar
+  @spec inside?() :: boolean()
+  def inside?, do: door() == Sidebar
 
   @doc "Can the phones and the tablets at home open Orac's own port?"
   @spec port_open?() :: boolean()

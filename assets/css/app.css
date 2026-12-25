@@ -85,6 +85,22 @@
   }
 }
 
+/* What the clock, the camera and the home bar of a phone take at each edge. In the app of Home Assistant they stand around
+   its page, which leaves room for them. So there they take nothing from the page of Orac. */
+html {
+  --inset-top: env(safe-area-inset-top);
+  --inset-right: env(safe-area-inset-right);
+  --inset-bottom: env(safe-area-inset-bottom);
+  --inset-left: env(safe-area-inset-left);
+}
+
+.in-home-assistant {
+  --inset-top: 0px;
+  --inset-right: 0px;
+  --inset-bottom: 0px;
+  --inset-left: 0px;
+}
+
 /* Every size is in rem, so a screen grows and shrinks as one piece. One rem is 16 px on the
    handheld, and on a phone that is 390 px wide and has 650 px of height for the page. */
 html {
@@ -96,7 +112,7 @@ html {
   html {
     font-size: clamp(
       10px,
-      min(100vw / 40, 100dvh / 30, (100dvh - env(safe-area-inset-bottom)) / 29.375),
+      min(100vw / 40, 100dvh / 30, (100dvh - var(--inset-bottom)) / 29.375),
       24px
     );
   }
@@ -116,15 +132,15 @@ body {
   .frame {
     /* `--covered` is what the keyboard of a phone covers (assets/js/writing.js). */
     position: fixed;
-    inset: 0 env(safe-area-inset-right) var(--covered, 0px) env(safe-area-inset-left);
+    inset: 0 var(--inset-right) var(--covered, 0px) var(--inset-left);
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
     height: calc(100dvh - var(--covered, 0px));
     margin: auto;
-    --top: max(0.625rem, env(safe-area-inset-top));
+    --top: max(0.625rem, var(--inset-top));
     /* The keyboard covers the home bar too, so the margin for that bar goes while the keyboard is up. */
-    padding: var(--top) 0.625rem max(0.625rem, env(safe-area-inset-bottom) - var(--covered, 0px));
+    padding: var(--top) 0.625rem max(0.625rem, var(--inset-bottom) - var(--covered, 0px));
     background: var(--ground);
     overflow: clip;
   }
@@ -133,7 +149,7 @@ body {
      native app the clock is in that edge too. On an iPad and on a small iPhone there is no room below it, so there the
      edge gets higher. */
   .frame:has(#made-up) {
-    --top: max(env(safe-area-inset-top), min(env(safe-area-inset-top) + 0.625rem, 44px));
+    --top: max(var(--inset-top), min(var(--inset-top) + 0.625rem, 44px));
   }
 
   #made-up {
@@ -1791,6 +1807,26 @@ body {
   /* A phone has the name of the device, its power and the chat in one row, and the other keys below them. A wider screen
      has all of them in the order of the panel. */
   @media (width < 600px) {
+    /* What stands beside the name, with its gaps: the microphone alone, or On and Off too, or Power. */
+    .top-device {
+      --beside: 3.625rem;
+
+      &:has([data-key="power_on"], [data-key="power_off"]) {
+        --beside: 9.875rem;
+      }
+
+      &:has([data-key="power"]) {
+        --beside: 9.0625rem;
+      }
+    }
+
+    /* A name with many words takes two lines. A word that is too long even for that has the row for itself. */
+    .top-device > .name-key {
+      min-width: min-content;
+      max-width: calc(100% - var(--beside));
+      padding-block: 0.25rem;
+    }
+
     .top-device > .talk-key {
       order: 1;
     }
@@ -1875,15 +1911,8 @@ body {
     }
   }
 
-  /* While a keyboard on the glass is up, what a person writes takes the place of the way to the other pages. A phone has
-     no other keyboard, so there it goes with the first tap. A tablet can have one of its own. So there the way goes when
-     the keyboard is there (assets/js/writing.js). */
-  @media (width < 600px) {
-    .frame:has(:is(.say, .file-text) textarea:focus) .pages {
-      display: none;
-    }
-  }
-
+  /* While a keyboard on the glass is up (assets/js/writing.js), what a person writes takes the place of the way to the
+     other pages. */
   .keyboard-up .pages {
     display: none;
   }
@@ -2020,7 +2049,7 @@ body {
 
   /* The keyboard of a phone takes the lower half. On a tablet, the tiles stand in the first line, so they can stay. */
   @media (width < 600px) {
-    .frame:has(.type textarea:focus) .tiles-row {
+    .keyboard-up .tiles-row {
       display: none;
     }
   }

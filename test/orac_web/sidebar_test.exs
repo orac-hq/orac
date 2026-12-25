@@ -26,6 +26,14 @@ defmodule OracWeb.SidebarTest do
     assert Enum.reject(paths, fn [path] -> String.starts_with?(path, @path <> "/") end) == []
   end
 
+  test "success: the page says that it is inside Home Assistant, which leaves room for the clock",
+       %{conn: conn, house: house} do
+    port = init_test_session(%{build_conn() | host: "localhost"}, %{"house" => house})
+
+    assert says_inside?(get(conn, "/"))
+    refute says_inside?(dispatch(port, Endpoint, :get, "/"))
+  end
+
   test "success: a live page moves to the next one under that path", %{conn: conn} do
     {:ok, page, _html} = live(conn, "/")
 
@@ -75,5 +83,10 @@ defmodule OracWeb.SidebarTest do
                  "only for Home Assistant"
       end
     end
+  end
+
+  defp says_inside?(conn) do
+    page = conn |> html_response(200) |> LazyHTML.from_document()
+    Enum.any?(LazyHTML.query(page, "html.in-home-assistant"))
   end
 end

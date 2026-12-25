@@ -64,11 +64,25 @@ export const underKeyboard = signal => {
   // Before another page comes. The browser's own way back says only the second of these.
   for (const leaves of ["phx:page-loading-start", "popstate"]) on(window, leaves, closeKeyboard)
   for (const moves of ["resize", "scroll"]) on(around.visualViewport, moves, fitScreen)
+  if (SCROLLS_TO_FIELDS) window.addEventListener("focusin", standStill, {signal})
   signal.addEventListener("abort", () => cover(0))
 }
 
+// Only the engine of an iPhone and an iPad knows this rule.
+const SCROLLS_TO_FIELDS = CSS.supports("-webkit-touch-callout", "none")
+
+// It scrolls to a field that gets the focus, by the place that the field had without the keyboard. The page has made room
+// for the keyboard by then. So the whole page went up out of sight, and came back. But it does not scroll to a field that
+// nobody can see. So the field is gone for one frame.
+const standStill = ({target: words}) => {
+  if (!words.matches(FIELDS)) return
+
+  words.style.opacity = 0
+  requestAnimationFrame(() => requestAnimationFrame(() => { words.style.opacity = "" }))
+}
+
 // The keyboard of an iPhone lies over the page, and does not make it smaller. So the page leaves out what the keyboard
-// covers. The phone also scrolls to the field by itself, which is not needed then.
+// covers. Where the phone has scrolled by itself, the page goes back.
 const fitScreen = () => {
   const {height, scale} = around.visualViewport
   if (scale !== 1) return

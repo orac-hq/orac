@@ -68,7 +68,7 @@ defmodule OracWeb.HouseLive do
        texts_kept?: KeptTexts.kept?(texts),
        files: files,
        wrong?: person.administrator? and Editor.wrong?(files),
-       let_in?: person.administrator? and Doors.inside?(socket)
+       let_in?: person.administrator? and Doors.inside?()
      )
      |> open_chat()}
   end
