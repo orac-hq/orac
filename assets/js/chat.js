@@ -1,4 +1,4 @@
-import {TWO_TAPS} from "./hands"
+import {TWO_TAPS} from "./by_hand"
 import {can, hear, tell} from "./native_app"
 import {closeKeyboard, fieldEars, keyboardIsUp, openKeyboard, underKeyboard, writes} from "./writing"
 

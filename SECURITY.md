@@ -38,7 +38,9 @@ With `mix phx.server`, only your own computer can open the page. `LISTEN_ALL=1` 
 
 **The voice has a port of its own, 10460, and it has no login either.** Orac lets in only its own computer and the one of Home Assistant, which it knows by its address. But everybody near a voice device can speak to it, also a person on the TV.
 
-**A web site that you have open cannot push your keys.** Orac answers only to an address or a name that belongs to a home network:
+**A web site that you have open cannot push your keys.** It can only open Orac's page, as a link does, and such a page waits a moment before it takes a push. Inside Home Assistant, it does not wait. So close a page of Orac that you have not opened yourself.
+
+Orac also answers only to an address or a name that belongs to a home network:
 
 - a private address
 - a name with no dot, eg `my-computer`
@@ -62,7 +64,7 @@ You sign in on Home Assistant's own page, so Orac never sees your password. For 
 
 Report each of these in private:
 
-- Somebody outside your home network can open the page or push a key. That includes a web site that you have open.
+- Somebody outside your home network can see the page or push a key. That includes a web site that you have open.
 - A computer other than Orac's own and the one of Home Assistant gets in at the port of the voice.
 - Somebody who is no administrator of Home Assistant changes a file of your house on Orac's page, or gives a device a room there.
 - The log or an error shows one of your secrets, what you typed or said, or your chat.
@@ -70,4 +72,4 @@ Report each of these in private:
 - Something goes to Anthropic that [the help of the app](packaging/app/DOCS.md#claude) does not name, eg your address.
 - Orac sends something to a lock, a door, a garage, a gate, a valve, an alarm or a camera.
 
-Everybody on your home network can use the page with no login. Orac works like that on purpose, so you do not need to report it.
+Everybody on your home network can use the page with no login. And a page that another site has opened takes your push after a moment. Orac works like that on purpose, so you do not need to report it.

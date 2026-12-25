@@ -20,15 +20,13 @@ const CARD_STAYS = 5_000
 // first repeat, and one word allows two repeats (Orac.House).
 const STILL = 300
 
-// How long after the first one of two quick taps or pushes the second one can come, in milliseconds.
-export const TWO_TAPS = 500
-
 // What a finger pushes: a button, or a tile with a box for a tick.
 const PARTS = "button:enabled, label.tile"
 
 // How long a push outside the page can wait for its question, in milliseconds.
 const ASK_WAITS = 60_000
 
+import {TWO_TAPS} from "./by_hand"
 import {hear, tell} from "./native_app"
 import {byTab, leadsOn, pointsBy, pushesHere} from "./tab"
 import {writes} from "./writing"

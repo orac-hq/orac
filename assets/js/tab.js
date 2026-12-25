@@ -3,6 +3,8 @@
 //
 // On a handheld with buttons, Tab is one of them (lib/orac_web/buttons.ex), except on a page that takes no buttons.
 
+import {hasButtons} from "./handheld"
+
 const {documentElement: html} = document
 
 // The last part that got the focus. It can be gone by now.
@@ -18,9 +20,6 @@ export const pointsBy = way => {
   leads = false
   for (const one of ["keys", "tab"]) html.classList.toggle(`by-${one}`, one === way)
 }
-
-// Only the style sheet knows the screen of a handheld.
-const hasButtons = () => getComputedStyle(html).getPropertyValue("--has-buttons") !== ""
 
 const isButton = () => hasButtons() && document.getElementById("hands")?.dataset.codes.split(" ").includes("Tab")
 
