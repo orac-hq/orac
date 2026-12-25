@@ -69,8 +69,12 @@ defmodule OracWeb.SidebarTest do
       assert conn |> get("/rooms") |> html_response(200) =~ "Attic"
 
       conn = put_req_header(conn, "origin", unquote(site))
-      assert %{"token" => _} = conn |> get("/live/longpoll?vsn=2.0.0") |> json_response(200)
+      assert ask_for_link(conn, Sidebar).state == :upgraded
     end
+  end
+
+  test "failure: a live page has no second way to Orac here either", %{conn: conn} do
+    assert conn |> get("/live/longpoll?vsn=2.0.0") |> response(404)
   end
 
   for address <- [{127, 0, 0, 1}, {172, 30, 32, 1}, {172, 30, 33, 2}, {10, 0, 0, 5}] do
@@ -78,9 +82,10 @@ defmodule OracWeb.SidebarTest do
          %{
            conn: conn
          } do
-      for path <- ["/", "/favicon.ico", "/live/websocket?vsn=2.0.0", "/live/longpoll?vsn=2.0.0"] do
-        assert %{conn | remote_ip: unquote(Macro.escape(address))} |> get(path) |> response(403) =~
-                 "only for Home Assistant"
+      conn = %{conn | remote_ip: unquote(Macro.escape(address))}
+
+      for answer <- [get(conn, "/"), get(conn, "/favicon.ico"), ask_for_link(conn, Sidebar)] do
+        assert response(answer, 403) =~ "only for Home Assistant"
       end
     end
   end

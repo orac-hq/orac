@@ -36,6 +36,20 @@ defmodule OracWeb.ConnCase do
     {:ok, conn: %{Phoenix.ConnTest.build_conn() | host: "localhost"}}
   end
 
+  @doc "Asks for the live link of a page, as a browser does. When it opens, the answer has the state `:upgraded`."
+  def ask_for_link(conn, door \\ OracWeb.Endpoint) do
+    asks = [
+      {"host", conn.host},
+      {"connection", "Upgrade"},
+      {"upgrade", "websocket"},
+      {"sec-websocket-version", "13"},
+      {"sec-websocket-key", Base.encode64("a made-up number")}
+    ]
+
+    %{conn | req_headers: asks ++ conn.req_headers}
+    |> Phoenix.ConnTest.dispatch(door, :get, "/live/websocket?vsn=2.0.0")
+  end
+
   # An id of the house has slashes, so these selectors have it in quotes. What a test puts behind it stays as it is.
 
   @doc "The id on a page of the tile of a thing, in the row of its own room."

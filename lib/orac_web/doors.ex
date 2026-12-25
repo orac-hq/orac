@@ -43,8 +43,7 @@ defmodule OracWeb.Doors do
       # it, the app ends the link. Else a push that a phone sent while nothing got through could still arrive
       # a minute later, and act then.
       socket "/live", Phoenix.LiveView.Socket,
-        websocket: [timeout: 10_000, connect_info: [:x_headers, session: @session_options]],
-        longpoll: [connect_info: [:x_headers, session: @session_options]]
+        websocket: [timeout: 10_000, connect_info: [:x_headers, session: @session_options]]
 
       # Serve at "/" the static files from "priv/static" directory.
       #

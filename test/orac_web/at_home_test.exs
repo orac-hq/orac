@@ -27,16 +27,17 @@ defmodule OracWeb.AtHomeTest do
     for site <- ["http://#{host}:4640", "https://#{host}"] do
       test "success: a live link opens under #{host} from #{site}", %{conn: conn} do
         conn = put_req_header(%{conn | host: unquote(host)}, "origin", unquote(site))
-        assert %{"token" => _} = conn |> get("/live/longpoll?vsn=2.0.0") |> json_response(200)
+        assert ask_for_link(conn).state == :upgraded
       end
     end
   end
 
   for host <- @foreign do
     test "failure: Orac does not answer under #{host}, and opens no live link", %{conn: conn} do
-      for path <- ["/rooms", "/live/websocket?vsn=2.0.0", "/live/longpoll?vsn=2.0.0"] do
-        assert %{conn | host: unquote(host)} |> get(path) |> text_response(403) =~
-                 "under this name"
+      conn = %{conn | host: unquote(host)}
+
+      for answer <- [get(conn, "/rooms"), ask_for_link(conn)] do
+        assert text_response(answer, 403) =~ "under this name"
       end
     end
   end
@@ -57,8 +58,7 @@ defmodule OracWeb.AtHomeTest do
       conn = put_req_header(conn, "origin", unquote(site))
 
       assert conn |> post("/", %{"key" => "off"}) |> response(403)
-      assert conn |> get("/live/websocket?vsn=2.0.0") |> response(403)
-      assert conn |> get("/live/longpoll?vsn=2.0.0") |> response(403)
+      assert conn |> ask_for_link() |> response(403)
     end
   end
 
@@ -73,7 +73,13 @@ defmodule OracWeb.AtHomeTest do
     conn: conn
   } do
     conn = put_req_header(%{conn | host: "10.0.0.5"}, "origin", "https://localhost")
-    assert %{"token" => _} = conn |> get("/live/longpoll?vsn=2.0.0") |> json_response(200)
+    assert ask_for_link(conn).state == :upgraded
+  end
+
+  # Phoenix has another way too, with requests that wait for an answer. No page of Orac takes it.
+  test "failure: a live page has one way to Orac, and there is no second one", %{conn: conn} do
+    assert conn |> get("/live/longpoll?vsn=2.0.0") |> response(404)
+    assert conn |> post("/live/longpoll?vsn=2.0.0") |> response(404)
   end
 
   test "failure: a foreign name gets no file either", %{conn: conn} do
