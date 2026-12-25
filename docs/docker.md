@@ -2,7 +2,7 @@
 
 This page is for everybody whose Home Assistant is not a Home Assistant OS, eg because it runs in Docker too. In Home Assistant OS, Orac is an app, and you need nothing from this page.
 
-You need a Linux computer that is always on, with [Docker and Compose](https://docs.docker.com/compose/install/). Best is the one that runs Home Assistant.
+You need a Linux computer that is always on, with [Docker and Compose](https://docs.docker.com/compose/install/). Best is the one that runs Home Assistant. Orac needs Home Assistant 2026.12 or newer.
 
 ## Start
 
@@ -34,6 +34,8 @@ You need a Linux computer that is always on, with [Docker and Compose](https://d
 6. Does a plug or a switch open a door, a gate or a garage in your home? Write `show: no` into its file now, as [The files of your house](#the-files-of-your-house) says. Else one push on Orac's page can open it.
 
 Everybody on your home network can then use Orac, also a guest. **Never open this port to the internet.**
+
+Orac's page needs iOS or iPadOS 16.4, Chrome 111 or Firefox 128, or a later version. An older phone or tablet cannot show it right. [The help of the app](../packaging/app/DOCS.md#phones-and-tablets) says how a phone gets an icon for Orac.
 
 ## Your rooms
 
