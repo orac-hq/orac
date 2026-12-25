@@ -311,7 +311,7 @@ Orac also makes the `Off` of the room, when a TV or a player there can go off. A
 
 <!-- end -->
 
-To hide a room on one phone or tablet only, you need no file. Push the cog on the page `Rooms` there, and turn the room off. Claude still sees it.
+For one phone or tablet only, you need no file. Push the cog on the page `Rooms` there. Turn a room off to hide it, or drag it by its three lines to another place. Claude still sees each room.
 
 ## A house: `.location`
 
@@ -340,7 +340,7 @@ A line is a row, and a comma puts two things beside each other. On the page of a
 - **A key** goes by the word on it, eg `On` or `HDMI 1`.
 - **A block** is several keys that belong together, eg `Remote`.
 - **In the panel of a room**, a device or an activity goes by its name, eg `Reading Lamp`. The first line is the row of the room on the page `Rooms`. There, what goes on and off stands beside the name of the room, eg a plug, and `Lights` is always the last of these. The row has only what this line names, so write `Lights` too if you want it there. The other lines are the page `Devices` of the room. It begins with the lights, then comes each group with its things, and then the rest in the order of the lines. The remote of the room has the activities of all lines.
-- **In `home.orac`**, the first line has what is for the whole house, eg a group. Below it, the names of the rooms give their order, as in [the one of the made-up house](../priv/made-up-house/home/home.orac). Write the name that you see on the page, or the name of the folder. The other rooms come after them, by name. A room with nothing in it always comes last.
+- **In `home.orac`**, the first line has what is for the whole house, eg a group. Below it, the names of the rooms give their order, as in [the one of the made-up house](../priv/made-up-house/home/home.orac). Write the name that you see on the page, or the name of the folder. The other rooms come after them, by name. A room with nothing in it always comes last. A phone or tablet on which somebody has dragged the rooms keeps its own order, until they stand as in this file again.
 - **`...`** is everything that no line names. Without it, the panel of a room shows only what it names, and a new device is on no page. The log names each such device, and its tile on the page `Files` is darker. In `home.orac`, `...` is for the groups, because the rooms are there in any case. If the first line names one group and there is no `...`, the other groups are on no page.
 - **`[PlayStation](HDMI 2)`** gives a key or a device a word of your own.
 - **A word that Orac does not know** is a dim key in its place. What the device does not have is not there, eg `Colours` for a lamp with no colours.

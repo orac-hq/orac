@@ -57,6 +57,8 @@ Orac's page needs iOS or iPadOS 16.4, Chrome 111 or Firefox 128, or a later vers
 
 Everybody on your home network can then use Orac, also a guest. They can also write to Orac, and you pay Anthropic for that. Nobody can change your files there. **Never open this port to the internet.** Turn the switch off again, and the page is closed.
 
+Each phone and tablet can hide rooms, and have the others in an order of its own. Push `Rooms` there, and then the cog.
+
 If you can open Home Assistant away from home, you find Orac in its sidebar there too.
 
 On a computer, the keyboard works too. On a remote, the arrows, Enter (`OK`), Escape (`Back`), the space bar (play or pause) and the numbers push the same keys as on the page. `M` is Mute.
@@ -77,10 +79,10 @@ Claude can be wrong. For health, law and money, ask somebody who knows. And some
 
 Everybody who can open Orac can write to it, also a child, because Orac checks no age. The key is yours, so you pay for each message, and you answer for it under [Anthropic's rules](https://www.anthropic.com/legal/aup).
 
-Two limits hold the cost down:
+In our tests, a message cost 0.3 to 5 US cents, and a sentence by voice less than 0.2 cents. Two limits hold the cost down:
 
 - **For one day, in Orac:** `Limit for Claude` is in US dollars, for the whole house. It is 2 at first, and with 0, Claude is off. At the limit, the chat says "Orac has done enough for today. All buttons still work." The next day begins at midnight. An answer that has begun goes on to its end, so a day can cost some cents more.
-- **For one month, at Anthropic:** set [a limit there](https://platform.claude.com/spending/spend-limits) too. Orac counts with the prices of 24 December 2026, and nothing tells it when they change.
+- **For one month, at Anthropic:** set [a limit there](https://platform.claude.com/spending/spend-limits) too. Orac counts with the prices that it knows, and nothing tells it when Anthropic changes them.
 
 ## Voice
 
@@ -160,7 +162,7 @@ If something else does not work, the log can say more:
 3. Do again what did not work. Then open `Log` on the page of this app, and copy the lines.
 4. Turn `Detailed log` off again in the same way, because it writes down each push in your home.
 
-Open an issue on [GitHub](https://github.com/builtwith-orac/orac/issues/new?template=mistake.yml), and add the lines. They never have your key for Claude, or what you typed or said, eg a password. But they name your rooms and devices, and all that you pushed, eg the numbers of a PIN for the TV. Everybody can read an issue, so take out what you want to keep to yourself.
+Open an issue on [GitHub](https://github.com/builtwith-orac/orac/issues/new?template=mistake.yml), and add the lines. They never have your key for Claude, or what you typed or said, eg a password. But they name your rooms and devices, and all that you pushed, eg the numbers of a PIN for the TV. They also have the name of your weather forecast, and that can be your street or your town. Everybody can read an issue, so take out what you want to keep to yourself.
 
 Report a security problem in private, as [SECURITY.md](https://github.com/builtwith-orac/orac/blob/main/SECURITY.md) says.
 
