@@ -79,16 +79,17 @@ private final class Voice {
     let line = AVSpeechUtterance(string: words)
     line.voice = AVSpeechSynthesisVoice(language: "en-GB")
     let (said, end) = AsyncStream.makeStream(of: Sound.Piece.self)
+    let last = LastWord(end)
+    mouth.delegate = last
     mouth.write(line) { buffer in
-      guard let buffer = buffer as? AVAudioPCMBuffer, buffer.frameLength > 0 else {
-        return end.finish()
-      }
+      guard let buffer = buffer as? AVAudioPCMBuffer, buffer.frameLength > 0 else { return }
       end.yield(Sound.Piece(buffer: buffer))
     }
     for await piece in said {
       format = piece.buffer.format
       out.yield(piece)
     }
+    withExtendedLifetime(last) {}
   }
 
   func isQuiet(for seconds: Double) {
@@ -100,4 +101,14 @@ private final class Voice {
   }
 
   func end() { out.finish() }
+}
+
+/// Ends the sound when the Mac has said all its words. An empty piece of sound
+/// did that too, but it does not come any more since macOS 27.3.1.
+private final class LastWord: NSObject, AVSpeechSynthesizerDelegate {
+  private let end: AsyncStream<Sound.Piece>.Continuation
+
+  init(_ end: AsyncStream<Sound.Piece>.Continuation) { self.end = end }
+
+  func speechSynthesizer(_: AVSpeechSynthesizer, didFinish _: AVSpeechUtterance) { end.finish() }
 }

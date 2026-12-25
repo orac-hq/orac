@@ -61,7 +61,9 @@ rm -rf $out
 mkdir -p $out
 xcodegen generate --quiet --spec native/apple/Orac/project.yml
 print 'The tests of the app run on this Mac.'
-xcode test -project native/apple/Orac/Orac.xcodeproj -scheme Orac -destination platform=macOS -derivedDataPath $out/build
+# A test that hangs ends after a minute, and the log names it.
+xcode test -project native/apple/Orac/Orac.xcodeproj -scheme Orac -destination platform=macOS -derivedDataPath $out/build \
+  -test-timeouts-enabled YES -default-test-execution-time-allowance 60
 grep -a -E 'Executed [0-9]+ tests' $out/log | tail -1 || true
 print "Xcode makes the app of Orac $version, build $number."
 xcode archive -project native/apple/Orac/Orac.xcodeproj -scheme Orac -configuration Release \
