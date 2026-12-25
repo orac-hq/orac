@@ -89,9 +89,9 @@ defmodule OracWeb.PanelsTest do
       assert labels(whites, ".colours .key") == ["Warm", "White", "Cold"]
     end
 
-    test "success: a radio has no arrows, so its volume stands in the place of the remote" do
+    test "success: a radio has no arrows, so its volume and its Play stand in the place of the remote" do
       radio = page(@files["player"], keys: [:play, :power | Key.sound()])
-      assert drawn(radio) == [["Power", "Play"], ["Volume"]]
+      assert drawn(radio) == [["Power"], ["Volume", "Play"]]
     end
   end
 

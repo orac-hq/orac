@@ -64,12 +64,19 @@ defmodule Orac.House.StateTest do
     end
 
     # So a page that shows a device does not have to know its kind.
-    test "invariant: a television, a player and a speaker answer as long as their room does" do
+    test "invariant: a television and a player answer as long as their room does, and a speaker does so for itself too" do
       answers = running("Watch Films")
       gone = State.miss(answers, remote())
+      silent = hear(gone, speaker(), %{state: "unavailable", attributes: %{}})
 
-      assert Enum.uniq(for device <- room(answers).devices, do: device.state) == [nil]
-      assert Enum.uniq(for device <- room(gone).devices, do: device.state) == [:no_answer]
+      for {house, states} <- [
+            {answers, %{"Television" => nil, "Player" => nil, "Speaker" => nil}},
+            {gone, %{"Television" => :no_answer, "Player" => :no_answer, "Speaker" => nil}},
+            {silent,
+             %{"Television" => :no_answer, "Player" => :no_answer, "Speaker" => :no_answer}}
+          ] do
+        assert states == Map.new(room(house).devices, &{&1.name, &1.state}) |> Map.delete("Box")
+      end
     end
 
     # A page can then say which of the two is away.

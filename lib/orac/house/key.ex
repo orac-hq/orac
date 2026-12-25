@@ -106,6 +106,7 @@ defmodule Orac.House.Key do
   @sound [:volume_up, :volume_down, :mute]
   @inputs ~w(input input_tv input_hdmi input_hdmi_1 input_hdmi_2 input_hdmi_3 input_hdmi_4 input_av_1 input_av_2
              input_component_1)a
+  @playing ~w(play pause play_pause stop skip_back skip_forward)a
   @turns_off [:power, :power_off, :sleep]
 
   @type t :: atom()
@@ -125,6 +126,10 @@ defmodule Orac.House.Key do
   @doc "The keys that choose what a television shows, eg `HDMI 1`."
   @spec inputs() :: [t()]
   def inputs, do: @inputs
+
+  @doc "The keys for what plays that Home Assistant has an action for, as `Orac.House.PlayKeys` says."
+  @spec playing() :: [t()]
+  def playing, do: @playing
 
   @doc "Whether a press of this key can turn its device off. One key for on and off counts too."
   @spec turns_off?(t()) :: boolean()

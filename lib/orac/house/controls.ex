@@ -11,7 +11,8 @@ defmodule Orac.House.Controls do
   When the device with the sound is not in Home Assistant, there are no keys for the volume. Those of another device would
   change a level that nobody hears.
 
-  An activity has the keys of a remote that its own device has, and each other key that its panel names.
+  An activity has the keys of a remote that its own device has, and each other key that its panel names. With a player that
+  has no remote, it has all keys for what plays there, also Skip.
   """
 
   alias Orac.Files.{Activity, Type}
@@ -111,7 +112,8 @@ defmodule Orac.House.Controls do
 
   def of_activity(activity, %{device: %{type: type}} = appliance, _sound, things) do
     sound = sound(appliance, things)
-    uses = appliance |> uses(sound) |> Map.take(Key.remote() ++ named(activity.rows, type))
+    keys = Key.remote() ++ Appliance.player_keys(appliance) ++ named(activity.rows, type)
+    uses = appliance |> uses(sound) |> Map.take(keys)
     controls = controls(activity, uses, type, sound, activity)
     %{controls | keyboard: Keyboard.new(appliance), level: sound && sound.player}
   end

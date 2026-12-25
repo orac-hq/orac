@@ -650,6 +650,108 @@ defmodule Orac.ChatTest do
     end
   end
 
+  # Two speakers with no remote. Each of them says which keys it takes now.
+  describe "the music in a room" do
+    @describetag in_house: [
+                   rooms:
+                     plans(%{
+                       "home/The Snug/speaker.device" =>
+                         "type: speaker\nentity: media_player.snug_speaker\n",
+                       "home/The Snug/radio.device" =>
+                         "type: speaker\nentity: media_player.snug_radio\n"
+                     })
+                 ]
+
+    @play 16_384
+    @pause 1
+    @skips 16 + 32
+
+    # A key is there as soon as a player says once that it takes it.
+    setup %{house: house} do
+      for speaker <- ["speaker", "radio"],
+          do: says(house, speaker, "idle", @play + @pause + @skips)
+
+      :ok
+    end
+
+    test "success: Claude hears which one plays, and the Pause goes to that one", %{
+      house: house,
+      chat: chat
+    } do
+      says(house, "speaker", "playing", @play + @pause)
+      says(house, "radio", "idle", @play)
+      claude = hears(chat, "Pause the music", " Playing: Speaker.\n")
+
+      calls(claude, [press("home/the-snug", "home/the-snug/speaker", ["pause"])])
+      claude = asked()
+      assert [%{content: "Taken: 1 of 1."}] = results(claude)
+
+      assert [%{service: "media_player.media_pause", entity: "media_player.snug_speaker"}] =
+               sent()
+
+      answers(claude, "The music is paused.")
+      assert [%{text: "Pause", device: "Speaker", result: :ok}] = did(until(:ready))
+    end
+
+    test "success: Claude hears which one is paused, and it goes on there", %{
+      house: house,
+      chat: chat
+    } do
+      says(house, "speaker", "paused", @play + @skips)
+      says(house, "radio", "idle", @play)
+      claude = hears(chat, "Go on with the next song", " Paused: Speaker.\n")
+
+      calls(claude, [press("home/the-snug", "home/the-snug/speaker", ["skip_forward", "play"])])
+      let_pass(chat, 300)
+      assert [%{content: "Taken: 2 of 2."}] = results(asked())
+      assert commands() == ["media_player.media_next_track", "media_player.media_play"]
+    end
+
+    test "success: when both play, Claude can ask which one, and nothing goes out before the answer",
+         %{house: house, chat: chat} do
+      for speaker <- ["speaker", "radio"], do: says(house, speaker, "playing", @play + @pause)
+      claude = hears(chat, "Pause the music", " Playing: Radio, Speaker.\n")
+      answers(claude, "The radio or the speaker?")
+      assert story(until(:ready)) == "The radio or the speaker?"
+      assert sent() == []
+
+      :ok = Chat.say(chat, "The radio", "home/the-snug")
+      calls(asked(), [press("home/the-snug", "home/the-snug/radio", ["pause"])])
+      assert [%{content: "Taken: 1 of 1."}] = results(asked())
+      assert [%{entity: "media_player.snug_radio"}] = sent()
+    end
+
+    test "failure: with nothing to pause, nothing goes out, and Claude hears so at once", %{
+      house: house,
+      chat: chat
+    } do
+      for speaker <- ["speaker", "radio"], do: says(house, speaker, "idle", @play)
+      claude = hears(chat, "Pause the music", "The Snug: nothing runs.\n")
+      calls(claude, [press("home/the-snug", "home/the-snug/speaker", ["pause"])])
+
+      assert [%{is_error: true, content: words}] = results(asked())
+      assert words == "Taken: 0 of 1. This key does not work there now."
+      assert sent() == []
+    end
+
+    # What the speaker says of itself, and which keys it takes.
+    defp says(house, speaker, state, takes) do
+      report = %{state: state, attributes: %{"supported_features" => takes}}
+      say(house, {:state, "media_player.snug_" <> speaker, report})
+      _rooms = House.rooms(house)
+      :ok
+    end
+
+    # The person says this in the Snug. The state of the rooms that goes out with it has these words.
+    defp hears(chat, text, words) do
+      :ok = Chat.say(chat, text, "home/the-snug")
+      %{request: %{messages: messages}} = claude = asked()
+      [%{text: rooms}, _text] = List.last(messages).content
+      assert rooms =~ words
+      claude
+    end
+  end
+
   describe "something that goes off" do
     @describetag in_house: [activity: "Watch Films"]
 

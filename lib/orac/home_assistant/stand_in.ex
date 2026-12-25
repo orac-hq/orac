@@ -80,6 +80,9 @@ defmodule Orac.HomeAssistant.StandIn do
   until Back or Home. A key that goes out before a text takes one letter away. One of those too many leaves the field, and
   the text goes nowhere. Nobody knows if a real one does that.
 
+  A player with no remote takes the keys for what plays, as a Sonos speaker does. With the sound of a television, it takes
+  them too, and nothing comes of them.
+
   A light and a plug take 0.3 seconds, and the option `:light_time` changes that. The option `:lights` says what a light can
   do, by its entity and in the words of Home Assistant, eg `%{"light.porch" => ["onoff"]}`. A light that is not there can do
   everything. One that comes on shines as it did the last time. One that hangs, by `stop_taking_keys/1`, ends each action
@@ -98,7 +101,8 @@ defmodule Orac.HomeAssistant.StandIn do
   alias Orac.{Files.Word, Harmony, HomeAssistant.Inventory}
   alias Orac.House.{Appliance, Key, OnOff, Plan, TypedText}
 
-  @services ~w(turn_on turn_off send_command volume_set volume_mute select_source webostv.button)
+  @services ~w(turn_on turn_off send_command volume_set volume_mute select_source webostv.button media_play media_pause
+               media_play_pause media_stop media_previous_track media_next_track)
 
   # The made-up house: what its lights can do, as far as it is not everything, and what is on when the app starts.
   @lights %{
@@ -542,11 +546,13 @@ defmodule Orac.HomeAssistant.StandIn do
   defp at_the_start(thing) do
     says =
       cond do
-        Appliance.is?(thing, "speaker") -> %{state: "idle", attributes: sound(0.3)}
+        Appliance.is?(thing, "speaker") -> %{state: "idle", attributes: speaker()}
         Appliance.is?(thing, "tv") -> off(thing)
         sleeps?(thing) -> plain("off")
         true -> plain("idle")
       end
+
+    says = update_in(says.attributes, &Map.merge(&1, takes(thing)))
 
     connected = if thing.device.hub && connects?(thing), do: "off", else: "on"
     remote = if Appliance.is?(thing, "tv"), do: off(thing), else: plain(connected)
@@ -559,8 +565,16 @@ defmodule Orac.HomeAssistant.StandIn do
   defp sleeps?(thing), do: is_map_key(Appliance.uses(thing), :power_off)
   defp connects?(thing), do: Appliance.connect(thing) != []
 
+  # The numbers in `Orac.House.PlayKeys`: Play, Pause, Stop, and Skip in both ways.
+  defp takes(thing) do
+    if Appliance.player_keys(thing) == [],
+      do: %{},
+      else: %{"supported_features" => 16_384 + 4_096 + 32 + 16 + 1}
+  end
+
   defp plain(state), do: %{state: state, attributes: %{}}
   defp sound(level), do: %{"volume_level" => level, "is_volume_muted" => false}
+  defp speaker, do: Map.put(sound(0.3), "device_class", "speaker")
 
   defp off(tv), do: plain(if(old?(tv), do: "unavailable", else: "off"))
 
@@ -569,7 +583,7 @@ defmodule Orac.HomeAssistant.StandIn do
     attributes = if old?(tv), do: %{"is_volume_muted" => false}, else: sound(0.2)
     inputs = for %{input?: true, command: name} <- tv.device.type.keys, do: name
     inputs = if Appliance.is?(tv, "lg-tv"), do: %{"source_list" => Enum.sort(inputs)}, else: %{}
-    %{state: "on", attributes: Map.merge(attributes, inputs)}
+    %{state: "on", attributes: attributes |> Map.merge(inputs) |> Map.merge(takes(tv))}
   end
 
   defp old?(tv), do: Appliance.is?(tv, "old-samsung-tv")
@@ -623,6 +637,17 @@ defmodule Orac.HomeAssistant.StandIn do
   defp act(state, %{service: "media_player.volume_mute", entity: speaker, data: data}),
     do: change(state, speaker, %{"is_volume_muted" => data.is_volume_muted})
 
+  defp act(state, %{service: "media_player.media_" <> key, entity: player}) do
+    %{state: says, attributes: attributes} = state.reports[player]
+
+    cond do
+      attributes["source"] == "TV" or key in ["next_track", "previous_track"] -> state
+      key == "stop" -> change(state, player, "idle", %{})
+      key == "pause" or (key == "play_pause" and says == "playing") -> pause(state, player)
+      true -> change(state, player, "playing", %{})
+    end
+  end
+
   defp act(state, %{service: "media_player.turn_" <> on_or_off, entity: player} = action) do
     case {thing(state, :player, player), on_or_off} do
       {nil, _on_or_off} -> switch(state, action)
@@ -654,6 +679,12 @@ defmodule Orac.HomeAssistant.StandIn do
   defp switch(state, %{service: service, entity: entity}) do
     on_or_off = if String.ends_with?(service, ".turn_on"), do: "on", else: "off"
     change(state, entity, on_or_off, %{})
+  end
+
+  defp pause(state, player) do
+    if state.reports[player].state == "playing",
+      do: change(state, player, "paused", %{}),
+      else: state
   end
 
   # A light that nobody has used yet comes on at 60 in 100, and warm.

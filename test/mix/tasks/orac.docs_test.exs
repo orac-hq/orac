@@ -41,9 +41,9 @@ defmodule Mix.Tasks.Orac.DocsTest do
 
   test "success: a type cannot do what its line `without` takes away" do
     row = fn type -> @page |> String.split("\n") |> Enum.find(&(&1 =~ "| [`#{type}`]")) end
-    assert row.("roku") =~ ~r/\| `player` +\| keys +\| `roku`/
-    assert row.("xbox") =~ ~r/\| `player` +\| power, keys +\| `xbox`/
-    assert row.("apple-tv") =~ ~r/\| `player` +\| power, keys, volume +\| `apple_tv`/
+    assert row.("roku") =~ ~r/\| `player` +\| keys, play +\| `roku`/
+    assert row.("xbox") =~ ~r/\| `player` +\| power, keys, play +\| `xbox`/
+    assert row.("apple-tv") =~ ~r/\| `player` +\| power, keys, play, volume +\| `apple_tv`/
   end
 
   test "success: a line of the code that has changed comes into the page, and the rest stays" do

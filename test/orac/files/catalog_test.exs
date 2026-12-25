@@ -111,7 +111,7 @@ defmodule Orac.Files.CatalogTest do
   test "success: without a block, a thing has none of its keys" do
     refute :brightness_up in keys(thing("light", "without: Brightness\n"))
     assert [:power_on, :power_off | _colours] = keys(thing("light", "without: Brightness\n"))
-    assert keys(thing("speaker", "without: Volume\n")) == []
+    refute Enum.any?(Key.sound(), &(&1 in keys(thing("speaker", "without: Volume\n"))))
 
     without_remote = keys(thing("samsung-tv", "without: Remote\n"))
     assert Enum.all?([:volume_up, :volume_down, :mute, :input_hdmi], &(&1 in without_remote))

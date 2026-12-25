@@ -28,6 +28,12 @@ defmodule Orac.HomeAssistant.AllowedTest do
           {"media_player.volume_set", "media_player.den"},
           {"media_player.volume_mute", "media_player.den"},
           {"media_player.select_source", "media_player.den"},
+          {"media_player.media_play", "media_player.den"},
+          {"media_player.media_pause", "media_player.den"},
+          {"media_player.media_play_pause", "media_player.den"},
+          {"media_player.media_stop", "media_player.den"},
+          {"media_player.media_previous_track", "media_player.den"},
+          {"media_player.media_next_track", "media_player.den"},
           {"webostv.button", "media_player.den"},
           {"remote.turn_on", "remote.den"},
           {"remote.turn_off", "remote.den"},
@@ -49,11 +55,16 @@ defmodule Orac.HomeAssistant.AllowedTest do
   end
 
   # With `webostv.command`, a TV takes everything that it knows, also a change of its settings.
-  test "failure: a player takes its keys and an input, and nothing else of what an LG TV can do" do
-    for service <- ~w(webostv.command webostv.select_sound_output media_player.play_media),
+  test "failure: a player takes its keys and an input, and nothing that begins to play or sets it up" do
+    for service <- ~w(webostv.command webostv.select_sound_output media_player.play_media
+                      media_player.media_seek media_player.shuffle_set media_player.repeat_set
+                      media_player.clear_playlist media_player.join media_player.unjoin
+                      media_player.select_sound_mode media_player.toggle),
         do: refute(allowed?(service, "media_player.den"))
 
-    for service <- ~w(webostv.button media_player.select_source),
+    for service <- ~w(webostv.button media_player.select_source media_player.media_play
+                      media_player.media_pause media_player.media_play_pause media_player.media_stop
+                      media_player.media_previous_track media_player.media_next_track),
         entity <- ~w(remote.den switch.den light.den),
         do: refute(allowed?(service, entity))
   end

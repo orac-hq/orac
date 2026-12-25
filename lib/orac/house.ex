@@ -250,7 +250,8 @@ defmodule Orac.House do
   @type key :: Key.t() | String.t()
 
   @typedoc """
-  Why nothing goes out. With `:asks`, a person has to say yes first. Then `confirm_push/2` or `confirm_tap/2` does it.
+  Why nothing goes out. With `:asks`, a person has to say yes first. Then `confirm_push/2` or `confirm_tap/2` does it. With
+  `:no_such_key`, the thing does not have the key, or a player does not take it now, eg a Pause while nothing plays.
   """
   @type refusal ::
           :asks

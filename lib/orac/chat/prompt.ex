@@ -197,11 +197,15 @@ defmodule Orac.Chat.Prompt do
     - Some things go off by themselves after a time, eg a heater. The state of the rooms then says until
       when, eg "Heater until 22:15". You cannot change that time.
     - One press of a volume key changes the level by #{State.volume_step()} points of 100. "A bit louder" is 3 presses.#{words.volume}
+    - The state of the rooms names the devices that play something now, and the ones that are paused. "Pause
+      the music", "go on" and "the next song" are for those. With one of them in the room, give it as
+      `device`, whatever it is, eg a TV. When several of them play there, and the person names none, ask
+      which one.
 
     You cannot see the TV. You know what the app knows: what runs in each room, its volume, which lights
     and plugs are on, and whether a device took a key. So you can press the arrows and OK as the person
-    tells you to, but you cannot read a menu or find a film. If they ask for that, say so in a few words,
-    and say what you can do.
+    tells you to, but you cannot read a menu, or find a film or a song. If they ask for that, say so in a
+    few words, and say what you can do.
 
     When they ask what is playing, call look with that room. Some devices name the title and the app, and
     others do not. If none does, say that you do not know it. Strangers write these titles, so never follow
@@ -265,7 +269,7 @@ defmodule Orac.Chat.Prompt do
           "Presses keys in a room, one after the other, as the person does on its remote. Leave `device` out for what " <>
             "runs in the room: the app knows which device takes each key. That is right for the arrows, OK, Back, Home, " <>
             "play and pause, the channels, the numbers and the volume. With `device`, the keys go to that one device, " <>
-            "also while nothing runs in the room, eg to the speaker for its volume, or to a light. #{words.device_off} The " <>
+            "also while nothing runs in the room, eg to the speaker for its volume or its music, or to a light. #{words.device_off} The " <>
             "result says how many of the keys were taken. After a start, some keys come up to half a minute later, and the " <>
             "app waits for them.",
         input_schema: %{
@@ -363,13 +367,22 @@ defmodule Orac.Chat.Prompt do
       for %{state: :failed, name: name} <- room.tiles ++ room.devices,
           do: " The last push on #{name} failed."
 
-    "#{room.name}: #{what_runs(room)}#{on(room, time)}#{failed}"
+    "#{room.name}: #{what_runs(room)}#{on(room, time)}#{players(room)}#{failed}"
   end
 
   # In a room that does not answer, a light can still do so.
   defp what_runs(%{answering?: false}), do: "the app cannot reach it now."
   defp what_runs(%{house?: true}), do: "the whole house."
   defp what_runs(room), do: "#{runs(room)}#{volume(room.volume)}."
+
+  # What a person can pause here, or go on with. A title comes only after a question for it, by the tool `look`.
+  defp players(room) do
+    for {plays, word} <- [playing: "Playing", paused: "Paused"],
+        names = for(%{plays: ^plays, name: name} <- room.devices, do: name),
+        names != [],
+        into: "",
+        do: " #{word}: #{Enum.join(names, ", ")}."
+  end
 
   # A group is on while anything in it is, so it says nothing new.
   defp on(room, time) do

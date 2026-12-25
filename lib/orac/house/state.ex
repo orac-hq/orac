@@ -87,6 +87,7 @@ defmodule Orac.House.State do
     House.Keyboard,
     House.OnOff,
     House.Plan,
+    House.PlayKeys,
     House.Playing,
     House.Remote,
     House.Room,
@@ -133,13 +134,17 @@ defmodule Orac.House.State do
 
   When Home Assistant is done with a start, and the hub has not said yet that the activity runs, `last_word` is
   `:awaited`. After some seconds it is `:late`, and the activity counts as started.
+
+  `can_take` has the keys for what plays that a player has said that it can take, in this report or in an earlier one. So
+  they keep their place on a screen while the player has nothing to play.
   """
   @type heard :: %{
           state: String.t(),
           attributes: map(),
           away?: boolean(),
           back_to: 1..100 | nil,
-          last_word: :awaited | :late | nil
+          last_word: :awaited | :late | nil,
+          can_take: PlayKeys.numbers()
         }
 
   @typedoc """
@@ -668,8 +673,14 @@ defmodule Orac.House.State do
     for(one <- plan.activities, do: remote(state, plan, one, :on, one.has)) ++ never_on
   end
 
-  defp update(nil, report, _asked),
-    do: said(report, %{away?: report.state == "unavailable", back_to: nil, last_word: nil})
+  defp update(nil, report, _asked) do
+    said(report, %{
+      away?: report.state == "unavailable",
+      back_to: nil,
+      last_word: nil,
+      can_take: PlayKeys.can(report.attributes)
+    })
+  end
 
   defp update(last, %{state: "unavailable"}, _asked), do: go_away(last)
 
@@ -677,7 +688,8 @@ defmodule Orac.House.State do
     said(report, %{
       away?: false,
       back_to: back_to(last, report, asked),
-      last_word: last_word(last, report)
+      last_word: last_word(last, report),
+      can_take: last.can_take ||| PlayKeys.can(report.attributes)
     })
   end
 
@@ -719,8 +731,11 @@ defmodule Orac.House.State do
   defp plays_television?(%{attributes: attributes}), do: attributes["source"] == "TV"
   defp plays_television?(_never_heard), do: false
 
-  # A room has only the devices that Home Assistant has told the app about.
-  defp there(state, plan), do: Plan.only(plan, &is_map_key(state.heard, &1))
+  # A room has only the devices that Home Assistant has told the app about, and only the keys that they can take.
+  defp there(state, plan) do
+    can_take? = fn player, key -> PlayKeys.one_of?(key, state.heard[player].can_take) end
+    Plan.only(plan, &is_map_key(state.heard, &1), can_take?)
+  end
 
   # What a report on an entity changes for each request. A push in a room with no hub takes the steps
   # that waited for it. After that, a request that is answered is over, and a hub can be free.
@@ -1147,10 +1162,12 @@ defmodule Orac.House.State do
   defp so?(state, %{on: {:all, conditions}}), do: Enum.all?(conditions, &holds?(state, &1))
 
   defp do_key(state, plan, of, key) do
-    with :ok <- room_answers(state, plan),
-         {:ok, controls} <- controls(state, plan, of),
+    with {:ok, controls} <- controls(state, plan, of),
+         :ok <- thing_answers(state, plan, controls),
          {:ok, use} <- Plan.key(controls, key) do
       use_key(use, key, state, plan, controls)
+    else
+      {:error, reason} -> with :ok <- room_answers(state, plan), do: {:error, reason}
     end
   end
 
@@ -1173,7 +1190,7 @@ defmodule Orac.House.State do
   defp use_key({:if, condition, action}, key, state, plan, _controls) do
     if holds?(state, condition),
       do: {:ok, [action], state |> turn_off(key, plan) |> remember(key, player(action))},
-      else: {:error, :no_answer}
+      else: why_not(state, condition)
   end
 
   # Nobody tells the app whether a film plays, so it goes by what it sent last to that device.
@@ -1201,6 +1218,12 @@ defmodule Orac.House.State do
         {:error, :changing}
     end
   end
+
+  # A player that answers can take this key at another moment, eg when something plays there.
+  defp why_not(state, {:takes, {player, _states}, _numbers}),
+    do: with(:ok <- answers(state, player), do: {:error, :no_such_key})
+
+  defp why_not(_state, _condition), do: {:error, :no_answer}
 
   # While a hub starts an activity, Home Assistant keeps every key for it, and at the end it sends them all at once. So
   # the app sends none. When only the last word of the hub is late, Home Assistant passes them on. A push that waits
@@ -1297,6 +1320,12 @@ defmodule Orac.House.State do
     if Enum.any?(answers, &(answers(state, &1) == :ok)), do: :ok, else: {:error, :no_answer}
   end
 
+  # A speaker can play music while nothing else in its room answers. So its own answer is enough for its keys.
+  defp thing_answers(state, plan, %{is: is, player: player}) do
+    with {:error, _reason} = no_answer <- room_answers(state, plan),
+         do: if("speaker" in is, do: answers(state, player), else: no_answer)
+  end
+
   defp tile_answers(_state, %{steps: _of_a_room_that_answers}), do: :ok
   defp tile_answers(state, %{entity: entity}), do: answers(state, entity)
 
@@ -1315,6 +1344,10 @@ defmodule Orac.House.State do
     inputs = if holds?(state, on), do: state.heard[television].attributes["source_list"]
     name in (inputs || [])
   end
+
+  # A player can take other keys from one minute to the next.
+  defp holds?(state, {:takes, {player, _states} = on, numbers}),
+    do: holds?(state, on) and PlayKeys.takes?(state.heard[player].attributes, numbers)
 
   defp holds?(%{linked?: true, heard: heard}, {entity, states}) do
     case heard[entity] do
@@ -1445,22 +1478,36 @@ defmodule Orac.House.State do
 
   defp device(state, plan, controls) do
     {asks, claude_asks} = both_ask(state, plan, controls)
+    keys = working(state, plan, controls)
 
     %Device{
       id: controls.id,
       name: controls.name,
       is: controls.is,
-      state: if(room_answers(state, plan) == :ok, do: nil, else: :no_answer),
+      state: if(thing_answers(state, plan, controls) == :ok, do: nil, else: :no_answer),
       has: controls.has,
-      keys: working(state, plan, controls),
+      keys: keys,
       asks: asks,
       claude_asks: claude_asks,
       off?: controls.asleep != [] and Enum.all?(controls.asleep, &holds?(state, &1)),
       volume: volume(state, plan, controls.level),
+      plays: plays(state, controls.player, keys),
       playing: playing(state, controls.player),
       panel: controls.panel,
       words: controls.words
     }
+  end
+
+  # What a person can pause here, or go on with. `keys` are those that work now.
+  defp plays(state, player, keys) do
+    says = if answers(state, player) == :ok, do: state.heard[player].state
+    one_of? = &Enum.any?(&1, fn key -> key in keys end)
+
+    cond do
+      says in ["playing", "buffering"] and one_of?.([:pause, :play_pause, :stop]) -> :playing
+      says == "paused" and one_of?.([:play, :play_pause]) -> :paused
+      true -> nil
+    end
   end
 
   # A player that is away keeps its last report, and that can be hours old.
@@ -1470,7 +1517,7 @@ defmodule Orac.House.State do
   # A key is on the screen when a press of it would do something now, and only then.
   @spec working(t(), Plan.t(), Controls.t()) :: [Key.t() | String.t()]
   defp working(state, plan, %{has: has, uses: uses} = controls) do
-    if room_answers(state, plan) == :ok,
+    if thing_answers(state, plan, controls) == :ok,
       do: Enum.filter(has, &match?({:ok, _, _}, use_key(uses[&1], &1, state, plan, controls))),
       else: []
   end

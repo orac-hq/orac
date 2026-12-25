@@ -858,7 +858,7 @@ defmodule OracWeb.Screens do
     end
   end
 
-  # Each light of a room speaks for itself, also while the rest of its kit is silent.
+  # Each light and each speaker of a room speaks for itself, also while the rest of its kit is silent.
   defp answers?(:devices, room),
     do: room.answering? or Enum.any?(room.devices, &(&1.state != :no_answer))
 

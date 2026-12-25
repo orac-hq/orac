@@ -15,8 +15,9 @@ defmodule Orac.House.Device do
   - `members`: the ids of what is in a group, in its order, without what nobody sees. Each of them is a device of its own,
     and it can be in another room. For anything else, this is empty.
   - `has`: every key of this device, as `Orac.House.Key` names them, and then the ones that only its own files have, by
-    their words. It stays the same, so a screen knows which keys to draw. The keys for the sound are those of what plays
-    it, as `Orac.House` says.
+    their words. It stays the same, so a screen knows which keys to draw. Only a player with no remote can get more of
+    them, when it says for the first time that it takes them. The keys for the sound are those of what plays it, as
+    `Orac.House` says.
   - `keys`: the ones of them that work now. While the hub starts an activity or turns the room off,
     only the volume and the mute work. In a room with no hub, the keys of a television work while it
     is on, and its key for on works only if Home Assistant can turn it on.
@@ -27,6 +28,8 @@ defmodule Orac.House.Device do
   - `off?`: whether the app knows that it is off. It never knows that of a device that only a hub reaches,
     so there this is always `false`.
   - `volume`: the level that its volume keys change, as in `Orac.House.Room`.
+  - `plays`: `:playing` while it plays something that a key here can pause or stop, `:paused` while a key can go on with it,
+    or `nil`.
   - `playing`: what it plays, as far as it says so, or `nil`. A device that only a hub reaches never does.
   - `panel`: what a screen draws for it, as `Orac.House.Panel` says.
   - `words`: the keys that have another word here than in `Orac.House.Key`, eg `%{input_hdmi_1: "TV Box"}`. Each key that
@@ -49,6 +52,7 @@ defmodule Orac.House.Device do
     :keys,
     :off?,
     :volume,
+    :plays,
     :playing,
     :off_at,
     is: [],
@@ -76,6 +80,7 @@ defmodule Orac.House.Device do
           claude_asks: [Key.t() | String.t()],
           off?: boolean(),
           volume: Room.volume() | nil,
+          plays: :playing | :paused | nil,
           playing: Playing.t() | nil,
           panel: Panel.t(),
           words: %{optional(Key.t() | String.t()) => String.t()},

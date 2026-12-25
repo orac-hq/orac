@@ -750,10 +750,28 @@ defmodule OracWeb.HouseLiveTest do
 
     test "failure: a room that is silent says so", %{conn: conn, test: test} do
       house = TestHouse.start(test)
-      TestHouse.report(house, silent("remote.the_den"))
+
+      for kit <- ["remote.the_den", "media_player.the_den"],
+          do: TestHouse.report(house, silent(kit))
+
       page = open(conn, house, "/devices/home/the-den")
       assert says(page, "#nothing") == ["The Den is not answering."]
       assert ring(page) == []
+    end
+
+    test "success: a speaker answers for itself, also while the hub of its room is silent", %{
+      conn: conn,
+      test: test
+    } do
+      house = TestHouse.start(test)
+      TestHouse.report(house, silent("remote.the_den"))
+      page = open(conn, house, "/devices/home/the-den")
+      refute has_element?(page, "#nothing")
+      assert page |> element(tile("home/the-den/box")) |> render() =~ "Not answering"
+      refute page |> element(tile("home/the-den/speaker")) |> render() =~ "Not answering"
+
+      push_tile(page, "home/the-den/speaker")
+      assert has_element?(page, "[data-key=volume_up]:not([disabled])")
     end
   end
 
@@ -2088,7 +2106,8 @@ defmodule OracWeb.HouseLiveTest do
          } do
       house = TestHouse.start(test)
 
-      for kit <- ["remote.the_den", "remote.the_attic", "media_player.shed_telly"],
+      for kit <-
+            ~w(remote.the_den media_player.the_den remote.the_attic media_player.shed_telly),
           do: TestHouse.report(house, silent(kit))
 
       page = open(conn, house, "/rooms")

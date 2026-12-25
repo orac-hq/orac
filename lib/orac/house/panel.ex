@@ -73,6 +73,9 @@ defmodule Orac.House.Panel do
   # The first one takes the place of the other two.
   @play_pause ~w(play_pause play pause)a
 
+  # The keys for what plays, in the order for a thing with no remote.
+  @playing ~w(skip_back play_pause play pause skip_forward stop)a
+
   @doc "Every key that has a place in a block, also the ones that a thing does not have."
   @spec keys(block()) :: [Key.t()]
   def keys(block), do: Map.fetch!(@places, block)
@@ -94,12 +97,27 @@ defmodule Orac.House.Panel do
   def keys(block, _has), do: keys(block)
 
   @doc """
+  What stands in the place of `Remote` for a thing with no arrow and no OK, eg a radio: the volume and the keys for what
+  plays, without those that these rows name themselves.
+  """
+  @spec in_place_of_remote([[draft()]]) :: [draft()]
+  def in_place_of_remote(rows) do
+    named = for part <- List.flatten(rows), do: same(part)
+    keys = for key <- @playing, do: {:key, key, nil}
+    Enum.reject([{:block, :volume} | keys], &(same(&1) in named))
+  end
+
+  # A key is the same one, also with another word.
+  defp same({:key, key, _word}), do: {:key, key}
+  defp same(part), do: part
+
+  @doc """
   The panel of a thing, from the rows of its file and from the standard rows of its type.
 
   The rest is what the standard rows have beside the file's own, and then everything that has no place yet. In a row of
   its own it keeps these rows. Beside other parts, all of it goes into that row.
 
-  The remote needs an arrow or OK. For a thing with none of them, eg a radio, it stands for the volume.
+  The remote needs an arrow or OK. For a thing with none of them, `in_place_of_remote/1` says what is there.
 
   A block or a tile that the rows name again does not come again. A key can, with another word.
   """
@@ -119,7 +137,7 @@ defmodule Orac.House.Panel do
 
   defp arrange(rows, standard, has) do
     has = @nothing |> Map.merge(has) |> add_blocks()
-    [rows, standard] = for rows <- [rows, standard], do: remote_or_volume(rows, has)
+    [rows, standard] = for rows <- [rows, standard], do: remote_or_playing(rows, has)
     taken = taken(rows, has)
     standard = if rows == standard, do: [], else: place(standard, taken, has)
     others = [others(taken ++ taken(standard, has), has)]
@@ -138,15 +156,12 @@ defmodule Orac.House.Panel do
     %{has | blocks: Enum.uniq(has.blocks ++ remote ++ volume)}
   end
 
-  # With no remote, its place goes to the volume, unless the volume has a place of its own on this panel.
-  defp remote_or_volume(rows, has) do
-    volume = {:block, :volume}
+  defp remote_or_playing(rows, has) do
+    hidden = for key <- hidden(has), do: {:key, key, nil}
 
-    cond do
-      :remote in has.blocks -> rows
-      volume in List.flatten(rows) -> change_remote(rows, [])
-      true -> change_remote(rows, [volume])
-    end
+    if :remote in has.blocks,
+      do: rows,
+      else: change_remote(rows, in_place_of_remote(rows) -- hidden)
   end
 
   defp change_remote(rows, to),
@@ -199,12 +214,16 @@ defmodule Orac.House.Panel do
   defp with_words(keys, has),
     do: for({key, word} <- has.keys, key in keys, do: {:key, key, word})
 
-  # With the one key for play and pause, the other two are here only when a row names them.
   defp others(taken, has) do
-    two = if List.keymember?(has.keys, :play_pause, 0), do: [:play, :pause], else: []
     tiles = for id <- has.tiles, {:tile, id} not in taken, do: {:tile, id, nil}
-    tiles ++ for({key, word} <- has.keys, key not in (taken ++ two), do: {:key, key, word})
+
+    tiles ++
+      for({key, word} <- has.keys, key not in (taken ++ hidden(has)), do: {:key, key, word})
   end
+
+  # With the one key for play and pause, the other two are on a panel only when a row names them.
+  defp hidden(has),
+    do: if(List.keymember?(has.keys, :play_pause, 0), do: @play_pause -- [:play_pause], else: [])
 
   # Puts these rows in the place of the rest.
   defp fill(rows, rest) do

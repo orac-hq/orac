@@ -11,7 +11,7 @@ defmodule Orac.House.Plan do
 
   alias Orac.Files.Place
   alias Orac.HomeAssistant
-  alias Orac.House.{Appliance, Controls, Keyboard, OnOff, Panel, Tiles}
+  alias Orac.House.{Appliance, Controls, Key, Keyboard, OnOff, Panel, Tiles}
 
   @enforce_keys [:id, :name, :place]
   defstruct [
@@ -27,6 +27,7 @@ defmodule Orac.House.Plan do
     speakers: [],
     answers: [],
     entities: [],
+    player_keys: [],
     tiles: [],
     activities: [],
     devices: [],
@@ -45,6 +46,7 @@ defmodule Orac.House.Plan do
   - `answers`: what answers for the room. One of them is enough. It is empty for a room with no TV, player or speaker.
     Whatever goes on and off answers for itself.
   - `entities`: every entity of Home Assistant that the room needs.
+  - `player_keys`: each key that a player here takes itself, as `Orac.House.Appliance.player_keys/1` says, with that player.
   - `activities`: the keys of each activity, by the id of its tile. The one that says the most about the room comes first.
   - `devices`: the keys of each device, and all that goes on and off, in the order for a screen. A thing that nobody sees is
     not here.
@@ -62,6 +64,7 @@ defmodule Orac.House.Plan do
           speakers: [String.t()],
           answers: [String.t()],
           entities: [String.t()],
+          player_keys: [{player :: String.t(), Key.t()}],
           tiles: [Tiles.t()],
           activities: [Controls.t()],
           devices: [Controls.t() | OnOff.t()],
@@ -161,13 +164,16 @@ defmodule Orac.House.Plan do
 
   A file can be there before somebody sets up its device in Home Assistant. The room does not have that device then. A
   device behind a hub is always there, because a hub says nothing about its devices.
+
+  A player can take only some of the keys for what plays, eg no Skip. The room does not have the others then.
   """
-  @spec only(t(), (entity :: String.t() -> boolean())) :: t()
-  def only(plan, there?) do
-    if Enum.all?(plan.entities, there?) do
+  @spec only(t(), (entity :: String.t() -> boolean()), Appliance.can_take?()) :: t()
+  def only(plan, there?, can_take? \\ fn _player, _key -> true end) do
+    if Enum.all?(plan.entities, there?) and
+         Enum.all?(plan.player_keys, fn {player, key} -> can_take?.(player, key) end) do
       plan
     else
-      things = for one <- plan.things, one = Appliance.only(one, there?), do: one
+      things = for one <- plan.things, one = Appliance.only(one, there?, can_take?), do: one
       on_off = for one <- plan.on_off, one = OnOff.only(one, there?), do: one
       build(plan.place, things, on_off)
     end
@@ -200,6 +206,7 @@ defmodule Orac.House.Plan do
             Enum.flat_map(things, &Appliance.entities/1) ++
             Enum.flat_map(on_off, &OnOff.entities/1)
         ),
+      player_keys: for(one <- things, key <- Appliance.player_keys(one), do: {one.player, key}),
       tiles: in_order(tiles, panel),
       activities: activities,
       devices: in_order(devices, panel),

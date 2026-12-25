@@ -14,6 +14,7 @@ defmodule Orac.Files.Example do
 
   alias Orac.Files
   alias Orac.Files.{Activity, Catalog, Device, Panel, Place, Source, Standard, Text}
+  alias Orac.House
   alias Orac.House.{Controls, OnOff, Plan}
 
   @typedoc """
@@ -25,8 +26,6 @@ defmodule Orac.Files.Example do
           | {:type_panel, type :: String.t()}
           | {:group, place_id :: String.t()}
           | {:activity, place_id :: String.t()}
-
-  @volume {:block, :volume}
 
   @doc """
   The text, or `nil` when there is nothing for such a file, or when it is there already. A plug has no panel, and a room with
@@ -144,25 +143,26 @@ defmodule Orac.Files.Example do
   defp only(rows, there, inputs) do
     keys = for {:key, key, _word} <- there, do: key
     tiles = for {:tile, _id, _word} = tile <- there, do: tile
-    no_volume? = @volume not in List.flatten(rows)
+
+    there? = fn
+      {:key, key, _word} -> key in keys
+      {:block, :inputs} -> Enum.any?(inputs, &(&1 in keys))
+      part -> part in there
+    end
 
     for row <- rows do
       Enum.flat_map(row, fn
         :rest ->
           tiles ++ [:rest]
 
-        {:key, key, _word} = part ->
-          if key in keys, do: [part], else: []
-
-        {:block, :inputs} = part ->
-          if Enum.any?(inputs, &(&1 in keys)), do: [part], else: []
-
-        # A thing with no arrows has the volume in this place.
-        {:block, :remote} when no_volume? ->
-          Enum.filter([{:block, :remote}, @volume], &(&1 in there))
+        # A thing with no arrows has other parts in this place.
+        {:block, :remote} = remote ->
+          if there?.(remote),
+            do: [remote],
+            else: Enum.filter(House.Panel.in_place_of_remote(rows), there?)
 
         part ->
-          Enum.filter([part], &(&1 in there))
+          Enum.filter([part], there?)
       end)
     end
   end

@@ -231,6 +231,78 @@ defmodule Orac.VoiceTest do
     end
   end
 
+  # The speaker of the Den stands beside the puck. In the Snug, an Apple TV has a remote of its own.
+  describe "the music" do
+    @describetag in_house: [rooms: [snug([:apple_tv])]]
+
+    test "success: a Pause goes to the one that plays in the room of the person", context do
+      music(context.house, "playing")
+      hear(context, "Pause the music")
+      claude = asked()
+      assert "The Den: off, volume 30. Playing: Speaker." in rooms(claude)
+
+      calls(claude, [press(@den, @den <> "/speaker", ["pause"])])
+      assert heard() == {:says, ""}
+      assert [%{service: "media_player.media_pause", entity: "media_player.den"}] = sent()
+      refute_received {:asked, _claude, _request}
+    end
+
+    test "success: or to the one in the room that the person names, also when it is a player for a TV",
+         context do
+      music(context.house, "idle")
+
+      for {entity, report} <- snug_reports(:apple_tv, "playing"),
+          do: say(context.house, {:state, entity, report})
+
+      hear(context, "Pause the music in the snug")
+      claude = asked()
+      assert Enum.any?(rooms(claude), &(&1 =~ ~r/^The Snug: .* Playing: Apple TV\.$/))
+
+      calls(claude, [press("home/the-snug", "home/the-snug/apple-tv", ["pause"])])
+      assert heard() == {:says, ""}
+      assert [%{service: "remote.send_command", data: %{command: "pause"}}] = sent()
+    end
+
+    test "success: when Claude asks which one, the person hears it, and nothing goes out",
+         context do
+      music(context.house, "playing")
+      hear(context, "Pause the music")
+      answers(asked(), "The speaker or the Apple TV?")
+      assert heard() == {:says, "The speaker or the Apple TV?"}
+      assert sent() == []
+    end
+
+    test "failure: when the music has ended, Claude hears so, and says it", context do
+      for state <- ["playing", "idle"], do: music(context.house, state)
+      hear(context, "Pause the music")
+      claude = asked()
+      assert "The Den: off, volume 30." in rooms(claude)
+
+      calls(claude, [press(@den, @den <> "/speaker", ["pause"])])
+      claude = asked()
+
+      assert [%{is_error: true, content: "Taken: 0 of 1. This key does not work there now."}] =
+               results(claude)
+
+      answers(claude, "Nothing plays here.")
+      assert heard() == {:says, "Nothing plays here."}
+      assert sent() == []
+    end
+
+    # The speaker of the Den plays or not, and it takes a Pause only while it does.
+    defp music(house, state) do
+      takes = %{"playing" => 16_384 + 1, "idle" => 16_384}
+      report = %{speaker_report(30) | state: state}
+      report = put_in(report.attributes["supported_features"], takes[state])
+      say(house, {:state, speaker(), report})
+      _rooms = House.rooms(house)
+      :ok
+    end
+
+    # What Claude hears of the rooms with the last sentence, line by line.
+    defp rooms(claude), do: claude |> last_message() |> then(&hd(&1.content).text) |> lines()
+  end
+
   # Some keys of a TV work only half a minute after its start.
   describe "a key that comes late" do
     @describetag in_house: [rooms: [@snug]]

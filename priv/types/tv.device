@@ -1,2 +1,2 @@
 # A TV of any make.
-can: power, keys, channels, inputs, volume, mute
+can: power, keys, channels, inputs, play, volume, mute

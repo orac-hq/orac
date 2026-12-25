@@ -534,7 +534,9 @@ defmodule Orac.FilesTest do
     test "success: a thing with no panel of its own has the one of its type", %{things: things} do
       assert things["home/tv-room/lamp"].rows == [[{:block, :brightness}, {:block, :colours}]]
       assert things["home/tv-room/christmas-tree"].rows == []
-      assert things["home/tv-room/sonos"].rows == [[{:block, :volume}, :rest]]
+
+      assert [[{:block, :volume}, {:key, :skip_back, nil} | _]] =
+               things["home/tv-room/sonos"].rows
 
       assert things["home/kitchen/samsung-tv"].rows == [
                [
@@ -1054,6 +1056,8 @@ defmodule Orac.FilesTest do
     for {line, says} <- [
           {"remote: bedroom", "bedroom is a room. Name a device of it, eg bedroom/tv"},
           {"remote: front-door/lamp", "front-door/lamp has no remote"},
+          {"remote: tv-room/sonos",
+           "tv-room/sonos has no On, so write start: too, and below it a step, eg   - tv: On"},
           {"remote: rokku", "there is no rokku here. Is it bedroom/roku?"},
           {"remote: bedroom/roku\nstrat:\n  - bedroom/roku: Home",
            "an activity has no line strat. Is it start?"},

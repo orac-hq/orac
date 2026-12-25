@@ -60,7 +60,8 @@ defmodule Orac.Files.Activity do
   def new(source, fields, things, names) do
     with {:ok, hub, no_hub} <- Entities.hub(fields, names),
          :ok <- does_something(fields) do
-      {remote, wrong_remote} = remote(fields[:remote], things, source.folder)
+      starts? = hub != nil or is_map_key(fields, :start)
+      {remote, wrong_remote} = remote(fields[:remote], things, source.folder, starts?)
       {input, wrong_input} = input(fields[:input], hub, remote, things, source.folder)
       {start, wrong_start} = steps(fields[:start], hub, things, source.folder)
       {stop, wrong_stop} = steps(fields[:stop], hub, things, source.folder)
@@ -118,12 +119,15 @@ defmodule Orac.Files.Activity do
   defp name(_source, _fields, %{name: name}), do: name
   defp name(source, _fields, nil), do: Word.title(source.name)
 
-  defp remote(nil, _things, _folder), do: {nil, []}
+  defp remote(nil, _things, _folder, _starts?), do: {nil, []}
 
-  defp remote({text, line}, things, folder) do
+  defp remote({text, line}, things, folder, starts?) do
     case Index.find(things, text, folder) do
-      {:ok, %Device{type: %{blocks: blocks}} = device} ->
-        if :remote in blocks, do: {device, []}, else: {nil, [{line, "#{text} has no remote"}]}
+      {:ok, %Device{type: type} = device} ->
+        case no_remote(type, starts?) do
+          nil -> {device, []}
+          why -> {nil, [{line, "#{text} has #{why}"}]}
+        end
 
       {:ok, %{lost?: true}} ->
         {nil, []}
@@ -133,6 +137,20 @@ defmodule Orac.Files.Activity do
 
       {:error, text} ->
         {nil, [{line, text}]}
+    end
+  end
+
+  # A speaker has no arrows, but it can have the keys for what plays. It is never off, so it cannot say whether an activity
+  # runs that is only about itself.
+  defp no_remote(%{blocks: blocks, keys: keys}, starts?) do
+    plays? = Enum.any?(keys, &(&1.key in Key.playing()))
+    on? = Enum.any?(keys, &(&1.key == :power_on))
+
+    cond do
+      :remote in blocks -> nil
+      not plays? -> "no remote"
+      starts? or on? -> nil
+      true -> "no On, so write start: too, and below it a step, eg   - tv: On"
     end
   end
 

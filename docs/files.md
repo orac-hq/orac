@@ -341,31 +341,31 @@ A type says what a kind of device can do. These come with Orac. Each name opens 
 
 <!-- from the code: types -->
 
-| Type                                                    | What it is                                                           | Builds on | Can do                                          | Integration        |
-| ------------------------------------------------------- | -------------------------------------------------------------------- | --------- | ----------------------------------------------- | ------------------ |
-| [`group`](../priv/types/group.device)                   | Several things that one push turns on or off.                        |           | power, brightness, warmth, colour, volume, mute |                    |
-| [`harmony`](../priv/types/harmony.device)               | A Harmony Hub.                                                       |           | power, keys, channels, inputs, volume, mute     | `harmony`          |
-| [`light`](../priv/types/light.device)                   | A lamp, also one in a smart plug.                                    |           | power, brightness, warmth, colour               |                    |
-| [`player`](../priv/types/player.device)                 | Something that plays on a TV, eg an Apple TV or a Roku.              |           | power, keys, volume                             |                    |
-| [`android-box`](../priv/types/android-box.device)       | A box or a stick with Android TV or Google TV on it (not tried yet). | `player`  | power, keys, volume                             |                    |
-| [`apple-tv`](../priv/types/apple-tv.device)             | An Apple TV.                                                         | `player`  | power, keys, volume                             | `apple_tv`         |
-| [`fire-tv`](../priv/types/fire-tv.device)               | A Fire TV (not tried yet).                                           | `player`  | power, keys, volume                             | `androidtv`        |
-| [`roku`](../priv/types/roku.device)                     | A Roku box or stick.                                                 | `player`  | keys                                            | `roku`             |
-| [`tv-box`](../priv/types/tv-box.device)                 | A box with channels, eg from a cable company.                        | `player`  | power, keys, volume, channels                   |                    |
-| [`xbox`](../priv/types/xbox.device)                     | An Xbox (not tried yet).                                             | `player`  | power, keys                                     | `xbox`             |
-| [`speaker`](../priv/types/speaker.device)               | A speaker or a soundbar.                                             |           | volume, mute                                    |                    |
-| [`switch`](../priv/types/switch.device)                 | A smart plug or a switch with something in it that needs no care.    |           | power                                           |                    |
-| [`heater`](../priv/types/heater.device)                 | Something that gets hot, in a smart plug.                            | `switch`  | power                                           |                    |
-| [`blanket`](../priv/types/blanket.device)               | An electric blanket.                                                 | `heater`  | power                                           |                    |
-| [`tv`](../priv/types/tv.device)                         | A TV of any make.                                                    |           | power, keys, channels, inputs, volume, mute     |                    |
-| [`android-tv`](../priv/types/android-tv.device)         | A TV with Android TV or Google TV inside (not tried yet).            | `tv`      | power, keys, channels, inputs, volume, mute     | `androidtv_remote` |
-| [`lg-tv`](../priv/types/lg-tv.device)                   | An LG TV with webOS (not tried yet).                                 | `tv`      | power, keys, channels, inputs, volume, mute     | `webostv`          |
-| [`old-samsung-tv`](../priv/types/old-samsung-tv.device) | An old Samsung TV, eg one from 2011.                                 | `tv`      | power, keys, channels, inputs, volume, mute     |                    |
-| [`panasonic-tv`](../priv/types/panasonic-tv.device)     | A Panasonic TV (not tried yet).                                      | `tv`      | power, keys, channels, inputs, volume, mute     | `panasonic_viera`  |
-| [`philips-tv`](../priv/types/philips-tv.device)         | A Philips TV (not tried yet).                                        | `tv`      | power, keys, channels, inputs, volume, mute     | `philips_js`       |
-| [`roku-tv`](../priv/types/roku-tv.device)               | A TV with Roku inside (not tried yet).                               | `tv`      | power, keys, channels, inputs, volume, mute     | `roku`             |
-| [`samsung-tv`](../priv/types/samsung-tv.device)         | A Samsung TV (not tried yet).                                        | `tv`      | power, keys, channels, inputs, volume, mute     | `samsungtv`        |
-| [`sony-tv`](../priv/types/sony-tv.device)               | A Sony TV (not tried yet).                                           | `tv`      | power, keys, channels, inputs, volume, mute     | `braviatv`         |
+| Type                                                    | What it is                                                           | Builds on | Can do                                            | Integration        |
+| ------------------------------------------------------- | -------------------------------------------------------------------- | --------- | ------------------------------------------------- | ------------------ |
+| [`group`](../priv/types/group.device)                   | Several things that one push turns on or off.                        |           | power, brightness, warmth, colour, volume, mute   |                    |
+| [`harmony`](../priv/types/harmony.device)               | A Harmony Hub.                                                       |           | power, keys, channels, inputs, volume, mute       | `harmony`          |
+| [`light`](../priv/types/light.device)                   | A lamp, also one in a smart plug.                                    |           | power, brightness, warmth, colour                 |                    |
+| [`player`](../priv/types/player.device)                 | Something that plays on a TV, eg an Apple TV or a Roku.              |           | power, keys, play, volume                         |                    |
+| [`android-box`](../priv/types/android-box.device)       | A box or a stick with Android TV or Google TV on it (not tried yet). | `player`  | power, keys, play, volume                         |                    |
+| [`apple-tv`](../priv/types/apple-tv.device)             | An Apple TV.                                                         | `player`  | power, keys, play, volume                         | `apple_tv`         |
+| [`fire-tv`](../priv/types/fire-tv.device)               | A Fire TV (not tried yet).                                           | `player`  | power, keys, play, volume                         | `androidtv`        |
+| [`roku`](../priv/types/roku.device)                     | A Roku box or stick.                                                 | `player`  | keys, play                                        | `roku`             |
+| [`tv-box`](../priv/types/tv-box.device)                 | A box with channels, eg from a cable company.                        | `player`  | power, keys, play, volume, channels               |                    |
+| [`xbox`](../priv/types/xbox.device)                     | An Xbox (not tried yet).                                             | `player`  | power, keys, play                                 | `xbox`             |
+| [`speaker`](../priv/types/speaker.device)               | A speaker or a soundbar.                                             |           | play, volume, mute                                |                    |
+| [`switch`](../priv/types/switch.device)                 | A smart plug or a switch with something in it that needs no care.    |           | power                                             |                    |
+| [`heater`](../priv/types/heater.device)                 | Something that gets hot, in a smart plug.                            | `switch`  | power                                             |                    |
+| [`blanket`](../priv/types/blanket.device)               | An electric blanket.                                                 | `heater`  | power                                             |                    |
+| [`tv`](../priv/types/tv.device)                         | A TV of any make.                                                    |           | power, keys, channels, inputs, play, volume, mute |                    |
+| [`android-tv`](../priv/types/android-tv.device)         | A TV with Android TV or Google TV inside (not tried yet).            | `tv`      | power, keys, channels, inputs, play, volume, mute | `androidtv_remote` |
+| [`lg-tv`](../priv/types/lg-tv.device)                   | An LG TV with webOS (not tried yet).                                 | `tv`      | power, keys, channels, inputs, play, volume, mute | `webostv`          |
+| [`old-samsung-tv`](../priv/types/old-samsung-tv.device) | An old Samsung TV, eg one from 2011.                                 | `tv`      | power, keys, channels, inputs, play, volume, mute |                    |
+| [`panasonic-tv`](../priv/types/panasonic-tv.device)     | A Panasonic TV (not tried yet).                                      | `tv`      | power, keys, channels, inputs, play, volume, mute | `panasonic_viera`  |
+| [`philips-tv`](../priv/types/philips-tv.device)         | A Philips TV (not tried yet).                                        | `tv`      | power, keys, channels, inputs, play, volume, mute | `philips_js`       |
+| [`roku-tv`](../priv/types/roku-tv.device)               | A TV with Roku inside (not tried yet).                               | `tv`      | power, keys, channels, inputs, play, volume, mute | `roku`             |
+| [`samsung-tv`](../priv/types/samsung-tv.device)         | A Samsung TV (not tried yet).                                        | `tv`      | power, keys, channels, inputs, play, volume, mute | `samsungtv`        |
+| [`sony-tv`](../priv/types/sony-tv.device)               | A Sony TV (not tried yet).                                           | `tv`      | power, keys, channels, inputs, play, volume, mute | `braviatv`         |
 
 <!-- end -->
 
@@ -431,6 +431,7 @@ A type has `type` when it builds on another one. It has `can` when it builds on 
 | `keys`        | Up, Down, Left, Right, OK, Back, Home, Menu, Info, Exit, Play, Pause, Play or pause, Stop, Rewind, Fast forward, Skip back, Skip forward, Subtitles | `Remote`      |
 | `modes`       |                                                                                                                                                     | `Modes`       |
 | `mute`        | Mute                                                                                                                                                |               |
+| `play`        | Play, Pause, Play or pause, Stop, Skip back, Skip forward                                                                                           |               |
 | `position`    | Up, Stop, Down                                                                                                                                      | `Position`    |
 | `power`       | On, Off, Power, Sleep                                                                                                                               |               |
 | `speed`       | Faster, Power, Slower                                                                                                                               | `Speed`       |

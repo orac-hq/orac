@@ -8,6 +8,9 @@ defmodule Orac.HomeAssistant.Allowed do
 
   A scene, a script, an automation and a helper can do all of that too, eg unlock a door. So none of them is here either.
 
+  A player gets the keys of a remote, and nothing that begins to play. With `media_player.play_media`, somebody could make a
+  speaker say anything.
+
   No file can add to the list. A thing whose file says `type: tv` and names a lock is still a lock here.
   """
 
@@ -19,7 +22,9 @@ defmodule Orac.HomeAssistant.Allowed do
     "switch" => ~w(switch.turn_on switch.turn_off),
     "media_player" =>
       ~w(media_player.turn_on media_player.turn_off media_player.volume_set media_player.volume_mute
-         media_player.select_source webostv.button),
+         media_player.select_source media_player.media_play media_player.media_pause
+         media_player.media_play_pause media_player.media_stop media_player.media_previous_track
+         media_player.media_next_track webostv.button),
     "remote" => ~w(remote.turn_on remote.turn_off remote.send_command apple_tv.set_keyboard_text)
   }
 

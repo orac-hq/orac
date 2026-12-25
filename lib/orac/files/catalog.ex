@@ -58,9 +58,10 @@ defmodule Orac.Files.Catalog do
     with %{} <- fields,
          {:ok, type} <- below(id, fields, files, [at | path]),
          {:ok, type} <- Type.able(type, fields[:can] || []),
+         type = %{type | is: Enum.uniq([id | type.is])},
          {%Type{} = type, wrong} <- Type.extend(type, fields) do
       fits = for {name, _line} <- fields[:fits] || [], do: name
-      type = %{type | id: id, is: Enum.uniq([id | type.is]), fits: fits}
+      type = %{type | id: id, fits: fits}
       {type, wrong ++ Type.no_time(type, fields[:off_after])}
     else
       :lost -> {:lost, []}

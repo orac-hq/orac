@@ -9,7 +9,8 @@ defmodule Orac.House.Appliance do
   - The way through a Harmony Hub. The hub has a command for each key, and it reports nothing about the device.
 
   The file of a type has these commands. It also says how such a device behaves, eg `connect first` for an Apple TV. A key
-  with no command is an action of Home Assistant, eg the Off of a Samsung TV. So a new make needs a file, and no code.
+  with no command is an action of Home Assistant, eg the Off of a Samsung TV, or the Pause of a Sonos, as
+  `Orac.House.PlayKeys` says. So a new make needs a file, and no code.
 
   These rules are the same for every make:
 
@@ -22,7 +23,7 @@ defmodule Orac.House.Appliance do
     its own.
   """
 
-  alias Orac.{Files.Device, HomeAssistant, House.Key}
+  alias Orac.{Files.Device, Files.Type, HomeAssistant, House.Key, House.PlayKeys}
 
   @enforce_keys [:device]
   defstruct [:device, :player, :remote, :sensor]
@@ -44,11 +45,13 @@ defmodule Orac.House.Appliance do
   - `{entity, states}`: this entity has one of these states.
   - `{:can_turn_on, player}`: this device is off, and Home Assistant can turn it on.
   - `{:has_input, on, name}`: this TV is on, and it has an input or an app with this name.
+  - `{:takes, on, numbers}`: this player has one of these states, and it says that it takes the keys with these numbers.
   """
   @type condition ::
           {entity :: String.t(), states :: [String.t()]}
           | {:can_turn_on, player :: String.t()}
           | {:has_input, on :: {player :: String.t(), states :: [String.t()]}, name :: String.t()}
+          | {:takes, on :: {player :: String.t(), states :: [String.t()]}, PlayKeys.numbers()}
 
   @typedoc """
   A part of a push: an action and its condition. When the condition does not hold at the push, the
@@ -61,14 +64,15 @@ defmodule Orac.House.Appliance do
 
   - `{:if, condition, action}`: the key works while the condition holds.
   - `{:speaker, player}`: a key for the sound. What it sends depends on the level that this `media_player` reports.
-  - `{:direct, use, by_hub}`: the own way of the device while that one works, or else the one through its hub.
+  - `{:direct, use, other}`: the first way while that one works, or else the other one. As a rule, these are the own way of
+    the device and the one through its hub.
   - `:play_or_pause`: the one key that takes turns between `:play` and `:pause`.
   """
   @type use ::
           HomeAssistant.action()
           | {:if, condition(), HomeAssistant.action()}
           | {:speaker, player :: String.t()}
-          | {:direct, use(), HomeAssistant.action() | :play_or_pause}
+          | {:direct, use(), use()}
           | :play_or_pause
 
   @type uses :: %{(Key.t() | String.t()) => use()}
@@ -90,6 +94,7 @@ defmodule Orac.House.Appliance do
   @power [:power, :power_on, :power_off]
   @awake ~w(on idle playing paused buffering)
   @reached ~w(on off)
+  @playing Key.playing()
 
   @doc "Whether a device of the files is one of these."
   @spec one?(Device.t()) :: boolean()
@@ -115,8 +120,7 @@ defmodule Orac.House.Appliance do
       if Device.is?(device, "apple-tv"), do: named.("binary_sensor") || text_field(remote)
 
     # Without a command, nothing goes to its remote.
-    remote? = Enum.any?(type.keys, &(&1.command != nil)) and not Device.is?(device, "lg-tv")
-    remote = if remote?, do: remote
+    remote = if Type.remote?(type), do: remote
     %__MODULE__{device: device, player: player, remote: remote, sensor: sensor}
   end
 
@@ -140,15 +144,37 @@ defmodule Orac.House.Appliance do
   defp own_entities(%{player: player, remote: remote, sensor: sensor}),
     do: [player, remote, sensor]
 
-  @doc "The device with only those of its entities that are there. It is `nil` when no way to it is left."
-  @spec only(t(), (entity :: String.t() -> boolean())) :: t() | nil
-  def only(%{device: %{hub: hub}} = appliance, there?) do
+  @doc """
+  The device with only those of its entities that are there, and with only those keys of `player_keys/1` that its player can
+  take. It is `nil` when no way to it is left.
+  """
+  @spec only(t(), there? :: (entity :: String.t() -> boolean()), can_take?()) :: t() | nil
+  def only(%{device: %{hub: hub}} = appliance, there?, can_take?) do
     [player, remote, sensor] =
       for entity <- own_entities(appliance), do: if(entity != nil and there?.(entity), do: entity)
 
     if player || remote || hub,
-      do: %{appliance | player: player, remote: remote, sensor: sensor}
+      do: with_keys(%{appliance | player: player, remote: remote, sensor: sensor}, can_take?)
   end
+
+  defp with_keys(%{player: player} = appliance, can_take?) do
+    never = for key <- player_keys(appliance), not can_take?.(player, key), do: key
+    keep = &Enum.reject(&1, fn %{key: key} -> key in never end)
+    update_in(appliance.device.type.keys, keep)
+  end
+
+  @typedoc "Whether a player can take a key, now or at another moment."
+  @type can_take? :: (player :: String.t(), Key.t() -> boolean())
+
+  @doc """
+  Play, Pause, Stop and Skip, as far as they go to the player of this device itself. It has none of these keys when they go
+  to its remote or through its hub.
+  """
+  @spec player_keys(t()) :: [Key.t()]
+  def player_keys(%{player: "media_player." <> _, device: %{type: %{keys: keys}}}),
+    do: for(%{key: key, command: nil, by_hub: nil} when key in @playing <- keys, do: key)
+
+  def player_keys(_with_no_player), do: []
 
   @doc "What its report says while it is on, or awake. It is `nil` for a device with no report."
   @spec awake(t()) :: condition() | nil
@@ -182,10 +208,9 @@ defmodule Orac.House.Appliance do
 
   @doc "What each of its keys does. A key with no way to the device is not there."
   @spec uses(t()) :: uses()
-  def uses(%{device: %{type: %{keys: keys}}} = appliance) do
-    add_play_pause(
-      for %{key: key} = one <- keys, use = way(appliance, one), into: %{}, do: {key, use}
-    )
+  def uses(%{device: %{type: %{keys: keys, left_out: left_out}}} = appliance) do
+    uses = for %{key: key} = one <- keys, use = way(appliance, one), into: %{}, do: {key, use}
+    if :play_pause in left_out, do: uses, else: add_play_pause(uses)
   end
 
   defp way(appliance, %{key: key} = one) do
@@ -202,6 +227,13 @@ defmodule Orac.House.Appliance do
       if key in [:power, :power_on], do: reached(appliance), else: takes_keys(appliance)
 
     {:if, condition, press(appliance.remote, command)}
+  end
+
+  defp own(%{player: "media_player." <> _ = player} = appliance, %{key: key, command: nil} = one)
+       when key in @playing do
+    # A TV that is off takes no key at all.
+    off = if is?(appliance, "tv"), do: [], else: ["off"]
+    if one.by_hub == nil, do: PlayKeys.use_for(key, player, @awake, off)
   end
 
   defp own(%{player: "" <> _} = appliance, %{key: key, command: nil}), do: action(appliance, key)
@@ -296,9 +328,12 @@ defmodule Orac.House.Appliance do
   end
 
   def steps(appliance, key) do
+    # Nobody needs a Pause or a Stop where nothing plays.
+    ends? = key in [:pause, :stop] and key in player_keys(appliance)
+
     if turns_on?(appliance, key),
       do: connect(appliance) ++ wake(appliance),
-      else: step(uses(appliance)[key], true)
+      else: step(uses(appliance)[key], not ends?)
   end
 
   @doc "Whether this key turns the device on, or wakes it."

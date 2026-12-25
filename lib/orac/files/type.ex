@@ -85,6 +85,7 @@ defmodule Orac.Files.Type do
        ~w(guide list channel_up channel_down last_channel record red green yellow blue digit_0 digit_1 digit_2
           digit_3 digit_4 digit_5 digit_6 digit_7 digit_8 digit_9)a},
     "inputs" => {:inputs, [], Key.inputs()},
+    "play" => {nil, Key.playing(), []},
     "volume" => {:volume, [:volume_up, :volume_down], []},
     "mute" => {nil, [:mute], []},
     "brightness" => {:brightness, [:brightness_up, :power, :brightness_down], []},
@@ -168,12 +169,13 @@ defmodule Orac.Files.Type do
   The type with the keys that a hub has for such a thing, and the time for which the hub holds each one. `hub` is the type
   of the hub.
 
-  With an entity of its own, the thing keeps its own way too. With none, a key works only through the hub.
+  With an entity of its own, the thing keeps its own way too. With none, a key works only through the hub. What `play` adds
+  to a type goes only to a player in Home Assistant. So a speaker behind a hub has none of these keys from the hub.
   """
   @spec through_hub(t(), hub :: t(), entity? :: boolean()) :: t()
   def through_hub(type, hub, entity?) do
     own = if entity?, do: type.keys, else: []
-    allowed = keys_of(type.can) -- type.left_out
+    allowed = keys_of(type.can -- ["play"]) -- type.left_out
 
     keys =
       for %{key: key, command: command} <- hub.keys,
@@ -183,8 +185,28 @@ defmodule Orac.Files.Type do
         keys -> put(keys, key, :by_hub, command)
       end
 
-    %{type | keys: keys, hold: hub.hold}
+    commands_first(%{type | keys: keys, hold: hub.hold})
   end
+
+  @doc """
+  Whether the thing gets its commands by a `remote` of Home Assistant. An LG TV has none there, and its player takes them.
+  """
+  @spec remote?(t()) :: boolean()
+  def remote?(%{is: is, keys: keys}),
+    do: "lg-tv" not in is and Enum.any?(keys, &(&1.command != nil))
+
+  # Home Assistant has an action for each key of `play`. The commands of a file and of a hub come first. So a thing with a
+  # remote has only its own ones, and the one key for Play and Pause goes the same way as these two.
+  defp commands_first(type) do
+    cond do
+      remote?(type) -> only_commands(type, Key.playing())
+      Enum.any?([:play, :pause], &command?(type, &1)) -> only_commands(type, [:play_pause])
+      true -> type
+    end
+  end
+
+  defp only_commands(type, keys),
+    do: %{type | keys: Enum.reject(type.keys, &(&1.key in keys and not command?(type, &1.key)))}
 
   @doc """
   The type with the lines of a file on top. `way` says where a command of that file goes: to the thing itself, or
@@ -198,6 +220,7 @@ defmodule Orac.Files.Type do
       {type, []}
       |> each(fields[:keys], &add(&1, &2, way, false))
       |> each(fields[:inputs], &add(&1, &2, way, true))
+      |> then(fn {type, wrong} -> {commands_first(type), wrong} end)
       |> each(fields[:rename], &rename/2)
       |> leave_out(fields[:without])
       |> each(List.wrap(fields[:wakes_by]), &wakes_by/2)

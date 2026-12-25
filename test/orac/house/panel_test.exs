@@ -48,12 +48,12 @@ defmodule Orac.House.PanelTest do
       assert Panel.new(light, light, %{keys: [power_on: "On", power_off: "Off"]}).rows == []
     end
 
-    test "invariant: without an arrow or OK, the remote is the volume, and the other keys are plain" do
+    test "invariant: without an arrow or OK, the volume and the keys for what plays stand in its place" do
       radio = [volume_up: "Volume up", mute: "Mute", play: "Play", power: "Power"]
 
       assert Panel.new(@tv, @tv, %{keys: radio}).rows == [
-               [{:key, :play, "Play"}, {:key, :power, "Power"}],
-               [{:block, :volume}]
+               [{:key, :power, "Power"}],
+               [{:block, :volume}, {:key, :play, "Play"}]
              ]
 
       for key <- [:up, :down, :left, :right, :ok] do
@@ -66,7 +66,40 @@ defmodule Orac.House.PanelTest do
       end
     end
 
-    test "invariant: such a remote closes where the volume has a place of its own, or where there is none" do
+    test "success: these keys have an order of their own, and the one for both takes the place of two" do
+      keys = [
+        stop: "Stop",
+        play: "Play",
+        pause: "Pause",
+        skip_back: "Back 10 s",
+        skip_forward: "Skip forward"
+      ]
+
+      has = &%{keys: &1 ++ keys, blocks: [:volume]}
+
+      assert Panel.new(@tv, @tv, has.([])).rows == [
+               [
+                 {:block, :volume},
+                 {:key, :skip_back, "Back 10 s"},
+                 {:key, :play, "Play"},
+                 {:key, :pause, "Pause"},
+                 {:key, :skip_forward, "Skip forward"},
+                 {:key, :stop, "Stop"}
+               ]
+             ]
+
+      assert Panel.new(@tv, @tv, has.(play_pause: "Play or pause")).rows == [
+               [
+                 {:block, :volume},
+                 {:key, :skip_back, "Back 10 s"},
+                 {:key, :play_pause, "Play or pause"},
+                 {:key, :skip_forward, "Skip forward"},
+                 {:key, :stop, "Stop"}
+               ]
+             ]
+    end
+
+    test "invariant: what has a place of its own does not come again there, and an empty place closes" do
       own = [[{:key, :play, nil}, {:block, :volume}], [{:block, :remote}, :rest]]
       radio = [volume_up: "Volume up", play: "Play", power: "Power"]
 
@@ -75,7 +108,14 @@ defmodule Orac.House.PanelTest do
                [{:key, :power, "Power"}]
              ]
 
-      assert Panel.new(@tv, @tv, %{keys: [play: "Play"]}).rows == [[{:key, :play, "Play"}]]
+      renamed = [[{:key, :skip_back, "Again"}, {:block, :remote}]]
+      skip = [skip_back: "Skip back", skip_forward: "Skip forward"]
+
+      assert Panel.new(renamed, @tv, %{keys: skip}).rows == [
+               [{:key, :skip_back, "Again"}, {:key, :skip_forward, "Skip forward"}]
+             ]
+
+      assert Panel.new(@tv, @tv, %{keys: [power: "Power"]}).rows == [[{:key, :power, "Power"}]]
     end
 
     for block <- [:brightness, :speed, :temperature, :position, :colours] do

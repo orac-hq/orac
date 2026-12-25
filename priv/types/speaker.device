@@ -1,2 +1,2 @@
 # A speaker or a soundbar.
-can: volume, mute
+can: play, volume, mute

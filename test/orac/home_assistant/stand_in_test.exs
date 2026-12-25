@@ -541,6 +541,42 @@ defmodule Orac.HomeAssistant.StandInTest do
     end
   end
 
+  describe "a speaker with no remote" do
+    test "success: Play, Pause and Stop show on it, and a Skip changes nothing that anybody sees",
+         %{test: test} do
+      speaker = "type: speaker\nentity: media_player.snug_speaker\n"
+      rooms = plans(%{"home/The Snug/speaker.device" => speaker})
+      %{snug: house} = start_rooms(test, rooms)
+
+      for {key, plays} <- [
+            play: :playing,
+            skip_forward: :playing,
+            pause: :paused,
+            play_pause: :playing,
+            play_pause: :paused,
+            skip_back: :paused,
+            stop: nil
+          ] do
+        {:ok, ref} = House.tap({"home/the-snug", "home/the-snug/speaker"}, key, house)
+        assert_receive {:tapped, ^ref, :taken}
+        assert [%{devices: [device]}] = House.rooms(house)
+        assert {key, device.plays} == {key, plays}
+      end
+    end
+
+    # A real one drops the error of such a Pause, and Home Assistant says that it is done.
+    test "failure: it cannot pause the sound of a television", %{test: test} do
+      alone = start_den(test)
+      run(alone, "Watch TV")
+      assert_receive {:home_assistant, {:state, "media_player.den", %{state: "playing"}}}
+
+      pause = %{service: "media_player.media_pause", entity: "media_player.den", data: %{}}
+      :ok = StandIn.send_action(alone, pause)
+      assert_receive {:home_assistant, {:done, ^pause}}
+      refute_received {:home_assistant, {:state, "media_player.den", %{state: "paused"}}}
+    end
+  end
+
   describe "a room with an old television for its sound" do
     setup %{test: test} do
       context =

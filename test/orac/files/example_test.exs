@@ -38,7 +38,14 @@ defmodule Orac.Files.ExampleTest do
           {"a player with no arrows has the volume in place of the remote",
            "type: player\nentity: media_player.radio\nkeys:\n  Volume up: up\n",
            "On, Off, ...\nVolume\n"},
-          {"a speaker has its volume", "type: speaker\nentity: media_player.sonos\n",
+          {"a player with no remote has the keys for what plays there too",
+           "type: player\nentity: media_player.stick\n",
+           "On, Off, ...\nVolume, Skip back, Play or pause, Skip forward, Stop\n"},
+          {"a speaker has its volume and the keys for what plays",
+           "type: speaker\nentity: media_player.sonos\n",
+           "Volume, Skip back, Play or pause, Skip forward, Stop, ...\n"},
+          {"a speaker whose file takes these away has its volume",
+           "type: speaker\nentity: media_player.bar\nwithout: Skip back, Play or pause, Skip forward, Stop, Play, Pause\n",
            "Volume, ...\n"}
         ] do
       test "success: #{what}", do: assert(panel(unquote(file)) == unquote(text))

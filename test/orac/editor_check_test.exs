@@ -129,9 +129,10 @@ defmodule Orac.EditorCheckTest do
       TestFiles.pass(files)
       assert [%{path: "home/attic/attic.orac"}] = Editor.all(files).mistakes
 
+      # A speaker can take the keys of the remote, and it has no On.
       speaker = "type: speaker\nentity: media_player.loft\n"
       assert {:ok, %{mistakes: [], others: others}} = check(context, @tv, speaker)
-      assert lines(others) == [{@watch, 1}, {@watch, 3}, {"home/loft/loft.orac", 1}]
+      assert lines(others) == [{@watch, 3}, {"home/loft/loft.orac", 1}]
     end
   end
 

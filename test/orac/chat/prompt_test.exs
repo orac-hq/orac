@@ -195,6 +195,14 @@ defmodule Orac.Chat.PromptTest do
       assert plays(room) == ["  No device here says what it plays."]
     end
 
+    # So Claude knows which one a Pause is for.
+    test "success: with each message, Claude hears which devices play, and which are paused", %{
+      room: room
+    } do
+      [@no_page, words] = lines([room], nil)
+      assert words =~ ~r/\. Playing: Apple TV\. Paused: Roku\.$/
+    end
+
     # It goes out only when a person asks for it.
     test "invariant: nothing else that Claude reads has these words", %{room: room} do
       all = Prompt.result("call_1", {:rooms, [room]}, :page).content
