@@ -44,6 +44,16 @@ final class SameTests: XCTestCase {
     XCTAssertTrue(try text("lib/orac_web/live/let_in.ex").contains("name=\"\(key)\""), help)
   }
 
+  func testThePhoneAndTheMacHaveTheSameSwitch() throws {
+    let file = try Data(text("native/apple/Orac/App/Settings.bundle/Root.plist").utf8)
+    let settings = try PropertyListSerialization.propertyList(from: file, format: nil)
+    let switches = (settings as? [String: [[String: Any]]])?["PreferenceSpecifiers"]
+    XCTAssertEqual(switches?.map { $0["Key"] as? String }, [Talk.yes])
+    // Each word of a menu on a Mac begins with a large letter.
+    let names = switches?.map { ($0["Title"] as? String)?.lowercased() }
+    XCTAssertEqual(names, [ToClaude.name.lowercased()])
+  }
+
   func testAKeySaysWhatATileSays() throws {
     let key = Key(house: "", path: "", name: "", room: "", roomPath: "", types: [])
     let states: [Key.State] = [.changing, .failed, .noAnswer]

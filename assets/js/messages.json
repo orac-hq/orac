@@ -12,6 +12,7 @@
     "can": "`words` has each word of the page that this app takes now, on this device.",
     "fingers": "No finger is on the screen, so each key that a finger held goes up.",
     "ask": "A person pushed a key outside the pages, eg on the Lock Screen, and it needs a yes first. So the page asks. `id` and `turn` are those of the push (OracWeb.AppKeys).",
-    "heard": "`words` is all that the phone has heard so far, and `listens` says if it still listens."
+    "heard": "`words` is all that the phone has heard so far, and `listens` says if it still listens.",
+    "leave": "The person has taken back their yes to Anthropic. So the chat closes, if it is open."
   }
 }

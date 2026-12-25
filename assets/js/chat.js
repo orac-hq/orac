@@ -34,6 +34,7 @@ export const Words = {
     this.words().addEventListener("focus", () => this.stop(), {signal})
     window.addEventListener("keydown", event => this.key(event), {signal})
     hear("heard", heard => this.heard(heard), {signal})
+    hear("leave", () => history.back(), {signal, once: true})
     underKeyboard(signal)
     this.asks = isAsking()
     this.sent = -Infinity

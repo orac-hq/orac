@@ -695,7 +695,7 @@ final class WayTests: XCTestCase {
   func testNobodyHearsAPersonWhoIsNotInTheApp() async throws {
     let home = try await place("home")
     houses.opened(home.house)
-    memory.set(true, forKey: "claude")
+    for key in [Talk.yes, Talk.hasAllowed] { memory.set(true, forKey: key) }
     let way = way()
     way.wake()
     try await untilOpen(home.house, in: way)

@@ -23,6 +23,7 @@ final class TalkTests: XCTestCase {
       const say = (word, more) => webkit.messageHandlers.orac.postMessage({word, ...more})
       for (const word of ["can", "heard"])
         addEventListener(`orac:${word}`, ({detail}) => heard.push(detail))
+      addEventListener("orac:leave", () => location.pathname === "/chat" && history.back())
       say("ready")
     </script>
     """)
@@ -33,7 +34,7 @@ final class TalkTests: XCTestCase {
   ) async throws -> Pages {
     let orac = try MadeUpOrac(Self.page)
     addTeardownBlock { orac.stop() }
-    if isAllowed { memory.set(true, forKey: "claude") }
+    if isAllowed { for key in [Talk.yes, Talk.hasAllowed] { memory.set(true, forKey: key) } }
     let pages = Pages(
       patience: .init(afterPush: afterPush),
       talk: Talk(ear: ear ?? self.ear, patience: patience, memory: memory), store: stores.of)
@@ -157,6 +158,50 @@ final class TalkTests: XCTestCase {
     try await run("say('stop'); say('listen', {names: ['Lamp']})", in: pages)
     try await until("the device learns again") { ear.lessons.count == 2 }
     XCTAssertEqual(ear.lessons, [0, 2])
+  }
+
+  /// The switch has only a name, and the question says all that goes out.
+  func testTheAppAsksFirstAlsoWhenTheSwitchIsOn() async throws {
+    memory.set(true, forKey: Talk.yes)
+    let pages = try await open(isAllowed: false)
+    try await openChat(in: pages)
+    try await until("the app asks") { pages.talk.isAsking }
+    XCTAssertEqual(ear.asked, [])
+  }
+
+  func testTheChatClosesWhenAPersonTakesTheirYesBack() async throws {
+    memory.set(true, forKey: Talk.yes)
+    let pages = try await open(isAllowed: false)
+    try await openChat(in: pages)
+    try await until("the app asks") { pages.talk.isAsking }
+    pages.talk.answer(true)
+    try await until("the phone listens") { ear.isListening }
+    memory.set(false, forKey: Talk.yes)
+    try await until("the chat has gone") { pages.view.url?.path() == "/" }
+    try await until("the phone has stopped") { !ear.isListening }
+    try await openChat(in: pages)
+    try await until("the app asks again") { pages.talk.isAsking }
+  }
+
+  /// The page can have lost Orac while the person was in the settings.
+  func testTheChatClosesAlsoWhenThePageComesBackLater() async throws {
+    let pages = try await open()
+    try await openChat(in: pages)
+    try await run("say('lost')", in: pages)
+    try await until("the page has lost Orac") { pages.stage == .reconnecting }
+    memory.set(false, forKey: Talk.yes)
+    try await until("the phone has stopped") { !ear.isListening }
+    XCTAssertEqual(pages.view.url?.path(), "/chat")
+    try await run("say('ready')", in: pages)
+    try await until("the chat has gone") { pages.view.url?.path() == "/" }
+  }
+
+  func testTheAppDoesNotAskWhenTheSwitchIsOnAgain() async throws {
+    let pages = try await open()
+    for isOn in [false, true] { memory.set(isOn, forKey: Talk.yes) }
+    try await openChat(in: pages)
+    try await until("the phone listens") { ear.isListening }
+    XCTAssertFalse(pages.talk.isAsking)
   }
 
   func testTheWordsGoToThePageAsAPersonSaysThem() async throws {

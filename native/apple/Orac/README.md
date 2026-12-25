@@ -110,5 +110,5 @@ It runs the same tests, and looks at the code and at the app as TestFlight would
 - It has no address of a house in it. It finds your house or asks for the address, and keeps the houses that you have opened.
 - It sends no sound anywhere. The device itself writes down what it hears, with Apple's part for that. A device gets each language from Apple once. In some kinds of English, eg British and Australian, it also learns how the name Orac sounds. It does that by itself, and nothing comes from outside for it.
 - It never listens by itself, but only right after you push something. It stops when you send, type, leave the chat or leave the app, 15 seconds after your last word, and after a minute in any case.
-- It sends nothing to Anthropic, the company that makes Claude, before you have said yes to that.
+- It sends nothing to Anthropic, the company that makes Claude, before you have said yes to that. You take the yes back with the switch `Send what I say to Claude`. On an iPhone and an iPad, it is in the Settings, under `Apps` and `Orac`. On a Mac, it is in the menu `Orac`.
 - To find your house and to show it, the app asks only two computers: the one with Home Assistant, and the one with your Orac. Orac has no https at home, so the app allows http.

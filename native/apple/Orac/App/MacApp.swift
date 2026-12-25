@@ -12,7 +12,10 @@
       WindowGroup(id: Self.window) { MacWindow() }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 800, height: 526)
-        .commands { CommandGroup(after: .newItem) { AnotherAddress() } }
+        .commands {
+          CommandGroup(after: .newItem) { AnotherAddress() }
+          CommandGroup(replacing: .appSettings) { ToClaude() }
+        }
       MenuBarExtra {
         MenuBar()
       } label: {
@@ -59,6 +62,15 @@
     private static func news(_ name: Notification.Name) -> NotificationCenter.Publisher {
       NotificationCenter.default.publisher(for: name)
     }
+  }
+
+  /// The switch that an iPhone has in its settings. A person takes back with it
+  /// what they have allowed.
+  struct ToClaude: View {
+    nonisolated static let name = "Send What I Say to Claude"
+    @AppStorage(Talk.yes) private var isAllowed = false
+
+    var body: some View { Toggle(Self.name, isOn: $isAllowed) }
   }
 
   /// The way out of a house that is the wrong one, as on the icon of an iPhone.

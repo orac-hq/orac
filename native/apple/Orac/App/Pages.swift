@@ -69,6 +69,7 @@ final class Pages: NSObject {
   @ObservationIgnored private let openInBrowser: @MainActor (URL) -> Void
   /// The page that a person saw last. It comes back when the system has ended it.
   @ObservationIgnored private var last: URL?
+  @ObservationIgnored private var mustClose = false
   /// The page that the app has asked for, until it begins to come.
   @ObservationIgnored private var asked: WKNavigation?
   /// When a person pushed something on the page, as the app itself has seen it.
@@ -95,6 +96,7 @@ final class Pages: NSObject {
       self?.tell(.heard, ["words": words, "listens": listens])
     }
     talk.leave = { [weak self] in _ = self?.view.goBack() }
+    talk.close = { [weak self] in self?.closeChat() }
   }
 
   /// Shows the pages of this house. Without an address, nothing can answer. When a
@@ -253,6 +255,7 @@ final class Pages: NSObject {
       let about = House.About(said["house"])
       house = about?.id == id ? about.map { House(about: $0, address: address) } : nil
       if stage == .open { changed() } else { move(to: .open) }
+      if mustClose { closeChat() }
       tellWhatItTakes()
       talk.learn()
     case .lost: if stage == .open { move(to: .reconnecting) }
@@ -275,6 +278,13 @@ final class Pages: NSObject {
   }
 
   fileprivate func sawPush() { pushed = .now }
+
+  /// Only the page knows if its chat is open. One that has lost Orac hears this
+  /// when it is back.
+  private func closeChat() {
+    mustClose = stage != .open
+    tell(.leave)
+  }
 
   private var known: [String] {
     get async {

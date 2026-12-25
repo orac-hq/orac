@@ -21,4 +21,5 @@ enum FromApp: String, CaseIterable {
   case fingers
   case ask
   case heard
+  case leave
 }

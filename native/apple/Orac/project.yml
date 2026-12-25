@@ -42,7 +42,12 @@ targets:
     type: application
     supportedDestinations: [iOS, macOS]
     templates: [Shared]
-    sources: [App]
+    sources:
+      - path: App
+        excludes: [Settings.bundle]
+      # A Mac has no such settings. The app has a menu for them there.
+      - path: App/Settings.bundle
+        destinationFilters: [iOS]
     dependencies:
       - target: Keys
         destinationFilters: [iOS]

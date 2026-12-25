@@ -19,6 +19,12 @@ enum Trouble: Error {
   }
 }
 
+extension UserDefaults {
+  /// The switch `Send what I say to Claude`. A change of it also reaches the app
+  /// when it comes from the settings of the phone.
+  @objc fileprivate dynamic var claude: Bool { bool(forKey: Talk.yes) }
+}
+
 /// A person talks to Orac on a page. First the app asks if the words may go to
 /// Anthropic. Then it writes down what the person says. The page has the words,
 /// and only the person sends them.
@@ -31,6 +37,10 @@ final class Talk {
     var inAll = Duration.seconds(60)
   }
 
+  /// Where the switch is kept. `Settings.bundle` has the same word.
+  nonisolated static let yes = #keyPath(UserDefaults.claude)
+  nonisolated static let hasAllowed = "hasAllowedClaude"
+
   /// While this is true, the question about Anthropic is on the screen.
   var isAsking = false
   var trouble: Trouble?
@@ -38,11 +48,15 @@ final class Talk {
 
   /// Gets all the words so far, and whether the phone still listens.
   @ObservationIgnored var tell: (String, Bool) -> Void = { _, _ in }
-  /// Closes the chat.
+  /// Closes the chat, which is behind the question.
   @ObservationIgnored var leave: () -> Void = {}
+  /// Closes the chat, if it is open.
+  @ObservationIgnored var close: () -> Void = {}
 
   @ObservationIgnored private let patience: Patience
   @ObservationIgnored private let memory: UserDefaults
+  @ObservationIgnored private var watching: NSKeyValueObservation?
+  @ObservationIgnored private var wasAllowed = false
   @ObservationIgnored private var names: [String]?
   @ObservationIgnored private var words = ""
   /// The microphone is on.
@@ -57,11 +71,30 @@ final class Talk {
     ear: any Ear = DeviceEar(), patience: Patience = Patience(), memory: UserDefaults = .standard
   ) {
     (self.ear, self.patience, self.memory) = (ear, patience, memory)
+    wasAllowed = isAllowed
+    watching = memory.observe(\.claude) { [weak self] _, _ in
+      Task { @MainActor in self?.switched() }
+    }
   }
 
+  /// The question says all that goes to Anthropic, and the switch has only a
+  /// name. So the switch counts only after a first yes to the question.
   private var isAllowed: Bool {
-    get { memory.bool(forKey: "claude") }
-    set { memory.set(newValue, forKey: "claude") }
+    get { memory.claude && memory.bool(forKey: Self.hasAllowed) }
+    set {
+      memory.set(newValue, forKey: Self.yes)
+      if newValue { memory.set(true, forKey: Self.hasAllowed) }
+      wasAllowed = newValue
+    }
+  }
+
+  /// A person who takes the yes back has no chat any more. The next push on the
+  /// microphone asks again.
+  private func switched() {
+    defer { wasAllowed = isAllowed }
+    guard wasAllowed, !isAllowed else { return }
+    stop()
+    close()
   }
 
   /// The device learns the name of Orac while nobody talks. Only a person who has
@@ -84,9 +117,8 @@ final class Talk {
   /// A No closes the chat, so no word goes to Anthropic. The next push on the
   /// microphone asks again.
   func answer(_ isYes: Bool) {
-    isAsking = false
+    (isAsking, isAllowed) = (false, isYes)
     if isYes {
-      isAllowed = true
       start()
     } else {
       stop()

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- What an iPhone and an iPad show in their settings, on the page of this app. -->
+	<key>PreferenceSpecifiers</key>
+	<array>
+		<!-- With it, a person takes back what they have allowed (App/Talk.swift). -->
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
+			<string>Send what I say to Claude</string>
+			<key>Key</key>
+			<string>claude</string>
+			<key>DefaultValue</key>
+			<false/>
+		</dict>
+	</array>
+</dict>
+</plist>
