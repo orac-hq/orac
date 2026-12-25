@@ -12,6 +12,8 @@ defmodule Orac.HomeAssistant.Link do
   Options, besides those of `Orac.HomeAssistant`:
 
   - `:url`: where the API is.
+  - `:api`: where its part over HTTP is. Home Assistant takes an intent only there, so `intent/4` goes past the process of the
+    link.
   - `:token`: a function that gets a token. The link asks for one at each sign-in and each day, and does not
     keep it. With nothing set, it comes from `Orac.HomeAssistant.SignIn`.
   - `:timing`: other values for the times, in milliseconds.
@@ -26,7 +28,7 @@ defmodule Orac.HomeAssistant.Link do
   require Logger
 
   alias Orac.HomeAssistant.{Inventory, SignIn, Wire}
-  alias Orac.JsonSocket
+  alias Orac.{JsonRequest, JsonSocket}
 
   # In milliseconds. Home Assistant counts a refused sign-in as an attack, so the link waits longer
   # after one. After a start of Home Assistant, the devices come one after the other, so the link waits
@@ -83,6 +85,29 @@ defmodule Orac.HomeAssistant.Link do
 
   @impl Orac.HomeAssistant
   def states(server, plans), do: GenServer.call(server, {:states, entities(plans)}, :infinity)
+
+  # The name of a timer is a `TypedText`, so not even the detailed log shows it.
+  @impl Orac.HomeAssistant
+  def intent(opts, name, fields, device) do
+    Logger.debug("To Home Assistant: #{name} #{inspect(fields)}")
+    token = Keyword.get(opts, :token, &SignIn.token/0)
+    body = {:json, %{name: name, data: fields, device_id: device}}
+    url = Keyword.fetch!(opts, :api) <> "/intent/handle"
+
+    with {:ok, token} <- token.(),
+         {:ok, answer} <- JsonRequest.post(url, body, [{"authorization", "Bearer #{token}"}]) do
+      came_of_it(answer)
+    else
+      {:error, _no_token_or_no_connection} -> {:error, :down}
+    end
+  end
+
+  # An intent that Home Assistant does not know, or a field that is wrong, ends as an error with plain text.
+  defp came_of_it({200, %{"response_type" => "error", "data" => %{"code" => code}}}),
+    do: {:error, code}
+
+  defp came_of_it({200, %{} = answer}), do: {:ok, Map.get(answer, "speech_slots", %{})}
+  defp came_of_it({status, _its_words}), do: {:error, {:unexpected, "status #{status}"}}
 
   @impl GenServer
   def init(opts) do

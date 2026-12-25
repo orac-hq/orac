@@ -15,11 +15,13 @@ defmodule Orac.ChatCase do
   It is always 20:00 on Tuesday, 3 February 2026. The test is Home Assistant too, for the questions of the chat about the
   weather and the shopping list: `asked_home_assistant/0` waits for the next one, `gives_weather/1` answers all of them, and
   `gives_list/1` those before a change of the list. `takes_change/1` waits for such a change.
+
+  It has the timers too. `gives_timers/1` says which ones there are, and `takes_intent/1` waits for a new one or for a change.
   """
 
   use ExUnit.CaseTemplate
 
-  alias Orac.{Chat, House, TestClock}
+  alias Orac.{Chat, House, TestClock, TestTimers}
 
   @behaviour Orac.Claude
 
@@ -48,7 +50,8 @@ defmodule Orac.ChatCase do
       claude: {__MODULE__, test: test},
       clock: TestClock.new(:chat),
       now: fn -> ~N[2026-02-03 20:00:00] end,
-      ask: &ask(test, &1, &2)
+      ask: &ask(test, &1, &2),
+      intent: &intent(test, &1, &2, &3)
     ]
 
     start_supervised!({Chat.Server, Keyword.merge(defaults, opts)})
@@ -68,7 +71,15 @@ defmodule Orac.ChatCase do
 
   defp ask(test, type, fields) do
     send(test, {:asks_home_assistant, self(), type, fields})
+    home_assistant_says()
+  end
 
+  defp intent(test, name, fields, device) do
+    send(test, {:uses_intent, self(), {name, TestTimers.fields(fields), device}})
+    home_assistant_says()
+  end
+
+  defp home_assistant_says do
     receive do
       {:home_assistant_says, answer} -> answer
     end
@@ -119,6 +130,19 @@ defmodule Orac.ChatCase do
     send(pid, {:home_assistant_says, answer})
     %{service: action, service_data: %{item: item}} = fields
     {action, with(%Orac.House.TypedText{text: text} <- item, do: text)}
+  end
+
+  @doc "Answers the question of the chat which timers there are. `Orac.TestTimers.timer/4` makes one."
+  def gives_timers(timers) do
+    assert_receive {:uses_intent, pid, {"HassTimerStatus", _fields, _device}}
+    send(pid, {:home_assistant_says, {:ok, %{"timers" => timers}}})
+  end
+
+  @doc "Waits until the chat uses an intent, answers it, and gives it: its name, its fields and its device."
+  def takes_intent(answer \\ {:ok, %{}}) do
+    assert_receive {:uses_intent, pid, intent}
+    send(pid, {:home_assistant_says, answer})
+    intent
   end
 
   defp speak(tell, test) do
@@ -188,6 +212,7 @@ defmodule Orac.ChatCase do
 
   def search(question), do: {"search", %{"question" => question}}
   def list(changes \\ %{}), do: {"shopping_list", changes}
+  def timer_call(what, input \\ %{}), do: {"timer", Map.put(input, "do", what)}
 
   @doc "Ends the answer of the Claude that searches the web: with these words, and a page of a museum as their source."
   def finds(claude, text) do

@@ -853,6 +853,17 @@ defmodule Orac.ChatTest do
     end
   end
 
+  # A page cannot ring. Claude has no tool for timers there, so it can only invent such a call.
+  test "failure: a page has no timers, and Claude hears so", %{chat: chat} do
+    :ok = Chat.say(chat, "Set a timer for ten minutes", nil)
+    calls(asked(), [timer_call("start", %{"minutes" => 10})])
+
+    assert [%{is_error: true, content: "Nothing went out. Timers work by voice only."}] =
+             results(asked())
+
+    refute_received {:uses_intent, _pid, _intent}
+  end
+
   describe "the shopping list" do
     test "success: one sentence puts several things on it, and the page shows that", %{chat: chat} do
       :ok = Chat.say(chat, "Put milk, tea and bread on the shopping list", nil)

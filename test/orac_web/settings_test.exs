@@ -17,16 +17,22 @@ defmodule OracWeb.SettingsTest do
     end
   end
 
-  for {address, api} <- [
-        {"http://homeassistant.local:8123", "ws://homeassistant.local:8123/api/websocket"},
-        {"http://homeassistant.local:8123/", "ws://homeassistant.local:8123/api/websocket"},
-        {"https://house.example.org", "wss://house.example.org/api/websocket"}
+  for {address, url, api} <- [
+        {"http://homeassistant.local:8123", "ws://homeassistant.local:8123/api/websocket",
+         "http://homeassistant.local:8123/api"},
+        {"http://homeassistant.local:8123/", "ws://homeassistant.local:8123/api/websocket",
+         "http://homeassistant.local:8123/api"},
+        {"https://house.example.org", "wss://house.example.org/api/websocket",
+         "https://house.example.org/api"}
       ] do
     test "success: with #{address}, Orac signs in there and talks to its API" do
       settings = with_variable("HOME_ASSISTANT", unquote(address), fn -> settings(:prod) end)
 
       assert settings[:sign_in] == String.trim_trailing(unquote(address), "/")
-      assert settings[:home_assistant] == {Orac.HomeAssistant.Link, url: unquote(api)}
+
+      assert settings[:home_assistant] ==
+               {Orac.HomeAssistant.Link, url: unquote(url), api: unquote(api)}
+
       assert settings[:voice] == [from: URI.parse(unquote(address)).host]
       assert settings[OracWeb.Endpoint][:server]
     end
@@ -45,6 +51,7 @@ defmodule OracWeb.SettingsTest do
 
     assert {Orac.HomeAssistant.Link, options} = settings[:home_assistant]
     assert options[:url] == "ws://supervisor/core/websocket"
+    assert options[:api] == "http://supervisor/core/api"
     # The one address from which Home Assistant itself comes there.
     assert settings[:voice] == [from: "172.30.32.1"]
     refute settings[:sign_in]

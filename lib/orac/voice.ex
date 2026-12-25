@@ -25,11 +25,13 @@ defmodule Orac.Voice do
 
   - `conversation`: the name of the conversation. One with no name has only this sentence.
   - `satellite`: the entity ID of the puck that heard it, or `nil`, eg for a phone.
+  - `device`: the ID of what heard it, as Home Assistant has it in its list of devices. A phone has one too. A timer runs there.
   """
   @type sentence :: %{
           text: String.t(),
           conversation: String.t() | nil,
-          satellite: String.t() | nil
+          satellite: String.t() | nil,
+          device: String.t() | nil
         }
 
   @typedoc """
@@ -56,7 +58,10 @@ defmodule Orac.Voice do
     # Not even the detailed log has the words.
     Logger.debug("Somebody spoke to #{satellite || "no puck"}, in #{room_id || "no known room"}")
 
-    case Chat.say(id, text, room_id, house) do
+    # Only a puck rings. A phone gets a message.
+    heard_by = %{device: sentence.device, rings?: satellite != nil}
+
+    case Chat.say(id, text, room_id, house, heard_by) do
       :ok -> :wait
       # It is too long, or Claude still thinks about the sentence before it.
       {:error, _too_much_for_now} -> {:trouble, Words.trouble(:too_much)}

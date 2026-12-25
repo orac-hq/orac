@@ -91,6 +91,30 @@ defmodule Orac.HomeAssistant.AllowedTest do
     refute Allowed.allowed?(%{action | entity: "lock.front"})
   end
 
+  @timers ~w(HassStartTimer HassTimerStatus HassIncreaseTimer HassDecreaseTimer HassPauseTimer HassUnpauseTimer
+             HassCancelTimer HassCancelAllTimers)
+
+  test "success: the intents for timers are there, with the fields that a timer needs" do
+    for name <- @timers do
+      assert Allowed.intent?(name, %{})
+      assert Allowed.intent?(name, %{name: "Pasta", seconds: 60, start_seconds: 480})
+    end
+  end
+
+  # Home Assistant opens a lock with `HassTurnOff`. At the end of a timer, it does what `conversation_command` says.
+  test "failure: no other intent is there, and neither is an order for the end of a timer" do
+    for name <-
+          ~w(HassTurnOff HassTurnOn HassToggle HassSetPosition HassStopMoving HassOpenCover HassCloseCover
+                   HassLightSet HassClimateSetTemperature HassSetVolume HassMediaUnpause HassMediaSearchAndPlay
+                   HassVacuumStart HassLawnMowerStartMowing HassBroadcast HassListAddItem HassShoppingListAddItem
+                   HassGetState HassRespond HassNevermind hassstarttimer),
+        do: refute(Allowed.intent?(name, %{}))
+
+    for name <- @timers,
+        field <- [:conversation_command, "conversation_command", :area, "name"],
+        do: refute(Allowed.intent?(name, %{field => "Open the front door", name: "Pasta"}))
+  end
+
   describe "a house whose files name such a thing" do
     # Each type that a file can have, with each of these things behind it.
     setup %{test: test} do

@@ -3,6 +3,7 @@ defmodule Orac.VoiceTest do
 
   import ExUnit.CaptureLog
   import Orac.TestInventory
+  import Orac.TestTimers
 
   alias Orac.{Clock, Files, Voice}
 
@@ -552,6 +553,194 @@ defmodule Orac.VoiceTest do
       assert [%{is_error: true, content: "The shopping list does not" <> _}] = results(claude)
       answers(claude, "The list does not answer now.")
       assert heard() == {:says, "The list does not answer now."}
+    end
+  end
+
+  describe "a timer" do
+    @describetag in_house: [rooms: @barn_rooms]
+
+    @ten_minutes %{"minutes" => 10}
+    @pasta timer("Pasta", 480, 95)
+    @rice timer("Rice", 1_200, 700)
+
+    setup %{house: house} do
+      lamp = "light.barn_reading_lamp"
+
+      for {entity, report} <- barn_reports(%{lamp => %{}}),
+          do: say(house, {:state, entity, report})
+
+      _rooms = House.rooms(house)
+      %{lamp: lamp}
+    end
+
+    test "success: it runs on the puck, and Orac itself says how long", context do
+      hear(context, "Set a timer for ten minutes")
+      calls(asked(), [timer_call("start", @ten_minutes)])
+      assert takes_intent() == {"HassStartTimer", %{name: "Ten minutes", seconds: 600}, "puck"}
+      assert heard() == {:says, "Timer set for ten minutes."}
+      refute_received {:asked, _claude, _request}
+    end
+
+    test "success: a phone cannot ring, so the person hears that a message comes", context do
+      hear(context, "Set a pasta timer for ten minutes", nil)
+      calls(asked(), [timer_call("start", Map.put(@ten_minutes, "name", "pasta"))])
+      gives_timers([])
+      assert takes_intent() == {"HassStartTimer", %{name: "Pasta", seconds: 600}, "phone"}
+
+      assert heard() ==
+               {:says, "Pasta timer set for ten minutes. You get a message when it ends."}
+    end
+
+    test "success: the person hears how long is left, and can change that", context do
+      hear(context, "How long is left?")
+      calls(asked(), [timer_call("time_left")])
+      gives_timers([@pasta])
+      assert heard() == {:says, "One minute and 40 seconds left."}
+
+      hear(context, "Five minutes more")
+      calls(asked(), [timer_call("add", %{"minutes" => 5})])
+      gives_timers([@pasta])
+
+      assert takes_intent() ==
+               {"HassIncreaseTimer", %{name: "Pasta", start_seconds: 480, seconds: 300}, "puck"}
+
+      assert heard() == {:says, "Six minutes and 40 seconds left now."}
+      refute_received {:asked, _claude, _request}
+    end
+
+    test "success: one sentence can turn a lamp off and start a timer, and Orac says both",
+         context do
+      hear(context, "Turn the reading lamp off, and set a timer for ten minutes")
+
+      calls(asked(), [
+        turns("reading-lamp", "power_off"),
+        timer_call("start", @ten_minutes)
+      ])
+
+      takes_intent()
+      goes_off(context)
+      assert heard() == {:says, "Reading Lamp off. Timer set for ten minutes."}
+    end
+
+    test "failure: when the device takes no timer, the lamp goes off all the same", context do
+      hear(context, "Turn the reading lamp off, and set a timer for ten minutes")
+
+      calls(asked(), [
+        turns("reading-lamp", "power_off"),
+        timer_call("start", @ten_minutes)
+      ])
+
+      takes_intent({:error, "failed_to_handle"})
+      goes_off(context)
+      assert heard() == {:says, "Reading Lamp off. This device cannot take a timer."}
+    end
+
+    # The puck listens again after that, with no wake word.
+    test "success: with several, Orac asks which one, and the answer goes to Claude", context do
+      hear(context, "Stop the timer")
+      calls(asked(), [timer_call("stop")])
+      gives_timers([@rice, @pasta])
+      question = "Which one: the Pasta timer, or the Rice timer?"
+      assert heard() == {:asks, question}
+      assert Chat.open(context.chat).state == :ready
+
+      hear(context, "The pasta one")
+      claude = asked()
+      [_call, %{content: [result]}, %{content: [_house, answer]}] = last(claude, 3)
+
+      assert result.content =~
+               ~s(Nothing changed yet. The app asks the person this aloud: "#{question}")
+
+      assert answer.text == "The pasta one"
+
+      calls(claude, [timer_call("stop", %{"name" => "pasta"})])
+      gives_timers([@rice, @pasta])
+
+      assert takes_intent() ==
+               {"HassCancelTimer", %{name: "Pasta", start_seconds: 480}, "puck"}
+
+      assert heard() == {:says, "Pasta timer stopped."}
+    end
+
+    test "success: that question comes after all other words", context do
+      hear(context, "Stop the timer, and what time is it?")
+      calls(asked(), [timer_call("stop", %{"more_to_answer" => true})])
+      gives_timers([@rice, @pasta])
+      answers(asked(), "It is eight o'clock.")
+
+      assert heard() ==
+               {:asks, "It is eight o'clock. Which one: the Pasta timer, or the Rice timer?"}
+    end
+
+    test "failure: with a name that no timer has, Claude looks for the one that they meant",
+         context do
+      hear(context, "How long for the noodles?")
+      calls(asked(), [timer_call("time_left", %{"name" => "noodles"})])
+      gives_timers([@pasta])
+      claude = asked()
+
+      assert [%{content: "There is no such timer. These are there: " <> timers}] = results(claude)
+
+      assert timers =~
+               ~s([{"name":"Pasta","length":"eight minutes","left":"one minute and 35 seconds"}])
+
+      calls(claude, [timer_call("time_left", %{"name" => "Pasta"})])
+      gives_timers([@pasta])
+      assert heard() == {:says, "One minute and 40 seconds left."}
+    end
+
+    test "success: Claude can answer the other part of the sentence after it", context do
+      hear(context, "Set a timer for ten minutes, and what time is it?")
+      calls(asked(), [timer_call("start", Map.put(@ten_minutes, "more_to_answer", true))])
+      takes_intent()
+      claude = asked()
+
+      assert [%{content: ~s(The app says this aloud: "Timer set for ten minutes.") <> _unheard}] =
+               results(claude)
+
+      answers(claude, "It is eight o'clock.")
+      assert heard() == {:says, "Timer set for ten minutes. It is eight o'clock."}
+    end
+
+    @tag :capture_log
+    test "failure: with no answer in four seconds, or when the person hangs up, nobody knows whether it runs",
+         context do
+      hear(context, "Set a timer for ten minutes")
+      calls(asked(), [timer_call("start", @ten_minutes)])
+      assert_receive {:uses_intent, _pid, _intent}
+      let_pass(context.chat, 4_000)
+      assert heard() == {:says, "The timer may not have started."}
+
+      speaker = speak(context, "Set a timer for ten minutes")
+      calls(asked(), [timer_call("start", @ten_minutes)])
+      assert_receive {:uses_intent, pid, _intent}
+      hang_up(speaker, %{pid: pid})
+
+      hear(context, "Did you do that?")
+      [_call, %{content: [result]}, _question] = last(asked(), 3)
+      assert result.content == ~s(The app says this aloud: "The timer may not have started.")
+    end
+
+    test "failure: one sentence can do ten things with timers at most", context do
+      hear(context, "Set eleven timers")
+      calls(asked(), List.duplicate(timer_call("start", @ten_minutes), 11))
+      for _timer <- 1..10, do: takes_intent()
+      claude = asked()
+
+      assert %{
+               is_error: true,
+               content: "This call did nothing. One message of the person can do 10" <> _
+             } =
+               List.last(results(claude))
+    end
+
+    # What a timer is for says what somebody does at home.
+    test "invariant: before a person asks for the timers, nobody reads them", context do
+      hear(context, "What time is it?")
+      claude = asked()
+      answers(claude, "Eight o'clock.")
+      heard()
+      refute_received {:uses_intent, _pid, _intent}
     end
   end
 
@@ -1159,7 +1348,8 @@ defmodule Orac.VoiceTest do
   end
 
   defp hear(%{chat: {:voice, name}} = context, text, satellite \\ @puck) do
-    sentence = %{text: text, conversation: name, satellite: satellite}
+    device = if satellite, do: "puck", else: "phone"
+    sentence = %{text: text, conversation: name, satellite: satellite, device: device}
     Voice.hear(sentence, context.house, context.files)
   end
 
@@ -1212,6 +1402,13 @@ defmodule Orac.VoiceTest do
   defp request_of_the_house?(%{request: %{tools: tools}}),
     do: Enum.any?(tools, &(&1.name == "press_keys"))
 
+  # The reading lamp in the Barn goes off, and then it says so itself.
+  defp goes_off(%{house: house, lamp: lamp}) do
+    assert_receive {:action, %{service: "light.turn_off", entity: ^lamp}}
+    say(house, {:state, lamp, switched(lamp, "off")})
+  end
+
+  defp last(%{request: %{messages: messages}}, count), do: Enum.take(messages, -count)
   defp last_message(%{request: %{messages: messages}}), do: List.last(messages)
   defp before_last(%{request: %{messages: messages}}), do: Enum.at(messages, -2)
   defp lines(text), do: String.split(text, "\n")

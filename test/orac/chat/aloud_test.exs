@@ -279,6 +279,42 @@ defmodule Orac.Chat.AloudTest do
     end
   end
 
+  describe "a timer" do
+    @pasta %{
+      name: "Pasta",
+      called: "Pasta",
+      length: 480,
+      left: 95,
+      runs?: true,
+      device: "puck"
+    }
+
+    test "success: it says what became of the timers at the end", %{rooms: rooms} do
+      shining = change(rooms, @living <> "/ceiling", state: :on)
+      did = [timer({:started, @pasta, :rings, []}), on(rooms, @living <> "/ceiling")]
+
+      assert says(did ++ [timer(:none)], shining) ==
+               ["Ceiling on.", "Pasta timer set for eight minutes.", "No timer is running."]
+    end
+
+    # The question comes after the words of Claude too.
+    test "success: the question which one it is stands alone", %{rooms: rooms} do
+      did = [timer({:which, [@pasta, %{@pasta | called: "Rice"}]}), timer(:none)]
+      assert says(did, rooms) == ["No timer is running."]
+      assert Aloud.questions(did) == ["Which one: the Pasta timer, or the Rice timer?"]
+      assert Aloud.questions([timer({:left, [@pasta]})]) == []
+    end
+
+    test "failure: with a name that no timer has, Claude goes on", %{rooms: rooms} do
+      not_there = timer({:not_there, [@pasta]})
+      refute Aloud.knows?(elem(not_there, 1))
+      assert says([not_there], rooms) == []
+
+      for result <- [:none, {:which, [@pasta]}, {:error, :cannot}, {:left, [@pasta]}],
+          do: assert(Aloud.knows?({:timer, result}))
+    end
+  end
+
   describe "after a no" do
     test "success: it says once what stays as it is", %{rooms: rooms} do
       offs = for room <- [@kitchen, @loft], do: {push(rooms, room <> "/off"), :said_no}
@@ -365,6 +401,9 @@ defmodule Orac.Chat.AloudTest do
     call = %Call{id: "call_1", act: :list, add: ["it does not count here"]}
     {call, {:listed, unchanged |> Keyword.merge(changes) |> Map.new()}}
   end
+
+  # A call for a timer, and what became of it.
+  defp timer(result), do: {%Call{id: "call_1", act: :timer}, {:timer, result}}
 
   # What Orac says to a person in the living room, or in another place.
   defp says(did, rooms, here \\ @living),

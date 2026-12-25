@@ -20,6 +20,7 @@ defmodule Orac.Chat.Turn do
   @most_keys 30
   @most_searches 2
   @most_things 100
+  @most_timers 10
 
   # As many as one long press on the page gives.
   @most_louder State.repeats(:volume_up) + 1
@@ -45,7 +46,8 @@ defmodule Orac.Chat.Turn do
     keys: 0,
     louder: 0,
     searches: 0,
-    things: 0
+    things: 0,
+    timers: 0
   ]
 
   @typedoc """
@@ -62,8 +64,8 @@ defmodule Orac.Chat.Turn do
   - `searched?`: whether Claude has got words of the web for this message. `sources` are their pages, until a line of Claude has
     them.
   - `questions`: what the app asks the web when Claude is done. That is so only for a person who speaks.
-  - `answers`, `keys`, `louder`, `searches`, `things`: how many answers with calls, keys, presses for louder, questions to the web
-    and things for the shopping list this message had so far.
+  - `answers`, `keys`, `louder`, `searches`, `things`, `timers`: how many answers with calls, keys, presses for louder, questions to
+    the web, things for the shopping list and calls about timers this message had so far.
   """
   @type t :: %__MODULE__{
           before: [map()],
@@ -85,7 +87,8 @@ defmodule Orac.Chat.Turn do
           keys: non_neg_integer(),
           louder: non_neg_integer(),
           searches: non_neg_integer(),
-          things: non_neg_integer()
+          things: non_neg_integer(),
+          timers: non_neg_integer()
         }
 
   @doc "Begins a turn: what was said before, and the message of this person."
@@ -196,14 +199,19 @@ defmodule Orac.Chat.Turn do
   end
 
   @doc """
-  Counts the keys of a call, its things for the shopping list, or a question to the web. Or it says that they are too many for one
-  message.
+  Counts the keys of a call, its things for the shopping list, a timer, or a question to the web. Or it says that they are too many
+  for one message.
   """
   @spec count(t(), Call.t()) :: {:ok, t()} | {:error, Prompt.outcome()}
   def count(%{searches: @most_searches}, %{act: :search}),
     do: {:error, {:limit, :search, @most_searches}}
 
   def count(turn, %{act: :search}), do: {:ok, %{turn | searches: turn.searches + 1}}
+
+  def count(%{timers: @most_timers}, %{act: :timer}),
+    do: {:error, {:limit, :timers, @most_timers}}
+
+  def count(turn, %{act: :timer}), do: {:ok, %{turn | timers: turn.timers + 1}}
 
   # They were counted before the question.
   def count(turn, %{yes?: true}), do: {:ok, turn}

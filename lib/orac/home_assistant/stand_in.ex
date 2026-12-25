@@ -93,6 +93,7 @@ defmodule Orac.HomeAssistant.StandIn do
 
   The house is in Great Britain, and its clock is the one of this computer. It has a forecast of the weather
   (`Orac.HomeAssistant.MadeUpWeather`) and a shopping list. The option `:shopping` has the things that are on it at the start.
+  None of its devices can take a timer.
   """
 
   @behaviour Orac.HomeAssistant
@@ -140,6 +141,10 @@ defmodule Orac.HomeAssistant.StandIn do
 
   @impl Orac.HomeAssistant
   def ask(server, type, fields), do: Orac.call(server, {:ask, type, fields})
+
+  @impl Orac.HomeAssistant
+  def intent(_options, "HassTimerStatus", _fields, _device), do: {:ok, %{"timers" => []}}
+  def intent(_options, _another_one, _fields, _device), do: {:error, "failed_to_handle"}
 
   @impl Orac.HomeAssistant
   def states(server, plans), do: Orac.call(server, {:states, plans})

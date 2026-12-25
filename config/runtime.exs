@@ -65,10 +65,14 @@ if config_env() != :test do
     if not (address =~ ~r"^https?://[^/]+$"),
       do: raise("HOME_ASSISTANT has to be an address like http://homeassistant.local:8123")
 
-    api = String.replace_prefix(address, "http", "ws") <> "/api/websocket"
+    link = [
+      url: String.replace_prefix(address, "http", "ws") <> "/api/websocket",
+      api: address <> "/api"
+    ]
+
     config :orac, :sign_in, address
     config :orac, :voice, from: URI.parse(address).host
-    config :orac, :home_assistant, {Orac.HomeAssistant.Link, url: api}
+    config :orac, :home_assistant, {Orac.HomeAssistant.Link, link}
     config :orac, :claude, {Orac.Claude.Api, []}
   end
 
@@ -82,6 +86,7 @@ if config_env() != :test do
 
     link = [
       url: supervisor.("ws") <> "/core/websocket",
+      api: supervisor.("http") <> "/core/api",
       token: &Orac.HomeAssistant.App.token/0
     ]
 

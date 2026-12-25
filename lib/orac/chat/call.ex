@@ -11,6 +11,7 @@ defmodule Orac.Chat.Call do
   """
 
   alias Orac.House.{Device, Key, Room, Tile, TypedText}
+  alias Orac.Timers
 
   @enforce_keys [:id, :act]
   defstruct [
@@ -20,6 +21,7 @@ defmodule Orac.Chat.Call do
     :tile,
     :device,
     :question,
+    :timer,
     :why,
     keys: [],
     add: [],
@@ -33,7 +35,8 @@ defmodule Orac.Chat.Call do
   - `id`: the name that Claude gave the call. Its result has the same one.
   - `act`: what to do. `:look` reads the rooms, or one `room` with what plays there, and `:weather` reads the forecast. `:search`
     asks the web a `question`. `:push` pushes `tile`, and `:press` presses `keys`, one after the other. `:list` puts the things in
-    `add` on the shopping list, and takes those in `take_off` off it. With neither, it reads the list.
+    `add` on the shopping list, and takes those in `take_off` off it. With neither, it reads the list. `:timer` does with a timer
+    what `timer` says.
   - `device`: the one that gets the keys, or `nil` for what runs in the room.
   - `why`: what does not fit, for a call that is `:wrong`.
   - `after_search?`: whether Claude had words of the web in front of it when it made this call.
@@ -43,11 +46,12 @@ defmodule Orac.Chat.Call do
   """
   @type t :: %__MODULE__{
           id: String.t(),
-          act: :look | :weather | :search | :list | :push | :press | :wrong,
+          act: :look | :weather | :search | :list | :timer | :push | :press | :wrong,
           room: Room.t() | nil,
           tile: Tile.t() | nil,
           device: Device.t() | nil,
           question: String.t() | nil,
+          timer: Timers.wish() | nil,
           why: String.t() | nil,
           keys: [Key.t() | String.t()],
           add: [String.t()],
@@ -75,8 +79,19 @@ defmodule Orac.Chat.Call do
   # For the shopping list, in one call.
   @most_things 50
 
+  # What a call can want of a timer. For the ones in `@how_long`, it has to say how long.
+  @timers [:start, :time_left, :add, :take_off, :change_to, :pause, :go_on, :stop, :stop_all]
+  @how_long [:start, :add, :take_off, :change_to]
+
+  # In hours. A new start of Home Assistant ends each timer, so a longer one would often come to nothing.
+  @longest_timer 24
+
   @spec most_keys() :: pos_integer()
   def most_keys, do: @most_keys
+
+  @doc "What Claude can want of a timer."
+  @spec timers() :: [atom()]
+  def timers, do: @timers
 
   @doc "Reads a call of a tool, as the Claude API gives it."
   @spec read(map(), [Room.t()]) :: t()
@@ -136,7 +151,7 @@ defmodule Orac.Chat.Call do
   that is what a person has to know first.
   """
   @spec way(t()) :: :on | :off | nil
-  def way(%{act: :list}), do: nil
+  def way(%{act: act}) when act in [:list, :timer], do: nil
 
   def way(call) do
     cond do
@@ -185,7 +200,7 @@ defmodule Orac.Chat.Call do
     do: match?(%{turns_off?: true, state: :on}, tile_now(call, rooms))
 
   def off?(%{act: :press} = call, rooms), do: match?(%{off?: true}, device_now(call, rooms))
-  def off?(%{act: :list}, _rooms), do: false
+  def off?(%{act: act}, _rooms) when act in [:list, :timer], do: false
 
   @doc "The tile of the call as it is now, or `nil` when it is gone."
   @spec tile_now(t(), [Room.t()]) :: Tile.t() | nil
@@ -209,11 +224,12 @@ defmodule Orac.Chat.Call do
   order can matter, eg off and then an activity. For an activity that turns rooms off, it matters in each room, eg for "good
   night, but leave the hall light on".
 
-  A change of the shopping list comes first. It takes a moment, and a key for a TV that starts can take half a minute. Home
-  Assistant can take a while for the weather, and the web takes some seconds. So a lamp goes on before that.
+  A timer comes first, and then a change of the shopping list. Each takes a moment, and a key for a TV that starts can take half a
+  minute. Home Assistant can take a while for the weather, and the web takes some seconds. So a lamp goes on before that.
   """
   @spec in_order([t()], person()) :: [t()]
   def in_order(calls, person) do
+    {timers, calls} = Enum.split_with(calls, &(&1.act == :timer))
     slow? = &(&1.act in [:weather, :search] or (&1.act == :list and reads?(&1)))
     {slow, calls} = Enum.split_with(calls, slow?)
     {changes, calls} = Enum.split_with(calls, &(&1.act == :list and not asks?(&1, person)))
@@ -225,7 +241,7 @@ defmodule Orac.Chat.Call do
           else: {[call | at_once], later}
       end)
 
-    changes ++ Enum.reverse(at_once) ++ slow ++ Enum.reverse(later)
+    timers ++ changes ++ Enum.reverse(at_once) ++ slow ++ Enum.reverse(later)
   end
 
   defp before?(%{room: %{house?: true}}, _later), do: true
@@ -285,6 +301,13 @@ defmodule Orac.Chat.Call do
          do: {:ok, act: :list, add: add, take_off: take_off}
   end
 
+  defp check("timer", input, _rooms) do
+    with {:ok, what} <- timer(input["do"]),
+         {:ok, seconds} <- seconds(input, what),
+         {:ok, name} <- name(input["name"]),
+         do: {:ok, act: :timer, timer: %{do: what, seconds: seconds, name: name}}
+  end
+
   defp check("push_tile", input, rooms) do
     with {:ok, room} <- room(rooms, input["room"], :tiles, input["tile"]),
          {:ok, tile} <- find(room.tiles, input["tile"], "tile") do
@@ -318,6 +341,46 @@ defmodule Orac.Chat.Call do
   defp no_things do
     {:error,
      "Give a list of #{@most_things} things at most, each of them with 1 to #{TypedText.longest()} characters."}
+  end
+
+  defp timer(word) do
+    case Enum.find(@timers, &(to_string(&1) == word)) do
+      nil -> {:error, "Give `do` as one of: #{Enum.join(@timers, ", ")}."}
+      what -> {:ok, what}
+    end
+  end
+
+  defp seconds(_input, what) when what not in @how_long, do: {:ok, 0}
+
+  # "Half an hour" can come as a part of an hour.
+  defp seconds(input, _what) do
+    parts = [{input["hours"], 3_600}, {input["minutes"], 60}, {input["seconds"], 1}]
+    counts = for {count, _unit} <- parts, count != nil, do: count
+
+    with true <- Enum.all?(counts, &(is_number(&1) and &1 >= 0)),
+         seconds = round(Enum.sum(for {count, unit} <- parts, count, do: count * unit)),
+         true <- seconds in 1..(@longest_timer * 3_600) do
+      {:ok, seconds}
+    else
+      _none_or_too_long ->
+        {:error,
+         "Say how long, with hours, minutes or seconds. #{@longest_timer} hours is the most."}
+    end
+  end
+
+  defp name(nil), do: {:ok, nil}
+
+  defp name(name) do
+    with "" <> name <- name,
+         {:ok, %{text: name}} <- TypedText.new(String.trim(name)) do
+      {:ok, name}
+    else
+      {:error, :empty} ->
+        {:ok, nil}
+
+      _too_long_or_no_text ->
+        {:error, "Give a name of #{TypedText.longest()} characters at most."}
+    end
   end
 
   # The room with this id. When the call names none, it is the one that has the tile or the device.

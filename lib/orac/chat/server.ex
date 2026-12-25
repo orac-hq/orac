@@ -10,7 +10,8 @@ defmodule Orac.Chat.Server do
   - `{:question, question}`: a yes or a no of the person. `carry_out/2` is the only way to a push or a press, and
     what asks first gets there only by a yes.
   - `{:press, press}`: the keys of one call. They go out one after the other.
-  - `{:home_assistant, asked}`: the forecast, or what came of the shopping list. A process of its own asks for that too.
+  - `{:home_assistant, asked}`: the forecast, or what came of the shopping list or of a timer. A process of its own asks for that
+    too.
   - `{:search, asked}`: an answer of the web (`Orac.Chat.Search`), and that also has a process of its own.
   - `:offer`: a yes or a no of a person who speaks, before a search.
   - `{:settle, next}`: the word of a thing that it is on or off now.
@@ -30,6 +31,8 @@ defmodule Orac.Chat.Server do
     it says that a lamp is on, it waits a moment for the word of that lamp.
   - A question is an answer too. The person says a yes or a no with their next sentence (`Orac.Chat.Reply`). Any other
     sentence takes the place of the question, and with none, the turn ends.
+  - Which timer the person means is a question too, but its answer has to go to Claude. So there the turn is over, and the puck
+    listens for the next sentence.
   - A key can come late, after a start. Nobody waits for that. The answer goes out at once, and the key later.
   - When the listener ends before it has its answer, the person has taken the sentence back, and nothing more goes out.
   - A search of the web comes last, and its answer goes to the person and not to Claude. So the Claude with the buttons never
@@ -44,7 +47,7 @@ defmodule Orac.Chat.Server do
 
   require Logger
 
-  alias Orac.{Chat, Clock, HomeAssistant, House, ShoppingList, Weather}
+  alias Orac.{Chat, Clock, HomeAssistant, House, ShoppingList, Timers, Weather}
   alias Orac.Chat.{Aloud, Call, Prompt, Reply, Search, Turn, Words}
   alias Orac.Claude.Model
   alias Orac.House.Room
@@ -58,8 +61,8 @@ defmodule Orac.Chat.Server do
   # a key after 2.5 seconds, and `taken` is for the case that no word comes at all, eg because Home Assistant hangs.
   #
   # `answer` is for one whole answer of Claude, and a long letter takes two minutes. The link to Claude ends by itself before
-  # that, unless something else in it hangs. Home Assistant answers a question about the weather or the shopping list at once,
-  # unless it hangs. The web needs three to ten seconds, and more when one search is not enough.
+  # that, unless something else in it hangs. Home Assistant answers a question about the weather, the shopping list or a timer at
+  # once, unless it hangs. The web needs three to ten seconds, and more when one search is not enough.
   @timing %{
     answer: 240_000,
     home_assistant: 10_000,
@@ -99,10 +102,12 @@ defmodule Orac.Chat.Server do
     :clock,
     :now,
     :ask,
+    :intent,
     :system,
     :turn,
     :step,
     :listener,
+    :heard_by,
     rooms: [],
     history: [],
     stopped?: false,
@@ -170,7 +175,8 @@ defmodule Orac.Chat.Server do
   - `:clock`: a function that sends a message to the chat after a time, in milliseconds. A test gives one of its
     own, so that time passes only when the test says so.
   - `:now`: a function that gives the time by the clock of the house, as `Orac.Clock.now/0` does.
-  - `:ask`: a function that asks Home Assistant something, as `Orac.HomeAssistant.ask/2` does.
+  - `:ask`: a function that asks Home Assistant something, as `Orac.HomeAssistant.ask/2` does. `:intent` is one for the timers, as
+    `Orac.HomeAssistant.intent/3`.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
@@ -193,6 +199,7 @@ defmodule Orac.Chat.Server do
       clock: Keyword.get(opts, :clock, &Process.send_after(self(), &1, &2)),
       now: Keyword.get(opts, :now, &Clock.now/0),
       ask: Keyword.get(opts, :ask, &HomeAssistant.ask/2),
+      intent: Keyword.get(opts, :intent, &HomeAssistant.intent/3),
       rooms: House.rooms(house)
     }
 
@@ -205,11 +212,11 @@ defmodule Orac.Chat.Server do
   @impl true
   def handle_call(:open, _from, state), do: {:reply, state.shown, used(state)}
 
-  def handle_call({:say, text, room_id}, {from, _tag}, state) do
+  def handle_call({:say, text, room_id, heard_by}, {from, _tag}, state) do
     if busy?(state) do
       {:reply, {:error, :busy}, state}
     else
-      state = state |> listen_to(from) |> hear_person(text, room_id)
+      state = %{state | heard_by: heard_by} |> listen_to(from) |> hear_person(text, room_id)
       {:reply, :ok, state |> used() |> show()}
     end
   end
@@ -500,7 +507,8 @@ defmodule Orac.Chat.Server do
   defp reply(%{listener: {listener, ref}, turn: turn} = state, {kind, words}) do
     {:voice, here} = turn.person
     did = Aloud.sentences(turn.did, state.rooms, here, state.now.())
-    text = (did ++ [turn.text, words]) |> Enum.reject(&(&1 == "")) |> Enum.join(" ")
+    said = did ++ [turn.text] ++ Aloud.questions(turn.did) ++ [words]
+    text = said |> Enum.reject(&(&1 == "")) |> Enum.join(" ")
     send(listener, {:answer, {kind, text}})
     Process.demonitor(ref, [:flush])
     %{state | listener: nil, turn: Turn.told(turn)}
@@ -556,18 +564,24 @@ defmodule Orac.Chat.Server do
   defp done(state, call, outcome),
     do: next(%{state | turn: Turn.result(state.turn, call, outcome, state.now.()), step: nil})
 
-  ## The weather and the shopping list
+  ## The weather, the shopping list and the timers
 
-  defp ask_home_assistant(%{ask: ask} = state, call) do
-    work = fn -> outcome(call, ask) end
+  defp ask_home_assistant(state, call) do
+    way = Map.take(state, [:ask, :intent, :heard_by])
+    work = fn -> outcome(call, way) end
     task = Task.Supervisor.async_nolink(Orac.Chat.Requests, work)
     set_time(%{state | step: {:home_assistant, %{task: task, call: call}}}, :home_assistant)
   end
 
-  defp outcome(%{act: :weather}, ask), do: {:weather, Weather.read(ask)}
-  defp outcome(%{act: :list, add: [], take_off: []}, ask), do: {:list, ShoppingList.read(ask)}
+  defp outcome(%{act: :weather}, %{ask: ask}), do: {:weather, Weather.read(ask)}
 
-  defp outcome(%{act: :list, add: add, take_off: take_off}, ask) do
+  defp outcome(%{act: :timer, timer: wish}, %{intent: intent, heard_by: heard_by}),
+    do: {:timer, Timers.carry_out(wish, heard_by, intent)}
+
+  defp outcome(%{act: :list, add: [], take_off: []}, %{ask: ask}),
+    do: {:list, ShoppingList.read(ask)}
+
+  defp outcome(%{act: :list, add: add, take_off: take_off}, %{ask: ask}) do
     case ShoppingList.change(add, take_off, ask) do
       {:ok, change} -> {:listed, change}
       nothing_changed -> {:list, nothing_changed}
@@ -576,6 +590,7 @@ defmodule Orac.Chat.Server do
 
   defp no_answer(%{act: :weather}), do: {:weather, {:error, :no_answer}}
   defp no_answer(%{act: :list}), do: {:list, {:error, :no_answer}}
+  defp no_answer(%{act: :timer, timer: wish}), do: {:timer, Timers.no_answer(wish)}
 
   defp home_assistant_says(%{step: {:home_assistant, %{call: call}}} = state, outcome),
     do: state |> stop_time(:home_assistant) |> show_list(outcome) |> done(call, outcome)
@@ -592,8 +607,10 @@ defmodule Orac.Chat.Server do
   ## The web
 
   # What Claude wants to ask the web comes last. When the person's own words ask for a search, nobody has to ask them.
-  defp end_aloud(%{turn: %{questions: []}} = state, history),
-    do: speak(state, {:end, {:says, ""}, history})
+  defp end_aloud(%{turn: %{questions: []} = turn} = state, history) do
+    kind = if Aloud.questions(turn.did) == [], do: :says, else: :asks
+    speak(state, {:end, {kind, ""}, history})
+  end
 
   defp end_aloud(%{listener: nil} = state, _history),
     do: end_turn(state, Turn.searched(state.turn, :no_answer).messages)
@@ -695,10 +712,10 @@ defmodule Orac.Chat.Server do
     leave_turn(state, Turn.result(state.turn, press.call, pressed, state.now.()), why)
   end
 
-  # A change of the shopping list can be out by then, so nobody knows what is on it.
+  # A change of the shopping list or of a timer can be out by then, so nobody knows what is there.
   defp leave(%{step: {:home_assistant, %{call: call}}} = state, why) do
     stop_request(state)
-    outcome = if call.act == :list, do: no_answer(call), else: why
+    outcome = if call.act in [:list, :timer], do: no_answer(call), else: why
     state = stop_time(state, :home_assistant)
     leave_turn(state, Turn.result(state.turn, call, outcome, state.now.()), why)
   end
@@ -748,6 +765,12 @@ defmodule Orac.Chat.Server do
   ## Pushes and presses
 
   defp carry_out(state, %{act: :list} = call), do: ask_home_assistant(state, call)
+
+  # A page cannot ring.
+  defp carry_out(%{heard_by: nil} = state, %{act: :timer} = call),
+    do: done(state, call, {:wrong, "Timers work by voice only."})
+
+  defp carry_out(state, %{act: :timer} = call), do: ask_home_assistant(state, call)
 
   # The house can want a yes that it did not want a moment ago, eg because a person has changed a file.
   defp carry_out(state, %{act: :push, room: room, tile: tile} = call) do
@@ -1027,6 +1050,7 @@ defmodule Orac.Chat.Server do
 
   defp subject(%{act: :weather}), do: "weather"
   defp subject(%{act: :list}), do: "shopping list"
+  defp subject(%{act: :timer}), do: "timers"
 
   # The process that waits for Claude, for Home Assistant, or for the web.
   defp stop_request(%{step: {_waits_for, %{task: task}}}), do: Task.shutdown(task, :brutal_kill)

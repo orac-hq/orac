@@ -23,10 +23,12 @@ defmodule Orac.HomeAssistant do
   Each action brings `:done` or `:refused`, unless the link goes down first.
 
   Any process can `ask/2` Home Assistant something, and that one waits for the answer. It can also get the `states/1` of rooms
-  that the link does not follow.
+  that the link does not follow, and it can use an `intent/3`, eg for a timer.
   """
 
-  alias Orac.HomeAssistant.Registry
+  require Logger
+
+  alias Orac.HomeAssistant.{Allowed, Registry}
 
   @type action :: %{service: String.t(), entity: String.t(), data: map()}
   @type report :: %{
@@ -78,6 +80,25 @@ defmodule Orac.HomeAssistant do
   end
 
   @doc """
+  Uses an intent of Home Assistant on a device, eg `HassStartTimer` on the phone that heard the person. The answer has the
+  fields from which its own assistant makes a sentence. When Home Assistant cannot do it, the trouble is its code for that, eg
+  `"failed_to_handle"`.
+
+  Only what `Orac.HomeAssistant.Allowed` has goes out.
+  """
+  @spec intent(name :: String.t(), fields :: map(), device :: String.t() | nil) ::
+          {:ok, map()} | {:error, :not_allowed | trouble()}
+  def intent(name, fields, device) do
+    if Allowed.intent?(name, fields) do
+      {link, options} = Application.fetch_env!(:orac, :home_assistant)
+      link.intent(options, name, fields, device)
+    else
+      Logger.error("Orac does not use the intent #{name} with #{inspect(Map.keys(fields))}")
+      {:error, :not_allowed}
+    end
+  end
+
+  @doc """
   Whether the person with this id is an administrator now, by the rule of Home Assistant itself: the owner, or an active
   person in its group of administrators.
 
@@ -120,6 +141,17 @@ defmodule Orac.HomeAssistant do
 
   @doc "Asks Home Assistant something, as `ask/2` does."
   @callback ask(GenServer.server(), type :: String.t(), fields :: map()) :: answer()
+
+  @doc """
+  Uses an intent, as `intent/3` does. It gets the options of the link and not its process, because Home Assistant takes an
+  intent only over HTTP.
+  """
+  @callback intent(
+              options :: keyword(),
+              name :: String.t(),
+              fields :: map(),
+              device :: String.t() | nil
+            ) :: {:ok, map()} | {:error, trouble()}
 
   @doc "Gives the states of what these rooms need, as `states/1` does."
   @callback states(GenServer.server(), [Orac.House.Plan.t()]) ::

@@ -158,6 +158,74 @@ defmodule Orac.Chat.CallTest do
     assert Call.in_order([waits, look, louder], {:page, nil}) == [louder, look, waits]
   end
 
+  describe "a call for a timer" do
+    test "success: it says what the person wants, how long, and which one" do
+      for {input, wish} <- [
+            {%{"do" => "start", "minutes" => 10}, {:start, 600, nil}},
+            {%{"do" => "start", "hours" => 1, "minutes" => 30, "name" => " pasta "},
+             {:start, 5_400, "pasta"}},
+            {%{"do" => "start", "hours" => 0.5}, {:start, 1_800, nil}},
+            {%{"do" => "start", "hours" => 24}, {:start, 86_400, nil}},
+            {%{"do" => "add", "seconds" => 30, "name" => ""}, {:add, 30, nil}},
+            {%{"do" => "take_off", "minutes" => 1}, {:take_off, 60, nil}},
+            {%{"do" => "change_to", "minutes" => 5}, {:change_to, 300, nil}},
+            {%{"do" => "stop", "name" => "10 minutes", "minutes" => 10}, {:stop, 0, "10 minutes"}}
+          ] do
+        assert %{act: :timer, room: nil, timer: timer} = read("timer", input, [])
+        assert {input, {timer.do, timer.seconds, timer.name}} == {input, wish}
+      end
+    end
+
+    test "success: Claude can call for each thing that a person can want of a timer" do
+      for what <- Call.timers() do
+        input = %{"do" => to_string(what), "minutes" => 1}
+        assert %{act: :timer, timer: %{do: ^what}} = read("timer", input, [])
+      end
+    end
+
+    test "failure: with no time, or with one that is no time or too long, it is nothing" do
+      for what <- ["start", "add", "take_off", "change_to"],
+          time <- [
+            %{},
+            %{"minutes" => 0},
+            %{"minutes" => -5},
+            %{"minutes" => "10"},
+            %{"minutes" => 10, "seconds" => nil, "hours" => "x"},
+            %{"hours" => 24, "seconds" => 1}
+          ] do
+        assert %{act: :wrong, why: why} = read("timer", Map.put(time, "do", what), [])
+        assert why == "Say how long, with hours, minutes or seconds. 24 hours is the most."
+      end
+    end
+
+    test "failure: with another wish, or with a name that is none, it hears what fits" do
+      for what <- ["snooze", nil, 7] do
+        assert %{act: :wrong, why: why} = read("timer", %{"do" => what}, [])
+
+        assert why ==
+                 "Give `do` as one of: start, time_left, add, take_off, change_to, pause, go_on, stop, stop_all."
+      end
+
+      for name <- [7, ["pasta"], String.duplicate("a", 101)] do
+        assert %{act: :wrong, why: why} = read("timer", %{"do" => "stop", "name" => name}, [])
+        assert why == "Give a name of 100 characters at most."
+      end
+    end
+
+    test "success: it asks nobody, and it comes before all others", %{rooms: rooms} do
+      timer = read("timer", %{"do" => "stop_all"}, [])
+      person = {:voice, nil}
+      refute Call.asks?(timer, person)
+      refute Call.reads?(timer)
+      refute Call.off?(timer, rooms)
+
+      add = read("shopping_list", %{"add" => ["milk"]}, [])
+      louder = press(["volume_up"], rooms)
+      weather = read("weather", %{}, [])
+      assert Call.in_order([weather, louder, add, timer], person) == [timer, add, louder, weather]
+    end
+  end
+
   test "success: a search comes after what is done at once, and before what waits for a yes" do
     [barn] =
       for plan <- plans(%{"home/barn/box.device" => @box}),

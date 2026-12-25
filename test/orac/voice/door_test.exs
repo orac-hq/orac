@@ -54,6 +54,14 @@ defmodule Orac.Voice.DoorTest do
       assert hears(1) == [{"handled", %{"text" => "How much?"}}]
     end
 
+    test "success: a timer runs on the device that it names", %{chat: chat, port: port} do
+      say_to(port, transcript(chat, "Set a timer for ten minutes", nil))
+      calls(asked(), [timer_call("start", %{"minutes" => 10})])
+      assert {"HassStartTimer", _fields, "a-device"} = takes_intent()
+      words = "Timer set for ten minutes. You get a message when it ends."
+      assert hears(1) == [{"handled", %{"text" => words}}]
+    end
+
     test "failure: it gets the words of the trouble, as something that did not work", %{
       chat: chat,
       port: port
@@ -225,9 +233,9 @@ defmodule Orac.Voice.DoorTest do
 
   defp ping(text), do: Wyoming.write({"ping", %{text: text}})
 
-  # With a puck, or from a phone.
+  # With a puck, or from a phone. Both are devices of Home Assistant.
   defp transcript({:voice, name}, text, satellite) do
-    context = %{conversation_id: name}
+    context = %{conversation_id: name, device_id: "a-device"}
     context = if satellite, do: Map.put(context, :satellite_id, satellite), else: context
     {"transcript", %{text: text, language: "en", context: context}}
   end

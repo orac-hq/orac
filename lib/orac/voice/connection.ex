@@ -75,7 +75,8 @@ defmodule Orac.Voice.Connection do
     sentence = %{
       text: text,
       conversation: context["conversation_id"],
-      satellite: context["satellite_id"]
+      satellite: context["satellite_id"],
+      device: context["device_id"]
     }
 
     case Voice.hear(sentence, state.house, state.files) do

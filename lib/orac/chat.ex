@@ -57,7 +57,7 @@ defmodule Orac.Chat do
   """
 
   alias Orac.Chat.Server
-  alias Orac.House
+  alias Orac.{House, Timers}
 
   defstruct state: :ready, lines: []
 
@@ -125,15 +125,16 @@ defmodule Orac.Chat do
   place of the answer, and nothing goes off.
 
   By voice, the text can be a yes or a no itself. There, the calling process also gets one `{:answer, answer}` for each text
-  that the chat took (`t:Orac.Voice.answer/0`).
+  that the chat took (`t:Orac.Voice.answer/0`). `heard_by` is the device that heard the person, and a timer runs there. A page is
+  none, so it has no timers.
   """
-  @spec say(id(), String.t(), String.t() | nil, GenServer.server()) ::
+  @spec say(id(), String.t(), String.t() | nil, GenServer.server(), Timers.heard_by() | nil) ::
           :ok | {:error, :busy | :too_long}
-  def say(id, text, room_id, house \\ House.Server) do
+  def say(id, text, room_id, house \\ House.Server, heard_by \\ nil) do
     cond do
       String.trim(text) == "" -> :ok
       String.length(text) > @longest_text -> {:error, :too_long}
-      true -> say_it(id, {:say, text, room_id}, house)
+      true -> say_it(id, {:say, text, room_id, heard_by}, house)
     end
   end
 
