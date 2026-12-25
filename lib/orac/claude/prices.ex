@@ -3,7 +3,7 @@ defmodule Orac.Claude.Prices do
   What Claude costs, in billionths of a US dollar. In them, each price is a whole number, so a sum of costs is exact.
 
   They are the prices of Anthropic's own API, as <https://platform.claude.com/docs/en/about-claude/pricing> had them on
-  24 December 2026. Anthropic can change them, and nothing tells Orac.
+  25 December 2026. Anthropic can change them, and nothing tells Orac.
   """
 
   @typedoc "Billionths of a US dollar."
@@ -15,6 +15,8 @@ defmodule Orac.Claude.Prices do
   # - `kept_an_hour`, `kept_five_minutes`: the same, and it goes into the cache of the API for that long.
   # - `from_cache`: a token that was in the cache.
   # - `written`: a token of the answer, or of what Claude thinks.
+  #
+  # Orac asks only the first three. The others can take over when one of these has to decline a message.
   @prices %{
     "claude-opus-5-6" => %{
       new: 4_000,
@@ -36,8 +38,46 @@ defmodule Orac.Claude.Prices do
       kept_five_minutes: 125,
       from_cache: 10,
       written: 500
+    },
+    "claude-opus-5-5" => %{
+      new: 4_000,
+      kept_an_hour: 8_000,
+      kept_five_minutes: 5_000,
+      from_cache: 200,
+      written: 20_000
+    },
+    "claude-opus-5" => %{
+      new: 5_000,
+      kept_an_hour: 10_000,
+      kept_five_minutes: 6_250,
+      from_cache: 500,
+      written: 25_000
+    },
+    "claude-opus-4-8" => %{
+      new: 5_000,
+      kept_an_hour: 10_000,
+      kept_five_minutes: 6_250,
+      from_cache: 500,
+      written: 25_000
+    },
+    "claude-sonnet-5-5" => %{
+      new: 2_000,
+      kept_an_hour: 4_000,
+      kept_five_minutes: 2_500,
+      from_cache: 100,
+      written: 10_000
+    },
+    "claude-sonnet-5" => %{
+      new: 2_000,
+      kept_an_hour: 4_000,
+      kept_five_minutes: 2_500,
+      from_cache: 200,
+      written: 10_000
     }
   }
+
+  # Anthropic can let another Claude take over than one of these. Then no cost is too low.
+  @dearest @prices |> Map.values() |> Enum.max_by(& &1.written)
 
   # US$10 for a thousand searches of the web, with each model.
   @search 10_000_000
@@ -47,10 +87,21 @@ defmodule Orac.Claude.Prices do
   @doc """
   The cost of an answer of this model. `usage` has its tokens and its searches, as the API counts them
   (`Orac.Claude.Stream.usage/1`).
+
+  When a second Claude took over, `usage` has each try of the two in `"iterations"`. The API does not charge for every try
+  that declined, and it does not say which ones. So the cost has all of them, and it can be a little too high.
   """
   @spec of(String.t(), %{String.t() => term()}) :: cost()
   def of(model, usage) do
-    price = Map.fetch!(@prices, model)
+    tries = for %{"input_tokens" => _} = one <- usage["iterations"] || [], do: one
+    tries = if tries == [], do: [usage], else: tries
+
+    Enum.sum(for one <- tries, do: of_the_tokens(one["model"] || model, one)) +
+      count(get_in(usage, ["server_tool_use", "web_search_requests"])) * @search
+  end
+
+  defp of_the_tokens(model, usage) do
+    price = Map.get(@prices, model, @dearest)
     new = count(usage["input_tokens"])
     into_cache = count(usage["cache_creation_input_tokens"])
     from_cache = count(usage["cache_read_input_tokens"])
@@ -70,8 +121,7 @@ defmodule Orac.Claude.Prices do
         from_cache * price.from_cache +
         count(usage["output_tokens"]) * price.written
 
-    tokens * times(model, new + into_cache + from_cache) +
-      count(get_in(usage, ["server_tool_use", "web_search_requests"])) * @search
+    tokens * times(model, new + into_cache + from_cache)
   end
 
   # With a long prompt, each token of Haiku costs five times as much, also a written one. What comes from the cache is a part

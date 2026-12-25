@@ -199,6 +199,15 @@ defmodule Orac.ChatTest do
       assert [%{content: [_house, %{text: "Hello"}]}] = asked().request.messages
     end
 
+    test "failure: what it wrote before it declined goes from the page too", %{chat: chat} do
+      :ok = Chat.say(chat, "Hello", nil)
+      claude = asked()
+      says(claude, "Well, ")
+      text = %{"type" => "text", "text" => "Well, "}
+      ends(claude, {:ok, %{content: [text], stop_reason: "refusal"}})
+      assert [%{kind: :person}, %{kind: :trouble, reason: :other}] = until(:ready).lines
+    end
+
     test "failure: an answer with nothing in it is trouble, and an empty one after a push is none",
          %{
            chat: chat
@@ -265,6 +274,113 @@ defmodule Orac.ChatTest do
       assert log =~ "Orac.Chat.Server crashed: FunctionClauseError"
       assert log =~ "handle_call/3"
       refute log =~ "Hello"
+    end
+  end
+
+  describe "a person who stops Claude" do
+    test "success: the words so far stay, no more come, and the chat is ready", %{chat: chat} do
+      :ok = Chat.say(chat, "Tell me a story", nil)
+      %{pid: request} = claude = asked()
+      says(claude, "Once upon a ")
+      ref = Process.monitor(request)
+      assert Chat.stop(chat) == :ok
+      assert_receive {:DOWN, ^ref, :process, ^request, :killed}
+
+      assert %{lines: [%{kind: :person}, %{kind: :claude, text: "Once upon a "}] = lines} =
+               until(:ready)
+
+      let_pass(chat, 4 * @a_minute)
+      assert Chat.open(chat) == %Chat{state: :ready, lines: lines}
+    end
+
+    test "success: Claude knows its words so far, and hears once that the person stopped it", %{
+      chat: chat
+    } do
+      :ok = Chat.say(chat, "Tell me a story", nil)
+      says(asked(), "Once upon a ")
+      :ok = Chat.stop(chat)
+      :ok = Chat.say(chat, "A shorter one", nil)
+      claude = asked()
+
+      assert [
+               %{content: [_house, %{text: "Tell me a story"}]},
+               %{role: "assistant", content: [%{"type" => "text", "text" => "Once upon a"}]},
+               %{content: [%{text: house}, %{text: "A shorter one"}]}
+             ] = claude.request.messages
+
+      assert house =~
+               "\nThe person stopped your last answer. So do nothing more for the message before"
+
+      answers(claude, "Once.")
+      until(:ready)
+      refute talk(chat, "Thank you", nil) =~ "stopped"
+    end
+
+    test "success: before the first word, the message stays, because the next one can be about it",
+         %{
+           chat: chat
+         } do
+      :ok = Chat.say(chat, "Tell me a story", nil)
+      asked()
+      :ok = Chat.stop(chat)
+      assert %{lines: [%{text: "Tell me a story"}]} = until(:ready)
+      :ok = Chat.say(chat, "I mean a joke", nil)
+
+      assert [
+               %{content: [_, %{text: "Tell me a story"}]},
+               %{content: [_, %{text: "I mean a joke"}]}
+             ] =
+               asked().request.messages
+    end
+
+    @tag in_house: [activity: "Watch Films"]
+    test "success: the keys that have not gone out stay where they are, and Claude hears so", %{
+      chat: chat
+    } do
+      :ok = Chat.say(chat, "Up, up", "home/the-den")
+      calls(asked(), [press("home/the-den", ["up", "up"]), press("home/the-den", ["ok"])])
+      assert_receive {:chat, %{lines: [_person, %{kind: :did}]}}
+      :ok = Chat.stop(chat)
+      assert %{lines: [_person, %{kind: :did, result: :failed}]} = until(:ready)
+      let_pass(chat, @a_minute)
+      assert commands() == ["DirectionUp"]
+
+      :ok = Chat.say(chat, "Down", "home/the-den")
+      assert [_up, _calls, %{content: results}, _down] = asked().request.messages
+
+      assert [
+               "Taken: 0 of 2. Then the person stopped it.",
+               "The person stopped you before this was done."
+             ] = Enum.map(results, & &1.content)
+    end
+
+    @tag in_house: [activity: "Watch Films"]
+    test "invariant: a question goes too, and a yes to it turns nothing off", %{chat: chat} do
+      question = ask_for_off(chat)
+      :ok = Chat.stop(chat)
+      assert %{kind: :ask, answer: :dropped} = List.last(until(:ready).lines)
+      :ok = Chat.answer(chat, question.id, :yes)
+      assert sent() == []
+    end
+
+    test "success: a question about the weather ends, and the next message gets its answer", %{
+      chat: chat
+    } do
+      :ok = Chat.say(chat, "Is it cold?", nil)
+      calls(asked(), [{"weather", %{}}])
+      asked_home_assistant()
+      :ok = Chat.stop(chat)
+      until(:ready)
+      :ok = Chat.say(chat, "Hello", nil)
+      answers(asked(), "Hello.")
+      assert %{lines: [_cold, %{text: "Hello"}, %{text: "Hello."}]} = until(:ready)
+    end
+
+    test "invariant: with nothing on its way, it does nothing", %{chat: chat} do
+      assert Chat.stop("a chat that nobody has used") == :ok
+      assert Chat.stop(chat) == :ok
+      assert Chat.open(chat) == %Chat{state: :ready, lines: []}
+      refute talk(chat, "Hello", nil) =~ "stopped"
     end
   end
 

@@ -173,6 +173,91 @@ defmodule Orac.Claude.StreamTest do
     assert input == %{}
   end
 
+  describe "a second Claude, after the first one had to decline" do
+    @takes_over %{
+      type: "fallback",
+      from: %{model: "claude-opus-5-6"},
+      to: %{model: "claude-opus-5-5"},
+      trigger: %{type: "refusal", category: "bio"}
+    }
+
+    test "success: the answer says who took over, and its text comes as always" do
+      events = [
+        %{
+          type: "message_start",
+          message: %{model: "claude-opus-5-5", usage: %{input_tokens: 25}}
+        },
+        %{type: "content_block_start", index: 0, content_block: @takes_over},
+        %{type: "content_block_stop", index: 0},
+        %{type: "content_block_start", index: 1, content_block: %{type: "text", text: ""}},
+        %{
+          type: "content_block_delta",
+          index: 1,
+          delta: %{type: "text_delta", text: "Lüfte gut."}
+        },
+        %{type: "content_block_stop", index: 1},
+        %{type: "message_delta", delta: %{stop_reason: "end_turn"}, usage: %{output_tokens: 5}},
+        %{type: "message_stop"}
+      ]
+
+      {pieces, stream} = read([bytes(events)])
+      assert pieces == ["Lüfte gut."]
+      assert Stream.second(stream) == "claude-opus-5-5"
+
+      assert {:ok, %{stop_reason: "end_turn", content: [takes_over, text]}} =
+               Stream.result(stream)
+
+      assert %{"type" => "fallback", "to" => %{"model" => "claude-opus-5-5"}} = takes_over
+      assert text == %{"type" => "text", "text" => "Lüfte gut."}
+    end
+
+    # The first one had thought, written a text, and called a tool. The API takes back only the text.
+    test "success: when it takes over in the middle, what the first one thought and called goes, and its text stays" do
+      {before, [_delta, _stop]} = Enum.split(@events, -2)
+
+      events =
+        before ++
+          [
+            %{type: "content_block_start", index: 4, content_block: @takes_over},
+            %{type: "content_block_stop", index: 4},
+            %{type: "content_block_start", index: 5, content_block: %{type: "text", text: ""}},
+            %{
+              type: "content_block_delta",
+              index: 5,
+              delta: %{type: "text_delta", text: " Fertig."}
+            },
+            %{type: "content_block_stop", index: 5},
+            %{
+              type: "content_block_start",
+              index: 6,
+              content_block: %{type: "tool_use", id: "toolu_3", name: "look", input: %{}}
+            },
+            %{type: "content_block_stop", index: 6},
+            %{
+              type: "message_delta",
+              delta: %{stop_reason: "tool_use"},
+              usage: %{output_tokens: 9}
+            },
+            %{type: "message_stop"}
+          ]
+
+      {pieces, stream} = read([bytes(events)])
+      assert pieces == @pieces ++ [" Fertig."]
+
+      assert {:ok, %{content: [first, %{"type" => "fallback"}, text, call]}} =
+               Stream.result(stream)
+
+      assert first == %{"type" => "text", "text" => "Ich mache lauter, für dich."}
+      assert text == %{"type" => "text", "text" => " Fertig."}
+      assert %{"type" => "tool_use", "id" => "toolu_3"} = call
+    end
+
+    test "success: with only one Claude, there is no second one" do
+      {_pieces, stream} = read([bytes(@events)])
+      assert Stream.second(stream) == nil
+    end
+  end
+
   test "failure: the API can break off with a fault in the middle" do
     error = %{type: "overloaded_error", message: "Overloaded"}
     {pieces, stream} = read([bytes(Enum.take(@events, 9) ++ [%{type: "error", error: error}])])

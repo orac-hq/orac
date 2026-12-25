@@ -19,6 +19,9 @@ defmodule Orac.Claude.Model do
   # What each new house starts with.
   @new_house "haiku"
 
+  # The API has no second Claude for the smallest one.
+  @with_a_second ~w(claude-opus-5-6 claude-sonnet-5-6)
+
   @spec of_the_page() :: String.t()
   def of_the_page, do: @page
 
@@ -40,6 +43,15 @@ defmodule Orac.Claude.Model do
 
     @voice[@new_house]
   end
+
+  @doc """
+  Whether another Claude can answer when this one has to decline a message.
+
+  The safety checks of Anthropic sometimes stop an answer to a harmless question, eg one about a poison under the sink. The
+  API itself then asks the second Claude in the same request.
+  """
+  @spec second?(String.t()) :: boolean()
+  def second?(model), do: model in @with_a_second
 
   @doc "The names that a person can choose for the voice."
   @spec names_for_the_voice() :: [String.t()]

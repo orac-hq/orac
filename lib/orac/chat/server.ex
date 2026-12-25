@@ -92,6 +92,7 @@ defmodule Orac.Chat.Server do
     :listener,
     rooms: [],
     history: [],
+    stopped?: false,
     lines: [],
     pushes: %{},
     times: %{},
@@ -205,6 +206,11 @@ defmodule Orac.Chat.Server do
 
   def handle_call({:answer, _an_old_line, _answer}, _from, state), do: {:reply, :ok, state}
 
+  def handle_call(:stop, _from, %{turn: nil} = state), do: {:reply, :ok, state}
+
+  def handle_call(:stop, _from, state),
+    do: {:reply, :ok, %{leave(state, :stopped) | stopped?: true} |> used() |> show()}
+
   # No timer of before counts any more, and nothing that comes late finds its step.
   def handle_call(:clear, _from, state) do
     stop_request(state)
@@ -215,6 +221,7 @@ defmodule Orac.Chat.Server do
         turn: nil,
         step: nil,
         history: [],
+        stopped?: false,
         lines: [],
         pushes: %{},
         times: %{}
@@ -320,11 +327,11 @@ defmodule Orac.Chat.Server do
     rooms = House.rooms(state.house)
     person = {state.medium, room_id}
     %{country: country} = House.region(state.house)
-    moment = %{time: state.now.(), zone: Clock.zone(), country: country}
+    moment = %{time: state.now.(), zone: Clock.zone(), country: country, stopped?: state.stopped?}
     turn = Turn.new(state.history, person, Prompt.message(text, rooms, person, moment))
     system = state.system || Prompt.system(rooms, state.medium)
 
-    %{state | rooms: rooms, turn: turn, system: system}
+    %{state | rooms: rooms, turn: turn, system: system, stopped?: false}
     |> add_line(%{kind: :person, text: text})
     |> ask_claude()
   end
@@ -363,10 +370,12 @@ defmodule Orac.Chat.Server do
        when reason in ["max_tokens", "model_context_window_exceeded"],
        do: trouble(state, :too_much)
 
-  # Claude can decline a message. It then declines each later one too, as long as that message is in the conversation.
-  defp hear(state, {:ok, %{stop_reason: "refusal"}}) do
+  # Claude can decline a message. It then declines each later one too, as long as that message is in the conversation. What it
+  # wrote until then is no answer.
+  defp hear(%{step: {:claude, %{line: line}}} = state, {:ok, %{stop_reason: "refusal"}}) do
     Logger.warning("Claude declined a message")
-    trouble(state, :other, state.turn.before)
+    lines = Enum.reject(state.lines, &(&1.id == line))
+    trouble(%{state | lines: lines}, :other, state.turn.before)
   end
 
   defp hear(state, {:ok, %{stop_reason: reason}}) do
@@ -551,6 +560,14 @@ defmodule Orac.Chat.Server do
     stop_request(state)
     state = stop_time(state, :weather)
     leave_turn(state, Turn.result(state.turn, call, why, state.now.()), why)
+  end
+
+  # Only a person who stops it gets here. What Claude has written so far is its answer then.
+  defp leave(%{step: {:claude, %{line: line}}} = state, _why) do
+    stop_request(state)
+    words = for %{id: ^line, text: text} <- state.lines, into: "", do: text
+    turn = Turn.finish(state.turn, [%{"type" => "text", "text" => String.trim_trailing(words)}])
+    state |> wait_no_more() |> end_turn(turn.messages)
   end
 
   defp leave(state, _nothing_waits), do: state

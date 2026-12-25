@@ -33,6 +33,10 @@ defmodule Orac.Claude.Api do
   @url "https://api.anthropic.com/v1/messages"
   @version "2026-10-21"
 
+  # When Claude has to decline a message, the API asks a second one that fits (`Orac.Claude.Model.second?/1`).
+  @second_header {~c"anthropic-beta", ~c"server-side-fallback-2026-07-01"}
+  @second %{fallbacks: "default"}
+
   # The least of all. A remote control has to answer fast, and there is little to think about.
   @effort "low"
 
@@ -65,6 +69,7 @@ defmodule Orac.Claude.Api do
 
       url = String.to_charlist(Keyword.get(opts, :url, @url))
       model = Keyword.get(opts, :model, Model.of_the_page())
+      headers = if Model.second?(model), do: [@second_header | headers], else: headers
 
       ask(%{
         http: {url, headers, ~c"application/json", body(request, model)},
@@ -80,7 +85,10 @@ defmodule Orac.Claude.Api do
 
   # The mark behind `system` is for a new chat, which begins with the same words. The other one is for the conversation.
   defp body(%{system: system, tools: tools, messages: messages}, model) do
-    Jason.encode!(%{
+    second = if Model.second?(model), do: @second, else: %{}
+
+    second
+    |> Map.merge(%{
       model: model,
       max_tokens: @longest_answer,
       stream: true,
@@ -90,6 +98,7 @@ defmodule Orac.Claude.Api do
       output_config: %{effort: @effort},
       cache_control: @keep
     })
+    |> Jason.encode!()
   end
 
   defp ask(%{try: try, timing: timing} = asked) do
@@ -183,7 +192,7 @@ defmodule Orac.Claude.Api do
         hear(asked, id, stream, so_far)
 
       {:ok, answer} ->
-        log(asked, answer, Stream.usage(stream), so_far)
+        log(asked, answer, stream, so_far)
         {:ok, answer}
 
       {:error, error} ->
@@ -195,31 +204,42 @@ defmodule Orac.Claude.Api do
 
   # The chat can end this process in the middle of an answer. So the sum of the day grows with each piece of it.
   defp count(%{spending: spending, model: model}, stream, %{cost: before} = so_far) do
-    cost = Prices.of(model, Stream.usage(stream))
+    cost = Prices.of(Stream.second(stream) || model, Stream.usage(stream))
     if cost != before, do: Spending.add(spending, cost - before)
     %{so_far | cost: cost}
   end
 
   # What it cost, and nothing of what anybody said.
-  defp log(asked, answer, usage, %{since: since, first: first, cost: cost}) do
+  defp log(asked, answer, stream, %{since: since, first: first, cost: cost}) do
+    usage = Stream.usage(stream)
+
     [new, written, read, out] =
       for name <- ~w(input cache_creation_input cache_read_input output),
           do: usage["#{name}_tokens"] || 0
 
     word = if first, do: "with its first word after #{first - since} ms", else: "with no word"
+    second = Stream.second(stream)
+    model = if second, do: "#{second}, because #{asked.model} declined", else: asked.model
 
     Logger.info(
       "Claude answered in #{now() - since} ms, #{word} (#{answer.stop_reason}). Tokens in: #{new} new, " <>
         "#{written} into its cache, #{read} from its cache. Tokens out: #{out}. " <>
-        "Model: #{asked.model}. " <>
+        "Model: #{model}. " <>
         "It cost #{Prices.words(cost)}, and today #{Prices.words(Spending.today(asked.spending))} in all"
     )
   end
 
   defp lost(reason, first) do
     Logger.warning("No answer of Claude: #{inspect(reason)}")
-    or_again(:no_internet, nil, first)
+    or_again(:no_internet, if(no_address?(reason), do: 0), first)
   end
+
+  # A home router can lose the question for an address now and then. It has the answer by the next moment, and no request has
+  # gone out, so there is nothing to wait for.
+  defp no_address?({:failed_connect, details}),
+    do: Enum.any?(details, &match?({_family, _options, :nxdomain}, &1))
+
+  defp no_address?(_reason), do: false
 
   defp refused(status, headers, body) do
     error = error(Jason.decode(body))

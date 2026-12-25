@@ -118,9 +118,11 @@ defmodule Orac.HomeAssistant.Link do
     {:noreply, if(phase == :up, do: look(state), else: state)}
   end
 
+  # The fields can have the name of the home, eg in the id of its forecast. So they are only in the detailed log. What Orac
+  # changes in Home Assistant is in each log (`Orac.HomeAssistant.Registry`).
   @impl GenServer
   def handle_call({:ask, type, fields}, from, %{phase: :up} = state) do
-    Logger.info("To Home Assistant: #{type} #{inspect(fields)}")
+    Logger.debug("To Home Assistant: #{type} #{inspect(fields)}")
     {id, state} = ask(state, &Wire.question(&1, type, fields))
     {:noreply, put_in(state.calls[id], {:question, from, & &1})}
   end

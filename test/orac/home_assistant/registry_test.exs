@@ -1,6 +1,8 @@
 defmodule Orac.HomeAssistant.RegistryTest do
   use ExUnit.Case, async: true
 
+  import ExUnit.CaptureLog
+  import Orac.HouseCase, only: [log_from: 2]
   import Orac.TestInventory
 
   alias Orac.HomeAssistant.Registry
@@ -15,6 +17,18 @@ defmodule Orac.HomeAssistant.RegistryTest do
       send(test, {type, fields})
       answer
     end
+  end
+
+  test "success: the log says what has changed in Home Assistant, and nothing when it refuses" do
+    log_from(Registry, :info)
+    things = for name <- ["lantern", "heater"], do: thing("switch.boathouse_#{name}", name, nil)
+    move = &Registry.move(things, %{id: nil, name: "Boathouse"}, [], ask(&1))
+
+    log = capture_log(fn -> move.({:ok, %{"area_id" => "boathouse"}}) end)
+    assert log =~ "Home Assistant has a new area: Boathouse"
+    assert log =~ "of Home Assistant: switch.boathouse_lantern, switch.boathouse_heater"
+
+    refute capture_log(fn -> move.({:error, "Unauthorized"}) end) =~ "oathouse"
   end
 
   describe "another area" do

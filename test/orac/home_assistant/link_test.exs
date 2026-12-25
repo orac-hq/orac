@@ -407,6 +407,16 @@ defmodule Orac.HomeAssistant.LinkTest do
               }}
   end
 
+  # Home Assistant makes that id from the name of the home, and a person can put the log into a public question.
+  test "invariant: the normal log does not name the forecast, and the detailed one has each question" do
+    log_from(Link, :debug)
+    now = %{state: "rainy", attributes: %{"supported_features" => 2}}
+    connect_and_wait(states: [state("weather.rose_cottage", now)])
+    read = fn -> {:ok, _weather} = Weather.read(&Link.ask(link(), &1, &2)) end
+    refute capture_log([level: :info], read) =~ "rose_cottage"
+    assert capture_log([level: :debug], read) =~ ~s(target: %{entity_id: "weather.rose_cottage"})
+  end
+
   describe "other rooms" do
     @describetag :capture_log
 

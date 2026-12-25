@@ -111,7 +111,13 @@ defmodule Orac.Claude.StandInTest do
 
   # Its answer to the first message of a conversation.
   defp hears(text, rooms, {medium, _room_id} = person) do
-    moment = %{time: ~N[2026-02-03 20:00:00], zone: "Europe/London", country: "GB"}
+    moment = %{
+      time: ~N[2026-02-03 20:00:00],
+      zone: "Europe/London",
+      country: "GB",
+      stopped?: false
+    }
+
     said = %{role: "user", content: Prompt.message(text, rooms, person, moment)}
     request = %{system: Prompt.system(rooms, medium), messages: [said]}
     StandIn.answer(request, fn _word -> :ok end, word_time: 0)

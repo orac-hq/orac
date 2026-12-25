@@ -76,8 +76,61 @@ defmodule Orac.Claude.ApiTest do
                  }
                ],
                "output_config" => %{"effort" => "low"},
-               "cache_control" => %{"type" => "ephemeral", "ttl" => "1h"}
+               "cache_control" => %{"type" => "ephemeral", "ttl" => "1h"},
+               "fallbacks" => "default"
              }
+    end
+
+    # The API has no second one for the smallest Claude, and it refuses a request that asks for it.
+    test "success: it asks for a second Claude, in case that this one declines, and the smallest has none",
+         %{claude: claude} do
+      for {model, header, second} <- [
+            {"claude-opus-5-6", "server-side-fallback-2026-07-01", "default"},
+            {"claude-sonnet-5-6", "server-side-fallback-2026-07-01", "default"},
+            {"claude-haiku-5-5", nil, nil}
+          ] do
+        ask(claude, model: model)
+        %{headers: headers, body: body} = served(Server.says("Yes."))
+        assert {model, headers["anthropic-beta"], body["fallbacks"]} == {model, header, second}
+        assert_receive {:answer, {:ok, _answer}}
+      end
+    end
+
+    test "success: the log and the sum of the day count the one that took over", %{claude: claude} do
+      takes_over = %{
+        type: "fallback",
+        from: %{model: "claude-opus-5-6"},
+        to: %{model: "claude-opus-5"},
+        trigger: %{type: "refusal", category: "cyber"}
+      }
+
+      [start, block, text, delta, stop] = Server.says("Yes.")
+
+      tries = [
+        %{type: "message", model: "claude-opus-5-6", input_tokens: 20, output_tokens: 0},
+        %{type: "fallback_message", model: "claude-opus-5", input_tokens: 20, output_tokens: 9}
+      ]
+
+      events = [
+        start,
+        %{type: "content_block_start", index: 0, content_block: takes_over},
+        %{block | index: 1},
+        %{text | index: 1},
+        put_in(delta.usage[:iterations], tries),
+        stop
+      ]
+
+      log =
+        info(fn ->
+          ask(claude)
+          served(events)
+
+          assert_receive {:answer,
+                          {:ok, %{content: [%{"type" => "fallback"}, %{"text" => "Yes."}]}}}
+        end)
+
+      assert log =~ "Model: claude-opus-5, because claude-opus-5-6 declined. It cost US$0.0004"
+      assert today(claude) == 20 * 4_000 + 20 * 5_000 + 9 * 25_000
     end
 
     test "success: it can ask another Claude, and that one has its own price", %{claude: claude} do
@@ -418,6 +471,17 @@ defmodule Orac.Claude.ApiTest do
       :ok = :gen_tcp.close(socket)
       ask(claude, url: "http://127.0.0.1:#{port}/v1/messages")
       assert_receive {:answer, {:error, :no_internet}}
+    end
+
+    # A name that ends like this never has an address (RFC 2606). A pause here would be longer than this test can be.
+    test "success: after a lookup that failed, the next try does not wait", %{claude: claude} do
+      log =
+        capture_log(fn ->
+          ask(claude, url: "http://claude.invalid/v1/messages", timing: [again: 3_600_000])
+          assert_receive {:answer, {:error, :no_internet}}
+        end)
+
+      assert [_before, _once, _twice, _three_times] = String.split(log, ":nxdomain")
     end
   end
 

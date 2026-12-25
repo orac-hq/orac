@@ -21,7 +21,7 @@ defmodule Orac.Chat do
   The `state` of a chat is one of these:
 
   - `:ready`: Claude waits for the person.
-  - `:thinking`: Claude answers, or the app does what Claude asked for. Only `clear/1` ends that early.
+  - `:thinking`: Claude answers, or the app does what Claude asked for. `stop/1` and `clear/1` end that early.
   - `:asking`: Claude wants to turn something off, or something else that asks first, and the app waits for a yes or a no.
     The person can write too.
 
@@ -119,6 +119,14 @@ defmodule Orac.Chat do
   @spec answer(id(), integer(), :yes | :no) :: :ok
   def answer(id, line_id, answer) when answer in [:yes, :no],
     do: ask(id, {:answer, line_id, answer}, :ok)
+
+  @doc """
+  Stops what Claude still does for the last message: its answer, the keys that have not gone out yet, and a question that is
+  open. The words so far stay, and so does all that has gone out. The chat is then `:ready`, and Claude hears with the next
+  message that the person stopped it. It does nothing when nothing is on its way.
+  """
+  @spec stop(id()) :: :ok
+  def stop(id), do: ask(id, :stop, :ok)
 
   @doc """
   Forgets all that was said, and begins again. An answer that is on its way ends, and a question that is open goes.

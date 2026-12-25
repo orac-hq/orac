@@ -43,10 +43,12 @@ defmodule Orac.Chat.Prompt do
           | :no_answer
           | :went_off
           | :new_message
+          | :stopped
 
   @typedoc """
   How many keys the devices took, of how many, and why the app stopped. `level` is the one from before, for a volume key.
-  With `:new_message`, a person who speaks said something new while a key still waited for its device.
+  With `:new_message`, a person who speaks said something new while a key still waited for its device. With `:stopped`, the
+  person at a page stopped it.
   """
   @type pressed :: %{
           taken: non_neg_integer(),
@@ -56,6 +58,7 @@ defmodule Orac.Chat.Prompt do
             | :silence
             | :never_came
             | :new_message
+            | :stopped
             | {:not_taken, String.t()}
             | {:refused, House.refusal()},
           level: 0..100 | :unknown | nil
@@ -63,9 +66,14 @@ defmodule Orac.Chat.Prompt do
 
   @typedoc """
   When a message comes, and where the house is: the time by the clock of the house, the time zone of that clock, and the
-  country, or `nil`. No town and no name of the house goes out.
+  country, or `nil`. No town and no name of the house goes out. `stopped?` says whether the person stopped the last answer.
   """
-  @type moment :: %{time: NaiveDateTime.t(), zone: String.t(), country: String.t() | nil}
+  @type moment :: %{
+          time: NaiveDateTime.t(),
+          zone: String.t(),
+          country: String.t() | nil,
+          stopped?: boolean()
+        }
 
   # ---- What is different at a page and by voice
 
@@ -376,11 +384,14 @@ defmodule Orac.Chat.Prompt do
   @spec tools(Call.medium()) :: [map()]
   def tools(medium), do: medium |> for_medium() |> tools_with()
 
+  @stopped "The person stopped your last answer. So do nothing more for the message before this one."
+
   @doc "A message of this person, with the time and the state of the rooms in front."
   @spec message(String.t(), [Room.t()], Call.person(), moment()) :: [map()]
   def message(text, rooms, {medium, room_id}, %{time: time} = moment) do
     here = here(medium, Enum.find(rooms, &(&1.id == room_id)))
-    lines = [clock(moment), here | Enum.map(rooms, &now(&1, time))]
+    stopped = if moment.stopped?, do: [@stopped], else: []
+    lines = [clock(moment)] ++ stopped ++ [here | Enum.map(rooms, &now(&1, time))]
     [text("<house>\n" <> Enum.join(lines, "\n") <> "\n</house>"), text(text)]
   end
 
@@ -615,6 +626,8 @@ defmodule Orac.Chat.Prompt do
   defp words(:no_answer),
     do: "The person did not answer, so nothing went out. Leave it as it is."
 
+  defp words(:stopped), do: "The person stopped you before this was done."
+
   defp words(:went_off),
     do: "It went off by itself before the person answered. So nothing went out."
 
@@ -622,6 +635,7 @@ defmodule Orac.Chat.Prompt do
   defp ending(:silence), do: " The app heard nothing about the others."
   defp ending(:never_came), do: " The key did not work in the time that the app waits for it."
   defp ending(:new_message), do: " The person said something new, so the app stopped."
+  defp ending(:stopped), do: " Then the person stopped it."
 
   defp ending({:not_taken, device}),
     do: " The #{device} did not take the next one, so the app stopped."

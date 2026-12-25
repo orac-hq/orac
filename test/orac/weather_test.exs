@@ -249,7 +249,7 @@ defmodule Orac.WeatherTest do
         end)
 
       for type <- ["hourly", "daily"],
-          do: assert(log =~ ~s(gives no #{type} forecast: "Service call failed"))
+          do: assert(log =~ ~s(gives no #{type} forecast: "Service call failed for the forecast"))
     end
   end
 
@@ -280,7 +280,8 @@ defmodule Orac.WeatherTest do
     end
   end
 
-  defp forecast(:refused, _entity, _type), do: {:error, "Service call failed"}
+  # The name of this one has the street, and no log gets it.
+  defp forecast(:refused, entity, _type), do: {:error, "Service call failed for #{entity}"}
 
   # One that is still empty is `nil` there.
   defp forecast(forecasts, entity, type),

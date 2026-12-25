@@ -6,7 +6,12 @@ defmodule Orac.Chat.PromptTest do
   alias Orac.Weather
 
   @no_page "No page of a room is open."
-  @moment %{time: ~N[2026-02-03 20:00:00], zone: "Europe/London", country: "GB"}
+  @moment %{
+    time: ~N[2026-02-03 20:00:00],
+    zone: "Europe/London",
+    country: "GB",
+    stopped?: false
+  }
 
   describe "what Claude knows of the made-up house" do
     setup do

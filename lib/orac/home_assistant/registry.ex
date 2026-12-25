@@ -1,12 +1,15 @@
 defmodule Orac.HomeAssistant.Registry do
   @moduledoc """
-  Changes which area of Home Assistant a thing is in. Home Assistant lets only an administrator do that.
+  Changes which area of Home Assistant a thing is in. Home Assistant lets only an administrator do that. The log says what
+  has changed.
 
   `ask` sends one question and gives the answer, as `Orac.HomeAssistant.ask/2` does.
   """
 
   alias Orac.HomeAssistant
   alias Orac.HomeAssistant.Inventory
+
+  require Logger
 
   @type ask :: (type :: String.t(), fields :: map() -> HomeAssistant.answer())
 
@@ -25,8 +28,10 @@ defmodule Orac.HomeAssistant.Registry do
   @spec move([Inventory.thing()], to(), others :: [Inventory.thing()], ask()) ::
           {:ok, Inventory.area()} | {:error, HomeAssistant.trouble()}
   def move(things, %{id: nil, name: name}, others, ask) do
-    with {:ok, %{"area_id" => id}} <- ask.("config/area_registry/create", %{name: name}),
-         do: move(things, %{id: id, name: name}, others, ask)
+    with {:ok, %{"area_id" => id}} <- ask.("config/area_registry/create", %{name: name}) do
+      Logger.info("Home Assistant has a new area: #{name}")
+      move(things, %{id: id, name: name}, others, ask)
+    end
   end
 
   def move(things, area, others, ask) do
@@ -40,7 +45,15 @@ defmodule Orac.HomeAssistant.Registry do
         error -> {:halt, error}
       end
     end)
+    |> tap(&log(&1, things))
   end
+
+  defp log({:ok, area}, things) do
+    entities = Enum.map_join(things, ", ", & &1.entity)
+    Logger.info("Now in the area #{area.name} of Home Assistant: #{entities}")
+  end
+
+  defp log(_the_person_hears_why, _things), do: :ok
 
   @doc "What Home Assistant has after `move/4`. It tells of that itself, but only about a second later."
   @spec moved(Inventory.t(), [Inventory.thing()], Inventory.area(), others :: [Inventory.thing()]) ::

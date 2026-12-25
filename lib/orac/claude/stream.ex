@@ -7,6 +7,10 @@ defmodule Orac.Claude.Stream do
   thinking. The app sends every block back with the next message. The API checks that nobody changed them, so a block
   keeps all that it came with, also what this module does not know.
 
+  When Claude has to decline a message, a second Claude can take over, also in the middle of the answer. A block of the type
+  `fallback` stands at that place. The text before it stays, because the second one goes on from there. What the first one
+  thought or began to call goes, because the API does not take that back.
+
   The events are those of version 2026-10-21 of the API. It can get new ones, and those change nothing here.
   """
 
@@ -17,6 +21,9 @@ defmodule Orac.Claude.Stream do
             usage: %{},
             written: 0,
             result: nil
+
+  # The blocks that count only for the Claude that wrote them.
+  @its_own ~w(thinking redacted_thinking tool_use)
 
   # A token has three or four letters of English, as a rule.
   @bytes_in_a_token 3
@@ -61,6 +68,16 @@ defmodule Orac.Claude.Stream do
     Map.update(usage, "output_tokens", estimate, &max(&1, estimate))
   end
 
+  @doc "The Claude that took over from the first one, eg `\"claude-opus-5-5\"`, or `nil`."
+  @spec second(t()) :: String.t() | nil
+  def second(%{blocks: blocks}) do
+    blocks
+    |> Enum.sort(:desc)
+    |> Enum.find_value(fn {_index, block} -> took_over?(block) && block["to"]["model"] end)
+  end
+
+  defp took_over?(block), do: block["type"] == "fallback"
+
   # An event has its name in a line of its own. The data has that name too, so only the data counts.
   defp data(event) do
     lines = :binary.split(event, ["\r\n", "\n"], [:global])
@@ -89,7 +106,8 @@ defmodule Orac.Claude.Stream do
     content =
       for {index, block} <- Enum.sort(stream.blocks), do: with_input(stream, index, block)
 
-    {[], %{stream | result: {:ok, %{content: content, stop_reason: stream.stop_reason}}}}
+    result = {:ok, %{content: to_send_back(content), stop_reason: stream.stop_reason}}
+    {[], %{stream | result: result}}
   end
 
   defp take(stream, %{"type" => "error", "error" => error}),
@@ -120,6 +138,11 @@ defmodule Orac.Claude.Stream do
     do: update_in(stream.blocks[index], &Map.update(&1, field, text, fn old -> old <> text end))
 
   defp longer(stream, piece), do: %{stream | written: stream.written + byte_size(piece)}
+
+  defp to_send_back(content) do
+    {second, first} = content |> Enum.reverse() |> Enum.split_while(&(not took_over?(&1)))
+    Enum.reverse(second ++ Enum.reject(first, &(&1["type"] in @its_own)))
+  end
 
   # The input of a call comes as pieces of JSON. It is whole unless the answer got too long in the middle of it, and a tool
   # with no input can have no piece at all. The reason for the end does not say that: the smaller Claude can also end its turn

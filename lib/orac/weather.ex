@@ -173,7 +173,7 @@ defmodule Orac.Weather do
         target: %{entity_id: entity},
         return_response: true
       })
-      |> entries(type)
+      |> entries(type, entity)
       |> Enum.flat_map(&of_a_time(&1, at))
     else
       []
@@ -181,12 +181,14 @@ defmodule Orac.Weather do
   end
 
   # The answer names the entity once more, and that name stays here. A forecast with nothing in it can be `nil`.
-  defp entries({:ok, %{"response" => %{} = response}}, _type),
+  defp entries({:ok, %{"response" => %{} = response}}, _type, _entity),
     do:
       for({_entity, %{"forecast" => [_ | _] = entries}} <- response, entry <- entries, do: entry)
 
-  defp entries({:error, trouble}, type) do
-    Logger.warning("Home Assistant gives no #{type} forecast: #{inspect(trouble)}")
+  # The id can have the name of the home, and people put lines of the log into a public question.
+  defp entries({:error, trouble}, type, entity) do
+    trouble = trouble |> inspect() |> String.replace(entity, "the forecast")
+    Logger.warning("Home Assistant gives no #{type} forecast: #{trouble}")
     []
   end
 
