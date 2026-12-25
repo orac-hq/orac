@@ -73,7 +73,7 @@ entity: light.living_room_lamp
 
 - **The folder** is the one of its area, eg `living-room`. Each area gets a folder, also one with nothing in it.
 - **The name** is the one in Home Assistant, without the room in front. So `Living Room Lamp` gets the file `lamp.device`, and a second one gets `lamp-2.device`.
-- **The type** comes from Home Assistant too, eg `apple-tv`. A type of your own comes first, if its line `fits` has the integration. For a plug or a switch, Orac leaves `type` out, because only you know what is in it. Write it yourself, eg `type: light` for a lamp.
+- **The type** comes from Home Assistant too, eg `apple-tv`. For a plug or a switch, Orac leaves `type` out, because only you know what is in it. Write it yourself, eg `type: light` for a lamp. For all plugs of one make, [a type of your own](#all-plugs-of-one-make) can say it.
 
 A scene and a script get no file. Neither does a thing that is hidden or disabled in Home Assistant.
 
@@ -136,7 +136,7 @@ All of this is YAML, so other programs can read it too. A panel (`.orac`) is the
 
 <!-- end -->
 
-A device needs `type` and `entity`, or `type`, `hub` and `hub name`. A plug or a switch can go without `type`. If Home Assistant calls it an outlet, it works, and Orac asks before its Off, because it can be a freezer. Orac leaves any other one alone, because it can open a door or a gate. For an outlet that does that, write `show: no`. A group needs `all` or `devices`.
+A device needs `type` and `entity`, or `type`, `hub` and `hub name`. A plug or a switch can go without `type`. If Home Assistant calls it an outlet, it works, and Orac asks before its Off, because it can be a freezer. To see what Home Assistant calls it, open the settings of the plug there, and look at `Show as`. Orac leaves any other one alone, because it can open a door or a gate. For an outlet that does that, write `show: no`. A group needs `all` or `devices`.
 
 `config/home/tv-room/samsung-tv.device`:
 
@@ -173,7 +173,7 @@ In the chat, Claude also asks before each key that can turn a TV, a player or a 
 
 ### A thing that gets hot
 
-Write `off after: 90 minutes` for an electric blanket. Orac turns it off when it has been on for so long, whoever turned it on. Its tile on the page `Devices` says until when it is on. With no such line, a thing with `type: blanket` or `type: heater` goes off after 2 hours. In the file of a group, the line counts for each thing in it, apart from one that asks first. With two times, the shorter one counts.
+Write `off after: 90 minutes` for an electric blanket, or `off after: 1 hour` for a fan heater. Orac turns it off when it has been on for so long, whoever turned it on. Its tile on the page `Devices` says until when it is on. With no such line, a thing with `type: blanket` or `type: heater` goes off after 2 hours. In the file of a group, the line counts for each thing in it, apart from one that asks first. With two times, the shorter one counts.
 
 - Only an off ends the time. It goes on while the plug is away from the Wi-Fi, and while Home Assistant or Orac starts again.
 - If somebody turns the thing off and on again while Orac does not hear it, the thing goes off too early.
@@ -202,7 +202,7 @@ type: group
 devices: living-room/ceiling, kitchen/worktop
 ```
 
-It stands at the top of the page `Rooms`. If your house has the file `home.orac`, open the group on the page `Files`, and push `Show it` and then `Save`.
+It stands at the top of the page `Rooms`. If your house has the file `home.orac`, write the name of the group into its first line. Or open the group on the page `Files`, and push `Show it` and then `Save`.
 
 ## An activity: `.activity`
 
@@ -233,7 +233,7 @@ remote: apple-tv
 before off: Back
 ```
 
-With no hub, the steps are in the file. A step can be any key of a device, but not one that changes the volume of a speaker.
+With no hub, the steps are in the file. A step is a device, by the name of its file, and a key of it. A step for a light, a plug or a group does nothing yet. No step can change the volume of a speaker.
 
 `config/home/kitchen/activities/watch-apple-tv.activity`:
 
@@ -247,6 +247,8 @@ stop:
   - apple-tv: Off
   - samsung-tv: Off
 ```
+
+With no line `name`, an activity has the name of its file, eg `Film Night` for `film-night.activity`. Its volume keys follow the line `sound` of the TV, also while a player has the other keys.
 
 A player with an entity of its own needs no file for this, because Orac makes the activity by itself. A TV brings one too, eg `Watch TV`, in a room with no player and no hub. A file with the same name takes its place, eg `watch-apple-tv.activity` for the player in `apple-tv.device`.
 
@@ -292,9 +294,9 @@ A line is a row, and a comma puts two things beside each other. Each word is one
 
 - **A key** goes by the word on it, eg `On` or `HDMI 1`.
 - **A block** is several keys that belong together, eg `Remote`.
-- **In the panel of a room**, a device or an activity goes by its name, eg `Reading Lamp`. The first line is the row of the room on the page `Rooms`. There, what goes on and off stands beside the name of the room, eg a plug, and `Lights` is always the last of these. The other lines are the page `Devices` of the room. It begins with the lights, then comes each group with its things, and then the rest in the order of the lines. The remote of the room has the activities of all lines.
-- **In `home.orac`**, the first line has what is for the whole house, eg a group. Below it, the names of the rooms give their order, as in [the one of the made-up house](../priv/made-up-house/home/home.orac). The other rooms come after them, by name. A room with nothing in it always comes last.
-- **`...`** is everything that no line names. Without it, the panel of a room shows only what it names, and a new device is on no page. The log names each such device, and its tile on the page `Files` is darker. The same goes for `home.orac`, unless it names only rooms.
+- **In the panel of a room**, a device or an activity goes by its name, eg `Reading Lamp`. The first line is the row of the room on the page `Rooms`. There, what goes on and off stands beside the name of the room, eg a plug, and `Lights` is always the last of these. The row has only what this line names, so write `Lights` too if you want it there. The other lines are the page `Devices` of the room. It begins with the lights, then comes each group with its things, and then the rest in the order of the lines. The remote of the room has the activities of all lines.
+- **In `home.orac`**, the first line has what is for the whole house, eg a group. Below it, the names of the rooms give their order, as in [the one of the made-up house](../priv/made-up-house/home/home.orac). Write the name that you see on the page, or the name of the folder. The other rooms come after them, by name. A room with nothing in it always comes last.
+- **`...`** is everything that no line names. Without it, the panel of a room shows only what it names, and a new device is on no page. The log names each such device, and its tile on the page `Files` is darker. In `home.orac`, `...` is for the groups, because the rooms are there in any case. If the first line names one group and there is no `...`, the other groups are on no page.
 - **`[PlayStation](HDMI 2)`** gives a key or a device a word of your own.
 - **A line that starts with `#`** is a note here too.
 
@@ -348,7 +350,9 @@ A type says what a kind of device can do. These come with Orac. Each name opens 
 
 <!-- end -->
 
-The last column has the integration of Home Assistant whose devices get this type by themselves.
+The last column has the integration of Home Assistant whose devices get this type by themselves. A type of your own that has the same one after `fits` comes first.
+
+A TV, a player or a box behind a hub has every key that its type can have. One that Home Assistant reaches has only the keys in the file of its type, and as a rule On, Off and the volume. So a `samsung-tv` has one key `HDMI`, and none for each socket. A `tv` has no arrows and no inputs. To add them, write the commands of its integration below `keys` and `inputs`, as in the file of `samsung-tv`.
 
 ## A type of your own: a `.device` file in `meta/types/`
 
@@ -398,6 +402,17 @@ A type has `type` when it builds on another one. It has `can` when it builds on 
 <!-- end -->
 
 Take these words for the keys of your type. Then a key stands in its place on the page, and a step of an activity can name it. A key with any other word works too, and it comes after them.
+
+### All plugs of one make
+
+If each of your plugs from TP-Link has a lamp in it, make this type. The file is `config/meta/types/lamp-plug.device`:
+
+```yaml
+type: light
+fits: tplink
+```
+
+Each new plug from TP-Link then gets `type: lamp-plug`, and it is a lamp for Orac. The files that are there already stay as they are. The word for `fits` is the last part of the address of the integration's page, eg `home-assistant.io/integrations/tplink`.
 
 ## When a line is wrong
 
