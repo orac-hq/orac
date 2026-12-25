@@ -30,7 +30,7 @@ You need a Linux computer that is always on, with [Docker and Compose](https://d
    - `HOME_ASSISTANT` stays as it is when Home Assistant runs on this same computer. If not, it is the address, eg `http://192.168.77.5:8123`. You find the number in Home Assistant, under `Settings`, `System` and `Network`. A name such as `homeassistant.local` often does not work inside Docker. If your browser opens Home Assistant only with `https`, write that address, eg `https://my-home.example.org:8123`. Orac needs a certificate there that every browser trusts, so one that you made yourself does not work.
 3. In the folder of that file, run `docker compose up --detach orac`.
 4. In a browser, open port 4650 of this computer, eg `http://my-computer.local:4650`. If the name does not work, take the address of the computer in its place. Push `Sign in with Home Assistant`, and sign in there as an administrator. You do that once, and then nobody at home has to sign in.
-5. Does Orac say "Bedroom is not set up yet." or "Orac is not set up yet."? Then your things have no area in Home Assistant. [The next part](#your-rooms) says how to give them one.
+5. Does Orac say "Bedroom is not set up yet." or "Orac is not set up yet."? Then your things have no area in Home Assistant, or they are plugs and switches that need one more line. The next two parts say what to do.
 6. Does a plug or a switch open a door, a gate or a garage in your home? Write `show: no` into its file now, as [The files of your house](#the-files-of-your-house) says. Else one push on Orac's page can open it.
 
 Everybody on your home network can then use Orac, also a guest. **Never open this port to the internet.**
@@ -49,10 +49,9 @@ Orac shows them a few seconds later.
 
 ## The files of your house
 
-Each light, plug, switch, TV, player and speaker in your rooms has a small text file, and Orac writes it. In four cases, you change that file:
+Each light, plug, switch, TV, player and speaker in your rooms has a small text file, and Orac writes it. In three cases, you change that file:
 
-- **For a plug,** because Orac does not know what is in it. Until you say it, Orac asks before it turns the plug off, because a freezer can be in it. So leave the file of a freezer as it is. Write `type: light` for a lamp, and `type: switch` for something that needs no care. With `type: heater`, for something that gets hot, Orac turns it off after 2 hours.
-- **For a switch that is no plug,** because it can open a door or a gate. With no `type` in its file, nobody can push it in Orac, and Claude cannot either. Write a `type` only if you want to push it there.
+- **For a plug or a switch,** because Orac does not know what it turns on. Write `type: light` for a lamp, also for a lamp behind a wall switch. Write `type: switch` for something that needs no care. With `type: heater`, for something that gets hot, Orac turns it off after 2 hours. Leave the file of a freezer as it is.
 - **For a box, a HomePod or a Google display,** because Orac takes it for a TV or for a player at the TV. Write `type: android-box` for a box or a stick with Android TV or Google TV, eg a Chromecast with Google TV. Then one push turns on the box and the real TV. Write `type: speaker` for a HomePod or a display.
 - **For something else than what you see.** With the line `name: Big TV`, a TV gets that name. [This page](files.md) has every line that a file can have.
 
@@ -64,7 +63,9 @@ This is how you change a file:
 
 This browser stays signed in for 30 days. From then on, `Files` and `Sign out` are behind the cog on the page `Rooms`. On a tablet that everybody uses, push `Sign out` when you are done.
 
-On the page `Files`, a darker tile is a thing that Orac shows nowhere else, eg a switch with no `type`. While a file has a mistake, the cog has a red mark.
+With no `type`, Orac is careful, because a switch can open a gate, and a plug can hold a freezer. Most of them are then only on the page `Files`, as a darker tile. Nobody can turn them on or off, and Claude cannot either. That is so with Shelly, TP-Link, Tasmota, Z-Wave and most of Zigbee. Some plugs are an outlet for Home Assistant, eg those with Matter. They are on the other pages too, and Orac asks before it turns one off.
+
+While a file has a mistake, the cog has a red mark.
 
 You can also choose which keys a thing has on its page, and in which row. [This page](first-device.md) does it with one lamp, step by step.
 
