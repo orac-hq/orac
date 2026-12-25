@@ -28,7 +28,9 @@ There is no release yet, so each fix goes into `main`. After the first release, 
 
 **But a plug or a switch can open a gate or a garage, and Orac cannot know that.** What Home Assistant calls an outlet works from the start. Any other switch does nothing until an administrator has said what it is. With the answer `It opens a door or a gate`, it is only on the page `Files`, and Claude does not see it. So give that answer before anybody pushes its tile.
 
-**A web page can hold a hidden order for Claude.** So the Claude that searches the web has no keys, and it knows nothing about your home. The Claude with the keys gets only the answer. Until your next message, Orac then asks you before each push, and before it changes your shopping list.
+**A web page can hold a hidden order for Claude.** So the Claude that searches the web has no keys, and it knows nothing about your home. The Claude with the keys gets only the answer. Until your next message, Orac then asks you before each push, and before it changes your shopping list. An answer can have links, and a link can take words of your chat to its site. Orac opens none of them by itself, and it shows no picture from an answer.
+
+**Apart from your Home Assistant, Orac talks only to Anthropic,** and only when it has your key for Claude. [The help of the app](packaging/app/DOCS.md#claude) says what goes there. Orac sends nothing to the people who make it, and its pages load nothing from another site.
 
 **Only an administrator of Home Assistant can change your files on Orac's page.** In Home Assistant OS, the page `Files` opens only in the sidebar, and not at Orac's own port. Elsewhere, eg with Docker, a person first signs in at Home Assistant. Their browser then has the page for 30 days, or until somebody pushes `Sign out`. The sign-in at the start, with which Orac gets its login, counts for that too. So push `Sign out` on a tablet that everybody uses. Only an administrator says where a new device is, and what is in a plug. Before each change, Orac asks Home Assistant if the person still has that right. The made-up house has no login, so everybody who can open it can change its files.
 
