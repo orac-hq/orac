@@ -22,13 +22,14 @@ defmodule Orac.Chat.Search do
   # The API can pause in the middle of a long search. It goes on when it gets its own words back.
   @most_parts 3
 
-  # So many pages count as the sources when the answer names none.
+  # So many pages count as the sources when nobody knows which ones Claude used.
   @first_pages 3
 
   @typedoc "A page of the web: its site, eg `\"bbc.co.uk\"`, its title, as the site gives it, and its address."
   @type source :: %{site: String.t(), title: String.t(), url: String.t()}
 
-  @type found :: %{answer: String.t(), sources: [source()]}
+  @typedoc "`cited?` says whether the answer is from these pages. Else they are only the first ones that the search found."
+  @type found :: %{answer: String.t(), sources: [source()], cited?: boolean()}
 
   @doc """
   Asks the web, and gives the answer in words for a page or for the ear.
@@ -116,7 +117,7 @@ defmodule Orac.Chat.Search do
 
     if failed? or answer == "",
       do: {:error, :other},
-      else: {:ok, %{answer: answer, sources: sources(content, results)}}
+      else: {:ok, Map.put(sources(answer, content, results), :answer, answer)}
   end
 
   # Before its last search, Claude can say that it looks. That is no answer yet.
@@ -129,8 +130,8 @@ defmodule Orac.Chat.Search do
     |> String.trim()
   end
 
-  # The pages from which the words of the answer are, in their order.
-  defp sources(content, results) do
+  # The pages from which the words of the answer are. For the ear, Claude often names one in its words and cites none.
+  defp sources(answer, content, results) do
     pages =
       for [_ | _] = pages <- results,
           %{"url" => "https://" <> _ = url} = page <- pages,
@@ -142,7 +143,7 @@ defmodule Orac.Chat.Search do
             url: url
           }
 
-    named =
+    cited =
       for %{"citations" => [_ | _] = citations} <- content,
           %{"url" => url} <- citations,
           page <- pages,
@@ -150,19 +151,25 @@ defmodule Orac.Chat.Search do
           uniq: true,
           do: page
 
-    if named == [], do: Enum.take(pages, @first_pages), else: named
+    case {cited, Enum.filter(pages, &names?(answer, &1))} do
+      {[], []} -> %{sources: Enum.take(pages, @first_pages), cited?: false}
+      {[], named} -> %{sources: named, cited?: true}
+      {cited, _named} -> %{sources: cited, cited?: true}
+    end
   end
 
   # ---- For the ear
 
-  @doc "The answer for somebody who hears it. It names a source, and it has no address in it."
+  @doc "The answer for somebody who hears it. It says where it is from, and it has no address in it."
   @spec aloud(found()) :: String.t()
-  def aloud(%{answer: answer, sources: sources}) do
+  def aloud(%{answer: answer, sources: sources, cited?: cited?}) do
     words = Enum.reduce(sources, plain(answer), &without_site/2)
 
-    if sources == [] or names_a_site?(words) or Enum.any?(sources, &names?(words, &1)),
-      do: words,
-      else: "#{words} That is from #{name(hd(sources))}."
+    cond do
+      sources == [] or names_a_site?(words) or Enum.any?(sources, &names?(words, &1)) -> words
+      cited? -> "#{words} That is from #{name(hd(sources))}."
+      true -> "#{words} That is from the web."
+    end
   end
 
   # Claude writes no markup and no address here, as a rule.
@@ -178,13 +185,20 @@ defmodule Orac.Chat.Search do
   defp without_site(%{site: site} = source, text),
     do: String.replace(text, ~r{\b(www\.)?#{Regex.escape(site)}\b(/[^\s).,]*)?}i, name(source))
 
-  defp names_a_site?(words), do: words =~ ~r/\baccording to\b|(['’]s|official) (web)?site\b/iu
+  # Eg "According to the BBC", "The museum's site" and "The NHS website", and not "The website".
+  defp names_a_site?(words) do
+    words =~ ~r/\baccording to\b|(['’]s|official) (web)?site\b/iu or
+      words =~ ~r/\b(?!(The|This|That|One|No) )\p{Lu}[\p{L}\p{N}]* (web)?site\b/u
+  end
 
-  # A name has a capital letter somewhere. So the words "in time" do not name a site that is called "Time".
+  # A name has a capital letter somewhere. So the words "in time" do not name a site that is called "Time". A site has its name in
+  # one word, eg tvguide.co.uk, and people write "TV Guide".
   defp names?(words, %{site: site} = source) do
+    in_words = site |> word() |> String.graphemes() |> Enum.map_join(" ?", &Regex.escape/1)
+
     for(
-      name <- [name(source), word(site)],
-      do: Regex.scan(~r/\b#{Regex.escape(name)}\b/iu, words)
+      name <- [Regex.escape(name(source)), in_words],
+      do: Regex.scan(~r/\b#{name}\b/iu, words)
     )
     |> List.flatten()
     |> Enum.any?(&(&1 != String.downcase(&1)))

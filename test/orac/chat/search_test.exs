@@ -103,6 +103,7 @@ defmodule Orac.Chat.SearchTest do
                {:ok,
                 %{
                   answer: "It closes at six.",
+                  cited?: true,
                   sources: [
                     %{
                       site: "sciencemuseum.org.uk",
@@ -113,10 +114,18 @@ defmodule Orac.Chat.SearchTest do
                 }}
     end
 
+    # For the ear, Claude mostly says where the answer is from, and gives no citation.
+    test "success: a page can also be named in the words alone" do
+      content = [found([@museum, @news]), text("The BBC says that it closes at six.")]
+
+      assert {:ok, %{sources: [%{site: "bbc.co.uk"}], cited?: true}} =
+               search([{:ok, ends(content)}])
+    end
+
     test "success: when it names no page, the first three that it found are the sources" do
       pages = for n <- 1..4, do: %{@museum | "url" => "https://example.org/#{n}"}
       content = [found(pages), text("At six.")]
-      assert {:ok, %{sources: sources}} = search([{:ok, ends(content)}])
+      assert {:ok, %{sources: sources, cited?: false}} = search([{:ok, ends(content)}])
 
       assert for(%{url: url} <- sources, do: url) ==
                for(n <- 1..3, do: "https://example.org/#{n}")
@@ -194,7 +203,8 @@ defmodule Orac.Chat.SearchTest do
             "The museum's site says that it closes at six.",
             "According to the BBC, it closes at six.",
             "The Science Museum closes at six today.",
-            "BBC News says that it closes at six."
+            "BBC News says that it closes at six.",
+            "The Prime Minister's Office website says that it closes at six."
           ],
           do: assert(aloud(words) == words)
     end
@@ -215,6 +225,22 @@ defmodule Orac.Chat.SearchTest do
         page = %{@museum | "url" => url, "title" => title}
         assert aloud("At six.", [page]) == "At six. That is from #{name}."
       end
+    end
+
+    # Orac said "That is from Wikipedia" after such an answer, because that was the first page of the search.
+    test "invariant: with no citation, Orac names no page of which nobody knows whether the answer is from it" do
+      guide = %{@museum | "url" => "https://www.tvguide.co.uk/1", "title" => "Tonight on BBC One"}
+
+      for {words, aloud} <- [
+            {"TV Guide says that it begins at six.", "TV Guide says that it begins at six."},
+            {"It begins at six.", "It begins at six. That is from the web."}
+          ],
+          do: assert(aloud(words, [@museum, guide], []) == aloud)
+    end
+
+    test "success: the word website alone is no name of a site" do
+      assert aloud("The website says at six.") ==
+               "The website says at six. That is from Science Museum."
     end
 
     test "success: a common word is no name of a site" do
@@ -247,8 +273,10 @@ defmodule Orac.Chat.SearchTest do
     Search.ask(@question, :page, moment, link, fn _piece -> :ok end)
   end
 
-  defp aloud(words, pages \\ [@museum, @news]) do
-    {:ok, found} = search([{:ok, ends([found(pages), text(words, pages)])}])
+  defp aloud(words, pages \\ [@museum, @news]), do: aloud(words, pages, pages)
+
+  defp aloud(words, pages, cited) do
+    {:ok, found} = search([{:ok, ends([found(pages), text(words, cited)])}])
     Search.aloud(found)
   end
 

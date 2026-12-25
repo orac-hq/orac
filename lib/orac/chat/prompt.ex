@@ -224,10 +224,10 @@ defmodule Orac.Chat.Prompt do
     how_it_searches:
       "The app asks the person first, if it has to, and it says the answer itself.",
     found: """
-    Somebody hears your answer, and sees no screen. So write one sentence, or two when the question needs
-    them, in the language of the question. Say in it where that is from, with the name that people use, eg
-    "The museum's site says that it closes at ten to six." or "According to the BBC, it was a draw." Never
-    say an address.
+    Somebody hears your answer, and sees no screen. So write one sentence, or two short ones when the
+    question needs them, with 40 words at most in all, in the language of the question. Leave out what
+    they did not ask for. Say where it is from, with the name that people use, eg "The museum's site says
+    that it closes at ten to six." or "According to the BBC, it was a draw." Never say an address.
 
     #{@for_the_ear}\
     """,

@@ -96,6 +96,9 @@ defmodule Orac.Chat.Turn do
       for %{"type" => "tool_use"} = block <- content,
           do: %{Call.read(block, rooms) | after_search?: turn.searched?}
 
+    # An early call often says that there is more to answer, and means the next call. So only the word of the last one counts.
+    more? = match?(%{more?: true}, List.last(calls))
+    calls = if more?, do: calls, else: Enum.map(calls, &%{&1 | more?: false})
     written? = written_call?(content)
 
     %{
@@ -104,7 +107,7 @@ defmodule Orac.Chat.Turn do
         calls: Call.in_order(calls, turn.person),
         results: %{},
         text: if(written?, do: "", else: text(content)),
-        goes_on?: written? or Enum.any?(calls, & &1.more?),
+        goes_on?: written? or more?,
         answers: turn.answers + 1
     }
   end

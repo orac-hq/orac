@@ -604,6 +604,17 @@ defmodule Orac.VoiceTest do
       assert heard() == {:asks, "Reading Lamp on. " <> @may_i}
     end
 
+    # The smaller Claude says of the lamp that there is more to answer, and it means the search.
+    test "success: with the search in the same answer, Claude is not asked for more words",
+         context do
+      hear(context, "Turn on the reading lamp, and look up when the museum closes")
+      {press, input} = turns("reading-lamp", "power_on")
+      calls(asked(), [{press, Map.put(input, "more_to_answer", true)}, search(@question)])
+      goes_on(context, "light.barn_reading_lamp")
+      finds(asked(), "The museum's site says at six.")
+      assert heard() == {:says, "Reading Lamp on. The museum's site says at six."}
+    end
+
     test "success: a question before an Off comes first, and the search after it", context do
       hear(context, "When does the museum close? And turn the freezer off.")
       calls(asked(), [search(@question), turns("freezer", "power_off")])
