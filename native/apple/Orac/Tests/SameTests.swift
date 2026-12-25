@@ -51,28 +51,33 @@ final class SameTests: XCTestCase {
     XCTAssertEqual(Set(states.map { String($0.1) }), Set(Key.State.allCases.map(\.rawValue)))
   }
 
-  /// What a tile is for the app, when it is not a thing: an Off or an activity.
-  private var tiles: [String] {
+  /// What a tile is for the app, when it is not a thing: an Off, an activity, or
+  /// both.
+  private var tiles: [[String]] {
     get throws {
       let keys = try text("lib/orac_web/app_keys.ex")
-      return keys.matches(of: /defp is\(%Tile.*do: \["(\w+)"\]/).map { String($0.1) }
+      let part = try XCTUnwrap(keys.firstMatch(of: /(?s)defp is\(%Tile.+defp is\(%Device/)).0
+      return part.matches(of: /\[("[^\]]+)\]/).map { words in
+        words.1.matches(of: /"(\w+)"/).map { String($0.1) }
+      }
     }
   }
 
   func testTheAppKnowsAnActivityAndAnOff() throws {
-    let types = try tiles
-    let known = types.map {
-      Key(house: "", path: "", name: "", room: "", roomPath: "", types: [$0])
+    let tiles = try tiles
+    XCTAssertEqual(Set(tiles), [["off"], ["activity"], ["off", "activity"]])
+    let known = tiles.map {
+      Key(house: "", path: "", name: "", room: "", roomPath: "", types: $0)
     }
-    XCTAssertEqual(known.map(\.isOff), [true, false], "\(types)")
-    XCTAssertEqual(known.map(\.isActivity), [false, true], "\(types)")
+    XCTAssertEqual(known.map(\.isOff), tiles.map { $0.contains("off") })
+    XCTAssertEqual(known.map(\.isActivity), tiles.map { $0.contains("activity") })
   }
 
   func testEachPictureOfAKeyIsForATypeThatOracHas() throws {
     let files = Self.repo.appending(path: "priv/types").path()
     let types = try FileManager.default.contentsOfDirectory(atPath: files)
       .map { String($0.prefix { $0 != "." }) }
-    XCTAssertEqual(Set(Key.pictures.keys).subtracting(try tiles + types), [])
+    XCTAssertEqual(Set(Key.pictures.keys).subtracting(try tiles.joined() + types), [])
   }
 
   func testTheAppAsksAtEachPortThatOracTakes() throws {

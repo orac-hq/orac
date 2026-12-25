@@ -1,7 +1,7 @@
 defmodule OracWeb.AppControllerTest do
   use OracWeb.ConnCase, async: true
 
-  alias Orac.Files
+  alias Orac.{Files, HouseCase}
   alias Orac.House.Plan
   alias OracWeb.{TestHouse, ThisHouse}
 
@@ -64,6 +64,25 @@ defmodule OracWeb.AppControllerTest do
                "Freezer" => {["switch"], "off"},
                "Evening" => {["group"], "off"},
                "Lights" => {["group", "light"], "on"}
+             }
+    end
+
+    # It shows as an Off does, and a person asks for it by its name.
+    test "success: an activity that only turns things off is an activity and an Off", context do
+      files = %{
+        "home/The Hut/telly.device" => "type: samsung-tv\nentity: media_player.hut_telly",
+        "home/The Hut/activities/good-night.activity" => "start:\n  - telly: Off"
+      }
+
+      house = TestHouse.start(context.test, rooms: HouseCase.plans(files))
+      on = %{state: "on", attributes: %{}}
+      TestHouse.report(house, {:state, "media_player.hut_telly", on})
+      hut = keys(context.conn, house)["The Hut"]
+
+      assert Map.new(hut, &{&1["name"], &1["is"]}) == %{
+               "Good Night" => ["off", "activity"],
+               "Watch Telly" => ["activity"],
+               "Off" => ["off"]
              }
     end
 

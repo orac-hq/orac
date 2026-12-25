@@ -232,6 +232,20 @@ final class KeyTests: XCTestCase {
     }
   }
 
+  /// Eg "Good Night". It has the picture of an Off, and as little to turn off.
+  func testAnActivityThatOnlyTurnsThingsOffShowsAsAnOff() async throws {
+    let night = """
+      {"id": "home/den/good-night", "name": "Good Night", "is": ["off", "activity"], "state": "on"}
+      """
+    try await opened(
+      "home", rooms: #"[{"id": "home/den", "name": "The Den", "keys": [\#(night)]}]"#)
+    let key = try await key("Good Night")
+    let isLit = await ring.now(key).isLit
+    XCTAssertFalse(isLit)
+    XCTAssertEqual(key.picture, "power")
+    XCTAssertNil(key.turn(from: true))
+  }
+
   // MARK: A push
 
   private func said(_ state: String, _ more: String = "") -> MadeUpOrac.Answer {

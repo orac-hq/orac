@@ -8,13 +8,15 @@ defmodule OracWeb.AppKeys do
 
   - `id`: the path of its file, eg `"home/kitchen/worktop"`.
   - `name`: its name from the files of the house.
-  - `is`: what it is, as in `Orac.House.Device`. An activity is an `"activity"`, and an Off is an `"off"`. The app takes the
-    first word that it has a picture for. On the Lock Screen, a key has nothing but this picture.
+  - `is`: what it is, as in `Orac.House.Device`. An activity is an `"activity"`, and the Off of a room is an `"off"`. An
+    activity that only turns things off, eg `Good Night`, is both. The app takes the first word that it has a picture for. On
+    the Lock Screen, a key has nothing but this picture.
   - `state`: as in `Orac.House.Device`.
   """
 
   require Logger
 
+  alias Orac.Chat.Call
   alias Orac.House
   alias Orac.House.{Device, Room, Tile}
   alias OracWeb.{Question, Tiles}
@@ -144,13 +146,17 @@ defmodule OracWeb.AppKeys do
   @doc "The key for this thing of the room, as it is now."
   @spec key(Room.t(), Tile.t() | Device.t()) :: t()
   def key(room, thing),
-    do: %{id: thing.id, name: thing.name, is: is(thing), state: state(thing, room)}
+    do: %{id: thing.id, name: thing.name, is: is(thing, room), state: state(thing, room)}
 
   # A lamp says for itself whether it answers. An activity does not, so there the room says it.
   defp state(%Tile{}, %Room{answering?: false}), do: :no_answer
   defp state(thing, room), do: Tiles.state(thing, room)
 
-  defp is(%Tile{turns_off?: true}), do: ["off"]
-  defp is(%Tile{}), do: ["activity"]
-  defp is(%Device{is: is}), do: is
+  defp is(%Tile{turns_off?: true} = tile, room) do
+    push = %Call{id: tile.id, act: :push, room: room, tile: tile}
+    if Call.room_off?(push), do: ["off"], else: ["off", "activity"]
+  end
+
+  defp is(%Tile{}, _room), do: ["activity"]
+  defp is(%Device{is: is}, _room), do: is
 end

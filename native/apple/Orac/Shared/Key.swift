@@ -55,8 +55,10 @@ struct Key: AppEntity, Codable, Hashable {
   /// The id of a house has no `/` in it.
   var id: String { "\(house)/\(path)" }
 
-  var isOff: Bool { types == ["off"] }
-  var isActivity: Bool { types == ["activity"] }
+  /// The `Off` of a room. An activity that only turns things off, eg `Good Night`,
+  /// is an Off too.
+  var isOff: Bool { types.first == "off" }
+  var isActivity: Bool { types.last == "activity" }
 
   /// How to push a key that shows on or off. What it shows can be old: the system
   /// asks for the state after a push on this device and after the app, and not
