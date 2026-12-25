@@ -8,6 +8,8 @@ defmodule OracWeb.Buttons do
 
   The small keyboard of the handheld sends the same codes as the buttons above it. So its letter A does
   what the button A does.
+
+  Only on the handheld is Tab a button. On a computer, it leads from part to part, as on any other page (assets/js/tab.js).
   """
 
   alias Orac.House.{Key, Panel}
@@ -298,7 +300,9 @@ defmodule OracWeb.Buttons do
     (used(@keys) ++ used(@buttons) ++ @spare) |> Enum.uniq() |> Enum.map_join(" ", &code/1)
   end
 
-  @doc "The codes that the page takes for itself on this screen. The browser never sees them there."
+  @doc """
+  The codes that the page takes for itself on this screen. The browser never sees them there, except Tab on a computer.
+  """
   @spec taken(screen()) :: String.t()
   def taken(screen) when screen in @forms, do: if(@back[screen], do: "Escape", else: "")
   def taken(_screen), do: codes()

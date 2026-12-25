@@ -1,3 +1,5 @@
+import {pushesHere} from "./tab"
+
 // What the fields for words have in common: the one of the chat (./chat.js), the one for a text on the television (./type.js),
 // the name and the text of a file (./file_text.js), and the name of a new room (./new_room.js).
 
@@ -25,9 +27,9 @@ const WORDS = ["Enter", "Backspace", "Delete", "ArrowLeft", "ArrowRight"]
 // The chat takes every letter, also when a person touched something else last. But while Claude asks, A and B are the
 // answer, until a person touches the field. The remote has a use for the letters too. So there they are words only while a
 // person writes, and then every other key is quiet as well.
-export const writes = ({key, code}) => {
-  const words = field()
-  if (!words) return false
+export const writes = event => {
+  const words = field(), {key, code} = event
+  if (!words || pushesHere(event)) return false
 
   const inHand = words === document.activeElement
   if (words.closest(".type")) return inHand && !WAYS_OUT.includes(code)

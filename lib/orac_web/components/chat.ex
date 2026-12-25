@@ -46,7 +46,8 @@ defmodule OracWeb.Chat do
         <.icon name="again" class="h-6" />
       </button>
     </header>
-    <section id="lines" class="lines" aria-live="polite" phx-hook="Lines">
+    <%!-- Up and Down scroll the lines from each place on this page, so Tab goes past them. --%>
+    <section id="lines" class="lines" aria-live="polite" tabindex="-1" phx-hook="Lines">
       <p
         :if={@chat.lines == []}
         id="who"

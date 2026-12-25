@@ -30,6 +30,7 @@ const PARTS = "button:enabled, label.tile"
 const ASK_WAITS = 60_000
 
 import {hear, tell} from "./native_app"
+import {byTab, leadsOn, pointsBy, pushesHere} from "./tab"
 import {writes} from "./writing"
 
 // A person pushed a key outside the page, eg on the Lock Screen, and it needs a yes. The native app says that as soon as the
@@ -94,6 +95,8 @@ export default {
   },
 
   buttonDown(event) {
+    if (leadsOn(event)) return
+
     const {code, repeat, ctrlKey, metaKey, altKey} = event
     // Cmd+R and the like stay with the browser. A keyboard on the glass can give no code at all.
     if (ctrlKey || metaKey || altKey || !code || !this.el.dataset.codes.split(" ").includes(code)) return
@@ -101,20 +104,36 @@ export default {
     // A button that opened the chat can still be down, and it writes nothing.
     if (this.down.has(code)) return event.preventDefault()
     if (writes(event)) return
+    if (pushesHere(event)) return this.pushHere(event)
 
     // Else Enter would also push the button that a finger touched last.
     event.preventDefault()
     if (repeat) return
 
-    // From now on a person looks for the ring, also on a screen that shows none (assets/css/app.css).
-    document.documentElement.classList.add("by-keys")
     const parts = [...document.querySelectorAll(`[data-codes~="${code}"]:enabled`)]
     // This would push what has the ring now, and the person has not seen that yet.
-    if (this.justAsked() && parts.some(part => "ring" in part.dataset)) return
+    const unseen = (byTab() || this.justAsked()) && parts.some(part => "ring" in part.dataset)
+    // From now on a person looks for the ring, also on a screen that shows none (assets/css/app.css). Up and Down scroll the
+    // chat, which has no ring, and there the place of Tab stays.
+    if (!byTab() || parts.length > 0 || document.querySelector("[data-ring]")) pointsBy("keys")
+    if (unseen) return
 
     // The app can be ahead of the page. So it hears which card about a new device the person saw.
     const question = document.querySelector("[data-question]")?.dataset.question ?? null
     this.press(code, parts, {down: "button_down", up: "button_up", payload: {code, question}}, event)
+  },
+
+  // Tab has led a person to this part. The browser itself opens a link. A key of a remote goes down and up with the key of the
+  // keyboard, and any other part gets a click.
+  pushHere(event) {
+    const part = document.activeElement, again = event.repeat || this.justAsked()
+    if (part.matches("a") && !again) return
+
+    event.preventDefault()
+    if (again || !part.matches("button:enabled")) return
+
+    this.press(event.code, [part], this.told(part), event)
+    if (!part.dataset.key) part.click()
   },
 
   buttonUp(event) {
@@ -180,7 +199,7 @@ export default {
 
   fingerDown(event) {
     const {target, button, pointerId, isPrimary} = event
-    document.documentElement.classList.remove("by-keys")
+    pointsBy("finger")
     if (isPrimary) this.firstFinger()
     if (this.tooSoon(event)) return this.fingers.set(pointerId, null)
 

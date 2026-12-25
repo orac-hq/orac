@@ -443,6 +443,28 @@ defmodule OracWeb.HouseLiveTest do
              )
     end
 
+    # On a computer, the parts stand in this order from left to right, and Tab goes from one to the next.
+    test "success: the name of a room comes first, then its activities, and then what goes on and off",
+         %{conn: conn, test: test} do
+      house = TestHouse.start(test)
+
+      in_the_den = %{
+        "home/The Den/lamp.device" => "type: light\nentity: light.den",
+        "home/The Den/The Den.orac" => "Lights, Watch TV, Off\n..."
+      }
+
+      TestHouse.change_files(house, &Map.merge(&1, in_the_den))
+      TestHouse.switched(house, "light.den", "on")
+      page = open(conn, house, "/rooms")
+
+      assert attributes(page, row("home/the-den", "button"), "id") == [
+               "remote-home/the-den",
+               "tile-home/the-den-home/the-den/watch-tv",
+               "tile-home/the-den-home/the-den/off",
+               "tile-home/the-den-home/the-den/lights"
+             ]
+    end
+
     # By this name the style sheet gives them a shade of their own (assets/css/app.css).
     test "success: the activities and the Off of a room look alike, and what has a switch does not",
          %{conn: conn, test: test} do

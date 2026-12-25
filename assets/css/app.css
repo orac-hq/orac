@@ -95,6 +95,13 @@
   --until-down: 3s;
 }
 
+/* A screen with buttons beside it. Tab is one of them there (assets/js/tab.js). */
+:root {
+  @variant buttons {
+    --has-buttons: yes;
+  }
+}
+
 /* What the clock, the camera and the home bar of a phone take at each edge. In the app of Home Assistant they stand around
    its page, which leaves room for them. So there they take nothing from the page of Orac, until Home Assistant gives it that
    room (assets/js/edges.js). */
@@ -536,12 +543,13 @@ body {
   }
 
   .rocker {
+    --corner: 1.25rem;
     container-type: size;
     display: grid;
     grid-template-rows: repeat(3, minmax(0, 1fr));
     gap: 2px;
     min-height: 0;
-    border-radius: 1.25rem;
+    border-radius: var(--corner);
     overflow: hidden;
   }
 
@@ -949,6 +957,7 @@ body {
     }
 
     & > .tiles {
+      order: 1;
       flex: 0 0 100%;
     }
   }
@@ -1012,10 +1021,6 @@ body {
         max-width: calc(25% - 0.28125rem);
         min-height: 3.375rem;
       }
-    }
-
-    & > :where(.switches) {
-      order: 1;
     }
   }
 
@@ -1285,10 +1290,6 @@ body {
 
       & > :is(.switches, .tiles) {
         display: contents;
-      }
-
-      & > .switches > * {
-        order: 1;
       }
 
       /* Here, the name says how wide the tile is. */
@@ -1831,9 +1832,34 @@ body {
     }
   }
 
-  /* Tab does not go from part to part here, so the ring alone shows where a person is. */
-  button:focus-visible {
+  /* The browser also gives the focus to a part by itself, eg to an answer on a card. Then the ring alone shows what a push is
+     for. */
+  :focus-visible:not(input, textarea) {
     outline: none;
+  }
+
+  /* The part where Tab has led a person (assets/js/tab.js). A field for words has a look of its own. */
+  .by-tab :is(:focus:not(input, textarea), .pick:has(:focus)) {
+    outline: 3px solid var(--color-quiet);
+    outline-offset: 2px;
+
+    .ask & {
+      outline-color: var(--color-edge);
+    }
+  }
+
+  /* The panel and its blocks cut off what stands round a key. So the sign is inside the key, in the colour of its letters. */
+  .by-tab .key:focus {
+    outline-color: currentcolor;
+    outline-offset: -5px;
+
+    .rocker > &:first-child {
+      border-radius: var(--corner) var(--corner) 0 0;
+    }
+
+    .rocker > &:last-child {
+      border-radius: 0 0 var(--corner) var(--corner);
+    }
   }
 
   button {
@@ -2363,12 +2389,6 @@ body {
     & > .name-key {
       flex: none;
       min-height: 2.75rem;
-    }
-
-    /* No button does anything here, so Tab goes from part to part, as on any other page. */
-    & :is(button:focus-visible, .pick:has(:focus-visible)) {
-      outline: 3px solid var(--color-quiet);
-      outline-offset: 2px;
     }
   }
 
@@ -3146,11 +3166,6 @@ body {
       background: #fff;
       box-shadow: inset 0 0 0 2px var(--color-edge);
       font-size: max(16px, 1.1875rem);
-    }
-
-    & > .tile:focus-visible {
-      outline: 3px solid var(--color-edge);
-      outline-offset: 2px;
     }
   }
 

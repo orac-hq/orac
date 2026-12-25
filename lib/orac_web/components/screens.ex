@@ -468,13 +468,13 @@ defmodule OracWeb.Screens do
         number={@number}
         here?={@here?}
       />
-      <div :if={@switches != []} class="switches">
-        <.item :for={item <- @switches} item={item} form="small" ring={@ring} refused={@refused} />
-      </div>
       <p :if={@nothing == :no_tiles} class="sr-only">No activities yet</p>
       <div :if={@tiles != [] or @nothing == :no_answer} class="tiles">
         <p :if={@nothing == :no_answer} class="not-answering">Not answering</p>
         <.item :for={item <- @tiles} item={item} ring={@ring} refused={@refused} />
+      </div>
+      <div :if={@switches != []} class="switches">
+        <.item :for={item <- @switches} item={item} form="small" ring={@ring} refused={@refused} />
       </div>
     </section>
     """
