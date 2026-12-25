@@ -74,6 +74,16 @@ defmodule OracWeb.ChatTest do
              ["example.org Tides", "example.org Moon", "bbc.co.uk"]
   end
 
+  # It begins a part again from its first word, each time that the part changes.
+  test "success: a screen reader gets each part of an answer when that part is whole" do
+    page = claude("At six.\n\n- Boots\n- A co", [], state: :thinking)
+    assert texts(page, ".line-claude > :not([aria-hidden=true])") == ["At six."]
+    assert texts(page, ".line-claude > [aria-hidden=true]") == ["- Boots- A co"]
+
+    page = claude("At six.\n\n- Boots\n- A coat", [], state: :ready)
+    assert find(page, ".line-claude [aria-hidden=true]") == []
+  end
+
   # Below an answer that still grows, they would move under the finger.
   test "invariant: the pages of an answer stand there as soon as it is whole" do
     source = %{site: "example.org", title: "Tides", url: "https://example.org/1"}

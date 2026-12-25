@@ -120,11 +120,16 @@ defmodule OracWeb.Chat do
   defp line(%{line: %{kind: :person}} = assigns),
     do: ~H|<p id={"line-#{@line.id}"} class="line-person">{@line.text}</p>|
 
-  # While an answer still grows, what stands below it would move under the finger.
+  # While an answer still grows, what stands below it would move under the finger. And a screen reader begins a part again from
+  # its first word each time that the part changes. So it gets the last part when that one is whole.
   defp line(%{line: %{kind: :claude}} = assigns) do
+    {whole, growing} = assigns.line.text |> Answer.blocks() |> split(assigns.grows?)
+    assigns = assign(assigns, whole: whole, growing: growing)
+
     ~H"""
     <div id={"line-#{@line.id}"} class="line-claude">
-      <.block :for={block <- Answer.blocks(@line.text)} block={block} />
+      <.block :for={block <- @whole} block={block} />
+      <.block :for={block <- @growing} block={block} aria-hidden="true" />
     </div>
     <div :if={@line.sources != [] and not @grows?} id={"sources-#{@line.id}"} class="sources">
       <.source :for={source <- @line.sources} source={source} others={@line.sources -- [source]} />
@@ -171,6 +176,9 @@ defmodule OracWeb.Chat do
   defp line(%{line: %{kind: :trouble}} = assigns),
     do: ~H|<.trouble id={"line-#{@line.id}"}>{Words.trouble(@line.reason)}</.trouble>|
 
+  defp split(blocks, true), do: Enum.split(blocks, -1)
+  defp split(blocks, false), do: {blocks, []}
+
   attr :id, :string, required: true
   attr :rest, :global
   slot :inner_block, required: true
@@ -211,18 +219,19 @@ defmodule OracWeb.Chat do
       ~H|<a href={@to} title={@title} target="_blank" rel="noreferrer">{render_slot(@inner_block)}</a>|
 
   attr :block, :any, required: true, doc: "as `OracWeb.Answer` gives it"
+  attr :rest, :global
 
   # The page keeps the ends of the lines in a paragraph (`.line-claude` in assets/css/app.css). So none can come in here.
   defp block(%{block: {:paragraph, words}} = assigns) do
     assigns = assign(assigns, words: words)
-    ~H|<p><.words words={@words} /></p>|
+    ~H|<p {@rest}><.words words={@words} /></p>|
   end
 
   defp block(%{block: {:marks, points}} = assigns) do
     assigns = assign(assigns, points: points)
 
     ~H"""
-    <ul role="list"><.point :for={point <- @points} point={point} /></ul>
+    <ul role="list" {@rest}><.point :for={point <- @points} point={point} /></ul>
     """
   end
 
@@ -230,7 +239,7 @@ defmodule OracWeb.Chat do
     assigns = assign(assigns, points: points)
 
     ~H"""
-    <ol role="list"><.point :for={point <- @points} point={point} /></ol>
+    <ol role="list" {@rest}><.point :for={point <- @points} point={point} /></ol>
     """
   end
 
