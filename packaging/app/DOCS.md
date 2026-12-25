@@ -97,6 +97,8 @@ Give your voice device an area in Home Assistant. "Turn the lights off" then mea
 
 Orac gets only the words, and never the sound. Each command goes to Anthropic as a message in the chat does, with the room of the device. If a film wakes the device by mistake, the next words of the film go there too.
 
+Your Home Assistant keeps some of this too. The log of Whisper has the words of each command, and no setting of Whisper leaves them out. An administrator can read them under `Settings`, `Apps`, `Whisper` and `Log`. The oldest ones go when the log of the whole system is full, and that can take months. Home Assistant also keeps each answer of Orac as a sound file. To delete these files, open `Settings`, `Tools` and `Actions`, choose the action `Clear TTS cache`, and push `Perform action`. None of it is in a backup.
+
 Under `Configuration`, `Claude for the voice` is `haiku` or `sonnet`. Both did nearly every command of our tests, and `sonnet` costs about 15 times as much. The limit for one day counts the chat and the voice.
 
 ## What you type on a TV

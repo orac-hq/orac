@@ -112,6 +112,8 @@ For `localhost`, Home Assistant needs `network_mode: host` too, as in its own gu
 
 At its port `10460`, Orac lets in only its own computer and the one in the line `HOME_ASSISTANT`. So that line needs the address of Home Assistant itself, and not the one of a proxy on another computer. If Home Assistant does not get in, `docker compose logs orac` says which address came.
 
+Whisper writes the words of each command into its log. With Docker, that is the log of its container, and they stay there until you delete the container. Add `--log-driver none` to the command that starts it, and Docker keeps none of them. It then keeps no message about a fault either.
+
 The voice uses the model `haiku`. For the other one, put `ORAC_VOICE_MODEL: sonnet` under `environment`, and run `docker compose up --detach orac` again.
 
 ## Update, and go back
