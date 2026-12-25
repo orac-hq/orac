@@ -30,15 +30,26 @@ You need a Linux computer that is always on, with [Docker and Compose](https://d
    - `HOME_ASSISTANT` stays as it is when Home Assistant runs on this same computer. If not, it is the address, eg `http://192.168.77.5:8123`. You find the number in Home Assistant, under `Settings`, `System` and `Network`. A name such as `homeassistant.local` often does not work inside Docker. If your browser opens Home Assistant only with `https`, write that address, eg `https://my-home.example.org:8123`. Orac needs a certificate there that every browser trusts, so one that you made yourself does not work.
 3. In the folder of that file, run `docker compose up --detach orac`.
 4. In a browser, open port 4650 of this computer, eg `http://my-computer.local:4650`. If the name does not work, take the address of the computer in its place. Push `Sign in with Home Assistant`, and sign in there as an administrator. You do that once, and then nobody at home has to sign in.
-5. Does a plug or a switch open a door, a gate or a garage in your home? Write `show: no` into its file now, as [the next part](#the-files-of-your-house) says. Else one push on Orac's page can open it.
+5. Does Orac say "Bedroom is not set up yet." or "Orac is not set up yet."? Then your things have no area in Home Assistant. [The next part](#your-rooms) says how to give them one.
+6. Does a plug or a switch open a door, a gate or a garage in your home? Write `show: no` into its file now, as [The files of your house](#the-files-of-your-house) says. Else one push on Orac's page can open it.
 
 Everybody on your home network can then use Orac, also a guest. **Never open this port to the internet.**
 
+## Your rooms
+
+Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TVs, players and speakers. A thing with no area is not in Orac. A new Home Assistant has areas such as `Bedroom`, and nothing is in them yet.
+
+On a computer, you can give an area to many things at once:
+
+1. In Home Assistant, open `Settings`, `Devices & services`, and then `Devices`.
+2. Push the key with the small list, `Enter selection mode`, and choose what is in one room.
+3. Push `Move to area`, and choose the room. With `Add area`, you make a new one.
+
+Orac shows them a few seconds later.
+
 ## The files of your house
 
-Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TVs, players and speakers. If one is missing, give it an area in Home Assistant. With no area at all, Orac says "Orac is not set up yet." Then make your first area in Home Assistant, under `Settings` and `Areas, labels & zones`.
-
-Each of them has a small text file, and Orac writes it. In four cases, you change that file:
+Each light, plug, switch, TV, player and speaker in your rooms has a small text file, and Orac writes it. In four cases, you change that file:
 
 - **For a plug,** because Orac does not know what is in it. Until you say it, Orac asks before it turns the plug off, because a freezer can be in it. So leave the file of a freezer as it is. Write `type: light` for a lamp, and `type: switch` for something that needs no care. With `type: heater`, for something that gets hot, Orac turns it off after 2 hours.
 - **For a switch that is no plug,** because it can open a door or a gate. With no `type` in its file, nobody can push it in Orac, and Claude cannot either. Write a `type` only if you want to push it there.

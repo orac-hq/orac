@@ -4,15 +4,26 @@
 
 1. Push `Install`, and then `Start`. Orac puts itself into the sidebar.
 2. Open Orac there. It needs no other login. Everybody who has a login in Home Assistant can use it.
-3. Does a plug or a switch open a door, a gate or a garage in your home? Write `show: no` into its file now, as the next part says. Else one push on Orac's page can open it.
+3. Does Orac say "Bedroom is not set up yet." or "Orac is not set up yet."? Then your things have no area in Home Assistant. The next part says how to give them one.
+4. Does a plug or a switch open a door, a gate or a garage in your home? Write `show: no` into its file now, as the part `The files of your house` says. Else one push on Orac's page can open it.
 
 Orac is new. [Its page on GitHub](https://github.com/builtwith-orac/orac) says what it can do so far.
 
+## Your rooms
+
+Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TVs, players and speakers. A thing with no area is not in Orac. A new Home Assistant has areas such as `Bedroom`, and nothing is in them yet.
+
+On a computer, you can give an area to many things at once:
+
+1. In Home Assistant, open `Settings`, `Devices & services`, and then `Devices`.
+2. Push the key with the small list, `Enter selection mode`, and choose what is in one room.
+3. Push `Move to area`, and choose the room. With `Add area`, you make a new one.
+
+Orac shows them a few seconds later.
+
 ## The files of your house
 
-Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TVs, players and speakers. If one is missing, give it an area in Home Assistant. With no area at all, Orac says "Orac is not set up yet." Then make your first area in Home Assistant, under `Settings` and `Areas, labels & zones`.
-
-Each of them has a small text file, and Orac writes it. In four cases, you change that file:
+Each light, plug, switch, TV, player and speaker in your rooms has a small text file, and Orac writes it. In four cases, you change that file:
 
 - **For a plug,** because Orac does not know what is in it. Until you say it, Orac asks before it turns the plug off, because a freezer can be in it. So leave the file of a freezer as it is. Write `type: light` for a lamp, and `type: switch` for something that needs no care. With `type: heater`, for something that gets hot, Orac turns it off after 2 hours.
 - **For a switch that is no plug,** because it can open a door or a gate. With no `type` in its file, nobody can push it in Orac, and Claude cannot either. Write a `type` only if you want to push it there.
@@ -42,6 +53,8 @@ In the sidebar, each person has signed in to Home Assistant. Orac also has a pag
 Everybody on your home network can then use Orac, also a guest. They can also write to Claude, and you pay for that. Nobody can change your files there. **Never open this port to the internet.** Turn the switch off again, and the page is closed.
 
 If you can open Home Assistant away from home, you find Orac in its sidebar there too.
+
+On a computer, the keyboard works too. On a remote, the arrows, Enter (`OK`), Escape (`Back`), the space bar (play or pause) and the numbers push the same keys as on the page. `M` is Mute.
 
 ## Claude
 
@@ -93,7 +106,7 @@ When you type a text on a TV with Orac, Home Assistant keeps that text for 10 da
 3. Restart Home Assistant. The lines count only from then on.
 4. Push `Done` on the page `Files`. Orac cannot see the lines by itself. The next time that somebody opens the remote, the sentence is gone.
 
-From then on, Home Assistant writes down no action at all. So `Action history` stays empty. The page `Activity` still says that a lamp came on, but no longer which action did that.
+From then on, Home Assistant writes down no action at all. So `Action history` gets nothing new. The page `Activity` still says that a lamp came on, but no longer which action did that.
 
 A text from before goes after 10 days. To take it out at once, open `Settings`, `Tools` and `Actions` after the restart, and choose `Purge Recorder database`. Turn on `Apply filter` and `Repack`, and push `Perform action`. An old backup can still have the text.
 
