@@ -13,7 +13,7 @@ defmodule OracWeb.SetUpScreens do
   use OracWeb, :html
 
   import OracWeb.Parts, except: [lamps: 1]
-  import OracWeb.Screens, only: [houses_key: 1, name_key: 1, settings_key: 1]
+  import OracWeb.Screens, only: [houses_key: 1, logo: 1, name_key: 1, settings_key: 1]
 
   alias OracWeb.{NewDevices, Tiles}
 
@@ -36,6 +36,7 @@ defmodule OracWeb.SetUpScreens do
   def first_day(assigns) do
     ~H"""
     <header class="top-rooms">
+      <.logo />
       <.houses_key house={@house} />
       <.settings_key wrong?={@wrong?} />
     </header>

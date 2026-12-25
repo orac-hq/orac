@@ -108,6 +108,7 @@ defmodule OracWeb.SetUpLiveTest do
     test "success: one device has its name there", %{conn: conn} do
       page = open(conn, ~p"/rooms")
       assert has_element?(page, "#first-day h1", "Lamp is not set up yet.")
+      assert has_element?(page, "#logo")
       assert has_element?(page, "#set-them-up", "Set it up")
     end
 

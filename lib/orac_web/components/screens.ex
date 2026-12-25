@@ -184,6 +184,28 @@ defmodule OracWeb.Screens do
     """
   end
 
+  # The most letters that the name of the whole house can have beside the logo on a phone.
+  @beside_the_logo 8
+
+  @doc """
+  The picture and the name of Orac, at the left end of the first line of the page of the rooms. It is no key. On a phone, it is
+  only the picture beside a long name.
+  """
+  attr :beside, :string, default: "", doc: "the name on the key that stands beside it"
+
+  def logo(assigns) do
+    assigns = assign(assigns, long?: String.length(assigns.beside) > @beside_the_logo)
+
+    ~H"""
+    <img
+      id="logo"
+      src={~p"/images/logo-on-dark.svg"}
+      alt="Orac"
+      class={["logo", @long? && "beside-long"]}
+    />
+    """
+  end
+
   @doc "In the native app, a person with two houses has the way to the other one in the first line of the page of the rooms."
   attr :house, :string, required: true, doc: "the name of the house"
   attr :named?, :boolean, default: true, doc: "whether that name stands on it"
@@ -353,6 +375,7 @@ defmodule OracWeb.Screens do
 
     ~H"""
     <header class="top-rooms">
+      <.logo beside={Enum.map_join(@whole, " ", fn {room, _number} -> room.name end)} />
       <.houses_key house={@house} named?={@whole == []} />
       <.room_key
         :for={{room, number} <- @whole}

@@ -565,6 +565,21 @@ defmodule OracWeb.PanelsTest do
       assert attributes(page, ".room-key", "data-codes") == ["Digit0"]
     end
 
+    test "success: the first line of the page of the rooms has the logo" do
+      page = rooms(attic(), [], ".top-rooms")
+      assert attributes(page, "#logo", "alt") == ["Orac"]
+      assert [src] = attributes(page, "#logo", "src")
+      assert File.exists?(Application.app_dir(:orac, "priv/static" <> src))
+    end
+
+    # There is no room for more on a phone (`.beside-long` in assets/css/app.css).
+    test "success: beside a long name of the whole house, the logo can do without its word" do
+      for {name, logos} <- [{"Home", 0}, {"The Old Mill", 1}] do
+        page = rooms(attic(house?: true, name: name), [], ".top-rooms")
+        assert length(attributes(page, "#logo.beside-long", "id")) == logos
+      end
+    end
+
     test "success: the page of a light stays while the other kit of its room is silent" do
       page = lamp([state: :off], answering?: false)
       assert labels(page, ".levels > .rocker") == ["Brightness"]
