@@ -1,0 +1,97 @@
+defmodule OracWeb.FitTest do
+  use ExUnit.Case, async: true
+
+  import Phoenix.LiveViewTest, only: [rendered_to_string: 1]
+  import Phoenix.Component, only: [sigil_H: 2]
+  import OracWeb.Parts, only: [tile_name: 1]
+
+  alias OracWeb.Fit
+
+  describe "a name that fits" do
+    test "success: two short lines keep their letters, with the mark beside the first one" do
+      assert Fit.name("Watch Apple TV", :name) == nil
+    end
+
+    test "success: a tile with an arrow has more room than one with only a name" do
+      assert Fit.name("Samsung TV", :arrow) == nil
+      assert %{two: 4.44} = Fit.name("Samsung TV", :name)
+    end
+
+    test "invariant: no name at all needs nothing" do
+      assert Fit.name("", :name) == nil
+    end
+  end
+
+  describe "a long name" do
+    test "success: the longest line is the one of the best way to break it" do
+      # "Watch" and "Samsung TV", and then "Watch", "Samsung", and "TV" with the mark beside "Watch".
+      assert Fit.name("Watch Samsung TV", :name) ==
+               %{two: 5.89, three: 4.44, mark: :first, breaks?: false}
+    end
+
+    test "success: after a long first word, the mark stands beside the last line" do
+      assert %{two: 4.86, three: 4.86, mark: :last} = Fit.name("Christmas Tree", :name)
+    end
+
+    test "success: the mark goes below a single long word, so it takes nothing from it" do
+      assert %{two: word, mark: :last} = Fit.name("Soundbar", :name)
+      assert %{two: ^word} = Fit.name("Soundbar", :switch)
+    end
+
+    test "success: a switch stands beside the name and is its mark" do
+      assert %{two: 6.95, three: 3.79, mark: :first} = Fit.name("Under Cabinet Lights", :switch)
+    end
+
+    test "invariant: an accent makes a letter no wider" do
+      assert %{two: 4.88} = Fit.name("Television", :name)
+      assert %{two: 4.88} = Fit.name("Télévision", :name)
+    end
+  end
+
+  describe "a long word" do
+    test "success: one that is too long for the smallest letters breaks, eg in German" do
+      assert %{two: 7.59, three: 5.01, breaks?: true} =
+               Fit.name("Weihnachtsbaumbeleuchtung", :switch)
+    end
+
+    test "invariant: after the first eighty signs, the rest makes no difference" do
+      assert Fit.name(String.duplicate("a", 80), :name) ==
+               Fit.name(String.duplicate("a", 5000), :name)
+    end
+
+    test "success: one that fits with small letters stays whole" do
+      assert %{two: 6.54, three: 6.54, breaks?: false} = Fit.name("Deckenlampe", :switch)
+    end
+
+    test "success: Chinese and Japanese have no spaces, so a line ends after any sign" do
+      assert Fit.name("映画の夜", :name) == nil
+
+      assert %{two: 6.0, three: 4.44, breaks?: false} =
+               Fit.name("Watch リビングテレビ", :name)
+    end
+  end
+
+  describe "on a tile" do
+    test "success: a long name gives the style sheet its two numbers" do
+      assert name("Watch Samsung TV") =~
+               ~s|class="tile-text long-name" style="--two: 5.89; --three: 4.44"|
+    end
+
+    test "success: a name that fits has none" do
+      refute name("Watch Apple TV") =~ "long-name"
+    end
+
+    test "success: the tile knows when the mark stands at the end" do
+      assert name("Christmas Tree") =~ ~s|class="tile-text long-name mark-last"|
+    end
+
+    test "success: the tile knows when a word breaks" do
+      assert name("Weihnachtsbaumbeleuchtung") =~ ~s|class="tile-text long-name breaks"|
+    end
+  end
+
+  defp name(name) do
+    assigns = %{name: name}
+    rendered_to_string(~H"<.tile_name name={@name} mark={:on} />")
+  end
+end

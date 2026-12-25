@@ -580,7 +580,7 @@ defmodule OracWeb.Screens do
 
     ~H"""
     <button type="button" class="tile dim" disabled>
-      <span class="tile-text">{@word}</span>
+      <.tile_name name={@word} />
     </button>
     """
   end

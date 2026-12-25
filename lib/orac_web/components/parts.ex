@@ -11,7 +11,7 @@ defmodule OracWeb.Parts do
 
   use Phoenix.Component
 
-  alias OracWeb.Buttons
+  alias OracWeb.{Buttons, Fit}
 
   # Each picture is {width, shapes}, on a grid 24 high.
   @icons %{
@@ -134,18 +134,47 @@ defmodule OracWeb.Parts do
       class={["tile", look(@state, @shines?), @class]}
       {@rest}
     >
-      <span class="tile-text">
-        <span :if={!@says and @state not in [nil, :off]} class="tile-mark">
-          <.mark state={@state} />
-        </span>
-        {@name}
-      </span>
+      <.tile_name
+        name={@name}
+        tile={if @opens?, do: :arrow, else: :name}
+        mark={if !@says and @state != :off, do: @state}
+      />
       <span :if={@says} class="says">{@says}</span>
       <span :if={@opens?} class="arrow"><.icon name="more" class="h-6" /></span>
       <span :if={@ring?} class="ring-name">{Buttons.name(:push)}</span>
     </button>
     """
   end
+
+  @doc "The name on a tile. A long one gets smaller letters (`OracWeb.Fit`)."
+  attr :name, :string, required: true
+
+  attr :tile, :atom,
+    default: :name,
+    doc: "what stands on the tile: only the `:name`, or also an `:arrow` or a `:switch`"
+
+  attr :mark, :atom, default: nil, doc: "the state that a mark beside the name says, or `nil`"
+
+  def tile_name(assigns) do
+    assigns = assign(assigns, :fit, Fit.name(assigns.name, assigns.tile))
+
+    ~H"""
+    <span
+      class={["tile-text", look_of_name(@fit)]}
+      style={@fit && "--two: #{@fit.two}; --three: #{@fit.three}"}
+    >
+      <span>
+        <span :if={@mark} class="tile-mark"><.mark state={@mark} /></span>
+        {@name}
+      </span>
+    </span>
+    """
+  end
+
+  defp look_of_name(nil), do: nil
+
+  defp look_of_name(fit),
+    do: ["long-name", fit.mark == :last && "mark-last", fit.breaks? && "breaks"]
 
   @doc "One push that turns something on or off. Its switch says what is so now."
   attr :id, :string, required: true
@@ -180,7 +209,7 @@ defmodule OracWeb.Parts do
       {@rest}
     >
       <span class="switch-name">
-        <span class="tile-text">{@name}</span>
+        <.tile_name name={@name} tile={:switch} />
         <span :if={@says} class="says">{@says}</span>
       </span>
       <%= case @shows do %>

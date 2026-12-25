@@ -1101,6 +1101,10 @@ body {
         gap: 0.5rem;
         margin: 0;
         justify-content: stretch;
+
+        & > .small:has(.long-name) {
+          container: tile / inline-size;
+        }
       }
     }
 
@@ -1112,7 +1116,9 @@ body {
         display: contents;
       }
 
+      /* Here, the name says how wide the tile is. */
       & > * > * {
+        container-type: normal;
         min-width: 8.75rem;
         min-height: 3.25rem;
       }
@@ -1243,6 +1249,65 @@ body {
     float: right;
     margin-left: 0.25rem;
     font-family: var(--font-sans);
+  }
+
+  /* The grid says how wide these are, and not the name in them. */
+  :where(.tiles > *, .tiles-row > *, .things .tile):where(:has(.long-name)) {
+    container: tile / inline-size;
+  }
+
+  /* A name that is too long for the narrowest tile (OracWeb.Fit). `--two` and `--three` are the longest line of it in two lines
+     and in three. The letters get smaller until two lines fit. From 13/16 of their size on, there are three lines. At 3/5 it
+     ends, and what is still too long ends in dots. */
+  @container tile (width > 0) {
+    .long-name {
+      --room: 100cqi;
+      --picture: 1.0625em;
+      position: relative;
+      display: -webkit-box;
+      max-height: none;
+      font-size: clamp(
+        0.6em,
+        max(var(--room) / var(--two), min(0.8125em, var(--room) / var(--three))),
+        1em
+      );
+      line-height: min(1lh, 1.25em);
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
+
+      /* Without this block, the mark is not beside the name in Safari. */
+      & > span {
+        display: block;
+      }
+
+      & .tile-mark {
+        margin-left: 0.25em;
+      }
+
+      /* The mark stands at the end of the last line. When that has no room for it, there is one more line. */
+      &.mark-last .tile-mark {
+        position: absolute;
+        right: 0;
+        bottom: calc(1lh - var(--picture));
+        float: none;
+      }
+
+      &.mark-last > span:has(> .tile-mark)::after {
+        display: inline-block;
+        width: 1.3125em;
+        content: "";
+      }
+
+      /* A word of it does not fit into one line. */
+      &.breaks {
+        overflow-wrap: anywhere;
+        text-wrap: wrap;
+      }
+    }
+
+    .has-switch .long-name {
+      --room: calc(100cqi - var(--long) - 0.5rem);
+    }
   }
 
   /* A push on this one opens a page. */
