@@ -2042,6 +2042,12 @@ defmodule OracWeb.HouseLiveTest do
       assert says(page, "#lost") == @no_link
     end
 
+    # Else a person who cannot see the page pushes keys that do nothing, and nothing says why. A short gap is no alert.
+    test "failure: a screen reader says that the connection is down", %{conn: conn, test: test} do
+      page = open(conn, TestHouse.start(test), "/")
+      assert has_element?(page, "#lost [role=alert]", ~r/^\s*The connection is down\.\s*$/)
+    end
+
     # The native app then looks for the house, eg at a new address (native/apple).
     test "success: a page tells the app which house it is of, and when it has lost Orac", %{
       conn: conn,

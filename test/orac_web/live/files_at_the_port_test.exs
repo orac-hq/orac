@@ -127,7 +127,12 @@ defmodule OracWeb.FilesAtThePortTest do
       {:ok, page, _html} = back |> recycle() |> live(~p"/sign-in/files")
       files = back |> recycle() |> live(~p"/files")
       assert {:error, {:redirect, %{to: "/sign-in/files"}}} = files
-      page |> element("[role=alert]") |> render() |> LazyHTML.from_fragment() |> LazyHTML.text()
+
+      page
+      |> element("main [role=alert]")
+      |> render()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.text()
     end
 
     test "failure: somebody who is not an administrator hears so", %{conn: conn} do
@@ -150,7 +155,7 @@ defmodule OracWeb.FilesAtThePortTest do
       assert redirected_to(tried) == ~p"/sign-in/files"
       {:ok, page, _html} = tried |> recycle() |> live(~p"/sign-in/files")
       words = "Orac cannot reach Home Assistant at #{@nobody}."
-      assert has_element?(page, "[role=alert]", words)
+      assert has_element?(page, "main [role=alert]", words)
     end
 
     test "failure: a person who comes back without a code can try again there", %{conn: conn} do

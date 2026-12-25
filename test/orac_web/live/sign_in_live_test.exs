@@ -88,13 +88,13 @@ defmodule OracWeb.SignInLiveTest do
 
       assert has_element?(
                page,
-               "[role=alert]",
+               "main [role=alert]",
                "Orac cannot reach Home Assistant at http://localhost:1."
              )
     end)
 
     {:ok, page, _html} = live(conn, ~p"/sign-in")
-    refute has_element?(page, "[role=alert]")
+    refute has_element?(page, "main [role=alert]")
   end
 
   test "failure: a page that loses Orac says so", %{conn: conn} do
@@ -130,7 +130,7 @@ defmodule OracWeb.SignInLiveTest do
           back = get(conn, ~p"/signed-in", unquote(Macro.escape(params)))
           assert redirected_to(back) == ~p"/sign-in"
           {:ok, page, _html} = back |> recycle() |> live(~p"/sign-in")
-          assert has_element?(page, "[role=alert]", "That did not work. Try again.")
+          assert has_element?(page, "main [role=alert]", "That did not work. Try again.")
         end)
 
       assert log =~ "Nobody has signed in"

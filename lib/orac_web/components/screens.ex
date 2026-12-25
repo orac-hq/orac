@@ -885,7 +885,8 @@ defmodule OracWeb.Screens do
     ~H"""
     <section id={@id} class="grid min-h-0 flex-1 place-content-center px-6 text-center">
       <h1 class="in-turn font-display text-[1.75rem] leading-9 text-balance text-quiet">
-        <span :for={line <- @lines}>{line}</span>
+        <span :for={line <- Enum.drop(@lines, -1)}>{line}</span>
+        <span role={@why == :no_answer && "alert"}>{List.last(@lines)}</span>
       </h1>
     </section>
     """

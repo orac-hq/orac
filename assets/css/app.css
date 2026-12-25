@@ -85,6 +85,11 @@
   }
 }
 
+/* Most gaps in the connection are short. After this time, the page says that the connection is down. */
+:root {
+  --until-down: 3s;
+}
+
 /* What the clock, the camera and the home bar of a phone take at each edge. In the app of Home Assistant they stand around
    its page, which leaves room for them. So there they take nothing from the page of Orac. */
 html {
@@ -1730,9 +1735,8 @@ body {
     text-wrap: balance;
   }
 
-  /* Of two lines, the second one takes the place of the first after three seconds. */
+  /* Of two lines, the second one takes the place of the first after this time. */
   .in-turn {
-    --first: 3s;
     display: grid;
 
     & > * {
@@ -1740,12 +1744,18 @@ body {
     }
 
     & > :first-child:not(:last-child) {
-      animation: not-shown 1s var(--first) forwards;
+      animation: not-shown 1s var(--until-down) forwards;
     }
 
     & > :nth-child(2) {
-      animation: not-shown var(--first);
+      animation: not-shown var(--until-down);
     }
+  }
+
+  /* While the connection is down, that line lies over the page, and each key there does nothing. So a screen reader finds
+     none of them. But after a short gap it is still where it was, and a field in which a person writes keeps the focus. */
+  main:has(~ #lost:not([hidden])):not(:has(input:focus, textarea:focus)) {
+    animation: not-shown 1s var(--until-down) forwards;
   }
 
   /* ---- The chat */
