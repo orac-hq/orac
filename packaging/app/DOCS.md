@@ -63,15 +63,17 @@ On a computer, the keyboard works too. On a remote, the arrows, Enter (`OK`), Es
 
 ## Claude
 
-Push the microphone at the top right, and write what you want, eg `turn the TV off`. On a phone, you can also say it, with the microphone on its keyboard. Orac does it with Claude, the AI from Anthropic. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
+Push the microphone at the top right, and write what you want, eg `turn the TV off`. Or ask a question, eg `do I need an umbrella today`. On a phone, you can also say it, with the microphone on its keyboard. Orac does it with Claude, the AI from Anthropic. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
 
 1. Buy some credit on [Anthropic's page `Billing`](https://platform.claude.com/spending/billing), with `Buy credits`. The first time, you make an account there. The plans Claude Max, Ultra and Team [include some credit each month](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans).
 2. Make the key as [Anthropic's page](https://platform.claude.com/docs/en/get-api-key) says. Under `Expires`, choose `Never`, or a day on which you will make a new key. Under `Scope`, choose a workspace, because Orac cannot use a key for the whole `Organization`.
 3. In Home Assistant, open `Configuration` on the page of this app. Put the key into `Key for Claude`, and push `Save`. Home Assistant then asks if you want to restart Orac. Orac does not need that.
 
-Each message goes to Anthropic, with the names of your rooms and devices, with what is on, and with what plays or is paused. When you ask what is playing in a room, the title and the app go there too. Anthropic says that it [deletes each message within 30 days](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), with a few exceptions. It also says that it [trains no model with them](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training) by default.
+Orac knows the time and the date. For the weather, it takes the forecast of your Home Assistant. With none there, open `Settings` and `Devices & services`, push `Add integration`, and choose a weather service, eg `Meteorologisk institutt (Met.no)`. Orac does not search the web yet, so it has no news and no opening hours.
 
-Claude can be wrong. So somebody has to be there when Orac turns on something that gets hot, eg a fan heater on a plug. With the line `ask: On` in its file, Orac [asks first](https://github.com/builtwith-orac/orac/blob/main/docs/files.md#a-thing-that-gets-hot).
+Each message goes to Anthropic, with the names of your rooms and devices, with what is on, and with what plays or is paused. The time, the date, your time zone and your country go with it. When you ask what is playing in a room, the title and the app go there too. When you ask about the weather, the forecast goes there too, without the name of your town. Anthropic says that it [deletes each message within 30 days](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), with a few exceptions. It also says that it [trains no model with them](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training) by default.
+
+Claude can be wrong. For health, law and money, ask somebody who knows. And somebody has to be there when Orac turns on something that gets hot, eg a fan heater on a plug. With the line `ask: On` in its file, Orac [asks first](https://github.com/builtwith-orac/orac/blob/main/docs/files.md#a-thing-that-gets-hot).
 
 Everybody who can open Orac can write to it, also a child, because Orac checks no age. The key is yours, so you pay for each message, and you answer for it under [Anthropic's rules](https://www.anthropic.com/legal/aup).
 
@@ -96,7 +98,9 @@ This is how you speak to it on an iPhone:
 
 When Orac asks a question, the app listens by itself, and you only answer.
 
-Orac does most commands at once, and says so in one short line, eg "Reading Lamp on." After `louder` or `pause`, it says nothing. It asks aloud before these go off:
+Orac does most commands at once, and says so in one short line, eg "Reading Lamp on." After `louder` or `pause`, it says nothing. A question, eg "What time is it?", gets an answer of one or two sentences. You can say a command and a question in one sentence.
+
+Orac asks aloud before these go off:
 
 - a thing that must stay on, eg a freezer, or a plug whose file has no `type` yet
 - a whole room, if you are in another one

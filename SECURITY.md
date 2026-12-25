@@ -63,6 +63,7 @@ Report each of these in private:
 - Somebody who is no administrator of Home Assistant changes a file of your house on Orac's page.
 - The log or an error shows one of your secrets, what you typed or said, or your chat.
 - A text that Claude reads, eg the name of a device, makes Claude push a key that nobody asked for.
+- Something goes to Anthropic that [the help of the app](packaging/app/DOCS.md#claude) does not name, eg your address.
 - Orac sends something to a lock, a door, a garage, a gate, a valve, an alarm or a camera.
 
 Everybody on your home network can use the page with no login. Orac works like that on purpose, so you do not need to report it.

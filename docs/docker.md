@@ -25,7 +25,7 @@ You need a Linux computer that is always on, with [Docker and Compose](https://d
    If you have such a file for Home Assistant already, put only the lines from `orac:` on into it, below `services:`.
 
 2. Change two lines, or three:
-   - `TZ` is [your time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones).
+   - `TZ` is [your time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). Orac takes the time from it.
    - `/PATH_TO_YOUR_CONFIG` is the folder with the configuration of Home Assistant. In the lines for Home Assistant, it stands in front of `:/config`. Orac makes its own folder `orac` there, so a backup of Home Assistant has it too.
    - `HOME_ASSISTANT` stays as it is when Home Assistant runs on this same computer. If not, it is the address, eg `http://192.168.77.5:8123`. You find the number in Home Assistant, under `Settings`, `System` and `Network`. A name such as `homeassistant.local` often does not work inside Docker. If your browser opens Home Assistant only with `https`, write that address, eg `https://my-home.example.org:8123`. Orac needs a certificate there that every browser trusts, so one that you made yourself does not work.
 3. In the folder of that file, run `docker compose up --detach orac`.
@@ -82,7 +82,7 @@ When you type a text on a TV with Orac, Home Assistant keeps that text for 10 da
 
 ## Claude
 
-Push the microphone at the top right, and write what you want, eg `turn the TV off`. On a phone, you can also say it, with the microphone on its keyboard. Orac does it with Claude, the AI from Anthropic. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
+Push the microphone at the top right, and write what you want, eg `turn the TV off`. Or ask a question, eg `do I need an umbrella today`. On a phone, you can also say it, with the microphone on its keyboard. Orac does it with Claude, the AI from Anthropic. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
 
 Buy the credit and make the key, as the first two steps under `Claude` in [the help of the app](../packaging/app/DOCS.md#claude) say. Then put two more lines below `TZ` in `compose.yaml`, with as many spaces in front:
 

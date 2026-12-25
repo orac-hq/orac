@@ -10,6 +10,6 @@ The first version. Orac is one remote control for the whole house, on a phone, a
 - The lights and the plugs of each room are there too. With one line in its file, a freezer goes off only after a question, and an electric blanket goes off by itself after a time.
 - A light, a plug, a TV, a player or a speaker comes into Orac by itself when it gets an area in Home Assistant.
 - An administrator of Home Assistant changes a name, a key or a panel on the page `Files`, and makes a group or an activity there.
-- Orac does what you write or say, with Claude, the AI from Anthropic. For that, you need a key of your own. The part for the voice is new. It works with Home Assistant's app on an iPhone, and nobody has tried it with a voice device yet.
+- Orac does what you write or say, and it answers questions, eg about the weather. The AI behind it is Claude, from Anthropic. For that, you need a key of your own. The part for the voice is new. It works with Home Assistant's app on an iPhone, and nobody has tried it with a voice device yet.
 
 Orac runs no heating, no blinds, no fans and no cameras yet.
