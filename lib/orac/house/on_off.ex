@@ -193,19 +193,21 @@ defmodule Orac.House.OnOff do
     for {:tile, id, _word} <- List.flatten(rows), do: id
   end
 
-  @doc "The blocks that the panel of the thing can have by its files. Home Assistant says later which of them a light has."
-  @spec blocks(t()) :: [Panel.block()]
-  def blocks(thing) do
-    left_in = keys(thing.type)
-
-    keys =
-      for %{entity: "light." <> _id, keys: keys} <- acting(thing),
-          key <- keys,
-          key in left_in,
-          do: key
-
-    Enum.filter(@blocks, &in_block?(&1, keys))
+  @doc "The keys that the thing can have by its files. Home Assistant says later which levels and colours a light has."
+  @spec can(t()) :: [Key.t()]
+  def can(thing) do
+    left_in(
+      thing,
+      Enum.flat_map(acting(thing), fn
+        %{entity: "light." <> _id, keys: keys} -> keys
+        %{keys: keys} -> Enum.filter(keys, &(&1 in [:power_on, :power_off]))
+      end)
+    )
   end
+
+  @doc "The blocks that its panel can have with these keys."
+  @spec blocks([Key.t()]) :: [Panel.block()]
+  def blocks(keys), do: Enum.filter(@blocks, &in_block?(&1, keys))
 
   @doc "The thing as a screen shows it."
   @spec device(t(), known()) :: House.Device.t()
@@ -549,10 +551,12 @@ defmodule Orac.House.OnOff do
 
   # ---- What a screen draws
 
-  # With the keys for a level comes the one between brighter and darker, for on and off.
-  defp has(thing, known) do
-    there = Enum.flat_map(acting(thing), &can(&1, known))
-    there = if Enum.any?(@levels, &(&1 in there)), do: [:power | there], else: there
+  defp has(thing, known), do: left_in(thing, Enum.flat_map(acting(thing), &can(&1, known)))
+
+  # What the file of the thing leaves in of these keys. With the keys for a level comes the one between brighter and darker,
+  # for on and off.
+  defp left_in(thing, keys) do
+    there = if Enum.any?(@levels, &(&1 in keys)), do: [:power | keys], else: keys
     left_in = keys(thing.type)
     Enum.filter(Key.all(), &(&1 in there and &1 in left_in))
   end

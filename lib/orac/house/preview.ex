@@ -55,6 +55,17 @@ defmodule Orac.House.Preview do
     end
   end
 
+  @doc """
+  What the pages show of these devices: the one with the most on its panel, and the first of several. So for the panel of all
+  lamps, it is one with a level and colours, and no lamp in a plug.
+  """
+  @spec fullest(t(), [id :: String.t()]) :: shown() | nil
+  def fullest(%{rooms: rooms} = preview, ids) do
+    panels = for room <- rooms, one <- room.devices, into: %{}, do: {one.id, one.panel.rows}
+    size = fn id -> panels |> Map.get(id, []) |> List.flatten() |> length() end
+    ids |> Enum.sort_by(size, :desc) |> Enum.find_value(&find(preview, &1))
+  end
+
   @doc "What the pages show of the device, the activity or the room with this id. It is `nil` when no page has it."
   @spec find(t(), id :: String.t()) :: shown() | nil
   def find(%{rooms: rooms, remotes: remotes}, id) do

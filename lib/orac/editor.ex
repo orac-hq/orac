@@ -283,7 +283,7 @@ defmodule Orac.Editor do
       mistakes: Overview.mistakes(own, sources ++ misplaced),
       others: Overview.mistakes(others -- now.mistakes, sources ++ misplaced),
       rooms: preview.rooms,
-      shows: sources |> about(path, houses) |> Enum.find_value(&Preview.find(preview, &1))
+      shows: sources |> about(path, houses) |> Enum.find_value(&Preview.fullest(preview, &1))
     }
   end
 
@@ -300,12 +300,23 @@ defmodule Orac.Editor do
 
   defp follow(files, _now), do: files
 
-  # The ids of what a file is about.
+  # The ids of what a file is about, in one list or in two. The second one counts only when no page shows a thing of the first
+  # one: a thing with a panel of its own shows nothing of the panel of its type.
   defp about(sources, path, houses) do
     case Enum.find(sources, &(Source.path(&1) == path)) do
-      nil -> []
-      %{kind: kind, id: type} when kind in [:type, :type_panel] -> of_type(houses, type)
-      %{id: id} -> [id]
+      nil ->
+        []
+
+      %{kind: kind, id: type} when kind in [:type, :type_panel] ->
+        with_their_own = for %{kind: :panel, id: id} <- sources, do: id
+
+        {by_type, others} =
+          houses |> of_type(type) |> Enum.split_with(&(&1 not in with_their_own))
+
+        [by_type, others]
+
+      %{id: id} ->
+        [[id]]
     end
   end
 

@@ -224,14 +224,30 @@ defmodule Orac.EditorCheckTest do
            {:device, "home/loft", "home/loft/lamp"}},
           {"the panel of another room", {:panel, "home/attic"}, "Heater\n",
            {:room, "home/attic"}},
-          {"the panel of a type, with its first device", {:type_panel, "light"}, "Brightness\n",
-           {:device, "home/loft", "home/loft/lamp"}},
           {"the panel of a type that nothing has", {:type_panel, "roku"}, "Remote\n", nil}
         ] do
       test "success: #{what} shows what has it", context do
         assert {:ok, %{mistakes: [], shows: unquote(Macro.escape(shows))}} =
                  check(context, unquote(Macro.escape(new)), unquote(text))
       end
+    end
+
+    test "success: the panel of a type shows the thing with the most on it", context do
+      %{files: files, folder: folder} = context
+      shows = fn text -> check(context, {:type_panel, "light"}, text) end
+      lamp = {:device, "home/loft", "home/loft/lamp"}
+      plug = {:device, "home/attic", "home/attic/fairy-lights"}
+
+      # A lamp in a plug has no level, and the attic comes first.
+      write(folder, "home/attic/fairy-lights.device", "type: light\nentity: switch.attic\n")
+      TestFiles.pass(files)
+      assert {:ok, %{shows: ^lamp}} = shows.("Brightness\n")
+      assert {:ok, %{shows: ^plug}} = shows.("On, Off\n")
+
+      # One with a panel of its own does not change.
+      write(folder, "home/loft/lamp.orac", "Brightness\n")
+      TestFiles.pass(files)
+      assert {:ok, %{shows: ^plug}} = shows.("Brightness\n")
     end
 
     for {new, trouble} <- [

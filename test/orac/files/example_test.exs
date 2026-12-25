@@ -54,6 +54,18 @@ defmodule Orac.Files.ExampleTest do
       test "failure: there is none for #{what}", do: assert(panel(unquote(file)) == nil)
     end
 
+    test "success: it has the keys that the panel of a person's own type names" do
+      with_type = &panel(&1, %{"meta/types/light.orac" => &2})
+      assert with_type.(@lamp, "On, Off\nBrightness\n") == "On, Off\nBrightness\n"
+      assert with_type.(@lamp, "On, Off\n") == "On, Off\n"
+
+      assert with_type.(@lamp <> "without: Brightness\n", "Off, Brighter\nBrightness\n") ==
+               "Off\n"
+
+      assert with_type.("type: light\nentity: switch.lamp\n", "On, Off\nBrightness\n") ==
+               "On, Off\n"
+    end
+
     test "failure: there is none for a thing that has its panel already, and for no thing" do
       assert panel(@lamp, %{"home/loft/thing.orac" => "On\n"}) == nil
       assert example(%{"home/loft/lamp.device" => @lamp}, {:panel, "home/loft/gone"}) == nil

@@ -125,13 +125,16 @@ defmodule Orac.Files.Example do
   defp rows(thing, plans) do
     case Enum.find(Enum.flat_map(plans, &(&1.devices ++ &1.activities)), &(&1.id == thing.id)) do
       nil -> []
-      %OnOff{} = shown -> only(thing.standard, blocks_and_tiles(shown), [])
+      %OnOff{} = shown -> only(thing.standard, all_parts(shown), [])
       %Controls{panel: %{rows: rows}} -> only(thing.standard, List.flatten(rows), inputs(thing))
     end
   end
 
-  defp blocks_and_tiles(shown) do
-    for(block <- OnOff.blocks(shown), do: {:block, block}) ++
+  defp all_parts(shown) do
+    keys = OnOff.can(shown)
+
+    for(key <- keys, do: {:key, key, nil}) ++
+      for(block <- OnOff.blocks(keys), do: {:block, block}) ++
       for id <- OnOff.on_its_page(shown), do: {:tile, id, nil}
   end
 
