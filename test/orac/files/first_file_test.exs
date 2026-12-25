@@ -58,6 +58,19 @@ defmodule Orac.Files.FirstFileTest do
           {"epson", "projector", "tv"},
           {"sonos", "speaker", "speaker"},
           {"denonavr", "receiver", "speaker"},
+          {"spotify", nil, "speaker"},
+          {"fully_kiosk", nil, "speaker"},
+          {"heos", nil, "speaker"},
+          {"yamaha_musiccast", nil, "speaker"},
+          {"frontier_silicon", nil, "speaker"},
+          {"mpd", nil, "speaker"},
+          {"squeezebox", nil, "speaker"},
+          {"volumio", nil, "speaker"},
+          {"lg_soundbar", nil, "speaker"},
+          {"openhome", nil, "speaker"},
+          {"roon", nil, "speaker"},
+          {"devialet", nil, "speaker"},
+          {"plex", nil, "player"},
           {"cast", nil, "player"},
           {nil, nil, "player"}
         ] do
@@ -66,6 +79,45 @@ defmodule Orac.Files.FirstFileTest do
           thing("media_player.loft", "Loft", "loft",
             integration: unquote(integration),
             class: unquote(class)
+          )
+
+        assert FirstFile.type(player, types()) == unquote(type)
+      end
+    end
+
+    # These come by an integration that is for something else, and only the maker or the model says so. The words are those
+    # of Home Assistant 2026.12.3.
+    for {integration, class, maker, model, type} <- [
+          {"apple_tv", nil, "Apple", "HomePod", "speaker"},
+          {"apple_tv", nil, "Apple", "HomePod Mini", "speaker"},
+          {"apple_tv", nil, "Apple", "HomePod (gen 2)", "speaker"},
+          {"apple_tv", nil, "Apple", "AudioAccessory7,1", "speaker"},
+          {"apple_tv", nil, "Apple", "AirPort Express (gen 2)", "speaker"},
+          {"apple_tv", nil, "Apple", "Music/iTunes", "speaker"},
+          {"apple_tv", nil, "Apple", "Apple TV 4K (gen 3)", "apple-tv"},
+          {"apple_tv", nil, "Apple", "AppleTV16,1", "apple-tv"},
+          {"apple_tv", nil, "Apple", "Unknown", "apple-tv"},
+          {"apple_tv", nil, "Apple", nil, "apple-tv"},
+          {"cast", nil, "Google Inc.", "Google Nest Hub", "speaker"},
+          {"cast", nil, "Google Inc.", "Google Nest Hub Max", "speaker"},
+          {"cast", nil, "LENOVO", "Lenovo Smart Display 10", "speaker"},
+          {"cast", nil, "Google Inc.", "Chromecast Ultra", "player"},
+          {"cast", nil, "Sony", "BRAVIA 4K VH2", "player"},
+          {"cast", nil, nil, nil, "player"},
+          {"androidtv_remote", "tv", "Google", "Chromecast", "android-box"},
+          {"androidtv_remote", "tv", "NVIDIA", "SHIELD Android TV", "android-box"},
+          {"androidtv_remote", "tv", "Sony", "BRAVIA 4K VH2", "android-tv"},
+          {"androidtv_remote", "tv", "TPV", "2021/22 Philips UHD Android TV", "android-tv"},
+          {"androidtv_remote", "tv", nil, nil, "android-tv"},
+          {"dlna_dmr", nil, "Google", "Google Nest Hub", "player"}
+        ] do
+      test "success: #{inspect(model)} of #{inspect(maker)} by #{integration} is a #{type}" do
+        player =
+          thing("media_player.loft", "Loft", "loft",
+            integration: unquote(integration),
+            class: unquote(class),
+            maker: unquote(maker),
+            model: unquote(model)
           )
 
         assert FirstFile.type(player, types()) == unquote(type)
@@ -83,12 +135,18 @@ defmodule Orac.Files.FirstFileTest do
       types =
         types(%{
           "meta/types/my-player.device" => "type: roku\nfits: Roku\n",
+          "meta/types/my-box.device" => "type: apple-tv\nfits: apple_tv, androidtv_remote\n",
+          "meta/types/my-tablet.device" => "type: player\nfits: fully_kiosk\n",
           "meta/types/old-heater.device" => "type: heater\nfits: shelly\n"
         })
 
       type = fn entity, more -> FirstFile.type(thing(entity, "Thing", "loft", more), types) end
       assert type.("media_player.loft", integration: "roku", class: "receiver") == "my-player"
       assert type.("media_player.loft", integration: "roku", class: "tv") == "roku-tv"
+      assert type.("media_player.loft", integration: "apple_tv", model: "HomePod") == "my-box"
+      shield = [integration: "androidtv_remote", class: "receiver", maker: "NVIDIA"]
+      assert type.("media_player.loft", shield) == "my-box"
+      assert type.("media_player.loft", integration: "fully_kiosk") == "my-tablet"
       assert type.("switch.loft", integration: "shelly") == "old-heater"
       assert type.("light.loft", integration: "shelly") == "light"
     end
@@ -158,6 +216,14 @@ defmodule Orac.Files.FirstFileTest do
 
       assert beside.(["remote.loft", "binary_sensor.typing"]) ==
                "type: apple-tv\nentity: media_player.loft, binary_sensor.typing\n"
+    end
+
+    test "success: a speaker has no remote, also when Home Assistant has one for it" do
+      pod = thing("media_player.loft", "Loft", "loft")
+      remote = thing("remote.pod", "Pod", "loft")
+
+      assert FirstFile.text(pod, "speaker", [pod, remote]) ==
+               "type: speaker\nentity: media_player.loft\n"
     end
 
     test "success: a sensor of another make says nothing about a text" do

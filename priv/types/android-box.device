@@ -1,5 +1,6 @@
-# A box or a stick with Android TV or Google TV on it (not tried yet). Home Assistant says "TV" for it, so a person writes
-# this type. Its keys are those of an android-tv.
+# A box or a stick with Android TV or Google TV on it (not tried yet). Orac takes a stick from Google and a box from NVIDIA
+# for one. For another box, a person writes this type, because Home Assistant says "TV" for it. Its keys are those of an
+# android-tv.
 type: player
 keys:
   Up: DPAD_UP

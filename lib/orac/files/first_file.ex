@@ -56,10 +56,34 @@ defmodule Orac.Files.FirstFile do
           do: type
 
     case Enum.find(fitting, List.first(fitting), &("tv" in &1.is == (class == "tv"))) do
-      nil -> type_for(kind, class)
-      type -> type.id
+      nil -> kind |> type_for(class) |> by_its_make(thing)
+      type -> by_its_make(type.id, thing)
     end
   end
+
+  # Some integrations bring something else too, and only its model or its maker says so. Another type that a person has made
+  # for the integration stays.
+  #
+  # The integration Apple TV has each HomePod and each AirPort Express too. An Apple TV that is new to it has the name that
+  # Apple uses, eg `AppleTV14,1`. One that it has never reached has no model.
+  defp by_its_make("apple-tv", %{model: "" <> model}) do
+    if String.starts_with?(Word.slug(model), ["apple-tv", "appletv", "unknown"]),
+      do: "apple-tv",
+      else: "speaker"
+  end
+
+  # Google Cast says nothing more of a display than of a Chromecast.
+  defp by_its_make("player", %{integration: "cast", model: "" <> model}) do
+    if String.contains?(Word.slug(model), ["nest-hub", "smart-display"]),
+      do: "speaker",
+      else: "player"
+  end
+
+  # These two make no TV.
+  defp by_its_make("android-tv", %{maker: "" <> maker}),
+    do: if(Word.slug(maker) in ["google", "nvidia"], do: "android-box", else: "android-tv")
+
+  defp by_its_make(type, _thing), do: type
 
   defp type_for("light", _class), do: "light"
   defp type_for("switch", _class), do: nil
@@ -94,6 +118,9 @@ defmodule Orac.Files.FirstFile do
     entity = "entity: #{Enum.join([thing.entity | parts(thing, type, beside)], ", ")}\n"
     if type, do: "type: #{type}\n" <> entity, else: entity
   end
+
+  # The integration Apple TV has a remote for a HomePod too. A speaker needs none.
+  defp parts(_speaker, "speaker", _beside), do: []
 
   # The remote of a player, and what says that an Apple TV waits for a text. They have the name of the player, unless a
   # person has changed one. Then the file has to say theirs, because `Orac.House.Appliance` looks for the same name.
