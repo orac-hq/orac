@@ -1,6 +1,9 @@
 defmodule OracWeb.Router do
   use OracWeb, :router
 
+  # The cookies of `OracWeb.HiddenRooms` and `OracWeb.RoomOrder`.
+  @about_rooms ["hidden", "room_order"]
+
   pipeline :browser do
     plug :accepts, ["html"]
     plug OracWeb.Doors
@@ -11,7 +14,7 @@ defmodule OracWeb.Router do
     plug :put_root_layout, html: {OracWeb.Layouts, :root}
     plug :protect_from_forgery
     plug :put_secure_browser_headers
-    plug :keep_hidden_rooms
+    plug :keep_rooms
   end
 
   scope "/", OracWeb do
@@ -47,27 +50,28 @@ defmodule OracWeb.Router do
   end
 
   @doc """
-  What this browser keeps: the room that it used last, and the rooms that it does not show. `assets/js/last_room.js` and
-  `assets/js/hidden_rooms.js` write them into cookies. A cookie that nobody can read is none.
+  What this browser keeps: the room that it used last, the rooms that it does not show, and the order of the rooms.
+  `assets/js/last_room.js` and `assets/js/kept_rooms.js` write them into cookies. A cookie that nobody can read is none.
   """
   def kept(conn) do
     room = Map.get(conn.cookies, "room", "")
-    hidden = Map.take(conn.cookies, ["hidden"])
+    kept = Map.take(conn.cookies, @about_rooms)
 
     if room =~ ~r/\A([^%]|%[0-9a-f]{2})*\z/i,
-      do: Map.put(hidden, "last_room", URI.decode(room)),
-      else: hidden
+      do: Map.put(kept, "last_room", URI.decode(room)),
+      else: kept
   end
 
   # Safari forgets a cookie after seven days when a script wrote it. When it comes from the app, it stays. So each page
   # brings this one back, for one more year.
-  defp keep_hidden_rooms(%{cookies: %{"hidden" => hidden}} = conn, _opts),
-    do:
-      put_resp_cookie(conn, "hidden", hidden,
-        max_age: 31_536_000,
-        http_only: false,
-        same_site: "Lax"
-      )
-
-  defp keep_hidden_rooms(conn, _opts), do: conn
+  defp keep_rooms(conn, _opts) do
+    for {name, value} <- Map.take(conn.cookies, @about_rooms), reduce: conn do
+      conn ->
+        put_resp_cookie(conn, name, value,
+          max_age: 31_536_000,
+          http_only: false,
+          same_site: "Lax"
+        )
+    end
+  end
 end

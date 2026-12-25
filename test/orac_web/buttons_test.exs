@@ -248,6 +248,24 @@ defmodule OracWeb.ButtonsTest do
     end
   end
 
+  # B goes home from the settings. Here it takes the card away.
+  test "invariant: a card over a page has the ring and a way out, and no key of that page" do
+    for screen <- [:rooms, :settings, :devices, :device, :group] do
+      does =
+        for code <- String.split(Buttons.codes()),
+            action = Buttons.action({:card, screen}, code, remote()),
+            not match?({:go, _page}, action),
+            uniq: true,
+            do: action
+
+      arrows = for direction <- [:down, :left, :right, :up], do: {:ring, direction}
+      assert Enum.sort(does) == [:more, :no, :push | arrows]
+
+      for code <- ["KeyB", "Escape"],
+          do: assert(Buttons.action({:card, screen}, code, remote()) == :no)
+    end
+  end
+
   # A computer has this key. The handheld has its B.
   test "success: Escape goes back, also from the page of a thing that has no Back" do
     for screen <- [:rooms, :settings, :devices],

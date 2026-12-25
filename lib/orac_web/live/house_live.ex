@@ -4,7 +4,7 @@ defmodule OracWeb.HouseLive do
 
   The home page is the remote of one room. The page of the rooms has the tiles of every room, and the
   page of the devices has the devices of one room. A device has a page of its own. In the settings, a person chooses which
-  rooms this screen shows.
+  rooms this screen shows, and in which order.
 
   `Orac.House` says what there is to show and does what a person asks. `OracWeb.Buttons` says
   what a button means. This page keeps what belongs to one screen only: the room and the device that
@@ -25,7 +25,18 @@ defmodule OracWeb.HouseLive do
   alias Orac.{Chat, Editor, Files, House, KeptTexts}
   alias Orac.HomeAssistant.SignIn
   alias Orac.House.{Device, Panel, Room}
-  alias OracWeb.{AppKeys, Buttons, Doors, HiddenRooms, Question, Ring, SentText, Tiles}
+
+  alias OracWeb.{
+    AppKeys,
+    Buttons,
+    Doors,
+    HiddenRooms,
+    Question,
+    Ring,
+    RoomOrder,
+    SentText,
+    Tiles
+  }
 
   # How long after its text an Apple TV can still say that its field is closed.
   @settles :timer.seconds(1)
@@ -44,9 +55,10 @@ defmodule OracWeb.HouseLive do
     texts = Map.get_lazy(session, "texts", &KeptTexts.folder/0)
     if connected?(socket), do: :ok = House.subscribe(house)
     if connected?(socket) and person.administrator?, do: :ok = Editor.subscribe(files)
-    rooms = House.rooms(house)
     kept = if connected?(socket), do: get_connect_params(socket), else: session
     hidden = HiddenRooms.read(kept["hidden"])
+    order = HiddenRooms.read(kept["room_order"])
+    rooms = house |> House.rooms() |> RoomOrder.sort(order)
     room = first_room(rooms, hidden, kept["last_room"])
 
     {:ok,
@@ -55,6 +67,8 @@ defmodule OracWeb.HouseLive do
        house_name: House.name(house),
        rooms: rooms,
        hidden: hidden,
+       order: order,
+       moving: nil,
        silent: Tiles.silent(rooms),
        room: room,
        here: room,
@@ -202,6 +216,17 @@ defmodule OracWeb.HouseLive do
   def handle_event("show_room", %{"room" => room_id}, socket),
     do: {:noreply, switch_room(socket, room_id)}
 
+  def handle_event("take_room", %{"room" => room_id}, socket),
+    do: {:noreply, take_room(socket, room_id)}
+
+  # The card stays, because a person can want to go further.
+  def handle_event("move_room", %{"room" => room_id, "there" => there}, socket),
+    do: {:noreply, move_room(socket, room_id, there)}
+
+  # A finger has dragged it.
+  def handle_event("drop_room", %{"room" => room_id, "there" => there}, socket),
+    do: {:noreply, socket |> assign(moving: nil) |> move_room(room_id, there)}
+
   def handle_event("say", %{"words" => words}, socket) do
     %{chat_id: id, room: room, house: house} = socket.assigns
     taken? = Chat.say(id, words, room.id, house) == :ok
@@ -348,6 +373,8 @@ defmodule OracWeb.HouseLive do
         :if={@page == :settings}
         rooms={@rooms}
         hidden={@hidden}
+        order={@order}
+        moving={@moving}
         ring={ring(assigns)}
         files?={@person.administrator?}
         sign_out?={@person.administrator? and SignIn.possible?()}
@@ -378,6 +405,7 @@ defmodule OracWeb.HouseLive do
         not_taken={@not_taken}
       />
       <.chat :if={@page == :chat} chat={@chat} room={@room} rooms={@rooms} yes?={@yes?} />
+      <.move_card :if={@moving} rooms={@rooms} id={@moving} />
       <.question_card :if={@question} question={@question} />
       <.pages page={@page} rooms={@rooms} room={@here} screen={with_question(assigns)} />
     </main>
@@ -399,7 +427,8 @@ defmodule OracWeb.HouseLive do
 
   defp screen(%{page: page}), do: page
 
-  defp with_question(%{question: nil} = assigns), do: screen(assigns)
+  defp with_question(%{question: nil, moving: nil} = assigns), do: screen(assigns)
+  defp with_question(%{question: nil} = assigns), do: {:card, screen(assigns)}
   defp with_question(assigns), do: {:question, screen(assigns)}
 
   # While something runs, the arrows of the handheld are the arrows of the remote. So there is no ring. An open question has
@@ -480,12 +509,15 @@ defmodule OracWeb.HouseLive do
 
   # A person can take a room or a device away at any time, in the files of the house. Its page then gives way to another one.
   defp show(%{assigns: %{room: before, here: here, sent: sent}} = socket, rooms) do
-    now = first_room(rooms, socket.assigns.hidden, before.id)
+    %{hidden: hidden, order: order, moving: moving} = socket.assigns
+    rooms = RoomOrder.sort(rooms, order)
+    now = first_room(rooms, hidden, before.id)
     sent = if now.id == before.id, do: SentText.change(sent, before, now)
 
     socket
     |> hear_again(rooms)
     |> assign(rooms: rooms, room: now, here: find_room(rooms, here.id) || now, sent: sent)
+    |> assign(moving: if(find_room(rooms, moving), do: moving))
     |> update(:question, &Question.keep(&1, rooms))
     |> leave(here.id)
   end
@@ -516,7 +548,7 @@ defmodule OracWeb.HouseLive do
   defp open(socket, page) do
     socket
     |> forget_word()
-    |> assign(page: page, ring: nil, refused: nil, not_taken: nil, question: nil)
+    |> assign(page: page, ring: nil, refused: nil, not_taken: nil, question: nil, moving: nil)
     |> assign(silent: Tiles.silent(socket.assigns.rooms))
     |> title()
     |> scroll()
@@ -570,6 +602,16 @@ defmodule OracWeb.HouseLive do
        when answer in [:push, :no],
        do: answer(socket, if(answer == :push and yes?, do: :yes, else: :no))
 
+  # The arrows move the room that a person has taken to where the ring would go. Any other button of a tile puts it down.
+  defp act({:ring, direction}, _code, %{assigns: %{moving: id}} = socket) when id != nil do
+    {_settings, there} = Ring.move(rows(socket.assigns), HiddenRooms.place(id), direction)
+    move_room(socket, id, there)
+  end
+
+  defp act(action, _code, %{assigns: %{moving: id}} = socket)
+       when id != nil and action in [:push, :more, :no],
+       do: take_room(socket, id)
+
   defp act({:ring, direction}, _code, socket) do
     case ring(socket.assigns) do
       nil ->
@@ -585,6 +627,13 @@ defmodule OracWeb.HouseLive do
       nil -> socket
       {_settings, room_id} when page == :settings -> switch_room(socket, room_id)
       place -> push_tile(socket, place)
+    end
+  end
+
+  defp act(:more, _code, %{assigns: %{page: :settings}} = socket) do
+    case ring(socket.assigns) do
+      nil -> socket
+      {_settings, room_id} -> take_room(socket, room_id)
     end
   end
 
@@ -621,7 +670,26 @@ defmodule OracWeb.HouseLive do
   defp switch_room(%{assigns: %{rooms: rooms, hidden: hidden, room: room}} = socket, id) do
     hidden = HiddenRooms.switch(hidden, id)
     room = if room.id in hidden, do: first_room(rooms, hidden, nil), else: room
-    assign(socket, hidden: hidden, room: room, here: room, ring: HiddenRooms.place(id))
+    place = HiddenRooms.place(id)
+    assign(socket, hidden: hidden, room: room, here: room, ring: place, moving: nil)
+  end
+
+  # A push on the handle of a room takes it, so that a person can move it without a drag. The next one puts it down.
+  defp take_room(%{assigns: %{moving: id}} = socket, id), do: assign(socket, moving: nil)
+
+  defp take_room(%{assigns: %{rooms: rooms}} = socket, id) do
+    if find_room(HiddenRooms.choice(rooms), id),
+      do: socket |> assign(moving: id, ring: HiddenRooms.place(id)) |> scroll(),
+      else: socket
+  end
+
+  defp move_room(%{assigns: %{house: house, order: order}} = socket, id, there) do
+    rooms = House.rooms(house)
+
+    socket
+    |> assign(order: RoomOrder.move(order, rooms, id, there), ring: HiddenRooms.place(id))
+    |> show(rooms)
+    |> scroll()
   end
 
   # Its remote, or its devices if it has nothing to watch. A room can be gone by now.

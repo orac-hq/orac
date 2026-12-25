@@ -5,10 +5,11 @@ import "./copy"
 import "./edges"
 import FileText from "./file_text"
 import Hands from "./hands"
-import {HiddenRooms, hiddenRooms} from "./hidden_rooms"
+import {KeptRooms, keptRooms} from "./kept_rooms"
 import {LastRoom, ownRoom} from "./last_room"
 import Link, {gap, pause} from "./link"
 import {inApp, tell} from "./native_app"
+import RoomOrder from "./room_order"
 import {drawStart} from "./start_picture"
 import Type from "./type"
 
@@ -26,11 +27,11 @@ const liveSocket = new LiveSocket(live, Socket, {
   params: () => ({
     _csrf_token: csrfToken,
     last_room: ownRoom(),
-    hidden: hiddenRooms(),
+    ...keptRooms(),
     chat: ownChat(),
     ...gap(),
   }),
-  hooks: {FileText, Hands, HiddenRooms, LastRoom, Lines, Type, Words},
+  hooks: {FileText, Hands, KeptRooms, LastRoom, Lines, RoomOrder, Type, Words},
 })
 
 liveSocket.connect()

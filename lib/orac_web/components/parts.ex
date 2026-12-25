@@ -25,6 +25,7 @@ defmodule OracWeb.Parts do
     "cross" => {24, ~s|<path d="M6 6l12 12M18 6L6 18"/>|},
     "back" => {24, ~s|<path d="M15.5 4l-8 8 8 8"/>|},
     "more" => {24, ~s|<path d="M8.5 4l8 8-8 8"/>|},
+    "handle" => {24, ~s|<path d="M4.5 7.5h15M4.5 12h15M4.5 16.5h15"/>|},
     "point_up" => {24, ~s|<path d="M12 21V4M4.5 11.5L12 4l7.5 7.5"/>|},
     "sound" =>
       {24,
@@ -193,6 +194,7 @@ defmodule OracWeb.Parts do
   attr :state, :atom, required: true, doc: "as in `Orac.House.Device`"
   attr :refused?, :boolean, default: false, doc: "whether the last push on it came to nothing"
   attr :says, :string, default: nil, doc: "below the name, eg until when it is on"
+  attr :tile, :atom, default: :switch, doc: "as `OracWeb.Fit` has it, eg `:setting`"
 
   attr :shines?, :boolean,
     default: false,
@@ -220,7 +222,7 @@ defmodule OracWeb.Parts do
       {@rest}
     >
       <span class="switch-name">
-        <.tile_name name={@name} tile={:switch} />
+        <.tile_name name={@name} tile={@tile} />
         <span :if={@says} class="says">{@says}</span>
       </span>
       <%= case @shows do %>

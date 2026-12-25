@@ -1060,7 +1060,7 @@ body {
       gap: 2px;
     }
 
-    &:has(> .more) > .tile {
+    &:has(> .more) > :first-child {
       border-radius: 0.875rem 0 0 0.875rem;
     }
   }
@@ -1074,6 +1074,68 @@ body {
     background: var(--key);
     color: var(--color-quiet);
     touch-action: manipulation;
+  }
+
+  /* The rooms in the settings, each with a handle. All rows are as high as the highest one, so each fits into the place of any
+     other. */
+  .own-rooms {
+    position: relative;
+    display: grid;
+    grid-column: 1 / -1;
+    grid-auto-rows: 1fr;
+    gap: inherit;
+  }
+
+  /* The list does not scroll under a finger on it, because that finger drags the room. */
+  .handle {
+    cursor: grab;
+    touch-action: none;
+
+    &.light {
+      background: var(--color-paper);
+      color: var(--color-ink);
+    }
+  }
+
+  .dragged {
+    --key: var(--color-brick);
+    z-index: 1;
+    box-shadow: 0 0.5rem 1.5rem 0.25rem rgb(0 0 0 / 0.6);
+
+    & > .handle {
+      cursor: grabbing;
+    }
+  }
+
+  /* The keys that move a room by one place. Two columns go from side to side. */
+  #move {
+    & > div {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    & .tile:disabled {
+      opacity: 0.25;
+    }
+
+    & .tile:not(:last-child) > :last-child {
+      display: none;
+    }
+
+    @media (width >= 600px) {
+      & .tile:not(:last-child) > :last-child {
+        display: block;
+      }
+
+      & .tile:not(:last-child) > :first-child {
+        display: none;
+      }
+    }
+  }
+
+  /* The last room can go above the card. */
+  .settings:has(~ .over-page) {
+    padding-bottom: 9.5rem;
+    scroll-padding-bottom: 9.5rem;
   }
 
   .settings {
@@ -1223,7 +1285,7 @@ body {
       grid-column: auto;
     }
 
-    &.settings {
+    &:is(.settings, .own-rooms) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
@@ -1307,7 +1369,7 @@ body {
   }
 
   /* The grid says how wide these are, and not the name in them. */
-  :where(.tiles > *, .tiles-row > *, .things .tile):where(:has(.long-name)) {
+  :where(.tiles > *, .tiles-row > *, .things .tile, .own-rooms .setting):where(:has(.long-name)) {
     container: tile / inline-size;
   }
 
@@ -1362,6 +1424,16 @@ body {
 
     .has-switch .long-name {
       --room: calc(100cqi - var(--long) - 0.5rem);
+    }
+
+    /* The row of a room in the settings has two lines at most, and beside them it can say that the room is empty. */
+    .setting .long-name {
+      font-size: clamp(0.6em, var(--room) / var(--two), 1em);
+      -webkit-line-clamp: 2;
+
+      &:has(+ .says) {
+        --room: calc(100cqi - var(--long) - 4.25rem);
+      }
     }
   }
 
@@ -1571,6 +1643,10 @@ body {
     & .says {
       flex: none;
     }
+  }
+
+  .setting > .switch-name {
+    align-items: center;
   }
 
   /* Less, the switch of all of them together, and more. Or their switch, and the way to what else they have. */

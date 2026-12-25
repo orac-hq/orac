@@ -18,8 +18,8 @@ defmodule OracWeb.Buttons do
   - `{:key, key}`: a key of the remote or of a device, down for as long as the button is down.
   - `{:ring, direction}`: the ring moves to the next tile.
   - `:push`: the push of the tile that has the ring, or of the answer that has it.
-  - `:more`: the arrow of the tile that has the ring.
-  - `:no`: the no to a question.
+  - `:more`: the arrow of the tile that has the ring. In the settings, it is the handle of the room that has the ring.
+  - `:no`: the no to a question, or the end of a card without an answer.
   - `:type`: the field for a text on the television.
   - `{:go, page}`: another page. No button goes to the houses, because only the native app has that list. The settings have
     a button on the page of the rooms alone, because their key is there.
@@ -39,7 +39,8 @@ defmodule OracWeb.Buttons do
   The home page is `:remote` while something runs in its room, and `:idle` while nothing does.
   `:devices` is the page of the devices of a room, `:device` is the page of one, and `:group` is the page of one that has
   tiles. The chat is `:asking` while Claude waits for a yes or a no, and else `:chat`. Among the `:files` no button does
-  anything, because each one can belong to a text. `{:question, screen}` is any other page with a question over it.
+  anything, because each one can belong to a text. `{:question, screen}` is any other page with a question over it, and
+  `{:card, screen}` is one with a card that takes the arrows, eg the one that moves a room.
   """
   @type screen ::
           :remote
@@ -54,6 +55,7 @@ defmodule OracWeb.Buttons do
           | :asking
           | :files
           | {:question, screen()}
+          | {:card, screen()}
 
   @typedoc "The keys of one page, each with its buttons, as `of_panel/3` gives them."
   @type of_keys :: [{action(), [button :: String.t()]}]
@@ -139,6 +141,7 @@ defmodule OracWeb.Buttons do
   ]
 
   @more {:more, ["X"]}
+  @no {:no, ["B", "Backspace", "Escape"]}
 
   @room_numbers for number <- 0..9, do: {{:room, number}, [to_string(number)]}
 
@@ -147,7 +150,7 @@ defmodule OracWeb.Buttons do
     idle: @tiles ++ [@to_rooms, @to_devices, @to_chat],
     no_answer: [@to_rooms, @to_devices, @to_chat],
     rooms: @tiles ++ @room_numbers ++ [@to_settings, @to_home, @to_devices, @to_chat],
-    settings: @tiles ++ [@to_home, @to_rooms, @to_devices, @to_chat],
+    settings: @tiles ++ [@more, @to_home, @to_rooms, @to_devices, @to_chat],
     devices: @tiles ++ [@more, @to_home, @to_rooms, @to_chat],
     device: [@to_rooms, @to_devices, @to_chat],
     group: @tiles ++ [@more, @to_rooms, @to_devices, @to_chat],
@@ -162,8 +165,10 @@ defmodule OracWeb.Buttons do
     {{:ring, :left}, ["Left"]},
     {{:ring, :right}, ["Right"]},
     {:push, ["A", "Enter"]},
-    {:no, ["B", "Backspace", "Escape"]}
+    @no
   ]
+
+  @card @tiles ++ [@more, @no]
 
   # Where Escape goes on a page that has no other meaning for it. A computer has that key, and there it always leads back.
   @back %{chat: {:go, :home}, device: {:go, :devices}, group: {:go, :devices}}
@@ -248,14 +253,16 @@ defmodule OracWeb.Buttons do
   defp on(:chat), do: @from_chat
   defp on(:asking), do: @from_chat ++ @asking
 
-  # The keys and the tiles of the page wait then. The ways to the other pages work, as far as no answer has their button.
-  defp on({:question, screen}) do
-    answers = used(@asking)
-    ways = for {{:go, _page}, _buttons} = way <- on(screen), do: way
-    @asking ++ Enum.reject(ways, fn {_go, buttons} -> Enum.any?(buttons, &(&1 in answers)) end)
-  end
-
+  defp on({:question, screen}), do: over(@asking, screen)
+  defp on({:card, screen}), do: over(@card, screen)
   defp on(screen), do: @screens[screen]
+
+  # The keys and the tiles of the page wait then. The ways to the other pages work, as far as no answer has their button.
+  defp over(answers, screen) do
+    not_free = used(answers)
+    ways = for {{:go, _page}, _buttons} = way <- on(screen), do: way
+    answers ++ Enum.reject(ways, fn {_go, buttons} -> Enum.any?(buttons, &(&1 in not_free)) end)
+  end
 
   @doc """
   The name of the button for an action, eg `"A"`, or `nil` when it has none. For a key, `keys` has the buttons of its page.

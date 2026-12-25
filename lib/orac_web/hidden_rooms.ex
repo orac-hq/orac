@@ -3,7 +3,7 @@ defmodule OracWeb.HiddenRooms do
   The rooms that one screen does not show, eg on a tablet that stays in the kitchen. A person chooses them on the page
   Settings.
 
-  Nobody signs in, so each browser keeps its own choice, in the cookie `hidden` (assets/js/hidden_rooms.js). A line
+  Nobody signs in, so each browser keeps its own choice, in the cookie `hidden` (assets/js/kept_rooms.js). A line
   `show: no` in the file of a room hides that room on every screen, and `Orac.House` then leaves it out.
 
   A room keeps its remote and its devices while it is hidden. Only the page of the rooms leaves it out.
@@ -17,7 +17,7 @@ defmodule OracWeb.HiddenRooms do
 
   @between "|"
 
-  @doc "The ids that are in the cookie. What nobody can read there is none."
+  @doc "The ids that are in a cookie. What nobody can read there is none."
   @spec read(term()) :: t()
   def read(cookie) when is_binary(cookie) do
     for id <- String.split(cookie, @between, trim: true),
@@ -29,7 +29,7 @@ defmodule OracWeb.HiddenRooms do
 
   def read(_no_cookie), do: []
 
-  @doc "The same ids for the cookie. It can hold any letters, eg of a room with the name \"Küche\"."
+  @doc "The same ids for a cookie. It can hold any letters, eg of a room with the name \"Küche\"."
   @spec write(t()) :: String.t()
   def write(hidden), do: Enum.map_join(hidden, @between, &URI.encode_www_form/1)
 

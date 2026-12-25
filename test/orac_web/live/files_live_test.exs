@@ -160,6 +160,17 @@ defmodule OracWeb.FilesLiveTest do
       assert has_element?(page, "#new-group")
     end
 
+    # A person drags the rooms into it on the page Settings (OracWeb.RoomOrder).
+    test "success: the rooms stand in the order of this browser, below the whole house", %{
+      conn: conn
+    } do
+      page = conn |> put_connect_params(%{"room_order" => "home%2Floft|home%2Fattic"}) |> open()
+      rooms = page |> render() |> LazyHTML.from_fragment() |> LazyHTML.query("#files > .row")
+
+      assert LazyHTML.attribute(rooms, "id") ==
+               ["files-of-home", "files-of-home/loft", "files-of-home/attic"]
+    end
+
     test "success: an empty room with a file is there too", %{conn: conn} do
       assert conn |> open() |> has_element?(".empty-rooms button", "Garage")
     end

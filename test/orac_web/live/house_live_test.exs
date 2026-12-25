@@ -1749,7 +1749,7 @@ defmodule OracWeb.HouseLiveTest do
       assert has_element?(page, row("home/the-attic"))
     end
 
-    # The browser takes them from there (assets/js/hidden_rooms.js).
+    # The browser takes them from there (assets/js/kept_rooms.js).
     test "success: the page tells the browser what to keep, and the browser brings it back", %{
       conn: conn,
       test: test
@@ -1810,6 +1810,174 @@ defmodule OracWeb.HouseLiveTest do
     end
 
     defp setting(room_id), do: room_id |> HiddenRooms.place() |> Tiles.dom_id()
+  end
+
+  describe "the settings, with the order of the rooms" do
+    @moved ["home/the-shed", "home/the-den", "home/the-attic", "home/the-cellar", "home/the-loft"]
+
+    # What the browser says when a finger lets go (assets/js/room_order.js).
+    defp drop(page, room_id, there),
+      do:
+        page |> element("#own-rooms") |> render_hook("drop_room", %{room: room_id, there: there})
+
+    defp handle(room_id, rest \\ ""), do: ~s([id="move-#{room_id}"]) <> rest
+    defp settings(page), do: attributes(page, "#own-rooms > *", "data-place")
+    defp click(page, selector), do: page |> element(selector) |> render_click()
+
+    test "success: a finger drags a room to another place, and the page of the rooms follows", %{
+      conn: conn,
+      test: test
+    } do
+      page = open(conn, TestHouse.start(test), "/settings")
+      drop(page, "home/the-shed", "home/the-den")
+      assert settings(page) == @moved
+
+      click(page, "#page-rooms")
+
+      assert attributes(page, "#rooms > .row", "id") ==
+               Enum.map(Enum.take(@moved, 3), &"room-#{&1}")
+
+      # The number of a room is its place on the page.
+      assert has_element?(page, room_key("home/the-shed", "[data-codes=Digit1]"))
+      button(page, "Digit2")
+      assert room(page) == "The Den"
+    end
+
+    test "success: an empty room that a person has moved up has a row, and the last ones are small names",
+         %{conn: conn, test: test} do
+      page = open(conn, TestHouse.start(test), "/settings")
+      drop(page, "home/the-loft", "home/the-attic")
+      click(page, "#page-rooms")
+      assert has_element?(page, row("home/the-loft", room_key("home/the-loft")))
+      assert attributes(page, "#empty-rooms > *", "id") == ["remote-home/the-cellar"]
+    end
+
+    test "success: the browser keeps the order for the next page, and for a change in the house",
+         %{
+           conn: conn,
+           test: test
+         } do
+      house = TestHouse.start(test)
+      page = open(conn, house, "/settings")
+      drop(page, "home/the-shed", "home/the-den")
+      assert [kept] = attributes(page, "#settings", "data-room-order")
+
+      # The first picture, and then the page.
+      answer =
+        conn
+        |> init_test_session(%{"house" => house})
+        |> put_req_cookie("room_order", kept)
+        |> get("/settings")
+
+      assert %{value: ^kept, http_only: false} = answer.resp_cookies["room_order"]
+      picture = answer |> html_response(200) |> LazyHTML.from_document()
+
+      assert picture |> LazyHTML.query("#own-rooms > *") |> LazyHTML.attribute("data-place") ==
+               @moved
+
+      page = conn |> put_connect_params(%{"room_order" => kept}) |> open(house, "/settings")
+      assert settings(page) == @moved
+      TestHouse.runs(house, "home/the-den", "Watch TV")
+      assert settings(page) == @moved
+    end
+
+    test "success: a screen that used no room yet begins in the first one of its order", %{
+      conn: conn,
+      test: test
+    } do
+      order = HiddenRooms.write(["home/the-attic", "home/the-den"])
+      conn = put_connect_params(conn, %{"room_order" => order})
+      assert conn |> open(TestHouse.start(test), "/") |> room() == "The Attic"
+    end
+
+    test "success: a push on the handle opens a card, whose keys move the room until Done", %{
+      conn: conn,
+      test: test
+    } do
+      page = open(conn, TestHouse.start(test), "/settings")
+      click(page, handle("home/the-attic"))
+      assert has_element?(page, "#move-what", "The Attic")
+      assert has_element?(page, handle("home/the-attic", "[aria-pressed=true]"))
+      assert has_element?(page, "#move [role=status]", "2 of 5")
+
+      click(page, "#move-up")
+      assert ["home/the-attic", "home/the-den" | _others] = settings(page)
+      assert has_element?(page, "#move-up:disabled")
+      for _twice <- 1..2, do: click(page, "#move-down")
+      assert ["home/the-den", "home/the-shed", "home/the-attic" | _others] = settings(page)
+
+      click(page, "#move-done")
+      refute has_element?(page, "#move")
+      assert has_element?(page, handle("home/the-attic", "[aria-pressed=false]"))
+    end
+
+    # The page has two columns on the handheld.
+    test "success: X takes the room that has the ring, the arrows move it, and A puts it down", %{
+      conn: conn,
+      test: test
+    } do
+      page = open(conn, TestHouse.start(test), "/settings")
+      for code <- ["ArrowRight", "KeyX", "ArrowDown"], do: button(page, code)
+
+      assert ["home/the-den", "home/the-shed", "home/the-cellar", "home/the-attic" | _] =
+               settings(page)
+
+      button(page, "ArrowLeft")
+      assert ["home/the-den", "home/the-shed", "home/the-attic" | _] = settings(page)
+      assert ring(page) == [setting("home/the-attic")]
+
+      button(page, "KeyA")
+      refute has_element?(page, "#move")
+      button(page, "ArrowUp")
+      assert ring(page) == [setting("home/the-den")]
+      assert ["home/the-den", "home/the-shed", "home/the-attic" | _] = settings(page)
+    end
+
+    test "success: B puts the room down too, and any other push of a finger takes the card away",
+         %{
+           conn: conn,
+           test: test
+         } do
+      page = open(conn, TestHouse.start(test), "/settings")
+
+      for away <- [
+            fn -> button(page, "KeyB") end,
+            fn -> click(page, handle("home/the-den")) end,
+            fn -> click(page, ~s([id="#{setting("home/the-shed")}"])) end,
+            fn -> drop(page, "home/the-shed", "home/the-den") end
+          ] do
+        click(page, handle("home/the-den"))
+        assert has_element?(page, "#move")
+        away.()
+        refute has_element?(page, "#move")
+        assert has_element?(page, "#own-rooms")
+      end
+    end
+
+    test "success: the card goes when somebody takes the room out of the house", %{
+      conn: conn,
+      test: test
+    } do
+      house = TestHouse.start(test)
+      page = open(conn, house, "/settings")
+      click(page, handle("home/the-shed"))
+      TestHouse.change_files(house, &Map.delete(&1, "home/The Shed/telly.device"))
+      refute "home/the-shed" in settings(page)
+      refute has_element?(page, "#move")
+    end
+
+    test "failure: a room that is gone by now moves nothing", %{conn: conn, test: test} do
+      page = open(conn, TestHouse.start(test), "/settings")
+      before = settings(page)
+      drop(page, "home/the-moon", "home/the-den")
+
+      assert render_hook(element(page, "#own-rooms"), "take_room", %{room: "home/the-moon"}) =~
+               "The Den"
+
+      refute has_element?(page, "#move")
+      assert settings(page) == before
+      assert attributes(page, "#settings", "data-room-order") == [""]
+    end
   end
 
   describe "when somebody changes the files of the house" do

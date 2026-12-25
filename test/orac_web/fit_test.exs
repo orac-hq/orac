@@ -42,6 +42,11 @@ defmodule OracWeb.FitTest do
       assert %{two: 6.95, three: 3.79, mark: :first} = Fit.name("Under Cabinet Lights", :switch)
     end
 
+    test "success: a room in the settings has more room, and there the word stays whole" do
+      assert %{breaks?: true} = Fit.name("Grandmother's Bedroom", :switch)
+      assert %{two: 7.22, breaks?: false} = Fit.name("Grandmother's Bedroom", :setting)
+    end
+
     test "invariant: an accent makes a letter no wider" do
       assert %{two: 4.88} = Fit.name("Television", :name)
       assert %{two: 4.88} = Fit.name("Télévision", :name)

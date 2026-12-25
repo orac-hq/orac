@@ -23,7 +23,17 @@ defmodule OracWeb.FilesLive do
 
   alias Orac.{Editor, Files, HomeAssistant, House, KeptTexts}
   alias Orac.HomeAssistant.SignIn
-  alias OracWeb.{FileOwner, FileQuestion, NewFile, OpenFile, Person, Question}
+
+  alias OracWeb.{
+    FileOwner,
+    FileQuestion,
+    HiddenRooms,
+    NewFile,
+    OpenFile,
+    Person,
+    Question,
+    RoomOrder
+  }
 
   # How long after the last key Orac looks at the text, in milliseconds. Before that, a word can still be half a word.
   @pause 500
@@ -44,19 +54,25 @@ defmodule OracWeb.FilesLive do
     states = Map.get(session, "states", &HomeAssistant.states/1)
     texts = Map.get_lazy(session, "texts", &KeptTexts.folder/0)
     if connected?(socket), do: :ok = Editor.subscribe(files)
+    kept = if connected?(socket), do: get_connect_params(socket), else: session
 
     {:ok,
      socket
      |> assign(house: house, files: files, ask: ask, states: states, texts: texts)
+     |> assign(order: HiddenRooms.read(kept["room_order"]))
      |> assign(path: nil, new: nil, line: nil, from: nil, open: nil, offers: [])
      |> assign(trouble: nil, question: nil, soon: nil)
      |> look()}
   end
 
-  # What is there now. In a house with nothing that takes a text, Home Assistant has none to keep.
-  defp look(%{assigns: %{files: files, house: house, texts: texts}} = socket) do
+  # What is there now. In a house with nothing that takes a text, Home Assistant has none to keep. The whole house comes first,
+  # and then the rooms in the order of this screen.
+  defp look(%{assigns: %{files: files, house: house, texts: texts, order: order}} = socket) do
     kept? = KeptTexts.kept?(texts) and House.takes_texts?(house)
-    assign(socket, all: Editor.all(files), rooms: House.rooms(house), kept?: kept?, settled: %{})
+    all = Editor.all(files)
+    {whole, rooms} = Enum.split(all.places, 1)
+    all = %{all | places: whole ++ Enum.sort_by(rooms, &RoomOrder.rank(&1.id, order))}
+    assign(socket, all: all, rooms: House.rooms(house), kept?: kept?, settled: %{})
   end
 
   @impl true

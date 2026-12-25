@@ -18,7 +18,7 @@ defmodule OracWeb.Screens do
   import OracWeb.Type
 
   alias Orac.House.{Device, Room, Tile}
-  alias OracWeb.{HiddenRooms, Layouts, Question, SentText, Tiles}
+  alias OracWeb.{HiddenRooms, Layouts, Question, RoomOrder, SentText, Tiles}
 
   # The pages that have no way of their own at the bottom.
   @pages_of_others %{device: :devices, settings: :rooms, files: :rooms}
@@ -302,8 +302,7 @@ defmodule OracWeb.Screens do
 
   @doc """
   The tiles of every room. The name of a room opens it. What goes on and off stands beside the name, apart from the
-  activities. A room with nothing in it is a small name at the end, and what did not answer when the page opened comes after
-  that.
+  activities. The empty rooms at the end are small names, and what did not answer when the page opened comes after that.
 
   In the native app, a person with two houses has the way to the other one in the first line.
   """
@@ -324,10 +323,12 @@ defmodule OracWeb.Screens do
     doc: "whether a file has a mistake, for a person who can put it right"
 
   def rooms(assigns) do
-    {whole, others} =
-      assigns.shown |> numbered() |> Enum.split_with(fn {room, _} -> room.house? end)
+    {_others, empty} = RoomOrder.split(assigns.shown)
 
-    {empty, others} = Enum.split_with(others, fn {room, _} -> room.panel.rows == [] end)
+    {empty, others} =
+      assigns.shown |> numbered() |> Enum.split_with(fn {room, _} -> room in empty end)
+
+    {whole, others} = Enum.split_with(others, fn {room, _} -> room.house? end)
     last = Tiles.last(assigns.rooms, assigns.silent)
     assigns = assign(assigns, whole: whole, others: others, empty: empty, silent_ones: last)
 
@@ -477,10 +478,17 @@ defmodule OracWeb.Screens do
   # ---- The settings
 
   @doc """
-  What an administrator has first, and then which rooms this screen shows. Each of the others can choose for itself.
+  What an administrator has first, and then which rooms this screen shows, and in which order. Each of the others can choose for
+  itself.
   """
-  attr :rooms, :list, required: true
+  attr :rooms, :list, required: true, doc: "in the order of this screen"
   attr :hidden, :list, required: true, doc: "as `OracWeb.HiddenRooms` has them"
+  attr :order, :list, required: true, doc: "as `OracWeb.RoomOrder` has it"
+
+  attr :moving, :string,
+    required: true,
+    doc: "the id of the room with the `move_card/1`, or `nil`"
+
   attr :ring, :any, required: true
   attr :files?, :boolean, default: false, doc: "whether this person can open the files"
 
@@ -492,6 +500,8 @@ defmodule OracWeb.Screens do
   slot :let_in, doc: "the switch for the phones and the tablets at home"
 
   def settings(assigns) do
+    assigns = assign(assigns, choice: HiddenRooms.choice(assigns.rooms))
+
     ~H"""
     <header class="top-room">
       <.name_key to={:rooms} label="Settings, back to the rooms" button?={true}>Settings</.name_key>
@@ -500,8 +510,9 @@ defmodule OracWeb.Screens do
     <section
       id="settings"
       class="settings"
-      phx-hook="HiddenRooms"
+      phx-hook="KeptRooms"
       data-hidden={HiddenRooms.write(@hidden)}
+      data-room-order={HiddenRooms.write(@order)}
     >
       <.files_key :if={@files?} wrong?={@wrong?} />
       <.form :if={@sign_out?} for={%{}} id="sign-out" action={~p"/sign-out"} class="grid">
@@ -512,18 +523,111 @@ defmodule OracWeb.Screens do
         Rooms on this
         <span class="on-a-phone">phone</span><span class="on-a-tablet">tablet</span><span class="on-a-computer">computer</span>
       </h2>
-      <.switch
-        :for={room <- HiddenRooms.choice(@rooms)}
-        id={Tiles.dom_id(HiddenRooms.place(room.id))}
-        name={room.name}
-        state={if room.id in @hidden, do: :off, else: :on}
-        says={if room.panel.rows == [], do: "Empty"}
-        ring?={HiddenRooms.place(room.id) == @ring}
-        class="setting"
-        phx-click="show_room"
-        phx-value-room={room.id}
-      />
+      <ol id="own-rooms" role="list" class="own-rooms" phx-hook="RoomOrder">
+        <li :for={room <- @choice} id={"place-#{room.id}"} data-place={room.id} class="thing">
+          <.switch
+            id={Tiles.dom_id(HiddenRooms.place(room.id))}
+            name={room.name}
+            state={if room.id in @hidden, do: :off, else: :on}
+            says={if room.panel.rows == [], do: "Empty"}
+            tile={:setting}
+            ring?={HiddenRooms.place(room.id) == @ring}
+            class="setting"
+            phx-click="show_room"
+            phx-value-room={room.id}
+          />
+          <.handle
+            :if={match?([_, _ | _], @choice)}
+            room={room}
+            ring?={HiddenRooms.place(room.id) == @ring}
+            moving?={room.id == @moving}
+          />
+        </li>
+      </ol>
     </section>
+    """
+  end
+
+  attr :room, Room, required: true
+  attr :ring?, :boolean, required: true
+  attr :moving?, :boolean, required: true
+
+  # A finger drags the room by it (assets/js/room_order.js). A push opens the card that moves the room without a drag.
+  defp handle(assigns) do
+    ~H"""
+    <button
+      type="button"
+      id={"move-#{@room.id}"}
+      aria-label={"Move #{@room.name}"}
+      aria-pressed={to_string(@moving?)}
+      phx-click="take_room"
+      phx-value-room={@room.id}
+      data-codes={@ring? && Buttons.codes(:more)}
+      class={["more handle", @moving? && "light"]}
+    >
+      <.icon name="handle" class="h-6" />
+      <.button_name :if={@ring?} action={:more} />
+    </button>
+    """
+  end
+
+  @doc """
+  The card that moves a room by one place, for a person who does not drag. It stays where it is, so the same key moves the room
+  again.
+  """
+  attr :rooms, :list, required: true, doc: "in the order of this screen"
+  attr :id, :string, required: true, doc: "of the room"
+
+  def move_card(%{rooms: rooms, id: id} = assigns) do
+    rooms = HiddenRooms.choice(rooms)
+    at = Enum.find_index(rooms, &(&1.id == id))
+    before = if at > 0, do: Enum.at(rooms, at - 1)
+
+    assigns =
+      assign(assigns,
+        room: Enum.at(rooms, at),
+        keys: [{"up", "left", "Up", before}, {"down", "right", "Down", Enum.at(rooms, at + 1)}],
+        now: "#{at + 1} of #{length(rooms)}"
+      )
+
+    ~H"""
+    <div
+      class="over-page"
+      phx-mounted={JS.dispatch("question") |> JS.focus_first()}
+      phx-remove={
+        JS.dispatch("question") |> JS.dispatch("back", to: "[id=#{inspect("move-#{@id}")}]")
+      }
+    >
+      <div id="move" role="dialog" aria-labelledby="move-what" class="ask">
+        <p id="move-what">{@room.name}</p>
+        <div>
+          <button
+            :for={{way, on_a_wide_one, word, there} <- @keys}
+            type="button"
+            id={"move-#{way}"}
+            aria-label={word}
+            disabled={there == nil}
+            phx-click="move_room"
+            phx-value-room={@id}
+            phx-value-there={there && there.id}
+            class="tile bg-ink text-paper"
+          >
+            <.icon name={way} class="h-7" /><.icon name={on_a_wide_one} class="h-7" />
+          </button>
+          <button
+            type="button"
+            id="move-done"
+            aria-label="Done"
+            phx-click="take_room"
+            phx-value-room={@id}
+            class="tile bg-edge text-paper"
+          >
+            <.icon name="tick" stroke={3} class="h-7" />
+          </button>
+        </div>
+        <p class="sr-only" role="status">{@now}</p>
+      </div>
+    </div>
     """
   end
 
