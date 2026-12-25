@@ -96,12 +96,12 @@ defmodule Orac.House.ControlsTest do
       [loft] =
         plans(%{
           "home/loft/tv.device" => "type: roku-tv\nentity: media_player.tv",
-          "home/loft/activities/news.activity" => "remote: tv",
-          "home/loft/activities/news.orac" => "Sleep, HDMI 1\nInputs, On\nRemote"
+          "home/loft/activities/watch-tv.activity" => "remote: tv",
+          "home/loft/activities/watch-tv.orac" => "Sleep, HDMI 1\nInputs, On\nRemote"
         })
 
-      [news] = loft.activities
-      assert Enum.reject(news.has, &(&1 in Key.remote())) == [:power_on, :sleep | inputs(loft)]
+      [watch] = loft.activities
+      assert Enum.reject(watch.has, &(&1 in Key.remote())) == [:power_on, :sleep | inputs(loft)]
     end
 
     # The own keys of the Roku TV for its inputs.
@@ -212,7 +212,7 @@ defmodule Orac.House.ControlsTest do
             "type: samsung-tv\nentity: media_player.tv\nsound: speaker\nask: Mute, Home",
           "home/attic/speaker.device" =>
             "type: speaker\nentity: media_player.speaker\nask: Volume up",
-          "home/attic/activities/watch.activity" => "remote: tv"
+          "home/attic/activities/watch-tv.activity" => "remote: tv"
         })
 
       assert [watch] = attic.activities

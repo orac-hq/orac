@@ -468,9 +468,10 @@ defmodule Orac.FilesTest do
                things["home/bedroom/watch-roku"]
     end
 
-    test "success: a TV brings one too, in a room with no other" do
-      tv = "type: samsung-tv\nentity: media_player.attic\n"
-      %{messages: [], things: things} = read(change(%{"home/attic/tv.device" => tv}))
+    @attic_tv "type: samsung-tv\nentity: media_player.attic\n"
+
+    test "success: a TV brings one too, in a room with no player" do
+      %{messages: [], things: things} = read(change(%{"home/attic/tv.device" => @attic_tv}))
 
       assert %Activity{name: "Watch TV", remote: "home/attic/tv", start: []} =
                things["home/attic/watch-tv"]
@@ -483,7 +484,22 @@ defmodule Orac.FilesTest do
              ]
     end
 
-    @attic_tv "type: tv\nentity: media_player.attic\n"
+    test "success: it stays beside one of a file, and a file with the same name takes its place" do
+      games = "remote: tv\nstart:\n  - tv: On\n  - tv: HDMI\n"
+
+      files = %{
+        "home/attic/tv.device" => @attic_tv,
+        "home/attic/activities/play-games.activity" => games
+      }
+
+      %{messages: [], things: things} = read(change(files))
+      assert %Activity{start: [_on, _hdmi]} = things["home/attic/play-games"]
+      assert %Activity{start: [], remote: "home/attic/tv"} = things["home/attic/watch-tv"]
+
+      own = Map.put(files, "home/attic/activities/watch-tv.activity", "name: TV\n" <> games)
+      %{messages: [], things: things} = read(change(own))
+      assert %Activity{name: "TV", start: [_on, _hdmi]} = things["home/attic/watch-tv"]
+    end
 
     for {what, files} <- [
           {"beside a player",
@@ -491,15 +507,15 @@ defmodule Orac.FilesTest do
              "home/attic/tv.device" => @attic_tv,
              "home/attic/roku.device" => "type: roku\nentity: media_player.a\n"
            }},
-          {"beside an activity",
+          {"beside an activity of a hub",
            %{
              "home/attic/tv.device" => @attic_tv,
-             "home/attic/activities/party.activity" => "start:\n  - tv: On\n"
+             "home/attic/activities/films.activity" => "hub: remote.attic\nhub name: Films\n"
            }},
-          {"beside an activity that nobody can read",
+          {"whose own file nobody can read",
            %{
              "home/attic/tv.device" => @attic_tv,
-             "home/attic/activities/party.activity" => "remote:tv\n"
+             "home/attic/activities/watch-tv.activity" => "remote:tv\n"
            }},
           {"with no key for on", %{"home/attic/tv.device" => @attic_tv <> "without: On\n"}},
           {"behind a hub",

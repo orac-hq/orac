@@ -185,8 +185,8 @@ defmodule Orac.Files do
   end
 
   # The activities of the files, then one for each player that needs no file for it. A thing behind a hub does need one,
-  # because the hub has the steps. A TV brings one too, but only in a room with no other: beside a player, it is there for
-  # that one. Without a key for on, it could never start.
+  # because the hub has the steps. A TV brings one too, but not beside a player or a hub, because it is there for those.
+  # Without a key for on, it could never start.
   defp activities(read, devices, rooms, names) do
     {found, wrong} =
       each(for({%{kind: :activity}, _read} = one <- read, do: one), fn
@@ -215,13 +215,13 @@ defmodule Orac.Files do
           do: device
 
     players = Enum.filter(in_a_room, &Device.is?(&1, "player"))
-    with_an_activity = for %{folder: folder} <- found ++ players, uniq: true, do: folder
 
     tvs =
       for device <- in_a_room,
           Device.is?(device, "tv"),
           Enum.any?(device.type.keys, &(&1.key == :power_on)),
-          device.folder not in with_an_activity,
+          device.folder not in with_a_hub,
+          not Enum.any?(players, &(&1.folder == device.folder)),
           do: device
 
     by_themselves =
