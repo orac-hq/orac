@@ -31,3 +31,4 @@ body:
     id: version
     attributes:
       label: Version of Orac
+      description: In Home Assistant, the page of the app has it. With Docker, `docker compose exec orac /opt/orac/bin/orac version` prints it. From the source, write the commit.

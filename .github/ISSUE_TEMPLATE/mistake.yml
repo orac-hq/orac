@@ -24,6 +24,7 @@ body:
     id: version
     attributes:
       label: Version of Orac
+      description: In Home Assistant, the page of the app has it. With Docker, `docker compose exec orac /opt/orac/bin/orac version` prints it. From the source, write the commit.
     validations:
       required: true
   - type: dropdown
@@ -36,6 +37,11 @@ body:
         - From the source
     validations:
       required: true
+  - type: input
+    id: browser
+    attributes:
+      label: On which phone, tablet or computer, and in which browser?
+      placeholder: iPhone with iOS 27, Safari
   - type: textarea
     id: log
     attributes:
