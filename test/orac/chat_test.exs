@@ -1104,6 +1104,10 @@ defmodule Orac.ChatTest do
 
       assert [
                %{role: "user", content: [%{text: "When does it close?"}]},
+               %{
+                 role: "user",
+                 content: [%{text: "<house>\nFor this, you searched the web: " <> _}]
+               },
                %{role: "assistant", content: [%{text: "At six."}]},
                %{role: "user", content: [_house, %{text: "Thanks"}]}
              ] = request.messages

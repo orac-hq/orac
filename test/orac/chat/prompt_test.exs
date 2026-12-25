@@ -451,6 +451,8 @@ defmodule Orac.Chat.PromptTest do
         Map.merge(did, %{room: nil, text: "Added milk"}),
         Map.merge(did, %{room: nil, text: "tea", result: :failed}),
         %{kind: :claude, text: "At six.", sources: @found.sources},
+        %{kind: :person, text: "And tomorrow?"},
+        %{kind: :searched, text: "When does it close tomorrow?", result: :failed},
         %{kind: :person, text: "Thanks."}
       ]
 
@@ -458,6 +460,9 @@ defmodule Orac.Chat.PromptTest do
                [
                  {"user", "When does the museum close? And turn it all off."},
                  {"assistant", "One moment."},
+                 {"user",
+                  ~s(<house>\nFor this, you searched the web: "When does it close?" Your answer is from what came ) <>
+                    "of that. The app keeps none of the pages.\n</house>"},
                  {"user",
                   "<house>\nFor this, you used the buttons of Kitchen: Watch Roku.\n</house>"},
                  {"user",
@@ -470,6 +475,9 @@ defmodule Orac.Chat.PromptTest do
                  {"user",
                   "<house>\nFor this, you changed the shopping list: tea. That did not work.\n</house>"},
                  {"assistant", "At six."},
+                 {"user", "And tomorrow?"},
+                 {"user",
+                  ~s(<house>\nFor this, you searched the web: "When does it close tomorrow?" That did not work.\n</house>)},
                  {"user", "Thanks."}
                ]
     end

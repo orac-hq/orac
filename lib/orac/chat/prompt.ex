@@ -661,6 +661,10 @@ defmodule Orac.Chat.Prompt do
     note("For this, you used the buttons of #{Words.place(line)}: #{text}.#{failure(line)}")
   end
 
+  # Else Claude reads an answer that it cannot have had, and tells the person that it never searched.
+  defp said(%{kind: :searched, text: question, result: result}),
+    do: note("For this, you searched the web: #{Jason.encode!(question)} #{found(result)}")
+
   defp said(%{kind: :ask, answer: answer} = line) when answer in [:no, :dropped],
     do:
       note(
@@ -668,6 +672,9 @@ defmodule Orac.Chat.Prompt do
       )
 
   defp said(_it_says_nothing_new), do: nil
+
+  defp found(:ok), do: "Your answer is from what came of that. The app keeps none of the pages."
+  defp found(_it_failed), do: "That did not work."
 
   defp failure(%{result: :failed} = line), do: " #{Words.did_not_work(line)}"
   defp failure(_it_worked), do: ""
