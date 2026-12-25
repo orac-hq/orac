@@ -101,7 +101,7 @@ When you type a text on a TV with Orac, Home Assistant keeps that text for 10 da
 
 ## Claude
 
-Push the microphone at the top right, and write what you want, eg `turn the TV off`. Or ask a question, eg `do I need an umbrella today`. On a phone, you can also say it, with the microphone on its keyboard. Orac does it with Claude, the AI from Anthropic. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
+Orac does what you write, eg `turn the TV off`, and it answers questions, eg `do I need an umbrella today`. It does that with Claude, the AI from Anthropic. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
 
 Buy the credit and make the key, as the first two steps under `Claude` in [the help of the app](../packaging/app/DOCS.md#claude) say. Then put two more lines below `TZ` in `compose.yaml`, with as many spaces in front:
 
@@ -115,7 +115,7 @@ services:
       ORAC_CLAUDE_LIMIT: 2
 ```
 
-Run `docker compose up --detach orac` again.
+Run `docker compose up --detach orac` again, and open Orac again. A microphone now stands at the top right. Push it, and write what you want. On a phone, you can also say it, with the microphone on its keyboard.
 
 `ORAC_CLAUDE_LIMIT` is the limit for one day, in US dollars, for the whole house. With 0, Claude is off. The help of the app also says what Claude gets, where the weather comes from, and what more you can do about the cost.
 

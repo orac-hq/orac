@@ -84,11 +84,12 @@ On a computer, the keyboard works too. On a remote, the arrows, Enter (`OK`), Es
 
 ## Claude
 
-Push the microphone at the top right, and write what you want, eg `turn the TV off`. Or ask a question, eg `do I need an umbrella today`. On a phone, you can also say it, with the microphone on its keyboard. Orac does it with Claude, the AI from Anthropic. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
+Orac does what you write, eg `turn the TV off`, and it answers questions, eg `do I need an umbrella today`. It does that with Claude, the AI from Anthropic. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
 
 1. Buy some credit on [Anthropic's page `Billing`](https://platform.claude.com/spending/billing), with `Buy credits`. The first time, you make an account there. The plans Claude Max, Ultra and Team [include some credit each month](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans).
 2. Make the key as [Anthropic's page](https://platform.claude.com/docs/en/get-api-key) says. Under `Expires`, choose `Never`, or a day on which you will make a new key. Under `Scope`, choose a workspace: every account has one. Orac cannot use a key for the whole `Organization`.
 3. In Home Assistant, open `Configuration` on the page of this app. Put the key into `Key for Claude`, and push `Save`. Home Assistant then asks if you want to restart Orac. Orac does not need that.
+4. Open Orac again. A microphone now stands at the top right. Push it, and write what you want. On a phone, you can also say it, with the microphone on its keyboard.
 
 Orac knows the time and the date. For the weather, it takes the forecast of your Home Assistant. With none there, open `Settings` and `Devices & services`, push `Add integration`, and choose a weather service, eg `Meteorologisk institutt (Met.no)`.
 
@@ -106,7 +107,7 @@ Claude can be wrong, and so can a web page. For health, law and money, ask someb
 
 Everybody who can open Orac can write to it and search the web with it, also a child, because Orac checks no age. The key is yours, so you pay for each message, and you answer for it under [Anthropic's rules](https://www.anthropic.com/legal/aup).
 
-In our tests, a message cost 0.3 to 5 US cents, and one with a search 6 to 18 cents. By voice, a sentence cost less than 0.2 cents, and one with a search about 4 cents. Two limits hold the cost down:
+In our tests, a message cost 0.3 to 5 US cents, and one with a search 6 to 18 cents. By voice, a sentence cost less than 0.2 cents, and one with a search 4 to 9 cents. Two limits hold the cost down:
 
 - **For one day, in Orac:** `Limit for Claude` is in US dollars, for the whole house. It is 2 at first, and with 0, Claude is off. At the limit, the chat says "Orac has done enough for today. All buttons still work." The next day begins at midnight. An answer that has begun goes on to its end, so a day can cost some cents more.
 - **For one month, at Anthropic:** set [a limit there](https://platform.claude.com/spending/spend-limits) too. Orac counts with the prices that it knows, and nothing tells it when Anthropic changes them.
