@@ -2396,6 +2396,11 @@ body {
     & > :is(.wrong, .new)::before {
       color: var(--color-paper);
     }
+
+    /* The field is out of sight for a moment (`standStill` in writing.js), and its words are not. */
+    &:has(+ [style*="opacity: 0"]) {
+      color: inherit;
+    }
   }
 
   .written > .messages {
