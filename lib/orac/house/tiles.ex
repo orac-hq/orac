@@ -166,7 +166,7 @@ defmodule Orac.House.Tiles do
       |> Enum.reverse()
       |> Enum.flat_map_reduce([], fn {one, key}, taken ->
         left = OnOff.only(one, &(&1 not in taken))
-        turned = if left, do: OnOff.turned(left), else: []
+        turned = if left, do: OnOff.turned(left, key), else: []
         {if(turned == [], do: [], else: [{left, key}]), turned ++ taken}
       end)
 

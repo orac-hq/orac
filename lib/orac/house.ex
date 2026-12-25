@@ -64,7 +64,8 @@ defmodule Orac.House do
     Assistant refuses the push, or says nothing for 10 seconds.
   - `:asks`: it does the same, but a person has to say yes first, as below.
   - `:opens`: the screen opens the panel of the device, where On and Off are keys, and `push/2` gives
-    `{:error, :unknown_tile}`. Such a thing cannot say whether it is on, and its `state` is `nil`.
+    `{:error, :unknown_tile}`. Such a thing cannot say whether it is on, and its `state` is `nil`. Or it is a group that is
+    off, in which each thing asks before its On.
   - `:names`: it is a switch, and its file does not say what it switches. That can be a gate, so nothing turns it on or
     off. Each push and each key gives `{:error, :not_named}`, and it is in no group. A person says what it is, with
     `Orac.SetUp.say_what/4`.
@@ -72,7 +73,8 @@ defmodule Orac.House do
   A wall switch and other apps change these things too, and every screen hears of it as of a push.
 
   A group is on while anything in it is on. A push then turns all of it off, and else all of it on. It leaves a thing alone
-  that asks first, and one that does not answer. All lights of a room are a group, and nobody has to write a file for it.
+  that does not answer, and one that asks before its Off, eg a freezer. One that asks before its On, eg a fan heater, goes
+  off with the group and never comes on with it. All lights of a room are a group, and nobody has to write a file for it.
 
   Each of these things says for itself whether it answers, as its `state`. So it works also while `answering?` of its room
   is `false`, eg because the hub is away.
@@ -101,7 +103,7 @@ defmodule Orac.House do
   - A screen can see it before that. The `push` of the device is `:asks`, the tile of an activity has `asks?`, and `asks`
     of a device or of a remote has the keys.
   - Nobody is asked about a push that sends nothing, eg the Off of what is off already, or about the same push once more.
-  - A group has an `ask` of its own. It leaves each thing alone that asks before it goes on or off.
+  - A group has an `ask` of its own. It does nothing with a thing in it that would need a yes for that.
   - Claude asks for more, eg before a TV goes off. `claude_asks` and `claude_asks?` have that, and no page needs it.
 
   ## A thing that goes off by itself

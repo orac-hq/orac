@@ -315,6 +315,13 @@ defmodule Orac.House.OnOffTest do
       assert {[], ^state} = State.time_over(state, [timed()], after_minutes(5_000))
     end
 
+    test "success: the time of a group counts for a thing that asks only before its On" do
+      heater = "type: heater\nentity: switch.barn_heater\nask: On"
+      [barn] = barn(Map.put(@with_time, "home/The Barn/heater.device", heater))
+      state = with_time(["switch.barn_heater"])
+      assert device(state, @heater, barn).off_at == by_the_clock({19, 30, 0})
+    end
+
     test "success: at the end of its time, each thing goes off once, whoever turned it on" do
       state = with_time(["switch.barn_heater", "switch.barn_blanket"])
       assert State.next_off(state, [timed()]) == after_minutes(30)
@@ -508,7 +515,68 @@ defmodule Orac.House.OnOffTest do
       assert device(pushed, @evening).state == :off
     end
 
-    test "invariant: a thing that asks first stays as it is" do
+    # A fan heater gets hot, so only its own push turns it on.
+    test "success: what asks before its On goes off with the group, and never comes on with it" do
+      heater = "type: heater\nentity: switch.barn_heater\nask: On"
+      warm = "type: group\ndevices: heater, coffee-machine"
+
+      [barn] =
+        barn(%{"home/The Barn/heater.device" => heater, "home/The Barn/warm.device" => warm})
+
+      off = barn_with(%{}, off(["switch.barn_heater"]))
+      assert sent(off, @warm, barn) == [{"switch.barn_coffee_machine", "turn_on", %{}}]
+
+      hot = turns(off, "switch.barn_heater")
+      assert %{state: :on, push: :acts, asks: []} = device(hot, @warm, barn)
+      assert sent(hot, @warm, barn) == [{"switch.barn_heater", "turn_off", %{}}]
+      coffee = [{"switch.barn_coffee_machine", "turn_on", %{}}]
+      assert sent(hot, @warm, barn, :power_on) == coffee
+    end
+
+    test "success: when each thing in it asks before its On, a push turns it off, or else opens its page" do
+      files = %{
+        "home/The Barn/blanket.device" => "type: blanket\nentity: switch.barn_blanket\nask: On",
+        "home/The Barn/heater.device" => "type: heater\nentity: switch.barn_heater\nask: On",
+        "home/The Barn/warm.device" => "type: group\ndevices: blanket, heater"
+      }
+
+      [barn] = barn(files)
+      off = barn_with(%{}, off(["switch.barn_blanket", "switch.barn_heater"]))
+      assert %{state: :off, push: :opens, has: [:power_off]} = device(off, @warm, barn)
+      assert State.push(off, barn, @warm) == {:error, :unknown_tile}
+
+      hot = turns(off, "switch.barn_heater")
+      assert %{state: :on, push: :acts} = device(hot, @warm, barn)
+
+      assert {:ok, [%{entity: "switch.barn_heater"}] = actions, pushed} =
+               State.push(hot, barn, @warm)
+
+      assert %{state: :changing, push: :acts} = device(pushed, @warm, barn)
+      assert {:ok, ^actions, _state} = State.push(pushed, barn, @warm)
+    end
+
+    test "invariant: all that a group does with a lamp that asks before its On is to turn it off" do
+      [barn] = barn(%{"home/The Barn/reading-lamp.device" => lamp("ask: On")})
+      bright = %{"brightness" => 153}
+      on = barn_with(%{"light.barn_reading_lamp" => bright, "light.barn_ceiling" => bright})
+
+      for state <- [barn_with(), on], key <- device(state, @lights, barn).keys do
+        actions = sent(state, @lights, barn, key)
+        turns = for {"light.barn_reading_lamp", turn, _data} <- actions, do: turn
+        assert {key, turns -- ["turn_off"]} == {key, []}
+      end
+
+      assert {"light.barn_reading_lamp", "turn_off", %{}} in sent(on, @lights, barn, :power_off)
+    end
+
+    test "invariant: with Power after ask, the group leaves the thing alone both ways" do
+      [barn] = barn(%{"home/The Barn/reading-lamp.device" => lamp("ask: Power")})
+      on = barn_with(%{"light.barn_reading_lamp" => %{}})
+      assert device(on, @evening, barn).state == :off
+      assert sent(on, @evening, barn) == [{"switch.barn_coffee_machine", "turn_on", %{}}]
+    end
+
+    test "invariant: a thing that asks before its Off stays as it is" do
       frozen = barn_with(%{"switch.barn_freezer" => %{}})
       assert device(frozen, @evening).state == :off
       all_on = turns(frozen, "switch.barn_coffee_machine")

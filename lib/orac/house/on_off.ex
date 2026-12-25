@@ -7,7 +7,8 @@ defmodule Orac.House.OnOff do
     same once more, and never the opposite.
   - A group is on while anything in it is on. A push then turns all of it off, and else all of it on. A thing that is so
     already gets nothing.
-  - A group leaves a thing alone that does not answer, and one that asks first, eg a freezer.
+  - A group leaves a thing alone that does not answer, and one that asks before its Off, eg a freezer. One that asks before
+    its On, eg a fan heater, goes off with the group and never comes on with it.
   - Brighter and darker change the lights that are on, each from its own level. Darker stops at the lowest level, and it
     turns no light off. When no light with a level is on, brighter turns all of these on, at the lowest one.
   - A colour goes to the lights that are on and have it. When none of them is on, it turns on all that have it.
@@ -16,14 +17,15 @@ defmodule Orac.House.OnOff do
   a part of that away. So a lamp in a smart plug has On and Off, and nothing more.
 
   Some things cannot say whether they are on, eg a plug that gets its orders by radio. Nobody knows what a push would do
-  there. So the tile only opens a panel, with On and Off.
+  there. So the tile only opens a panel, with On and Off. The tile of a group does that too while it is off, if each thing in
+  it asks before its On.
 
   A file can say that a key asks first, eg `ask: Off` for a freezer. `asks?/3` says when that is so now. Beside that, a push
   and a key do the same there as everywhere.
 
   A file can also say how long a thing may stay on, with `off after`. The count starts when Home Assistant saw the thing go
   on, by whatever that was, and it ends only when the thing says that it is off. A group with that line has it for each thing
-  in it that does not ask first. With several such times, the shortest one counts.
+  in it that it turns off. With several such times, the shortest one counts.
 
   A switch can open a gate. Until its file says what it is, it has a tile where a person can say so, and nothing else: no
   push and no key does anything there, and it is in no group. An outlet works at once.
@@ -52,7 +54,8 @@ defmodule Orac.House.OnOff do
   One entity of Home Assistant that goes on and off. A chandelier has several, and so has a group.
 
   `of` and `name` are the device that has it, and `show?` says whether a person sees that one. `keys` has what its file
-  leaves in, and `asks?` is for one that asks before it goes on or off. `off_after` is how many seconds it may stay on.
+  leaves in, and in a group only what the group may do with it. `asks?` is for one that asks before it goes on or off.
+  `off_after` is how many seconds it may stay on.
   """
   @type part :: %{
           entity: String.t(),
@@ -148,13 +151,25 @@ defmodule Orac.House.OnOff do
   defp group(%{members: members} = device, single) do
     case for(id <- members, one <- List.wrap(single[id]), do: one) do
       [] -> nil
-      things -> group(device, things, Enum.flat_map(things, & &1.parts))
+      things -> group(device, things, Enum.flat_map(things, &in_group/1))
     end
   end
 
   defp group(device, [%{is: is} | others], parts) do
     all_are = Enum.filter(is, fn type -> Enum.all?(others, &(type in &1.is)) end)
     %{new(device, parts) | group?: true, is: device.type.is ++ all_are}
+  end
+
+  # A push on a group asks nobody about a thing in it. So the group does not do what that thing asks before.
+  defp in_group(%{type: %{ask: ask}, parts: parts}),
+    do: for(part <- parts, do: %{part | keys: keys_in_group(part.keys, ask)})
+
+  defp keys_in_group(keys, ask) do
+    cond do
+      :power in ask or :power_off in ask -> []
+      :power_on in ask -> Enum.filter(keys, &(&1 == :power_off))
+      true -> keys
+    end
   end
 
   defp new(device, parts) do
@@ -186,9 +201,9 @@ defmodule Orac.House.OnOff do
     end
   end
 
-  @doc "The entities that On and Off of the thing are for. A group leaves one alone that asks first."
-  @spec turned(t()) :: [entity :: String.t()]
-  def turned(thing), do: thing |> acting() |> Enum.map(& &1.entity)
+  @doc "The entities that On or Off of the thing is for. In a group, that is not each one."
+  @spec turned(t(), :power_on | :power_off) :: [entity :: String.t()]
+  def turned(thing, key), do: for(%{entity: entity} <- with_key(thing, key), do: entity)
 
   @doc "The name of the device with this entity, or `nil` when it is not a part of the thing."
   @spec name_of(t(), entity :: String.t()) :: String.t() | nil
@@ -319,7 +334,8 @@ defmodule Orac.House.OnOff do
           :on | :off | :changing | :failed | :no_answer | nil
   def step(thing, key, known) do
     on? = key == :power_on
-    said = for part <- acting(thing), do: says(part, known)
+    thing = %{thing | parts: with_key(thing, key)}
+    said = for part <- thing.parts, do: says(part, known)
 
     case {last_push(thing, known), Enum.uniq(said)} do
       {_push, [:no_answer]} -> :no_answer
@@ -367,23 +383,26 @@ defmodule Orac.House.OnOff do
   defp sure?(%{attributes: %{"assumed_state" => true}}), do: false
   defp sure?(%{state: state}), do: state in ["on", "off"]
 
-  # The parts that a push is for. A thing that asks first has only its own tile, and a group leaves it alone.
+  # The parts that a push is for. A group leaves one alone for which it has no key, so that one has only its own tile.
   defp acting(%{named?: false}), do: []
-  defp acting(%{group?: true, parts: parts}), do: Enum.reject(parts, & &1.asks?)
+  defp acting(%{group?: true, parts: parts}), do: Enum.reject(parts, &(&1.keys == []))
   defp acting(%{parts: parts}), do: parts
+
+  # The parts for which On or Off is.
+  defp with_key(thing, key), do: Enum.filter(acting(thing), &(key in &1.keys))
 
   defp any_on?(thing, known), do: Enum.any?(acting(thing), &(says(&1, known) == :on))
 
-  # A part that does not answer now is as it was before.
+  # Nobody knows what a push would do, or it has nothing to turn on. A part that does not answer now is as it was before.
   defp opens?(thing, known) do
     Enum.all?(acting(thing), fn part ->
       report = report(part, known)
       not sure?(report) and report.state != "unavailable"
-    end)
+    end) or (with_key(thing, :power_on) == [] and goes_on?(thing, known))
   end
 
   defp state(thing, known) do
-    # Each thing of a group can be one that asks first. The tile still says whether anything is on.
+    # A group can leave each of its things alone. The tile still says whether anything is on.
     parts = with [] <- acting(thing), do: thing.parts
     said = Enum.map(parts, &says(&1, known))
 
@@ -420,7 +439,7 @@ defmodule Orac.House.OnOff do
   defp turn(on?, thing, known) do
     key = if on?, do: :power_on, else: :power_off
 
-    with {:ok, parts} <- with_key(key, thing, known) do
+    with {:ok, parts} <- answering(key, thing, known) do
       {so, others} = Enum.split_with(parts, &so?(&1, on?, known))
       wanted = Wanted.forget_failed(known.wanted, entities(%{parts: so}))
 
@@ -442,19 +461,19 @@ defmodule Orac.House.OnOff do
   end
 
   # The parts that have this key now and that answer.
-  defp with_key(key, thing, known) do
+  defp answering(key, thing, known) do
     parts = for part <- acting(thing), key in can(part, known), do: part
-    answering = for part <- parts, says(part, known) != :no_answer, do: part
+    there = for part <- parts, says(part, known) != :no_answer, do: part
 
     cond do
       parts == [] or key not in keys(thing.type) ->
         {:error, :no_such_key}
 
-      answering == [] ->
+      there == [] ->
         {:error, :no_answer}
 
       true ->
-        {:ok, answering}
+        {:ok, there}
     end
   end
 
@@ -520,7 +539,7 @@ defmodule Orac.House.OnOff do
     do: if(opens?(thing, known), do: {:error, :no_such_key}, else: toggle(thing, known))
 
   defp press(key, thing, known) when key in @levels do
-    with {:ok, parts} <- with_key(key, thing, known) do
+    with {:ok, parts} <- answering(key, thing, known) do
       case {Enum.filter(parts, &lit?(&1, known)), key} do
         {[], :brightness_down} ->
           {:error, :no_answer}
@@ -535,7 +554,7 @@ defmodule Orac.House.OnOff do
   end
 
   defp press(colour, thing, known) do
-    with {:ok, parts} <- with_key(colour, thing, known) do
+    with {:ok, parts} <- answering(colour, thing, known) do
       parts = with [] <- Enum.filter(parts, &lit?(&1, known)), do: parts
       others = Enum.reject(parts, &(colour(&1, known) == colour))
       change(Enum.map(others, &{&1, colour}), :colour, thing, known)

@@ -145,7 +145,30 @@ defmodule Orac.House.ActivityTest do
               ], _state} = push(heard(@lamps_on), home, @good_night)
     end
 
-    test "invariant: a group leaves alone what asks first, and so nobody is asked" do
+    # A fan heater gets hot, so only its own push turns it on.
+    test "success: a group with what asks only before its On turns that off, and never on" do
+      warm = fn step ->
+        %{
+          "home/anywhere/heater.device" => "type: heater\nentity: switch.heater\nask: On",
+          "home/anywhere/warm.device" => "type: group\ndevices: heater, the-shed/lamp"
+        }
+        |> Map.merge(good_night([step]))
+        |> plan("home")
+      end
+
+      {on, off} = {warm.("warm: On"), warm.("warm: Off")}
+      hot = heard(%{"switch.heater" => "on"})
+      assert %{state: :off, asks?: false} = tile(hot, on, @good_night)
+      assert {[{"light.shed", "light.turn_on"}], state} = push(hot, on, @good_night)
+      assert %{state: :changing} = tile(state, on, @good_night)
+      assert %{state: :on} = state |> hear(%{"light.shed" => "on"}) |> tile(on, @good_night)
+
+      assert %{state: :off, asks?: false} = tile(hot, off, @good_night)
+      assert {[{"switch.heater", "switch.turn_off"}], state} = push(hot, off, @good_night)
+      assert %{state: :on} = state |> hear(%{"switch.heater" => "off"}) |> tile(off, @good_night)
+    end
+
+    test "invariant: a group leaves alone what asks before its Off, and so nobody is asked" do
       home = plan(good_night(["outside: Off"]), "home")
       state = heard(%{"light.shed" => "on", "switch.pump" => "on"})
       assert %{asks?: false, claude_asks?: false, goes_off: []} = tile(state, home, @good_night)
