@@ -80,6 +80,9 @@ defmodule Orac.HomeAssistant.Link do
   @impl Orac.HomeAssistant
   def ask(server, type, fields), do: GenServer.call(server, {:ask, type, fields}, :infinity)
 
+  @impl Orac.HomeAssistant
+  def states(server, plans), do: GenServer.call(server, {:states, entities(plans)}, :infinity)
+
   @impl GenServer
   def init(opts) do
     Process.flag(:trap_exit, true)
@@ -118,10 +121,23 @@ defmodule Orac.HomeAssistant.Link do
   def handle_call({:ask, type, fields}, from, %{phase: :up} = state) do
     Logger.info("To Home Assistant: #{type} #{inspect(fields)}")
     {id, state} = ask(state, &Wire.question(&1, type, fields))
-    {:noreply, put_in(state.calls[id], {:question, from})}
+    {:noreply, put_in(state.calls[id], {:question, from, & &1})}
   end
 
-  def handle_call({:ask, _type, _fields}, _from, state), do: {:reply, {:error, :down}, state}
+  # Home Assistant has one question for all states. A page asks this again and again, so the log does not have it.
+  def handle_call({:states, entities}, from, %{phase: :up} = state) do
+    read = fn states ->
+      for %{"entity_id" => id} = one <- states,
+          id in entities,
+          into: %{},
+          do: {id, Wire.report(one)}
+    end
+
+    {id, state} = ask(state, &Wire.all_states/1)
+    {:noreply, put_in(state.calls[id], {:question, from, read})}
+  end
+
+  def handle_call(_question_with_no_link, _from, state), do: {:reply, {:error, :down}, state}
 
   @impl GenServer
   def handle_info(:connect, state), do: {:noreply, connect(state)}
@@ -353,7 +369,8 @@ defmodule Orac.HomeAssistant.Link do
   defp take_answer({:error, message}, {:entry_of, action}, state),
     do: refuse(state, action, message)
 
-  defp take_answer(answer, {:question, from}, state) do
+  defp take_answer(answer, {:question, from, read}, state) do
+    answer = with {:ok, result} <- answer, do: {:ok, read.(result)}
     GenServer.reply(from, answer)
     state
   end
@@ -389,7 +406,7 @@ defmodule Orac.HomeAssistant.Link do
   defp lose(state, reason), do: state |> say_trouble(reason) |> retry(state.timing.retry)
 
   defp retry(state, delay) do
-    for {_id, {:question, from}} <- state.calls, do: GenServer.reply(from, {:error, :down})
+    for {_id, {:question, from, _read}} <- state.calls, do: GenServer.reply(from, {:error, :down})
     state.clock.(:connect, delay)
     %{state | socket: nil, phase: :away, calls: %{}}
   end

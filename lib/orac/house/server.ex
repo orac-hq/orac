@@ -177,6 +177,10 @@ defmodule Orac.House.Server do
   @spec plans(GenServer.server()) :: [Plan.t()]
   def plans(server \\ __MODULE__), do: GenServer.call(server, :plans)
 
+  @doc "What the house knows now. `Orac.House.Preview` works out other rooms with it."
+  @spec known(GenServer.server()) :: State.t()
+  def known(server \\ __MODULE__), do: GenServer.call(server, :known)
+
   @impl true
   def init(opts) do
     on_since = opts[:on_since]
@@ -196,7 +200,7 @@ defmodule Orac.House.Server do
         opts[:plans] || houses(Keyword.fetch!(opts, :files))
       )
 
-    {:ok, %{state | rooms: rooms(state)}}
+    {:ok, %{state | rooms: State.rooms(state.house, state.plans)}}
   end
 
   # First this process hears of each change, and then it asks. So it misses none.
@@ -232,6 +236,7 @@ defmodule Orac.House.Server do
   @impl true
   def handle_call(:rooms, _from, state), do: {:reply, state.rooms, state}
   def handle_call(:plans, _from, state), do: {:reply, state.plans, state}
+  def handle_call(:known, _from, state), do: {:reply, state.house, state}
   def handle_call(:name, _from, state), do: {:reply, state.name, state}
 
   def handle_call({:push, room_id, tile_id, said_yes?}, {caller, _tag}, state) do
@@ -792,20 +797,8 @@ defmodule Orac.House.Server do
     %{state | holds: Map.delete(state.holds, hold_ref)}
   end
 
-  # The whole house is there only while something is in it. A room with nothing in it comes after all others, also when a
-  # file names it first.
-  defp rooms(state) do
-    rooms =
-      for %{place: %{show?: true}} = plan <- state.plans,
-          room = State.room(state.house, plan),
-          not room.house? or room.devices != [],
-          do: room
-
-    Enum.sort_by(rooms, &(&1.panel.rows == []))
-  end
-
   defp publish(state) do
-    rooms = rooms(state)
+    rooms = State.rooms(state.house, state.plans)
 
     if rooms != state.rooms,
       do: :ok = Phoenix.PubSub.broadcast(Orac.PubSub, state.topic, {:rooms, rooms})

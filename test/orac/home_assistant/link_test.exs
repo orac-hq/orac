@@ -457,6 +457,54 @@ defmodule Orac.HomeAssistant.LinkTest do
     end
   end
 
+  describe "the states of rooms that are not in the house" do
+    @describetag :capture_log
+
+    test "success: they are those of now, and what Home Assistant does not have is not there" do
+      states = for {id, report} <- snug_reports(:roku, "idle"), do: state(id, report)
+      session = connect_and_wait(states: [state(remote(), hub_report("PowerOff")) | states])
+      Server.change(session, "media_player.snug_roku", %{state: "playing", attributes: %{}})
+
+      assert Link.states(link(), [snug([:roku, :apple_tv])]) ==
+               {:ok,
+                %{
+                  "remote.snug_roku" => heard(%{state: "on", attributes: %{}}),
+                  "media_player.snug_roku" => heard(%{state: "playing", attributes: %{}})
+                }}
+    end
+
+    test "invariant: the house goes on to hear only of its own kit" do
+      session = connect_and_wait()
+      {:ok, _reports} = Link.states(link(), [snug([:roku])])
+      Server.change(session, "media_player.snug_roku", %{state: "playing", attributes: %{}})
+      heard_all(session)
+      refute_received {:home_assistant, {:state, "media_player.snug_roku", _report}}
+      refute_received {:home_assistant, {:missing, "media_player.snug_roku"}}
+    end
+
+    test "failure: Home Assistant can refuse them, and then the link stays up" do
+      session = connect_and_wait()
+      Server.refuse_states(session)
+      assert Link.states(link(), [snug([:roku])]) == {:error, {:unexpected, "Unknown error"}}
+      assert {:ok, _area} = Link.ask(link(), @new_area, %{name: "Attic"})
+      refute_received {:home_assistant, :down}
+    end
+
+    test "failure: there are none with no link, and none when it goes down before the answer" do
+      connect(token: fn -> {:error, :no_token} end)
+      assert Link.states(link(), [snug([:roku])]) == {:error, :down}
+      stop_supervised!(Link)
+
+      session = connect_and_wait()
+      Server.hang(session)
+      link = link()
+      question = Task.async(fn -> Link.states(link, [snug([:roku])]) end)
+      assert_receive {:unanswered, %{"type" => "get_states"}}
+      Server.close(session)
+      assert Task.await(question) == {:error, :down}
+    end
+  end
+
   # Home Assistant knows an Apple TV by its entry for this, and it refuses an action that names an entity too.
   describe "a typed text" do
     @describetag :capture_log

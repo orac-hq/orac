@@ -629,6 +629,37 @@ defmodule Orac.House.State do
     }
   end
 
+  @doc """
+  Every room as a screen shows it. The whole house is there only while something is in it. A room with nothing in it comes
+  after all others, also when a file names it first.
+  """
+  @spec rooms(t(), [Plan.t()]) :: [Room.t()]
+  def rooms(state, plans) do
+    rooms =
+      for %{place: %{show?: true}} = plan <- plans,
+          room = room(state, plan),
+          not room.house? or room.devices != [],
+          do: room
+
+    Enum.sort_by(rooms, &(&1.panel.rows == []))
+  end
+
+  @doc """
+  The remote of each activity of a room, as if that activity ran and each of its keys worked. One that only turns something
+  off never runs, so it has no key.
+  """
+  @spec remotes(t(), Plan.t()) :: [Remote.t()]
+  def remotes(state, plan) do
+    plan = there(state, plan)
+
+    never_on =
+      for %{turns_off?: true, id: id, name: name} <- plan.tiles,
+          id != plan.place.off,
+          do: %Remote{id: id, name: name, state: :on, keys: []}
+
+    for(one <- plan.activities, do: remote(state, plan, one, :on, one.has)) ++ never_on
+  end
+
   defp update(nil, report, _asked),
     do: said(report, %{away?: report.state == "unavailable", back_to: nil, last_word: nil})
 
@@ -1342,26 +1373,29 @@ defmodule Orac.House.State do
   defp remote(state, plan) do
     case activity(state, plan) do
       {:ok, controls, progress} ->
-        {asks, claude_asks} = both_ask(state, plan, controls)
-
-        remote = %Remote{
-          id: controls.id,
-          name: controls.name,
-          state: progress,
-          has: controls.has,
-          keys: working(state, plan, controls),
-          asks: asks,
-          claude_asks: claude_asks,
-          text: text(state, controls),
-          panel: controls.panel,
-          words: controls.words
-        }
-
-        {remote, controls.level}
+        keys = working(state, plan, controls)
+        {remote(state, plan, controls, progress, keys), controls.level}
 
       {:error, :nothing_runs} ->
         {nil, plan.level}
     end
+  end
+
+  defp remote(state, plan, controls, progress, keys) do
+    {asks, claude_asks} = both_ask(state, plan, controls)
+
+    %Remote{
+      id: controls.id,
+      name: controls.name,
+      state: progress,
+      has: controls.has,
+      keys: keys,
+      asks: asks,
+      claude_asks: claude_asks,
+      text: text(state, controls),
+      panel: controls.panel,
+      words: controls.words
+    }
   end
 
   defp text(state, controls) do

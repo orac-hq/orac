@@ -20,7 +20,8 @@ defmodule Orac.HomeAssistant do
 
   Each action brings `:done` or `:refused`, unless the link goes down first.
 
-  Any process can `ask/2` Home Assistant something, and that one waits for the answer.
+  Any process can `ask/2` Home Assistant something, and that one waits for the answer. It can also get the `states/1` of rooms
+  that the link does not follow.
   """
 
   alias Orac.HomeAssistant.Registry
@@ -31,6 +32,9 @@ defmodule Orac.HomeAssistant do
           required(:attributes) => %{String.t() => term()},
           optional(:since) => DateTime.t() | nil
         }
+
+  @typedoc "The report of each entity, by its id."
+  @type reports :: %{(entity :: String.t()) => report()}
 
   @type event ::
           :up
@@ -55,6 +59,16 @@ defmodule Orac.HomeAssistant do
   def ask(type, fields) do
     {link, _options} = Application.fetch_env!(:orac, :home_assistant)
     link.ask(link, type, fields)
+  end
+
+  @doc """
+  What each entity says now that these rooms need. One that Home Assistant does not have is not there. The link goes on to
+  follow only the rooms of the house.
+  """
+  @spec states([Orac.House.Plan.t()]) :: {:ok, reports()} | {:error, trouble()}
+  def states(plans) do
+    {link, _options} = Application.fetch_env!(:orac, :home_assistant)
+    link.states(link, plans)
   end
 
   @doc """
@@ -100,4 +114,8 @@ defmodule Orac.HomeAssistant do
 
   @doc "Asks Home Assistant something, as `ask/2` does."
   @callback ask(GenServer.server(), type :: String.t(), fields :: map()) :: answer()
+
+  @doc "Gives the states of what these rooms need, as `states/1` does."
+  @callback states(GenServer.server(), [Orac.House.Plan.t()]) ::
+              {:ok, reports()} | {:error, trouble()}
 end

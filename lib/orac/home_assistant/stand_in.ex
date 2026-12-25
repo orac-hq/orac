@@ -131,6 +131,9 @@ defmodule Orac.HomeAssistant.StandIn do
   @impl Orac.HomeAssistant
   def ask(server, type, fields), do: GenServer.call(server, {:ask, type, fields})
 
+  @impl Orac.HomeAssistant
+  def states(server, plans), do: GenServer.call(server, {:states, plans})
+
   @doc "Starts an activity as a Harmony remote does, with no push in the app."
   @spec harmony_remote(String.t(), String.t(), GenServer.server()) :: :ok
   def harmony_remote(remote, activity, server \\ __MODULE__),
@@ -328,6 +331,15 @@ defmodule Orac.HomeAssistant.StandIn do
     state = put_in(state.inventory.things, [%{thing | area: area, own_area?: true} | others])
     tell(state, {:inventory, state.inventory})
     {:reply, {:ok, %{}}, state}
+  end
+
+  def handle_call({:states, _plans}, _from, %{answering?: false} = state),
+    do: {:reply, {:error, :down}, state}
+
+  # A new thing says what it would say in the house.
+  def handle_call({:states, plans}, _from, state) do
+    there = for plan <- plans, plan.id not in state.missing, entity <- plan.entities, do: entity
+    {:reply, {:ok, Map.take(take(state, plans).reports, there)}, state}
   end
 
   def handle_call(:stop_answering, _from, state) do

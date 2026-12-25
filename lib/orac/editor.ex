@@ -21,11 +21,20 @@ defmodule Orac.Editor do
   `{:error, :changed}` when the file has another one by now, or when it is gone.
 
   A text with a mistake counts too, as in every file: only the wrong line is left out.
+
+  ## Check
+
+  `check/2` says what a text would do that nobody has saved yet, while a person types: its mistakes, and what the pages would
+  show. It works for a new file too, and it says what a delete would do.
+
+  It changes nothing. But a text can name everything that Home Assistant has, and the answer says whether it is on. So a page
+  asks only for a person who may change the files.
   """
 
-  alias Orac.Files.{Fields, Folder, Follow, Overview, Server, Source, Step, Text, Word}
-  alias Orac.HomeAssistant
+  alias Orac.Files.{Fields, Folder, Follow, Mistake, Overview, Server, Source, Step, Text, Word}
+  alias Orac.{HomeAssistant, House}
   alias Orac.HomeAssistant.Registry
+  alias Orac.House.Preview
 
   @typedoc "Who wants the change."
   @type person :: %{required(:administrator?) => boolean(), optional(atom()) => term()}
@@ -70,6 +79,23 @@ defmodule Orac.Editor do
           mistakes: [Overview.mistake()],
           differences: [difference()],
           read_only?: boolean()
+        }
+
+  @typedoc """
+  What a text would do.
+
+  - `mistakes`: those in the text itself. The number of a line counts there.
+  - `others`: the new ones that it makes in other files.
+  - `rooms`: every room as `Orac.House.rooms/1` would give it, with the states of now.
+  - `shows`: what the pages show of the thing or the room with this file. It is `nil` when no page has it, eg with `show: no`,
+    or while a mistake costs the whole thing. An activity has its remote here as if it ran. The file of a type shows the first
+    device of this type.
+  """
+  @type check :: %{
+          mistakes: [Overview.mistake()],
+          others: [Overview.mistake()],
+          rooms: [House.Room.t()],
+          shows: Preview.shown() | nil
         }
 
   @doc "Every file, by the room and the thing that it belongs to, every mistake, and every difference."
@@ -176,6 +202,94 @@ defmodule Orac.Editor do
   end
 
   def save(_nobody_with_that_right, _what, _text, _mark, _files), do: {:error, :not_allowed}
+
+  @doc """
+  Says what this text would do in the file, together with what Orac then writes by itself. `what` is as in `save/4`, and so is
+  the trouble with a new file. With `nil` for the text, it is about a delete.
+
+  It runs in the calling process. For a thing that is in no room yet, it asks Home Assistant for the state.
+  """
+  @spec check(
+          what :: (path :: String.t()) | new(),
+          text :: String.t() | nil,
+          GenServer.server(),
+          GenServer.server(),
+          Preview.ask()
+        ) :: {:ok, check()} | {:error, trouble()}
+  def check(what, text, files \\ Server, house \\ House.Server, ask \\ &HomeAssistant.states/1)
+
+  def check(path, text, files, house, ask) when is_binary(path) do
+    now = Server.now(files)
+    there = all_files(now)
+
+    changed =
+      if text,
+        do: Map.put(there, path, text),
+        else: Map.drop(there, [path | its_panel(path, now)])
+
+    {:ok, look(changed, path, now, {house, ask})}
+  end
+
+  def check(new, text, files, house, ask) do
+    now = Server.now(files)
+    there = all_files(now)
+
+    with {:ok, path} <- new_path(new, now),
+         :ok <- if(is_map_key(there, path), do: {:error, :exists}, else: :ok) do
+      named = with_name(new, text)
+      check = there |> Map.put(path, named) |> look(path, now, {house, ask})
+
+      # A line with the name comes on top when Orac saves the text. The numbers count without it.
+      if named == text,
+        do: {:ok, check},
+        else: {:ok, %{check | mistakes: there |> Map.put(path, text) |> own_mistakes(path, now)}}
+    end
+  end
+
+  defp look(files, path, now, {house, ask}) do
+    files = follow(files, now)
+    {houses, mistakes} = Server.read(files, now)
+    {own, others} = Enum.split_with(mistakes, &(Mistake.path(&1) == path))
+    {sources, misplaced, _mistakes} = Source.all(files)
+    preview = Preview.new(houses, now.names, house, ask)
+
+    %{
+      mistakes: Overview.mistakes(own, sources ++ misplaced),
+      others: Overview.mistakes(others -- now.mistakes, sources ++ misplaced),
+      rooms: preview.rooms,
+      shows: sources |> about(path, houses) |> Enum.find_value(&Preview.find(preview, &1))
+    }
+  end
+
+  defp own_mistakes(files, path, now) do
+    {_houses, mistakes} = Server.read(files, now)
+    {sources, misplaced, _mistakes} = Source.all(files)
+    own = for mistake <- mistakes, Mistake.path(mistake) == path, do: mistake
+    Overview.mistakes(own, sources ++ misplaced)
+  end
+
+  # Orac writes a file by itself for what Home Assistant has and no file names, eg after a delete.
+  defp follow(files, %{follows?: true, inventory: %{} = inventory, memory: memory}),
+    do: files |> Follow.steps(inventory, memory) |> Enum.reduce(files, &Step.files/2)
+
+  defp follow(files, _now), do: files
+
+  # The ids of what a file is about.
+  defp about(sources, path, houses) do
+    case Enum.find(sources, &(Source.path(&1) == path)) do
+      nil -> []
+      %{kind: kind, id: type} when kind in [:type, :type_panel] -> of_type(houses, type)
+      %{id: id} -> [id]
+    end
+  end
+
+  defp of_type(houses, type) do
+    for house <- houses,
+        place <- [house | house.rooms],
+        %{id: id, type: %{is: is}} <- place.devices,
+        type in is,
+        do: id
+  end
 
   defp write(steps, files) do
     case Server.write(files, steps) do

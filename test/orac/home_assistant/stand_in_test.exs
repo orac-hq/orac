@@ -764,6 +764,30 @@ defmodule Orac.HomeAssistant.StandInTest do
     end
   end
 
+  describe "the states of rooms that are not in the house" do
+    test "success: each thing says what it would say there", %{link: link} do
+      assert {:ok, reports} = StandIn.states(link, barn())
+
+      assert Enum.sort(Map.keys(reports)) ==
+               barn() |> hd() |> Map.fetch!(:entities) |> Enum.sort()
+
+      assert %{state: "off"} = reports["light.barn_ceiling"]
+    end
+
+    test "invariant: the house hears nothing of them", %{link: link} do
+      {:ok, _reports} = StandIn.states(link, barn())
+      :ok = StandIn.stop_answering(link)
+      refute_received {:rooms, [_den, _barn]}
+      :ok = StandIn.answer(link)
+      assert_receive {:rooms, [%{answering?: true}]}
+    end
+
+    test "failure: it gives none while it does not answer", %{link: link} do
+      :ok = StandIn.stop_answering(link)
+      assert StandIn.states(link, barn()) == {:error, :down}
+    end
+  end
+
   test "invariant: a room comes back by itself, with what changed meanwhile", %{link: link} do
     :ok = StandIn.stop_answering(link)
     assert_receive {:rooms, [%{answering?: false}]}

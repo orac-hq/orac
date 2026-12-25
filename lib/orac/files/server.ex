@@ -109,6 +109,16 @@ defmodule Orac.Files.Server do
   @spec now(GenServer.server()) :: now()
   def now(server \\ __MODULE__), do: ask(server, :now)
 
+  @doc """
+  What other files would say in the same house, eg with a text that nobody has saved yet. This runs in the calling process,
+  and nothing changes here.
+  """
+  @spec read(Files.files(), now()) :: {[Place.t()], [Mistake.t()]}
+  def read(files, now) do
+    {names, areas, outlets} = there(now)
+    Files.read(files, names, areas, outlets)
+  end
+
   @doc "The text that a file has on the disk. After a person has changed it there, `now/1` has it a moment later."
   @spec text(GenServer.server(), path :: String.t()) ::
           {:ok, text :: binary()} | {:error, Folder.trouble()}
@@ -331,9 +341,7 @@ defmodule Orac.Files.Server do
 
   # What the files say now. A process that starts again tells it too, because nobody knows what the one before it said.
   defp read(state) do
-    files = Map.merge(state.missing, state.files)
-    {names, areas, outlets} = there(state)
-    {houses, mistakes} = Files.read(files, names, areas, outlets)
+    {houses, mistakes} = state.missing |> Map.merge(state.files) |> read(state)
     for mistake <- mistakes -- state.mistakes, do: Logger.warning(Mistake.message(mistake))
 
     if houses != state.houses, do: tell(state.topic, {:files, houses})

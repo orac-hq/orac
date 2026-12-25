@@ -81,9 +81,13 @@ defmodule Orac.Files.Overview do
     %{
       places: houses |> Enum.take(1) |> Enum.flat_map(&places(&1, sources, names)),
       types: types(sources),
-      mistakes: for(mistake <- mistakes, do: mistake(mistake, sources ++ misplaced))
+      mistakes: mistakes(mistakes, sources ++ misplaced)
     }
   end
+
+  @doc "These mistakes with what each one is about. `sources` has the files, also those in a wrong folder."
+  @spec mistakes([Mistake.t()], [Source.t()]) :: [mistake()]
+  def mistakes(mistakes, sources), do: for(mistake <- mistakes, do: mistake(mistake, sources))
 
   defp types(sources) do
     ids = for %{kind: kind, id: id} <- sources, kind in @kinds.type, uniq: true, do: id
