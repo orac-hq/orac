@@ -24,12 +24,12 @@ defmodule OracWeb.AppKeys do
   @type room :: %{id: String.t(), name: String.t(), keys: [t()]}
 
   @typedoc """
-  What a push does. With `nil`, it does what the tile does. An activity and an Off have only that. With `:on` or `:off`, the
-  thing goes on or off, however it is now.
+  What a push does. With `nil`, it does what the tile does. An activity and an Off have only that. With a key of the thing for
+  on or off, the thing goes on or off, however it is now.
 
-  A phone can show an old state. So the native app says `:off` for a key that shows on, and that push never turns the thing on.
+  A phone can show an old state. So the native app wants an Off of a key that shows on, and that push never turns the thing on.
   """
-  @type turn :: :on | :off | nil
+  @type turn :: :power_on | :power_off | nil
 
   @doc "Every room that has such a key, in the order of the rooms."
   @spec of_rooms([Room.t()]) :: [room()]
@@ -49,19 +49,23 @@ defmodule OracWeb.AppKeys do
   `{:asks, key}` says that a person has to say yes first. Then nothing has gone out, and the app opens the page with the
   question (`question/3`). Any other key comes when the thing has done it, or after `waits` milliseconds. An activity can need
   longer, and its key is `:changing` then.
+
+  `said_yes?` is for an assistant that has asked the person itself (`OracWeb.Siri`).
   """
-  @spec push(String.t(), turn(), GenServer.name(), non_neg_integer()) ::
+  @spec push(String.t(), turn(), GenServer.name(), non_neg_integer(), said_yes? :: boolean()) ::
           {:ok, t()} | {:asks, t()} | {:error, :gone | :no_switch}
-  def push(id, turn, house, waits) do
+  def push(id, turn, house, waits, said_yes? \\ false) do
     # The house goes on to tell this process of each change. So it is one that ends with the push.
-    fn -> push_and_wait(id, turn, house, waits) end |> Task.async() |> Task.await(:infinity)
+    fn -> push_and_wait(id, turn, house, waits, said_yes?) end
+    |> Task.async()
+    |> Task.await(:infinity)
   end
 
-  defp push_and_wait(id, turn, house, waits) do
+  defp push_and_wait(id, turn, house, waits, said_yes?) do
     :ok = House.subscribe(house)
 
     with {:ok, room, _thing} <- find(House.rooms(house), id, turn) do
-      answer = do_push({room.id, id}, turn, house)
+      answer = do_push({room.id, id}, turn, house, said_yes?)
 
       case {settled(id, house, now() + waits), answer} do
         {nil, _answer} -> {:error, :gone}
@@ -72,9 +76,10 @@ defmodule OracWeb.AppKeys do
     end
   end
 
-  defp do_push({room_id, id}, nil, house), do: House.push(room_id, id, house)
-  defp do_push(target, :on, house), do: House.tap(target, :power_on, house)
-  defp do_push(target, :off, house), do: House.tap(target, :power_off, house)
+  defp do_push({room_id, id}, nil, house, false), do: House.push(room_id, id, house)
+  defp do_push({room_id, id}, nil, house, true), do: House.confirm_push(room_id, id, house)
+  defp do_push(target, key, house, false), do: House.tap(target, key, house)
+  defp do_push(target, key, house, true), do: House.confirm_tap(target, key, house)
 
   defp log_refusal(key, reason) do
     Logger.warning("The house refused a push on #{key.id}: #{reason}")
@@ -117,10 +122,12 @@ defmodule OracWeb.AppKeys do
 
   # A yes does what the push wanted, and never the opposite.
   defp about(place, nil), do: {:push, place}
-  defp about(place, :on), do: {:key, place, :power_on}
-  defp about(place, :off), do: {:key, place, :power_off}
+  defp about(place, key), do: {:key, place, key}
 
-  defp find(rooms, id, turn) do
+  @doc "What the key with this id pushes, and its room."
+  @spec find([Room.t()], String.t(), turn()) ::
+          {:ok, Room.t(), Tile.t() | Device.t()} | {:error, :gone | :no_switch}
+  def find(rooms, id, turn) do
     case find(rooms, id) do
       {:ok, _room, %Tile{}} when turn != nil -> {:error, :no_switch}
       found_or_gone -> found_or_gone
@@ -134,7 +141,9 @@ defmodule OracWeb.AppKeys do
     end)
   end
 
-  defp key(room, thing),
+  @doc "The key for this thing of the room, as it is now."
+  @spec key(Room.t(), Tile.t() | Device.t()) :: t()
+  def key(room, thing),
     do: %{id: thing.id, name: thing.name, is: is(thing), state: state(thing, room)}
 
   # A lamp says for itself whether it answers. An activity does not, so there the room says it.

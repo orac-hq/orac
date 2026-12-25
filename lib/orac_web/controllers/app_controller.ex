@@ -8,7 +8,7 @@ defmodule OracWeb.AppController do
   use OracWeb, :controller
 
   alias Orac.House
-  alias OracWeb.{AppKeys, ThisHouse}
+  alias OracWeb.{AppKeys, Siri, ThisHouse}
 
   plug :only_for_the_app
 
@@ -26,17 +26,24 @@ defmodule OracWeb.AppController do
   end
 
   @doc """
-  A push on one of these keys. `house` and `id` say which one, and `by` who did it. That is always the hand of a person. An
-  assistant asks before it turns a room off (`Orac.House`), and this door does not know yet how.
+  A push on one of these keys. `house` and `id` say which one. `turn` is `on` or `off`, or it is not there
+  (`t:OracWeb.AppKeys.turn/0`).
 
-  `turn` is `on`, `off` or not there, as `t:OracWeb.AppKeys.turn/0` says.
+  `by` is who does it: the `hand` of a person, or `siri` (`OracWeb.Siri`). For Siri, the answer also has what it `says`. When
+  that is a question, the answer has `asks`. After a yes of the person, the push comes once more, with the question as `yes`.
   """
-  def push_key(conn, %{"turn" => "on"} = push), do: push_key(conn, push, :on)
-  def push_key(conn, %{"turn" => "off"} = push), do: push_key(conn, push, :off)
+  def push_key(conn, %{"turn" => "on"} = push), do: push_key(conn, push, :power_on)
+  def push_key(conn, %{"turn" => "off"} = push), do: push_key(conn, push, :power_off)
   def push_key(conn, push) when not is_map_key(push, "turn"), do: push_key(conn, push, nil)
 
-  defp push_key(conn, %{"house" => house, "id" => id, "by" => "hand"}, turn) do
-    case push_in(house, id, turn, conn) do
+  defp push_key(conn, %{"house" => house, "id" => id, "by" => "hand"}, turn),
+    do: answer(conn, house, &AppKeys.push(id, turn, &1, &2))
+
+  defp push_key(conn, %{"house" => house, "id" => id, "by" => "siri"} = push, turn),
+    do: answer(conn, house, &Siri.push(id, turn, push["yes"], &1, &2))
+
+  defp answer(conn, house, push) do
+    case push_in(house, push, conn) do
       {:ok, key} -> json(conn, key)
       {:asks, key} -> json(conn, Map.put(key, :asks, true))
       {:error, :gone} -> send_resp(conn, :not_found, "This house has no such key.\n")
@@ -46,9 +53,9 @@ defmodule OracWeb.AppController do
 
   # On the network of a second house, its Orac can have the address that this one has here. A push for that house does nothing
   # in this one, also when both have a kitchen with a lamp.
-  defp push_in(house, id, turn, conn) do
+  defp push_in(house, push, conn) do
     if house == ThisHouse.about().id,
-      do: AppKeys.push(id, turn, its_house(conn), Map.get(conn.assigns, :waits, @waits)),
+      do: push.(its_house(conn), Map.get(conn.assigns, :waits, @waits)),
       else: {:error, :gone}
   end
 

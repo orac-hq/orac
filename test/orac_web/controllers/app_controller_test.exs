@@ -1,6 +1,8 @@
 defmodule OracWeb.AppControllerTest do
   use OracWeb.ConnCase, async: true
 
+  alias Orac.Files
+  alias Orac.House.Plan
   alias OracWeb.{TestHouse, ThisHouse}
 
   @lamp "home/the-barn/reading-lamp"
@@ -196,6 +198,134 @@ defmodule OracWeb.AppControllerTest do
       assert context |> send_push(push) |> response(404)
       refute_received {:action, _action}
     end
+  end
+
+  # It asks where Claude asks a person who speaks, and it says what Orac's own voice says (`Orac.Chat.Aloud`).
+  describe "a push that a person asks of Siri" do
+    setup %{conn: conn, test: test},
+      do: %{conn: conn, house: TestHouse.start_with_the_barn(test, by_hand: true)}
+
+    # The Attic has a `Watch TV` too.
+    test "success: an activity starts, and Siri says so", context do
+      push = %{id: "home/the-den/watch-tv", by: "siri"}
+
+      assert %{"state" => "changing", "says" => "Watch TV is starting in The Den."} =
+               context |> send_push(push, 0) |> json_response(200)
+
+      assert_received {:action, %{service: "remote.turn_on", data: %{activity: "Watch TV"}}}
+    end
+
+    test "success: a lamp goes on, and then Siri says so", context do
+      answer = push_later(context, %{id: @lamp, turn: "on", by: "siri"})
+      assert_receive {:action, %{service: "light.turn_on", entity: "light.barn_reading_lamp"}}
+      TestHouse.switched(context.house, "light.barn_reading_lamp", "on")
+
+      assert %{"state" => "on", "says" => "Reading Lamp on."} =
+               answer |> Task.await() |> json_response(200)
+    end
+
+    test "success: a lamp goes off with no question", context do
+      TestHouse.switched(context.house, "light.barn_reading_lamp", "on")
+      answer = push_later(context, %{id: @lamp, turn: "off", by: "siri"})
+      assert_receive {:action, %{service: "light.turn_off", entity: "light.barn_reading_lamp"}}
+      TestHouse.switched(context.house, "light.barn_reading_lamp", "off")
+      assert %{"says" => "Reading Lamp off."} = answer |> Task.await() |> json_response(200)
+    end
+
+    test "invariant: before a room goes off, Siri asks, and nothing goes out", context do
+      TestHouse.runs(context.house, "home/the-den", "Watch TV")
+
+      assert %{"asks" => true, "says" => "Turn off The Den?"} =
+               context
+               |> send_push(%{id: "home/the-den/off", by: "siri"})
+               |> json_response(200)
+
+      refute_received {:action, _action}
+    end
+
+    test "success: after a yes, the room goes off", context do
+      TestHouse.runs(context.house, "home/the-den", "Watch TV")
+      push = %{id: "home/the-den/off", by: "siri", yes: "Turn off The Den?"}
+      answer = context |> send_push(push, 0) |> json_response(200)
+      assert %{"says" => "The Den off."} = answer
+      refute is_map_key(answer, "asks")
+      assert_received {:action, %{service: "remote.turn_off", entity: "remote.the_den"}}
+    end
+
+    # The file of the freezer says `ask: Off`.
+    test "invariant: Siri asks before the Off of a thing that asks a hand too", context do
+      TestHouse.switched(context.house, "switch.barn_freezer", "on")
+
+      assert %{"asks" => true, "says" => "Turn off Freezer in The Barn?", "state" => "on"} =
+               context
+               |> send_push(%{id: @freezer, turn: "off", by: "siri"})
+               |> json_response(200)
+
+      refute_received {:action, _action}
+    end
+
+    test "success: after a yes, such a thing goes off", context do
+      TestHouse.switched(context.house, "switch.barn_freezer", "on")
+      yes = "Turn off Freezer in The Barn?"
+      answer = push_later(context, %{id: @freezer, turn: "off", by: "siri", yes: yes})
+      assert_receive {:action, %{service: "switch.turn_off", entity: "switch.barn_freezer"}}
+      TestHouse.switched(context.house, "switch.barn_freezer", "off")
+      assert %{"says" => "Freezer off."} = answer |> Task.await() |> json_response(200)
+    end
+
+    # Somebody can change the files of the house while Siri waits for the answer.
+    test "invariant: a yes to other words does nothing, and Siri asks again", context do
+      TestHouse.switched(context.house, "switch.barn_freezer", "on")
+      push = %{id: @freezer, turn: "off", by: "siri", yes: "Turn off Fan in The Barn?"}
+
+      assert %{"asks" => true, "says" => "Turn off Freezer in The Barn?"} =
+               context |> send_push(push) |> json_response(200)
+
+      refute_received {:action, _action}
+    end
+
+    test "success: a yes to what is off by now needs no question any more", context do
+      push = %{id: @freezer, turn: "off", by: "siri", yes: "Turn off Freezer in The Barn?"}
+      answer = context |> send_push(push) |> json_response(200)
+      assert %{"says" => "Freezer off.", "state" => "off"} = answer
+      refute is_map_key(answer, "asks")
+      refute_received {:action, _action}
+    end
+
+    @tag :capture_log
+    test "failure: Siri says what does not answer", context do
+      away(context.house, "light.barn_reading_lamp")
+      away(context.house, "remote.the_den")
+      lamp = send_push(context, %{id: @lamp, turn: "on", by: "siri"})
+      assert %{"says" => "No answer from Reading Lamp."} = json_response(lamp, 200)
+      room = send_push(context, %{id: "home/the-den/watch-tv", by: "siri"})
+      assert %{"says" => "No answer from The Den."} = json_response(room, 200)
+      refute_received {:action, _action}
+    end
+
+    @tag :capture_log
+    test "failure: an activity that the hub does not start is not starting", context do
+      answer = push_later(context, %{id: "home/the-den/watch-tv", by: "siri"})
+      assert_receive {:action, action}
+      TestHouse.refuse(context.house, action)
+
+      assert %{"state" => "failed", "says" => "No answer from The Den."} =
+               answer |> Task.await() |> json_response(200)
+    end
+  end
+
+  # Its file does not say yet what is in it, and that can be a freezer.
+  test "invariant: Siri asks before the Off of a plug that nobody has named", context do
+    files = %{"home/The Hut/plug.device" => "entity: switch.hut_plug"}
+    {[home], []} = Files.read(files, nil, nil, ["switch.hut_plug"])
+    house = TestHouse.start(context.test, rooms: Plan.all(home), by_hand: true)
+    TestHouse.switched(house, "switch.hut_plug", "on")
+    push = %{id: "home/the-hut/plug", turn: "off", by: "siri"}
+
+    assert %{"asks" => true, "says" => "Turn off Plug in The Hut?"} =
+             %{conn: context.conn, house: house} |> send_push(push) |> json_response(200)
+
+    refute_received {:action, _action}
   end
 
   # A browser cannot send the header for a site from outside, because it first asks Orac if it may.

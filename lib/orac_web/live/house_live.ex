@@ -263,8 +263,8 @@ defmodule OracWeb.HouseLive do
     {:noreply, socket}
   end
 
-  defp turn("on"), do: :on
-  defp turn("off"), do: :off
+  defp turn("on"), do: :power_on
+  defp turn("off"), do: :power_off
   defp turn(nil), do: nil
 
   defp yes_or_no("yes"), do: :yes
