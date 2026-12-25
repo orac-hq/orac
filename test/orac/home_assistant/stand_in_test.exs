@@ -3,7 +3,7 @@ defmodule Orac.HomeAssistant.StandInTest do
 
   alias Orac.HomeAssistant.StandIn
   alias Orac.House.{Key, Keyboard, Plan, Server, TypedText}
-  alias Orac.Weather
+  alias Orac.{ShoppingList, Weather}
 
   setup %{test: test} do
     house = Module.concat(test, House)
@@ -847,6 +847,17 @@ defmodule Orac.HomeAssistant.StandInTest do
              rain: "millimetres",
              wind: "kilometres per hour"
            }
+  end
+
+  test "success: the house has a shopping list that Orac can read and change", %{test: test} do
+    link = start_alone(test, [den()])
+    ask = &StandIn.ask(link, &1, &2)
+    assert ShoppingList.read(ask) == {:ok, ["Bread", "6 eggs"]}
+
+    assert {:ok, %{added: ["milk"], taken_off: ["Bread"], failed: []}} =
+             ShoppingList.change(["milk"], ["bread"], ask)
+
+    assert ShoppingList.read(ask) == {:ok, ["6 eggs", "milk"]}
   end
 
   describe "the states of rooms that are not in the house" do

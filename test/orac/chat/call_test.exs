@@ -110,6 +110,54 @@ defmodule Orac.Chat.CallTest do
     end
   end
 
+  test "success: a call for the shopping list has things to add and to take off, or it reads the list" do
+    change = %{"add" => [" milk ", "6\neggs"], "take_off" => ["Bread"]}
+
+    assert %{act: :list, add: ["milk", "6 eggs"], take_off: ["Bread"], room: nil} =
+             change = read("shopping_list", change, [])
+
+    assert %{act: :list, add: [], take_off: []} = look = read("shopping_list", %{}, [])
+
+    assert {Call.reads?(change), Call.reads?(look)} == {false, true}
+    assert Call.reads?(read("shopping_list", %{"add" => []}, []))
+  end
+
+  test "failure: a thing with no name, one that is too long, and more than 50 of them are nothing for the list" do
+    for things <- [[""], ["milk", " "], [7], "milk", [String.duplicate("a", 101)], many(51)],
+        name <- ["add", "take_off"] do
+      assert %{act: :wrong, why: why} = read("shopping_list", %{name => things}, [])
+
+      assert why ==
+               "Give a list of 50 things at most, each of them with 1 to 100 characters."
+    end
+
+    assert %{act: :list, add: [_ | _]} = read("shopping_list", %{"add" => many(50)}, [])
+  end
+
+  test "success: a change of the shopping list asks nobody, unless Claude had words of the web" do
+    add = read("shopping_list", %{"add" => ["milk"]}, [])
+    look = read("shopping_list", %{}, [])
+
+    for medium <- [:page, :voice] do
+      refute Call.asks?(add, {medium, nil})
+      assert Call.asks?(%{add | after_search?: true}, {medium, nil})
+      refute Call.asks?(%{add | after_search?: true, yes?: true}, {medium, nil})
+      refute Call.asks?(%{look | after_search?: true}, {medium, nil})
+    end
+  end
+
+  # A key for a TV that starts can wait for half a minute.
+  test "success: a change of the shopping list comes first, and the list is read after what is done at once",
+       %{rooms: rooms} do
+    add = read("shopping_list", %{"add" => ["milk"]}, [])
+    look = read("shopping_list", %{}, [])
+    louder = press(["volume_up"], rooms)
+    assert Call.in_order([look, louder, add], {:page, nil}) == [add, louder, look]
+
+    waits = %{add | after_search?: true}
+    assert Call.in_order([waits, look, louder], {:page, nil}) == [louder, look, waits]
+  end
+
   test "success: a search comes after what is done at once, and before what waits for a yes" do
     [barn] =
       for plan <- plans(%{"home/barn/box.device" => @box}),
@@ -375,6 +423,7 @@ defmodule Orac.Chat.CallTest do
     do: read("push_tile", %{"room" => "home/barn", "tile" => "home/barn/#{tile}"}, rooms)
 
   defp look(input, rooms), do: read("look", input, rooms)
+  defp many(number), do: for(thing <- 1..number, do: "thing #{thing}")
 
   defp press(keys, rooms) do
     input = %{"room" => "home/barn", "device" => "home/barn/box", "keys" => keys}

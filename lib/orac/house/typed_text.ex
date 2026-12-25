@@ -1,6 +1,6 @@
 defmodule Orac.House.TypedText do
   @moduledoc """
-  A text that a person typed for the television.
+  A text that a person typed for the television, or a name for the shopping list.
 
   It can be a password. So `inspect/1` does not show it, and with that no line of the log and no crash report
   does. It does not show how long the text is either. Only the message to Home Assistant has the text itself.

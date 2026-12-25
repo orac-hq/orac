@@ -19,14 +19,20 @@ defmodule Orac.Chat.Aloud do
 
   @power [:power, :power_on, :power_off]
 
+  # Of the shopping list. Nobody wants to hear more names than that.
+  @most_names 5
+
   @doc """
   Whether Orac can say itself what came of a call. When it cannot, Claude has to go on. It asked for something, or it can try
   another way, or it says why this does not work.
   """
   @spec knows?(Prompt.outcome()) :: boolean()
-  def knows?({kind, _what_claude_asked_for}) when kind in [:rooms, :room, :weather, :wrong],
-    do: false
+  def knows?({kind, _what_claude_asked_for})
+      when kind in [:rooms, :room, :weather, :list, :wrong],
+      do: false
 
+  # Claude looks for what the person meant.
+  def knows?({:listed, %{not_there: [_ | _]}}), do: false
   def knows?({:limit, _keys, _most}), do: false
   def knows?({:refused, reason}), do: reason == :no_answer
   def knows?({:pressed, %{end: {:refused, reason}}}), do: reason == :no_answer
@@ -64,7 +70,24 @@ defmodule Orac.Chat.Aloud do
         sentence(fact, for(%{name: name} <- same, do: name))
       end)
 
-    after_no(for({call, :said_no} <- did, do: call), rooms) ++ shared
+    after_no(for({call, :said_no} <- did, do: call), rooms) ++ shared ++ on_the_list(did)
+  end
+
+  # What became of the shopping list, also by several calls.
+  defp on_the_list(did) do
+    all = fn what -> for {_call, {:listed, change}} <- did, name <- change[what], do: name end
+
+    for {[_ | _] = names, before, behind} <- [
+          {all.(:added), "Added", " to the list"},
+          {all.(:taken_off), "Took", " off the list"},
+          {all.(:there) -- all.(:added), "On the list already:", ""},
+          {all.(:failed), "The list did not take", ""}
+        ],
+        do: "#{before} #{names_or_number(names)}#{behind}."
+  end
+
+  defp names_or_number(names) do
+    if length(names) > @most_names, do: "#{length(names)} things", else: Words.join(names)
   end
 
   # One question brought them all.

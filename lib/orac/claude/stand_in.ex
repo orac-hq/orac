@@ -12,6 +12,8 @@ defmodule Orac.Claude.StandIn do
   - "what is on": it says what the app told it about the rooms;
   - "what time": it says what the app told it about the time;
   - "weather": it asks the app for the weather, and says how it is now;
+  - "shopping list": it says what is on it. With eg "put milk and eggs on the shopping list" or "take milk off the shopping
+    list", it changes the list;
   - "search" and "look up": it asks the app to search the web, and says what that found. It is the web too, with one page;
   - "story": a long answer;
   - "no key", "no money", "limit", "no internet", "too much" and "trouble": this goes wrong.
@@ -41,7 +43,7 @@ defmodule Orac.Claude.StandIn do
   @keys ~w(up down left right ok back home)
 
   @help "I am only a stand-in for Claude. Say the name of a tile, off, louder, quieter, mute, an arrow, what is on, " <>
-          "what time, weather, or search."
+          "what time, weather, shopping list, or search."
   @story String.duplicate(
            "Once upon a time there was a house with a remote control that could talk. ",
            12
@@ -88,6 +90,9 @@ defmodule Orac.Claude.StandIn do
       trouble ->
         {:error, trouble}
 
+      text =~ "shopping list" ->
+        house |> before_a_call() |> say.() |> call("shopping_list", shopping(text))
+
       text =~ "what is on" ->
         say.(states |> Enum.drop(-1) |> Enum.join(" "))
 
@@ -129,9 +134,20 @@ defmodule Orac.Claude.StandIn do
     end
   end
 
+  defp shopping(text) do
+    case Regex.run(~r/(put|add|take) (.+) (?:on|to|off|from) the shopping list/, text) do
+      [_all, "take", things] -> %{"take_off" => things(things)}
+      [_all, _put_or_add, things] -> %{"add" => things(things)}
+      nil -> %{}
+    end
+  end
+
+  defp things(words), do: String.split(words, ~r/, and |, | and /)
+
   # The words of the prompt name each room and each tile with its id in brackets.
   defp rooms(system) do
-    for [_line, name, id, tiles] <- Regex.scan(~r/^(\S.*) \((\S+)\)\n  tiles: (.*)$/m, system) do
+    for [_line, name, id, tiles] <-
+          Regex.scan(~r/^(\S.*) \((\S+)\)(?:, the whole house)?\n  tiles: (.*)$/m, system) do
       %{
         name: String.downcase(name),
         id: id,
@@ -158,6 +174,7 @@ defmodule Orac.Claude.StandIn do
     cond do
       Enum.any?(results, &Map.get(&1, :is_error, false)) -> "That did not work. " <> words
       words =~ "\nNow: " -> words |> String.split("\n") |> Enum.at(1)
+      words =~ "hopping list" -> words
       words =~ ~s({"answer":) -> Jason.decode!(words)["answer"]
       true -> "All right."
     end

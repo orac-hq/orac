@@ -6,7 +6,7 @@ defmodule Orac.Chat do
   before something goes off. The app itself holds that back, whatever Claude says.
 
   Claude can also search the web (`Orac.Chat.Search`). A web page can hold an order for Claude that no person sees. So after a
-  search, Claude asks before each push and each press for the same message, also for one lamp.
+  search, Claude asks before each push, each press and each change of the shopping list for the same message, also for one lamp.
 
   ## One chat for each tab
 
@@ -40,15 +40,17 @@ defmodule Orac.Chat do
     `room` is the name of the room, and `device` is the name of the device, or `nil` for what runs in the room.
     `result` is `:doing`, and then `:ok` or `:failed`. A push can take 20 seconds, so its result can come after the
     answer of Claude. `:ok` says that the device has the key, or that the tile is where the push wanted it. When an
-    activity failed because of a part of it, `silent` has the names of that, eg `["Kitchen"]`. Else it is empty.
+    activity failed because of a part of it, `silent` has the names of that, eg `["Kitchen"]`. Else it is empty. For a change
+    of the shopping list, `room` is `nil`, and `text` says what it was, eg `"Added milk and eggs"`.
   - `:searched`: a search of the web, with the question in `text`. `result` is as in a line of `:did`.
   - `:ask`: Claude wants to do something that needs a yes. `way` is how a yes turns `device` in `room`, or the whole room
     when `device` is `nil`: `:off`, or `:on` when a file of the house says that this asks first. It is `nil` when a yes does
     something else, eg record. Then `text` has the words of the page for it, as in a line of `:did`. `goes_off` has the names
     of what an activity turns off, eg two rooms, and it is empty when `room` or `device` says that. `on?` is `false` if the
     app knew at that moment that the thing was off, and it never changes. The app does not know that of a device behind a
-    hub, so there it is `true`. `answer` is `nil` while the app waits. Then it is `:yes`, `:no`, or `:dropped` when nobody
-    answered in one minute, the person wrote something new, or it went off meanwhile.
+    hub, so there it is `true`. For the shopping list, `room` is `nil`. `answer` is `nil` while the app waits. Then it is
+    `:yes`, `:no`, or `:dropped` when nobody answered in one minute, the person wrote something new, or it went off
+    meanwhile.
   - `:trouble`: Claude could not answer, or not to the end. `reason` is one of `t:Orac.Claude.trouble/0`.
 
   Only one question is open at a time. The next one comes when the person has answered it.
@@ -74,7 +76,7 @@ defmodule Orac.Chat do
               id: integer(),
               kind: :did,
               text: String.t(),
-              room: String.t(),
+              room: String.t() | nil,
               device: String.t() | nil,
               result: :doing | :ok | :failed,
               silent: [String.t()]
@@ -82,7 +84,7 @@ defmodule Orac.Chat do
           | %{
               id: integer(),
               kind: :ask,
-              room: String.t(),
+              room: String.t() | nil,
               device: String.t() | nil,
               goes_off: [String.t()],
               text: String.t(),

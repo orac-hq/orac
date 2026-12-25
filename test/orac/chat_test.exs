@@ -853,6 +853,141 @@ defmodule Orac.ChatTest do
     end
   end
 
+  describe "the shopping list" do
+    test "success: one sentence puts several things on it, and the page shows that", %{chat: chat} do
+      :ok = Chat.say(chat, "Put milk, tea and bread on the shopping list", nil)
+      calls(asked(), [list(%{"add" => ["milk", "tea", "bread"]})])
+      gives_list(["Bread"])
+      assert takes_change() == {"add_item", "milk"}
+      assert takes_change() == {"add_item", "tea"}
+      claude = asked()
+
+      assert [%{content: ~s(New on the shopping list: ["milk","tea"]. On it already: ["bread"].)}] =
+               results(claude)
+
+      answers(claude, "Milk and tea are on it. Bread was on it already.")
+
+      assert [
+               %{kind: :person},
+               %{
+                 kind: :did,
+                 room: nil,
+                 device: nil,
+                 text: "Added milk and tea",
+                 result: :ok,
+                 silent: []
+               },
+               %{kind: :claude}
+             ] = until(:ready).lines
+    end
+
+    test "success: a thing goes off it, and Claude hears nothing else of the list", %{chat: chat} do
+      :ok = Chat.say(chat, "I have the milk", nil)
+      calls(asked(), [list(%{"take_off" => ["milk"]})])
+      gives_list(["Bread", "Milk"])
+      assert takes_change() == {"remove_item", ["2"]}
+      claude = asked()
+      assert [%{content: ~s(Taken off: ["Milk"].)}] = results(claude)
+      refute inspect(claude.request, limit: :infinity, printable_limit: :infinity) =~ "Bread"
+      answers(claude, "Milk is off.")
+      assert %{kind: :did, text: "Took off Milk"} = Enum.at(until(:ready).lines, 1)
+    end
+
+    test "success: Claude reads it when a person asks for it, and the page has no line for that",
+         %{
+           chat: chat
+         } do
+      :ok = Chat.say(chat, "What do we need?", nil)
+      calls(asked(), [list()])
+      gives_list(["Bread", "6 eggs"])
+      claude = asked()
+      assert [%{content: ~s(On the shopping list now: ["Bread","6 eggs"].)}] = results(claude)
+      answers(claude, "Bread and 6 eggs.")
+      assert [%{kind: :person}, %{kind: :claude}] = until(:ready).lines
+    end
+
+    test "invariant: before that, Orac does not even read it", %{chat: chat} do
+      talk(chat, "What time is it?", nil)
+      refute_received {:asks_home_assistant, _pid, _type, _fields}
+    end
+
+    test "failure: with a name in other words, Claude sees the list, and calls again", %{
+      chat: chat
+    } do
+      :ok = Chat.say(chat, "Take the tomatoes off the list", nil)
+      calls(asked(), [list(%{"take_off" => ["tomatoes"]})])
+      gives_list(["Tomato"])
+      claude = asked()
+
+      assert [%{content: ~s(Not on it by this name: ["tomatoes"]. On it now: ["Tomato"].) <> _}] =
+               results(claude)
+
+      calls(claude, [list(%{"take_off" => ["Tomato"]})])
+      gives_list(["Tomato"])
+      assert takes_change() == {"remove_item", ["1"]}
+      assert [%{content: ~s(Taken off: ["Tomato"].)}] = results(asked())
+    end
+
+    test "failure: in a house with no such list, Claude hears so", %{chat: chat} do
+      :ok = Chat.say(chat, "Put milk on the shopping list", nil)
+      calls(asked(), [list(%{"add" => ["milk"]})])
+      gives_list(nil)
+
+      assert [%{is_error: true, content: "This home has no shopping list yet." <> _}] =
+               results(asked())
+    end
+
+    @tag :capture_log
+    test "failure: what did not come on the list has a cross", %{chat: chat} do
+      :ok = Chat.say(chat, "Put milk on the shopping list", nil)
+      calls(asked(), [list(%{"add" => ["milk"]})])
+      gives_list([])
+      takes_change({:error, "Unexpected"})
+      answers(asked(), "That did not work.")
+      assert [_person, %{text: "milk", result: :failed}, _claude] = until(:ready).lines
+    end
+
+    # It can be on the list by then.
+    test "failure: after ten seconds with no answer, or a stop, nobody knows what is on it", %{
+      chat: chat
+    } do
+      :ok = Chat.say(chat, "Put milk on the shopping list", nil)
+      calls(asked(), [list(%{"add" => ["milk"]})])
+      gives_list([])
+      ref = Process.monitor(asked_home_assistant())
+      log = capture_log(fn -> let_pass(chat, 10_000) end)
+      assert log =~ "Home Assistant did not answer in time about the shopping list"
+      assert_receive {:DOWN, ^ref, :process, _pid, :killed}
+      claude = asked()
+      assert [%{is_error: true, content: unknown}] = results(claude)
+
+      assert unknown =~
+               "The shopping list does not answer now, so the app does not know what is on it."
+
+      calls(claude, [list(%{"add" => ["milk"]})])
+      gives_list([])
+      asked_home_assistant()
+      :ok = Chat.stop(chat)
+      :ok = Chat.say(chat, "And now?", nil)
+      %{request: %{messages: messages}} = asked()
+      assert [%{content: [%{content: ^unknown}]}, %{role: "user"}] = Enum.take(messages, -2)
+    end
+
+    test "failure: one message can change 100 things at most", %{chat: chat} do
+      :ok = Chat.say(chat, "Clear the list", nil)
+      things = for thing <- 1..50, do: "thing #{thing}"
+      calls(asked(), List.duplicate(list(%{"take_off" => things}), 3))
+      gives_list([])
+      gives_list([])
+
+      assert [
+               %{content: "Not on it" <> _},
+               %{content: "Not on it" <> _},
+               %{content: "The list did not change." <> _}
+             ] = results(asked())
+    end
+  end
+
   describe "a search of the web" do
     @describetag in_house: [rooms: [@barn]]
 

@@ -13,7 +13,8 @@ defmodule Orac.ChatCase do
   `until/1` waits until the chat is in a state, and gives it as a page gets it. `let_pass/2` lets time pass for the chat.
 
   It is always 20:00 on Tuesday, 3 February 2026. The test is Home Assistant too, for the questions of the chat about the
-  weather: `asked_home_assistant/0` waits for the next one, and `gives_weather/1` answers all of them.
+  weather and the shopping list: `asked_home_assistant/0` waits for the next one, `gives_weather/1` answers all of them, and
+  `gives_list/1` those before a change of the list. `takes_change/1` waits for such a change.
   """
 
   use ExUnit.CaseTemplate
@@ -92,6 +93,34 @@ defmodule Orac.ChatCase do
         do: send(asked_home_assistant(), {:home_assistant_says, {:ok, answer}})
   end
 
+  @doc "Answers the questions of the chat about the shopping list, which has these things. A house can also have no list: `nil`."
+  def gives_list(names) do
+    entry = %{
+      "entity_id" => "todo.what_to_buy",
+      "platform" => "shopping_list",
+      "disabled_by" => nil
+    }
+
+    entries = if names, do: [entry], else: []
+    send(asked_home_assistant(), {:home_assistant_says, {:ok, entries}})
+
+    if names do
+      items =
+        for {name, id} <- Enum.with_index(names, 1),
+            do: %{"uid" => "#{id}", "summary" => name, "status" => "needs_action"}
+
+      send(asked_home_assistant(), {:home_assistant_says, {:ok, %{"items" => items}}})
+    end
+  end
+
+  @doc "Waits for the next change of the shopping list, answers it, and gives it: the action, and the thing or the ids."
+  def takes_change(answer \\ {:ok, %{}}) do
+    assert_receive {:asks_home_assistant, pid, "call_service", %{domain: "todo"} = fields}
+    send(pid, {:home_assistant_says, answer})
+    %{service: action, service_data: %{item: item}} = fields
+    {action, with(%Orac.House.TypedText{text: text} <- item, do: text)}
+  end
+
   defp speak(tell, test) do
     receive do
       {:says, text} ->
@@ -158,6 +187,7 @@ defmodule Orac.ChatCase do
     do: {"press_keys", %{"room" => room, "device" => device, "keys" => keys}}
 
   def search(question), do: {"search", %{"question" => question}}
+  def list(changes \\ %{}), do: {"shopping_list", changes}
 
   @doc "Ends the answer of the Claude that searches the web: with these words, and a page of a museum as their source."
   def finds(claude, text) do

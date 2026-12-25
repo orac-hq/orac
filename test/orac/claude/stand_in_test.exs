@@ -72,6 +72,30 @@ defmodule Orac.Claude.StandInTest do
              Enum.take(until(:ready).lines, -3)
   end
 
+  test "success: it changes the shopping list, and says what is on it", %{chat: chat} do
+    :ok = Chat.say(chat, "Put milk and 6 eggs on the shopping list", nil)
+    gives_list([])
+    assert takes_change() == {"add_item", "milk"}
+    assert takes_change() == {"add_item", "6 eggs"}
+
+    assert [
+             %{text: "One moment."},
+             %{kind: :did, text: "Added milk and 6 eggs"},
+             %{kind: :claude}
+           ] =
+             Enum.take(until(:ready).lines, -3)
+
+    :ok = Chat.say(chat, "Take milk off the shopping list", nil)
+    gives_list(["Milk"])
+    assert takes_change() == {"remove_item", ["1"]}
+    assert %{text: "All right."} = List.last(until(:ready).lines)
+
+    :ok = Chat.say(chat, "What is on the shopping list?", nil)
+    gives_list(["Bread"])
+
+    assert %{text: ~s(On the shopping list now: ["Bread"].)} = List.last(until(:ready).lines)
+  end
+
   test "success: it searches a web with one page", %{chat: chat} do
     :ok = Chat.say(chat, "Search for the museum", nil)
 

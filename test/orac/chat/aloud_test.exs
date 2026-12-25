@@ -245,6 +245,40 @@ defmodule Orac.Chat.AloudTest do
     end
   end
 
+  describe "the shopping list" do
+    test "success: it says what came on the list, and what went off it", %{rooms: rooms} do
+      for {changes, sentences} <- [
+            {[added: ["milk", "6 eggs"]], ["Added milk and 6 eggs to the list."]},
+            {[taken_off: ["Bread"]], ["Took Bread off the list."]},
+            {[added: ["tea"], there: ["milk"]],
+             ["Added tea to the list.", "On the list already: milk."]},
+            {[failed: ["tea"]], ["The list did not take tea."]},
+            {[added: ~w(a b c d e)], ["Added a, b, c, d, and e to the list."]},
+            {[added: ~w(a b c d e f)], ["Added 6 things to the list."]}
+          ] do
+        assert {changes, says([list(changes)], rooms)} == {changes, sentences}
+        assert Aloud.knows?(elem(list(changes), 1))
+      end
+    end
+
+    test "success: several calls share a sentence, and it comes after what went on or off", %{
+      rooms: rooms
+    } do
+      did = [list(taken_off: ["Milk"]), on(rooms, @living <> "/ceiling")]
+      shining = change(rooms, @living <> "/ceiling", state: :on)
+
+      assert says(did ++ [list(taken_off: ["6 eggs"])], shining) ==
+               ["Ceiling on.", "Took Milk and 6 eggs off the list."]
+    end
+
+    # The person said it in other words, or it is not there. Only Claude can tell.
+    test "failure: with a name that is not on the list, Claude goes on", %{rooms: rooms} do
+      list = list(taken_off: ["Milk"], not_there: ["eggs"], still_on: ["6 eggs"])
+      refute Aloud.knows?(elem(list, 1))
+      assert says([list], rooms) == ["Took Milk off the list."]
+    end
+  end
+
   describe "after a no" do
     test "success: it says once what stays as it is", %{rooms: rooms} do
       offs = for room <- [@kitchen, @loft], do: {push(rooms, room <> "/off"), :said_no}
@@ -284,6 +318,8 @@ defmodule Orac.Chat.AloudTest do
     for outcome <- [
           {:rooms, rooms},
           {:room, hd(rooms)},
+          {:list, {:ok, ["Milk"]}},
+          {:list, {:error, :none}},
           {:wrong, "There is no tile."},
           {:limit, :all, 30},
           {:refused, :changing},
@@ -321,6 +357,13 @@ defmodule Orac.Chat.AloudTest do
       did = [{press(rooms, ceiling, keys), outcome}]
       assert {keys, outcome, Aloud.waits?(did, now)} == {keys, outcome, waits?}
     end
+  end
+
+  # A change of the shopping list, and what became of it.
+  defp list(changes) do
+    unchanged = [added: [], there: [], taken_off: [], not_there: [], still_on: [], failed: []]
+    call = %Call{id: "call_1", act: :list, add: ["it does not count here"]}
+    {call, {:listed, unchanged |> Keyword.merge(changes) |> Map.new()}}
   end
 
   # What Orac says to a person in the living room, or in another place.

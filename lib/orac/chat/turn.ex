@@ -19,6 +19,7 @@ defmodule Orac.Chat.Turn do
   @most_answers 8
   @most_keys 30
   @most_searches 2
+  @most_things 100
 
   # As many as one long press on the page gives.
   @most_louder State.repeats(:volume_up) + 1
@@ -34,6 +35,7 @@ defmodule Orac.Chat.Turn do
     did: [],
     text: "",
     goes_on?: false,
+    owes?: false,
     sent_back?: false,
     may_search?: false,
     sources: [],
@@ -42,7 +44,8 @@ defmodule Orac.Chat.Turn do
     answers: 0,
     keys: 0,
     louder: 0,
-    searches: 0
+    searches: 0,
+    things: 0
   ]
 
   @typedoc """
@@ -53,13 +56,14 @@ defmodule Orac.Chat.Turn do
   - `did`: what became of each call since the person last heard of it.
   - `text`: what Claude said in its last answer, if the person has not heard it. It is empty when that has no words.
   - `goes_on?`: whether Claude has to see the results of this answer. Without that, the app can say itself what came of them.
+  - `owes?`: whether Claude has read the forecast and has said nothing since. Only Claude can say what it means for the person.
   - `sent_back?`: whether an answer had a call as words, and went back to Claude for that.
   - `may_search?`: whether the person's own words ask for a search of the web (`Orac.Chat.Reply.wants_a_search?/1`).
   - `searched?`: whether Claude has got words of the web for this message. `sources` are their pages, until a line of Claude has
     them.
   - `questions`: what the app asks the web when Claude is done. That is so only for a person who speaks.
-  - `answers`, `keys`, `louder`, `searches`: how many answers with calls, keys, presses for louder and questions to the web this
-    message had so far.
+  - `answers`, `keys`, `louder`, `searches`, `things`: how many answers with calls, keys, presses for louder, questions to the web
+    and things for the shopping list this message had so far.
   """
   @type t :: %__MODULE__{
           before: [map()],
@@ -71,6 +75,7 @@ defmodule Orac.Chat.Turn do
           did: Aloud.did(),
           text: String.t(),
           goes_on?: boolean(),
+          owes?: boolean(),
           sent_back?: boolean(),
           may_search?: boolean(),
           sources: [Search.source()],
@@ -79,7 +84,8 @@ defmodule Orac.Chat.Turn do
           answers: non_neg_integer(),
           keys: non_neg_integer(),
           louder: non_neg_integer(),
-          searches: non_neg_integer()
+          searches: non_neg_integer(),
+          things: non_neg_integer()
         }
 
   @doc "Begins a turn: what was said before, and the message of this person."
@@ -96,18 +102,21 @@ defmodule Orac.Chat.Turn do
       for %{"type" => "tool_use"} = block <- content,
           do: %{Call.read(block, rooms) | after_search?: turn.searched?}
 
-    # An early call often says that there is more to answer, and means the next call. So only the word of the last one counts.
-    more? = match?(%{more?: true}, List.last(calls))
-    calls = if more?, do: calls, else: Enum.map(calls, &%{&1 | more?: false})
     written? = written_call?(content)
+    text = if written?, do: "", else: text(content)
+    owes? = turn.owes? and text == ""
+
+    # An early call often says that there is more to answer, and means the next call. So only the word of the last one counts.
+    more? = owes? or match?(%{more?: true}, List.last(calls))
 
     %{
       turn
       | content: content,
-        calls: Call.in_order(calls, turn.person),
+        calls: calls |> Enum.map(&%{&1 | more?: more?}) |> Call.in_order(turn.person),
         results: %{},
-        text: if(written?, do: "", else: text(content)),
+        text: text,
         goes_on?: written? or more?,
+        owes?: owes?,
         answers: turn.answers + 1
     }
   end
@@ -182,11 +191,14 @@ defmodule Orac.Chat.Turn do
     turn.goes_on? or turn.questions != [] or
       Enum.any?(
         turn.calls,
-        &(&1.act in [:look, :weather, :search] or Call.asks?(&1, turn.person))
+        &(&1.act == :search or Call.reads?(&1) or Call.asks?(&1, turn.person))
       )
   end
 
-  @doc "Counts the keys of a call, or a question to the web. Or it says that they are too many for one message."
+  @doc """
+  Counts the keys of a call, its things for the shopping list, or a question to the web. Or it says that they are too many for one
+  message.
+  """
   @spec count(t(), Call.t()) :: {:ok, t()} | {:error, Prompt.outcome()}
   def count(%{searches: @most_searches}, %{act: :search}),
     do: {:error, {:limit, :search, @most_searches}}
@@ -195,6 +207,14 @@ defmodule Orac.Chat.Turn do
 
   # They were counted before the question.
   def count(turn, %{yes?: true}), do: {:ok, turn}
+
+  def count(turn, %{act: :list, add: add, take_off: take_off}) do
+    things = turn.things + length(add) + length(take_off)
+
+    if things > @most_things,
+      do: {:error, {:limit, :things, @most_things}},
+      else: {:ok, %{turn | things: things}}
+  end
 
   def count(turn, %{keys: keys}) do
     turn = %{
@@ -220,6 +240,8 @@ defmodule Orac.Chat.Turn do
         goes_on?: turn.goes_on? or not Aloud.knows?(outcome)
     }
   end
+
+  defp took(turn, %{act: :weather}, _outcome), do: %{turn | owes?: true}
 
   # What a search brings besides its result.
   defp took(turn, _call, {:searched, {:ok, %{sources: sources}}}),

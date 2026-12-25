@@ -339,11 +339,34 @@ defmodule Orac.VoiceTest do
       assert words =~ "\nNow: rain, temperature 7\n"
 
       assert words =~
-               "\n\nThe person has heard nothing of you yet. Now answer all that they asked, without what became of the " <>
-                 "buttons: the app says that itself."
+               "\n\nThe person has heard nothing of you yet. Now answer all that they asked, without"
 
       answers(claude, "It is eight o'clock, and it rains at 7 degrees.")
       assert heard() == {:says, "It is eight o'clock, and it rains at 7 degrees."}
+    end
+
+    # Claude had read the forecast, and then it only sent a key.
+    test "invariant: after the weather, the person always hears words of Claude", context do
+      hear(context, "Do I need an umbrella? And turn on the ceiling light.")
+      calls(asked(), [{"weather", %{}}])
+      gives_weather()
+      calls(asked(), [turns("ceiling", "power_on")])
+      goes_on(context, "light.barn_ceiling")
+      claude = asked()
+      assert [%{content: "Taken: 1 of 1.\n\nThe person has heard nothing" <> _}] = results(claude)
+      answers(claude, "Yes, it rains.")
+      assert heard() == {:says, "Ceiling on. Yes, it rains."}
+    end
+
+    test "success: these words can stand beside the key, and then Claude is not asked again",
+         context do
+      hear(context, "Do I need an umbrella? And turn on the ceiling light.")
+      calls(asked(), [{"weather", %{}}])
+      gives_weather()
+      says_and_calls(asked(), "Yes, it rains.", [turns("ceiling", "power_on")])
+      goes_on(context, "light.barn_ceiling")
+      assert heard() == {:says, "Ceiling on. Yes, it rains."}
+      refute_received {:asked, _claude, _request}
     end
 
     test "invariant: before a question for the weather, Orac does not even read it", context do
@@ -371,7 +394,7 @@ defmodule Orac.VoiceTest do
       asked_home_assistant()
 
       log = capture_log(fn -> let_pass(context.chat, 4_000) end)
-      assert log =~ "Home Assistant did not say in time what the weather is"
+      assert log =~ "Home Assistant did not answer in time about the weather"
       claude = asked()
 
       assert [%{is_error: true, content: "The forecast of this home does not" <> _}] =
@@ -482,6 +505,53 @@ defmodule Orac.VoiceTest do
       assert [%{content: "The weather at" <> _}, %{content: "Taken: 1 of 1."}] = results(claude)
       answers(claude, "It rains.")
       assert heard() == {:says, "Ceiling on. It rains."}
+    end
+  end
+
+  describe "the shopping list" do
+    test "success: Orac itself says what came on it, and Claude is not asked again", context do
+      hear(context, "Put milk and 6 eggs on the shopping list")
+      calls(asked(), [list(%{"add" => ["milk", "6 eggs"]})])
+      gives_list(["Bread"])
+      takes_change()
+      takes_change()
+      assert heard() == {:says, "Added milk and 6 eggs to the list."}
+      refute_received {:asked, _claude, _request}
+    end
+
+    test "success: what is on it, Claude says", context do
+      hear(context, "What is on the shopping list?")
+      calls(asked(), [list()])
+      gives_list(["Bread"])
+      claude = asked()
+      assert [%{content: ~s(On the shopping list now: ["Bread"].) <> _unheard}] = results(claude)
+      answers(claude, "Only bread.")
+      assert heard() == {:says, "Only bread."}
+    end
+
+    test "success: a thing that has another name on the list goes off with a second look",
+         context do
+      hear(context, "Take the bread and the tomatoes off the list")
+      calls(asked(), [list(%{"take_off" => ["bread", "tomatoes"]})])
+      gives_list(["Bread", "Tomato"])
+      assert takes_change() == {"remove_item", ["1"]}
+      calls(asked(), [list(%{"take_off" => ["Tomato"]})])
+      gives_list(["Tomato"])
+      assert takes_change() == {"remove_item", ["1"]}
+      assert heard() == {:says, "Took Bread and Tomato off the list."}
+      refute_received {:asked, _claude, _request}
+    end
+
+    @tag :capture_log
+    test "failure: with no answer in four seconds, Claude says so", context do
+      hear(context, "Put milk on the shopping list")
+      calls(asked(), [list(%{"add" => ["milk"]})])
+      asked_home_assistant()
+      let_pass(context.chat, 4_000)
+      claude = asked()
+      assert [%{is_error: true, content: "The shopping list does not" <> _}] = results(claude)
+      answers(claude, "The list does not answer now.")
+      assert heard() == {:says, "The list does not answer now."}
     end
   end
 

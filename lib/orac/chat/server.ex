@@ -10,7 +10,7 @@ defmodule Orac.Chat.Server do
   - `{:question, question}`: a yes or a no of the person. `carry_out/2` is the only way to a push or a press, and
     what asks first gets there only by a yes.
   - `{:press, press}`: the keys of one call. They go out one after the other.
-  - `{:weather, asked}`: the forecast of Home Assistant. A process of its own asks for that too.
+  - `{:home_assistant, asked}`: the forecast, or what came of the shopping list. A process of its own asks for that too.
   - `{:search, asked}`: an answer of the web (`Orac.Chat.Search`), and that also has a process of its own.
   - `:offer`: a yes or a no of a person who speaks, before a search.
   - `{:settle, next}`: the word of a thing that it is on or off now.
@@ -44,7 +44,7 @@ defmodule Orac.Chat.Server do
 
   require Logger
 
-  alias Orac.{Chat, Clock, HomeAssistant, House, Weather}
+  alias Orac.{Chat, Clock, HomeAssistant, House, ShoppingList, Weather}
   alias Orac.Chat.{Aloud, Call, Prompt, Reply, Search, Turn, Words}
   alias Orac.Claude.Model
   alias Orac.House.Room
@@ -58,11 +58,11 @@ defmodule Orac.Chat.Server do
   # a key after 2.5 seconds, and `taken` is for the case that no word comes at all, eg because Home Assistant hangs.
   #
   # `answer` is for one whole answer of Claude, and a long letter takes two minutes. The link to Claude ends by itself before
-  # that, unless something else in it hangs. Home Assistant answers a question about the weather at once, unless it hangs. The web
-  # needs three to ten seconds, and more when one search is not enough.
+  # that, unless something else in it hangs. Home Assistant answers a question about the weather or the shopping list at once,
+  # unless it hangs. The web needs three to ten seconds, and more when one search is not enough.
   @timing %{
     answer: 240_000,
-    weather: 10_000,
+    home_assistant: 10_000,
     search: 60_000,
     question: 60_000,
     key_comes: 30_000,
@@ -82,7 +82,7 @@ defmodule Orac.Chat.Server do
   @timing_of_the_voice %{
     silence: 8_000,
     answer: 20_000,
-    weather: 4_000,
+    home_assistant: 4_000,
     search_silence: 12_000,
     search: 25_000,
     question: 30_000,
@@ -261,16 +261,19 @@ defmodule Orac.Chat.Server do
       ),
       do: {:noreply, state |> wait_no_more() |> trouble(:other) |> show()}
 
-  def handle_info({request, weather}, %{step: {:weather, %{task: %{ref: request}}}} = state) do
+  def handle_info(
+        {request, outcome},
+        %{step: {:home_assistant, %{task: %{ref: request}}}} = state
+      ) do
     Process.demonitor(request, [:flush])
-    {:noreply, state |> end_weather(weather) |> show()}
+    {:noreply, state |> home_assistant_says(outcome) |> show()}
   end
 
   def handle_info(
         {:DOWN, request, :process, _pid, _reason},
-        %{step: {:weather, %{task: %{ref: request}}}} = state
+        %{step: {:home_assistant, %{task: %{ref: request}, call: call}}} = state
       ),
-      do: {:noreply, state |> end_weather({:error, :no_answer}) |> show()}
+      do: {:noreply, state |> home_assistant_says(no_answer(call)) |> show()}
 
   def handle_info({:searching, ref}, %{step: {:search, %{ref: ref}}} = state),
     do: {:noreply, wait_for_the_web(state)}
@@ -526,10 +529,7 @@ defmodule Orac.Chat.Server do
   defp check(state, %{act: :look, room: %{id: id}} = call),
     do: done(state, call, {:room, room(state, id)})
 
-  defp check(%{ask: ask} = state, %{act: :weather} = call) do
-    task = Task.Supervisor.async_nolink(Orac.Chat.Requests, fn -> Weather.read(ask) end)
-    set_time(%{state | step: {:weather, %{task: task, call: call}}}, :weather)
-  end
+  defp check(state, %{act: :weather} = call), do: ask_home_assistant(state, call)
 
   defp check(state, call) do
     case Turn.count(state.turn, call) do
@@ -556,8 +556,38 @@ defmodule Orac.Chat.Server do
   defp done(state, call, outcome),
     do: next(%{state | turn: Turn.result(state.turn, call, outcome, state.now.()), step: nil})
 
-  defp end_weather(%{step: {:weather, %{call: call}}} = state, weather),
-    do: state |> stop_time(:weather) |> done(call, {:weather, weather})
+  ## The weather and the shopping list
+
+  defp ask_home_assistant(%{ask: ask} = state, call) do
+    work = fn -> outcome(call, ask) end
+    task = Task.Supervisor.async_nolink(Orac.Chat.Requests, work)
+    set_time(%{state | step: {:home_assistant, %{task: task, call: call}}}, :home_assistant)
+  end
+
+  defp outcome(%{act: :weather}, ask), do: {:weather, Weather.read(ask)}
+  defp outcome(%{act: :list, add: [], take_off: []}, ask), do: {:list, ShoppingList.read(ask)}
+
+  defp outcome(%{act: :list, add: add, take_off: take_off}, ask) do
+    case ShoppingList.change(add, take_off, ask) do
+      {:ok, change} -> {:listed, change}
+      nothing_changed -> {:list, nothing_changed}
+    end
+  end
+
+  defp no_answer(%{act: :weather}), do: {:weather, {:error, :no_answer}}
+  defp no_answer(%{act: :list}), do: {:list, {:error, :no_answer}}
+
+  defp home_assistant_says(%{step: {:home_assistant, %{call: call}}} = state, outcome),
+    do: state |> stop_time(:home_assistant) |> show_list(outcome) |> done(call, outcome)
+
+  # What came on the list has a line, and so has what went off it.
+  defp show_list(state, {:listed, change}) do
+    for {text, result} <- Words.listed(change), reduce: state do
+      state -> add_line(state, did(text, nil, nil, result))
+    end
+  end
+
+  defp show_list(state, _nothing_changed), do: state
 
   ## The web
 
@@ -665,10 +695,12 @@ defmodule Orac.Chat.Server do
     leave_turn(state, Turn.result(state.turn, press.call, pressed, state.now.()), why)
   end
 
-  defp leave(%{step: {:weather, %{call: call}}} = state, why) do
+  # A change of the shopping list can be out by then, so nobody knows what is on it.
+  defp leave(%{step: {:home_assistant, %{call: call}}} = state, why) do
     stop_request(state)
-    state = stop_time(state, :weather)
-    leave_turn(state, Turn.result(state.turn, call, why, state.now.()), why)
+    outcome = if call.act == :list, do: no_answer(call), else: why
+    state = stop_time(state, :home_assistant)
+    leave_turn(state, Turn.result(state.turn, call, outcome, state.now.()), why)
   end
 
   defp leave(%{step: {:search, %{call: call, line: line}}} = state, why) do
@@ -714,6 +746,8 @@ defmodule Orac.Chat.Server do
   defp look_again(state), do: state
 
   ## Pushes and presses
+
+  defp carry_out(state, %{act: :list} = call), do: ask_home_assistant(state, call)
 
   # The house can want a yes that it did not want a moment ago, eg because a person has changed a file.
   defp carry_out(state, %{act: :push, room: room, tile: tile} = call) do
@@ -891,15 +925,10 @@ defmodule Orac.Chat.Server do
   defp change_lines(state, ids, changes),
     do: Enum.reduce(ids, state, &change_line(&2, &1, changes))
 
-  defp did(call),
-    do: %{
-      kind: :did,
-      text: Call.text(call),
-      room: call.room.name,
-      device: name(call.device),
-      result: :doing,
-      silent: []
-    }
+  defp did(call), do: did(Call.text(call), call.room.name, name(call.device), :doing)
+
+  defp did(text, room, device, result),
+    do: %{kind: :did, text: text, room: room, device: device, result: result, silent: []}
 
   defp name(nil), do: nil
   defp name(device), do: device.name
@@ -975,10 +1004,10 @@ defmodule Orac.Chat.Server do
     state |> wait_no_more() |> trouble(:no_internet)
   end
 
-  defp over(:weather, state) do
-    Logger.warning("Home Assistant did not say in time what the weather is")
+  defp over(:home_assistant, %{step: {:home_assistant, %{call: call}}} = state) do
+    Logger.warning("Home Assistant did not answer in time about the #{subject(call)}")
     stop_request(state)
-    end_weather(state, {:error, :no_answer})
+    home_assistant_says(state, no_answer(call))
   end
 
   defp over(name, state) when name in [:search, :search_silence] do
@@ -996,7 +1025,10 @@ defmodule Orac.Chat.Server do
 
   defp over(:taken, %{step: {:press, press}} = state), do: end_press(state, press, :silence)
 
-  # The process that waits for Claude, for the weather, or for the web.
+  defp subject(%{act: :weather}), do: "weather"
+  defp subject(%{act: :list}), do: "shopping list"
+
+  # The process that waits for Claude, for Home Assistant, or for the web.
   defp stop_request(%{step: {_waits_for, %{task: task}}}), do: Task.shutdown(task, :brutal_kill)
   defp stop_request(_state), do: nil
 end

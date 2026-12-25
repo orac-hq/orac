@@ -8,7 +8,7 @@ defmodule Orac.Chat.Words do
   A person talks to Orac. So a sentence names Claude only when the key, the credit or the connection of Claude needs something.
   """
 
-  alias Orac.{Chat, Claude}
+  alias Orac.{Chat, Claude, ShoppingList}
   alias Orac.Chat.Call
   alias Orac.House.Room
 
@@ -32,6 +32,19 @@ defmodule Orac.Chat.Words do
 
   @doc "The line that asks a person about this call. `question/1` has its words."
   @spec ask(Call.t(), [Room.t()]) :: Chat.line()
+  def ask(%{act: :list} = call, _rooms) do
+    %{
+      kind: :ask,
+      room: nil,
+      device: nil,
+      goes_off: [],
+      text: change(call),
+      way: nil,
+      on?: true,
+      answer: nil
+    }
+  end
+
   def ask(%{room: room, device: device} = call, rooms) do
     %{
       kind: :ask,
@@ -45,6 +58,12 @@ defmodule Orac.Chat.Words do
     }
   end
 
+  defp change(%{add: add, take_off: []}), do: "Put #{join(add)} on the shopping list"
+  defp change(%{add: [], take_off: names}), do: "Take #{join(names)} off the shopping list"
+
+  defp change(%{add: add, take_off: names}),
+    do: "Put #{join(add)} on the shopping list, and take #{join(names)} off"
+
   @doc """
   The question in a line of the kind `:ask`, eg `"Turn off Samsung TV in Kitchen?"` or `"Record on TV Box in Living Room?"`.
   Several lines are the Offs of several rooms, and they share a question.
@@ -53,6 +72,7 @@ defmodule Orac.Chat.Words do
   def question([ask]), do: question(ask)
   def question([_ | _] = asks), do: "Turn off #{asks |> Enum.flat_map(&whole/1) |> join()}?"
   def question(%{way: nil, goes_off: [_ | _] = names} = ask), do: "#{and_off(ask.text, names)}?"
+  def question(%{way: nil, room: nil} = ask), do: "#{ask.text}?"
   def question(%{way: nil} = ask), do: "#{ask.text}#{on(ask)} in #{ask.room}?"
   def question(%{way: way, device: nil} = ask), do: "Turn #{way} #{ask |> whole() |> join()}?"
   def question(%{way: way} = ask), do: "Turn #{way} #{ask.device} in #{ask.room}?"
@@ -79,11 +99,26 @@ defmodule Orac.Chat.Words do
   def after_no(:on, false), do: "Not turned on"
   def after_no(nil, _off?), do: "Not done"
 
-  @doc "What a line is about: a whole room, or one device in it. For an activity that turns more off, it is all of that."
+  @doc """
+  What a line is about: a whole room, or one device in it. For an activity that turns more off, it is all of that. A line with
+  no room is about the shopping list.
+  """
   @spec place(Chat.line()) :: String.t()
+  def place(%{room: nil}), do: "Shopping list"
   def place(%{kind: :ask, way: :off, goes_off: [_ | _] = names}), do: join(names)
   def place(%{room: room, device: nil}), do: room
   def place(%{room: room, device: device}), do: "#{room}, #{device}"
+
+  @doc "What became of the shopping list, eg `\"Added milk and eggs\"`, and whether that worked. A page has a line for each."
+  @spec listed(ShoppingList.change()) :: [{String.t(), :ok | :failed}]
+  def listed(%{added: added, taken_off: taken_off, failed: failed}) do
+    for {[_ | _] = names, before, result} <- [
+          {added, "Added ", :ok},
+          {taken_off, "Took off ", :ok},
+          {failed, "", :failed}
+        ],
+        do: {before <> join(names), result}
+  end
 
   @doc """
   What a line of the kind `:did` says of a push or of keys that did not work. Of an activity, the most can have worked. Then

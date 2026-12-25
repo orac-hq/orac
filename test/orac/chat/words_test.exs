@@ -1,7 +1,7 @@
 defmodule Orac.Chat.WordsTest do
   use ExUnit.Case, async: true
 
-  alias Orac.Chat.Words
+  alias Orac.Chat.{Call, Words}
 
   @tuesday ~N[2026-02-03 20:00:00]
 
@@ -41,6 +41,31 @@ defmodule Orac.Chat.WordsTest do
   test "success: one question for several of them has each name once" do
     asks = [ask([]), ask(room: "Home", goes_off: ["Loft", "Kitchen"]), ask(room: "Bedroom")]
     assert Words.question(asks) == "Turn off Kitchen, Loft, and Bedroom?"
+  end
+
+  test "success: a question about the shopping list has all that would change" do
+    for {add, take_off, question} <- [
+          {["milk", "tea"], [], "Put milk and tea on the shopping list?"},
+          {[], ["Bread"], "Take Bread off the shopping list?"},
+          {["rice milk"], ["Milk"], "Put rice milk on the shopping list, and take Milk off?"}
+        ] do
+      ask = Words.ask(%Call{id: "call_1", act: :list, add: add, take_off: take_off}, [])
+      assert Words.question(ask) == question
+      assert Words.place(ask) == "Shopping list"
+      assert Words.after_no(ask.way, not ask.on?) == "Not done"
+    end
+  end
+
+  test "success: a page has a line for each thing that a call did to the shopping list" do
+    change = %{added: ["milk", "tea"], taken_off: ["Bread"], failed: ["6 eggs"], there: ["jam"]}
+
+    assert Words.listed(change) == [
+             {"Added milk and tea", :ok},
+             {"Took off Bread", :ok},
+             {"6 eggs", :failed}
+           ]
+
+    assert Words.listed(%{added: [], taken_off: [], failed: [], there: ["jam"]}) == []
   end
 
   # Only a person can do something about the key, the credit and the connection of Claude.

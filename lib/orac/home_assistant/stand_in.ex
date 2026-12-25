@@ -92,7 +92,7 @@ defmodule Orac.HomeAssistant.StandIn do
   another room makes a difference, as with the real one. Orac can put a thing into another area here, and it can make one.
 
   The house is in Great Britain, and its clock is the one of this computer. It has a forecast of the weather
-  (`Orac.HomeAssistant.MadeUpWeather`).
+  (`Orac.HomeAssistant.MadeUpWeather`) and a shopping list. The option `:shopping` has the things that are on it at the start.
   """
 
   @behaviour Orac.HomeAssistant
@@ -117,6 +117,8 @@ defmodule Orac.HomeAssistant.StandIn do
     "light.garden" => ["onoff"]
   }
   @on_at_the_start ["switch.living_room_christmas_tree", "switch.kitchen_freezer"]
+  @list "todo.shopping_list"
+  @shopping ["Bread", "6 eggs"]
 
   # What a light says only while it is on.
   @dark %{
@@ -240,6 +242,7 @@ defmodule Orac.HomeAssistant.StandIn do
       hanging: MapSet.new(),
       texts: %{},
       went_off: %{},
+      shopping: for(name <- Keyword.get(opts, :shopping, @shopping), do: to_buy(name)),
       answering?: true,
       miss_next_start?: false,
       miss_next_television?: false,
@@ -248,6 +251,14 @@ defmodule Orac.HomeAssistant.StandIn do
 
     {:ok, take(state, Keyword.fetch!(opts, :plans).()), {:continue, :report_all}}
   end
+
+  # A thing on the shopping list that nobody has bought yet.
+  defp to_buy(name),
+    do: %{
+      "uid" => "#{System.unique_integer([:positive])}",
+      "summary" => name,
+      "status" => "needs_action"
+    }
 
   # What was there before stays as it is.
   defp take(state, plans) do
@@ -348,12 +359,29 @@ defmodule Orac.HomeAssistant.StandIn do
     {:reply, {:ok, %{}}, state}
   end
 
-  # The questions about the weather. The real one gives all its entities here.
+  # The questions about the weather and the shopping list. The real one gives all its entities here.
   def handle_call({:ask, "get_states", _nothing}, _from, state),
     do: {:reply, {:ok, MadeUpWeather.states(DateTime.utc_now())}, state}
 
-  def handle_call({:ask, "config/entity_registry/list", _nothing}, _from, state),
-    do: {:reply, {:ok, []}, state}
+  def handle_call({:ask, "config/entity_registry/list", _nothing}, _from, state) do
+    list = %{"entity_id" => @list, "platform" => "shopping_list", "disabled_by" => nil}
+    {:reply, {:ok, [list]}, state}
+  end
+
+  def handle_call({:ask, "todo/item/list", %{entity_id: @list}}, _from, state),
+    do: {:reply, {:ok, %{"items" => state.shopping}}, state}
+
+  def handle_call({:ask, "call_service", %{service: "add_item"} = fields}, _from, state) do
+    %{service_data: %{item: %TypedText{text: name}}, target: %{entity_id: @list}} = fields
+    {:reply, {:ok, %{}}, update_in(state.shopping, &(&1 ++ [to_buy(name)]))}
+  end
+
+  def handle_call({:ask, "call_service", %{service: "remove_item"} = fields}, _from, state) do
+    %{service_data: %{item: ids}, target: %{entity_id: @list}} = fields
+    {bought, shopping} = Enum.split_with(state.shopping, &(&1["uid"] in ids))
+    true = length(bought) == length(ids)
+    {:reply, {:ok, %{}}, %{state | shopping: shopping}}
+  end
 
   def handle_call({:ask, "call_service", %{service: "get_forecasts"} = fields}, _from, state) do
     %{service_data: %{type: type}} = fields

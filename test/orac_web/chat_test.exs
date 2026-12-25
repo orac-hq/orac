@@ -70,6 +70,18 @@ defmodule OracWeb.ChatTest do
     assert text(failed, ".line-did") == "Web Who won? The search did not work."
   end
 
+  test "success: a change of the shopping list has a line, and so has the question before it" do
+    line = %{id: "1", kind: :did, room: nil, device: nil, silent: []}
+    page = chat([Map.merge(line, %{text: "Added milk and tea", result: :ok})])
+    assert mark(page) == {0, 1, 0}
+    assert text(page, ".line-did") == "Shopping list Added milk and tea"
+    failed = chat([Map.merge(line, %{text: "milk", result: :failed})])
+    assert text(failed, ".line-did") == "Shopping list milk. That did not work."
+
+    ask = %{@off | room: nil, text: "Put milk on the shopping list", way: nil}
+    assert text(chat([%{ask | answer: :no}]), ".line-did") == "Shopping list Not done"
+  end
+
   test "success: a thing that Claude does has a lamp until the house took it, and then a tick" do
     assert mark(did(:doing)) == {1, 0, 0}
     assert mark(did(:ok)) == {0, 1, 0}
