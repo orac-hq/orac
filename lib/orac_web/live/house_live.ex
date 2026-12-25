@@ -46,6 +46,7 @@ defmodule OracWeb.HouseLive do
     files = Map.get(session, "files", Files.Server)
     ask = Map.get(session, "ask", &HomeAssistant.ask/2)
     texts = Map.get_lazy(session, "texts", &KeptTexts.folder/0)
+    talk? = Map.get_lazy(session, "talk?", &Chat.possible?/0)
 
     if connected?(socket) do
       :ok = House.subscribe(house)
@@ -73,10 +74,12 @@ defmodule OracWeb.HouseLive do
        held: %{},
        page: nil,
        question: nil,
+       too_long?: false,
        asked: nil,
        from_the_app: nil,
        sent: nil,
        texts_kept?: KeptTexts.kept?(texts),
+       talk?: talk?,
        files: files,
        ask: ask,
        set_up: nil,
@@ -244,8 +247,13 @@ defmodule OracWeb.HouseLive do
 
   def handle_event("say", %{"words" => words}, socket) do
     %{chat_id: id, room: room, house: house} = socket.assigns
-    taken? = Chat.say(id, words, room.id, house) == :ok
-    {:reply, %{taken: taken?}, socket}
+    said = Chat.say(id, words, room.id, house)
+    {:reply, %{taken: said == :ok}, assign(socket, too_long?: said == {:error, :too_long})}
+  end
+
+  def handle_event("stop", _params, socket) do
+    :ok = Chat.stop(socket.assigns.chat_id)
+    {:noreply, socket}
   end
 
   # One text at a time, because the word of the house does not say which one it is for.
@@ -400,6 +408,7 @@ defmodule OracWeb.HouseLive do
         not_taken={@not_taken}
         sent={@sent}
         texts_kept?={@texts_kept?}
+        talk?={@talk?}
       />
       <.rooms
         :if={@shown == :rooms}
@@ -411,6 +420,7 @@ defmodule OracWeb.HouseLive do
         ring={ring(assigns)}
         refused={@refused}
         wrong?={@wrong?}
+        talk?={@talk?}
       >
         <:not_yet :if={not_yet?(assigns)}>
           <.not_yet waiting={@waiting} ring?={ring(assigns) == NewDevices.place()} />
@@ -427,6 +437,7 @@ defmodule OracWeb.HouseLive do
         files?={@person.administrator?}
         sign_out?={@person.administrator? and SignIn.possible?()}
         wrong?={@wrong?}
+        talk?={@talk?}
       >
         <:let_in :if={@let_in?}>
           <.live_component module={OracWeb.LetIn} id="let-in-tile" />
@@ -441,6 +452,7 @@ defmodule OracWeb.HouseLive do
         refused={@refused}
         buttons={buttons(assigns)}
         not_taken={@not_taken}
+        talk?={@talk?}
       />
       <.device
         :if={@page == :device}
@@ -451,8 +463,16 @@ defmodule OracWeb.HouseLive do
         refused={@refused}
         buttons={buttons(assigns)}
         not_taken={@not_taken}
+        talk?={@talk?}
       />
-      <.chat :if={@page == :chat} chat={@chat} room={@room} rooms={@rooms} yes?={@yes?} />
+      <.chat
+        :if={@page == :chat}
+        chat={@chat}
+        room={@room}
+        rooms={@rooms}
+        yes?={@yes?}
+        too_long?={@too_long?}
+      />
       <.move_card :if={@moving} rooms={@rooms} id={@moving} />
       <.question_card :if={@question} question={@question} />
       <.card
@@ -642,7 +662,7 @@ defmodule OracWeb.HouseLive do
     socket
     |> forget_word()
     |> assign(page: page, ring: first_ring(before, page), refused: nil, not_taken: nil)
-    |> assign(question: nil, moving: nil, set_up: nil)
+    |> assign(question: nil, too_long?: false, moving: nil, set_up: nil)
     |> assign(silent: Tiles.silent(socket.assigns.rooms))
     |> title()
     |> scroll()
@@ -764,6 +784,7 @@ defmodule OracWeb.HouseLive do
 
   defp act({:go, :home}, _code, socket), do: push_patch(socket, to: ~p"/")
   defp act({:go, :rooms}, _code, socket), do: push_patch(socket, to: ~p"/rooms")
+  defp act({:go, :chat}, _code, %{assigns: %{talk?: false}} = socket), do: socket
   defp act({:go, :chat}, _code, socket), do: push_patch(socket, to: ~p"/chat")
   defp act({:go, :settings}, _code, socket), do: push_patch(socket, to: ~p"/settings")
 

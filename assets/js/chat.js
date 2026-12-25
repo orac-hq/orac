@@ -1,3 +1,4 @@
+import {TWO_TAPS} from "./hands"
 import {can, hear, tell} from "./native_app"
 import {closeKeyboard, fieldEars, keyboardIsUp, openKeyboard, underKeyboard, writes} from "./writing"
 
@@ -17,6 +18,12 @@ window.addEventListener("click", ({target}) => { microphonePushed = Boolean(targ
 
 const isAsking = () => Boolean(document.getElementById("ask"))
 
+// A question can be longer than the page, eg with everything that Orac puts on the shopping list.
+const longQuestion = () => {
+  const question = document.getElementById("ask-what")
+  if (question && question.scrollHeight - question.clientHeight > 1) return question
+}
+
 export const Words = {
   mounted() {
     this.ears = fieldEars()
@@ -29,6 +36,7 @@ export const Words = {
     hear("heard", heard => this.heard(heard), {signal})
     underKeyboard(signal)
     this.asks = isAsking()
+    this.sent = -Infinity
     tell("chat")
     if (microphonePushed && can("listen")) this.listen()
     microphonePushed = false
@@ -104,32 +112,39 @@ export const Words = {
     if (!event.repeat) this.el.requestSubmit()
   },
 
-  // The words stay in the field until the app has them.
+  // The words stay in the field until the app has them. While Orac answers, Stop is there in the place of Send. An Enter with
+  // no words pushes it, but not the second one of a person who pushes twice.
   send(event) {
     event.preventDefault()
-    const words = this.words().value.trim()
-    if (words === "" || this.el.querySelector("#send").disabled) return
+    const words = this.words().value.trim(), stop = this.el.querySelector("#stop")
+    if (words === "" && performance.now() - this.sent > TWO_TAPS) stop?.click()
+    if (words === "" || stop) return
 
     this.stop()
     this.pushEvent("say", {words}).then(({taken}) => {
-      if (taken) this.words().value = ""
+      if (!taken) return
+      this.words().value = ""
+      this.sent = performance.now()
     }).catch(() => {})
     // The answer needs the room that the keyboard takes.
     closeKeyboard()
   },
 }
 
-// The newest line is in sight, until a person goes back to the older ones. Up and Down do that too. But a long answer stays at
-// its first line, because a person reads it from there. Somebody who goes on to its end has the newest line in sight again.
+// The newest line is in sight, until a person goes back to the older ones. Up and Down do that too, but they scroll a long
+// question first. A long answer stays at its first line, because a person reads it from there. Somebody who goes on to its end
+// has the newest line in sight again.
+//
+// The lower edge can be in a gap between two lines. So a shade there says that the lines go on.
 export const Lines = {
   mounted() {
     this.ears = new AbortController()
     const {signal} = this.ears
     window.addEventListener("keydown", ({key}) => {
-      const way = {ArrowUp: -1, ArrowDown: 1}[key]
-      if (way) this.el.scrollBy({top: way * this.el.clientHeight / 2})
+      const way = {ArrowUp: -1, ArrowDown: 1}[key], part = longQuestion() || this.el
+      if (way) part.scrollBy({top: way * part.clientHeight / 2})
     }, {signal})
-    this.el.addEventListener("scroll", () => this.scrolled(), {passive: true, signal})
+    this.el.addEventListener("scroll", () => { this.scrolled(); this.shade() }, {passive: true, signal})
     // Also when the page gets lower, eg for a keyboard or a card.
     this.size = new ResizeObserver(() => {
       this.height = this.el.clientHeight
@@ -156,21 +171,36 @@ export const Lines = {
     return [...this.el.querySelectorAll(".line-person")]
   },
 
-  scrolled() {
-    const {scrollTop, scrollHeight, clientHeight} = this.el, {put} = this
-    // While the page gets lower or higher, the lines scroll too, and no person did that.
-    if (clientHeight !== this.height) return
+  atEnd() {
+    const {scrollTop, scrollHeight, clientHeight} = this.el
+    return scrollHeight - clientHeight - scrollTop < 8
+  },
 
-    if (Math.abs(scrollTop - put.top) < 1) this.to = put.to
-    else this.to = scrollHeight - clientHeight - scrollTop < 8 ? "end" : undefined
+  scrolled() {
+    const {el, put} = this
+    // While the page gets lower or higher, the lines scroll too, and no person did that.
+    if (el.clientHeight !== this.height) return
+
+    if (Math.abs(el.scrollTop - put.top) < 1) this.to = put.to
+    else this.to = this.atEnd() ? "end" : undefined
+  },
+
+  shade() {
+    const goesOn = !this.atEnd()
+    if (goesOn === this.goesOn) return
+
+    this.goesOn = goesOn
+    if (goesOn) this.js().addClass(this.el, "goes-on")
+    else this.js().removeClass(this.el, "goes-on")
   },
 
   // The browser goes no further than to the end. So a short answer has its last line in sight.
   follow() {
     const {el, to} = this, answer = this.asked().at(-1)?.nextElementSibling
-    if (!to) return
-
-    el.scrollTop = to === "answer" && answer ? answer.offsetTop - el.firstElementChild.offsetTop : el.scrollHeight
-    this.put = {top: el.scrollTop, to}
+    if (to) {
+      el.scrollTop = to === "answer" && answer ? answer.offsetTop - el.firstElementChild.offsetTop : el.scrollHeight
+      this.put = {top: el.scrollTop, to}
+    }
+    this.shade()
   },
 }

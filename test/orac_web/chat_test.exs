@@ -18,10 +18,11 @@ defmodule OracWeb.ChatTest do
     answer: nil
   }
 
-  test "success: an empty chat has the field alone, and nothing to begin again" do
+  # The rules of Anthropic ask for that before the first message.
+  test "success: an empty chat says who answers here, and there is nothing to begin again" do
     page = chat([])
-    assert text(page, "#lines") == ""
-    assert [_field] = find(page, "#words")
+    assert text(page, "#lines") == "Orac is an AI."
+    assert attributes(page, "#words", "placeholder") == ["Ask Orac"]
     assert find(page, "#again") == []
   end
 
@@ -34,12 +35,12 @@ defmodule OracWeb.ChatTest do
 
     assert text(page, ".line-person") == "Louder"
     assert text(page, ".line-claude") == "Yes."
-    assert ids(page, "#lines > p") == ["line-1", "line-2"]
+    assert ids(page, "#lines > *") == ["line-1", "line-2"]
     assert [_again] = find(page, "#again")
   end
 
   test "invariant: what a person or Claude writes is text, and never a part of the page" do
-    page = chat([%{id: "1", kind: :claude, text: "<img src=x onerror=alert(1)>", sources: []}])
+    page = claude("<img src=x onerror=alert(1)>")
     assert find(page, "img") == []
     assert text(page, ".line-claude") == "<img src=x onerror=alert(1)>"
   end
@@ -50,7 +51,7 @@ defmodule OracWeb.ChatTest do
       for site <- ["bbc.co.uk", "example.org"],
           do: %{site: site, title: "Opening <times>", url: "https://#{site}/1"}
 
-    page = chat([%{id: "1", kind: :claude, text: "At six.", sources: sources}])
+    page = claude("At six.", sources)
     assert text(page, ".line-claude") == "At six."
     links = LazyHTML.query(page, "#lines a")
     assert for(link <- links, do: text(link, "a")) == ["bbc.co.uk", "example.org"]
@@ -58,6 +59,26 @@ defmodule OracWeb.ChatTest do
     assert LazyHTML.attribute(links, "title") == ["Opening <times>", "Opening <times>"]
     assert LazyHTML.attribute(links, "target") == ["_blank", "_blank"]
     assert LazyHTML.attribute(links, "rel") == ["noreferrer", "noreferrer"]
+  end
+
+  test "success: two pages of one site have their titles too" do
+    sources = [
+      %{site: "example.org", title: "Tides", url: "https://example.org/1"},
+      %{site: "example.org", title: "Moon", url: "https://example.org/2"},
+      %{site: "bbc.co.uk", title: "Sea", url: "https://bbc.co.uk/1"}
+    ]
+
+    page = claude("At six.", sources)
+
+    assert for(link <- LazyHTML.query(page, "#sources-1 a"), do: text(link, "a")) ==
+             ["example.org Tides", "example.org Moon", "bbc.co.uk"]
+  end
+
+  # Below an answer that still grows, they would move under the finger.
+  test "invariant: the pages of an answer stand there as soon as it is whole" do
+    source = %{site: "example.org", title: "Tides", url: "https://example.org/1"}
+    assert find(claude("At six.", [source], state: :thinking), "#sources-1") == []
+    assert [_pages] = find(claude("At six.", [source], state: :ready), "#sources-1")
   end
 
   test "success: a search has its question, and the mark of what came of it" do
@@ -119,7 +140,6 @@ defmodule OracWeb.ChatTest do
     assert {text(page, "#ask-no"), text(page, "#ask-yes")} == {"NoA", "Yes"}
 
     for {answer, words} <- [
-          {:yes, "Den, Box Record"},
           {:no, "Den, Box Not done"},
           {:dropped, "Den, Box Nothing was sent"}
         ] do
@@ -133,12 +153,11 @@ defmodule OracWeb.ChatTest do
     assert text(page, "#ask-what") == "Turn on Kettle in Den?"
     assert text(page, "#ask-no") =~ "No, leave it off"
 
-    for {answer, on?, words} <- [
-          {:yes, false, "Den, Kettle On"},
-          {:no, false, "Den, Kettle Left off"},
-          {:no, true, "Den, Kettle Not turned on"}
+    for {on?, words} <- [
+          {false, "Den, Kettle Left off"},
+          {true, "Den, Kettle Not turned on"}
         ] do
-      page = chat([%{kettle | answer: answer, on?: on?}])
+      page = chat([%{kettle | answer: :no, on?: on?}])
       assert text(page, ".line-did") == words
     end
   end
@@ -159,11 +178,18 @@ defmodule OracWeb.ChatTest do
   end
 
   test "success: a question that is over is a line, and says what came of it" do
-    for {answer, says} <- [yes: "Off", no: "Left on", dropped: "Nothing was sent"] do
+    for {answer, says} <- [no: "Left on", dropped: "Nothing was sent"] do
       page = chat([%{@off | answer: answer}])
       assert find(page, "#ask") == []
       assert text(page, ".line-did") == "Den #{says}"
     end
+  end
+
+  test "success: after a yes, the line of what Orac did is the only one" do
+    page = chat([%{@off | id: "2", answer: :yes}, %{did_line(:ok) | text: "Off"}])
+    assert find(page, "#ask") == []
+    assert ids(page, "#lines > *") == ["line-1"]
+    assert text(page, ".line-did") == "Den Off"
   end
 
   test "success: what is off already is not left on" do
@@ -172,11 +198,44 @@ defmodule OracWeb.ChatTest do
     assert text(chat([%{@off | on?: false, answer: :no}]), ".line-did") == "Den Not turned off"
   end
 
-  test "success: while Claude thinks there are lamps, and nothing can be sent" do
+  test "success: while Claude thinks there are lamps, and the key Send is Stop" do
     page = chat([%{id: "1", kind: :person, text: "Louder"}], state: :thinking)
     assert [_lamps] = find(page, "#lines > .lamps")
-    assert [_send] = find(page, "#send[disabled]")
-    assert find(chat([]), "#send[disabled]") == []
+    assert ids(page, "#send, #stop") == ["stop"]
+
+    for state <- [:ready, :asking],
+        do: assert(ids(chat([], state: state), "#send, #stop") == ["send"])
+  end
+
+  test "success: an answer has paragraphs, lists, bold words and links" do
+    page =
+      claude(
+        "Two days\nat the sea:\n\n**Shoes**\n- Boots\n- Slippers\n\n1. Pack.\n\nSee https://bbc.co.uk."
+      )
+
+    assert texts(page, ".line-claude > p") == [
+             "Two days\nat the sea:",
+             "Shoes",
+             "See https://bbc.co.uk."
+           ]
+
+    assert texts(page, ".line-claude > ul > li") == ["- Boots", "- Slippers"]
+    assert texts(page, ".line-claude > ol > li") == ["1. Pack."]
+    assert texts(page, "strong") == ["Shoes"]
+    assert attributes(page, "a", "href") == ["https://bbc.co.uk"]
+  end
+
+  test "invariant: another site opens beside Orac, and it does not hear where the person came from" do
+    page = claude("[Weather](https://weather.example/today)")
+    assert text(page, "a") == "Weather"
+
+    assert {attributes(page, "a", "target"), attributes(page, "a", "rel")} ==
+             {["_blank"], ["noreferrer"]}
+  end
+
+  test "failure: words that are too many are not sent, and one line says so" do
+    assert text(chat([], too_long?: true), "#too-long") == "That is too long. Send it in parts."
+    assert find(chat([]), "#too-long") == []
   end
 
   test "failure: each trouble has words of its own" do
@@ -189,13 +248,27 @@ defmodule OracWeb.ChatTest do
     assert Enum.uniq(words) == words
   end
 
+  test "failure: at the limit of the day, one line says what still works" do
+    assert text(chat([%{id: "1", kind: :trouble, reason: :limit}]), ".line-trouble") ==
+             "Orac has done enough for today. All buttons still work."
+  end
+
   defp chat(lines, opts \\ []) do
     chat = %{state: opts[:state] || :ready, lines: lines}
 
     (&OracWeb.Chat.chat/1)
-    |> render_component(chat: chat, room: @room, rooms: [], yes?: opts[:yes?] || false)
+    |> render_component(
+      chat: chat,
+      room: @room,
+      rooms: [],
+      yes?: opts[:yes?] || false,
+      too_long?: opts[:too_long?] || false
+    )
     |> LazyHTML.from_fragment()
   end
+
+  defp claude(text, sources \\ [], opts \\ []),
+    do: chat([%{id: "1", kind: :claude, text: text, sources: sources}], opts)
 
   defp did(result), do: chat([did_line(result)])
 
@@ -218,7 +291,12 @@ defmodule OracWeb.ChatTest do
   end
 
   defp find(page, selector), do: page |> LazyHTML.query(selector) |> Enum.to_list()
-  defp ids(page, selector), do: page |> LazyHTML.query(selector) |> LazyHTML.attribute("id")
+  defp ids(page, selector), do: attributes(page, selector, "id")
+
+  defp attributes(page, selector, name),
+    do: page |> LazyHTML.query(selector) |> LazyHTML.attribute(name)
+
+  defp texts(page, selector), do: for(part <- find(page, selector), do: LazyHTML.text(part))
 
   defp text(page, selector),
     do: page |> LazyHTML.query(selector) |> LazyHTML.text() |> String.split() |> Enum.join(" ")

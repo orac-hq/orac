@@ -2,7 +2,7 @@ defmodule OracWeb.ChatLiveTest do
   use OracWeb.ConnCase, async: true
 
   import Orac.ChatCase,
-    only: [answers: 2, asked: 0, calls: 2, let_pass: 2, start_chat: 2, until: 1]
+    only: [answers: 2, asked: 0, calls: 2, let_pass: 2, says: 2, start_chat: 2, until: 1]
 
   import Phoenix.LiveViewTest
 
@@ -42,6 +42,29 @@ defmodule OracWeb.ChatLiveTest do
     asked()
     say(page, "And the Attic?")
     assert_reply page, %{taken: false}
+  end
+
+  test "success: Stop ends the answer, and the words so far stay", %{page: page, id: id} do
+    say(page, "Tell me a story")
+    says(asked(), "Once upon a time")
+    let_pass(id, 1000)
+    page |> element("#stop") |> render_click()
+    until(:ready)
+    assert has_element?(page, ".line-claude", "Once upon a time")
+    refute has_element?(page, "#stop")
+  end
+
+  test "failure: too many words stay in the field, and the line that says so goes with the next ones",
+       %{
+         page: page
+       } do
+    say(page, String.duplicate("a", 8_001))
+    assert_reply page, %{taken: false}
+    assert has_element?(page, "#too-long", "That is too long.")
+
+    say(page, "Is the Den on?")
+    assert_reply page, %{taken: true}
+    refute has_element?(page, "#too-long")
   end
 
   test "success: a tile that Claude pushes starts at once, and has a line", %{page: page, id: id} do
@@ -155,6 +178,25 @@ defmodule OracWeb.ChatLiveTest do
     assert_patch(page, "/chat")
     button(page, "Pause")
     assert_patch(page, "/")
+  end
+
+  test "invariant: only a house with a Claude has a way to the chat", %{conn: conn, house: house} do
+    for path <- [
+          "/",
+          "/rooms",
+          "/settings",
+          "/devices/home/the-den",
+          "/devices/home/the-den/television"
+        ] do
+      assert has_element?(open(conn, house, new_id(), path), "#page-chat")
+
+      {:ok, page, _html} =
+        conn |> init_test_session(%{"house" => house, "talk?" => false}) |> live(path)
+
+      refute has_element?(page, "#page-chat")
+      button(page, "KeyV")
+      refute has_element?(page, "#words")
+    end
   end
 
   test "invariant: another tab has a chat of its own", %{conn: conn, house: house, page: page} do

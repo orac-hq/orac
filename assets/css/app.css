@@ -2017,10 +2017,16 @@ body {
     padding: 0.25rem;
     overflow-y: auto;
     font-size: 1.125rem;
+    font-weight: 500;
     line-height: 1.5rem;
 
     & > :first-child {
       margin-top: auto;
+    }
+
+    /* Below the edge are more lines (assets/js/chat.js). */
+    &.goes-on {
+      mask-image: linear-gradient(to top, transparent, black 2.5rem);
     }
   }
 
@@ -2036,13 +2042,108 @@ body {
   .line-person,
   .line-claude {
     overflow-wrap: anywhere;
-    white-space: pre-line;
     user-select: text;
+  }
+
+  .line-person,
+  .line-claude > p {
+    white-space: pre-line;
   }
 
   .line-claude {
     max-width: min(92%, 44rem);
     text-wrap: pretty;
+
+    & > * {
+      margin-bottom: 0.75rem;
+    }
+
+    /* The line above a list is its heading. */
+    & > p:has(+ :is(ul, ol)) {
+      margin-bottom: 0.25rem;
+    }
+
+    & > :last-child {
+      margin-bottom: 0;
+    }
+
+    /* Each line of a point begins below its first word. The mark and the space after it have room for that, and with it a
+       person can still copy both. */
+    & li {
+      --mark: 1em;
+      padding-left: var(--mark);
+      text-indent: calc(-1 * var(--mark));
+
+      & > span {
+        display: inline-block;
+        width: calc(var(--mark) - 0.2534em);
+        text-indent: 0;
+      }
+
+      & + li {
+        margin-top: 0.25rem;
+      }
+    }
+
+    & ol > li {
+      --mark: 1.625em;
+    }
+
+    & strong {
+      font-weight: 700;
+    }
+
+    & a {
+      text-decoration: underline;
+      text-underline-offset: 0.15em;
+    }
+  }
+
+  /* The pages of the web that an answer is from. */
+  .sources {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+
+    & > a {
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+      min-width: 0;
+      min-height: 2.75rem;
+      border-radius: 0.875rem;
+      padding-inline: 0.75rem 0.5rem;
+      background: var(--color-brick);
+      font-size: 1rem;
+      font-weight: 600;
+
+      &:active {
+        filter: brightness(1.6);
+      }
+    }
+  }
+
+  /* The handheld shows one page alone. From another site there is no way back, so a link is only a name there. */
+  @variant buttons {
+    .sources {
+      gap: 0 1rem;
+
+      & > a {
+        min-height: 0;
+        padding: 0;
+        background: none;
+        color: var(--color-quiet);
+      }
+
+      & svg {
+        display: none;
+      }
+    }
+
+    :is(.line-claude, .sources) a {
+      pointer-events: none;
+      text-decoration: none;
+    }
   }
 
   .line-did,
@@ -2111,13 +2212,23 @@ body {
       color: var(--color-edge);
     }
 
+    & #stop {
+      background: var(--color-brick);
+      color: var(--color-paper);
+    }
+
     & #listen {
       display: none;
     }
   }
 
-  /* The native app can listen. There the key is the microphone, until the field has words. */
-  .can-listen .say:has(textarea:placeholder-shown) {
+  /* Enter does not stop an answer while the field has words. */
+  .say:not(:has(textarea:placeholder-shown)) > * > #stop > .button-name {
+    visibility: hidden;
+  }
+
+  /* The native app can listen. There the key is the microphone, until the field has words, or until Orac answers. */
+  .can-listen .say:has(textarea:placeholder-shown):not(:has(#stop)) {
     & #listen {
       display: flex;
     }
@@ -2514,7 +2625,7 @@ body {
   }
 
   /* A browser marks words for a light page, and here they would be dark on dark. */
-  :is(.line-person, .line-claude, .to-copy, .file-text > textarea)::selection {
+  :is(.line-person, .line-claude, .line-claude *, .to-copy, .file-text > textarea)::selection {
     background: var(--color-quiet);
     color: var(--color-ink);
   }
@@ -2814,14 +2925,29 @@ body {
 
   .ask {
     display: grid;
-    flex: none;
+    grid-template-rows: minmax(0, 1fr) auto;
+    flex: 0 1 auto;
     gap: 0.75rem;
+    min-height: 8rem;
     border-radius: 1rem;
-    padding: 0.875rem;
+    --edge: 0.875rem;
+    padding: var(--edge);
     background: var(--color-paper);
     color: var(--color-ink);
 
+    /* A question can be longer than the page, eg with everything that Orac puts on the shopping list. Then it scrolls, and
+       the answers stay in sight. A shade says that it goes on, and at its end the paper covers the shade. The letters go a
+       little below their last line, and that alone is nothing to scroll to. */
     & > p {
+      margin: calc(-1 * var(--edge)) calc(-1 * var(--edge)) -0.125rem;
+      padding: var(--edge) var(--edge) 0.125rem;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      background:
+        linear-gradient(to top, var(--color-paper) 1rem, transparent) local bottom / 100% 2.5rem
+          no-repeat,
+        linear-gradient(to top, color-mix(in srgb, var(--color-ink) 28%, transparent), transparent)
+          bottom / 100% 0.875rem no-repeat;
       overflow-wrap: anywhere;
       font-family: var(--font-display);
       font-size: 1.5rem;

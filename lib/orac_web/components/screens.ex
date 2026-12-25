@@ -237,6 +237,7 @@ defmodule OracWeb.Screens do
 
   attr :sent, :any, default: nil, doc: "as `OracWeb.SentText` has it"
   attr :texts_kept?, :boolean, default: false, doc: "as `Orac.KeptTexts` says"
+  attr :talk?, :boolean, default: true, doc: "whether this house has a Claude to talk to"
 
   def home(assigns) do
     %{rooms: rooms, room: room} = assigns
@@ -263,7 +264,7 @@ defmodule OracWeb.Screens do
           refused={@refused}
         />
       </div>
-      <.talk_key />
+      <.talk_key :if={@talk?} />
     </header>
     <.panel
       :if={!@nothing}
@@ -361,6 +362,8 @@ defmodule OracWeb.Screens do
     default: false,
     doc: "whether a file has a mistake, for a person who can put it right"
 
+  attr :talk?, :boolean, default: true, doc: "as on the home page"
+
   slot :not_yet, doc: "the last row"
 
   def rooms(assigns) do
@@ -385,7 +388,7 @@ defmodule OracWeb.Screens do
         here?={false}
       />
       <.settings_key wrong?={@wrong?} />
-      <.talk_key />
+      <.talk_key :if={@talk?} />
     </header>
     <section :if={Tiles.linked?(@rooms)} id="rooms" class="rows">
       <.line_of_room
@@ -538,6 +541,7 @@ defmodule OracWeb.Screens do
     doc: "whether they have signed in for that, in this browser"
 
   attr :wrong?, :boolean, default: false, doc: "as for `rooms/1`"
+  attr :talk?, :boolean, default: true, doc: "as on the home page"
   slot :let_in, doc: "the switch for the phones and the tablets at home"
 
   def settings(assigns) do
@@ -546,7 +550,7 @@ defmodule OracWeb.Screens do
     ~H"""
     <header class="top-room">
       <.name_key to={:rooms} label="Settings, back to the rooms" button?={true}>Settings</.name_key>
-      <.talk_key />
+      <.talk_key :if={@talk?} />
     </header>
     <section
       id="settings"
@@ -801,6 +805,7 @@ defmodule OracWeb.Screens do
   attr :refused, :any, required: true
   attr :buttons, :list, required: true, doc: "as on the home page"
   attr :not_taken, :string, default: nil, doc: "as on the home page"
+  attr :talk?, :boolean, default: true, doc: "as on the home page"
 
   def devices(assigns) do
     assigns = assign(assigns, nothing: nothing(:devices, assigns.rooms, assigns.room))
@@ -810,7 +815,7 @@ defmodule OracWeb.Screens do
       <.name_key to={:rooms} label={"#{@room.name}, change the room"}>
         <span id="room-name" class="line-clamp-2">{@room.name}</span>
       </.name_key>
-      <.talk_key />
+      <.talk_key :if={@talk?} />
     </header>
     <.things_of_room
       :if={!@nothing}
@@ -875,6 +880,7 @@ defmodule OracWeb.Screens do
   attr :ring, :any, default: nil, doc: "on one of its tiles, if it has some"
   attr :refused, :any, required: true, doc: "as on the home page"
   attr :not_taken, :string, default: nil, doc: "as on the home page"
+  attr :talk?, :boolean, default: true, doc: "as on the home page"
 
   def device(assigns) do
     %{rooms: rooms, room: room, device: device} = assigns
@@ -923,7 +929,7 @@ defmodule OracWeb.Screens do
       <div :if={@top != [] and !@nothing} class="others">
         <.keys parts={@top} thing={@device} buttons={@buttons} />
       </div>
-      <.talk_key />
+      <.talk_key :if={@talk?} />
     </header>
     <.panel
       :if={!@nothing}

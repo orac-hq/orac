@@ -6,6 +6,8 @@ defmodule OracWeb.Chat do
   It draws the chat that the core keeps: what the person said, what Claude answers, and a line for each
   thing that Claude did. Before Claude turns a room off, a card asks the person. The same card asks before anything else that
   needs a yes in this house.
+
+  An answer of Claude has the parts that `OracWeb.Answer` finds in it.
   """
 
   use OracWeb, :html
@@ -15,13 +17,14 @@ defmodule OracWeb.Chat do
 
   alias Orac.Chat.Words
   alias Orac.House.Room
-  alias OracWeb.Question
+  alias OracWeb.{Answer, Question}
 
   @doc "The chat, with the way back to the remote of the room above it, and the words to send below it."
   attr :chat, :map, required: true, doc: "as `Orac.Chat` gives it"
   attr :room, Room, required: true, doc: "the room of the remote"
   attr :rooms, :list, required: true, doc: "every room, for the names that a person can say"
   attr :yes?, :boolean, required: true, doc: "whether the ring is on the yes of a question"
+  attr :too_long?, :boolean, required: true, doc: "whether the last words were too many for Orac"
 
   def chat(assigns) do
     assigns = assign(assigns, ask: Enum.find(assigns.chat.lines, &open?/1))
@@ -44,10 +47,27 @@ defmodule OracWeb.Chat do
       </button>
     </header>
     <section id="lines" class="lines" aria-live="polite" phx-hook="Lines">
-      <.line :for={line <- @chat.lines} :if={not open?(line)} line={line} />
+      <p
+        :if={@chat.lines == []}
+        id="who"
+        hidden
+        phx-mounted={JS.remove_attribute("hidden")}
+        class="text-quiet"
+      >
+        Orac is an AI.
+      </p>
+      <.line
+        :for={line <- @chat.lines}
+        :if={shown?(line)}
+        line={line}
+        grows?={@chat.state == :thinking and line == List.last(@chat.lines)}
+      />
       <.lamps :if={@chat.state == :thinking} class="gap-1.5 py-2 *:size-3.5 *:rounded-[0.3125rem]" />
     </section>
     <.ask :if={@ask} to={@ask.id} text={Words.question(@ask)} answers={answers(@ask)} yes?={@yes?} />
+    <.trouble :if={@too_long?} id="too-long" role="alert">
+      That is too long. Send it in parts.
+    </.trouble>
     <form id="say" class="say" phx-hook="Words" data-names={Jason.encode!(names(@rooms))}>
       <div id="field" class="contents" phx-update="ignore">
         <textarea
@@ -62,10 +82,16 @@ defmodule OracWeb.Chat do
           <.icon name="talk" class="h-6" />
         </button>
       </div>
-      <button type="submit" id="send" aria-label="Send" disabled={@chat.state == :thinking}>
+      <button :if={@chat.state != :thinking} type="submit" id="send" aria-label="Send">
         <.icon name="point_up" stroke={3} class="h-6" />
         <span class="button-name">Enter</span>
       </button>
+      <div :if={@chat.state == :thinking} class="contents" phx-mounted={JS.dispatch("question")}>
+        <button type="button" id="stop" aria-label="Stop" phx-click="stop">
+          <.icon name="stop" class="h-6" />
+          <span class="button-name">Enter</span>
+        </button>
+      </div>
     </form>
     """
   end
@@ -83,28 +109,25 @@ defmodule OracWeb.Chat do
 
   defp open?(line), do: match?(%{kind: :ask, answer: nil}, line)
 
+  # The card has an open question. After a yes, the line of what Orac did says it all.
+  defp shown?(%{kind: :ask, answer: answer}), do: answer in [:no, :dropped]
+  defp shown?(_line), do: true
+
   attr :line, :map, required: true
+  attr :grows?, :boolean, required: true, doc: "whether Claude still writes this line"
 
   defp line(%{line: %{kind: :person}} = assigns),
     do: ~H|<p id={"line-#{@line.id}"} class="line-person">{@line.text}</p>|
 
-  defp line(%{line: %{kind: :claude, sources: []}} = assigns),
-    do: ~H|<p id={"line-#{@line.id}"} class="line-claude">{@line.text}</p>|
-
-  # In an app, a link in the same window would take this page away, and there is no way back.
+  # While an answer still grows, what stands below it would move under the finger.
   defp line(%{line: %{kind: :claude}} = assigns) do
     ~H"""
-    <p id={"line-#{@line.id}"} class="line-claude">{@line.text}</p>
-    <p id={"sources-#{@line.id}"} class="line-did">
-      <a
-        :for={source <- @line.sources}
-        href={source.url}
-        title={source.title}
-        target="_blank"
-        rel="noreferrer"
-        class="underline"
-      >{source.site}</a>
-    </p>
+    <div id={"line-#{@line.id}"} class="line-claude">
+      <.block :for={block <- Answer.blocks(@line.text)} block={block} />
+    </div>
+    <div :if={@line.sources != [] and not @grows?} id={"sources-#{@line.id}"} class="sources">
+      <.source :for={source <- @line.sources} source={source} others={@line.sources -- [source]} />
+    </div>
     """
   end
 
@@ -138,24 +161,107 @@ defmodule OracWeb.Chat do
   defp line(%{line: %{kind: :ask}} = assigns) do
     ~H"""
     <p id={"line-#{@line.id}"} class="line-did">
-      <.sign mark={if @line.answer == :yes, do: :yes, else: :no} />
+      <.sign mark={:no} />
       <span><strong>{Words.place(@line)}</strong> {asked(@line)}</span>
     </p>
     """
   end
 
-  defp line(%{line: %{kind: :trouble}} = assigns) do
+  defp line(%{line: %{kind: :trouble}} = assigns),
+    do: ~H|<.trouble id={"line-#{@line.id}"}>{Words.trouble(@line.reason)}</.trouble>|
+
+  attr :id, :string, required: true
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  defp trouble(assigns) do
     ~H"""
-    <p id={"line-#{@line.id}"} class="line-trouble">
+    <p id={@id} class="line-trouble" {@rest}>
       <span class="flex-none rounded-md bg-red text-paper"><.icon name="cross" stroke={3} class="h-7" /></span>
-      <strong>{Words.trouble(@line.reason)}</strong>
+      <strong>{render_slot(@inner_block)}</strong>
     </p>
     """
   end
 
+  attr :source, :map, required: true, doc: "as `Orac.Chat.Search` gives it"
+  attr :others, :list, required: true
+
+  # Two pages of one site need their titles too.
+  defp source(assigns) do
+    ~H"""
+    <.outside to={@source.url} title={@source.title}>
+      <span class="truncate">
+        {@source.site}
+        <span :if={Enum.any?(@others, &(&1.site == @source.site))} class="text-quiet">{@source.title}</span>
+      </span>
+      <.icon name="more" class="h-4" />
+    </.outside>
+    """
+  end
+
+  attr :to, :string, required: true
+  attr :title, :string, default: nil
+  slot :inner_block, required: true
+
+  # In an app, a link in the same window would take this page away, and there is no way back. The other site hears nothing of
+  # this house.
+  defp outside(assigns),
+    do:
+      ~H|<a href={@to} title={@title} target="_blank" rel="noreferrer">{render_slot(@inner_block)}</a>|
+
+  attr :block, :any, required: true, doc: "as `OracWeb.Answer` gives it"
+
+  # The page keeps the ends of the lines in a paragraph (`.line-claude` in assets/css/app.css). So none can come in here.
+  defp block(%{block: {:paragraph, words}} = assigns) do
+    assigns = assign(assigns, words: words)
+    ~H|<p><.words words={@words} /></p>|
+  end
+
+  defp block(%{block: {:marks, points}} = assigns) do
+    assigns = assign(assigns, points: points)
+
+    ~H"""
+    <ul role="list"><.point :for={point <- @points} point={point} /></ul>
+    """
+  end
+
+  defp block(%{block: {:numbers, points}} = assigns) do
+    assigns = assign(assigns, points: points)
+
+    ~H"""
+    <ol role="list"><.point :for={point <- @points} point={point} /></ol>
+    """
+  end
+
+  attr :point, :any, required: true
+
+  # A person can copy a list, so the marks stand in its text.
+  defp point(%{point: {mark, words}} = assigns) do
+    assigns = assign(assigns, mark: mark, words: words)
+
+    ~H"""
+    <li><span>{@mark}</span> <.words words={@words} /></li>
+    """
+  end
+
+  attr :words, :list, required: true
+
+  defp words(assigns), do: ~H|<.word :for={word <- @words} word={word} />|
+
+  attr :word, :any, required: true
+
+  defp word(%{word: {:bold, words}} = assigns) do
+    assigns = assign(assigns, words: words)
+    ~H|<strong><.words words={@words} /></strong>|
+  end
+
+  defp word(%{word: {:link, name, address}} = assigns) do
+    assigns = assign(assigns, name: name, address: address)
+    ~H|<.outside to={@address}>{@name}</.outside>|
+  end
+
+  defp word(assigns), do: ~H|{@word}|
+
   defp asked(%{answer: :dropped}), do: "Nothing was sent"
   defp asked(%{answer: :no, way: way, on?: on?}), do: Words.after_no(way, not on?)
-  defp asked(%{answer: :yes, way: :off}), do: "Off"
-  defp asked(%{answer: :yes, way: :on}), do: "On"
-  defp asked(%{answer: :yes, text: text}), do: text
 end

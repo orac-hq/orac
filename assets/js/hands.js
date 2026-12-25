@@ -21,7 +21,7 @@ const CARD_STAYS = 5_000
 const STILL = 300
 
 // How long after the first one of two quick taps or pushes the second one can come, in milliseconds.
-const TWO_TAPS = 500
+export const TWO_TAPS = 500
 
 // What a finger pushes: a button, or a tile with a box for a tick.
 const PARTS = "button:enabled, label.tile"
