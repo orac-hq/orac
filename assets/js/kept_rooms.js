@@ -7,15 +7,21 @@ const kept = name => document.cookie.match(`(?:^|; )${name}=([^;]*)`)?.[1] ?? ""
 
 export const keptRooms = () => ({hidden: kept("hidden"), room_order: kept("room_order")})
 
+// The question for a page that brings the cookies back.
+let asking
+
 export const KeptRooms = {
   updated() {
     const {hidden, roomOrder: room_order} = this.el.dataset
     const changed = Object.entries({hidden, room_order}).filter(([name, value]) => value !== kept(name))
     if (changed.length === 0) return
 
+    // An answer that still comes to an older question would bring the older cookies.
+    asking?.abort()
+    asking = new AbortController()
     changed.forEach(([name, value]) => document.cookie = `${name}=${value}; path=/; samesite=lax`)
     // This one ends with the browser. Each page of the app brings it back with a later end (router.ex), so the browser asks
     // for one at once.
-    fetch(location.href)
+    fetch(location.href, {signal: asking.signal}).catch(() => {})
   },
 }
