@@ -53,7 +53,7 @@ In the sidebar, each person has signed in to Home Assistant. Orac also has a pag
 3. The address now stands below that switch, eg `http://homeassistant.local:4650`. Open it on the phone. If the phone does not find that name, take the number of Home Assistant in its place, eg `http://192.168.77.5:4650`. You find the number under `Settings`, `System` and `Network`.
 4. Make an icon for Orac on the phone. On an iPhone or an iPad, choose `Share` in Safari, then `View More`, and then `Add to Home Screen`. Orac opens like an app from there. In Chrome on Android, open the menu, and choose `Install and create shortcut`, and then `Create shortcut`.
 
-Orac's page needs iOS or iPadOS 16.4, Chrome 111 or Firefox 128, or a later version. An older phone or tablet cannot show it right.
+Orac's page needs iOS or iPadOS 16.4, Chrome 111 or Firefox 128, or a later version. On a phone or a tablet with Android 7 or later, an up-to-date Chrome is new enough. An older iPhone or iPad with version 15 may work too, but nobody has tried one.
 
 Everybody on your home network can then use Orac, also a guest. They can also write to Claude, and you pay for that. Nobody can change your files there. **Never open this port to the internet.** Turn the switch off again, and the page is closed.
 

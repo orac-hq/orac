@@ -89,7 +89,8 @@ A scene and a script get no file. Neither does a thing that is hidden or disable
 These get none either, but you can write one:
 
 - a switch that is only a setting of another device, eg `Do not disturb` of an Echo
-- a switch of a program, eg of AdGuard Home
+- a switch of a program, eg of AdGuard Home, or `Permit join` of Zigbee2MQTT
+- the speaker of a voice device, eg of a Home Assistant Voice Preview Edition, because `louder` is for your TV or your other speakers
 - a PlayStation, because Home Assistant can send it no key
 
 A Harmony Hub gets none either. You write the files of its devices and of its activities yourself, with the lines `hub` and `hub name`. [A house with a Harmony Hub](harmony-hub.md) shows how.

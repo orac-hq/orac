@@ -35,7 +35,7 @@ You need a Linux computer that is always on, with [Docker and Compose](https://d
 
 Everybody on your home network can then use Orac, also a guest. **Never open this port to the internet.**
 
-Orac's page needs iOS or iPadOS 16.4, Chrome 111 or Firefox 128, or a later version. An older phone or tablet cannot show it right. [The help of the app](../packaging/app/DOCS.md#phones-and-tablets) says how a phone gets an icon for Orac.
+Orac's page needs iOS or iPadOS 16.4, Chrome 111 or Firefox 128, or a later version. On a phone or a tablet with Android 7 or later, an up-to-date Chrome is new enough. An older iPhone or iPad with version 15 may work too, but nobody has tried one. [The help of the app](../packaging/app/DOCS.md#phones-and-tablets) says how a phone gets an icon for Orac.
 
 ## Your rooms
 
