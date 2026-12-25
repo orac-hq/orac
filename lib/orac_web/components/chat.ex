@@ -17,7 +17,7 @@ defmodule OracWeb.Chat do
 
   alias Orac.Chat.{Search, Words}
   alias Orac.House.Room
-  alias OracWeb.{Answer, Question}
+  alias OracWeb.{Answer, Language, Question}
 
   @doc "The chat, with the way back to the remote of the room above it, and the words to send below it."
   attr :chat, :map, required: true, doc: "as `Orac.Chat` gives it"
@@ -61,6 +61,7 @@ defmodule OracWeb.Chat do
         :for={line <- @chat.lines}
         :if={shown?(line)}
         line={line}
+        lang={Language.other(@room.language)}
         grows?={@chat.state == :thinking and line == List.last(@chat.lines)}
       />
       <.lamps :if={@chat.state == :thinking} class="gap-1.5 py-2 *:size-3.5 *:rounded-[0.3125rem]" />
@@ -116,11 +117,13 @@ defmodule OracWeb.Chat do
   defp shown?(%{kind: :ask, answer: answer}), do: answer in [:no, :dropped]
   defp shown?(_line), do: true
 
+  # Claude writes in the language of the person, and that is most probably the one of the home.
   attr :line, :map, required: true
+  attr :lang, :string, required: true, doc: "of what the person says and Claude answers"
   attr :grows?, :boolean, required: true, doc: "whether Claude still writes this line"
 
   defp line(%{line: %{kind: :person}} = assigns),
-    do: ~H|<p id={"line-#{@line.id}"} class="line-person">{@line.text}</p>|
+    do: ~H|<p id={"line-#{@line.id}"} lang={@lang} class="line-person">{@line.text}</p>|
 
   # While an answer still grows, what stands below it would move under the finger. And a screen reader begins a part again from
   # its first word each time that the part changes. So it gets the last part when that one is whole.
@@ -129,7 +132,7 @@ defmodule OracWeb.Chat do
     assigns = assign(assigns, whole: whole, growing: growing)
 
     ~H"""
-    <div id={"line-#{@line.id}"} class="line-claude">
+    <div id={"line-#{@line.id}"} lang={@lang} class="line-claude">
       <.block :for={block <- @whole} block={block} />
       <.block :for={block <- @growing} block={block} aria-hidden="true" />
     </div>

@@ -98,6 +98,14 @@ defmodule Orac.Files.Word do
   @spec kept() :: [String.t()]
   def kept, do: @kept
 
+  @doc """
+  Whether Orac makes such a name itself, and so in English: `Off`, `Lights`, the `Home` of a house that nobody has named, or eg
+  `Watch Apple TV`.
+  """
+  @spec own?(String.t()) :: boolean()
+  def own?("Watch " <> _device), do: true
+  def own?(name), do: slug(name) in ["home" | @kept]
+
   @doc "This name for a file, or the same one with a number, eg `\"lamp-2\"`, when it is taken."
   @spec free(String.t(), taken :: [String.t()]) :: String.t()
   def free(name, taken) do

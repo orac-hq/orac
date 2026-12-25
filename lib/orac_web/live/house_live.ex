@@ -27,8 +27,8 @@ defmodule OracWeb.HouseLive do
   alias Orac.{Chat, Editor, Files, HomeAssistant, House, KeptTexts, SetUp}
   alias Orac.HomeAssistant.SignIn
   alias Orac.House.{Device, Key, Panel, Room, Tile}
-  alias OracWeb.{AppKeys, Buttons, Doors, HiddenRooms, NewDevices, Question, Ring, RoomOrder}
-  alias OracWeb.{SentText, SettingUp, SetUpScreens, Tiles}
+  alias OracWeb.{AppKeys, Buttons, Doors, HiddenRooms, Language, NewDevices, Question, Ring}
+  alias OracWeb.{RoomOrder, SentText, SettingUp, SetUpScreens, Tiles}
 
   # How long after its text an Apple TV can still say that its field is closed.
   @settles :timer.seconds(1)
@@ -395,6 +395,7 @@ defmodule OracWeb.HouseLive do
       <.first_day
         :if={@shown == :first_day}
         house={@house_name}
+        language={Language.of_home(@rooms)}
         waiting={@waiting}
         way={SettingUp.way(@person)}
         sign_in?={@sign_in?}
@@ -429,7 +430,11 @@ defmodule OracWeb.HouseLive do
           <.not_yet waiting={@waiting} ring?={ring(assigns) == NewDevices.place()} />
         </:not_yet>
       </.rooms>
-      <SetUpScreens.lamps :if={@shown == :lamps} run={@set_up} />
+      <SetUpScreens.lamps
+        :if={@shown == :lamps}
+        run={@set_up}
+        language={Language.of_home(@rooms)}
+      />
       <.settings
         :if={@page == :settings}
         rooms={@rooms}
@@ -481,6 +486,7 @@ defmodule OracWeb.HouseLive do
       <.card
         :if={@card?}
         run={@set_up}
+        language={Language.of_home(@rooms)}
         ring={SettingUp.ring(@set_up)}
         close={SettingUp.close_by_hand(@page)}
         from={@ring || NewDevices.place()}

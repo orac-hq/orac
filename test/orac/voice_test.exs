@@ -41,7 +41,7 @@ defmodule Orac.VoiceTest do
 
     test "success: Claude hears the time, the day, the date, the time zone and the country with it",
          context do
-      say(context.house, {:region, %{country: "GB", time_zone: nil}})
+      say(context.house, {:region, %{country: "GB", time_zone: nil, language: "en"}})
       hear(context, "What time is it?")
 
       assert %{content: [%{text: "<house>\n" <> house}, _question]} = last_message(asked())

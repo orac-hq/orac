@@ -138,6 +138,18 @@ defmodule OracWeb.FilesLiveTest do
       refute has_element?(page, "#on-no-page")
     end
 
+    test "success: a name has the language of the home, and that of a type has none", context do
+      %{conn: conn, house: house} = context
+      TestHouse.report(house, {:region, %{country: "DE", time_zone: nil, language: "de"}})
+      somebody_writes(context, "meta/types/light.orac", "On, Off\n")
+      page = open(conn)
+      assert has_element?(page, file(@lamp, "[lang=de]"), "Lamp")
+      assert has_element?(page, "[id='own-files-of-home/loft'][lang=de]", "Loft")
+      refute has_element?(page, file("meta/types/light.orac", "[lang]"))
+      assert conn |> open(@panel) |> checked() |> has_element?("#preview [lang=de]", "Lamp")
+      refute conn |> open("meta/types/light.orac") |> has_element?("#to-files[lang]")
+    end
+
     test "success: the name of a room opens its panel", %{conn: conn} do
       page = open(conn)
       click(page, "[id='own-files-of-home/loft']")

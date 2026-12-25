@@ -47,6 +47,13 @@ defmodule OracWeb.TilesTest do
     assert paths == ["/devices/den/tv", nil, nil]
   end
 
+  test "success: a tile has the language of its name, and a word of Orac has none" do
+    off = %Tile{id: "den/off", name: "Off", state: :off}
+    den = %{@den | language: "de", tiles: [off | @den.tiles]}
+    row = [{:tile, "den/lamp", nil}, {:tile, "den/lamp", "Leselampe"}, {:tile, "den/off", nil}]
+    assert for(tile <- Tiles.items([den], den, row), do: tile.lang) == ["de", "de", nil]
+  end
+
   test "failure: what is gone has no tile, and leaves no gap" do
     assert Tiles.at(@rooms, {"den", "den/gone"}) == nil
     row = [{:tile, "den/gone", nil}, {:unknown, "Tre"}, {:tile, "den/tv", nil}]

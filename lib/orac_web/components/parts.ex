@@ -122,6 +122,11 @@ defmodule OracWeb.Parts do
   @doc "One push: something that a person can do in a room, or the way to a device."
   attr :id, :string, required: true
   attr :name, :string, required: true
+
+  attr :lang, :string,
+    default: nil,
+    doc: "the language of the name, as `OracWeb.Language` gives it"
+
   attr :shines?, :boolean, default: true, doc: "whether it is yellow while it is on"
   attr :state, :atom, default: :off, doc: "as in `Orac.House.Device`"
   attr :says, :string, default: nil, doc: "below the name, in the place of its mark"
@@ -135,6 +140,7 @@ defmodule OracWeb.Parts do
     <button
       type="button"
       id={@id}
+      lang={@lang}
       data-state={@state}
       data-ring={@ring?}
       data-codes={@ring? && Buttons.codes(:push)}
@@ -192,6 +198,7 @@ defmodule OracWeb.Parts do
   @doc "One push that turns something on or off. Its switch says what is so now."
   attr :id, :string, required: true
   attr :name, :string, required: true
+  attr :lang, :string, default: nil, doc: "as for `tile/1`"
   attr :state, :atom, required: true, doc: "as in `Orac.House.Device`"
   attr :refused?, :boolean, default: false, doc: "whether the last push on it came to nothing"
   attr :says, :string, default: nil, doc: "below the name, eg until when it is on"
@@ -215,6 +222,7 @@ defmodule OracWeb.Parts do
       role="switch"
       aria-checked={to_string(@state == :on)}
       id={@id}
+      lang={@lang}
       data-state={@shows}
       data-ring={@ring?}
       data-codes={@ring? && Buttons.codes(:push)}

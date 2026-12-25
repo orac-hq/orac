@@ -356,7 +356,7 @@ defmodule Orac.HomeAssistant.StandIn do
   def handle_continue(:report_all, state) do
     report(state, Map.keys(state.reports))
     tell(state, :up)
-    tell(state, {:region, %{country: "GB", time_zone: nil}})
+    tell(state, {:region, %{country: "GB", time_zone: nil, language: "en"}})
     tell(state, {:inventory, state.inventory})
     {:noreply, state}
   end

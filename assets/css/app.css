@@ -1482,10 +1482,16 @@ body {
         content: "";
       }
 
-      /* A word of it does not fit into one line. */
+      /* A word of it does not fit into one line. The browser sets a hyphen by the rules of its language, and where it does not
+         know these, the word breaks after any letter. */
       &.breaks {
         overflow-wrap: anywhere;
-        text-wrap: wrap;
+        hyphens: auto;
+
+        /* No line has only one or two letters of it. Safari has names of its own for that. */
+        hyphenate-limit-chars: 6 3 3;
+        -webkit-hyphenate-limit-before: 3;
+        -webkit-hyphenate-limit-after: 3;
       }
     }
 
@@ -1550,7 +1556,7 @@ body {
     outline-offset: 3px;
     touch-action: manipulation;
 
-    & .tile-text {
+    & .tile-text:not(.breaks) {
       overflow-wrap: anywhere;
       text-wrap: wrap;
     }

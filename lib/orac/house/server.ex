@@ -155,8 +155,7 @@ defmodule Orac.House.Server do
     out: [],
     holds: %{},
     deadlines: %{},
-    said: [],
-    region: %{country: nil, time_zone: nil}
+    said: []
   ]
 
   @doc """
@@ -251,7 +250,7 @@ defmodule Orac.House.Server do
   def handle_call(:plans, _from, state), do: {:reply, state.plans, state}
   def handle_call(:known, _from, state), do: {:reply, state.house, state}
   def handle_call(:name, _from, state), do: {:reply, state.name, state}
-  def handle_call(:region, _from, state), do: {:reply, state.region, state}
+  def handle_call(:region, _from, state), do: {:reply, state.house.region, state}
 
   def handle_call(:takes_texts?, _from, state),
     do: {:reply, State.takes_texts?(state.house, state.plans), state}
@@ -397,11 +396,11 @@ defmodule Orac.House.Server do
     if about == :inventory, do: %{state | inventory: what}, else: state
   end
 
-  defp hear(%{region: region} = state, {:region, region}), do: state
+  defp hear(%{house: %{region: region}} = state, {:region, region}), do: state
 
   defp hear(state, {:region, region}) do
     :ok = Clock.compare(region.time_zone)
-    %{state | region: region}
+    go_on(state, {[], State.region(state.house, region)})
   end
 
   defp hear(state, {:done, action}), do: answer(state, action, :done)

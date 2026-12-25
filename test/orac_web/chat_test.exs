@@ -45,6 +45,18 @@ defmodule OracWeb.ChatTest do
     assert text(page, ".line-claude") == "<img src=x onerror=alert(1)>"
   end
 
+  test "success: what a person says and what Claude answers has the language of the home" do
+    lines = [
+      %{id: "1", kind: :person, text: "Lauter"},
+      %{did_line(:ok) | id: "2"},
+      %{id: "3", kind: :claude, text: "Ja.", sources: []}
+    ]
+
+    page = chat(lines, language: "de")
+    assert ids(page, "#lines [lang=de]") == ["line-1", "line-3"]
+    assert ids(chat(lines), "#lines [lang]") == []
+  end
+
   # In an app, a link in the same window would take the page away, and there is no way back.
   test "success: an answer from the web has a link to each page that it is from, in a window of its own" do
     sources =
@@ -276,7 +288,7 @@ defmodule OracWeb.ChatTest do
     (&OracWeb.Chat.chat/1)
     |> render_component(
       chat: chat,
-      room: @room,
+      room: %{@room | language: opts[:language]},
       rooms: [],
       yes?: opts[:yes?] || false,
       too_long?: opts[:too_long?] || false

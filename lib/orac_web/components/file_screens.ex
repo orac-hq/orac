@@ -14,11 +14,12 @@ defmodule OracWeb.FileScreens do
   import OracWeb.Screens, only: [name_key: 1]
 
   alias Orac.KeptTexts
-  alias OracWeb.{FileOwner, OpenFile}
+  alias OracWeb.{FileOwner, Language, OpenFile}
 
   # ---- All files
 
   attr :all, :map, required: true, doc: "as `Orac.Editor.all/0` gives it"
+  attr :language, :string, required: true, doc: "of the home, as `OracWeb.Language` has it"
 
   attr :settled, :map,
     required: true,
@@ -57,18 +58,23 @@ defmodule OracWeb.FileScreens do
         aria-label={room.name}
         class="row"
       >
-        <.files_of_room room={room} />
+        <.files_of_room room={room} lang={Language.of_name(room.name, @language)} />
         <div class="tiles">
           <.file_tile
             :for={thing <- room.things}
             path={hd(thing.files)}
             name={thing.name}
+            lang={Language.of_name(thing.name, @language)}
             shows?={thing.place in [:on_page, :gone]}
           />
         </div>
       </section>
       <div :if={@empty != []} class="empty-rooms">
-        <.files_of_room :for={room <- @empty} room={room} />
+        <.files_of_room
+          :for={room <- @empty}
+          room={room}
+          lang={Language.of_name(room.name, @language)}
+        />
       </div>
       <section :if={@all.types != []} id="types" role="group" aria-label="Types" class="row">
         <h2 class="row-name">Types</h2>
@@ -113,6 +119,7 @@ defmodule OracWeb.FileScreens do
   end
 
   attr :room, :map, required: true
+  attr :lang, :string, required: true
 
   # The panel of a room is what most people look for. Without a file, the room has a page all the same.
   defp files_of_room(%{room: room} = assigns) do
@@ -122,6 +129,7 @@ defmodule OracWeb.FileScreens do
     <button
       type="button"
       id={@id}
+      lang={@lang}
       class={["room-key", @room.things == [] && "empty"]}
       {open(@to, @id)}
     >
@@ -132,6 +140,7 @@ defmodule OracWeb.FileScreens do
 
   attr :path, :string, required: true
   attr :name, :string, required: true
+  attr :lang, :string, default: nil
   attr :shows?, :boolean, required: true, doc: "whether a page of the house shows it"
 
   defp file_tile(assigns) do
@@ -141,6 +150,7 @@ defmodule OracWeb.FileScreens do
     <.tile
       id={@id}
       name={@name}
+      lang={@lang}
       ring?={false}
       class={[Path.extname(@path) == ".activity" && "activity", not @shows? && "on-no-page"]}
       aria-label={if not @shows?, do: "#{@name}, on no page"}
@@ -245,6 +255,7 @@ defmodule OracWeb.FileScreens do
 
   attr :path, :string, required: true, doc: "the address below `/files`"
   attr :owner, FileOwner, required: true
+  attr :language, :string, required: true, doc: "as for `all_files/1`"
 
   attr :open, OpenFile,
     default: nil,
@@ -287,6 +298,7 @@ defmodule OracWeb.FileScreens do
     <.name_key
       to={if @name, do: :room, else: :files}
       label={"#{@owner.name}, back to #{if @name, do: @owner.room, else: "the files"}"}
+      lang={if @owner.kind != :type, do: Language.of_name(@owner.name, @language)}
       asks?={true}
     >
       <span class="device-name">

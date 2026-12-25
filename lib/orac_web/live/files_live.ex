@@ -31,6 +31,7 @@ defmodule OracWeb.FilesLive do
     FileOwner,
     FileQuestion,
     HiddenRooms,
+    Language,
     NewFile,
     OpenFile,
     Person,
@@ -544,6 +545,7 @@ defmodule OracWeb.FilesLive do
       <.all_files
         :if={@path == nil}
         all={@all}
+        language={Language.of_home(@rooms)}
         settled={@settled}
         kept?={@kept?}
         trouble={@trouble}
@@ -552,6 +554,7 @@ defmodule OracWeb.FilesLive do
         :if={@path}
         path={@path}
         owner={owner(assigns)}
+        language={Language.of_home(@rooms)}
         open={@open}
         new?={@new != nil}
         offers={@offers}

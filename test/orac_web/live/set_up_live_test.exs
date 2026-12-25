@@ -163,6 +163,16 @@ defmodule OracWeb.SetUpLiveTest do
       assert has_element?(page, "[role=dialog] .tile.bg-yellow:not([id^=save])", "Loft")
     end
 
+    test "success: a room has the language of the home, and the other answers do not", %{
+      conn: conn,
+      test: test
+    } do
+      TestHouse.report(test, {:region, %{country: "DE", time_zone: nil, language: "de"}})
+      page = open(conn, ~p"/set-up")
+      assert has_element?(page, "[role=dialog] .tile[lang=de]", "Den")
+      assert has_element?(page, "[role=dialog] .tile:not([lang])", "Hide it")
+    end
+
     test "success: a room has the shade of the rooms, and the other answers do not", %{conn: conn} do
       page = open(conn, ~p"/set-up")
       assert has_element?(page, "[role=dialog] .tile.bg-room", "Den")

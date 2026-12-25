@@ -15,7 +15,7 @@ defmodule OracWeb.SetUpScreens do
   import OracWeb.Parts, except: [lamps: 1]
   import OracWeb.Screens, only: [houses_key: 1, logo: 1, name_key: 1, settings_key: 1]
 
-  alias OracWeb.{NewDevices, Tiles}
+  alias OracWeb.{Language, NewDevices, Tiles}
 
   # In letters. The name of a room is also the name of its folder.
   @longest_name 50
@@ -27,6 +27,7 @@ defmodule OracWeb.SetUpScreens do
   who can set them up, or who can still say at Home Assistant that they are one.
   """
   attr :house, :string, required: true, doc: "the name of the house"
+  attr :language, :string, required: true, doc: "of the home, as `OracWeb.Language` has it"
   attr :waiting, :list, required: true, doc: "as `Orac.SetUp` gives it"
   attr :way, :atom, required: true, doc: "as `OracWeb.SettingUp.way/1` gives it"
   attr :sign_in?, :boolean, required: true, doc: "whether the browser sends the form now"
@@ -37,7 +38,7 @@ defmodule OracWeb.SetUpScreens do
     ~H"""
     <header class="top-rooms">
       <.logo />
-      <.houses_key house={@house} />
+      <.houses_key house={@house} lang={Language.of_name(@house, @language)} />
       <.settings_key wrong?={@wrong?} />
     </header>
     <section id="first-day" class="first-day">
@@ -122,6 +123,7 @@ defmodule OracWeb.SetUpScreens do
   iPhone opens its keyboard only for the push itself.
   """
   attr :run, NewDevices, required: true
+  attr :language, :string, required: true, doc: "as for `first_day/1`"
   attr :ring, :any, required: true, doc: "the place of the key that the button A pushes"
   attr :close, :any, required: true, doc: "what a push beside the card does"
   attr :from, :any, required: true, doc: "the place of what a person pushed for this card"
@@ -165,6 +167,7 @@ defmodule OracWeb.SetUpScreens do
             :for={answer <- @answers}
             place={{@device, answer.id}}
             answer={answer}
+            lang={if room?(answer), do: Language.of_name(answer.words, @language)}
             form={"new-room-#{@id}"}
             busy?={NewDevices.busy?(@run, answer.id)}
             ring?={{@device, answer.id} == @ring}
@@ -218,6 +221,7 @@ defmodule OracWeb.SetUpScreens do
 
   attr :place, :any, required: true
   attr :answer, :map, required: true, doc: "as `OracWeb.NewDevices.answers/1` gives it"
+  attr :lang, :string, required: true
   attr :form, :string, required: true, doc: "the id of the form for a new room"
   attr :busy?, :boolean, required: true
   attr :ring?, :boolean, required: true
@@ -227,6 +231,7 @@ defmodule OracWeb.SetUpScreens do
     <button
       type="button"
       id={Tiles.dom_id(@place)}
+      lang={@lang}
       data-ring={@ring?}
       data-codes={@ring? && Buttons.codes(:push)}
       aria-busy={@busy? && "true"}
@@ -241,11 +246,11 @@ defmodule OracWeb.SetUpScreens do
 
   # A room has the shade of the rooms here too.
   defp shade(%{likely?: true}), do: "light bg-yellow text-ink"
+  defp shade(answer), do: if(room?(answer), do: "bg-room text-paper", else: "bg-edge text-paper")
 
-  defp shade(%{call: {:put, _entity, place}}) when place != :hidden,
-    do: "bg-room text-paper"
-
-  defp shade(_answer), do: "bg-edge text-paper"
+  # The others are words of Orac, eg `New room`.
+  defp room?(%{call: {:put, _entity, place}}), do: place != :hidden
+  defp room?(_answer), do: false
 
   defp push(%{call: nil}, _place, form),
     do: %{"phx-click": JS.dispatch("name_room", to: "[id=#{inspect(form)}]")}
@@ -273,6 +278,7 @@ defmodule OracWeb.SetUpScreens do
   the list at the last moment stays as it is.
   """
   attr :run, NewDevices, required: true
+  attr :language, :string, required: true, doc: "as for `first_day/1`"
 
   def lamps(assigns) do
     assigns = assign(assigns, lamps: NewDevices.lamps(assigns.run))
@@ -294,6 +300,7 @@ defmodule OracWeb.SetUpScreens do
               %{thing: %{entity: entity, full_name: name}, ticked?: ticked?, room: room} <- @lamps
             }
             id={"lamp-#{entity}"}
+            lang={Language.of_name(name, @language)}
             class="tile pick"
           >
             <input type="hidden" name={"lamps[#{entity}]"} value="false" />

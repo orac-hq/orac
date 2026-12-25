@@ -56,9 +56,23 @@ defmodule Orac.HouseTest do
       test: test
     } do
       house = start_house(test)
-      assert House.region(house) == %{country: nil, time_zone: nil}
-      say(house, {:region, %{country: "GB", time_zone: nil}})
-      assert House.region(house) == %{country: "GB", time_zone: nil}
+      assert House.region(house) == %{country: nil, time_zone: nil, language: nil}
+      say(house, {:region, %{country: "GB", time_zone: nil, language: "en"}})
+      assert House.region(house) == %{country: "GB", time_zone: nil, language: "en"}
+    end
+
+    test "success: they hear the language of the names, also when somebody changes it", %{
+      test: test
+    } do
+      house = start_house(test)
+      :ok = House.subscribe(house)
+      assert room(house).language == nil
+
+      for language <- ["de", "nl"] do
+        say(house, {:region, %{country: nil, time_zone: nil, language: language}})
+        assert_receive {:rooms, [%{language: ^language}]}
+        assert room(house).language == language
+      end
     end
 
     test "failure: a room whose hub is not in Home Assistant takes no key", %{test: test} do

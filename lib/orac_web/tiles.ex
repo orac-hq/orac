@@ -8,6 +8,7 @@ defmodule OracWeb.Tiles do
   - `place`: where the tile is: the id of the room whose panel has it, and the id of what it stands for.
   - `of`: what it stands for: the id of the room of that, and its id. A panel can name something of another room.
   - `name`: the word on the tile.
+  - `lang`: the language of that word, as `OracWeb.Language` gives it.
   - `state`: what it shows, as `state/2` gives it.
   - `path`: the page that a push opens, or `nil` when the push does the whole job.
   - `more`: the page that the arrow beside it opens, or `nil` when it has no arrow.
@@ -17,9 +18,10 @@ defmodule OracWeb.Tiles do
   use OracWeb, :verified_routes
 
   alias Orac.House.{Device, Panel, Remote, Room, Tile}
+  alias OracWeb.Language
 
   @enforce_keys [:place, :of, :name, :state, :path, :more, :thing]
-  defstruct [:place, :of, :name, :state, :path, :more, :thing]
+  defstruct [:place, :of, :name, :lang, :state, :path, :more, :thing]
 
   @type place :: {room_id :: String.t(), id :: String.t()}
 
@@ -27,6 +29,7 @@ defmodule OracWeb.Tiles do
           place: place(),
           of: place(),
           name: String.t(),
+          lang: String.t() | nil,
           state: Device.state(),
           path: String.t() | nil,
           more: String.t() | nil,
@@ -303,6 +306,7 @@ defmodule OracWeb.Tiles do
           place: place,
           of: {room.id, id},
           name: word || name,
+          lang: Language.of_name(word || name, room.language),
           state: state(thing, room),
           path: if(not acts?, do: page),
           # On the page of their room, each of these lights has a tile of its own.

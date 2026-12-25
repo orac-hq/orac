@@ -10,6 +10,8 @@ defmodule Orac.House.Room do
     that is not set up yet, and for the whole house, it says whether Home Assistant answers.
   - `linked?`: whether Home Assistant answers. It is the same in every room. While it is `true` and the room does not answer,
     only the kit of that room is away, eg its hub.
+  - `language`: the language of the names, as Home Assistant has it for the whole house, eg `"de"`. It is the same in every
+    room, and `nil` until Home Assistant has said it.
   - `tiles`: what a person can do here, in order: the activities, and then the tile that turns the room off. It is empty in
     a room that is not set up yet, and so is `devices`.
   - `remote`: the keys of the activity that starts or runs, or `nil` when none does.
@@ -37,6 +39,7 @@ defmodule Orac.House.Room do
     :remote,
     :volume,
     :lights,
+    :language,
     linked?: true,
     house?: false,
     devices: [],
@@ -50,6 +53,7 @@ defmodule Orac.House.Room do
           name: String.t(),
           answering?: boolean(),
           linked?: boolean(),
+          language: String.t() | nil,
           tiles: [Tile.t()],
           remote: Remote.t() | nil,
           volume: volume() | nil,

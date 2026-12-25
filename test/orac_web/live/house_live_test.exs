@@ -1678,6 +1678,43 @@ defmodule OracWeb.HouseLiveTest do
     end
   end
 
+  describe "the language of the names" do
+    setup %{conn: conn, test: test} do
+      house = TestHouse.start_with_the_barn(test)
+      %{house: house, open: &open(conn, house, &1)}
+    end
+
+    test "success: each name has the one of the home, and a word of Orac has none", %{
+      house: house,
+      open: open
+    } do
+      speaks(house, "de")
+      page = open.("/devices/home/the-barn")
+      assert has_element?(page, "#to-rooms[lang=de]", "The Barn")
+      html = render(page)
+      assert "Reading Lamp" in texts(html, "button[lang=de] .tile-text")
+      assert texts(html, "button:not([lang]) .tile-text") == ["Lights"]
+    end
+
+    test "success: a page that is open hears of it", %{house: house, open: open} do
+      page = open.("/rooms")
+      refute has_element?(page, "[lang]")
+      speaks(house, "de")
+      assert has_element?(page, room_key("home/the-den", "[lang=de]"), "The Den")
+    end
+
+    test "invariant: in an English home, no page says anything of it", %{house: house, open: open} do
+      speaks(house, "en-GB")
+
+      for path <- ["/", "/rooms", "/devices/home/the-barn", "/settings", "/chat"],
+          do: refute(path |> open.() |> has_element?("[lang]"))
+    end
+
+    # Home Assistant says it when Orac asks for its settings.
+    defp speaks(house, language),
+      do: TestHouse.report(house, {:region, %{country: nil, time_zone: nil, language: language}})
+  end
+
   describe "the way from page to page" do
     for {from, tab, button, to} <- [
           {"/", "#page-rooms", "Tab", "/rooms"},

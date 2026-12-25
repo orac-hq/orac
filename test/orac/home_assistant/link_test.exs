@@ -350,20 +350,27 @@ defmodule Orac.HomeAssistant.LinkTest do
     end
   end
 
-  describe "the country and the time zone" do
+  describe "the country, the time zone and the language" do
     @describetag :capture_log
 
-    test "success: soon after it is up, the house hears both, and nothing else of the settings" do
+    test "success: soon after it is up, the house hears them, and nothing else of the settings" do
       connect_and_wait()
       assert_receive {:home_assistant, {:region, region}}
-      assert region == %{country: "GB", time_zone: "Europe/London"}
+      assert region == %{country: "GB", time_zone: "Europe/London", language: "en"}
     end
 
     test "success: it hears when somebody changes them, also that there is no country" do
       session = connect_and_wait()
       assert_receive {:home_assistant, {:region, %{country: "GB"}}}
-      Server.change_settings(session, %{"country" => nil, "time_zone" => "Asia/Tokyo"})
-      assert_receive {:home_assistant, {:region, %{country: nil, time_zone: "Asia/Tokyo"}}}
+
+      Server.change_settings(session, %{
+        "country" => nil,
+        "time_zone" => "Asia/Tokyo",
+        "language" => "ja"
+      })
+
+      assert_receive {:home_assistant, {:region, region}}
+      assert region == %{country: nil, time_zone: "Asia/Tokyo", language: "ja"}
     end
 
     test "failure: when Home Assistant does not say them, the log says so" do

@@ -2,7 +2,7 @@ defmodule Orac.FilesTest do
   use ExUnit.Case, async: true
 
   alias Orac.Files
-  alias Orac.Files.{Activity, Device, Fields, Folder, Mistake, Place}
+  alias Orac.Files.{Activity, Device, Fields, Folder, Mistake, Place, Word}
   alias Orac.House.Panel
 
   # A house that has each line that a file can have.
@@ -394,6 +394,21 @@ defmodule Orac.FilesTest do
                things["home/tv-room/lights"]
 
       refute is_map_key(things, "home/bedroom/lights")
+    end
+
+    test "invariant: each name that no person wrote is one of Orac's own" do
+      files = %{
+        "home/den/fernseher.device" => "type: apple-tv\nentity: media_player.den",
+        "home/den/leselampe.device" => "type: light\nentity: light.den"
+      }
+
+      %{messages: [], things: things} = read(files)
+
+      {own, others} =
+        things |> Map.values() |> Enum.map(& &1.name) |> Enum.split_with(&Word.own?/1)
+
+      assert Enum.sort(own) == ["Home", "Lights", "Watch Fernseher"]
+      assert Enum.sort(others) == ["Den", "Fernseher", "Leselampe"]
     end
 
     test "success: a person's own group with the name Lights takes its place" do

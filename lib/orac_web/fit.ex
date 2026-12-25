@@ -46,6 +46,10 @@ defmodule OracWeb.Fit do
   # With more signs than this, no name fits, not even with the smallest letters. So the rest makes no difference.
   @most 80
 
+  # What a line can leave empty when a word breaks, with the hyphen. The browser breaks a word between two syllables, and this
+  # module does not know where these are. No word of 122 needed more, in 19 languages.
+  @hyphen 180
+
   @typedoc """
   The longest line of a name in two lines and in three, as a multiple of the size of its letters. The mark of what is on stands
   beside the first line, or beside the last one if the first word leaves no room for it. Only a word that is too long for the
@@ -67,11 +71,12 @@ defmodule OracWeb.Fit do
     first? = line(Enum.take(pieces, 1)) + mark <= room
     marks = if first?, do: {mark, 0}, else: {0, mark}
     two = longest(pieces, 2, marks)
+    hyphen = if breaks?, do: @hyphen, else: 0
 
     if two > room or breaks? or not first?,
       do: %{
-        two: two / 100,
-        three: longest(pieces, 3, marks) / 100,
+        two: (two + hyphen) / 100,
+        three: (longest(pieces, 3, marks) + hyphen) / 100,
         mark: if(first?, do: :first, else: :last),
         breaks?: breaks?
       }

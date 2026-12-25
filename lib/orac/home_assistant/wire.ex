@@ -67,9 +67,15 @@ defmodule Orac.HomeAssistant.Wire do
   @spec follow_assistants(pos_integer()) :: map()
   def follow_assistants(id), do: %{id: id, type: "assist_pipeline/pipeline/subscribe"}
 
-  @doc "The country and the time zone in these settings, and nothing else of them."
+  @doc "The country, the time zone and the language in these settings, and nothing else of them."
   @spec region(map()) :: HomeAssistant.region()
-  def region(settings), do: %{country: settings["country"], time_zone: settings["time_zone"]}
+  def region(settings) do
+    %{
+      country: settings["country"],
+      time_zone: settings["time_zone"],
+      language: settings["language"]
+    }
+  end
 
   @doc "Asks anything else that the API has."
   @spec question(pos_integer(), type :: String.t(), fields :: map()) :: map()

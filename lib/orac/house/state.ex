@@ -2,10 +2,11 @@ defmodule Orac.House.State do
   @moduledoc """
   What the app knows of the house, and what follows from it.
 
-  The app knows whether Home Assistant answers (`linked?`), what it last said about each entity
-  (`heard`), what a person asked of an entity that has not come back yet (`asked`), the push that waits
-  for a busy hub (`next`), and which devices got a Pause last (`paused`). The rooms on the screen, and
-  the action behind each push and each key, are worked out from those.
+  The app knows whether Home Assistant answers (`linked?`), where the house is and which language it has
+  (`region`), what Home Assistant last said about each entity (`heard`), what a person asked of an entity
+  that has not come back yet (`asked`), the push that waits for a busy hub (`next`), and which devices got a
+  Pause last (`paused`). The rooms on the screen, and the action behind each push and each key, are worked
+  out from those.
 
   A light, a plug and a group answer for themselves, also in a room that does not answer. `Orac.House.OnOff` works out
   what they do, and `wanted` has what a person asked of them.
@@ -106,6 +107,7 @@ defmodule Orac.House.State do
   }
 
   defstruct linked?: false,
+            region: %{country: nil, time_zone: nil, language: nil},
             heard: %{},
             asked: %{},
             next: %{},
@@ -199,6 +201,7 @@ defmodule Orac.House.State do
   """
   @type t :: %__MODULE__{
           linked?: boolean(),
+          region: HomeAssistant.region(),
           heard: %{String.t() => heard()},
           asked: %{String.t() => request()},
           next: %{(remote :: String.t()) => Tiles.hub_tile()},
@@ -232,6 +235,10 @@ defmodule Orac.House.State do
     {off, over} = if linked?, do: {state.off, state.over}, else: {%{}, %{}}
     go_on(%{state | linked?: linked?, off: off, over: over}, nil, nil)
   end
+
+  @doc "Takes in where the house is and which language it has."
+  @spec region(t(), HomeAssistant.region()) :: t()
+  def region(state, region), do: %{state | region: region}
 
   @doc """
   Takes in what Home Assistant says about an entity.
@@ -721,6 +728,7 @@ defmodule Orac.House.State do
       name: plan.name,
       answering?: room_answers(state, plan) == :ok,
       linked?: state.linked?,
+      language: state.region.language,
       tiles: Enum.map(plan.tiles, &tile(state, plan, &1)),
       remote: remote,
       volume: volume(state, plan, level),

@@ -18,7 +18,7 @@ defmodule OracWeb.Screens do
   import OracWeb.Type
 
   alias Orac.House.{Device, Room, Tile}
-  alias OracWeb.{HiddenRooms, Layouts, Question, RoomOrder, SentText, Tiles}
+  alias OracWeb.{HiddenRooms, Language, Layouts, Question, RoomOrder, SentText, Tiles}
 
   # The pages that have no way of their own at the bottom.
   @pages_of_others %{device: :devices, settings: :rooms, files: :rooms, set_up: :rooms}
@@ -156,6 +156,7 @@ defmodule OracWeb.Screens do
   attr :to, :atom, required: true
   attr :room, Room, default: nil, doc: "for the way to the devices: their room"
   attr :label, :string, required: true
+  attr :lang, :string, default: nil, doc: "of a name at the start of the label"
   attr :buttons, :any, default: [], doc: "as `OracWeb.Buttons.name/2` takes them"
 
   attr :button?, :boolean,
@@ -170,6 +171,7 @@ defmodule OracWeb.Screens do
     <button
       type="button"
       id={"to-#{@to}"}
+      lang={@lang}
       aria-label={@label}
       phx-click={if @asks?, do: leave(@to), else: go(@to, @room)}
       data-codes={Buttons.codes({:go, @to}, @buttons)}
@@ -208,11 +210,16 @@ defmodule OracWeb.Screens do
 
   @doc "In the native app, a person with two houses has the way to the other one in the first line of the page of the rooms."
   attr :house, :string, required: true, doc: "the name of the house"
+
+  attr :lang, :string,
+    default: nil,
+    doc: "the language of that name, as `OracWeb.Language` gives it"
+
   attr :named?, :boolean, default: true, doc: "whether that name stands on it"
 
   def houses_key(assigns) do
     ~H"""
-    <.name_key to={:houses} label={"#{@house}, change the house"}>
+    <.name_key to={:houses} label={"#{@house}, change the house"} lang={@lang}>
       <span :if={@named?} class="line-clamp-1">{@house}</span>
     </.name_key>
     """
@@ -254,7 +261,11 @@ defmodule OracWeb.Screens do
 
     ~H"""
     <header class="top">
-      <.name_key to={:rooms} label={"#{@room.name}, change the room"}>
+      <.name_key
+        to={:rooms}
+        label={"#{@room.name}, change the room"}
+        lang={Language.of_room(@room)}
+      >
         <span id="room-name" class="line-clamp-2">{@room.name}</span>
       </.name_key>
       <div :if={!@nothing} id="tiles" class="tiles-row">
@@ -423,7 +434,11 @@ defmodule OracWeb.Screens do
     ~H"""
     <header class="top-rooms">
       <.logo beside={Enum.map_join(@whole, " ", fn {room, _number} -> room.name end)} />
-      <.houses_key house={@house} named?={@whole == []} />
+      <.houses_key
+        house={@house}
+        lang={Language.of_name(@house, Language.of_home(@rooms))}
+        named?={@whole == []}
+      />
       <.room_key
         :for={{room, number} <- @whole}
         rooms={@rooms}
@@ -542,6 +557,7 @@ defmodule OracWeb.Screens do
     <button
       type="button"
       id={"remote-#{@room.id}"}
+      lang={Language.of_room(@room)}
       aria-label={"#{@room.name}, #{if @empty?, do: "empty", else: @opens}"}
       aria-current={@here? && "true"}
       phx-click="room"
@@ -616,6 +632,7 @@ defmodule OracWeb.Screens do
           <.switch
             id={Tiles.dom_id(HiddenRooms.place(room.id))}
             name={room.name}
+            lang={Language.of_room(room)}
             state={if room.id in @hidden, do: :off, else: :on}
             says={if room.panel.rows == [], do: "Empty"}
             tile={:setting}
@@ -687,7 +704,7 @@ defmodule OracWeb.Screens do
       }
     >
       <div id="move" role="dialog" aria-labelledby="move-what" class="ask">
-        <p id="move-what">{@room.name}</p>
+        <p id="move-what" lang={Language.of_room(@room)}>{@room.name}</p>
         <div>
           <button
             :for={{way, on_a_wide_one, word, there} <- @keys}
@@ -745,6 +762,7 @@ defmodule OracWeb.Screens do
     <button
       type="button"
       id={"more-" <> Tiles.dom_id(@item.place)}
+      lang={@item.lang}
       aria-label={"#{@item.name}, more"}
       phx-click={JS.patch(@item.more)}
       data-codes={@ring? && Buttons.codes(:more)}
@@ -795,6 +813,7 @@ defmodule OracWeb.Screens do
       :if={@switch?}
       id={Tiles.dom_id(@item.place)}
       name={@item.name}
+      lang={@item.lang}
       state={@item.state}
       refused?={@refused?}
       says={says(@item, @form)}
@@ -807,6 +826,7 @@ defmodule OracWeb.Screens do
       :if={not @switch?}
       id={Tiles.dom_id(@item.place)}
       name={@item.name}
+      lang={@item.lang}
       shines?={shines?(@item.thing)}
       state={if @refused?, do: :failed, else: @item.state}
       says={if @says?, do: says(@item, @form)}
@@ -860,7 +880,11 @@ defmodule OracWeb.Screens do
 
     ~H"""
     <header class="top-room">
-      <.name_key to={:rooms} label={"#{@room.name}, change the room"}>
+      <.name_key
+        to={:rooms}
+        label={"#{@room.name}, change the room"}
+        lang={Language.of_room(@room)}
+      >
         <span id="room-name" class="line-clamp-2">{@room.name}</span>
       </.name_key>
       <.talk_key :if={@talk?} />
@@ -959,6 +983,7 @@ defmodule OracWeb.Screens do
         to={:devices}
         room={@room}
         label={"#{@device.name}, #{@room.name}, back to the devices"}
+        lang={Language.of_name(@device.name, @room.language)}
         button?={true}
       >
         <span class="device-name">

@@ -73,6 +73,12 @@ defmodule Orac.Files.WordTest do
     end
   end
 
+  # So a page can say that the rest is in the language of the home.
+  test "success: Orac makes these names itself, and in English" do
+    for name <- ["Off", "Lights", "Home", "Watch Apple TV"], do: assert(Word.own?(name))
+    for name <- ["Loft Lights", "Home Cinema", "Watches"], do: refute(Word.own?(name))
+  end
+
   test "success: a name that is taken gets the first number that is free" do
     assert Word.free("lamp", ["lamp-2"]) == "lamp"
     assert Word.free("lamp", ["lamp"]) == "lamp-2"

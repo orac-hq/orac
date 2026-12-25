@@ -70,7 +70,7 @@ defmodule Orac.ChatTest do
       say(house, {:state, remote(), hub_report("Watch TV", "Watch TV")})
       say(house, {:state, speaker(), speaker_report(20, true)})
 
-      say(house, {:region, %{country: "GB", time_zone: nil}})
+      say(house, {:region, %{country: "GB", time_zone: nil, language: "en"}})
 
       assert talk(chat, "And now?", nil) == """
              <house>

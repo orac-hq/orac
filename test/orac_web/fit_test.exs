@@ -60,8 +60,9 @@ defmodule OracWeb.FitTest do
   end
 
   describe "a long word" do
-    test "success: one that is too long for the smallest letters breaks, eg in German" do
-      assert %{two: 7.59, three: 5.01, breaks?: true} =
+    # A line ends at a syllable, so these are more than a half and a third of the word.
+    test "success: one that is too long for the smallest letters breaks, with room for a hyphen" do
+      assert %{two: 9.39, three: 6.81, breaks?: true} =
                Fit.name("Weihnachtsbaumbeleuchtung", :switch)
     end
 
