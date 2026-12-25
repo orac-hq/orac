@@ -95,6 +95,7 @@ defmodule Orac.House.OnOff do
 
   @power [:power, :power_on, :power_off]
   @levels [:brightness_up, :brightness_down]
+  @blocks [:brightness, :colours]
 
   @doc """
   Everything among these devices that goes on and off. The devices are those of the whole house, because a group can have
@@ -190,6 +191,20 @@ defmodule Orac.House.OnOff do
   def on_its_page(%{rows: rows, standard: standard} = thing) do
     %{rows: rows} = Panel.new(rows, standard, %{tiles: tiles(thing)})
     for {:tile, id, _word} <- List.flatten(rows), do: id
+  end
+
+  @doc "The blocks that the panel of the thing can have by its files. Home Assistant says later which of them a light has."
+  @spec blocks(t()) :: [Panel.block()]
+  def blocks(thing) do
+    left_in = keys(thing.type)
+
+    keys =
+      for %{entity: "light." <> _id, keys: keys} <- acting(thing),
+          key <- keys,
+          key in left_in,
+          do: key
+
+    Enum.filter(@blocks, &in_block?(&1, keys))
   end
 
   @doc "The thing as a screen shows it."
@@ -552,7 +567,7 @@ defmodule Orac.House.OnOff do
     keys = Enum.filter(has, &(&1 not in @power or &1 in shown))
 
     Panel.new(rows, standard, %{
-      blocks: Enum.filter([:brightness, :colours], &in_block?(&1, has)),
+      blocks: Enum.filter(@blocks, &in_block?(&1, has)),
       keys: Enum.map(keys, &{&1, words[&1] || Key.label(&1)}),
       tiles: tiles(thing)
     })

@@ -99,7 +99,8 @@ defmodule Orac.Files.Place do
   defp tiles(ids), do: for(id <- ids, do: {:tile, id, nil})
 
   @doc """
-  The words that the panel of the place can have. `things` are the devices and the activities of the whole house.
+  The words that the panel of the place can have. `things` are the devices and the activities of the whole house, in any
+  order.
 
   A thing of this place goes by its name, and one of another place by its path. The folders that Orac keeps for itself can
   be there or not, as in `Orac.Files.Index`.
@@ -107,24 +108,22 @@ defmodule Orac.Files.Place do
   @spec words(t(), [Index.thing()]) :: Panel.parts()
   def words(place, things) do
     {here, others} = Enum.split_with(things, &(&1.folder == place.id))
-    file = &String.replace_prefix(file(&1), place.id <> "/", "")
 
-    of_here =
-      for one <- here, word <- names(one) ++ [file.(one)], do: {word, {:tile, one.id, nil}}
+    files =
+      for one <- here,
+          do: {String.replace_prefix(file(one), place.id <> "/", ""), {:tile, one.id, nil}}
 
     off =
       if place.off || could_go_off?(place, here),
         do: [{"Off", {:tile, place.id <> "/off", nil}}],
         else: []
 
-    of_rooms = for room <- place.rooms, word <- names(room), do: {word, {:room, room.id}}
-
     of_others =
       for one <- others,
           path <- [one.id, file(one)],
           do: {Index.path(path, place.id), {:tile, one.id, nil}}
 
-    of_here ++ off ++ of_rooms ++ of_others
+    names(here ++ place.rooms) ++ files ++ off ++ of_others
   end
 
   # A room whose activity has a mistake has no Off for now. A person reads about the mistake, and not about the Off too.
@@ -136,12 +135,35 @@ defmodule Orac.Files.Place do
   defp file(%Device{id: id}), do: Source.path(:device, id)
   defp file(%{lost?: true, kind: kind, id: id}), do: Source.path(kind, id)
 
-  @doc "The words for a thing on a panel: its name, and the name of its file in two forms."
-  @spec names(Index.thing()) :: [String.t()]
-  def names(%{id: id, name: name}) do
-    file = Path.basename(id)
-    Enum.uniq([name, Word.title(file), file])
+  @doc """
+  The words for these things and rooms on a panel: the name of each, and the name of its file in two forms.
+
+  As in `Orac.Files.Index`, the name of a file comes first. So `Lights` is the group with all lights of a room, also when a
+  lamp there has that name, and the lamp goes by its file. Of two things with the same name, the first file has the word.
+  """
+  @spec names([Index.thing() | t()]) :: Panel.parts()
+  def names(things) do
+    things = Enum.sort_by(things, & &1.id)
+
+    files =
+      for %{id: id} <- Enum.reverse(things),
+          word <- by_file(id),
+          into: %{},
+          do: {Word.plain(word), id}
+
+    for %{id: id, name: name} = one <- things,
+        word <- Enum.uniq([name | by_file(id)]),
+        Map.get(files, Word.plain(word), id) == id,
+        do: {word, part(one)}
   end
+
+  defp by_file(id) do
+    name = Path.basename(id)
+    [Word.title(name), name]
+  end
+
+  defp part(%__MODULE__{id: id}), do: {:room, id}
+  defp part(%{id: id}), do: {:tile, id, nil}
 
   @doc """
   The house with these rows for its panel. They can name rooms too, and then these rooms come first. A person who names only

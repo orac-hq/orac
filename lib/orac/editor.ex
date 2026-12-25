@@ -22,6 +22,8 @@ defmodule Orac.Editor do
 
   A text with a mistake counts too, as in every file: only the wrong line is left out.
 
+  A new file starts with the text of `example/1`, so a person types little.
+
   ## Check
 
   `check/2` says what a text would do that nobody has saved yet, while a person types: its mistakes, and what the pages would
@@ -31,7 +33,8 @@ defmodule Orac.Editor do
   asks only for a person who may change the files.
   """
 
-  alias Orac.Files.{Fields, Folder, Follow, Mistake, Overview, Server, Source, Step, Text, Word}
+  alias Orac.Files.{Example, Fields, Folder, Follow, Mistake, Overview, Server, Source, Step}
+  alias Orac.Files.{Text, Word}
   alias Orac.{HomeAssistant, House}
   alias Orac.HomeAssistant.Registry
   alias Orac.House.Preview
@@ -202,6 +205,22 @@ defmodule Orac.Editor do
   end
 
   def save(_nobody_with_that_right, _what, _text, _mark, _files), do: {:error, :not_allowed}
+
+  @doc """
+  The text that a new file starts with, as `Orac.Files.Example` makes it. A group and an activity have no name yet, so `what`
+  has only their room or the house.
+
+  It is `nil` where there is nothing for such a file, and when it is there already.
+  """
+  @spec example(Example.what(), GenServer.server()) :: String.t() | nil
+  def example(what, files \\ Server) do
+    now = Server.now(files)
+
+    case now.houses do
+      [house | _others] -> Example.text(what, all_files(now), house)
+      [] -> nil
+    end
+  end
 
   @doc """
   Says what this text would do in the file, together with what Orac then writes by itself. `what` is as in `save/4`, and so is

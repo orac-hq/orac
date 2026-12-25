@@ -96,6 +96,18 @@ defmodule Orac.Files.Activity do
     }
   end
 
+  @doc """
+  The words that the panel of the activity can have: those of the device that gets its keys. `devices` are those of the whole
+  house.
+  """
+  @spec words(t(), devices :: [Device.t()]) :: Orac.Files.Panel.parts()
+  def words(%{remote: remote}, devices) do
+    case Enum.find(devices, &(&1.id == remote)) do
+      nil -> Orac.Files.Panel.words()
+      device -> Type.words(device.type)
+    end
+  end
+
   defp does_something(fields) do
     if Enum.any?([:hub, :start, :remote], &is_map_key(fields, &1)),
       do: :ok,

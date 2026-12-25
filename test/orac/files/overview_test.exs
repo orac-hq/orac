@@ -253,6 +253,16 @@ defmodule Orac.Files.OverviewTest do
       assert {_panel, "A\nC\n", ["home/loft/b"]} = show(twice, "home/loft/c")
     end
 
+    test "invariant: a lamp with the name Lights does not bring the group with all lights" do
+      files = %{
+        "home/loft/ceiling.device" => "type: light\nentity: light.ceiling\nname: Lights\n",
+        "home/loft/lamp.device" => @lamp,
+        "home/loft/loft.orac" => "Lamp\n"
+      }
+
+      assert {_panel, "Lamp\nCeiling\n", []} = show(files, "home/loft/ceiling")
+    end
+
     test "success: a thing for the whole house goes into the panel of the house" do
       files = %{
         "home/anywhere/lamp.device" => @lamp,

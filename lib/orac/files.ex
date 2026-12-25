@@ -239,17 +239,15 @@ defmodule Orac.Files do
     do: for(%{kind: ^kind} = source <- sources, into: %{}, do: {source.id, source})
 
   defp device_panel(%Device{} = device, panels, devices, catalog) do
-    members = for %Device{id: id} = one <- devices, id in device.members, do: one
-    tiles = for one <- members, word <- Place.names(one), do: {word, {:tile, one.id, nil}}
+    words = Device.words(device, for(%Device{} = one <- devices, do: one))
     device = %{device | standard: Catalog.standard(catalog, device.type)}
-    rows(device, panels, tiles ++ Type.words(device.type), Type.a(device.type))
+    rows(device, panels, words, Type.a(device.type))
   end
 
   defp device_panel(lost, _panels, _devices, _catalog), do: {lost, []}
 
   defp activity_panel(%Activity{} = activity, panels, devices) do
-    remote = Enum.find(devices, &(&1.id == activity.remote))
-    words = if remote, do: Type.words(remote.type), else: Panel.words()
+    words = Activity.words(activity, for(%Device{} = one <- devices, do: one))
     rows(activity, panels, words, "this activity")
   end
 

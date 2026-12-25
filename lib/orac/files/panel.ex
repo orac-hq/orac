@@ -50,7 +50,7 @@ defmodule Orac.Files.Panel do
     |> Text.lines()
     |> Enum.reject(fn {row, _line} -> row =~ ~r/^\s*(#|$)/ end)
     |> Enum.map(fn {row, line} ->
-      for word <- split(row), word = String.trim(word), word != "", do: word(word, line)
+      for word <- split(row), word = String.trim(word), word != "", do: own_word(word, line)
     end)
   end
 
@@ -67,7 +67,7 @@ defmodule Orac.Files.Panel do
     Enum.reverse([word | words])
   end
 
-  defp word(text, line) do
+  defp own_word(text, line) do
     case Regex.run(~r/^\[([^\]]+)\] ?\((.+)\)$/u, text) do
       [_all, own, word] -> %{word: String.trim(word), own: String.trim(own), line: line}
       nil -> %{word: text, own: nil, line: line}
@@ -92,6 +92,38 @@ defmodule Orac.Files.Panel do
           :unknown -> {{:unknown, word.own || word.word}, wrong ++ [unknown(word, words, whose)]}
         end
       end)
+    end)
+  end
+
+  @doc """
+  The text of a file with these rows, so that `read/1` and `parts/3` give the same rows again. A part that none of these words
+  stands for is left out, and so is a row with nothing in it.
+  """
+  @spec text([[Panel.draft() | {:room, String.t()}]], parts()) :: String.t()
+  def text(rows, words) do
+    for row <- rows,
+        [_ | _] = row <- [Enum.flat_map(row, &List.wrap(word(&1, words)))],
+        into: "",
+        do: Enum.join(row, ", ") <> "\n"
+  end
+
+  @doc """
+  The word for this part, eg for the tile of a lamp, or `nil`.
+
+  Two things can have the same name, and a name can hold a comma. So it is the first word that a panel reads as this part and
+  as nothing else.
+  """
+  @spec word(Panel.draft() | {:room, String.t()}, parts()) :: String.t() | nil
+  def word(:rest, _words), do: hd(@rest)
+
+  def word({kind, id, "" <> own}, words) when kind in [:key, :tile] do
+    with "" <> word <- word({kind, id, nil}, words), do: "[#{own}](#{word})"
+  end
+
+  def word(part, words) do
+    Enum.find_value(words, fn {word, its_part} ->
+      if its_part == part and match?({[[^part]], []}, word |> read() |> parts(words, "a panel")),
+        do: word
     end)
   end
 

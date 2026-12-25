@@ -20,7 +20,7 @@ defmodule Orac.Files.Device do
   Another device stands here by its id.
   """
 
-  alias Orac.Files.{Catalog, Entities, Fields, Index, Source, Type, Word}
+  alias Orac.Files.{Catalog, Entities, Fields, Index, Place, Source, Type, Word}
   alias Orac.House.{Key, Panel}
 
   @enforce_keys [:id, :folder, :name, :type]
@@ -118,6 +118,17 @@ defmodule Orac.Files.Device do
       {:ok, type} -> {:ok, type, named?}
       {:error, text} -> {:error, {line, text}}
     end
+  end
+
+  @doc """
+  The words that the panel of the device can have. That of a group also has its things, which go by their names or, as in the
+  file of the group, by their paths. `devices` are those of the whole house.
+  """
+  @spec words(t(), devices :: [t()]) :: Orac.Files.Panel.parts()
+  def words(device, devices) do
+    things = Enum.filter(devices, &(&1.id in device.members))
+    paths = for %{id: id} <- things, do: {Index.path(id, device.folder), {:tile, id, nil}}
+    Place.names(things) ++ Type.words(device.type) ++ paths
   end
 
   @doc "A device that waits for its type works as an outlet when each entity of it is one of these."

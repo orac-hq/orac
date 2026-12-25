@@ -659,6 +659,39 @@ defmodule Orac.FilesTest do
                [[{:tile, "home/tv-room/watch-tv", nil}, {:tile, "home/blankets", nil}]]
     end
 
+    test "invariant: the name of a file counts before the same name of another thing" do
+      files = %{
+        "home/bedroom/ceiling.device" => "type: light\nentity: light.ceiling\nname: Lights\n",
+        "home/bedroom/bedroom.orac" => "Lights, Ceiling\n",
+        "home/anywhere/all.device" => "type: group\nall: light\nname: Garden\n",
+        "home/home.orac" => "All\nGarden\n"
+      }
+
+      %{messages: messages, things: things} = read(change(files))
+      assert messages == []
+
+      assert things["home/bedroom"].rows ==
+               [[{:tile, "home/bedroom/lights", nil}, {:tile, "home/bedroom/ceiling", nil}]]
+
+      assert things["home"].rows == [[{:tile, "home/all", nil}]]
+      assert hd(things["home"].rooms).id == "home/garden"
+    end
+
+    test "success: that of a group names its things as its file does, also by their paths" do
+      files = %{
+        "home/anywhere/pair.device" => "type: group\ndevices: front-door/lamp, tv-room/lamp\n",
+        "home/anywhere/pair.orac" => "Brightness\ntv-room/lamp, front-door/lamp\n"
+      }
+
+      %{messages: messages, things: things} = read(change(files))
+      assert messages == []
+
+      assert things["home/pair"].rows == [
+               [{:block, :brightness}],
+               [{:tile, "home/tv-room/lamp", nil}, {:tile, "home/front-door/lamp", nil}]
+             ]
+    end
+
     test "success: the one of an activity is beside it, also when a player brings the activity" do
       files = %{
         "home/tv-room/activities/watch-tv.orac" => "Guide\n",

@@ -26,11 +26,15 @@ defmodule Orac.Files.Overview do
   @typedoc "Another text for a file. `mark` is that of the text that it has now."
   @type change :: %{path: String.t(), text: String.t(), mark: Folder.mark()}
 
-  @typedoc "A device, a group or an activity. The first one of its `files` is its own, and the other one is its panel."
+  @typedoc """
+  A device, a group or an activity. The first one of its `files` is its own, and the other one is its panel. `type` is that of a
+  device, eg `"samsung-tv"`, and `nil` for an activity and for a device whose file has a mistake that it cannot do without.
+  """
   @type thing :: %{
           id: String.t(),
           name: String.t(),
           kind: :device | :group | :activity,
+          type: String.t() | nil,
           files: [path :: String.t()],
           place: :on_page | :no_page | :hidden | :unused | :gone | :lost,
           show_it: change() | nil
@@ -152,6 +156,7 @@ defmodule Orac.Files.Overview do
       id: source.id,
       name: if(one, do: one.name, else: Word.title(source.name)),
       kind: kind(one, source),
+      type: type(one),
       files: files(about.sources, source.kind, source.id),
       place: where,
       show_it: show_it(where, source, place, about)
@@ -162,6 +167,9 @@ defmodule Orac.Files.Overview do
     do: if(Device.is?(device, "group"), do: :group, else: :device)
 
   defp kind(_activity_or_lost, source), do: source.kind
+
+  defp type(%Device{type: %{id: id}}), do: id
+  defp type(_activity_or_lost), do: nil
 
   defp where(nil, _place, _about), do: :lost
 
@@ -192,15 +200,9 @@ defmodule Orac.Files.Overview do
 
   defp show_it(:hidden, source, _place, _about), do: with_show(source)
 
-  # Two things can have the same name, and a name can hold a comma. So only a word that the panel reads as this thing counts.
   defp show_it(:no_page, %{id: id}, place, about) do
     words = Place.words(place, about.all)
-
-    word =
-      Enum.find_value(words, fn {word, part} ->
-        if tile?(part, id) and names?(word, id, words), do: word
-      end)
-
+    word = Panel.word({:tile, id, nil}, words)
     panel = Enum.find(about.sources, &(&1.kind == :panel and &1.id == place.id))
     if panel && word, do: change(panel, with_word(place, panel.text, word, words))
   end
@@ -222,15 +224,6 @@ defmodule Orac.Files.Overview do
   end
 
   defp with_word(_room, text, word, _words), do: Text.add_line(text, word)
-
-  defp tile?(part, id), do: match?({:tile, ^id, nil}, part)
-
-  defp names?(word, id, words) do
-    case word |> Panel.read() |> Panel.parts(words, "a panel") do
-      {[[part]], []} -> tile?(part, id)
-      _other_things -> false
-    end
-  end
 
   # The text without its line `show: no`.
   defp with_show(nil), do: nil
