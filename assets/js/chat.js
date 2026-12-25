@@ -119,34 +119,32 @@ export const Words = {
   },
 }
 
-// The newest line is in sight, until a person goes back to the older ones. Up and Down do that too.
+// The newest line is in sight, until a person goes back to the older ones. Up and Down do that too. But a long answer stays at
+// its first line, because a person reads it from there. Somebody who goes on to its end has the newest line in sight again.
 export const Lines = {
   mounted() {
     this.ears = new AbortController()
+    const {signal} = this.ears
     window.addEventListener("keydown", ({key}) => {
       const way = {ArrowUp: -1, ArrowDown: 1}[key]
       if (way) this.el.scrollBy({top: way * this.el.clientHeight / 2})
-    }, {signal: this.ears.signal})
-    this.atEnd = true
-    this.el.addEventListener("scroll", () => {
-      const {scrollTop, scrollHeight, clientHeight} = this.el
-      // While the page gets lower or higher, the lines scroll too, and no person did that.
-      if (clientHeight === this.height) this.atEnd = scrollHeight - clientHeight - scrollTop < 8
-    }, {passive: true, signal: this.ears.signal})
+    }, {signal})
+    this.el.addEventListener("scroll", () => this.scrolled(), {passive: true, signal})
     // Also when the page gets lower, eg for a keyboard or a card.
     this.size = new ResizeObserver(() => {
       this.height = this.el.clientHeight
-      this.toEnd()
+      this.follow()
     })
     this.size.observe(this.el)
-    this.toEnd()
+    this.updated()
   },
 
+  // After new words of a person comes a new answer.
   updated() {
-    const lines = this.el.querySelectorAll(".line-person").length
-    if (lines !== this.lines) this.atEnd = true
-    this.lines = lines
-    this.toEnd()
+    const asked = this.asked().length
+    if (asked !== this.before) this.to = "answer"
+    this.before = asked
+    this.follow()
   },
 
   destroyed() {
@@ -154,7 +152,25 @@ export const Lines = {
     this.size.disconnect()
   },
 
-  toEnd() {
-    if (this.atEnd) this.el.scrollTop = this.el.scrollHeight
+  asked() {
+    return [...this.el.querySelectorAll(".line-person")]
+  },
+
+  scrolled() {
+    const {scrollTop, scrollHeight, clientHeight} = this.el, {put} = this
+    // While the page gets lower or higher, the lines scroll too, and no person did that.
+    if (clientHeight !== this.height) return
+
+    if (Math.abs(scrollTop - put.top) < 1) this.to = put.to
+    else this.to = scrollHeight - clientHeight - scrollTop < 8 ? "end" : undefined
+  },
+
+  // The browser goes no further than to the end. So a short answer has its last line in sight.
+  follow() {
+    const {el, to} = this, answer = this.asked().at(-1)?.nextElementSibling
+    if (!to) return
+
+    el.scrollTop = to === "answer" && answer ? answer.offsetTop - el.firstElementChild.offsetTop : el.scrollHeight
+    this.put = {top: el.scrollTop, to}
   },
 }
