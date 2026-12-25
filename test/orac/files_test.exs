@@ -1443,6 +1443,26 @@ defmodule Orac.FilesTest do
       assert {tv.name, tv.hub.name} == {"TV", "Living Room TV"}
     end
 
+    # Home Assistant can have a group of its own with the lights of a room.
+    test "invariant: only the group of Orac has the name Lights, unless a person writes it into a file" do
+      files = %{
+        "home/kitchen/a.device" => "type: light\nentity: light.a\n",
+        "home/kitchen/b.device" => "type: light\nentity: light.b\n",
+        "home/kitchen/c.device" => "type: light\nentity: light.c\nname: Lights\n"
+      }
+
+      names = %{"light.a" => "Kitchen Lights", "light.b" => "Lights", "light.c" => "Lamp"}
+      %{messages: messages, things: things} = read(files, names)
+      assert messages == []
+
+      assert for({id, %Device{name: name}} <- Enum.sort(things), do: {id, name}) == [
+               {"home/kitchen/a", "Kitchen Lights"},
+               {"home/kitchen/b", "Kitchen Lights"},
+               {"home/kitchen/c", "Lights"},
+               {"home/kitchen/lights", "Lights"}
+             ]
+    end
+
     test "invariant: a name in a file stays as a person wrote it, and so does that of a thing for the whole house" do
       files = %{
         "home/Living Room/lamp.device" =>

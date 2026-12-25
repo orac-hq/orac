@@ -30,9 +30,6 @@ defmodule Orac.Files.FirstFile do
   # The integrations whose players take no key. Home Assistant only says what runs on them.
   @no_keys ~w(playstation_network)
 
-  # In each room, the tile that turns it off and the group with its lights have these names.
-  @kept ["off", "lights"]
-
   # The longest name of a file, in characters.
   @longest 50
 
@@ -111,7 +108,7 @@ defmodule Orac.Files.FirstFile do
     names = for one <- names, do: one |> Word.slug() |> String.slice(0, @longest) |> Word.slug()
 
     names
-    |> Enum.find(called(type, class), &(&1 not in [folder | @kept]))
+    |> Enum.find(called(type, class), &(&1 not in [folder | Word.kept()]))
     |> free(folder, taken)
   end
 
@@ -123,7 +120,7 @@ defmodule Orac.Files.FirstFile do
 
   @doc "This name, or the next one that a device can have in this folder. `taken` has the names that are there already."
   @spec free(name :: String.t(), folder :: String.t(), taken :: [String.t()]) :: String.t()
-  def free(name, folder, taken), do: Word.free(name, [folder | @kept] ++ taken)
+  def free(name, folder, taken), do: Word.free(name, [folder | Word.kept()] ++ taken)
 
   @doc "The text of the file. `beside` has the other things of the same device."
   @spec text(Inventory.thing(), type :: String.t() | nil, beside :: [Inventory.thing()]) ::

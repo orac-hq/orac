@@ -875,6 +875,13 @@ defmodule Orac.Files.FollowTest do
     end
   end
 
+  test "success: the other files still say where a thing is while nobody can read one of them" do
+    files = %{"home/loft/a.device" => {:error, :eacces}, "home/attic/lamp.device" => @lamp_file}
+    inventory = inventory(@both, [@lamp])
+    assert [%{path: "home/attic/lamp.device"}] = Follow.differences(files, inventory, %Memory{})
+    assert Follow.room_of(files, inventory, %Memory{}, "light.loft_lamp") == "home/loft"
+  end
+
   test "failure: while nobody can read a file, Orac writes none, because it can name the thing" do
     for text <- [{:error, :eacces}, "type: light\nname: K\xFCche"],
         do: assert(Follow.steps(%{"home/loft/a.device" => text}, inventory(@loft, [@lamp])) == [])

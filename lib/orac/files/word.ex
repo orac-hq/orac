@@ -8,6 +8,9 @@ defmodule Orac.Files.Word do
   # In a name that Orac makes from the name of a file, these have capitals.
   @capitals ~w(tv dvd pc)
 
+  # In each room, the tile that turns it off and the group with its lights have these names.
+  @kept ["off", "lights"]
+
   @doc "The word as Orac compares it, eg `\"hdmi 1\"` for `\"HDMI  1\"`."
   @spec plain(String.t()) :: String.t()
   def plain(word),
@@ -67,6 +70,26 @@ defmodule Orac.Files.Word do
     {letter, rest} = String.split_at(name, 1)
     if word == String.downcase(word), do: String.capitalize(letter) <> rest, else: name
   end
+
+  @doc """
+  The name that a thing shows in its room. It is empty for a thing that has the name of its room alone.
+
+  `rooms` has each name of that room. With none, the thing belongs to the whole house, and its name stays as it is. A thing
+  never gets one of the names that Orac keeps for itself in a room. So a thing with the name `Kitchen Lights` has all of it
+  there, and one that is only `Lights` has the name of the room in front.
+  """
+  @spec in_room(String.t(), rooms :: [String.t()]) :: String.t()
+  def in_room(name, []), do: name
+
+  def in_room(name, [room | _others] = rooms) do
+    [name | Enum.map(rooms, &without_room(name, &1))]
+    |> Enum.reject(&(slug(&1) in @kept))
+    |> Enum.min_by(&String.length/1, fn -> "#{room} #{name}" end)
+  end
+
+  @doc "The names that Orac keeps for itself in each room, as parts of an id."
+  @spec kept() :: [String.t()]
+  def kept, do: @kept
 
   @doc "This name for a file, or the same one with a number, eg `\"lamp-2\"`, when it is taken."
   @spec free(String.t(), taken :: [String.t()]) :: String.t()

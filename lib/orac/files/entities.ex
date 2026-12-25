@@ -39,9 +39,11 @@ defmodule Orac.Files.Entities do
 
   @doc """
   Every entity ID that stands in a text, outside the notes. It counts also in a line that nobody can read, or in one of a file
-  that is in the wrong folder.
+  that is in the wrong folder. A file that nobody can read names nothing.
   """
-  @spec named(String.t()) :: [String.t()]
+  @spec named(String.t() | {:error, File.posix()}) :: [String.t()]
+  def named({:error, _reason}), do: []
+
   def named(text) do
     for {line, _number} <- Text.lines(text),
         [line | _note] = String.split(line, ~r/(^| )#/, parts: 2),

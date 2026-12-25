@@ -179,10 +179,7 @@ defmodule Orac.Files.Device do
   defp name(_source, %{name: {name, _line}}, _prefixes, _hub, _names), do: name
 
   defp name(source, fields, prefixes, hub, names) do
-    name = known_name(fields, hub, names)
-    short = for prefix <- prefixes, do: Word.without_room(name, prefix)
-
-    case Enum.min_by([name | short], &String.length/1) do
+    case fields |> known_name(hub, names) |> Word.in_room(prefixes) do
       "" -> Word.title(source.name)
       name -> name
     end

@@ -57,6 +57,22 @@ defmodule Orac.Files.WordTest do
     assert Word.without_room("lofty lamp", "Loft") == "lofty lamp"
   end
 
+  test "success: a thing shows the shortest name in its room, and never one of Orac's own two" do
+    assert Word.in_room("Loft Lamp", ["Attic", "Loft"]) == "Lamp"
+    assert Word.in_room("Loft Lamp", []) == "Loft Lamp"
+    assert Word.in_room("Loft", ["Loft"]) == ""
+    assert Word.in_room("", ["Loft"]) == ""
+
+    for {name, shown} <- [
+          {"Loft lights", "Loft lights"},
+          {"Lights", "Loft Lights"},
+          {"OFF", "Loft OFF"}
+        ] do
+      assert Word.in_room(name, ["Loft", "Attic"]) == shown
+      assert Word.in_room(name, []) == name
+    end
+  end
+
   test "success: a name that is taken gets the first number that is free" do
     assert Word.free("lamp", ["lamp-2"]) == "lamp"
     assert Word.free("lamp", ["lamp"]) == "lamp-2"
