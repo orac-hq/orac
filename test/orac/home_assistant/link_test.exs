@@ -6,6 +6,7 @@ defmodule Orac.HomeAssistant.LinkTest do
   alias Orac.HomeAssistant.{Inventory, Link}
   alias Orac.HomeAssistantServer, as: Server
   alias Orac.House.Keyboard
+  alias Orac.Weather
 
   @quick [retry: 5, retry_after_refusal: 5]
 
@@ -346,6 +347,64 @@ defmodule Orac.HomeAssistant.LinkTest do
       assert_receive {:home_assistant, {:inventory, inventory}}
       inventory
     end
+  end
+
+  describe "the country and the time zone" do
+    @describetag :capture_log
+
+    test "success: soon after it is up, the house hears both, and nothing else of the settings" do
+      connect_and_wait()
+      assert_receive {:home_assistant, {:region, region}}
+      assert region == %{country: "GB", time_zone: "Europe/London"}
+    end
+
+    test "success: it hears when somebody changes them, also that there is no country" do
+      session = connect_and_wait()
+      assert_receive {:home_assistant, {:region, %{country: "GB"}}}
+      Server.change_settings(session, %{"country" => nil, "time_zone" => "Asia/Tokyo"})
+      assert_receive {:home_assistant, {:region, %{country: nil, time_zone: "Asia/Tokyo"}}}
+    end
+
+    test "failure: when Home Assistant does not say them, the log says so" do
+      log =
+        capture_log(fn ->
+          connect_and_wait(lists: %{"settings" => :refused})
+          has_answers()
+        end)
+
+      assert log =~ "Home Assistant does not say in which country it is:"
+      assert log =~ "Unknown error"
+      refute_received {:home_assistant, {:region, _region}}
+    end
+
+    test "invariant: the log has nothing of these settings" do
+      log_from(Link, :debug)
+
+      log =
+        capture_log([level: :debug], fn ->
+          connect_and_wait()
+          has_answers()
+        end)
+
+      assert_received {:home_assistant, {:region, _region}}
+      for word <- ["Lamp Street", "Europe/London", "latitude"], do: refute(log =~ word)
+    end
+
+    # The answers come in the order of the questions, so the link has those to its own ones by then.
+    defp has_answers,
+      do: {:ok, _area} = Link.ask(link(), "config/area_registry/create", %{name: "Attic"})
+  end
+
+  test "success: Orac reads the weather through the link" do
+    now = %{state: "rainy", attributes: %{"temperature" => 7, "supported_features" => 2}}
+    connect_and_wait(states: [state("weather.lamp_street_7", now)])
+
+    assert Weather.read(&Link.ask(link(), &1, &2)) ==
+             {:ok,
+              %Weather{
+                now: %{sky: "rain", temperature: 7},
+                hours: [%{time: ~N[2026-02-03 21:00:00], sky: "fog"}]
+              }}
   end
 
   describe "other rooms" do

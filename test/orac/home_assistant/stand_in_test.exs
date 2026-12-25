@@ -3,6 +3,7 @@ defmodule Orac.HomeAssistant.StandInTest do
 
   alias Orac.HomeAssistant.StandIn
   alias Orac.House.{Key, Keyboard, Plan, Server, TypedText}
+  alias Orac.Weather
 
   setup %{test: test} do
     house = Module.concat(test, House)
@@ -827,6 +828,25 @@ defmodule Orac.HomeAssistant.StandInTest do
       assert_receive {:home_assistant, {:inventory, inventory}}
       inventory
     end
+  end
+
+  test "success: the house is in Great Britain, and it has a forecast that Orac can read", %{
+    test: test
+  } do
+    link = start_alone(test, [den()])
+    assert_receive {:home_assistant, {:region, %{country: "GB"}}}
+
+    assert {:ok,
+            %{now: now, hours: [_ | _], days: [%{temperature: 9.2, lowest: 2.8} | _]} = weather} =
+             Weather.read(&StandIn.ask(link, &1, &2))
+
+    assert %{wind: 13.7, wind_from: "south-west", humidity: 81} = now
+
+    assert weather.units == %{
+             temperature: "degrees Celsius",
+             rain: "millimetres",
+             wind: "kilometres per hour"
+           }
   end
 
   describe "the states of rooms that are not in the house" do

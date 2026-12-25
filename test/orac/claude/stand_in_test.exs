@@ -59,6 +59,19 @@ defmodule Orac.Claude.StandInTest do
     assert %{text: "Once upon a time" <> _story} = List.last(until(:ready).lines)
   end
 
+  test "success: it says what time it is, and what the app has of the weather", %{chat: chat} do
+    :ok = Chat.say(chat, "What time is it?", nil)
+
+    assert %{text: "It is Tuesday, 3 February 2026, 20:00, in the time zone" <> _name} =
+             List.last(until(:ready).lines)
+
+    :ok = Chat.say(chat, "How is the weather?", nil)
+    gives_weather()
+
+    assert [%{kind: :person}, %{text: "One moment."}, %{text: "Now: rain, temperature 7"}] =
+             Enum.take(until(:ready).lines, -3)
+  end
+
   test "failure: each thing that can go wrong has a word", %{chat: chat} do
     for {text, reason} <- [
           {"no key", :no_key},
@@ -98,7 +111,8 @@ defmodule Orac.Claude.StandInTest do
 
   # Its answer to the first message of a conversation.
   defp hears(text, rooms, {medium, _room_id} = person) do
-    said = %{role: "user", content: Prompt.message(text, rooms, person)}
+    moment = %{time: ~N[2026-02-03 20:00:00], zone: "Europe/London", country: "GB"}
+    said = %{role: "user", content: Prompt.message(text, rooms, person, moment)}
     request = %{system: Prompt.system(rooms, medium), messages: [said]}
     StandIn.answer(request, fn _word -> :ok end, word_time: 0)
   end

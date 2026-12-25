@@ -90,6 +90,9 @@ defmodule Orac.HomeAssistant.StandIn do
 
   Each room is an area, and each thing is in the area of the room that it was in at first. So a file that somebody moves to
   another room makes a difference, as with the real one. Orac can put a thing into another area here, and it can make one.
+
+  The house is in Great Britain, and its clock is the one of this computer. It has a forecast of the weather
+  (`Orac.HomeAssistant.MadeUpWeather`).
   """
 
   @behaviour Orac.HomeAssistant
@@ -98,7 +101,8 @@ defmodule Orac.HomeAssistant.StandIn do
 
   require Logger
 
-  alias Orac.{Files.Word, Harmony, HomeAssistant.Inventory}
+  alias Orac.{Files.Word, Harmony}
+  alias Orac.HomeAssistant.{Inventory, MadeUpWeather}
   alias Orac.House.{Appliance, Key, OnOff, Plan, TypedText}
 
   @services ~w(turn_on turn_off send_command volume_set volume_mute select_source webostv.button media_play media_pause
@@ -306,6 +310,7 @@ defmodule Orac.HomeAssistant.StandIn do
   def handle_continue(:report_all, state) do
     report(state, Map.keys(state.reports))
     tell(state, :up)
+    tell(state, {:region, %{country: "GB", time_zone: nil}})
     tell(state, {:inventory, state.inventory})
     {:noreply, state}
   end
@@ -341,6 +346,18 @@ defmodule Orac.HomeAssistant.StandIn do
     state = put_in(state.inventory.things, [%{thing | area: area, own_area?: true} | others])
     tell(state, {:inventory, state.inventory})
     {:reply, {:ok, %{}}, state}
+  end
+
+  # The questions about the weather. The real one gives all its entities here.
+  def handle_call({:ask, "get_states", _nothing}, _from, state),
+    do: {:reply, {:ok, MadeUpWeather.states(DateTime.utc_now())}, state}
+
+  def handle_call({:ask, "config/entity_registry/list", _nothing}, _from, state),
+    do: {:reply, {:ok, []}, state}
+
+  def handle_call({:ask, "call_service", %{service: "get_forecasts"} = fields}, _from, state) do
+    %{service_data: %{type: type}} = fields
+    {:reply, {:ok, MadeUpWeather.forecast(type, DateTime.utc_now())}, state}
   end
 
   def handle_call({:states, _plans}, _from, %{answering?: false} = state),

@@ -16,13 +16,29 @@ defmodule Orac.HomeAssistantServer do
   with `hold_lists/1` nobody gets an answer about them until `answer_lists/1`.
 
   Anna has signed in here. With `"people"` in `lists`, she is an administrator, and these are the people of the house.
+
+  The house is in Great Britain. With `"settings"` in `lists`, it has other settings, or none with `:refused`. Each `weather`
+  has fog at 21:00.
   """
 
   @behaviour Plug
 
   @token "a.good.token"
 
+  @settings %{
+    "country" => "GB",
+    "time_zone" => "Europe/London",
+    "location_name" => "Lamp Street 7",
+    "latitude" => 1.25,
+    "longitude" => 2.5,
+    "language" => "en",
+    "version" => "2026.12.3"
+  }
+
   def token, do: @token
+
+  @doc "What Home Assistant says about itself and the house."
+  def settings(lists), do: Map.get(lists, "settings", @settings)
 
   @doc "Starts the server for a test, on a port or on a file, and gives its address."
   def start(states, on \\ :port, lists \\ %{}) do
@@ -48,6 +64,9 @@ defmodule Orac.HomeAssistantServer do
   @doc "Gives one of the lists other entries. The session hears `what` happened, eg `%{action: \"remove\", area_id: \"loft\"}`."
   def change_list(session, list, entries, what),
     do: send(session, {:change_list, list, entries, what})
+
+  @doc "Gives Home Assistant other settings. The session hears of it."
+  def change_settings(session, settings), do: send(session, {:change_settings, settings})
 
   @doc "From now on, this session has an error for each question about the lists."
   def refuse_lists(session), do: send(session, :refuse_lists)
@@ -109,6 +128,12 @@ defmodule Orac.HomeAssistantServer do
       {:push, text(%{id: 1, type: "event", event: event}), %{state | lists: lists}}
     end
 
+    def handle_info({:change_settings, settings}, state) do
+      event = %{event_type: "core_config_updated", data: settings}
+      lists = Map.put(state.lists, "settings", settings)
+      {:push, text(%{id: 1, type: "event", event: event}), %{state | lists: lists}}
+    end
+
     def handle_info(:hold_lists, state), do: {:ok, %{state | held: []}}
 
     def handle_info(:answer_lists, state),
@@ -140,6 +165,15 @@ defmodule Orac.HomeAssistantServer do
 
     defp answer(%{"type" => "get_states", "id" => id}, state),
       do: {:push, result(id, state.states), state}
+
+    defp answer(
+           %{"type" => "get_config", "id" => id},
+           %{lists: %{"settings" => :refused}} = state
+         ),
+         do: {:push, error(id, "unknown_error", "Unknown error"), state}
+
+    defp answer(%{"type" => "get_config", "id" => id}, state),
+      do: {:push, result(id, HomeAssistantServer.settings(state.lists)), state}
 
     defp answer(%{"type" => "subscribe_events", "id" => id}, state),
       do: {:push, result(id, nil), state}
@@ -189,6 +223,17 @@ defmodule Orac.HomeAssistantServer do
     # For an error that it did not expect, Home Assistant gives the words of that error.
     defp answer(%{"type" => "call_service", "service" => "crash", "id" => id}, state),
       do: {:push, error(id, "unknown_error", "readexactly() called"), state}
+
+    # Home Assistant gives the answer of an action only when the question wants it.
+    defp answer(
+           %{"type" => "call_service", "service" => "get_forecasts", "return_response" => true} =
+             message,
+           state
+         ) do
+      %{"id" => id, "target" => %{"entity_id" => entity}} = message
+      forecast = [%{datetime: "2026-02-03T21:00:00", condition: "fog"}]
+      {:push, result(id, %{context: %{}, response: %{entity => %{forecast: forecast}}}), state}
+    end
 
     defp answer(%{"type" => "call_service", "id" => id} = message, state) do
       send(state.test, {:asked, message})

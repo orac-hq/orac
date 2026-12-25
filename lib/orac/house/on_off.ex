@@ -29,7 +29,7 @@ defmodule Orac.House.OnOff do
   push and no key does anything there, and it is in no group. An outlet works at once.
   """
 
-  alias Orac.{Files, House}
+  alias Orac.{Clock, Files, House}
   alias Orac.Files.Type
   alias Orac.House.{Appliance, Key, Light, Panel, Wanted}
 
@@ -466,7 +466,7 @@ defmodule Orac.House.OnOff do
   # A thing goes off with its last part. When one of those that are on has no time, nobody knows when that is.
   defp off_at(thing, known) do
     moments = for part <- acting(thing), on?(part, known), do: goes_off(part, known)
-    if moments != [] and nil not in moments, do: moments |> Enum.max(DateTime) |> by_the_clock()
+    if moments != [] and nil not in moments, do: moments |> Enum.max(DateTime) |> Clock.at()
   end
 
   # Orac sends one "off" when the time is over. If the part stays on after it, that is all, until nobody can reach it for a
@@ -481,14 +481,6 @@ defmodule Orac.House.OnOff do
   # What Home Assistant says, also when it only guesses at that.
   defp on?(part, known),
     do: known.linked? and match?(%{state: "on", away?: false}, report(part, known))
-
-  # The variable `TZ` says which clock the house has, as for `Orac.Claude.Spending`.
-  defp by_the_clock(moment) do
-    moment
-    |> DateTime.to_unix()
-    |> :calendar.system_time_to_local_time(:second)
-    |> NaiveDateTime.from_erl!()
-  end
 
   # ---- The keys
 

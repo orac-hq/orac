@@ -279,6 +279,10 @@ defmodule Orac.House do
   @spec rooms(GenServer.server()) :: [Room.t()]
   def rooms(server \\ Server), do: Orac.call(server, :rooms)
 
+  @doc "The country and the time zone of the house, as Home Assistant has them. They are `nil` until it has said them."
+  @spec region(GenServer.server()) :: Orac.HomeAssistant.region()
+  def region(server \\ Server), do: Orac.call(server, :region)
+
   @doc "Whether the house has something on which a person can type a text (`send_text/3`), eg an Apple TV or a Roku."
   @spec takes_texts?(GenServer.server()) :: boolean()
   def takes_texts?(server \\ Server), do: Orac.call(server, :takes_texts?)

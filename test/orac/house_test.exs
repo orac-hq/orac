@@ -52,6 +52,15 @@ defmodule Orac.HouseTest do
       assert House.press("home/the-den", :ok, house) == {:error, :no_answer}
     end
 
+    test "success: they can ask for the country, as soon as Home Assistant has said it", %{
+      test: test
+    } do
+      house = start_house(test)
+      assert House.region(house) == %{country: nil, time_zone: nil}
+      say(house, {:region, %{country: "GB", time_zone: nil}})
+      assert House.region(house) == %{country: "GB", time_zone: nil}
+    end
+
     test "failure: a room whose hub is not in Home Assistant takes no key", %{test: test} do
       house = start_house(test, activity: "Watch Films")
       say(house, {:missing, remote()})

@@ -23,6 +23,7 @@ defmodule Orac.HomeAssistant.Wire do
           | {:gone, String.t()}
           | {:removed, area_id_or_entity :: String.t()}
           | :other_lists
+          | :other_settings
           | {:answer, pos_integer(),
              {:ok, term()} | {:error, String.t() | {:unexpected, String.t()}}}
           | {:pong, pos_integer()}
@@ -51,6 +52,19 @@ defmodule Orac.HomeAssistant.Wire do
   @spec follow_list(pos_integer(), which()) :: map()
   def follow_list(id, list),
     do: %{id: id, type: "subscribe_events", event_type: @lists[list] <> "_updated"}
+
+  @doc "Asks for the settings of Home Assistant. `region/1` reads them."
+  @spec settings(pos_integer()) :: map()
+  def settings(id), do: %{id: id, type: "get_config"}
+
+  @doc "Asks for each change of them from now on."
+  @spec follow_settings(pos_integer()) :: map()
+  def follow_settings(id),
+    do: %{id: id, type: "subscribe_events", event_type: "core_config_updated"}
+
+  @doc "The country and the time zone in these settings, and nothing else of them."
+  @spec region(map()) :: HomeAssistant.region()
+  def region(settings), do: %{country: settings["country"], time_zone: settings["time_zone"]}
 
   @doc "Asks anything else that the API has."
   @spec question(pos_integer(), type :: String.t(), fields :: map()) :: map()
@@ -128,6 +142,9 @@ defmodule Orac.HomeAssistant.Wire do
 
   def read(%{"type" => "event", "event" => %{"event_type" => type}}) when type in @changes,
     do: :other_lists
+
+  def read(%{"type" => "event", "event" => %{"event_type" => "core_config_updated"}}),
+    do: :other_settings
 
   def read(_message), do: :of_no_use
 

@@ -24,7 +24,9 @@ defmodule Orac.Chat.Aloud do
   another way, or it says why this does not work.
   """
   @spec knows?(Prompt.outcome()) :: boolean()
-  def knows?({kind, _rooms_or_why}) when kind in [:rooms, :room, :wrong], do: false
+  def knows?({kind, _what_claude_asked_for}) when kind in [:rooms, :room, :weather, :wrong],
+    do: false
+
   def knows?({:limit, _keys, _most}), do: false
   def knows?({:refused, reason}), do: reason == :no_answer
   def knows?({:pressed, %{end: {:refused, reason}}}), do: reason == :no_answer

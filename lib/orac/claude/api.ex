@@ -36,8 +36,8 @@ defmodule Orac.Claude.Api do
   # The least of all. A remote control has to answer fast, and there is little to think about.
   @effort "low"
 
-  # In tokens, with what Claude thinks. An answer of the chat needs some hundred.
-  @longest_answer 4_000
+  # In tokens, with what Claude thinks. Most answers of the chat need some hundred, and a long letter some thousand.
+  @longest_answer 8_000
 
   # The API keeps what comes before such a mark in its cache, and the next request then costs much less. One hour costs
   # more at first than five minutes, but a remote control gets its messages here and there in an evening. A chat lives

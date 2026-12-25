@@ -3,8 +3,10 @@ defmodule Orac.Chat.PromptTest do
 
   alias Orac.Chat.{Call, Prompt}
   alias Orac.House.State
+  alias Orac.Weather
 
   @no_page "No page of a room is open."
+  @moment %{time: ~N[2026-02-03 20:00:00], zone: "Europe/London", country: "GB"}
 
   describe "what Claude knows of the made-up house" do
     setup do
@@ -55,33 +57,147 @@ defmodule Orac.Chat.PromptTest do
     # Claude could say such a name to the person.
     test "invariant: the systems behind the rooms have no name there", %{on: rooms} do
       for medium <- [:page, :voice] do
-        look = Prompt.result("call_1", {:rooms, rooms}, medium)
-        [%{text: house}, _hello] = Prompt.message("Hello", rooms, {medium, nil})
+        look = result({:rooms, rooms}, medium)
+        no_weather = for why <- [:none, :no_answer], do: result({:weather, {:error, why}}, medium)
+        [%{text: house}, _hello] = Prompt.message("Hello", rooms, {medium, nil}, @moment)
         tools = Jason.encode!(Prompt.tools(medium))
 
-        for text <- [Prompt.system(rooms, medium), tools, look.content, house],
+        for text <-
+              [Prompt.system(rooms, medium), tools, house] ++
+                Enum.map([look | no_weather], & &1.content),
             name <- ["home assistant", "harmony", "logitech", "hub", "entity", "sonos"],
             do: refute(String.downcase(text) =~ name)
       end
     end
   end
 
+  # By voice, Claude has to say when it wants to go on after a button.
   test "invariant: the app can read a call of each tool, and both kinds of chat have the same ones" do
     for %{name: name} <- Prompt.tools(:page) do
       call = read(name, %{}, [])
       refute (call.why || "") =~ "no tool"
     end
 
-    shapes = fn medium -> for tool <- Prompt.tools(medium), do: Map.delete(tool, :description) end
-    assert shapes.(:page) == shapes.(:voice)
+    fields = fn medium ->
+      for %{name: name, input_schema: schema} <- Prompt.tools(medium),
+          do: {name, schema.properties |> Map.keys() |> Enum.sort()}
+    end
+
+    assert fields.(:page) == [
+             {"look", [:room]},
+             {"push_tile", [:room, :tile]},
+             {"press_keys", [:device, :keys, :room]},
+             {"weather", []}
+           ]
+
+    assert fields.(:voice) == [
+             {"look", [:room]},
+             {"push_tile", [:more_to_answer, :room, :tile]},
+             {"press_keys", [:device, :keys, :more_to_answer, :room]},
+             {"weather", []}
+           ]
   end
 
-  test "invariant: both kinds of chat tell Claude that it is an AI, and that children can talk to it" do
+  # A person talks to Orac, and not to Claude.
+  test "invariant: both kinds of chat say that this is Orac, an AI that runs on Claude, and that children talk to it" do
     for medium <- [:page, :voice] do
-      words = Prompt.system([], medium)
-      assert words =~ "You are Claude, an AI from Anthropic, and"
-      assert words =~ "If they ask who or what you are, say so."
+      words = in_one_line(medium)
+
+      assert words =~
+               "You are Orac, the assistant of this home. You are an AI, and you run on Claude from Anthropic."
+
+      assert words =~ "If they ask who or what you are, say that."
       assert words =~ "Everybody at home can talk to you, children too"
+      refute words =~ "You are Claude"
+    end
+  end
+
+  test "invariant: Claude hears what it cannot do, and that it must not guess" do
+    for medium <- [:page, :voice],
+        words <- [
+          "For a question about the weather here, call weather. Never guess it.",
+          "You cannot look anything up yet.",
+          "You cannot set a timer or an alarm, keep a list, send a message, buy something, or do anything later.",
+          "say that you cannot call it for them"
+        ],
+        do: assert(in_one_line(medium) =~ words)
+  end
+
+  defp in_one_line(medium), do: [] |> Prompt.system(medium) |> String.replace(~r/\s+/, " ")
+
+  describe "the time" do
+    test "success: each message begins with the day, the time, the time zone and the country" do
+      for person <- [{:page, nil}, {:voice, nil}] do
+        assert ["<house>", clock, _where, "</house>"] = message([], person, @moment)
+
+        assert clock ==
+                 "It is Tuesday, 3 February 2026, 20:00, in the time zone Europe/London. The country is GB."
+      end
+    end
+
+    test "success: with no country in Home Assistant, the message has none" do
+      assert [_house, clock | _rest] =
+               message([], {:page, nil}, %{@moment | country: nil, zone: "UTC+01:00"})
+
+      assert clock == "It is Tuesday, 3 February 2026, 20:00, in the time zone UTC+01:00."
+    end
+  end
+
+  describe "the weather" do
+    test "success: Claude reads it in words, from the time of the house on" do
+      hours =
+        for hour <- [19, 20], do: %{time: NaiveDateTime.new!(2026, 2, 3, hour, 0, 0), sky: "rain"}
+
+      weather = %Weather{now: %{temperature: 7}, hours: hours}
+
+      assert result({:weather, {:ok, weather}}, :page) == %{
+               type: "tool_result",
+               tool_use_id: "call_1",
+               content: """
+               The weather at this home.
+               Now: temperature 7
+               Today, Tuesday 3 February, by the hour:
+                 20:00 rain\
+               """
+             }
+    end
+
+    test "failure: with none, Claude hears to say so in one sentence" do
+      for {why, words} <- [
+            none: "This home has no weather forecast.",
+            no_answer: "The forecast of this home does not answer now."
+          ] do
+        assert %{is_error: true, content: content} = result({:weather, {:error, why}}, :page)
+        assert content == words <> " Say that in one sentence, and do not guess."
+      end
+    end
+  end
+
+  # Only the words of its next answer are spoken then.
+  test "invariant: by voice, Claude hears that nobody has heard anything yet, when it goes on after a call" do
+    reminder =
+      "\n\nThe person has heard nothing of you yet. Now answer all that they asked, without what became of the buttons: " <>
+        "the app says that itself."
+
+    weather = {:weather, {:ok, %Weather{now: %{temperature: 7}}}}
+
+    for {call, outcome, reminds?} <- [
+          {%{act: :look}, {:rooms, []}, true},
+          {%{act: :weather}, weather, true},
+          {%{act: :weather}, {:weather, {:error, :none}}, true},
+          {%{act: :press, more?: true}, {:pushed, :on}, true},
+          {%{act: :press, more?: true}, :said_no, true},
+          {%{act: :press, more?: true}, :new_message, false},
+          {%{act: :press}, {:pushed, :on}, false}
+        ] do
+      call = struct!(Call, Map.put(call, :id, "call_1"))
+      %{content: page} = Prompt.result(call, outcome, :page, @moment.time)
+      %{content: voice} = Prompt.result(call, outcome, :voice, @moment.time)
+
+      assert {call.act, outcome, String.ends_with?(voice, reminder)} ==
+               {call.act, outcome, reminds?}
+
+      refute page =~ "has heard nothing"
     end
   end
 
@@ -92,7 +208,7 @@ defmodule Orac.Chat.PromptTest do
 
     for {words, medium} <- [
           {"The app speaks your words\naloud, and the person sees no screen.", voice},
-          {"After your calls, the app itself says in a few words what went on or off", voice},
+          {"After it, the app itself says in a few words what went on or off", voice},
           {"Then it asks them aloud, and it hears the\n  answer itself.", voice},
           {"The app then asks them itself, with a button, and waits for their touch.", page}
         ],
@@ -112,8 +228,8 @@ defmodule Orac.Chat.PromptTest do
              "For that, call the tool again, and say that the app needs their touch on its button.",
            "Not done. The person said something new, and it comes next."}
         ] do
-      assert Prompt.result("call_1", outcome, :page).content == page
-      assert Prompt.result("call_1", outcome, :voice).content == voice
+      assert result(outcome, :page).content == page
+      assert result(outcome, :voice).content == voice
     end
   end
 
@@ -205,7 +321,7 @@ defmodule Orac.Chat.PromptTest do
 
     # It goes out only when a person asks for it.
     test "invariant: nothing else that Claude reads has these words", %{room: room} do
-      all = Prompt.result("call_1", {:rooms, [room]}, :page).content
+      all = result({:rooms, [room]}, :page).content
       message = [room] |> lines(room.id) |> Enum.join("\n")
 
       for text <- [Prompt.system([room], :page), message, all],
@@ -215,8 +331,8 @@ defmodule Orac.Chat.PromptTest do
 
     # What a look at this room has more than a look at all rooms.
     defp plays(room) do
-      all = Prompt.result("call_1", {:rooms, [room]}, :page).content
-      one = Prompt.result("call_1", {:room, room}, :page).content
+      all = result({:rooms, [room]}, :page).content
+      one = result({:room, room}, :page).content
       String.split(one, "\n") -- String.split(all, "\n")
     end
   end
@@ -281,7 +397,7 @@ defmodule Orac.Chat.PromptTest do
 
     test "success: a look says of each one what it does, and the keys that work now" do
       words =
-        Prompt.result("call_1", {:rooms, lit(barn(), %{"light.barn_stairs" => %{}})}, :page).content
+        result({:rooms, lit(barn(), %{"light.barn_stairs" => %{}})}, :page).content
 
       assert words =~ "\n  Stairs (home/the-barn/stairs) is on: power_on power_off\n"
 
@@ -294,13 +410,13 @@ defmodule Orac.Chat.PromptTest do
       gone =
         Map.put(barn_reports(), "light.barn_stairs", %{state: "unavailable", attributes: %{}})
 
-      words = Prompt.result("call_1", {:rooms, with_reports(barn(), gone)}, :page).content
+      words = result({:rooms, with_reports(barn(), gone)}, :page).content
       assert words =~ "\n  Stairs (home/the-barn/stairs) does not answer: \n"
     end
 
     test "failure: of a switch that nobody has named, Claude hears that, and that no key works" do
       rooms = lit(barn(), %{"switch.barn_gate" => %{}})
-      look = Prompt.result("call_1", {:rooms, rooms}, :page).content
+      look = result({:rooms, rooms}, :page).content
 
       for words <- [Prompt.system(rooms, :page), look] do
         assert words =~
@@ -311,7 +427,7 @@ defmodule Orac.Chat.PromptTest do
       refute rooms |> lines(nil) |> Enum.join() =~ "Gate"
 
       assert %{is_error: true, content: "Nothing went out. Nobody has said yet what it" <> _} =
-               Prompt.result("call_1", {:refused, :not_named}, :page)
+               result({:refused, :not_named}, :page)
     end
 
     # A light can be away at the start of a conversation, and no word of before may change later.
@@ -346,14 +462,21 @@ defmodule Orac.Chat.PromptTest do
   defp read(name, input, rooms),
     do: Call.read(%{"id" => "call_1", "name" => name, "input" => input}, rooms)
 
+  defp result(outcome, medium),
+    do: Prompt.result(%Call{id: "call_1", act: :press}, outcome, medium, @moment.time)
+
   # The state of the rooms, line by line, as it comes with a message.
   defp house(house, open), do: house |> House.rooms() |> lines(open)
 
   defp lines(rooms, open, now \\ ~N[2026-02-03 20:00:00]) do
-    [%{text: words}, %{text: "Hello"}] = Prompt.message("Hello", rooms, {:page, open}, now)
-    ["<house>" | lines] = String.split(words, "\n")
+    ["<house>", _clock | lines] = message(rooms, {:page, open}, %{@moment | time: now})
     ["</house>" | lines] = Enum.reverse(lines)
     Enum.reverse(lines)
+  end
+
+  defp message(rooms, person, moment) do
+    [%{text: words}, %{text: "Hello"}] = Prompt.message("Hello", rooms, person, moment)
+    String.split(words, "\n")
   end
 
   # The rooms with all their devices, each one in this state.

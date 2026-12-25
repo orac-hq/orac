@@ -17,6 +17,8 @@ defmodule Orac.HomeAssistant do
     sees. It comes with the states of all, eg before the first `:up`, and when one of them is new or has another name.
   - `{:inventory, inventory}`: its areas and what is in them, as `Orac.HomeAssistant.Inventory` says. It comes soon after each
     `:up`, and each time Home Assistant has changed its lists, or a thing has another name. Often nothing in it is of use here.
+  - `{:region, region}`: its country and its time zone. It comes soon after each `:up`, and when somebody changes its settings.
+    Nothing else of these settings comes out of the link. They also have the name of the house, and its place on the map.
 
   Each action brings `:done` or `:refused`, unless the link goes down first.
 
@@ -33,6 +35,9 @@ defmodule Orac.HomeAssistant do
           optional(:since) => DateTime.t() | nil
         }
 
+  @typedoc "Where the house is, eg `%{country: \"GB\", time_zone: \"Europe/London\"}`. A house can have no country."
+  @type region :: %{country: String.t() | nil, time_zone: String.t() | nil}
+
   @typedoc "The report of each entity, by its id."
   @type reports :: %{(entity :: String.t()) => report()}
 
@@ -45,6 +50,7 @@ defmodule Orac.HomeAssistant do
           | {:refused, action(), term()}
           | {:names, %{String.t() => String.t()}}
           | {:inventory, Orac.HomeAssistant.Inventory.t()}
+          | {:region, region()}
 
   @typedoc "Why there is no answer. `:down`: Home Assistant does not answer. The others are as those of `:refused`."
   @type trouble :: :down | String.t() | {:unexpected, String.t()}

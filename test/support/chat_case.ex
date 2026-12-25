@@ -10,6 +10,9 @@ defmodule Orac.ChatCase do
   - `answers/2`, `calls/2` and `ends/2` end the answer: with a text, with calls of tools, or with anything else.
 
   `until/1` waits until the chat is in a state, and gives it as a page gets it. `let_pass/2` lets time pass for the chat.
+
+  It is always 20:00 on Tuesday, 3 February 2026. The test is Home Assistant too, for the questions of the chat about the
+  weather: `asked_home_assistant/0` waits for the next one, and `gives_weather/1` answers all of them.
   """
 
   use ExUnit.CaseTemplate
@@ -17,6 +20,10 @@ defmodule Orac.ChatCase do
   alias Orac.{Chat, House, TestClock}
 
   @behaviour Orac.Claude
+
+  @now %{"temperature" => 7, "temperature_unit" => "°C", "supported_features" => 2}
+  @forecast {"weather.lamp_street", "rainy",
+             [%{"datetime" => "2026-02-03T21:00:00", "condition" => "fog", "temperature" => 5}]}
 
   using do
     quote do
@@ -32,7 +39,16 @@ defmodule Orac.ChatCase do
   `:clock`, time stands still in the chat until the test lets it pass.
   """
   def start_chat(id, opts) do
-    defaults = [id: id, claude: {__MODULE__, self()}, clock: TestClock.new(:chat)]
+    test = self()
+
+    defaults = [
+      id: id,
+      claude: {__MODULE__, test},
+      clock: TestClock.new(:chat),
+      now: fn -> ~N[2026-02-03 20:00:00] end,
+      ask: &ask(test, &1, &2)
+    ]
+
     start_supervised!({Chat.Server, Keyword.merge(defaults, opts)})
     %Chat{} = Chat.open(id)
     id
@@ -42,6 +58,33 @@ defmodule Orac.ChatCase do
   def answer(request, tell, test) do
     send(test, {:asked, self(), request})
     speak(tell, test)
+  end
+
+  defp ask(test, type, fields) do
+    send(test, {:asks_home_assistant, self(), type, fields})
+
+    receive do
+      {:home_assistant_says, answer} -> answer
+    end
+  end
+
+  @doc "Waits for the next question of the chat to Home Assistant, and gives the process that waits for the answer."
+  def asked_home_assistant do
+    assert_receive {:asks_home_assistant, pid, _type, _fields}
+    pid
+  end
+
+  @doc "Answers the questions of the chat about the weather: it rains, and at 21:00 there is fog. A house can also have none."
+  def gives_weather(forecasts \\ [@forecast]) do
+    states =
+      for {entity, says, _hours} <- forecasts,
+          do: %{"entity_id" => entity, "state" => says, "attributes" => @now}
+
+    hours =
+      for {entity, _says, hours} <- forecasts, into: %{}, do: {entity, %{"forecast" => hours}}
+
+    for answer <- [states, []] ++ List.duplicate(%{"response" => hours}, length(forecasts)),
+        do: send(asked_home_assistant(), {:home_assistant_says, {:ok, answer}})
   end
 
   defp speak(tell, test) do
@@ -82,6 +125,12 @@ defmodule Orac.ChatCase do
   @doc "Ends the answer with calls: the name of a tool and its input, each. Their ids are `\"call_1\"` and so on."
   def calls(claude, calls),
     do: ends(claude, {:ok, %{content: blocks(calls), stop_reason: "tool_use"}})
+
+  @doc "The same, with these words before the calls."
+  def says_and_calls(claude, text, calls) do
+    text = %{"type" => "text", "text" => text}
+    ends(claude, {:ok, %{content: [text | blocks(calls)], stop_reason: "tool_use"}})
+  end
 
   @doc "Ends the answer. The chat has it by then, so a clock that goes on after this finds what the chat waits for."
   def ends(%{pid: pid}, answer) do

@@ -53,7 +53,7 @@ defmodule Orac.Claude.ApiTest do
 
       assert body == %{
                "model" => "claude-opus-5-6",
-               "max_tokens" => 4_000,
+               "max_tokens" => 8_000,
                "stream" => true,
                "system" => [
                  %{

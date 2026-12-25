@@ -6,8 +6,7 @@ defmodule Orac.Claude.Spending do
   costs. So an answer that a person stops counts too, up to its last word. But the API says only at the end how long
   Claude thought, so that part of such an answer is not in the sum.
 
-  A day begins at midnight in the time zone of the house. Inside Home Assistant OS, Orac gets that zone from Home
-  Assistant. On Docker, it is in the variable `TZ`.
+  A day begins at midnight by the clock of the house (`Orac.Clock`).
 
   The sum is in a file, so a new start of Orac goes on with it. Orac writes it there when a process that asked Claude has
   ended, and when Orac stops.
@@ -18,7 +17,7 @@ defmodule Orac.Claude.Spending do
   require Logger
 
   alias Orac.Claude.Prices
-  alias Orac.PrivateFile
+  alias Orac.{Clock, PrivateFile}
 
   defstruct [:file, :date, :day, sum: 0, asking: MapSet.new()]
 
@@ -46,7 +45,7 @@ defmodule Orac.Claude.Spending do
 
   @doc "The day of the house."
   @spec date() :: Date.t()
-  def date, do: :calendar.local_time() |> elem(0) |> Date.from_erl!()
+  def date, do: NaiveDateTime.to_date(Clock.now())
 
   @impl true
   def init(opts) do

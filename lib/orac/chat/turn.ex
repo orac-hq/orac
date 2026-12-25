@@ -33,6 +33,7 @@ defmodule Orac.Chat.Turn do
     did: [],
     text: "",
     goes_on?: false,
+    sent_back?: false,
     answers: 0,
     keys: 0,
     louder: 0
@@ -46,6 +47,7 @@ defmodule Orac.Chat.Turn do
   - `did`: what became of each call since the person last heard of it.
   - `text`: what Claude said in its last answer, if the person has not heard it. It is empty when that has no words.
   - `goes_on?`: whether Claude has to see the results of this answer. Without that, the app can say itself what came of them.
+  - `sent_back?`: whether an answer had a call as words, and went back to Claude for that.
   - `answers`, `keys`, `louder`: how many answers with calls, keys and presses for louder this message had so far.
   """
   @type t :: %__MODULE__{
@@ -58,6 +60,7 @@ defmodule Orac.Chat.Turn do
           did: Aloud.did(),
           text: String.t(),
           goes_on?: boolean(),
+          sent_back?: boolean(),
           answers: non_neg_integer(),
           keys: non_neg_integer(),
           louder: non_neg_integer()
@@ -74,16 +77,42 @@ defmodule Orac.Chat.Turn do
   @spec take(t(), [map()], [Room.t()]) :: t()
   def take(turn, content, rooms) do
     calls = for %{"type" => "tool_use"} = block <- content, do: Call.read(block, rooms)
+    written? = written_call?(content)
 
     %{
       turn
       | content: content,
         calls: Call.in_order(calls, turn.person),
         results: %{},
-        text: text(content),
-        goes_on?: false,
+        text: if(written?, do: "", else: text(content)),
+        goes_on?: written? or Enum.any?(calls, & &1.more?),
         answers: turn.answers + 1
     }
+  end
+
+  @doc """
+  Whether an answer has a call. Its `stop_reason` does not always say so, because the smaller Claude can end its turn with one.
+  """
+  @spec calls?([map()]) :: boolean()
+  def calls?(content), do: Enum.any?(content, &(&1["type"] == "tool_use"))
+
+  @doc """
+  Whether a call stands in the words of an answer, eg `"[press_keys: home/living-room/apple-tv, pause]"`.
+
+  The smaller Claude can write that when a sentence asks for a button and for something else. It presses no button, and
+  nobody must hear such words.
+  """
+  @spec written_call?([map()]) :: boolean()
+  def written_call?(content),
+    do: Enum.any?(content, &((&1["text"] || "") =~ ~r{push_tile|press_keys|\bhome/[\w-]+/}))
+
+  @doc "Sends such an answer back to Claude, once for each message of the person."
+  @spec send_back(t(), [map()]) :: {:ok, t()} | :error
+  def send_back(%{sent_back?: true}, _content), do: :error
+
+  def send_back(turn, content) do
+    messages = [answer(content), %{role: "user", content: Prompt.written_call()}]
+    {:ok, %{turn | messages: turn.messages ++ messages, sent_back?: true}}
   end
 
   # A dash alone is no word. With that, Claude says that nobody spoke to it.
@@ -122,9 +151,15 @@ defmodule Orac.Chat.Turn do
   def confirm(turn, calls),
     do: %{turn | calls: for(call <- calls, do: %{call | yes?: true}) ++ turn.calls}
 
-  @doc "Whether the person has to say yes to one of the calls that still wait."
-  @spec asks_later?(t()) :: boolean()
-  def asks_later?(turn), do: Enum.any?(turn.calls, &Call.asks?(&1, turn.person))
+  @doc """
+  Whether the person has to hear something else after this call: a question about one that still waits, or what Claude says of
+  something that it wants to see, eg the weather.
+  """
+  @spec more_to_hear?(t()) :: boolean()
+  def more_to_hear?(turn) do
+    turn.goes_on? or
+      Enum.any?(turn.calls, &(&1.act in [:look, :weather] or Call.asks?(&1, turn.person)))
+  end
 
   @doc "Counts the keys of a call, or says that they are too many for one message."
   @spec count(t(), Call.t()) :: {:ok, t()} | {:error, Prompt.outcome()}
@@ -145,12 +180,12 @@ defmodule Orac.Chat.Turn do
     end
   end
 
-  @doc "Keeps what became of a call."
-  @spec result(t(), Call.t(), Prompt.outcome()) :: t()
-  def result(%{person: {medium, _room_id}} = turn, %{id: id} = call, outcome) do
+  @doc "Keeps what became of a call. `now` is the time by the clock of the house."
+  @spec result(t(), Call.t(), Prompt.outcome(), now :: NaiveDateTime.t()) :: t()
+  def result(%{person: {medium, _room_id}} = turn, call, outcome, now) do
     %{
       turn
-      | results: Map.put(turn.results, id, Prompt.result(id, outcome, medium)),
+      | results: Map.put(turn.results, call.id, Prompt.result(call, outcome, medium, now)),
         did: turn.did ++ [{call, outcome}],
         goes_on?: turn.goes_on? or not Aloud.knows?(outcome)
     }
@@ -161,12 +196,13 @@ defmodule Orac.Chat.Turn do
   def told(turn), do: %{turn | did: [], text: ""}
 
   @doc "Gives each of these calls the same end."
-  @spec results(t(), [Call.t()], Prompt.outcome()) :: t()
-  def results(turn, calls, outcome), do: Enum.reduce(calls, turn, &result(&2, &1, outcome))
+  @spec results(t(), [Call.t()], Prompt.outcome(), now :: NaiveDateTime.t()) :: t()
+  def results(turn, calls, outcome, now),
+    do: Enum.reduce(calls, turn, &result(&2, &1, outcome, now))
 
   @doc "Gives each call that still waits this same end."
-  @spec leave(t(), Prompt.outcome()) :: t()
-  def leave(turn, outcome), do: results(%{turn | calls: []}, turn.calls, outcome)
+  @spec leave(t(), Prompt.outcome(), now :: NaiveDateTime.t()) :: t()
+  def leave(turn, outcome, now), do: results(%{turn | calls: []}, turn.calls, outcome, now)
 
   @doc "Puts the answer and the results of its calls into the conversation. Each call needs its result by then."
   @spec close(t()) :: t()

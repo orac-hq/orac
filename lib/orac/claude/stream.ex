@@ -121,16 +121,13 @@ defmodule Orac.Claude.Stream do
 
   defp longer(stream, piece), do: %{stream | written: stream.written + byte_size(piece)}
 
-  # The input of a call comes as pieces of JSON. It is whole only when Claude stopped for its calls. A tool with no
-  # input can have no piece at all.
-  defp with_input(
-         %{stop_reason: "tool_use", inputs: inputs},
-         index,
-         %{"type" => "tool_use"} = block
-       ) do
-    case Map.get(inputs, index, "") do
-      "" -> block
-      json -> Map.put(block, "input", Jason.decode!(json))
+  # The input of a call comes as pieces of JSON. It is whole unless the answer got too long in the middle of it, and a tool
+  # with no input can have no piece at all. The reason for the end does not say that: the smaller Claude can also end its turn
+  # with a whole call.
+  defp with_input(%{inputs: inputs}, index, %{"type" => "tool_use"} = block) do
+    case inputs |> Map.get(index, "") |> Jason.decode() do
+      {:ok, input} -> Map.put(block, "input", input)
+      {:error, _nothing_or_a_part} -> block
     end
   end
 

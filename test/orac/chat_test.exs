@@ -3,6 +3,7 @@ defmodule Orac.ChatTest do
 
   import ExUnit.CaptureLog
 
+  alias Orac.Clock
   alias Orac.House.Key
 
   @a_minute 60_000
@@ -37,12 +38,14 @@ defmodule Orac.ChatTest do
     end
 
     @tag in_house: [activity: "Watch Films"]
-    test "success: Claude hears it with the state of the rooms and the page that is open", %{
-      house: house,
-      chat: chat
-    } do
+    test "success: Claude hears it with the time, the country, the state of the rooms and the page that is open",
+         %{
+           house: house,
+           chat: chat
+         } do
       assert talk(chat, "What is on?", "home/the-den") == """
              <house>
+             It is Tuesday, 3 February 2026, 20:00, in the time zone #{Clock.zone()}.
              The page of The Den is open.
              The Den: Watch Films is on, volume 30.
              </house>
@@ -51,8 +54,11 @@ defmodule Orac.ChatTest do
       say(house, {:state, remote(), hub_report("Watch TV", "Watch TV")})
       say(house, {:state, speaker(), speaker_report(20, true)})
 
+      say(house, {:region, %{country: "GB", time_zone: nil}})
+
       assert talk(chat, "And now?", nil) == """
              <house>
+             It is Tuesday, 3 February 2026, 20:00, in the time zone #{Clock.zone()}. The country is GB.
              No page of a room is open.
              The Den: Watch TV is starting, volume 20 and muted.
              </house>
@@ -98,10 +104,10 @@ defmodule Orac.ChatTest do
     test "failure: a text that is too long goes nowhere, and one with no words does nothing", %{
       chat: chat
     } do
-      assert Chat.say(chat, String.duplicate("ü", 1_001), nil) == {:error, :too_long}
+      assert Chat.say(chat, String.duplicate("ü", 8_001), nil) == {:error, :too_long}
       assert Chat.say(chat, " \n ", nil) == :ok
       assert Chat.open(chat) == %Chat{state: :ready, lines: []}
-      assert Chat.say(chat, String.duplicate("ü", 1_000), nil) == :ok
+      assert Chat.say(chat, String.duplicate("ü", 8_000), nil) == :ok
       assert %{request: %{messages: [_only_this_one]}} = asked()
     end
   end
@@ -223,11 +229,12 @@ defmodule Orac.ChatTest do
       assert %{kind: :trouble, reason: :other} = List.last(until(:ready).lines)
     end
 
-    test "failure: so is one that takes more than two minutes, and it ends then", %{chat: chat} do
+    # Claude writes a long letter in two minutes.
+    test "failure: so is one that takes more than four minutes, and it ends then", %{chat: chat} do
       :ok = Chat.say(chat, "Hello", nil)
       %{pid: request} = asked()
       ref = Process.monitor(request)
-      let_pass(chat, 2 * @a_minute - 1)
+      let_pass(chat, 4 * @a_minute - 1)
       assert %{state: :thinking} = Chat.open(chat)
       let_pass(chat, 1)
       assert_receive {:DOWN, ^ref, :process, ^request, :killed}
@@ -651,6 +658,79 @@ defmodule Orac.ChatTest do
   end
 
   # Two speakers with no remote. Each of them says which keys it takes now.
+  describe "the weather" do
+    test "success: Claude gets it when it asks, and the page shows no line for that", %{
+      chat: chat
+    } do
+      :ok = Chat.say(chat, "Do I need an umbrella?", nil)
+      calls(asked(), [{"weather", %{}}])
+      gives_weather()
+      claude = asked()
+
+      assert results(claude) == [
+               %{
+                 type: "tool_result",
+                 tool_use_id: "call_1",
+                 content:
+                   "The weather at this home, with temperature in degrees Celsius.\n" <>
+                     "Now: rain, temperature 7\n" <>
+                     "Today, Tuesday 3 February, by the hour:\n  21:00 fog, temperature 5"
+               }
+             ]
+
+      answers(claude, "Yes, it rains.")
+      assert [%{kind: :person}, %{kind: :claude, text: "Yes, it rains."}] = until(:ready).lines
+    end
+
+    test "invariant: before that, Orac does not even read it", %{chat: chat} do
+      talk(chat, "What time is it?", nil)
+      refute_received {:asks_home_assistant, _pid, _type, _fields}
+    end
+
+    test "failure: with no forecast in the house, Claude hears so", %{chat: chat} do
+      :ok = Chat.say(chat, "Is it cold?", nil)
+      calls(asked(), [{"weather", %{}}])
+      gives_weather([])
+
+      assert [%{is_error: true, content: "This home has no weather forecast." <> _}] =
+               results(asked())
+    end
+
+    @tag :capture_log
+    test "failure: so it does after ten seconds with no answer, and nothing waits any longer", %{
+      chat: chat
+    } do
+      :ok = Chat.say(chat, "Is it cold?", nil)
+      calls(asked(), [{"weather", %{}}])
+      ref = Process.monitor(asked_home_assistant())
+      let_pass(chat, 10_000)
+      assert_receive {:DOWN, ^ref, :process, _pid, :killed}
+
+      assert [%{is_error: true, content: "The forecast of this home does not answer" <> _}] =
+               results(asked())
+    end
+
+    @tag :capture_log
+    test "failure: so it does when the question ends by a fault", %{chat: chat} do
+      :ok = Chat.say(chat, "Is it cold?", nil)
+      calls(asked(), [{"weather", %{}}])
+      Process.exit(asked_home_assistant(), :kill)
+
+      assert [%{is_error: true, content: "The forecast of this home does not answer" <> _}] =
+               results(asked())
+    end
+
+    test "success: to begin again ends the question", %{chat: chat} do
+      :ok = Chat.say(chat, "Is it cold?", nil)
+      calls(asked(), [{"weather", %{}}])
+      ref = Process.monitor(asked_home_assistant())
+      :ok = Chat.clear(chat)
+      assert_receive {:DOWN, ^ref, :process, _pid, :killed}
+      assert Chat.open(chat) == %Chat{state: :ready, lines: []}
+      refute_received {:asked, _claude, _request}
+    end
+  end
+
   describe "the music in a room" do
     @describetag in_house: [
                    rooms:
@@ -1270,7 +1350,7 @@ defmodule Orac.ChatTest do
       :ok = Chat.clear(chat)
       assert_receive {:DOWN, ^ref, :process, ^request, :killed}
       assert %{state: :ready, lines: []} = until(:ready)
-      let_pass(chat, 2 * @a_minute)
+      let_pass(chat, 4 * @a_minute)
       assert Chat.open(chat) == %Chat{state: :ready, lines: []}
     end
 

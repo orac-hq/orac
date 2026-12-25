@@ -4,7 +4,7 @@ defmodule Orac.VoiceTest do
   import ExUnit.CaptureLog
   import Orac.TestInventory
 
-  alias Orac.{Files, Voice}
+  alias Orac.{Clock, Files, Voice}
 
   @den "home/the-den"
   @barn "home/the-barn"
@@ -29,14 +29,29 @@ defmodule Orac.VoiceTest do
     test "success: Claude hears it, with the room of the puck", context do
       assert hear(context, "Louder") == :wait
       assert %{role: "user", content: [%{text: house}, %{text: "Louder"}]} = last_message(asked())
-      assert ["<house>", "The person is in The Den.", "The Den: off" <> _ | _] = lines(house)
+
+      assert ["<house>", _clock, "The person is in The Den.", "The Den: off" <> _ | _] =
+               lines(house)
+    end
+
+    test "success: Claude hears the time, the day, the date, the time zone and the country with it",
+         context do
+      say(context.house, {:region, %{country: "GB", time_zone: nil}})
+      hear(context, "What time is it?")
+
+      assert %{content: [%{text: "<house>\n" <> house}, _question]} = last_message(asked())
+
+      assert String.starts_with?(
+               house,
+               "It is Tuesday, 3 February 2026, 20:00, in the time zone #{Clock.zone()}. The country is GB.\n"
+             )
     end
 
     test "success: from a phone, Claude hears that nobody knows the room", context do
       assert hear(context, "Louder", nil) == :wait
       assert %{content: [%{text: house}, _louder]} = last_message(asked())
 
-      assert ["<house>", "The app does not know in which room the person is." | _rooms] =
+      assert ["<house>", _clock, "The app does not know in which room the person is." | _rooms] =
                lines(house)
     end
 
@@ -69,7 +84,7 @@ defmodule Orac.VoiceTest do
     test "failure: one that is too long goes nowhere, and neither does a second one at once",
          context do
       too_much = {:trouble, "Ask for one thing at a time."}
-      assert hear(context, String.duplicate("a", 1_001)) == too_much
+      assert hear(context, String.duplicate("a", 8_001)) == too_much
 
       hear(context, "Louder")
       claude = asked()
@@ -165,8 +180,7 @@ defmodule Orac.VoiceTest do
          context do
       hear(context, "Turn the stairs and the coffee machine on, and set a timer")
       calls = for thing <- ["stairs", "coffee-machine"], do: turns(thing, "power_on")
-      text = %{"type" => "text", "text" => "I can't set timers."}
-      ends(asked(), {:ok, %{content: [text | blocks(calls)], stop_reason: "tool_use"}})
+      says_and_calls(asked(), "I can't set timers.", calls)
 
       for entity <- ["light.barn_stairs", "switch.barn_coffee_machine"],
           do: goes_on(context, entity)
@@ -303,6 +317,174 @@ defmodule Orac.VoiceTest do
     defp rooms(claude), do: claude |> last_message() |> then(&hd(&1.content).text) |> lines()
   end
 
+  describe "a question" do
+    @describetag in_house: [rooms: @barn_rooms]
+
+    setup %{house: house} do
+      for {entity, report} <- barn_reports(), do: say(house, {:state, entity, report})
+      _rooms = House.rooms(house)
+      :ok
+    end
+
+    test "success: Claude gets the weather for it, and hears that nobody has heard anything yet",
+         context do
+      hear(context, "What time is it, and what is the weather like?")
+      calls(asked(), [{"weather", %{}}])
+      gives_weather()
+      claude = asked()
+
+      assert [%{content: "The weather at this home, with temperature in" <> words}] =
+               results(claude)
+
+      assert words =~ "\nNow: rain, temperature 7\n"
+
+      assert words =~
+               "\n\nThe person has heard nothing of you yet. Now answer all that they asked, without what became of the " <>
+                 "buttons: the app says that itself."
+
+      answers(claude, "It is eight o'clock, and it rains at 7 degrees.")
+      assert heard() == {:says, "It is eight o'clock, and it rains at 7 degrees."}
+    end
+
+    test "invariant: before a question for the weather, Orac does not even read it", context do
+      hear(context, "What time is it?")
+      answers(asked(), "It is eight o'clock.")
+      assert heard() == {:says, "It is eight o'clock."}
+      refute_received {:asks_home_assistant, _pid, _type, _fields}
+    end
+
+    test "failure: with no forecast, or with one that does not answer in four seconds, the person hears so",
+         context do
+      hear(context, "Is it cold?")
+      calls(asked(), [{"weather", %{}}])
+      gives_weather([])
+      claude = asked()
+
+      assert [%{is_error: true, content: "This home has no weather forecast." <> _}] =
+               results(claude)
+
+      answers(claude, "I have no forecast here.")
+      assert heard() == {:says, "I have no forecast here."}
+
+      hear(context, "Is it cold?")
+      calls(asked(), [{"weather", %{}}])
+      asked_home_assistant()
+
+      log = capture_log(fn -> let_pass(context.chat, 4_000) end)
+      assert log =~ "Home Assistant did not say in time what the weather is"
+      claude = asked()
+
+      assert [%{is_error: true, content: "The forecast of this home does not" <> _}] =
+               results(claude)
+
+      answers(claude, "The forecast does not answer.")
+      assert heard() == {:says, "The forecast does not answer."}
+    end
+
+    # The smaller Claude writes that now and then, beside the answer to a question.
+    @written "It was Leonardo da Vinci. [press_keys: home/the-barn/ceiling, power_on]"
+
+    test "failure: a call that is only in the words of Claude goes back to it, and nobody hears them",
+         context do
+      hear(context, "Turn on the ceiling light, and who painted the Mona Lisa?")
+
+      {claude, log} =
+        with_log(fn ->
+          answers(asked(), @written)
+          asked()
+        end)
+
+      assert log =~ "Claude wrote a call as words, and pressed nothing"
+
+      assert [%{role: "assistant"}, %{role: "user", content: [%{text: again}]}] =
+               Enum.take(claude.request.messages, -2)
+
+      assert again =~ "no button was pressed, and nobody has heard your answer"
+
+      says_and_calls(claude, "It was Leonardo da Vinci.", [turns("ceiling", "power_on")])
+      goes_on(context, "light.barn_ceiling")
+      assert heard() == {:says, "Ceiling on. It was Leonardo da Vinci."}
+    end
+
+    test "failure: when it writes that again, the person hears that Orac could not answer",
+         context do
+      hear(context, "Turn on the ceiling light")
+
+      capture_log(fn ->
+        for _twice <- 1..2, do: answers(asked(), @written)
+        assert heard() == {:trouble, "Orac could not answer that."}
+      end)
+    end
+
+    test "failure: beside a real call, nobody hears such words, and Claude answers once more",
+         context do
+      hear(context, "Turn on the ceiling light, and who painted the Mona Lisa?")
+      says_and_calls(asked(), @written, [turns("ceiling", "power_on")])
+      goes_on(context, "light.barn_ceiling")
+      answers(asked(), "It was Leonardo da Vinci.")
+      assert heard() == {:says, "Ceiling on. It was Leonardo da Vinci."}
+    end
+
+    test "success: with a command in the same sentence, Claude goes on after it, and the person hears both",
+         context do
+      hear(context, "Turn on the ceiling light, and what time is it?")
+      {press, input} = turns("ceiling", "power_on")
+      calls(asked(), [{press, Map.put(input, "more_to_answer", true)}])
+      goes_on(context, "light.barn_ceiling")
+      claude = asked()
+      assert [%{content: "Taken: 1 of 1.\n\nThe person has heard nothing" <> _}] = results(claude)
+      answers(claude, "It is eight o'clock.")
+      assert heard() == {:says, "Ceiling on. It is eight o'clock."}
+    end
+
+    test "success: words that Claude writes beside a call come after those of the app", context do
+      hear(context, "Turn on the ceiling light, and what time is it?")
+      says_and_calls(asked(), "It is eight o'clock.", [turns("ceiling", "power_on")])
+      goes_on(context, "light.barn_ceiling")
+      assert heard() == {:says, "Ceiling on. It is eight o'clock."}
+      refute_received {:asked, _claude, _request}
+    end
+
+    # The API gives it as the end of the turn, although Claude waits for what comes of it.
+    test "success: a call with which Claude ends its turn goes out too", context do
+      hear(context, "Turn on the ceiling light")
+      content = blocks([turns("ceiling", "power_on")])
+      ends(asked(), {:ok, %{content: content, stop_reason: "end_turn"}})
+      goes_on(context, "light.barn_ceiling")
+      assert heard() == {:says, "Ceiling on."}
+    end
+
+    test "failure: a call with nothing in it goes back to Claude, and the other one goes out",
+         context do
+      hear(context, "Turn on the ceiling light, and what time is it?")
+      calls(asked(), [turns("ceiling", "power_on"), {"press_keys", %{}}])
+      goes_on(context, "light.barn_ceiling")
+      claude = asked()
+
+      assert [%{content: "Taken: 1 of 1."}, %{is_error: true, content: "Nothing went out. " <> _}] =
+               results(claude)
+
+      answers(claude, "It is eight o'clock.")
+      assert heard() == {:says, "Ceiling on. It is eight o'clock."}
+    end
+
+    test "success: so they do when it needs the weather, and the light does not wait for that",
+         context do
+      hear(context, "What is the weather like, and turn on the ceiling light")
+      calls(asked(), [{"weather", %{}}, turns("ceiling", "power_on")])
+      weather = asked_home_assistant()
+      goes_on(context, "light.barn_ceiling")
+      refute_received {:answer, _what_the_person_hears}
+      send(self(), {:asks_home_assistant, weather, "get_states", %{}})
+      gives_weather()
+      claude = asked()
+
+      assert [%{content: "The weather at" <> _}, %{content: "Taken: 1 of 1."}] = results(claude)
+      answers(claude, "It rains.")
+      assert heard() == {:says, "Ceiling on. It rains."}
+    end
+  end
+
   # Some keys of a TV work only half a minute after its start.
   describe "a key that comes late" do
     @describetag in_house: [rooms: [@snug]]
@@ -358,6 +540,20 @@ defmodule Orac.VoiceTest do
       assert up == "Taken: 0 of 1. The room is still busy with a start or an off."
       answers(claude, "The arrow keys do not work yet.")
       assert heard() == {:says, "Left on. The arrow keys do not work yet."}
+    end
+
+    test "success: neither does it wait with a question for the weather beside it", context do
+      hear(context, "Watch TV, go up, and what is the weather like?")
+      calls(asked(), [push(@den, @den <> "/watch-tv"), {"weather", %{}}, press(@den, ["up"])])
+      gives_weather()
+      claude = asked()
+
+      assert [%{content: "Pushed." <> _}, %{content: "The weather" <> _}, %{content: up}] =
+               results(claude)
+
+      assert up == "Taken: 0 of 1. The room is still busy with a start or an off."
+      answers(claude, "It rains. The arrow keys do not work yet.")
+      assert heard() == {:says, "Watch TV is starting. It rains. The arrow keys do not work yet."}
     end
   end
 

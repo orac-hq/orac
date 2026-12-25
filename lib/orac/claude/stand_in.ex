@@ -10,6 +10,8 @@ defmodule Orac.Claude.StandIn do
   - "louder", "quieter" and "mute";
   - "up", "down", "left", "right", "ok", "back" and "home", also in a row, eg "down down ok";
   - "what is on": it says what the app told it about the rooms;
+  - "what time": it says what the app told it about the time;
+  - "weather": it asks the app for the weather, and says how it is now;
   - "story": a long answer;
   - "no key", "no money", "limit", "no internet", "too much" and "trouble": this goes wrong.
 
@@ -36,7 +38,8 @@ defmodule Orac.Claude.StandIn do
   }
   @keys ~w(up down left right ok back home)
 
-  @help "I am only a stand-in for Claude. Say the name of a tile, off, louder, quieter, mute, an arrow, or what is on."
+  @help "I am only a stand-in for Claude. Say the name of a tile, off, louder, quieter, mute, an arrow, what is on, " <>
+          "what time, or weather."
   @story String.duplicate(
            "Once upon a time there was a house with a remote control that could talk. ",
            12
@@ -62,13 +65,20 @@ defmodule Orac.Claude.StandIn do
     sound = Enum.find_value(@sound, fn {word, keys} -> if text =~ word, do: keys end)
     named = Enum.find(rooms, &(text =~ &1.name)) || Enum.find(rooms, &open?(&1, house))
     room = named || List.first(rooms)
+    ["<house>", clock, _where_the_person_is | states] = String.split(house, "\n")
 
     cond do
       trouble ->
         {:error, trouble}
 
       text =~ "what is on" ->
-        say.(house |> String.split("\n") |> Enum.slice(2..-2//1) |> Enum.join(" "))
+        say.(states |> Enum.drop(-1) |> Enum.join(" "))
+
+      text =~ "what time" ->
+        say.(clock)
+
+      text =~ "weather" ->
+        house |> before_a_call() |> say.() |> call("weather", %{})
 
       text =~ "story" ->
         say.(@story)
@@ -123,9 +133,13 @@ defmodule Orac.Claude.StandIn do
   end
 
   defp closing(results) do
-    if Enum.any?(results, &Map.get(&1, :is_error, false)),
-      do: "That did not work. " <> List.last(results).content,
-      else: "All right."
+    %{content: words} = List.last(results)
+
+    cond do
+      Enum.any?(results, &Map.get(&1, :is_error, false)) -> "That did not work. " <> words
+      words =~ "\nNow: " -> words |> String.split("\n") |> Enum.at(1)
+      true -> "All right."
+    end
   end
 
   defp say(text, tell, word_time) do

@@ -28,7 +28,7 @@ defmodule Orac.House.Server do
 
   require Logger
 
-  alias Orac.Files
+  alias Orac.{Clock, Files}
   alias Orac.HomeAssistant.Allowed
   alias Orac.House.{Keyboard, Light, Line, OnSince, Plan, State}
 
@@ -146,7 +146,8 @@ defmodule Orac.House.Server do
     out: [],
     holds: %{},
     deadlines: %{},
-    said: []
+    said: [],
+    region: %{country: nil, time_zone: nil}
   ]
 
   @doc """
@@ -238,6 +239,7 @@ defmodule Orac.House.Server do
   def handle_call(:plans, _from, state), do: {:reply, state.plans, state}
   def handle_call(:known, _from, state), do: {:reply, state.house, state}
   def handle_call(:name, _from, state), do: {:reply, state.name, state}
+  def handle_call(:region, _from, state), do: {:reply, state.region, state}
 
   def handle_call(:takes_texts?, _from, state),
     do: {:reply, State.takes_texts?(state.house, state.plans), state}
@@ -370,6 +372,13 @@ defmodule Orac.House.Server do
   defp hear(%{files: files} = state, {about, _what} = event) when about in [:names, :inventory] do
     if files, do: :ok = Files.Server.hear(files, event)
     state
+  end
+
+  defp hear(%{region: region} = state, {:region, region}), do: state
+
+  defp hear(state, {:region, region}) do
+    :ok = Clock.compare(region.time_zone)
+    %{state | region: region}
   end
 
   defp hear(state, {:done, action}), do: answer(state, action, :done)

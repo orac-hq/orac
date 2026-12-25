@@ -143,6 +143,18 @@ defmodule Orac.Claude.StreamTest do
     assert {:ok, %{content: ^content}} = Stream.result(stream)
   end
 
+  # The smaller Claude does that now and then. The API says `tool_use` for most calls.
+  test "success: a whole call counts too when Claude ends its turn with it" do
+    end_turn = %{
+      type: "message_delta",
+      delta: %{stop_reason: "end_turn"},
+      usage: %{output_tokens: 89}
+    }
+
+    {_pieces, stream} = read([bytes(Enum.drop(@events, -2) ++ [end_turn, List.last(@events)])])
+    assert Stream.result(stream) == {:ok, %{content: @content, stop_reason: "end_turn"}}
+  end
+
   # It ends in the middle of the input of the first call.
   test "failure: an answer that got too long gives what there is, and reads no call" do
     cut_off = [

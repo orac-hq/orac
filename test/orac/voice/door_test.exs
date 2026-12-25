@@ -47,8 +47,8 @@ defmodule Orac.Voice.DoorTest do
       say_to(port, transcript(chat, "Louder", "assist_satellite.den_puck"))
       claude = asked()
 
-      assert [%{content: [%{text: "<house>\nThe person is in The Den." <> _}, %{text: "Louder"}]}] =
-               claude.request.messages
+      assert [%{content: [%{text: house}, %{text: "Louder"}]}] = claude.request.messages
+      assert house =~ "\nThe person is in The Den.\n"
 
       answers(claude, "How much?")
       assert hears(1) == [{"handled", %{"text" => "How much?"}}]

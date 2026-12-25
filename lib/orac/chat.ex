@@ -78,8 +78,8 @@ defmodule Orac.Chat do
 
   @type t :: %__MODULE__{state: :ready | :thinking | :asking, lines: [line()]}
 
-  # As long as this, a message is still something that a person says to a remote control.
-  @longest_text 1_000
+  # A person can put a letter into a message, and ask something about it.
+  @longest_text 8_000
 
   @doc "The chat as it is now. The caller then gets each change of it. It can call this again at any time."
   @spec open(id()) :: t()

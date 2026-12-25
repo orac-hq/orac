@@ -5,9 +5,9 @@ defmodule Orac.HomeAssistant.Link do
   It signs in, asks for every state, and then follows the changes. When Home Assistant goes away or
   hangs, the link says `:down`, and it tries again until Home Assistant is back.
 
-  Its owner hears only of the entities that the rooms need, of the names of all, and of the areas and what is in them. After
-  a start of Home Assistant, some devices are there a minute later than others. So an entity that was there once keeps its
-  name here.
+  Its owner hears only of the entities that the rooms need, of the names of all, of the areas and what is in them, and of the
+  country and the time zone of the house. After a start of Home Assistant, some devices are there a minute later than others.
+  So an entity that was there once keeps its name here.
 
   Options, besides those of `Orac.HomeAssistant`:
 
@@ -218,6 +218,7 @@ defmodule Orac.HomeAssistant.Link do
   # The changes come first, so that none is lost between them and the states.
   defp hear(:signed_in, state) do
     {_id, state} = ask(state, &Wire.follow_states/1)
+    {_id, state} = ask(state, &Wire.follow_settings/1)
 
     state =
       for list <- Wire.lists(), reduce: state do
@@ -294,6 +295,7 @@ defmodule Orac.HomeAssistant.Link do
     do: ask_again_soon(%{forget_lists(state) | removed: [id | state.removed]})
 
   defp hear(:other_lists, state), do: ask_again_soon(state)
+  defp hear(:other_settings, %{phase: :up} = state), do: ask_for_region(state)
   defp hear({:pong, id}, %{ping_id: id} = state), do: %{state | ping_id: nil}
   defp hear(_of_no_use, state), do: state
 
@@ -344,6 +346,11 @@ defmodule Orac.HomeAssistant.Link do
     end
   end
 
+  defp ask_for_region(state) do
+    {id, state} = ask(state, &Wire.settings/1)
+    put_in(state.calls[id], :region)
+  end
+
   # Before the first lists there is nothing to tell. Later the owner hears of each new list, and of each change of a name.
   defp tell_inventory(%{inventory: nil} = state), do: state
 
@@ -367,6 +374,16 @@ defmodule Orac.HomeAssistant.Link do
   # What the owner heard before still counts.
   defp take_answer({:error, message}, {:list, list}, state) do
     Logger.warning("Home Assistant refused to list its #{list}: #{inspect(message)}")
+    state
+  end
+
+  defp take_answer({:ok, settings}, :region, state) do
+    tell(state, {:region, Wire.region(settings)})
+    state
+  end
+
+  defp take_answer({:error, message}, :region, state) do
+    Logger.warning("Home Assistant does not say in which country it is: #{inspect(message)}")
     state
   end
 
@@ -458,7 +475,7 @@ defmodule Orac.HomeAssistant.Link do
     tell(state, :up)
     state.clock.({:ping, state.socket}, state.timing.ping)
     state.clock.({:new_token, state.socket}, state.timing.new_token)
-    ask_for_lists(%{state | phase: :up, trouble: nil})
+    ask_for_lists(ask_for_region(%{state | phase: :up, trouble: nil}))
   end
 
   defp up(state), do: state

@@ -13,24 +13,27 @@ defmodule Orac.Chat.Call do
   alias Orac.House.{Device, Key, Room, Tile}
 
   @enforce_keys [:id, :act]
-  defstruct [:id, :act, :room, :tile, :device, :why, keys: [], yes?: false]
+  defstruct [:id, :act, :room, :tile, :device, :why, keys: [], more?: false, yes?: false]
 
   @typedoc """
   - `id`: the name that Claude gave the call. Its result has the same one.
-  - `act`: what to do. `:look` reads the rooms, or one `room` with what plays there. `:push` pushes `tile`, and `:press`
-    presses `keys`, one after the other.
+  - `act`: what to do. `:look` reads the rooms, or one `room` with what plays there, and `:weather` reads the forecast. `:push`
+    pushes `tile`, and `:press` presses `keys`, one after the other.
   - `device`: the one that gets the keys, or `nil` for what runs in the room.
   - `why`: what does not fit, for a call that is `:wrong`.
+  - `more?`: whether the message of the person also asks for something else, which Claude wants to answer after this. Only one who
+    speaks gets that from Claude, because at a page it always goes on.
   - `yes?`: whether the person said yes to it.
   """
   @type t :: %__MODULE__{
           id: String.t(),
-          act: :look | :push | :press | :wrong,
+          act: :look | :weather | :push | :press | :wrong,
           room: Room.t() | nil,
           tile: Tile.t() | nil,
           device: Device.t() | nil,
           why: String.t() | nil,
           keys: [Key.t() | String.t()],
+          more?: boolean(),
           yes?: boolean()
         }
 
@@ -52,9 +55,11 @@ defmodule Orac.Chat.Call do
   @doc "Reads a call of a tool, as the Claude API gives it."
   @spec read(map(), [Room.t()]) :: t()
   def read(%{"id" => id, "name" => name, "input" => input}, rooms) do
+    call = %__MODULE__{id: id, act: :wrong, more?: input["more_to_answer"] == true}
+
     case check(name, input, rooms) do
-      {:ok, fields} -> struct!(%__MODULE__{id: id, act: nil}, fields)
-      {:error, why} -> %__MODULE__{id: id, act: :wrong, why: why}
+      {:ok, fields} -> struct!(call, fields)
+      {:error, why} -> %{call | why: why}
     end
   end
 
@@ -151,9 +156,13 @@ defmodule Orac.Chat.Call do
 
   One that needs a yes can wait for a minute. So the others go before it, but not those of the same room: there, the
   order can matter, eg off and then an activity.
+
+  Home Assistant can take a while for the weather. So a lamp goes on before that.
   """
   @spec in_order([t()], person()) :: [t()]
   def in_order(calls, person) do
+    {weather, calls} = Enum.split_with(calls, &(&1.act == :weather))
+
     {at_once, later, _rooms} =
       Enum.reduce(calls, {[], [], []}, fn call, {at_once, later, rooms} ->
         if asks?(call, person) or room_id(call) in rooms,
@@ -161,7 +170,7 @@ defmodule Orac.Chat.Call do
           else: {[call | at_once], later, rooms}
       end)
 
-    Enum.reverse(at_once) ++ Enum.reverse(later)
+    Enum.reverse(at_once) ++ weather ++ Enum.reverse(later)
   end
 
   @doc "What a press belongs to, as `Orac.House.tap/3` takes it."
@@ -198,6 +207,7 @@ defmodule Orac.Chat.Call do
   end
 
   defp check("look", _all_rooms, _rooms), do: {:ok, act: :look}
+  defp check("weather", _nothing, _rooms), do: {:ok, act: :weather}
 
   defp check("push_tile", input, rooms) do
     with {:ok, room} <- room(rooms, input["room"], :tiles, input["tile"]),
