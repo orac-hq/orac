@@ -24,16 +24,20 @@ defmodule OracWeb.Type do
     doc: "what became of the last text: `nil`, `:doing`, `:ok` or `:failed`"
 
   attr :kept?, :boolean, required: true, doc: "whether Home Assistant keeps a text"
+  attr :away?, :boolean, required: true, doc: "whether the device does not answer"
 
-  def type(assigns) do
-    assigns = assign(assigns, shut?: assigns.text.field in [:closed, :away])
+  def type(%{text: text} = assigns) do
+    # While the device is only away, the sentence keeps its place. Else the keys above it would move.
+    warns? = assigns.kept? and text.field != :closed
+    text = if assigns.away?, do: %{text | field: :away}, else: text
+    assigns = assign(assigns, warns?: warns?, text: text, shut?: text.field in [:closed, :away])
 
     ~H"""
     <form id={"type-#{@room_id}"} class="type" phx-hook="Type" data-field={@text.field}>
       <p id={"type-says-#{@room_id}"} class="type-says sr-only" aria-live="polite">
         {says(@text, @sent)}
       </p>
-      <p :if={@kept? and not @shut?} id={"text-kept-#{@room_id}"} class="text-kept">
+      <p :if={@warns?} id={"text-kept-#{@room_id}"} class="text-kept">
         Home Assistant keeps this text, also a password.
       </p>
       <div class="say">

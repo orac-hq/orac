@@ -283,6 +283,7 @@ defmodule OracWeb.Screens do
           text={@text}
           sent={SentText.word(@sent, @room)}
           kept?={@texts_kept?}
+          away?={not @room.answering?}
         />
       </:instead_of_numbers>
       <.away :if={@away} says={"#{@away} is not answering."} thing={@thing} />

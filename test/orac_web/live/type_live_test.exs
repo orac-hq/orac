@@ -48,6 +48,23 @@ defmodule OracWeb.TypeLiveTest do
       refute has_element?(page, ".text-kept")
     end
 
+    test "invariant: it stays while a Roku is away, so that no key moves", context do
+      %{conn: conn, house: house} = context
+      page = open(conn, house, "home/the-cellar")
+      goes_away(house, ["remote.cellar_roku", "media_player.cellar_roku"])
+      assert has_element?(page, ~s(.type[data-field="away"] .text-kept))
+    end
+
+    test "invariant: it does not come when an Apple TV goes away that waits for no text",
+         context do
+      %{conn: conn, house: house} = context
+      TestHouse.text_field_in_the_loft(house, :closed)
+      page = open(conn, house, "home/the-loft")
+      goes_away(house, ["remote.loft_apple_tv", "media_player.loft_apple_tv"])
+      assert has_element?(page, ~s(.type[data-field="away"]))
+      refute has_element?(page, ".text-kept")
+    end
+
     test "success: once an administrator has said that the lines are in, it is gone", context do
       %{conn: conn, house: house, tmp_dir: folder} = context
       :ok = Orac.KeptTexts.stopped(%{administrator?: true}, folder)
@@ -111,11 +128,7 @@ defmodule OracWeb.TypeLiveTest do
     house: house
   } do
     page = open(conn, house, "home/the-cellar")
-
-    for entity <- ["remote.cellar_roku", "media_player.cellar_roku"],
-        gone = %{state: "unavailable", attributes: %{}},
-        do: TestHouse.report(house, {:state, entity, gone})
-
+    goes_away(house, ["remote.cellar_roku", "media_player.cellar_roku"])
     assert has_element?(page, ~s(.type[data-field="away"] button[disabled]))
     assert has_element?(page, "#away", "Roku is not answering.")
   end
@@ -170,6 +183,11 @@ defmodule OracWeb.TypeLiveTest do
 
     {:ok, page, _html} = live(conn, "/")
     page
+  end
+
+  defp goes_away(house, entities) do
+    for entity <- entities,
+        do: TestHouse.report(house, {:state, entity, %{state: "unavailable", attributes: %{}}})
   end
 
   defp type(page, text), do: render_hook(page, "type", %{"text" => text})

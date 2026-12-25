@@ -2332,6 +2332,10 @@ body {
       & .button-name {
         display: none;
       }
+
+      & .text-kept {
+        color: var(--color-edge);
+      }
     }
   }
 
