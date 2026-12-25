@@ -144,6 +144,7 @@ defmodule OracWeb.Parts do
         name={@name}
         tile={if @opens?, do: :arrow, else: :name}
         mark={if !@says and @state != :off, do: @state}
+        on={if @shines?, do: "On", else: "Now"}
       />
       <span :if={@says} class="says">{@says}</span>
       <span :if={@opens?} class="arrow"><.icon name="more" class="h-6" /></span>
@@ -161,6 +162,10 @@ defmodule OracWeb.Parts do
 
   attr :mark, :atom, default: nil, doc: "the state that a mark beside the name says, or `nil`"
 
+  attr :on, :string,
+    default: "On",
+    doc: "what a screen reader says for the mark of `:on`. Beside `Off`, the word `On` is wrong"
+
   def tile_name(assigns) do
     assigns = assign(assigns, :fit, Fit.name(assigns.name, assigns.tile))
 
@@ -170,7 +175,7 @@ defmodule OracWeb.Parts do
       style={@fit && "--two: #{@fit.two}; --three: #{@fit.three}"}
     >
       <span>
-        <span :if={@mark} class="tile-mark"><.mark state={@mark} /></span>
+        <span :if={@mark} class="tile-mark"><.mark state={@mark} on={@on} /></span>
         {@name}
       </span>
     </span>
@@ -276,10 +281,11 @@ defmodule OracWeb.Parts do
 
   # The mark says what the colour says, for a person who cannot tell the colours apart.
   attr :state, :atom, required: true
+  attr :on, :string, default: "On"
 
   defp mark(%{state: :on} = assigns) do
     ~H"""
-    <span role="img" aria-label="On"><.icon name="tick" stroke={3.4} class="h-(--picture)" /></span>
+    <span role="img" aria-label={@on}><.icon name="tick" stroke={3.4} class="h-(--picture)" /></span>
     """
   end
 

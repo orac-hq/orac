@@ -57,6 +57,16 @@ defmodule OracWeb.HouseLiveTest do
       assert has_element?(page, tile("home/the-den/watch-tv", "[data-state=on].bg-yellow"))
     end
 
+    test "success: a screen reader says On for what runs, and Now for the Off of a room at rest",
+         %{conn: conn, test: test} do
+      house = TestHouse.start(test)
+      page = open(conn, house, "/")
+      assert has_element?(page, tile("home/the-den/off", " [aria-label=Now]"))
+
+      TestHouse.runs(house, "home/the-den", "Watch TV")
+      assert has_element?(page, tile("home/the-den/watch-tv", " [aria-label=On]"))
+    end
+
     # No key works then. The card with these words comes when a person tries one (assets/js/hands.js).
     test "success: while nothing runs, the page can say where to start", %{
       conn: conn,
