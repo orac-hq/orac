@@ -81,6 +81,22 @@ defmodule OracWeb.ButtonsTest do
       assert Buttons.name({:key, :subtitles}, device(Enum.reverse(has), [], has)) == "W"
     end
 
+    test "success: Play has the same buttons on a thing with no remote" do
+      radio = device([:power, :play], [:volume], [:power, :play | Key.sound()])
+      assert Buttons.name({:key, :play}, radio) == "Y"
+      assert Buttons.action(:device, "Space", radio) == {:key, :play}
+    end
+
+    test "success: with no Rewind on the page, Skip has its buttons" do
+      skip = [:skip_back, :skip_forward]
+      speaker = device(skip, [:volume], skip ++ Key.sound())
+      assert for(key <- skip, do: Buttons.name({:key, key}, speaker)) == ["<", ">"]
+
+      wind = [:rewind, :fast_forward]
+      box = device(skip, [:remote], skip ++ Key.remote())
+      assert for(key <- wind ++ skip, do: Buttons.name({:key, key}, box)) == ["<", ">", "W", "F"]
+    end
+
     test "success: when those are gone, one takes the letter of a key that the device does not have" do
       others = Key.all() -- Key.remote()
       has = others ++ (Key.remote() -- [:list])

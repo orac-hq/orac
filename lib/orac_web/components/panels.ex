@@ -4,7 +4,7 @@ defmodule OracWeb.Panels do
 
   `Orac.House.Panel` says what is there, and in which order. This module says how each part looks, and
   assets/css/app.css how much room it gets. A row is a row on a wide screen. On an upright one, eg a phone, its parts
-  stand below each other. The remote and the tiles always have the whole width.
+  stand below each other. The remote, the keys for what plays and the tiles always have the whole width.
   """
 
   use OracWeb, :html
@@ -28,6 +28,8 @@ defmodule OracWeb.Panels do
     pause: "pause",
     rewind: "rewind",
     fast_forward: "fast_forward",
+    skip_back: "skip_back",
+    skip_forward: "skip_forward",
     stop: "stop",
     record: "record",
     brightness_up: "plus",
@@ -39,6 +41,8 @@ defmodule OracWeb.Panels do
     position_up: "up",
     position_down: "down"
   }
+
+  @plays ~w(skip_back rewind play_pause play pause fast_forward skip_forward stop record)a
 
   @bars %{red: "bg-red", green: "bg-green", yellow: "bg-yellow", blue: "bg-blue"}
 
@@ -174,7 +178,9 @@ defmodule OracWeb.Panels do
 
   # The parts of a row that belong together, eg some keys. What needs the whole width has a row of its own.
   defp bands(rows) do
-    for row <- rows, parts <- row |> kinds() |> Enum.zip(row) |> Enum.chunk_by(&wide/1) do
+    plays? = plays?(rows)
+
+    for row <- rows, parts <- row |> kinds(plays?) |> Enum.zip(row) |> Enum.chunk_by(&wide/1) do
       for band <- Enum.chunk_by(parts, fn {kind, _part} -> kind end) do
         {[kind | _same], parts} = Enum.unzip(band)
         {kind, parts}
@@ -182,14 +188,26 @@ defmodule OracWeb.Panels do
     end
   end
 
-  defp wide({kind, _part}), do: kind in [:remote, :tiles] && kind
+  defp wide({kind, _part}), do: kind in [:remote, :plays, :tiles] && kind
+
+  # A thing with a volume and no remote, eg a speaker. Its keys for what plays look as they do on a remote, but a word of a
+  # person's own stays. Anything else with such a key shows the word, eg the Pause of a vacuum cleaner.
+  defp plays?(rows) do
+    parts = for {part, _place} <- List.flatten(rows), do: part
+    {:block, :volume} in parts and {:block, :remote} not in parts
+  end
 
   # A word that nobody knows looks like what stands beside it.
-  defp kinds(row) do
-    kinds = for {part, _place} <- row, do: kind(part)
+  defp kinds(row, plays? \\ false) do
+    kinds =
+      for {part, _place} <- row, do: if(plays? and plays(part), do: :plays, else: kind(part))
+
     unknown = if :tiles in kinds, do: :tiles, else: :keys
     for kind <- kinds, do: kind || unknown
   end
+
+  defp plays({:key, key, word}), do: key in @plays and word == Key.label(key)
+  defp plays(_no_key), do: false
 
   defp kind({:block, block}) when block in [:remote, :colours], do: block
   defp kind({:block, _level}), do: :levels
@@ -251,6 +269,14 @@ defmodule OracWeb.Panels do
     ~H"""
     <div role="group" aria-label="Colours" class="colours">
       <.key :for={key <- Panel.keys(:colours, @has)} key={key} {@here} />
+    </div>
+    """
+  end
+
+  defp band(%{kind: :plays} = assigns) do
+    ~H"""
+    <div class="plays">
+      <.key :for={{{:key, key, _word}, place} <- @parts} key={key} {here(assigns, place)} />
     </div>
     """
   end

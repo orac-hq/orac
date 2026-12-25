@@ -37,7 +37,10 @@ defmodule OracWeb.PanelsTest do
         ],
         [["Brightness", "Colours", "Volume"], ["Ceiling", "Tree"]]
       },
-      "speaker" => {[keys: Key.sound()], [["Volume"]]},
+      "speaker" => {
+        [keys: [:stop, :skip_forward, :play_pause, :skip_back | Key.sound()]],
+        [["Volume"], ["Skip back", "Play or pause", "Skip forward", "Stop"]]
+      },
       "tv" => {
         [
           keys: @on_and_off ++ [:subtitles, :input_hdmi_1, :input_hdmi_2, :sleep | @remote],
@@ -91,7 +94,7 @@ defmodule OracWeb.PanelsTest do
 
     test "success: a radio has no arrows, so its volume and its Play stand in the place of the remote" do
       radio = page(@files["player"], keys: [:play, :power | Key.sound()])
-      assert drawn(radio) == [["Power"], ["Volume", "Play"]]
+      assert drawn(radio) == [["Power"], ["Volume"], ["Play"]]
     end
   end
 
@@ -111,6 +114,26 @@ defmodule OracWeb.PanelsTest do
     test "success: a word that the device does not have is left out, and an empty row closes" do
       page = page("On, HDMI 4, Off\nSubtitles\nColours\nRemote", keys: @on_and_off ++ @remote)
       assert drawn(page) == [["On", "Off"], ["Remote"]]
+    end
+
+    test "success: below a volume, the keys for what plays are pictures, as on a remote" do
+      page = page("Volume, Skip back, Stop", keys: [:skip_back, :stop | Key.sound()])
+      assert drawn(page) == [["Volume"], ["Skip back", "Stop"]]
+      assert texts(page, ".plays > .key") == ["", ""]
+    end
+
+    test "success: such a key shows a word of the person's own, in the place that they gave it" do
+      page = page("Volume, [Halt](Stop)", keys: [:stop | Key.sound()])
+      assert drawn(page) == [["Volume", "Halt"]]
+      assert texts(page, "[data-key=stop]") == ["Halt"]
+    end
+
+    test "success: such a key shows its word beside a remote, and on a thing with no volume" do
+      skip = [:skip_back, :skip_forward]
+      box = page("Remote\nSkip back, Skip forward", keys: skip ++ @remote)
+      assert texts(box, ".keys > .key") == ["Skip back", "Skip forward"]
+      cleaner = page("Start, Pause", keys: ["Start", :pause])
+      assert texts(cleaner, ".keys > .key") == ["Start", "Pause"]
     end
 
     test "failure: a word that nobody knows is a dim key in its place, and the others work" do
@@ -666,7 +689,9 @@ defmodule OracWeb.PanelsTest do
 
   # What stands in each row, from the top to the bottom: a block by its name, and a key or a tile by its word.
   defp drawn(page) do
-    parts = ".others > .key, .levels > .rocker, .colours, .remote, .keys > .key, .tile"
+    parts =
+      ".others > .key, .levels > .rocker, .colours, .remote, .plays > .key, .keys > .key, .tile"
+
     for row <- LazyHTML.query(page, ".others, .panel-row"), do: labels(row, parts)
   end
 

@@ -1408,12 +1408,16 @@ defmodule OracWeb.HouseLiveTest do
       assert has_element?(page, "[data-key=volume_up]:not([disabled])")
     end
 
-    test "success: a device without arrows has its keys by their names", %{conn: conn, test: test} do
+    test "success: a device without arrows has a picture on its Play, and the word on its Power",
+         %{
+           conn: conn,
+           test: test
+         } do
       page = open(conn, TestHouse.start(test), "/devices/home/the-den/radio")
       assert keys_that_work(page) == @volume ++ ["play", "power"]
-      assert has_element?(page, "[data-key=play]", "Play")
+      assert has_element?(page, "[data-key=play][aria-label=Play] > svg")
       assert has_element?(page, "[data-key=power]", "Power")
-      button(page, "KeyW")
+      button(page, "Space")
       assert_received {:action, %{data: %{device: "Radio", command: "Play"}}}
     end
 

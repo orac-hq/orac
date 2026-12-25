@@ -99,6 +99,8 @@ defmodule OracWeb.Buttons do
     {{:key, :play_pause}, ["Y", "Space"]},
     {{:key, :fast_forward}, [">"]},
     {{:key, :stop}, ["S"]},
+    {{:key, :skip_back}, ["<"]},
+    {{:key, :skip_forward}, [">"]},
     {{:key, :record}, ["C"]},
     {{:key, :list}, ["T"]},
     {{:key, :exit}, ["Q"]},
@@ -202,8 +204,8 @@ defmodule OracWeb.Buttons do
   defp want(block, :power) when block in [:brightness, :speed],
     do: {{:key, :power}, ["A", "Enter"]}
 
-  defp want(:remote, key) when key in [:play, :pause],
-    do: put_elem(want(:remote, :play_pause), 0, {:key, key})
+  defp want(block, key) when key in [:play, :pause],
+    do: put_elem(want(block, :play_pause), 0, {:key, key})
 
   defp want(_block, key), do: List.keyfind(@keys, {:key, key}, 0, {{:key, key}, []})
 

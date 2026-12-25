@@ -37,6 +37,12 @@ defmodule OracWeb.Parts do
     "pause" => {24, ~s|<path d="M8 6v12M16 6v12" stroke-width="4"/>|},
     "rewind" => {24, ~s|<path d="M11 6v12l-8.5-6zM21.5 6v12L13 12z" fill="currentColor"/>|},
     "fast_forward" => {24, ~s|<path d="M13 6v12l8.5-6zM2.5 6v12l8.5-6z" fill="currentColor"/>|},
+    "skip_back" =>
+      {24,
+       ~s|<path d="M19.5 6v12L10 12z" fill="currentColor"/><path d="M5 6v12" stroke-width="3"/>|},
+    "skip_forward" =>
+      {24,
+       ~s|<path d="M4.5 6v12l9.5-6z" fill="currentColor"/><path d="M19 6v12" stroke-width="3"/>|},
     "stop" => {24, ~s|<rect x="5" y="5" width="14" height="14" rx="1.5" fill="currentColor"/>|},
     "record" => {24, ~s|<circle cx="12" cy="12" r="7.5" fill="currentColor"/>|},
     "talk" =>
