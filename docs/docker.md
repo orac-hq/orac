@@ -49,7 +49,7 @@ This is how you change a file:
 
 1. Open `/files` at Orac's address, eg `http://my-computer.local:4650/files`. Push `Sign in with Home Assistant`, and sign in there as an administrator.
 2. Push the thing. You see the text of its file.
-3. Change the text, and push `Save`. It counts at once. If a line is wrong, the page says which one, and what to write.
+3. Change the text, and push `Save`. It counts at once. If a line is wrong, the page says which one, and what to write. Often, `Fix it` writes the right line for you.
 
 This browser stays signed in for 30 days. From then on, `Files` and `Sign out` are behind the cog on the page `Rooms`. On a tablet that everybody uses, push `Sign out` when you are done.
 

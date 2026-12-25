@@ -23,7 +23,7 @@ This is how you change a file:
 
 1. Open Orac in the sidebar as an administrator of Home Assistant. Push `Rooms`, then the cog, and then `Files`.
 2. Push the thing. You see the text of its file.
-3. Change the text, and push `Save`. It counts at once. If a line is wrong, the page says which one, and what to write.
+3. Change the text, and push `Save`. It counts at once. If a line is wrong, the page says which one, and what to write. Often, `Fix it` writes the right line for you.
 
 On that page, a darker tile is a thing that Orac shows nowhere else, eg a switch with no `type`. While a file has a mistake, the cog has a red mark.
 

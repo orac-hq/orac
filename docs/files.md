@@ -18,7 +18,10 @@ Push the cog on the page `Rooms`, and then `Files`. In the made-up house, everyb
 
 Each thing has a tile, by its room. Push it, change the text of its file, and push `Save`. The name of a room opens its panel or its `.room` file, if it has one of these.
 
+While you write, you see what the text makes, eg the remote of a TV. It is below the text on a phone, and beside it on a larger screen. You cannot push its keys. A message about a wrong line comes before you save, too.
+
 - **A mistake** is at the top of the page, with what to write. Push it, and its file opens at that line. The cog has a red mark until no file has a mistake any more.
+- **`Fix it`** is below a message when Orac knows the right line. It writes that line into the text, and you push `Save`.
 - **A darker tile** is a thing that no other page shows. Open it, and push `Show it` and then `Save`. If it has no `Show it`, a line is wrong or missing, eg the `type` of a switch.
 - **`Delete`** takes the file away. If the thing has an area in Home Assistant, Orac then makes a new file, and you can start again.
 - **`Where is Reading Lamp?`** is at the end of the page when the file and Home Assistant have that lamp in two rooms. Push the right room, and both have it there.
@@ -290,7 +293,7 @@ name: Our House
 
 A panel says what stands on a page, and in which row. A device, a type, an activity, a room and the house can each have one. Without a file, Orac takes a standard one.
 
-A line is a row, and a comma puts two things beside each other. Each word is one that a person sees.
+A line is a row, and a comma puts two things beside each other. Each word is one that a person sees, or the name of a file. If both fit, the name of the file counts. So `Lights` is always the tile for all lights of the room, also when a lamp has that name.
 
 - **A key** goes by the word on it, eg `On` or `HDMI 1`.
 - **A block** is several keys that belong together, eg `Remote`.
@@ -429,7 +432,7 @@ Each new plug from TP-Link then gets `type: lamp-plug`, and it is a lamp for Ora
 
 ## When a line is wrong
 
-On the page `Files`, a wrong line is red, and a message says what to write. The log has the same message, with the file and the line. These are two:
+On the page `Files`, a wrong line is red, and a message says what to write. It can also be about another file, if your text breaks a line there. The log has the same messages, with the file and the line. These are two:
 
 ```text
 kitchen/roku.device, line 1: put a space after the colon, so: type: roku
