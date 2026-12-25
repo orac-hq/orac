@@ -103,6 +103,7 @@ Orac deletes a file that it wrote, and that nobody has changed, in these cases o
 - You remove its area there. The `.room` file of that room goes too.
 - You name the thing in a file of your own in the same room, eg in one file for all bulbs of a chandelier.
 - You give the area another folder, with a `.room` file of your own in it. The old `.room` file then goes.
+- Home Assistant has the thing twice, and the one with more keys has a file too.
 
 A thing that is only missing for a while keeps its file.
 
@@ -375,7 +376,10 @@ The last column has the integration of Home Assistant whose devices get this typ
 
 **A HomePod or a Google display,** eg a Nest Hub, gets the type of a player, because Orac does not look at the model yet. Its room then has an activity for it, and that one turns the TV on. Write `type: speaker` in its place.
 
-**A TV or a box can come twice,** because Home Assistant has it twice, eg through `Android TV Remote` and through `Google Cast`. Write `show: no` into the file that has `type: player`. The other one has the arrows.
+**A TV or a speaker can be in Home Assistant twice,** eg through `Android TV Remote` and `Google Cast`, or through `Sonos` and `Music Assistant`. Orac writes one file for the two when they are in one area and have the same model or name. That file is for the one with more keys. Two cases need your help:
+
+- **The room still has it twice.** Write `show: no` into the file of the one with fewer keys.
+- **Something is missing,** because another thing in its room has the same name. Give one of the two a new name in Home Assistant.
 
 A TV, a player or a box behind a hub has every key that its type can have. One that Home Assistant reaches has only the keys in the file of its type, and as a rule On, Off and the volume. So a `samsung-tv` has one key `HDMI`, and none for each socket. A `tv` has no arrows and no inputs. To add them, write the commands of its integration below `keys` and `inputs`, as in the file of `samsung-tv`.
 
