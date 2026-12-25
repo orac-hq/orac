@@ -75,6 +75,19 @@ defmodule Orac.HomeAssistant.InventoryTest do
                thing(entry)
     end
 
+    # Home Assistant refuses an area of its own for such a thing.
+    test "success: one with no name of its own is the main part of its device" do
+      for {names, main?} <- [
+            {%{"name" => nil, "original_name" => nil}, true},
+            {%{"name" => "", "original_name" => "Socket 1"}, true},
+            {%{"name" => nil, "original_name" => "Socket 2"}, false},
+            {%{"name" => "Fountain", "original_name" => nil}, false}
+          ] do
+        assert thing(Map.put(names, "device_id", "strip")).main? == main?
+        refute thing(names).main?
+      end
+    end
+
     test "success: it has the maker and the model of its device, or none" do
       assert %{maker: "Sony", model: "BRAVIA 4K VH2"} = thing(%{"device_id" => "lamp"})
       assert %{maker: "Samsung", model: "UN49MU8000"} = thing(%{"device_id" => "tv"})

@@ -48,6 +48,41 @@ defmodule Orac.HomeAssistant.RegistryTest do
       end
     end
 
+    # Home Assistant refuses an area of its own for such a thing.
+    test "success: one with no name of its own takes its device along, and the others stay in their area" do
+      one = thing("switch.strip", "Strip", "den", device: "strip", main?: true)
+      two = thing("switch.strip_2", "Strip 2", "den", device: "strip")
+      own = thing("switch.strip_3", "Strip 3", "attic", device: "strip", own_area?: true)
+      other = thing("switch.other", "Other", "den", device: "other")
+
+      assert Registry.move([one], @loft, [two, own, other], ask({:ok, %{}})) == {:ok, @loft}
+
+      assert received() == [
+               {"config/entity_registry/update", %{entity_id: "switch.strip_2", area_id: "den"}},
+               {"config/device_registry/update", %{device_id: "strip", area_id: "loft"}}
+             ]
+    end
+
+    # An older version of Home Assistant takes such an area.
+    test "success: one with no name of its own first loses an area that it has all the same" do
+      one = thing("light.lamp", "Lamp", "den", device: "lamp", main?: true, own_area?: true)
+      assert Registry.move([one], @loft, [], ask({:ok, %{}})) == {:ok, @loft}
+
+      assert received() == [
+               {"config/entity_registry/update", %{entity_id: "light.lamp", area_id: nil}},
+               {"config/device_registry/update", %{device_id: "lamp", area_id: "loft"}}
+             ]
+    end
+
+    # Each question so far, in its order.
+    defp received do
+      receive do
+        {type, fields} -> [{type, fields} | received()]
+      after
+        0 -> []
+      end
+    end
+
     test "failure: it stops at the first one that does not go" do
       things = for n <- 1..3, do: thing("light.bulb_#{n}", "Bulb", "den")
 
@@ -107,6 +142,23 @@ defmodule Orac.HomeAssistant.RegistryTest do
 
       assert areas_after([one, two], [one], [two]) ==
                [{"switch.plug_1", "loft", true}, {"switch.plug_2", nil, false}]
+    end
+
+    test "success: one with no name of its own takes along what has no area, and nothing else" do
+      one = thing("switch.strip", "Strip", nil, device: "strip", main?: true)
+      two = thing("switch.strip_2", "Strip 2", nil, device: "strip")
+      own = thing("switch.strip_3", "Strip 3", "den", device: "strip", own_area?: true)
+
+      assert areas_after([one, two, own], [one], [two, own]) == [
+               {"switch.strip", "loft", false},
+               {"switch.strip_2", "loft", false},
+               {"switch.strip_3", "den", true}
+             ]
+
+      [one, two] = for one <- [one, two], do: %{one | area: "den"}
+
+      assert areas_after([%{one | own_area?: true}, two], [%{one | own_area?: true}], [two]) ==
+               [{"switch.strip", "loft", false}, {"switch.strip_2", "den", true}]
     end
 
     test "success: an area that was there before is there once" do

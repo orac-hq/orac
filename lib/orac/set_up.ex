@@ -59,7 +59,8 @@ defmodule Orac.SetUp do
 
   @doc """
   Says where these things are, each by its `entity`. It gives the id of their room, or that of the house. In a room, the
-  light of a TV goes along with the TV. But each plug of a strip has an answer of its own.
+  light of a TV goes along with the TV. But each plug of a strip has an answer of its own. Only with the first plug of some
+  strips, each other plug that is still in no room goes along, because Home Assistant then moves the whole strip.
 
   A new room is a new area in Home Assistant, and nothing makes it before this. When an area has this name already, that one
   is meant.

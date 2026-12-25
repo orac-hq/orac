@@ -416,6 +416,25 @@ defmodule Orac.EditorTest do
       assert Editor.all(files).differences == []
     end
 
+    # Home Assistant moves a thing with no name of its own only with its whole device.
+    test "success: another thing of the same device stays in its room", context do
+      %{files: files, folder: folder} = context
+      plug = "home/dad-s-den/plug.device"
+      write(folder, plug, "type: switch
+entity: switch.plug
+")
+      pass(files)
+      other = thing("switch.plug", "Plug", "den", device: "lamp")
+      hear(files, @both, [%{@in_the_den | main?: true}, other])
+      assert settle("home/loft", files, {:ok, %{}}) == {:ok, "home/Loft/lamp.device"}
+      stays = %{entity_id: "switch.plug", area_id: "den"}
+      assert_received {"config/entity_registry/update", ^stays}
+      assert_received {"config/device_registry/update", %{device_id: "lamp", area_id: "loft"}}
+      refute_received {_type, _fields}
+      assert Editor.all(files).differences == []
+      assert Map.keys(on_the_disk(folder)) == Enum.sort([plug | Map.keys(@files)])
+    end
+
     # Home Assistant has no area for the loft then. The den needs a file, or else Orac takes the loft for the den.
     defp only_the_den(files, folder) do
       write(folder, "home/den/den.room", "area: Den\n")

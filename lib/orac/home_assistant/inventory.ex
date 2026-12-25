@@ -31,6 +31,8 @@ defmodule Orac.HomeAssistant.Inventory do
   - `area`: the id of its area, or `nil`.
   - `own_area?`: whether it has that area itself. Then it stays there when its device gets another one.
   - `device`: the id of its device, or `nil`.
+  - `main?`: whether it has no name of its own beside that of its device, eg the first outlet of some strips. Home Assistant
+    then gives it no area of its own.
   - `maker`, `model`: what its device says of itself, eg `"Sony"` and `"BRAVIA 4K VH2"`, or `nil`.
   - `integration`: what brought it to Home Assistant, eg `"roku"`.
   - `used?`: whether it is there for a person. One that is hidden or turned off in Home Assistant is not, and neither is a
@@ -50,6 +52,7 @@ defmodule Orac.HomeAssistant.Inventory do
           area: String.t() | nil,
           own_area?: boolean(),
           device: String.t() | nil,
+          main?: boolean(),
           maker: String.t() | nil,
           model: String.t() | nil,
           integration: String.t() | nil,
@@ -112,6 +115,7 @@ defmodule Orac.HomeAssistant.Inventory do
           area: if(area in ids, do: area),
           own_area?: entry["area_id"] != nil,
           device: entry["device_id"],
+          main?: main?(entry),
           maker: device["manufacturer"],
           # The integrations of Samsung and of Sony say it only here.
           model: device["model"] || device["model_id"],
@@ -130,6 +134,12 @@ defmodule Orac.HomeAssistant.Inventory do
   defp area_of(%{"area_id" => "" <> area}, _devices), do: area
   defp area_of(%{"parent_device_id" => id}, devices), do: devices[id]["area_id"]
   defp area_of(_no_device, _devices), do: nil
+
+  # The name that a person has given it comes first, and then the one from its integration.
+  defp main?(%{"device_id" => "" <> _device} = entry),
+    do: (entry["name"] || entry["original_name"] || "") == ""
+
+  defp main?(_with_no_device), do: false
 
   # Zigbee2MQTT is a program, and it does not say so. Its switch lets new things into its network.
   defp service?(%{"entry_type" => "service"}), do: true

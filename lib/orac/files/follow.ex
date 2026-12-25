@@ -229,7 +229,8 @@ defmodule Orac.Files.Follow do
   What Home Assistant has to change so that it has these things of `new_things/3` in the room with this id. It is `nil` for a
   room that is not there yet.
 
-  A part of another kind goes along, eg the light of a TV. But of several plugs or lights, each one can be for another room.
+  A part of another kind goes along, eg the light of a TV. But of several plugs or lights, each one can be for another room,
+  as far as Home Assistant lets it go alone.
   """
   @spec to_room(
           Files.files(),

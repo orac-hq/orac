@@ -119,6 +119,26 @@ defmodule Orac.SetUpTest do
       assert {"switch.plug_2", nil} in waiting(files)
     end
 
+    # Such a plug has no name of its own, and Home Assistant moves it only with the whole strip.
+    test "success: the first plug of some strips takes the others along that are in no room", %{
+      files: files
+    } do
+      [one, two] = @plugs
+      three = thing("switch.plug_3", "Plug 3", nil, device: "strip")
+      TestFiles.hear(files, @areas, [%{one | main?: true}, two, three])
+      assert put("switch.plug_2", "home/dad-s-den", files) == {:ok, "home/dad-s-den"}
+      assert_received {"config/entity_registry/update", %{entity_id: "switch.plug_2"}}
+      assert put("switch.plug_1", "home/loft", files) == {:ok, "home/loft"}
+      assert_received {"config/device_registry/update", %{device_id: "strip", area_id: "loft"}}
+      refute_received {_type, _fields}
+
+      assert waiting(files) == [
+               {"switch.plug_2", "home/dad-s-den"},
+               {"switch.plug_1", "home/loft"},
+               {"switch.plug_3", "home/loft"}
+             ]
+    end
+
     test "success: a TV takes its own light along", %{files: files} do
       tv = thing("media_player.tv", "TV", nil, class: "tv", device: "tv")
       glow = thing("light.tv_glow", "TV Glow", nil, device: "tv")
