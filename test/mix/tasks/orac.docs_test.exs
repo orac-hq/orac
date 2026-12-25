@@ -25,6 +25,27 @@ defmodule Mix.Tasks.Orac.DocsTest do
     assert @page =~ Enum.map_join(Panel.blocks(), ", ", fn {_block, word} -> "`#{word}`" end)
   end
 
+  test "success: the first sentence of a type says what it is, also over two lines" do
+    text = "# A box from Acme, with\n# channels. It has no Home.\ntype: tv-box\n"
+    assert Docs.about("acme-box", text) == "A box from Acme, with channels."
+  end
+
+  # Somebody who adds a type sees this before all else.
+  test "failure: with no such sentence, a message names the file" do
+    for text <- ["# acme\ntype: tv\n# Its keys.\n", "type: tv\n"] do
+      assert_raise Mix.Error, ~r"^priv/types/acme-tv\.device: say in the first line", fn ->
+        Docs.about("acme-tv", text)
+      end
+    end
+  end
+
+  test "success: a type cannot do what its line `without` takes away" do
+    row = fn type -> @page |> String.split("\n") |> Enum.find(&(&1 =~ "| [`#{type}`]")) end
+    assert row.("roku") =~ ~r/\| `player` +\| keys +\| `roku`/
+    assert row.("xbox") =~ ~r/\| `player` +\| power, keys +\| `xbox`/
+    assert row.("apple-tv") =~ ~r/\| `player` +\| power, keys, volume +\| `apple_tv`/
+  end
+
   test "success: a line of the code that has changed comes into the page, and the rest stays" do
     [start, "\n\n| Line" <> _table] = String.split(@page, ~r/(?=\n\n\| Line)/, parts: 2)
     old = String.replace(@page, "| `area` ", "| `aera` ")

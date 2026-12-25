@@ -3,6 +3,7 @@ defmodule Orac.Files.CatalogTest do
 
   alias Orac.Files
   alias Orac.Files.{Mistake, Type}
+  alias Orac.House.Key
 
   # A thing of this type with these lines, as the only one of a house, and the messages.
   defp thing(type, lines \\ "") do
@@ -37,37 +38,48 @@ defmodule Orac.Files.CatalogTest do
         do: type
   end
 
+  # A person who adds a type reads these two when a test fails: what has to go out of its file, and what is not in it.
+  defp too_much(commands),
+    do: for({type, command} <- commands, do: "take #{command} out of priv/types/#{type}.device")
+
+  defp missing(type, wanted) do
+    for key <- wanted -- keys(thing(type)),
+        do: "priv/types/#{type}.device has no key #{Key.label(key)}"
+  end
+
   # A hub and a TV know such commands too. One wrong press could take a device out of the house.
   test "invariant: no type of Orac has a key that changes the set-up of a device" do
     assert {"harmony", "PowerToggle"} in commands() and {"samsung-tv", "KEY_HOME"} in commands()
 
-    assert for(
-             {_type, command} = one <- commands(),
-             command =~ ~r/factory|service|pair|in-st|boot|reset|update|_arc/i,
-             do: one
-           ) == []
+    changes =
+      for {_type, command} = one <- commands(),
+          command =~ ~r/factory|service|pair|in-st|boot|reset|update|_arc/i,
+          do: one
+
+    assert too_much(changes) == []
   end
 
   # A TV can be on while Orac thinks that it is off. So On and Off are two actions of Home Assistant. A hub has one key for both
   # too, for a device that has no other.
   test "invariant: no type of Orac has one key for on and off, except that of a hub" do
-    powers = for {type, command} <- commands(), command =~ ~r/power|standby/i, do: type
-    assert Enum.uniq(powers) == ["harmony"]
+    powers = for {_type, command} = one <- commands(), command =~ ~r/power|standby/i, do: one
+    {hub, others} = Enum.split_with(powers, &match?({"harmony", _command}, &1))
+    assert hub != []
+    assert too_much(others) == []
   end
 
-  test "invariant: a TV or a player of a make has the arrows, OK, Back and Home" do
+  # Some boxes with channels have no Home.
+  test "invariant: a TV or a player of a make has the arrows, OK and Back" do
     assert "sony-tv" in makes() and "android-box" in makes()
-
-    for type <- makes() do
-      assert {type, ~w(up down left right ok back home)a -- keys(thing(type))} == {type, []}
-    end
+    assert Enum.flat_map(makes(), &missing(&1, ~w(up down left right ok back)a)) == []
   end
 
   test "invariant: a TV of a make goes on and off too, and has its volume" do
-    for type <- makes(), {%{type: %{is: is}}, []} = found = thing(type), "tv" in is do
-      assert {type, ~w(power_on power_off volume_up volume_down mute)a -- keys(found)} ==
-               {type, []}
-    end
+    tvs = for type <- makes(), {%{type: %{is: is}}, []} = thing(type), "tv" in is, do: type
+    assert "sony-tv" in tvs
+
+    assert Enum.flat_map(tvs, &missing(&1, ~w(power_on power_off volume_up volume_down mute)a)) ==
+             []
   end
 
   test "success: a light can do what its type says, and it has a key for each" do

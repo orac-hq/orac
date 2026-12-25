@@ -83,26 +83,52 @@ It makes the app from a commit that is on `main` at GitHub, looks at it, and sen
 
 All three run the tests of the app first, and stop when one fails. GitHub does not run these tests, because nothing of Orac runs on a Mac there.
 
+## Run it with your own home
+
+This start takes your own Home Assistant in place of the made-up house. So each push moves a real device.
+
+```bash
+HOME_ASSISTANT=http://homeassistant.local:8123 mix phx.server
+```
+
+Write the address of your Home Assistant there. Open <http://localhost:4640>, and push `Sign in with Home Assistant`. Orac then writes a small file for each TV, player, light and plug that has an area there. The log names the folder with these files.
+
 ## Add a type for your TV or your player
 
 A type is a small text file with the keys of one make, eg [`samsung-tv`](priv/types/samsung-tv.device). A TV without one has only On, Off, the volume and Mute in Orac. [This table](docs/files.md#the-types) has every type, and it says which ones are not tried yet.
 
 If your device has a type that is not tried yet, push each key once, and look at the device. Then open an issue with the model, the keys that work, and those that do nothing. That alone helps.
 
-This is how you make a type, or put one right:
+You can make a type for a device that has a `remote` in Home Assistant, eg `remote.living_room`. An LG TV has none, for example. Orac needs new code for such a device, so open an issue first.
 
-1. Write the type at home, as [a type of your own](docs/files.md#a-type-of-your-own-a-device-file-in-metatypes), eg `config/meta/types/acme-tv.device`. Below `keys` and `inputs`, each line has the word on the page, and then the command in Home Assistant. The page of the integration there has these commands, eg [the one for Philips](https://www.home-assistant.io/integrations/philips_js/#remote).
-2. Write the name of the type into the file of your TV, eg `type: acme-tv`. Push each key once, and take out what does nothing.
-3. Copy the file into `priv/types`. Its first line says what it is, eg `# A TV from Acme.` This sentence goes into the table.
-4. Run `mix precommit`. It writes the table, and its tests read every type, so yours needs no test of its own. No key may turn the power on and off in turn, start the device again, or change how it is set up. On and Off go through Home Assistant, so a type needs no key for them.
-5. Send both files as one pull request, with the model of your TV and the link to the page with the commands.
+This is how you make a type, or put one right. For that, Orac runs [with your own home](#run-it-with-your-own-home).
 
-This works for a device that has a `remote` in Home Assistant. An LG TV has none, for example. Orac needs new code for such a device, so open an issue first.
+1. In the folder that the log names, make the file `meta/types/acme-tv.device`. That is not the folder `config` of this repo. To put a type of Orac right, begin with a copy of its file: yours counts before it. A new one begins like this:
+
+   ```yaml
+   # A TV from Acme.
+   type: tv
+   fits: acme
+   keys:
+     Up: KEY_UP
+     OK: KEY_ENTER
+   ```
+
+   - **The first line** says what it is, with a full stop. This sentence goes into the table.
+   - **`type`** is the type that yours builds on: `tv`, `player`, or `tv-box` for a box with channels.
+   - **`fits`** is the last part of the address of the integration's page in Home Assistant. A new device from there then gets your type by itself.
+   - **`keys`** has a line for each key: [the word on Orac's page](docs/files.md#a-type-of-your-own-a-device-file-in-metatypes), and then the command. The page of the integration has the commands, eg [the one for Philips](https://www.home-assistant.io/integrations/philips_js/#remote). The arrows, `OK` and `Back` have to be there.
+
+2. Leave out a command that you do not know, and one that starts the device again or changes how it is set up. Leave out On, Off and Power too, because Orac turns the device on and off through Home Assistant.
+3. Find the file that has the entity of your device, eg `media_player.living_room`. Write the name of your type into it, eg `type: acme-tv`. Push each key once, and take out what does nothing. If the device has no volume of its own, write `without: Volume`.
+4. Copy your type into `priv/types`. If its first line says `(not tried yet)`, take that out, because you have tried it now.
+5. Run `mix precommit`. It writes the table, and its tests read every type, so yours needs no test of its own.
+6. Commit your type and `docs/files.md`, and send both as one pull request. Say the model of your device there, and give the link to the page with the commands. We put the make into the README and into `CHANGELOG.md`.
 
 ## What a change needs
 
 - **One subject.** Send two pull requests for two subjects.
-- **A test** that fails without your change.
+- **A test** that fails without your change. Only a new type needs none.
 - **No real home.** Use the made-up house in the code, the tests, the pictures and the messages. Leave out your own rooms, addresses and secrets.
 - **No Python.** Orac is written in Elixir, with some JavaScript for the page.
 - **No new package without a good reason.** Its licence must allow Orac to stay under MIT.

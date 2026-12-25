@@ -25,7 +25,7 @@ Orac reaches a device through Home Assistant, also one behind a Harmony Hub.
 
 ## Try the made-up house
 
-You need Elixir 1.20.5 and Erlang 29.2.1. [mise](https://mise.jdx.dev) and [asdf](https://asdf-vm.com) read both versions from the file `.tool-versions`.
+You need Elixir 1.20.5 and Erlang 29.2.1. [mise](https://mise.jdx.dev) and [asdf](https://asdf-vm.com) read both versions from the file `.tool-versions`. With mise, run `mise install` after `cd orac`.
 
 ```bash
 git clone https://github.com/builtwith-orac/orac.git

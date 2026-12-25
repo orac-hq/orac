@@ -53,6 +53,20 @@ defmodule Mix.Tasks.Orac.Docs do
     Regex.replace(@part, page, fn _all, start, name, stop -> start <> part(name) <> stop end)
   end
 
+  @doc "What the file of a type says that it is: its first sentence."
+  @spec about(id :: String.t(), text :: String.t()) :: String.t()
+  def about(id, text) do
+    case Regex.run(~r/\A# ((?:.|\n# )+?\.)\s/, text) do
+      [_all, sentence] ->
+        String.replace(sentence, "\n# ", " ")
+
+      nil ->
+        Mix.raise(
+          "priv/types/#{id}.device: say in the first line what it is, with a full stop, eg: # A TV from Acme."
+        )
+    end
+  end
+
   defp part("types") do
     {sources, [], []} = Source.all(Standard.files())
     {catalog, []} = Catalog.read([], sources)
@@ -63,7 +77,8 @@ defmodule Mix.Tasks.Orac.Docs do
     rows =
       for {id, type} <- types do
         on = with [_id, on | _more] <- type.is, do: "`#{on}`", else: (_none -> "")
-        [link(id), about(id), on, Enum.join(type.can, ", "), marked(type.fits)]
+        about = about(id, Standard.files()["meta/types/#{id}.device"])
+        [link(id), about, on, Enum.join(can(type), ", "), marked(type.fits)]
       end
 
     table(["Type", "What it is", "Builds on", "Can do", "Integration"], rows)
@@ -92,10 +107,14 @@ defmodule Mix.Tasks.Orac.Docs do
 
   defp link(id), do: "[`#{id}`](../priv/types/#{id}.device)"
 
-  # The first sentence of the file.
-  defp about(id) do
-    [_all, sentence] = Regex.run(~r/\A# (.+?\.)\s/s, Standard.files()["meta/types/#{id}.device"])
-    String.replace(sentence, "\n# ", " ")
+  # A line `without` can take each key of a word away. Then the type cannot do that.
+  defp can(type) do
+    there = for %{key: key} <- type.keys, do: key
+
+    for word <- type.can,
+        keys = Type.keys_of([word]),
+        keys -- type.left_out == keys or Enum.any?(keys, &(&1 in there)),
+        do: word
   end
 
   defp marked(words), do: Enum.map_join(words, ", ", &"`#{&1}`")
