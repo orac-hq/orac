@@ -32,6 +32,18 @@ defmodule OracWeb.PreviewTest do
     assert texts(page, "#panel .tile") == ["Reading Lamp", "Coffee Machine", "Freezer"]
   end
 
+  # By this name the style sheet gives it the colours that the page of a device has (assets/css/app.css).
+  test "success: the panel of a device has the colours of its page, and a tile and a group do not",
+       %{rooms: rooms} do
+    looks =
+      for name <- ~w(reading-lamp coffee-machine evening) do
+        page = preview(rooms, {:device, "home/the-barn", "home/the-barn/#{name}"})
+        {name, Enum.count(LazyHTML.query(page, "#preview > .of-a-device"))}
+      end
+
+    assert looks == [{"reading-lamp", 1}, {"coffee-machine", 0}, {"evening", 0}]
+  end
+
   test "success: an activity shows its remote", %{house: house} do
     TestHouse.runs(house, "home/the-den", "Watch TV")
     rooms = House.rooms(house)

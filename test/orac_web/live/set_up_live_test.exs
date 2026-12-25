@@ -163,6 +163,12 @@ defmodule OracWeb.SetUpLiveTest do
       assert has_element?(page, "[role=dialog] .tile.bg-yellow:not([id^=save])", "Loft")
     end
 
+    test "success: a room has the shade of the rooms, and the other answers do not", %{conn: conn} do
+      page = open(conn, ~p"/set-up")
+      assert has_element?(page, "[role=dialog] .tile.bg-room", "Den")
+      assert has_element?(page, "[role=dialog] .tile:not(.bg-room)", "Hide it")
+    end
+
     @tag things: [@lamp]
     test "success: after the last answer, a person is among the rooms with the device in it",
          %{conn: conn, test: test} do

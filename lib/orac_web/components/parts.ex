@@ -276,9 +276,8 @@ defmodule OracWeb.Parts do
   defp switch_look(:on, false), do: look(:off, true)
   defp switch_look(state, _shines?), do: look(state, true)
 
-  # Yellow says that something runs. A room that is off is a room at rest, so its tile does not shine.
+  # Yellow says that something runs. A room that is off is a room at rest, so its tile has only the mark.
   defp look(:on, true), do: "light bg-yellow text-ink"
-  defp look(:on, false), do: "bg-edge text-paper"
   defp look(:no_answer, _shines?), do: "dim"
   defp look(_state, _shines?), do: "bg-(--key) text-paper"
 

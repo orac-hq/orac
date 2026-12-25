@@ -443,6 +443,17 @@ defmodule OracWeb.HouseLiveTest do
              )
     end
 
+    # By this name the style sheet gives them a shade of their own (assets/css/app.css).
+    test "success: the activities and the Off of a room look alike, and what has a switch does not",
+         %{conn: conn, test: test} do
+      page = open(conn, TestHouse.start_with_the_barn(test), "/rooms")
+
+      for id <- ["home/the-den/watch-tv", "home/the-den/off"],
+          do: assert(has_element?(page, tile(id, ".activity")))
+
+      assert has_element?(page, tile("home/the-barn/lights", ":not(.activity)"))
+    end
+
     test "success: one push starts an activity in its room, and opens the remote there", %{
       conn: conn,
       test: test

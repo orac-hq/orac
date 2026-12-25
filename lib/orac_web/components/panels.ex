@@ -123,6 +123,15 @@ defmodule OracWeb.Panels do
     end
   end
 
+  @doc """
+  Whether this is the panel of a group: tiles that the arrows of the handheld go to. A remote needs the arrows for itself.
+  """
+  @spec group?(Panel.t()) :: boolean()
+  def group?(%Panel{rows: rows}) do
+    parts = List.flatten(rows)
+    Enum.any?(parts, &match?({:tile, _id, _word}, &1)) and {:block, :remote} not in parts
+  end
+
   @doc "The keys, tiles and blocks of these rows."
   attr :rows, :list, required: true, doc: "as `rows/1` or `split/1` gives them"
   attr :thing, :map, required: true, doc: "what the keys belong to"

@@ -8,7 +8,7 @@ defmodule OracWeb.Preview do
 
   use OracWeb, :html
 
-  import OracWeb.Panels, only: [levels: 1, panel: 1, rows: 1]
+  import OracWeb.Panels, only: [group?: 1, levels: 1, panel: 1, rows: 1]
   import OracWeb.Screens, only: [line_of_room: 1, things: 1, things_of_room: 1]
 
   alias OracWeb.Tiles
@@ -22,10 +22,18 @@ defmodule OracWeb.Preview do
 
     ~H"""
     <div id="preview" class={["preview", @from_its_end? && "from-its-end"]}>
-      <div inert>{picture(@shows, assigns)}</div>
+      <div inert class={page(@shows, @room)}>{picture(@shows, assigns)}</div>
     </div>
     """
   end
+
+  # The page of a device has other colours than the rest (assets/css/app.css), and so has this picture of it.
+  defp page({:device, _room_id, id}, room) do
+    %{panel: panel} = Enum.find(room.devices, &(&1.id == id))
+    if panel.rows != [] and not group?(panel), do: "of-a-device"
+  end
+
+  defp page(_shows, _room), do: nil
 
   # All keys look as if they worked, because the text is about what is there.
   defp picture({:device, _room_id, id}, assigns) do

@@ -18,7 +18,7 @@ defmodule OracWeb.HouseLive do
   use OracWeb, :live_view
 
   import OracWeb.Chat
-  import OracWeb.Panels, only: [of_lights: 1, of_room: 1]
+  import OracWeb.Panels, only: [group?: 1, of_lights: 1, of_room: 1]
   import OracWeb.Screens
   import OracWeb.SetUpScreens, except: [lamps: 1]
 
@@ -523,12 +523,8 @@ defmodule OracWeb.HouseLive do
   defp screen(:home, _something_runs), do: :remote
   defp screen(:chat, %{chat: chat}), do: if(question(chat), do: :asking, else: :chat)
 
-  # The arrows of the handheld go to the tiles of a group. A remote needs them for itself.
-  defp screen(:device, assigns) do
-    parts = List.flatten(open_device(assigns).panel.rows)
-    tiles? = Enum.any?(parts, &match?({:tile, _id, _word}, &1))
-    if tiles? and {:block, :remote} not in parts, do: :group, else: :device
-  end
+  defp screen(:device, assigns),
+    do: if(group?(open_device(assigns).panel), do: :group, else: :device)
 
   defp screen(page, _assigns), do: page
 

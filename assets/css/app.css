@@ -28,22 +28,26 @@
   --color-red: #d8362f;
   --color-green: #3e9b5c;
   --color-blue: #3d7fd6;
+
+  /* A room, an activity and a way to another page each have a quiet shade of their own, on every page. A device has the one of
+     the other keys (`brick`). The place and the form of a key say the same, for a person who cannot tell the shades apart. */
+  --color-room: #0b382b;
+  --color-activity: #382b50;
+  --color-way: #1b2529;
   --font-sans: "Inter", system-ui, sans-serif;
   --font-display: "Space Grotesk", system-ui, sans-serif;
 }
 
-/* What the keys lie on, the keys, and the way to the other pages. On the page of one device the two dark
-   colours change places, so a glance tells it from the remote. */
+/* What the keys lie on, and the keys. On the page of one device the two dark colours change places, so a glance tells it from
+   the remote. */
 :root {
   --ground: var(--color-ink);
   --key: var(--color-brick);
-  --bar: color-mix(in srgb, var(--color-brick) 60%, var(--color-ink));
 }
 
 :root:has([data-screen="device"]) {
   --ground: var(--color-brick);
   --key: var(--color-ink);
-  --bar: var(--color-ink);
 }
 
 /* "buttons" is the screen of a handheld with buttons, eg 640 x 480 on a PocketTerm35. It names the button of each key. A
@@ -185,7 +189,7 @@ body {
     gap: 0.25rem;
     height: 3.25rem;
     border-radius: 1rem;
-    background: var(--bar);
+    background: var(--color-way);
 
     & > button {
       position: relative;
@@ -958,6 +962,7 @@ body {
   }
 
   .room-key {
+    --key: var(--color-room);
     position: relative;
     display: flex;
     align-items: center;
@@ -966,11 +971,17 @@ body {
     min-height: 1.875rem;
     border-radius: 0.625rem;
     padding-inline: 0.625rem;
+    background: var(--key);
     font-family: var(--font-display);
     font-size: 1.125rem;
     line-height: 1.25rem;
     text-align: left;
     touch-action: manipulation;
+
+    &.empty {
+      --key: color-mix(in srgb, var(--color-room) 42%, var(--color-ink));
+      color: var(--color-quiet);
+    }
   }
 
   /* The name is low on a phone, so the gaps above and below it belong to it too. */
@@ -1115,6 +1126,7 @@ body {
   /* The rooms in the settings, each with a handle. All rows are as high as the highest one, so each fits into the place of any
      other. */
   .own-rooms {
+    --key: var(--color-room);
     position: relative;
     display: grid;
     grid-column: 1 / -1;
@@ -1134,7 +1146,6 @@ body {
   }
 
   .dragged {
-    --key: var(--color-brick);
     z-index: 1;
     box-shadow: 0 0.5rem 1.5rem 0.25rem rgb(0 0 0 / 0.6);
 
@@ -1341,6 +1352,7 @@ body {
 
   /* What an administrator has above the rooms, in the settings. */
   .files-key {
+    --key: var(--color-way);
     display: flex;
     align-items: center;
     gap: 0.75rem;
@@ -1393,11 +1405,20 @@ body {
     touch-action: manipulation;
   }
 
+  .activity {
+    --key: var(--color-activity);
+  }
+
   /* What does not answer, and a word in the file of a panel that nobody knows. */
   .dim,
   .dim + .more {
     background: color-mix(in srgb, var(--key) 40%, var(--ground));
     color: var(--color-edge);
+  }
+
+  /* A person reads this name to find out what is away. */
+  .dim[data-state="no_answer"] {
+    color: color-mix(in srgb, var(--color-quiet) 62%, var(--color-ink));
   }
 
   :is(.tile, .has-switch):disabled {
@@ -1564,10 +1585,6 @@ body {
     line-height: 1.125rem;
   }
 
-  .dim .says {
-    color: color-mix(in srgb, var(--color-quiet) 62%, var(--color-ink));
-  }
-
   .switch {
     flex: none;
     width: var(--long);
@@ -1637,7 +1654,6 @@ body {
   .silent > .dim {
     padding-inline: 0.625rem;
     background: none;
-    color: color-mix(in srgb, var(--color-quiet) 62%, var(--color-ink));
 
     & > .switch-name {
       flex-direction: row;
@@ -1829,9 +1845,12 @@ body {
   /* The part that a person presses lights up. A light part goes darker, because it cannot go lighter. A black
      key has no light to multiply, so it starts from the other colour. */
   .pressed {
-    --key: var(--color-brick);
     filter: brightness(1.6);
     transition: none;
+  }
+
+  :root:has([data-screen="device"]) .pressed {
+    --key: var(--color-brick);
   }
 
   .light.pressed {
@@ -1889,6 +1908,7 @@ body {
 
   /* The way to the chat, and the one to the settings. */
   .talk-key {
+    --key: var(--color-way);
     position: relative;
     display: flex;
     flex: none;
@@ -2113,7 +2133,7 @@ body {
       min-height: 2.75rem;
       border-radius: 0.875rem;
       padding-inline: 0.75rem 0.5rem;
-      background: var(--color-brick);
+      background: var(--color-way);
       font-size: 1rem;
       font-weight: 600;
 
@@ -2375,6 +2395,10 @@ body {
   .on-no-page {
     --key: color-mix(in srgb, var(--color-brick) 40%, var(--ground));
     --color-paper: color-mix(in srgb, var(--color-quiet) 75%, var(--color-ink));
+
+    &.activity {
+      --key: color-mix(in srgb, var(--color-activity) 40%, var(--ground));
+    }
 
     & > .says {
       color: var(--color-quiet);
@@ -2724,8 +2748,8 @@ body {
     margin-top: auto;
   }
 
-  /* What the text makes, as the pages show it, and a little smaller. Nobody can push it, and a long one scrolls. Without
-     enough room there is none. */
+  /* What the text makes, in the colours of its page, and a little smaller. Nobody can push it, and a long one scrolls.
+     Without enough room there is none. */
   .preview {
     flex: 1 1 0;
     min-height: 0;
@@ -2733,13 +2757,17 @@ body {
     overflow-y: auto;
     container: preview / size;
 
-    & > div {
+    & > .of-a-device {
       --ground: var(--color-brick);
       --key: var(--color-ink);
+    }
+
+    & > div {
       display: grid;
       border-radius: 1rem;
       padding: 0.625rem;
       background: var(--ground);
+      box-shadow: inset 0 0 0 1px var(--color-edge);
 
       /* A scale leaves all the room that the picture had before it, and the row takes only the same part of its height.
          "zoom" would do both, but in Safari it goes past some lengths, eg the way of a switch. */
@@ -3025,6 +3053,10 @@ body {
     text-align: left;
     outline-offset: 3px;
     touch-action: manipulation;
+  }
+
+  .not-yet > .room-key {
+    --key: var(--color-way);
   }
 
   .which {

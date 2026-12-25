@@ -508,8 +508,8 @@ defmodule OracWeb.Screens do
         "room-key",
         cond do
           @here? -> "light bg-paper text-ink"
-          @empty? -> "bg-brick/25 text-quiet"
-          true -> "bg-brick/60"
+          @empty? -> "empty"
+          true -> nil
         end
       ]}
     >
@@ -769,11 +769,16 @@ defmodule OracWeb.Screens do
       says={if @says?, do: says(@item, @form)}
       opens?={@arrow? and @item.path != nil}
       ring?={@item.place == @ring}
-      class={if @asks?, do: "on-no-page"}
+      class={kind(@item.thing, @asks?)}
       {push(@item)}
     />
     """
   end
+
+  # A device that asks nothing has the shade of the other keys.
+  defp kind(%Tile{}, _asks?), do: "activity"
+  defp kind(_device, true), do: "on-no-page"
+  defp kind(_device, false), do: nil
 
   defp shines?(%Tile{turns_off?: true}), do: false
   defp shines?(_any_other), do: true

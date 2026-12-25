@@ -122,7 +122,7 @@ defmodule OracWeb.FileScreens do
     <button
       type="button"
       id={@id}
-      class={["room-key", if(@room.things == [], do: "bg-brick/25 text-quiet", else: "bg-brick/60")]}
+      class={["room-key", @room.things == [] && "empty"]}
       {open(@to, @id)}
     >
       <span class="line-clamp-2">{@room.name}</span>
@@ -142,7 +142,7 @@ defmodule OracWeb.FileScreens do
       id={@id}
       name={@name}
       ring?={false}
-      class={if not @shows?, do: "on-no-page"}
+      class={[Path.extname(@path) == ".activity" && "activity", not @shows? && "on-no-page"]}
       aria-label={if not @shows?, do: "#{@name}, on no page"}
       {open(@path, @id)}
     />
@@ -200,7 +200,7 @@ defmodule OracWeb.FileScreens do
       phx-value-path={@difference.path}
       phx-value-room={@room.id}
       disabled={not @works?}
-      class={["tile", if(@works?, do: "bg-edge text-paper", else: "dim")]}
+      class={["tile", if(@works?, do: "bg-room text-paper", else: "dim")]}
     >
       {@room.name} <small>{@who}</small>
     </button>

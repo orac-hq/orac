@@ -100,7 +100,7 @@ defmodule OracWeb.SetUpScreens do
       data-codes={@ring? && Buttons.codes(:push)}
       class="not-yet"
     >
-      <span class="room-key bg-brick/60">Not set up yet</span>
+      <span class="room-key">Not set up yet</span>
       <span class="which">
         <span :for={name <- @names}>{name <> ", "}</span><span>{@last}</span>
       </span>
@@ -230,10 +230,7 @@ defmodule OracWeb.SetUpScreens do
       data-ring={@ring?}
       data-codes={@ring? && Buttons.codes(:push)}
       aria-busy={@busy? && "true"}
-      class={[
-        "tile",
-        if(@answer.likely?, do: "light bg-yellow text-ink", else: "bg-edge text-paper")
-      ]}
+      class={["tile", shade(@answer)]}
       {push(@answer, @place, @form)}
     >
       <.tile_name name={@answer.words} tile={:answer} />
@@ -241,6 +238,14 @@ defmodule OracWeb.SetUpScreens do
     </button>
     """
   end
+
+  # A room has the shade of the rooms here too.
+  defp shade(%{likely?: true}), do: "light bg-yellow text-ink"
+
+  defp shade(%{call: {:put, _entity, place}}) when place != :hidden,
+    do: "bg-room text-paper"
+
+  defp shade(_answer), do: "bg-edge text-paper"
 
   defp push(%{call: nil}, _place, form),
     do: %{"phx-click": JS.dispatch("name_room", to: "[id=#{inspect(form)}]")}
