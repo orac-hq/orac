@@ -34,6 +34,12 @@ defmodule OracWeb.ChatLiveTest do
     refute render(page) =~ "Claude"
   end
 
+  test "invariant: no browser looks up the site of a link before a person pushes it", %{
+    conn: conn
+  } do
+    assert conn |> get(~p"/chat") |> get_resp_header("x-dns-prefetch-control") == ["off"]
+  end
+
   test "failure: words that come while Claude thinks are not taken, so the field keeps them", %{
     page: page
   } do

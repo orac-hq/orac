@@ -13,7 +13,10 @@ defmodule OracWeb.Router do
     plug :fetch_live_flash
     plug :put_root_layout, html: {OracWeb.Layouts, :root}
     plug :protect_from_forgery
-    plug :put_secure_browser_headers
+
+    # A browser can look up the site of a link before a person pushes it, and the name of a site can have words in it. So a
+    # link that a web page has put into an answer of Claude would send them out.
+    plug :put_secure_browser_headers, %{"x-dns-prefetch-control" => "off"}
     plug :keep_rooms
   end
 
