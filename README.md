@@ -23,6 +23,8 @@ Orac reaches a device through Home Assistant, also one behind a Harmony Hub.
 
 "Not tried yet" means that nobody has pushed these keys at a real device. If you have one, [you can help](CONTRIBUTING.md#add-a-type-for-your-tv-or-your-player).
 
+For what is behind a Harmony Hub, you write [some short files](docs/harmony-hub.md). Orac writes all the others.
+
 ## Try the made-up house
 
 You need Elixir 1.20.5 and Erlang 29.2.1. [mise](https://mise.jdx.dev) and [asdf](https://asdf-vm.com) read both versions from the file `.tool-versions`. With mise, run `mise install` after `cd orac`.

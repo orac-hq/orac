@@ -37,6 +37,8 @@ This is how you change a file:
 
 With no `type`, Orac is careful, because a switch can open a gate, and a plug can hold a freezer. Most of them are then only on the page `Files`, as a darker tile. Nobody can turn them on or off, and Claude cannot either. That is so with Shelly, TP-Link, Tasmota, Z-Wave and most of Zigbee. Some plugs are an outlet for Home Assistant, eg those with Matter. They are on the other pages too, and Orac asks before it turns one off.
 
+**Do you have a Harmony Hub?** Orac writes no file for what is behind it. [This page](https://github.com/builtwith-orac/orac/blob/main/docs/harmony-hub.md) shows how you write them. Four short files give you a whole remote.
+
 While a file has a mistake, the cog has a red mark.
 
 You can also choose which keys a thing has on its page, and in which row. [This page](https://github.com/builtwith-orac/orac/blob/main/docs/first-device.md) does it with one lamp, step by step.
