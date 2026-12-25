@@ -1,0 +1,52 @@
+# A TV with Android TV or Google TV inside (not tried yet). The names of its keys are those of its integration in Home
+# Assistant.
+type: tv
+fits: androidtv_remote
+keys:
+  Up: DPAD_UP
+  Down: DPAD_DOWN
+  Left: DPAD_LEFT
+  Right: DPAD_RIGHT
+  OK: DPAD_CENTER
+  Back: BACK
+  Home: HOME
+  Menu: MENU
+  Guide: GUIDE
+  Info: INFO
+  Subtitles: CAPTIONS
+  Volume up: VOLUME_UP
+  Volume down: VOLUME_DOWN
+  Mute: VOLUME_MUTE
+  Channel up: CHANNEL_UP
+  Channel down: CHANNEL_DOWN
+  Last channel: LAST_CHANNEL
+  Play or pause: MEDIA_PLAY_PAUSE
+  Play: MEDIA_PLAY
+  Pause: MEDIA_PAUSE
+  Stop: MEDIA_STOP
+  Rewind: MEDIA_REWIND
+  Fast forward: MEDIA_FAST_FORWARD
+  Skip back: MEDIA_PREVIOUS
+  Skip forward: MEDIA_NEXT
+  Record: MEDIA_RECORD
+  Red: PROG_RED
+  Green: PROG_GREEN
+  Yellow: PROG_YELLOW
+  Blue: PROG_BLUE
+  0: 0
+  1: 1
+  2: 2
+  3: 3
+  4: 4
+  5: 5
+  6: 6
+  7: 7
+  8: 8
+  9: 9
+inputs:
+  Input: TV_INPUT
+  TV: TV
+  HDMI 1: TV_INPUT_HDMI_1
+  HDMI 2: TV_INPUT_HDMI_2
+  HDMI 3: TV_INPUT_HDMI_3
+  HDMI 4: TV_INPUT_HDMI_4

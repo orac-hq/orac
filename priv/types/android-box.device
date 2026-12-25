@@ -1,0 +1,25 @@
+# A box or a stick with Android TV or Google TV on it (not tried yet). Home Assistant says "TV" for it, so a person writes
+# this type. Its keys are those of an android-tv.
+type: player
+keys:
+  Up: DPAD_UP
+  Down: DPAD_DOWN
+  Left: DPAD_LEFT
+  Right: DPAD_RIGHT
+  OK: DPAD_CENTER
+  Back: BACK
+  Home: HOME
+  Menu: MENU
+  Info: INFO
+  Subtitles: CAPTIONS
+  Volume up: VOLUME_UP
+  Volume down: VOLUME_DOWN
+  Mute: VOLUME_MUTE
+  Play or pause: MEDIA_PLAY_PAUSE
+  Play: MEDIA_PLAY
+  Pause: MEDIA_PAUSE
+  Stop: MEDIA_STOP
+  Rewind: MEDIA_REWIND
+  Fast forward: MEDIA_FAST_FORWARD
+  Skip back: MEDIA_PREVIOUS
+  Skip forward: MEDIA_NEXT

@@ -1,0 +1,47 @@
+# A Sony TV (not tried yet). The names of its keys are those of Sony, and a model can have others.
+type: tv
+fits: braviatv
+keys:
+  Up: Up
+  Down: Down
+  Left: Left
+  Right: Right
+  OK: Confirm
+  Back: Return
+  Home: Home
+  Menu: ActionMenu
+  Info: Display
+  Exit: Exit
+  Subtitles: CC
+  Volume up: VolumeUp
+  Volume down: VolumeDown
+  Mute: Mute
+  Channel up: ChannelUp
+  Channel down: ChannelDown
+  Play: Play
+  Pause: Pause
+  Stop: Stop
+  Rewind: Rewind
+  Fast forward: Forward
+  Skip back: Prev
+  Skip forward: Next
+  Red: Red
+  Green: Green
+  Yellow: Yellow
+  Blue: Blue
+  0: Num0
+  1: Num1
+  2: Num2
+  3: Num3
+  4: Num4
+  5: Num5
+  6: Num6
+  7: Num7
+  8: Num8
+  9: Num9
+inputs:
+  Input: Input
+  HDMI 1: Hdmi1
+  HDMI 2: Hdmi2
+  HDMI 3: Hdmi3
+  HDMI 4: Hdmi4

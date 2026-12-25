@@ -1,9 +1,10 @@
 # Help with Orac
 
-Orac has no release yet, and much of it still changes. You can help in three ways:
+Orac has no release yet, and much of it still changes. You can help in four ways:
 
 - **Try the made-up house,** as the [README](README.md) says. Open an issue for each step that does not work, and for each sentence that you do not understand.
 - **Report a mistake.** Open an issue with the steps in the made-up house, what you expected, and what happened. For a security problem, read [SECURITY.md](SECURITY.md) first.
+- **Try the keys of your TV or your player,** or add those of a new make, [as below](#add-a-type-for-your-tv-or-your-player).
 - **Send a small fix** as a pull request.
 
 For a bigger change, open an issue before you write the code. Then nobody works on something that does not fit, or that somebody else has begun.
@@ -82,6 +83,22 @@ It makes the app from a commit that is on `main` at GitHub, looks at it, and sen
 
 All three run the tests of the app first, and stop when one fails. GitHub does not run these tests, because nothing of Orac runs on a Mac there.
 
+## Add a type for your TV or your player
+
+A type is a small text file with the keys of one make, eg [`samsung-tv`](priv/types/samsung-tv.device). A TV without one has only On, Off, the volume and Mute in Orac. [This table](docs/files.md#the-types) has every type, and it says which ones are not tried yet.
+
+If your device has a type that is not tried yet, push each key once, and look at the device. Then open an issue with the model, the keys that work, and those that do nothing. That alone helps.
+
+This is how you make a type, or put one right:
+
+1. Write the type at home, as [a type of your own](docs/files.md#a-type-of-your-own-a-device-file-in-metatypes), eg `config/meta/types/acme-tv.device`. Below `keys` and `inputs`, each line has the word on the page, and then the command in Home Assistant. The page of the integration there has these commands, eg [the one for Philips](https://www.home-assistant.io/integrations/philips_js/#remote).
+2. Write the name of the type into the file of your TV, eg `type: acme-tv`. Push each key once, and take out what does nothing.
+3. Copy the file into `priv/types`. Its first line says what it is, eg `# A TV from Acme.` This sentence goes into the table.
+4. Run `mix precommit`. It writes the table, and its tests read every type, so yours needs no test of its own. No key may turn the power on and off in turn, start the device again, or change how it is set up. On and Off go through Home Assistant, so a type needs no key for them.
+5. Send both files as one pull request, with the model of your TV and the link to the page with the commands.
+
+This works for a device that has a `remote` in Home Assistant. An LG TV has none, for example. Orac needs new code for such a device, so open an issue first.
+
 ## What a change needs
 
 - **One subject.** Send two pull requests for two subjects.
@@ -109,11 +126,11 @@ From then on, git refuses a commit that has one of these words.
 
 | Folder              | What is there                                                                                                                         |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `lib/orac`          | The files of a house, its rooms and devices, the chat, and the link to Home Assistant                                                 |
+| `lib/orac`          | The files of a house, its rooms and devices, the chat, the voice, and the link to Home Assistant                                      |
 | `lib/orac_web`      | The pages                                                                                                                             |
 | `assets`            | The JavaScript and the styles of the pages                                                                                            |
 | `priv`              | The files of the made-up house, in `priv/made-up-house`, and the types of device that Orac knows, in `priv/types`                     |
-| `docs`              | The page on [the files of a house](docs/files.md), and the pictures of the README                                                     |
+| `docs`              | The pages on [the files of a house](docs/files.md) and on [Docker](docs/docker.md), and the pictures of the README                    |
 | `test`              | The tests, with a made-up Home Assistant and a made-up Claude for them                                                                |
 | `native/apple/Orac` | The app for the iPhone, the iPad and the Mac. Its [README](native/apple/Orac/README.md) says how to build it                          |
 | `packaging`         | How Orac becomes one file, an image and an app, and the licences of the work of others in it                                          |

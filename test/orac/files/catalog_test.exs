@@ -22,17 +22,52 @@ defmodule Orac.Files.CatalogTest do
     assert Files.read(%{}) == {[], []}
   end
 
+  # Each command in the files of Orac's types, with the type.
+  defp commands do
+    for {path, text} <- Files.Standard.files(),
+        [_line, command] <- Regex.scan(~r/^  .+: (.+)$/m, text),
+        do: {Path.basename(path, ".device"), command}
+  end
+
+  # The types with keys of their own, except that of a hub.
+  defp makes do
+    for {path, text} <- Files.Standard.files(),
+        type = Path.basename(path, ".device"),
+        text =~ ~r/^keys:$/m and type != "harmony",
+        do: type
+  end
+
   # A hub and a TV know such commands too. One wrong press could take a device out of the house.
   test "invariant: no type of Orac has a key that changes the set-up of a device" do
-    commands =
-      for {_path, text} <- Files.Standard.files(),
-          [_line, command] <- Regex.scan(~r/^  .+: (.+)$/m, text),
-          do: command
+    assert {"harmony", "PowerToggle"} in commands() and {"samsung-tv", "KEY_HOME"} in commands()
 
-    assert "PowerToggle" in commands and "KEY_HOME" in commands
+    assert for(
+             {_type, command} = one <- commands(),
+             command =~ ~r/factory|service|pair|in-st|boot|reset|update|_arc/i,
+             do: one
+           ) == []
+  end
 
-    assert Enum.filter(commands, &(&1 =~ ~r/factory|service|pair|in-st|boot|reset|update|_arc/i)) ==
-             []
+  # A TV can be on while Orac thinks that it is off. So On and Off are two actions of Home Assistant. A hub has one key for both
+  # too, for a device that has no other.
+  test "invariant: no type of Orac has one key for on and off, except that of a hub" do
+    powers = for {type, command} <- commands(), command =~ ~r/power|standby/i, do: type
+    assert Enum.uniq(powers) == ["harmony"]
+  end
+
+  test "invariant: a TV or a player of a make has the arrows, OK, Back and Home" do
+    assert "sony-tv" in makes() and "android-box" in makes()
+
+    for type <- makes() do
+      assert {type, ~w(up down left right ok back home)a -- keys(thing(type))} == {type, []}
+    end
+  end
+
+  test "invariant: a TV of a make goes on and off too, and has its volume" do
+    for type <- makes(), {%{type: %{is: is}}, []} = found = thing(type), "tv" in is do
+      assert {type, ~w(power_on power_off volume_up volume_down mute)a -- keys(found)} ==
+               {type, []}
+    end
   end
 
   test "success: a light can do what its type says, and it has a key for each" do

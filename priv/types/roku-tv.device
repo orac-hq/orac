@@ -1,4 +1,4 @@
-# A TV with Roku inside. Its keys are the names of its integration in Home Assistant.
+# A TV with Roku inside (not tried yet). Its keys are the names of its integration in Home Assistant.
 type: tv
 fits: roku
 keys:

@@ -330,27 +330,40 @@ A type says what a kind of device can do. These come with Orac. Each name opens 
 
 <!-- from the code: types -->
 
-| Type                                                    | What it is                                                        | Builds on | Can do                                          | Integration |
-| ------------------------------------------------------- | ----------------------------------------------------------------- | --------- | ----------------------------------------------- | ----------- |
-| [`group`](../priv/types/group.device)                   | Several things that one push turns on or off.                     |           | power, brightness, warmth, colour, volume, mute |             |
-| [`harmony`](../priv/types/harmony.device)               | A Harmony Hub.                                                    |           | power, keys, channels, inputs, volume, mute     | `harmony`   |
-| [`light`](../priv/types/light.device)                   | A lamp, also one in a smart plug.                                 |           | power, brightness, warmth, colour               |             |
-| [`player`](../priv/types/player.device)                 | Something that plays on a TV, eg an Apple TV or a Roku.           |           | power, keys, volume                             |             |
-| [`apple-tv`](../priv/types/apple-tv.device)             | An Apple TV.                                                      | `player`  | power, keys, volume                             | `apple_tv`  |
-| [`roku`](../priv/types/roku.device)                     | A Roku box or stick.                                              | `player`  | power, keys, volume                             | `roku`      |
-| [`tv-box`](../priv/types/tv-box.device)                 | A box with channels, eg from a cable company.                     | `player`  | power, keys, volume, channels                   |             |
-| [`speaker`](../priv/types/speaker.device)               | A speaker or a soundbar.                                          |           | volume, mute                                    |             |
-| [`switch`](../priv/types/switch.device)                 | A smart plug or a switch with something in it that needs no care. |           | power                                           |             |
-| [`heater`](../priv/types/heater.device)                 | Something that gets hot, in a smart plug.                         | `switch`  | power                                           |             |
-| [`blanket`](../priv/types/blanket.device)               | An electric blanket.                                              | `heater`  | power                                           |             |
-| [`tv`](../priv/types/tv.device)                         | A TV of any make.                                                 |           | power, keys, channels, inputs, volume, mute     |             |
-| [`old-samsung-tv`](../priv/types/old-samsung-tv.device) | An old Samsung TV, eg one from 2011.                              | `tv`      | power, keys, channels, inputs, volume, mute     |             |
-| [`roku-tv`](../priv/types/roku-tv.device)               | A TV with Roku inside.                                            | `tv`      | power, keys, channels, inputs, volume, mute     | `roku`      |
-| [`samsung-tv`](../priv/types/samsung-tv.device)         | A Samsung TV.                                                     | `tv`      | power, keys, channels, inputs, volume, mute     | `samsungtv` |
+| Type                                                    | What it is                                                           | Builds on | Can do                                          | Integration        |
+| ------------------------------------------------------- | -------------------------------------------------------------------- | --------- | ----------------------------------------------- | ------------------ |
+| [`group`](../priv/types/group.device)                   | Several things that one push turns on or off.                        |           | power, brightness, warmth, colour, volume, mute |                    |
+| [`harmony`](../priv/types/harmony.device)               | A Harmony Hub.                                                       |           | power, keys, channels, inputs, volume, mute     | `harmony`          |
+| [`light`](../priv/types/light.device)                   | A lamp, also one in a smart plug.                                    |           | power, brightness, warmth, colour               |                    |
+| [`player`](../priv/types/player.device)                 | Something that plays on a TV, eg an Apple TV or a Roku.              |           | power, keys, volume                             |                    |
+| [`android-box`](../priv/types/android-box.device)       | A box or a stick with Android TV or Google TV on it (not tried yet). | `player`  | power, keys, volume                             |                    |
+| [`apple-tv`](../priv/types/apple-tv.device)             | An Apple TV.                                                         | `player`  | power, keys, volume                             | `apple_tv`         |
+| [`fire-tv`](../priv/types/fire-tv.device)               | A Fire TV (not tried yet).                                           | `player`  | power, keys, volume                             | `androidtv`        |
+| [`roku`](../priv/types/roku.device)                     | A Roku box or stick.                                                 | `player`  | power, keys, volume                             | `roku`             |
+| [`tv-box`](../priv/types/tv-box.device)                 | A box with channels, eg from a cable company.                        | `player`  | power, keys, volume, channels                   |                    |
+| [`xbox`](../priv/types/xbox.device)                     | An Xbox (not tried yet).                                             | `player`  | power, keys, volume                             | `xbox`             |
+| [`speaker`](../priv/types/speaker.device)               | A speaker or a soundbar.                                             |           | volume, mute                                    |                    |
+| [`switch`](../priv/types/switch.device)                 | A smart plug or a switch with something in it that needs no care.    |           | power                                           |                    |
+| [`heater`](../priv/types/heater.device)                 | Something that gets hot, in a smart plug.                            | `switch`  | power                                           |                    |
+| [`blanket`](../priv/types/blanket.device)               | An electric blanket.                                                 | `heater`  | power                                           |                    |
+| [`tv`](../priv/types/tv.device)                         | A TV of any make.                                                    |           | power, keys, channels, inputs, volume, mute     |                    |
+| [`android-tv`](../priv/types/android-tv.device)         | A TV with Android TV or Google TV inside (not tried yet).            | `tv`      | power, keys, channels, inputs, volume, mute     | `androidtv_remote` |
+| [`old-samsung-tv`](../priv/types/old-samsung-tv.device) | An old Samsung TV, eg one from 2011.                                 | `tv`      | power, keys, channels, inputs, volume, mute     |                    |
+| [`panasonic-tv`](../priv/types/panasonic-tv.device)     | A Panasonic TV (not tried yet).                                      | `tv`      | power, keys, channels, inputs, volume, mute     | `panasonic_viera`  |
+| [`philips-tv`](../priv/types/philips-tv.device)         | A Philips TV (not tried yet).                                        | `tv`      | power, keys, channels, inputs, volume, mute     | `philips_js`       |
+| [`roku-tv`](../priv/types/roku-tv.device)               | A TV with Roku inside (not tried yet).                               | `tv`      | power, keys, channels, inputs, volume, mute     | `roku`             |
+| [`samsung-tv`](../priv/types/samsung-tv.device)         | A Samsung TV (not tried yet).                                        | `tv`      | power, keys, channels, inputs, volume, mute     | `samsungtv`        |
+| [`sony-tv`](../priv/types/sony-tv.device)               | A Sony TV (not tried yet).                                           | `tv`      | power, keys, channels, inputs, volume, mute     | `braviatv`         |
 
 <!-- end -->
 
-The last column has the integration of Home Assistant whose devices get this type by themselves. A type of your own that has the same one after `fits` comes first.
+The last column has the integration of Home Assistant whose devices get this type by themselves. A type of your own that has the same one after `fits` comes first. A file that is there keeps its type. So if a new version of Orac brings a type for your TV, write that type into its file.
+
+**Not tried yet** means that nobody has pushed these keys at a real device. Their names come from Home Assistant and from the makers. What a key does also depends on the model, and on the app that is open. If you have such a device, push each key once, and tell us in [an issue](https://github.com/builtwith-orac/orac/issues) which ones work. [CONTRIBUTING.md](../CONTRIBUTING.md#add-a-type-for-your-tv-or-your-player) says how you put a key right.
+
+**A box or a stick with Android TV or Google TV,** eg a Chromecast with Google TV, is a TV too for Home Assistant. So Orac writes `type: android-tv` for it, and the room then has two TVs. Write `type: android-box` in its place. Then one push, eg on `Watch Chromecast`, turns on the box and the real TV.
+
+**A TV or a box can come twice,** because Home Assistant has it twice, eg through `Android TV Remote` and through `Google Cast`. Write `show: no` into the file that has `type: player`. The other one has the arrows.
 
 A TV, a player or a box behind a hub has every key that its type can have. One that Home Assistant reaches has only the keys in the file of its type, and as a rule On, Off and the volume. So a `samsung-tv` has one key `HDMI`, and none for each socket. A `tv` has no arrows and no inputs. To add them, write the commands of its integration below `keys` and `inputs`, as in the file of `samsung-tv`.
 

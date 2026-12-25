@@ -1,0 +1,19 @@
+# An Xbox (not tried yet). The names of its keys are those of its integration in Home Assistant.
+type: player
+fits: xbox
+without: Volume
+keys:
+  Up: Up
+  Down: Down
+  Left: Left
+  Right: Right
+  OK: A
+  Back: B
+  Home: GoHome
+  Menu: Menu
+  Play: Play
+  Pause: Pause
+  Skip back: Previous
+  Skip forward: Next
+  Xbox: Nexus
+  View: View

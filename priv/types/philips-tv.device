@@ -1,0 +1,46 @@
+# A Philips TV (not tried yet). The names of its keys are those of its integration in Home Assistant.
+type: tv
+fits: philips_js
+keys:
+  Up: CursorUp
+  Down: CursorDown
+  Left: CursorLeft
+  Right: CursorRight
+  OK: Confirm
+  Back: Back
+  Home: Home
+  Menu: Options
+  Guide: TvGuide
+  Info: Info
+  Exit: Exit
+  List: List
+  Subtitles: Subtitle
+  Volume up: VolumeUp
+  Volume down: VolumeDown
+  Mute: Mute
+  Channel up: ChannelStepUp
+  Channel down: ChannelStepDown
+  Play or pause: PlayPause
+  Play: Play
+  Pause: Pause
+  Stop: Stop
+  Rewind: Rewind
+  Fast forward: FastForward
+  Record: Record
+  Red: RedColour
+  Green: GreenColour
+  Yellow: YellowColour
+  Blue: BlueColour
+  0: Digit0
+  1: Digit1
+  2: Digit2
+  3: Digit3
+  4: Digit4
+  5: Digit5
+  6: Digit6
+  7: Digit7
+  8: Digit8
+  9: Digit9
+inputs:
+  Input: Source
+  TV: WatchTV

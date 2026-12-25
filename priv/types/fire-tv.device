@@ -1,0 +1,24 @@
+# A Fire TV (not tried yet). The names of its keys are those of its integration in Home Assistant, and the keys with a number
+# are those of Android.
+type: player
+fits: androidtv
+keys:
+  Up: UP
+  Down: DOWN
+  Left: LEFT
+  Right: RIGHT
+  OK: CENTER
+  Back: BACK
+  Home: HOME
+  Menu: MENU
+  Volume up: VOLUME_UP
+  Volume down: VOLUME_DOWN
+  Mute: MUTE
+  Play or pause: input keyevent 85
+  Play: input keyevent 126
+  Pause: input keyevent 127
+  Stop: input keyevent 86
+  Rewind: REWIND
+  Fast forward: FAST_FORWARD
+  Skip back: input keyevent 88
+  Skip forward: input keyevent 87

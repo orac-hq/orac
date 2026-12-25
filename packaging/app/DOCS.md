@@ -12,10 +12,11 @@ Orac is new. [Its page on GitHub](https://github.com/builtwith-orac/orac) says w
 
 Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TVs, players and speakers. If one is missing, give it an area in Home Assistant. With no area at all, Orac says "Orac is not set up yet." Then make your first area in Home Assistant, under `Settings` and `Areas, labels & zones`.
 
-Each of them has a small text file, and Orac writes it. In three cases, you change that file:
+Each of them has a small text file, and Orac writes it. In four cases, you change that file:
 
 - **For a plug,** because Orac does not know what is in it. Until you say it, Orac asks before it turns the plug off, because a freezer can be in it. So leave the file of a freezer as it is. Write `type: light` for a lamp, and `type: switch` for something that needs no care. With `type: heater`, for something that gets hot, Orac turns it off after 2 hours.
 - **For a switch that is no plug,** because it can open a door or a gate. With no `type` in its file, nobody can push it in Orac, and Claude cannot either. Write a `type` only if you want to push it there.
+- **For a box or a stick with Android TV or Google TV,** eg a Chromecast with Google TV, because Home Assistant calls it a TV too. Write `type: android-box`. Then one push turns on the box and the real TV.
 - **For something else than what you see.** With the line `name: Big TV`, a TV gets that name. [This page](https://github.com/builtwith-orac/orac/blob/main/docs/files.md) has every line that a file can have.
 
 This is how you change a file:
@@ -103,6 +104,8 @@ A backup has your key for Claude in it. So keep a backup that you download as sa
 If Orac does not start, `Log` on the page of this app says why.
 
 If a TV does not go on from Orac, turn it on by hand for now: the rest of its remote works. The TV may need one more step first, eg a setting on the TV itself. Home Assistant's page on your TV has that step, eg the one for [Samsung](https://www.home-assistant.io/integrations/samsungtv/#turn-on-action) or for [LG](https://www.home-assistant.io/integrations/webostv/#turning-on-the-tv-from-home-assistant).
+
+If a key of your TV or your player does nothing, look for its type in [this table](https://github.com/builtwith-orac/orac/blob/main/docs/files.md#the-types). Nobody has tried some of them at a real device yet. Please tell us which keys work, on [GitHub](https://github.com/builtwith-orac/orac/issues).
 
 If something else does not work, the log can say more:
 
