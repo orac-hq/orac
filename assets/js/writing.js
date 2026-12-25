@@ -31,6 +31,9 @@ export const writes = ({key, code}) => {
   const inHand = words === document.activeElement
   if (words.closest(".type")) return inHand && !WAYS_OUT.includes(code)
 
+  // It ends the writing. A second push then leaves the chat, and with it what nobody has sent.
+  if (key === "Escape") return inHand && words.value !== ""
+
   const listens = inHand || !document.getElementById("ask")
   return listens && (key.length === 1 || WORDS.includes(key))
 }

@@ -59,7 +59,7 @@ defmodule OracWeb.Buttons do
   @type of_keys :: [{action(), [button :: String.t()]}]
 
   # Each action has its buttons. The page shows the name of the first one.
-  @to_home {{:go, :home}, ["B", "Backspace"]}
+  @to_home {{:go, :home}, ["B", "Backspace", "Escape"]}
   @to_rooms {{:go, :rooms}, ["Tab"]}
   @to_devices {{:go, :devices}, ["D"]}
   @to_chat {{:go, :chat}, ["V"]}
@@ -85,7 +85,7 @@ defmodule OracWeb.Buttons do
     {{:key, :left}, ["Left"]},
     {{:key, :right}, ["Right"]},
     {{:key, :ok}, ["A", "Enter"]},
-    {{:key, :back}, ["B", "Backspace"]},
+    {{:key, :back}, ["B", "Backspace", "Escape"]},
     {{:key, :home}, ["X"]},
     {{:key, :menu}, ["E"]},
     {{:key, :info}, ["?"]},
@@ -160,8 +160,11 @@ defmodule OracWeb.Buttons do
     {{:ring, :left}, ["Left"]},
     {{:ring, :right}, ["Right"]},
     {:push, ["A", "Enter"]},
-    {:no, ["B", "Backspace"]}
+    {:no, ["B", "Backspace", "Escape"]}
   ]
+
+  # Where Escape goes on a page that has no other meaning for it. A computer has that key, and there it always leads back.
+  @back %{chat: {:go, :home}, device: {:go, :devices}, group: {:go, :devices}}
 
   @buttons @screens |> Map.values() |> Enum.concat() |> Enum.uniq()
 
@@ -228,10 +231,13 @@ defmodule OracWeb.Buttons do
   def action(screen, code, keys \\ []) do
     keys = if screen in @with_keys, do: keys, else: []
 
-    Enum.find_value(keys ++ on(screen), fn {action, buttons} ->
+    Enum.find_value(keys ++ on(screen), back(screen, code), fn {action, buttons} ->
       if code in Enum.map(buttons, &code/1), do: action
     end)
   end
+
+  defp back(screen, "Escape"), do: @back[screen]
+  defp back(_screen, _code), do: nil
 
   @doc "Whether an action has a button on this screen."
   @spec on?(screen(), action()) :: boolean()
@@ -286,5 +292,5 @@ defmodule OracWeb.Buttons do
   defp code("'"), do: "Quote"
   defp code(<<letter>>) when letter in ?A..?Z, do: "Key" <> <<letter>>
   defp code(<<digit>>) when digit in ?0..?9, do: "Digit" <> <<digit>>
-  defp code(key) when key in ["Enter", "Backspace", "Space", "Tab"], do: key
+  defp code(key) when key in ["Enter", "Backspace", "Escape", "Space", "Tab"], do: key
 end

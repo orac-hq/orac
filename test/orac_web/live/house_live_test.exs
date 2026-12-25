@@ -317,6 +317,7 @@ defmodule OracWeb.HouseLiveTest do
           {"Enter", "Enter", "Select"},
           {"B", "KeyB", "Back"},
           {"Backspace", "Backspace", "Back"},
+          {"Escape", "Escape", "Back"},
           {"X", "KeyX", "Home"},
           {"Y", "KeyY", "Pause"},
           {"the space bar", "Space", "Pause"},

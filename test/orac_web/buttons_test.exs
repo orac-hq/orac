@@ -198,13 +198,19 @@ defmodule OracWeb.ButtonsTest do
 
     assert works == %{
              "Pause" => {:go, :home},
+             "Escape" => {:go, :home},
              "Tab" => {:go, :rooms},
              "PrintScreen" => {:go, :devices}
            }
   end
 
   test "invariant: a question of Claude keeps the ways out, and B says no" do
-    for {code, action} <- [{"Pause", {:go, :home}}, {"KeyA", :push}, {"KeyB", :no}],
+    for {code, action} <- [
+          {"Pause", {:go, :home}},
+          {"KeyA", :push},
+          {"KeyB", :no},
+          {"Escape", :no}
+        ],
         do: assert(Buttons.action(:asking, code) == action)
   end
 
@@ -220,8 +226,24 @@ defmodule OracWeb.ButtonsTest do
       {ways, answers} = Enum.split_with(does, &match?({:go, _page}, &1))
       assert Enum.sort(answers) == [:no, :push, {:ring, :left}, {:ring, :right}]
       assert {screen, {:go, :chat} in ways} == {screen, true}
-      assert Buttons.action({:question, screen}, "KeyB") == :no
+
+      for code <- ["KeyB", "Escape"],
+          do: assert(Buttons.action({:question, screen}, code, remote()) == :no)
     end
+  end
+
+  # A computer has this key. The handheld has its B.
+  test "success: Escape goes back, also from the page of a thing that has no Back" do
+    for screen <- [:rooms, :settings, :devices],
+        do: assert(Buttons.action(screen, "Escape") == {:go, :home})
+
+    assert Buttons.action(:remote, "Escape", remote()) == {:key, :back}
+    assert Buttons.action(:device, "Escape", device([], [:remote], [:back])) == {:key, :back}
+
+    assert Buttons.action(:device, "Escape", device([:power], [:brightness], [:power])) ==
+             {:go, :devices}
+
+    assert Buttons.action(:group, "Escape") == {:go, :devices}
   end
 
   test "invariant: the names in the chat are the buttons that do the same there" do

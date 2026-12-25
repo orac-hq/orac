@@ -95,6 +95,7 @@ export const Words = {
     const {key, ctrlKey, metaKey, altKey, isComposing} = event
     if (ctrlKey || metaKey || altKey || isComposing || !writes(event)) return
 
+    if (key === "Escape") return this.words().blur()
     if (key !== "Enter") return this.words().focus()
     // With Shift it is a new line. A keyboard on the glass puts Shift down by itself after a sentence, so there it says nothing.
     if (event.shiftKey && !keyboardIsUp()) return

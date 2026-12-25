@@ -36,7 +36,7 @@ export default {
 
   key(event) {
     const {key, code, repeat, isComposing} = event
-    if (code === "Pause") {
+    if (code === "Pause" || (key === "Escape" && !isComposing)) {
       // Else the same push would also be a key of the remote.
       event.preventDefault()
       event.stopPropagation()
