@@ -17,7 +17,8 @@ for door <- [OracWeb.Endpoint, OracWeb.Sidebar] do
     }
 end
 
-config :orac, :data, Path.expand("../tmp/data", __DIR__)
+# `mix test --partitions` can run its parts side by side. So each part has a folder of its own.
+config :orac, :data, Path.expand("../tmp/data#{System.get_env("MIX_TEST_PARTITION")}", __DIR__)
 
 # The stand-in finishes an activity at once, and a light takes no time, so that no test waits for it.
 config :orac,
