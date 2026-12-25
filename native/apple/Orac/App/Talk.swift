@@ -19,7 +19,7 @@ enum Trouble: Error {
   }
 }
 
-/// A person talks to Claude on a page. First the app asks if the words may go to
+/// A person talks to Orac on a page. First the app asks if the words may go to
 /// Anthropic. Then it writes down what the person says. The page has the words,
 /// and only the person sends them.
 @MainActor @Observable

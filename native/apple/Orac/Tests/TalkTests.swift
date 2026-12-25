@@ -2,7 +2,7 @@ import XCTest
 
 @testable import Orac
 
-/// A person talks to Claude on a made-up page.
+/// A person talks to Orac on a made-up page.
 @MainActor
 final class TalkTests: XCTestCase {
   private let ear = MadeUpEar()

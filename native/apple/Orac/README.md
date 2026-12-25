@@ -8,7 +8,7 @@ This app shows the pages of your Orac. So a new panel is in the app at the same 
 - A key that you hold ends when your finger lifts, also when the page does not hear of it.
 - No grey bar stands above the keyboard of the phone.
 - When Orac is away, the app says so in one line. The page comes back by itself.
-- You can speak to Claude. Push the microphone on any page: the chat opens, the app listens, and your words appear in the field. Only you send them, with the arrow.
+- You can speak to Orac. Push the microphone on any page: the chat opens, the app listens, and your words appear in the field. Only you send them, with the arrow.
 - On a Mac, the keys of a room are also in the menu bar.
 
 The app is not in the App Store yet, and nobody has it on a real iPhone yet. You can build it for your own Mac and for a simulator.

@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension View {
-  /// What the app itself asks and says when a person talks to Claude.
+  /// What the app itself asks and says when a person talks to Orac.
   func talks(_ talk: Talk) -> some View { modifier(TalkView(talk: talk)) }
 }
 
@@ -11,12 +11,12 @@ private struct TalkView: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      .alert("Talk to Claude?", isPresented: $talk.isAsking) {
+      .alert("Talk to Orac?", isPresented: $talk.isAsking) {
         Button("Don’t Allow", role: .cancel) { talk.answer(false) }
         Button("Allow") { talk.answer(true) }
       } message: {
         Text(
-          "What you say goes to Anthropic, the company that makes Claude. So do the names in your house, what is on, and what plays."
+          "What you say goes to Claude, the AI from Anthropic. So do the names in your house, what is on, and what plays."
         )
       }
       .alert(talk.trouble?.words ?? "", isPresented: hasTrouble) {

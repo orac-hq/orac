@@ -16,7 +16,7 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Orac looks for your house there.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Orac writes down what you say to Claude. The sound stays on this device.</string>
+	<string>Orac writes down what you say. The sound stays on this device.</string>
 	<!-- The folder that the app and its keys share. -->
 	<key>OracGroup</key>
 	<string>group.$(ORAC_ID)</string>
