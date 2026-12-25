@@ -81,19 +81,39 @@ defmodule Orac.Claude.StandInTest do
     assert [
              %{text: "One moment."},
              %{kind: :did, text: "Added milk and 6 eggs"},
-             %{kind: :claude}
+             %{text: "New on the shopping list: milk and 6 eggs."}
            ] =
              Enum.take(until(:ready).lines, -3)
 
     :ok = Chat.say(chat, "Take milk off the shopping list", nil)
     gives_list(["Milk"])
     assert takes_change() == {"remove_item", ["1"]}
-    assert %{text: "All right."} = List.last(until(:ready).lines)
+    assert %{text: "Taken off: Milk."} = List.last(until(:ready).lines)
 
     :ok = Chat.say(chat, "What is on the shopping list?", nil)
-    gives_list(["Bread"])
+    gives_list(["Bread", ~s(6 "big" eggs [brown])])
 
-    assert %{text: ~s(On the shopping list now: ["Bread"].)} = List.last(until(:ready).lines)
+    assert %{text: ~s(On the shopping list now: Bread and 6 "big" eggs [brown].)} =
+             List.last(until(:ready).lines)
+  end
+
+  test "failure: for a thing that is not on the shopping list, it says so", %{chat: chat} do
+    :ok = Chat.say(chat, "Take coffee off the shopping list", nil)
+    gives_list(["Bread"])
+    assert %{text: "Not on it by this name: coffee."} = List.last(until(:ready).lines)
+  end
+
+  # By voice, a person would hear them.
+  test "invariant: it never says what the app tells Claude to do next" do
+    result = %{
+      type: "tool_result",
+      content:
+        ~s(On the shopping list now: ["Bread"].\n\nThe person has heard nothing of you yet.)
+    }
+
+    request = %{system: "", messages: [%{role: "user", content: [result]}]}
+    {:ok, %{content: [words]}} = StandIn.answer(request, fn _word -> :ok end, word_time: 0)
+    assert words["text"] == "On the shopping list now: Bread."
   end
 
   test "success: it searches a web with one page", %{chat: chat} do

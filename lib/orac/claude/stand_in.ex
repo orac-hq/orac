@@ -24,6 +24,8 @@ defmodule Orac.Claude.StandIn do
 
   @behaviour Orac.Claude
 
+  alias Orac.Chat.Words
+
   @word_time 60
 
   @troubles %{
@@ -174,10 +176,20 @@ defmodule Orac.Claude.StandIn do
     cond do
       Enum.any?(results, &Map.get(&1, :is_error, false)) -> "That did not work. " <> words
       words =~ "\nNow: " -> words |> String.split("\n") |> Enum.at(1)
-      words =~ "hopping list" -> words
       words =~ ~s({"answer":) -> Jason.decode!(words)["answer"]
+      words =~ ~r/\bon it\b|hopping list|\ATaken off/ -> about_the_list(words)
       true -> "All right."
     end
+  end
+
+  # What the app gives about the shopping list, eg `Taken off: ["Milk"].`, with its names as a person reads them. After that, the
+  # app can say what Claude does next.
+  defp about_the_list(words) do
+    [words | _what_comes_next] = String.split(words, ["\n\n", " On it now: "])
+
+    Regex.replace(~r/\["(?:\\.|[^\\])*?"\]/, words, fn names ->
+      names |> Jason.decode!() |> Words.join()
+    end)
   end
 
   defp say(text, tell, word_time) do
