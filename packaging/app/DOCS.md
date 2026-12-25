@@ -86,14 +86,16 @@ Under `Configuration`, `Claude for the voice` is `haiku` or `sonnet`. Both did n
 
 ## What you type on a TV
 
-When you type a text on a TV with Orac, Home Assistant keeps that text for 10 days, also a password. Its backups can have it too. So the remote says above the field: "Home Assistant keeps this text, also a password." Four lines in the settings of Home Assistant stop that:
+When you type a text on a TV with Orac, Home Assistant keeps that text for 10 days, also a password. An administrator can read it under `Settings`, `Tools` and `Action history`, and a backup can have it too. So the remote says above the field: "Home Assistant keeps this text, also a password." Four lines in the settings of Home Assistant stop that:
 
 1. Open the page `Files`, as above. The lines are at its end. Push `Copy`.
 2. Put them at the end of the file `configuration.yaml` of Home Assistant, as [its own page](https://www.home-assistant.io/docs/configuration/) says. If that file has a part `recorder:` already, put only the lines into it that it does not have.
 3. Restart Home Assistant. The lines count only from then on.
 4. Push `Done` on the page `Files`. Orac cannot see the lines by itself. The next time that somebody opens the remote, the sentence is gone.
 
-From then on, Home Assistant writes down no action at all. So its page `Activity` still says that a lamp came on, but no longer which action did that. A text from before goes after 10 days, and an old backup can still have it.
+From then on, Home Assistant writes down no action at all. So `Action history` stays empty. The page `Activity` still says that a lamp came on, but no longer which action did that.
+
+A text from before goes after 10 days. To take it out at once, open `Settings`, `Tools` and `Actions` after the restart, and choose `Purge Recorder database`. Turn on `Apply filter` and `Repack`, and push `Perform action`. An old backup can still have the text.
 
 ## Updates and backups
 

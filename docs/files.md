@@ -375,6 +375,15 @@ The last column has the integration of Home Assistant whose devices get this typ
 
 **A box or a stick with Android TV or Google TV,** eg a Chromecast with Google TV, is a TV too for Home Assistant. So Orac writes `type: android-tv` for it, and the room then has two TVs. Write `type: android-box` in its place. Then one push, eg on `Watch Chromecast`, turns on the box and the real TV.
 
+**An LG TV takes an input only by the name that the TV itself shows for it.** That can be `HDMI 1`, or the name of the box in that socket. Orac tries `HDMI 1` to `HDMI 4`, and `Live TV` for `TV`. If your TV shows another name, write it into the file of the TV, eg when the first socket has the name `Apple TV`:
+
+```yaml
+inputs:
+  HDMI 1: Apple TV
+```
+
+When the TV has been on once, Orac knows its names. If one in your files is not among them, a message says which ones there are. To turn on such a TV, Orac needs [an automation in Home Assistant](https://www.home-assistant.io/integrations/webostv/#turning-on-the-tv-from-home-assistant).
+
 **A HomePod or a Google display,** eg a Nest Hub, gets the type of a player, because Orac does not look at the model yet. Its room then has an activity for it, and that one turns the TV on. Write `type: speaker` in its place.
 
 **A TV or a speaker can be in Home Assistant twice,** eg through `Android TV Remote` and `Google Cast`, or through `Sonos` and `Music Assistant`. Orac writes one file for the two when they are in one area and have the same model or name. That file is for the one with more keys. Two cases need your help:

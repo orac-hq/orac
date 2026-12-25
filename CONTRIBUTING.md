@@ -99,7 +99,7 @@ A type is a small text file with the keys of one make, eg [`samsung-tv`](priv/ty
 
 If your device has a type that is not tried yet, push each key once, and look at the device. Then open an issue with the model, the keys that work, and those that do nothing. That alone helps.
 
-You can make a type for a device that has a `remote` in Home Assistant, eg `remote.living_room`. An LG TV has none, for example. Orac needs new code for such a device, so open an issue first.
+You can make a type for a device that has a `remote` in Home Assistant, eg `remote.living_room`. Kodi has none, for example. Orac needs new code for such a device, so open an issue first.
 
 This is how you make a type, or put one right. For that, Orac runs [with your own home](#run-it-with-your-own-home).
 
