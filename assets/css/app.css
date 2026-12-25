@@ -129,7 +129,13 @@ body {
     overflow: clip;
   }
 
-  /* The made-up house says so in the empty edge above everything else, so each key keeps its size and its place. */
+  /* The made-up house says so in the empty edge above everything else, so each key keeps its size and its place. In the
+     native app the clock is in that edge too. On an iPad and on a small iPhone there is no room below it, so there the
+     edge gets higher. */
+  .frame:has(#made-up) {
+    --top: max(env(safe-area-inset-top), min(env(safe-area-inset-top) + 0.625rem, 44px));
+  }
+
   #made-up {
     position: absolute;
     z-index: 3;

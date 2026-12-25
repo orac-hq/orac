@@ -26,9 +26,19 @@ struct Key: AppEntity, Codable, Hashable {
     var isAnswer = false
   }
 
-  struct Room: Equatable {
+  struct Room: Equatable, Identifiable {
+    /// It stays the same when the room gets another name.
+    struct ID: Codable, Hashable {
+      let house: String
+      let path: String
+    }
+
+    let id: ID
     let name: String
     let keys: [Now]
+    /// Its house does not answer. So the app knows these keys from before, and not how
+    /// they are.
+    var isRemembered = false
   }
 
   /// The id of the house.
@@ -37,6 +47,8 @@ struct Key: AppEntity, Codable, Hashable {
   let path: String
   let name: String
   let room: String
+  /// The id of the room in that house, eg `home/kitchen`.
+  let roomPath: String
   /// What the thing is, eg `["group", "light"]`.
   let types: [String]
 

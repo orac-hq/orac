@@ -21,7 +21,8 @@ enum Door {
       return nil
     }
     let rooms = (said.rooms ?? []).map { room in
-      Key.Room(name: room.name, keys: room.keys.map { $0.now(in: room.name, of: said.id) })
+      let keys = room.keys.map { $0.now(in: room, of: said.id) }
+      return Key.Room(id: .init(house: said.id, path: room.id), name: room.name, keys: keys)
     }
     let about = House.About(id: said.id, name: said.name)
     return Sight(house: House(about: about, address: address), rooms: rooms)
@@ -77,6 +78,7 @@ enum Door {
 /// no rooms in its answer.
 private struct Said: Decodable {
   struct Room: Decodable {
+    let id: String
     let name: String
     let keys: [Thing]
   }
@@ -90,8 +92,10 @@ private struct Said: Decodable {
 
     var now: Key.State? { state.flatMap(Key.State.init) }
 
-    func now(in room: String, of house: String) -> Key.Now {
-      .init(key: Key(house: house, path: id, name: name, room: room, types: self.is), state: now)
+    func now(in room: Room, of house: String) -> Key.Now {
+      let key = Key(
+        house: house, path: id, name: name, room: room.name, roomPath: room.id, types: self.is)
+      return .init(key: key, state: now)
     }
   }
 

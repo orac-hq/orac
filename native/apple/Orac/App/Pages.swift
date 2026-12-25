@@ -32,6 +32,9 @@ final class Pages: NSObject {
     var afterNo = Duration.seconds(1)
   }
 
+  /// In a smaller window, a remote with many keys would have no room for them.
+  static let smallest = CGSize(width: 320, height: 375)
+
   private(set) var stage = Stage.nowhere
   private(set) var address: Address?
   /// The house that the page is of, as the page itself says it. It counts only
@@ -97,6 +100,25 @@ final class Pages: NSObject {
     guard stage.isSilent else { return }
     move(to: .reconnecting)
     if asking != nil { ask() }
+  }
+
+  /// On a Mac, a person can see a window that they do not use.
+  var isInFront: Bool {
+    #if os(iOS)
+      true
+    #else
+      view.window == nil || view.window == MacApp.inFront
+    #endif
+  }
+
+  /// The page hears the keys of a keyboard, eg the arrows, before anybody has
+  /// touched it.
+  func takeKeyboard() {
+    #if os(iOS)
+      view.becomeFirstResponder()
+    #else
+      view.window?.makeFirstResponder(view)
+    #endif
   }
 
   /// The page shows only the keys that this app takes on this device.
@@ -177,6 +199,8 @@ final class Pages: NSObject {
     case .tick:
       #if os(iOS)
         hand.impactOccurred()
+        // So the next one comes as soon as the finger does.
+        hand.prepare()
       #endif
     case .chat: talk.open()
     case .listen: talk.listen(for: said["names"] as? [String] ?? [])

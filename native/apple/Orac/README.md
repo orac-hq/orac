@@ -9,6 +9,7 @@ This app shows the pages of your Orac. So a new panel is in the app at the same 
 - No grey bar stands above the keyboard of the phone.
 - When Orac is away, the app says so in one line. The page comes back by itself.
 - You can speak to Claude. Push the microphone on any page: the chat opens, the app listens, and your words appear in the field. Only you send them, with the arrow.
+- On a Mac, the keys of a room are also in the menu bar.
 
 The app is not in the App Store yet, and nobody has it on a real iPhone yet. You can build it for your own Mac and for a simulator.
 
@@ -37,6 +38,20 @@ In each place, type `Orac` to find the keys. On the Lock Screen and in the Contr
 You can push a key on the locked phone. If Orac has to ask first, eg before it turns a freezer off, the app opens with the question. When you are not at home, a key that you push shows that the house does not answer.
 
 On the Lock Screen and in the Control Center, a key is yellow while its thing is on. The phone asks Orac for that only after a push on such a key, and when you leave the app. So a key can show an old state, eg after somebody has pushed the switch on the wall. A yellow key never turns its thing on, and each other key does what the same key does in the app. So one push on the key turns the lights off, also when it does not know yet that they are on.
+
+## On a Mac
+
+Push Orac's icon in the menu bar. A small panel shows the keys of one room: its activities, its `Off`, its lights and its plugs. To take another room, push the name of the room. If Orac has to ask first, eg before it turns a freezer off, the window opens with the question.
+
+The icon stays in the menu bar when you close the window. `Quit Orac` ends both. To have Orac there each time that you start your Mac, hold its icon in the Dock, and push `Options` and then `Open at Login`.
+
+The keyboard works as in a browser on a computer. On the page `Files`, it belongs to the text alone. On all other pages, it does this:
+
+| Key on the keyboard | What it does                                                                                                     |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| The arrows          | They push the arrows of a remote. On a page without a remote, they move from one key to the next one             |
+| Enter               | It pushes `OK` on a remote. On the other pages, it pushes the key that has the ring                              |
+| Escape              | It pushes `Back` on a remote. It is the no to a question, and it ends the writing in a field. Else, it goes back |
 
 ## Build it
 

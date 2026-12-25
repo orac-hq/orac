@@ -37,7 +37,7 @@ final class SameTests: XCTestCase {
   }
 
   func testAKeySaysWhatATileSays() throws {
-    let key = Key(house: "", path: "", name: "", room: "", types: [])
+    let key = Key(house: "", path: "", name: "", room: "", roomPath: "", types: [])
     let states: [Key.State] = [.changing, .failed, .noAnswer]
     let tiles = try text("lib/orac_web/components/parts.ex")
     for word in states.compactMap({ Key.Now(key: key, state: $0, isAnswer: true).outcome }) {
@@ -61,7 +61,9 @@ final class SameTests: XCTestCase {
 
   func testTheAppKnowsAnActivityAndAnOff() throws {
     let types = try tiles
-    let known = types.map { Key(house: "", path: "", name: "", room: "", types: [$0]) }
+    let known = types.map {
+      Key(house: "", path: "", name: "", room: "", roomPath: "", types: [$0])
+    }
     XCTAssertEqual(known.map(\.isOff), [true, false], "\(types)")
     XCTAssertEqual(known.map(\.isActivity), [false, true], "\(types)")
   }
@@ -84,7 +86,8 @@ final class SameTests: XCTestCase {
   func testTheAppHasTheColoursOfThePages() throws {
     let css = try text("assets/css/app.css")
     let colours = [
-      "ink": NSColor.ink, "paper": .paper, "brick": .brick, "quiet": .quiet, "yellow": .lit,
+      "ink": NSColor.ink, "paper": .paper, "brick": .brick, "edge": .edge, "quiet": .quiet,
+      "yellow": .lit,
     ]
     for (name, colour) in colours {
       let parts = try XCTUnwrap(colour.usingColorSpace(.sRGB))

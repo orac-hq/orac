@@ -571,7 +571,7 @@ final class WayTests: XCTestCase {
   private func freezer(of house: House) -> Key {
     Key(
       house: house.id, path: "home/kitchen/freezer", name: "Freezer", room: "Kitchen",
-      types: ["switch"])
+      roomPath: "home/kitchen", types: ["switch"])
   }
 
   /// What the page has heard about such keys.
@@ -616,6 +616,23 @@ final class WayTests: XCTestCase {
     try await untilOpen(home.house, in: way)
     try await until("the page has it") { questions.waiting == nil }
     let asks = try await asks(way.pages)
+    XCTAssertEqual(asks.count, 1)
+  }
+
+  /// A person can see two windows, and the second one has another house.
+  func testOnlyOneWindowAsks() async throws {
+    let (home, office) = (try await place("home"), try await place("office"))
+    houses.opened(home.house)
+    let (first, second) = (way(), way())
+    first.wake()
+    try await untilOpen(home.house, in: first)
+    second.choose(office.house)
+    try await untilOpen(office.house, in: second)
+    questions.ask(freezer(of: home.house), .off)
+    for way in [first, second] { way.askPage() }
+    try await until("the page has it") { questions.waiting == nil }
+    XCTAssertEqual(second.house, office.house)
+    let asks = try await asks(first.pages)
     XCTAssertEqual(asks.count, 1)
   }
 

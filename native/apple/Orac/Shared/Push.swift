@@ -65,12 +65,20 @@ final class Questions {
   static let shared = Questions()
 
   private(set) var waiting: Question?
+  @ObservationIgnored private weak var asker: AnyObject?
 
   @discardableResult
   func ask(_ key: Key, _ turn: Key.Turn?, for time: Duration = .seconds(60)) -> Question {
     let question = Question(key: key, turn: turn, until: .now + time)
-    waiting = question
+    (waiting, asker) = (question, nil)
     return question
+  }
+
+  /// A person can see two windows, and only the first one that wants to ask does
+  /// it.
+  func isFor(_ window: AnyObject) -> Bool {
+    asker = asker ?? window
+    return asker === window
   }
 
   func forget(_ question: Question) { if question == waiting { waiting = nil } }

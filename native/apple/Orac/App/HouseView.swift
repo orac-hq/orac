@@ -11,6 +11,9 @@ struct HouseView: View {
       PagesView(pages: way.pages)
         .ignoresSafeArea()
         .opacity(way.silence == nil ? 1 : 0)
+        // A new page hears a moment late how high the clock is, and then it moves
+        // down. Nobody sees that while the page is still faint.
+        .animation(way.silence == nil ? .easeIn(duration: 0.15) : nil, value: way.silence == nil)
         .accessibilityHidden(way.silence != nil)
       switch way.silence {
       case nil, .nothing: EmptyView()
@@ -23,6 +26,7 @@ struct HouseView: View {
     .preferredColorScheme(.dark)
     .onAppear(perform: way.wake)
     .onDisappear(perform: way.sleep)
+    .onChange(of: way.silence == nil, initial: true) { if $1 { way.pages.takeKeyboard() } }
     // The Action button works also while the app is in front.
     .onChange(of: way.questions.waiting) { way.askPage() }
   }

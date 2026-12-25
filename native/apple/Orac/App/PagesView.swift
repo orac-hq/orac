@@ -14,7 +14,17 @@ import WebKit
     func updateUIView(_: WebView, context _: Context) {}
   }
 #else
-  typealias WebView = WKWebView
+  final class WebView: WKWebView {
+    /// One click pushes a key, also while another app is in front.
+    override func acceptsFirstMouse(for _: NSEvent?) -> Bool { true }
+
+    /// The page begins below the three buttons of the window. WebKit gives the
+    /// strip behind them the colour that the page has at its top.
+    override func layout() {
+      super.layout()
+      obscuredContentInsets.top = safeAreaInsets.top
+    }
+  }
 
   struct PagesView: NSViewRepresentable {
     let pages: Pages

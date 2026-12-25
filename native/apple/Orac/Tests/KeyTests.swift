@@ -8,6 +8,7 @@ import XCTest
 final class KeyTests: XCTestCase {
   private var memory = UserDefaults()
   private lazy var houses = Houses(memory: memory)
+  private let questions = Questions()
   private var ring: Keyring { Keyring(memory: memory) }
 
   override func setUp() async throws {
@@ -94,6 +95,16 @@ final class KeyTests: XCTestCase {
     try await opened("home", rooms: "[\(Self.kitchen)]")
     let keys = await ring.usual(4)
     XCTAssertEqual(keys.map(\.name), ["Lights", "Freezer"])
+  }
+
+  /// The Orac of the house that the person has opened last is older than the keys.
+  func testTheFirstKeysAreNeverThoseOfAnotherHouse() async throws {
+    try await opened("home")
+    _ = await ring.rooms()
+    let office = try await opened("office")
+    office.answer("/app/house", .json(#"{"id": "office", "name": "Office"}"#))
+    let keys = await ring.usual(4)
+    XCTAssertEqual(keys, [])
   }
 
   func testWithNoHouseThereAreNoKeys() async {
@@ -300,5 +311,177 @@ final class KeyTests: XCTestCase {
     XCTAssertEqual(pushes.at(now + 9).mapValues(\.state), [lights.id: .on, watch.id: .changing])
     XCTAssertEqual(pushes.at(now + 59).mapValues(\.state), [lights.id: .on])
     XCTAssertEqual(pushes.at(now + 61), [:])
+  }
+
+  // MARK: The menu bar of a Mac
+
+  /// The panel with the keys of this room. It asks the house again only when a
+  /// test says so.
+  private func panel(of name: String) async throws -> RoomKeys {
+    let rooms = await ring.rooms()
+    let panel = panel()
+    await panel.choose(try XCTUnwrap(rooms.first { $0.name == name }))
+    return panel
+  }
+
+  private func panel() -> RoomKeys {
+    let patience = RoomKeys.Patience(
+      betweenLooks: .milliseconds(20), beforeDown: .milliseconds(200))
+    return RoomKeys(memory: memory, questions: questions, patience: patience)
+  }
+
+  /// A person looks at the panel until the test ends.
+  private func open(_ panel: RoomKeys) {
+    let watching = Task { await panel.watch() }
+    addTeardownBlock { watching.cancel() }
+  }
+
+  private func key(_ name: String, in panel: RoomKeys) throws -> Key.Now {
+    try panel.now(XCTUnwrap(panel.room?.keys.first { $0.key.name == name }))
+  }
+
+  func testTheMenuBarHasTheKeysOfARoomWithAnActivity() async throws {
+    try await opened("home")
+    let panel = panel()
+    open(panel)
+    try await until("the room is there") { panel.room?.isRemembered == false }
+    XCTAssertEqual(panel.room?.name, "The Den")
+    XCTAssertEqual(panel.room?.keys.map(\.key.name), ["Watch TV", "Off", "Lamp"])
+  }
+
+  func testTheMenuBarKeepsTheRoomThatAPersonHasChosen() async throws {
+    try await opened("home")
+    _ = try await panel(of: "Kitchen")
+    let later = panel()
+    open(later)
+    try await until("the room is there") { later.room?.isRemembered == false }
+    XCTAssertEqual(later.room?.name, "Kitchen")
+  }
+
+  func testTheRoomStaysAlsoWithAnotherName() async throws {
+    let orac = try await opened("home")
+    let panel = try await panel(of: "Kitchen")
+    let rooms = "[\(Self.den), \(Self.kitchen.replacing("Kitchen", with: "Cuisine"))]"
+    orac.answer("/app/house", .json(#"{"id": "home", "name": "Home", "rooms": \#(rooms)}"#))
+    open(panel)
+    try await until("the room has its new name") { panel.room?.name == "Cuisine" }
+  }
+
+  /// In the second house, nobody has looked at the keys yet.
+  func testThePanelHasTheRoomsOfEachHouse() async throws {
+    try await opened("home", rooms: "[\(Self.kitchen)]")
+    try await opened("beach", name: "Beach House", rooms: "[\(Self.den)]")
+    let panel = panel()
+    open(panel)
+    try await until("all rooms are there") {
+      panel.rooms.map(\.name) == ["The Den, Beach House", "Kitchen, Home"]
+    }
+  }
+
+  func testAnOpenPanelShowsWhatHappensInTheHouse() async throws {
+    let orac = try await opened("home")
+    let panel = try await panel(of: "Kitchen")
+    open(panel)
+    XCTAssertEqual(try key("Lights", in: panel).state, .on)
+    let off = Self.kitchen.replacing(#""state": "on""#, with: #""state": "off""#)
+    orac.answer("/app/house", .json(#"{"id": "home", "name": "Home", "rooms": [\#(off)]}"#))
+    try await until("the lights are off") { try key("Lights", in: panel).state == .off }
+  }
+
+  func testAPushInThePanelShowsAtOnce() async throws {
+    let orac = try await opened("home")
+    orac.answer("/app/push", .nothing)
+    let panel = try await panel(of: "The Den")
+    let lamp = try key("Lamp", in: panel)
+    XCTAssertFalse(lamp.isLit)
+    let push = Task { await panel.push(lamp) }
+    addTeardownBlock { push.cancel() }
+    try await until("the lamp is on its way") { try key("Lamp", in: panel).state == .changing }
+  }
+
+  /// The house can still say for a moment how the thing was before.
+  func testThePanelShowsWhatAPushHasDone() async throws {
+    let orac = try await opened("home")
+    orac.answer("/app/push", said("off"))
+    let panel = try await panel(of: "Kitchen")
+    let needsYes = await panel.push(try key("Lights", in: panel))
+    XCTAssertFalse(needsYes)
+    XCTAssertEqual(try key("Lights", in: panel).state, .off)
+    let push = ["house": "home", "id": "home/kitchen/lights", "turn": "off", "by": "hand"]
+    XCTAssertEqual(try orac.pushes, [push])
+  }
+
+  func testAfterAPushTheHouseSaysHowItGoesOn() async throws {
+    let orac = try await opened("home")
+    orac.answer("/app/push", said("on"))
+    let panel = try await panel(of: "The Den")
+    _ = await panel.push(try key("Lamp", in: panel))
+    XCTAssertEqual(try key("Lamp", in: panel).state, .on)
+    open(panel)
+    let off = Self.den.replacing(#""state": null"#, with: #""state": "off""#)
+    orac.answer("/app/house", .json(#"{"id": "home", "name": "Home", "rooms": [\#(off)]}"#))
+    try await until("the lamp is off") { try key("Lamp", in: panel).state == .off }
+  }
+
+  /// The first click turns the lamp on, and the second one must not turn it off.
+  func testADoubleClickWantsTheSameTwice() async throws {
+    let orac = try await opened("home")
+    orac.answer("/app/push", .nothing)
+    let panel = try await panel(of: "The Den")
+    for _ in 1...2 {
+      let lamp = try key("Lamp", in: panel)
+      let push = Task { await panel.push(lamp) }
+      addTeardownBlock { push.cancel() }
+      try await until("the lamp is on its way") { try key("Lamp", in: panel).state == .changing }
+    }
+    try await until("both pushes are there") { try orac.pushes.count == 2 }
+    XCTAssertEqual(try orac.pushes.compactMap { $0["turn"] }, [])
+  }
+
+  func testAPushInThePanelCanNeedAYesFirst() async throws {
+    let orac = try await opened("home")
+    orac.answer("/app/push", said("on", #", "asks": true"#))
+    let panel = try await panel(of: "Kitchen")
+    let needsYes = await panel.push(try key("Lights", in: panel))
+    XCTAssertTrue(needsYes)
+    XCTAssertEqual(questions.waiting?.key.name, "Lights")
+    XCTAssertEqual(questions.waiting?.turn, .off)
+    XCTAssertEqual(try key("Lights", in: panel).state, .on)
+  }
+
+  func testThePanelSaysThatTheHouseIsAwayAndComesBackWithIt() async throws {
+    let orac = try await opened("home")
+    let panel = try await panel(of: "Kitchen")
+    orac.answer("/app/house", .status(500))
+    open(panel)
+    try await until("the panel is reconnecting") { panel.silence == .reconnecting }
+    try await until("the connection is down") { panel.silence == .down }
+    XCTAssertEqual(panel.room?.name, "Kitchen")
+    orac.answer(
+      "/app/house", .json(#"{"id": "home", "name": "Home", "rooms": [\#(Self.kitchen)]}"#))
+    try await until("the keys are back") { panel.silence == nil }
+    XCTAssertEqual(try key("Lights", in: panel).state, .on)
+  }
+
+  /// A person sees the panel, so it does not wait as the keys on a phone do.
+  func testThePanelAsksASilentHouseAgainAtOnce() async throws {
+    let orac = try await opened("home")
+    let panel = try await panel(of: "Kitchen")
+    orac.answer("/app/house", .status(500))
+    _ = await ring.rooms()
+    let asked = orac.asked
+    await panel.choose(try XCTUnwrap(panel.room))
+    XCTAssertEqual(orac.asked, asked + ["/app/house"])
+  }
+
+  /// The other house can be far away, and then each question to it takes a while.
+  func testThePanelAsksOnlyTheHouseOfItsRoom() async throws {
+    let beach = try await opened("beach", name: "Beach House")
+    let home = try await opened("home")
+    let panel = try await panel(of: "Kitchen, Beach House")
+    let (before, asked) = (home.asked, beach.asked)
+    await panel.choose(try XCTUnwrap(panel.room))
+    XCTAssertEqual(home.asked, before)
+    XCTAssertEqual(beach.asked, asked + ["/app/house"])
   }
 }

@@ -45,8 +45,9 @@
       _ scene: UIScene, willConnectTo _: UISceneSession, options: UIScene.ConnectionOptions
     ) {
       guard let scene = scene as? UIWindowScene else { return }
+      scene.sizeRestrictions?.minimumSize = Pages.smallest
       let window = UIWindow(windowScene: scene)
-      window.rootViewController = UIHostingController(rootView: HouseView(way: way))
+      window.rootViewController = BelowTheButtons(rootView: HouseView(way: way))
       window.makeKeyAndVisible()
       self.window = window
       if options.shortcutItem != nil { way.showList() }
@@ -68,5 +69,16 @@
       Keyring.showAgain()
     }
     func sceneDidDisconnect(_: UIScene) { way.sleep() }
+  }
+
+  /// A window that is smaller than the screen of an iPad has three buttons of the
+  /// system in its corner, over what the app draws. So the app begins below them.
+  private final class BelowTheButtons: UIHostingController<HouseView> {
+    override func viewWillLayoutSubviews() {
+      super.viewWillLayoutSubviews()
+      guard let window = view.window else { return }
+      let buttons = window.edgeInsets(for: .safeArea(cornerAdaptation: .vertical)).top
+      additionalSafeAreaInsets.top = buttons - window.safeAreaInsets.top
+    }
   }
 #endif

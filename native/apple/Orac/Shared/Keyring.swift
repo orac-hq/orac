@@ -6,23 +6,34 @@ import WidgetKit
 @MainActor
 struct Keyring {
   var memory = UserDefaults.common
+  /// A person looks at the keys all the time, as on a Mac. So it waits only a
+  /// second for a house, and it asks a silent one again each time.
+  var isInSight = false
 
   /// The rooms with their keys, as a person chooses from them. `words` is what
   /// the person has typed to find one.
   func rooms(with words: String = "") async -> [Key.Room] {
-    let houses = Houses.kept(in: memory)
-    var rooms: [Key.Room] = []
-    for house in houses {
-      rooms += await self.rooms(of: house).map { room in
-        houses.count == 1 ? room : .init(name: "\(room.name), \(house.name)", keys: room.keys)
-      }
-    }
+    let rooms = await rooms { _ in true }
     if words.isEmpty { return rooms }
     return rooms.compactMap { room in
       if room.name.localizedStandardContains(words) { return room }
       let keys = room.keys.filter { $0.key.name.localizedStandardContains(words) }
-      return keys.isEmpty ? nil : .init(name: room.name, keys: keys)
+      return keys.isEmpty ? nil : .init(id: room.id, name: room.name, keys: keys)
     }
+  }
+
+  /// The rooms of all houses, but it asks only some of the houses how they are.
+  func rooms(asking isAsked: (House) -> Bool) async -> [Key.Room] {
+    let houses = Houses.kept(in: memory)
+    var rooms: [Key.Room] = []
+    for house in houses {
+      let here = isAsked(house) ? await look(at: house) : nil
+      rooms += (here ?? remembered(house)).map { room in
+        let name = houses.count == 1 ? room.name : "\(room.name), \(house.name)"
+        return .init(id: room.id, name: name, keys: room.keys, isRemembered: room.isRemembered)
+      }
+    }
+    return rooms
   }
 
   /// The keys with these ids. The system asks for them each time that it shows
@@ -37,9 +48,13 @@ struct Keyring {
   /// room with an activity, if there is one, in the house that they opened last.
   func usual(_ count: Int) async -> [Key] {
     guard let house = Houses.kept(in: memory).first else { return [] }
-    let rooms = await rooms(of: house)
-    let room = rooms.first { $0.keys.contains { $0.key.isActivity } } ?? rooms.first
-    return room?.keys.prefix(count).map(\.key) ?? []
+    let rooms = await rooms { $0.id == house.id }.filter { $0.id.house == house.id }
+    return Self.usual(rooms)?.keys.prefix(count).map(\.key) ?? []
+  }
+
+  static func usual(_ rooms: [Key.Room]) -> Key.Room? {
+    let last = rooms.prefix { $0.id.house == rooms.first?.id.house }
+    return last.first { $0.keys.contains { $0.key.isActivity } } ?? last.first
   }
 
   func now(_ key: Key) async -> Key.Now {
@@ -76,12 +91,16 @@ struct Keyring {
     Houses.kept(in: memory).first { $0.id == key.house }
   }
 
-  private func rooms(of house: House) async -> [Key.Room] {
-    if let rooms = await look(at: house) { return rooms }
+  private func remembered(_ house: House) -> [Key.Room] {
     let keys = remembered(house.id)
-    let names = keys.map(\.room).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-    return names.map { name in
-      .init(name: name, keys: keys.filter { $0.room == name }.map { .init(key: $0, state: nil) })
+    let paths = keys.map(\.roomPath).reduce(into: [String]()) {
+      if !$0.contains($1) { $0.append($1) }
+    }
+    return paths.map { path in
+      let keys = keys.filter { $0.roomPath == path }
+      return .init(
+        id: .init(house: house.id, path: path), name: keys[0].room,
+        keys: keys.map { Key.Now(key: $0, state: nil) }, isRemembered: true)
     }
   }
 
@@ -89,9 +108,10 @@ struct Keyring {
   /// answered, the next ones do not wait again.
   private func look(at house: House) async -> [Key.Room]? {
     let silent = memory.object(forKey: Self.silence(house.id)) as? Date
-    if let silent, silent > .now - 5 { return nil }
+    if !isInSight, let silent, silent > .now - 5 { return nil }
+    let line = isInSight ? Door.quick : Door.calm
     // On the network of a second house, its Orac can have the same address.
-    guard let there = await Door.look(at: house.address, by: Door.calm), there.house.id == house.id
+    guard let there = await Door.look(at: house.address, by: line), there.house.id == house.id
     else {
       memory.set(Date.now, forKey: Self.silence(house.id))
       return nil
