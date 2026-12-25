@@ -721,7 +721,12 @@ body {
 
   /* A level with a place of its own is as large as that place allows, with the name of the button below it. */
   .levels > .rocker {
-    --large: clamp(1.25rem, 33cqh - 2rem, 2.75rem);
+    --large: 2.75rem;
+
+    /* Safari on iPadOS 15 knows no such unit. With only this line, a picture there would have no height of its own. */
+    @supports (height: 1cqh) {
+      --large: clamp(1.25rem, 33cqh - 2rem, 2.75rem);
+    }
 
     & .key {
       font-size: 1.5rem;
