@@ -366,6 +366,8 @@ The last column has the integration of Home Assistant whose devices get this typ
 
 **A box or a stick with Android TV or Google TV,** eg a Chromecast with Google TV, is a TV too for Home Assistant. So Orac writes `type: android-tv` for it, and the room then has two TVs. Write `type: android-box` in its place. Then one push, eg on `Watch Chromecast`, turns on the box and the real TV.
 
+**A HomePod or a Google display,** eg a Nest Hub, gets the type of a player, because Orac does not look at the model yet. Its room then has an activity for it, and that one turns the TV on. Write `type: speaker` in its place.
+
 **A TV or a box can come twice,** because Home Assistant has it twice, eg through `Android TV Remote` and through `Google Cast`. Write `show: no` into the file that has `type: player`. The other one has the arrows.
 
 A TV, a player or a box behind a hub has every key that its type can have. One that Home Assistant reaches has only the keys in the file of its type, and as a rule On, Off and the volume. So a `samsung-tv` has one key `HDMI`, and none for each socket. A `tv` has no arrows and no inputs. To add them, write the commands of its integration below `keys` and `inputs`, as in the file of `samsung-tv`.
