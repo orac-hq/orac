@@ -2387,24 +2387,15 @@ body {
     & > div {
       --ground: var(--color-brick);
       --key: var(--color-ink);
-      display: flex;
-      flex-direction: column;
+      display: grid;
       border-radius: 1rem;
       padding: 0.625rem;
       background: var(--ground);
 
-      /* Tiles are as high as they need to be, and keys take the room that there is. Below a long text there is little. Then
-         many keys keep a height at which a person can read them, and the rest scrolls. */
-      &:has(> .panel > .panel-row > :not(.things)) {
-        min-height: 100%;
-      }
-
-      &:has(> .panel > .panel-row > .colours) {
-        min-height: max(100%, 15rem);
-      }
-
-      &:has(> .panel > .panel-row > .remote) {
-        min-height: max(100%, 18rem);
+      /* A scale leaves all the room that the picture had before it, and the row takes only the same part of its height.
+         "zoom" would do both, but in Safari it goes past some lengths, eg the way of a switch. */
+      &:has(> :not(.things)) {
+        grid-template-rows: minmax(0, 0.72fr);
       }
 
       @container preview (height < 7rem) {
@@ -2413,7 +2404,27 @@ body {
     }
 
     & > div > :not(.things) {
-      zoom: 0.72;
+      align-self: start;
+      width: calc(100% / 0.72);
+      margin: 0;
+      padding: 0;
+      scale: 0.72;
+      transform-origin: 0 0;
+    }
+
+    /* Tiles are as high as they need to be, and keys take the room that there is. Below a long text there is little. Then
+       many keys keep a height at which a person can read them, and the rest scrolls. */
+    & > div > .panel:has(> .panel-row > :not(.things)) {
+      --least: 0rem;
+      min-height: calc((max(100cqh, var(--least)) - 1.25rem) / 0.72);
+    }
+
+    & > div > .panel:has(> .panel-row > .colours) {
+      --least: 15rem;
+    }
+
+    & > div > .panel:has(> .panel-row > .remote) {
+      --least: 18rem;
     }
   }
 
