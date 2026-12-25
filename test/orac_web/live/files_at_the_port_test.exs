@@ -43,7 +43,7 @@ defmodule OracWeb.FilesAtThePortTest do
     # Orac has its own login. `people` are those of the house, when that login is the one of an administrator.
     defp orac_signs_in(lists) do
       begun = SignIn.begin("http://orac.local:4650")
-      :ok = SignIn.finish(begun, begun |> SignIn.page("a state") |> code())
+      {:ok, "anna"} = SignIn.finish(begun, begun |> SignIn.page("a state") |> code())
       url = HomeAssistantServer.start([], :port, lists)
       start_supervised!({Link, owner: self(), url: url, plans: fn -> [] end})
       assert_receive {:home_assistant, :up}

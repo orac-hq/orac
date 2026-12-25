@@ -22,7 +22,7 @@ defmodule Orac.HomeAssistant.SignInTest do
 
   defp sign_in do
     begun = SignIn.begin(@orac)
-    capture_log(fn -> assert SignIn.finish(begun, code(begun)) == :ok end)
+    capture_log(fn -> assert SignIn.finish(begun, code(begun)) == {:ok, "anna"} end)
   end
 
   test "success: after a sign-in, Orac has a token" do
@@ -35,6 +35,15 @@ defmodule Orac.HomeAssistant.SignInTest do
     assert_received {:sign_in, false}
     refute SignIn.needed?()
     assert SignIn.token() == {:ok, HomeAssistantServer.token()}
+  end
+
+  test "failure: when Home Assistant does not say who that was, Orac has its login all the same" do
+    LoginServer.refuse_web_sockets()
+    begun = SignIn.begin(@orac)
+    log = capture_log(fn -> assert SignIn.finish(begun, code(begun)) == {:ok, nil} end)
+    assert log =~ "Nobody knows who has signed in for Orac"
+    refute SignIn.needed?()
+    assert [_login] = LoginServer.logins()
   end
 
   test "success: the link finds Home Assistant as soon as somebody has signed in" do

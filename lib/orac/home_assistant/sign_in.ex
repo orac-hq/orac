@@ -92,13 +92,21 @@ defmodule Orac.HomeAssistant.SignIn do
   # Under this name, Home Assistant knows Orac.
   defp client(orac), do: orac <> "/"
 
-  @doc "Gets the login for Orac, with the `code` that the person brought from Home Assistant's page."
-  @spec finish(begun(), String.t()) :: :ok | {:error, term()}
+  @doc """
+  Gets the login for Orac, with the `code` that the person brought from Home Assistant's page. It gives the id of that person,
+  as `who/2` does, or `nil` when Home Assistant does not say it. Orac has its login all the same.
+  """
+  @spec finish(begun(), String.t()) :: {:ok, person_id :: String.t() | nil} | {:error, term()}
   def finish(begun, code) do
     with {:ok, login} <- login(begun, code) do
       PrivateFile.write!(file(), Jason.encode!(login))
       Logger.info("Somebody has signed in for Orac at Home Assistant")
       tell()
+
+      with {:error, reason} <- whose(login) do
+        Logger.warning("Nobody knows who has signed in for Orac: #{inspect(reason)}")
+        {:ok, nil}
+      end
     end
   end
 
@@ -108,7 +116,7 @@ defmodule Orac.HomeAssistant.SignIn do
   @spec who(begun(), String.t()) :: {:ok, person_id :: String.t()} | {:error, term()}
   def who(begun, code) do
     with {:ok, login} <- login(begun, code) do
-      whose = with {:ok, token} <- ask("refresh_token", login, "access_token"), do: whose(token)
+      whose = whose(login)
       give_back(login)
       whose
     end
@@ -122,10 +130,12 @@ defmodule Orac.HomeAssistant.SignIn do
   end
 
   # The same address as the one of the link (config/runtime.exs).
-  defp whose(token) do
+  defp whose(login) do
     api = String.replace_prefix(home_assistant(), "http", "ws") <> "/api/websocket"
 
-    with {:ok, %{"id" => id}} <- OneQuestion.ask(api, token, "auth/current_user"), do: {:ok, id}
+    with {:ok, token} <- ask("refresh_token", login, "access_token"),
+         {:ok, %{"id" => id}} <- OneQuestion.ask(api, token, "auth/current_user"),
+         do: {:ok, id}
   end
 
   # Home Assistant itself takes a login away that nobody has used for 90 days.
