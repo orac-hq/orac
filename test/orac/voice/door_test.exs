@@ -24,7 +24,13 @@ defmodule Orac.Voice.DoorTest do
       :ok = Files.Server.hear(files, {:inventory, inventory(areas, [puck])})
       alarms = TestPuck.start_alarms(folder, [TestPuck.device(%{device: "a-device", room: @den})])
       chat = start_chat({:voice, to_string(test)}, house: house, alarms: alarms)
-      ears = [speech_to_text: start_speech_to_text(context), words: find_words(self())]
+
+      ears = [
+        speech_to_text: start_speech_to_text(context),
+        words: find_words(self()),
+        measures?: Map.get(context, :measures?, false)
+      ]
+
       port = open_door([from: "localhost", house: house, files: files, alarms: alarms] ++ ears)
       %{chat: chat, port: port, alarms: alarms[:server]}
     end
@@ -103,6 +109,36 @@ defmodule Orac.Voice.DoorTest do
       socket = say_to(port, {"transcribe", %{"language" => "en"}})
       send_sound(socket, quiet(9))
       assert hears(1) == [{"transcript", %{"text" => ""}}]
+    end
+
+    @tag measures?: true
+    test "success: when Orac only measures, Home Assistant ends the command, and the log gets numbers",
+         %{
+           port: port
+         } do
+      log_from(Orac.Voice.Connection, :info)
+      say_to(port, {"describe", %{}})
+      assert [{"info", %{"asr" => [%{"requires_external_vad" => true}]}}] = hears(1)
+
+      socket = say_to(port, {"transcribe", %{"language" => "en"}})
+      send_sound(socket, quiet(0.5) <> speech(1) <> quiet(1))
+      assert_receive {:find_words, finder, _speech_to_text, _language, _part_of_it}
+      send(finder, {:words, {:ok, "Louder."}})
+
+      :ok = :gen_tcp.send(socket, ping("still there"))
+      assert hears(1) == [{"pong", %{"text" => "still there"}}]
+
+      log =
+        capture_log(fn ->
+          :ok = :gen_tcp.send(socket, Wyoming.write({"audio-stop", %{}}))
+          assert_receive {:find_words, finder, _speech_to_text, _language, all}
+          assert seconds(all) == 2.5
+          send(finder, {:words, {:ok, "Louder."}})
+          assert hears(1) == [{"transcript", %{"text" => "Louder."}}]
+        end)
+
+      assert log =~ "A command of 1.00 s."
+      refute log =~ "Louder"
     end
 
     # A door that bangs can sound like a "Yeah." to the one who finds the words.

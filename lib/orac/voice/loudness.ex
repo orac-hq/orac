@@ -76,6 +76,17 @@ defmodule Orac.Voice.Loudness do
   @typedoc "The mean square of the samples of one step. A sample has 16 bits."
   @type power :: number()
 
+  @doc "The power of one step of a sound, or of a longer piece."
+  @spec power(sound :: binary()) :: power()
+  def power(sound) do
+    squares =
+      for <<sample::little-signed-16 <- sound>>, reduce: 0 do
+        sum -> sum + sample * sample
+      end
+
+    squares / div(byte_size(sound), 2)
+  end
+
   @doc "Before the first step. So many steps of the sound do not count."
   @spec new(before :: non_neg_integer()) :: t()
   def new(before \\ 0), do: %__MODULE__{before: before}
@@ -164,6 +175,57 @@ defmodule Orac.Voice.Loudness do
     around = max(@least_around, trunc(@part_around * (last - first)))
     {before + max(first - around, 0), before + min(last + around, count)}
   end
+
+  @doc """
+  How somebody has said a command, after all of its sound. With nobody there, it is `nil`.
+
+  - `first` and `last`: at which steps the voice began and ended
+  - `pause`: how many steps the longest pause between two words had. It is as quiet there as after a command
+  - `softer`: how many decibels the loudest part of the last half second was below the loudest one of all
+  """
+  @spec measure(t()) ::
+          %{first: pos_integer(), last: pos_integer(), pause: non_neg_integer(), softer: float()}
+          | nil
+  def measure(%__MODULE__{spoken?: false}), do: nil
+
+  def measure(%__MODULE__{} = loudness) do
+    levels = loudness.levels |> Enum.reverse() |> Enum.with_index(1)
+    loud = for {level, step} <- levels, level > loudness.quietest + @above_the_quietest, do: step
+
+    # A level is that of the last 0.05 seconds, so the voice ended a little before the last loud one.
+    first = hd(loud)
+    last = max(List.last(loud) - 4, first)
+
+    quiet =
+      for {level, step} <- levels,
+          step in first..last,
+          do: level < loudness.loudest - @below_the_loudest
+
+    pause =
+      quiet
+      |> Enum.chunk_by(& &1)
+      |> Enum.filter(&hd/1)
+      |> Enum.map(&length/1)
+      |> Enum.max(fn -> 0 end)
+
+    end_of_it =
+      loudness.powers
+      |> Enum.reverse()
+      |> Enum.slice(max(last - @half_a_second, first - 1)..(last - 1))
+      |> loudest_part()
+
+    %{
+      first: loudness.before + first,
+      last: loudness.before + last,
+      pause: pause,
+      softer: max(loudness.loudest - end_of_it, 0.0)
+    }
+  end
+
+  defp loudest_part(powers) when length(powers) < 15, do: level(powers)
+
+  defp loudest_part(powers),
+    do: powers |> Enum.chunk_every(15, 1, :discard) |> Enum.map(&level/1) |> Enum.max()
 
   # The level of the last so many steps, or `else_it_is` while there are fewer.
   defp last(%{count: count}, steps, else_it_is) when count < steps, do: else_it_is

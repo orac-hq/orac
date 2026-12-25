@@ -7,25 +7,9 @@ defmodule Orac.DetailedLog do
   `Orac.House.TypedText`, and the list `:filter_parameters` in config/config.exs, keep that out of each line.
   """
 
-  require Logger
-
   alias Orac.Settings
 
   @doc "Starts the detailed log when a person wants it. Without that, the log stays as it is."
   @spec start() :: :ok
-  def start do
-    case Settings.read("detailed_log") do
-      {:ok, on} when on in [true, "true"] ->
-        Logger.configure(level: :debug)
-
-      {:ok, off} when off in [false, "false"] ->
-        :ok
-
-      {:ok, other} ->
-        Logger.warning("The detailed log is `true` or `false`, not #{inspect(other)}")
-
-      :error ->
-        :ok
-    end
-  end
+  def start, do: if(Settings.on?("detailed_log"), do: Logger.configure(level: :debug), else: :ok)
 end

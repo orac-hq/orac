@@ -61,7 +61,7 @@ defmodule Orac.Application do
   defp voice({:ok, options}),
     do: [
       {Orac.Voice.SpeechToText, file: Path.join(data(), "speech_to_text.json")},
-      {Orac.Voice.Door, options},
+      {Orac.Voice.Door, [measures?: Orac.Settings.on?("measure_voice")] ++ options},
       {Orac.Voice.OldSounds, file: Path.join(data(), "voice_days")}
     ]
 

@@ -14,5 +14,8 @@ configuration:
   detailed_log:
     name: Detailed log
     description: For the search after a fault. The log then also has each push and each command. It never has what a person types or says.
+  measure_voice:
+    name: Measure spoken commands
+    description: For the search after a fault, when Orac ends a spoken command too early or too late. Home Assistant then ends each command, and the log gets how long it was, how long its pauses were, and when Orac would have ended it. It never has a word of it. After each change, load the card of Orac under Wyoming Protocol again.
 network:
   4650/tcp: Orac's page for the phones and the tablets at home, with no login. Open and close it in Orac, behind the cog on the page Rooms, because Orac finds a free number for it.

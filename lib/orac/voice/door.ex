@@ -27,7 +27,9 @@ defmodule Orac.Voice.Door do
 
   - `:from`: the computer of Home Assistant, by its name or its address.
   - `:port`: another port, for a test.
+  - `:measures?`: whether Home Assistant says when a command is over, and Orac only measures it (`Orac.Voice.Trial`).
   - `:house` and `:files`: other names for these two processes, and `:alarms`: the options of `Orac.Alarms.missed/2`, for a test.
+    `:speech_to_text` and `:words` are another `Orac.Voice.SpeechToText` and what finds the words, also for a test.
   """
   @spec start_link(keyword()) :: Supervisor.on_start()
   def start_link(opts) do

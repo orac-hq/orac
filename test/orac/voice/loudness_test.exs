@@ -88,6 +88,32 @@ defmodule Orac.Voice.LoudnessTest do
     assert {30, _last} = Loudness.command(from_the_start)
   end
 
+  test "success: it measures how somebody has said a command" do
+    said = [
+      {@room, 50},
+      {@person, 100},
+      {@room, 40},
+      {@person, 60},
+      {@person - 12, 50},
+      {@room, 110}
+    ]
+
+    # The level is that of the last 0.05 seconds, so a pause seems to be a little shorter.
+    assert %{first: 81, last: 330, pause: 36, softer: softer} =
+             said |> after_all(30) |> Loudness.measure()
+
+    assert_in_delta softer, 12, 0.1
+
+    assert %{first: 51, last: 80, pause: 0, softer: +0.0} =
+             [{@room, 50}, {@person, 30}, {@room, 80}] |> after_all() |> Loudness.measure()
+
+    assert [{@room, 500}] |> after_all() |> Loudness.measure() == nil
+  end
+
+  test "success: the power of a sound is the mean square of its samples" do
+    assert Loudness.power(<<3::little-signed-16, -4::little-signed-16>>) == 12.5
+  end
+
   defp now(sound), do: sound |> after_all() |> Loudness.now()
   defp bang?(sound), do: sound |> after_all() |> Loudness.bang?()
 

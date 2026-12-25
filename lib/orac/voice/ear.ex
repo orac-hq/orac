@@ -120,12 +120,22 @@ defmodule Orac.Voice.Ear do
   def hear(%__MODULE__{over?: true} = ear, _sound), do: {ear, []}
 
   def hear(%__MODULE__{} = ear, sound) do
-    {steps, rest} = steps(ear.rest <> sound, [])
+    {steps, rest} = in_steps(ear.rest <> sound)
     steps |> Enum.reduce(%{ear | rest: rest}, &step/2) |> events()
   end
 
-  defp steps(<<step::binary-size(@step), rest::binary>>, steps), do: steps(rest, [step | steps])
-  defp steps(rest, steps), do: {Enum.reverse(steps), rest}
+  @doc "How many whole steps of 10 milliseconds a sound has."
+  @spec length_of(binary()) :: non_neg_integer()
+  def length_of(sound), do: div(byte_size(sound), @step)
+
+  @doc "A sound in steps of 10 milliseconds, and the beginning of the next one."
+  @spec in_steps(binary()) :: {[binary()], rest :: binary()}
+  def in_steps(sound), do: in_steps(sound, [])
+
+  defp in_steps(<<step::binary-size(@step), rest::binary>>, steps),
+    do: in_steps(rest, [step | steps])
+
+  defp in_steps(rest, steps), do: {Enum.reverse(steps), rest}
 
   @doc "Takes the words for the request with this number. Words that count no more change nothing."
   @spec words(t(), pos_integer(), words()) :: {t(), [event()]}
@@ -137,11 +147,20 @@ defmodule Orac.Voice.Ear do
 
   def words(%__MODULE__{} = ear, _number, _words), do: {ear, []}
 
-  # For a sound with no words, the text can still have a mark in it, eg "...".
-  defp plain({:ok, text}),
+  @doc "The words alone. For a sound with no words, the text can still have a mark in it, eg `\"...\"`."
+  @spec plain(words()) :: words()
+  def plain({:ok, text}),
     do: {:ok, if(text =~ ~r/[\p{L}\p{N}]/u, do: String.trim(text), else: "")}
 
-  defp plain(:no_answer), do: :no_answer
+  def plain(:no_answer), do: :no_answer
+
+  @doc "How many steps at the start can be the end of the wake word."
+  @spec wake_word(t()) :: non_neg_integer()
+  def wake_word(%__MODULE__{wake_word: steps}), do: steps
+
+  @doc "How long the sound is that it has heard, in steps of 10 milliseconds. After the end of the command, it hears nothing."
+  @spec steps(t()) :: non_neg_integer()
+  def steps(%__MODULE__{steps: steps}), do: steps
 
   @doc "No more sound comes. The ear takes the words that it has heard until now, as they are."
   @spec ended(t()) :: {t(), [event()]}
@@ -165,17 +184,8 @@ defmodule Orac.Voice.Ear do
     ear = %{ear | sound: ear.sound <> sound, steps: ear.steps + 1}
 
     if ear.steps > ear.wake_word,
-      do: goes_on(%{ear | loudness: Loudness.hear(ear.loudness, power(sound))}),
+      do: goes_on(%{ear | loudness: Loudness.hear(ear.loudness, Loudness.power(sound))}),
       else: ear
-  end
-
-  defp power(sound) do
-    squares =
-      for <<sample::little-signed-16 <- sound>>, reduce: 0 do
-        sum -> sum + sample * sample
-      end
-
-    squares / div(@step, 2)
   end
 
   # When the person speaks on, the words of before count no more, and nobody has to wait for the rest of the command.
