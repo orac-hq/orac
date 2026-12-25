@@ -35,12 +35,15 @@ else
   says() { cat "$folder/log" }
 fi
 
-for second in {1..60}; do
-  curl -fsS -o "$folder/page" "$url/" 2>/dev/null && break
-  runs || break
-  sleep 1
-done
-if [[ ! -s $folder/page ]]; then
+comes() {
+  repeat 60; do
+    curl -fsS -o "$folder/page" "$url/" 2>/dev/null && return
+    runs || return
+    sleep 1
+  done
+  return 1
+}
+if ! comes; then
   print 'release: no page. Orac says:'
   says
   exit 1
@@ -75,10 +78,29 @@ if [[ -n $image ]]; then
   day() { $containers exec --env TZ=$1 $container /opt/orac/bin/orac eval 'IO.puts(Orac.Claude.Spending.date())' }
   [[ $(day Pacific/Kiritimati) > $(day Pacific/Niue) ]]
   right $? 'a day begins at midnight in the time zone of the house'
+
+  # docs/first-device.md gives this lamp another name, also in the made-up house, and its files are inside the image.
+  $containers exec $container /opt/orac/bin/orac eval '
+    alias Orac.Files.Folder
+    house = Application.app_dir(:orac, "priv/made-up-house")
+    lamp = "home/living-room/reading-lamp.device"
+    {:ok, text} = Folder.read(house, lamp)
+    :ok = Folder.change(house, lamp, text <> "name: Story Lamp\n", Folder.mark(text))'
+  right $? 'Orac may change a file of the made-up house'
+  has_the_name() { curl -fsS -o "$folder/room" "$url/devices/home/living-room" && grep -q 'Story Lamp' "$folder/room" }
+  repeat 10; do has_the_name && break; sleep 1; done
+  has_the_name
+  right $? 'and the page has the new name of the lamp'
+
   # After ten seconds, Docker and Home Assistant end a container by force. Then the code is 137.
   $containers stop --time 10 $container >/dev/null
   [[ $($containers inspect --format '{{.State.ExitCode}}' $container) == 0 ]]
   right $? 'Orac stops by itself'
+  # Ctrl+C in the terminal of `docker run` sends this signal, once.
+  $containers start $container >/dev/null && comes && $containers kill --signal INT $container >/dev/null
+  repeat 20; do runs || break; sleep 0.5; done
+  [[ $($containers inspect --format '{{.State.Running}} {{.State.ExitCode}}' $container) == 'false 0' ]]
+  right $? 'one Ctrl+C stops it too'
 fi
 
 if (( wrong )); then
