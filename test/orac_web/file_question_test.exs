@@ -3,9 +3,10 @@ defmodule OracWeb.FileQuestionTest do
 
   alias OracWeb.{FileOwner, FileQuestion, OpenFile}
 
-  defp delete(kind, files, path, comes_back? \\ false) do
+  defp delete(kind, files, path, opts \\ []) do
     owner = %FileOwner{name: "Lights", kind: kind, files: files}
-    question = FileQuestion.delete(owner, path, comes_back?)
+    type = %FileOwner{name: "light", kind: :type, files: opts[:type] || []}
+    question = FileQuestion.delete(owner, type, path, opts[:comes_back?] || false)
     {question.text, question.says}
   end
 
@@ -15,7 +16,7 @@ defmodule OracWeb.FileQuestionTest do
   end
 
   test "success: it says when Orac makes a new file" do
-    assert delete(:device, ["home/loft/lamp.device"], "home/loft/lamp.device", true) ==
+    assert delete(:device, ["home/loft/lamp.device"], "home/loft/lamp.device", comes_back?: true) ==
              {"Delete lamp.device?", "Orac then makes a new one."}
   end
 
@@ -23,6 +24,16 @@ defmodule OracWeb.FileQuestionTest do
     files = ["home/loft/lamp.device", "home/loft/lamp.orac"]
 
     assert delete(:device, files, "home/loft/lamp.orac") ==
+             {"Delete lamp.orac?", "The standard panel then comes back."}
+  end
+
+  test "success: when its type has a panel, a thing has that one" do
+    files = ["home/loft/lamp.device", "home/loft/lamp.orac"]
+
+    assert delete(:device, files, "home/loft/lamp.orac", type: ["meta/types/light.orac"]) ==
+             {"Delete lamp.orac?", "The panel for every light then comes back."}
+
+    assert delete(:device, files, "home/loft/lamp.orac", type: ["meta/types/light.device"]) ==
              {"Delete lamp.orac?", "The standard panel then comes back."}
   end
 

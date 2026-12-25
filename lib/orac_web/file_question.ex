@@ -16,17 +16,18 @@ defmodule OracWeb.FileQuestion do
           :delete | {:leave, way()} | :changed | {:panel, this_one :: way(), every_one :: way()}
 
   @doc """
-  The question before a file goes away. The panel of a group or of an activity goes along, so the question names it too.
-  `comes_back?` is as `Orac.Editor.comes_back?/1` says.
+  The question before a file goes away. The panel of a group or of an activity goes along, so the question names it too. `type`
+  is the type of the owner, as `OracWeb.FileOwner.of_type/2` gives it. `comes_back?` is as `Orac.Editor.comes_back?/1` says.
   """
-  @spec delete(FileOwner.t(), path :: String.t(), comes_back? :: boolean()) :: Question.t()
-  def delete(owner, path, comes_back?) do
+  @spec delete(FileOwner.t(), type :: FileOwner.t(), path :: String.t(), comes_back? :: boolean()) ::
+          Question.t()
+  def delete(owner, type, path, comes_back?) do
     names = for file <- goes(owner, path), do: Path.basename(file)
 
     %Question{
       about: :delete,
       text: "Delete #{Enum.join(names, " and ")}?",
-      says: after_it(Path.extname(path), comes_back?),
+      says: if(panel?(path), do: panel_after_it(type), else: file_after_it(comes_back?)),
       answers: {"No, keep it", "Yes, delete it"}
     }
   end
@@ -36,9 +37,16 @@ defmodule OracWeb.FileQuestion do
 
   defp goes(_owner, path), do: [path]
 
-  defp after_it(".orac", _comes_back?), do: "The standard panel then comes back."
-  defp after_it(_another_file, true), do: "Orac then makes a new one."
-  defp after_it(_another_file, false), do: nil
+  defp panel_after_it(%{name: type, files: files}) do
+    if Enum.any?(files, &panel?/1),
+      do: "The panel for every #{type} then comes back.",
+      else: "The standard panel then comes back."
+  end
+
+  defp file_after_it(true), do: "Orac then makes a new one."
+  defp file_after_it(false), do: nil
+
+  defp panel?(path), do: Path.extname(path) == ".orac"
 
   @doc "The question to a person who leaves a text that nobody has saved."
   @spec leave(OpenFile.t(), way()) :: Question.t()

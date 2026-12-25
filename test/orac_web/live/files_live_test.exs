@@ -425,6 +425,18 @@ defmodule OracWeb.FilesLiveTest do
       refute Map.has_key?(on_the_disk(folder), "home/attic/heater.orac")
     end
 
+    @tag more: %{"home/loft/lamp.orac" => "On, Off\n", "meta/types/light.orac" => "Brightness\n"}
+    test "success: after the panel of one lamp, the one for every light counts", %{conn: conn} do
+      page = open(conn, "home/loft/lamp.orac")
+      click(page, "#delete")
+      assert asked(page) == "Delete lamp.orac? The panel for every light then comes back."
+      click(page, "#ask-yes")
+      assert_patch(page, "/files/home/loft/lamp.device")
+      render_async(page)
+      assert has_element?(page, "#preview .levels")
+      refute has_element?(page, "#preview .key", "Off")
+    end
+
     test "success: after the panel of a room, the page of the room is there", %{conn: conn} do
       page = open(conn, @panel)
       click(page, "#delete")
