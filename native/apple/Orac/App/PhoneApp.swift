@@ -23,6 +23,7 @@
       _: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
       Font.takeFromThePages()
+      Task { for await _ in Observations({ Houses.shared.all }) { await Siri.shared.learn() } }
       return true
     }
 
@@ -62,7 +63,10 @@
       return true
     }
 
-    func sceneDidBecomeActive(_: UIScene) { way.wake() }
+    func sceneDidBecomeActive(_: UIScene) {
+      way.wake()
+      Task { await Siri.shared.learn() }
+    }
     func sceneWillResignActive(_: UIScene) { way.pause() }
     func sceneDidEnterBackground(_: UIScene) {
       way.sleep()

@@ -4,6 +4,7 @@ This app shows the pages of your Orac. So a new panel is in the app at the same 
 
 - It finds Orac at home by itself, also when your computer gets a new address.
 - Keys of your house stand on the Lock Screen, in the Control Center and on the Home Screen.
+- You can ask Siri for the same things.
 - On an iPhone, you feel a small tick when you push a key.
 - A key that you hold ends when your finger lifts, also when the page does not hear of it.
 - No grey bar stands above the keyboard of the phone.
@@ -38,6 +39,27 @@ In each place, type `Orac` to find the keys. On the Lock Screen and in the Contr
 You can push a key on the locked phone. If Orac has to ask first, eg before it turns a freezer off, the app opens with the question. When you are not at home, a key that you push shows that the house does not answer.
 
 On the Lock Screen and in the Control Center, a key is yellow while its thing is on. The phone asks Orac for that only after a push on such a key, and when you leave the app. So a key can show an old state, eg after somebody has pushed the switch on the wall. A yellow key never turns its thing on, and each other key does what the same key does in the app. So one push on the key turns the lights off, also when it does not know yet that they are on.
+
+## Siri
+
+On an iPhone and an iPad, you can ask Siri for what these keys do. Open the app at home once, so that Siri knows the names of your house.
+
+| You say, eg                       | What it does                                                        |
+| --------------------------------- | ------------------------------------------------------------------- |
+| "Watch TV with Orac"              | It starts this activity                                             |
+| "Turn on Reading Lamp with Orac"  | It turns on a lamp, a plug or a group                               |
+| "Ask Orac to turn off the lights" | It turns off a lamp, a plug or a group                              |
+| "Turn off Living Room with Orac"  | It does what the `Off` of the room does. The lamps stay as they are |
+
+- Each sentence needs the word "Orac". Without it, Siri does not ask this app.
+- When several rooms have the same name for a thing, Siri asks for the room. You can also say it at once, eg "Turn off Kitchen Lights with Orac" or "Watch TV in Living Room with Orac".
+- Siri asks first in the same cases as Orac's own voice: before a room goes off, before the `Off` of a thing whose file has the line `ask`, eg a freezer, and before the `Off` of a plug while its file does not say what is in it.
+- After a change of a name in your files, open the app once more. Then Siri knows the new one.
+- Siri works only at home, as the app does.
+
+On a Mac, Apple has no such sentences for an app. Make a shortcut in the app `Shortcuts`, with one of Orac's three actions `Start`, `Turn On` and `Turn Off`. Siri then knows it by the name that you give to it.
+
+Siri is Apple's, and it is not a part of this app. The settings of your phone for Siri say if the phone itself does the work. If not, the sound of what you say goes to Apple. Your phone can also send names from your apps there, so that Siri understands you better. Apple does not say if the names of your rooms and activities are among them. If you do not want that, open the Settings, then `Siri` and `Excluded Apps`, and add Orac. No other part of the app needs Siri.
 
 ## On a Mac
 
@@ -108,7 +130,7 @@ It runs the same tests, and looks at the code and at the app as TestFlight would
 - It opens only the pages of the house. Every other link opens in the browser.
 - It does not take another Orac for yours by mistake. In another network, another Orac can have the same address. So the app asks which house answers before it opens a page or sends a push. A computer that pretends to be your Orac can still deceive the app, because Orac has no https at home. What the pages of one house keep, eg the order of its rooms, goes to no other house.
 - It has no address of a house in it. It finds your house or asks for the address, and keeps the houses that you have opened.
-- It sends no sound anywhere. The device itself writes down what it hears, with Apple's part for that. A device gets each language from Apple once. In some kinds of English, eg British and Australian, it also learns how the name Orac sounds. It does that by itself, and nothing comes from outside for it.
+- It sends no sound anywhere. The device itself writes down what it hears, with Apple's part for that. A device gets each language from Apple once. In some kinds of English, eg British and Australian, it also learns how the name Orac sounds. It does that by itself, and nothing comes from outside for it. Siri is no part of the app: see above.
 - It never listens by itself, but only right after you push something. It stops when you send, type, leave the chat or leave the app, 15 seconds after your last word, and after a minute in any case.
 - It sends nothing to Anthropic, the company that makes Claude, before you have said yes to that. You take the yes back with the switch `Send what I say to Claude`. On an iPhone and an iPad, it is in the Settings, under `Apps` and `Orac`. On a Mac, it is in the menu `Orac`.
 - To find your house and to show it, the app asks only two computers: the one with Home Assistant, and the one with your Orac. Orac has no https at home, so the app allows http.

@@ -47,9 +47,16 @@ struct Keyring {
   /// The first keys of a room, for a person who has not chosen any yet. It is a
   /// room with an activity, if there is one, in the house that they opened last.
   func usual(_ count: Int) async -> [Key] {
+    Self.usual(await roomsOfTheLastHouse())?.keys.prefix(count).map(\.key) ?? []
+  }
+
+  func keysOfTheLastHouse() async -> [Key] {
+    await roomsOfTheLastHouse().flatMap(\.keys).map(\.key)
+  }
+
+  private func roomsOfTheLastHouse() async -> [Key.Room] {
     guard let house = Houses.kept(in: memory).first else { return [] }
-    let rooms = await rooms { $0.id == house.id }.filter { $0.id.house == house.id }
-    return Self.usual(rooms)?.keys.prefix(count).map(\.key) ?? []
+    return await rooms { $0.id == house.id }.filter { $0.id.house == house.id }
   }
 
   static func usual(_ rooms: [Key.Room]) -> Key.Room? {
@@ -69,10 +76,15 @@ struct Keyring {
   }
 
   func push(_ key: Key, _ turn: Key.Turn?) async -> Door.Answer {
-    guard let house = house(of: key) else { return .done(.noAnswer) }
-    let answer = await Door.push(key, turn, at: house.address)
+    await ask(key) { await Door.push(key, turn, at: $0) } ?? .done(.noAnswer)
+  }
+
+  /// Asks the house of this key. There is no answer when nobody is there.
+  func ask<Answer>(_ key: Key, _ question: (Address) async -> Answer?) async -> Answer? {
+    guard let house = house(of: key) else { return nil }
+    let answer = await question(house.address)
     memory.set(answer == nil ? Date.now : nil, forKey: Self.silence(house.id))
-    return answer ?? .done(.noAnswer)
+    return answer
   }
 
   /// The room that a person has chosen for the menu bar of their Mac.
@@ -127,7 +139,7 @@ struct Keyring {
     return there.rooms
   }
 
-  private func remembered(_ house: House.ID) -> [Key] { memory.recall(Self.place(house)) ?? [] }
+  func remembered(_ house: House.ID) -> [Key] { memory.recall(Self.place(house)) ?? [] }
 
   private func remember(_ keys: [Key], of house: House.ID) {
     let before = remembered(house)

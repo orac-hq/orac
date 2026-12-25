@@ -16,6 +16,15 @@ enum Door {
     case asks
   }
 
+  /// What Siri says of a push.
+  struct Words: Equatable {
+    let words: String
+    /// A person has to say yes first. Nothing has happened yet.
+    let isQuestion: Bool
+    /// The thing did not do it.
+    let hasFailed: Bool
+  }
+
   static func look(at address: Address, by line: URLSession) async -> Sight? {
     guard let said: Said = await answer(to: question(address, "app/house"), by: line) else {
       return nil
@@ -28,18 +37,38 @@ enum Door {
     return Sight(house: House(about: about, address: address), rooms: rooms)
   }
 
-  /// Without a turn, a push does what a push on the tile does. In another network,
-  /// another computer can have this address, and it hears nothing of the key.
+  /// Without a turn, a push does what a push on the tile does.
   static func push(_ key: Key, _ turn: Key.Turn?, at address: Address) async -> Answer? {
+    let said = await push(key, turn, ["by": "hand"], at: address)
+    return said.map { $0.asks == true ? .asks : .done($0.now) }
+  }
+
+  /// A push that a person asks of Siri. After a question, `yes` is the one to which
+  /// they have said yes.
+  static func push(
+    _ key: Key, _ turn: Key.Turn?, saidYesTo yes: String?, at address: Address
+  ) async -> Words? {
+    let siri = ["by": "siri"].merging(yes.map { ["yes": $0] } ?? [:]) { $1 }
+    guard let said = await push(key, turn, siri, at: address), let words = said.says else {
+      return nil
+    }
+    let hasFailed = said.now == .failed || said.now == .noAnswer
+    return Words(words: words, isQuestion: said.asks == true, hasFailed: hasFailed)
+  }
+
+  /// In another network, another computer can have this address, and it hears
+  /// nothing of the key.
+  private static func push(
+    _ key: Key, _ turn: Key.Turn?, _ who: [String: String], at address: Address
+  ) async -> Said.Thing? {
     guard await look(at: address, by: patient)?.house.id == key.house else { return nil }
-    var push = ["house": key.house, "id": key.path, "by": "hand"]
+    var push = ["house": key.house, "id": key.path].merging(who) { $1 }
     push["turn"] = turn?.rawValue
     var question = question(address, "app/push")
     question.httpMethod = "POST"
     question.setValue("application/json", forHTTPHeaderField: "content-type")
     question.httpBody = try? JSONEncoder().encode(push)
-    guard let said: Said.Thing = await answer(to: question, by: patient) else { return nil }
-    return said.asks == true ? .asks : .done(said.now)
+    return await answer(to: question, by: patient)
   }
 
   /// An Orac at home answers in a few milliseconds. So who looks for one waits for
@@ -91,6 +120,7 @@ private struct Said: Decodable {
     let `is`: [String]
     let state: String?
     let asks: Bool?
+    let says: String?
 
     var now: Key.State? { state.flatMap(Key.State.init) }
 

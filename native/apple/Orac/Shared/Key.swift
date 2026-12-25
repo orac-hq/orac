@@ -12,9 +12,10 @@ struct Key: AppEntity, Codable, Hashable {
     case noAnswer = "no_answer"
   }
 
-  /// A push that turns a thing off, and never on. Any other push does what a push
-  /// on the tile does.
+  /// A push that turns a thing on or off, however it is now. Any other push does
+  /// what a push on the tile does.
   enum Turn: String {
+    case on
     case off
   }
 

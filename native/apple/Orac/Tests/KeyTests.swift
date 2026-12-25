@@ -4,48 +4,8 @@ import XCTest
 @testable import Orac
 
 /// The keys outside the pages, with made-up Oracs.
-@MainActor
-final class KeyTests: XCTestCase {
-  private var memory = UserDefaults()
-  private lazy var houses = Houses(memory: memory)
+final class KeyTests: MadeUpHouseTests {
   private let questions = Questions()
-  private var ring: Keyring { Keyring(memory: memory) }
-
-  override func setUp() async throws {
-    let name = UUID().uuidString
-    memory = try XCTUnwrap(UserDefaults(suiteName: name))
-    addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
-  }
-
-  private static let kitchen = """
-    {"id": "home/kitchen", "name": "Kitchen", "keys": [
-      {"id": "home/kitchen/lights", "name": "Lights", "is": ["group", "light"], "state": "on"},
-      {"id": "home/kitchen/freezer", "name": "Freezer", "is": ["switch"], "state": "no_answer"}]}
-    """
-  private static let den = """
-    {"id": "home/den", "name": "The Den", "keys": [
-      {"id": "home/den/watch-tv", "name": "Watch TV", "is": ["activity"], "state": "changing"},
-      {"id": "home/den/off", "name": "Off", "is": ["off"], "state": "on"},
-      {"id": "home/den/lamp", "name": "Lamp", "is": ["lava-lamp", "light"], "state": null}]}
-    """
-
-  /// An Orac on this Mac, whose house the person has opened.
-  @discardableResult
-  private func opened(
-    _ id: String, name: String = "Home", rooms: String = "[\(kitchen), \(den)]"
-  ) async throws -> MadeUpOrac {
-    let orac = try MadeUpOrac(house: id, name: name, rooms: rooms)
-    addTeardownBlock { orac.stop() }
-    let typed = try await orac.start()
-    let address = try XCTUnwrap(Address(typed: typed))
-    houses.opened(House(about: .init(id: id, name: name), address: address))
-    return orac
-  }
-
-  private func key(_ name: String) async throws -> Key {
-    let keys = await ring.rooms().flatMap(\.keys).map(\.key)
-    return try XCTUnwrap(keys.first { $0.name == name })
-  }
 
   private func names(_ rooms: [Key.Room]) -> [String: [String]] {
     Dictionary(uniqueKeysWithValues: rooms.map { ($0.name, $0.keys.map(\.key.name)) })
