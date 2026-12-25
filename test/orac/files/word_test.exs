@@ -41,12 +41,20 @@ defmodule Orac.Files.WordTest do
 
   test "success: in its room, a thing needs no name of the room" do
     assert Word.without_room("Loft Lamp", "Loft") == "Lamp"
-    assert Word.without_room("LOFT  lamp", "Loft") == "lamp"
+    assert Word.without_room("LOFT  Lamp", "Loft") == "Lamp"
     assert Word.without_room("Loft", "Loft") == ""
     assert Word.without_room("Lofty Lamp", "Loft") == "Lofty Lamp"
     assert Word.without_room("Livingroom", "Living Room") == ""
     assert Word.without_room("Living Room", "Livingroom") == ""
     assert Word.without_room("💡", "🛋") == "💡"
+  end
+
+  test "success: what is left begins with a capital, unless its first word has one already" do
+    assert Word.without_room("Loft lamp by the sofa", "Loft") == "Lamp by the sofa"
+    assert Word.without_room("Loft éclairage", "Loft") == "Éclairage"
+    assert Word.without_room("Loft iPad", "Loft") == "iPad"
+    assert Word.without_room("Loft 2nd TV", "Loft") == "2nd TV"
+    assert Word.without_room("lofty lamp", "Loft") == "lofty lamp"
   end
 
   test "success: a name that is taken gets the first number that is free" do

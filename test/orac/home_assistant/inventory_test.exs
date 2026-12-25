@@ -92,6 +92,32 @@ defmodule Orac.HomeAssistant.InventoryTest do
           do: refute(thing(%{word => value}).used?)
     end
 
+    test "success: a switch of a speaker or of a service is a setting, and one beside a lamp is none" do
+      devices = [
+        %{"id" => "speaker", "entry_type" => nil},
+        %{"id" => "blocker", "entry_type" => "service"},
+        %{"id" => "wall", "entry_type" => nil},
+        %{"id" => "plug", "entry_type" => nil}
+      ]
+
+      entities = [
+        entry("media_player.speaker", %{"device_id" => "speaker"}),
+        entry("switch.do_not_disturb", %{"device_id" => "speaker"}),
+        entry("switch.safe_search", %{"device_id" => "blocker"}),
+        entry("light.ceiling", %{"device_id" => "wall"}),
+        entry("switch.fountain", %{"device_id" => "wall"}),
+        entry("lock.child_lock", %{"device_id" => "plug", "entity_category" => "config"}),
+        entry("switch.plug", %{"device_id" => "plug"}),
+        entry("media_player.with_no_device", %{"device_id" => nil}),
+        entry("switch.with_no_device", %{"device_id" => nil})
+      ]
+
+      inventory = Inventory.new(%{areas: @areas, devices: devices, entities: entities})
+
+      assert for(%{setting?: true, entity: entity} <- inventory.things, do: entity) ==
+               ["switch.do_not_disturb", "switch.safe_search"]
+    end
+
     test "success: it has the name and the class that it says itself, and none before that" do
       entries = for id <- ["media_player.tv", "light.lamp", "light.late"], do: entry(id, %{})
 

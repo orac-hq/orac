@@ -35,6 +35,18 @@ defmodule Orac.Files.FirstFileTest do
           do: refute(FirstFile.one?(thing))
     end
 
+    test "failure: a switch that is a setting gets none, and an outlet is never a setting" do
+      switch = &thing("switch.loft", "Do not disturb", "loft", [{:setting?, true} | &1])
+      refute FirstFile.one?(switch.([]))
+      assert FirstFile.one?(switch.(class: "outlet"))
+    end
+
+    test "failure: a player that takes no key gets none" do
+      console = &thing("media_player.loft", "Console", "loft", class: "receiver", integration: &1)
+      refute FirstFile.one?(console.("playstation_network"))
+      assert FirstFile.one?(console.("xbox"))
+    end
+
     test "invariant: nothing that can open a door or start something else gets one" do
       for kind <- ~w(scene script automation button cover lock siren valve alarm_control_panel
                      input_boolean input_button group remote sensor binary_sensor),
@@ -57,19 +69,21 @@ defmodule Orac.Files.FirstFileTest do
           {"webostv", "tv", "lg-tv"},
           {"epson", "projector", "tv"},
           {"sonos", "speaker", "speaker"},
-          {"denonavr", "receiver", "speaker"},
           {"spotify", nil, "speaker"},
           {"fully_kiosk", nil, "speaker"},
           {"heos", nil, "speaker"},
-          {"yamaha_musiccast", nil, "speaker"},
-          {"frontier_silicon", nil, "speaker"},
+          {"yamaha_musiccast", nil, "receiver"},
+          {"frontier_silicon", nil, "receiver"},
           {"mpd", nil, "speaker"},
-          {"squeezebox", nil, "speaker"},
+          {"squeezebox", nil, "receiver"},
           {"volumio", nil, "speaker"},
-          {"lg_soundbar", nil, "speaker"},
-          {"openhome", nil, "speaker"},
+          {"lg_soundbar", nil, "receiver"},
+          {"openhome", nil, "receiver"},
           {"roon", nil, "speaker"},
           {"devialet", nil, "speaker"},
+          {"denonavr", "receiver", "receiver"},
+          {"onkyo", "receiver", "receiver"},
+          {"soundtouch", "speaker", "receiver"},
           {"plex", nil, "player"},
           {"cast", nil, "player"},
           {nil, nil, "player"}
@@ -169,6 +183,14 @@ defmodule Orac.Files.FirstFileTest do
       assert name("Loft", nil) == "plug"
     end
 
+    # The type `receiver` is also that of a radio and of a speaker that goes on and off.
+    test "success: with the name of its room alone, only what says that it is a receiver is one" do
+      for {class, name} <- [{"receiver", "receiver"}, {"speaker", "speaker"}, {nil, "speaker"}] do
+        player = thing("media_player.loft", "Loft", "loft", class: class)
+        assert FirstFile.name(player, "receiver", @loft, []) == name
+      end
+    end
+
     test "success: a name that means something else in a room stays free" do
       assert name("Loft Lights") == "loft-lights"
       assert name("Lights") == "loft-lights"
@@ -222,8 +244,10 @@ defmodule Orac.Files.FirstFileTest do
       pod = thing("media_player.loft", "Loft", "loft")
       remote = thing("remote.pod", "Pod", "loft")
 
-      assert FirstFile.text(pod, "speaker", [pod, remote]) ==
-               "type: speaker\nentity: media_player.loft\n"
+      for type <- ["speaker", "receiver"] do
+        assert FirstFile.text(pod, type, [pod, remote]) ==
+                 "type: #{type}\nentity: media_player.loft\n"
+      end
     end
 
     test "success: a sensor of another make says nothing about a text" do

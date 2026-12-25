@@ -41,7 +41,7 @@ defmodule Orac.Files.Word do
   defp capital(word), do: String.capitalize(word)
 
   @doc """
-  The name of a thing without that of its room, eg `"Lamp"` for `"Loft Lamp"` in the loft. It is empty for a thing that has
+  The name of a thing without that of its room, eg `"Lamp"` for `"Loft lamp"` in the loft. It is empty for a thing that has
   the name of its room alone, also when one of the two is a single word, eg `"Livingroom"`.
   """
   @spec without_room(String.t(), room :: String.t()) :: String.t()
@@ -54,11 +54,18 @@ defmodule Orac.Files.Word do
         ""
 
       String.starts_with?(String.downcase(name) <> " ", String.downcase(room) <> " ") ->
-        name |> String.slice(String.length(room)..-1//1) |> String.trim()
+        name |> String.slice(String.length(room)..-1//1) |> String.trim() |> with_a_capital()
 
       true ->
         name
     end
+  end
+
+  # Behind the name of a room, many names go on with a small letter. A word with a capital in it stays as it is, eg `iPad`.
+  defp with_a_capital(name) do
+    [word | _more] = String.split(name, " ", parts: 2)
+    {letter, rest} = String.split_at(name, 1)
+    if word == String.downcase(word), do: String.capitalize(letter) <> rest, else: name
   end
 
   @doc "This name for a file, or the same one with a number, eg `\"lamp-2\"`, when it is taken."

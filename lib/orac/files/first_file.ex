@@ -9,6 +9,9 @@ defmodule Orac.Files.FirstFile do
 
   Only lights, plugs, switches, TVs, players and speakers get one. A scene and a script get none, because each can open a
   door or turn an alarm off. A person writes a file for those that everybody at home may start.
+
+  A switch gets none when it only sets something in another thing, eg `Do not disturb` in a speaker. And neither does a
+  player that takes no key.
   """
 
   alias Orac.Files.{Type, Word}
@@ -24,6 +27,9 @@ defmodule Orac.Files.FirstFile do
   # What Home Assistant says of a player, and its type when none fits its integration.
   @classes %{"tv" => "tv", "projector" => "tv", "speaker" => "speaker", "receiver" => "speaker"}
 
+  # The integrations whose players take no key. Home Assistant only says what runs on them.
+  @no_keys ~w(playstation_network)
+
   # In each room, the tile that turns it off and the group with its lights have these names.
   @kept ["off", "lights"]
 
@@ -35,11 +41,13 @@ defmodule Orac.Files.FirstFile do
 
   @doc """
   Whether such a thing gets a file by itself. It has to be there for a person, and in an area. It has a name once its
-  device was there.
+  device was there. A setting of another thing gets none, and an outlet is never a setting.
   """
   @spec one?(Inventory.thing()) :: boolean()
-  def one?(%{used?: used?, area: area, name: name} = thing),
-    do: used? and area != nil and name != nil and is_map_key(@types, Inventory.kind(thing))
+  def one?(%{used?: used?, area: area, name: name} = thing) do
+    used? and area != nil and name != nil and is_map_key(@types, Inventory.kind(thing)) and
+      thing.integration not in @no_keys and (not thing.setting? or thing.class == "outlet")
+  end
 
   @doc """
   The type for this thing, or `nil`. A plug and a switch have none, because nobody but a person knows what is in them. But a
@@ -95,7 +103,7 @@ defmodule Orac.Files.FirstFile do
   """
   @spec name(Inventory.thing(), type :: String.t() | nil, room(), taken :: [String.t()]) ::
           String.t()
-  def name(%{name: name}, type, %{area: area, folder: folder}, taken) do
+  def name(%{name: name, class: class}, type, %{area: area, folder: folder}, taken) do
     short = Word.without_room(name, area)
 
     # Many players have only the name of their room.
@@ -103,9 +111,15 @@ defmodule Orac.Files.FirstFile do
     names = for one <- names, do: one |> Word.slug() |> String.slice(0, @longest) |> Word.slug()
 
     names
-    |> Enum.find(type || "plug", &(&1 not in [folder | @kept]))
+    |> Enum.find(called(type, class), &(&1 not in [folder | @kept]))
     |> free(folder, taken)
   end
+
+  # A thing that has only the name of its room. Among those with the type `receiver`, Home Assistant says which one is a
+  # receiver, and the others are speakers and radios.
+  defp called(nil, _class), do: "plug"
+  defp called("receiver", class) when class != "receiver", do: "speaker"
+  defp called(type, _class), do: type
 
   @doc "This name, or the next one that a device can have in this folder. `taken` has the names that are there already."
   @spec free(name :: String.t(), folder :: String.t(), taken :: [String.t()]) :: String.t()
@@ -120,7 +134,7 @@ defmodule Orac.Files.FirstFile do
   end
 
   # The integration Apple TV has a remote for a HomePod too. A speaker needs none.
-  defp parts(_speaker, "speaker", _beside), do: []
+  defp parts(_speaker, type, _beside) when type in ["speaker", "receiver"], do: []
 
   # The remote of a player, and what says that an Apple TV waits for a text. They have the name of the player, unless a
   # person has changed one. Then the file has to say theirs, because `Orac.House.Appliance` looks for the same name.

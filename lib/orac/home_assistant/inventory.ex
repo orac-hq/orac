@@ -34,6 +34,9 @@ defmodule Orac.HomeAssistant.Inventory do
   - `integration`: what brought it to Home Assistant, eg `"roku"`.
   - `used?`: whether it is there for a person. One that is hidden or turned off in Home Assistant is not, and neither is a
     setting of a device, or a part that only helps to find a fault.
+  - `setting?`: whether it is a switch that very probably is a setting too, and Home Assistant does not say so. The device of
+    such a switch is a thing of another kind, eg a speaker with `Do not disturb`, or a service, eg one that blocks
+    advertisements.
   """
   @type thing :: %{
           id: String.t(),
@@ -48,10 +51,15 @@ defmodule Orac.HomeAssistant.Inventory do
           maker: String.t() | nil,
           model: String.t() | nil,
           integration: String.t() | nil,
-          used?: boolean()
+          used?: boolean(),
+          setting?: boolean()
         }
 
   @type t :: %__MODULE__{areas: [area()], things: [thing()], removed: [String.t()]}
+
+  # What a device is for a person, whatever switches it has too. No light and no cover is here: a switch on the wall can have
+  # a lamp on one key, and something else on the other one.
+  @more_than_a_switch ~w(alarm_control_panel camera climate fan humidifier lawn_mower lock media_player vacuum water_heater)
 
   @typedoc "One of the three lists, as Home Assistant sends it."
   @type entries :: [map()]
@@ -79,6 +87,7 @@ defmodule Orac.HomeAssistant.Inventory do
     areas = for %{"area_id" => id, "name" => name} <- areas, do: %{id: id, name: name}
     devices = for %{"id" => id} = device <- devices, into: %{}, do: {id, device}
     ids = Enum.map(areas, & &1.id)
+    more_than_switches = more_than_switches(entities)
 
     things =
       for %{"id" => id, "entity_id" => entity} = entry <- entities do
@@ -99,7 +108,8 @@ defmodule Orac.HomeAssistant.Inventory do
           # The integrations of Samsung and of Sony say it only here.
           model: device["model"] || device["model_id"],
           integration: entry["platform"],
-          used?: Enum.all?(~w(hidden_by disabled_by entity_category), &(entry[&1] == nil))
+          used?: Enum.all?(~w(hidden_by disabled_by entity_category), &(entry[&1] == nil)),
+          setting?: setting?(entry, device, more_than_switches)
         }
       end
 
@@ -112,9 +122,24 @@ defmodule Orac.HomeAssistant.Inventory do
   defp area_of(%{"parent_device_id" => id}, devices), do: devices[id]["area_id"]
   defp area_of(_no_device, _devices), do: nil
 
+  defp setting?(%{"entity_id" => "switch." <> _name} = entry, device, more_than_switches),
+    do: device["entry_type"] == "service" or entry["device_id"] in more_than_switches
+
+  defp setting?(_no_switch, _device, _more_than_switches), do: false
+
+  defp more_than_switches(entities) do
+    for %{"entity_id" => entity, "device_id" => "" <> device} = entry <- entities,
+        entry["entity_category"] == nil,
+        kind_of(entity) in @more_than_a_switch,
+        into: MapSet.new(),
+        do: device
+  end
+
   @doc "What kind of an entity it is for Home Assistant, eg `\"light\"`."
   @spec kind(thing()) :: String.t()
-  def kind(%{entity: entity}), do: entity |> String.split(".") |> hd()
+  def kind(%{entity: entity}), do: kind_of(entity)
+
+  defp kind_of(entity), do: entity |> String.split(".") |> hd()
 
   @doc """
   The same with what each entity says of itself.

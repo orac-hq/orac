@@ -535,7 +535,7 @@ defmodule Orac.FilesTest do
       assert things["home/tv-room/lamp"].rows == [[{:block, :brightness}, {:block, :colours}]]
       assert things["home/tv-room/christmas-tree"].rows == []
 
-      assert [[{:block, :volume}, {:key, :skip_back, nil} | _]] =
+      assert [_on_and_off, [{:block, :volume}, {:key, :skip_back, nil} | _]] =
                things["home/tv-room/sonos"].rows
 
       assert things["home/kitchen/samsung-tv"].rows == [
@@ -1387,7 +1387,7 @@ defmodule Orac.FilesTest do
 
     for {entity, known, name} <- [
           {"light.a", "Living Room Lamp", "Lamp"},
-          {"light.a", "LIVING ROOM lamp", "lamp"},
+          {"light.a", "LIVING ROOM lamp", "Lamp"},
           {"light.a", "Living Room", "Tall One"},
           {"light.a", "Living Roomba", "Living Roomba"},
           {"light.a", "Lamp of the Living Room", "Lamp of the Living Room"}
