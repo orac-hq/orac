@@ -77,9 +77,13 @@ defmodule Orac.Files.FirstFile do
   # The integration Apple TV has each HomePod and each AirPort Express too. An Apple TV that is new to it has the name that
   # Apple uses, eg `AppleTV14,1`. One that it has never reached has no model.
   defp by_its_make("apple-tv", %{model: "" <> model}) do
-    if String.starts_with?(Word.slug(model), ["apple-tv", "appletv", "unknown"]),
-      do: "apple-tv",
-      else: "speaker"
+    model = Word.slug(model)
+
+    cond do
+      model in ["apple-tv-1", "apple-tv-2", "apple-tv-3"] -> "old-apple-tv"
+      String.starts_with?(model, ["apple-tv", "appletv", "unknown"]) -> "apple-tv"
+      true -> "speaker"
+    end
   end
 
   # Google Cast says nothing more of a display than of a Chromecast.

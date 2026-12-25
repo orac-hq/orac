@@ -253,6 +253,31 @@ defmodule Orac.House.ApplianceTest do
       assert tiles(room(hear(asked, :samsung_tv, "on"))) == %{"watch-roku" => :on, "off" => :off}
     end
 
+    # For Home Assistant, an old one is awake at all times.
+    test "success: an old Apple TV gets Home in place of a wake, and the Off is only for its television" do
+      text = "type: old-apple-tv\nentity: media_player.snug_apple_tv\n"
+      television = "type: samsung-tv\nentity: media_player.snug_samsung_tv\n"
+
+      [room] =
+        plans(%{
+          "home/The Snug/apple-tv.device" => text,
+          "home/The Snug/television.device" => television
+        })
+
+      {:ok, start, asked} =
+        State.push(
+          heard(samsung_tv: "off", apple_tv: "idle"),
+          room,
+          "home/the-snug/watch-apple-tv"
+        )
+
+      on = hear(asked, :samsung_tv, "on", @can_be_turned_on)
+      {:ok, off, _asked} = State.push(on, room, "home/the-snug/off")
+      assert short(start) == [{"remote.snug_apple_tv", "top_menu"}]
+      assert tiles(State.room(on, room)) == %{"watch-apple-tv" => :on, "off" => :off}
+      assert short(off) == [{"media_player.snug_samsung_tv", "media_player.turn_off"}]
+    end
+
     test "success: Home Assistant first connects to an Apple TV that it left alone at its start" do
       off = %{state: "off", attributes: %{}}
       state = heard(samsung_tv: "off", apple_tv: "off")

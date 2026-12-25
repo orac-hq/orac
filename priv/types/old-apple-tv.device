@@ -1,0 +1,18 @@
+# An old Apple TV, from the first to the third one (not tried yet). It has no App Store. It takes other commands than a new
+# one. It goes to sleep by itself, and Home wakes it, so it has no On and no Off. The volume is that of its TV.
+type: player
+connect first: yes
+without: On, Off, Volume
+wakes by: Home
+keys:
+  Up: up
+  Down: down
+  Left: left
+  Right: right
+  OK: select
+  Back: menu
+  Home: top_menu
+  Menu: menu
+  Play: play
+  Pause: pause
+  Play or pause: play_pause

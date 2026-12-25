@@ -148,6 +148,12 @@ defmodule Orac.Files.CatalogTest do
     refute Enum.any?([:power_on, :power_off, :volume_up, :mute, :input_hdmi_1], &(&1 in box))
   end
 
+  test "success: an old Apple TV has the arrows and Home, and nothing that only a new one takes" do
+    old = keys(thing("old-apple-tv"))
+    assert Enum.all?([:up, :down, :left, :right, :ok, :back, :home, :play, :pause], &(&1 in old))
+    refute Enum.any?([:power_on, :power_off, :volume_up, :volume_down, :mute], &(&1 in old))
+  end
+
   test "success: an old Samsung TV goes on and off, and the file of one TV can leave that out" do
     assert [:power_on, :power_off | _others] = keys(thing("old-samsung-tv"))
 
