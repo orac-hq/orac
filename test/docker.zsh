@@ -74,6 +74,10 @@ curl -fsS --location --cookie $folder/cookies --cookie-jar $folder/cookies --hea
   --data-urlencode "_csrf_token=$token" -o $folder/page $url/sign-in
 grep -q "Orac cannot reach Home Assistant at $home_assistant" $folder/page
 right $? 'the button asks for the Home Assistant in the file'
+version=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' $image)
+asks=$(sed -n 's/^docker compose exec orac \(.* version\)$/\1/p' $here/docs/docker.md)
+[[ $($compose exec -T orac ${=asks}) == "orac $version" ]]
+right $? 'the command on the page says its version'
 
 sudo=(); if (( EUID )); then sudo=(sudo); fi
 $sudo mkdir $folder/orac/config

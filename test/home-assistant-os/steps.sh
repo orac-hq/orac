@@ -34,11 +34,14 @@ ready() {
     [ "$(docker inspect homeassistant --format '{{.State.Running}}' 2>/dev/null)" = true ]
 }
 
-# The person sees this version in the store.
+# The person sees this version in the store. The Supervisor asks the stores on the internet for news too, and on a slow
+# network that takes longer than `ha` waits for an answer. So this asks once more, and then waits for the version.
+offers() { [ "$(about .version_latest)" = "$1" ]; }
 offer() {
   rm -rf "$home/apps/local/orac"
   cp -R "/mnt/data/orac-test/$1" "$home/apps/local/orac"
-  ask store reload >/dev/null
+  ask store reload >/dev/null || ask store reload >/dev/null
+  within 60 offers "$1"
 }
 
 runs() { [ "$(about .state)" = started ]; }
