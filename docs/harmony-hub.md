@@ -76,7 +76,7 @@ remote: tv-box
 
 Push `Watch TV`. On the page `Remote`, the arrows, the numbers and the channels now go to the box, and the volume goes to the receiver.
 
-Do the same for each other activity that you want in Orac.
+Do the same for each other activity that you want in Orac. To turn a lamp off with one of them too, add [a step for the lamp](files.md#lamps-plugs-and-rooms-in-an-activity).
 
 ## 5. Correct the keys
 

@@ -2,7 +2,7 @@ defmodule Orac.FilesTest do
   use ExUnit.Case, async: true
 
   alias Orac.Files
-  alias Orac.Files.{Activity, Device, Fields, Mistake, Place}
+  alias Orac.Files.{Activity, Device, Fields, Folder, Mistake, Place}
   alias Orac.House.Panel
 
   # A house that has each line that a file can have.
@@ -354,12 +354,15 @@ defmodule Orac.FilesTest do
     end
   end
 
-  # A person copies these. So each one is a file of the house above, which has no mistake.
+  # A person copies these. So each one is a file of the house above or of the made-up one, and neither has a mistake.
   test "invariant: each example on the page for people works" do
     page = File.read!("docs/files.md")
+    {:ok, made_up} = Folder.read("priv/made-up-house")
     examples = Regex.scan(~r/^`config\/([^`]+)`:\n\n```\w+\n(.+?)^```$/ms, page)
     assert [_ | _] = examples
-    for [_all, path, text] <- examples, do: assert({path, @house[path]} == {path, text})
+
+    for [_all, path, text] <- examples,
+        do: assert(text in [@house[path], made_up[path]], "#{path} is another one in both houses")
   end
 
   describe "a group" do

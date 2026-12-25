@@ -3,7 +3,7 @@
 ## Start
 
 1. Push `Install`, and then `Start`. Orac puts itself into the sidebar.
-2. Open Orac there, as an administrator of Home Assistant. It needs no other login. Everybody who has a login in Home Assistant can use it.
+2. Open Orac there, as an administrator of Home Assistant. The person who set up Home Assistant is one. Orac needs no other login, and everybody who has one in Home Assistant can use it.
 3. Does Orac say "20 devices are not set up yet.", or has its page `Rooms` a last row `Not set up yet`? Push `Set them up`, or that row. Orac then asks where each device is, and what is in a plug or behind a switch. The next two parts say more.
 4. Does a plug or a switch open a door, a gate or a garage in your home? Do not push its tile before you have given the answer `It opens a door or a gate`. Some plugs work before the answer, so one push could open the gate.
 
@@ -50,7 +50,7 @@ Each light, plug, switch, TV, player and speaker in your rooms has a small text 
 This is how you change a file:
 
 1. Open Orac in the sidebar as an administrator of Home Assistant. Push `Rooms`, then the cog, and then `Files`.
-2. Push the thing. You see the text of its file.
+2. Push the thing. That switches nothing here: you see the text of its file.
 3. Change the text, and push `Save`. It counts at once. If a line is wrong, the page says which one, and why. Often, `Fix it` writes the right line for you.
 
 **Was an answer wrong?** Change it in the file of that thing. Write `type: light` for a lamp, `type: heater` for what gets hot, or `type: switch` for anything else. With the line `ask: Off`, Orac asks before it turns the thing off. To bring back what you have hidden, push its darker tile on the page `Files`, and then `Delete`. Orac then asks about it again.
@@ -87,27 +87,33 @@ On a computer, the keyboard works too. On a remote, the arrows, Enter (`OK`), Es
 Push the microphone at the top right, and write what you want, eg `turn the TV off`. Or ask a question, eg `do I need an umbrella today`. On a phone, you can also say it, with the microphone on its keyboard. Orac does it with Claude, the AI from Anthropic. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
 
 1. Buy some credit on [Anthropic's page `Billing`](https://platform.claude.com/spending/billing), with `Buy credits`. The first time, you make an account there. The plans Claude Max, Ultra and Team [include some credit each month](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans).
-2. Make the key as [Anthropic's page](https://platform.claude.com/docs/en/get-api-key) says. Under `Expires`, choose `Never`, or a day on which you will make a new key. Under `Scope`, choose a workspace, because Orac cannot use a key for the whole `Organization`.
+2. Make the key as [Anthropic's page](https://platform.claude.com/docs/en/get-api-key) says. Under `Expires`, choose `Never`, or a day on which you will make a new key. Under `Scope`, choose a workspace: every account has one. Orac cannot use a key for the whole `Organization`.
 3. In Home Assistant, open `Configuration` on the page of this app. Put the key into `Key for Claude`, and push `Save`. Home Assistant then asks if you want to restart Orac. Orac does not need that.
 
-Orac knows the time and the date. For the weather, it takes the forecast of your Home Assistant. With none there, open `Settings` and `Devices & services`, push `Add integration`, and choose a weather service, eg `Meteorologisk institutt (Met.no)`. Orac does not search the web yet, so it has no news and no opening hours.
+Orac knows the time and the date. For the weather, it takes the forecast of your Home Assistant. With none there, open `Settings` and `Devices & services`, push `Add integration`, and choose a weather service, eg `Meteorologisk institutt (Met.no)`.
 
-Each message goes to Anthropic, with the names of your rooms and devices, with what is on, and with what plays or is paused. The time, the date, your time zone and your country go with it. When you ask what is playing in a room, the title and the app go there too. When you ask about the weather, the forecast goes there too, without the name of your town. Anthropic says that it [deletes each message within 30 days](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), with a few exceptions. It also says that it [trains no model with them](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training) by default.
+For news, opening hours and much else, Orac searches the web. The pages that it used stand below the answer. Orac does not know your town, so it asks for it when it needs it, eg for the nearest pharmacy.
 
-Claude can be wrong. For health, law and money, ask somebody who knows. And somebody has to be there when Orac turns on something that gets hot, eg a fan heater on a plug. With the line `ask: On` in its file, Orac [asks first](https://github.com/builtwith-orac/orac/blob/main/docs/files.md#a-thing-that-gets-hot).
+Each message goes to Anthropic, with the names of your rooms and devices, with what is on, and with what plays or is paused. The time, the date, your time zone and your country go with it. When you ask what is playing in a room, the title and the app go there too. When you ask about the weather, the forecast goes there too, without the name of your town.
 
-Everybody who can open Orac can write to it, also a child, because Orac checks no age. The key is yours, so you pay for each message, and you answer for it under [Anthropic's rules](https://www.anthropic.com/legal/aup).
+A search is a message of its own to Anthropic. It has only a question that Claude writes for it, the date, the time, your time zone and your country. Orac adds nothing about your home, and it tells Claude to leave that out of the question. A web page can hold a hidden order for Claude. So after a search, Orac asks you before each push, until your next message.
 
-In our tests, a message cost 0.3 to 5 US cents, and a sentence by voice less than 0.2 cents. Two limits hold the cost down:
+Anthropic says that it [deletes each message within 30 days](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), with a few exceptions. It also says that it [trains no model with them](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training) by default.
+
+Claude can be wrong, and so can a web page. For health, law and money, ask somebody who knows. And somebody has to be there when Orac turns on something that gets hot, eg a fan heater on a plug. With the line `ask: On` in its file, Orac [asks first](https://github.com/builtwith-orac/orac/blob/main/docs/files.md#a-thing-that-gets-hot).
+
+Everybody who can open Orac can write to it and search the web with it, also a child, because Orac checks no age. The key is yours, so you pay for each message, and you answer for it under [Anthropic's rules](https://www.anthropic.com/legal/aup).
+
+In our tests, a message cost 0.3 to 5 US cents, and one with a search 6 to 18 cents. By voice, a sentence cost less than 0.2 cents, and one with a search about 4 cents. Two limits hold the cost down:
 
 - **For one day, in Orac:** `Limit for Claude` is in US dollars, for the whole house. It is 2 at first, and with 0, Claude is off. At the limit, the chat says "Orac has done enough for today. All buttons still work." The next day begins at midnight. An answer that has begun goes on to its end, so a day can cost some cents more.
 - **For one month, at Anthropic:** set [a limit there](https://platform.claude.com/spending/spend-limits) too. Orac counts with the prices that it knows, and nothing tells it when Anthropic changes them.
 
 ## Voice
 
-You can also speak to Orac, through a voice assistant in Home Assistant. You speak into Home Assistant's app on a phone, or into a voice device, eg the Home Assistant Voice Preview Edition. If you have no voice assistant yet, make one with `Whisper` and `Piper`, as [Home Assistant's page](https://www.home-assistant.io/voice_control/voice_remote_local_assistant/) says. These two use up to 1.5 GB of memory together. The voice also needs your key for Claude, as above. This part is new. It works with that app on an iPhone. Nobody has tried it with Android or with a voice device yet.
+You can also speak to Orac, through a voice assistant in Home Assistant. You speak into Home Assistant's app on a phone, or into a voice device, eg the Home Assistant Voice Preview Edition. If you have no voice assistant yet, make one with `Whisper` and `Piper`, as [Home Assistant's page](https://www.home-assistant.io/voice_control/voice_remote_local_assistant/) says. These two use up to 1.5 GB of memory together. The voice also needs your key for Claude, as above. This part is new. We have tried it with that app on an iPhone. It should also work on Android and with a voice device, but nobody has tried that yet.
 
-1. In Home Assistant, open `Settings` and `Devices & services`. On the card `Orac`, push `Add`, and then `Submit`. If that card is not there, restart Home Assistant once.
+1. In Home Assistant, open `Settings` and `Devices & services`. On the card `Orac`, push `Add`, and then `Submit`. If that card is not there, restart Home Assistant once: open `Settings`, push the three dots at the top right, and then `Restart Home Assistant`.
 2. Open `Settings` and `Voice assistants`, and there your assistant. Under `Conversation agent`, choose `Orac`. Under `Speech-to-text`, take one that writes down every sentence, eg `faster-whisper`, which is Whisper, or `Home Assistant Link`. `speech-to-phrase` knows only its own phrases. Under `Text-to-speech`, take eg `piper`.
 3. Turn `Prefer handling commands locally` off, and push `Update`. If it is on, Home Assistant does some commands without Orac. Then nobody asks before a freezer goes off.
 
@@ -117,15 +123,18 @@ This is how you speak to it on an iPhone:
 2. Look at the circle at the bottom left. It has the first letter of your assistant. If it has another letter, push it, and choose yours.
 3. Push the microphone at the bottom right, and speak at once. Say the room too, eg "Turn on the lights in the kitchen". If you see `No text recognized`, push the microphone again.
 
-When Orac asks a question, the app listens by itself, and you only answer.
+When Orac asks a question, the app listens by itself, and you only answer. A voice device begins to listen when it hears its wake word, eg "Okay Nabu".
 
 Orac does most commands at once, and says so in one short line, eg "Reading Lamp on." After `louder` or `pause`, it says nothing. A question, eg "What time is it?", gets an answer of one or two sentences. You can say a command and a question in one sentence.
+
+If Orac does not know the answer, it asks "Would you like me to search for an answer?" With a `yes`, it searches the web, and it says which site the answer is from. If you say "Search for …" or "Look up …", it begins at once.
 
 Orac asks aloud before these go off:
 
 - a thing that must stay on, eg a freezer, or a plug of which nobody has said yet what it is
 - a whole room, if you are in another one
 - each whole room, if you speak to Home Assistant's app on a phone
+- an activity that turns a whole room off, also your own room, eg `Good Night`
 
 Say `yes`, and it goes off. With `no`, with other words or with no answer, it stays on.
 
@@ -135,11 +144,11 @@ Orac's own words are in English, also these questions. You can speak to it in an
 
 Give your voice device an area in Home Assistant. "Turn the lights off" then means the lights of that room. Orac does not know where a phone is, so say the room there too.
 
-Orac gets only the words, and never the sound. With `Home Assistant Link`, the sound goes to the servers of that service. Each command goes to Anthropic as a message in the chat does, with the room of the device. If a film wakes the device by mistake, the next words of the film go there too.
+Orac gets only the words, and never the sound. With Whisper, the sound stays in your home. With `Home Assistant Link`, it goes to the servers of that service. Each command goes to Anthropic as a message in the chat does, with the room of the device. If a film wakes the device by mistake, the next words of the film go there too.
 
-Your Home Assistant keeps some of this too. The log of Whisper has the words of each command, and no setting of Whisper leaves them out. An administrator can read them under `Settings`, `Apps`, `Whisper` and `Log`. The oldest ones go when the log of the whole system is full, and that can take months. Home Assistant also keeps each answer of Orac as a sound file. To delete these files, open `Settings`, `Tools` and `Actions`, choose the action `Clear TTS cache`, and push `Perform action`. None of it is in a backup.
+Your Home Assistant keeps some of this too. The log of Whisper has the words of each command, and no setting of Whisper leaves them out. An administrator can read them under `Settings`, `Apps`, `Whisper` and `Log`. The oldest ones go when the log of the whole system is full, and that can take months. Home Assistant also keeps the sound of each answer. Each night, Orac lets it delete what nobody has heard for 90 days. Under `Configuration`, you can change that number. It does not count for the words in the log. To delete all the sound at once, open `Settings`, `Tools` and `Actions`, choose the action `Clear TTS cache`, and push `Perform action`. None of it is in a backup.
 
-Under `Configuration`, `Claude for the voice` is `haiku` or `sonnet`. Both did nearly every command of our tests, and `sonnet` costs about 15 times as much. The limit for one day counts the chat and the voice.
+Under `Configuration`, `Claude for the voice` is `haiku` at first, and you can choose `sonnet`. Both did nearly every command of our tests, and `sonnet` costs about 15 times as much. The limit for one day counts the chat and the voice.
 
 ## What you type on a TV
 
@@ -163,7 +172,7 @@ A backup has your key for Claude in it. So keep a backup that you download as sa
 ## Take Orac away
 
 1. If you use the voice, open `Settings` and `Voice assistants`, and there your assistant. Under `Conversation agent`, choose `Home Assistant` again, and push `Update`.
-2. On the page of this app, push `Uninstall`. The files of your house stay, unless you also turn on `Also delete the app's configuration folder (if used)`.
+2. On the page of this app, push `Uninstall`. Its card in `Devices & services` then goes by itself. The files of your house stay, unless you also turn on `Also delete the app's configuration folder (if used)`.
 3. Delete your key for Claude on [platform.claude.com](https://platform.claude.com/keys/api-keys). An old backup can still have it.
 
 ## Help

@@ -6,10 +6,7 @@ You can change them on [Orac's page `Files`](#the-page-files), or with any text 
 
 ## What Orac does with them today
 
-Orac reads all these files, and it says what is wrong in one. It runs the lights, the plugs, the TVs, the players and the speakers, groups of them, and the activities of each room. The rest comes later:
-
-- **The activities for the whole house**, and a step of an activity for a light, a plug, a group or a room. The log names those that you have.
-- **`home assistant`** in the file of the house.
+Orac reads all these files, and it says what is wrong in one. It runs the lights, the plugs, the TVs, the players and the speakers, groups of them, and the activities of each room and of the whole house. One line does nothing yet: `home assistant` in the file of the house.
 
 ## The page `Files`
 
@@ -28,7 +25,7 @@ While you write, you see what the text makes, eg the remote of a TV. It is below
 You can also make a new file there. It starts with a text that works, so you change only what you want:
 
 - **A group:** push the name of a room, and then `New group`. For things in several rooms, push the name of the house, eg `Home`.
-- **An activity:** push the name of a room, and then `New activity`.
+- **An activity:** push the name of a room, and then `New activity`. For [the whole house](#an-activity-for-the-whole-house), push the name of the house.
 - **A panel:** push a thing or the name of a room, and then `Change the panel`. For a device, Orac asks if you mean `This one`, or eg `Every light`. The panel of every light is a file with a tile of its own, below `Types` at the end of the page.
 
 A group and an activity need a name, and the name of the file comes from that. Orac writes the file when you push `Save`. A key is there only when there is something for it, eg `New activity` in a room with a TV or a player. Every other new file goes into the folder, eg a type of your own.
@@ -39,7 +36,10 @@ With nothing set, Orac runs the made-up house. Its files are in [`priv/made-up-h
 
 For your own house, the log names the folder at each start. Orac makes it with the first file that it writes. On a Mac, Finder hides a part of the path. So copy the path, push `Command`, `Shift` and `G` in Finder, and paste it there. To take another folder, start Orac with `ORAC_CONFIG=<folder>`.
 
-In Home Assistant OS, its app `Samba share` lets your computer open the folder. It is in `app_configs`, in the folder whose name ends in `_orac`. With Docker, the log names the folder as Orac sees it. [Orac with Docker](docker.md) says where it is on your computer.
+- **In Home Assistant OS,** its app `Samba share` lets your computer open the folder. It is the one in `app_configs` whose name ends in `_orac`.
+- **With Docker,** it is the folder `orac/config`, in the folder with the configuration of Home Assistant. The log calls it `/data/config`.
+
+This page calls that folder `config`. The files of your house are in its folder `home`.
 
 ## The folders
 
@@ -200,13 +200,13 @@ A push on a group with the freezer in it leaves the freezer alone. The question 
 `ask` can also name another key, eg `ask: On` for a kettle, or `ask: Record` for a TV box. The card then says `Turn on Kettle?` or `TV Box: Record?`. It comes for these two as well:
 
 - **The `Off` of a room,** when it turns off a thing with `ask: Off`.
-- **An activity,** when one of its steps is such a key. Orac does not see the steps that are in a hub, so an activity of a hub does not ask.
+- **An activity,** when one of its steps is such a key. Orac does not see the steps that are in a hub, so it does not ask for those.
 
 In the chat, Orac also asks before each key that can turn a TV, a player or a speaker off, and that needs no line. By voice, such a key goes out at once. A key of your own is such a key when its command has the word `power`, `off`, `standby`, `sleep` or `suspend` in it. A light, a plug with a `type` and a group go off at once, unless their file has `ask: Off`.
 
 ### A thing that gets hot
 
-Write `off after: 90 minutes` for an electric blanket, or `off after: 1 hour` for a fan heater. Orac turns it off when it has been on for so long, whoever turned it on. Its tile on the page `Devices` says until when it is on. With no such line, a thing with `type: blanket` or `type: heater` goes off after 2 hours. In the file of a group, the line counts for each thing in it, apart from one that asks first. With two times, the shorter one counts.
+Write `off after: 90 minutes` for an electric blanket, or `off after: 1 hour` for a fan heater. Orac turns it off when it has been on for so long, whoever turned it on. Its tile on the page `Devices` says until when it is on. With no such line, a thing with `type: blanket` or `type: heater` goes off after 2 hours. In the file of a group, the line counts for each thing in it, apart from one that asks before it goes off. With two times, the shorter one counts.
 
 - Only an off ends the time. It goes on while the plug is away from the Wi-Fi, and while Home Assistant or Orac starts again.
 - If somebody turns the thing off and on again while Orac does not hear it, the thing goes off too early.
@@ -215,7 +215,7 @@ Write `off after: 90 minutes` for an electric blanket, or `off after: 1 hour` fo
 
 So do not leave a heater alone because it has this line. It helps when you forget one. It protects nobody.
 
-Somebody has to be there when a message or a voice turns on such a thing, because Claude can be wrong. With `ask: On`, Orac asks first each time, eg `Turn on Fan Heater?`.
+Somebody has to be there when a message or a voice turns on such a thing, because Claude can be wrong. With `ask: On`, Orac asks first each time, eg `Turn on Fan Heater?`. A group never turns such a thing on, but its Off turns the thing off.
 
 ### Several things with one push
 
@@ -226,7 +226,7 @@ type: group
 devices: reading-lamp, christmas-tree
 ```
 
-`devices` has the name of each file, without `.device`. The group stands with the devices of the living room, and its name is `Evening Lights`, as in the name of its own file. For another one, write `name`. While one of its things is on, a push turns all of them off. If not, it turns all of them on.
+`devices` has the name of each file, without `.device`. The group stands with the devices of the living room, and its name is `Evening Lights`, as in the name of its own file. For another one, write `name`. While one of its things is on, a push turns all of them off. If not, it turns all of them on. A thing with `ask: Off` stays on, and one with `ask: On` does not come on.
 
 With `all: light` in place of `devices`, a group has each light of its room, also one that comes later. You need no such file for a room, because Orac makes that group by itself. Its name is `Lights`.
 
@@ -256,7 +256,7 @@ It stands at the top of the page `Rooms`. If your house has the file `home.orac`
 
 <!-- end -->
 
-With a hub, the hub knows the steps, and the `Off` of the room is the one of the hub. So in such a room, no activity has `stop`.
+With a hub, the hub knows the steps, and the `Off` of the room is the one of the hub. So the file needs `start` and `stop` only for what the hub does not reach, eg [a lamp](#lamps-plugs-and-rooms-in-an-activity). In such a room, an activity with no hub has no `stop`.
 
 `config/home/tv-room/activities/watch-apple-tv.activity`:
 
@@ -268,7 +268,7 @@ remote: apple-tv
 before off: Back
 ```
 
-With no hub, the steps are in the file. `New activity` on the page `Files` starts with the ones for the TV and the first player of that room. A step is a device, by the name of its file, and a key of it. A step for a light, a plug or a group does nothing yet. No step can change the volume of a speaker.
+With no hub, the steps are in the file. `New activity` on the page `Files` starts with the ones for the TV and the first player of that room. A step is a device, by the name of its file, and a key of it. No step can change the volume of a speaker.
 
 `config/home/kitchen/activities/watch-apple-tv.activity`:
 
@@ -287,7 +287,7 @@ With no line `name`, an activity has the name of its file, eg `Film Night` for `
 
 A player with an entity of its own needs no file for this, because Orac makes the activity by itself. A TV brings one too, eg `Watch TV`, in a room with no player and no hub. A file with the same name takes its place, eg `watch-apple-tv.activity` for the player in `apple-tv.device`.
 
-For live TV in a room with a player, write an activity yourself. Push `New activity`, give it the name `Watch TV`, and write this, eg for a Samsung TV:
+For live TV in a room with a player, write an activity yourself. Push `New activity`, give it the name `Watch TV`, and write this. `samsung-tv` is the name of the TV's file here. An LG TV has the key `TV` too.
 
 ```yaml
 remote: samsung-tv
@@ -314,6 +314,51 @@ stop:
 Some receivers wake only when a line in their own settings allows it. Home Assistant names `Auto-Standby` for [Marantz](https://www.home-assistant.io/integrations/denonavr/) and `Network Standby` for [Onkyo](https://www.home-assistant.io/integrations/onkyo/).
 
 Orac also makes the `Off` of the room, when a TV or a player there can go off. A Roku box is awake while it has power, so a room with only a Roku has no `Off`.
+
+### Lamps, plugs and rooms in an activity
+
+An activity can also turn a light, a plug or a group on or off. In the made-up house, `Breakfast` turns on a lamp and the coffee machine too. With a line `remote`, and with only such steps below `start`, Orac starts the player and its TV by itself.
+
+`config/home/kitchen/activities/breakfast.activity`:
+
+```yaml
+# Orac knows how to start the Apple TV and its TV. So only the rest stands here.
+remote: apple-tv
+start:
+  - worktop: On
+  - coffee-machine: On
+```
+
+The `Off` of the room leaves both on. To turn them off too, write `stop`, and below it `- worktop: Off` and `- coffee-machine: Off`.
+
+For a thing in another room, write the folder of that room too, eg `- living-room/reading-lamp: Off`. If two steps are for the same lamp, the last one counts. So with `- living-room/lights: Off` and then `- living-room/reading-lamp: On`, only that lamp is on.
+
+A room can go off too, eg `- kitchen: Off` below `start`. That does the same as the `Off` of the kitchen, so it is for the TV and the players there. Its lights need one more step: `- kitchen/lights: Off`. A room with no `Off` needs only that one.
+
+With a hub, write such a step for what the hub does not reach, eg a lamp. The hub does the rest.
+
+### An activity for the whole house
+
+On the page `Files`, push the name of the house, and then `New activity`. The text turns off each room and its lights, so take out what you do not want. The made-up house has this one.
+
+`config/home/activities/good-night.activity`:
+
+```yaml
+# The Off of a room is for what plays there, so its lights have a line of their own.
+start:
+  - living-room: Off
+  - living-room/lights: Off
+  - kitchen: Off
+  - kitchen/lights: Off
+  - kitchen/coffee-machine: Off
+  - outside-lights: Off
+```
+
+Its tile stands at the top of the page `Rooms`, and one push does all of it. If your house has the file `home.orac`, the tile can be on no page at first. The page of the activity says so then: push `Show it` there, and then `Save`.
+
+Your push goes out at once. Orac asks first only when one of its steps asks by itself, eg the `Off` of a freezer. In the chat and by voice, Orac asks before each activity that turns a whole room off, eg `Turn off Living Room and Kitchen?`.
+
+If a thing does not answer, the rest goes on. The tile is yellow while everything is as the steps say.
 
 ## A room: `.room`
 
@@ -356,8 +401,8 @@ A line is a row, and a comma puts two things beside each other. On the page of a
 - **A key** goes by the word on it, eg `On` or `HDMI 1`.
 - **A block** is several keys that belong together, eg `Remote`.
 - **In the panel of a room**, a device or an activity goes by its name, eg `Reading Lamp`. The first line is the row of the room on the page `Rooms`. There, what goes on and off stands beside the name of the room, eg a plug, and `Lights` is always the last of these. The row has only what this line names, so write `Lights` too if you want it there. The other lines are the page `Devices` of the room. It begins with the lights, then comes each group with its things, and then the rest in the order of the lines. The remote of the room has the activities of all lines.
-- **In `home.orac`**, the first line has what is for the whole house, eg a group. Below it, the names of the rooms give their order, as in [the one of the made-up house](../priv/made-up-house/home/home.orac). Write the name that you see on the page, or the name of the folder. The other rooms come after them, by name. A room with nothing in it always comes last. A phone or tablet on which somebody has dragged the rooms keeps its own order, until they stand as in this file again.
-- **`...`** is everything that no line names. Without it, the panel of a room shows only what it names, and a new device is on no page. The log names each such device, and its tile on the page `Files` is darker. In `home.orac`, `...` is for the groups, because the rooms are there in any case. If the first line names one group and there is no `...`, the other groups are on no page.
+- **In `home.orac`**, the first line has what is for the whole house, eg an activity or a group. Below it, the names of the rooms give their order, as in [the one of the made-up house](../priv/made-up-house/home/home.orac). Write the name that you see on the page, or the name of the folder. The other rooms come after them, by name. A room with nothing in it always comes last. A phone or tablet on which somebody has dragged the rooms keeps its own order, until they stand as in this file again.
+- **`...`** is everything that no line names. Without it, the panel of a room shows only what it names, and a new device is on no page. The log names each such device, and its tile on the page `Files` is darker. In `home.orac`, `...` is for the activities and the groups, because the rooms are there in any case. If the first line names one of them and there is no `...`, the others are on no page.
 - **`[PlayStation](HDMI 2)`** gives a key or a device a word of your own.
 - **A word that Orac does not know** is a dim key in its place. What the device does not have is not there, eg `Colours` for a lamp with no colours.
 - **A line that starts with `#`** is a note here too.

@@ -28,6 +28,8 @@ There is no release yet, so each fix goes into `main`. After the first release, 
 
 **But a plug or a switch can open a gate or a garage, and Orac cannot know that.** What Home Assistant calls an outlet works from the start. Any other switch does nothing until an administrator has said what it is. With the answer `It opens a door or a gate`, it is only on the page `Files`, and Claude does not see it. So give that answer before anybody pushes its tile.
 
+**A web page can hold a hidden order for Claude.** So the Claude that searches the web has no keys, and it knows nothing about your home. The Claude with the keys gets only the answer. Until your next message, Orac then asks you before each push.
+
 **Only an administrator of Home Assistant can change your files on Orac's page.** In Home Assistant OS, the page `Files` opens only in the sidebar, and not at Orac's own port. Elsewhere, eg with Docker, a person first signs in at Home Assistant. Their browser then has the page for 30 days, or until somebody pushes `Sign out`. The sign-in at the start, with which Orac gets its login, counts for that too. So push `Sign out` on a tablet that everybody uses. Only an administrator says where a new device is, and what is in a plug. Before each change, Orac asks Home Assistant if the person still has that right. The made-up house has no login, so everybody who can open it can change its files.
 
 With `mix phx.server`, only your own computer can open the page. `LISTEN_ALL=1` lets in your home network, as the [README](README.md) says. The one file from `bin/devbin build` and the image for Docker let it in from the first start. In Home Assistant OS, only a person with a login there can open Orac, until an administrator lets in the phones and tablets.
@@ -62,7 +64,7 @@ Report each of these in private:
 - A computer other than Orac's own and the one of Home Assistant gets in at the port of the voice.
 - Somebody who is no administrator of Home Assistant changes a file of your house on Orac's page, or gives a device a room there.
 - The log or an error shows one of your secrets, what you typed or said, or your chat.
-- A text that Claude reads, eg the name of a device, makes Claude push a key that nobody asked for.
+- A text that Claude reads, eg the name of a device or a web page, makes Claude push a key that nobody asked for.
 - Something goes to Anthropic that [the help of the app](packaging/app/DOCS.md#claude) does not name, eg your address.
 - Orac sends something to a lock, a door, a garage, a gate, a valve, an alarm or a camera.
 

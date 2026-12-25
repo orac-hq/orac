@@ -2,7 +2,7 @@
 
 This page is for everybody whose Home Assistant is not a Home Assistant OS, eg because it runs in Docker too. In Home Assistant OS, Orac is an app, and you need nothing from this page.
 
-You need a Linux computer that is always on, with [Docker and Compose](https://docs.docker.com/compose/install/). Best is the one that runs Home Assistant. Orac needs Home Assistant 2026.12 or newer.
+You need a Linux computer that is always on, with [Docker and Compose](https://docs.docker.com/compose/install/). Best is the one that runs Home Assistant. A NAS that has both should work too, but nobody has tried one yet. Orac needs Home Assistant 2026.12 or newer: `Settings` and `About` there say which version you have.
 
 ## Start
 
@@ -35,7 +35,7 @@ You need a Linux computer that is always on, with [Docker and Compose](https://d
 
 **The browser in which you have signed in can change your house** for 30 days. Only there, you see `Not set up yet` on the page `Rooms`, and `Files` and `Sign out` behind the cog. In another browser, open `/files` at Orac's address, eg `http://my-computer.local:4650/files`, and sign in there. On a tablet that everybody uses, push `Sign out` when you are done.
 
-Everybody on your home network can then use Orac, also a guest. **Never open this port to the internet.**
+A phone or a tablet opens the same address. Everybody on your home network can use Orac there, also a guest. **Never open this port to the internet.**
 
 Orac's page needs iOS or iPadOS 16.4, Chrome 111 or Firefox 128, or a later version. On a phone or a tablet with Android 7 or later, an up-to-date Chrome is new enough. An older iPhone or iPad with version 15 may work too, but nobody has tried one. [The help of the app](../packaging/app/DOCS.md#phones-and-tablets) says how a phone gets an icon for Orac.
 
@@ -117,7 +117,7 @@ services:
 
 Run `docker compose up --detach orac` again.
 
-`ORAC_CLAUDE_LIMIT` is the limit for one day, in US dollars, for the whole house. With 0, Claude is off. The help of the app also says what Claude gets, and what more you can do about the cost.
+`ORAC_CLAUDE_LIMIT` is the limit for one day, in US dollars, for the whole house. With 0, Claude is off. The help of the app also says what Claude gets, where the weather comes from, and what more you can do about the cost.
 
 The key is now in `compose.yaml`, so keep that file to yourself.
 
@@ -136,6 +136,8 @@ At its port `10460`, Orac lets in only its own computer and the one in the line 
 Whisper writes the words of each command into its log. With Docker, that is the log of its container, and they stay there until you delete the container. Add `--log-driver none` to the command that starts it, and Docker keeps none of them. It then keeps no message about a fault either.
 
 The voice uses the model `haiku`. For the other one, put `ORAC_VOICE_MODEL: sonnet` under `environment`, and run `docker compose up --detach orac` again.
+
+Home Assistant keeps the sound of each answer, and Orac lets it delete what nobody has heard for 90 days. For another number, put eg `ORAC_VOICE_DAYS: 30` there.
 
 ## Update, and go back
 
