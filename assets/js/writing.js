@@ -5,7 +5,7 @@ const FIELDS = ".say textarea, .type textarea, .its-name, .file-text textarea"
 
 const field = () => document.querySelector(FIELDS)
 
-const onPhone = () => matchMedia("(width < 600px)").matches
+export const onPhone = () => matchMedia("(width < 600px)").matches
 
 // Inside Home Assistant the page is in a frame. A keyboard on the glass then lies over the window around it, and only that
 // window hears of it.

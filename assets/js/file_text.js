@@ -1,4 +1,4 @@
-import {around, fieldEars, openKeyboard, underKeyboard} from "./writing"
+import {around, closeKeyboard, fieldEars, keyboardIsUp, onPhone, openKeyboard, underKeyboard} from "./writing"
 
 // The text of a file on the page Files (OracWeb.FileScreens), and above it the name of a new group or a new activity.
 //
@@ -106,9 +106,12 @@ export default {
   },
 
   // A word that came between the push and the save went to the older address, where nobody hears it any more.
+  //
+  // On a phone, the keyboard on the glass lies over what the text makes, so it goes.
   saved({path, was, mark}) {
     this.mark = mark
     if (path !== was) this.say()
+    if (onPhone() && keyboardIsUp()) closeKeyboard()
   },
 
   // A copy of the text lies behind the field. It has the numbers and the colours of the lines, and a long line takes as many
