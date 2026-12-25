@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
-# Proves `bin/devbin publish` and test/app-folder.zsh, in a copy of this repo that it deletes at the end. The copy sends to
-# a folder on this computer, and small programs stand in for GitHub and for its registry.
+# Proves `bin/devbin publish`, packaging/publish.sh and test/app-folder.zsh, in a copy of this repo that it deletes at the
+# end. The copy sends to a folder on this computer, and small programs stand in for GitHub and for its registry.
 
 setopt no_unset pipe_fail
 readonly here=${0:A:h:h}
@@ -53,6 +53,28 @@ case "$address" in
 */manifests/*) cat "$GITHUB_SAYS/image-${address##*/}" ;;
 esac
 CURL
+# These two know the registry with a login. It says one line for each question about a version, and `sent` has what it got.
+cat >$folder/bin/skopeo <<'SKOPEO'
+#!/bin/sh
+case "$1" in
+inspect)
+  answer=$(head -n 1 "$GITHUB_SAYS/registry")
+  sed -i.bak 1d "$GITHUB_SAYS/registry"
+  case "$answer" in
+  sha256:*) echo "$answer" ;;
+  *) echo "reading manifest: $answer" >&2 && exit 1 ;;
+  esac
+  ;;
+copy) echo latest >>"$GITHUB_SAYS/sent" ;;
+esac
+SKOPEO
+cat >$folder/bin/podman <<'PODMAN'
+#!/bin/sh
+case "$2" in
+add) echo "${4##*/}" >>"$GITHUB_SAYS/sent" ;;
+push) echo version >>"$GITHUB_SAYS/sent" ;;
+esac
+PODMAN
 chmod +x $folder/bin/*
 export GITHUB_SAYS=$folder/github PATH=$folder/bin:$PATH ORAC_PUBLISH_LOOKS_EACH=0
 both() { print '{"manifests":[{"platform":{"architecture":"arm64"}},{"platform":{"architecture":"amd64"}}]}' }
@@ -132,6 +154,26 @@ is "$(offered)" 7.1.0 "Home Assistant reads 7.1.0"
 git pull --quiet --ff-only
 passes "the check knows this folder too" "the app of v7.1.0" test/app-folder.zsh
 is "$(git worktree list | wc -l | tr -d ' ')" 1 "nothing is left behind"
+
+# The images get their version at GitHub, with a login. says_of_version has the answers of the registry, one after the other.
+mkdir -p $folder/images/one $folder/images/two
+: >$folder/images/one/arm.tar >$folder/images/two/intel.tar
+says_of_version() { print -l -- $@ >$folder/github/registry && : >$folder/github/sent }
+give_version() { packaging/publish.sh $folder/images example.org/orac 7.2.0 }
+sent() { xargs <$folder/github/sent }
+for answer in "manifest unknown" "name unknown" "denied: requested access to the resource is denied"; do
+  says_of_version $answer sha256:7
+  passes "with the answer '${answer%%:*}', the version is new" "digest=sha256:7" give_version
+  is "$(sent)" "arm.tar intel.tar version latest" "and both images get it"
+done
+says_of_version denied denied
+refused "a version that is not there after the push stops it" "not there after the push" give_version
+says_of_version sha256:7
+passes "a version that is there" "digest=sha256:7" give_version
+is "$(sent)" latest "stays as it is"
+says_of_version "i/o timeout" sha256:7
+refused "a registry that does not answer stops it" "does not say if 7.2.0 is there" give_version
+is "$(sent)" "" "and it gets nothing"
 
 if ((wrong > 0)); then
   print "publish: $wrong wrong"

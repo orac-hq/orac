@@ -23,7 +23,8 @@ digest() {
   local answer
   if answer=$(skopeo inspect "${tls[@]}" --format '{{.Digest}}' "docker://$name:$version" 2>&1); then
     echo "$answer"
-  elif [[ $answer != *"manifest unknown"* && $answer != *"name unknown"* ]]; then
+  # A registry can say `denied` of a name that has no image yet. When that is about the login, the push says so too.
+  elif [[ $answer != *"manifest unknown"* && $answer != *"name unknown"* && $answer != *denied* ]]; then
     fail "the registry does not say if $version is there: $answer"
   fi
 }

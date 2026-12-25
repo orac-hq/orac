@@ -46,9 +46,10 @@ jobs:
           run=$(gh run list --workflow release.yml --event push --branch "candidate/$GITHUB_REF_NAME" \
             --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq '.[].databaseId')
           gh run download "$run" --dir images --pattern 'image-*'
+      # The signature step looks for the login only where Docker writes it, and Skopeo and Podman look there too.
       - id: image
         run: |
-          skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
           packaging/publish.sh images ghcr.io/builtwith-orac/orac "${GITHUB_REF_NAME#v}" >>"$GITHUB_OUTPUT"
       # GitHub signs for a private repo only on its largest plan.
       - if: ${{ !github.event.repository.private }}
@@ -57,3 +58,5 @@ jobs:
           subject-name: ghcr.io/builtwith-orac/orac
           subject-digest: ${{ steps.image.outputs.digest }}
           push-to-registry: true
+          # GitHub's list of where an image is. It needs one more right, and nobody here uses it.
+          create-storage-record: false
