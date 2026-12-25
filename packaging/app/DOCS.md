@@ -80,11 +80,19 @@ Two limits hold the cost down:
 
 ## Voice
 
-You can also speak to Orac, through a voice assistant in Home Assistant. You speak into Home Assistant's app on a phone, or into a voice device, eg the Home Assistant Voice Preview Edition. If you have no voice assistant yet, make one with `Whisper` and `Piper`, as [Home Assistant's page](https://www.home-assistant.io/voice_control/voice_remote_local_assistant/) says. These two use up to 1.5 GB of memory together. The voice also needs your key for Claude, as above. This part is new, and nobody has used it in a real home yet.
+You can also speak to Orac, through a voice assistant in Home Assistant. You speak into Home Assistant's app on a phone, or into a voice device, eg the Home Assistant Voice Preview Edition. If you have no voice assistant yet, make one with `Whisper` and `Piper`, as [Home Assistant's page](https://www.home-assistant.io/voice_control/voice_remote_local_assistant/) says. These two use up to 1.5 GB of memory together. The voice also needs your key for Claude, as above. This part is new. It works with that app on an iPhone. Nobody has tried it with Android or with a voice device yet.
 
 1. In Home Assistant, open `Settings` and `Devices & services`. On the card `Orac`, push `Add`, and then `Submit`. If that card is not there, restart Home Assistant once.
 2. Open `Settings` and `Voice assistants`, and there your assistant. Under `Conversation agent`, choose `Orac`. Under `Speech-to-text`, take one that writes down every sentence, eg `faster-whisper`, which is Whisper, or `Home Assistant Link`. `speech-to-phrase` knows only its own phrases. Under `Text-to-speech`, take eg `piper`.
 3. Turn `Prefer handling commands locally` off, and push `Update`. If it is on, Home Assistant does some commands without Orac. Then nobody asks before a freezer goes off.
+
+This is how you speak to it on an iPhone:
+
+1. Open Home Assistant's app, push the three dots at the top right, and then `Assist`. It listens at once. The first time, the iPhone asks if the app may use the microphone. Allow it.
+2. Look at the circle at the bottom left. It has the first letter of your assistant. If it has another letter, push it, and choose yours.
+3. Push the microphone at the bottom right, and speak at once. Say the room too, eg "Turn on the lights in the kitchen". If you see `No text recognized`, push the microphone again.
+
+When Orac asks a question, the app listens by itself, and you only answer.
 
 Orac does most commands at once, and says so in one short line, eg "Reading Lamp on." After `louder` or `pause`, it says nothing. It asks aloud before these go off:
 
