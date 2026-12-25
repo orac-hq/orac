@@ -92,7 +92,7 @@ final class SameTests: XCTestCase {
     let css = try text("assets/css/app.css")
     let colours = [
       "ink": NSColor.ink, "paper": .paper, "brick": .brick, "edge": .edge, "quiet": .quiet,
-      "yellow": .lit,
+      "yellow": .lit, "activity": .activity,
     ]
     for (name, colour) in colours {
       let parts = try XCTUnwrap(colour.usingColorSpace(.sRGB))

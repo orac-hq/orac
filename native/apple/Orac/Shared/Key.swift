@@ -59,13 +59,15 @@ struct Key: AppEntity, Codable, Hashable {
   /// is an Off too.
   var isOff: Bool { types.first == "off" }
   var isActivity: Bool { types.last == "activity" }
+  /// What goes on and off by itself has a switch: a device, or a group of them.
+  var hasSwitch: Bool { !isOff && !isActivity }
 
   /// How to push a key that shows on or off. What it shows can be old: the system
   /// asks for the state after a push on this device and after the app, and not
   /// when the thing goes on in another way. So a key that shows on never turns its
   /// thing on. And a key that shows off does what the tile does: who stands under
   /// the lights turns them off with one push.
-  func turn(from isOn: Bool) -> Turn? { isOn && !isOff && !isActivity ? .off : nil }
+  func turn(from isOn: Bool) -> Turn? { isOn && hasSwitch ? .off : nil }
 
   /// On the Lock Screen, a key is nothing but this picture. A type that a person
   /// has made has none, and then the type counts on which it builds.

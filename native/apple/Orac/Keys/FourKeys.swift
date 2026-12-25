@@ -81,7 +81,9 @@ private struct FourKeysView: View {
   }
 
   /// On a Home Screen with one tint, the system takes only how solid a colour is.
-  private var fill: Color { mode == .fullColor ? .brick : .white.opacity(0.2) }
+  private func fill(_ key: Key) -> Color {
+    mode == .fullColor ? key.shade : .white.opacity(0.2)
+  }
 
   /// The title, when all keys are in one room.
   private var room: String? {
@@ -96,7 +98,9 @@ private struct FourKeysView: View {
 
   private func key(_ now: Key.Now) -> some View {
     Toggle(now.key.name, isOn: false, intent: PushKey(now.key))
-      .toggleStyle(Pushed(more: now.outcome ?? (room == nil ? now.key.room : nil), fill: fill))
+      .toggleStyle(
+        Pushed(more: now.outcome ?? (room == nil ? now.key.room : nil), fill: fill(now.key))
+      )
       .accessibilityRemoveTraits(.isToggle)
       .accessibilityAddTraits(.isButton)
   }

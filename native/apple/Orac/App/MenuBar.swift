@@ -211,7 +211,7 @@
         Spacer(minLength: 0)
         if let words {
           Text(words).font(.line(13)).layoutPriority(1)
-        } else if hasSwitch {
+        } else if now.key.hasSwitch {
           Capsule()
             .fill(isOn ? Color.ink : .edge)
             .frame(width: 36, height: 22)
@@ -233,12 +233,7 @@
     }
 
     private var isOn: Bool { now.state == .on }
-    private var hasSwitch: Bool { !now.key.isOff && !now.key.isActivity }
-
-    private var ground: Color {
-      if now.isLit { return .lit }
-      return isOn ? .edge : .brick
-    }
+    private var ground: Color { now.isLit ? .lit : now.key.shade }
 
     /// Why the key does not simply say if its thing is on. The panel shows how the
     /// thing is now, so this is never old.

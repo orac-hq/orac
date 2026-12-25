@@ -20,6 +20,11 @@ extension Font {
   }
 }
 
+extension Key {
+  /// An activity and the Off of a room have a shade of their own, as on the pages.
+  var shade: Color { hasSwitch ? .brick : .activity }
+}
+
 /// A key looks as it does on the pages. The one that is chosen is light.
 struct KeyStyle: ButtonStyle {
   var isChosen = false
