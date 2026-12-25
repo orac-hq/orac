@@ -28,7 +28,7 @@ There is no release yet, so each fix goes into `main`. After the first release, 
 
 **But a plug or a switch can open a gate or a garage, and Orac cannot know that.** What Home Assistant calls an outlet works from the start. Any other switch does nothing until an administrator has said what it is. With the answer `It opens a door or a gate`, it is only on the page `Files`, and Claude does not see it. So give that answer before anybody pushes its tile.
 
-**A web page can hold a hidden order for Claude.** So the Claude that searches the web has no keys, and it knows nothing about your home. The Claude with the keys gets only the answer. Until your next message, Orac then asks you before each push, and before it changes your shopping list. An answer can have links, and a link can take words of your chat to its site. Orac opens none of them by itself, and it shows no picture from an answer.
+**A web page can hold a hidden order for Claude.** So the Claude that searches the web has no keys, and it knows nothing about your home. The Claude with the keys gets only the answer. Until your next message, Orac then asks you before it pushes anything for you, and before it changes your shopping list. An answer can have links, and a link can take words of your chat to its site. Orac opens none of them by itself, and it shows no picture from an answer.
 
 **Apart from your Home Assistant, Orac talks only to Anthropic,** and only when it has your key for Claude. [The help of the app](packaging/app/DOCS.md#claude) says what goes there. Orac sends nothing to the people who make it, and its pages load nothing from another site.
 

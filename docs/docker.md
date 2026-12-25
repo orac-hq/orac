@@ -41,7 +41,9 @@ Orac's page needs iOS or iPadOS 16.4, Chrome 111 or Firefox 128, or a later vers
 
 ## Your rooms
 
-Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TVs, players and speakers. In a new Home Assistant, most things have no area yet. Orac lists them at the end of the page `Rooms`, below `Not set up yet`. Only an administrator of Home Assistant sees that, in a browser that has signed in.
+Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TVs, players and speakers. A player is what plays on a TV, eg an Apple TV, a Roku or a Chromecast. It brings an activity, eg `Watch Apple TV`, and one push on that turns on the TV of the room too. In a room with no player, the TV brings one, eg `Watch TV`.
+
+In a new Home Assistant, most things have no area yet. Orac lists them at the end of the page `Rooms`, below `Not set up yet`. Only an administrator of Home Assistant sees that, in a browser that has signed in.
 
 1. Push `Not set up yet`. Orac asks about one thing after the other, eg `Where is Bedroom Display?`
 2. Push its room. Home Assistant gets that area too. With `New room`, you make a new one, eg `Outside` for the lamps in the garden.
@@ -61,15 +63,15 @@ Orac shows them a few seconds later.
 
 ## Your plugs and switches
 
-Orac does not know what a plug or a switch turns on. So after the rooms, it asks that too. If you have several, the first question is `Which ones are lamps?` A name such as `Hall Light` has its tick already. Look at each tick, and push `Save`, also when none of them is a lamp.
+What is a light in Home Assistant is one in Orac too. But Orac does not know what a plug or a switch turns on. So after the rooms, it asks that. If you have several, the first question is `Which ones are lamps?` A name such as `Hall Light` has its tick already. Look at each tick, and push `Save`, also when none of them is a lamp.
 
 Then Orac asks about each of the others, eg `What is Fan?`
 
 - **`A lamp`:** it goes on and off with the lights of its room.
-- **`It gets hot`,** eg a fan heater: Orac turns it off after 2 hours.
+- **`It gets hot`,** eg a fan heater or a coffee machine: Orac turns it off after 2 hours.
 - **`It stays on`,** eg a freezer: Orac asks before it turns it off.
 - **`It opens a door or a gate`:** it is only on the page `Files`, and Claude does not see it.
-- **`Something else`:** one push turns it on or off.
+- **`Something else`,** eg a fan: one push turns it on or off.
 
 Before the answer, a switch does nothing. Its tile says `What is it?`, and a push on it brings the question. Some plugs are an outlet for Home Assistant, eg those with Matter. They work before the answer, and Orac asks before it turns one off.
 

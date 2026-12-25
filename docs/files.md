@@ -333,7 +333,7 @@ The `Off` of the room leaves both on. To turn them off too, write `stop`, and be
 
 For a thing in another room, write the folder of that room too, eg `- living-room/reading-lamp: Off`. If two steps are for the same lamp, the last one counts. So with `- living-room/lights: Off` and then `- living-room/reading-lamp: On`, only that lamp is on.
 
-A room can go off too, eg `- kitchen: Off` below `start`. That does the same as the `Off` of the kitchen, so it is for the TV and the players there. Its lights need one more step: `- kitchen/lights: Off`. A room with no `Off` needs only that one.
+A room can go off too, eg `- kitchen: Off` below `start`. That does the same as the `Off` of the kitchen, so it is for the TV and the players there. The plugs stay as they are. The lights need one more step: `- kitchen/lights: Off`. A room with no `Off` needs only that one.
 
 With a hub, write such a step for what the hub does not reach, eg a lamp. The hub does the rest.
 
@@ -479,7 +479,7 @@ inputs:
   HDMI 1: Apple TV
 ```
 
-When the TV has been on once, Orac knows its names. If one in your files is not among them, a message says which ones there are. To turn on such a TV, Orac needs [an automation in Home Assistant](https://www.home-assistant.io/integrations/webostv/#turning-on-the-tv-from-home-assistant). On live TV, its Skip keys change the channel.
+When the TV has been on once, Orac knows its names. If one in your files is not among them, a message says which ones there are. To turn on an LG TV, Orac needs [an automation in Home Assistant](https://www.home-assistant.io/integrations/webostv/#turning-on-the-tv-from-home-assistant). On live TV, its Skip keys change the channel.
 
 **A TV or a speaker can be in Home Assistant twice,** eg through `Android TV Remote` and `Google Cast`, or through `Sonos` and `Music Assistant`. Orac writes one file for the two when they are in one area and it sees that they are the same, eg by the model or the name. That file is for the one with more keys. Two cases need your help:
 
