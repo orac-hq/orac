@@ -1,27 +1,46 @@
 defmodule OracWeb.OpenFile do
   @moduledoc """
   The file that a person has open on the page Files: its text on the disk, what is in the field of the page, and what Orac says
-  of that.
+  of that. A new file has no text on the disk yet. It starts with one from `Orac.Editor.example/1`.
 
-  - `path`, `saved` and `mark`: the file as `Orac.Editor.read/1` gives it. Without a mark, nobody can change it.
+  - `what`: the path of the file. For a new one it is as `Orac.Editor` has it, with the name that a person has typed so far.
+  - `path`: the same path. A new panel has the one that it gets, and a new group or activity has none before it has a name.
+  - `field`: the address of the page when the file opened. The field of the page has its id from that. So it stays when a new
+    file gets its path, and a person can go on typing.
+  - `saved` and `mark`: the file as `Orac.Editor.read/1` gives it. Without a mark, nobody can change it. A new file has the text
+    that it started with, and no mark.
   - `put`: what Orac itself has put into the field last.
-  - `new`: the lines there that Orac has written, by their number in `put`.
+  - `by_orac`: the lines there that Orac has written, by their number in `put`.
   - `text`: what is in the field now.
   - `check`: what Orac said last, as `Orac.Editor.check/5` gives it, with the `text` that it was about.
+  - `name_trouble`: why a new file cannot have the name that the person has typed, or `nil`.
   """
 
   alias Orac.Editor
   alias Orac.Files.{Folder, Overview, Text}
 
-  @enforce_keys [:path, :saved, :mark, :put, :text, :check]
-  defstruct [:path, :saved, :mark, :put, :text, :check, new: []]
+  @enforce_keys [:what, :path, :field, :saved, :mark, :put, :text, :check]
+  defstruct [
+    :what,
+    :path,
+    :field,
+    :saved,
+    :mark,
+    :put,
+    :text,
+    :check,
+    :name_trouble,
+    by_orac: []
+  ]
 
   @type t :: %__MODULE__{
-          path: String.t(),
+          what: (path :: String.t()) | Editor.new(),
+          path: String.t() | nil,
+          field: String.t(),
           saved: String.t(),
           mark: Folder.mark() | nil,
           put: String.t(),
-          new: [pos_integer()],
+          by_orac: [pos_integer()],
           text: String.t(),
           check: %{
             text: String.t(),
@@ -29,41 +48,100 @@ defmodule OracWeb.OpenFile do
             others: [Overview.mistake()],
             rooms: [Orac.House.Room.t()],
             shows: Orac.House.Preview.shown() | nil
-          }
+          },
+          name_trouble: Editor.trouble() | nil
         }
 
   @doc "A file as it is on the disk. Its mistakes are there from the start, and the rest comes with the first check."
   @spec new(Editor.file(), [Overview.mistake()]) :: t()
-  def new(%{path: path, text: text, mark: mark}, mistakes) do
+  def new(%{path: path, text: text, mark: mark}, mistakes),
+    do: with_text(text, what: path, path: path, field: path, mark: mark, mistakes: mistakes)
+
+  @doc "A file that is not there yet, with the text that it starts with. `path` and `field` are as above."
+  @spec start(Editor.new(), path :: String.t() | nil, field :: String.t(), text :: String.t()) ::
+          t()
+  def start(what, path, field, text),
+    do: with_text(text, what: what, path: path, field: field, mark: nil, mistakes: [])
+
+  defp with_text(text, file) do
+    {mistakes, file} = Keyword.pop!(file, :mistakes)
     check = %{text: text, mistakes: mistakes, others: [], rooms: [], shows: nil}
-    %__MODULE__{path: path, saved: text, mark: mark, put: text, text: text, check: check}
+    struct!(__MODULE__, [saved: text, put: text, text: text, check: check] ++ file)
   end
 
-  @doc "The same after a person has typed."
-  @spec type(t(), text :: String.t()) :: t()
-  def type(open, text), do: %{open | text: text}
+  @doc "Whether the file is not on the disk yet."
+  @spec new?(t()) :: boolean()
+  def new?(%{what: what}), do: is_tuple(what)
+
+  @doc "Whether a person can change it at all."
+  @spec changes?(t()) :: boolean()
+  def changes?(%{mark: mark} = open), do: new?(open) or mark != nil
+
+  @doc "What the page and the browser call this file: its path, or for a new one the address of its page."
+  @spec id(t()) :: String.t()
+  def id(%{field: field} = open), do: if(new?(open), do: field, else: open.path)
+
+  @doc "The name that a person has typed for a new group or a new activity, or `nil`. No other file asks for one."
+  @spec name(t()) :: String.t() | nil
+  def name(%{what: {_kind, _place, name}}), do: name
+  def name(_file_or_panel), do: nil
+
+  @doc "The same after a person has typed. `name` counts only for a file that asks for one."
+  @spec type(t(), text :: String.t(), name :: String.t() | nil) :: t()
+  def type(open, text, name \\ nil)
+
+  def type(%{what: {kind, place, _older}} = open, text, name) when is_binary(name),
+    do: %{open | text: text, what: {kind, place, name}}
+
+  def type(open, text, _name), do: %{open | text: text}
 
   @doc "Puts another text into the field, eg with a line that Orac has written. Only a person saves it."
   @spec put(t(), text :: String.t()) :: t()
   def put(%{text: before} = open, text) do
     {start, ending, _before, count} = same_lines(before, text)
     older = for line <- written(open), now = moved(line, before, text), do: now
-    %{open | put: text, text: text, new: older ++ Enum.to_list((start + 1)..(count - ending)//1)}
+    by_orac = older ++ Enum.to_list((start + 1)..(count - ending)//1)
+    %{open | put: text, text: text, by_orac: by_orac}
   end
 
-  @doc "Puts the text of the disk into the field again."
+  @doc "Puts the text of the disk into the field again, or that of the start. A name goes too."
   @spec put_back(t()) :: t()
-  def put_back(%{saved: saved} = open), do: %{open | put: saved, text: saved, new: []}
+  def put_back(%{saved: saved} = open),
+    do: type(%{open | put: saved, by_orac: [], name_trouble: nil}, saved, "")
 
-  @doc "The same after a save. A person can have typed more by now."
+  @doc "The same after a save. A person can have typed more by now. A new file has its path then."
   @spec saved(t(), Editor.file()) :: t()
-  def saved(open, %{text: text, mark: mark}),
-    do: %{open | saved: text, mark: mark, put: text, new: []}
+  def saved(%{what: what} = open, %{path: path, text: text, mark: mark}) when is_tuple(what) do
+    file = %{what: path, path: path, saved: text, mark: mark, put: text, text: text}
+    Map.merge(open, Map.put(file, :name_trouble, nil))
+  end
 
-  @doc "The same after Orac has looked at this text. A person can have typed more by now, and then nothing changes."
-  @spec checked(t(), text :: String.t(), Editor.check()) :: t()
-  def checked(%{text: text} = open, text, check), do: %{open | check: Map.put(check, :text, text)}
-  def checked(open, _older_text, _check), do: open
+  def saved(open, %{text: text, mark: mark}),
+    do: %{open | saved: text, mark: mark, put: text, by_orac: []}
+
+  @doc """
+  What Orac looks at: this file, with a name for a new one that has none yet. `checked/3` knows it by that.
+  """
+  @spec to_check(t(), name :: String.t()) :: (path :: String.t()) | Editor.new()
+  def to_check(%{what: {kind, place, ""}}, name), do: {kind, place, name}
+  def to_check(%{what: what}, _name), do: what
+
+  @doc """
+  The same after Orac has looked at `asked`, the file with its text. A person can have typed more by now, and then nothing
+  changes.
+  """
+  @spec checked(t(), asked :: t(), {:ok, Editor.check()} | {:error, Editor.trouble()}) :: t()
+  def checked(%{what: what, text: text} = open, %{what: what, text: text}, answer),
+    do: hear(open, answer)
+
+  def checked(open, _older, _answer), do: open
+
+  defp hear(%{text: text} = open, {:ok, check}),
+    do: %{open | check: Map.put(check, :text, text), name_trouble: nil}
+
+  # Without a name there is nothing wrong with it yet. For a panel, the save says that somebody else was faster.
+  defp hear(open, {:error, trouble}),
+    do: if(name(open) in [nil, ""], do: open, else: %{open | name_trouble: trouble})
 
   @doc """
   Puts one line right, as the check has it. `line` and `fix` say which mistake a person means. Nothing changes when they are of
@@ -85,19 +163,24 @@ defmodule OracWeb.OpenFile do
   Somebody can have changed the file meanwhile. If the person had typed nothing, the file is as it is on the disk now. Else it
   keeps the mark of the field. So nobody writes over the other text without a question.
   """
-  @spec come_back(t(), text :: String.t(), mark :: String.t()) :: t()
-  def come_back(%{mark: nil} = open, _text, _mark), do: open
+  @spec come_back(t(), text :: String.t(), mark :: String.t(), name :: String.t() | nil) :: t()
+  def come_back(open, text, mark, name \\ nil)
 
-  def come_back(%{saved: saved} = open, text, mark) do
+  def come_back(%{what: what} = open, text, _mark, name) when is_tuple(what),
+    do: type(open, text, name)
+
+  def come_back(%{mark: nil} = open, _text, _mark, _name), do: open
+
+  def come_back(%{saved: saved} = open, text, mark, _name) do
     if same?(text, saved) or Folder.mark(like(text, saved)) == mark,
       do: open,
       else: %{type(open, text) | mark: mark}
   end
 
-  @doc "Whether the field has something that is not on the disk."
+  @doc "Whether a person would lose something that is not on the disk. A new file has nothing of theirs at its start."
   @spec unsaved?(t()) :: boolean()
-  def unsaved?(%{mark: nil}), do: false
-  def unsaved?(%{saved: saved, text: text}), do: not same?(text, saved)
+  def unsaved?(%{saved: saved, text: text} = open),
+    do: changes?(open) and (name(open) not in [nil, ""] or not same?(text, saved))
 
   @doc "Whether two texts say the same. A browser gives other ends of the lines than the disk has."
   @spec same?(String.t(), String.t()) :: boolean()
@@ -114,8 +197,8 @@ defmodule OracWeb.OpenFile do
 
   @doc "The lines in the field that Orac has written, and that the person has left as they are."
   @spec written(t()) :: [pos_integer()]
-  def written(%{put: put, new: new, text: text}),
-    do: for(line <- new, now = moved(line, put, text), do: now)
+  def written(%{put: put, by_orac: by_orac, text: text}),
+    do: for(line <- by_orac, now = moved(line, put, text), do: now)
 
   @doc """
   Whether the last words in the field are from Orac, as after `Show it`. So what is new comes last in the picture of a room too.

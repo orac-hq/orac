@@ -15,7 +15,7 @@ defmodule OracWeb.Question do
   alias OracWeb.{FileQuestion, Tiles}
 
   @enforce_keys [:about, :text, :answers]
-  defstruct [:about, :text, :answers, :says, :now, yes?: false]
+  defstruct [:about, :text, :answers, :says, :now, yes?: false, alike?: false]
 
   @typedoc "What a person tried: a push on a tile, or a key, or something with a file."
   @type about ::
@@ -29,6 +29,7 @@ defmodule OracWeb.Question do
   - `says`: what a person has to know before the answer, or `nil`.
   - `now`: what must stay as it is until the answer, beside the words.
   - `yes?`: whether the ring is on the yes. It starts on the no.
+  - `alike?`: whether both answers have the same look, because neither of them is the careful one.
   """
   @type t :: %__MODULE__{
           about: about(),
@@ -36,7 +37,8 @@ defmodule OracWeb.Question do
           answers: answers(),
           says: String.t() | nil,
           now: term(),
-          yes?: boolean()
+          yes?: boolean(),
+          alike?: boolean()
         }
 
   @doc "The question about this, or `nil` when it needs no yes now."

@@ -5,6 +5,8 @@ defmodule OracWeb.Type do
   It stands on the remote in the place of the numbers, because what takes a text has none. It is the field and its
   arrow, and no words: a text that went is gone from the field, and a card says when the device did not take one
   (`OracWeb.Screens`). Only a screen reader hears more.
+
+  A text can be a password. So one sentence says when Home Assistant keeps what goes through it (`Orac.KeptTexts`).
   """
 
   use OracWeb, :html
@@ -21,11 +23,16 @@ defmodule OracWeb.Type do
     required: true,
     doc: "what became of the last text: `nil`, `:doing`, `:ok` or `:failed`"
 
+  attr :kept?, :boolean, required: true, doc: "whether Home Assistant keeps a text"
+
   def type(assigns) do
     ~H"""
     <form id={"type-#{@room_id}"} class="type" phx-hook="Type" data-field={@text.field}>
       <p id={"type-says-#{@room_id}"} class="type-says sr-only" aria-live="polite">
         {says(@text, @sent)}
+      </p>
+      <p :if={@kept? and @text.field != :closed} id={"text-kept-#{@room_id}"} class="text-kept">
+        Home Assistant keeps this text, also a password.
       </p>
       <div class="say">
         <div id={"text-field-#{@room_id}"} class="contents" phx-update="ignore">
@@ -36,7 +43,7 @@ defmodule OracWeb.Type do
             maxlength={Orac.House.longest_text()}
             disabled={@text.field == :closed}
             aria-label="Type on the TV"
-            aria-describedby={"type-says-#{@room_id}"}
+            aria-describedby={"text-kept-#{@room_id} type-says-#{@room_id}"}
             placeholder="Type on the TV"
             enterkeyhint="send"
             autocapitalize="off"

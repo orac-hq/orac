@@ -1,7 +1,7 @@
 defmodule OracWeb.FileQuestionTest do
   use ExUnit.Case, async: true
 
-  alias OracWeb.{FileOwner, FileQuestion}
+  alias OracWeb.{FileOwner, FileQuestion, OpenFile}
 
   defp delete(kind, files, path, comes_back? \\ false) do
     owner = %FileOwner{name: "Lights", kind: kind, files: files}
@@ -40,5 +40,15 @@ defmodule OracWeb.FileQuestionTest do
   test "success: the panel of a device stays, because the next file uses it" do
     files = ["home/loft/lamp.device", "home/loft/lamp.orac"]
     assert {"Delete lamp.device?", _says} = delete(:device, files, "home/loft/lamp.device")
+  end
+
+  test "success: a person who leaves hears the name of the file, when there is one" do
+    leave = fn what, path -> FileQuestion.leave(OpenFile.start(what, path, "", ""), :there) end
+
+    assert %{text: "Save lamp.orac?", about: {:leave, :there}} =
+             leave.({:panel, "home/loft/lamp"}, "home/loft/lamp.orac")
+
+    assert %{text: "Save this group?"} = leave.({:group, "home/loft", "Films"}, nil)
+    assert %{text: "Save this activity?"} = leave.({:activity, "home/loft", ""}, nil)
   end
 end

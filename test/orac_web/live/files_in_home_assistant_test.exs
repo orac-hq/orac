@@ -7,7 +7,7 @@ defmodule OracWeb.FilesInHomeAssistantTest do
   import OracWeb.TestSidebar, only: [through_home_assistant: 2]
   import Phoenix.LiveViewTest
 
-  alias Orac.TestFiles
+  alias Orac.{KeptTexts, TestFiles}
   alias OracWeb.{Sidebar, TestHouse, TestSidebar}
 
   @endpoint Sidebar
@@ -79,6 +79,17 @@ defmodule OracWeb.FilesInHomeAssistantTest do
     page |> element(question <> " button", "Home Assistant") |> render_click()
     assert has_element?(page, question, "You are no longer an administrator of Home Assistant.")
     assert TestFiles.on_the_disk(context.folder) == @files
+  end
+
+  test "failure: without the right of now, nobody says that the lines for the texts are in", %{
+    conn: conn,
+    tmp_dir: texts
+  } do
+    page = conn |> init_test_session(%{"texts" => texts}) |> open(anna("system-users"), "")
+    page |> element("#kept-texts button", "Done") |> render_click()
+    words = "You are no longer an administrator of Home Assistant."
+    assert has_element?(page, "#kept-texts", words)
+    assert KeptTexts.kept?(texts)
   end
 
   test "failure: while Home Assistant does not answer, nothing changes", context do

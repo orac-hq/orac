@@ -22,7 +22,7 @@ defmodule OracWeb.HouseLive do
 
   require Logger
 
-  alias Orac.{Chat, Editor, Files, House}
+  alias Orac.{Chat, Editor, Files, House, KeptTexts}
   alias Orac.HomeAssistant.SignIn
   alias Orac.House.{Device, Panel, Room}
   alias OracWeb.{AppKeys, Buttons, Doors, HiddenRooms, Question, Ring, SentText, Tiles}
@@ -38,9 +38,10 @@ defmodule OracWeb.HouseLive do
 
   @impl true
   def mount(_params, session, %{assigns: %{person: person}} = socket) do
-    # A test gives its own house and its own files.
+    # A test gives its own house, its own files and its own folder.
     house = Map.get(session, "house", House.Server)
     files = Map.get(session, "files", Files.Server)
+    texts = Map.get_lazy(session, "texts", &KeptTexts.folder/0)
     if connected?(socket), do: :ok = House.subscribe(house)
     if connected?(socket) and person.administrator?, do: :ok = Editor.subscribe(files)
     rooms = House.rooms(house)
@@ -64,6 +65,7 @@ defmodule OracWeb.HouseLive do
        asked: nil,
        from_the_app: nil,
        sent: nil,
+       texts_kept?: KeptTexts.kept?(texts),
        files: files,
        wrong?: person.administrator? and Editor.wrong?(files),
        let_in?: person.administrator? and Doors.inside?(socket)
@@ -329,6 +331,7 @@ defmodule OracWeb.HouseLive do
         buttons={buttons(assigns)}
         not_taken={@not_taken}
         sent={@sent}
+        texts_kept?={@texts_kept?}
       />
       <.rooms
         :if={@page == :rooms}

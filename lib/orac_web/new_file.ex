@@ -1,0 +1,85 @@
+defmodule OracWeb.NewFile do
+  @moduledoc """
+  The files that a person can make on the page Files: a panel, a group and an activity.
+
+  Each starts on the page of what it is for. So its address is that of this page, with one of these words in `new`, eg
+  `/files/home/kitchen?new=group`:
+
+  - `panel`: the panel of a thing, a room or a type.
+  - `type-panel`: the panel of the type that the device has.
+  - `group` and `activity`: one more in this room or in the house.
+  """
+
+  alias Orac.Editor
+  alias OracWeb.{FileOwner, OpenFile}
+
+  @doc """
+  The new file for a word on the page of this owner, or `nil` when there is nothing for it, eg because somebody has made it
+  meanwhile. `field` is as `OracWeb.OpenFile` has it.
+  """
+  @spec start(FileOwner.t(), word :: String.t(), field :: String.t(), GenServer.server()) ::
+          OpenFile.t() | nil
+  def start(owner, word, field, files) do
+    with what when what != nil <- what(owner, word),
+         text when text != nil <- example(what, files),
+         do: OpenFile.start(what, path(what, files), field, text)
+  end
+
+  @doc "The words for what a person can make on the page of this owner."
+  @spec offers(FileOwner.t(), GenServer.server()) :: [String.t()]
+  def offers(owner, files),
+    do: for(word <- ~w(panel group activity), offers?(owner, word, files), do: word)
+
+  @doc """
+  The way to the panel of the type of a device: `{:there, path}` when a person has made one already, `:new` when they can, or
+  `nil`.
+  """
+  @spec type_panel(FileOwner.t(), Editor.t(), GenServer.server()) ::
+          {:there, path :: String.t()} | :new | nil
+  def type_panel(%{type: type} = owner, %{types: types}, files) do
+    there = for %{id: ^type, files: own} <- types, path <- own, panel?(path), do: path
+
+    cond do
+      there != [] -> {:there, hd(there)}
+      offers?(owner, "type-panel", files) -> :new
+      true -> nil
+    end
+  end
+
+  @doc "What the page of a new file is about, when it starts on the page of this owner."
+  @spec owner(FileOwner.t(), OpenFile.t(), Editor.t()) :: FileOwner.t()
+  def owner(%{name: room}, %{what: {kind, _place, _name}}, _all) when kind in [:group, :activity],
+    do: %FileOwner{name: "New #{kind}", room: room, kind: kind, files: []}
+
+  def owner(_device, %{what: {:type_panel, type}, path: path}, all) do
+    owner = FileOwner.of_type(all, type)
+    %{owner | files: owner.files ++ [path]}
+  end
+
+  def owner(owner, %{path: path}, _all), do: %{owner | files: owner.files ++ [path]}
+
+  defp what(%{kind: :type, id: id}, "panel"), do: {:type_panel, id}
+  defp what(%{kind: kind, id: id}, "panel") when kind != nil, do: {:panel, id}
+  defp what(%{type: type}, "type-panel") when type != nil, do: {:type_panel, type}
+  defp what(%{kind: :room, id: id}, "group"), do: {:group, id, ""}
+  defp what(%{kind: :room, id: id}, "activity"), do: {:activity, id, ""}
+  defp what(_owner, _word), do: nil
+
+  defp offers?(owner, word, files) do
+    what = what(owner, word)
+    what != nil and example(what, files) != nil
+  end
+
+  # A group and an activity get their name from the person, and their path from that.
+  defp example({kind, place, _name}, files), do: Editor.example({kind, place}, files)
+  defp example(panel, files), do: Editor.example(panel, files)
+
+  defp path({_kind, _place, _name}, _files), do: nil
+
+  defp path(panel, files) do
+    {:ok, path} = Editor.path(panel, files)
+    path
+  end
+
+  defp panel?(path), do: Path.extname(path) == ".orac"
+end

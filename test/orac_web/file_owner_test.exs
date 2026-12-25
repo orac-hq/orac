@@ -15,6 +15,7 @@ defmodule OracWeb.FileOwnerTest do
     "home/loft/fan.device" => "type: switch\nentity: switch.loft_fan\nshow: no\n",
     "home/loft/new/desk.device" => "type: light\nentity: light.desk\n",
     "home/attic/attic.room" => "show: no\n",
+    "home/kitchen/kettle.device" => "type: switch\nentity: switch.kettle\n",
     "meta/types/light.orac" => "On, Off\n"
   }
 
@@ -25,9 +26,11 @@ defmodule OracWeb.FileOwnerTest do
 
   test "success: a thing has its room, and its own file comes before its panel", %{all: all} do
     lamp = %FileOwner{
+      id: "home/loft/lamp",
       name: "Lamp",
       room: "Loft",
       kind: :device,
+      type: "light",
       place: :on_page,
       files: ["home/loft/lamp.device", "home/loft/lamp.orac"]
     }
@@ -42,6 +45,25 @@ defmodule OracWeb.FileOwnerTest do
 
     assert %{name: "Home", room: nil, kind: :room} = FileOwner.of(all, "home/home.orac")
     assert %{name: "light", room: nil, kind: :type} = FileOwner.of(all, "meta/types/light.orac")
+  end
+
+  test "success: the id of a room or of the house does it too, also with no file", %{all: all} do
+    assert FileOwner.of(all, "home/loft") == FileOwner.of(all, "home/loft/loft.room")
+    assert FileOwner.of(all, "home") == FileOwner.of(all, "home/home.orac")
+
+    assert %{id: "home/kitchen", name: "Kitchen", kind: :room, files: []} =
+             FileOwner.of(all, "home/kitchen")
+  end
+
+  test "failure: the id of a thing is no address", %{all: all} do
+    assert %{kind: nil, files: ["home/loft/lamp"]} = FileOwner.of(all, "home/loft/lamp")
+  end
+
+  test "success: a type is there by its name, also when nobody has a file for it", %{all: all} do
+    assert FileOwner.of_type(all, "light") == FileOwner.of(all, "meta/types/light.orac")
+
+    assert FileOwner.of_type(all, "plug") ==
+             %FileOwner{id: "plug", name: "plug", kind: :type, files: []}
   end
 
   test "failure: a file in a wrong folder has its own name, and that of the folder", %{all: all} do

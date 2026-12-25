@@ -198,6 +198,7 @@ defmodule OracWeb.Screens do
     doc: "the name of the device that did not take the last key"
 
   attr :sent, :any, default: nil, doc: "as `OracWeb.SentText` has it"
+  attr :texts_kept?, :boolean, default: false, doc: "as `Orac.KeptTexts` says"
 
   def home(assigns) do
     %{rooms: rooms, room: room} = assigns
@@ -237,7 +238,12 @@ defmodule OracWeb.Screens do
         <.things items={Tiles.items(@rooms, @room, parts)} refused={@refused} />
       </:tiles>
       <:instead_of_numbers :if={@text}>
-        <.type room_id={@room.id} text={@text} sent={SentText.word(@sent, @room)} />
+        <.type
+          room_id={@room.id}
+          text={@text}
+          sent={SentText.word(@sent, @room)}
+          kept?={@texts_kept?}
+        />
       </:instead_of_numbers>
       <.start_here :if={!@room.remote} room={@room} />
       <.not_taken :if={@room.remote && @not_taken} device={@not_taken} />
@@ -804,6 +810,7 @@ defmodule OracWeb.Screens do
         says={@question.says}
         answers={@question.answers}
         yes?={@question.yes?}
+        alike?={@question.alike?}
       />
     </div>
     """
@@ -813,7 +820,8 @@ defmodule OracWeb.Screens do
   defp pushed({:key, _target, key}), do: "[data-key=#{inspect(to_string(key))}]"
   defp pushed(:delete), do: "#delete"
   defp pushed(:changed), do: "#save"
-  defp pushed({:leave, _way}), do: "#to-files"
+  defp pushed({:panel, _this_one, _every_one}), do: "#change-panel"
+  defp pushed({:leave, _way}), do: "#to-files, #to-room"
 
   # ---- Nothing to do
 

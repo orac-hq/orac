@@ -15,6 +15,15 @@ defmodule Orac.KeptTexts do
   @typedoc "Where Orac writes the answer down: its own folder, or `nil` in the made-up house."
   @type folder :: Path.t() | nil
 
+  @doc "The folder of this Orac. It is `nil` in the made-up house, where nobody keeps a text."
+  @spec folder() :: folder()
+  def folder do
+    case Application.fetch_env!(:orac, :home_assistant) do
+      {StandIn, _options} -> nil
+      _a_real_one -> Application.fetch_env!(:orac, :data)
+    end
+  end
+
   @doc "Whether Home Assistant still keeps them, as far as an administrator has said."
   @spec kept?(folder()) :: boolean()
   def kept?(folder \\ folder())
@@ -53,11 +62,4 @@ defmodule Orac.KeptTexts do
   def stopped(_nobody_with_that_right, _folder), do: {:error, :not_allowed}
 
   defp answer(folder), do: Path.join(folder, "texts_not_kept")
-
-  defp folder do
-    case Application.fetch_env!(:orac, :home_assistant) do
-      {StandIn, _options} -> nil
-      _a_real_one -> Application.fetch_env!(:orac, :data)
-    end
-  end
 end

@@ -1,7 +1,9 @@
 // What the fields for words have in common: the one of the chat (./chat.js), the one for a text on the television (./type.js),
-// and the text of a file (./file_text.js).
+// and the name and the text of a file (./file_text.js).
 
-const field = () => document.querySelector(".say textarea, .type textarea, .file-text textarea")
+const FIELDS = ".say textarea, .type textarea, .its-name, .file-text textarea"
+
+const field = () => document.querySelector(FIELDS)
 
 const onPhone = () => matchMedia("(width < 600px)").matches
 
@@ -38,7 +40,7 @@ export const openKeyboard = () => onPhone() || field()?.focus()
 
 // On an iPhone, the grey bar above the keyboard stayed on the screen when the keyboard was gone. The likely cause is a
 // focus that ends late, or with its field. So it ends at the push itself.
-export const closeKeyboard = () => (onPhone() || keyboardIsUp()) && field()?.blur()
+export const closeKeyboard = () => (onPhone() || keyboardIsUp()) && document.activeElement?.closest(FIELDS)?.blur()
 
 // The ears of a field. They go with it, and with the page: when a frame is gone, Safari still calls its ears on the window
 // around it.

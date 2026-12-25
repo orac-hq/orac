@@ -6,7 +6,7 @@ defmodule OracWeb.FilesLiveTest do
   import Orac.TestInventory
   import Phoenix.LiveViewTest
 
-  alias Orac.TestFiles
+  alias Orac.{KeptTexts, TestFiles}
   alias OracWeb.TestHouse
 
   @moduletag :tmp_dir
@@ -15,6 +15,8 @@ defmodule OracWeb.FilesLiveTest do
   @lamp "home/loft/lamp.device"
   @panel "home/loft/loft.orac"
   @text "type: light\nentity: light.loft\n"
+  @group "home/loft?new=group"
+  @group_text "type: group\ndevices: lamp\n"
   @files %{
     @lamp => @text,
     @panel => "Lamp\n",
@@ -75,6 +77,10 @@ defmodule OracWeb.FilesLiveTest do
 
   defp type(page, text, path \\ @lamp), do: say(page, "type", path, %{text: text})
 
+  # The same with the name of a new group.
+  defp name(page, name, text \\ @group_text),
+    do: say(page, "type", @group, %{text: text, name: name})
+
   # The page looks at a text a moment after the last key.
   defp checked(page) do
     send(page.pid, :check)
@@ -132,12 +138,26 @@ defmodule OracWeb.FilesLiveTest do
       refute has_element?(page, "#on-no-page")
     end
 
-    test "success: the name of a room opens its panel, and without a file it is only a name",
-         %{conn: conn} do
+    test "success: the name of a room opens its panel", %{conn: conn} do
       page = open(conn)
-      assert has_element?(page, "[id='files-of-home/attic'] h2", "Attic")
       click(page, "[id='own-files-of-home/loft']")
       assert_patch(page, "/files/" <> @panel)
+    end
+
+    test "success: without a file, it opens the page of the room", %{conn: conn} do
+      page = open(conn)
+      click(page, "[id='own-files-of-home/attic']")
+      assert_patch(page, "/files/home/attic")
+      assert has_element?(page, "#file-owner", "Attic")
+    end
+
+    test "success: the house is there too, before anything belongs to all of it", context do
+      somebody_deletes(context, "home/anywhere/lights.orac")
+      somebody_deletes(context, "home/anywhere/lights.device")
+      page = open(context.conn)
+      click(page, ".empty-rooms [id='own-files-of-home']")
+      assert_patch(page, "/files/home")
+      assert has_element?(page, "#new-group")
     end
 
     test "success: an empty room with a file is there too", %{conn: conn} do
@@ -220,7 +240,7 @@ defmodule OracWeb.FilesLiveTest do
     end
 
     test "failure: a file that is not there brings back the list", %{conn: conn} do
-      for path <- ["home/loft/desk.device", "home/loft", "../secret.device"],
+      for path <- ["home/loft/desk.device", "home/cellar", "../secret.device"],
           do: assert({:error, {:live_redirect, %{to: "/files"}}} = live(conn, "/files/" <> path))
     end
 
@@ -405,6 +425,14 @@ defmodule OracWeb.FilesLiveTest do
       refute Map.has_key?(on_the_disk(folder), "home/attic/heater.orac")
     end
 
+    test "success: after the panel of a room, the page of the room is there", %{conn: conn} do
+      page = open(conn, @panel)
+      click(page, "#delete")
+      click(page, "#ask-yes")
+      assert_patch(page, "/files/home/loft")
+      assert has_element?(page, "#change-panel")
+    end
+
     test "success: the panel of a group goes along", %{conn: conn, folder: folder} do
       page = open(conn, "home/anywhere/lights.device")
       click(page, "#delete")
@@ -441,6 +469,266 @@ defmodule OracWeb.FilesLiveTest do
       render_click(page, "answer", %{"to" => "Delete lamp.device?", "answer" => "yes"})
       assert on_the_disk(folder) == @files
     end
+  end
+
+  describe "a room with no file of its own" do
+    test "success: its page shows what Orac makes by itself, and what a person can make", %{
+      conn: conn
+    } do
+      page = open(conn, "home/attic")
+      render_async(page)
+      assert has_element?(page, "#preview .tile", "Heater")
+      assert has_element?(page, "#change-panel", "Change the panel")
+      refute has_element?(page, ".file-text")
+      refute has_element?(page, "#save")
+    end
+
+    test "success: a room with files opens its panel", %{conn: conn} do
+      panel = "/files/" <> @panel
+      assert {:error, {:live_redirect, %{to: ^panel}}} = live(conn, "/files/home/loft")
+    end
+
+    test "success: once somebody has made its panel, that is there", context do
+      page = open(context.conn, "home/attic")
+      somebody_writes(context, "home/attic/attic.orac", "Heater\n")
+      assert_patch(page, "/files/home/attic/attic.orac")
+      assert text(page, ".file-text textarea") == "Heater\n"
+    end
+
+    @tag :read_only
+    test "failure: in a folder that is read-only, nobody makes anything", %{conn: conn} do
+      page = open(conn, "home/attic")
+      refute has_element?(page, "#change-panel")
+      refute has_element?(page, ".new-files")
+
+      assert {:error, {:live_redirect, %{to: "/files/home/attic"}}} =
+               live(conn, "/files/home/attic?new=panel")
+    end
+  end
+
+  describe "a new panel" do
+    @own @lamp <> "?new=panel"
+
+    test "success: this one is for the thing alone", %{conn: conn, folder: folder} do
+      page = open(conn, @lamp)
+      click(page, "#change-panel")
+      assert asked(page) == "Change which panel?"
+      page |> element("#ask-no", "This one") |> render_click()
+      assert_patch(page, "/files/" <> @own)
+      assert has_element?(page, ".file-name[aria-current=page]", "lamp.orac")
+      assert has_element?(page, "#save[disabled]")
+      refute has_element?(page, "#delete")
+
+      type(page, "On, Off\n", @own)
+      click(page, "#save")
+      assert on_the_disk(folder)["home/loft/lamp.orac"] == "On, Off\n"
+      assert_push_event(page, "saved", %{path: "home/loft/lamp.orac", was: @own})
+      assert_patch(page, "/files/home/loft/lamp.orac")
+      assert has_element?(page, "#delete")
+    end
+
+    test "invariant: its field stays when the file gets a path, so a person can go on typing", %{
+      conn: conn
+    } do
+      page = open(conn, @own)
+      field = ~s(.file-text[id="text-#{@own}"])
+      assert has_element?(page, field <> ~s([data-path="#{@own}"]))
+      type(page, "On, Off\n", @own)
+      click(page, "#save")
+      assert has_element?(page, field <> ~s([data-path="home/loft/lamp.orac"]))
+      type(page, "On\n", "home/loft/lamp.orac")
+      assert has_element?(page, "#save:not([disabled])")
+    end
+
+    test "success: the other one is for every device of the type", %{conn: conn, folder: folder} do
+      page = open(conn, @lamp)
+      click(page, "#change-panel")
+      page |> element("#ask-yes", "Every light") |> render_click()
+      assert_patch(page, "/files/#{@lamp}?new=type-panel")
+      assert has_element?(page, "#file-owner", "light")
+
+      type(page, "On, Off\n", @lamp <> "?new=type-panel")
+      click(page, "#save")
+      assert on_the_disk(folder)["meta/types/light.orac"] == "On, Off\n"
+      assert_patch(page, "/files/meta/types/light.orac")
+    end
+
+    @tag more: %{"meta/types/light.orac" => "Brightness\n"}
+    test "success: where the type has a panel already, that one opens", %{conn: conn} do
+      page = open(conn, @lamp)
+      click(page, "#change-panel")
+      click(page, "#ask-yes")
+      assert_patch(page, "/files/meta/types/light.orac")
+    end
+
+    test "success: a room has only one, so nothing asks", %{conn: conn} do
+      page = open(conn, "home/attic")
+      click(page, "#change-panel")
+      assert_patch(page, "/files/home/attic?new=panel")
+      assert text(page, ".file-text textarea") == "Heater\n...\n"
+    end
+
+    test "success: a person who has typed nothing can go at once", %{conn: conn} do
+      page = open(conn, @own)
+      click(page, "#to-files")
+      assert_patch(page, "/files")
+    end
+
+    test "success: somebody else can be faster, and a person can write over theirs", context do
+      %{conn: conn, folder: folder} = context
+      page = open(conn, @own)
+      type(page, "On\n", @own)
+      write(folder, "home/loft/lamp.orac", "Off\n")
+      click(page, "#save")
+      assert asked(page) == "Somebody else has changed this file."
+      click(page, "#ask-yes")
+      assert_patch(page, "/files/home/loft/lamp.orac")
+      assert on_the_disk(folder)["home/loft/lamp.orac"] == "On\n"
+    end
+
+    test "success: or the person takes the one of somebody else", context do
+      %{conn: conn, folder: folder} = context
+      page = open(conn, @own)
+      type(page, "On\n", @own)
+      write(folder, "home/loft/lamp.orac", "Off\n")
+      click(page, "#save")
+      click(page, "#ask-no")
+      assert_patch(page, "/files/home/loft/lamp.orac")
+      assert text(page, ".file-text textarea") == "Off\n"
+      assert on_the_disk(folder)["home/loft/lamp.orac"] == "Off\n"
+    end
+  end
+
+  describe "a new group" do
+    test "success: with a name, it has a file and a page of its own", context do
+      %{conn: conn, folder: folder} = context
+      page = open(conn, @panel)
+      click(page, "#new-group")
+      address = @panel <> "?new=group"
+      assert_patch(page, "/files/" <> address)
+      assert has_element?(page, "#file-owner", "New group")
+      assert has_element?(page, ".device-room", "Loft")
+      assert has_element?(page, "#save[disabled]")
+      render_async(page)
+      assert has_element?(page, "#preview")
+
+      say(page, "type", address, %{text: @group_text, name: "Films"})
+      click(page, "#save")
+      assert on_the_disk(folder)["home/loft/films.device"] == @group_text
+      assert_patch(page, "/files/home/loft/films.device")
+      assert has_element?(page, "#file-owner", "Films")
+      refute has_element?(page, ".its-name")
+    end
+
+    test "failure: without a name, nothing is on the disk, and the page says why", context do
+      %{conn: conn, folder: folder} = context
+      page = open(conn, @group)
+      name(page, "", "type: group\ndevices: lamp, tv\n")
+      refute page |> checked() |> has_element?("#trouble")
+      click(page, "#save")
+      assert has_element?(page, "#trouble", "Give it a name with letters.")
+      assert on_the_disk(folder) == @files
+      name(page, "F")
+      refute has_element?(page, "#trouble")
+    end
+
+    test "failure: a name that is taken says so before the save", %{conn: conn} do
+      page = open(conn, @group)
+      name(page, "Lamp")
+
+      assert page
+             |> checked()
+             |> has_element?("#trouble", "Loft has a file with this name already.")
+
+      name(page, "Lamps")
+      refute page |> checked() |> has_element?("#trouble")
+    end
+
+    test "success: a name that no file can have goes into the text, also in the field", context do
+      %{conn: conn, folder: folder} = context
+      page = open(conn, @group)
+      name(page, "Film: 1 & 2")
+      click(page, "#save")
+      path = "home/loft/film-1-2.device"
+      text = "name: \"Film: 1 & 2\"\n" <> @group_text
+      assert on_the_disk(folder)[path] == text
+      assert_push_event(page, "text", %{path: ^path, text: ^text, unsaved: false})
+    end
+
+    test "success: a person who leaves can still save it", %{conn: conn, folder: folder} do
+      page = open(conn, @group)
+      name(page, "Films")
+      click(page, "#to-room")
+      assert asked(page) == "Save this group?"
+      page |> element("#ask-yes", "Save") |> render_click()
+      assert_patch(page, "/files/" <> @panel)
+      assert Map.has_key?(on_the_disk(folder), "home/loft/films.device")
+    end
+
+    test "success: a name comes back with its field, eg after the link was lost", context do
+      %{conn: conn, folder: folder} = context
+      page = open(conn, @group)
+      say(page, "field", @group, %{text: @group_text, name: "Films", mark: ""})
+      click(page, "#save")
+      assert Map.has_key?(on_the_disk(folder), "home/loft/films.device")
+    end
+
+    @tag more: %{"home/cellar/lamp.device" => "type: light\nentity: light.cellar\n"}
+    test "failure: when somebody takes the room away, the text stays and the page says so",
+         context do
+      page = open(context.conn, "home/cellar?new=group")
+      say(page, "type", "home/cellar?new=group", %{text: @group_text, name: "Films"})
+      somebody_deletes(context, "home/cellar/lamp.device")
+      click(page, "#save")
+      assert has_element?(page, "#trouble", "This room is gone.")
+      assert has_element?(page, ".file-text")
+      assert on_the_disk(context.folder) == @files
+    end
+  end
+
+  test "success: a new activity starts as a text that works", %{conn: conn, folder: folder} do
+    page = open(conn, @panel)
+    click(page, "#new-activity")
+    address = @panel <> "?new=activity"
+    assert_patch(page, "/files/" <> address)
+    render_async(page)
+    refute has_element?(page, ".messages")
+    text = text(page, ".file-text textarea")
+    say(page, "type", address, %{text: text, name: "Watch Films"})
+    click(page, "#save")
+    assert on_the_disk(folder)["home/loft/activities/watch-films.activity"] == text
+  end
+
+  describe "the lines that keep the texts of a TV out of Home Assistant" do
+    setup %{conn: conn, tmp_dir: tmp} do
+      texts = Path.join(tmp, "data")
+      File.mkdir!(texts)
+      %{conn: init_test_session(conn, %{"texts" => texts}), texts: texts}
+    end
+
+    test "success: they are there until a person says that they are in", context do
+      page = open(context.conn)
+      assert text(page, "#lines-to-copy") == KeptTexts.lines()
+      page |> element("#kept-texts button", "Done") |> render_click()
+      refute has_element?(page, "#kept-texts")
+      refute KeptTexts.kept?(context.texts)
+    end
+
+    test "failure: when Orac cannot write that down, they stay, and the card says why", context do
+      read_only(context.texts)
+      page = open(context.conn)
+      page |> element("#kept-texts button", "Done") |> render_click()
+
+      assert has_element?(
+               page,
+               "#kept-texts",
+               "Orac cannot write this down: permission denied."
+             )
+    end
+  end
+
+  test "success: in the made-up house, nobody keeps a text", %{conn: conn} do
+    refute conn |> open() |> has_element?("#kept-texts")
   end
 
   describe "a person who leaves a text that nobody has saved" do
@@ -515,6 +803,22 @@ defmodule OracWeb.FilesLiveTest do
     render_hook(page, "type", %{"path" => @lamp, "text" => "a text for the lamp"})
     render_hook(page, "save", %{})
     assert on_the_disk(context.folder) == @files
+  end
+
+  test "invariant: a push that comes too late, when the list is there, does nothing", %{
+    conn: conn
+  } do
+    page = open(conn)
+
+    for {event, push} <- [
+          {"new", %{"what" => "group"}},
+          {"show_it", %{}},
+          {"leave", %{"to" => "room"}},
+          {"fix", %{"line" => "1", "fix" => "type: light"}},
+          {"save", %{}},
+          {"delete", %{}}
+        ],
+        do: assert(render_click(page, event, push) =~ "own-files-of-home/loft")
   end
 
   describe "a file that somebody else changes" do

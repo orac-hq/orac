@@ -2,8 +2,9 @@ defmodule OracWeb.FileScreens do
   @moduledoc """
   The page Files: the list of all files, and one file with its text and with what that makes (`OracWeb.Preview`).
 
-  The list begins with what is wrong. Then each room has a tile for each of its things, and a push on one opens its file. Each
-  message is that of the log, so the guide and the page use the same words.
+  The list begins with what is wrong. Then each room has a tile for each of its things, and a push on one opens its file. A push
+  on the name of the room opens the page of the room, where a person can make a group and an activity. Each message is that of
+  the log, so the guide and the page use the same words.
   """
 
   use OracWeb, :html
@@ -12,6 +13,7 @@ defmodule OracWeb.FileScreens do
   import OracWeb.Preview
   import OracWeb.Screens, only: [name_key: 1]
 
+  alias Orac.KeptTexts
   alias OracWeb.{FileOwner, OpenFile}
 
   # ---- All files
@@ -23,9 +25,17 @@ defmodule OracWeb.FileScreens do
     doc:
       "what became of the last answer on a thing in two rooms, by the path of its file: `:changing`, or a sentence"
 
+  attr :kept?, :boolean,
+    required: true,
+    doc: "whether Home Assistant keeps the texts of a TV, as `Orac.KeptTexts` says"
+
+  attr :trouble, :string, required: true, doc: "why the push on `Done` came to nothing, or `nil`"
+
   def all_files(assigns) do
     {full, empty} = Enum.split_with(assigns.all.places, &(&1.things != []))
-    empty = for room <- empty, room.files != [], do: room
+    # The house is the first place. It can have a group before anything else belongs to all of it.
+    house = Enum.take(assigns.all.places, 1)
+    empty = for place <- empty, place.files != [] or place in house, do: place
     assigns = assign(assigns, full: full, empty: empty)
 
     ~H"""
@@ -65,13 +75,14 @@ defmodule OracWeb.FileScreens do
           <.file_tile :for={type <- @all.types} path={hd(type.files)} name={type.id} shows?={true} />
         </div>
       </section>
-      <div :if={@all.differences != []} id="differences" class="cards">
+      <div :if={@all.differences != [] or @kept?} id="differences" class="cards">
         <.difference
           :for={difference <- @all.differences}
           difference={difference}
           became={@settled[difference.path]}
           read_only?={@all.read_only?}
         />
+        <.kept_texts :if={@kept?} trouble={@trouble} />
       </div>
     </section>
     """
@@ -102,22 +113,16 @@ defmodule OracWeb.FileScreens do
 
   attr :room, :map, required: true
 
-  # A room with no file of its own has a name and no key. Its panel is what most people look for.
-  defp files_of_room(%{room: %{files: []}} = assigns) do
-    ~H"""
-    <h2 class="row-name">{@room.name}</h2>
-    """
-  end
-
-  defp files_of_room(assigns) do
-    assigns = assign(assigns, id: "own-files-of-#{assigns.room.id}")
+  # The panel of a room is what most people look for. Without a file, the room has a page all the same.
+  defp files_of_room(%{room: room} = assigns) do
+    assigns = assign(assigns, id: "own-files-of-#{room.id}", to: List.last(room.files) || room.id)
 
     ~H"""
     <button
       type="button"
       id={@id}
       class={["room-key", if(@room.things == [], do: "bg-brick/25 text-quiet", else: "bg-brick/60")]}
-      {open(List.last(@room.files), @id)}
+      {open(@to, @id)}
     >
       <span class="line-clamp-2">{@room.name}</span>
     </button>
@@ -201,6 +206,31 @@ defmodule OracWeb.FileScreens do
     """
   end
 
+  attr :trouble, :string, required: true
+
+  # Orac cannot stop it, and it cannot see whether somebody did.
+  defp kept_texts(assigns) do
+    ~H"""
+    <div id="kept-texts" class="card-file">
+      <p class="says-what">
+        Home Assistant keeps what you type on a TV for 10 days. These lines in its configuration.yaml stop that after a restart:
+      </p>
+      <pre id="lines-to-copy" class="lines" phx-no-format>{KeptTexts.lines()}</pre>
+      <.trouble :if={@trouble}>{@trouble}</.trouble>
+      <div class="answers">
+        <button
+          type="button"
+          phx-click={JS.dispatch("copy-lines", to: "#lines-to-copy")}
+          class="tile bg-edge text-paper"
+        >
+          Copy
+        </button>
+        <button type="button" phx-click="texts_stopped" class="tile bg-edge text-paper">Done</button>
+      </div>
+    </div>
+    """
+  end
+
   slot :inner_block, required: true
 
   defp trouble(assigns) do
@@ -212,9 +242,18 @@ defmodule OracWeb.FileScreens do
 
   # ---- One file
 
-  attr :path, :string, required: true
+  attr :path, :string, required: true, doc: "the address below `/files`"
   attr :owner, FileOwner, required: true
-  attr :open, OpenFile, default: nil, doc: "or `nil` when Orac cannot read the file"
+
+  attr :open, OpenFile,
+    default: nil,
+    doc: "or `nil` when Orac cannot read the file, and for a room with nothing in it"
+
+  attr :new?, :boolean,
+    required: true,
+    doc: "whether it is the page of a file that is not there yet"
+
+  attr :offers, :list, required: true, doc: "as `OracWeb.NewFile.offers/2` gives them"
   attr :line, :string, default: nil, doc: "the line that comes into sight first"
 
   attr :others, :list,
@@ -224,20 +263,31 @@ defmodule OracWeb.FileScreens do
   attr :trouble, :string, default: nil, doc: "why the last push came to nothing"
   attr :read_only?, :boolean, required: true
 
+  # A room with no file of its own has an open file too, with the standard panel. Its page has only what that makes, until the
+  # person wants to change it.
   def one_file(assigns) do
-    %{open: open, read_only?: read_only?} = assigns
-    unsaved? = open != nil and OpenFile.unsaved?(open)
+    %{open: open, owner: owner, read_only?: read_only?} = assigns
+    text? = open != nil and (assigns.new? or not OpenFile.new?(open))
+    {panel, for_the_room} = Enum.split_with(assigns.offers, &(&1 == "panel"))
 
     assigns =
       assign(assigns,
-        changes?: open != nil and open.mark != nil and not read_only?,
-        unsaved?: unsaved?,
-        mistakes: if(open, do: Enum.sort_by(open.check.mistakes, & &1.line), else: []),
-        on_no_page?: FileOwner.on_no_page?(assigns.owner, open && open.check.shows)
+        text?: text?,
+        name: text? && OpenFile.name(open),
+        changes?: text? and OpenFile.changes?(open) and not read_only?,
+        unsaved?: text? and OpenFile.unsaved?(open),
+        mistakes: if(text?, do: Enum.sort_by(open.check.mistakes, & &1.line), else: []),
+        on_no_page?: FileOwner.on_no_page?(owner, open && open.check.shows),
+        panel?: panel != [],
+        for_the_room: for_the_room
       )
 
     ~H"""
-    <.name_key to={:files} label={"#{@owner.name}, back to the files"} asks?={true}>
+    <.name_key
+      to={if @name, do: :room, else: :files}
+      label={"#{@owner.name}, back to #{if @name, do: @owner.room, else: "the files"}"}
+      asks?={true}
+    >
       <span class="device-name">
         <span id="file-owner">{@owner.name}</span>
         <span :if={@owner.room} class="device-room">{@owner.room}</span>
@@ -245,9 +295,29 @@ defmodule OracWeb.FileScreens do
     </.name_key>
     <section id="file" class="file">
       <div class="written">
-        <.file_names :if={@owner.name != Path.basename(@path)} path={@path} files={@owner.files} />
+        <.file_names
+          :if={@owner.name != Path.basename(@path)}
+          files={@owner.files}
+          open={if @new?, do: @open.path, else: @path}
+          panel?={@panel?}
+        />
+        <input
+          :if={@name}
+          type="text"
+          id={"name-#{@open.field}"}
+          class="its-name"
+          phx-update="ignore"
+          value={@name}
+          placeholder="Name"
+          aria-label="Name"
+          enterkeyhint="done"
+          autocapitalize="words"
+          autocomplete="off"
+          autocorrect="off"
+          spellcheck="false"
+        />
         <.file_text
-          :if={@open}
+          :if={@text?}
           open={@open}
           line={@line}
           mistakes={@mistakes}
@@ -293,7 +363,13 @@ defmodule OracWeb.FileScreens do
           </div>
         </div>
         <div :if={@changes?} class="file-keys">
-          <button type="button" id="delete" phx-click="delete" class="tile bg-(--key) text-paper">
+          <button
+            :if={not @new?}
+            type="button"
+            id="delete"
+            phx-click="delete"
+            class="tile bg-(--key) text-paper"
+          >
             Delete
           </button>
           <button
@@ -313,33 +389,64 @@ defmodule OracWeb.FileScreens do
         shows={@open.check.shows}
         from_its_end?={OpenFile.ends_with_new?(@open)}
       />
+      <div :if={@for_the_room != []} class="file-keys new-files">
+        <button
+          :for={what <- @for_the_room}
+          type="button"
+          id={"new-#{what}"}
+          phx-click="new"
+          phx-value-what={what}
+          class="tile bg-(--key) text-paper"
+        >
+          New {what}
+        </button>
+      </div>
     </section>
     """
   end
 
-  attr :path, :string, required: true
   attr :files, :list, required: true
+  attr :open, :string, required: true, doc: "the path of the one that is open"
+  attr :panel?, :boolean, required: true, doc: "whether a person can make a panel here"
 
-  # A thing with a panel of its own has two files.
-  defp file_names(%{files: [_only_one]} = assigns) do
+  defp file_names(%{files: [_only_one], panel?: false} = assigns) do
     ~H"""
-    <p class="only-name">{Path.basename(@path)}</p>
+    <p class="only-name">{Path.basename(hd(@files))}</p>
     """
   end
 
-  defp file_names(assigns) do
+  # A thing with a panel of its own has two files.
+  defp file_names(%{files: [_one, _more | _others]} = assigns) do
     ~H"""
     <div class="file-names">
       <button
         :for={file <- @files}
         type="button"
         id={"open-#{file}"}
-        phx-click="open"
+        phx-click={file != @open && "open"}
         phx-value-path={file}
-        aria-current={file == @path && "page"}
-        class={["file-name", file == @path && "light"]}
+        aria-current={file == @open && "page"}
+        class={["file-name", file == @open && "light"]}
       >
         {Path.basename(file)}
+      </button>
+    </div>
+    """
+  end
+
+  defp file_names(assigns) do
+    ~H"""
+    <div :if={@files != [] or @panel?} class="file-names">
+      <p :for={file <- @files} class="only-name">{Path.basename(file)}</p>
+      <button
+        :if={@panel?}
+        type="button"
+        id="change-panel"
+        phx-click="new"
+        phx-value-what="panel"
+        class="file-name"
+      >
+        Change the panel
       </button>
     </div>
     """
@@ -361,18 +468,18 @@ defmodule OracWeb.FileScreens do
 
     ~H"""
     <div
-      id={"text-#{@open.path}"}
+      id={"text-#{@open.field}"}
       class="file-text"
       phx-hook="FileText"
       phx-update="ignore"
-      data-path={@open.path}
+      data-path={OpenFile.id(@open)}
       data-line={@line}
       data-wrong={Enum.join(@wrong, " ")}
       data-new={Enum.join(@new, " ")}
     >
       <div class="text-lines" aria-hidden="true"></div>
       <textarea
-        aria-label={Path.basename(@open.path)}
+        aria-label={if @open.path, do: Path.basename(@open.path), else: "Text"}
         data-mark={@open.mark}
         readonly={not @changes?}
         autocapitalize="off"

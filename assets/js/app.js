@@ -1,6 +1,7 @@
 import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {Lines, ownChat, Words} from "./chat"
+import "./copy"
 import FileText from "./file_text"
 import Hands from "./hands"
 import {HiddenRooms, hiddenRooms} from "./hidden_rooms"

@@ -181,6 +181,21 @@ defmodule Orac.EditorTest do
     end
   end
 
+  describe "the path of a new file" do
+    test "success: it is there before anybody saves the file", %{files: files, folder: folder} do
+      path = "home/Loft/film-night.device"
+      assert Editor.path({:group, "home/loft", "Film night"}, files) == {:ok, path}
+      assert on_the_disk(folder) == @files
+    end
+
+    test "failure: the trouble is that of a save", %{files: files} do
+      assert Editor.path({:group, "home/loft", "Lamp"}, files) == {:error, :exists}
+
+      assert Editor.path({:group, "home/loft", "!?"}, files) ==
+               {:error, "Give it a name with letters."}
+    end
+  end
+
   describe "save a new file" do
     for {new, path} <- [
           {{:group, "home/loft", "Reading"}, "home/Loft/reading.device"},

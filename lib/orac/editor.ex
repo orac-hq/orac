@@ -22,7 +22,7 @@ defmodule Orac.Editor do
 
   A text with a mistake counts too, as in every file: only the wrong line is left out.
 
-  A new file starts with the text of `example/1`, so a person types little.
+  A new file starts with the text of `example/1`, so a person types little. `path/1` says where it goes.
 
   ## Check
 
@@ -221,6 +221,13 @@ defmodule Orac.Editor do
       [] -> nil
     end
   end
+
+  @doc """
+  Where a new file goes. The trouble is as in `save/4`, eg because the name has no letters. So a page can say that before the
+  person saves.
+  """
+  @spec path(new(), GenServer.server()) :: {:ok, path :: String.t()} | {:error, trouble()}
+  def path(new, files \\ Server), do: new_path(new, Server.now(files))
 
   @doc """
   Says what this text would do in the file, together with what Orac then writes by itself. `what` is as in `save/4`, and so is

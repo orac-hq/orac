@@ -13,8 +13,25 @@ defmodule OracWeb.OpenFileTest do
         mistakes
       )
 
+  @group "type: group\ndevices: lamp\n"
+  @address "home/loft?new=group"
+
+  defp new_group(name \\ ""),
+    do: {:group, "home/loft", ""} |> OpenFile.start(nil, @address, @group) |> named(name)
+
+  defp new_panel,
+    do:
+      OpenFile.start(
+        {:panel, "home/loft/lamp"},
+        "home/loft/lamp.orac",
+        "home/loft/lamp.device?new=panel",
+        "On, Off\n"
+      )
+
+  defp named(open, name), do: OpenFile.type(open, open.text, name)
+
   defp mistake(line, fix), do: %{line: line, text: "is it #{fix}?", fix: fix}
-  defp check(mistakes), do: %{mistakes: mistakes, others: [], rooms: [], shows: nil}
+  defp check(mistakes), do: {:ok, %{mistakes: mistakes, others: [], rooms: [], shows: nil}}
 
   describe "what nobody has saved" do
     test "success: a text that a person has typed" do
@@ -82,12 +99,80 @@ defmodule OracWeb.OpenFileTest do
       typed = "type:light\n" |> open([older]) |> OpenFile.type(@text)
 
       assert %{check: %{text: @text, mistakes: [^newer]}} =
-               OpenFile.checked(typed, @text, check([newer]))
+               OpenFile.checked(typed, typed, check([newer]))
     end
 
     test "failure: a check of an older text comes too late" do
       typed = OpenFile.type(open(), @text <> "ask: Off\n")
-      assert OpenFile.checked(typed, @text, check([mistake(1, "type: light")])) == typed
+      assert OpenFile.checked(typed, open(), check([mistake(1, "type: light")])) == typed
+    end
+
+    test "success: a new file gives its name, and before it has one that of its page" do
+      assert OpenFile.to_check(new_group(), "New group") == {:group, "home/loft", "New group"}
+      assert OpenFile.to_check(new_group("Films"), "New group") == {:group, "home/loft", "Films"}
+      assert OpenFile.to_check(new_panel(), "Lamp") == {:panel, "home/loft/lamp"}
+      assert OpenFile.to_check(open(), "Lamp") == "home/loft/lamp.device"
+    end
+
+    test "success: a name that a new file cannot have is a trouble, until a check likes it" do
+      lamp = new_group("Lamp")
+      assert %{name_trouble: :exists} = refused = OpenFile.checked(lamp, lamp, {:error, :exists})
+      films = named(refused, "Films")
+      assert %{name_trouble: nil} = OpenFile.checked(films, films, check([]))
+    end
+
+    test "failure: without a name, there is nothing wrong with it yet" do
+      for open <- [new_group(), new_panel()],
+          do: assert(OpenFile.checked(open, open, {:error, :exists}) == open)
+    end
+
+    test "failure: a check of an older name comes too late" do
+      films = new_group("Films")
+      assert OpenFile.checked(films, new_group("Film"), {:error, :exists}) == films
+    end
+  end
+
+  describe "a new file" do
+    test "success: a person can change it, and it has nothing of theirs at its start" do
+      for open <- [new_group(), new_panel()] do
+        assert OpenFile.new?(open)
+        assert OpenFile.changes?(open)
+        refute OpenFile.unsaved?(open)
+      end
+    end
+
+    test "success: a text or a name is something that nobody has saved" do
+      assert new_panel() |> OpenFile.type("On\n") |> OpenFile.unsaved?()
+      assert new_group() |> OpenFile.type("type: group\n") |> OpenFile.unsaved?()
+      assert OpenFile.unsaved?(new_group("Films"))
+    end
+
+    test "success: only a group and an activity ask for a name" do
+      assert OpenFile.name(new_group("Films")) == "Films"
+      assert OpenFile.name(new_panel()) == nil
+      assert new_panel() |> OpenFile.type("On\n", "Films") |> OpenFile.name() == nil
+    end
+
+    test "success: its address is its id until it has a path of its own" do
+      open = new_group("Films")
+      assert OpenFile.id(open) == @address
+      file = %{path: "home/loft/films.device", text: "name: FILMS\n" <> @group, mark: "new"}
+      saved = OpenFile.saved(open, file)
+      assert OpenFile.id(saved) == "home/loft/films.device"
+      assert %{what: "home/loft/films.device", field: @address, mark: "new"} = saved
+      assert saved.text == "name: FILMS\n" <> @group
+      refute OpenFile.new?(saved)
+      refute OpenFile.unsaved?(saved)
+    end
+
+    test "success: back at its start, it has no name" do
+      open = "Films" |> new_group() |> OpenFile.type("type: group\n")
+      assert OpenFile.put_back(open) == new_group()
+    end
+
+    test "success: a field that comes back brings the text and the name" do
+      assert OpenFile.come_back(new_group(), "type: group\n", "", "Films") ==
+               "Films" |> new_group() |> OpenFile.type("type: group\n")
     end
   end
 

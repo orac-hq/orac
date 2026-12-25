@@ -29,6 +29,38 @@ defmodule OracWeb.TypeLiveTest do
     refute has_element?(page, ".type")
   end
 
+  describe "while Home Assistant keeps the texts" do
+    @describetag :tmp_dir
+
+    setup %{conn: conn, tmp_dir: folder},
+      do: %{conn: init_test_session(conn, %{"texts" => folder})}
+
+    test "success: a sentence above the field says so", %{conn: conn, house: house} do
+      page = open(conn, house, "home/the-loft")
+      assert has_element?(page, ".text-kept", "Home Assistant keeps this text, also a password.")
+    end
+
+    test "failure: while the TV waits for no text, nobody has to know", context do
+      %{conn: conn, house: house} = context
+      TestHouse.text_field_in_the_loft(house, :closed)
+      page = open(conn, house, "home/the-loft")
+      assert has_element?(page, ".type")
+      refute has_element?(page, ".text-kept")
+    end
+
+    test "success: once an administrator has said that the lines are in, it is gone", context do
+      %{conn: conn, house: house, tmp_dir: folder} = context
+      :ok = Orac.KeptTexts.stopped(%{administrator?: true}, folder)
+      page = open(conn, house, "home/the-loft")
+      assert has_element?(page, ".type")
+      refute has_element?(page, ".text-kept")
+    end
+  end
+
+  test "success: in the made-up house, nobody keeps a text", %{page: page} do
+    refute has_element?(page, ".text-kept")
+  end
+
   test "success: a text goes to the device, and the field empties when it is there", %{
     house: house,
     page: page

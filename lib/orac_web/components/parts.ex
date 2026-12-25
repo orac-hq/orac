@@ -202,6 +202,7 @@ defmodule OracWeb.Parts do
   attr :says, :string, default: nil, doc: "below the question"
   attr :answers, :any, required: true, doc: "as `OracWeb.Question.answers/2` gives them"
   attr :yes?, :boolean, required: true, doc: "whether the ring is on the yes"
+  attr :alike?, :boolean, default: false, doc: "as `OracWeb.Question` has it"
 
   def ask(%{answers: {no, yes}, yes?: yes?} = assigns) do
     assigns = assign(assigns, answers: [{:no, no, not yes?}, {:yes, yes, yes?}])
@@ -219,7 +220,7 @@ defmodule OracWeb.Parts do
           phx-value-answer={answer}
           data-ring={ring?}
           data-codes={ring? && Buttons.codes(:push)}
-          class={["tile text-paper", if(answer == :no, do: "bg-edge", else: "bg-ink")]}
+          class={["tile text-paper", if(answer == :no or @alike?, do: "bg-edge", else: "bg-ink")]}
         >
           {words}<span :if={ring?} class="ring-name">{Buttons.name(:push)}</span>
         </button>

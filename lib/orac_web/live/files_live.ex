@@ -1,11 +1,17 @@
 defmodule OracWeb.FilesLive do
   @moduledoc """
   The page Files. An administrator of Home Assistant finds each file of the house there, sees what is wrong in it, and puts it
-  right.
+  right. They can also make one.
 
   `Orac.Editor` says what there is and what a text would do, and it writes what a person saves. This page keeps what belongs to
   one screen only: the file that is open, what is in its field (`OracWeb.OpenFile`), and an open question
   (`OracWeb.FileQuestion`).
+
+  Below `/files`, an address is one of these:
+
+  - The path of a file.
+  - The id of a room or of the house. Without a file of its own, it shows what Orac makes of it by itself.
+  - One of the two with `?new=`, for a file that a person can make from there (`OracWeb.NewFile`).
 
   Before each change, Home Assistant says whether the person is still an administrator (`OracWeb.Person`).
   """
@@ -15,9 +21,9 @@ defmodule OracWeb.FilesLive do
   import OracWeb.FileScreens
   import OracWeb.Screens, only: [lost: 1, made_up: 1, pages: 1, question_card: 1]
 
-  alias Orac.{Editor, Files, HomeAssistant, House}
+  alias Orac.{Editor, Files, HomeAssistant, House, KeptTexts}
   alias Orac.HomeAssistant.SignIn
-  alias OracWeb.{FileOwner, FileQuestion, OpenFile, Person, Question}
+  alias OracWeb.{FileOwner, FileQuestion, NewFile, OpenFile, Person, Question}
 
   # How long after the last key Orac looks at the text, in milliseconds. Before that, a word can still be half a word.
   @pause 500
@@ -31,17 +37,19 @@ defmodule OracWeb.FilesLive do
   end
 
   def mount(_params, session, socket) do
-    # A test gives its own house and its own files, and it answers for Home Assistant.
+    # A test gives its own house, its own files and its own folder, and it answers for Home Assistant.
     house = Map.get(session, "house", House.Server)
     files = Map.get(session, "files", Files.Server)
     ask = Map.get(session, "ask", &HomeAssistant.ask/2)
     states = Map.get(session, "states", &HomeAssistant.states/1)
+    texts = Map.get_lazy(session, "texts", &KeptTexts.folder/0)
     if connected?(socket), do: :ok = Editor.subscribe(files)
 
     {:ok,
      socket
-     |> assign(house: house, files: files, ask: ask, states: states, from: nil)
-     |> assign(path: nil, line: nil, open: nil, trouble: nil, question: nil, soon: nil)
+     |> assign(house: house, files: files, ask: ask, states: states, texts: texts)
+     |> assign(path: nil, new: nil, line: nil, from: nil, open: nil, offers: [])
+     |> assign(trouble: nil, question: nil, soon: nil, kept?: KeptTexts.kept?(texts))
      |> look()}
   end
 
@@ -52,43 +60,94 @@ defmodule OracWeb.FilesLive do
   @impl true
   def handle_params(%{"path" => [_ | _] = parts} = params, _uri, socket) do
     path = Enum.join(parts, "/")
-    here? = path == socket.assigns.path
-    socket = assign(socket, path: path, line: params["line"])
-    socket = assign(socket, open: nil, trouble: nil, question: nil)
+    socket = assign(socket, path: path, new: params["new"], line: params["line"])
+    socket = assign(socket, trouble: nil, question: nil)
 
-    case Editor.read(path, socket.assigns.files) do
-      {:ok, file} ->
-        socket = socket |> open(file) |> show(params["show"]) |> title() |> check()
-        {:noreply, if(here?, do: fill(socket), else: socket)}
+    # A new file is open already when a person has just saved it, and so is one that `Show it` changes itself.
+    socket =
+      case socket.assigns do
+        %{new: nil, open: %{what: ^path}} -> show(socket, params["show"], &fill/1)
+        _another_one -> socket |> assign(open: nil) |> arrive(params["show"])
+      end
 
-      {:error, :changed} ->
-        {:noreply, push_patch(socket, to: ~p"/files", replace: true)}
-
-      {:error, sentence} ->
-        {:noreply, socket |> assign(trouble: sentence) |> title()}
-    end
+    {:noreply, socket |> title() |> offer() |> check()}
   end
 
   def handle_params(_all_files, _uri, %{assigns: %{from: from}} = socket) do
-    socket = assign(socket, path: nil, open: nil, trouble: nil, question: nil, from: nil)
+    socket =
+      assign(socket, path: nil, new: nil, open: nil, trouble: nil, question: nil, from: nil)
+
     socket = if from, do: push_event(socket, "show", %{id: from}), else: socket
     {:noreply, title(socket)}
   end
 
   defp title(%{assigns: %{path: nil}} = socket), do: assign(socket, page_title: "Files")
+  defp title(%{assigns: assigns} = socket), do: assign(socket, page_title: owner(assigns).name)
 
-  defp title(%{assigns: %{path: path, all: all}} = socket),
-    do: assign(socket, page_title: FileOwner.of(all, path).name)
+  # What the page is about. For a new file, that is what the file will belong to.
+  defp owner(%{all: all, path: path, new: new, open: open}) do
+    owner = FileOwner.of(all, path)
 
-  defp open(%{assigns: %{all: all}} = socket, %{path: path} = file),
-    do: assign(socket, open: OpenFile.new(file, Enum.filter(all.mistakes, &(&1.path == path))))
+    if new != nil and open != nil and OpenFile.new?(open),
+      do: NewFile.owner(owner, open, all),
+      else: owner
+  end
+
+  # What a person can make from here. On the page of a new file, that is nothing more.
+  defp offer(%{assigns: %{path: path, new: new, all: all, files: files}} = socket) do
+    offers? = path != nil and new == nil and not all.read_only?
+
+    assign(socket,
+      offers: if(offers?, do: all |> FileOwner.of(path) |> NewFile.offers(files), else: [])
+    )
+  end
+
+  defp arrive(socket, show) do
+    case at(socket.assigns) do
+      {:ok, open} -> socket |> assign(open: open) |> show(show)
+      {:elsewhere, to} -> push_patch(socket, to: to, replace: true)
+      {:error, sentence} -> assign(socket, trouble: sentence)
+    end
+  end
+
+  # What is at an address now: a file, a new one, a room with no file of its own, or a room with nothing in it.
+  defp at(%{path: path, new: nil, all: all, files: files}) do
+    case FileOwner.of(all, path) do
+      %{kind: :room, id: ^path, files: []} = room ->
+        {:ok, NewFile.start(room, "panel", path, files)}
+
+      %{kind: :room, id: ^path, files: own} ->
+        {:elsewhere, to(List.last(own))}
+
+      _the_owner_of_a_file ->
+        read(path, all, files)
+    end
+  end
+
+  defp at(%{path: path, new: word, all: all, files: files}) do
+    field = "#{path}?new=#{word}"
+
+    open =
+      if not all.read_only?, do: all |> FileOwner.of(path) |> NewFile.start(word, field, files)
+
+    if open, do: {:ok, open}, else: {:elsewhere, to(path)}
+  end
+
+  defp read(path, all, files) do
+    case Editor.read(path, files) do
+      {:ok, file} -> {:ok, OpenFile.new(file, Enum.filter(all.mistakes, &(&1.path == path)))}
+      {:error, :changed} -> {:elsewhere, ~p"/files"}
+      {:error, sentence} -> {:error, sentence}
+    end
+  end
 
   # `Show it` has opened the file that must change, with the change in it. `hidden` is the path of the thing that comes back.
-  defp show(socket, nil), do: socket
+  defp show(socket, hidden, then \\ & &1)
+  defp show(socket, nil, _then), do: socket
 
-  defp show(%{assigns: %{all: all, open: %{path: path} = open}} = socket, hidden) do
+  defp show(%{assigns: %{all: all, open: %{path: path} = open}} = socket, hidden, then) do
     case FileOwner.of(all, hidden).show_it do
-      %{path: ^path, text: text} -> assign(socket, open: OpenFile.put(open, text))
+      %{path: ^path, text: text} -> socket |> assign(open: OpenFile.put(open, text)) |> then.()
       _it_shows_by_now -> socket
     end
   end
@@ -96,13 +155,18 @@ defmodule OracWeb.FilesLive do
   # The browser has a field for itself once it is there, so it has to hear of another text. It keeps a text that nobody has saved
   # (assets/js/file_text.js).
   defp fill(%{assigns: %{open: open}} = socket) do
-    text = Map.take(open, [:path, :text, :mark])
-    push_event(socket, "text", Map.put(text, :unsaved, OpenFile.unsaved?(open)))
+    push_event(socket, "text", %{
+      path: OpenFile.id(open),
+      text: open.text,
+      name: OpenFile.name(open),
+      mark: open.mark,
+      unsaved: OpenFile.unsaved?(open)
+    })
   end
 
   @impl true
   def handle_info(:files_changed, socket),
-    do: {:noreply, socket |> look() |> read_again() |> check()}
+    do: {:noreply, socket |> look() |> read_again() |> offer() |> check()}
 
   def handle_info(:check, socket), do: {:noreply, check(socket)}
 
@@ -110,11 +174,12 @@ defmodule OracWeb.FilesLive do
   defp check(%{assigns: %{open: nil}} = socket), do: socket
 
   defp check(%{assigns: %{open: open, files: files, house: house, states: states}} = socket) do
-    %{path: path, text: text} = open
+    asked = Map.take(open, [:what, :text])
+    what = OpenFile.to_check(open, owner(socket.assigns).name)
 
     socket
     |> cancel_async(:check)
-    |> start_async(:check, fn -> {text, Editor.check(path, text, files, house, states)} end)
+    |> start_async(:check, fn -> {asked, Editor.check(what, asked.text, files, house, states)} end)
   end
 
   defp check_soon(%{assigns: %{soon: soon}} = socket) do
@@ -123,8 +188,8 @@ defmodule OracWeb.FilesLive do
   end
 
   @impl true
-  def handle_async(:check, {:ok, {text, {:ok, check}}}, %{assigns: %{open: %{}}} = socket),
-    do: {:noreply, update(socket, :open, &OpenFile.checked(&1, text, check))}
+  def handle_async(:check, {:ok, {asked, answer}}, %{assigns: %{open: %{}}} = socket),
+    do: {:noreply, update(socket, :open, &OpenFile.checked(&1, asked, answer))}
 
   # No file is open any more, a newer check has come, or this one has failed and the log says why.
   def handle_async(:check, _nothing, socket), do: {:noreply, socket}
@@ -132,23 +197,25 @@ defmodule OracWeb.FilesLive do
   # What a person has typed stays, also when somebody else has changed the file. The question comes with the save.
   defp read_again(%{assigns: %{path: nil}} = socket), do: socket
 
-  defp read_again(%{assigns: %{path: path, open: open, files: files}} = socket) do
+  defp read_again(%{assigns: %{open: open} = assigns} = socket) do
     typed? = open != nil and OpenFile.unsaved?(open)
 
-    case Editor.read(path, files) do
-      {:ok, _file} when typed? -> socket
-      {:ok, file} -> take(socket, file)
-      {:error, :changed} when typed? -> gone(socket)
-      {:error, :changed} -> push_patch(socket, to: ~p"/files", replace: true)
+    case at(assigns) do
       {:error, sentence} -> assign(socket, open: nil, trouble: sentence, question: nil)
+      {:elsewhere, _to} when typed? -> if OpenFile.new?(open), do: socket, else: gone(socket)
+      {:elsewhere, to} -> push_patch(socket, to: to, replace: true)
+      {:ok, _now} when typed? -> socket
+      {:ok, now} -> take(socket, now)
     end
   end
 
-  defp take(%{assigns: %{open: %{saved: text, mark: mark}}} = socket, %{text: text, mark: mark}),
+  defp take(%{assigns: %{open: %{saved: text, mark: mark}}} = socket, %{saved: text, mark: mark}),
     do: socket
 
-  defp take(socket, file),
-    do: socket |> open(file) |> assign(trouble: nil, question: nil) |> fill()
+  defp take(socket, nil), do: assign(socket, open: nil)
+
+  defp take(socket, now),
+    do: socket |> assign(open: now, trouble: nil, question: nil) |> fill()
 
   # The text stays in the field, but there is nothing to save it into.
   defp gone(%{assigns: %{open: open}} = socket),
@@ -160,6 +227,15 @@ defmodule OracWeb.FilesLive do
     {:noreply, leave(socket, file(path, Map.take(push, ["line"])))}
   end
 
+  # One file was there when the person did that, and by now the page has the list.
+  def handle_event(event, push, %{assigns: %{path: nil}} = socket)
+      when event in ["new", "show_it"] or push == %{"to" => "room"},
+      do: {:noreply, socket}
+
+  # A new group and a new activity come from the page of their room.
+  def handle_event("leave", %{"to" => "room"}, %{assigns: %{path: path}} = socket),
+    do: {:noreply, leave(socket, file(path))}
+
   def handle_event("leave", %{"to" => name}, socket), do: {:noreply, leave(socket, way(name))}
 
   def handle_event("show_it", _nothing, %{assigns: %{all: all, path: path}} = socket) do
@@ -169,30 +245,33 @@ defmodule OracWeb.FilesLive do
     end
   end
 
-  # A field that comes on a page, or comes back with one, says what it has (assets/js/file_text.js).
-  def handle_event(
-        "field",
-        %{"path" => path} = field,
-        %{assigns: %{open: %{path: path}}} = socket
-      ) do
-    %{"text" => text, "mark" => mark} = field
-    before = socket.assigns.open
-    open = OpenFile.come_back(before, text, mark)
-    socket = assign(socket, open: open)
-    socket = if open.text == before.text, do: socket, else: check(socket)
-    {:noreply, if(OpenFile.same?(text, open.text), do: socket, else: fill(socket))}
+  # Two files can hold a panel: that of the thing, and that of its type.
+  def handle_event("new", %{"what" => "panel"}, %{assigns: %{path: path} = assigns} = socket) do
+    owner = FileOwner.of(assigns.all, path)
+    this_one = file(path, new: "panel")
+
+    case NewFile.type_panel(owner, assigns.all, assigns.files) do
+      nil -> {:noreply, leave(socket, this_one)}
+      :new -> {:noreply, ask_which(socket, owner, this_one, file(path, new: "type-panel"))}
+      {:there, its_type} -> {:noreply, ask_which(socket, owner, this_one, file(its_type))}
+    end
   end
 
-  def handle_event(
-        "type",
-        %{"path" => path, "text" => text},
-        %{assigns: %{open: %{path: path}}} = socket
-      ),
-      do: {:noreply, socket |> update(:open, &OpenFile.type(&1, text)) |> check_soon()}
+  def handle_event("new", %{"what" => word}, %{assigns: %{path: path}} = socket),
+    do: {:noreply, leave(socket, file(path, new: word))}
+
+  # A field that comes on a page, or comes back with one, says what it has (assets/js/file_text.js). When another file is open
+  # by now, a word for the older one goes nowhere.
+  def handle_event(event, %{"path" => id} = field, %{assigns: %{open: open}} = socket)
+      when event in ["field", "type"] do
+    if open != nil and OpenFile.id(open) == id,
+      do: {:noreply, hear(event, field, socket)},
+      else: {:noreply, socket}
+  end
 
   # The file was open when the person did that, and it is not any more.
-  def handle_event(event, _too_late, %{assigns: %{open: open}} = socket)
-      when event in ["field", "type"] or (event in ["fix", "save", "delete"] and open == nil),
+  def handle_event(event, _too_late, %{assigns: %{open: nil}} = socket)
+      when event in ["fix", "save", "delete"],
       do: {:noreply, socket}
 
   def handle_event("fix", %{"line" => line, "fix" => fix}, %{assigns: %{open: open}} = socket) do
@@ -202,10 +281,8 @@ defmodule OracWeb.FilesLive do
     end
   end
 
-  def handle_event("save", _nothing, socket) do
-    {_saved?, socket} = save(socket, socket.assigns.open.mark)
-    {:noreply, socket}
-  end
+  def handle_event("save", _nothing, %{assigns: %{open: %{what: what, mark: mark}}} = socket),
+    do: {:noreply, save_and_stay(socket, what, mark)}
 
   def handle_event("delete", _nothing, %{assigns: %{all: all, path: path}} = socket) do
     comes_back? = Editor.comes_back?(path, socket.assigns.files)
@@ -235,33 +312,70 @@ defmodule OracWeb.FilesLive do
     {:noreply, settled(socket, path, became)}
   end
 
+  # The lines that keep the texts of a TV out of Home Assistant are in.
+  def handle_event("texts_stopped", _nothing, %{assigns: %{texts: texts} = assigns} = socket) do
+    with {:ok, person} <- Person.now(assigns.person, assigns.ask),
+         :ok <- KeptTexts.stopped(person, texts) do
+      {:noreply, assign(socket, kept?: false)}
+    else
+      {:error, trouble} -> {:noreply, assign(socket, trouble: words(trouble))}
+    end
+  end
+
   # Home Assistant tells of the other room about a second later. Then everything here is new.
   defp settled(socket, _path, {:error, :changed}), do: look(socket)
 
   defp settled(%{assigns: %{all: all}} = socket, path, {:error, :exists}) do
     %{there: %{name: room}} = Enum.find(all.differences, &(&1.path == path))
-    settled(socket, path, "#{room} has a file with this name already.")
+    settled(socket, path, words(:exists, room))
   end
 
   defp settled(socket, path, {:error, trouble}), do: settled(socket, path, words(trouble))
   defp settled(socket, path, became), do: update(socket, :settled, &Map.put(&1, path, became))
 
+  # A save can have failed because of the name of a new file. That is over once the name is another one.
+  defp hear("type", %{"text" => text} = field, %{assigns: %{open: before}} = socket) do
+    open = OpenFile.type(before, text, field["name"])
+    trouble = if OpenFile.name(open) == OpenFile.name(before), do: socket.assigns.trouble
+    socket |> assign(open: open, trouble: trouble) |> check_soon()
+  end
+
+  defp hear("field", %{"text" => text, "mark" => mark} = field, socket) do
+    before = socket.assigns.open
+    open = OpenFile.come_back(before, text, mark, field["name"])
+    socket = assign(socket, open: open)
+    socket = if open == before, do: socket, else: check(socket)
+    if OpenFile.same?(text, open.text), do: socket, else: fill(socket)
+  end
+
+  defp ask_which(socket, %{type: type}, this_one, every_one) do
+    question = FileQuestion.which_panel(type, this_one, every_one)
+    assign(socket, question: question, trouble: nil)
+  end
+
   defp answer(socket, {:leave, way}, "no"), do: socket |> put_back() |> go(way)
 
-  defp answer(socket, {:leave, way}, "yes") do
-    case save(socket, socket.assigns.open.mark) do
+  defp answer(%{assigns: %{open: open}} = socket, {:leave, way}, "yes") do
+    case save(socket, open.what, open.mark) do
       {:ok, socket} -> go(socket, way)
       {:error, socket} -> socket
     end
   end
 
+  defp answer(socket, {:panel, this_one, _every_one}, "no"), do: leave(socket, this_one)
+  defp answer(socket, {:panel, _this_one, every_one}, "yes"), do: leave(socket, every_one)
   defp answer(socket, :delete, "no"), do: socket
   defp answer(socket, :delete, "yes"), do: delete(socket)
-  defp answer(socket, :changed, "no"), do: socket |> put_back() |> read_again()
 
-  defp answer(%{assigns: %{path: path, files: files}} = socket, :changed, "yes") do
+  defp answer(%{assigns: %{open: open}} = socket, :changed, "no") do
+    if OpenFile.new?(open),
+      do: socket |> put_back() |> push_patch(to: to(open.path), replace: true),
+      else: socket |> put_back() |> read_again()
+  end
+
+  defp answer(%{assigns: %{open: %{path: path}, files: files}} = socket, :changed, "yes") do
     case Editor.read(path, files) do
-      {:ok, %{mark: mark}} -> socket |> save(mark) |> elem(1)
+      {:ok, %{mark: mark}} -> save_and_stay(socket, path, mark)
       {:error, _gone} -> gone(socket)
     end
   end
@@ -272,7 +386,7 @@ defmodule OracWeb.FilesLive do
   # A text that nobody has saved brings a question first.
   defp leave(%{assigns: %{open: %OpenFile{} = open}} = socket, way) do
     if OpenFile.unsaved?(open),
-      do: assign(socket, question: FileQuestion.leave(open.path, way), trouble: nil),
+      do: assign(socket, question: FileQuestion.leave(open, way), trouble: nil),
       else: go(socket, way)
   end
 
@@ -288,32 +402,56 @@ defmodule OracWeb.FilesLive do
   defp way("devices"), do: {:navigate, ~p"/devices"}
   defp way("settings"), do: {:navigate, ~p"/settings"}
 
-  defp file(path, query \\ []), do: {:patch, ~p"/files/#{String.split(path, "/")}?#{query}"}
+  defp file(path, query \\ []), do: {:patch, to(path, query)}
+  defp to(path, query \\ []), do: ~p"/files/#{String.split(path, "/")}?#{query}"
 
-  # `mark` is that of the text that this one takes the place of.
-  defp save(%{assigns: %{open: open, files: files, person: person, ask: ask}} = socket, mark) do
-    with {:ok, person} <- Person.now(person, ask),
-         {:ok, file} <- Editor.save(person, open.path, open.text, mark, files) do
-      socket = assign(socket, open: OpenFile.saved(open, file), trouble: nil)
-      {:ok, push_event(socket, "saved", Map.take(file, [:path, :mark]))}
-    else
-      {:error, :changed} -> {:error, somebody_else(socket)}
-      {:error, trouble} -> {:error, assign(socket, trouble: words(trouble))}
+  defp save_and_stay(socket, what, mark) do
+    case save(socket, what, mark) do
+      {:ok, socket} -> to_its_page(socket)
+      {:error, socket} -> socket
     end
   end
 
-  defp somebody_else(%{assigns: %{path: path, files: files}} = socket) do
-    case Editor.read(path, files) do
+  # A new file has an address of its own now. The way back does not lead to that of the new one again.
+  defp to_its_page(%{assigns: %{new: nil}} = socket), do: socket
+
+  defp to_its_page(%{assigns: %{open: %{path: path}}} = socket),
+    do: socket |> look() |> push_patch(to: to(path), replace: true)
+
+  # `what` and `mark` are those of the file that this text goes into.
+  defp save(%{assigns: %{open: open, files: files} = assigns} = socket, what, mark) do
+    with {:ok, person} <- Person.now(assigns.person, assigns.ask),
+         {:ok, file} <- Editor.save(person, what, open.text, mark, files) do
+      {:ok, saved(socket, file)}
+    else
+      {:error, trouble} -> {:error, not_saved(socket, trouble)}
+    end
+  end
+
+  # Orac can have written the name of a new file into its text.
+  defp saved(%{assigns: %{open: before}} = socket, %{path: path, mark: mark} = file) do
+    open = OpenFile.saved(before, file)
+    socket = assign(socket, open: open, trouble: nil)
+    socket = if open.text == before.text, do: socket, else: fill(socket)
+    push_event(socket, "saved", %{path: path, mark: mark, was: OpenFile.id(before)})
+  end
+
+  defp not_saved(%{assigns: %{open: %{path: path}} = assigns} = socket, trouble)
+       when trouble in [:changed, :exists] and path != nil do
+    case Editor.read(path, assigns.files) do
       {:ok, _file} -> assign(socket, question: FileQuestion.changed(), trouble: nil)
       {:error, _gone} -> gone(socket)
     end
   end
 
+  defp not_saved(socket, trouble),
+    do: assign(socket, trouble: words(trouble, owner(socket.assigns).room))
+
   defp delete(%{assigns: %{path: path, open: open, files: files} = assigns} = socket) do
     with {:ok, person} <- Person.now(assigns.person, assigns.ask),
          :ok <- Editor.delete(person, path, open.mark, files) do
-      others = FileOwner.of(socket.assigns.all, path).files -- [path]
-      socket |> put_back() |> look() |> go(after_delete(Path.extname(path), others))
+      way = after_delete(path, FileOwner.of(assigns.all, path))
+      socket |> put_back() |> look() |> go(way)
     else
       {:error, :changed} ->
         socket
@@ -326,13 +464,27 @@ defmodule OracWeb.FilesLive do
     end
   end
 
-  # A panel leaves the file of its thing behind.
-  defp after_delete(".orac", [own | _others]), do: file(own)
-  defp after_delete(_another_file, _others), do: way("files")
+  # After a panel, its thing or its room is still there, with the standard panel.
+  defp after_delete(path, %{kind: kind, id: id, files: files}) do
+    case {Path.extname(path), files -- [path]} do
+      {".orac", [own | _others]} -> file(own)
+      {".orac", []} when kind == :room -> file(id)
+      _nothing_left -> way("files")
+    end
+  end
 
-  defp words(:not_allowed), do: "You are no longer an administrator of Home Assistant."
-  defp words(:read_only), do: "Orac cannot write into this folder."
-  defp words(sentence) when is_binary(sentence), do: sentence
+  defp words(trouble, room \\ nil)
+  defp words(:not_allowed, _room), do: "You are no longer an administrator of Home Assistant."
+  defp words(:read_only, _room), do: "Orac cannot write into this folder."
+  defp words(:changed, _room), do: "This room is gone."
+  defp words(:exists, room), do: "#{room} has a file with this name already."
+  defp words(sentence, _room) when is_binary(sentence), do: sentence
+
+  # Why the last push came to nothing, or why the name of a new file cannot be.
+  defp trouble(%{trouble: nil, open: %{name_trouble: trouble}} = assigns) when trouble != nil,
+    do: words(trouble, owner(assigns).room)
+
+  defp trouble(%{trouble: trouble}), do: trouble
 
   # Each mistake that the text makes in another file, with what that file belongs to.
   defp others(nil, _all), do: []
@@ -346,15 +498,23 @@ defmodule OracWeb.FilesLive do
     <div id="hands" phx-hook="Hands" data-codes="" hidden></div>
     <main id="screen" class="frame" data-screen="files">
       <.made_up />
-      <.all_files :if={@path == nil} all={@all} settled={@settled} />
+      <.all_files
+        :if={@path == nil}
+        all={@all}
+        settled={@settled}
+        kept?={@kept?}
+        trouble={@trouble}
+      />
       <.one_file
         :if={@path}
         path={@path}
-        owner={FileOwner.of(@all, @path)}
+        owner={owner(assigns)}
         open={@open}
+        new?={@new != nil}
+        offers={@offers}
         others={others(@open, @all)}
         line={@line}
-        trouble={@trouble}
+        trouble={trouble(assigns)}
         read_only?={@all.read_only?}
       />
       <.question_card :if={@question} question={@question} />

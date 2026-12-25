@@ -1,12 +1,14 @@
-import {around, fieldEars, underKeyboard} from "./writing"
+import {around, fieldEars, openKeyboard, underKeyboard} from "./writing"
 
-// The text of a file on the page Files (OracWeb.FileScreens).
+// The text of a file on the page Files (OracWeb.FileScreens), and above it the name of a new group or a new activity.
 //
-// The browser has this field for itself, so nothing that the app draws takes a letter away. The app hears what a person types,
-// and it says when another text comes into the field.
+// The browser has these fields for itself, so nothing that the app draws takes a letter away. The app hears what a person
+// types, and it says when another text comes into them.
 //
-// The browser also keeps a text that nobody has saved. So it is there again when the page comes back, eg because a phone threw
-// the page away while the person looked at something else.
+// The browser also keeps what nobody has saved. So it is there again when the page comes back, eg because a phone threw the
+// page away while the person looked at something else.
+//
+// `path` is the address of a file that is not there yet. With the first save it gets its own, and the fields stay.
 
 const unsaved = {
   of: path => JSON.parse(sessionStorage.getItem(`unsaved ${path}`)),
@@ -15,9 +17,9 @@ const unsaved = {
 }
 
 // A person can be on another page by now, with no field any more. A text from the app can have a line that nobody has saved yet.
-addEventListener("phx:saved", ({detail: {path}}) => unsaved.forget(path))
-addEventListener("phx:text", ({detail: {path, text, mark, unsaved: notSaved}}) => {
-  if (notSaved) unsaved.keep(path, {text, mark, over: text})
+addEventListener("phx:saved", ({detail: {was}}) => unsaved.forget(was))
+addEventListener("phx:text", ({detail: {path, text, name, mark, unsaved: notSaved}}) => {
+  if (notSaved) unsaved.keep(path, {text, name, mark, over: text})
   else unsaved.forget(path)
 })
 
@@ -26,19 +28,23 @@ export default {
     this.ears = fieldEars()
     const {signal} = this.ears
     this.words = this.el.querySelector("textarea")
+    this.name = document.querySelector(".its-name")
     this.mark = this.words.dataset.mark ?? ""
     this.over = this.words.value
-    this.words.addEventListener("input", () => this.typed(), {signal})
-    this.words.addEventListener("keydown", event => this.save(event), {signal})
+    for (const field of [this.words, this.name]) {
+      field?.addEventListener("input", () => this.typed(), {signal})
+      field?.addEventListener("keydown", event => this.key(event), {signal})
+    }
     underKeyboard(signal)
     around.visualViewport.addEventListener("resize", () => this.showLine(), {signal})
-    this.hear("text", ({text, mark}) => this.fill(text, mark))
-    this.hear("saved", ({mark}) => this.mark = mark)
+    this.hear("text", detail => this.fill(detail))
+    this.hear("saved", detail => this.saved(detail))
     this.bringBack()
     this.say()
     this.draw()
     const line = this.line(this.el.dataset.line - 1) ?? this.el.querySelector(".wrong, .new")
     line?.scrollIntoView({block: "center"})
+    if (this.name) openKeyboard()
   },
 
   updated() {
@@ -60,9 +66,9 @@ export default {
 
   // `over` is the text that the person has changed.
   typed() {
-    const {over, mark, words: {value: text}} = this
-    unsaved.keep(this.el.dataset.path, {text, mark, over})
-    this.tell("type", {text})
+    const {over, mark, words: {value: text}} = this, name = this.name?.value
+    unsaved.keep(this.el.dataset.path, {text, name, mark, over})
+    this.tell("type", {text, name})
     this.draw()
   },
 
@@ -73,24 +79,36 @@ export default {
 
     this.words.value = kept.text
     this.mark = kept.mark
+    if (this.name) this.name.value = kept.name ?? ""
   },
 
-  // As in any other program with a text.
-  save(event) {
-    if (event.key !== "s" || !(event.metaKey || event.ctrlKey)) return
+  // Cmd+S saves, as in any other program with a text. After the name, the keyboard of a phone makes room for the page.
+  key(event) {
+    const {key, metaKey, ctrlKey, target, isComposing} = event
+    const saves = key === "s" && (metaKey || ctrlKey)
+    const isNamed = key === "Enter" && target === this.name && !isComposing
+    if (!saves && !isNamed) return
 
     event.preventDefault()
-    document.querySelector("#save")?.click()
+    if (saves) document.querySelector("#save")?.click()
+    else target.blur()
   },
 
   say() {
-    this.tell("field", {text: this.words.value, mark: this.mark})
+    this.tell("field", {text: this.words.value, name: this.name?.value, mark: this.mark})
   },
 
-  fill(text, mark) {
+  fill({text, name, mark}) {
     this.words.value = this.over = text
     this.mark = mark ?? ""
+    if (this.name) this.name.value = name ?? ""
     this.draw()
+  },
+
+  // A word that came between the push and the save went to the older address, where nobody hears it any more.
+  saved({path, was, mark}) {
+    this.mark = mark
+    if (path !== was) this.say()
   },
 
   // A copy of the text lies behind the field. It has the numbers and the colours of the lines, and a long line takes as many
