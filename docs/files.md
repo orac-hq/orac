@@ -21,7 +21,7 @@ Each thing has a tile, by its room. Push it, change the text of its file, and pu
 While you write, you see what the text makes, eg the remote of a TV. It is below the text on a phone, and beside it on a larger screen. You cannot push its keys. A message about a wrong line comes before you save, too.
 
 - **A mistake** is at the top of the page. Push it, and its file opens at that line. The cog has a red mark until no file has a mistake any more.
-- **`Fix it`** is below a message when Orac knows the right line. It writes that line into the text, and you push `Save`.
+- **`Fix it`** comes with a message when Orac knows the right line. It writes that line into the text, and you push `Save`.
 - **A darker tile** is a thing that no other page shows. Open it, and push `Show it` and then `Save`. If it has no `Show it`, a line is wrong or missing, eg the `type` of a switch.
 - **`Delete`** takes the file away. If the thing has an area in Home Assistant, Orac then makes a new file, and you can start again.
 - **`Where is Reading Lamp?`** is at the end of the page when the file and Home Assistant have that lamp in two rooms. Push the right room, and both have it there.
@@ -262,6 +262,15 @@ With no line `name`, an activity has the name of its file, eg `Film Night` for `
 
 A player with an entity of its own needs no file for this, because Orac makes the activity by itself. A TV brings one too, eg `Watch TV`, in a room with no player and no hub. A file with the same name takes its place, eg `watch-apple-tv.activity` for the player in `apple-tv.device`.
 
+For live TV in a room with a player, write an activity yourself. Push `New activity`, give it the name `Watch TV`, and write this, eg for a Samsung TV:
+
+```yaml
+remote: samsung-tv
+start:
+  - samsung-tv: On
+  - samsung-tv: TV
+```
+
 For music, `remote` can also name a speaker of Home Assistant, eg `remote: sonos`. The page `Remote` then has its volume, Play, Pause and Skip. With no hub, such an activity also needs a step below `start`.
 
 Orac also makes the `Off` of the room, when a TV or a player there can go off. A Roku box is awake while it has power, so a room with only a Roku has no `Off`.
@@ -371,11 +380,11 @@ A type says what a kind of device can do. These come with Orac. Each name opens 
 
 <!-- end -->
 
-The last column has the integration of Home Assistant whose devices get this type by themselves. A type of your own that has the same one after `fits` comes first. A file that is there keeps its type. So if a new version of Orac brings a type for your TV, write that type into its file.
+The last column has the integration of Home Assistant whose devices get this type by themselves. A HomePod and a Google display get the type `speaker`. A type of your own that has the same one after `fits` comes first. A file that is there keeps its type. So if a new version of Orac brings a type for your TV, write that type into its file.
 
 **Not tried yet** means that nobody has pushed these keys at a real device. Their names come from Home Assistant and from the makers. What a key does also depends on the model, and on the app that is open. If you have such a device, push each key once, and tell us in [an issue](https://github.com/builtwith-orac/orac/issues/new?template=keys.yml) which ones work. [CONTRIBUTING.md](../CONTRIBUTING.md#add-a-type-for-your-tv-or-your-player) says how you put a key right.
 
-**A box or a stick with Android TV or Google TV,** eg a Chromecast with Google TV, is a TV too for Home Assistant. So Orac writes `type: android-tv` for it, and the room then has two TVs. Write `type: android-box` in its place. Then one push, eg on `Watch Chromecast`, turns on the box and the real TV.
+**A box or a stick with Android TV or Google TV** is a TV too for Home Assistant. Orac knows the ones from Google and from NVIDIA, and writes `type: android-box` for them. For another one, eg from Xiaomi, it writes `type: android-tv`, and the room then has two TVs. Write `type: android-box` in its place. Then one push, eg on `Watch Mi Box`, turns on the box and the real TV.
 
 **An LG TV takes an input only by the name that the TV itself shows for it.** That can be `HDMI 1`, or the name of the box in that socket. Orac tries `HDMI 1` to `HDMI 4`, and `Live TV` for `TV`. If your TV shows another name, write it into the file of the TV, eg when the first socket has the name `Apple TV`:
 
@@ -384,9 +393,7 @@ inputs:
   HDMI 1: Apple TV
 ```
 
-When the TV has been on once, Orac knows its names. If one in your files is not among them, a message says which ones there are. To turn on such a TV, Orac needs [an automation in Home Assistant](https://www.home-assistant.io/integrations/webostv/#turning-on-the-tv-from-home-assistant).
-
-**A HomePod or a Google display,** eg a Nest Hub, gets the type of a player, because Orac does not look at the model yet. Its room then has an activity for it, and that one turns the TV on. Write `type: speaker` in its place.
+When the TV has been on once, Orac knows its names. If one in your files is not among them, a message says which ones there are. To turn on such a TV, Orac needs [an automation in Home Assistant](https://www.home-assistant.io/integrations/webostv/#turning-on-the-tv-from-home-assistant). On live TV, its Skip keys change the channel.
 
 **A TV or a speaker can be in Home Assistant twice,** eg through `Android TV Remote` and `Google Cast`, or through `Sonos` and `Music Assistant`. Orac writes one file for the two when they are in one area and it sees that they are the same, eg by the model or the name. That file is for the one with more keys. Two cases need your help:
 

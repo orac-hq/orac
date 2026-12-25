@@ -23,10 +23,9 @@ Orac shows them a few seconds later.
 
 ## The files of your house
 
-Each light, plug, switch, TV, player and speaker in your rooms has a small text file, and Orac writes it. In three cases, you change that file:
+Each light, plug, switch, TV, player and speaker in your rooms has a small text file, and Orac writes it. In two cases, you change that file:
 
 - **For a plug or a switch,** because Orac does not know what it turns on. Write `type: light` for a lamp, also for a lamp behind a wall switch. Write `type: switch` for something that needs no care. With `type: heater`, for something that gets hot, Orac turns it off after 2 hours. Leave the file of a freezer as it is.
-- **For a box, a HomePod or a Google display,** because Orac takes it for a TV or for a player at the TV. Write `type: android-box` for a box or a stick with Android TV or Google TV, eg a Chromecast with Google TV. Then one push turns on the box and the real TV. Write `type: speaker` for a HomePod or a display.
 - **For something else than what you see.** With the line `name: Big TV`, a TV gets that name. [This page](https://github.com/builtwith-orac/orac/blob/main/docs/files.md) has every line that a file can have.
 
 This is how you change a file:

@@ -24,7 +24,7 @@ There is no release yet, so each fix goes into `main`. After the first release, 
 - **From outside, use a VPN** into your home network.
 - **Some visitors must not push keys?** Put them on a guest network, if your router keeps that network apart.
 
-**Orac sends nothing to a lock, a door, a garage, a gate, a valve, an alarm or a camera.** It starts no scene and no script either. A speaker gets only the keys of a remote, eg Pause, so Orac cannot make it say or play something new. No file can change that, and Claude cannot either.
+**Orac sends nothing to a lock, a door, a garage, a gate, a valve, an alarm or a camera.** It starts no scene and no script either. A speaker gets only the keys of a remote, eg Pause, so nobody can make it speak through Orac. No file can change that, and Claude cannot either.
 
 **But a plug or a switch can open a gate or a garage, and Orac cannot know that.** What Home Assistant calls an outlet works from the start. Any other switch works only when its file has a `type`. So write `show: no` into the file of one that opens something. Then it is on no page, and Claude does not see it.
 
