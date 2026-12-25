@@ -71,6 +71,9 @@ export const underKeyboard = signal => {
   window.addEventListener("phx:page-loading-start", ({detail}) => detail.kind !== "error" && closeKeyboard(), {signal})
   on(window, "popstate", closeKeyboard)
   for (const moves of ["resize", "scroll"]) on(around.visualViewport, moves, fitScreen)
+  // Safari says only at the end that the keyboard has gone. So the page goes down with the focus, and the keyboard uncovers it.
+  // It waits for one frame: a push that ends the focus must find its place where the finger was.
+  on(window, "focusout", () => requestAnimationFrame(fitScreen))
   if (SCROLLS_TO_FIELDS) window.addEventListener("focusin", standStill, {signal})
   signal.addEventListener("abort", () => cover(0))
 }
@@ -94,7 +97,8 @@ const fitScreen = () => {
   const {height, scale} = around.visualViewport
   if (scale !== 1) return
 
-  cover(Math.max(0, Math.round(lowerEdge() - height)))
+  const writing = document.activeElement?.matches("input, textarea")
+  cover(writing ? Math.max(0, Math.round(lowerEdge() - height)) : 0)
   around.scrollTo(0, 0)
 }
 
