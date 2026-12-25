@@ -2,7 +2,7 @@ defmodule Orac.Chat.CallTest do
   use Orac.HouseCase, async: true
 
   alias Orac.Chat.Call
-  alias Orac.House.State
+  alias Orac.House.{Remote, State, Tile}
 
   # The files give two keys of this device other words, and one key is its own.
   @box """
@@ -108,6 +108,25 @@ defmodule Orac.Chat.CallTest do
       refute Call.asks?(%{louder | after_search?: true, yes?: true}, person)
       refute Call.asks?(%{look | after_search?: true}, person)
     end
+  end
+
+  test "success: a person can name the thing of a call, and the room is no name for it", %{
+    rooms: [barn] = rooms
+  } do
+    ok = %{"keys" => ["ok"], "room" => "home/barn"}
+    box = read("press_keys", Map.put(ok, "device", "home/barn/box"), rooms)
+    assert Call.names(box) == ["Box", "tv-box", "player"]
+
+    runs = %Remote{id: "home/barn/watch", name: "Watch Films", state: :on, keys: [:ok]}
+    assert Call.names(read("press_keys", ok, [%{barn | remote: runs}])) == ["Watch Films"]
+    assert Call.names(read("press_keys", ok, rooms)) == []
+
+    watch = %Tile{id: "home/barn/watch", name: "Watch Films", state: :off}
+    push = read("push_tile", %{"tile" => watch.id}, [%{barn | tiles: [watch]}])
+    assert Call.names(push) == ["Watch Films"]
+
+    assert Call.names(read("shopping_list", %{"add" => ["milk"]}, [])) == ["list"]
+    assert Call.names(look(%{}, rooms)) == []
   end
 
   test "success: a call for the shopping list has things to add and to take off, or it reads the list" do

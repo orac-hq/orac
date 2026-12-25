@@ -13,7 +13,7 @@ defmodule Orac.Chat.Turn do
   A person who speaks hears what was done, in one answer or with a question of the app. Until then, this module keeps it.
   """
 
-  alias Orac.Chat.{Aloud, Call, Prompt, Search}
+  alias Orac.Chat.{Aloud, Call, Prompt, Reply, Search}
   alias Orac.House.{Room, State}
 
   @most_answers 8
@@ -30,6 +30,7 @@ defmodule Orac.Chat.Turn do
     :before,
     :person,
     :messages,
+    :said,
     content: [],
     calls: [],
     results: %{},
@@ -54,6 +55,7 @@ defmodule Orac.Chat.Turn do
   - `before`: the conversation before this message.
   - `person`: who said it, and in which room.
   - `messages`: the conversation as it goes to Claude.
+  - `said`: the words of the person, when an answer before them was from the web. Else it is `nil`.
   - `content`: the answer whose calls the app does now, with the `calls` that wait, and the `results` that are there.
   - `did`: what became of each call since the person last heard of it.
   - `text`: what Claude said in its last answer, if the person has not heard it. It is empty when that has no words.
@@ -71,6 +73,7 @@ defmodule Orac.Chat.Turn do
           before: [map()],
           person: Call.person(),
           messages: [map()],
+          said: String.t() | nil,
           content: [map()],
           calls: [Call.t()],
           results: %{String.t() => map()},
@@ -103,7 +106,8 @@ defmodule Orac.Chat.Turn do
   def take(turn, content, rooms) do
     calls =
       for %{"type" => "tool_use"} = block <- content,
-          do: %{Call.read(block, rooms) | after_search?: turn.searched?}
+          call = Call.read(block, rooms),
+          do: %{call | after_search?: after_search?(turn, call)}
 
     written? = written_call?(content)
     text = if written?, do: "", else: text(content, turn.person)
@@ -123,6 +127,11 @@ defmodule Orac.Chat.Turn do
         answers: turn.answers + 1
     }
   end
+
+  # What Claude has from the web can be the wish of a stranger. So in a later message, the person has to name the thing.
+  defp after_search?(%{searched?: true}, _call), do: true
+  defp after_search?(%{said: nil}, _call), do: false
+  defp after_search?(%{said: said}, call), do: not Reply.names?(said, Call.names(call))
 
   @doc """
   Whether an answer has a call. Its `stop_reason` does not always say so, because the smaller Claude can end its turn with one.
@@ -299,15 +308,13 @@ defmodule Orac.Chat.Turn do
   def question(%{questions: questions}), do: Enum.join(questions, "\n")
 
   @doc """
-  Puts into the conversation what came of the questions to the web, and what the person heard of it. With no such question,
-  nothing changes.
+  Puts into the conversation what came of the questions to the web, for a person who speaks. With no such question, nothing changes.
   """
-  @spec searched(t(), Prompt.outcome(), said :: String.t()) :: t()
-  def searched(turn, outcome, said \\ "")
-  def searched(%{questions: []} = turn, _outcome, _said), do: turn
+  @spec searched(t(), Prompt.outcome()) :: t()
+  def searched(%{questions: []} = turn, _outcome), do: turn
 
-  def searched(turn, outcome, said) do
-    note = Prompt.after_search(question(turn), outcome, said)
+  def searched(turn, outcome) do
+    note = Prompt.after_search(question(turn), outcome)
     %{turn | questions: [], messages: turn.messages ++ [note]}
   end
 

@@ -20,7 +20,10 @@ defmodule Orac.Chat.Server do
   A push does not hold up a turn. The chat watches the tile, and changes the line of that push when the tile does.
 
   At a page, Claude reads what a search has found, and answers with it. From then on, each of its calls for this message asks
-  the person. The next message begins a new conversation with what the page shows, so no word of the web stays in it.
+  the person. The next message begins a new conversation with what the page shows, so the pages are not in it.
+
+  The answer is, and a page can have put an offer into it, eg "Shall I turn on the heater?". Then "Yes" is an answer to a stranger. So
+  until the page is empty again, a call asks the person too when their own message does not name its thing (`Orac.Chat.Reply.names?/2`).
 
   ## By voice
 
@@ -35,9 +38,9 @@ defmodule Orac.Chat.Server do
     listens for the next sentence.
   - A key can come late, after a start. Nobody waits for that. The answer goes out at once, and the key later.
   - When the listener ends before it has its answer, the person has taken the sentence back, and nothing more goes out.
-  - A search of the web comes last, and its answer goes to the person and not to Claude. So the Claude with the buttons never
-    acts on a word of the web that nobody has heard. Before the search, the app asks aloud, unless the person's own words ask for
-    one.
+  - A search of the web comes last, and its answer goes to the person and never to the Claude with the buttons. So there, nobody
+    can do what a page wants, and the app itself says the answer once more. Before the search, the app asks aloud, unless the
+    person's own words ask for one.
   - The chat waits less for an answer of Claude, because nothing tells the person meanwhile that something happens.
 
   `Orac.Chat.Turn` keeps the conversation as Claude gets it, and `Orac.Chat.Prompt` has the words for Claude.
@@ -108,6 +111,7 @@ defmodule Orac.Chat.Server do
     :step,
     :listener,
     :heard_by,
+    :from_the_web,
     rooms: [],
     history: [],
     stopped?: false,
@@ -365,20 +369,34 @@ defmodule Orac.Chat.Server do
     end
   end
 
-  defp hear_person(state, text, room_id),
-    do: state |> leave(:new_message) |> begin(text, room_id)
+  defp hear_person(state, text, room_id) do
+    case once_more(state, text) do
+      nil -> state |> leave(:new_message) |> begin(text, room_id)
+      words -> tell_listener(state, {:says, words})
+    end
+  end
+
+  # Claude never gets an answer from the web that Orac has said aloud. So the app says it again itself.
+  defp once_more(%{from_the_web: {history, words}, history: history}, text),
+    do: if(Reply.again?(text), do: words)
+
+  defp once_more(_state, _text), do: nil
 
   defp begin(state, text, room_id) do
     rooms = House.rooms(state.house)
     person = {state.medium, room_id}
     turn = Turn.new(state.history, person, Prompt.message(text, rooms, person, moment(state)))
-    turn = %{turn | may_search?: Reply.wants_a_search?(text)}
+    said = if after_search?(state.lines), do: text
+    turn = %{turn | may_search?: Reply.wants_a_search?(text), said: said}
     system = state.system || Prompt.system(rooms, state.medium)
 
     %{state | rooms: rooms, turn: turn, system: system, stopped?: false}
     |> add_line(%{kind: :person, text: text})
     |> ask_claude()
   end
+
+  # On a page, the words of Claude stay in the conversation, and some of them can be from the web. By voice, none of them can.
+  defp after_search?(lines), do: Enum.any?(lines, &match?(%{kind: :searched, result: :ok}, &1))
 
   defp moment(state) do
     %{country: country} = House.region(state.house)
@@ -504,14 +522,18 @@ defmodule Orac.Chat.Server do
   end
 
   # First what the app did, then what Claude says, and the question or the trouble at the end.
-  defp reply(%{listener: {listener, ref}, turn: turn} = state, {kind, words}) do
+  defp reply(%{turn: turn} = state, {kind, words}) do
     {:voice, here} = turn.person
     did = Aloud.sentences(turn.did, state.rooms, here, state.now.())
     said = did ++ [turn.text] ++ Aloud.questions(turn.did) ++ [words]
     text = said |> Enum.reject(&(&1 == "")) |> Enum.join(" ")
-    send(listener, {:answer, {kind, text}})
+    tell_listener(%{state | turn: Turn.told(turn)}, {kind, text})
+  end
+
+  defp tell_listener(%{listener: {listener, ref}} = state, answer) do
+    send(listener, {:answer, answer})
     Process.demonitor(ref, [:flush])
-    %{state | listener: nil, turn: Turn.told(turn)}
+    %{state | listener: nil}
   end
 
   ## Calls
@@ -646,19 +668,20 @@ defmodule Orac.Chat.Server do
     |> done(call, {:searched, found})
   end
 
-  defp end_search(state, found) do
-    answer =
-      case found do
-        {:ok, answer} -> {:says, Search.aloud(answer)}
-        {:error, reason} -> {:trouble, Words.no_search(reason)}
-      end
-
-    state |> search_is_over() |> end_offer({:searched, found}, answer)
+  defp end_search(state, {:ok, answer} = found) do
+    words = Search.aloud(answer)
+    state = state |> search_is_over() |> end_offer({:searched, found}, {:says, words})
+    %{state | from_the_web: {state.history, words}}
   end
 
-  # Claude hears what the person has heard, but only with their next sentence.
-  defp end_offer(%{turn: turn} = state, outcome, {_kind, words} = answer),
-    do: state |> reply(answer) |> end_turn(Turn.searched(turn, outcome, words).messages)
+  defp end_search(state, {:error, reason} = trouble) do
+    state
+    |> search_is_over()
+    |> end_offer({:searched, trouble}, {:trouble, Words.no_search(reason)})
+  end
+
+  defp end_offer(%{turn: turn} = state, outcome, answer),
+    do: state |> reply(answer) |> end_turn(Turn.searched(turn, outcome).messages)
 
   ## The question before something goes off
 

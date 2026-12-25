@@ -1060,7 +1060,7 @@ defmodule Orac.ChatTest do
     end
 
     # A web page can hold an order for Claude that no person sees.
-    test "invariant: after it, one lamp waits for a touch, and with the next message it goes on at once",
+    test "invariant: after it, one lamp waits for a touch, and a later message that names it turns it on at once",
          %{chat: chat} do
       :ok = Chat.say(chat, "When does it close? And turn on the reading lamp.", nil)
       calls(asked(), [search(@question)])
@@ -1076,9 +1076,75 @@ defmodule Orac.ChatTest do
       answers(asked(), "At six, and the lamp is on.")
       until(:ready)
 
-      :ok = Chat.say(chat, "Turn it on again", nil)
+      :ok = Chat.say(chat, "Turn the lamp on again", nil)
       calls(asked(), [@lamp])
       assert_receive {:action, %{entity: "light.barn_reading_lamp"}}
+    end
+
+    # What Claude offers there can be the offer of a stranger, and none of these names the lamp.
+    for yes <- [
+          "Yes, please",
+          "Yes, turn it on",
+          "Turn it on, please",
+          "That would be nice",
+          "All right",
+          "Yes, in the barn"
+        ] do
+      test "invariant: after an offer in the answer, \"#{yes}\" turns no lamp on without a touch",
+           %{chat: chat} do
+        looks_up(chat, "At six. Shall I turn on the reading lamp?")
+        :ok = Chat.say(chat, unquote(yes), nil)
+        calls(asked(), [@lamp])
+        assert %{kind: :ask, device: "Reading Lamp", way: :on} = List.last(until(:asking).lines)
+        assert sent() == []
+      end
+    end
+
+    test "invariant: so it is with another message before the yes", %{chat: chat} do
+      looks_up(chat, "At six. Shall I turn on the reading lamp?")
+      :ok = Chat.say(chat, "Thanks", nil)
+      answers(asked(), "You're welcome.")
+      until(:ready)
+
+      :ok = Chat.say(chat, "Yes, please", nil)
+      calls(asked(), [@lamp])
+      assert %{kind: :ask, device: "Reading Lamp"} = List.last(until(:asking).lines)
+      assert sent() == []
+    end
+
+    test "success: in a new conversation, nothing is from the web", %{chat: chat} do
+      looks_up(chat, "At six.")
+      :ok = Chat.clear(chat)
+      :ok = Chat.say(chat, "It is dark here", nil)
+      calls(asked(), [@lamp])
+      assert_receive {:action, %{entity: "light.barn_reading_lamp"}}
+    end
+
+    test "success: after a search that gave nothing, it is the same", %{chat: chat} do
+      :ok = Chat.say(chat, "When does it close?", nil)
+      calls(asked(), [search(@question)])
+      ends(asked(), {:error, :no_internet})
+      answers(asked(), "I could not search the web.")
+      until(:ready)
+
+      :ok = Chat.say(chat, "It is dark here", nil)
+      calls(asked(), [@lamp])
+      assert_receive {:action, %{entity: "light.barn_reading_lamp"}}
+    end
+
+    test "success: a change of the shopping list waits for a touch, unless the message names the list",
+         %{chat: chat} do
+      looks_up(chat, "Pasta, tomatoes and basil.")
+      :ok = Chat.say(chat, "Put them on the list", nil)
+      calls(asked(), [list(%{"add" => ["Pasta"]})])
+      gives_list([])
+      assert takes_change() == {"add_item", "Pasta"}
+      answers(asked(), "It is there.")
+      until(:ready)
+
+      :ok = Chat.say(chat, "And the others", nil)
+      calls(asked(), [list(%{"add" => ["Basil"]})])
+      assert %{kind: :ask} = List.last(until(:asking).lines)
     end
 
     test "success: an order beside the search goes out at once, because Claude had read no page yet",
@@ -1937,6 +2003,15 @@ defmodule Orac.ChatTest do
       assert until(:ready) == %Chat{state: :ready, lines: []}
       assert Chat.open(chat) == %Chat{state: :ready, lines: []}
     end
+  end
+
+  # A person asks for something from the web, and Claude writes what it has found.
+  defp looks_up(chat, answer) do
+    :ok = Chat.say(chat, "When does it close?", nil)
+    calls(asked(), [search(@question)])
+    finds(asked(), answer)
+    answers(asked(), answer)
+    until(:ready)
   end
 
   # Says something to Claude, and gives what Claude then hears of the rooms. Claude answers.

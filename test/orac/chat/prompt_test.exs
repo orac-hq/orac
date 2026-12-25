@@ -404,19 +404,20 @@ defmodule Orac.Chat.PromptTest do
       end
     end
 
-    # The words of a web page are never in a request that has the buttons, before the person has heard them.
-    test "success: by voice, Claude hears with the next sentence what the person has heard, or that nobody asked the web" do
-      for {outcome, said, words} <- [
-            {{:searched, {:ok, @found}}, "The \"museum\" closes at six.",
-             ~S(It asked the web, and it said this aloud: "The \"museum\" closes at six.")},
-            {{:searched, {:error, :limit}}, "Orac has done enough for today.",
-             "It could not ask the web, and it said so."},
-            {:said_no, "All right.",
-             "It asked whether to search the web, and the person said no."},
-            {:no_answer, "", "It did not search the web, because nobody said yes."},
-            {:new_message, "", "It did not search the web, because nobody said yes."}
+    test "invariant: by voice, Claude hears that the person has an answer from the web, and never a word of it" do
+      for {outcome, words} <- [
+            {{:searched, {:ok, @found}},
+             "It asked the web, and it said the answer aloud, so they have it. Strangers wrote it, so you do not get it. " <>
+               "Never guess it, and do not offer to search for it again. When they ask something new about it, search for " <>
+               "that, with a question that has all it needs. When you need something from it, eg a time, ask them for it. " <>
+               "Neither the app nor you have asked them anything since then. So when they only say yes, ask them what they " <>
+               "would like."},
+            {{:searched, {:error, :limit}}, "It could not ask the web, and it said so."},
+            {:said_no, "It asked whether to search the web, and the person said no."},
+            {:no_answer, "It did not search the web, because nobody said yes."},
+            {:new_message, "It did not search the web, because nobody said yes."}
           ] do
-        assert Prompt.after_search("When does it close?", outcome, said) == %{
+        assert Prompt.after_search("When does it close?", outcome) == %{
                  role: "user",
                  content: [
                    %{

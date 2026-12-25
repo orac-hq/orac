@@ -1,6 +1,6 @@
 defmodule Orac.Chat.Reply do
   @moduledoc """
-  Reads what a person says after a question that Orac asked aloud.
+  Reads what a person says, where Claude must not decide it: above all after a question that Orac asked aloud.
 
   The app itself does that, and Claude never does. A yes or a no counts only when the words say nothing else. After "No, just
   the lights" or "Yes, but not the freezer", the person wants something new. So nothing goes off, and Claude gets the words.
@@ -82,6 +82,45 @@ defmodule Orac.Chat.Reply do
     "that would be nice"
   ]
 
+  # Somebody has not heard an answer well.
+  @again [
+    "again",
+    "once more",
+    "one more time",
+    "come again",
+    "repeat it",
+    "repeat that",
+    "can you repeat that",
+    "say it again",
+    "say that again",
+    "can you say that again",
+    "could you say that again",
+    "what",
+    "what was that",
+    "what did you say",
+    "what was the answer",
+    "i didnt hear that",
+    "i didnt hear you",
+    "i didnt catch that",
+    "i didnt get that",
+    "pardon",
+    "pardon me",
+    "sorry",
+    "excuse me"
+  ]
+
+  # People leave these words out of a name, eg "the Apple TV" for "Watch Apple TV".
+  @left_out ~w(the a an my our to watch listen play)
+
+  # What a thing is names it too, eg "the lamp" for the "Reading Lamp".
+  @kinds ~w(light tv speaker heater blanket)
+
+  # The whole name of a thing can be one of these, eg "Right" for a lamp beside a bed. Then only what it is names it.
+  @everyday ~w(all back both cool down everything fine first good great it last left nice off ok on one other out please right second
+               sure switch that two up)
+
+  @nots ~w(no not dont never without)
+
   @doc """
   Whether these words are a yes, a no, or something else. `way` is how a yes turns the thing, `:search` when it searches the web,
   or `nil` when it does something else. `several?` is whether the question was about more than one room.
@@ -89,13 +128,48 @@ defmodule Orac.Chat.Reply do
   @spec read(String.t(), way :: :on | :off | :search | nil, several? :: boolean()) ::
           :yes | :no | :other
   def read(text, way, several? \\ false) do
-    parts = text |> words() |> parts(phrases(way, several?))
+    parts = text |> words() |> parts(answers(way, several?))
 
     cond do
       :other in parts -> :other
       :no in parts -> :no
       :yes in parts -> :yes
       true -> :other
+    end
+  end
+
+  @doc "Whether a person wants to hear the last answer once more, eg \"What did you say?\"."
+  @spec again?(String.t()) :: boolean()
+  def again?(text) do
+    parts = text |> words() |> parts(phrases(again: @again, beside: ["please" | @beside]))
+    :again in parts and :other not in parts
+  end
+
+  @doc """
+  Whether the words of a person name one of these things: with its whole name, or with what it is, eg "the lamp" for the
+  `"Reading Lamp"`. A part of a name does not count, because "All right" names no `"Right Lamp"`. With a "no" or a "not" beside it,
+  nothing counts.
+  """
+  @spec names?(String.t(), names :: [String.t()]) :: boolean()
+  def names?(text, names) do
+    said = names_in(text)
+    not Enum.any?(said, &(&1 in @nots)) and Enum.any?(names, &(&1 |> names_in() |> named?(said)))
+  end
+
+  defp named?(name, said) do
+    Enum.any?(name, &(&1 in @kinds and &1 in said)) or
+      (Enum.all?(name, &(&1 in said)) and not Enum.all?(name, &(&1 in @everyday)))
+  end
+
+  defp names_in(text), do: for(word <- words(text), word not in @left_out, do: one_word(word))
+
+  # "The lights" are each light, and people have more than one word for some things.
+  defp one_word(word) do
+    case String.trim_trailing(word, "s") do
+      "lamp" -> "light"
+      "heating" -> "heater"
+      word when word in ["telly", "television"] -> "tv"
+      word -> word
     end
   end
 
@@ -130,11 +204,14 @@ defmodule Orac.Chat.Reply do
     end
   end
 
-  # The longest ones come first, so that "do not turn it off" is no yes.
-  defp phrases(way, several?) do
+  defp answers(way, several?) do
     yes = @yes ++ turns(way) ++ likes(way) ++ if(several?, do: @several, else: [])
+    phrases(yes: yes, no: @no ++ leaves(way), beside: @beside)
+  end
 
-    [yes: yes, no: @no ++ leaves(way), beside: @beside]
+  # The longest ones come first, so that "do not turn it off" is no yes.
+  defp phrases(kinds) do
+    kinds
     |> Enum.flat_map(fn {is, texts} -> for text <- texts, do: {words(text), is} end)
     |> Enum.sort_by(fn {phrase, _is} -> -length(phrase) end)
   end

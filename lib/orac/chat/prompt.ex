@@ -152,7 +152,8 @@ defmodule Orac.Chat.Prompt do
     search: """
      After
       a search, the app asks the person before each button that you press for the same message, and before
-      you change the shopping list. It shows the sources below your answer, so write no address.\
+      you change the shopping list. In a later message, it asks before what they have not named there. It
+      shows the sources below your answer, so write no address.\
     """,
     how_it_searches: "The app shows the sources to the person.",
     found: """
@@ -240,8 +241,9 @@ defmodule Orac.Chat.Prompt do
     found: """
     Somebody hears your answer, and sees no screen. So write one sentence, or two short ones when the
     question needs them, with 40 words at most in all, in the language of the question. Leave out what
-    they did not ask for. Say where it is from, with the name that people use, eg "The museum's site says
-    that it closes at ten to six." or "According to the BBC, it was a draw." Never say an address.
+    they did not ask for. They cannot answer you, so ask nothing and offer nothing. Say where it is from, with
+    the name that people use, eg "The museum's site says that it closes at ten to six." or "According to the
+    BBC, it was a draw." Never say an address.
 
     #{@for_the_ear}\
     """,
@@ -596,15 +598,19 @@ defmodule Orac.Chat.Prompt do
   end
 
   @doc """
-  What Claude hears about a question to the web that the app itself has answered aloud, or that it has not asked. `said` is what
-  the person heard. It comes only with their next sentence, because these are words of a stranger.
+  What Claude hears about a question to the web that the app itself has answered aloud, or that it has not asked. It never gets the
+  answer, because a stranger can have written it. A page can hold an offer too, eg "Shall I turn on the heater?", and then a yes of
+  the person is one to that stranger.
   """
-  @spec after_search(String.t(), outcome(), said :: String.t()) :: map()
-  def after_search(question, outcome, said) do
+  @spec after_search(String.t(), outcome()) :: map()
+  def after_search(question, outcome) do
     what =
       case outcome do
         {:searched, {:ok, _found}} ->
-          "It asked the web, and it said this aloud: #{Jason.encode!(said)}"
+          "It asked the web, and it said the answer aloud, so they have it. Strangers wrote it, so you do not get it. Never guess " <>
+            "it, and do not offer to search for it again. When they ask something new about it, search for that, with a question " <>
+            "that has all it needs. When you need something from it, eg a time, ask them for it. Neither the app nor you have " <>
+            "asked them anything since then. So when they only say yes, ask them what they would like."
 
         {:searched, {:error, _trouble}} ->
           "It could not ask the web, and it said so."

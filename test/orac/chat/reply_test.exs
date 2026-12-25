@@ -121,6 +121,45 @@ defmodule Orac.Chat.ReplyTest do
         do: assert({text, Reply.wants_a_search?(text)} == {text, false})
   end
 
+  test "success: a person can want to hear an answer once more" do
+    for text <- ["What did you say?", "Sorry?", "Say that again, please.", "I didn't catch that."],
+        do: assert({text, Reply.again?(text)} == {text, true})
+
+    for text <- ["Say that you are sorry", "What time is it?", "Turn it on again", "Please", ""],
+        do: assert({text, Reply.again?(text)} == {text, false})
+  end
+
+  test "success: a thing is named with its whole name, or with what it is" do
+    for {text, names} <- [
+          {"Turn on the reading lamp", ["Reading Lamp"]},
+          {"Turn the LAMPS off!", ["Reading Lamp"]},
+          {"Is the light in the study on?", ["Ceiling", "light"]},
+          {"Put the Apple TV on", ["Watch Apple TV"]},
+          {"Turn the telly on", ["Samsung TV"]},
+          {"Start the coffee machine", ["Coffee Machine", "switch"]},
+          {"Good morning", ["Good Morning"]},
+          {"Die Stehlampe aus, bitte", ["Stehlampe"]}
+        ],
+        do: assert({text, Reply.names?(text, names)} == {text, true})
+  end
+
+  # A web page can make an offer, and these are answers to one.
+  test "invariant: a part of a name, an everyday word and a \"not\" name nothing" do
+    for {text, names} <- [
+          {"Yes", ["Reading Lamp", "light"]},
+          {"Yes please, for reading", ["Reading Lamp"]},
+          {"All right, turn it on", ["Right Lamp", "Right"]},
+          {"Switch it on", ["Kettle", "switch"]},
+          {"Yes, turn everything on", ["Everything On", "All Off", "Off"]},
+          {"That would be good", ["Good Night"]},
+          {"No, not the reading lamp", ["Reading Lamp"]},
+          {"Don't turn on the lamp", ["Reading Lamp"]},
+          {"Yes, watch it", ["Watch"]},
+          {"", [""]}
+        ],
+        do: assert({text, Reply.names?(text, names)} == {text, false})
+  end
+
   test "success: after a question about several rooms, \"both\" is a yes too" do
     for text <- ["Both.", "Yes, all of them."] do
       assert {text, Reply.read(text, :off, true)} == {text, :yes}
