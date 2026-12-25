@@ -82,7 +82,7 @@ When you type a text on a TV with Orac, Home Assistant keeps that text for 10 da
 
 ## Claude
 
-Push the microphone at the top right, and write what you want, eg `turn the TV off`. On a phone, you can also say it, with the microphone on its keyboard. Claude, the AI from Anthropic, does it. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
+Push the microphone at the top right, and write what you want, eg `turn the TV off`. On a phone, you can also say it, with the microphone on its keyboard. Orac does it with Claude, the AI from Anthropic. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
 
 Buy the credit and make the key, as the first two steps under `Claude` in [the help of the app](../packaging/app/DOCS.md#claude) say. Then put two more lines below `TZ` in `compose.yaml`, with as many spaces in front:
 

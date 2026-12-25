@@ -55,7 +55,7 @@ In the sidebar, each person has signed in to Home Assistant. Orac also has a pag
 
 Orac's page needs iOS or iPadOS 16.4, Chrome 111 or Firefox 128, or a later version. On a phone or a tablet with Android 7 or later, an up-to-date Chrome is new enough. An older iPhone or iPad with version 15 may work too, but nobody has tried one.
 
-Everybody on your home network can then use Orac, also a guest. They can also write to Claude, and you pay for that. Nobody can change your files there. **Never open this port to the internet.** Turn the switch off again, and the page is closed.
+Everybody on your home network can then use Orac, also a guest. They can also write to Orac, and you pay Anthropic for that. Nobody can change your files there. **Never open this port to the internet.** Turn the switch off again, and the page is closed.
 
 If you can open Home Assistant away from home, you find Orac in its sidebar there too.
 
@@ -63,7 +63,7 @@ On a computer, the keyboard works too. On a remote, the arrows, Enter (`OK`), Es
 
 ## Claude
 
-Push the microphone at the top right, and write what you want, eg `turn the TV off`. On a phone, you can also say it, with the microphone on its keyboard. Claude, the AI from Anthropic, does it. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
+Push the microphone at the top right, and write what you want, eg `turn the TV off`. On a phone, you can also say it, with the microphone on its keyboard. Orac does it with Claude, the AI from Anthropic. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
 
 1. Buy some credit on [Anthropic's page `Billing`](https://platform.claude.com/spending/billing), with `Buy credits`. The first time, you make an account there. The plans Claude Max, Ultra and Team [include some credit each month](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans).
 2. Make the key as [Anthropic's page](https://platform.claude.com/docs/en/get-api-key) says. Under `Expires`, choose `Never`, or a day on which you will make a new key. Under `Scope`, choose a workspace, because Orac cannot use a key for the whole `Organization`.
@@ -71,7 +71,9 @@ Push the microphone at the top right, and write what you want, eg `turn the TV o
 
 Each message goes to Anthropic, with the names of your rooms and devices, with what is on, and with what plays or is paused. When you ask what is playing in a room, the title and the app go there too. Anthropic says that it [deletes each message within 30 days](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), with a few exceptions. It also says that it [trains no model with them](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training) by default.
 
-Claude can be wrong. Everybody who can open Orac can write to it, also a child, because Orac checks no age. The key is yours, so you pay for each message, and you answer for it under [Anthropic's rules](https://www.anthropic.com/legal/aup).
+Claude can be wrong. So somebody has to be there when Orac turns on something that gets hot, eg a fan heater on a plug. With the line `ask: On` in its file, Orac [asks first](https://github.com/builtwith-orac/orac/blob/main/docs/files.md#a-thing-that-gets-hot).
+
+Everybody who can open Orac can write to it, also a child, because Orac checks no age. The key is yours, so you pay for each message, and you answer for it under [Anthropic's rules](https://www.anthropic.com/legal/aup).
 
 Two limits hold the cost down:
 

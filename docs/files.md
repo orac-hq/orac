@@ -177,7 +177,7 @@ inputs:
 
 ### A thing that must stay on
 
-Orac asks before it turns off a plug whose file has no `type`. If the file of your freezer has one, write `ask: Off` too. Then a push does not turn it off at once, and neither does Claude. A card asks `Turn off Freezer?` first, and a voice assistant asks it aloud. The freezer stays on until somebody says yes. With no answer, the card goes after one minute. To see it, push `Freezer` on the page `Devices` of the kitchen in the made-up house.
+Orac asks before it turns off a plug whose file has no `type`. If the file of your freezer has one, write `ask: Off` too. Then a push does not turn it off at once, and neither does a message in the chat. A card asks `Turn off Freezer?` first, and a voice assistant asks it aloud. The freezer stays on until somebody says yes. With no answer, the card goes after one minute. To see it, push `Freezer` on the page `Devices` of the kitchen in the made-up house.
 
 A push on a group with the freezer in it leaves the freezer alone. The question comes only when a push does something, so nobody has to answer for a freezer that is off already.
 
@@ -186,7 +186,7 @@ A push on a group with the freezer in it leaves the freezer alone. The question 
 - **The `Off` of a room,** when it turns off a thing with `ask: Off`.
 - **An activity,** when one of its steps is such a key. Orac does not see the steps that are in a hub, so an activity of a hub does not ask.
 
-In the chat, Claude also asks before each key that can turn a TV, a player or a speaker off, and that needs no line. By voice, such a key goes out at once. A key of your own is such a key when its command has the word `power`, `off`, `standby`, `sleep` or `suspend` in it. A light, a plug with a `type` and a group go off at once, unless their file has `ask: Off`.
+In the chat, Orac also asks before each key that can turn a TV, a player or a speaker off, and that needs no line. By voice, such a key goes out at once. A key of your own is such a key when its command has the word `power`, `off`, `standby`, `sleep` or `suspend` in it. A light, a plug with a `type` and a group go off at once, unless their file has `ask: Off`.
 
 ### A thing that gets hot
 
@@ -198,6 +198,8 @@ Write `off after: 90 minutes` for an electric blanket, or `off after: 1 hour` fo
 - Orac cannot turn anything off while it does not run, or while Home Assistant does not answer. It does so as soon as both are back.
 
 So do not leave a heater alone because it has this line. It helps when you forget one. It protects nobody.
+
+Somebody has to be there when a message or a voice turns on such a thing, because Claude can be wrong. With `ask: On`, Orac asks first each time, eg `Turn on Fan Heater?`.
 
 ### Several things with one push
 

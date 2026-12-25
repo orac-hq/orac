@@ -1,7 +1,7 @@
 configuration:
   claude_key:
     name: Key for Claude
-    description: Your own key from platform.claude.com. Orac needs it when somebody writes to Claude. Without it, everything else works.
+    description: Your own key from platform.claude.com. Orac needs it to do what somebody writes or says. Without it, everything else works.
   claude_limit:
     name: Limit for Claude
     description: The most that Claude may cost in one day, for the whole house, in US dollars. It counts the chat and the voice. With 0, Claude is off. Also set a limit for each month on platform.claude.com, because Orac does not know when Anthropic changes its prices.
