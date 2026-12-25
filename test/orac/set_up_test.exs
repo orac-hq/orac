@@ -287,12 +287,26 @@ defmodule Orac.SetUpTest do
       write(folder, "home/loft/loft.orac", "...\n")
       pass(files)
       pump = thing("switch.pump", "Loft Pump", "loft")
-      TestFiles.hear(files, @areas, [@lamp, @fan, pump | @plugs])
-      assert [%{id: nil}] = for(%{entity: "switch.pump"} = one <- SetUp.all(files), do: one)
+      bell = thing("switch.bell", "Bell", "loft")
+      TestFiles.hear(files, @areas, [@lamp, @fan, pump, bell | @plugs])
+      both = [{:entity, "switch.pump"}, {:entity, "switch.bell"}]
+      assert [nil, nil] = for(one <- SetUp.all(files), {:entity, one.entity} in both, do: one.id)
 
-      assert SetUp.say_what(@admin, {:entity, "switch.pump"}, :other, files) == :ok
+      assert SetUp.say_what(@admin, both, :other, files) == :ok
       assert new(context)["home/loft/pump.device"] == "type: switch\nentity: switch.pump\n"
-      assert "home/loft/pump" in devices(files)
+      assert new(context)["home/loft/bell.device"] == "type: switch\nentity: switch.bell\n"
+      assert ["home/loft/bell", "home/loft/pump"] -- devices(files) == []
+    end
+
+    # After each write, Orac reads all files of the house again.
+    test "success: the answers for many things are one change of the house", %{files: files} do
+      {:ok, "home/loft"} = put(["switch.plug_1", "switch.plug_2"], "home/loft", files)
+      :ok = SetUp.subscribe(files)
+      things = ["home/loft/plug-1", "home/loft/plug-2", {:entity, "switch.fan"}]
+      assert SetUp.say_what(@admin, things, :lamp, files) == :ok
+      assert waiting(files) == [{"light.lamp", nil}]
+      assert_received :files_changed
+      refute_received :files_changed
     end
 
     test "success: several go in one call, and it stops at the first one that does not",

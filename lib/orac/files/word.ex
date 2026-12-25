@@ -87,6 +87,13 @@ defmodule Orac.Files.Word do
     |> Enum.min_by(&String.length/1, fn -> "#{room} #{name}" end)
   end
 
+  @doc """
+  The name of a thing for a page that does not show it in its room, eg `"Hall Light"` for one that is `"Light"` in the hall.
+  `name` is all of its name, and `in_room` is what `in_room/2` makes of that.
+  """
+  @spec in_full(name :: String.t(), in_room :: String.t()) :: String.t()
+  def in_full(name, in_room), do: Enum.max_by([name, in_room], &String.length/1)
+
   @doc "The names that Orac keeps for itself in each room, as parts of an id."
   @spec kept() :: [String.t()]
   def kept, do: @kept

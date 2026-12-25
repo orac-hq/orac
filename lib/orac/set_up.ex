@@ -15,8 +15,8 @@ defmodule Orac.SetUp do
   Each takes the person first, and only an administrator of Home Assistant changes something. When the answer comes, the
   change counts already, and the list is the new one.
 
-  Several things can go in one call. It stops at the first one that does not work, and it says why. The ones before it are
-  done, and the others still wait.
+  Several things can go in one call, and that takes about as long as one. It stops at the first one that does not work, and it
+  says why. The ones before it are done, and the others still wait.
   """
 
   alias Orac.{Editor, HomeAssistant}
@@ -126,9 +126,16 @@ defmodule Orac.SetUp do
   # Home Assistant has no area for these, so only their files say it.
   defp for_the_house(entities, now, files, change) do
     there = all_files(now)
-    new = Follow.for_the_house(there, now.inventory, now.memory, entities)
-    steps = for {:create, path, text} <- new, do: {:create, path, change.(text)}
-    with :ok <- write(steps, files), do: {:ok, Follow.house(there).id}
+
+    case Follow.for_the_house(there, now.inventory, now.memory, entities) do
+      # When nobody can read one of the files, Orac makes none.
+      [] ->
+        {:error, :changed}
+
+      new ->
+        steps = for {:create, path, text} <- new, do: {:create, path, change.(text)}
+        with :ok <- write(steps, files), do: {:ok, Follow.house(there).id}
+    end
   end
 
   @doc """
@@ -141,48 +148,64 @@ defmodule Orac.SetUp do
           :ok | {:error, trouble()}
   def say_what(person, things, what, files \\ Server)
 
+  # One write is for all of them, because after each one Orac reads all files of the house again.
   def say_what(%{administrator?: true}, things, what, files) do
-    things
-    |> List.wrap()
-    |> Enum.reduce_while(:ok, fn thing, :ok ->
-      case say_one(thing, what, files) do
-        :ok -> {:cont, :ok}
-        error -> {:halt, error}
-      end
-    end)
+    now = files |> Server.now() |> with_their_files()
+
+    {steps, answer} =
+      things
+      |> List.wrap()
+      |> Enum.reduce_while({[], :ok}, fn thing, {steps, :ok} ->
+        case its_step(thing, what, now) do
+          {:ok, step} -> {:cont, {[step | steps], :ok}}
+          trouble -> {:halt, {steps, trouble}}
+        end
+      end)
+
+    with :ok <- steps |> Enum.reverse() |> write(files), do: answer
   end
 
   def say_what(_nobody_with_that_right, _things, _what, _files), do: {:error, :not_allowed}
 
-  defp say_one(thing, what, files) do
-    now = Server.now(files)
-
+  defp its_step(thing, what, now) do
     case Enum.find(now.waiting, &(&1.what? and this_one?(&1, thing))) do
       nil -> {:error, :changed}
       %{room: nil} -> {:error, :no_room}
-      %{id: nil, entity: entity} -> entity |> new_file(what, now) |> write(files)
-      %{id: id} -> id |> its_file(what, now) |> write(files)
+      %{id: nil, entity: entity} -> new_file(entity, what, now)
+      %{id: id} -> its_file(id, what, now)
     end
   end
 
   defp this_one?(waiting, {:entity, entity}), do: waiting.entity == entity
   defp this_one?(waiting, "" <> id), do: waiting.id == id
 
+  # `sources` has the files that are there, and `new` has those that Orac would write next by itself.
+  defp with_their_files(now) do
+    there = all_files(now)
+    {sources, _misplaced, _mistakes} = Source.all(there)
+    no_file? = Enum.any?(now.waiting, &(&1.what? and &1.room != nil and &1.id == nil))
+    new = if no_file?, do: Follow.steps(there, now.inventory, now.memory), else: []
+    Map.merge(now, %{sources: sources, new: new})
+  end
+
+  # When nobody can read one of the files, Orac makes none.
   defp new_file(entity, what, now) do
-    for {:create, path, text} <- Follow.steps(all_files(now), now.inventory, now.memory),
-        entity in Entities.named(text),
-        do: {:create, path, answer(text, what)}
+    Enum.find_value(now.new, {:error, :changed}, fn
+      {:create, path, text} ->
+        if entity in Entities.named(text), do: {:ok, {:create, path, answer(text, what)}}
+
+      _another_step ->
+        nil
+    end)
   end
 
   defp its_file(id, what, now) do
-    {sources, _misplaced, _mistakes} = Source.all(all_files(now))
-
-    for %{kind: :device, id: ^id, text: text} = source <- sources,
-        do: its_step(Source.path(source), text, answer(text, what), now)
+    source = Enum.find(now.sources, &(&1.kind == :device and &1.id == id))
+    {:ok, step(Source.path(source), source.text, answer(source.text, what), now)}
   end
 
   # Perhaps Orac can write a file now that it could not write before.
-  defp its_step(path, before, text, %{files: files}) do
+  defp step(path, before, text, %{files: files}) do
     if is_map_key(files, path),
       do: {:change, path, text, Folder.mark(before)},
       else: {:create, path, text}
@@ -209,8 +232,7 @@ defmodule Orac.SetUp do
     end
   end
 
-  # When nobody can read one of the files, Orac makes none.
-  defp write([], _files), do: {:error, :changed}
+  defp write([], _files), do: :ok
 
   defp write(steps, files) do
     with {:error, reason} <- Server.write(files, steps), do: {:error, Step.trouble(reason)}

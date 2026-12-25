@@ -11,13 +11,14 @@ defmodule Orac.Files.Waiting do
   alias Orac.Files.{Follow, Place, Word}
   alias Orac.HomeAssistant.Inventory
 
-  @enforce_keys [:id, :entity, :name, :kind, :room, :what?]
-  defstruct [:id, :entity, :name, :kind, :room, :what?]
+  @enforce_keys [:id, :entity, :name, :full_name, :kind, :room, :what?]
+  defstruct [:id, :entity, :name, :full_name, :kind, :room, :what?]
 
   @typedoc """
   - `id`: the id of its device, or `nil` while it has no file.
   - `entity`: its entity ID. A file can name several, and then it is the first one that is there.
-  - `name`: its name, without that of its room.
+  - `name`: its name in its room, eg `"Light"` for the `"Hall Light"` in the hall.
+  - `full_name`: its name for a page that does not show it in its room.
   - `kind`: a `:plug` is what Home Assistant calls an outlet. A `:switch` can be anything, eg a gate.
   - `room`: the id of its room, or that of the house when it belongs to the whole house. It is `nil` while it is in none.
   - `what?`: whether a person has to say what it is.
@@ -26,6 +27,7 @@ defmodule Orac.Files.Waiting do
           id: String.t() | nil,
           entity: String.t(),
           name: String.t(),
+          full_name: String.t(),
           kind: :tv | :player | :speaker | :light | :plug | :switch,
           room: String.t() | nil,
           what?: boolean()
@@ -62,6 +64,7 @@ defmodule Orac.Files.Waiting do
         id: nil,
         entity: thing.entity,
         name: one.name,
+        full_name: one.full_name,
         kind: kind(one.is, thing.class == "outlet"),
         room: room,
         what?: type == nil
@@ -80,6 +83,7 @@ defmodule Orac.Files.Waiting do
         id: device.id,
         entity: entity,
         name: device.name,
+        full_name: device.full_name,
         kind: kind([], device.outlet?),
         room: place.id,
         what?: true

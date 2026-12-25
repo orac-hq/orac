@@ -80,6 +80,7 @@ defmodule Orac.Files.Follow do
   @type new_thing :: %{
           thing: Inventory.thing(),
           name: String.t(),
+          full_name: String.t(),
           type: String.t() | nil,
           is: [String.t()],
           room: String.t() | nil
@@ -219,6 +220,7 @@ defmodule Orac.Files.Follow do
     %{
       thing: thing,
       name: if(short == "", do: name, else: short),
+      full_name: Word.in_full(name, short),
       type: type,
       is: Enum.find_value(types, List.wrap(type), &(&1.id == type && &1.is)),
       room: room

@@ -2,6 +2,9 @@ defmodule Orac.Files.Device do
   @moduledoc """
   A device as its file describes it.
 
+  - `name`: its name in its room, eg `"Light"` for the `"Hall Light"` in the hall.
+  - `full_name`: its name for a page that does not show it in its room. What Orac makes by itself has none, eg all lights of a
+    room.
   - `type`: what it can do, as `Orac.Files.Type` says, with the lines of its own file on top.
   - `named?`: whether the file says what the thing is. A plug or a switch can wait for that, because nobody but a person
     knows what is in it. Its type is then `switch`.
@@ -29,6 +32,7 @@ defmodule Orac.Files.Device do
     :folder,
     :name,
     :type,
+    full_name: nil,
     named?: true,
     outlet?: false,
     entities: [],
@@ -48,6 +52,7 @@ defmodule Orac.Files.Device do
           folder: String.t(),
           name: String.t(),
           type: Type.t(),
+          full_name: String.t() | nil,
           named?: boolean(),
           outlet?: boolean(),
           entities: [String.t()],
@@ -87,10 +92,13 @@ defmodule Orac.Files.Device do
          {:ok, type} <- through(type, hub, entities, fields, catalog),
          way = if(hub, do: :by_hub, else: :command),
          {%Type{} = type, wrong} <- Type.extend(type, fields, way) do
+      {name, full_name} = names(source, fields, prefixes, hub, names)
+
       device = %__MODULE__{
         id: source.id,
         folder: source.folder,
-        name: name(source, fields, prefixes, hub, names),
+        name: name,
+        full_name: full_name,
         type: type,
         named?: named?,
         entities: entities,
@@ -174,15 +182,20 @@ defmodule Orac.Files.Device do
          do: {:ok, Type.through_hub(type, hub, entities != [])}
   end
 
-  # What a person wrote stays as it is. Home Assistant and a hub often put the name of the room first, and in that room
-  # nobody needs it. A thing can also have the name of its room alone.
-  defp name(_source, %{name: {name, _line}}, _prefixes, _hub, _names), do: name
+  # Its name in its room, and all of its name. What a person wrote stays as it is. Home Assistant and a hub often put the
+  # name of the room first, and in that room nobody needs it. A thing can also have the name of its room alone.
+  defp names(_source, %{name: {name, _line}}, _prefixes, _hub, _names), do: {name, name}
 
-  defp name(source, fields, prefixes, hub, names) do
-    case fields |> known_name(hub, names) |> Word.in_room(prefixes) do
-      "" -> Word.title(source.name)
-      name -> name
-    end
+  defp names(source, fields, prefixes, hub, names) do
+    known = known_name(fields, hub, names)
+
+    name =
+      case Word.in_room(known, prefixes) do
+        "" -> Word.title(source.name)
+        name -> name
+      end
+
+    {name, Word.in_full(known, name)}
   end
 
   # Each bulb of a chandelier has a name of its own, so the name of its file is the better one. The file of a player can name

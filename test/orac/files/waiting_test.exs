@@ -66,10 +66,41 @@ defmodule Orac.Files.WaitingTest do
                id: "home/loft/fan",
                entity: "switch.fan",
                name: "Fan",
+               full_name: "Loft Fan",
                kind: :plug,
                room: "home/loft",
                what?: true
              }
+           ]
+  end
+
+  # A page can ask about a thing where nobody sees its room.
+  test "success: it also has all of its name, with a file and without one" do
+    files = %{
+      "home/loft/fan.device" => "entity: switch.fan\n",
+      "home/loft/pump.device" => "name: My Pump\nentity: switch.pump\n",
+      "home/loft/strip.device" => "entity: switch.one, switch.two\n"
+    }
+
+    things = [
+      thing("switch.bell", "Bell", nil),
+      thing("switch.attic_saw", "Attic saw", "attic"),
+      thing("switch.attic", "Attic", "attic"),
+      thing("switch.lights", "Lights", "attic"),
+      thing("switch.fan", "Loft Fan", "loft"),
+      thing("switch.pump", "Loft Pump", "loft"),
+      thing("switch.one", "Loft Strip One", "loft"),
+      thing("switch.two", "Loft Strip Two", "loft")
+    ]
+
+    assert for(one <- waiting(files, things), do: {one.name, one.full_name}) == [
+             {"Bell", "Bell"},
+             {"Fan", "Loft Fan"},
+             {"My Pump", "My Pump"},
+             {"Strip", "Strip"},
+             {"Attic", "Attic"},
+             {"Attic Lights", "Attic Lights"},
+             {"Saw", "Attic saw"}
            ]
   end
 
