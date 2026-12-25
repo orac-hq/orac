@@ -78,6 +78,13 @@ if [[ -n $image ]]; then
   day() { $containers exec --env TZ=$1 $container /opt/orac/bin/orac eval 'IO.puts(Orac.Claude.Spending.date())' }
   [[ $(day Pacific/Kiritimati) > $(day Pacific/Niue) ]]
   right $? 'a day begins at midnight in the time zone of the house'
+  # In some houses, Home Assistant has an old name for the time zone. Each clock here shows the same moment.
+  clock() { $containers exec --env TZ=$1 $container /opt/orac/bin/orac eval 'IO.puts(Orac.Clock.at(~U[2031-02-28 12:00:00Z]))' }
+  readonly india=$(clock Asia/Kolkata)
+  [[ $(clock Asia/Calcutta) == $india && $india != $(clock UTC) ]]
+  right $? 'the clock knows the old name of a time zone too'
+  [[ -z $($containers exec $container find /usr/share/zoneinfo -xtype l) ]]
+  right $? 'and each old name leads to a time zone'
 
   # docs/first-device.md gives this lamp another name, also in the made-up house, and its files are inside the image.
   $containers exec $container /opt/orac/bin/orac eval '
