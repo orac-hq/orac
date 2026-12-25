@@ -163,11 +163,15 @@ defmodule Orac.House.Controls do
   defp plain_power(%{power_on: _on, power_off: _off} = uses), do: Map.delete(uses, :power)
   defp plain_power(uses), do: uses
 
+  # Several activities can have the player, eg one that also turns the lights off. The On of the player does the least of them.
   defp start_by_tile(%{power_on: _alone} = uses, %{device: %{id: id, hub: nil}} = one, activities) do
-    activity = Enum.find(activities, &(&1.remote == id and &1.hub == nil))
+    of_it = for %{remote: ^id, hub: nil} = activity <- activities, do: activity
 
-    if activity && Appliance.is?(one, "player"),
-      do: %{uses | power_on: {:push, activity.id}},
+    least =
+      Enum.min_by(of_it, &Enum.count(&1.start, fn step -> not step.plays? end), fn -> nil end)
+
+    if least && Appliance.is?(one, "player"),
+      do: %{uses | power_on: {:push, least.id}},
       else: uses
   end
 

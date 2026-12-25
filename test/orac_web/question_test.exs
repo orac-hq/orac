@@ -46,6 +46,20 @@ defmodule OracWeb.QuestionTest do
                push(%Tile{id: "den/watch-tv", name: "Watch TV", state: :off, asks?: true})
     end
 
+    # Its name does not say that a freezer goes off, or that another room does.
+    test "success: an activity that turns more off names all of that" do
+      night = %Tile{id: "den/night", name: "Good Night", state: :off, asks?: true}
+
+      both = %{night | turns_off?: true, goes_off: ["Den", "Freezer"]}
+      assert %{text: "Turn off Den and Freezer?", answers: answers} = push(both)
+      assert answers == {"No, leave them on", "Yes, turn them off"}
+      assert %{answers: {"No", "Yes, turn them off"}} = push(%{both | state: :on})
+      assert %{text: "Turn off Loft?", answers: @leave_on} = push(%{both | goes_off: ["Loft"]})
+
+      assert %{text: "Start Good Night and turn off Freezer?", answers: {"No", "Yes"}} =
+               push(%{night | goes_off: ["Freezer"]})
+    end
+
     test "failure: what asks nobody has no question, and neither has what is gone" do
       assert push(thing(state: :off, push: :acts)) == nil
       assert Question.new({:push, {"den", "den/gone"}}, [den([])]) == nil

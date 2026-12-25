@@ -310,7 +310,27 @@ defmodule Orac.Files.ExampleTest do
                "remote: tv\nstart:\n  - tv: \"Wake: now\"\nstop:\n  - tv: Off\n"
     end
 
-    test "failure: there is none with nothing to watch, and none for the whole house" do
+    test "success: one for the whole house turns off what plays in each room, and the lights there" do
+      files = %{
+        "home/loft/tv.device" => @tv,
+        "home/loft/lamp.device" => @lamp,
+        "home/den/desk.device" => @desk,
+        "home/shed/kettle.device" => @kettle,
+        "home/attic/tv.device" => "type: samsung-tv\nentity: media_player.attic\n"
+      }
+
+      assert example(files, {:activity, "home"}) == """
+             start:
+               - attic: Off
+               - den/lights: Off
+               - loft: Off
+               - loft/lights: Off
+             """
+
+      assert example(%{"home/shed/kettle.device" => @kettle}, {:activity, "home"}) == nil
+    end
+
+    test "failure: there is none for a room with nothing to watch" do
       files =
         loft(%{
           "lamp.device" => @lamp,
@@ -320,7 +340,6 @@ defmodule Orac.Files.ExampleTest do
         })
 
       assert example(files, {:activity, "home/loft"}) == nil
-      assert example(files, {:activity, "home"}) == nil
     end
   end
 end

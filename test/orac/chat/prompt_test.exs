@@ -238,6 +238,11 @@ defmodule Orac.Chat.PromptTest do
     end
   end
 
+  test "failure: it hears that a part of an activity does not answer" do
+    assert result({:pushed, :off}, :page).content ==
+             "Pushed. A part of it does not answer now. A look at the rooms shows which one."
+  end
+
   test "success: with each message, Claude hears what it can expect of each room", %{test: test} do
     house = start_house(test, rooms: [snug([:roku])])
 

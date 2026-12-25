@@ -64,7 +64,8 @@ defmodule OracWeb.Tiles do
   The tiles of a room among all rooms: the first row of its panel, without what goes on and off (`switches/3`) and without
   what comes after the last room (`last/2`).
 
-  While the kit of the room is silent, only what speaks for itself stays there. A television does not.
+  While the kit of the room is silent, only what speaks for itself stays there, eg an activity with nothing but lamps. A
+  television does not, and neither does an activity that needs it.
   """
   @spec among_rooms([Room.t()], Room.t(), silent()) :: [item()]
   def among_rooms(rooms, room, silent) do
@@ -74,7 +75,8 @@ defmodule OracWeb.Tiles do
   end
 
   defp speaks?(%__MODULE__{thing: %Device{state: state}}), do: state != :no_answer
-  defp speaks?(_activity_or_unknown), do: false
+  defp speaks?(%__MODULE__{thing: %Tile{answering?: answering?}}), do: answering?
+  defp speaks?({:unknown, _word}), do: false
 
   @doc """
   What goes on and off in the same row, eg all lights of the room together. Each of these speaks for itself, so all of them
@@ -247,11 +249,14 @@ defmodule OracWeb.Tiles do
   at, eg a Roku, which has no Off.
   """
   @spec state(Tile.t() | Device.t(), Room.t()) :: Device.state()
-  def state(%Tile{id: id, state: :on} = tile, %Room{remote: %Remote{}} = room)
-      when tile.turns_off?,
-      do: if(id == room.id <> "/off", do: :off, else: :on)
+  def state(%Tile{state: :on} = tile, %Room{remote: %Remote{}} = room),
+    do: if(off?(tile, room), do: :off, else: :on)
 
   def state(%{state: state}, _room), do: state
+
+  @doc "Whether this is the tile that turns the whole room off. An activity can also turn only lamps off."
+  @spec off?(Tile.t(), Room.t()) :: boolean()
+  def off?(%Tile{id: id}, %Room{id: room_id}), do: id == room_id <> "/off"
 
   @doc "The places of these tiles, in their order."
   @spec places([item()]) :: [place()]

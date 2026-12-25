@@ -11,8 +11,8 @@ defmodule Orac.Files do
   only when nobody can read a line that it needs, as `Orac.Files.Fields` says.
   """
 
-  alias Orac.Files.{Activity, Areas, Catalog, Device, Entities, Fields, Fix, InputNames, Mistake}
-  alias Orac.Files.{Panel, Place, Source, Standard, Type, Word}
+  alias Orac.Files.{Activity, Areas, Catalog, Device, Entities, Fields, Fix, Index, InputNames}
+  alias Orac.Files.{Mistake, Panel, Place, Source, Standard, Type, Word}
 
   @typedoc "The text of each file by its path, or the reason why nobody can read it."
   @type files :: %{(path :: String.t()) => String.t() | {:error, File.posix()}}
@@ -70,6 +70,7 @@ defmodule Orac.Files do
         wrong_areas,
         wrong_devices,
         wrong_activities,
+        no_off(read, houses, devices ++ activities),
         InputNames.check(read, devices ++ rooms, inputs),
         wrong_device_panels,
         wrong_activity_panels,
@@ -208,14 +209,6 @@ defmodule Orac.Files do
       end)
 
     with_a_hub = for %Activity{hub: %{}, folder: folder} <- found, uniq: true, do: folder
-
-    never =
-      for {source, {%{stop: [{_step, line} | _more]} = fields, _wrong}} <- read,
-          source.folder in with_a_hub and not is_map_key(fields, :hub) do
-        text = "the Off of the hub turns this room off, so take out stop: and the steps below it"
-        {source, {line, text}}
-      end
-
     taken = for {source, _read} <- read, do: source.id
 
     in_a_room =
@@ -239,8 +232,57 @@ defmodule Orac.Files do
           activity.id not in taken,
           do: activity
 
-    {found ++ by_themselves, wrong ++ never}
+    {found ++ by_themselves, wrong}
   end
+
+  # The steps of the activities that count on the Off of a room, where that room has none, or another one. In a room with a
+  # mistake, a person first reads about that one.
+  defp no_off(read, houses, things) do
+    rooms = for house <- houses, room <- house.rooms, do: room
+    lost = for %{lost?: true, folder: folder} <- things, do: folder
+    whole = Enum.reject(rooms, &(&1.id in lost))
+    devices = for %Device{} = device <- things, do: device
+
+    for {%{kind: :activity} = source, {%{} = fields, _wrong}} <- read,
+        wrong <-
+          rooms_with_no_off(fields[:start], whole, devices ++ rooms, source.folder) ++
+            never_ends(fields[:stop], source, whole),
+        do: {source, wrong}
+  end
+
+  defp rooms_with_no_off(steps, whole, things, folder) do
+    for {{text, word}, line} <- steps || [],
+        Word.plain(word) == "off",
+        {:ok, %Place{off: nil} = room} <- [Index.find(things, text, folder)],
+        room in whole do
+      lights = room.id <> "/lights"
+
+      if Enum.any?(room.devices, &(&1.id == lights)) do
+        path = Index.path(lights, folder)
+        said = "#{text} has no Off, so name its lights, like this: - #{path}: Off"
+        {line, {said, {:word, text, path}}}
+      else
+        {line, "#{text} has no Off, so take this line out"}
+      end
+    end
+  end
+
+  defp never_ends([{_step, line} | _more], %{id: id}, rooms) do
+    for %{activities: activities} = room <- rooms,
+        %{id: ^id, stop: [_ | _]} = activity <- activities,
+        why <- List.wrap(no_end(activity, room)),
+        do: {line, "#{why}, so take out stop: and the steps below it"}
+  end
+
+  defp never_ends(_no_steps, _source, _rooms), do: []
+
+  defp no_end(_activity, %{off: nil}), do: "this room has no Off"
+
+  defp no_end(%{hub: nil}, %{activities: activities}) do
+    if Enum.any?(activities, & &1.hub), do: "the Off of the hub turns this room off"
+  end
+
+  defp no_end(_of_the_hub, _room), do: nil
 
   # ---- The panels
 

@@ -91,6 +91,7 @@ defmodule Orac.EditorExampleTest do
     all = for %{id: id} <- places(context.files), kind <- [:group, :activity], do: {kind, id}
     examples = examples(all, context.files)
     assert List.keymember?(examples, {:group, "home"}, 0)
+    assert List.keymember?(examples, {:activity, "home"}, 0)
     assert List.keymember?(examples, {:activity, "home/kitchen"}, 0)
 
     for {{kind, place}, text} <- examples do

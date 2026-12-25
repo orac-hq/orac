@@ -243,16 +243,16 @@ It stands at the top of the page `Rooms`. If your house has the file `home.orac`
 
 <!-- from the code: lines of an activity -->
 
-| Line         | What you write                 | What it says                                                                                                                                     |
-| ------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `name`       | a word or a name               | Its name on the page.                                                                                                                            |
-| `hub`        | the entity ID of a hub         | The hub that knows the steps of this activity.                                                                                                   |
-| `hub name`   | a word or a name               | The hub's name for the activity.                                                                                                                 |
-| `remote`     | a word or a name               | The device that gets the keys of the remote.                                                                                                     |
-| `input`      | a word or a name               | With a hub: the input of the TV that this activity needs. It counts before the `input` of the player. Orac sends it to a TV that missed the hub. |
-| `start`      | a list below it, eg `- tv: On` | The steps that start it, in their order. Each is a device and a key of it.                                                                       |
-| `stop`       | a list below it, eg `- tv: On` | The steps that end it, in the same way.                                                                                                          |
-| `before off` | a word or a name               | The key that goes out some seconds before the hub turns this activity off.                                                                       |
+| Line         | What you write                 | What it says                                                                                                                                      |
+| ------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`       | a word or a name               | Its name on the page.                                                                                                                             |
+| `hub`        | the entity ID of a hub         | The hub that knows the steps of this activity.                                                                                                    |
+| `hub name`   | a word or a name               | The hub's name for the activity.                                                                                                                  |
+| `remote`     | a word or a name               | The device that gets the keys of the remote.                                                                                                      |
+| `input`      | a word or a name               | With a hub: the input of the TV that this activity needs. It counts before the `input` of the player. Orac sends it to a TV that missed the hub.  |
+| `start`      | a list below it, eg `- tv: On` | The steps that start it, in their order. Each is a device and a key of it. A light, a plug and a group have `On` and `Off`, and a room has `Off`. |
+| `stop`       | a list below it, eg `- tv: On` | The steps that end it, in the same way, but with no room there.                                                                                   |
+| `before off` | a word or a name               | The key that goes out some seconds before the hub turns this activity off.                                                                        |
 
 <!-- end -->
 

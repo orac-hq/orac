@@ -11,24 +11,46 @@ defmodule Orac.House.Tile do
     - `:failed`: the last push did nothing. The next push clears it. A push on what runs already never
       shows this. `Orac.House` says what comes then.
     - `nil`: the tile has no state to show.
+
+    An activity with a TV, a player or a speaker is on by these alone, and its lights do not count. One without them is on
+    while each of its lights and rooms is as it wants them.
+  - `answering?`: whether a push does something now, or finds that all of it is done. While it is `false`, a push gives
+    `{:error, :no_answer}`. What plays in an activity has to answer, and else one light or one other room is enough.
+  - `silent`: the names of what does not answer in it, or did not do its part of the last push, eg `["Kitchen"]` for an
+    activity that turns two rooms off. It is the name of its own room when nothing there answers.
   - `turns_off?`: whether a push does nothing else than turn things off. That is the tile that turns the room off, and an
     activity that has no other step. A room can have none, eg while it has only a Roku.
   - `asks?`: whether a push needs the yes of a person first, because the file of one of its things says so. Without it,
     `Orac.House.push/2` gives `{:error, :asks}`.
-  - `claude_asks?`: whether Claude asks a person before it pushes this: for each tile with `asks?`, and for one that turns
-    things off and starts nothing.
+  - `claude_asks?`: whether Claude asks a person before it pushes this: for each tile with `asks?`, for one that turns a
+    whole room off, and for one that turns off a TV, a player or a speaker and starts nothing.
+  - `goes_off`: what a question before the push names, eg `["Living Room", "Kitchen"]` for an activity that turns both rooms
+    off. A thing is there only while its Off asks first. It is empty when the name of the room or of the tile is enough.
   """
 
   @enforce_keys [:id, :name, :state]
-  defstruct [:id, :name, :state, turns_off?: false, asks?: false, claude_asks?: false]
+  defstruct [
+    :id,
+    :name,
+    :state,
+    answering?: true,
+    silent: [],
+    turns_off?: false,
+    asks?: false,
+    claude_asks?: false,
+    goes_off: []
+  ]
 
   @type state :: :on | :off | :changing | :failed | nil
   @type t :: %__MODULE__{
           id: String.t(),
           name: String.t(),
           state: state(),
+          answering?: boolean(),
+          silent: [String.t()],
           turns_off?: boolean(),
           asks?: boolean(),
-          claude_asks?: boolean()
+          claude_asks?: boolean(),
+          goes_off: [String.t()]
         }
 end

@@ -1,0 +1,8 @@
+# The Off of a room is for what plays there, so its lights have a line of their own.
+start:
+  - living-room: Off
+  - living-room/lights: Off
+  - kitchen: Off
+  - kitchen/lights: Off
+  - kitchen/coffee-machine: Off
+  - outside-lights: Off

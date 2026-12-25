@@ -26,7 +26,9 @@ defmodule Orac.Chat.AloudTest do
     "home/loft/blanket.device" => "type: blanket\nentity: switch.loft_blanket",
     "home/stairs/stairs-light.device" => "type: light\nentity: light.stairs",
     "home/garage/projector.device" =>
-      "type: tv\nhub: remote.garage\nhub name: Projector\nwithout: On, Off"
+      "type: tv\nhub: remote.garage\nhub name: Projector\nwithout: On, Off",
+    "home/activities/good-night.activity" =>
+      "start:\n  - living-room: Off\n  - kitchen: Off\n  - stairs/stairs-light: Off"
   }
 
   @done {:pressed, %{taken: 1, of: 1, end: :all, level: nil}}
@@ -48,6 +50,14 @@ defmodule Orac.Chat.AloudTest do
     test "success: for a whole room, it has only the name of the room", %{rooms: rooms} do
       assert %{device: nil} = line = rooms |> push(@living <> "/off") |> Words.ask(rooms)
       assert Words.question(line) == "Turn off Living Room?"
+    end
+
+    # "Good Night" alone would not say what goes off.
+    test "success: for an activity that turns rooms off, it has the names of all of them", %{
+      rooms: rooms
+    } do
+      assert %{device: nil} = line = rooms |> push("home/good-night") |> Words.ask(rooms)
+      assert Words.question(line) == "Turn off Living Room and Kitchen?"
     end
   end
 
@@ -144,6 +154,9 @@ defmodule Orac.Chat.AloudTest do
     test "success: an activity that only turns things off is an activity", %{rooms: rooms} do
       goodnight = push(rooms, @living <> "/goodnight")
       assert says([{goodnight, {:pushed, :changing}}], rooms) == ["Goodnight is starting."]
+      good_night = push(rooms, "home/good-night")
+      assert says([{good_night, {:pushed, :changing}}], rooms) == ["Good Night is starting."]
+      assert says([{good_night, {:pushed, :on}}], rooms) == ["Good Night is on."]
     end
   end
 
@@ -163,6 +176,23 @@ defmodule Orac.Chat.AloudTest do
 
       loft = {push(rooms, @loft <> "/off"), {:refused, :no_answer}}
       assert says([loft], rooms) == ["No answer from Loft."]
+    end
+
+    # The rest of it can be done, or still be on its way.
+    test "failure: an activity names what does not answer in it, and not its own place", %{
+      rooms: rooms
+    } do
+      good_night = push(rooms, "home/good-night")
+
+      for {silent, says} <- [
+            {["Kitchen"], "No answer from Kitchen."},
+            {["Living Room", "Stairs Light"], "No answer from Living Room and Stairs Light."}
+          ],
+          outcome <- [{:pushed, :off}, {:refused, :no_answer}] do
+        now = change(rooms, "home/good-night", silent: silent)
+        assert says([{good_night, outcome}], now) == [says]
+        assert says([{good_night, {:pushed, :changing}}], now) == ["Good Night is starting."]
+      end
     end
 
     test "failure: a television, a player or a speaker does not take a key", %{rooms: rooms} do
@@ -336,14 +366,12 @@ defmodule Orac.Chat.AloudTest do
       else: %{state: "off", attributes: dims}
   end
 
-  # The rooms after one of the devices has changed.
+  # The rooms after one of the devices, or of the tiles, has changed.
   defp change(rooms, id, changes) do
-    for room <- rooms do
-      devices = for device <- room.devices, do: change_one(device, id, changes)
-      %{room | devices: devices}
-    end
+    change = &Enum.map(&1, fn one -> change_one(one, id, changes) end)
+    for room <- rooms, do: %{room | devices: change.(room.devices), tiles: change.(room.tiles)}
   end
 
-  defp change_one(%{id: id} = device, id, changes), do: struct!(device, changes)
-  defp change_one(device, _id, _changes), do: device
+  defp change_one(%{id: id} = one, id, changes), do: struct!(one, changes)
+  defp change_one(another, _id, _changes), do: another
 end

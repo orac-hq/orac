@@ -333,7 +333,8 @@ defmodule Orac.ChatTest do
                asked().request.messages
     end
 
-    @tag in_house: [activity: "Watch Films"]
+    # Home Assistant says nothing of the first key before the person stops Claude.
+    @tag in_house: [activity: "Watch Films", answers: :by_hand]
     test "success: the keys that have not gone out stay where they are, and Claude hears so", %{
       chat: chat
     } do
@@ -1179,6 +1180,88 @@ defmodule Orac.ChatTest do
   end
 
   # A file can name any key after ask, also one of what runs in the room.
+  describe "an activity that turns rooms off" do
+    @two_rooms plans(%{
+                 "home/The Loft/tv.device" => "type: samsung-tv\nentity: media_player.loft_tv",
+                 "home/The Attic/tv.device" => "type: samsung-tv\nentity: media_player.attic_tv",
+                 "home/The Attic/lamp.device" => "type: light\nentity: light.attic",
+                 "home/activities/good-night.activity" =>
+                   "start:\n  - The Loft: Off\n  - The Attic: Off\n  - the-attic/lamp: Off",
+                 "home/activities/dark.activity" => "start:\n  - the-attic/lamp: Off"
+               })
+    @describetag in_house: [rooms: @two_rooms]
+
+    @on ["remote.loft_tv", "media_player.loft_tv", "remote.attic_tv", "media_player.attic_tv"]
+
+    setup %{house: house} do
+      for entity <- ["light.attic" | @on], do: turns(house, entity, "on")
+      _rooms = House.rooms(house)
+      :ok
+    end
+
+    defp turns(house, entity, says),
+      do: say(house, {:state, entity, %{state: says, attributes: %{}}})
+
+    test "success: the question names the rooms, and a yes turns them off with the lamp", %{
+      house: house,
+      chat: chat
+    } do
+      for answer <- [:no, :yes] do
+        :ok = Chat.say(chat, "Good night", "home/the-loft")
+        calls(asked(), [push("home", "home/good-night")])
+        question = List.last(until(:asking).lines)
+        assert %{kind: :ask, device: nil, way: :off, on?: true} = question
+        assert question.goes_off == ["The Loft", "The Attic"]
+        assert sent() == []
+        :ok = Chat.answer(chat, question.id, answer)
+        answers(asked(), "Good night.")
+        until(:ready)
+      end
+
+      assert for(action <- sent(), do: {action.entity, action.service}) == [
+               {"media_player.loft_tv", "media_player.turn_off"},
+               {"media_player.attic_tv", "media_player.turn_off"},
+               {"light.attic", "light.turn_off"}
+             ]
+
+      # Its line has the mark when all of it is off.
+      for entity <- @on, do: turns(house, entity, "off")
+      _rooms = House.rooms(house)
+      assert [%{result: :doing}] = did(Chat.open(chat))
+      turns(house, "light.attic", "off")
+      _rooms = House.rooms(house)
+      assert [%{result: :ok}] = did(Chat.open(chat))
+    end
+
+    test "failure: when its lamp does not answer, the rooms go off, and the line names the lamp",
+         %{
+           house: house,
+           chat: chat
+         } do
+      turns(house, "light.attic", "unavailable")
+      _rooms = House.rooms(house)
+      :ok = Chat.say(chat, "Good night", "home/the-loft")
+      calls(asked(), [push("home", "home/good-night")])
+      :ok = Chat.answer(chat, List.last(until(:asking).lines).id, :yes)
+      answers(asked(), "Good night.")
+      until(:ready)
+
+      assert for(%{entity: entity} <- sent(), do: entity) ==
+               ["media_player.loft_tv", "media_player.attic_tv"]
+
+      for entity <- @on, do: turns(house, entity, "off")
+      _rooms = House.rooms(house)
+      assert [%{result: :failed, silent: ["Lamp"]}] = did(Chat.open(chat))
+    end
+
+    test "success: one with only lamps goes out at once", %{chat: chat} do
+      :ok = Chat.say(chat, "Make it dark", "home/the-loft")
+      calls(asked(), [push("home", "home/dark")])
+      assert [%{content: "Pushed." <> _}] = results(asked())
+      assert [%{entity: "light.attic", service: "light.turn_off"}] = sent()
+    end
+  end
+
   describe "a key that is no Off, and that asks first" do
     @describetag in_house: [activity: "Watch Films", den: [player: "ask: Play"]]
 

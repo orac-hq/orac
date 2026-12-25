@@ -35,10 +35,12 @@ defmodule Orac.Chat do
   - `:did`: a tile that Claude pushed, or keys that it pressed. `text` has the words of the page, eg `"Volume up × 3"`,
     `room` is the name of the room, and `device` is the name of the device, or `nil` for what runs in the room.
     `result` is `:doing`, and then `:ok` or `:failed`. A push can take 20 seconds, so its result can come after the
-    answer of Claude. `:ok` says that the device has the key, or that the tile is where the push wanted it.
+    answer of Claude. `:ok` says that the device has the key, or that the tile is where the push wanted it. When an
+    activity failed because of a part of it, `silent` has the names of that, eg `["Kitchen"]`. Else it is empty.
   - `:ask`: Claude wants to do something that needs a yes. `way` is how a yes turns `device` in `room`, or the whole room
     when `device` is `nil`: `:off`, or `:on` when a file of the house says that this asks first. It is `nil` when a yes does
-    something else, eg record. Then `text` has the words of the page for it, as in a line of `:did`. `on?` is `false` if the
+    something else, eg record. Then `text` has the words of the page for it, as in a line of `:did`. `goes_off` has the names
+    of what an activity turns off, eg two rooms, and it is empty when `room` or `device` says that. `on?` is `false` if the
     app knew at that moment that the thing was off, and it never changes. The app does not know that of a device behind a
     hub, so there it is `true`. `answer` is `nil` while the app waits. Then it is `:yes`, `:no`, or `:dropped` when nobody
     answered in one minute, the person wrote something new, or it went off meanwhile.
@@ -62,13 +64,15 @@ defmodule Orac.Chat do
               text: String.t(),
               room: String.t(),
               device: String.t() | nil,
-              result: :doing | :ok | :failed
+              result: :doing | :ok | :failed,
+              silent: [String.t()]
             }
           | %{
               id: integer(),
               kind: :ask,
               room: String.t(),
               device: String.t() | nil,
+              goes_off: [String.t()],
               text: String.t(),
               way: :on | :off | nil,
               on?: boolean(),

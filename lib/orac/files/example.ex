@@ -9,7 +9,8 @@ defmodule Orac.Files.Example do
   - The panel of a type has what its things have now, if they have no panel of their own.
   - A group has the lamps and the plugs of its room, and one for the whole house has those of all rooms. A push turns all of
     them on. So a thing that asks first is not there, eg a freezer. One that gets hot is there only if there is nothing else.
-  - An activity has the first player of the room and its TV, or the TV alone, and the steps that turn them on and off.
+  - An activity has the first player of the room and its TV, or the TV alone, and the steps that turn them on and off. One for
+    the whole house turns off what plays in each room, and the lights there.
   """
 
   alias Orac.Files
@@ -29,7 +30,7 @@ defmodule Orac.Files.Example do
 
   @doc """
   The text, or `nil` when there is nothing for such a file, or when it is there already. A plug has no panel, and a room with
-  no TV and no player has no activity. `house` is what `Orac.Files.read/5` makes of the files.
+  no TV and no player gets no activity. `house` is what `Orac.Files.read/5` makes of the files.
   """
   @spec text(what(), Files.files(), house :: Place.t()) :: String.t() | nil
   def text(what, files, house) do
@@ -71,6 +72,17 @@ defmodule Orac.Files.Example do
 
     things = with [] <- Enum.reject(here, & &1.type.off_after), do: here
     if things == [], do: "", else: "type: group\n" <> Text.line("devices", names(things, id))
+  end
+
+  defp new({:activity, id}, _sources, %{id: id, rooms: rooms}) do
+    steps =
+      for %{show?: true} = room <- rooms,
+          off <- [room.off && room.id, lights(room)],
+          off != nil do
+        "  - " <> Text.line(String.replace_prefix(off, id <> "/", ""), "Off")
+      end
+
+    list("start", steps)
   end
 
   defp new({:activity, id}, _sources, house) do
@@ -168,6 +180,9 @@ defmodule Orac.Files.Example do
   end
 
   # ---- An activity
+
+  defp lights(%{id: room, devices: devices}),
+    do: Enum.find_value(devices, &if(&1.id == room <> "/lights", do: &1.id))
 
   defp activity(room, devices) do
     player = Enum.find(devices, &(Device.is?(&1, "player") and :remote in &1.type.blocks))

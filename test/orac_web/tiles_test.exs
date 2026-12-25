@@ -163,10 +163,16 @@ defmodule OracWeb.TilesTest do
     end
 
     test "failure: while the kit of a room is silent, only what speaks for itself stays there" do
-      silent = add(%{@hall | answering?: false}, 0, "hall/tv")
-      silent = with_state(silent, "hall/tv", :no_answer)
+      [watch_tv] = @hall.tiles
+      dark = %Tile{id: "hall/dark", name: "Dark", state: :off, turns_off?: true}
+      silent = %{@hall | answering?: false, tiles: [%{watch_tv | answering?: false}, dark]}
+      silent = silent |> with_state("hall/tv", :no_answer) |> add(0, "hall/tv")
       assert Tiles.among_rooms([silent], silent, []) == []
       assert names(Tiles.switches([silent], silent, [])) == ["Lights"]
+
+      # An activity with only lamps works without the television.
+      with_dark = add(silent, 0, "hall/dark")
+      assert names(Tiles.among_rooms([with_dark], with_dark, [])) == ["Dark"]
     end
 
     # Else a lamp that somebody took to another house is the first thing on the page.

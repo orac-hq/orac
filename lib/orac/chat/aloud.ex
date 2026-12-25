@@ -77,6 +77,10 @@ defmodule Orac.Chat.Aloud do
 
   # ---- What is true after a call
 
+  # A part of an activity did not answer, and nothing else of it is on its way.
+  defp fact(call, {:pushed, state}, rooms, _now) when state in [:off, :failed],
+    do: fact(call, :no_answer, silent(call, rooms))
+
   # An activity has a sentence of its own, because it takes an "is".
   defp fact(call, {:pushed, state}, _rooms, _now) do
     cond do
@@ -109,7 +113,9 @@ defmodule Orac.Chat.Aloud do
        when ending in [:silence, {:refused, :no_answer}],
        do: fact(call, :no_answer, name(call))
 
-  defp fact(call, {:refused, :no_answer}, _rooms, _now), do: fact(call, :no_answer, name(call))
+  defp fact(call, {:refused, :no_answer}, rooms, _now),
+    do: fact(call, :no_answer, silent(call, rooms))
+
   defp fact(_call, _it_needs_no_words, _rooms, _now), do: nil
 
   defp on_or_off(_call, nil, _device, _now), do: nil
@@ -124,6 +130,16 @@ defmodule Orac.Chat.Aloud do
     id = if call.device, do: call.device.id
     %{is: is, name: name, room: call.room, id: id, members: [], until: nil}
   end
+
+  # An activity can turn several rooms off, and only one of them does not answer.
+  defp silent(%{act: :push} = call, rooms) do
+    case Call.tile_now(call, rooms) do
+      %{silent: [_ | _] = names} -> Words.join(names)
+      _it_answers_again_or_is_gone -> name(call)
+    end
+  end
+
+  defp silent(call, _rooms), do: name(call)
 
   defp name(%{device: nil, room: room}), do: room.name
   defp name(%{device: device}), do: device.name
@@ -182,7 +198,7 @@ defmodule Orac.Chat.Aloud do
   defp sentence(%{is: {_what, word}, where: where, until: until}, names),
     do: "#{list(names)} #{word}#{in_rooms(where)}#{if until, do: ", #{until}"}."
 
-  defp list(names), do: names |> Enum.uniq() |> Words.join()
+  defp list(names), do: Words.join(names)
 
   defp in_rooms([]), do: ""
   defp in_rooms(rooms), do: " in #{Words.join(rooms)}"

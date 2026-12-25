@@ -155,6 +155,79 @@ defmodule Orac.Chat.CallTest do
     end
   end
 
+  describe "an activity with lamps, plugs and other rooms" do
+    setup do
+      steps = fn steps -> "start:\n" <> Enum.map_join(steps, "\n", &"  - #{&1}") end
+
+      plans =
+        plans(%{
+          "home/loft/tv.device" => "type: samsung-tv\nentity: media_player.loft_tv",
+          "home/loft/lamp.device" => "type: light\nentity: light.loft",
+          "home/attic/tv.device" => "type: samsung-tv\nentity: media_player.attic_tv",
+          "home/loft/activities/film.activity" => steps.(["tv: On", "lamp: Off"]),
+          "home/loft/activities/party.activity" => steps.(["tv: On", "attic: Off"]),
+          "home/loft/activities/evening.activity" => steps.(["lamp: On"]),
+          "home/loft/activities/leave.activity" => steps.(["loft: Off", "lamp: Off"]),
+          "home/activities/good-night.activity" => steps.(["loft: Off", "attic: Off"]),
+          "home/activities/dark.activity" => steps.(["loft/lights: Off"])
+        })
+
+      state =
+        for plan <- plans, entity <- plan.entities, reduce: %State{linked?: true} do
+          state -> state |> State.hear(entity, %{state: "on", attributes: %{}}) |> elem(1)
+        end
+
+      %{rooms: for(plan <- plans, do: State.room(state, plan))}
+    end
+
+    defp activity(id, rooms),
+      do: %{act: :push} = read("push_tile", %{"tile" => id}, rooms)
+
+    test "success: one that turns a whole room off asks everybody, also in that room", %{
+      rooms: rooms
+    } do
+      for {tile, asks?, names} <- [
+            {"home/loft/film", false, []},
+            {"home/loft/party", true, ["Attic"]},
+            {"home/loft/evening", false, []},
+            {"home/loft/leave", true, ["Loft"]},
+            {"home/good-night", true, ["Loft", "Attic"]},
+            {"home/dark", false, []}
+          ],
+          person <- [{:page, nil}, {:voice, nil}, {:voice, "home/loft"}, {:voice, "home/attic"}] do
+        call = activity(tile, rooms)
+        assert {tile, Call.asks?(call, person)} == {tile, asks?}
+        assert {tile, Call.goes_off(call)} == {tile, names}
+      end
+    end
+
+    # The chat puts several Offs of rooms into one question. This one has a name of its own.
+    test "invariant: none of them is the Off of a room", %{rooms: rooms} do
+      for tile <- ["home/good-night", "home/loft/leave", "home/dark"],
+          do: assert({tile, Call.room_off?(activity(tile, rooms))} == {tile, false})
+
+      assert Call.room_off?(activity("home/loft/off", rooms))
+    end
+
+    # "Good night, but leave the lamp in the loft on."
+    test "success: what comes after one that turns rooms off waits for its answer too", %{
+      rooms: rooms
+    } do
+      input = %{"device" => "home/loft/lamp", "keys" => ["power_on"]}
+      lamp = read("press_keys", input, rooms)
+
+      assert %{act: :press} = lamp
+
+      for tile <- ["home/good-night", "home/loft/party"],
+          person <- [{:page, nil}, {:voice, nil}] do
+        calls = [activity(tile, rooms), lamp]
+        assert Call.in_order(calls, person) == calls
+        # What comes before it does not wait for its answer.
+        assert Call.in_order(Enum.reverse(calls), person) == Enum.reverse(calls)
+      end
+    end
+  end
+
   # Nobody waits behind such a call, and it does not make the others wait.
   test "success: a call that needs a yes comes last, with the later ones of its room" do
     {rooms, _state} = barn_with(%{"switch.barn_freezer" => %{}})

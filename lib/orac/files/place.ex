@@ -53,6 +53,22 @@ defmodule Orac.Files.Place do
   @first ~w(group light switch thermostat fan blind scene door lock vacuum)
   @last ~w(tv player speaker)
 
+  @doc """
+  What the Off of a room turns off, among these devices that have such a key: its TVs, and then its players. A speaker or a
+  receiver goes on to play. But where the room has none of these and no hub, it is each one that an activity there names.
+  """
+  @spec turned_off([Device.t()], [Activity.t()]) :: [Device.t()]
+  def turned_off(devices, activities) do
+    seen = for kind <- ["tv", "player"], one <- devices, Device.is?(one, kind), do: one
+
+    if seen != [] or Enum.any?(activities, & &1.hub) do
+      seen
+    else
+      named = Enum.flat_map(activities, &[&1.remote | for(%{thing: id} <- &1.start, do: id)])
+      for %{id: id} = one <- devices, Device.is?(one, "speaker"), id in named, do: one
+    end
+  end
+
   @doc "The room with what is in it. The first row of its standard panel is its row among all rooms."
   @spec furnish(t(), [Device.t()], [Activity.t()]) :: t()
   def furnish(room, devices, activities) do
@@ -89,14 +105,14 @@ defmodule Orac.Files.Place do
   end
 
   # An activity makes a room go on. A lamp does not, because it has a tile of its own.
-  defp goes_off?(%{activities: []}), do: false
-
   defp goes_off?(room) do
-    Enum.any?(room.activities, & &1.hub) or
-      Enum.any?(room.devices, fn device ->
-        (Device.is?(device, "tv") or Device.is?(device, "player")) and
-          Enum.any?(device.type.keys, &(&1.key == :power_off))
-      end)
+    with_off =
+      Enum.filter(room.devices, &Enum.any?(&1.type.keys, fn key -> key.key == :power_off end))
+
+    case Enum.filter(room.activities, &Activity.plays?/1) do
+      [] -> false
+      activities -> Enum.any?(activities, & &1.hub) or turned_off(with_off, activities) != []
+    end
   end
 
   defp ids(things), do: Enum.map(things, & &1.id)

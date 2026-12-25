@@ -5,9 +5,9 @@ defmodule Orac.House.Room do
   - `id`: the handle for the calls in `Orac.House`, eg `"home/living-room"`. It is the path of its folder.
   - `name`: the name on the screen, eg `"Living Room"`.
   - `answering?`: whether the app can reach what plays in the room, eg its hub or its television. While it is `false`,
-    the app refuses each push on a tile of `tiles` and each key of a TV, a player or a speaker, and the other fields hold
-    what it last knew. A light, a plug and a group say for themselves whether they answer. In a room with nothing else, and
-    in one that is not set up yet, it says whether Home Assistant answers.
+    the app refuses each key of a TV, a player or a speaker, and the other fields hold what it last knew. A light, a plug
+    and a group say for themselves whether they answer, and so does a tile of `tiles`. In a room with nothing else, in one
+    that is not set up yet, and for the whole house, it says whether Home Assistant answers.
   - `linked?`: whether Home Assistant answers. It is the same in every room. While it is `true` and the room does not answer,
     only the kit of that room is away, eg its hub.
   - `tiles`: what a person can do here, in order: the activities, and then the tile that turns the room off. It is empty in

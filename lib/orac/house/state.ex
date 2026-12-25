@@ -10,6 +10,14 @@ defmodule Orac.House.State do
   A light, a plug and a group answer for themselves, also in a room that does not answer. `Orac.House.OnOff` works out
   what they do, and `wanted` has what a person asked of them.
 
+  A push on an activity can have several parts, as `Orac.House.Tiles` says: its own steps, the Off of other rooms, and lights
+  that go on or off. Each part does what a push on its own tile does, and one that does not answer stops no other one. But
+  when the activity cannot start what plays in it, nothing else happens either. While an activity runs, its tile says
+  nothing about its lights. A tile with nothing that runs is on when each of its parts is as it wants it.
+
+  Several activities can be on by the same reports, eg those of two players on one television. Then the one counts that a
+  person started last (`started`). With none of these, it is the one that fits best.
+
   A hub does one thing at a time, and Home Assistant can drop a push that comes meanwhile. So the app
   keeps that push until the hub is free, and only the newest one: a room ends in what a person pushed
   last, and does nothing else on the way there.
@@ -104,6 +112,7 @@ defmodule Orac.House.State do
             paused: MapSet.new(),
             off: %{},
             used: MapSet.new(),
+            started: [],
             wanted: %{},
             on_since: %{},
             over: %{}
@@ -178,8 +187,12 @@ defmodule Orac.House.State do
   @type about ::
           String.t() | {:off | :last_word, remote :: String.t()} | {:wanted, entity :: String.t()}
 
+  @typedoc "An activity that a person started, beside another one of its room. `on` says when it is on, as in its tile."
+  @type started :: %{id: String.t(), entity: String.t(), on: term()}
+
   @typedoc """
-  What the app knows. `used` has the hubs in whose room somebody used something else since the last push.
+  What the app knows. `used` has the hubs in whose room somebody used something else since the last push. `started` has the
+  activities that a person started and that have not ended, the newest one first.
 
   `on_since` has since when each light and each plug is on. `over` has the same moment of each one that got its "off" because
   its time was over. One that was away after that, or that nobody could reach, is not in it: it gets its "off" again.
@@ -192,6 +205,7 @@ defmodule Orac.House.State do
           paused: MapSet.t({remote :: String.t(), device :: String.t() | nil}),
           off: %{(remote :: String.t()) => off()},
           used: MapSet.t(remote :: String.t()),
+          started: [started()],
           wanted: Wanted.t(),
           on_since: OnOff.on_since(),
           over: OnOff.on_since()
@@ -245,7 +259,7 @@ defmodule Orac.House.State do
     on_since = OnOff.on_since(state.on_since, entity, report)
     over = if heard.away?, do: Map.delete(state.over, entity), else: state.over
     state = %{state | paused: paused, wanted: wanted, on_since: on_since, over: over}
-    go_on(state, entity, report)
+    state |> drop_ended() |> go_on(entity, report)
   end
 
   @doc """
@@ -303,13 +317,23 @@ defmodule Orac.House.State do
     end
   end
 
-  # What is on its way already has had its yes.
   defp tile_asks?(state, plan, tile_id) do
     case Plan.tile(plan, tile_id) do
-      {:ok, %{asks?: true} = tile} -> shown(state, plan, tile) != :changing
-      _it_never_asks_or_is_gone -> false
+      {:ok, tile} ->
+        tile = for_the_end(state, plan, tile)
+        Enum.any?(tile.parts, &part_asks?(&1, state, plan, tile))
+
+      {:error, :unknown_tile} ->
+        false
     end
   end
+
+  # What is on its way already has had its yes.
+  defp part_asks?(:own, state, plan, tile),
+    do: tile.asks? and own_state(state, plan, tile) != :changing
+
+  defp part_asks?({:room, room}, state, _plan, _tile), do: tile_asks?(state, room, room.place.off)
+  defp part_asks?({thing, key}, state, _plan, _tile), do: OnOff.asks?(thing, key, state)
 
   # Nobody has to answer a question about something that does not work now.
   defp only_after_yes({:ok, _actions, _state}, true), do: {:error, :asks}
@@ -319,20 +343,89 @@ defmodule Orac.House.State do
   defp with_wanted(_state, {:error, reason}), do: {:error, reason}
 
   defp push_tile(state, plan, tile_id) do
-    state = use_room(state, plan, tile_id)
+    with {:ok, tile} <- Plan.tile(plan, tile_id) do
+      tile = for_the_end(state, plan, tile)
 
-    with {:ok, tile} <- Plan.tile(plan, tile_id),
-         :ok <- room_answers(state, plan),
-         :ok <- tile_answers(state, tile),
-         tile = for_the_end(state, plan, tile),
-         shown = shown(state, plan, tile),
-         {:ok, actions, pushed} <- do_push(state, tile, shown) do
-      {:ok, beside(state, tile, shown) ++ actions, pushed}
+      {sent, pushed, wrong} =
+        Enum.reduce(tile.parts, {[], state, []}, fn part, {sent, state, wrong} ->
+          case push_part(part, sent, state, plan, tile) do
+            {:ok, sent, state} -> {sent, state, wrong}
+            {:error, reason} -> {sent, state, wrong ++ [{part, reason}]}
+          end
+        end)
+
+      case wrong do
+        [{:own, reason} | _others] when tile.runs? -> {:error, reason}
+        [{_part, reason} | _others] when length(wrong) == length(tile.parts) -> {:error, reason}
+        _something_went_out -> {:ok, sent, pushed}
+      end
     end
   end
 
+  # `sent` has the actions of the parts before this one.
+  defp push_part(:own, sent, state, plan, tile) do
+    state = use_room(state, plan, tile.id)
+
+    with :ok <- own_answers(state, plan, tile),
+         shown = own_state(state, plan, tile),
+         {:ok, actions, pushed} <- do_push(state, tile, shown) do
+      {:ok, sent ++ beside(state, tile, shown) ++ actions, start_counts(pushed, plan, tile)}
+    end
+  end
+
+  # A TV gets its Off once, because a second one can turn it on. A room that does not answer can be off already.
+  defp push_part({:room, room} = part, sent, state, plan, tile) do
+    case push_tile(state, room, room.place.off) do
+      {:ok, actions, state} -> {:ok, sent ++ (actions -- sent), state}
+      error -> if so_far(part, state, plan, tile) == :on, do: {:ok, sent, state}, else: error
+    end
+  end
+
+  # The last word counts for a light that a room before this part turns on.
+  defp push_part({thing, key}, sent, state, _plan, _tile) do
+    with {:ok, actions, state} <- with_wanted(state, OnOff.key(thing, key, state)) do
+      now = for %{entity: entity} <- actions, do: entity
+      {:ok, Enum.reject(sent, &(&1.entity in now)) ++ actions, state}
+    end
+  end
+
+  # What a person started last counts only beside another activity that can be on at the same time.
+  defp start_counts(state, plan, %{runs?: true, id: id} = tile) do
+    others =
+      for one <- plan.activities, one.id != id, {:ok, other} = Plan.tile(plan, one.id), do: other
+
+    if tile.on != nil and Enum.any?(others, &both_on?(&1, tile)) do
+      before = Enum.reject(state.started, &(&1.id == id))
+      %{state | started: [Map.take(tile, [:id, :entity, :on]) | before]}
+    else
+      state
+    end
+  end
+
+  defp start_counts(state, _plan, _nothing_runs), do: state
+
+  # A hub runs one of its activities at a time.
+  defp both_on?(%{entity: hub, on: {:activity, one}}, %{entity: hub, on: {:activity, another}}),
+    do: one == another
+
+  defp both_on?(%{on: on}, _another), do: on != nil
+
+  # Those that are on their way, or that are on by what each device said last.
+  defp drop_ended(state) do
+    started =
+      Enum.filter(state.started, fn %{id: id, entity: entity, on: on} ->
+        match?({:tile, %{id: ^id}, _progress}, newest(state, entity)) or
+          case on do
+            {:all, conditions} -> Enum.all?(conditions, &said?(state, &1))
+            of_a_hub -> reported(of_a_hub, state.heard[entity]) != :off
+          end
+      end)
+
+    %{state | started: started}
+  end
+
   # An activity can have steps of its own for its end. Then those turn the room off.
-  defp for_the_end(state, plan, %{stops: stops} = off) do
+  defp for_the_end(state, plan, %{stops: stops} = off) when stops != %{} do
     with {:ok, %{id: id}, _progress} <- activity(state, plan),
          %{^id => stop} <- stops do
       Map.merge(off, stop)
@@ -572,9 +665,10 @@ defmodule Orac.House.State do
       end)
 
     next = Map.filter(state.next, fn {_hub, tile} -> tile.id in tiles end)
+    started = Enum.filter(state.started, &(&1.id in tiles))
     lit = for plan <- plans, thing <- plan.on_off, entity <- OnOff.entities(thing), do: entity
     {wanted, over} = {Map.take(state.wanted, lit), Map.take(state.over, lit)}
-    %{state | asked: asked, next: next, wanted: wanted, over: over}
+    %{state | asked: asked, next: next, started: started, wanted: wanted, over: over}
   end
 
   @doc "When the next light or plug goes off by itself, because its file has `off after`. It is `nil` when none does."
@@ -635,15 +729,15 @@ defmodule Orac.House.State do
   end
 
   @doc """
-  Every room as a screen shows it. The whole house is there only while something is in it. A room with nothing in it comes
-  after all others, also when a file names it first.
+  Every room as a screen shows it. The whole house is there only while it has a tile or a device. A room with nothing in it
+  comes after all others, also when a file names it first.
   """
   @spec rooms(t(), [Plan.t()]) :: [Room.t()]
   def rooms(state, plans) do
     rooms =
       for %{place: %{show?: true}} = plan <- plans,
           room = room(state, plan),
-          not room.house? or room.devices != [],
+          not room.house? or room.tiles != [] or room.devices != [],
           do: room
 
     Enum.sort_by(rooms, &(&1.panel.rows == []))
@@ -658,15 +752,15 @@ defmodule Orac.House.State do
   end
 
   @doc """
-  The remote of each activity of a room, as if that activity ran and each of its keys worked. One that only turns something
-  off never runs, so it has no key.
+  The remote of each activity of a room, as if that activity ran and each of its keys worked. One in which nothing plays
+  never runs, so it has no key.
   """
   @spec remotes(t(), Plan.t()) :: [Remote.t()]
   def remotes(state, plan) do
     plan = there(state, plan)
 
     never_on =
-      for %{turns_off?: true, id: id, name: name} <- plan.tiles,
+      for %{runs?: false, id: id, name: name} <- plan.tiles,
           id != plan.place.off,
           do: %Remote{id: id, name: name, state: :on, keys: []}
 
@@ -989,7 +1083,7 @@ defmodule Orac.House.State do
 
   # What goes out with a push on an activity of a hub, for the devices that the hub does not reach. While an "off" is on its
   # way, a second key for off can turn a television on.
-  defp beside(_state, %{turns_off?: true}, :changing), do: []
+  defp beside(_state, %{runs?: false}, :changing), do: []
 
   defp beside(state, %{beside: steps}, _shown) do
     for %{condition: condition, action: action} <- steps, holds?(state, condition), do: action
@@ -1008,7 +1102,7 @@ defmodule Orac.House.State do
     cond do
       shown in [:on, :changing] and not again?(state, tile, shown) -> {:ok, [], state}
       shown == :on -> {:ok, actions, state}
-      tile.turns_off? and wakes?(state, room) -> {:ok, actions, look_out(state, tile, actions)}
+      not tile.runs? and wakes?(state, room) -> {:ok, actions, look_out(state, tile, actions)}
       actions == [] and so?(state, tile) -> {:ok, [], end_push(state, room)}
       actions == [] -> {:error, :no_answer}
       tile.on == nil and later == [] -> {:ok, actions, end_push(state, room)}
@@ -1254,7 +1348,7 @@ defmodule Orac.House.State do
   # A person who turns a device of the room off does not want what is on its way there. An "off" that is on its way
   # goes on.
   defp turn_off(state, :power_off, %{id: room} = plan) do
-    off = Enum.find(plan.tiles, &match?(%{turns_off?: true, stops: _of_the_whole_room}, &1))
+    off = Enum.find(plan.tiles, &match?(%{stops: _of_the_whole_room, steps: _with_no_hub}, &1))
 
     case state.asked[room] do
       {waits, _off, _awake} when waits in @after_a_wake ->
@@ -1313,17 +1407,26 @@ defmodule Orac.House.State do
 
   defp ask(state, entity, request), do: %{state | asked: Map.put(state.asked, entity, request)}
 
-  # One hub or one device that answers is enough. A room with nothing in it yet answers as soon as Home Assistant does.
-  defp room_answers(%{linked?: true}, %{answers: []}), do: :ok
+  # An activity for the whole house has things of other rooms, and each of them answers for itself.
+  defp room_answers(%{linked?: true}, %{house?: true}), do: :ok
+  defp room_answers(state, plan), do: here_answers(state, plan)
 
-  defp room_answers(state, %{answers: answers}) do
+  # One hub or one device that answers is enough. A room with nothing in it yet answers as soon as Home Assistant does.
+  defp here_answers(%{linked?: true}, %{answers: []}), do: :ok
+
+  defp here_answers(state, %{answers: answers}) do
     if Enum.any?(answers, &(answers(state, &1) == :ok)), do: :ok, else: {:error, :no_answer}
   end
 
   # A speaker can play music while nothing else in its room answers. So its own answer is enough for its keys.
   defp thing_answers(state, plan, %{is: is, player: player}) do
-    with {:error, _reason} = no_answer <- room_answers(state, plan),
+    with {:error, _reason} = no_answer <- here_answers(state, plan),
          do: if("speaker" in is, do: answers(state, player), else: no_answer)
+  end
+
+  # A hub that is away takes no push, also while another device in its room answers.
+  defp own_answers(state, plan, tile) do
+    with :ok <- room_answers(state, plan), do: tile_answers(state, tile)
   end
 
   defp tile_answers(_state, %{steps: _of_a_room_that_answers}), do: :ok
@@ -1370,18 +1473,144 @@ defmodule Orac.House.State do
 
   defp answers(_state, _entity), do: {:error, :no_answer}
 
-  defp tile(state, plan, tile) do
+  defp tile(state, plan, %{id: id} = tile) do
+    asks? = tile_asks?(state, plan, id)
+
     %Tile{
-      id: tile.id,
+      id: id,
       name: tile.name,
       state: shown(state, plan, tile),
+      answering?: answering?(state, plan, id),
+      silent: tile.parts |> Enum.flat_map(&silent(&1, state, plan, tile)) |> Enum.uniq(),
       turns_off?: tile.turns_off?,
-      asks?: tile_asks?(state, plan, tile.id),
-      claude_asks?: tile.claude_asks?
+      asks?: asks?,
+      claude_asks?: asks? or tile.claude_asks?,
+      goes_off: goes_off(state, plan, for_the_end(state, plan, tile))
     }
   end
 
-  defp shown(state, plan, tile), do: shown(state, plan, tile, newest(state, tile.entity))
+  # Whether a push does something now, or finds that all of it is done.
+  defp answering?(state, plan, tile_id),
+    do: push_tile(state, plan, tile_id) != {:error, :no_answer}
+
+  # The names of what does not answer in a part, or did not do what a push asked of it. When nothing in the room of the tile
+  # answers, that is the name of the room.
+  defp silent(:own, state, plan, tile) do
+    so_far = own_state(state, plan, tile)
+    steps = Map.get(tile, :steps, [])
+    away = Enum.reject(steps, &step_answers?(state, &1))
+
+    cond do
+      so_far == :on -> []
+      not plan.house? and own_answers(state, plan, tile) != :ok -> [plan.name]
+      away != [] -> for %{action: action} <- away, do: Plan.name_of(plan, action)
+      so_far != :failed and answering?(state, plan, tile.id) -> []
+      plan.house? -> for %{action: action} <- steps, do: Plan.name_of(plan, action)
+      true -> [plan.name]
+    end
+  end
+
+  defp silent(part, state, plan, tile),
+    do:
+      if(so_far(part, state, plan, tile) in [:no_answer, :failed],
+        do: [part_name(part)],
+        else: []
+      )
+
+  defp part_name({:room, room}), do: room.name
+  defp part_name({thing, _key}), do: thing.name
+
+  # One device can have two entities: one takes the keys, and the other one says what they did.
+  defp step_answers?(state, %{condition: condition, action: %{entity: entity}}) do
+    says =
+      case condition do
+        {:can_turn_on, player} -> player
+        {_what, {player, _states}, _more} -> player
+        {entity, _states} -> entity
+      end
+
+    Enum.all?([entity, says], &(answers(state, &1) == :ok))
+  end
+
+  # The names for a question before the push: each room that goes off, and each thing that asks before its Off. The tile's own
+  # room is there only beside those, because the question of today already names it. The whole house has no such name.
+  defp goes_off(state, plan, %{parts: parts} = tile) do
+    rooms = for {:room, room} <- parts, do: room.name
+
+    things =
+      for {thing, :power_off} <- parts, OnOff.asks?(thing, :power_off, state), do: thing.name
+
+    own =
+      cond do
+        :own not in parts or tile.runs? -> []
+        plan.house? -> for %{action: action} <- tile.steps, do: Plan.name_of(plan, action)
+        rooms ++ things == [] -> []
+        true -> [plan.name]
+      end
+
+    Enum.uniq(own ++ rooms ++ things)
+  end
+
+  # How far a tile is, as a screen shows it.
+  defp shown(state, plan, %{runs?: true} = tile) do
+    case own_state(state, plan, tile) do
+      :on -> if fits_best?(state, plan, tile), do: :on, else: :off
+      so_far -> so_far
+    end
+  end
+
+  # The other parts of an Off are only in `stops`.
+  defp shown(state, plan, %{parts: [:own]} = tile), do: own_state(state, plan, tile)
+
+  defp shown(state, plan, %{parts: parts} = tile) do
+    all = for part <- parts, so_far = so_far(part, state, plan, tile), uniq: true, do: so_far
+
+    cond do
+      all == [] -> nil
+      :off in all -> :off
+      :changing in all -> :changing
+      all in [[:on], [:failed]] -> hd(all)
+      true -> :off
+    end
+  end
+
+  # How far one part of a push is. It is `:on` when all is as the push wants it, and `nil` when nobody knows.
+  defp so_far(:own, state, plan, tile), do: own_state(state, plan, tile)
+
+  # A TV that goes away with its Off is off, also when nothing else in its room answers.
+  defp so_far({:room, room}, state, _plan, _tile) do
+    {:ok, off} = Plan.tile(room, room.place.off)
+
+    case own_state(state, %{room | answers: []}, off) do
+      :on -> :on
+      so_far -> if answering?(state, room, off.id), do: so_far, else: :no_answer
+    end
+  end
+
+  defp so_far({thing, key}, state, _plan, _tile), do: OnOff.step(thing, key, state)
+
+  # The activities of a plan stand in the order in which they fit. Two of them with nothing in common can both be on.
+  defp fits_best?(state, plan, %{id: id, on: on}) do
+    alike =
+      for one <- plan.activities,
+          {:ok, tile} = Plan.tile(plan, one.id),
+          alike?(tile.on, on),
+          own_state(state, plan, tile) == :on,
+          do: tile.id
+
+    case Enum.find(state.started, &(&1.id in alike)) do
+      nil -> List.first(alike, id) == id
+      started -> started.id == id
+    end
+  end
+
+  defp alike?({:all, some}, {:all, others}),
+    do: Enum.any?(some, fn {_entity, states} = one -> "on" in states and one in others end)
+
+  defp alike?(on, another), do: on == another
+
+  # How far a tile is with what it does itself.
+  defp own_state(state, plan, tile), do: own_state(state, plan, tile, newest(state, tile.entity))
 
   # What a person asked for last, as far as it is not done.
   defp newest(state, entity) do
@@ -1393,17 +1622,17 @@ defmodule Orac.House.State do
     end
   end
 
-  defp shown(_state, _plan, %{id: id}, {:tile, %{id: id}, progress}), do: progress
-  defp shown(_state, _plan, %{on: nil}, _request), do: nil
-  defp shown(_state, _plan, _tile, {:tile, _other, :changing}), do: :off
+  defp own_state(_state, _plan, %{id: id}, {:tile, %{id: id}, progress}), do: progress
+  defp own_state(_state, _plan, %{on: nil}, _request), do: nil
+  defp own_state(_state, _plan, _tile, {:tile, _other, :changing}), do: :off
 
   # A room that does not answer keeps what it said last.
-  defp shown(state, plan, %{on: {:all, conditions}}, _request) do
+  defp own_state(state, plan, %{on: {:all, conditions}}, _request) do
     so? = if room_answers(state, plan) == :ok, do: &holds?/2, else: &said?/2
     if Enum.all?(conditions, &so?.(state, &1)), do: :on, else: :off
   end
 
-  defp shown(state, _plan, tile, _request), do: reported(tile.on, state.heard[tile.entity])
+  defp own_state(state, _plan, tile, _request), do: reported(tile.on, state.heard[tile.entity])
 
   # With a late last word, the activity counts as started. The hub names it as the one that runs from the first word on.
   defp reported(on, %{last_word: :late} = hub), do: reported(on, end_start(hub))
@@ -1522,8 +1751,8 @@ defmodule Orac.House.State do
       else: []
   end
 
-  # The activity that starts or runs. In a room with a hub, a person can have an activity with steps on beside the one of
-  # the hub. Then the one that starts counts.
+  # The activity that starts or runs. Two with nothing in common can be on, eg one with steps beside the one of a hub. Then
+  # the one that starts counts, and after that the one that a person started last.
   defp activity(state, plan) do
     running =
       for %{id: id} = controls <- plan.activities,
@@ -1532,7 +1761,12 @@ defmodule Orac.House.State do
           shown in [:changing, :on],
           do: {controls, shown}
 
-    case List.keyfind(running, :changing, 1, List.first(running)) do
+    newest =
+      Enum.find_value(state.started, fn %{id: id} ->
+        Enum.find(running, fn {controls, _shown} -> controls.id == id end)
+      end)
+
+    case List.keyfind(running, :changing, 1, newest || List.first(running)) do
       nil -> {:error, :nothing_runs}
       {controls, shown} -> {:ok, controls, shown}
     end

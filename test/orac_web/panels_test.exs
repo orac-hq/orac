@@ -453,7 +453,8 @@ defmodule OracWeb.PanelsTest do
         for device <- room.devices,
             do: if(device.id in ids, do: %{device | state: :no_answer, keys: []}, else: device)
 
-      %{room | answering?: false, devices: devices}
+      tiles = for tile <- room.tiles, do: %{tile | answering?: false}
+      %{room | answering?: false, devices: devices, tiles: tiles}
     end
 
     test "success: all of them together stand above the lamps, between darker and brighter" do

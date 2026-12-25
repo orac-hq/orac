@@ -1061,8 +1061,6 @@ defmodule Orac.FilesTest do
           {"remote: rokku", "there is no rokku here. Is it bedroom/roku?"},
           {"remote: bedroom/roku\nstrat:\n  - bedroom/roku: Home",
            "an activity has no line strat. Is it start?"},
-          {"hub: remote.a\nhub name: Party\nstart:\n  - bedroom/roku: Home",
-           "the hub knows the steps of this activity, so take them out here"},
           {"hub: remote.a\nhub name: Party\nbefore off: Back",
            "write the line remote: too, because this key goes to that device"},
           {"hub: remote.a\nhub name: Party\nremote: bedroom/roku\nbefore off: Backk",
@@ -1084,10 +1082,10 @@ defmodule Orac.FilesTest do
            "with no hub, this key is a step under stop:, like this: - tv: Back"}
         ] do
       test "failure: an activity says what it cannot do: #{inspect(line)}" do
-        files = %{"home/activities/party.activity" => "name: Party\n" <> unquote(line) <> "\n"}
-        [message] = read(change(files)).messages
+        path = "home/garden/activities/party.activity"
+        [message] = read(change(%{path => "name: Party\n" <> unquote(line) <> "\n"})).messages
 
-        assert message =~ ~r/^activities\/party\.activity, line \d: /
+        assert message =~ ~r/^garden\/activities\/party\.activity, line \d: /
         assert String.ends_with?(message, ": " <> unquote(says))
       end
     end
@@ -1115,7 +1113,7 @@ defmodule Orac.FilesTest do
           {"home/anywhere/a.device", "type: group\nall: blankt", "all: blanket"},
           {"home/anywhere/a.device", "type: group\ndevices: bedroom/blanket, garden/fary-lights",
            "devices: bedroom/blanket, garden/fairy-lights"},
-          {"home/activities/a.activity", "remote: rokku", "remote: bedroom/roku"},
+          {"home/garden/activities/a.activity", "remote: rokku", "remote: bedroom/roku"},
           {"home/activities/a.activity", "start:\n  - bedroom/roku: Hom",
            "  - bedroom/roku: Home"},
           {"meta/types/a.device", "can: power, brightnes", "can: power, brightness"},
@@ -1146,23 +1144,6 @@ defmodule Orac.FilesTest do
     defp right_lines(path, text) do
       {_houses, mistakes} = Files.read(change(%{path => text}))
       for mistake <- mistakes, Mistake.path(mistake) == path, do: mistake.fix
-    end
-
-    # In such a room, one push on Off turns all of it off, and the hub does that.
-    test "failure: in a room with a hub, an activity with steps for its end says that they never go out" do
-      evening = "start:\n  - bedroom/roku: Home\nstop:\n  - bedroom/roku: Back\n"
-      hub = "hub: remote.loft\nhub name: Listen\n"
-
-      files = %{
-        "home/loft/activities/evening.activity" => evening,
-        "home/loft/activities/listen.activity" => hub,
-        "home/garage/activities/evening.activity" => evening
-      }
-
-      assert read(change(files)).messages == [
-               "loft/activities/evening.activity, line 4: the Off of the hub turns this room off, " <>
-                 "so take out stop: and the steps below it"
-             ]
     end
 
     test "failure: an address that no browser can open is no address" do

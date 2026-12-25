@@ -10,6 +10,7 @@ defmodule OracWeb.Question do
   more (`keep/2`). So a yes never does something else than its words say.
   """
 
+  alias Orac.Chat.Words
   alias Orac.House
   alias Orac.House.{Device, Key, Remote, Room, Tile}
   alias OracWeb.{FileQuestion, Tiles}
@@ -48,11 +49,8 @@ defmodule OracWeb.Question do
       %Tiles{thing: %Device{push: :asks} = device} ->
         turn(about, way(:power, device), device.name, device.off?)
 
-      %Tiles{thing: %Tile{asks?: true, turns_off?: true}, state: state, of: {room_id, _id}} ->
-        turn(about, :off, Enum.find(rooms, &(&1.id == room_id)).name, state == :on)
-
-      %Tiles{thing: %Tile{asks?: true, name: name, state: state}} ->
-        other(about, name, state == :on)
+      %Tiles{thing: %Tile{asks?: true} = tile, state: state, of: {room_id, _id}} ->
+        of_tile(about, tile, Enum.find(rooms, &(&1.id == room_id)), state == :on)
 
       _it_asks_nobody_or_is_gone ->
         nil
@@ -80,17 +78,34 @@ defmodule OracWeb.Question do
 
   @doc """
   The words for the two answers. `way` is how a yes turns the thing, or `nil` when it does something else. `off?` is whether
-  the app knows that the thing is off.
+  the app knows that the thing is off. `several?` is for an activity that turns more than one thing off.
   """
-  @spec answers(way :: :on | :off | nil, off? :: boolean()) :: answers()
-  def answers(:off, false), do: {"No, leave it on", "Yes, turn it off"}
-  def answers(:off, true), do: {"No", "Yes, turn it off"}
-  def answers(:on, true), do: {"No, leave it off", "Yes, turn it on"}
-  def answers(:on, false), do: {"No", "Yes, turn it on"}
-  def answers(nil, _off?), do: {"No", "Yes"}
+  @spec answers(way :: :on | :off | nil, off? :: boolean(), several? :: boolean()) :: answers()
+  def answers(way, off?, several? \\ false)
+  def answers(:off, false, false), do: {"No, leave it on", "Yes, turn it off"}
+  def answers(:off, true, false), do: {"No", "Yes, turn it off"}
+  def answers(:off, false, true), do: {"No, leave them on", "Yes, turn them off"}
+  def answers(:off, true, true), do: {"No", "Yes, turn them off"}
+  def answers(:on, true, _several?), do: {"No, leave it off", "Yes, turn it on"}
+  def answers(:on, false, _several?), do: {"No", "Yes, turn it on"}
+  def answers(nil, _off?, _several?), do: {"No", "Yes"}
 
-  defp turn(about, way, name, off?),
-    do: %__MODULE__{about: about, text: "Turn #{way} #{name}?", answers: answers(way, off?)}
+  # An activity can turn more off than its own room. Then the question has all these names.
+  defp of_tile(about, %{turns_off?: true, goes_off: []}, room, on?),
+    do: turn(about, :off, room.name, on?)
+
+  defp of_tile(about, %{turns_off?: true, goes_off: names}, _room, on?),
+    do: turn(about, :off, Words.join(names), on?, match?([_, _ | _], names))
+
+  defp of_tile(about, %{name: name, goes_off: []}, _room, on?), do: other(about, name, on?)
+
+  defp of_tile(about, %{name: name, goes_off: names}, _room, on?),
+    do: other(about, Words.and_off(name, names), on?)
+
+  defp turn(about, way, name, off?, several? \\ false) do
+    answers = answers(way, off?, several?)
+    %__MODULE__{about: about, text: "Turn #{way} #{name}?", answers: answers}
+  end
 
   defp other(about, words, now),
     do: %__MODULE__{about: about, text: "#{words}?", answers: answers(nil, false), now: now}

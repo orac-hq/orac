@@ -1,0 +1,5 @@
+# Orac knows how to start the Apple TV and its TV. So only the rest stands here.
+remote: apple-tv
+start:
+  - worktop: On
+  - coffee-machine: On

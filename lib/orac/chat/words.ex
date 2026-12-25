@@ -28,6 +28,7 @@ defmodule Orac.Chat.Words do
       kind: :ask,
       room: room.name,
       device: device && device.name,
+      goes_off: Call.goes_off(call),
       text: Call.text(call),
       way: Call.way(call),
       on?: not Call.off?(call, rooms),
@@ -41,10 +42,19 @@ defmodule Orac.Chat.Words do
   """
   @spec question(Chat.line() | [Chat.line(), ...]) :: String.t()
   def question([ask]), do: question(ask)
-  def question([_ | _] = asks), do: "Turn off #{join(for ask <- asks, do: ask.room)}?"
+  def question([_ | _] = asks), do: "Turn off #{asks |> Enum.flat_map(&whole/1) |> join()}?"
+  def question(%{way: nil, goes_off: [_ | _] = names} = ask), do: "#{and_off(ask.text, names)}?"
   def question(%{way: nil} = ask), do: "#{ask.text}#{on(ask)} in #{ask.room}?"
-  def question(%{way: way, device: nil} = ask), do: "Turn #{way} #{ask.room}?"
+  def question(%{way: way, device: nil} = ask), do: "Turn #{way} #{ask |> whole() |> join()}?"
   def question(%{way: way} = ask), do: "Turn #{way} #{ask.device} in #{ask.room}?"
+
+  @doc "What an activity does that starts something and turns something else off, eg `\"Start Party and turn off Kitchen\"`."
+  @spec and_off(activity :: String.t(), names :: [String.t(), ...]) :: String.t()
+  def and_off(activity, names), do: "Start #{activity} and turn off #{join(names)}"
+
+  # What goes off with a whole room, or with an activity.
+  defp whole(%{goes_off: []} = ask), do: [ask.room]
+  defp whole(%{goes_off: names}), do: names
 
   defp on(%{device: nil}), do: ""
   defp on(%{device: device}), do: " on #{device}"
@@ -60,10 +70,19 @@ defmodule Orac.Chat.Words do
   def after_no(:on, false), do: "Not turned on"
   def after_no(nil, _off?), do: "Not done"
 
-  @doc "What a line is about: a whole room, or one device in it."
+  @doc "What a line is about: a whole room, or one device in it. For an activity that turns more off, it is all of that."
   @spec place(Chat.line()) :: String.t()
+  def place(%{kind: :ask, way: :off, goes_off: [_ | _] = names}), do: join(names)
   def place(%{room: room, device: nil}), do: room
   def place(%{room: room, device: device}), do: "#{room}, #{device}"
+
+  @doc """
+  What a line of the kind `:did` says of a push or of keys that did not work. Of an activity, the most can have worked. Then
+  it names the rest.
+  """
+  @spec did_not_work(Chat.line()) :: String.t()
+  def did_not_work(%{silent: []}), do: "That did not work."
+  def did_not_work(%{silent: names}), do: "No answer from #{join(names)}."
 
   @doc """
   When a thing goes off by itself, eg `"until 22:15"`. A moment that is a day away or more has its day too, eg
@@ -80,12 +99,14 @@ defmodule Orac.Chat.Words do
   @spec soon?(NaiveDateTime.t(), now :: NaiveDateTime.t()) :: boolean()
   def soon?(moment, now), do: NaiveDateTime.diff(moment, now, :day) < 1
 
-  @doc "Some names in a row, eg `\"Kitchen, Bedroom, and Loft\"`."
+  @doc "Some names in a row, each of them once, eg `\"Kitchen, Bedroom, and Loft\"`."
   @spec join([String.t(), ...]) :: String.t()
-  def join([name]), do: name
-  def join([one, another]), do: "#{one} and #{another}"
+  def join(names), do: names |> Enum.uniq() |> in_a_row()
 
-  def join(names) do
+  defp in_a_row([name]), do: name
+  defp in_a_row([one, another]), do: "#{one} and #{another}"
+
+  defp in_a_row(names) do
     {names, [last]} = Enum.split(names, -1)
     "#{Enum.join(names, ", ")}, and #{last}"
   end

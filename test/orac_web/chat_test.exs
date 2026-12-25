@@ -11,6 +11,7 @@ defmodule OracWeb.ChatTest do
     kind: :ask,
     room: "Den",
     device: nil,
+    goes_off: [],
     text: "Off",
     way: :off,
     on?: true,
@@ -50,6 +51,10 @@ defmodule OracWeb.ChatTest do
     page = did(:failed)
     assert mark(page) == {0, 0, 1}
     assert text(page, ".line-did") == "Den Watch TV. That did not work."
+
+    # The rest of an activity can have worked.
+    page = chat([%{did_line(:failed) | silent: ["Kitchen", "Stairs Light"]}])
+    assert text(page, ".line-did") == "Den Watch TV. No answer from Kitchen and Stairs Light."
   end
 
   test "success: a line about one device names it after the room" do
@@ -104,6 +109,14 @@ defmodule OracWeb.ChatTest do
              "Turn off Box in Den?"
   end
 
+  test "success: the question before an activity that turns rooms off names all of them" do
+    both = %{@off | room: "Home", text: "Good Night", goes_off: ["Den", "Loft"]}
+    page = chat([both])
+    assert text(page, "#ask-what") == "Turn off Den and Loft?"
+    assert text(page, "#ask-no") =~ "No, leave them on"
+    assert text(chat([%{both | answer: :no}]), ".line-did") == "Den and Loft Left on"
+  end
+
   test "success: a question that is over is a line, and says what came of it" do
     for {answer, says} <- [yes: "Off", no: "Left on", dropped: "Nothing was sent"] do
       page = chat([%{@off | answer: answer}])
@@ -145,8 +158,17 @@ defmodule OracWeb.ChatTest do
 
   defp did(result), do: chat([did_line(result)])
 
-  defp did_line(result),
-    do: %{id: "1", kind: :did, room: "Den", device: nil, text: "Watch TV", result: result}
+  defp did_line(result) do
+    %{
+      id: "1",
+      kind: :did,
+      room: "Den",
+      device: nil,
+      text: "Watch TV",
+      result: result,
+      silent: []
+    }
+  end
 
   # How many lamps, ticks and red crosses the line has.
   defp mark(page) do

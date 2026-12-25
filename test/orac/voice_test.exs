@@ -766,6 +766,54 @@ defmodule Orac.VoiceTest do
   end
 
   # The wake word again, or the button of the puck: then Home Assistant hangs up.
+  describe "an activity that turns rooms off" do
+    @good_night plans(%{
+                  "home/The Loft/tv.device" => "type: samsung-tv\nentity: media_player.loft_tv",
+                  "home/The Loft/lamp.device" => "type: light\nentity: light.loft",
+                  "home/The Attic/tv.device" => "type: samsung-tv\nentity: media_player.attic_tv",
+                  "home/activities/good-night.activity" =>
+                    "start:\n  - The Loft: Off\n  - The Attic: Off\n  - the-loft/lamp: Off"
+                })
+    @describetag in_house: [rooms: @good_night]
+
+    setup %{house: house} do
+      for name <- ["loft_tv", "attic_tv"],
+          domain <- ["remote", "media_player"],
+          do: say(house, {:state, "#{domain}.#{name}", %{state: "on", attributes: %{}}})
+
+      say(house, {:state, "light.loft", switched("light.loft", "on")})
+      _rooms = House.rooms(house)
+      :ok
+    end
+
+    # The person did not name the rooms.
+    test "success: Orac asks aloud with their names, and does the whole sentence after a yes",
+         context do
+      hear(context, "Good night, but leave the lamp in the loft on")
+
+      calls(asked(), [
+        push("home", "home/good-night"),
+        press("home/the-loft", "home/the-loft/lamp", ["power_on"])
+      ])
+
+      assert heard() == {:asks, "Turn off The Loft and The Attic?"}
+      assert sent() == []
+      hear(context, "Yes")
+      assert_receive {:action, %{entity: "light.loft", service: "light.turn_on"}}
+      say(context.house, {:state, "light.loft", switched("light.loft", "on")})
+      assert heard() == {:says, "Good Night is starting. Lamp on."}
+    end
+
+    test "failure: after a no, all of it stays on", context do
+      hear(context, "Good night")
+      calls(asked(), [push("home", "home/good-night")])
+      heard()
+      hear(context, "No")
+      assert heard() == {:says, "Left on."}
+      assert sent() == []
+    end
+  end
+
   describe "a sentence that the person takes back" do
     test "success: Claude stops, and does not hear of it later", context do
       speaker = speak(context, "Watch TV")

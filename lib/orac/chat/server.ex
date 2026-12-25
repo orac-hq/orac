@@ -711,9 +711,17 @@ defmodule Orac.Chat.Server do
         push = state.pushes[line],
         result = pushed(tile_state(state, push.room, push.tile)),
         reduce: state do
-      state -> change_line(state, line, result: result)
+      state -> change_line(state, line, result: result, silent: silent(state, push, result))
     end
   end
+
+  # What the line does not name already.
+  defp silent(state, %{room: room_id, tile: tile_id}, :failed) do
+    room = room(state, room_id)
+    for %{id: ^tile_id, silent: names} <- room.tiles, name <- names, name != room.name, do: name
+  end
+
+  defp silent(_state, _push, :ok), do: []
 
   defp pushed(:changing), do: nil
   defp pushed(state) when state in [nil, :on], do: :ok
@@ -769,7 +777,8 @@ defmodule Orac.Chat.Server do
       text: Call.text(call),
       room: call.room.name,
       device: name(call.device),
-      result: :doing
+      result: :doing,
+      silent: []
     }
 
   defp name(nil), do: nil

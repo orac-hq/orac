@@ -2,13 +2,16 @@ defmodule Orac.Files.Activity do
   @moduledoc """
   An activity as its file describes it, or the one that a player or a TV brings by itself, eg Watch Roku.
 
-  - `hub`: the entity of the hub that knows its steps, and the hub's name for it. The hub then does all of them.
+  - `hub`: the entity of the hub that knows the steps for the devices behind it, and the hub's name for the activity.
   - `remote`: the device that gets the keys of the remote.
   - `input`: the key that switches the TV to an activity of a hub.
-  - `start` and `stop`: its steps, in their order, for an activity with no hub. With no step to start it, Orac starts the
-    device in `remote` in the way that it knows.
+  - `start` and `stop`: its steps, in their order. Beside a hub, they are for what that hub does not reach, eg a lamp. With no
+    hub, and with no step for a TV, a player or a speaker, Orac starts the device in `remote` in the way that it knows.
   - `before_off`: the key of that device that goes out before the hub turns the activity off.
   - `rows`: the rows of its panel. The standard one is the whole remote.
+
+  An activity for the whole house has only steps for its start, eg to turn every room off. It never ends, because nothing
+  plays in a whole house.
 
   A device or a room stands here by its id.
   """
@@ -33,8 +36,11 @@ defmodule Orac.Files.Activity do
     standard: @standard
   ]
 
-  @typedoc "One step: this thing gets this key."
-  @type step :: %{thing: String.t(), key: Key.t() | String.t()}
+  @typedoc """
+  One step: this thing gets this key. `plays?` says whether it is a TV, a player or a speaker. Each other thing goes on or off,
+  and a room only goes off.
+  """
+  @type step :: %{thing: String.t(), key: Key.t() | String.t(), plays?: boolean()}
 
   @type t :: %__MODULE__{
           id: String.t(),
@@ -58,13 +64,19 @@ defmodule Orac.Files.Activity do
   @spec new(Source.t(), Fields.t(), [Index.thing()], Entities.names()) ::
           {t() | :lost, [Fields.wrong()]}
   def new(source, fields, things, names) do
+    {fields, not_here} = for_the_place(fields, source.folder)
+
     with {:ok, hub, no_hub} <- Entities.hub(fields, names),
-         :ok <- does_something(fields) do
-      starts? = hub != nil or is_map_key(fields, :start)
+         :ok <- does_something(fields, source.folder) do
+      start = steps(fields[:start], hub, things, source.folder)
+      starts? = hub != nil or Enum.any?(start, &plays_perhaps?/1)
+      runs? = starts? or is_map_key(fields, :remote)
+      stop = fields[:stop] |> steps(hub, things, source.folder) |> only_after_a_start(runs?)
       {remote, wrong_remote} = remote(fields[:remote], things, source.folder, starts?)
       {input, wrong_input} = input(fields[:input], hub, remote, things, source.folder)
-      {start, wrong_start} = steps(fields[:start], hub, things, source.folder)
-      {stop, wrong_stop} = steps(fields[:stop], hub, things, source.folder)
+      rooms = if(hub, do: [source.folder], else: []) ++ starts_in(remote, start)
+      {start, wrong_start} = in_order(start, &off_below_start(&1, rooms))
+      {stop, wrong_stop} = in_order(stop, &off_below_stop/1)
       {before_off, wrong_key} = before_off(fields[:before_off], hub, remote)
 
       activity = %__MODULE__{
@@ -80,9 +92,9 @@ defmodule Orac.Files.Activity do
       }
 
       wrong = wrong_remote ++ wrong_input ++ wrong_start ++ wrong_stop ++ wrong_key
-      {activity, no_hub ++ wrong}
+      {activity, not_here ++ no_hub ++ wrong}
     else
-      {:error, wrong} -> {:lost, [wrong]}
+      {:error, wrong} -> {:lost, not_here ++ [wrong]}
     end
   end
 
@@ -97,6 +109,11 @@ defmodule Orac.Files.Activity do
     }
   end
 
+  @doc "Whether something plays in the activity. Without that it never runs, and it only turns things on or off."
+  @spec plays?(t()) :: boolean()
+  def plays?(%{hub: hub, remote: remote, start: start}),
+    do: hub != nil or remote != nil or Enum.any?(start, & &1.plays?)
+
   @doc """
   The words that the panel of the activity can have: those of the device that gets its keys. `devices` are those of the whole
   house.
@@ -109,10 +126,31 @@ defmodule Orac.Files.Activity do
     end
   end
 
-  defp does_something(fields) do
-    if Enum.any?([:hub, :start, :remote], &is_map_key(fields, &1)),
-      do: :ok,
-      else: {:error, {nil, "write what it does, eg start: and below it a line   - tv: On"}}
+  # A room is in the folder of its house, and a house is in none.
+  defp for_the_place(fields, folder) do
+    if folder =~ "/" do
+      {fields, []}
+    else
+      {of_a_room, fields} =
+        Map.split(fields, [:hub, :hub_name, :remote, :input, :stop, :before_off])
+
+      {fields, Enum.map(of_a_room, &only_in_a_room/1)}
+    end
+  end
+
+  defp only_in_a_room({:stop, [{_step, line} | _more]}),
+    do: {line, "only an activity of a room has stop:, so take it out with the steps below it"}
+
+  defp only_in_a_room({_field, {_value, line}}),
+    do: {line, "only an activity of a room has this line, so take it out"}
+
+  defp does_something(fields, folder) do
+    if Enum.any?([:hub, :start, :remote], &is_map_key(fields, &1)) do
+      :ok
+    else
+      step = if folder =~ "/", do: "tv: On", else: "kitchen: Off"
+      {:error, {nil, "write what it does, eg start: and below it a line   - #{step}"}}
+    end
   end
 
   defp name(_source, %{name: {name, _line}}, _hub), do: name
@@ -165,29 +203,97 @@ defmodule Orac.Files.Activity do
       else: Device.input(input, Device.tv(things, folder))
   end
 
-  defp steps(nil, _hub, _things, _folder), do: {[], []}
+  # Each step with its line, its thing and the name that the line has for it, or what is wrong with the step.
+  defp steps(nil, _hub, _things, _folder), do: []
 
-  defp steps([{_step, line} | _more], %{}, _things, _folder),
-    do: {[], [{line, "the hub knows the steps of this activity, so take them out here"}]}
-
-  defp steps(steps, nil, things, folder) do
-    Enum.flat_map_reduce(steps, [], fn {{text, word}, line}, wrong ->
+  defp steps(steps, hub, things, folder) do
+    for {{text, word}, line} <- steps do
       with {:ok, thing} <- Index.find(things, text, folder),
+           :ok <- reached(thing, hub),
            {:ok, key} <- key(thing, word, text) do
-        {[%{thing: thing.id, key: key}], wrong}
+        {line, {:ok, %{thing: thing.id, key: key, plays?: thing_plays?(thing)}, thing, text}}
+      else
+        :lost -> {line, :lost}
+        {:error, said} -> {line, {:error, said}}
+      end
+    end
+  end
+
+  # The hub turns such a thing on, also one with a way of its own beside the hub.
+  defp reached(%Device{hub: %{entity: hub}}, %{entity: hub}),
+    do: {:error, "the hub knows the steps for this device, so take this line out"}
+
+  defp reached(_thing, _hub), do: :ok
+
+  defp thing_plays?(%Device{} = device),
+    do: Enum.any?(~w(tv player speaker), &Device.is?(device, &1))
+
+  defp thing_plays?(_room), do: false
+
+  # A step with a mistake can be the one that something plays with.
+  defp plays_perhaps?({_line, {:ok, step, _thing, _text}}), do: step.plays?
+  defp plays_perhaps?({_line, _lost_or_wrong}), do: true
+
+  # The rooms in which the activity starts something.
+  defp starts_in(remote, start) do
+    started =
+      for {_line, {:ok, %{plays?: true, key: key}, thing, _text}} <- start,
+          key != :power_off,
+          do: thing
+
+    for %{folder: folder} <- [remote | started], do: folder
+  end
+
+  # With only lamps, plugs and groups, nothing says that the activity is on. So no Off ends it.
+  defp only_after_a_start([{line, _step} | _more], false) do
+    said =
+      "only an activity with a TV, a player or a speaker has an end, so take out stop: and the steps below it"
+
+    [{line, {:error, said}}]
+  end
+
+  defp only_after_a_start(steps, _runs?), do: steps
+
+  # The steps that count, and what is wrong in the others.
+  defp in_order(steps, check) do
+    Enum.flat_map_reduce(steps, [], fn {line, step}, wrong ->
+      with {:ok, step, thing, text} <- step, :ok <- check.({thing, text}) do
+        {[step], wrong}
       else
         :lost -> {[], wrong}
-        {:error, text} -> {[], wrong ++ [{line, text}]}
+        {:error, said} -> {[], wrong ++ [{line, said}]}
       end
     end)
   end
 
+  defp off_below_start({%Device{}, _text}, _rooms), do: :ok
+
+  defp off_below_start({%{id: room}, text}, rooms) do
+    if room in rooms,
+      do: {:error, "this activity starts something in #{text}, so take this line out"},
+      else: :ok
+  end
+
+  defp off_below_stop({%Device{}, _text}), do: :ok
+
+  defp off_below_stop({_room, text}) do
+    {:error,
+     "#{text} is a room, and below stop: only its devices go off, like this: - #{text}/tv: Off"}
+  end
+
   # Orac sets the level of a speaker itself. In a step, nobody knows from which level that goes on.
-  defp key(%Device{type: type}, word, text) do
+  defp key(%Device{type: type} = device, word, text) do
     with {:ok, key} <- Type.key(type, word) do
-      if key in Key.sound() and not Type.command?(type, key),
-        do: {:error, "a step cannot change the volume of #{text}, so take this line out"},
-        else: {:ok, key}
+      cond do
+        key in Key.sound() and not Type.command?(type, key) ->
+          {:error, "a step cannot change the volume of #{text}, so take this line out"}
+
+        key not in [:power_on, :power_off] and not thing_plays?(device) ->
+          {:error, "a step only turns #{text} on or off, like this: - #{text}: Off"}
+
+        true ->
+          {:ok, key}
+      end
     end
   end
 

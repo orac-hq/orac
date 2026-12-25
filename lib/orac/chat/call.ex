@@ -70,6 +70,7 @@ defmodule Orac.Chat.Call do
     person is.
   - A person who speaks gets the Off of their own room at once, and the one of a single thing in each room. Another room needs
     a yes, and so does the whole house. With no known room, each room is another one.
+  - An activity that turns a whole room off needs it in every case, because its name does not say so.
   - What a file of the house says after `ask` needs a yes in every case.
   """
   @spec asks?(t(), person()) :: boolean()
@@ -77,7 +78,9 @@ defmodule Orac.Chat.Call do
   def asks?(%{act: :push, tile: tile}, {:page, _room_id}), do: tile.claude_asks?
 
   def asks?(%{act: :push, tile: tile, room: room}, {:voice, here}),
-    do: tile.asks? or (tile.claude_asks? and (room.house? or room.id != here))
+    do:
+      tile.asks? or
+        (tile.claude_asks? and (room.house? or room.id != here or tile.goes_off != []))
 
   def asks?(%{act: :press, keys: keys, device: device, room: room}, {medium, _room_id}) do
     asks = asks(device || room.remote, medium)
@@ -122,6 +125,14 @@ defmodule Orac.Chat.Call do
   defp turns_off?(key, %{asks: asks, claude_asks: claude_asks}),
     do: key in claude_asks and key not in asks
 
+  @doc """
+  The names of what goes off with an activity that turns more off than its own room, eg the rooms of `Good Night`. It is empty
+  for each other call.
+  """
+  @spec goes_off(t()) :: [String.t()]
+  def goes_off(%{act: :push, tile: %{goes_off: names}}), do: names
+  def goes_off(_call), do: []
+
   @doc "Whether it is the tile that turns its whole room off. An activity can also turn only things off, eg `Goodnight`."
   @spec room_off?(t()) :: boolean()
   def room_off?(%{act: :push, tile: %{turns_off?: true, name: name}}),
@@ -155,7 +166,8 @@ defmodule Orac.Chat.Call do
   The calls of this person in the order in which to do them.
 
   One that needs a yes can wait for a minute. So the others go before it, but not those of the same room: there, the
-  order can matter, eg off and then an activity.
+  order can matter, eg off and then an activity. For an activity that turns rooms off, it matters in each room, eg for "good
+  night, but leave the hall light on".
 
   Home Assistant can take a while for the weather. So a lamp goes on before that.
   """
@@ -163,15 +175,19 @@ defmodule Orac.Chat.Call do
   def in_order(calls, person) do
     {weather, calls} = Enum.split_with(calls, &(&1.act == :weather))
 
-    {at_once, later, _rooms} =
-      Enum.reduce(calls, {[], [], []}, fn call, {at_once, later, rooms} ->
-        if asks?(call, person) or room_id(call) in rooms,
-          do: {at_once, [call | later], [room_id(call) | rooms]},
-          else: {[call | at_once], later, rooms}
+    {at_once, later} =
+      Enum.reduce(calls, {[], []}, fn call, {at_once, later} ->
+        if asks?(call, person) or Enum.any?(later, &before?(&1, call)),
+          do: {at_once, [call | later]},
+          else: {[call | at_once], later}
       end)
 
     Enum.reverse(at_once) ++ weather ++ Enum.reverse(later)
   end
+
+  defp before?(%{room: %{house?: true}}, _later), do: true
+  defp before?(%{act: :push, tile: %{goes_off: [_ | _]}}, _later), do: true
+  defp before?(call, later), do: room_id(call) == room_id(later)
 
   @doc "What a press belongs to, as `Orac.House.tap/3` takes it."
   @spec target(t()) :: Orac.House.target()

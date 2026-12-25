@@ -84,8 +84,8 @@ defmodule Orac.Files.Fields do
     {:input, "input", :text,
      "With a hub: the input of the TV that this activity needs. It counts before the `input` of the player. Orac sends it to a TV that missed the hub."},
     {:start, "start", :steps,
-     "The steps that start it, in their order. Each is a device and a key of it."},
-    {:stop, "stop", :steps, "The steps that end it, in the same way."},
+     "The steps that start it, in their order. Each is a device and a key of it. A light, a plug and a group have `On` and `Off`, and a room has `Off`."},
+    {:stop, "stop", :steps, "The steps that end it, in the same way, but with no room there."},
     {:before_off, "before off", :text,
      "The key that goes out some seconds before the hub turns this activity off."}
   ]

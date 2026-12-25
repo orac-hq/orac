@@ -78,7 +78,8 @@ defmodule OracWeb.Chat do
         do: name
   end
 
-  defp answers(%{way: way, on?: on?}), do: Question.answers(way, not on?)
+  defp answers(%{way: way, on?: on?, goes_off: names}),
+    do: Question.answers(way, not on?, match?([_, _ | _], names))
 
   defp open?(line), do: match?(%{kind: :ask, answer: nil}, line)
 
@@ -96,7 +97,9 @@ defmodule OracWeb.Chat do
       <.lamps :if={@line.result == :doing} count={1} class="*:size-5 *:rounded-md" />
       <.sign :if={@line.result != :doing} mark={if @line.result == :ok, do: :yes, else: :failed} />
       <span>
-        <strong>{Words.place(@line)}</strong> {@line.text}<span :if={@line.result == :failed}>. That did not work.</span>
+        <strong>{Words.place(@line)}</strong> {@line.text}<span :if={@line.result == :failed}>. {Words.did_not_work(
+          @line
+        )}</span>
       </span>
     </p>
     """

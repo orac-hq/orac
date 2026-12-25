@@ -115,7 +115,7 @@ defmodule Orac.Chat.Prompt do
     shows plain text, so use no markup. Begin each line of a list with a dash. Never write an id.\
     """,
     tile_off:
-      "The tile Off turns the whole room off. For that one, and for each other tile that only turns things off, the " <>
+      "The tile Off turns the whole room off. For that one, and for some others, eg one that turns another room off, the " <>
         "app asks the person first.",
     device_off:
       "For a key that can turn a TV, a player or a speaker off, eg power, power_off or sleep, the app asks the person " <>
@@ -594,6 +594,10 @@ defmodule Orac.Chat.Prompt do
   defp words({:pushed, :changing}, words, _time), do: "Pushed. #{words.pushed}"
   defp words(:new_message, words, _time), do: "Not done. #{words.new_message}"
   defp words(outcome, _words, _time), do: words(outcome)
+
+  # The app then did the rest, or that was so already.
+  defp words({:pushed, state}) when state in [:off, :failed],
+    do: "Pushed. A part of it does not answer now. A look at the rooms shows which one."
 
   defp words({:pushed, _no_change}),
     do:

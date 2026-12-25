@@ -33,7 +33,7 @@ defmodule OracWeb.NewFileTest do
           {"home/loft", ["panel", "group", "activity"]},
           {"home/attic", ["group"]},
           {"home/garage", []},
-          {"home", ["panel", "group"]},
+          {"home", ["panel", "group", "activity"]},
           {"meta/types/samsung-tv.orac", []},
           {"home/loft/new/desk.device", []}
         ] do
@@ -61,6 +61,14 @@ defmodule OracWeb.NewFileTest do
       open = start(context, "home/loft", "activity")
       assert %{what: {:activity, "home/loft", ""}, path: nil} = open
       assert open.text =~ "tv: On"
+    end
+
+    test "success: an activity for the whole house starts with the rooms that have an Off",
+         context do
+      open = start(context, "home", "activity")
+      assert %{what: {:activity, "home", ""}, path: nil} = open
+      assert open.text =~ "- loft: Off\n"
+      refute open.text =~ "- attic: Off\n"
     end
 
     test "success: the panel of a type comes from one of its devices", context do

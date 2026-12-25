@@ -186,6 +186,10 @@ defmodule Orac.House.OnOff do
     end
   end
 
+  @doc "The entities that On and Off of the thing are for. A group leaves one alone that asks first."
+  @spec turned(t()) :: [entity :: String.t()]
+  def turned(thing), do: thing |> acting() |> Enum.map(& &1.entity)
+
   @doc "The name of the device with this entity, or `nil` when it is not a part of the thing."
   @spec name_of(t(), entity :: String.t()) :: String.t() | nil
   def name_of(%{parts: parts}, entity),
@@ -306,6 +310,31 @@ defmodule Orac.House.OnOff do
   # Any other key turns a light on that is off.
   defp file_asks?(%{type: %{ask: ask}} = thing, key, known),
     do: key in ask or (not any_on?(thing, known) and file_asks?(thing, :power_on, known))
+
+  @doc """
+  How far the thing is with On or Off, as a part of something bigger: it is `:on` when the thing is as this key wants it. A
+  thing that is on is as On wants it, also a group with only one lamp on. It is `nil` when nobody knows.
+  """
+  @spec step(t(), :power_on | :power_off, known()) ::
+          :on | :off | :changing | :failed | :no_answer | nil
+  def step(thing, key, known) do
+    on? = key == :power_on
+    said = for part <- acting(thing), do: says(part, known)
+
+    case {last_push(thing, known), Enum.uniq(said)} do
+      {_push, [:no_answer]} -> :no_answer
+      {{:changing, ^on?}, _said} -> :changing
+      {{:changing, _the_opposite}, _said} -> :off
+      {{:failed, ^on?}, _said} -> :failed
+      {_no_push, said} -> so_far(on?, :on in said, :off in said)
+    end
+  end
+
+  defp so_far(true, true, _some_are_off?), do: :on
+  defp so_far(true, false, true), do: :off
+  defp so_far(false, true, _some_are_off?), do: :off
+  defp so_far(false, false, true), do: :on
+  defp so_far(_on?, false, false), do: nil
 
   @doc "The entities of the thing that go off by themselves, each with the moment for that."
   @spec off_times(t(), known()) :: [{entity :: String.t(), DateTime.t()}]

@@ -27,6 +27,22 @@ defmodule Orac.Chat.WordsTest do
     assert Words.question(rooms) == "Turn off Kitchen, Bedroom, and Loft?"
   end
 
+  test "success: for an activity that turns rooms off, the question names all of them" do
+    night = ask(room: "Home", text: "Good Night", goes_off: ["Kitchen", "Loft", "Freezer"])
+    assert Words.question(night) == "Turn off Kitchen, Loft, and Freezer?"
+    assert Words.place(night) == "Kitchen, Loft, and Freezer"
+
+    # Its yes also starts something, so its no is about more than the room.
+    party = ask(text: "Party", way: nil, goes_off: ["Loft"])
+    assert Words.question(party) == "Start Party and turn off Loft?"
+    assert Words.place(party) == "Kitchen"
+  end
+
+  test "success: one question for several of them has each name once" do
+    asks = [ask([]), ask(room: "Home", goes_off: ["Loft", "Kitchen"]), ask(room: "Bedroom")]
+    assert Words.question(asks) == "Turn off Kitchen, Loft, and Bedroom?"
+  end
+
   # A thing that is off is not left on, and nobody knows it of a TV behind a hub.
   test "success: after a no, they say only what the app knows" do
     for {way, off?, words} <- [
@@ -53,6 +69,6 @@ defmodule Orac.Chat.WordsTest do
   # A line of the kind `:ask`: the Off of the kitchen, with these changes.
   defp ask(changes) do
     ask = %{id: 1, kind: :ask, room: "Kitchen", device: nil, text: "Off", way: :off}
-    Map.merge(ask, Map.new([on?: true, answer: nil] ++ changes))
+    Map.merge(ask, Map.new([goes_off: [], on?: true, answer: nil] ++ changes))
   end
 end

@@ -148,8 +148,8 @@ defmodule OracWeb.AppKeys do
   def key(room, thing),
     do: %{id: thing.id, name: thing.name, is: is(thing, room), state: state(thing, room)}
 
-  # A lamp says for itself whether it answers. An activity does not, so there the room says it.
-  defp state(%Tile{}, %Room{answering?: false}), do: :no_answer
+  # A device that does not answer has a state for that.
+  defp state(%Tile{answering?: false}, _room), do: :no_answer
   defp state(thing, room), do: Tiles.state(thing, room)
 
   defp is(%Tile{turns_off?: true} = tile, room) do

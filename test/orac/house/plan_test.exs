@@ -72,18 +72,19 @@ defmodule Orac.House.PlanTest do
         Files.read(%{
           "home/loft/tv.device" => "type: samsung-tv\nentity: media_player.tv",
           "home/loft/lamp.device" => "type: light\nentity: light.loft",
-          "home/loft/activities/film.activity" => "start:\n  - tv: On\n  - lamp: Off",
-          "home/hall/activities/bye.activity" => "start:\n  - loft: Off\nstop:\n  - loft/tv: Off",
+          "home/loft/activities/film.activity" =>
+            "start:\n  - tv: On\n  - lamp: Off\n  - blind: Off",
+          "home/hall/activities/bye.activity" => "start:\n  - loft: Off",
           "home/anywhere/blind.device" => "type: switch\nentity: cover.blind",
           "home/anywhere/boiler.device" => "entity: switch.boiler",
-          "home/activities/night.activity" => "start:\n  - loft/lamp: Off"
+          "home/activities/night.activity" =>
+            "start:\n  - loft: Off\n  - loft/lamp: Off\n  - blind: Off"
         })
 
       assert Enum.sort(Plan.not_yet(house)) == [
                "home/blind",
-               "home/night",
-               "the step for home/loft in home/hall/bye",
-               "the step for home/loft/lamp in home/loft/film"
+               "the step for home/blind in home/loft/film",
+               "the step for home/blind in home/night"
              ]
     end
 
@@ -279,11 +280,11 @@ defmodule Orac.House.PlanTest do
       [home | rooms] = made_up()
       assert home.house?
 
-      assert for(%{group?: true} = group <- home.on_off, do: {group.name, OnOff.entities(group)}) ==
+      assert for(%{group?: true} = group <- home.devices, do: {group.name, OnOff.entities(group)}) ==
                [
+                 {"Outside Lights", ["light.porch", "light.garden"]},
                  {"Blankets",
-                  ["switch.bedroom_electric_blanket", "switch.living_room_heated_throw"]},
-                 {"Outside Lights", ["light.porch", "light.garden"]}
+                  ["switch.bedroom_electric_blanket", "switch.living_room_heated_throw"]}
                ]
 
       living_room = Enum.find(rooms, &(&1.name == "Living Room"))
@@ -295,11 +296,11 @@ defmodule Orac.House.PlanTest do
     test "success: each room has a tile for what a person can do there, and off if something goes off" do
       assert Map.new(made_up(), &{&1.name, Enum.map(&1.tiles, fn tile -> tile.name end)}) == %{
                "Living Room" => ["Watch TV", "Watch Apple TV", "Play Games", "Off"],
-               "Kitchen" => ["Watch Apple TV", "Off"],
+               "Kitchen" => ["Breakfast", "Watch Apple TV", "Off"],
                "Bedroom" => ["Watch Roku"],
                "Guest Room" => ["Watch Apple TV", "Off"],
                "Loft" => ["Watch Apple TV", "Off"],
-               "Home" => [],
+               "Home" => ["Good Night"],
                "Garage" => [],
                "Stairs" => []
              }
@@ -408,6 +409,7 @@ defmodule Orac.House.PlanTest do
       assert for(
                plan <- made_up(),
                %{keyboard: %{} = way} <- plan.activities,
+               uniq: true,
                do: {plan.name, way.remote, way.sensor}
              ) ==
                [

@@ -322,6 +322,30 @@ defmodule OracWeb.AppControllerTest do
       refute_received {:action, _action}
     end
 
+    test "success: before an activity turns rooms off, Siri names them", context do
+      good_night(context.house)
+
+      assert %{"asks" => true, "says" => "Turn off The Den and The Attic?"} =
+               context
+               |> send_push(%{id: "home/good-night", by: "siri"})
+               |> json_response(200)
+
+      refute_received {:action, _action}
+    end
+
+    test "failure: when one of these rooms does not answer, the other one goes off, and Siri says which",
+         context do
+      good_night(context.house)
+      away(context.house, "remote.the_attic")
+      yes = "Turn off The Den and The Attic?"
+      answer = push_later(context, %{id: "home/good-night", by: "siri", yes: yes})
+      assert_receive {:action, %{service: "remote.turn_off", entity: "remote.the_den"}}
+      TestHouse.runs(context.house, "home/the-den", "PowerOff")
+
+      assert %{"state" => "off", "says" => "No answer from The Attic."} =
+               answer |> Task.await() |> json_response(200)
+    end
+
     @tag :capture_log
     test "failure: an activity that the hub does not start is not starting", context do
       answer = push_later(context, %{id: "home/the-den/watch-tv", by: "siri"})
@@ -404,6 +428,13 @@ defmodule OracWeb.AppControllerTest do
   end
 
   defp push_later(context, push), do: Task.async(fn -> send_push(context, push) end)
+
+  # Both rooms with a hub are on, and one activity turns them off.
+  defp good_night(house) do
+    text = "start:\n  - The Den: Off\n  - The Attic: Off"
+    TestHouse.change_files(house, &Map.put(&1, "home/activities/good-night.activity", text))
+    for room <- ["the-den", "the-attic"], do: TestHouse.runs(house, "home/" <> room, "Watch TV")
+  end
 
   defp away(house, entity),
     do: TestHouse.report(house, {:state, entity, %{state: "unavailable", attributes: %{}}})

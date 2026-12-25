@@ -556,6 +556,23 @@ defmodule OracWeb.HouseLiveTest do
       assert has_element?(page, "#rooms")
     end
 
+    test "success: an activity for the whole house stands in the first row, and one push does all of it",
+         %{
+           conn: conn,
+           test: test
+         } do
+      page = open(conn, TestHouse.start_made_up(test), "/rooms")
+      night = tile("home/good-night")
+      assert has_element?(page, "#rooms > .row:first-child " <> night, "Good Night")
+
+      push_tile(page, "home/good-night")
+      assert_received {:action, %{service: "remote.turn_off", entity: "remote.living_room"}}
+      assert_received {:action, %{service: "light.turn_off", entity: "light.kitchen_worktop"}}
+      assert_received {:action, %{service: "light.turn_off", entity: "light.garden"}}
+      refute has_element?(page, "#ask")
+      assert has_element?(page, "#rooms " <> tile("home/good-night", "[data-state=changing]"))
+    end
+
     # If it moved while the page is open, a finger could come down on another one.
     test "failure: what does not answer goes after the last room when the page opens, and not before",
          %{
