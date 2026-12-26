@@ -84,7 +84,7 @@ defmodule Orac.Voice.EarTest do
       words = {:ok, "Turn everything off in the barn."}
       {ear, []} = Ear.words(ear, 2, words)
       assert {at, :quiet, ^words} = until_over(ear, rest(sound, first + more))
-      assert_in_delta first + more + at, 1.7 + 1.7, 0.06
+      assert_in_delta first + more + at, 1.7 + 2.5, 0.06
     end
 
     test "success: while something still sounds after a whole command, the ear asks once more. More sentences are no part of it" do
@@ -163,13 +163,14 @@ defmodule Orac.Voice.EarTest do
 
       assert {at, :quiet, {:ok, words}} = until_over_with(quick(), said)
       assert words =~ ~r/downstairs.*fridge.*freezer.*hall/
-      assert_in_delta at, 8.2 + 1.7, 0.06
+      assert_in_delta at, 8.2 + 2.5, 0.06
     end
 
     test "success: a word or a mark in the middle shows it, and then it takes 1.7 seconds. A please is no more to do" do
       for {words, quiet} <- [
             {"Turn off all the lights.", 1.7},
-            {"Turn the heating off everywhere.", 1.7},
+            {"Turn off all the lights in the whole house.", 1.7},
+            {"Turn everything on.", 1.7},
             {"Don’t turn it off.", 1.7},
             {"Turn off the TV. The lamp.", 1.7},
             {"Turn off the TV, the lamp.", 1.7},
@@ -179,6 +180,23 @@ defmodule Orac.Voice.EarTest do
             {"Turn off the lights, please.", 0.9},
             {"Turn off the lights. Please!", 0.9},
             {"Turn off the lights in the hall.", 0.9}
+          ] do
+        said = [{quiet(0.5), ""}, {speech(1.5), words}, {quiet(3), ""}]
+        assert {^words, {at, :quiet, {:ok, ^words}}} = {words, until_over_with(quick(), said)}
+        assert_in_delta at, 2.0 + quiet, 0.06
+      end
+    end
+
+    # A lost "except the freezer" turns the freezer off. A lost "except the lamp" harms nothing.
+    test "success: after words that turn everything off, it takes 2.5 seconds, but not when they are only about the lights" do
+      for {words, quiet} <- [
+            {"Turn off everything downstairs.", 2.5},
+            {"Turn off the lights, and everything in the kitchen.", 2.5},
+            {"Turn everything off, except the fridge.", 2.5},
+            {"Turn it all off.", 2.5},
+            {"Turn the heating off everywhere.", 2.5},
+            {"Turn off every plug in the whole house.", 2.5},
+            {"Turn every lamp off.", 1.7}
           ] do
         said = [{quiet(0.5), ""}, {speech(1.5), words}, {quiet(3), ""}]
         assert {^words, {at, :quiet, {:ok, ^words}}} = {words, until_over_with(quick(), said)}

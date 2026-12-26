@@ -9,8 +9,9 @@ defmodule Orac.Voice.Ear do
 
   - **No words.** It was a knock on the table, or a cough. The ear forgets how loud that was, and listens on.
   - **The words of half a command**, eg "Turn off the". The person thinks, so the ear waits much longer.
-  - **Words after which more can come**, eg "Turn off everything downstairs." or a list. The next words can be what has to stay
-    on, eg the freezer. So the ear waits a little longer.
+  - **Words after which more can come**, eg a list. The ear waits a little longer.
+  - **Words that turn everything off**, eg "Turn off everything downstairs." The next words can be what has to stay on, eg the
+    freezer. So the ear waits for longer again. When they are only about the lights, it does not.
   - **Any other words** are the command.
 
   When the person speaks on, the words of before count no more.
@@ -56,6 +57,7 @@ defmodule Orac.Voice.Ear do
   # command for about as long as Home Assistant does without Orac. Whisper often puts a question mark behind half a question too,
   # eg "What's the weather in?", but most questions with one are whole.
   @careful 170
+  @everything_off 250
   @another_language 140
   @half 270
   @half_a_question 170
@@ -76,6 +78,10 @@ defmodule Orac.Voice.Ear do
 
   # With one of these, the person names more than one thing.
   @names_more ~w(all every everything everywhere whole entire both each other)
+
+  # With one of these and "off", what has to stay on can go off, eg a freezer. When a lamp is named, only "everything" says so.
+  @all_of_it ~w(all every everywhere whole entire)
+  @lamps ~w(light lights lamp lamps)
 
   # With one of these, the person leaves something out.
   @leaves_out ~w(except but not without apart besides leave keep don't)
@@ -400,6 +406,7 @@ defmodule Orac.Voice.Ear do
     cond do
       half?(text, language) and String.ends_with?(text, "?") -> {:thinking, @half_a_question}
       half?(text, language) -> {:thinking, @half}
+      everything_off?(text, language) -> {:quiet, @everything_off}
       more_can_come?(text, language) and english?(language) -> {:quiet, @careful}
       not english?(language) -> {:quiet, @another_language}
       true -> {:quiet, Loudness.quiet()}
@@ -428,6 +435,11 @@ defmodule Orac.Voice.Ear do
   defp names_more?(text, language) do
     not english?(language) or has?(text, @names_more ++ @leaves_out) or
       (has?(text, @until_the_list) and not has?(text, ["list"]))
+  end
+
+  defp everything_off?(text, language) do
+    english?(language) and has?(text, ["off"]) and
+      (has?(text, ["everything"]) or (has?(text, @all_of_it) and not has?(text, @lamps)))
   end
 
   defp has?(text, some), do: Enum.any?(in_words(text), &(&1 in some))
