@@ -149,6 +149,12 @@ defmodule Orac.Chat.SearchTest do
       assert {:ok, %{sources: [%{site: "bbc.co.uk"}]}} = search([{:ok, ends(content)}])
     end
 
+    test "invariant: a page is no source when a browser would open another site there" do
+      page = %{@museum | "url" => "https://example.org\\@museum.example/visit"}
+      content = [found([page, @news]), text("At six.", [page])]
+      assert {:ok, %{sources: [%{site: "bbc.co.uk"}]}} = search([{:ok, ends(content)}])
+    end
+
     test "success: a long search goes on with its own words, and all its pages count" do
       first = [text("I look."), found([@news]), text("Late on Fridays.", [@news])]
       last = [found([@museum]), text("At six.", [@museum])]

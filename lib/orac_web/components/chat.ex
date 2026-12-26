@@ -15,7 +15,7 @@ defmodule OracWeb.Chat do
   import OracWeb.Parts
   import OracWeb.Screens, only: [name_key: 1]
 
-  alias Orac.Chat.Words
+  alias Orac.Chat.{Search, Words}
   alias Orac.House.Room
   alias OracWeb.{Answer, Question}
 
@@ -195,15 +195,16 @@ defmodule OracWeb.Chat do
   attr :source, :map, required: true, doc: "as `Orac.Chat.Search` gives it"
   attr :others, :list, required: true
 
-  # Two pages of one site need their titles too.
+  # Two pages of one site need their titles too. A title can be cut, and a site is always whole, because its end says whose it is.
   defp source(assigns) do
     ~H"""
     <.outside to={@source.url} title={@source.title}>
-      <span class="truncate">
-        {@source.site}
-        <span :if={Enum.any?(@others, &(&1.site == @source.site))} class="text-quiet">{@source.title}</span>
-      </span>
-      <.icon name="more" class="h-4" />
+      <span class="wrap-anywhere">{@source.site}</span>
+      <span
+        :if={Enum.any?(@others, &(&1.site == @source.site))}
+        class="shrink-9999 truncate text-quiet"
+      >{@source.title}</span>
+      <.icon name="more" class="h-4 flex-none" />
     </.outside>
     """
   end
@@ -265,9 +266,15 @@ defmodule OracWeb.Chat do
     ~H|<strong><.words words={@words} /></strong>|
   end
 
+  defp word(%{word: {:link, address, address}} = assigns) do
+    assigns = assign(assigns, address: address)
+    ~H|<.outside to={@address}><bdi>{@address}</bdi></.outside>|
+  end
+
+  # A name can say anything. A person has to see where a link goes, so its site stands behind the name.
   defp word(%{word: {:link, name, address}} = assigns) do
-    assigns = assign(assigns, name: name, address: address)
-    ~H|<.outside to={@address}>{@name}</.outside>|
+    assigns = assign(assigns, name: name, address: address, site: Search.site(address))
+    ~H|<.outside to={@address}><bdi>{@name}</bdi> <span>({@site})</span></.outside>|
   end
 
   defp word(assigns), do: ~H|{@word}|

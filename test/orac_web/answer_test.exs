@@ -89,6 +89,43 @@ defmodule OracWeb.AnswerTest do
              ]
     end
 
+    test "success: an address can have a port, a path, a question and a place in the page" do
+      for address <- [
+            "https://a.example:8080",
+            "https://a.example/",
+            "https://a-b.c_d.example/e/f.html?g=h&i=%20#j"
+          ] do
+        assert words("[more](#{address})") == [link("more", address)]
+        assert words(address <> "?") == [link(address), "?"]
+      end
+    end
+
+    # Each of them goes to another site than the one that a person reads there, or to none.
+    test "invariant: an address is plain text when a person cannot read its site as a browser does" do
+      for address <- [
+            "https://bank.example@a.example/b",
+            "https://bank.example:80@a.example/b",
+            "https://a.example\\@bank.example/b",
+            "https://b\u0430nk.example/b",
+            "https://www.b\u0430nk.example/b",
+            "https://bank\u200B.example/b",
+            "https://Bank.example/b",
+            "https://%62ank.example/b",
+            "https://.example",
+            "https://"
+          ] do
+        assert words("[more](#{address})") == ["[more](#{address})"]
+        assert words("See #{address}.") == ["See #{address}."]
+      end
+    end
+
+    test "invariant: an address ends before a sign that nobody can see" do
+      assert words("https://a.example/b\u202Egnp.c") == [
+               link("https://a.example/b"),
+               "\u202Egnp.c"
+             ]
+    end
+
     test "invariant: a script, a picture and a link that is not https are plain text" do
       for text <- [
             "<script>alert(1)</script>",

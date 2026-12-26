@@ -2135,9 +2135,14 @@ body {
       font-weight: 700;
     }
 
-    & a {
+    /* The name of a link, and behind it its site. */
+    & a > bdi {
       text-decoration: underline;
       text-underline-offset: 0.15em;
+    }
+
+    & a > span {
+      color: var(--color-quiet);
     }
   }
 
@@ -2154,7 +2159,7 @@ body {
       min-width: 0;
       min-height: 2.75rem;
       border-radius: 0.875rem;
-      padding-inline: 0.75rem 0.5rem;
+      padding: 0.375rem 0.5rem 0.375rem 0.75rem;
       background: var(--color-way);
       font-size: 1rem;
       font-weight: 600;
@@ -2184,6 +2189,9 @@ body {
 
     :is(.line-claude, .sources) a {
       pointer-events: none;
+    }
+
+    .line-claude a > bdi {
       text-decoration: none;
     }
   }

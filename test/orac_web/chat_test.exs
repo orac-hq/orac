@@ -235,9 +235,16 @@ defmodule OracWeb.ChatTest do
     assert attributes(page, "a", "href") == ["https://bbc.co.uk"]
   end
 
+  test "invariant: the site of a link stands behind its name" do
+    page =
+      claude("**[Weather](https://www.weather.example/today)**, or https://a.example/tides.")
+
+    assert texts(page, "a") == ["Weather (weather.example)", "https://a.example/tides"]
+    assert text(page, "p") == "Weather (weather.example), or https://a.example/tides."
+  end
+
   test "invariant: another site opens beside Orac, and it does not hear where the person came from" do
     page = claude("[Weather](https://weather.example/today)")
-    assert text(page, "a") == "Weather"
 
     assert {attributes(page, "a", "target"), attributes(page, "a", "rel")} ==
              {["_blank"], ["noreferrer"]}

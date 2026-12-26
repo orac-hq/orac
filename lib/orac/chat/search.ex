@@ -135,13 +135,9 @@ defmodule Orac.Chat.Search do
     pages =
       for [_ | _] = pages <- results,
           %{"url" => "https://" <> _ = url} = page <- pages,
-          %{host: "" <> host} when host != "" <- [URI.parse(url)],
+          site = site(url),
           uniq: true,
-          do: %{
-            site: String.replace_prefix(host, "www.", ""),
-            title: page["title"] || "",
-            url: url
-          }
+          do: %{site: site, title: page["title"] || "", url: url}
 
     cited =
       for %{"citations" => [_ | _] = citations} <- content,
@@ -156,6 +152,18 @@ defmodule Orac.Chat.Search do
       {[], named} -> %{sources: named, cited?: true}
       {cited, _named} -> %{sources: cited, cited?: true}
     end
+  end
+
+  @doc """
+  The site of an address, as people write it, eg `"bbc.co.uk"`. An address can have none. It also has none with a backslash in
+  it, because a browser takes that for a slash, and then it opens another site than the one that stands here.
+  """
+  @spec site(address :: String.t()) :: String.t() | nil
+  def site(address) do
+    host = URI.parse(address).host
+
+    if host not in [nil, ""] and not String.contains?(address, "\\"),
+      do: String.replace_prefix(host, "www.", "")
   end
 
   # ---- For the ear

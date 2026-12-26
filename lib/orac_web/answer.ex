@@ -4,7 +4,7 @@ defmodule OracWeb.Answer do
 
   They stand in the text as Markdown has them. The page knows no other signs, so all else stays as it came. A text can have
   words from the web in it, and those can hold code. So nothing of it is ever a part of the page itself: a script, a picture
-  and a link that is not https are plain text.
+  and a link that is not https are plain text. So is an address when a person cannot read its site as a browser does.
 
   It works while the text still grows. A sign that has no end yet is plain text until then. Only a line that begins in bold is so
   from its first word, because a person can stop an answer there.
@@ -72,11 +72,17 @@ defmodule OracWeb.Answer do
   defp read({kind, points}),
     do: {kind, for({mark, text} <- Enum.reverse(points), do: {mark, words(text)})}
 
-  # An address can have a pair of brackets in it, and the full stop after it belongs to the sentence. A picture is a sign too,
-  # because else its address would be a link.
+  # A site has small letters without accents, as a browser shows it, and nothing stands before it. After it, an address can
+  # have a pair of brackets in it, and the full stop at its end belongs to the sentence. A picture is a sign too, because else
+  # its address would be a link.
   defp signs do
     ~r"""
-    (?(DEFINE) (?<pair> \( [^\s()<>*]* \) ) (?<address> https:// (?: [^\s()<>*] | (?&pair) )* (?: [^\s()<>*.,:;!?'"’”] | (?&pair) ) ) )
+    (?(DEFINE)
+      (?<site> (?> [a-z\d] (?: [a-z\d._-]* [a-z\d] )? ) (?: :\d+ )? (?! [.:]* [\p{L}\p{M}\p{N}\p{Cf}@\\%_-] ) )
+      (?<pair> \( [^\s\p{C}()<>*]* \) )
+      (?<rest> [/?\#] (?: [^\s\p{C}()<>*] | (?&pair) )* (?: [^\s\p{C}()<>*.,:;!?'"’”] | (?&pair) ) | / )
+      (?<address> https:// (?&site) (?&rest)? )
+    )
     !\[ [^\]\n]* \] \( [^)\n]* \)
     | \[ [^\]\n]+ \] \( (?&address) \)
     | \*\* [^\s*] (?: [^\n]*? [^\s*] )?? \*\*
@@ -96,7 +102,7 @@ defmodule OracWeb.Answer do
   defp sign("![" <> _ = picture), do: picture
   defp sign("**" <> bold), do: {:bold, bold |> String.trim_trailing("**") |> words()}
 
-  # A name can look like the address of another site. A person has to see where a link goes, so it has its own address then.
+  # A name can look like the address of another site. Then the link has its own address as its name.
   defp sign("[" <> link) do
     [name, address] = String.split(link, "](", parts: 2)
     address = String.slice(address, 0..-2//1)
