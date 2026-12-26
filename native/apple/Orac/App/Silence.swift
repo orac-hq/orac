@@ -2,6 +2,8 @@
 enum Silence: Equatable {
   /// Why the app does not have the house by itself.
   enum Reason {
+    /// No house has answered yet, and the app still looks for one.
+    case notFound
     /// Nothing answers at the address that the person has typed.
     case noAnswer
     /// The person has said No to Apple's question about the home network.
@@ -13,7 +15,9 @@ enum Silence: Equatable {
 
   /// Nothing yet. Most pages come in a moment.
   case nothing
-  /// The first start: the app looks for the house.
+  /// The first start. Most houses answer in a moment.
+  case starting
+  /// The first start takes longer, eg on a computer that has a lot to do.
   case looking
   case reconnecting
   case down
@@ -23,7 +27,8 @@ enum Silence: Equatable {
   /// A page that has lost Orac says the same two lines, and a test compares them.
   var words: String {
     switch self {
-    case .nothing, .looking, .which(nil): ""
+    case .nothing, .starting, .which(nil): ""
+    case .looking, .which(.notFound): "Looking for Orac…"
     case .reconnecting: "Reconnecting…"
     case .down: "The connection is down."
     case .which(.noAnswer): "No answer at this address."
@@ -33,7 +38,12 @@ enum Silence: Equatable {
   }
 
   /// The words that VoiceOver says by itself, because a person has to act on them.
-  var alert: String? { words.isEmpty || self == .reconnecting ? nil : words }
+  var alert: String? {
+    switch self {
+    case .looking, .which(.notFound), .reconnecting: nil
+    default: words.isEmpty ? nil : words
+    }
+  }
 
   /// What a person can do about it. A test compares the names with those in Orac.
   var help: String? {

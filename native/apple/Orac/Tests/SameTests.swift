@@ -33,6 +33,7 @@ final class SameTests: XCTestCase {
   /// A page has the role of an alert only for the second line.
   func testVoiceOverSaysThatTheConnectionIsDown() {
     XCTAssertNil(Silence.reconnecting.alert)
+    XCTAssertNil(Silence.looking.alert)
     XCTAssertEqual(Silence.down.alert, "The connection is down.")
     XCTAssertEqual(Silence.which(.noAnswer).alert, "No answer at this address.")
   }

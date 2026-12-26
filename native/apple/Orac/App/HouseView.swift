@@ -17,11 +17,13 @@ struct HouseView: View {
         // down. Nobody sees that while the page is still faint.
         .animation(way.silence == nil ? .easeIn(duration: 0.15) : nil, value: way.silence == nil)
         .accessibilityHidden(way.silence != nil)
-      switch way.silence {
-      case nil, .nothing: EmptyView()
-      case .looking: Looking()
-      case .which(let reason): Which(way: way, reason: reason)
-      case let silence?: Lost(way: way, silence: silence)
+      if let silence = way.silence {
+        switch silence {
+        case .nothing: EmptyView()
+        case .starting: Starting()
+        case .looking, .which: Which(way: way, silence: silence)
+        case .reconnecting, .down: Lost(way: way, silence: silence)
+        }
       }
     }
     .talks(way.pages.talk)
@@ -44,7 +46,7 @@ struct HouseView: View {
 }
 
 /// The first start. The icon is so high that Apple's question does not cover it.
-private struct Looking: View {
+private struct Starting: View {
   var body: some View {
     VStack {
       Color.clear.containerRelativeFrame(.vertical) { height, _ in height * 0.18 }
@@ -80,10 +82,11 @@ private struct Lost: View {
   }
 }
 
-/// The list of the houses, and the field for an address.
+/// The list of the houses, and the field for an address. While the app looks for the
+/// first house, the field has its place already, so the words do not move.
 private struct Which: View {
   let way: Way
-  let reason: Silence.Reason?
+  let silence: Silence
   @State private var typed = ""
   @Environment(\.openURL) private var openURL
 
@@ -91,16 +94,19 @@ private struct Which: View {
     ScrollView {
       VStack(spacing: 32) {
         VStack(spacing: 12) {
-          Words(Silence.which(reason).words)
-          if let help = Silence.which(reason).help {
+          Words(silence.words)
+          if let help = silence.help {
             Text(help).font(.text).multilineTextAlignment(.center).foregroundStyle(Color.quiet)
           }
         }
-        Keys(way: way, houses: way.houses.all + way.strangers)
-        if reason == .notAllowed, let settings = Self.settings {
+        Keys(way: way, houses: silence == .looking ? [] : way.houses.all + way.strangers)
+        if silence == .which(.notAllowed), let settings = Self.settings {
           Button("Settings") { openURL(settings) }.buttonStyle(KeyStyle())
         }
         field
+          .opacity(silence == .looking ? 0 : 1)
+          .disabled(silence == .looking)
+          .accessibilityHidden(silence == .looking)
       }
       .frame(maxWidth: 400)
       .padding(24)

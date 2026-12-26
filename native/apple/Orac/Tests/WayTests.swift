@@ -46,7 +46,7 @@ final class WayTests: XCTestCase {
 
   /// A window that finds an Orac at the ports of these places.
   private func way(
-    to places: Place..., beforeField: Duration = .seconds(60),
+    to places: Place..., beforeWords: Duration = .seconds(60), beforeField: Duration = .seconds(60),
     toSettle: Duration = .milliseconds(100), betweenRounds: Duration = .milliseconds(100),
     toArrive: Duration = .seconds(60), beforeDown: Duration = .milliseconds(100)
   ) -> Way {
@@ -59,8 +59,8 @@ final class WayTests: XCTestCase {
     let way = Way(
       pages: pages, houses: houses, questions: questions, nearby: nearby, ports: places.map(\.port),
       patience: .init(
-        beforeField: beforeField, toSettle: toSettle, betweenRounds: betweenRounds,
-        toArrive: toArrive))
+        beforeWords: beforeWords, beforeField: beforeField, toSettle: toSettle,
+        betweenRounds: betweenRounds, toArrive: toArrive))
     addTeardownBlock { @MainActor in way.sleep() }
     return way
   }
@@ -79,11 +79,35 @@ final class WayTests: XCTestCase {
     nearby.show(MadeUpComputer())
     let way = way(to: home)
     way.wake()
-    XCTAssertEqual(way.silence, .looking)
+    XCTAssertEqual(way.silence, .starting)
     try await until("the app opens the house") { way.house == home.house }
-    XCTAssertEqual(way.silence, .looking)
+    XCTAssertEqual(way.silence, .starting)
     try await untilOpen(home.house, in: way)
     XCTAssertEqual(houses.all, [home.house])
+  }
+
+  func testAFirstStartThatTakesLongerSaysThatTheAppLooks() async throws {
+    let way = way(beforeWords: .milliseconds(100), beforeField: .milliseconds(400))
+    way.wake()
+    var seen = [way.silence]
+    try await until("the field is there") {
+      if seen.last != way.silence { seen.append(way.silence) }
+      return way.silence == .which(.notFound)
+    }
+    XCTAssertEqual(seen, [.starting, .looking, .which(.notFound)])
+    XCTAssertEqual(way.silence?.words, "Looking for Orac…")
+  }
+
+  /// Eg on a computer that has a lot to do.
+  func testTheWordsStayUntilTheFirstPageIsThere() async throws {
+    let home = try await place("home")
+    home.orac.answer("/", .nothing)
+    nearby.show(MadeUpComputer())
+    let way = way(to: home, beforeWords: .zero, beforeField: .zero, beforeDown: .seconds(60))
+    way.wake()
+    try await until("the app opens the house") { way.house == home.house }
+    try await aWhile()
+    XCTAssertEqual(way.silence, .looking)
   }
 
   /// The computers at home show themselves one after the other.
@@ -147,7 +171,7 @@ final class WayTests: XCTestCase {
       seen.append(way.silence)
       return way.silence == .down
     }
-    XCTAssertTrue(seen.dropLast().allSatisfy { $0 == .looking })
+    XCTAssertTrue(seen.dropLast().allSatisfy { $0 == .starting })
   }
 
   func testTheFirstStartShowsBothNamesWhenTwoHousesAnswer() async throws {
@@ -166,35 +190,55 @@ final class WayTests: XCTestCase {
     let home = try await place("home")
     let way = way(to: home, beforeField: .milliseconds(200))
     way.wake()
-    XCTAssertEqual(way.silence, .looking)
-    try await until("the field is there") { way.silence == .which(nil) }
+    XCTAssertEqual(way.silence, .starting)
+    try await until("the field is there") { way.silence == .which(.notFound) }
     nearby.show(MadeUpComputer())
     try await untilOpen(home.house, in: way)
   }
 
   func testNobodyWaitsForTheFieldWhileAppleAsks() async throws {
-    let way = way(beforeField: .milliseconds(200))
+    let way = way(beforeWords: .milliseconds(100), beforeField: .milliseconds(400))
     nearby.allow(false)
     way.wake()
     way.pause()
     try await aWhile()
-    XCTAssertEqual(way.silence, .looking)
+    XCTAssertEqual(way.silence, .starting)
     way.wake()
-    try await until("the app says why") { way.silence == .which(.notAllowed) }
+    var seen: [Silence?] = []
+    try await until("the app says why") {
+      seen.append(way.silence)
+      return way.silence == .which(.notAllowed)
+    }
+    XCTAssertTrue(seen.dropLast().allSatisfy { $0 == .starting })
     nearby.allow(true)
-    try await until("the reason has gone") { way.silence == .which(nil) }
+    try await until("the reason has gone") { way.silence == .which(.notFound) }
   }
 
   /// Apple's question takes the app out of front, and the answer brings it back.
   func testTheAppLooksAnewAfterApplesQuestion() async throws {
     let way = way()
+    nearby.allow(false)
     way.wake()
     try await until("the app looks") { nearby.looks == 1 }
+    try await aWhile()
     way.pause()
     way.wake()
     try await until("the app looks anew") { nearby.looks == 2 }
     try await aWhile()
     XCTAssertTrue(nearby.isWatched)
+  }
+
+  /// A Mac says up to three times at the start that the window is there.
+  func testASearchGoesOnWhenTheAppComesToTheFront() async throws {
+    let (home, computer) = (try await place("home"), MadeUpComputer(after: .milliseconds(800)))
+    nearby.show(computer)
+    let way = way(to: home, betweenRounds: .seconds(60))
+    way.wake()
+    try await until("the app asks for the number") { computer.asked > 0 }
+    way.wake()
+    try await untilOpen(home.house, in: way)
+    XCTAssertEqual(computer.asked, 1)
+    XCTAssertEqual(nearby.looks, 1)
   }
 
   func testAClosedOracOpensByItselfAsSoonAsSomebodyLetsPhonesIn() async throws {
@@ -219,9 +263,9 @@ final class WayTests: XCTestCase {
     way.sleep()
     nearby.show()
     way.wake()
-    XCTAssertEqual(way.silence, .which(nil))
+    XCTAssertEqual(way.silence, .which(.notFound))
     try await aWhile()
-    XCTAssertEqual(way.silence, .which(nil))
+    XCTAssertEqual(way.silence, .which(.notFound))
   }
 
   // MARK: A house that the person has opened before
@@ -524,7 +568,7 @@ final class WayTests: XCTestCase {
     let gone = try await gone("gone")
     let way = way(beforeDown: .seconds(60))
     way.open(typed: gone.address.url.absoluteString)
-    XCTAssertEqual(way.silence, .which(nil))
+    XCTAssertEqual(way.silence, .which(.notFound))
     try await until("the app says it") { way.silence == .which(.noAnswer) }
   }
 
@@ -784,6 +828,39 @@ final class WayTests: XCTestCase {
     let asked = home.orac.asked
     try await aWhile()
     XCTAssertEqual(home.orac.asked, asked)
+  }
+
+  func testASearchThatTheSystemEndsBeginsAnewByItself() async throws {
+    let way = way()
+    way.wake()
+    try await until("the app looks") { nearby.looks == 1 }
+    nearby.end()
+    try await until("the app looks anew") { nearby.looks == 2 }
+    XCTAssertTrue(nearby.isWatched)
+  }
+
+  func testThePageEndsTheQuestionsAlsoAfterTheSystemHasEndedASearch() async throws {
+    let (home, computer) = (try await place("home"), MadeUpComputer(after: .milliseconds(300)))
+    nearby.show(computer)
+    let way = way(to: home)
+    way.wake()
+    try await until("the app asks for the number") { computer.asked > 0 }
+    nearby.end()
+    try await untilOpen(home.house, in: way)
+    let asked = computer.asked
+    try await aWhile()
+    XCTAssertEqual(computer.asked, asked)
+  }
+
+  func testAComputerThatShowsItselfTooLateIsNotAsked() async throws {
+    let (way, computer) = (way(), MadeUpComputer())
+    way.wake()
+    try await until("the app looks") { nearby.isWatched }
+    try await aWhile()
+    nearby.show(computer)
+    way.sleep()
+    try await aWhile()
+    XCTAssertEqual(computer.asked, 0)
   }
 
   func testAnAnswerThatComesTooLateDoesNotCount() async throws {

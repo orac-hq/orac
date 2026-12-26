@@ -5,8 +5,9 @@ import Observation
 @MainActor @Observable
 final class Way {
   struct Patience {
-    /// On the first start, the app looks for this long before it shows the
-    /// field for an address.
+    /// On the first start, the app looks for this long before it says so.
+    var beforeWords = Duration.seconds(1)
+    /// And after this long, it also shows the field for an address.
     var beforeField = Duration.seconds(3)
     /// The computers at home show themselves one after the other. So the app
     /// waits this long after the first house.
@@ -28,6 +29,7 @@ final class Way {
   /// The person wants to see the list of the houses.
   private(set) var isChoosing = false
 
+  private var needsWords = false
   private var needsField = false
   private var isAllowed = true
   /// A Home Assistant is there, but no Orac answers beside it.
@@ -40,10 +42,10 @@ final class Way {
   @ObservationIgnored private var isAwake = true
   /// The person comes from somewhere else, maybe from another house of theirs.
   @ObservationIgnored private var isArriving = true
-  @ObservationIgnored private var looking: Task<Void, Never>?
+  @ObservationIgnored private var looking: Task<Void, any Error>?
   @ObservationIgnored private var asking: Task<Void, any Error>?
   @ObservationIgnored private var arriving: Task<Void, any Error>?
-  @ObservationIgnored private var waiting: Task<Void, any Error>?
+  @ObservationIgnored private var waiting: [Task<Void, any Error>] = []
 
   init(
     pages: Pages = Pages(), houses: Houses = .shared, questions: Questions = .shared,
@@ -64,17 +66,17 @@ final class Way {
     if pages.stage == .nowhere, let last = houses.all.first { open(last) }
     pages.wake()
     arrive()
-    waitForField()
-    // Maybe the person has just answered Apple's question about the network.
-    looking?.cancel()
-    looking = nil
+    waitForWords()
+    // Maybe the person has just let the app use the network, and then it looks
+    // anew. Else a search goes on, because an answer can take some seconds.
+    if !isAllowed { stopLooking() }
     look()
     askPage()
   }
 
   /// Something else is in front of the app, eg Apple's question about the
-  /// network. So nobody waits for the field now.
-  func pause() { waiting?.cancel() }
+  /// network. So nobody waits for the words and the field now.
+  func pause() { for task in waiting { task.cancel() } }
 
   /// The app is away, or its window has gone.
   func sleep() {
@@ -150,9 +152,12 @@ final class Way {
     arriving = .later(patience.toArrive) { [weak self] in self?.isArriving = false }
   }
 
-  private func waitForField() {
-    waiting?.cancel()
-    waiting = .later(patience.beforeField) { [weak self] in self?.needsField = true }
+  private func waitForWords() {
+    pause()
+    waiting = [
+      .later(patience.beforeWords) { [weak self] in self?.needsWords = true },
+      .later(patience.beforeField) { [weak self] in self?.needsField = true },
+    ]
   }
 }
 
@@ -164,15 +169,24 @@ extension Way {
     let isNeeded = isAwake && (isChoosing || pages.stage == .nowhere || pages.stage.isSilent)
     guard isNeeded == (looking == nil) else { return }
     if isNeeded {
-      looking = Task { [weak self, nearby] in
-        for await sight in nearby.look() { self?.saw(sight) }
+      looking = Task { [weak self, nearby, patience] in
+        while true {
+          for await sight in nearby.look() where !Task.isCancelled { self?.saw(sight) }
+          // The system can end a search. Then another one begins.
+          try await Task.sleep(for: patience.betweenRounds)
+        }
       }
       ask()
     } else {
-      looking?.cancel()
+      stopLooking()
       asking?.cancel()
-      (looking, computers, found, isClosed) = (nil, [], [], false)
+      (computers, found, isClosed) = ([], [], false)
     }
+  }
+
+  private func stopLooking() {
+    looking?.cancel()
+    looking = nil
   }
 
   private func saw(_ sight: Sight) {
@@ -239,20 +253,29 @@ extension Way {
     if isChoosing { return .which(reason) }
     switch pages.stage {
     case .open: return nil
-    case .nowhere: return needsField || strangers.count > 1 ? .which(reason) : .looking
+    case .nowhere: return needsField || strangers.count > 1 ? .which(reason) : start
     case .opening:
-      if house == nil { return .which(nil) }
-      return houses.all.isEmpty ? .looking : .nothing
+      if house == nil { return .which(search) }
+      return houses.all.isEmpty ? start : .nothing
     case .reconnecting:
       guard let house else { return .which(.noAnswer) }
       // Before the first page of a house, nothing was ever connected.
-      return hasOpened(house) ? .reconnecting : .looking
+      return hasOpened(house) ? .reconnecting : start
     case .down: return house == nil ? .which(.noAnswer) : .down
     }
   }
 
+  /// After a No to Apple's question, the app cannot look. It says that a bit later,
+  /// with the field.
+  private var start: Silence { needsWords && isAllowed ? .looking : .starting }
+
   private var reason: Silence.Reason? {
     if !isAllowed { return .notAllowed }
-    return isClosed ? .closed : nil
+    return isClosed ? .closed : search
+  }
+
+  /// With the name of a house on the screen, nobody has to know that the app looks.
+  private var search: Silence.Reason? {
+    houses.all.isEmpty && strangers.isEmpty ? .notFound : nil
   }
 }
