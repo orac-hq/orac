@@ -18,7 +18,7 @@ When Orac asks a question, the app listens by itself, and you only answer.
 
 A voice device begins to listen when it hears its wake word, eg "Okay Nabu". Give it an area in Home Assistant. "Turn the lights off" then means the lights of that room.
 
-If you say the wake word again before Orac has answered, it forgets what you said first. When that was for an alarm, a timer or the shopping list, its next answer says what Orac has not done. The same is true for the Off of something that gets hot, eg a heater.
+If you say the wake word again before Orac has answered, it forgets what you said first. When that was for an alarm, a timer or the shopping list, its next answer says what Orac has not done. The same is true for the Off of something that gets hot, eg a heater. Some devices, eg the Voice Preview Edition, do not listen after that wake word. So say it once more, and then your new sentence.
 
 If Home Assistant answers in place of Orac, eg "Sorry, I couldn't understand that", the device has another assistant. Open `Settings`, `Devices & services`, `Devices` and then the voice device, and choose yours under `Assistant`.
 
