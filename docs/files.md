@@ -6,7 +6,7 @@ You can change them on [Orac's page `Files`](#the-page-files), or with any text 
 
 ## What Orac does with them today
 
-Orac reads all these files, and it says what is wrong in one. It runs the lights, the plugs, the TVs, the players and the speakers, groups of them, and the activities of each room and of the whole house. One line does nothing yet: `home assistant` in the file of the house.
+Orac reads all these files, and it says what is wrong in one. It runs the lights, the plugs, the TVs, the players and the speakers, groups of them, and the activities of each room and of the whole house. Its app also shows the cameras. One line does nothing yet: `home assistant` in the file of the house.
 
 ## The page `Files`
 
@@ -27,8 +27,9 @@ You can also make a new file there. It starts with a text that works, so you cha
 - **A group:** push the name of a room, and then `New group`. For things in several rooms, push the name of the house, eg `Home`.
 - **An activity:** push the name of a room, and then `New activity`. For [the whole house](#an-activity-for-the-whole-house), push the name of the house.
 - **A panel:** push a thing or the name of a room, and then `Change the panel`. For a device, Orac asks if you mean `This one`, or eg `Every light`. The panel of every light is a file with a tile of its own, below `Types` at the end of the page.
+- **A camera:** push the name of its room, and then `New camera`. The text and the name are there already.
 
-A group and an activity need a name, and the name of the file comes from that. Orac writes the file when you push `Save`. A key is there only when there is something for it, eg `New activity` in a room with a TV or a player. Every other new file goes into the folder, eg a type of your own.
+A group, an activity and a camera need a name, and the name of the file comes from that. Orac writes the file when you push `Save`. A key is there only when there is something for it, eg `New activity` in a room with a TV or a player. Every other new file goes into the folder, eg a type of your own.
 
 ## Where they are
 
@@ -244,7 +245,7 @@ It stands at the top of the page `Rooms`. If your house has the file `home.orac`
 
 ### A camera
 
-The file of a camera has its entity ID, which begins with `camera.` in Home Assistant.
+The file of a camera has its entity ID, which begins with `camera.` in Home Assistant. To find it, sign in there as an administrator, open `Settings`, `Tools` and `States`, and write `camera.` into `Filter entities`.
 
 `config/home/porch/front-door.device`:
 
@@ -255,7 +256,9 @@ entity: camera.front_door
 
 Only Orac's app shows the picture, and only on a phone that this house trusts. In a browser, the room has no tile for the camera. Claude, Siri and a voice device do not know that it is there.
 
-One camera can have several entities in Home Assistant, eg one for a sharp picture and one for a small one. Write a file only for the one that you want to see.
+One camera can have several entities in Home Assistant, eg one for a sharp picture and one for a small one. Write a file only for the one that you want to see. After `New camera`, the text names one of them, and the others stand below it behind a `#`. To see another one, write that one into the line `entity`. One that is disabled in Home Assistant does not stand there.
+
+Orac writes no such file by itself. So when you delete it, the camera is no longer in Orac.
 
 ## An activity: `.activity`
 

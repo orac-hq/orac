@@ -84,6 +84,40 @@ If you can open Home Assistant away from home, you find Orac in its sidebar ther
 
 On a computer, the keyboard works too. On a remote, the arrows, Enter (`OK`), Escape (`Back`), the space bar (play or pause) and the numbers push the same keys as on the page. `M` is Mute. With `Tab`, you go from key to key on every page, and a light line shows the place. Enter then pushes that key. In Safari, hold `Option` too.
 
+## Cameras
+
+[Orac's app for the iPhone and the iPad](https://github.com/builtwith-orac/orac/blob/main/native/apple/Orac/README.md) also shows your cameras. It is not in the App Store yet. A camera opens only on a phone or a tablet that an administrator has trusted, and only after a look at your face. A browser never shows the picture, and neither does the app on a Mac. This part is new, and nobody has tried it with a real camera yet.
+
+1. Add the camera to Home Assistant, give it the area of its room, and look there if its picture comes.
+2. Put it into Orac, which takes no camera by itself. Open the page `Files`, as above, push the name of the room, then `New camera`, and then `Save`. You can change its name before you save.
+3. Trust your phone, as the next part says.
+4. In the app, open `Devices` in the room of the camera, and push the camera. The phone looks at your face, or it asks for your finger or your code. Then the picture comes.
+
+You see the picture with no sound, and Orac records nothing. It ends when you go back, when you open another app, and when the phone locks. The next time, the phone looks at your face again.
+
+If the camera has a lamp, a speaker or a plug of its own, eg a floodlight, that one comes into its room by itself. Everybody at home can use it.
+
+- **`Not answering.`** The camera or Home Assistant does not answer. Look at the camera in Home Assistant itself.
+- **`No picture.`** The camera has answered, but no picture reaches this phone. That can be a guest network, which keeps the devices apart, or the privacy mode of the camera.
+- **`This iPhone is not trusted.`** An administrator has not trusted it yet, or has removed it.
+
+After the first two, the app tries again by itself.
+
+**Is the picture not sharp?** Some cameras have a small picture and a sharp one, and the sharp one can be off in Home Assistant. Look on the page of the camera there, among its disabled entities, and turn on `Enabled` for the sharp one. Then write its entity ID into the line `entity` of the camera's file in Orac.
+
+## Trust a phone
+
+You need this only for a camera. All else in Orac works on each phone.
+
+1. Let phones and tablets in, as the part `Phones and tablets` says. Without that, the app does not reach Orac.
+2. Open Orac in the sidebar as an administrator of Home Assistant, best on a computer. Push `Rooms`, then the cog at the top right, and then `Trusted phones`. That row is there as soon as Orac has a camera.
+3. Write a name for the phone, eg "Anna's iPhone", and push `Trust a phone`. A code comes.
+4. On the phone, you need Orac's app for this. Read the code with the camera of the phone, and push the link. The app opens and asks. Push `Trust`. The phone then looks at your face, or it asks for your finger or your code. When it asks whether Orac may use Face ID, say yes.
+
+The code works once, for ten minutes. If you do all of this on the phone itself, push `This phone` in the place of step 4. On a tablet, that key is `This tablet`.
+
+**Is a phone lost, or does it have a new owner?** Push `Remove` beside its name, and then `Yes, remove it`. From then on, it opens no camera any more.
+
 ## Claude
 
 Orac does what you write, eg `turn the TV off`, and it answers questions, eg `do I need an umbrella today`. It does that with Claude, the AI from Anthropic. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
@@ -155,7 +189,7 @@ A text from before goes after 10 days. To take it out at once, open `Settings`, 
 
 ## Updates and backups
 
-Home Assistant says when there is a new version. Turn on `Create backup before updating` first. With that backup, you can go back to the old version: open `Settings`, `System` and `Backups`, and push `Show all backups`. Choose the one of Orac, and push `Restore`. Then ask Orac "What alarms are set?", because they are now those of the backup.
+Home Assistant says when there is a new version. Turn on `Create backup before updating` first. With that backup, you can go back to the old version: open `Settings`, `System` and `Backups`, and push `Show all backups`. Choose the one of Orac, and push `Restore`. Then ask Orac "What alarms are set?", because they are now those of the backup. The same is true for your trusted phones: one that you had removed can be on the list again.
 
 A backup has your key for Claude in it. So keep a backup that you download as safe as a password.
 

@@ -5,6 +5,7 @@ This app shows the pages of your Orac. So a new panel is in the app at the same 
 - It finds Orac at home by itself, also when your computer gets a new address.
 - Keys of your house stand on the Lock Screen, in the Control Center and on the Home Screen.
 - You can ask Siri for the same things. Apple's new one, Siri AI, needs a shortcut for each of them.
+- On an iPhone and an iPad, it shows your cameras, when an administrator has trusted that phone or tablet.
 - On an iPhone, you feel a small tick when you push a key.
 - A key that you hold ends when your finger lifts, also when the page does not hear of it.
 - No grey bar stands above the keyboard of the phone.
@@ -39,6 +40,12 @@ In each place, type `Orac` to find the keys. On the Lock Screen and in the Contr
 You can push a key on the locked phone. If Orac has to ask first, eg before it turns a freezer off, the app opens with the question. When you are not at home, a key that you push shows that the house does not answer.
 
 On the Lock Screen and in the Control Center, a key is yellow while its thing is on. The phone asks Orac for that only after a push on such a key, and when you leave the app. So a key can show an old state, eg after somebody has pushed the switch on the wall. A yellow key never turns its thing on, and each other key does what the same key does in the app. So one push on the key turns the lights off, also when it does not know yet that they are on.
+
+## Cameras
+
+On an iPhone and an iPad, the page `Devices` of a room also has its cameras. Push one: the phone looks at your face, or it asks for your finger or your code. Then the picture comes, with no sound. [The help of Orac](../../../packaging/app/DOCS.md#cameras) says how a camera comes into Orac, and how an administrator trusts your phone.
+
+The picture ends when you go back, when you open another app, and when the phone locks. A Mac shows no camera, because nobody can trust a Mac yet.
 
 ## Siri
 
@@ -140,6 +147,8 @@ It runs the same tests, and looks at the code and at the app as TestFlight would
 | The link in `OracWeb.TrustLink`               | `App/TrustLink.swift`                              |
 | `test/support/trust.json`                     | `App/PhoneKey.swift`                               |
 | The colours in `assets/css/app.css`           | `Shared/Colours.xcassets`                          |
+| The size of the text in `assets/css/app.css`  | `App/CameraPlan.swift`                             |
+| The signs in `OracWeb.Parts`                  | `App/Signs.xcassets`                               |
 | `priv/static/images/icon.svg`                 | `App/AppIcon.icon`                                 |
 | `priv/static/fonts`                           | Nothing to change. The build takes them from there |
 
@@ -151,6 +160,7 @@ It runs the same tests, and looks at the code and at the app as TestFlight would
 - It does not take another Orac for yours by mistake. In another network, another Orac can have the same address. So the app asks which house answers before it opens a page or sends a push. A computer that pretends to be your Orac can still deceive the app, because Orac has no https at home. What the pages of one house keep, eg the order of its rooms, goes to no other house.
 - It has no address of a house in it. It finds your house or asks for the address, and keeps the houses that you have opened.
 - It sends no sound anywhere. The device itself writes down what it hears, with Apple's part for that. A device gets each language from Apple once. In some kinds of English, eg British and Australian, it also learns how the name Orac sounds. It does that by itself, and nothing comes from outside for it. Siri is no part of the app: see above.
+- It keeps no picture of a camera. It shows one only while its page is in front, and gives it to no TV and to no small window over another app.
 - It never listens by itself, but only right after you push something. It stops when you send, type, leave the chat or leave the app, 15 seconds after your last word, and after a minute in any case.
 - It sends nothing to Anthropic, the company that makes Claude, before you have said yes to that. You take the yes back with the switch `Send what I say to Claude`. On an iPhone and an iPad, it is in the Settings, under `Apps` and `Orac`. On a Mac, it is in the menu `Orac`.
-- To find your house and to show it, the app asks only two computers: the one with Home Assistant, and the one with your Orac. Orac has no https at home, so the app allows http.
+- To find your house and to show it, the app asks only two computers: the one with Home Assistant, and the one with your Orac. Only the picture of a camera can come straight from a service of its maker. Orac has no https at home, so the app allows http.

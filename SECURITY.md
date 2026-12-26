@@ -24,9 +24,15 @@ There is no release yet, so each fix goes into `main`. After the first release, 
 - **From outside, use a VPN** into your home network.
 - **Some visitors must not push keys?** Put them on a guest network, if your router keeps that network apart.
 
-**Orac sends nothing to a lock, a door, a garage, a gate, a valve, a burglar alarm or a camera.** It starts no scene and no script either. A speaker gets only the keys of a remote, eg Pause, so nobody can make it speak through Orac. No file can change that, and Claude cannot either.
+**Orac sends nothing to a lock, a door, a garage, a gate, a valve or a burglar alarm.** It starts no scene and no script either. A speaker gets only the keys of a remote, eg Pause, so nobody can make it speak through Orac. No file can change that, and Claude cannot either.
 
 **But a plug or a switch can open a gate or a garage, and Orac cannot know that.** What Home Assistant calls an outlet works from the start. Any other switch does nothing until an administrator has said what it is. With the answer `It opens a door or a gate`, it is only on the page `Files`, and Claude does not see it. So give that answer before anybody pushes its tile.
+
+**A camera opens only on a phone that an administrator has trusted,** in Orac's app, and only after a look at your face. A finger or the code of the phone counts too. So who knows that code can open the camera. In a browser, no room has the camera, and only an administrator sees its name, on the page `Files`. Claude and Siri do not know that it is there. Orac changes nothing at a camera. But a camera can have a lamp, a speaker or a plug of its own, eg a floodlight. Everybody at home can use that one, and its name can say that there is a camera.
+
+**When a phone is lost,** open `Trusted phones` in Orac's settings first, and push `Remove` beside it. From then on, Orac refuses each new look from it. A picture that it shows at that moment ends too, but it is the app that ends it: Home Assistant itself cannot take a picture back. After you bring back an old backup, look at that list: a phone that you had removed can be there again.
+
+At Orac's own port, eg with Docker, an administrator signs in anew before they trust a phone. In some homes, Home Assistant asks for no password on the home network ([trusted networks](https://www.home-assistant.io/docs/authentication/providers/#trusted-networks)). Then everybody at home can trust a phone, and change your files.
 
 **A web page can hold a hidden order for Claude, or an offer to you,** eg "Shall I turn on the heater?" So the Claude that searches the web has no keys, and it knows nothing about your home. By voice, the Claude with the keys gets no word of the answer. In the chat, it gets only the answer. Orac then asks you before it pushes anything for you, and before it changes your shopping list or an alarm. Later in the same chat, it does at once only what your own words say plainly, eg "Turn on the heater in the bedroom". For all else, it asks. An answer can have links, and a link can take words of your chat to its site. Behind the name of each link stands its site, eg "times and prices (museum.example.org)". So you see where a link goes before you push it. Orac opens none of them by itself, and it shows no picture from an answer. What Orac says aloud has none of the usual wake words in front of an order, because another voice device in the room can hear it too.
 
@@ -74,6 +80,8 @@ Report each of these in private:
 - A text that Claude reads, eg the name of a device or a web page, makes Claude push a key that nobody asked for.
 - A link in an answer opens another site than the one that stands there.
 - Something goes to Anthropic that [Privacy](PRIVACY.md#what-goes-to-anthropic) does not name, eg the address of your house.
-- Orac sends something to a lock, a door, a garage, a gate, a valve, a burglar alarm or a camera.
+- Orac sends something to a lock, a door, a garage, a gate, a valve or a burglar alarm, or it changes something at a camera that is not its lamp, its speaker or its plug.
+- A camera opens on a phone that no administrator has trusted, or with no look at the face.
+- A page in a browser, Orac's log or a file of Orac has the picture of a camera, or an address that opens it.
 
 Everybody on your home network can use the page with no login. And a page that another site has opened takes your push after a moment. Orac works like that on purpose, so you do not need to report it.
