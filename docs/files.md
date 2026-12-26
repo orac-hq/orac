@@ -92,6 +92,7 @@ These get none either, but you can write one:
 - a switch of a program, eg of AdGuard Home, or `Permit join` of Zigbee2MQTT
 - the speaker of a voice device, eg of a Home Assistant Voice Preview Edition, because `louder` is for your TV or your other speakers
 - a PlayStation, because Home Assistant can send it no key
+- [a camera](#a-camera)
 
 A Harmony Hub gets none either. You write the files of its devices and of its activities yourself, with the lines `hub` and `hub name`. [A house with a Harmony Hub](harmony-hub.md) shows how.
 
@@ -240,6 +241,21 @@ devices: living-room/ceiling, kitchen/worktop
 ```
 
 It stands at the top of the page `Rooms`. If your house has the file `home.orac`, the group can be on no page at first. Its page says so then: push `Show it` there, and then `Save`.
+
+### A camera
+
+The file of a camera has its entity ID, which begins with `camera.` in Home Assistant.
+
+`config/home/porch/front-door.device`:
+
+```yaml
+type: camera
+entity: camera.front_door
+```
+
+Only Orac's app shows the picture, and only on a phone that this house trusts. In a browser, the room has no tile for the camera. Claude, Siri and a voice device do not know that it is there.
+
+One camera can have several entities in Home Assistant, eg one for a sharp picture and one for a small one. Write a file only for the one that you want to see.
 
 ## An activity: `.activity`
 
@@ -441,6 +457,7 @@ A type says what a kind of device can do. These come with Orac. Each name opens 
 
 | Type                                                    | What it is                                                                           | Builds on | Can do                                            | Integration                                                                                                                                                                                    |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------ | --------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`camera`](../priv/types/camera.device)                 | A camera whose picture only Orac's app shows, on a phone that the house trusts.      |           | picture                                           |                                                                                                                                                                                                |
 | [`group`](../priv/types/group.device)                   | Several things that one push turns on or off.                                        |           | power, brightness, warmth, colour, volume, mute   |                                                                                                                                                                                                |
 | [`harmony`](../priv/types/harmony.device)               | A Harmony Hub.                                                                       |           | power, keys, channels, inputs, volume, mute       | `harmony`                                                                                                                                                                                      |
 | [`light`](../priv/types/light.device)                   | A lamp, also one in a smart plug.                                                    |           | power, brightness, warmth, colour                 |                                                                                                                                                                                                |
@@ -531,6 +548,7 @@ A type has `type` when it builds on another one. It has `can` when it builds on 
 | `keys`        | Up, Down, Left, Right, OK, Back, Home, Menu, Info, Exit, Play, Pause, Play or pause, Stop, Rewind, Fast forward, Skip back, Skip forward, Subtitles | `Remote`      |
 | `modes`       |                                                                                                                                                     | `Modes`       |
 | `mute`        | Mute                                                                                                                                                |               |
+| `picture`     |                                                                                                                                                     |               |
 | `play`        | Play, Pause, Play or pause, Stop, Skip back, Skip forward                                                                                           |               |
 | `position`    | Up, Stop, Down                                                                                                                                      | `Position`    |
 | `power`       | On, Off, Power, Sleep                                                                                                                               |               |
@@ -541,7 +559,7 @@ A type has `type` when it builds on another one. It has `can` when it builds on 
 
 <!-- end -->
 
-Take these words for the keys of your type. Then a key stands in its place on the page, and a step of an activity can name it. A key with any other word works too, and it comes after them.
+Take these words for the keys of your type. Then a key stands in its place on the page, and a step of an activity can name it. A key with any other word works too, and it comes after them. `picture` is for a camera, and that has no keys.
 
 ### All plugs of one make
 

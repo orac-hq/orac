@@ -169,6 +169,11 @@ defmodule Orac.Files.OverviewTest do
       assert [%{id: "home/loft/plug", place: :on_page}] = loft.things
     end
 
+    test "success: a camera is on the page of its room" do
+      files = %{"home/loft/door.device" => "type: camera\nentity: camera.door\n"}
+      assert places(files) == %{"home/loft/door" => :on_page}
+    end
+
     test "success: Orac does not use a blind yet, and no group that has nothing to turn on and off" do
       files = %{
         "home/loft/blind.device" => "type: switch\nentity: cover.blind\n",

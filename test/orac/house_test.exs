@@ -29,8 +29,49 @@ defmodule Orac.HouseTest do
     longest_start: @longest_start
   ]
 
+  @camera "type: camera\nentity: camera.hut"
+
   # In the Den, Watch Films needs this key before the off.
   @needs_key [watch_films: "before off: Back"]
+
+  # A house with a second room, and in that one is only a camera.
+  defp start_with_a_camera(test) do
+    house = start_house(test, rooms: plans(%{"home/The Hut/door.device" => @camera}))
+    say(house, {:state, "camera.hut", %{state: "idle", attributes: %{}}})
+    house
+  end
+
+  describe "a camera" do
+    test "success: Orac's app gets the rooms with it, and hears of each change", %{test: test} do
+      house = start_with_a_camera(test)
+      :ok = House.subscribe_with_cameras(house)
+      assert [_den, %{devices: [%{name: "Door", state: nil}]}] = House.rooms_with_cameras(house)
+      say(house, {:state, "camera.hut", %{state: "unavailable", attributes: %{}}})
+      assert_receive {:rooms, [_den, %{devices: [%{name: "Door", state: :no_answer}]}] = rooms}
+      assert House.rooms_with_cameras(house) == rooms
+    end
+
+    test "invariant: no other screen gets it, or hears that something changed", %{test: test} do
+      house = start_with_a_camera(test)
+      :ok = House.subscribe(house)
+      rooms = House.rooms(house)
+      forget_rooms()
+      say(house, {:state, "camera.hut", %{state: "unavailable", attributes: %{}}})
+      assert House.rooms(house) == rooms
+      assert [_den, %{devices: [], panel: %{rows: []}}] = rooms
+      refute_received {:rooms, _rooms}
+    end
+
+    test "failure: it takes no push and no key, as if it were not there", %{test: test} do
+      house = start_with_a_camera(test)
+      hut = "home/the-hut"
+      assert House.push(hut, "home/the-hut/door", house) == {:error, :unknown_tile}
+      assert House.confirm_push(hut, "home/the-hut/door", house) == {:error, :unknown_tile}
+      assert House.press({hut, "home/the-hut/door"}, :ok, house) == {:error, :unknown_device}
+      assert House.tap({hut, "home/the-hut/door"}, :ok, house) == {:error, :unknown_device}
+      assert sent() == []
+    end
+  end
 
   describe "the screens" do
     test "success: every screen hears of a change, also one that a Harmony remote made", %{

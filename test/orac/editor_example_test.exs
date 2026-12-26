@@ -45,7 +45,7 @@ defmodule Orac.EditorExampleTest do
 
   test "invariant: a panel has no mistake, and it changes nothing on the pages", context do
     %{files: files, house: house} = context
-    rooms = House.rooms(house)
+    rooms = House.rooms_with_cameras(house)
 
     ids =
       for %{id: id, things: things} <- places(files),
@@ -77,12 +77,12 @@ defmodule Orac.EditorExampleTest do
     examples = types |> Enum.map(&{:type_panel, &1}) |> examples(files)
 
     assert Enum.sort(for {{:type_panel, type}, _text} <- examples, do: type) ==
-             Enum.sort(types -- ~w(blanket switch))
+             Enum.sort(types -- ~w(blanket camera switch))
 
     for {what, text} <- examples do
       assert {:ok, check} = check(context, what, text)
       assert {what, check.mistakes, check.others} == {what, [], []}
-      assert {what, check.rooms} == {what, House.rooms(house)}
+      assert {what, check.rooms} == {what, House.rooms_with_cameras(house)}
     end
   end
 

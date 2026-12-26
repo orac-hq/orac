@@ -129,6 +129,8 @@ defmodule Orac.House.Server do
   # The keys that change the level of a light.
   @levels [:brightness_up, :brightness_down]
 
+  # `rooms` is what each screen gets, and `with_cameras` the same rooms with their cameras.
+  #
   # `lights` has each light and each plug with an action that has gone out and has no answer yet: `id` tells it from an
   # older one, and `next` is what goes out after it, with those who asked for it.
   #
@@ -150,6 +152,7 @@ defmodule Orac.House.Server do
     :on_since,
     house: %State{},
     rooms: [],
+    with_cameras: [],
     lines: %{},
     lights: %{},
     out: [],
@@ -182,6 +185,12 @@ defmodule Orac.House.Server do
   @spec topic(GenServer.name()) :: String.t()
   def topic(name), do: "house:#{inspect(name)}"
 
+  @doc "The topic on which it says the same of the rooms with their cameras."
+  @spec topic_with_cameras(GenServer.name()) :: String.t()
+  def topic_with_cameras(name), do: with_cameras(topic(name))
+
+  defp with_cameras(topic), do: topic <> ":cameras"
+
   @doc "The plan of each room, as it is now. The link asks for them when it starts."
   @spec plans(GenServer.server()) :: [Plan.t()]
   def plans(server \\ __MODULE__), do: Orac.call(server, :plans)
@@ -209,7 +218,7 @@ defmodule Orac.House.Server do
         opts[:plans] || houses(Keyword.fetch!(opts, :files))
       )
 
-    {:ok, watch_files(%{state | rooms: State.rooms(state.house, state.plans)})}
+    {:ok, state |> look_at_rooms() |> watch_files()}
   end
 
   # First this process hears of each change, and then it asks. So it misses none.
@@ -247,6 +256,7 @@ defmodule Orac.House.Server do
 
   @impl true
   def handle_call(:rooms, _from, state), do: {:reply, state.rooms, state}
+  def handle_call(:rooms_with_cameras, _from, state), do: {:reply, state.with_cameras, state}
   def handle_call(:plans, _from, state), do: {:reply, state.plans, state}
   def handle_call(:known, _from, state), do: {:reply, state.house, state}
   def handle_call(:name, _from, state), do: {:reply, state.name, state}
@@ -837,12 +847,24 @@ defmodule Orac.House.Server do
     %{state | holds: Map.delete(state.holds, hold_ref)}
   end
 
-  defp publish(state) do
-    rooms = State.rooms(state.house, state.plans)
+  defp publish(last) do
+    state = look_at_rooms(last)
+    if state.rooms != last.rooms, do: tell(state.topic, state.rooms)
 
-    if rooms != state.rooms,
-      do: :ok = Phoenix.PubSub.broadcast(Orac.PubSub, state.topic, {:rooms, rooms})
+    if state.with_cameras != last.with_cameras,
+      do: tell(with_cameras(state.topic), state.with_cameras)
 
-    %{state | rooms: rooms}
+    state
+  end
+
+  defp tell(topic, rooms),
+    do: :ok = Phoenix.PubSub.broadcast(Orac.PubSub, topic, {:rooms, rooms})
+
+  # With no camera in the house, both are the same.
+  defp look_at_rooms(%{house: house, plans: plans} = state) do
+    rooms = State.rooms(house, plans)
+    cameras? = Enum.any?(plans, &(&1.cameras != []))
+    with_cameras = if cameras?, do: State.rooms_with_cameras(house, plans), else: rooms
+    %{state | rooms: rooms, with_cameras: with_cameras}
   end
 end

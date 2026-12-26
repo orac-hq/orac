@@ -4,6 +4,9 @@ defmodule Orac.House.Preview do
 
   Everything there has its state of now. The house itself does not change, and nothing of this runs in its process. So a text
   that is half done can do no harm there.
+
+  This is for the page Files, and that is for an administrator. So the rooms have their cameras too. A camera is only a tile there,
+  with no picture.
   """
 
   alias Orac.Files.{Entities, Place}
@@ -39,7 +42,7 @@ defmodule Orac.House.Preview do
     plans = Plan.all(first)
     known = house |> Server.known() |> hear_new(plans, names, ask)
     remotes = for plan <- plans, one <- State.remotes(known, plan), into: %{}, do: {one.id, one}
-    %__MODULE__{rooms: State.rooms(known, plans), remotes: remotes}
+    %__MODULE__{rooms: State.rooms_with_cameras(known, plans), remotes: remotes}
   end
 
   defp hear_new(known, plans, names, ask) do

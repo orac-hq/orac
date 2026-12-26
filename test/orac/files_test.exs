@@ -890,12 +890,17 @@ defmodule Orac.FilesTest do
       end
     end
 
-    # A TV says something new with each film. So nobody knows since when it is on.
-    for {what, type} <- [tv: "samsung-tv", player: "roku", speaker: "speaker"] do
+    # A TV says something new with each film. So nobody knows since when it is on. A camera has no Off.
+    for {what, type, entity} <- [
+          {"tv", "samsung-tv", "media_player.garage"},
+          {"player", "roku", "media_player.garage"},
+          {"speaker", "speaker", "media_player.garage"},
+          {"camera", "camera", "camera.garage"}
+        ] do
       test "failure: a #{what} cannot go off after a time, and the rest of its file counts", %{
         things: before
       } do
-        text = "type: #{unquote(type)}\nentity: media_player.garage\noff after: 2 hours\n"
+        text = "type: #{unquote(type)}\nentity: #{unquote(entity)}\noff after: 2 hours\n"
 
         %{messages: messages, things: things} =
           read(change(%{"home/garage/thing.device" => text}))
@@ -905,7 +910,7 @@ defmodule Orac.FilesTest do
                ]
 
         assert "home/garage/thing" in changed(before, things)
-        assert things["home/garage/thing"].entities == ["media_player.garage"]
+        assert things["home/garage/thing"].entities == [unquote(entity)]
       end
     end
 
@@ -1208,6 +1213,27 @@ defmodule Orac.FilesTest do
                "garage/c.device: write what is in the group, eg devices: lamp, christmas-tree",
                "garage/d.device: a group names its devices, and no entity and no hub"
              ]
+    end
+
+    # Without the right entity, there is no picture. So nothing of such a file counts.
+    for {lines, says} <- [
+          {"name: Door", ": write its entity ID, eg entity: camera.front_door"},
+          {"entity: light.door",
+           ", line 2: write the entity ID of a camera, eg camera.front_door"},
+          {"entity: camera.door, camera.door_small",
+           ", line 2: a camera has one entity, so take the others out"},
+          {"hub: remote.den\nhub name: Camera",
+           ", line 2: a camera has no hub, so take out hub: and hub name:"}
+        ] do
+      test "failure: a camera needs its own entity, and not #{inspect(lines)}" do
+        text = "type: camera\n" <> unquote(lines)
+
+        %{messages: messages, things: things} =
+          read(change(%{"home/garage/door.device" => text}))
+
+        assert messages == ["garage/door.device" <> unquote(says)]
+        refute is_map_key(things, "home/garage/door")
+      end
     end
 
     test "failure: a panel with nothing beside it says so" do

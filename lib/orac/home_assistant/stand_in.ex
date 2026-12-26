@@ -616,6 +616,7 @@ defmodule Orac.HomeAssistant.StandIn do
 
   defp reports(plans, things, lights) do
     others = for plan <- plans, entity <- plan.entities, do: {entity, plain("off")}
+    cameras = for plan <- plans, %{entity: entity} <- plan.cameras, do: {entity, plain("idle")}
 
     lights =
       for plan <- plans, thing <- plan.on_off, entity <- OnOff.entities(thing) do
@@ -625,7 +626,7 @@ defmodule Orac.HomeAssistant.StandIn do
 
     off = %{"current_activity" => Harmony.power_off(), "activity_starting" => nil}
     hubs = for plan <- plans, hub <- plan.hubs, do: {hub, %{state: "off", attributes: off}}
-    Map.new(others ++ lights ++ Enum.flat_map(things, &at_the_start/1) ++ hubs)
+    Map.new(others ++ cameras ++ lights ++ Enum.flat_map(things, &at_the_start/1) ++ hubs)
   end
 
   defp can("light." <> _id = light, lights) do

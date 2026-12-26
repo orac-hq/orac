@@ -17,6 +17,16 @@ defmodule Orac.House do
 
   `name/0` gives the name of the house itself.
 
+  ## A camera
+
+  Everybody at home can open a page, and ask Claude or Siri. The picture of a camera is only for a person whose phone the house trusts
+  (`Orac.Phones`), and only Orac's app can show it. So `rooms/0` and `subscribe/0` have no camera. Claude, Siri and the pages of the
+  house in a browser do not know that there is one. Only the page Files names it, because an administrator reads its file there.
+
+  Two more calls are for the app alone. `rooms_with_cameras/0` gives the same rooms with their cameras, each a `Orac.House.Device`
+  whose `push` is `:looks`. After `subscribe_with_cameras/0`, the calling process gets `{:rooms, rooms}` with these rooms each time one
+  of them changes. A camera has no key, and `push/2` gives `{:error, :unknown_tile}` for its tile.
+
   ## Push a tile
 
   `push/2` does the one thing that a tile does. The screen does not know what that is. The tile then
@@ -277,9 +287,13 @@ defmodule Orac.House do
   @spec name(GenServer.server()) :: String.t()
   def name(server \\ Server), do: Orac.call(server, :name)
 
-  @doc "The rooms as they are now, in the order of the files. The ones with nothing in them come last."
+  @doc "The rooms as they are now, in the order of the files. The ones with nothing in them come last. No camera is in them."
   @spec rooms(GenServer.server()) :: [Room.t()]
   def rooms(server \\ Server), do: Orac.call(server, :rooms)
+
+  @doc "The rooms as they are now, with their cameras. Only Orac's app shows these."
+  @spec rooms_with_cameras(GenServer.server()) :: [Room.t()]
+  def rooms_with_cameras(server \\ Server), do: Orac.call(server, :rooms_with_cameras)
 
   @doc """
   The country, the time zone and the language of the house, as Home Assistant has them. They are `nil` until it has said them.
@@ -295,6 +309,11 @@ defmodule Orac.House do
   @spec subscribe(GenServer.name()) :: :ok | {:error, term()}
   def subscribe(server \\ Server),
     do: Phoenix.PubSub.subscribe(Orac.PubSub, Server.topic(server))
+
+  @doc "Does the same as `subscribe/1`, for the rooms with their cameras."
+  @spec subscribe_with_cameras(GenServer.name()) :: :ok | {:error, term()}
+  def subscribe_with_cameras(server \\ Server),
+    do: Phoenix.PubSub.subscribe(Orac.PubSub, Server.topic_with_cameras(server))
 
   @doc "Does what the tile does. The tile can be the one of a device, eg of a light."
   @spec push(String.t(), String.t(), GenServer.server()) :: :ok | {:error, refusal()}

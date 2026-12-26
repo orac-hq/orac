@@ -56,6 +56,7 @@ defmodule Orac.Files.ExampleTest do
     for {what, file} <- [
           {"a plug", @kettle},
           {"a light in a plug", "type: light\nentity: switch.lamp\n"},
+          {"a camera", "type: camera\nentity: camera.door\n"},
           {"a thing that nobody sees", @lamp <> "show: no\n"},
           {"a switch that does not say what it is", "entity: switch.gate\n"},
           {"a thing whose file has a mistake that it cannot do without", "type: lamp\n"}

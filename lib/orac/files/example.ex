@@ -16,7 +16,7 @@ defmodule Orac.Files.Example do
   alias Orac.Files
   alias Orac.Files.{Activity, Catalog, Device, Panel, Place, Source, Standard, Text}
   alias Orac.House
-  alias Orac.House.{Controls, OnOff, Plan}
+  alias Orac.House.{Camera, Controls, OnOff, Plan}
 
   @typedoc """
   What the file is for: the panel of a thing, a room or the house, the panel of a type, or a new group or activity in a room
@@ -132,10 +132,11 @@ defmodule Orac.Files.Example do
     end
   end
 
-  # The standard rows with only what the thing can have. One that is on no page has none.
+  # The standard rows with only what the thing can have. One that is on no page has none, and neither has a camera.
   defp rows(thing, plans) do
     case Enum.find(Enum.flat_map(plans, &(&1.devices ++ &1.activities)), &(&1.id == thing.id)) do
       nil -> []
+      %Camera{} -> []
       %OnOff{} = shown -> only(thing.standard, all_parts(shown), [])
       %Controls{panel: %{rows: rows}} -> only(thing.standard, List.flatten(rows), inputs(thing))
     end

@@ -76,7 +76,7 @@ defmodule Orac.Files.Type do
     do: Enum.any?(type.fits, &(Word.slug(&1) == Word.slug(integration)))
 
   # What each word after `can` stands for: a block of the panel, the keys that Home Assistant has an action for, and the keys
-  # that need a command. The middle of a block for a level is one key for on and off.
+  # that need a command. The middle of a block for a level is one key for on and off. A picture has no key.
   @can %{
     "power" => {nil, [:power_on, :power_off], [:power, :sleep]},
     "keys" =>
@@ -99,6 +99,7 @@ defmodule Orac.Files.Type do
     "speed" => {:speed, [:speed_up, :power, :speed_down], []},
     "temperature" => {:temperature, [:temperature_up, :temperature_down], []},
     "modes" => {:modes, [], []},
+    "picture" => {nil, [], []},
     "position" => {:position, [:position_up, :position_stop, :position_down], []}
   }
 
@@ -241,13 +242,13 @@ defmodule Orac.Files.Type do
 
   @doc """
   What is wrong with the line `off after`. A TV, a player or a speaker says something new with each film, so nobody knows since
-  when it is on.
+  when it is on. A camera has no Off.
   """
   @spec no_time(t(), Fields.value() | nil) :: [Fields.wrong()]
   def no_time(_type, nil), do: []
 
-  def no_time(%{is: is}, {_time, line}) do
-    if Enum.any?(~w(tv player speaker), &(&1 in is)),
+  def no_time(%{is: is, can: can}, {_time, line}) do
+    if Enum.any?(~w(tv player speaker), &(&1 in is)) or "picture" in can,
       do: [
         {line, "only a light, a plug or a group can go off after a time, so take this line out"}
       ],

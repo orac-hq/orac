@@ -41,11 +41,15 @@ defmodule Orac.Files.FollowTest do
     {house, inventory(for({area, room} <- rooms, do: {area, room.name}), things)}
   end
 
-  # Each room with the entities of its things. A person can have another order of them.
+  # Each room with the entities of its things. A person can have another order of them, and writes the file of a camera.
   defp entities(house) do
     Enum.sort(
       for room <- house.rooms do
-        things = for %{entities: [_ | _]} = one <- room.devices, do: {one.id, one.entities}
+        things =
+          for %{entities: [first | _]} = one <- room.devices,
+              not String.starts_with?(first, "camera."),
+              do: {one.id, one.entities}
+
         {room.name, Enum.sort(things)}
       end
     )
@@ -109,6 +113,13 @@ defmodule Orac.Files.FollowTest do
                },
                inventory
              ) == %{}
+    end
+
+    test "success: a camera gets no file by itself, and Orac leaves the one of a person as it is" do
+      inventory = inventory(@loft, [thing("camera.loft_door", "Loft Door", "loft")])
+      assert Map.keys(new(%{}, inventory)) == ["home/loft/loft.room"]
+      own = %{"home/loft/door.device" => "type: camera\nentity: camera.loft_door\n"}
+      assert Follow.steps(own, inventory) == []
     end
 
     test "success: a note about a thing is no file for it" do

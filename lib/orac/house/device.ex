@@ -39,7 +39,8 @@ defmodule Orac.House.Device do
     only its own files have is here too.
   - `push`: what a push on its tile does. `:acts` turns it on or off at once, `:asks` does so after a person said yes, and
     `:opens` only opens its panel. With `:names`, it is a switch, and nobody has said yet what it switches. It has no key
-    then, and its `state` is `nil`. `Orac.SetUp` takes the answer of a person.
+    then, and its `state` is `nil`. `Orac.SetUp` takes the answer of a person. With `:looks`, it is a camera, and a push shows
+    its picture. Only Orac's app can do that, on a phone that the house trusts. It has no key and no panel.
   - `levels`: what each of its levels is at, from 0 to 100, eg `%{brightness: 60}`. A thing that is off has none.
   - `chosen`: the keys that are on now, eg `[:colour_warm]`.
   - `off_at`: when it goes off by itself, by the clock of the house, or `nil`. Its file has `off after` then.
@@ -90,7 +91,7 @@ defmodule Orac.House.Device do
           playing: Playing.t() | nil,
           panel: Panel.t(),
           words: %{optional(Key.t() | String.t()) => String.t()},
-          push: :acts | :asks | :opens | :names,
+          push: :acts | :asks | :opens | :names | :looks,
           levels: %{optional(Panel.block()) => 0..100},
           chosen: [Key.t()],
           off_at: NaiveDateTime.t() | nil

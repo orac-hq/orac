@@ -170,13 +170,31 @@ defmodule Orac.Files.Device do
       {true, false} when not is_map_key(fields, :all) and not is_map_key(fields, :devices) ->
         {:error, {nil, "write what is in the group, eg devices: lamp, christmas-tree"}}
 
-      {false, false} ->
-        {:error, {nil, "write its entity ID, eg entity: light.living_room_lamp"}}
-
-      _one_way ->
+      {true, false} ->
         :ok
+
+      {false, way?} ->
+        if "picture" in type.can,
+          do: way_to_picture(Type.a(type), fields),
+          else: if(way?, do: :ok, else: {:error, {nil, no_entity("light.living_room_lamp")}})
     end
   end
+
+  # Only Home Assistant has the picture of a camera. One with two pictures is two cameras there.
+  defp way_to_picture(a_camera, %{hub: {_entity, line}}),
+    do: {:error, {line, "#{a_camera} has no hub, so take out hub: and hub name:"}}
+
+  defp way_to_picture(a_camera, %{entity: [_one, {_another, line} | _more]}),
+    do: {:error, {line, "#{a_camera} has one entity, so take the others out"}}
+
+  defp way_to_picture(_a_camera, %{entity: [{"camera." <> _id, _line}]}), do: :ok
+
+  defp way_to_picture(_a_camera, %{entity: [{_entity, line}]}),
+    do: {:error, {line, "write the entity ID of a camera, eg camera.front_door"}}
+
+  defp way_to_picture(_a_camera, _fields), do: {:error, {nil, no_entity("camera.front_door")}}
+
+  defp no_entity(example), do: "write its entity ID, eg entity: #{example}"
 
   defp through(type, nil, _entities, _fields, _catalog), do: {:ok, type}
 

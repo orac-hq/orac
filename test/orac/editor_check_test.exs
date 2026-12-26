@@ -89,6 +89,13 @@ defmodule Orac.EditorCheckTest do
                room(check, "home/attic")
     end
 
+    test "success: a camera has its tile there, and that is only for the page Files", context do
+      ask = answers(%{"camera.loft" => %{state: "idle", attributes: %{}}})
+      text = "type: camera\nentity: camera.loft\n"
+      assert {:ok, check} = check(context, "home/loft/door.device", text, ask)
+      assert %{id: "home/loft/door", push: :looks, state: nil} = shown(check)
+    end
+
     test "invariant: nothing of it counts, in the files and in the house", context do
       %{files: files, folder: folder, house: house} = context
       :ok = Editor.subscribe(files)

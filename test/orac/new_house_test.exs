@@ -166,10 +166,10 @@ defmodule Orac.NewHouseTest do
     in_files =
       for {_path, text} <- on_the_disk(folder), entity <- Entities.named(text), do: entity
 
-    # A voice device has only parts for that.
+    # A voice device has only parts for a remote, and only a person writes the file of a camera.
     of_a_room =
       for %{area: "" <> _, part?: false} = one <- things,
-          Inventory.kind(one) != "remote",
+          Inventory.kind(one) not in ["remote", "camera"],
           do: one.entity
 
     assert Enum.sort(in_files) == Enum.sort(of_a_room)

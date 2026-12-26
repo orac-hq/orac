@@ -1,2 +1,2 @@
 type: group
-devices: porch-light, garden-lights
+devices: porch/porch-light, garden-lights

@@ -261,7 +261,7 @@ defmodule Orac.House.PlanTest do
     test "success: each room has its own devices, by plain names" do
       assert Map.new(made_up(), &{&1.name, Enum.map(&1.devices, fn device -> device.name end)}) ==
                %{
-                 "Home" => ["Outside Lights", "Blankets", "Garden Lights", "Porch Light"],
+                 "Home" => ["Outside Lights", "Blankets", "Garden Lights"],
                  "Living Room" =>
                    ["Lights", "Reading Lamp", "Ceiling", "Christmas Tree", "Heated Throw"] ++
                      ["TV", "TV Box", "Apple TV", "Game Console", "Speaker"],
@@ -272,6 +272,7 @@ defmodule Orac.House.PlanTest do
                  "Guest Room" => ["Samsung TV", "Apple TV"],
                  "Loft" => ["Apple TV"],
                  "Garage" => [],
+                 "Porch" => ["Lights", "Porch Light", "Front Door"],
                  "Stairs" => ["Lights", "Stairs Light"]
                }
     end
@@ -302,6 +303,7 @@ defmodule Orac.House.PlanTest do
                "Loft" => ["Watch Apple TV", "Off"],
                "Home" => ["Good Night"],
                "Garage" => [],
+               "Porch" => [],
                "Stairs" => []
              }
     end

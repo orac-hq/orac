@@ -90,6 +90,7 @@ defmodule Orac.House.State do
     HomeAssistant,
     House,
     House.Appliance,
+    House.Camera,
     House.Controls,
     House.Device,
     House.Key,
@@ -740,11 +741,16 @@ defmodule Orac.House.State do
   end
 
   @doc """
-  Every room as a screen shows it. The whole house is there only while it has a tile or a device. A room with nothing in it
-  comes after all others, also when a file names it first.
+  Every room as each screen can show it, so with no camera. The whole house is there only while it has a tile or a device. A room
+  with nothing in it comes after all others, also when a file names it first.
   """
   @spec rooms(t(), [Plan.t()]) :: [Room.t()]
-  def rooms(state, plans) do
+  def rooms(state, plans),
+    do: rooms_with_cameras(state, Enum.map(plans, &Plan.without_cameras/1))
+
+  @doc "The same rooms with their cameras, as `Orac.House.rooms_with_cameras/1` gives them."
+  @spec rooms_with_cameras(t(), [Plan.t()]) :: [Room.t()]
+  def rooms_with_cameras(state, plans) do
     rooms =
       for %{place: %{show?: true}} = plan <- plans,
           room = room(state, plan),
@@ -1731,6 +1737,7 @@ defmodule Orac.House.State do
     do: if(holds?(state, takes_text), do: :ok, else: {:error, :no_answer})
 
   defp device(state, _plan, %OnOff{} = thing), do: OnOff.device(thing, state)
+  defp device(state, _plan, %Camera{} = camera), do: Camera.device(camera, state)
 
   defp device(state, plan, controls) do
     {asks, claude_asks} = both_ask(state, plan, controls)
