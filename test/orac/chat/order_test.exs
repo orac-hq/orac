@@ -280,6 +280,39 @@ defmodule Orac.Chat.OrderTest do
     end
   end
 
+  describe "only_asks?/1" do
+    test "success: a question is no wish" do
+      for text <- [
+            "When's my alarm?",
+            "When does my alarm ring?",
+            "What time is my alarm, and what's the weather like?",
+            "How long until my alarm?",
+            "Which ones are set",
+            "Why did my alarm not ring this morning?",
+            "Is my alarm on for tomorrow?",
+            "Orac, is there an alarm for tomorrow?"
+          ],
+          do: assert({text, Order.only_asks?(text)} == {text, true})
+    end
+
+    test "failure: an order in it counts, and each other sentence can be a wish" do
+      for text <- [
+            "Make my alarm half an hour later",
+            "Can you make my alarm half an hour later?",
+            "What time is my alarm? Make it half an hour later.",
+            "How about half an hour later?",
+            "Have my alarm ring half an hour later",
+            "Do it half an hour later",
+            "If it rains tomorrow, wake me half an hour earlier",
+            "I want my alarm at weekends also",
+            "My alarm should ring on Saturday and Sunday too",
+            "Both of them",
+            "Alarm off tomorrow"
+          ],
+          do: assert({text, Order.only_asks?(text)} == {text, false})
+    end
+  end
+
   # A person can read a stranger's words aloud, eg to ask what they are.
   test "invariant: what somebody else says or writes is none" do
     for text <- [

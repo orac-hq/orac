@@ -181,6 +181,20 @@ defmodule Orac.Timers do
   @spec number(pos_integer()) :: String.t()
   def number(count), do: Enum.at(@numbers, count - 1, "#{count}")
 
+  @doc """
+  Whether a person says the same again with the other wish. They can give the name only once. To stop all timers is for each single one
+  too.
+  """
+  @spec same?(wish(), wish()) :: boolean()
+  def same?(%{do: :stop}, %{do: :stop_all}), do: true
+
+  def same?(wish, other) do
+    [name, another] = for %{name: name} <- [wish, other], do: name && plain(name)
+
+    {wish.do, wish.seconds} == {other.do, other.seconds} and
+      (name == another or nil in [name, another])
+  end
+
   # ---- The list of Home Assistant
 
   # The ones that end first come first.

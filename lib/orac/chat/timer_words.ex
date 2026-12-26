@@ -13,6 +13,15 @@ defmodule Orac.Chat.TimerWords do
   # Nobody wants to hear more timers than that.
   @most 5
 
+  @doc "What a person wants of a timer, eg `\"Set a timer for ten minutes\"`."
+  @spec wish(Timers.wish()) :: String.t()
+  def wish(%{do: :start, seconds: seconds}), do: "Set a timer for #{Timers.in_words(seconds)}"
+  def wish(%{do: :pause}), do: "Pause the timer"
+  def wish(%{do: :go_on}), do: "Let the timer go on"
+  def wish(%{do: :stop}), do: "Stop the timer"
+  def wish(%{do: :stop_all}), do: "Stop the timers"
+  def wish(%{do: what}) when what in [:add, :take_off, :change_to], do: "Change the timer"
+
   @doc "The sentences about what came of some wishes. There is none for a timer that is not there, because Claude looks for it."
   @spec sentences([Timers.result()]) :: [String.t()]
   def sentences(results) do

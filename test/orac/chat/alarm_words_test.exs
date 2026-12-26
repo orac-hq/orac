@@ -1197,8 +1197,9 @@ defmodule Orac.Chat.AlarmWordsTest do
           {[do: :cancel_all, from: :today, but: [tomorrow: nil]], nil,
            "Cancel all alarms, for good, but not tomorrow"},
           {[do: :stop], nil, "Stop the alarm"},
-          {[do: :snooze], nil, "Let the alarm ring again"},
-          {[do: :snooze, minutes: 5], "Loft", "Let the alarm in Loft ring again in five minutes"}
+          {[do: :snooze], nil, "Set the alarm to ring again"},
+          {[do: :snooze, minutes: 5], "Loft",
+           "Set the alarm in Loft to ring again in five minutes"}
         ] do
       assert {wish, AlarmWords.wish(Map.merge(@no_words, Map.new(wish)), room)} == {wish, words}
     end

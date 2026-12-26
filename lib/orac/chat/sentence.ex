@@ -8,6 +8,13 @@ defmodule Orac.Chat.Sentence do
     String.upcase(first) <> rest
   end
 
+  @doc "The same with a small letter at its start, for the middle of a sentence."
+  @spec small(String.t()) :: String.t()
+  def small(words) do
+    {first, rest} = String.split_at(words, 1)
+    String.downcase(first) <> rest
+  end
+
   @doc """
   Some words in a row, eg `"tea, coffee, or milk"` with the word `"or"`. The voice makes a short stop at each comma, so two of them
   have one too.

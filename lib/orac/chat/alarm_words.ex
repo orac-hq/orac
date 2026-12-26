@@ -106,7 +106,7 @@ defmodule Orac.Chat.AlarmWords do
   def wish(%{do: :stop}, room), do: "Stop the alarm#{in_room(room)}"
 
   def wish(%{do: :snooze, minutes: minutes}, room),
-    do: "Let the alarm#{in_room(room)} ring again#{after_that(minutes)}"
+    do: "Set the alarm#{in_room(room)} to ring again#{after_that(minutes)}"
 
   @doc """
   The same for alarms in another room, which Orac has found, eg `"Cancel the alarm for seven tomorrow morning in Barn"`. So the person

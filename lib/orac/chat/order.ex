@@ -132,6 +132,16 @@ defmodule Orac.Chat.Order do
       Enum.any?(names, &named?(names_in(&1), said))
   end
 
+  @doc "Whether a person asks something and orders nothing, eg \"When does my alarm ring?\""
+  @spec only_asks?(String.t()) :: boolean()
+  def only_asks?(text) do
+    said = text |> Sentence.words() |> Enum.join(" ")
+
+    # "How about half an hour later?" is a wish, and so are "Do it later" and "Have it ring later".
+    asks = one_of(@asks -- ~w(do have))
+    said =~ ~r/^#{beside()}#{asks}\b(?! about\b)/ and in_sentences(text) == []
+  end
+
   defp for_it?({:verb, order}, name, way, _room),
     do: turns?(order, way) and named?(name, of_this_home(order))
 
@@ -173,17 +183,18 @@ defmodule Orac.Chat.Order do
 
   # ---- The orders in a text. Those with a verb begin with it.
 
-  # "Put the telly on, and what is the weather like?" asks only from its "and" on.
   defp orders(text) do
-    parts =
-      text
-      |> Sentence.plain()
-      |> String.split(~r/(?<=[.;!?\n])|(?=\band #{beside()}#{one_of([@can | @asks])}\b)/)
-      |> Enum.flat_map(&in_sentence/1)
-
     if String.contains?(text, "?"),
-      do: parts,
-      else: [{:no_verb, text |> until_a_not() |> only_the_thing()} | parts]
+      do: in_sentences(text),
+      else: [{:no_verb, text |> until_a_not() |> only_the_thing()} | in_sentences(text)]
+  end
+
+  # "Put the telly on, and what is the weather like?" asks only from its "and" on.
+  defp in_sentences(text) do
+    text
+    |> Sentence.plain()
+    |> String.split(~r/(?<=[.;!?\n])|(?=\band #{beside()}#{one_of([@can | @asks])}\b)/)
+    |> Enum.flat_map(&in_sentence/1)
   end
 
   # After a comma, an "and" and a "but", something new begins only with a verb or with a question. So "Turn on the lamp, the heater and

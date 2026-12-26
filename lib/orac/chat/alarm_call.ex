@@ -14,6 +14,9 @@ defmodule Orac.Chat.AlarmCall do
   # In minutes. For a longer time, a person says the time of the clock.
   @a_day 1_440
 
+  # What a wish says of its alarm. With `:only` and `:these`, a person only answers a question of the app about the same one.
+  @words [:time, :old_time, :day, :old_day, :each, :from, :but, :minutes, :room]
+
   @doc "What Claude can want of an alarm."
   @spec wishes() :: [atom()]
   def wishes, do: @wishes
@@ -72,6 +75,44 @@ defmodule Orac.Chat.AlarmCall do
     do: time == new_time
 
   defp meet?({_time, day}, {_new_time, new_day}), do: day not in [[], :all] and day == new_day
+
+  @doc """
+  Whether a person says the same again with the other wish. Often they leave something out in one of the two sentences. To cancel all
+  alarms is for each single one too.
+  """
+  @spec same?(Alarms.wish(), Alarms.wish()) :: boolean()
+  def same?(%{do: :cancel}, %{
+        do: :cancel_all,
+        time: nil,
+        day: nil,
+        each: [],
+        from: nil,
+        but: [],
+        room: nil
+      }),
+      do: true
+
+  def same?(%{do: what} = wish, %{do: what} = other) do
+    Enum.all?(@words, fn word ->
+      case {Map.fetch!(wish, word), Map.fetch!(other, word)} do
+        {same, same} -> true
+        {nothing, value} when nothing in [nil, []] -> can_be_missing?(what, word, value)
+        {value, nothing} when nothing in [nil, []] -> can_be_missing?(what, word, value)
+        _two_values -> false
+      end
+    end)
+  end
+
+  def same?(_wish, _another_kind), do: false
+
+  # With no day, a new alarm rings today or tomorrow. A person can want one for another day too, so that is not the same.
+  defp can_be_missing?(:cancel_all, _word, _value), do: false
+  defp can_be_missing?(_what, :room, _room), do: true
+  defp can_be_missing?(:set, :day, day), do: day in [:today, :tomorrow]
+  defp can_be_missing?(:change, word, _value), do: word in [:old_time, :old_day]
+  defp can_be_missing?(:cancel, word, _value), do: word in [:time, :day, :each]
+  defp can_be_missing?(:snooze, :minutes, _minutes), do: true
+  defp can_be_missing?(_what, _word, _value), do: false
 
   defp what(word) do
     case Enum.find(@wishes, &(to_string(&1) == word)) do

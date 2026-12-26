@@ -730,7 +730,7 @@ defmodule Orac.Chat.Prompt do
   defp taken_back(sentences) do
     [
       "The person broke off before you were done with their last message. You do not have that message, so do nothing more for it. " <>
-        "By then this was done, and the app says it aloud in front of your answer: #{in_quotes(sentences)}"
+        "The app says this about it, aloud in front of your answer: #{in_quotes(sentences)}"
     ]
   end
 

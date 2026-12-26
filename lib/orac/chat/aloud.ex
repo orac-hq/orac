@@ -14,13 +14,13 @@ defmodule Orac.Chat.Aloud do
   alias Orac.Chat.{AlarmWords, Call, Prompt, TimerWords, Words}
   alias Orac.House.Room
 
-  @typedoc "The calls that are over, each with what became of it."
-  @type did :: [{Call.t(), Prompt.outcome()}]
+  @typedoc """
+  The calls that are over, each with what became of it. `:not_done` is one that the app never began, because the person took their
+  sentence back (`Orac.Chat.TakenBack`).
+  """
+  @type did :: [{Call.t(), Prompt.outcome() | :not_done}]
 
   @power [:power, :power_on, :power_off]
-
-  # Of the shopping list. Nobody wants to hear more names than that.
-  @most_names 5
 
   @doc """
   Whether Orac can say itself what came of a call. When it cannot, Claude has to go on. It asked for something, or it can try
@@ -50,21 +50,6 @@ defmodule Orac.Chat.Aloud do
   @spec asks?(Prompt.outcome()) :: boolean()
   def asks?({kind, result}) when kind in [:timer, :alarm], do: which?(result)
   def asks?(_outcome), do: false
-
-  @doc "Those that have changed an alarm, a timer or the shopping list, or perhaps have. A page of the rooms shows none of that."
-  @spec changes(did()) :: did()
-  def changes(did), do: Enum.filter(did, fn {_call, outcome} -> changed?(outcome) end)
-
-  defp changed?({kind, {:error, trouble}}) when kind in [:timer, :alarm],
-    do: trouble in [:perhaps_not_set, :perhaps_not_started, :perhaps_not_changed]
-
-  defp changed?({:alarm, result}), do: AlarmWords.lines(result) != []
-
-  defp changed?({:timer, result}) when is_tuple(result),
-    do: elem(result, 0) in [:started, :changed, :paused, :goes_on, :stopped]
-
-  defp changed?({:listed, change}), do: change.added != [] or change.taken_off != []
-  defp changed?(_outcome), do: false
 
   @doc """
   Whether one of these things has not said yet that it is on or off. Only then Orac knows whether the push worked, and until
@@ -132,11 +117,7 @@ defmodule Orac.Chat.Aloud do
           {all.(:there) -- all.(:added), "On the list already:", ""},
           {all.(:failed), "The list did not take", ""}
         ],
-        do: "#{before} #{names_or_number(names)}#{behind}."
-  end
-
-  defp names_or_number(names) do
-    if length(names) > @most_names, do: "#{length(names)} things", else: Words.join(names)
+        do: "#{before} #{Words.names(names)}#{behind}."
   end
 
   # One question brought them all.

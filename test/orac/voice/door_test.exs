@@ -320,11 +320,11 @@ defmodule Orac.Voice.DoorTest do
       port: port
     } do
       socket = say_to(port, transcript(chat, "Watch TV", nil))
-      %{pid: claude} = asked()
-      gone = Process.monitor(claude)
+      claude = asked()
       :ok = :gen_tcp.close(socket)
-      assert_receive {:DOWN, ^gone, :process, ^claude, :killed}
       assert until(:ready).lines != []
+      calls(claude, [push(@den, @den <> "/watch-tv")])
+      assert Chat.open(chat).state == :ready
       assert sent() == []
     end
 

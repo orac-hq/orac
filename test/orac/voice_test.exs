@@ -2421,16 +2421,291 @@ defmodule Orac.VoiceTest do
   end
 
   describe "a sentence that the person takes back" do
-    test "success: Claude stops, and does not hear of it later", context do
+    test "success: the app does nothing of it, and Claude does not hear of it later", context do
       speaker = speak(context, "Watch TV")
       claude = asked()
-      hang_up(speaker, claude)
-
-      assert %{state: :ready} = until(:ready)
-      assert sent() == []
+      hang_up(speaker)
+      calls(claude, [push(@den, @den <> "/watch-tv")])
 
       hear(context, "Louder")
       assert [%{content: [_house, %{text: "Louder"}]}] = asked().request.messages
+      assert sent() == []
+    end
+
+    @not_set "Orac did not set an alarm for seven in the morning."
+
+    # Else the person counts on an alarm that is not there.
+    test "success: when it was for an alarm, the next answer says that there is none, and Claude knows it",
+         context do
+      speaker = speak(context, "Wake me at seven")
+      claude = asked()
+      hang_up(speaker)
+      calls(claude, [alarm_call("set", @seven)])
+
+      hear(context, "Louder")
+      claude = asked()
+      %{content: [%{text: house}, _words]} = last_message(claude)
+      assert house =~ "in front of your answer: \"#{@not_set}\""
+      refute messages(claude) =~ "Wake me"
+
+      answers(claude, "How much?")
+      assert heard() == {:says, @not_set <> " How much?"}
+      assert Alarms.Server.book(context.alarms).alarms == []
+
+      hear(context, "Three")
+      answers(asked(), "Three it is.")
+      assert heard() == {:says, "Three it is."}
+    end
+
+    test "success: Claude can be slower than the next sentence", context do
+      speaker = speak(context, "Wake me at seven")
+      claude = asked()
+      hang_up(speaker)
+
+      hear(context, "Louder")
+      calls(claude, [alarm_call("set", @seven)])
+      answers(asked(), "How much?")
+      assert heard() == {:says, @not_set <> " How much?"}
+    end
+
+    @tag in_house: [rooms: [@snug]]
+    test "success: the person knows in which room they are", context do
+      for {room, words} <- [
+            {@den, @not_set},
+            {"home/the-snug", "Orac did not set an alarm for seven in the morning in The Snug."}
+          ] do
+        speaker = speak(context, "Wake me at seven")
+        claude = asked()
+        hang_up(speaker)
+        calls(claude, [alarm_call("set", Map.put(@seven, "room", room))])
+
+        hear(context, "Louder")
+        answers(asked(), "How much?")
+        assert {room, heard()} == {room, {:says, words <> " How much?"}}
+      end
+    end
+
+    @heater plans(%{
+              "home/The Loft/heater.device" => "type: heater\nentity: switch.loft_heater"
+            })
+
+    @tag in_house: [rooms: @heater]
+    test "success: it says so too when something that gets hot is still on", context do
+      on = switched("switch.loft_heater", "on")
+      say(context.house, {:state, "switch.loft_heater", on})
+      speaker = speak(context, "Turn off the heater")
+      claude = asked()
+      hang_up(speaker)
+      calls(claude, [press("home/the-loft", "home/the-loft/heater", ["power_off"])])
+
+      hear(context, "What time is it?")
+      answers(asked(), "It is eight o'clock.")
+
+      assert heard() ==
+               {:says, "Orac did not turn off Heater in The Loft. It is eight o'clock."}
+
+      assert sent() == []
+    end
+
+    @loft_heater "switch.loft_heater"
+    @heater_off press("home/the-loft", "home/the-loft/heater", ["power_off"])
+    @still_on "Orac did not turn off Heater in The Loft. It is eight o'clock."
+
+    @tag :capture_log
+    @tag in_house: [rooms: @heater, answers: {:refused, 100}]
+    test "success: that is so too when its Off is out by then, and does not work", context do
+      speaker = turns_off_the_heater(context, @heater_off)
+      hang_up(speaker)
+      pass(context.house, 100)
+
+      hear(context, "What time is it?")
+      answers(asked(), "It is eight o'clock.")
+      assert heard() == {:says, @still_on}
+    end
+
+    @tag :capture_log
+    @tag in_house: [rooms: @heater, answers: {:refused, 100}]
+    test "success: so it is when Claude had more to answer after it", context do
+      {name, input} = @heater_off
+      speaker = turns_off_the_heater(context, {name, Map.put(input, "more_to_answer", true)})
+      pass(context.house, 100)
+      _claude_goes_on = asked()
+      hang_up(speaker)
+
+      hear(context, "What time is it?")
+      answers(asked(), "It is eight o'clock.")
+      assert heard() == {:says, @still_on}
+    end
+
+    @tag in_house: [rooms: @heater]
+    test "success: a heater that says nothing is still on, and one that was slow needs no word",
+         context do
+      for {now, words} <- [{"on", @still_on}, {"off", "It is eight o'clock."}] do
+        speaker = turns_off_the_heater(context, @heater_off)
+        # Orac waits a moment for the word of the heater.
+        assert_receive {:timer, :chat, {:time, :settle, _timer}, _soon}
+        hang_up(speaker)
+        say(context.house, {:state, @loft_heater, switched(@loft_heater, now)})
+
+        hear(context, "What time is it?")
+        answers(asked(), "It is eight o'clock.")
+        assert {now, heard()} == {now, {:says, words}}
+      end
+    end
+
+    # It is on, and Claude calls for its Off.
+    defp turns_off_the_heater(context, call) do
+      say(context.house, {:state, @loft_heater, switched(@loft_heater, "on")})
+      speaker = speak(context, "Turn off the heater")
+      calls(asked(), [call])
+      assert_receive {:action, %{service: "switch.turn_off", entity: @loft_heater}}
+      speaker
+    end
+
+    test "success: a question that they take back needs no word", context do
+      look = alarm_call("list", %{"more_to_answer" => true})
+      speaker = speak(context, "When's my alarm?")
+      claude = asked()
+      hang_up(speaker)
+      calls(claude, [look])
+
+      hear(context, "When's my alarm?")
+      calls(asked(), [look])
+      answers(asked(), "None is set.")
+      assert heard() == {:says, "None is set."}
+    end
+
+    test "success: a person who says it again hears only what came of that", context do
+      speaker = speak(context, "Wake me at seven")
+      claude = asked()
+      hang_up(speaker)
+
+      hear(context, "Wake me at seven")
+      calls(claude, [alarm_call("set", @seven)])
+      calls(asked(), [alarm_call("set", @seven)])
+      assert heard() == {:says, "Alarm set for seven tomorrow morning."}
+    end
+
+    test "success: that is so too when Claude is slower than that", context do
+      speaker = speak(context, "Wake me at seven")
+      late = asked()
+      hang_up(speaker)
+
+      hear(context, "Wake me at seven, and tell me a joke")
+      calls(asked(), [alarm_call("set", Map.put(@seven, "more_to_answer", true))])
+      claude = asked()
+      calls(late, [alarm_call("set", @seven)])
+      answers(claude, "No joke today.")
+      assert heard() == {:says, "Alarm set for seven tomorrow morning. No joke today."}
+    end
+
+    test "success: after an answer that somebody has heard, Orac does not wait for Claude",
+         context do
+      speaker = speak(context, "Wake me at seven")
+      %{pid: claude} = asked()
+      hang_up(speaker)
+      gone = Process.monitor(claude)
+
+      hear(context, "Wake me at seven")
+      calls(asked(), [alarm_call("set", @seven)])
+      assert heard() == {:says, "Alarm set for seven tomorrow morning."}
+      assert_receive {:DOWN, ^gone, :process, ^claude, :killed}
+
+      hear(context, "Louder")
+      answers(asked(), "How much?")
+      assert heard() == {:says, "How much?"}
+    end
+
+    test "success: a film between the two changes nothing of that", context do
+      speaker = speak(context, "Wake me at seven")
+      claude = asked()
+      hang_up(speaker)
+
+      hear(context, "He told her to turn it off.")
+      answers(asked(), "-")
+      assert heard() == {:says, ""}
+      calls(claude, [alarm_call("set", @seven)])
+
+      hear(context, "Louder")
+      answers(asked(), "How much?")
+      assert heard() == {:says, @not_set <> " How much?"}
+    end
+
+    test "success: a second sentence that they take back changes nothing of that", context do
+      first = speak(context, "Wake me at seven")
+      claude = asked()
+      hang_up(first)
+      calls(claude, [alarm_call("set", @seven)])
+
+      second = speak(context, "Louder")
+      claude = asked()
+      hang_up(second)
+      answers(claude, "How much?")
+
+      hear(context, "Quieter")
+      answers(asked(), "How much?")
+      assert heard() == {:says, @not_set <> " How much?"}
+    end
+
+    # The timer can run by then.
+    test "success: what still waited is not done either", context do
+      speaker = speak(context, "Wake me at seven, and set a timer for ten minutes")
+
+      calls(asked(), [timer_call("start", @ten_minutes), alarm_call("set", @seven)])
+      assert_receive {:uses_intent, _pid, {"HassStartTimer", _fields, "puck"}}
+      hang_up(speaker)
+
+      hear(context, "Louder")
+      answers(asked(), "How much?")
+
+      assert heard() == {:says, @not_set <> " The timer may not have started. How much?"}
+    end
+
+    @tag voice_devices: [@voice_device, %{@another | room: "home/the-barn"}],
+         in_house: [rooms: @barn_rooms]
+    test "success: neither is what Orac was about to ask", context do
+      lamp = "light.barn_reading_lamp"
+      say(context.house, {:state, lamp, switched(lamp, "off")})
+      hear(context, "Wake me at seven in the barn")
+      calls(asked(), [alarm_call("set", Map.put(@seven, "room", "home/the-barn"))])
+      heard()
+
+      speaker = speak(context, "Turn on the reading lamp and cancel my alarm")
+      calls(asked(), [turns("reading-lamp", "power_on"), alarm_call("cancel")])
+      assert_receive {:action, %{entity: ^lamp}}
+      # Orac waits a moment for the word of the lamp, and then it asks.
+      assert_receive {:timer, :chat, {:time, :settle, _timer}, _soon}
+      hang_up(speaker)
+
+      hear(context, "Louder")
+      answers(asked(), "How much?")
+
+      assert heard() ==
+               {:says,
+                "Orac did not cancel the alarm for seven tomorrow morning in The Barn. How much?"}
+    end
+
+    @tag :capture_log
+    test "failure: when Claude has no answer, there is nothing to say", context do
+      # In the second one, the end of the call can be missing.
+      for ending <- [
+            {:error, :no_internet},
+            {:ok, %{content: blocks([alarm_call("set", @seven)]), stop_reason: "max_tokens"}}
+          ] do
+        speaker = speak(context, "Wake me at seven")
+        claude = asked()
+        hang_up(speaker)
+        ends(claude, ending)
+      end
+
+      speaker = speak(context, "Wake me at seven")
+      %{pid: claude} = asked()
+      hang_up(speaker)
+      Process.exit(claude, :kill)
+
+      hear(context, "Louder")
+      answers(asked(), "How much?")
+      assert heard() == {:says, "How much?"}
     end
 
     # Else the alarms are gone, and nobody knows it.
@@ -2442,7 +2717,8 @@ defmodule Orac.VoiceTest do
 
       speaker = speak(context, "Cancel all alarms and set one for eight")
       calls(asked(), [alarm_call("cancel_all")])
-      hang_up(speaker, asked())
+      _claude_goes_on = asked()
+      hang_up(speaker)
 
       hear(context, "No, leave my alarms as they are")
       claude = asked()
@@ -2461,7 +2737,8 @@ defmodule Orac.VoiceTest do
     test "success: that waits for an answer that somebody hears", context do
       speaker = speak(context, "Wake me at seven, and tell me a joke")
       calls(asked(), [alarm_call("set", Map.put(@seven, "more_to_answer", true))])
-      hang_up(speaker, asked())
+      _claude_goes_on = asked()
+      hang_up(speaker)
 
       hear(context, "He told her to turn it off.")
       answers(asked(), "-")
@@ -2477,12 +2754,11 @@ defmodule Orac.VoiceTest do
     @tag in_house: [activity: "Watch Films"]
     test "success: the keys that are not out yet stay where they are", context do
       speaker = speak(context, "Up, up, up")
-      claude = asked()
-      calls(claude, [press(@den, ["up", "up", "up"])])
+      calls(asked(), [press(@den, ["up", "up", "up"])])
       assert_receive {:chat, %{lines: [_person, %{kind: :did}]}}
       assert [_the_first_one] = sent()
 
-      hang_up(speaker, claude)
+      hang_up(speaker)
       let_pass(context.chat, 60_000)
       assert sent() == []
       assert Chat.open(context.chat).state == :ready
@@ -2490,10 +2766,11 @@ defmodule Orac.VoiceTest do
 
     test "success: after its answer, it changes nothing that Home Assistant hangs up", context do
       speaker = speak(context, "Turn everything off here", nil)
-      claude = asked()
-      calls(claude, [push(@den, @den <> "/off")])
+      calls(asked(), [push(@den, @den <> "/off")])
       until(:asking)
-      hang_up(speaker, claude)
+      gone = Process.monitor(speaker)
+      Process.exit(speaker, :kill)
+      assert_receive {:DOWN, ^gone, :process, ^speaker, :killed}
       assert Chat.open(context.chat).state == :asking
     end
   end
@@ -2553,11 +2830,26 @@ defmodule Orac.VoiceTest do
     end)
   end
 
-  # The chat has heard of it when the request of Claude is gone.
-  defp hang_up(speaker, claude) do
-    [speaker, claude] = for pid <- [speaker, claude.pid], do: {pid, Process.monitor(pid)}
-    Process.exit(elem(speaker, 0), :kill)
-    for {pid, gone} <- [speaker, claude], do: assert_receive({:DOWN, ^gone, _, ^pid, _reason})
+  # The chat has heard of it when it is ready again. It can have been that before, too.
+  defp hang_up(speaker) do
+    forget_the_chat()
+    Process.exit(speaker, :kill)
+    until(:ready)
+  end
+
+  # What the chat was waiting for ends then.
+  defp hang_up(speaker, %{pid: pid}) do
+    gone = Process.monitor(pid)
+    hang_up(speaker)
+    assert_receive {:DOWN, ^gone, _, ^pid, _reason}
+  end
+
+  defp forget_the_chat do
+    receive do
+      {:chat, _chat} -> forget_the_chat()
+    after
+      0 -> :ok
+    end
   end
 
   # The one with the buttons, and not the one that searches the web.

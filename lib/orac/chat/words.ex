@@ -9,8 +9,11 @@ defmodule Orac.Chat.Words do
   """
 
   alias Orac.{Chat, Claude, ShoppingList}
-  alias Orac.Chat.{AlarmWords, Call}
+  alias Orac.Chat.{AlarmWords, Call, TimerWords}
   alias Orac.House.Room
+
+  # Nobody wants to hear more names of the shopping list than that.
+  @most_names 5
 
   @doc "Why no answer of Claude came, or not all of it."
   @spec trouble(Claude.trouble()) :: String.t()
@@ -32,15 +35,8 @@ defmodule Orac.Chat.Words do
 
   @doc "The line that asks a person about this call. `question/1` has its words."
   @spec ask(Call.t(), [Room.t()]) :: Chat.line()
-  def ask(%{act: :list} = call, _rooms), do: ask_about(nil, change(call))
-
-  def ask(%{act: :alarm, alarm: wish, elsewhere: [_ | _] = alarms}, _rooms),
-    do: ask_about(AlarmWords.name(), AlarmWords.wish_for(wish, alarms))
-
-  def ask(%{act: :alarm, alarm: wish}, rooms) do
-    room = Enum.find_value(rooms, &if(&1.id == wish.room, do: &1.name))
-    ask_about(AlarmWords.name(), AlarmWords.wish(wish, room))
-  end
+  def ask(%{act: :list} = call, rooms), do: ask_about(nil, wish(call, rooms))
+  def ask(%{act: :alarm} = call, rooms), do: ask_about(AlarmWords.name(), wish(call, rooms))
 
   def ask(%{room: room, device: device} = call, rooms) do
     %{
@@ -68,11 +64,36 @@ defmodule Orac.Chat.Words do
     }
   end
 
-  defp change(%{add: add, take_off: []}), do: "Put #{join(add)} on the shopping list"
-  defp change(%{add: [], take_off: names}), do: "Take #{join(names)} off the shopping list"
+  @doc """
+  What a call is for that changes the shopping list, an alarm or a timer, or that turns one thing on or off, eg `"Put milk on the
+  shopping list"`. The room `here` needs no name.
+  """
+  @spec wish(Call.t(), [Room.t()], here :: String.t() | nil) :: String.t()
+  def wish(call, rooms, here \\ nil)
 
-  defp change(%{add: add, take_off: names}),
+  def wish(%{act: :list, add: add, take_off: []}, _rooms, _here),
+    do: "Put #{join(add)} on the shopping list"
+
+  def wish(%{act: :list, add: [], take_off: names}, _rooms, _here),
+    do: "Take #{join(names)} off the shopping list"
+
+  def wish(%{act: :list, add: add, take_off: names}, _rooms, _here),
     do: "Put #{join(add)} on the shopping list, and take #{join(names)} off"
+
+  def wish(%{act: :alarm, alarm: wish, elsewhere: [_ | _] = alarms}, _rooms, _here),
+    do: AlarmWords.wish_for(wish, alarms)
+
+  def wish(%{act: :alarm, alarm: %{room: id} = wish}, rooms, here) do
+    named = if id != here, do: Enum.find(rooms, &(&1.id == id))
+    AlarmWords.wish(wish, named && named.name)
+  end
+
+  def wish(%{act: :timer, timer: wish}, _rooms, _here), do: TimerWords.wish(wish)
+
+  def wish(%{act: :press, device: %{name: name}, room: room} = call, _rooms, here) do
+    where = unless room.house? or room.id == here, do: " in #{room.name}"
+    "Turn #{Call.way(call)} #{name}#{where}"
+  end
 
   @doc """
   The question in a line of the kind `:ask`, eg `"Turn off Samsung TV in Kitchen?"` or `"Record on TV Box in Living Room?"`.
@@ -172,6 +193,11 @@ defmodule Orac.Chat.Words do
   @doc "Some names in a row, each of them once, eg `\"Kitchen, Bedroom, and Loft\"`."
   @spec join([String.t(), ...]) :: String.t()
   def join(names), do: names |> Enum.uniq() |> in_a_row()
+
+  @doc "The same for the ear. Nobody wants to hear a long row, so that is only a number, eg `\"7 things\"`."
+  @spec names([String.t(), ...]) :: String.t()
+  def names(names) when length(names) > @most_names, do: "#{length(names)} things"
+  def names(names), do: join(names)
 
   defp in_a_row([name]), do: name
   defp in_a_row([one, another]), do: "#{one} and #{another}"

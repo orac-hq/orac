@@ -39,7 +39,9 @@ defmodule Orac.Chat.Server do
   - Which timer or which alarm the person means is a question too, but its answer has to go to Claude. So there the turn is over, and
     the puck listens for the next sentence.
   - A key can come late, after a start. Nobody waits for that. The answer goes out at once, and the key later.
-  - When the listener ends before it has its answer, the person has taken the sentence back, and nothing more goes out.
+  - When the listener ends before it has its answer, the person has taken the sentence back, and nothing more goes out. Only the answer of
+    Claude says what they wanted, so that one still comes. The app does nothing of it. When it was for an alarm, a timer or the shopping
+    list, the next answer aloud says so (`Orac.Chat.TakenBack`).
   - The ring of an alarm is over as soon as somebody speaks to the puck. So when Claude does not answer, the app itself does what
     "Snooze" or "Stop" asks for.
   - A search of the web comes last, and its answer goes to the person and never to the Claude with the buttons. So there, nobody
@@ -55,7 +57,7 @@ defmodule Orac.Chat.Server do
   require Logger
 
   alias Orac.{Alarms, Chat, Clock, HomeAssistant, House, ShoppingList, Timers, Weather}
-  alias Orac.Chat.{AlarmWords, Aloud, Call, Prompt, Reply, Search, Turn, Words}
+  alias Orac.Chat.{AlarmWords, Aloud, Call, Prompt, Reply, Search, TakenBack, Turn, Words}
   alias Orac.Claude.Model
   alias Orac.House.Room
 
@@ -100,6 +102,9 @@ defmodule Orac.Chat.Server do
     forget: 600_000
   }
 
+  # Why Claude ends an answer that has all of its calls.
+  @whole ["tool_use", "end_turn", "stop_sequence"]
+
   defstruct [
     :medium,
     :topic,
@@ -119,6 +124,7 @@ defmodule Orac.Chat.Server do
     :from_the_web,
     has_read?: false,
     untold: [],
+    taken_back: %{},
     rooms: [],
     history: [],
     stopped?: false,
@@ -316,6 +322,19 @@ defmodule Orac.Chat.Server do
   def handle_info({:DOWN, ref, :process, pid, _reason}, %{listener: {pid, ref}} = state),
     do: {:noreply, state |> take_back() |> show()}
 
+  # Claude's answer to a sentence that the person has taken back.
+  def handle_info({request, result}, %{taken_back: requests} = state)
+      when is_map_key(requests, request) do
+    Process.demonitor(request, [:flush])
+    {%{said: said}, requests} = Map.pop!(requests, request)
+    left = TakenBack.left(said, [], calls(result, state.rooms), state.rooms)
+    {:noreply, still_to_say(%{state | taken_back: requests}, left)}
+  end
+
+  def handle_info({:DOWN, request, :process, _pid, _reason}, %{taken_back: requests} = state)
+      when is_map_key(requests, request),
+      do: {:noreply, %{state | taken_back: Map.delete(requests, request)}}
+
   # The message is only a sign that something changed. It can be older than the last push of this chat.
   def handle_info({:rooms, _rooms}, state) do
     state = %{state | rooms: House.rooms(state.house)}
@@ -421,9 +440,15 @@ defmodule Orac.Chat.Server do
 
   defp moment(state) do
     %{country: country} = House.region(state.house)
-    now = state.now.()
-    untold = Aloud.sentences(state.untold, state.rooms, nil, now)
-    %{time: now, zone: Clock.zone(), country: country, stopped?: state.stopped?, untold: untold}
+    untold = said_by_the_app(state, state.untold, nil)
+
+    %{
+      time: state.now.(),
+      zone: Clock.zone(),
+      country: country,
+      stopped?: state.stopped?,
+      untold: untold
+    }
   end
 
   defp ask_claude(%{claude: {module, opts}} = state) do
@@ -445,8 +470,7 @@ defmodule Orac.Chat.Server do
 
   defp wait_no_more(state), do: state |> stop_time(:answer) |> stop_time(:silence)
 
-  defp hear(state, {:ok, %{stop_reason: reason, content: content}})
-       when reason in ["tool_use", "end_turn", "stop_sequence"] do
+  defp hear(state, {:ok, %{stop_reason: reason, content: content}}) when reason in @whole do
     cond do
       Turn.calls?(content) -> next(%{state | turn: Turn.take(state.turn, content, state.rooms)})
       reason == "tool_use" -> trouble(state, :other)
@@ -548,19 +572,44 @@ defmodule Orac.Chat.Server do
     do: %{state | history: history, has_read?: state.turn.has_read?, turn: nil, step: nil}
 
   # Claude does not hear of this sentence any more, so it cannot come back to it. A button that the app has pushed by then shows in the
-  # state of the rooms. Nothing shows a change of an alarm, of a timer or of the shopping list. So Claude hears of that with the next
+  # state of the rooms. Nothing shows what became of an alarm, of a timer or of the shopping list. So Claude hears of that with the next
   # sentence, and the person with the next answer.
-  defp take_back(%{turn: turn} = state) do
-    stop_request(state)
-    untold = Aloud.changes(turn.did ++ perhaps_done(state.step))
+  defp take_back(%{turn: turn, step: step} = state) do
+    did = turn.did ++ perhaps_done(step)
+    untold = TakenBack.left(turn.said, did, not_over(step) ++ turn.calls, state.rooms)
     times = Map.take(state.times, [:forget])
-    %{end_turn(state, turn.before) | listener: nil, times: times, untold: untold}
+    state = state |> let_claude_end() |> end_turn(turn.before)
+    %{state | listener: nil, times: times, untold: untold}
   end
+
+  defp let_claude_end(%{step: {:claude, %{task: %{ref: request} = task}}} = state),
+    do: put_in(state.taken_back[request], %{task: task, said: state.turn.said})
+
+  defp let_claude_end(state) do
+    stop_request(state)
+    state
+  end
+
+  # The question was on its way to the person, or the key on its way to the thing.
+  defp not_over({:settle, {:ask, calls}}), do: calls
+  defp not_over({:press, %{call: call}}), do: [call]
+  defp not_over(_another_step), do: []
 
   # Nobody knows whether this one was done by then. For one of the app itself, mostly no alarm has rung.
   defp perhaps_done({:home_assistant, %{instead: _words}}), do: []
   defp perhaps_done({:home_assistant, %{call: call}}), do: [{call, no_answer(call)}]
   defp perhaps_done(_another_step), do: []
+
+  defp calls({:ok, %{stop_reason: reason, content: content}}, rooms) when reason in @whole,
+    do: for(%{"type" => "tool_use"} = block <- content, do: Call.read(block, rooms))
+
+  defp calls(_no_whole_answer, _rooms), do: []
+
+  # The next sentence of the person can be on its way to Claude already.
+  defp still_to_say(%{turn: nil} = state, did), do: %{state | untold: state.untold ++ did}
+
+  defp still_to_say(%{turn: turn} = state, did),
+    do: %{state | turn: %{turn | did: did ++ turn.did}}
 
   ## The answer to a person who speaks
 
@@ -590,11 +639,20 @@ defmodule Orac.Chat.Server do
   # the puck listens after it.
   defp reply(%{turn: turn} = state, {kind, words}) do
     {:voice, here} = turn.person
-    did = Aloud.sentences(turn.did, state.rooms, here, state.now.())
-
+    did = said_by_the_app(state, turn.did, here)
     {kind, words} = with_questions(turn, {kind, words})
     text = (did ++ [turn.text | words]) |> Enum.reject(&(&1 == "")) |> Enum.join(" ")
+    state = if text == "", do: state, else: forget_what_is_late(state)
     tell_listener(%{state | turn: Turn.told(turn)}, {kind, text})
+  end
+
+  defp said_by_the_app(%{rooms: rooms, now: now}, did, here),
+    do: TakenBack.sentences(did, rooms, here) ++ Aloud.sentences(did, rooms, here, now.())
+
+  # The person can have said the same again, and Orac has done it. After that, nobody must hear that it did not.
+  defp forget_what_is_late(state) do
+    for {_request, %{task: task}} <- state.taken_back, do: Task.shutdown(task, :brutal_kill)
+    %{state | taken_back: %{}}
   end
 
   # The next sentence can be a yes or a no to the question in `words`, so that one is the last of all. The others are still open then,
