@@ -188,6 +188,8 @@ defmodule Orac.Alarms.RingTest do
           {[], false},
           {[volume: 0], true},
           {[volume: 0.0], true},
+          {[volume: 7.450580596923828e-9], true},
+          {[volume: 0.01], false},
           {[muted?: true], true}
         ],
         do:

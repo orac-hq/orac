@@ -189,12 +189,18 @@ defmodule Orac.Alarms.Ring do
   def away?(nil, _states), do: true
   def away?(%{satellite: satellite}, states), do: says(states, satellite) in [nil, "unavailable"]
 
+  # ESPHome takes each volume below this one as none, because the last step down can leave one that is just above 0.
+  @no_volume 0.001
+
   @doc "Whether nobody would hear it, because the volume of the device is 0, or because it is muted."
   @spec silent?(Inventory.voice_device(), states()) :: boolean()
   def silent?(%{speakers: speakers}, states), do: Enum.any?(speakers, &no_sound?(states[&1]))
 
   defp no_sound?(%{"attributes" => %{"is_volume_muted" => true}}), do: true
-  defp no_sound?(%{"attributes" => %{"volume_level" => level}}), do: level == 0
+
+  defp no_sound?(%{"attributes" => %{"volume_level" => level}}) when is_number(level),
+    do: level < @no_volume
+
   defp no_sound?(_it_does_not_say), do: false
 
   defp rings?(%{ringing: switch}, states), do: says(states, switch) == "on"
