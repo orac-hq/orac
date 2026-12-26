@@ -514,8 +514,9 @@ defmodule Orac.Chat.Prompt do
                 enum: Call.timers(),
                 description:
                   "start: a new one. time_left: how long each one still has. add, take_off: so much time more or less. " <>
-                    "change_to: so long from now on, eg for \"set the pasta timer to six minutes\". pause, go_on, stop: one of them, eg for \"stop the timer\". stop_all: " <>
-                    "only when the person says that all of them shall stop."
+                    "change_to: so long from now on, eg for \"set the pasta timer to six minutes\". pause, go_on, stop: one of " <>
+                    "them, eg for \"stop the timer\" or \"turn off the timer\", also when several run. stop_all: only when the person " <>
+                    "says that all of them shall stop, eg \"stop the timers\"."
               },
               hours: %{
                 type: "integer",
