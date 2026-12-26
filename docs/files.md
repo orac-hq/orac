@@ -130,26 +130,26 @@ All of this is YAML, so other programs can read it too. A panel (`.orac`) is the
 
 <!-- from the code: lines of a device -->
 
-| Line        | What you write                       | What it says                                                                                                                 |
-| ----------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| `type`      | a word or a name                     | What the thing is for a person.                                                                                              |
-| `entity`    | an entity ID, or several with commas | The thing in Home Assistant. A chandelier with five bulbs names all five, with commas.                                       |
-| `hub`       | the entity ID of a hub               | The hub that reaches the thing. Beside an `entity`, the hub is the second way, if the first one fails.                       |
-| `hub name`  | a word or a name                     | The hub's name for the thing.                                                                                                |
-| `name`      | a word or a name                     | Another name than the one in Home Assistant.                                                                                 |
-| `rename`    | lines below it, eg `HDMI 1: TV Box`  | The name that a person uses for a key or an input. The old name still works in the files.                                    |
-| `without`   | one word, or several with commas     | What to leave out.                                                                                                           |
-| `keys`      | lines below it, eg `HDMI 1: TV Box`  | Keys to add: first the word on the page, then the command that the device knows. Beside a `hub`, it is a command of the hub. |
-| `inputs`    | lines below it, eg `HDMI 1: TV Box`  | Inputs to add, in the same way.                                                                                              |
-| `sound`     | a word or a name                     | The device that its sound comes from. The volume keys go there.                                                              |
-| `input`     | a word or a name                     | For a player: the input of the TV that it is plugged into.                                                                   |
-| `ask`       | one word, or several with commas     | The keys that ask first, for a hand, for Claude and for a voice, eg `Off` for a freezer.                                     |
-| `all`       | a word or a name                     | For a group: everything of one type.                                                                                         |
-| `devices`   | one word, or several with commas     | For a group: its devices by name.                                                                                            |
-| `off after` | a number with `minutes` or `hours`   | How long the thing may stay on, eg `2 hours` or `90 minutes`.                                                                |
-| `show`      | `yes` or `no`                        | With `no`, the thing is only on the page Files, and Claude does not see it.                                                  |
-| `seen by`   | a word or a name                     | For a TV that is hard to wake: the speaker that shows if the TV is on.                                                       |
-| `wakes by`  | a word or a name                     | The key that wakes the thing, if its On does not. For a TV with `seen by`, it is the last way to turn it on.                 |
+| Line        | What you write                       | What it says                                                                                                                          |
+| ----------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`      | a word or a name                     | What the thing is for a person.                                                                                                       |
+| `entity`    | an entity ID, or several with commas | The thing in Home Assistant. A chandelier with five bulbs names all five, with commas.                                                |
+| `hub`       | the entity ID of a hub               | The hub that reaches the thing. Beside an `entity`, the hub is the second way, if the first one fails.                                |
+| `hub name`  | a word or a name                     | The hub's name for the thing.                                                                                                         |
+| `name`      | a word or a name                     | Another name than the one in Home Assistant.                                                                                          |
+| `rename`    | lines below it, eg `HDMI 1: TV Box`  | The name that a person uses for a key or an input. The old name still works in the files.                                             |
+| `without`   | one word, or several with commas     | What to leave out.                                                                                                                    |
+| `keys`      | lines below it, eg `HDMI 1: TV Box`  | Keys to add: first the word on the page, then the command that the device knows. Beside a `hub`, it is a command of the hub.          |
+| `inputs`    | lines below it, eg `HDMI 1: TV Box`  | Inputs to add, in the same way.                                                                                                       |
+| `sound`     | a word or a name                     | The device that its sound comes from. The volume keys go there.                                                                       |
+| `input`     | a word or a name                     | For a player: the input of the TV that it is plugged into.                                                                            |
+| `ask`       | one word, or several with commas     | The keys that ask first, for a hand, for Claude and for a voice, eg `Off` for a freezer. With `no`, a plug goes off with no question. |
+| `all`       | a word or a name                     | For a group: everything of one type.                                                                                                  |
+| `devices`   | one word, or several with commas     | For a group: its devices by name.                                                                                                     |
+| `off after` | a number with `minutes` or `hours`   | How long the thing may stay on, eg `2 hours` or `90 minutes`.                                                                         |
+| `show`      | `yes` or `no`                        | With `no`, the thing is only on the page Files, and Claude does not see it.                                                           |
+| `seen by`   | a word or a name                     | For a TV that is hard to wake: the speaker that shows if the TV is on.                                                                |
+| `wakes by`  | a word or a name                     | The key that wakes the thing, if its On does not. For a TV with `seen by`, it is the last way to turn it on.                          |
 
 <!-- end -->
 
@@ -203,6 +203,8 @@ A push on a group with the freezer in it leaves the freezer alone. The question 
 - **An activity,** when one of its steps is such a key. Orac does not see the steps that are in a hub, so it does not ask for those.
 
 In the chat, Orac also asks before each key that can turn a TV, a player or a speaker off, and that needs no line. By voice, such a key goes out at once. A key of your own is such a key when its command has the word `power`, `off`, `standby`, `sleep` or `suspend` in it. A light, a plug with a `type` and a group go off at once, unless their file has `ask: Off`.
+
+By voice, a thing with `type: switch` goes off at once only when you name it, eg "Turn the router off". After "Turn everything off", Orac turns the lamps off first. Then it asks for all such things together, eg "Turn off Aquarium and Router in Loft?" The same counts for a group with one of them in it. If a thing needs no question, eg a fan, write `ask: no` into its file.
 
 ### A thing that gets hot
 
@@ -497,22 +499,22 @@ A type names nothing of a house, so people can share it. One with the name of a 
 
 <!-- from the code: lines of a type -->
 
-| Line            | What you write                      | What it says                                                                                                                 |
-| --------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `type`          | a word or a name                    | The type that this one builds on.                                                                                            |
-| `rename`        | lines below it, eg `HDMI 1: TV Box` | The name that a person uses for a key or an input. The old name still works in the files.                                    |
-| `without`       | one word, or several with commas    | What to leave out.                                                                                                           |
-| `keys`          | lines below it, eg `HDMI 1: TV Box` | Keys to add: first the word on the page, then the command that the device knows. Beside a `hub`, it is a command of the hub. |
-| `inputs`        | lines below it, eg `HDMI 1: TV Box` | Inputs to add, in the same way.                                                                                              |
-| `ask`           | one word, or several with commas    | The keys that ask first, for a hand, for Claude and for a voice, eg `Off` for a freezer.                                     |
-| `off after`     | a number with `minutes` or `hours`  | How long the thing may stay on, eg `2 hours` or `90 minutes`.                                                                |
-| `wakes by`      | a word or a name                    | The key that wakes the thing, if its On does not. For a TV with `seen by`, it is the last way to turn it on.                 |
-| `fits`          | one word, or several with commas    | The integrations of Home Assistant whose devices get this type by themselves.                                                |
-| `can`           | one word, or several with commas    | What such a thing can do. Beside `type`, it adds to what that type can do.                                                   |
-| `connect first` | `yes` or `no`                       | With `yes`, a push first lets Home Assistant connect to the thing. It takes no key before that.                              |
-| `more wakes`    | a number from 0 to 9                | How many more times a push wakes the thing when it sleeps on, eg `3`.                                                        |
-| `keys at once`  | `yes` or `no`                       | With `yes`, a key does not wait until the thing is done with the one before it.                                              |
-| `hold`          | a number with `seconds`             | How long a hub holds each key, eg `0.2 seconds`.                                                                             |
+| Line            | What you write                      | What it says                                                                                                                          |
+| --------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`          | a word or a name                    | The type that this one builds on.                                                                                                     |
+| `rename`        | lines below it, eg `HDMI 1: TV Box` | The name that a person uses for a key or an input. The old name still works in the files.                                             |
+| `without`       | one word, or several with commas    | What to leave out.                                                                                                                    |
+| `keys`          | lines below it, eg `HDMI 1: TV Box` | Keys to add: first the word on the page, then the command that the device knows. Beside a `hub`, it is a command of the hub.          |
+| `inputs`        | lines below it, eg `HDMI 1: TV Box` | Inputs to add, in the same way.                                                                                                       |
+| `ask`           | one word, or several with commas    | The keys that ask first, for a hand, for Claude and for a voice, eg `Off` for a freezer. With `no`, a plug goes off with no question. |
+| `off after`     | a number with `minutes` or `hours`  | How long the thing may stay on, eg `2 hours` or `90 minutes`.                                                                         |
+| `wakes by`      | a word or a name                    | The key that wakes the thing, if its On does not. For a TV with `seen by`, it is the last way to turn it on.                          |
+| `fits`          | one word, or several with commas    | The integrations of Home Assistant whose devices get this type by themselves.                                                         |
+| `can`           | one word, or several with commas    | What such a thing can do. Beside `type`, it adds to what that type can do.                                                            |
+| `connect first` | `yes` or `no`                       | With `yes`, a push first lets Home Assistant connect to the thing. It takes no key before that.                                       |
+| `more wakes`    | a number from 0 to 9                | How many more times a push wakes the thing when it sleeps on, eg `3`.                                                                 |
+| `keys at once`  | `yes` or `no`                       | With `yes`, a key does not wait until the thing is done with the one before it.                                                       |
+| `hold`          | a number with `seconds`             | How long a hub holds each key, eg `0.2 seconds`.                                                                                      |
 
 <!-- end -->
 

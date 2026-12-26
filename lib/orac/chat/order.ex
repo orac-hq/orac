@@ -114,6 +114,21 @@ defmodule Orac.Chat.Order do
     end)
   end
 
+  @doc """
+  Whether the words have the name of one of these things, as `for?/4` says, and no word that lets something stay as it is, eg "but" or
+  "leave". That is less than an order. It shows that the person has thought of the thing.
+
+  It needs no verb, so it holds for an order in each language. But a word like "but" counts only in English.
+  """
+  @spec names?(String.t(), names :: [String.t()]) :: boolean()
+  def names?(text, names) do
+    said = names_in(text)
+    stays = one_of(["but", "else", "(?<=all |thing )bar" | (@nots -- ["no"]) ++ @stays])
+
+    not (Sentence.plain(text) =~ ~r/\b#{stays}\b/) and
+      Enum.any?(names, &named?(names_in(&1), said))
+  end
+
   defp for_it?({:verb, order}, name, way, _room),
     do: turns?(order, way) and named?(name, of_this_home(order))
 

@@ -23,6 +23,7 @@ defmodule Orac.Files.Type do
     left_out: [],
     fits: [],
     ask: [],
+    never_asks?: false,
     off_after: nil,
     wakes_by: nil,
     connect_first?: false,
@@ -45,8 +46,9 @@ defmodule Orac.Files.Type do
 
   @typedoc """
   A type. `is` has its id and those of all the types that it builds on, eg `["samsung-tv", "tv"]`. `ask` has the keys that
-  show a question first. `off_after` and `hold` are in seconds. The others are the lines with the same names, as
-  `Orac.Files.Fields` says.
+  show a question first. `never_asks?` is for `ask: no`, which also takes away the questions of a type below, and the one that
+  a voice gets before a plug goes off (`Orac.House.OnOff`). `off_after` and `hold` are in seconds. The others are the lines
+  with the same names, as `Orac.Files.Fields` says.
   """
   @type t :: %__MODULE__{
           id: String.t(),
@@ -57,6 +59,7 @@ defmodule Orac.Files.Type do
           left_out: [atom() | String.t()],
           fits: [String.t()],
           ask: [Key.t() | String.t()],
+          never_asks?: boolean(),
           off_after: pos_integer() | nil,
           wakes_by: Key.t() | String.t() | nil,
           connect_first?: boolean(),
@@ -225,7 +228,7 @@ defmodule Orac.Files.Type do
       |> leave_out(fields[:without])
       |> each(List.wrap(fields[:wakes_by]), &wakes_by/2)
 
-    {type, wrong_ask} = each({%{type | ask: ask(type, fields)}, []}, fields[:ask], &ask_first/2)
+    {type, wrong_ask} = ask(type, fields[:ask])
 
     type =
       for {line, name} <- @values,
@@ -252,8 +255,26 @@ defmodule Orac.Files.Type do
   end
 
   # The questions of a file take the place of those of its type.
-  defp ask(_type, %{ask: _own}), do: []
-  defp ask(type, _fields), do: type.ask
+  defp ask(type, nil), do: {type, []}
+
+  defp ask(type, words) do
+    type = %{type | ask: [], never_asks?: false}
+
+    case Enum.find(words, &nothing?(type, &1)) do
+      nil ->
+        each({type, []}, words, &ask_first/2)
+
+      _no when length(words) == 1 ->
+        {%{type | never_asks?: true}, []}
+
+      {_no, line} ->
+        wrong = "with ask: no, nothing asks first. So write no alone, or take it out"
+        {type, [{line, wrong}]}
+    end
+  end
+
+  # A person can also call a key `No`.
+  defp nothing?(type, {word, _line}), do: Word.plain(word) == "no" and find(type, word) == :error
 
   defp each(type_and_wrong, nil, _change), do: type_and_wrong
 

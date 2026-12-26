@@ -242,8 +242,8 @@ defmodule Orac.Chat.Prompt do
       "The tile Off turns off what plays in the room, and it leaves the lights on. When that needs a yes, the app " <>
         "asks the person first.",
     device_off:
-      "A device goes off at once, unless its file says something else, eg for a freezer. Then the app asks the person " <>
-        "first.",
+      "A device goes off at once, except when its file says something else, eg for a freezer, or when it is a plug that " <>
+        "the person has not named. Then the app asks the person first.",
     pushed: "It is on its way. That can take 20 seconds.",
     more:
       "Whether the message also asks for something that this call does not do, eg \"what time is it?\" or \"tell me a " <>

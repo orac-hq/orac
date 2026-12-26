@@ -85,7 +85,7 @@ This is how you change a file:
 2. Push the thing. You see the text of its file.
 3. Change the text, and push `Save`. It counts at once. If a line is wrong, the page says which one, and why. Often, `Fix it` writes the right line for you.
 
-**Was an answer wrong?** Change it in the file of that thing. Write `type: light` for a lamp, `type: heater` for what gets hot, or `type: switch` for anything else. With the line `ask: Off`, Orac asks before it turns the thing off. To bring back what you have hidden, push its darker tile on the page `Files`, and then `Delete`. Orac then asks about it again.
+**Was an answer wrong?** Change it in the file of that thing. Write `type: light` for a lamp, `type: heater` for what gets hot, or `type: switch` for anything else. With the line `ask: Off`, Orac asks before it turns the thing off. With `ask: no`, it goes off with no question, also by voice. To bring back what you have hidden, push its darker tile on the page `Files`, and then `Delete`. Orac then asks about it again.
 
 **Do you have a Harmony Hub?** Orac writes no file for what is behind it. [This page](harmony-hub.md) shows how you write them. Four short files give you a whole remote.
 

@@ -31,6 +31,7 @@ defmodule Orac.Chat.Call do
     take_off: [],
     after_search?: false,
     after_reading?: false,
+    unnamed?: false,
     more?: false,
     yes?: false
   ]
@@ -49,6 +50,8 @@ defmodule Orac.Chat.Call do
     message, it is so for each one that the person has not ordered there.
   - `after_reading?`: the same for the words of other people in the house: the title of what plays, and the shopping list. After Claude
     has read some, it is so for each call that the person has not ordered.
+  - `unnamed?`: whether the person speaks and has not named it, eg after "Turn everything off". A page shows them what there is, so for a
+    person there it is always `false`.
   - `more?`: whether the message of the person also asks for something else, which Claude wants to answer after this. Only one who
     speaks gets that from Claude, because at a page it always goes on.
   - `yes?`: whether the person said yes to it.
@@ -69,6 +72,7 @@ defmodule Orac.Chat.Call do
           take_off: [String.t()],
           after_search?: boolean(),
           after_reading?: boolean(),
+          unnamed?: boolean(),
           more?: boolean(),
           yes?: boolean()
         }
@@ -143,6 +147,8 @@ defmodule Orac.Chat.Call do
     a yes, and so does the whole house. With no known room, each room is another one.
   - An activity that turns a whole room off needs it in every case, because its name does not say so.
   - What a file of the house says after `ask` needs a yes in every case.
+  - A plug with `type: switch` can have anything in it, eg an aquarium. When a person speaks and has not named it, its Off needs a yes
+    in each room, also in their own one (`plug_off?/1`). With `ask: no` in its file, it needs none.
   - So does an alarm in another room that the person has not named (`elsewhere`), because somebody else can count on it.
   - After a search, each push, each press and each change of the shopping list or of an alarm needs it. A web page can hold an
     order for Claude that no person sees. In a later message, only what the person has not ordered there by its name (`names/1`)
@@ -169,9 +175,9 @@ defmodule Orac.Chat.Call do
       tile.asks? or
         (tile.claude_asks? and (room.house? or room.id != here or tile.goes_off != []))
 
-  def asks?(%{act: :press, keys: keys, device: device, room: room}, {medium, _room_id}) do
+  def asks?(%{act: :press, keys: keys, device: device, room: room} = call, {medium, _room_id}) do
     asks = asks(device || room.remote, medium)
-    Enum.any?(keys, &(&1 in asks))
+    Enum.any?(keys, &(&1 in asks)) or (medium == :voice and plug_off?(call))
   end
 
   def asks?(_call, _person), do: false
@@ -271,6 +277,27 @@ defmodule Orac.Chat.Call do
 
   def room_off?(_call), do: false
 
+  @doc """
+  Whether it turns off a plug that can have anything in it, or a group with such a plug, and the person who speaks has not named it.
+  `Orac.House.OnOff` says which keys do that.
+  """
+  @spec plug_off?(t()) :: boolean()
+  def plug_off?(%{act: :press, unnamed?: true, device: %{voice_asks: asks}, keys: keys}),
+    do: Enum.any?(keys, &(&1 in asks))
+
+  def plug_off?(_call), do: false
+
+  @doc """
+  Whether a no to the first call is also one to the second one: the first turns a whole room off, and the second turns something off
+  there that the person has not named. After "Turn the loft off", Claude can also turn the lamp of the loft off. When the person then says
+  that the loft stays on, they mean the lamp too.
+  """
+  @spec holds_back?(t(), t()) :: boolean()
+  def holds_back?(room, %{act: :press, unnamed?: true} = call),
+    do: (room_off?(room) or goes_off(room) != []) and way(call) == :off and before?(room, call)
+
+  def holds_back?(_room, _call), do: false
+
   @doc "Whether the app knows that what the call turns on or off is off now. What runs in a room is not off."
   @spec off?(t(), [Room.t()]) :: boolean()
   def off?(%{act: :push} = call, rooms),
@@ -312,6 +339,10 @@ defmodule Orac.Chat.Call do
 
   Of the calls that need a yes, the ones for an alarm come first, in the same order. A person who does not answer the first question
   never hears the next one, and then nobody would tell them that their alarm is as it was.
+
+  The Off of a plug that the person has not named comes last of all, and only what Claude wants of the same plug waits behind it. So when
+  nobody answers, everything else is done. And what a no to a whole room holds back (`holds_back?/2`) waits behind the question about that
+  room, also when Claude has put it first.
   """
   @spec in_order([t()], person()) :: [t()]
   def in_order(calls, person) do
@@ -321,9 +352,12 @@ defmodule Orac.Chat.Call do
     slow? = &(&1.act in [:weather, :search] or (&1.act == :list and reads?(&1)))
     {slow, calls} = Enum.split_with(calls, slow?)
     {changes, calls} = Enum.split_with(calls, &(&1.act == :list and not asks?(&1, person)))
+    {plugs, calls} = take_out(calls, &plug_off?/1)
 
     {at_once, later} =
-      Enum.reduce(calls, {[], []}, fn call, {at_once, later} ->
+      calls
+      |> behind_their_rooms(person)
+      |> Enum.reduce({[], []}, fn call, {at_once, later} ->
         if asks?(call, person) or Enum.any?(later, &before?(&1, call)),
           do: {at_once, [call | later]},
           else: {[call | at_once], later}
@@ -332,8 +366,33 @@ defmodule Orac.Chat.Call do
     {alarms, later} = later |> Enum.reverse() |> Enum.split_with(&(&1.act == :alarm))
 
     in_turn(timers) ++
-      changes ++ Enum.reverse(at_once) ++ slow ++ in_turn(alarms) ++ later
+      changes ++ Enum.reverse(at_once) ++ slow ++ in_turn(alarms) ++ later ++ plugs
   end
+
+  defp behind_their_rooms(calls, person) do
+    for room <- calls, asks?(room, person), reduce: calls do
+      calls ->
+        {before, [_room | others]} = Enum.split_while(calls, &(&1 != room))
+        {held_back, before} = take_out(before, &holds_back?(room, &1))
+        before ++ [room | held_back] ++ others
+    end
+  end
+
+  # With such a call goes each later one for the same device, because an On behind an Off has to stay there.
+  defp take_out(calls, which?) do
+    {{out, _devices}, others} =
+      Enum.reduce(calls, {{[], []}, []}, fn call, {{out, devices}, others} ->
+        if which?.(call) or Enum.any?(devices(call), &(&1 in devices)),
+          do: {{[call | out], devices(call) ++ devices}, others},
+          else: {{out, devices}, [call | others]}
+      end)
+
+    {Enum.reverse(out), Enum.reverse(others)}
+  end
+
+  # Its device, and each one in it when it is a group.
+  defp devices(%{act: :press, device: %{id: id, members: members}}), do: [id | members]
+  defp devices(_no_device), do: []
 
   defp in_turn(timers) do
     {turns, _for_days?} =

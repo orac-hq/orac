@@ -884,6 +884,117 @@ defmodule Orac.Chat.CallTest do
     end
   end
 
+  # "Turn the loft off", and Claude also turns off what stands there.
+  describe "a question about a room, and what the person did not name there" do
+    setup do
+      things = [lamp: "light", heater: "heater", router: "switch"]
+
+      files =
+        for {name, type} <- things, into: %{} do
+          entity = if type == "light", do: "light.loft", else: "switch.loft_#{name}"
+          {"home/loft/#{name}.device", "type: #{type}\nentity: #{entity}"}
+        end
+
+      more = %{
+        "home/loft/tv.device" => "type: samsung-tv\nentity: media_player.loft_tv",
+        "home/attic/tv.device" => "type: samsung-tv\nentity: media_player.attic_tv",
+        "home/attic/pump.device" => "type: switch\nentity: switch.attic_pump",
+        "home/activities/good-night.activity" => "start:\n  - loft: Off\n  - attic: Off"
+      }
+
+      plans = files |> Map.merge(more) |> plans()
+
+      state =
+        for plan <- plans, entity <- plan.entities, reduce: %State{linked?: true} do
+          state -> state |> State.hear(entity, %{state: "on", attributes: %{}}) |> elem(1)
+        end
+
+      %{rooms: for(plan <- plans, do: State.room(state, plan))}
+    end
+
+    # In both orders of Claude, a no has to leave the room as it is.
+    test "success: by voice, the question comes first, wherever Claude has put it", %{
+      rooms: rooms
+    } do
+      [lamp, router, pump] =
+        for thing <- ~w(loft/lamp loft/router attic/pump),
+            do: unnamed(thing, ["power_off"], rooms)
+
+      loft = activity("home/loft/off", rooms)
+
+      for calls <- [
+            [lamp, router, loft, pump],
+            [loft, lamp, router, pump],
+            [lamp, loft, router, pump]
+          ],
+          do: assert(Call.in_order(calls, {:voice, nil}) == [loft, lamp, router, pump])
+
+      # A question about a plug in another room comes after it too.
+      assert Call.in_order([pump, router, loft], {:voice, nil}) == [loft, pump, router]
+
+      good_night = activity("home/good-night", rooms)
+      in_order = Call.in_order([lamp, pump, good_night], {:voice, "home/loft"})
+      assert in_order == [good_night, lamp, pump]
+    end
+
+    # A person who does not answer the question has the room and its lamp off all the same.
+    test "success: with no question about the room, only the plug waits", %{rooms: rooms} do
+      [lamp, router] =
+        for thing <- ~w(loft/lamp loft/router), do: unnamed(thing, ["power_off"], rooms)
+
+      loft = activity("home/loft/off", rooms)
+      assert Call.in_order([router, loft, lamp], {:voice, "home/loft"}) == [loft, lamp, router]
+      assert Call.in_order([lamp, loft, router], {:voice, "home/loft"}) == [lamp, loft, router]
+    end
+
+    # "Turn off the loft and the lamp", or "Turn the loft off, but leave the lamp on".
+    test "success: what the person has named does not wait when it stands first, and neither does what turns nothing off",
+         %{rooms: rooms} do
+      loft = activity("home/loft/off", rooms)
+      named = %{unnamed("loft/lamp", ["power_off"], rooms) | unnamed?: false}
+      on = unnamed("loft/lamp", ["power_on"], rooms)
+
+      for call <- [named, on],
+          do: assert(Call.in_order([call, loft], {:voice, nil}) == [call, loft])
+    end
+
+    # Else the router stays off.
+    test "success: an On behind such an Off stays behind it", %{rooms: rooms} do
+      [off, on] = for key <- ["power_off", "power_on"], do: unnamed("loft/router", [key], rooms)
+      loft = activity("home/loft/off", rooms)
+      attic = activity("home/attic/off", rooms)
+
+      for room <- [loft, attic],
+          do: assert(Call.in_order([off, on, room], {:voice, nil}) == [room, off, on])
+    end
+
+    test "success: a no to the room is for all that the person did not name there", %{
+      rooms: rooms
+    } do
+      loft = activity("home/loft/off", rooms)
+      lamp = unnamed("loft/lamp", ["power_off"], rooms)
+
+      for {call, holds_back?} <- [
+            {lamp, true},
+            {unnamed("loft/router", ["power_off"], rooms), true},
+            {unnamed("attic/pump", ["power_off"], rooms), false},
+            {unnamed("loft/lamp", ["power_on"], rooms), false},
+            {%{lamp | unnamed?: false}, false}
+          ],
+          do: assert({call, Call.holds_back?(loft, call)} == {call, holds_back?})
+
+      assert Call.holds_back?(activity("home/good-night", rooms), lamp)
+      refute Call.holds_back?(lamp, lamp)
+    end
+
+    defp unnamed(thing, keys, rooms) do
+      press =
+        %{act: :press} = read("press_keys", %{"device" => "home/#{thing}", "keys" => keys}, rooms)
+
+      %{press | unnamed?: true}
+    end
+  end
+
   # Nobody waits behind such a call, and it does not make the others wait.
   test "success: a call that needs a yes comes last, with the later ones of its room" do
     {rooms, _state} = barn_with(%{"switch.barn_freezer" => %{}})
@@ -925,6 +1036,43 @@ defmodule Orac.Chat.CallTest do
           person <- [{:page, nil}, {:voice, nil}, {:voice, "home/the-barn"}] do
         call = press_device(device, key, rooms)
         assert {device, key, call.act, Call.asks?(call, person)} == {device, key, :press, answer}
+      end
+    end
+
+    # "Turn everything off." Such a plug can have a router or an aquarium in it, and a person who never thought of it hears its name first.
+    test "success: by voice, a plug asks first when the person did not name it and its file does not say what is in it" do
+      on = ~w(light.barn_ceiling switch.barn_christmas_tree switch.barn_coffee_machine)
+      {rooms, _state} = barn_with(Map.new(on, &{&1, %{}}))
+
+      for {device, key, asks?} <- [
+            {"coffee-machine", "power_off", true},
+            # The coffee machine goes off with it.
+            {"evening", "power_off", true},
+            {"evening", "power", true},
+            {"evening", "brightness_up", false},
+            {"coffee-machine", "power_on", false},
+            {"christmas-tree", "power_off", false},
+            {"ceiling", "power_off", false},
+            {"lights", "power_off", false}
+          ] do
+        call = %{press_device(device, key, rooms) | unnamed?: true}
+
+        asks =
+          for here <- ["home/the-barn", "home/loft", nil], do: Call.asks?(call, {:voice, here})
+
+        assert {device, key, asks} == {device, key, [asks?, asks?, asks?]}
+        refute Call.asks?(%{call | unnamed?: false}, {:voice, nil})
+        refute Call.asks?(%{call | yes?: true}, {:voice, nil})
+        refute Call.asks?(call, {:page, nil})
+      end
+    end
+
+    test "success: nobody has to answer for one that is off already" do
+      {rooms, _state} = barn_with(%{"light.barn_reading_lamp" => %{}})
+
+      for device <- ["coffee-machine", "evening"] do
+        call = %{press_device(device, "power_off", rooms) | unnamed?: true}
+        assert {device, Call.asks?(call, {:voice, nil})} == {device, false}
       end
     end
 

@@ -345,6 +345,20 @@ defmodule Orac.FilesTest do
       assert type.ask == [:power_off, :power_on]
     end
 
+    test "success: with ask: no, nothing asks, also before the Off of an outlet or of what a type says" do
+      files = %{
+        "home/loft/a.device" => "entity: switch.a\nask: no\n",
+        "home/loft/b.device" => "type: cold\nentity: switch.b\nask: No\n",
+        "home/loft/c.device" => "type: cold\nentity: switch.c\n",
+        "meta/types/cold.device" => "type: switch\nask: Off\n"
+      }
+
+      %{messages: [], things: things} = read(files, nil, nil, ["switch.a"])
+      assert %{outlet?: true, type: %{ask: [], never_asks?: true}} = things["home/loft/a"]
+      assert %{ask: [], never_asks?: true} = things["home/loft/b"].type
+      assert %{ask: [:power_off], never_asks?: false} = things["home/loft/c"].type
+    end
+
     test "invariant: a plug with several entities waits until each of them is an outlet" do
       files = %{"home/loft/a.device" => "entity: switch.a, switch.b\n"}
 
@@ -834,6 +848,8 @@ defmodule Orac.FilesTest do
           {"ask Off",
            "line 1: a colon is missing. A line is a word, a colon, a space and a value"},
           {"ask: Of", "line 1: a switch has no Of. Is it Off?"},
+          {"ask: no, Off",
+           "line 1: with ask: no, nothing asks first. So write no alone, or take it out"},
           {"ask:", "line 1: write a value after ask:, or take the line out"},
           {"off after: 2",
            "line 1: write a number and minutes or hours, like this: off after: 90 minutes"},

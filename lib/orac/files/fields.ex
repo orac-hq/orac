@@ -41,7 +41,7 @@ defmodule Orac.Files.Fields do
     {:sound, "sound", :text, "The device that its sound comes from. The volume keys go there."},
     {:input, "input", :text, "For a player: the input of the TV that it is plugged into."},
     {:ask, "ask", :words,
-     "The keys that ask first, for a hand, for Claude and for a voice, eg `Off` for a freezer."},
+     "The keys that ask first, for a hand, for Claude and for a voice, eg `Off` for a freezer. With `no`, a plug goes off with no question."},
     {:all, "all", :text, "For a group: everything of one type."},
     {:devices, "devices", :words, "For a group: its devices by name."},
     {:off_after, "off after", :time,

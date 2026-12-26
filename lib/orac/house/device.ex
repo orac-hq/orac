@@ -26,6 +26,8 @@ defmodule Orac.House.Device do
     `{:error, :asks}` there, as `Orac.House` says.
   - `claude_asks`: the ones of `has` that Claude presses only after a person said yes: those of `asks`, and each key that can
     turn a TV, a player or a speaker off.
+  - `voice_asks`: the ones of `has` that also need a yes when a person speaks and has not named the thing: those that turn off a
+    plug of which its file says only that it is a `switch`. Only `Orac.Chat.Call` asks for that yes, and no page needs it.
   - `off?`: whether the app knows that it is off. It never knows that of a device that only a hub reaches,
     so there this is always `false`.
   - `volume`: the level that its volume keys change, as in `Orac.House.Room`.
@@ -64,6 +66,7 @@ defmodule Orac.House.Device do
     chosen: [],
     asks: [],
     claude_asks: [],
+    voice_asks: [],
     panel: %Panel{rows: []},
     words: %{}
   ]
@@ -80,6 +83,7 @@ defmodule Orac.House.Device do
           keys: [Key.t() | String.t()],
           asks: [Key.t() | String.t()],
           claude_asks: [Key.t() | String.t()],
+          voice_asks: [Key.t() | String.t()],
           off?: boolean(),
           volume: Room.volume() | nil,
           plays: :playing | :paused | nil,

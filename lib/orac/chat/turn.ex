@@ -153,8 +153,14 @@ defmodule Orac.Chat.Turn do
   # themselves. After a search in the same message, they do not count either, because those words asked for the search.
   defp led(call, turn) do
     ordered? = ordered?(call, turn.said)
-    after_search? = turn.searched? or (turn.after_search? and not ordered?)
-    %{call | after_search?: after_search?, after_reading?: turn.has_read? and not ordered?}
+
+    %{
+      call
+      | after_search?: turn.searched? or (turn.after_search? and not ordered?),
+        after_reading?: turn.has_read? and not ordered?,
+        unnamed?:
+          match?({:voice, _room_id}, turn.person) and not (ordered? or named?(call, turn.said))
+    }
   end
 
   defp ordered?(_call, nil), do: false
@@ -163,6 +169,9 @@ defmodule Orac.Chat.Turn do
     way = if call.act == :press, do: Call.way(call)
     Order.for?(said, Call.names(call), way, call.room && call.room.name)
   end
+
+  defp named?(_call, nil), do: false
+  defp named?(call, said), do: Order.names?(said, Call.names(call))
 
   @doc """
   Whether an answer has a call. Its `stop_reason` does not always say so, because the smaller Claude can end its turn with one.
@@ -221,19 +230,20 @@ defmodule Orac.Chat.Turn do
   The calls that one question can be about, with this one first. The others still wait.
 
   Nobody wants to hear a question for each room after "Turn everything off". So by voice, all rooms that can only go off
-  after a yes come together.
+  after a yes come together. So do all plugs that the person has not named (`Orac.Chat.Call.plug_off?/1`).
   """
   @spec together(t(), Call.t()) :: {[Call.t()], t()}
   def together(%{person: {:page, _room_id}} = turn, call), do: {[call], turn}
 
   def together(turn, call) do
-    also? = &(Call.room_off?(&1) and Call.asks?(&1, turn.person))
+    case Enum.find([&Call.room_off?/1, &Call.plug_off?/1], & &1.(call)) do
+      nil ->
+        {[call], turn}
 
-    if Call.room_off?(call) do
-      {same, others} = Enum.split_with(turn.calls, also?)
-      {[call | same], %{turn | calls: others}}
-    else
-      {[call], turn}
+      same? ->
+        also? = &(same?.(&1) and Call.asks?(&1, turn.person))
+        {same, others} = Enum.split_with(turn.calls, also?)
+        {[call | same], %{turn | calls: others}}
     end
   end
 
@@ -254,6 +264,17 @@ defmodule Orac.Chat.Turn do
   @spec confirm(t(), [Call.t()]) :: t()
   def confirm(turn, calls),
     do: %{turn | calls: for(call <- calls, do: %{call | yes?: true}) ++ turn.calls}
+
+  @doc """
+  The person said no to these calls. That counts also for what waits for the same answer, eg the lamps of a room that has to stay on
+  (`Orac.Chat.Call.holds_back?/2`).
+  """
+  @spec refuse(t(), [Call.t()], now :: NaiveDateTime.t()) :: t()
+  def refuse(turn, calls, now) do
+    held_back? = fn call -> Enum.any?(calls, &Call.holds_back?(&1, call)) end
+    {held_back, others} = Enum.split_with(turn.calls, held_back?)
+    results(%{turn | calls: others}, calls ++ held_back, :said_no, now)
+  end
 
   @doc """
   Whether the person has to hear something else after this call: a question about one that still waits, or what Claude says of

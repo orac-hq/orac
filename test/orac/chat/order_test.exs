@@ -228,6 +228,7 @@ defmodule Orac.Chat.OrderTest do
       assert {text, for?(text, @heater, :off)} == {text, false}
       swapped = String.replace(text, ~r/\bo(?:n|ff)\b/, &%{"on" => "off", "off" => "on"}[&1])
       assert {swapped, for?(swapped, @heater, :on)} == {swapped, false}
+      refute Order.names?(text, @heater)
     end
   end
 
@@ -238,6 +239,35 @@ defmodule Orac.Chat.OrderTest do
           "Turn on the reading lamp, but not the TV"
         ],
         do: assert({text, for?(text, @lamp, :on)} == {text, true})
+  end
+
+  # A person who says "Turn everything off" may not think of the heater, and one who names it does.
+  describe "names?/2" do
+    test "success: it needs only the name, in each language" do
+      for text <- [
+            "Make sure the heater is off",
+            "The heater is still on, turn it off",
+            "No, the heater",
+            "I'm done with the heater",
+            "The heater in the bar is on",
+            "Schalte den Heater aus",
+            "Éteins le heater"
+          ],
+          do: assert({text, Order.names?(text, @heater)} == {text, true})
+    end
+
+    test "failure: with no name, with a part of it, or when something has to stay" do
+      for text <- [
+            "Turn everything off",
+            "Turn it off",
+            "I need the heater, turn everything else off",
+            "Not the heater"
+          ],
+          do: assert({text, Order.names?(text, @heater)} == {text, false})
+
+      refute Order.names?("Turn the machine off", ["Coffee Machine", "switch"])
+      refute Order.names?("Switch everything off", ["Coffee Machine", "switch"])
+    end
   end
 
   # A person can read a stranger's words aloud, eg to ask what they are.

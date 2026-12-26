@@ -702,6 +702,102 @@ defmodule Orac.House.OnOffTest do
     end
   end
 
+  # A person who speaks and does not name such a plug hears a question first (`Orac.Chat.Call`). No screen shows these keys.
+  describe "a plug whose file says only that it is a switch" do
+    test "success: its Off needs a yes by voice, and nobody at a screen has to answer" do
+      on = barn_with(%{"switch.barn_coffee_machine" => %{}})
+      assert %{voice_asks: [:power_off], asks: [], push: :acts} = device(on, @coffee)
+      assert device(barn_with(), @coffee).voice_asks == []
+    end
+
+    test "success: a group with it is the same while the plug is on" do
+      on = barn_with(%{"switch.barn_coffee_machine" => %{}})
+      assert %{voice_asks: [:power, :power_off], asks: []} = device(on, @evening)
+
+      # The lamp of the group alone is on. The freezer is no part of it, because it asks before its own Off.
+      lamp_on = %{"light.barn_reading_lamp" => %{}, "switch.barn_freezer" => %{}}
+      assert %{state: :on, voice_asks: []} = device(barn_with(lamp_on), @evening)
+    end
+
+    test "success: a lamp, a heater and a blanket do not need it, and a type of one's own counts as what it builds on" do
+      types = [
+        tree: "light",
+        fan: "heater",
+        throw: "blanket",
+        oven: "kiln",
+        pump: "my-plug",
+        clock: "quiet-plug"
+      ]
+
+      own = [
+        kiln: "type: heater",
+        "my-plug": "type: switch",
+        "quiet-plug": "type: switch\nask: no"
+      ]
+
+      files =
+        for {name, type} <- types,
+            into: Map.new(own, fn {type, text} -> {"meta/types/#{type}.device", text} end),
+            do: {"home/The Loft/#{name}.device", "type: #{type}\nentity: switch.loft_#{name}"}
+
+      [loft] = plans(files)
+
+      on =
+        for {name, _type} <- types,
+            into: %{},
+            do: {"switch.loft_#{name}", switched("switch.loft_#{name}", "on")}
+
+      state = barn_with(%{}, on)
+
+      asks =
+        for {name, _type} <- types,
+            do: {name, device(state, "home/the-loft/#{name}", loft).voice_asks}
+
+      assert asks == [tree: [], fan: [], throw: [], oven: [], pump: [:power_off], clock: []]
+    end
+
+    test "success: the question that a file wants takes its place" do
+      on = barn_with(%{"switch.barn_freezer" => %{}})
+      assert %{asks: [:power_off], voice_asks: []} = device(on, @freezer)
+    end
+
+    test "success: with ask: no in its file, or in the one of its group, nobody asks" do
+      quiet = %{
+        "home/The Barn/coffee-machine.device" =>
+          "type: switch\nentity: switch.barn_coffee_machine\nask: no"
+      }
+
+      on = barn_with(%{"switch.barn_coffee_machine" => %{}})
+      [barn] = barn(quiet)
+
+      for id <- [@coffee, @evening],
+          do: assert(%{voice_asks: [], asks: []} = device(on, id, barn))
+
+      group = "type: group\ndevices: reading-lamp, coffee-machine\nask: no"
+      [barn] = barn(%{"home/The Barn/evening.device" => group})
+      assert device(on, @evening, barn).voice_asks == []
+      assert device(on, @coffee, barn).voice_asks == [:power_off]
+    end
+
+    # Nobody knows whether it is off.
+    test "success: one that cannot say whether it is on needs it too" do
+      guess = %{
+        switched("switch.barn_coffee_machine", "off")
+        | attributes: %{"assumed_state" => true}
+      }
+
+      state = barn_with(%{}, %{"switch.barn_coffee_machine" => guess})
+      assert %{push: :opens, voice_asks: [:power_off]} = device(state, @coffee)
+    end
+
+    test "success: nobody answers twice while its Off is on the way, or for one that is away" do
+      on = barn_with(%{"switch.barn_coffee_machine" => %{}})
+      assert device(push(on, @coffee), @coffee).voice_asks == []
+      gone = barn_with(%{}, %{"switch.barn_coffee_machine" => away()})
+      assert %{state: :no_answer, voice_asks: []} = device(gone, @coffee)
+    end
+  end
+
   describe "a plug or a switch whose file does not say what it is" do
     test "success: an outlet goes on at once, it asks before its Off, and a group leaves it alone" do
       files = %{

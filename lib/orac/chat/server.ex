@@ -861,7 +861,7 @@ defmodule Orac.Chat.Server do
     turn =
       case answer do
         :yes -> Turn.confirm(state.turn, calls)
-        :no -> Turn.results(state.turn, calls, :said_no, state.now.())
+        :no -> Turn.refuse(state.turn, calls, state.now.())
       end
 
     next(%{state | turn: turn, step: nil})

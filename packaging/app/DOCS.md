@@ -55,7 +55,7 @@ This is how you change a file:
 2. Push the thing. That switches nothing here: you see the text of its file.
 3. Change the text, and push `Save`. It counts at once. If a line is wrong, the page says which one, and why. Often, `Fix it` writes the right line for you.
 
-**Was an answer wrong?** Change it in the file of that thing. Write `type: light` for a lamp, `type: heater` for what gets hot, or `type: switch` for anything else. With the line `ask: Off`, Orac asks before it turns the thing off. To bring back what you have hidden, push its darker tile on the page `Files`, and then `Delete`. Orac then asks about it again.
+**Was an answer wrong?** Change it in the file of that thing. Write `type: light` for a lamp, `type: heater` for what gets hot, or `type: switch` for anything else. With the line `ask: Off`, Orac asks before it turns the thing off. With `ask: no`, it goes off with no question, also by voice. To bring back what you have hidden, push its darker tile on the page `Files`, and then `Delete`. Orac then asks about it again.
 
 **Do you have a Harmony Hub?** Orac writes no file for what is behind it. [This page](https://github.com/builtwith-orac/orac/blob/main/docs/harmony-hub.md) shows how you write them. Four short files give you a whole remote.
 
@@ -149,6 +149,7 @@ An alarm rings without the internet too, and with Whisper, "Snooze." also works 
 Orac asks aloud before these go off:
 
 - a thing that must stay on, eg a freezer, or a plug of which nobody has said yet what it is
+- a thing with the answer `Something else`, if you have not named it, eg after "Turn everything off"
 - a whole room, if you are in another one
 - each whole room, if you speak to Home Assistant's app on a phone
 - an activity that turns a whole room off, also your own room, eg `Good Night`

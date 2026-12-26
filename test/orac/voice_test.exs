@@ -2220,6 +2220,194 @@ defmodule Orac.VoiceTest do
     end
   end
 
+  # "Turn everything off." Claude also turns off what stands there, and a plug can have an aquarium in it.
+  describe "an Off of a plug that the person has not named" do
+    @loft "home/the-loft"
+    @attic "home/the-attic"
+    @plugs plans(%{
+             "home/The Loft/tv.device" => "type: samsung-tv\nentity: media_player.loft_tv",
+             "home/The Loft/lamp.device" => "type: light\nentity: light.loft_lamp",
+             "home/The Loft/aquarium.device" => "type: switch\nentity: switch.loft_aquarium",
+             "home/The Loft/router.device" => "type: switch\nentity: switch.loft_router",
+             "home/The Loft/fan.device" => "type: switch\nentity: switch.loft_fan\nask: no",
+             "home/The Loft/freezer.device" =>
+               "type: switch\nentity: switch.loft_freezer\nask: Off",
+             "home/The Attic/pump.device" => "type: switch\nentity: switch.attic_pump"
+           })
+    @describetag in_house: [rooms: @plugs]
+
+    setup %{house: house} do
+      things = ~w(light.loft_lamp switch.loft_aquarium switch.loft_router switch.loft_fan)
+
+      for entity <- things ++ ~w(switch.loft_freezer switch.attic_pump),
+          do: say(house, {:state, entity, switched(entity, "on")})
+
+      for domain <- ["remote", "media_player"],
+          do: say(house, {:state, "#{domain}.loft_tv", %{state: "on", attributes: %{}}})
+
+      _rooms = House.rooms(house)
+      :ok
+    end
+
+    test "success: Orac asks once for all of them, with their names, and a yes turns them off",
+         context do
+      hear(context, "Turn everything off")
+
+      calls(asked(), [
+        off("aquarium"),
+        off("lamp"),
+        off("router"),
+        press(@attic, @attic <> "/pump", ["power_off"])
+      ])
+
+      goes_off(context, "light.loft_lamp")
+
+      assert heard() ==
+               {:asks,
+                "Lamp off. Turn off Aquarium and Router in The Loft, and Pump in The Attic?"}
+
+      assert sent() == []
+      hear(context, "Yes, all of them")
+
+      for entity <- ~w(switch.loft_aquarium switch.loft_router switch.attic_pump),
+          do: goes_off(context, entity)
+
+      assert heard() == {:says, "Aquarium, Router, and Pump off."}
+    end
+
+    test "failure: after a no, they stay on, and Claude knows it", context do
+      hear(context, "Turn everything off")
+      calls(asked(), [off("aquarium"), off("router")])
+      assert heard() == {:asks, "Turn off Aquarium and Router in The Loft?"}
+      hear(context, "No")
+      assert heard() == {:says, "Left on."}
+      assert sent() == []
+
+      hear(context, "Louder")
+      no = "The person said no"
+      assert %{content: [%{content: ^no <> _}, %{content: ^no <> _}]} = before_last(asked())
+    end
+
+    test "failure: other words, and no answer, leave them on too", context do
+      hear(context, "Turn everything off")
+      calls(asked(), [off("aquarium"), off("router")])
+      heard()
+      hear(context, "What is an aquarium?")
+      answers(asked(), "A box with fish.")
+      assert heard() == {:says, "A box with fish."}
+
+      hear(context, "Turn everything off")
+      calls(asked(), [off("aquarium"), off("router")])
+      heard()
+      let_pass(context.chat, 30_000)
+      assert Chat.open(context.chat).state == :ready
+      assert sent() == []
+    end
+
+    test "success: one that the person names goes off at once, in any words", context do
+      for words <- [
+            "Turn the router off",
+            "Turn off the router and the TV, please",
+            "The router is still on, turn it off",
+            "Schalte den Router aus"
+          ] do
+        hear(context, words)
+        calls(asked(), [off("router")])
+        goes_off(context, "switch.loft_router")
+        assert heard() == {:says, "Router off."}
+        say(context.house, {:state, "switch.loft_router", switched("switch.loft_router", "on")})
+      end
+    end
+
+    test "invariant: what has to stay on, and what each home has, are no names of a plug",
+         context do
+      for words <- [
+            "Turn everything off but the router",
+            "Switch everything off",
+            "Turn off all the plugs"
+          ] do
+        hear(context, words)
+        calls(asked(), [off("router")])
+        assert {words, heard()} == {words, {:asks, "Turn off Router in The Loft?"}}
+        hear(context, "No")
+        assert heard() == {:says, "Left on."}
+      end
+
+      assert sent() == []
+    end
+
+    test "success: so does one whose file has ask: no", context do
+      hear(context, "Turn everything off")
+      calls(asked(), [off("fan"), off("router")])
+      goes_off(context, "switch.loft_fan")
+      assert heard() == {:asks, "Fan off. Turn off Router in The Loft?"}
+    end
+
+    test "success: what must stay on has a question of its own", context do
+      hear(context, "Turn everything off")
+      calls(asked(), [off("router"), off("freezer"), off("aquarium")])
+      assert heard() == {:asks, "Turn off Freezer in The Loft?"}
+      hear(context, "No")
+      assert heard() == {:asks, "Left on. Turn off Router and Aquarium in The Loft?"}
+      assert sent() == []
+    end
+
+    # In both orders of Claude.
+    for {where, calls} <- [
+          {"in front of it", ["lamp", :room, "router"]},
+          {"behind it", [:room, "router", "lamp"]}
+        ] do
+      test "failure: a no to the whole room leaves its lamp and its plugs on, with the lamp #{where}",
+           context do
+        hear(context, "Turn the whole loft off")
+        calls(asked(), for(call <- unquote(calls), do: loft_off(call)))
+        assert heard() == {:asks, "Turn off The Loft?"}
+        assert sent() == []
+        hear(context, "No, leave it on")
+        assert heard() == {:says, "Left on."}
+        assert sent() == []
+      end
+
+      test "success: after a yes, the lamp goes off, and the plugs have their question, with the lamp #{where}",
+           context do
+        hear(context, "Turn the whole loft off")
+        calls(asked(), for(call <- unquote(calls), do: loft_off(call)))
+        heard()
+        hear(context, "Yes")
+        goes_off(context, "light.loft_lamp")
+        assert heard() == {:asks, "The Loft off. Lamp off. Turn off Router in The Loft?"}
+        refute Enum.any?(sent(), &(&1.entity == "switch.loft_router"))
+      end
+    end
+
+    test "success: what the person names beside the room goes off at once", context do
+      hear(context, "Turn off the loft and the lamp")
+      calls(asked(), [loft_off("lamp"), loft_off(:room)])
+      goes_off(context, "light.loft_lamp")
+      assert heard() == {:asks, "Lamp off. Turn off The Loft?"}
+      hear(context, "No")
+      assert heard() == {:says, "Left on."}
+    end
+
+    test "success: in the room of the person, only the plugs wait for an answer", context do
+      hear(context, "Turn everything off here")
+      calls(asked(), [off("router"), push(@den, @den <> "/off"), off("lamp")])
+      goes_off(context, "light.loft_lamp")
+      assert {:asks, words} = heard()
+      assert String.ends_with?(words, "Lamp off. Turn off Router in The Loft?")
+    end
+
+    defp loft_off(:room), do: push(@loft, @loft <> "/off")
+    defp loft_off(thing), do: off(thing)
+    defp off(thing), do: press(@loft, @loft <> "/" <> thing, ["power_off"])
+
+    # The house turns it off, and then it says so itself.
+    defp goes_off(context, entity) do
+      assert_receive {:action, %{entity: ^entity}}
+      say(context.house, {:state, entity, switched(entity, "off")})
+    end
+  end
+
   describe "a sentence that the person takes back" do
     test "success: Claude stops, and does not hear of it later", context do
       speaker = speak(context, "Watch TV")

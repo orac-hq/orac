@@ -43,6 +43,27 @@ defmodule Orac.Chat.WordsTest do
     assert Words.question(asks) == "Turn off Kitchen, Loft, and Bedroom?"
   end
 
+  test "success: one question for several things names each of them with its room" do
+    [aquarium, router, pump, fan] =
+      for {device, room} <- [
+            {"Aquarium", "Den"},
+            {"Router", "Den"},
+            {"Pump", "Garden"},
+            {"Fan", "Loft"}
+          ],
+          do: ask(device: device, room: room)
+
+    for {asks, things} <- [
+          {[aquarium], "Aquarium in Den"},
+          {[aquarium, router], "Aquarium and Router in Den"},
+          {[aquarium, pump], "Aquarium in Den and Pump in Garden"},
+          {[aquarium, pump, router], "Aquarium and Router in Den, and Pump in Garden"},
+          {[aquarium, router, pump, fan],
+           "Aquarium and Router in Den, Pump in Garden, and Fan in Loft"}
+        ],
+        do: assert(Words.question(asks) == "Turn off #{things}?")
+  end
+
   test "success: a question about the shopping list has all that would change" do
     for {add, take_off, question} <- [
           {["milk", "tea"], [], "Put milk and tea on the shopping list?"},

@@ -23,6 +23,11 @@ defmodule Orac.House.OnOff do
   A file can say that a key asks first, eg `ask: Off` for a freezer. `asks?/3` says when that is so now. Beside that, a push
   and a key do the same there as everywhere.
 
+  A plug with `type: switch` can have anything in it, eg an aquarium. A person who says "Turn everything off" may not think of it. So
+  `device/2` also says which keys turn such a plug off. By voice, these need a yes when the person has not named the thing, and
+  `Orac.Chat.Call` asks for it. A group with such a plug has them too. With `ask: no` in the file of the plug, or of the group,
+  nobody has to answer.
+
   A file can also say how long a thing may stay on, with `off after`. The count starts when Home Assistant saw the thing go
   on, by whatever that was, and it ends only when the thing says that it is off. A group with that line has it for each thing
   in it that it turns off. With several such times, the shortest one counts.
@@ -54,8 +59,8 @@ defmodule Orac.House.OnOff do
   One entity of Home Assistant that goes on and off. A chandelier has several, and so has a group.
 
   `of` and `name` are the device that has it, and `show?` says whether a person sees that one. `keys` has what its file
-  leaves in, and in a group only what the group may do with it. `asks?` is for one that asks before it goes on or off.
-  `off_after` is how many seconds it may stay on.
+  leaves in, and in a group only what the group may do with it. `asks?` is for one that asks before it goes on or off, and
+  `plain?` for a plug of which its file says only that it is a `switch`. `off_after` is how many seconds it may stay on.
   """
   @type part :: %{
           entity: String.t(),
@@ -63,6 +68,7 @@ defmodule Orac.House.OnOff do
           name: String.t(),
           keys: [Key.t() | String.t()],
           asks?: boolean(),
+          plain?: boolean(),
           show?: boolean(),
           off_after: pos_integer() | nil
         }
@@ -140,6 +146,7 @@ defmodule Orac.House.OnOff do
       name: device.name,
       keys: keys(device.type),
       asks?: Enum.any?(@power, &(&1 in device.type.ask)),
+      plain?: plain?(device.type),
       show?: device.show?,
       off_after: nil
     }
@@ -265,6 +272,7 @@ defmodule Orac.House.OnOff do
       keys: Enum.filter(has, &match?({:ok, _actions, _wanted}, press(&1, thing, known))),
       asks: asks,
       claude_asks: asks,
+      voice_asks: Enum.filter(has -- asks, &voice_asks?(thing, &1, known)),
       off?: state == :off,
       volume: nil,
       panel: panel(thing, has, words, opens?),
@@ -325,6 +333,23 @@ defmodule Orac.House.OnOff do
   # Any other key turns a light on that is off.
   defp file_asks?(%{type: %{ask: ask}} = thing, key, known),
     do: key in ask or (not any_on?(thing, known) and file_asks?(thing, :power_on, known))
+
+  # A heater is a switch too, but its type says what it is.
+  defp plain?(%{is: is, never_asks?: never_asks?}),
+    do: "switch" in is and "heater" not in is and not never_asks?
+
+  # Whether this key turns a plug off that can have anything in it. One that cannot say whether it is on counts as on.
+  defp voice_asks?(%{type: %{never_asks?: true}}, _key, _known), do: false
+
+  defp voice_asks?(thing, key, known) do
+    turns_off?(thing, key, known) and last_push(thing, known) != {:changing, false} and
+      Enum.any?(with_key(thing, :power_off), &(&1.plain? and says(&1, known) in [:on, :unknown])) and
+      match?({:ok, [_ | _], _wanted}, press(key, thing, known))
+  end
+
+  defp turns_off?(_thing, :power_off, _known), do: true
+  defp turns_off?(thing, :power, known), do: not goes_on?(thing, known)
+  defp turns_off?(_thing, _key, _known), do: false
 
   @doc """
   How far the thing is with On or Off, as a part of something bigger: it is `:on` when the thing is as this key wants it. A

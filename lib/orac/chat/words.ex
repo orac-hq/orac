@@ -80,7 +80,11 @@ defmodule Orac.Chat.Words do
   """
   @spec question(Chat.line() | [Chat.line(), ...]) :: String.t()
   def question([ask]), do: question(ask)
-  def question([_ | _] = asks), do: "Turn off #{asks |> Enum.flat_map(&whole/1) |> join()}?"
+
+  def question([%{device: nil} | _more] = asks),
+    do: "Turn off #{asks |> Enum.flat_map(&whole/1) |> join()}?"
+
+  def question([_ | _] = asks), do: "Turn off #{by_room(asks)}?"
   def question(%{way: nil, goes_off: [_ | _] = names} = ask), do: "#{and_off(ask.text, names)}?"
   def question(%{way: nil, room: nil} = ask), do: "#{ask.text}?"
   def question(%{way: nil} = ask), do: "#{ask.text}#{on(ask)} in #{ask.room}?"
@@ -90,6 +94,17 @@ defmodule Orac.Chat.Words do
   @doc "What an activity does that starts something and turns something else off, eg `\"Start Party and turn off Kitchen\"`."
   @spec and_off(activity :: String.t(), names :: [String.t(), ...]) :: String.t()
   def and_off(activity, names), do: "Start #{activity} and turn off #{join(names)}"
+
+  # Each room once, behind its things. Two rooms need a comma between them as soon as one has an "and" of its own.
+  defp by_room(asks) do
+    rooms =
+      for room <- asks |> Enum.map(& &1.room) |> Enum.uniq(),
+          do: "#{join(for %{room: ^room} = ask <- asks, do: ask.device)} in #{room}"
+
+    if match?([_one, _another], rooms) and length(asks) > 2,
+      do: Enum.join(rooms, ", and "),
+      else: join(rooms)
+  end
 
   # What goes off with a whole room, or with an activity.
   defp whole(%{goes_off: []} = ask), do: [ask.room]

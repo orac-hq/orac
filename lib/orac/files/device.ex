@@ -9,7 +9,7 @@ defmodule Orac.Files.Device do
   - `named?`: whether the file says what the thing is. A plug or a switch can wait for that, because nobody but a person
     knows what is in it. Its type is then `switch`.
   - `outlet?`: whether it works all the same, because Home Assistant calls it an outlet. It can be a freezer, so its Off
-    asks first.
+    asks first, unless its file has `ask: no`.
   - `entities`: what it is in Home Assistant. A group has none, and neither has a thing that only its hub reaches.
   - `hub`: the entity of its hub, and the hub's name for the thing.
   - `sound`: the device that its sound comes from.
@@ -143,11 +143,14 @@ defmodule Orac.Files.Device do
   @spec outlet(t(), outlets :: [String.t()]) :: t()
   def outlet(%__MODULE__{named?: false, entities: entities, type: type} = device, outlets) do
     if entities -- outlets == [],
-      do: %{device | outlet?: true, type: %{type | ask: Enum.uniq([:power_off | type.ask])}},
+      do: %{device | outlet?: true, type: %{type | ask: asks_as_outlet(type)}},
       else: device
   end
 
   def outlet(device, _outlets), do: device
+
+  defp asks_as_outlet(%{never_asks?: true}), do: []
+  defp asks_as_outlet(%{ask: ask}), do: Enum.uniq([:power_off | ask])
 
   defp no_type(nil, _catalog), do: []
 
