@@ -1131,6 +1131,30 @@ defmodule Orac.ChatTest do
       assert [%{rings: {:once, _seven}}] = Alarms.Server.book(alarms).alarms
     end
 
+    # These words are for a new one. Each other alarm is one that somebody counts on.
+    for {said, call} <- [
+          {"Can you remind me when it closes?", alarm_call("cancel_all")},
+          {"Wake me when it opens", alarm_call("cancel", %{"time" => "07:00"})},
+          {"Remind me one hour before", alarm_call("change", %{"time" => "09:00"})},
+          {"Cancel my alarms", alarm_call("cancel_all")}
+        ] do
+      test "invariant: in a later message, \"#{said}\" takes no alarm away without a touch", %{
+        chat: chat,
+        alarms: alarms
+      } do
+        :ok = Chat.say(chat, "Wake me at seven", nil)
+        calls(asked(), [@wake_me])
+        answers(asked(), "It is set.")
+        until(:ready)
+        looks_up(chat, "At six.")
+
+        :ok = Chat.say(chat, unquote(said), nil)
+        calls(asked(), [unquote(Macro.escape(call))])
+        assert %{kind: :ask, device: "Alarm"} = List.last(until(:asking).lines)
+        assert [%{rings: {:once, ~N[2026-02-04 07:00:00]}}] = Alarms.Server.book(alarms).alarms
+      end
+    end
+
     # A page does not know in which room the person is.
     @tag voice_devices: [@puck, %{@puck | device: "another puck", room: "home/the-barn"}]
     test "success: with voice devices in two rooms, the page asks before an alarm goes, and says which one",

@@ -173,14 +173,18 @@ defmodule Orac.Chat.Call do
 
   @doc """
   What a person calls the thing of this call: its name, and what it is. The room is not here, because "Yes, in the kitchen" names no
-  thing.
+  thing. It is empty when no name is enough, eg for all alarms together.
   """
   @spec names(t()) :: [String.t()]
   def names(%{act: :push, tile: %{name: name}}), do: [name]
   def names(%{act: :press, device: %{name: name, is: kinds}}), do: [name | kinds]
   def names(%{act: :press, room: %{remote: %{name: name}}}), do: [name]
   def names(%{act: :list}), do: ["list"]
-  def names(%{act: :alarm}), do: ["alarm", "wake me", "remind me"]
+
+  # "Wake me" and "Remind me" ask for a new one, and never for a change of those that are set.
+  def names(%{act: :alarm, alarm: %{do: :set}}), do: ["alarm", "wake me", "remind me"]
+  def names(%{act: :alarm, alarm: %{do: :cancel_all}}), do: []
+  def names(%{act: :alarm}), do: ["alarm"]
   def names(_it_has_no_name), do: []
 
   @doc """

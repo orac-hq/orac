@@ -138,9 +138,21 @@ defmodule Orac.Chat.CallTest do
     assert Call.names(push) == ["Watch Films"]
 
     assert Call.names(read("shopping_list", %{"add" => ["milk"]}, [])) == ["list"]
-    alarm = read("alarm", %{"do" => "cancel"}, [])
-    assert Call.names(alarm) == ["alarm", "wake me", "remind me"]
     assert Call.names(look(%{}, rooms)) == []
+  end
+
+  test "success: \"Wake me\" and \"Remind me\" name only a new alarm, and nothing names all of them" do
+    names = &Call.names(read("alarm", &1, []))
+    assert names.(%{"do" => "set", "time" => "07:00"}) == ["alarm", "wake me", "remind me"]
+    assert names.(%{"do" => "cancel_all"}) == []
+
+    for input <- [
+          %{"do" => "change", "time" => "07:00"},
+          %{"do" => "cancel"},
+          %{"do" => "snooze", "minutes" => 5},
+          %{"do" => "stop"}
+        ],
+        do: assert({input, names.(input)} == {input, ["alarm"]})
   end
 
   test "success: a call for the shopping list has things to add and to take off, or it reads the list" do
