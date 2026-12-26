@@ -309,7 +309,7 @@ defmodule Orac.AlarmsTest do
       wish(server, :set, time: ~T[09:00:00])
       pass(server, @an_hour)
 
-      assert wish(server, :snooze, [], @loft, @no_clock) == {:snoozed, 540, nil}
+      assert wish(server, :snooze, [], @loft, @no_clock) == {:snoozed, 540, nil, []}
       assert wish(server, :stop, [], @loft, @no_clock) == {:stopped, true, nil}
 
       assert {:cancelled, [%{days: 1}], nil, 0} =
@@ -1208,7 +1208,7 @@ defmodule Orac.AlarmsTest do
 
     test "success: some more minutes let it ring once more", %{server: server} do
       assert Alarms.rang_here?(@loft, server: server, devices: devices([TestPuck.device()]))
-      assert wish(server, :snooze) == {:snoozed, 540, nil}
+      assert wish(server, :snooze) == {:snoozed, 540, nil, []}
       assert {:alarms, [%{rings: rings, each: []}, _tomorrow], []} = wish(server, :list)
       assert NaiveDateTime.truncate(rings, :second) == ~N[2026-02-03 21:09:00]
 
@@ -1219,13 +1219,43 @@ defmodule Orac.AlarmsTest do
 
     test "success: a person can say how many minutes, and the last wish counts", %{server: server} do
       wish(server, :snooze)
-      assert wish(server, :snooze, minutes: 20) == {:snoozed, 1_200, nil}
+      assert wish(server, :snooze, minutes: 20) == {:snoozed, 1_200, nil, []}
       assert {:alarms, [%{days: 0}, %{days: 1}], []} = wish(server, :list)
     end
 
     test "success: from a phone, it is the only one that has just rung", %{server: server} do
-      assert wish(server, :snooze, [], @phone) == {:snoozed, 540, "Loft"}
+      assert wish(server, :snooze, [], @phone) == {:snoozed, 540, "Loft", []}
       refute Alarms.rang_here?(@phone, server: server, devices: devices([TestPuck.device()]))
+    end
+
+    # Else they sleep on, and nothing wakes them.
+    test "failure: when no voice device is left that can ring there, a person with a phone hears it",
+         %{server: server} do
+      with_no_loft = %{@phone | rooms: Map.delete(@rooms, "loft")}
+
+      for {person, devices, trouble} <- [
+            {@phone, [], :no_device},
+            {@phone, [@attic, @cellar], {:none_in, "Loft"}},
+            {with_no_loft, [@attic, @cellar], {:cannot, nil}}
+          ],
+          do: assert(wish(server, :snooze, [], person, devices: devices) == {:error, trouble})
+
+      assert {:alarms, [%{days: 1}], []} = wish(server, :list)
+    end
+
+    test "failure: they also hear it when that device does not answer now, or has no sound", %{
+      server: server
+    } do
+      for {states, note} <- [
+            {TestPuck.away(), :away},
+            {TestPuck.states(volume: 0), :silent},
+            {TestPuck.states(ringing: "on", volume: 0), :silent}
+          ],
+          do:
+            assert(
+              wish(server, :snooze, [], @phone, states: states) ==
+                {:snoozed, 540, "Loft", [note]}
+            )
     end
 
     # Orac cannot stop it from there.
@@ -1241,7 +1271,7 @@ defmodule Orac.AlarmsTest do
     test "success: also with a voice device in another room, nobody has to say yes to a second ring",
          %{server: server} do
       for _twice <- 1..2,
-          do: assert(wish(server, :snooze, [], @phone, @two_rooms) == {:snoozed, 540, "Loft"})
+          do: assert(wish(server, :snooze, [], @phone, @two_rooms) == {:snoozed, 540, "Loft", []})
 
       assert {:alarms, [%{days: 0}, %{days: 1}], []} = wish(server, :list)
     end
@@ -1295,7 +1325,7 @@ defmodule Orac.AlarmsTest do
       assert wish(server, :snooze, [room: "attic"], @phone, devices) == {:error, :nothing_rang}
       assert {:alarms, [_tomorrow], []} = wish(server, :list)
 
-      assert wish(server, :snooze, [room: "loft"], @phone, devices) == {:snoozed, 540, "Loft"}
+      assert wish(server, :snooze, [room: "loft"], @phone, devices) == {:snoozed, 540, "Loft", []}
       assert {:alarms, [%{room: "Loft", days: 0}, %{days: 1}], []} = wish(server, :list)
     end
 
@@ -1304,7 +1334,7 @@ defmodule Orac.AlarmsTest do
     } do
       moved = [%{TestPuck.device() | room: "cellar"}]
       assert Alarms.rang_here?(@page, server: server, devices: devices(moved))
-      assert wish(server, :snooze, [], @page, devices: moved) == {:snoozed, 540, "Cellar"}
+      assert wish(server, :snooze, [], @page, devices: moved) == {:snoozed, 540, "Cellar", []}
       assert [%{room: "cellar"}, _tomorrow] = snoozed_first(Server.book(server).alarms)
     end
 
@@ -1326,7 +1356,7 @@ defmodule Orac.AlarmsTest do
 
     test "success: some more minutes can also come from another wish", %{server: server} do
       home = [server: server, devices: devices([TestPuck.device()])]
-      assert Alarms.ring_again(300, @loft, home) == {:snoozed, 300, nil}
+      assert Alarms.ring_again(300, @loft, home) == {:snoozed, 300, nil, []}
       assert {:alarms, [%{days: 0}, %{days: 1}], []} = wish(server, :list)
     end
 
@@ -1452,8 +1482,8 @@ defmodule Orac.AlarmsTest do
 
     pass(server, @an_hour)
     assert wish(server, :snooze, [], @phone, home) == {:which_room, ["Attic", "Loft"]}
-    assert wish(server, :snooze, [], @loft, home) == {:snoozed, 540, nil}
-    assert wish(server, :snooze, [room: "attic"], @phone, home) == {:snoozed, 540, "Attic"}
+    assert wish(server, :snooze, [], @loft, home) == {:snoozed, 540, nil, []}
+    assert wish(server, :snooze, [room: "attic"], @phone, home) == {:snoozed, 540, "Attic", []}
   end
 
   describe "one that still waits for its voice device" do

@@ -478,8 +478,10 @@ defmodule Orac.Chat.AlarmWordsTest do
     weekdays = alarm(2, ~T[07:00:00], each: @weekdays)
 
     for {result, words} <- [
-          {{:snoozed, 540, nil}, "It rings again in nine minutes."},
-          {{:snoozed, 540, "Loft"}, "It rings again in nine minutes in Loft."},
+          {{:snoozed, 540, nil, []}, "It rings again in nine minutes."},
+          {{:snoozed, 540, "Loft", []}, "It rings again in nine minutes in Loft."},
+          {{:snoozed, 540, "Loft", [:away]},
+           "It rings again in nine minutes in Loft. Its voice device does not answer now."},
           {{:stopped, true, nil}, "It does not ring again."},
           {{:stopped, true, seven},
            "It does not ring again. The next one is at seven tomorrow morning."},
@@ -613,7 +615,7 @@ defmodule Orac.Chat.AlarmWordsTest do
              {"Loft", "Cancelled: seven tomorrow morning"},
              {"Attic", "Cancelled: seven in the morning, each weekday"}
            ]},
-          {{:snoozed, 540, "Loft"}, [{"Loft", "Rings again in nine minutes"}]},
+          {{:snoozed, 540, "Loft", []}, [{"Loft", "Rings again in nine minutes"}]},
           {{:rings_on, "Loft", 540}, [{"Loft", "Rings again in nine minutes"}]},
           {{:rings_on, "Loft", :not_again}, [{"Loft", "Does not ring again"}]},
           {{:stopped, true, seven}, [{nil, "Does not ring again"}]}

@@ -47,7 +47,7 @@ defmodule Orac.Chat.AlarmWords do
 
   def lines({:skipped, alarms, _others, _next}), do: for(alarm <- alarms, do: skipped(alarm))
   def lines({:cancelled, alarms, _next, _elsewhere}), do: Enum.map(alarms, &cancelled/1)
-  def lines({:snoozed, seconds, room}), do: [{room, again(seconds)}]
+  def lines({:snoozed, seconds, room, _notes}), do: [{room, again(seconds)}]
   def lines({:stopped, true, _next}), do: [{nil, "Does not ring again"}]
   def lines({:rings_on, room, :not_again}), do: [{room, "Does not ring again"}]
   def lines({:rings_on, room, seconds}) when seconds != nil, do: [{room, again(seconds)}]
@@ -255,8 +255,8 @@ defmodule Orac.Chat.AlarmWords do
   defp sentence({:cancelled, _alarms, next, elsewhere} = result, _new),
     do: gone(result) <> what_is_left(next, elsewhere)
 
-  defp sentence({:snoozed, seconds, room}, _new),
-    do: "It rings again in #{Timers.in_words(seconds)}#{in_room(room)}."
+  defp sentence({:snoozed, seconds, room, notes}, _new),
+    do: noted("It rings again in #{Timers.in_words(seconds)}#{in_room(room)}.", notes)
 
   defp sentence({:stopped, true, next}, _new), do: "It does not ring again.#{next(next)}"
   defp sentence({:stopped, false, next}, _new), do: "The alarm has stopped.#{next(next)}"

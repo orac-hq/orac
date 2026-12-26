@@ -327,7 +327,7 @@ defmodule Orac.Chat.AloudTest do
     }
 
     test "success: it says what became of the alarms, after the timers", %{rooms: rooms} do
-      did = [alarm({:set, @seven, []}), timer(:none), alarm({:snoozed, 540, nil})]
+      did = [alarm({:set, @seven, []}), timer(:none), alarm({:snoozed, 540, nil, []})]
 
       assert says(did, rooms) == [
                "No timer is running.",

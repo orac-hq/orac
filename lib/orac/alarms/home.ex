@@ -464,6 +464,11 @@ defmodule Orac.Alarms.Home do
   @spec late?(Alarm.t(), t()) :: boolean()
   def late?(%{id: id}, home), do: id in home.late
 
+  @doc "Whether the house has no voice device any more that can ring for this one."
+  @spec gone?(Alarm.t() | bell(), t()) :: boolean()
+  def gone?(alarm, %{devices: {:ok, devices}}), do: Alarm.device(alarm, devices) == nil
+  def gone?(_alarm, %{devices: {:error, :not_known}}), do: false
+
   @doc "The name of a room, or `nil`."
   @spec name(room :: String.t() | nil, t()) :: String.t() | nil
   def name(room, %{person: %{rooms: rooms}}), do: rooms[room]
@@ -477,7 +482,9 @@ defmodule Orac.Alarms.Home do
       if zone == nil or Clock.goes_by?(zone), do: [], else: [:other_zone]
   end
 
-  defp of_its_device(alarm, %{devices: {:ok, devices}} = home) do
+  @doc "The same without the time: only what a person has to know of the voice device."
+  @spec of_its_device(Alarm.t(), t()) :: [Alarms.note()]
+  def of_its_device(alarm, %{devices: {:ok, devices}} = home) do
     device = Ring.device(alarm, devices, home.states)
 
     cond do
@@ -489,7 +496,7 @@ defmodule Orac.Alarms.Home do
     end
   end
 
-  defp of_its_device(_alarm, %{devices: {:error, :not_known}}), do: [:away]
+  def of_its_device(_alarm, %{devices: {:error, :not_known}}), do: [:away]
 
   @doc "An alarm, several of them, or a time of the clock, as a person hears of it."
   @spec shown(Alarm.t(), t()) :: Alarms.shown()

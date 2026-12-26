@@ -89,7 +89,7 @@ defmodule Orac.Alarms do
     ring then. `{:no_alarm, alarms, others, next}` is the same, and nothing has changed, because it was so already.
   - `{:cancelled, alarms, next, elsewhere}`: `next` is the one that rings next there, else the next one of the person. With none of these,
     `elsewhere` says how many are still set in other rooms.
-  - `{:snoozed, seconds, room}`: it rings again after that time. The room is `nil` for somebody who speaks to its device.
+  - `{:snoozed, seconds, room, notes}`: it rings again after that time. The room is `nil` for somebody who speaks to its device.
   - `{:stopped, again?, next}`: it had just rung. `again?` is whether it would have rung once more.
   - `{:nothing_rings, alarms}`: these are still set there, because the person can mean one of these. Nothing has changed.
   - `{:rings_on, room, then}`: it can still ring in this room, and only somebody at the device can stop it. After that, it does what it did
@@ -109,7 +109,7 @@ defmodule Orac.Alarms do
           | {:alarms, [shown(), ...], [{note(), shown()}]}
           | {:skipped | :no_alarm, [shown(), ...], others :: [shown()], next :: shown() | nil}
           | {:cancelled, [shown(), ...], next :: shown() | nil, elsewhere :: non_neg_integer()}
-          | {:snoozed, seconds :: pos_integer(), room :: String.t() | nil}
+          | {:snoozed, seconds :: pos_integer(), room :: String.t() | nil, [note()]}
           | {:stopped, again? :: boolean(), next :: shown() | nil}
           | {:nothing_rings, [shown(), ...]}
           | {:rings_on, room :: String.t() | nil, nil | :not_again | (seconds :: pos_integer())}
@@ -705,17 +705,32 @@ defmodule Orac.Alarms do
     at = DateTime.add(home.now, seconds)
     again = %Alarm{rings: {:at, at}, device: device, room: room, since: home.now, snooze?: true}
 
-    if device == home.person.device do
-      with {:ok, _now} <- Home.stop(bell, again, home), do: {:snoozed, seconds, nil}
-    else
+    cond do
+      device == home.person.device ->
+        with {:ok, _now} <- Home.stop(bell, again, home), do: {:snoozed, seconds, nil, []}
+
+      # Somebody has taken it away since then. The person has to hear that nothing wakes them.
+      Home.gone?(bell, home) ->
+        {:error, none_there(Home.name(room, home), home)}
+
       # It rings again, so nobody has to say yes to that.
-      with {:ok, now} <- Home.keep(soon, [again], %{home | elsewhere: ids(soon)}) do
-        what = if Home.rings?(bell, Home.look(now)), do: :rings_on, else: :snoozed
-        snoozed(what, seconds, Home.name(room, home))
-      end
+      true ->
+        with {:ok, now} <- Home.keep(soon, [again], %{home | elsewhere: ids(soon)}),
+             do: snoozed(bell, again, seconds, Home.look(now))
     end
   end
 
-  defp snoozed(:rings_on, seconds, room), do: {:rings_on, room, seconds}
-  defp snoozed(:snoozed, seconds, room), do: {:snoozed, seconds, room}
+  defp none_there(_room, %{devices: {:ok, []}}), do: :no_device
+  defp none_there(nil, _home), do: {:cannot, nil}
+  defp none_there(room, _home), do: {:none_in, room}
+
+  # With a note, nobody knows whether it still rings, or nobody hears it. So the note says more.
+  defp snoozed(bell, again, seconds, home) do
+    room = Home.name(bell.room, home)
+    notes = Home.of_its_device(again, home)
+
+    if notes == [] and Home.rings?(bell, home),
+      do: {:rings_on, room, seconds},
+      else: {:snoozed, seconds, room, notes}
+  end
 end
