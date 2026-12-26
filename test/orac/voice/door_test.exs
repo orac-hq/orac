@@ -25,14 +25,16 @@ defmodule Orac.Voice.DoorTest do
       alarms = TestPuck.start_alarms(folder, [TestPuck.device(%{device: "a-device", room: @den})])
       chat = start_chat({:voice, to_string(test)}, house: house, alarms: alarms)
 
+      speech_to_text = start_speech_to_text(context)
+
       ears = [
-        speech_to_text: start_speech_to_text(context),
+        speech_to_text: speech_to_text,
         words: find_words(self()),
         measures?: Map.get(context, :measures?, false)
       ]
 
       port = open_door([from: "localhost", house: house, files: files, alarms: alarms] ++ ears)
-      %{chat: chat, port: port, alarms: alarms[:server]}
+      %{chat: chat, port: port, alarms: alarms[:server], speech_to_text: speech_to_text}
     end
 
     test "success: it hears what Orac is, in the words that Home Assistant needs", %{port: port} do
@@ -65,14 +67,10 @@ defmodule Orac.Voice.DoorTest do
     test "success: it gets the words of a command as soon as the command is over", %{port: port} do
       socket = say_to(port, {"transcribe", %{"language" => "en"}})
       said = quiet(0.5) <> speech(1)
-      send_sound(socket, said <> quiet(0.5))
-
-      # Orac asks early, so that the words are there when it has been quiet for long enough.
+      send_sound(socket, said <> quiet(1))
       assert_receive {:find_words, finder, "stt.a_name", "en", sound}
       assert String.starts_with?(sound, said)
       send(finder, {:words, {:ok, "Louder."}})
-
-      send_sound(socket, quiet(0.5))
       assert hears(1) == [{"transcript", %{"text" => "Louder."}}]
 
       # What comes after the end counts no more.
@@ -82,7 +80,33 @@ defmodule Orac.Voice.DoorTest do
       refute_received {:find_words, _finder, _speech_to_text, _language, _sound}
     end
 
-    test "success: when a command is over, nobody looks for its words any more", %{port: port} do
+    # An early request holds up the next one when the speech-to-text is slow. So Orac first has to see how long one takes.
+    test "success: after the words of one command came quickly, Orac asks early for those of the next",
+         %{
+           port: port
+         } do
+      said = quiet(0.5) <> speech(1) <> quiet(0.5)
+      first = say_to(port, {"transcribe", %{"language" => "en"}})
+      send_sound(first, said)
+      :ok = :gen_tcp.send(first, ping("still there"))
+      assert hears(1) == [{"pong", %{"text" => "still there"}}]
+      refute_received {:find_words, _finder, _speech_to_text, _language, _sound}
+
+      send_sound(first, quiet(0.5))
+      assert_receive {:find_words, finder, _speech_to_text, _language, _sound}
+      send(finder, {:words, {:ok, "Louder."}})
+      assert hears(1) == [{"transcript", %{"text" => "Louder."}}]
+
+      second = say_to(port, {"transcribe", %{"language" => "en"}})
+      send_sound(second, said)
+      assert_receive {:find_words, _finder, _speech_to_text, _language, _sound}
+    end
+
+    test "success: when a command is over, nobody looks for its words any more", %{
+      port: port,
+      speech_to_text: speech_to_text
+    } do
+      SpeechToText.took(speech_to_text, "stt.a_name", 200)
       socket = say_to(port, {"transcribe", %{"language" => "en"}})
       # The person stops for a moment, and after that only the television goes on.
       send_sound(socket, quiet(0.5) <> speech(1) <> quiet(0.4) <> television(3))
@@ -142,7 +166,12 @@ defmodule Orac.Voice.DoorTest do
     end
 
     # A door that bangs can sound like a "Yeah." to the one who finds the words.
-    test "success: after a question of Orac, a bang is no answer", %{chat: chat, port: port} do
+    test "success: after a question of Orac, a bang is no answer", %{
+      chat: chat,
+      port: port,
+      speech_to_text: speech_to_text
+    } do
+      SpeechToText.took(speech_to_text, "stt.a_name", 200)
       say_to(port, transcript(chat, "Turn it off", nil))
       calls(asked(), [push(@den, @den <> "/off")])
       assert [{"handled", %{"continue_conversation" => true}}] = hears(1)

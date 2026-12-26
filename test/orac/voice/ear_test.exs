@@ -8,9 +8,9 @@ defmodule Orac.Voice.EarTest do
   @all "Turn off the reading lamp."
 
   describe "a command in a quiet room" do
-    test "success: it is over after 0.7 seconds of quiet, and the words are asked for before that" do
+    test "success: it is over after 0.9 seconds of quiet, and the words are asked for before that" do
       sound = quiet(0.5) <> speech(1.2) <> quiet(5)
-      {ear, [{1, asked_at, asked}]} = until_asked(Ear.new(), sound)
+      {ear, [{1, asked_at, asked}]} = until_asked(quick(), sound)
 
       # The quiet begins after 1.7 seconds. The loudness is that of the last 0.05 seconds, so it needs a moment too.
       assert_in_delta asked_at, 1.7 + 0.3, 0.06
@@ -19,18 +19,35 @@ defmodule Orac.Voice.EarTest do
 
       {ear, []} = Ear.words(ear, 1, {:ok, @all})
       assert {at, :quiet, {:ok, @all}} = until_over(ear, rest(sound, asked_at))
-      assert_in_delta asked_at + at, 1.7 + 0.7, 0.06
+      assert_in_delta asked_at + at, 1.7 + 0.9, 0.06
     end
 
     test "success: when the words come later than the quiet has lasted, they end it at once" do
-      {ear, _asked} = until_asked(Ear.new(), quiet(0.5) <> speech(1) <> quiet(1))
+      {ear, _asked} = until_asked(quick(), quiet(0.5) <> speech(1) <> quiet(1))
       {ear, []} = Ear.hear(ear, quiet(1))
       assert {_ear, [{:over, :quiet, {:ok, @all}}]} = Ear.words(ear, 1, {:ok, @all})
     end
 
+    # It does one sound after the other. So an early request would hold up the one that counts.
+    test "success: a slow speech-to-text is asked once, after 0.9 seconds of quiet, and so is one that nobody knows yet" do
+      sound = quiet(0.5) <> speech(0.8) <> quiet(0.7) <> speech(0.8) <> quiet(3)
+
+      for takes <- [8_000, nil] do
+        {ear, [{1, at, _sound}]} = until_asked(quick(takes: takes), sound)
+        assert_in_delta at, 2.8 + 0.9, 0.06
+        assert {_ear, [{:over, :quiet, {:ok, @all}}]} = Ear.words(ear, 1, {:ok, @all})
+      end
+    end
+
+    test "success: a quick one gets no early request while it still works on the one before" do
+      pauses = String.duplicate(speech(0.5) <> quiet(0.5), 4)
+      {ear, [{1, _at, _sound}]} = until_asked(quick(), quiet(0.5) <> pauses)
+      assert {_ear, []} = Ear.hear(ear, pauses)
+    end
+
     test "success: a pause of half a second does not end it, and the words of the first half count no more" do
       sound = quiet(0.5) <> speech(0.8) <> quiet(0.5) <> speech(0.8) <> quiet(3)
-      {ear, [{1, first_at, _half}]} = until_asked(Ear.new(), sound)
+      {ear, [{1, first_at, _half}]} = until_asked(quick(), sound)
       {ear, []} = Ear.words(ear, 1, {:ok, "Turn off the reading"})
 
       {ear, [{2, more, all}]} = until_asked(ear, rest(sound, first_at))
@@ -42,20 +59,124 @@ defmodule Orac.Voice.EarTest do
 
     test "success: a person can speak softly at the end, and can be far away" do
       sound = quiet(0.5) <> speech(1) <> softer(4, 0.5) <> quiet(3)
-      {_ear, [{1, at, _sound}]} = until_asked(Ear.new(), sound)
+      {_ear, [{1, at, _sound}]} = until_asked(quick(), sound)
       assert_in_delta at, 2.0 + 0.3, 0.06
 
       # 40 dB less.
       {_ear, [{1, at, _sound}]} =
-        until_asked(Ear.new(), softer(9_999, 0.5) <> softer(100, 1.5) <> softer(9_999, 3))
+        until_asked(quick(), softer(9_999, 0.5) <> softer(100, 1.5) <> softer(9_999, 3))
 
       assert_in_delta at, 2.0 + 0.3, 0.06
     end
   end
 
+  # The last words can be 20 dB below the others. Then it seems to be quiet already, and without them it is another command.
+  describe "a sentence with a soft end" do
+    test "success: the ear asks again when the soft end is over, and the words of before count no more" do
+      sound = quiet(0.5) <> speech(1.2) <> softer(10, 1) <> quiet(3)
+      {ear, first} = asks_after(quick(), sound)
+      assert_in_delta first, 1.7 + 0.3, 0.06
+      {ear, []} = Ear.words(ear, 1, {:ok, "Turn everything off."})
+
+      {ear, [{2, more, all}]} = until_asked(ear, rest(sound, first))
+      assert_in_delta first + more, 2.7 + 0.3, 0.06
+      assert_in_delta seconds(all), first + more, 0.001
+
+      words = {:ok, "Turn everything off in the barn."}
+      {ear, []} = Ear.words(ear, 2, words)
+      assert {at, :quiet, ^words} = until_over(ear, rest(sound, first + more))
+      assert_in_delta first + more + at, 1.7 + 1.7, 0.06
+    end
+
+    test "success: while something still sounds after a whole command, the ear asks once more. More sentences are no part of it" do
+      sound = quiet(0.5) <> speech(1.2) <> softer(10, 3)
+
+      for {words, all} <- [
+            {"Turn off the lamp in the barn.", "Turn off the lamp in the barn."},
+            {"Turn off the lamp. In other news, the", "Turn off the lamp."}
+          ] do
+        {ear, first} = asks_after(quick(), sound)
+        {ear, []} = Ear.words(ear, 1, {:ok, "Turn off the lamp."})
+
+        {ear, more} = asks_after(ear, rest(sound, first))
+        assert_in_delta first + more, 1.7 + 0.9, 0.06
+        assert {_ear, [{:over, :quiet, {:ok, ^all}}]} = Ear.words(ear, 2, {:ok, words})
+      end
+    end
+
+    test "success: a television that was there before the command is no soft end" do
+      sound = quiet(0.3) <> softer(10, 1) <> speech(1.2) <> softer(10, 3)
+      {ear, first} = asks_after(quick(), sound)
+      {ear, []} = Ear.words(ear, 1, {:ok, @all})
+      assert {at, :quiet, {:ok, @all}} = until_over(ear, rest(sound, first))
+      assert_in_delta first + at, 2.5 + 0.9, 0.06
+    end
+
+    test "success: a slow speech-to-text is asked again only when its words show that more can come" do
+      sound = quiet(0.5) <> speech(1.2) <> softer(10, 1.5) <> quiet(2)
+      {ear, first} = asks_after(quick(takes: 8_000), sound)
+      assert_in_delta first, 1.7 + 0.9, 0.06
+      {ear, []} = Ear.hear(ear, rest(sound, first))
+
+      {ear, [{:ask, 2, ^sound}]} = Ear.words(ear, 1, {:ok, "Turn everything off."})
+      words = {:ok, "Turn everything off in the barn."}
+      assert {_ear, [{:over, :quiet, ^words}]} = Ear.words(ear, 2, words)
+    end
+  end
+
+  # When it is over too soon here, the freezer goes off.
+  describe "a command that names several things, or leaves something out" do
+    test "success: a person can make a pause of more than a second in it" do
+      said = [
+        {quiet(0.5), ""},
+        {speech(1.8), "Turn off everything downstairs."},
+        {quiet(1.2), ""},
+        {speech(0.8), "Except the fridge."},
+        {quiet(0.8), ""},
+        {speech(0.7), "The freezer."},
+        {quiet(1.2), ""},
+        {speech(1.2), "And the light in the hall."},
+        {quiet(3), ""}
+      ]
+
+      assert {at, :quiet, {:ok, words}} = until_over_with(quick(), said)
+      assert words =~ ~r/downstairs.*fridge.*freezer.*hall/
+      assert_in_delta at, 8.2 + 1.7, 0.06
+    end
+
+    test "success: a word or a mark in the middle shows it, and then it takes 1.7 seconds. A please is no more to do" do
+      for {words, quiet} <- [
+            {"Turn off all the lights.", 1.7},
+            {"Turn the heating off everywhere.", 1.7},
+            {"Don’t turn it off.", 1.7},
+            {"Turn off the TV. The lamp.", 1.7},
+            {"Turn off the TV, the lamp.", 1.7},
+            {"Turn on the lamp and the TV.", 1.7},
+            {"Add milk.", 1.7},
+            {"Add milk and eggs to the shopping list.", 0.9},
+            {"Turn off the lights, please.", 0.9},
+            {"Turn off the lights. Please!", 0.9},
+            {"Turn off the lights in the hall.", 0.9}
+          ] do
+        said = [{quiet(0.5), ""}, {speech(1.5), words}, {quiet(3), ""}]
+        assert {^words, {at, :quiet, {:ok, ^words}}} = {words, until_over_with(quick(), said)}
+        assert_in_delta at, 2.0 + quiet, 0.06
+      end
+    end
+
+    # The ear knows such words only for English. Without Orac, it takes about as long.
+    test "success: in any other language, more can come after each command, and it takes 1.4 seconds" do
+      for language <- ["de", nil], text = "Schalte das Licht in der Küche aus." do
+        said = [{quiet(0.5), ""}, {speech(1.5), text}, {quiet(3), ""}]
+        assert {at, :quiet, {:ok, ^text}} = until_over_with(quick(language: language), said)
+        assert_in_delta at, 2.0 + 1.4, 0.06
+      end
+    end
+  end
+
   describe "what the words say" do
     test "success: with no words it was a knock, and the ear listens on from there" do
-      {ear, at} = asks_after(Ear.new(), quiet(0.5) <> knock() <> quiet(2))
+      {ear, at} = asks_after(quick(), quiet(0.5) <> knock() <> quiet(2))
 
       # The person begins to speak while the ear still waits for the words of the knock.
       {ear, []} = Ear.hear(ear, quiet(0.5) <> speech(0.6))
@@ -68,43 +189,59 @@ defmodule Orac.Voice.EarTest do
       assert {_at, :quiet, {:ok, @all}} = until_over(ear, quiet(3))
     end
 
-    test "success: after half a command, the person has two seconds to go on" do
-      for half <- ["Turn off the", "Turn off the lamp in.", "Turn on.", "Please."] do
-        {ear, _at} = asks_after(Ear.new(language: "en-GB"), quiet(0.5) <> speech(1) <> quiet(1))
+    test "success: after half a command, the person has 2.7 seconds to go on" do
+      for half <- [
+            "Turn off the",
+            "Turn off the lamp in.",
+            "Turn on.",
+            "Please.",
+            "Turn off the lamp...",
+            "Turn off the lamp…",
+            "Turn off the lamp,",
+            "Turn off the lamp -"
+          ] do
+        {ear, _at} = asks_after(quick(language: "en-GB"), quiet(0.5) <> speech(1) <> quiet(1))
         {ear, []} = Ear.words(ear, 1, {:ok, half})
-        assert {at, :thinking, {:ok, ^half}} = until_over(ear, quiet(5))
-        assert_in_delta at, 0.4 + 2, 0.06
+        assert {^half, {at, :thinking, {:ok, ^half}}} = {half, until_over(ear, quiet(5))}
+        assert_in_delta at, 2.7 - 0.3, 0.06
       end
     end
 
-    # In some languages, no word begins with a capital letter, and a sentence ends with another mark.
-    test "success: with no mark and no capital letter, only the last word can say that it is half a command" do
+    # Some speech-to-texts write no capital letter or only those, and in some languages a sentence ends with another mark.
+    test "success: when a text cannot show with a mark that it is whole, only its last word can say that it is half a command" do
       for {language, text, why} <- [
             {"en", "turn off the lamp", :quiet},
             {"en", "turn off the", :thinking},
+            {"en", "Turn off the lamp", :thinking},
+            {"en", "TURN OFF THE LAMP", :quiet},
+            {"en", "TURN OFF THE", :thinking},
+            {"el", "Σβήσε το φως;", :quiet},
+            {"el", "Σβήσε το", :thinking},
+            {"hy", "Անջատիր լույսը։", :quiet},
+            {"ja", "TV を消して。", :quiet},
             {"hi", "लैंप बंद करो।", :quiet}
           ] do
-        {ear, _at} = asks_after(Ear.new(language: language), quiet(0.5) <> speech(1) <> quiet(1))
+        {ear, _at} = asks_after(quick(language: language), quiet(0.5) <> speech(1) <> quiet(1))
         {ear, []} = Ear.words(ear, 1, {:ok, text})
         assert {^text, {_at, ^why, {:ok, ^text}}} = {text, until_over(ear, quiet(5))}
       end
     end
 
     # Whisper puts a question mark behind half a question too.
-    test "success: after a question that can be half of one, the person has one second to go on" do
-      for {half, time} <- [{"What's the weather in?", 1}, {"What's the weather in", 2}] do
-        {ear, _at} = asks_after(Ear.new(language: "en"), quiet(0.5) <> speech(1) <> quiet(1))
+    test "success: after a question that can be half of one, the person has 1.7 seconds to go on" do
+      for {half, time} <- [{"What's the weather in?", 1.7}, {"What's the weather in", 2.7}] do
+        {ear, _at} = asks_after(quick(), quiet(0.5) <> speech(1) <> quiet(1))
         {ear, []} = Ear.words(ear, 1, {:ok, half})
         assert {at, :thinking, {:ok, ^half}} = until_over(ear, quiet(5))
-        assert_in_delta at, 0.4 + time, 0.06
+        assert_in_delta at, time - 0.3, 0.06
       end
     end
 
     test "success: when the person goes on in time, the whole command counts" do
-      {ear, _at} = asks_after(Ear.new(language: "en"), quiet(0.5) <> speech(1) <> quiet(1))
+      {ear, _at} = asks_after(quick(), quiet(0.5) <> speech(1) <> quiet(1))
       {ear, []} = Ear.words(ear, 1, {:ok, "Turn off the"})
 
-      # Almost two seconds later, and the pause is longer than the words. Until it is quiet again, nobody asks.
+      # More than two seconds later, and the pause is longer than the words. Until it is quiet again, nobody asks.
       {ear, [{2, more, sound}]} = until_asked(ear, quiet(1.9) <> speech(0.5) <> quiet(3))
       assert_in_delta more, 1.9 + 0.5 + 0.3, 0.06
       assert_in_delta seconds(sound), 1.8 + more, 0.06
@@ -114,7 +251,7 @@ defmodule Orac.Voice.EarTest do
     end
 
     test "success: half a command does not hold up a person who went on before its words came" do
-      {ear, _at} = asks_after(Ear.new(language: "en"), quiet(0.5) <> speech(1) <> quiet(1))
+      {ear, _at} = asks_after(quick(), quiet(0.5) <> speech(1) <> quiet(1))
       {ear, []} = Ear.hear(ear, quiet(0.6) <> speech(0.5) <> quiet(0.5))
       {ear, []} = Ear.words(ear, 1, {:ok, "Turn off the"})
 
@@ -122,7 +259,7 @@ defmodule Orac.Voice.EarTest do
       {ear, [{2, 0.01, _sound}]} = until_asked(ear, quiet(1))
       {ear, []} = Ear.words(ear, 2, {:ok, @all})
       assert {at, :quiet, {:ok, @all}} = until_over(ear, quiet(3))
-      assert_in_delta at, 0.7 - 0.5, 0.06
+      assert_in_delta at, 0.9 - 0.5, 0.06
     end
 
     test "success: a word alone can be a whole command, and in another language each last word can" do
@@ -133,16 +270,14 @@ defmodule Orac.Voice.EarTest do
             {"en", "What?"},
             {"de", "Mach das Licht an."}
           ] do
-        {ear, _at} =
-          asks_after(Ear.new(language: language), quiet(0.5) <> speech(1) <> quiet(1))
-
+        {ear, _at} = asks_after(quick(language: language), quiet(0.5) <> speech(1) <> quiet(1))
         {ear, []} = Ear.words(ear, 1, {:ok, words})
-        assert {_at, :quiet, {:ok, ^words}} = until_over(ear, quiet(1))
+        assert {^words, {_at, :quiet, {:ok, ^words}}} = {words, until_over(ear, quiet(2))}
       end
     end
 
     test "failure: when nobody finds out the words, it is over all the same" do
-      {ear, _at} = asks_after(Ear.new(), quiet(0.5) <> speech(1) <> quiet(1))
+      {ear, _at} = asks_after(quick(), quiet(0.5) <> speech(1) <> quiet(1))
       {ear, []} = Ear.words(ear, 1, :no_answer)
       assert {_at, :quiet, :no_answer} = until_over(ear, quiet(1))
     end
@@ -150,23 +285,70 @@ defmodule Orac.Voice.EarTest do
 
   describe "beside a television" do
     test "success: it is over when only something quieter goes on, with the words around the command" do
-      sound = television(2) <> speech(1.5) <> television(6)
-      {ear, [{1, at, asked}]} = until_asked(Ear.new(), sound)
-      assert at < 3.5 + 3
+      sound = news(2) <> speech(1.5) <> news(6)
+      {ear, [{1, at, asked}]} = until_asked(quick(), sound)
+      assert at < 3.5 + 2.5
 
-      # All of the command is in it, with 0.8 of its length on each side. The loudness is that of 0.15 seconds, so the command
+      # All of the command is in it, with half of its length on each side. The loudness is that of 0.15 seconds, so the command
       # seems to be a little longer than it is.
       assert {start, _length} = :binary.match(sound, asked)
-      assert_in_delta start / 32_000, 2 - 0.8 * 1.7, 0.15
-      assert_in_delta seconds(asked), 1.7 + 2 * 0.8 * 1.7, 0.15
+      assert_in_delta start / 32_000, 2 - 0.1 - 0.5 * 1.7, 0.1
+      assert_in_delta seconds(asked), 1.7 + 2 * 0.5 * 1.7, 0.15
 
       # The words of the television can follow, so the last one says nothing.
-      assert {_ear, [{:over, :quieter, {:ok, "Louder. And now the"}}]} =
-               Ear.words(ear, 1, {:ok, "Louder. And now the"})
+      words = {:ok, "Turn off the lamp in the hall now the"}
+      assert {_ear, [{:over, :quieter, ^words}]} = Ear.words(ear, 1, words)
+    end
+
+    test "success: when the words name several things, or have a mark in the middle, it is over only when it is sure" do
+      for words <- ["Turn off everything downstairs.", "Turn off the lamp. The TV."] do
+        sound = news(2) <> speech(1.5) <> news(8)
+        {ear, first} = asks_after(quick(), sound)
+        {ear, []} = Ear.words(ear, 1, {:ok, words})
+
+        {ear, [{2, more, _around}]} = until_asked(ear, rest(sound, first))
+        assert more > 2.5
+        assert first + more < 3.5 + 6
+        assert {_ear, [{:over, :quieter, {:ok, ^words}}]} = Ear.words(ear, 2, {:ok, words})
+      end
+    end
+
+    # Eg somebody who walks away while they speak.
+    test "success: somebody who gets softer is in the sound to their end" do
+      sound = news(2) <> speech(1) <> softer(2.3, 2) <> news(10)
+      {ear, first} = asks_after(quick(), sound)
+      {ear, []} = Ear.words(ear, 1, {:ok, "Turn off the lights, and the"})
+
+      {_ear, [{2, _more, asked}]} = until_asked(ear, rest(sound, first))
+      assert {start, length} = :binary.match(sound, asked)
+      assert start / 32_000 <= 2
+      assert (start + length) / 32_000 >= 5
+    end
+
+    # Until its first pause, it sounds like the same person, only softer.
+    test "success: the first pause of the television shows that it is one, and then more than a few words are the command too" do
+      words = {:ok, "Turn off the lamp in the hall."}
+      said = speech(0.5) <> softer(10, 0.3) <> speech(0.5)
+      {ear, _at} = asks_after(quick(), said <> television(3))
+      {ear, []} = Ear.words(ear, 1, words)
+
+      {ear, []} = Ear.hear(ear, television(0.5) <> quiet(0.2))
+      {ear, [{2, at, _around}]} = until_asked(ear, television(5))
+      assert at < 0.5
+      assert {_ear, [{:over, :quieter, ^words}]} = Ear.words(ear, 2, words)
+    end
+
+    # Without its first word, "Don't turn off the freezer." is another command.
+    test "success: a person can begin to speak at once, and their first word is in the sound" do
+      for beside <- [news(5), television(5)] do
+        sound = speech(1) <> beside
+        {_ear, [{1, _at, asked}]} = until_asked(quick(takes: nil), sound)
+        assert asked == binary_part(sound, 0, byte_size(asked))
+      end
     end
 
     test "success: one that is as loud as the person ends it after 15 seconds" do
-      {ear, [{1, at, asked}]} = until_asked(Ear.new(), quiet(0.5) <> speech(20))
+      {ear, [{1, at, asked}]} = until_asked(quick(), quiet(0.5) <> speech(20))
       assert at == 15.0
       assert seconds(asked) == 15.0
       assert {ear, []} = Ear.hear(ear, speech(5))
@@ -174,22 +356,55 @@ defmodule Orac.Voice.EarTest do
     end
   end
 
+  # Eg somebody who walks away. It sounds like a television that begins after the command.
+  describe "a person who gets softer in a quiet room" do
+    test "success: after more than a few words, they can still be speaking. The ear hears them to their end" do
+      said = [
+        {quiet(0.5), ""},
+        {speech(1.5), "Turn off the lights in the"},
+        {softer(3, 4), "room at the end of the hall."},
+        {quiet(3), ""}
+      ]
+
+      assert {at, :quiet, {:ok, words}} = until_over_with(quick(), said)
+      assert words =~ "hall"
+      assert_in_delta at, 6.0 + 0.9, 0.06
+    end
+
+    test "success: after a few words, the command is over. The ear has heard all of the sound for that" do
+      sound = quiet(0.5) <> speech(1) <> softer(3, 6)
+      {ear, [{1, at, asked}]} = until_asked(quick(), sound)
+      assert at < 1.5 + 2.5
+      assert_in_delta seconds(asked), at, 0.001
+      assert {_ear, [{:over, :quieter, {:ok, "Louder."}}]} = Ear.words(ear, 1, {:ok, "Louder."})
+    end
+
+    test "success: a slow speech-to-text is not asked for that, only when it is quiet or sure" do
+      softer = quiet(0.5) <> speech(1.5) <> softer(3, 4)
+      {_ear, [{1, at, _sound}]} = until_asked(quick(takes: 8_000), softer <> quiet(3))
+      assert_in_delta at, 6.0 + 0.9, 0.06
+
+      {_ear, [{1, at, _sound}]} = until_asked(quick(takes: 8_000), softer <> softer(3, 9))
+      assert_in_delta at, 2.0 + 5.4, 0.6
+    end
+  end
+
   describe "with no command" do
     test "success: after 8 seconds with nobody it is over, and nobody has to look for words" do
-      assert {8.0, :nobody, {:ok, ""}} = until_over(Ear.new(), quiet(20))
+      assert {8.0, :nobody, {:ok, ""}} = until_over(quick(), quiet(20))
     end
 
     test "success: after a late knock, the person still gets 3 seconds" do
-      {ear, at} = asks_after(Ear.new(), quiet(7) <> knock() <> quiet(1))
+      {ear, at} = asks_after(quick(), quiet(7) <> knock() <> quiet(1))
       {ear, []} = Ear.hear(ear, quiet(0.4))
       {ear, []} = Ear.words(ear, 1, {:ok, ""})
       assert {more, :nobody, {:ok, ""}} = until_over(ear, quiet(10))
-      assert_in_delta at + 0.4 + more, 7.1 + 0.7 + 3, 0.1
+      assert_in_delta at + 0.4 + more, at + 3, 0.02
     end
 
     test "success: the end of the wake word is no word of the command" do
-      assert {8.0, :nobody, {:ok, ""}} = until_over(Ear.new(), speech(0.28) <> quiet(20))
-      {_ear, at} = asks_after(Ear.new(wake_word: 0), speech(0.28) <> quiet(20))
+      assert {8.0, :nobody, {:ok, ""}} = until_over(quick(), speech(0.28) <> quiet(20))
+      {_ear, at} = asks_after(quick(wake_word: 0), speech(0.28) <> quiet(20))
       assert at < 1
     end
   end
@@ -198,23 +413,39 @@ defmodule Orac.Voice.EarTest do
     # A door can sound like a "Yeah." to the one who writes down the words.
     test "success: a bang is no answer, and a short word is one" do
       door = quiet(1) <> knock() <> quiet(3)
-      {ear, _at} = asks_after(Ear.new(answer?: true), door)
+      {ear, _at} = asks_after(quick(answer?: true), door)
       {ear, []} = Ear.words(ear, 1, {:ok, "Yeah."})
       assert {_at, :nobody, {:ok, ""}} = until_over(ear, quiet(10))
 
-      {ear, _at} = asks_after(Ear.new(), door)
+      {ear, _at} = asks_after(quick(), door)
       {ear, []} = Ear.words(ear, 1, {:ok, "Yeah."})
       assert {_at, :quiet, {:ok, "Yeah."}} = until_over(ear, quiet(10))
 
-      {ear, _at} = asks_after(Ear.new(answer?: true), quiet(1) <> speech(0.3) <> quiet(3))
+      {ear, _at} = asks_after(quick(answer?: true), quiet(1) <> speech(0.3) <> quiet(3))
       {ear, []} = Ear.words(ear, 1, {:ok, "Yeah."})
       assert {_at, :quiet, {:ok, "Yeah."}} = until_over(ear, quiet(10))
+    end
+
+    test "success: a bang is none beside a fan either" do
+      sound = together(quiet(1) <> knock() <> quiet(12), softer(8, 13.2))
+
+      assert {_at, :nobody, {:ok, ""}} =
+               until_over_with(quick(answer?: true), [{sound, "Yeah."}])
+    end
+
+    test "success: a bang is none after a microphone that was not on yet, and a short word is one" do
+      for {heard, words} <- [{knock(), ""}, {speech(0.3), "Yeah."}] do
+        sound = nothing(0.6) <> quiet(0.5) <> heard <> quiet(12)
+
+        assert {_at, _why, {:ok, ^words}} =
+                 until_over_with(quick(answer?: true), [{sound, "Yeah."}])
+      end
     end
   end
 
   describe "when no more sound comes" do
     test "success: the words until then are the command, also half ones" do
-      {ear, []} = Ear.hear(Ear.new(), quiet(0.5) <> speech(1))
+      {ear, []} = Ear.hear(quick(), quiet(0.5) <> speech(1))
       assert {ear, [{:ask, 1, sound}]} = Ear.ended(ear)
       assert seconds(sound) == 1.5
 
@@ -226,41 +457,44 @@ defmodule Orac.Voice.EarTest do
     end
 
     test "success: words that are on their way count, and nobody asks again" do
-      {ear, _at} = asks_after(Ear.new(), quiet(0.5) <> speech(1) <> quiet(1))
+      {ear, _at} = asks_after(quick(), quiet(0.5) <> speech(1) <> quiet(1))
       assert {ear, []} = Ear.ended(ear)
       assert {_ear, [{:over, :ended, {:ok, @all}}]} = Ear.words(ear, 1, {:ok, @all})
     end
 
     test "success: a knock at the very end leaves nobody waiting" do
-      {ear, _at} = asks_after(Ear.new(), quiet(0.5) <> knock() <> quiet(1))
+      {ear, _at} = asks_after(quick(), quiet(0.5) <> knock() <> quiet(1))
       {ear, []} = Ear.hear(ear, quiet(1))
       assert {ear, []} = Ear.ended(ear)
-      assert {_ear, [{:over, :quiet, {:ok, ""}}]} = Ear.words(ear, 1, {:ok, ""})
+      assert {_ear, [{:over, :ended, {:ok, ""}}]} = Ear.words(ear, 1, {:ok, ""})
     end
 
     test "success: with no sound at all, nobody has said anything" do
-      assert {_ear, [{:over, :nobody, {:ok, ""}}]} = Ear.ended(Ear.new())
+      assert {_ear, [{:over, :nobody, {:ok, ""}}]} = Ear.ended(quick())
     end
   end
 
   test "invariant: it makes no difference in which pieces the sound comes" do
     sound = quiet(0.5) <> speech(1) <> quiet(0.4) <> speech(0.7) <> quiet(1.5)
-    {whole, all} = Ear.hear(Ear.new(), sound)
+    {whole, all} = Ear.hear(quick(), sound)
     assert [{:ask, 1, _half}, {:ask, 2, _all}] = all
 
     for size <- [2, 319, 320, 1024, 5000] do
-      assert {^whole, ^all} = sound |> pieces(size) |> Enum.reduce({Ear.new(), []}, &hear_more/2)
+      assert {^whole, ^all} = sound |> pieces(size) |> Enum.reduce({quick(), []}, &hear_more/2)
     end
   end
 
   test "invariant: neither the sound nor the words are in a report" do
-    {ear, _at} = asks_after(Ear.new(), quiet(0.5) <> speech(1) <> quiet(1))
+    {ear, _at} = asks_after(quick(), quiet(0.5) <> speech(1) <> quiet(1))
     {ear, []} = Ear.words(ear, 1, {:ok, "Casablanca"})
     report = inspect(ear, limit: :infinity, printable_limit: :infinity)
     refute report =~ "Casablanca"
     refute report =~ "<<"
     assert byte_size(report) < 300
   end
+
+  # A person who speaks English, and a speech-to-text that needs 0.2 seconds.
+  defp quick(opts \\ []), do: Ear.new(Keyword.merge([language: "en", takes: 200], opts))
 
   defp hear_more(piece, {ear, events}) do
     {ear, more} = Ear.hear(ear, piece)
@@ -288,15 +522,27 @@ defmodule Orac.Voice.EarTest do
   end
 
   # The same until the command is over. It gives the second, why, and the words.
-  defp until_over(ear, sound) do
-    sound
-    |> pieces(320)
+  defp until_over(ear, sound), do: until_over_with(ear, [{sound, nil}])
+
+  # Each part of the sound comes with its words. When the ear asks, it gets at once all words until then.
+  defp until_over_with(ear, parts) do
+    parts
+    |> Enum.flat_map_reduce([], fn {sound, words}, before ->
+      until_now = before ++ [words]
+      {Enum.map(pieces(sound, 320), &{&1, until_now}), until_now}
+    end)
+    |> elem(0)
     |> Enum.with_index(1)
-    |> Enum.reduce_while(ear, fn {step, count}, ear ->
-      case Ear.hear(ear, step) do
+    |> Enum.reduce_while(ear, fn {{step, words}, count}, ear ->
+      case ear |> Ear.hear(step) |> answer(words) do
         {ear, []} -> {:cont, ear}
         {_ear, [{:over, why, words}]} -> {:halt, {count / 100, why, words}}
       end
     end)
   end
+
+  defp answer({ear, [{:ask, number, _sound}]}, words),
+    do: Ear.words(ear, number, {:ok, words |> Enum.join(" ") |> String.trim()})
+
+  defp answer(nobody_asks, _words), do: nobody_asks
 end

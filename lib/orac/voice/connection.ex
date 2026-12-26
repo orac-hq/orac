@@ -137,11 +137,12 @@ defmodule Orac.Voice.Connection do
   # A command begins. Its sound comes next, in pieces, until Orac says which words were in it.
   defp take({"transcribe", data}, socket, state) do
     case SpeechToText.find(state.speech_to_text, data["language"] || "en") do
-      {:ok, {entity, language}} ->
-        find_words = fn sound -> state.words.(entity, language, sound) end
+      {:ok, {entity, language} = service} ->
         answer? = SpeechToText.answer?(state.speech_to_text)
-        ear = state.hears.new(language: language, answer?: answer?)
-        %{state | ear: ear, find_words: find_words}
+        takes = SpeechToText.takes(state.speech_to_text, entity)
+        ear = state.hears.new(language: language, answer?: answer?, takes: takes)
+        ways = Map.take(state, [:words, :speech_to_text])
+        %{state | ear: ear, find_words: &find_words(ways, service, &1)}
 
       {:error, why} ->
         not_heard(why, socket, state)
@@ -165,6 +166,13 @@ defmodule Orac.Voice.Connection do
 
   defp give(answer, socket, state),
     do: answer |> Voice.after_missed_alarms(state.heard_by, state) |> say(socket, state)
+
+  # This runs in a process of its own.
+  defp find_words(%{words: words, speech_to_text: server}, {entity, language}, sound) do
+    {time, found} = :timer.tc(fn -> words.(entity, language, sound) end, :millisecond)
+    SpeechToText.took(server, entity, if(match?({:ok, _text}, found), do: time))
+    found
+  end
 
   defp heard({ear, events}, socket, state),
     do: Enum.reduce(events, %{state | ear: ear}, &do_next(&1, socket, &2))

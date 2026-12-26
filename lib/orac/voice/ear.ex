@@ -8,14 +8,24 @@ defmodule Orac.Voice.Ear do
   How loud the sound is says when the person seems to be done (`Orac.Voice.Loudness`). Then the words decide:
 
   - **No words.** It was a knock on the table, or a cough. The ear forgets how loud that was, and listens on.
-  - **The words of half a command**, eg "Turn off the". The person thinks, so the ear waits a little longer.
+  - **The words of half a command**, eg "Turn off the". The person thinks, so the ear waits much longer.
+  - **Words after which more can come**, eg "Turn off everything downstairs." or a list. The next words can be what has to stay
+    on, eg the freezer. So the ear waits a little longer.
   - **Any other words** are the command.
 
-  Beside a television, its words follow those of the person. So then the ear asks only for the words in the part of the sound
-  around the command, and takes them as they are.
+  When the person speaks on, the words of before count no more.
 
-  The ear asks for the words early, when it has been quiet for a moment. They are there then when the quiet has lasted long
-  enough, and the person waits less. If the person speaks on, these words count no more.
+  Beside a television, it is never quiet, but something quieter goes on. Then the ear asks only for the words in the part of the
+  sound with the command, and some words of the television can be in it too. After words with which more can come, it waits until
+  it is sure. A person can also get softer in a quiet room, eg when they walk away. There, only a few words are the command at
+  once.
+
+  Some speech-to-texts need only a moment. Then the ear asks for the words early, before it has been quiet for long enough, and
+  the person waits less. A slow one does one sound after the other. There, each early request holds up the one that counts, so
+  the ear asks only when it has to.
+
+  Somebody can end a sentence so softly that it seems to be quiet already, and then an early request is too early for the last
+  word. So when something came after a request that can be the person, the ear asks again.
 
   The sound is what somebody said in their home. The ear lets it go when the command is over, and `inspect/1` shows neither the
   sound nor the words.
@@ -30,51 +40,73 @@ defmodule Orac.Voice.Ear do
   # All times are in steps. The end of the wake word can be in the first ones, and it is no word of the command.
   @wake_word 30
 
-  # For so long it has to be quiet before the ear asks for the words.
+  # For so long it has to be quiet before the ear asks for the words early. That helps when they come in at most so many
+  # milliseconds, because then they are there before it has been quiet for long enough.
   @early 30
+  @soon 600
+
+  # For so long it has to be quiet after words with which more can come, and after half a command. For any others,
+  # `Orac.Voice.Loudness` knows how long. In another language than English, the ear knows no such words, and it waits after each
+  # command for about as long as Home Assistant does without Orac. Whisper often puts a question mark behind half a question too,
+  # eg "What's the weather in?", but most questions with one are whole.
+  @careful 170
+  @another_language 140
+  @half 270
+  @half_a_question 170
 
   # With nobody there, it is over after this. After a knock, the person gets some time in any case.
   @nobody 800
   @after_a_knock 300
 
-  # For so long the person can think in the middle of a command. Whisper often puts a question mark behind half a question too,
-  # eg "What's the weather in?", but most questions with one are whole.
-  @think 200
-  @think_after_a_question 100
-
   # It is over then, whatever happens. So a television that nobody can tell from a person does not hold the ear for ever.
   @longest 1500
 
   # No command ends with one of these, as a rule. Somebody who writes words down can put a full stop behind half a command too.
-  @open ~w(the a an my our in at to of and or for with from by is are turn switch set make put play watch what what's both all)
+  @open ~w(the a an my our in at to of and or for with from by is are turn switch set make put play watch what what's both all
+           except but not don't without if when until after than living dining)
 
   # Alone, these are a whole command or an answer.
-  @alone ~w(play what both all)
+  @alone ~w(play what both all don't)
+
+  # With one of these, the person names more than one thing, or leaves something out.
+  @names_more ~w(all every everything everywhere whole entire both each except but not without apart besides other leave keep
+                 don't)
+
+  # With one of these they do it too, until they have said on which list the things go.
+  @until_the_list ~w(and add)
+
+  # With more words than this, a softer sound that was not there before can still be the same person.
+  @a_few 4
+
+  # How sure the ear can be that a person is done when something quieter goes on, from the least to the most.
+  @how_sure %{perhaps: 0, probably: 1, surely: 2}
 
   @derive {Inspect, only: [:steps, :loudness, :over?]}
   defstruct [
     :language,
     :loudness,
-    :early,
-    :early_words,
     :question,
-    :think_until,
+    :takes,
     answer?: false,
     wake_word: @wake_word,
+    needs: :perhaps,
     knock: 0,
     rest: "",
     sound: "",
     steps: 0,
     asked: 0,
+    waits_for: %{},
     ended?: false,
     over?: false,
     says: []
   ]
 
   # - `steps`: how many steps of the sound it has heard, and `rest` is the beginning of the next one
-  # - `early`: the number of the request that went out early, and `early_words` what came of it
-  # - `question`: what waits for words now. `why` is why it seems to be over, `number` is the request, and `at` the step
-  # - `think_until`: until which step the ear waits for the rest of the command
+  # - `waits_for`: each request without an answer yet, by its number, and at which step the ear asked
+  # - `question`: the request that decides, with its `number`, `at` which step the ear asked, its `words` as soon as they are
+  #   there, and `why` the ear asked: it was `:quiet`, or something quieter went on, or no more sound counts (`:last`). The words
+  #   of the request `before` it stay with it when they were a whole command
+  # - `needs`: how sure the ear has to be that the person is done when something quieter goes on
   # - `knock`: at which step the last knock was
   # - `ended?`: whether no more sound comes
   @opaque t :: %__MODULE__{}
@@ -107,6 +139,7 @@ defmodule Orac.Voice.Ear do
 
   - `:language`: the language of the person, eg `"en-GB"`. The ear knows only for English which words no command ends with.
   - `:answer?`: whether the person answers a question. A door that bangs can sound like a "Yeah.", so then a bang never counts.
+  - `:takes`: how many milliseconds the words of the last command took, if somebody knows it.
   - `:wake_word`: how many steps at the start can be the end of the wake word.
   """
   @spec new(keyword()) :: t()
@@ -137,13 +170,13 @@ defmodule Orac.Voice.Ear do
 
   defp in_steps(rest, steps), do: {Enum.reverse(steps), rest}
 
-  @doc "Takes the words for the request with this number. Words that count no more change nothing."
+  @doc "Takes the words for the request with this number."
   @spec words(t(), pos_integer(), words()) :: {t(), [event()]}
-  def words(%__MODULE__{question: %{number: number}} = ear, number, words),
-    do: ear |> judge(plain(words)) |> events()
-
-  def words(%__MODULE__{early: number} = ear, number, words) when is_integer(number),
-    do: {%{ear | early_words: plain(words)}, []}
+  def words(%__MODULE__{over?: false} = ear, number, words)
+      when is_map_key(ear.waits_for, number) do
+    {step, waits_for} = Map.pop!(ear.waits_for, number)
+    %{ear | waits_for: waits_for} |> found(number, step, plain(words)) |> events()
+  end
 
   def words(%__MODULE__{} = ear, _number, _words), do: {ear, []}
 
@@ -166,11 +199,7 @@ defmodule Orac.Voice.Ear do
   @spec ended(t()) :: {t(), [event()]}
   def ended(%__MODULE__{over?: true} = ear), do: {ear, []}
   def ended(%__MODULE__{sound: ""} = ear), do: ear |> over(:nobody, {:ok, ""}) |> events()
-
-  def ended(%__MODULE__{question: nil} = ear),
-    do: %{ear | ended?: true} |> question(:ended) |> events()
-
-  def ended(%__MODULE__{} = ear), do: {%{ear | ended?: true}, []}
+  def ended(%__MODULE__{} = ear), do: %{ear | ended?: true} |> no_more() |> events()
 
   defp events(ear), do: {%{ear | says: []}, Enum.reverse(ear.says)}
 
@@ -178,114 +207,221 @@ defmodule Orac.Voice.Ear do
   # sound comes in.
   defp step(_sound, %{over?: true} = ear), do: ear
   defp step(_sound, %{steps: @longest} = ear), do: ear
-  defp step(sound, ear), do: ear |> add(sound) |> decide() |> ask_early()
+  defp step(sound, ear), do: ear |> add(sound) |> goes_on() |> decide()
 
   defp add(ear, sound) do
     ear = %{ear | sound: ear.sound <> sound, steps: ear.steps + 1}
 
     if ear.steps > ear.wake_word,
-      do: goes_on(%{ear | loudness: Loudness.hear(ear.loudness, Loudness.power(sound))}),
+      do: %{ear | loudness: Loudness.hear(ear.loudness, Loudness.power(sound))},
       else: ear
   end
 
-  # When the person speaks on, the words of before count no more, and nobody has to wait for the rest of the command.
-  defp goes_on(%{loudness: %{quiet_for: 0}} = ear),
-    do: %{ear | early: nil, early_words: nil, think_until: nil}
+  # When the person speaks on, the words of before count no more.
+  defp goes_on(%{question: %{why: :quiet}, loudness: %{quiet_for: 0}} = ear),
+    do: %{ear | question: nil}
 
   defp goes_on(ear), do: ear
 
-  defp ask_early(%{loudness: %{quiet_for: steps}, early: nil, question: nil, over?: false} = ear)
-       when steps >= @early,
-       do: ask_for_all(ear)
+  defp decide(%{steps: @longest} = ear), do: no_more(ear)
 
-  defp ask_early(ear), do: ear
-
-  defp ask_for_all(ear) do
-    ear = ask(ear, ear.sound)
-    %{ear | early: ear.asked}
-  end
-
-  defp ask(ear, sound) do
-    number = ear.asked + 1
-    %{ear | asked: number, says: [{:ask, number, sound} | ear.says]}
-  end
-
-  # The ear waits for words, and those decide.
-  defp decide(%{question: %{}} = ear), do: ear
-  defp decide(%{steps: @longest} = ear), do: question(ear, :too_long)
-
-  defp decide(%{think_until: until} = ear) when is_integer(until),
-    do: if(ear.steps < until, do: ear, else: over(ear, :thinking, ear.early_words))
-
-  defp decide(%{loudness: %{spoken?: false}} = ear) do
+  defp decide(%{question: nil, loudness: %{spoken?: false}} = ear) do
     if ear.steps < max(@nobody, ear.knock + @after_a_knock),
       do: ear,
       else: over(ear, :nobody, {:ok, ""})
   end
 
+  # Until the words are there, nothing else decides.
+  defp decide(%{question: %{why: {:quieter, _how_sure}}} = ear), do: ear
+
   defp decide(ear) do
     case Loudness.now(ear.loudness) do
-      nil -> ear
-      why -> if why == :quiet and bang?(ear), do: knock(ear, ear.steps), else: question(ear, why)
+      nil -> ask_early(ear)
+      :quiet -> quiet(ear)
+      {:quieter, how_sure} -> quieter(ear, how_sure)
     end
   end
 
-  defp bang?(ear), do: ear.answer? and Loudness.bang?(ear.loudness)
+  # One request at a time, because a speech-to-text does one sound after the other.
+  defp ask_early(ear) do
+    if ear.waits_for == %{} and quick?(ear) and early?(ear),
+      do: ask(ear, :quiet, ear.sound),
+      else: ear
+  end
 
-  # The part around the command is another sound than that of an early request.
-  defp question(ear, :quieter) do
+  defp early?(%{question: nil, loudness: loudness}), do: loudness.quiet_for >= @early
+
+  # The person has ended the sentence softly since the request before.
+  defp early?(ear), do: not whole?(ear) and Loudness.still_for(ear.loudness) >= @early
+
+  # Whether nothing that can be the person came after the last request.
+  defp whole?(%{question: %{at: at}} = ear),
+    do: Loudness.still_for(ear.loudness) >= ear.steps - at
+
+  defp quick?(%{takes: time}), do: is_integer(time) and time <= @soon
+
+  defp quiet(ear) do
+    cond do
+      ear.answer? and Loudness.bang?(ear.loudness) -> knock(ear, ear.steps)
+      ear.question == nil -> ask(ear, :quiet, ear.sound)
+      true -> ear |> ask_early() |> judge()
+    end
+  end
+
+  defp quieter(ear, how_sure) do
+    cond do
+      not enough?(how_sure, ear.needs) -> ear
+      ear.answer? and Loudness.bang?(ear.loudness) -> knock(ear, ear.steps)
+      # The words can say that the person goes on. With a slow speech-to-text, that is one request too many.
+      how_sure == :perhaps and not quick?(ear) -> ear
+      true -> ask(ear, {:quieter, how_sure}, the_command(ear))
+    end
+  end
+
+  # A person can speak at once, so the end of the wake word can also be the first word of a command.
+  defp the_command(ear) do
     {first, last} = Loudness.command(ear.loudness)
-    ear = ask(ear, binary_part(ear.sound, first * @step, (last - first) * @step))
-    %{ear | question: %{why: :quieter, number: ear.asked, at: ear.steps}}
+    first = if first > ear.wake_word, do: first, else: 0
+    binary_part(ear.sound, first * @step, (last - first) * @step)
   end
 
-  defp question(ear, why) do
-    ear = if ear.early, do: ear, else: ask_for_all(ear)
-    ear = %{ear | question: %{why: why, number: ear.early, at: ear.steps}}
-    if ear.early_words, do: judge(ear, ear.early_words), else: ear
+  # The words until now are the command, as they are.
+  defp no_more(%{question: nil} = ear), do: ask(ear, :last, ear.sound)
+  defp no_more(%{question: %{words: nil}} = ear), do: ear
+  defp no_more(%{question: %{words: words}} = ear), do: over(ear, why_no_more(ear), words)
+
+  defp no_more?(ear), do: ear.ended? or ear.steps == @longest
+  defp why_no_more(ear), do: if(ear.ended?, do: :ended, else: :too_long)
+
+  defp ask(ear, why, sound) do
+    number = ear.asked + 1
+
+    %{
+      ear
+      | asked: number,
+        waits_for: Map.put(ear.waits_for, number, ear.steps),
+        question: %{number: number, at: ear.steps, why: why, words: nil, before: nil},
+        says: [{:ask, number, sound} | ear.says]
+    }
   end
 
-  # When no more sound comes in, there is nothing to wait for.
-  defp judge(%{question: %{why: why, at: step}} = ear, words) do
-    last? = ear.ended? or ear.steps == @longest
+  defp found(%{question: %{number: number}} = ear, number, step, words) do
+    cond do
+      no_more?(ear) -> over(ear, why_no_more(ear), words)
+      words == {:ok, ""} -> knock(ear, step)
+      true -> ear |> with_words(words) |> judge()
+    end
+  end
+
+  # The person has gone on since then. But when there were no words until then, that was no person.
+  defp found(ear, _number, step, {:ok, ""}), do: knock(ear, step)
+  defp found(ear, _number, _step, _words), do: ear
+
+  # How loud it was until this step says nothing. What came after it counts from the start.
+  defp knock(%{knock: later} = ear, step) when later >= step, do: ear
+
+  defp knock(ear, step) do
+    question = if ear.question && ear.question.at > step, do: ear.question
+    %{ear | loudness: Loudness.forget(ear.loudness, step), knock: step, question: question}
+  end
+
+  # The words can be there before it has been quiet for long enough.
+  defp judge(%{question: %{words: nil}} = ear), do: ear
+
+  defp judge(%{question: %{why: :quiet, words: words}, loudness: loudness} = ear) do
+    {why, steps} = waits(words, ear.language)
 
     cond do
-      last? or words == :no_answer -> over(ear, why, words)
-      words == {:ok, ""} -> knock(ear, step)
-      why == :quiet and half?(words, ear.language) -> think(ear, words)
-      true -> over(ear, why, words)
+      loudness.quiet_for < steps -> ear
+      words == :no_answer or long_enough_then?(ear, steps) or whole?(ear) -> over(ear, why, words)
+      # Something sounds until now, and that can be the soft end of the sentence.
+      true -> ear |> ask(:quiet, ear.sound) |> after_the_words(words, {why, steps})
     end
   end
 
-  # What came while the ear waited for the words counts from the start.
-  defp knock(ear, step) do
-    loudness = Loudness.forget(ear.loudness, step)
-    %{ear | loudness: loudness, knock: step, question: nil, early: nil, early_words: nil}
+  defp judge(%{question: %{why: {:quieter, how_sure}, words: words}} = ear) do
+    needs = needs(words, ear.language)
+
+    if enough?(how_sure, needs),
+      do: over(ear, :quieter, words),
+      else: %{ear | needs: needs, question: nil}
   end
 
-  # The person can have gone on already, before the words came. Then there is nothing to wait for.
-  defp think(%{early: number, question: %{number: number}} = ear, {:ok, text} = words) do
-    time = if String.ends_with?(text, "?"), do: @think_after_a_question, else: @think
-    %{ear | question: nil, early_words: words, think_until: ear.steps + time}
+  # Whether it had been quiet for so long when the ear asked.
+  defp long_enough_then?(%{question: %{at: at}, loudness: %{quiet_for: now}} = ear, steps),
+    do: now - (ear.steps - at) >= steps
+
+  defp after_the_words(ear, words, waited) do
+    before = if waited == {:quiet, Loudness.quiet()}, do: words
+    %{ear | question: %{ear.question | before: before}}
   end
 
-  defp think(ear, _words), do: %{ear | question: nil}
+  defp with_words(%{question: question} = ear, words),
+    do: %{ear | question: %{question | words: without_more_sentences(question.before, words)}}
+
+  # What sounds on after a whole command can also be something else, eg a television. Its words are more sentences.
+  defp without_more_sentences({:ok, before}, {:ok, text}) do
+    if before =~ ~r/[.!?]\z/ and String.starts_with?(text, before),
+      do: {:ok, before},
+      else: {:ok, text}
+  end
+
+  defp without_more_sentences(_nothing, words), do: words
 
   defp over(ear, why, words) do
     event = {:over, why, words}
     %{ear | over?: true, question: nil, rest: "", sound: "", says: [event | ear.says]}
   end
 
-  # Whisper writes no mark behind words that are cut, eg "Turn off the". One word alone can have none and be whole, eg "Louder".
-  # Some other speech-to-texts never write a mark, and begin with a small letter. There, only the last word counts.
-  defp half?({:ok, text}, language) do
-    words =
-      text |> String.downcase() |> String.replace(~r/[^\p{L}\p{N}' ]/u, "") |> String.split()
+  # For how long it has to be quiet after these words, and why it is over then.
+  defp waits(:no_answer, _language), do: {:quiet, Loudness.quiet()}
 
-    case words do
-      [_one] -> open?(words, language)
-      _several -> text =~ ~r/\A\p{Lu}.*[^.?!]\z/su or open?(words, language)
+  defp waits({:ok, text}, language) do
+    cond do
+      half?(text, language) and String.ends_with?(text, "?") -> {:thinking, @half_a_question}
+      half?(text, language) -> {:thinking, @half}
+      more_can_come?(text, language) and english?(language) -> {:quiet, @careful}
+      not english?(language) -> {:quiet, @another_language}
+      true -> {:quiet, Loudness.quiet()}
     end
+  end
+
+  # How sure it has to be after these words that the person is done, when something quieter goes on.
+  defp needs(:no_answer, _language), do: :perhaps
+
+  defp needs({:ok, text}, language) do
+    cond do
+      more_can_come?(text, language) -> :surely
+      length(in_words(text)) > @a_few -> :probably
+      true -> :perhaps
+    end
+  end
+
+  defp enough?(how_sure, needs), do: @how_sure[how_sure] >= @how_sure[needs]
+
+  # Between the parts of a list, there is a mark. What follows it here is more than a "please". Beside a television, it can also
+  # stand between the command and other words. Then the ear waits for longer than it has to, and no list is cut.
+  defp more_can_come?(text, language),
+    do: names_more?(text, language) or text =~ ~r/[.,;:!?…]\s+(?!please\b)\S/iu
+
+  # In another language the ear knows no words, so these can always do it.
+  defp names_more?(text, language) do
+    words = in_words(text)
+
+    not english?(language) or Enum.any?(words, &(&1 in @names_more)) or
+      ("list" not in words and Enum.any?(words, &(&1 in @until_the_list)))
+  end
+
+  defp english?(language), do: match?("en" <> _country, language)
+
+  # Whisper writes no mark behind words that are cut, eg "Turn off the", or three full stops. One word alone can have none and be
+  # whole, eg "Louder". Some other speech-to-texts never write a mark, and begin with a small letter or write only capital ones.
+  # There, only the last word counts.
+  defp half?(text, language) do
+    words = in_words(text)
+
+    text =~ ~r/(\.\.\.|[…,،、:–—-])\z/u or open?(words, language) or
+      (length(words) > 1 and text =~ ~r/\A\p{Lu}(?=.*\p{Ll}).*[\p{L}\p{M}\p{N}]\z/su)
   end
 
   # In another language, one of these can end a command, eg "an" in German.
@@ -298,4 +434,12 @@ defmodule Orac.Voice.Ear do
 
   defp open?(words, "en" <> _country), do: List.last(words) in @open
   defp open?(_words, _another_language), do: false
+
+  defp in_words(text) do
+    text
+    |> String.downcase()
+    |> String.replace("’", "'")
+    |> String.replace(~r/[^\p{L}\p{M}\p{N}' ]/u, "")
+    |> String.split()
+  end
 end

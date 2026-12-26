@@ -50,6 +50,15 @@ defmodule Orac.Voice.SpeechToText do
           {:ok, Choice.service()} | {:error, why :: String.t()}
   def find(server \\ __MODULE__, language), do: Orac.call(server, {:find, language})
 
+  @doc "How many milliseconds this one took for the words of the last sound. Orac may not know it."
+  @spec takes(GenServer.server(), entity :: String.t()) :: non_neg_integer() | nil
+  def takes(server \\ __MODULE__, entity), do: Orac.call(server, {:takes, entity})
+
+  @doc "This one has found the words in so many milliseconds, or it is `nil` because it has not found them."
+  @spec took(GenServer.server(), entity :: String.t(), non_neg_integer() | nil) :: :ok
+  def took(server \\ __MODULE__, entity, milliseconds),
+    do: GenServer.cast(server, {:took, entity, milliseconds})
+
   @doc "Orac has asked somebody something aloud."
   @spec asked(GenServer.server()) :: :ok
   def asked(server \\ __MODULE__), do: GenServer.cast(server, :asked)
@@ -71,6 +80,7 @@ defmodule Orac.Voice.SpeechToText do
       now: Keyword.get(opts, :now, fn -> System.monotonic_time(:millisecond) end),
       clock: Keyword.get(opts, :clock, &Process.send_after(self(), &1, &2)),
       choice: choice,
+      took: %{},
       measures?: Keyword.get(opts, :measures?, false),
       measured?: measured?,
       cards: %{},
@@ -90,6 +100,7 @@ defmodule Orac.Voice.SpeechToText do
   def handle_call({:find, language}, _from, state),
     do: {:reply, Choice.for_command(state.choice, language), state}
 
+  def handle_call({:takes, entity}, _from, state), do: {:reply, state.took[entity], state}
   def handle_call(:answer?, _from, %{asked: nil} = state), do: {:reply, false, state}
 
   def handle_call(:answer?, _from, state),
@@ -97,6 +108,9 @@ defmodule Orac.Voice.SpeechToText do
 
   @impl GenServer
   def handle_cast(:asked, state), do: {:noreply, %{state | asked: state.now.()}}
+
+  def handle_cast({:took, entity, milliseconds}, state),
+    do: {:noreply, put_in(state.took[entity], milliseconds)}
 
   @impl GenServer
   def handle_info({:assistants, changes}, state) do

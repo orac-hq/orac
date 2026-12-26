@@ -13,9 +13,17 @@ defmodule Orac.TestSound do
   @spec quiet(seconds :: number()) :: binary()
   def quiet(seconds), do: tone(@room, seconds)
 
-  @doc "A television that nobody turns down."
+  @doc "A television that is always as loud, eg with music. A fan is like that too."
   @spec television(seconds :: number()) :: binary()
   def television(seconds), do: tone(@television, seconds)
+
+  @doc "A television on which somebody speaks. In each pause, it is as quiet as the room."
+  @spec news(seconds :: number()) :: binary()
+  def news(seconds) do
+    for step <- 1..round(seconds * 100), into: "" do
+      tone(if(rem(step, 52) < 40, do: @television, else: @room), 0.01)
+    end
+  end
 
   @doc "A person who speaks. The voice goes up and down, and it is never quiet for long."
   @spec speech(seconds :: number()) :: binary()
@@ -25,13 +33,29 @@ defmodule Orac.TestSound do
     end
   end
 
+  @doc "A microphone that is not on yet."
+  @spec nothing(seconds :: number()) :: binary()
+  def nothing(seconds), do: tone(0, seconds)
+
   @doc "A knock on the table, or a door that bangs. It is 0.2 seconds long."
   @spec knock() :: binary()
   def knock, do: tone(@person, 0.05) <> tone(@person / 3, 0.05) <> tone(@person / 12, 0.1)
 
   @doc "The same person `times` softer, for so many seconds."
-  @spec softer(times :: pos_integer(), seconds :: number()) :: binary()
+  @spec softer(times :: number(), seconds :: number()) :: binary()
   def softer(times, seconds), do: tone(@person / times, seconds)
+
+  @doc "Two sounds of the same length at the same time."
+  @spec together(binary(), binary()) :: binary()
+  def together(one, two) do
+    samples =
+      Enum.zip(
+        for(<<a::little-signed-16 <- one>>, do: a),
+        for(<<b::little-signed-16 <- two>>, do: b)
+      )
+
+    for {a, b} <- samples, into: "", do: <<a + b::little-signed-16>>
+  end
 
   @doc "How long a sound is, in seconds."
   @spec seconds(binary()) :: float()

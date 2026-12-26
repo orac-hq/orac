@@ -184,6 +184,18 @@ defmodule Orac.Voice.SpeechToTextTest do
     refute SpeechToText.answer?(server)
   end
 
+  @tag :capture_log
+  test "success: it knows how long each one took for the last words, until one finds none",
+       context do
+    server = start(context)
+
+    for time <- [nil, 180, 2_400, nil] do
+      SpeechToText.took(server, "stt.a_cloud", time)
+      assert SpeechToText.takes(server, "stt.a_cloud") == time
+      assert SpeechToText.takes(server, "stt.faster_whisper") == nil
+    end
+  end
+
   # Home Assistant has all changes at once, and tells of each one.
   defp choose(context, server, entities) do
     become(context, assistants: [assistant(List.last(entities))])
