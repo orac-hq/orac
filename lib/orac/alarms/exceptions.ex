@@ -55,7 +55,7 @@ defmodule Orac.Alarms.Exceptions do
 
     with {:ok, first} <- first_day(wish.from, alarms, most, clock),
          {:ok, named} <- single_days(single, alarms, first, clock) do
-      then = first |> before(clock) |> Map.merge(named) |> what_rings(old, clock)
+      then = first |> as_it_was(news, clock) |> Map.merge(named) |> what_rings(old, clock)
       left = old |> on_days(days_left) |> Enum.filter(&stays?(&1, then, weekly, clock))
 
       beside =
@@ -141,11 +141,12 @@ defmodule Orac.Alarms.Exceptions do
       else: {:ok, first}
   end
 
-  # On each day before the first one, it stays as it was.
-  defp before(nil, _clock), do: %{}
-
-  defp before(first, clock) do
+  # On each day before the first one, it stays as it was. It is the same today, when the new time is over there: somebody who says "Change
+  # it to six" at half past six still counts on the one for seven.
+  defp as_it_was(first, news, clock) do
     today = clock |> Spoken.here() |> NaiveDateTime.to_date()
+    over? = news != [] and not Enum.any?(news, &ring(&1, today, clock))
+    first = Enum.max([first || today, if(over?, do: Date.add(today, 1), else: today)], Date)
     Map.new(Date.range(today, Date.add(first, -1), 1), &{&1, [nil]})
   end
 

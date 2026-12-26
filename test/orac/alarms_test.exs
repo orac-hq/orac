@@ -629,6 +629,30 @@ defmodule Orac.AlarmsTest do
       assert {:alarms, [%{each: @weekdays, except: [1]}, %{days: 4}], []} = wish(server, :list)
     end
 
+    # On a Tuesday evening, one still rings today, and the other one only on the next Tuesday.
+    test "invariant: with a day of the week, it is the same day for all of them", %{
+      server: server
+    } do
+      wish(server, :set, time: ~T[07:00:00], each: @weekdays)
+      wish(server, :set, time: ~T[21:00:00], each: @each_day)
+
+      assert {:skipped, [%{rings: ~N[2026-02-03 21:00:00]}], [],
+              %{rings: ~N[2026-02-04 07:00:00]}} = wish(server, :cancel_all, day: 2)
+
+      # They can say it twice.
+      assert {:no_alarm, [%{rings: ~N[2026-02-03 21:00:00]}], [],
+              %{rings: ~N[2026-02-04 07:00:00]}} = wish(server, :cancel_all, day: 2)
+    end
+
+    # At eight in the evening, the coming night is a part of today.
+    test "success: with \"today\", the one after midnight goes too", %{server: server} do
+      for time <- [~T[21:00:00], ~T[00:30:00], ~T[07:00:00]],
+          do: wish(server, :set, time: time, each: @each_day)
+
+      assert {:skipped, [%{rings: ~N[2026-02-03 21:00:00]}, %{rings: ~N[2026-02-04 00:30:00]}],
+              [], %{rings: ~N[2026-02-04 07:00:00]}} = wish(server, :cancel_all, day: :today)
+    end
+
     test "success: with a time or some days, all of them are only these", %{server: server} do
       wish(server, :set, time: ~T[07:00:00], each: @weekdays)
       wish(server, :set, time: ~T[09:00:00], day: 6)
@@ -1066,8 +1090,12 @@ defmodule Orac.AlarmsTest do
       assert {:set, %{days: 2, except: [1]}, [instead: [%{rings: ~N[2026-02-04 06:00:00]}]]} =
                wish(server, :set, [but: [tomorrow: ~T[06:00:00]]] ++ weekdays)
 
+      # Nothing rings at seven tomorrow, but the one for six still does.
       assert {:changed, %{each: [1, 2, 3, 4], except: [1]}, %{each: @weekdays},
-              [instead: [%{each: [5], rings: ~N[2026-02-06 09:00:00]}]]} =
+              [
+                still: [%{rings: ~N[2026-02-04 06:00:00]}],
+                instead: [%{each: [5], rings: ~N[2026-02-06 09:00:00]}]
+              ]} =
                wish(server, :set, [from: 5, but: [{{:each, 5}, ~T[09:00:00]}]] ++ weekdays)
 
       assert rings(server, 6 * 24) == [
@@ -1076,6 +1104,117 @@ defmodule Orac.AlarmsTest do
                ~N[2026-02-06 09:00:00],
                ~N[2026-02-09 07:00:00]
              ]
+    end
+
+    # Else the old one rings tomorrow. And when the person speaks of it later, Orac cannot say which one it means.
+    test "success: one that is there for some of its days becomes a part of it", %{server: server} do
+      wish(server, :set, time: ~T[07:00:00], each: @weekdays)
+
+      assert wish(server, :set, time: ~T[07:00:00], each: @each_day, but: [tomorrow: nil]) ==
+               {:changed, shown(~N[2026-02-05 07:00:00], 2, each: @each_day, except: [1]),
+                shown(~N[2026-02-04 07:00:00], 1, each: @weekdays), []}
+
+      assert [_only_one] = Server.book(server).alarms
+    end
+
+    # Both ring on a Friday.
+    test "success: it is the same with two of them", %{server: server} do
+      for each <- [[3, 5, 6], [1, 2, 4, 5, 7]],
+          do: wish(server, :set, time: ~T[07:00:00], each: each)
+
+      wish(server, :cancel, time: ~T[07:00:00], day: 7)
+      wish(server, :cancel, time: ~T[07:00:00], day: 4)
+
+      # The person says now that it rings on each day, so it also rings on the days that they had taken out.
+      assert wish(server, :set, time: ~T[07:00:00], each: @each_day, but: [{6, nil}]) ==
+               {:set, shown(~N[2026-02-04 07:00:00], 1, each: @each_day, except: [4]), []}
+
+      assert [_only_one] = Server.book(server).alarms
+    end
+
+    # "Every morning at seven. Tomorrow nine is early enough."
+    test "success: it can also have another time on one day", %{server: server} do
+      wish(server, :set, time: ~T[07:00:00], each: @weekdays)
+
+      assert {:changed, %{each: @each_day, except: [1]}, %{each: @weekdays},
+              [instead: [%{rings: ~N[2026-02-04 09:00:00]}]]} =
+               wish(server, :set,
+                 time: ~T[07:00:00],
+                 each: @each_day,
+                 but: [tomorrow: ~T[09:00:00]]
+               )
+
+      assert rings(server, 48) == [~N[2026-02-04 09:00:00], ~N[2026-02-05 07:00:00]]
+    end
+
+    # The new one is for the room, and any voice device there can ring. So it stays where the person knows it.
+    test "success: it stays on the voice device of the old one", %{server: server} do
+      two = [devices: [TestPuck.device(), TestPuck.device(%{device: "another puck"})]]
+      wish(server, :set, [time: ~T[07:00:00], each: @weekdays], @loft, two)
+
+      wish(
+        server,
+        :set,
+        [time: ~T[07:00:00], each: @each_day, but: [tomorrow: nil]],
+        %{@loft | device: "another puck"},
+        two
+      )
+
+      assert [%{device: "puck", rings: {:each, @each_day, _seven}}] = Server.book(server).alarms
+    end
+
+    test "success: before the first day of the new one, that one rings as before", %{
+      server: server
+    } do
+      wish(server, :set, time: ~T[07:00:00], each: @weekdays)
+      wish(server, :cancel, day: 5)
+
+      assert {:changed, %{each: @each_day, days: 1, except: [3, 4, 5]}, %{except: [3]}, []} =
+               wish(server, :set, time: ~T[07:00:00], each: @each_day, from: 1)
+
+      assert rings(server, 7 * 24) == [
+               ~N[2026-02-04 07:00:00],
+               ~N[2026-02-05 07:00:00],
+               ~N[2026-02-09 07:00:00],
+               ~N[2026-02-10 07:00:00]
+             ]
+    end
+
+    # One of them does not ring this Friday, and the other one does.
+    test "success: with two of them, each of their days counts until then", %{server: server} do
+      wish(server, :set, time: ~T[07:00:00], each: @weekdays)
+      wish(server, :cancel, day: 5)
+      wish(server, :set, time: ~T[07:00:00], each: [5, 6])
+      wish(server, :set, time: ~T[07:00:00], each: @each_day, from: 1)
+
+      assert rings(server, 6 * 24) == [
+               ~N[2026-02-04 07:00:00],
+               ~N[2026-02-05 07:00:00],
+               ~N[2026-02-06 07:00:00],
+               ~N[2026-02-07 07:00:00],
+               ~N[2026-02-09 07:00:00]
+             ]
+    end
+
+    # For one that is there, the first day can only be two weeks away. A new one can wait longer.
+    test "success: with a first day that is further away, both stay", %{server: server} do
+      wish(server, :set, time: ~T[07:00:00], each: @weekdays)
+
+      assert {:set, %{each: @each_day, rings: ~N[2026-03-01 07:00:00]}, []} =
+               wish(server, :set, time: ~T[07:00:00], each: @each_day, from: ~D[2026-03-01])
+
+      assert [_weekdays, _each_day] = Server.book(server).alarms
+    end
+
+    # Somebody has set this one for that day alone.
+    test "success: one that rings only once on such a day stays, and the person hears of it", %{
+      server: server
+    } do
+      wish(server, :set, time: ~T[07:00:00])
+      seven = shown(~N[2026-02-04 07:00:00], 1)
+
+      assert {:set, %{days: 2, except: [1]}, [still: [^seven]]} =
+               wish(server, :set, time: ~T[07:00:00], each: @weekdays, but: [tomorrow: nil])
     end
 
     # The person has named that room, so Orac does not ask.
@@ -1093,6 +1232,12 @@ defmodule Orac.AlarmsTest do
 
       assert {:set, %{room: "Loft", days: 2, except: [1]}, []} =
                wish(server, :set, [but: [tomorrow: nil]] ++ weekdays, @phone, devices)
+
+      # It is the same when it becomes a part of the new one.
+      each_day = [time: ~T[07:00:00], each: @each_day, but: [{5, nil}]]
+
+      assert {:changed, %{room: "Loft", each: @each_day, except: [3]}, %{except: [1]}, []} =
+               wish(server, :set, each_day, @phone, devices)
     end
 
     test "invariant: of two that ring at the same time, only one stays, and the person hears of each time",
@@ -1106,6 +1251,7 @@ defmodule Orac.AlarmsTest do
                 one_now: %{rings: ~N[2026-02-05 07:00:00]},
                 one_now: %{rings: ~N[2026-02-07 09:00:00]},
                 one_now: %{rings: ~N[2026-02-04 06:00:00]},
+                others: [%{each: @each_day}],
                 instead: [%{each: [6]}, %{each: [], rings: ~N[2026-02-04 06:00:00]}]
               ]} =
                wish(server, :set,
@@ -1139,6 +1285,28 @@ defmodule Orac.AlarmsTest do
                ~N[2026-02-09 08:00:00],
                ~N[2026-02-10 08:00:00]
              ]
+    end
+
+    # "Change it to seven", at eight in the evening. They still count on the one for nine.
+    test "success: when the new time is over today, it still rings as before today", %{
+      server: server
+    } do
+      nine = shown(~N[2026-02-03 21:00:00], 0)
+      wish(server, :set, time: ~T[21:00:00], each: @each_day)
+
+      assert {:changed, %{rings: ~N[2026-02-04 19:00:00], except: []}, %{days: 0},
+              [instead: [^nine]]} = wish(server, :change, time: ~T[19:00:00], each: :all)
+
+      assert rings(server, 24) == [~N[2026-02-03 21:00:00], ~N[2026-02-04 19:00:00]]
+    end
+
+    # It is a Tuesday.
+    test "success: it is the same when only this day of the week changes", %{server: server} do
+      nine = shown(~N[2026-02-03 21:00:00], 0)
+      wish(server, :set, time: ~T[21:00:00], each: [1, 2])
+
+      assert {:moved, %{rings: ~N[2026-02-10 19:00:00], each: [2], except: []}, %{each: [1]}, nil,
+              [instead: [^nine]]} = wish(server, :change, time: ~T[19:00:00], each: [2])
     end
 
     test "success: with only some of its days, the others keep their time", %{server: server} do
@@ -1234,8 +1402,8 @@ defmodule Orac.AlarmsTest do
       wish(server, :set, time: ~T[07:00:00], each: @weekdays)
       wish(server, :set, time: ~T[09:00:00], day: 6)
 
-      assert {:cancelled, [%{each: @weekdays}, %{days: 4}], %{each: [5], days: 3}, 0} =
-               wish(server, :cancel_all, but: [{{:each, 5}, nil}])
+      assert {:cancelled, [%{each: @weekdays, except: [{:each, 5}]}, %{days: 4, except: []}],
+              %{each: [5], days: 3}, 0} = wish(server, :cancel_all, but: [{{:each, 5}, nil}])
 
       assert [%{rings: {:each, [5], ~T[07:00:00]}}] = Server.book(server).alarms
     end
@@ -1258,6 +1426,25 @@ defmodule Orac.AlarmsTest do
                wish(server, :cancel_all, from: :today, but: [tomorrow: nil])
 
       assert [%{rings: {:once, ~N[2026-02-04 07:00:00]}}] = Server.book(server).alarms
+    end
+
+    test "success: on two voice devices of one room, each day that stays is there once", %{
+      server: server
+    } do
+      two = [devices: [TestPuck.device(), TestPuck.device(%{device: "another puck"})]]
+      seven = [time: ~T[07:00:00], each: @weekdays]
+      wish(server, :set, seven, @loft, devices: [TestPuck.device()])
+
+      wish(
+        server,
+        :set,
+        [time: ~T[07:00:00], each: [5, 6]],
+        %{@loft | device: "another puck"},
+        two
+      )
+
+      assert {:cancelled, [%{except: [{:each, 5}]}, %{except: [{:each, 5}]}], _next, 0} =
+               wish(server, :cancel_all, [but: [{{:each, 5}, nil}]], @loft, two)
     end
 
     test "invariant: it is the same for those that ring each week", %{server: server} do
@@ -1309,6 +1496,72 @@ defmodule Orac.AlarmsTest do
       # With a first day alone, they have named none of the days before it.
       wish(server, :cancel, each: @weekdays)
       assert {:set, %{days: 6}, []} = wish(server, :set, [from: 1] ++ weekdays)
+
+      # Only when it is a single day, Orac says "but not tomorrow".
+      wish(server, :cancel, each: @weekdays)
+
+      assert {:set, %{days: 2, except: [1]}, [still: [%{rings: ~N[2026-02-04 06:00:00]}]]} =
+               wish(server, :set, [from: 4] ++ weekdays)
+    end
+
+    test "success: they also hear of it when one changes, or is there already", %{server: server} do
+      wish(server, :set, time: ~T[06:00:00])
+      six = shown(~N[2026-02-04 06:00:00], 1)
+      not_tomorrow = [each: @weekdays, but: [tomorrow: nil]]
+
+      for {what, time, kind} <- [{:set, ~T[07:00:00], :set}, {:change, ~T[08:00:00], :changed}] do
+        wish(server, :set, time: ~T[07:00:00], each: @weekdays)
+        result = wish(server, what, [time: time] ++ not_tomorrow)
+
+        assert {what, elem(result, 0), List.last(Tuple.to_list(result))[:still]} ==
+                 {what, kind, [six]}
+
+        wish(server, :cancel, each: @weekdays)
+      end
+    end
+
+    # They have said it before, and Orac says it again: "each weekday, but not tomorrow".
+    test "success: so it is with a day that they have taken out before, and never with the first day",
+         %{
+           server: server
+         } do
+      wish(server, :set, time: ~T[07:00:00], each: @weekdays)
+      wish(server, :cancel, day: :tomorrow)
+      for day <- [:tomorrow, 4], do: wish(server, :set, time: ~T[09:00:00], day: day)
+      nine = shown(~N[2026-02-04 09:00:00], 1)
+
+      assert {:changed, %{days: 2, except: [1]}, _seven, [still: [^nine]]} =
+               wish(server, :change, time: ~T[08:00:00], each: @weekdays)
+    end
+
+    # This one rings tomorrow in the place of the new one. So they know of it on that day, and on no other one.
+    test "success: they hear of one that rings on two of the days", %{server: server} do
+      wish(server, :set, time: ~T[09:00:00], each: @each_day)
+
+      assert {:set, %{each: @weekdays, except: [1, 3]},
+              [
+                one_now: %{rings: ~N[2026-02-04 09:00:00]},
+                still: [%{rings: ~N[2026-02-06 09:00:00], each: @each_day}],
+                instead: [%{rings: ~N[2026-02-04 09:00:00], each: []}]
+              ]} =
+               wish(server, :set,
+                 time: ~T[07:00:00],
+                 each: @weekdays,
+                 but: [{:tomorrow, ~T[09:00:00]}, {5, nil}]
+               )
+    end
+
+    # "And at eight on Fridays, but not this Friday."
+    test "success: each day counts that one of the new ones leaves out", %{server: server} do
+      wish(server, :set, time: ~T[06:00:00], day: 5)
+
+      assert {:set, %{each: [1, 2, 3, 4], except: []},
+              [still: [%{rings: ~N[2026-02-06 06:00:00]}], instead: [%{each: [5], except: [3]}]]} =
+               wish(server, :set,
+                 time: ~T[07:00:00],
+                 each: @weekdays,
+                 but: [{{:each, 5}, ~T[08:00:00]}, {5, nil}]
+               )
     end
 
     test "success: they hear of it with the day that they name, and only once", %{server: server} do
@@ -1331,7 +1584,7 @@ defmodule Orac.AlarmsTest do
       wish(server, :cancel_all)
       wish(server, :set, time: ~T[09:00:00], each: @each_day)
 
-      assert {:set, %{days: 1}, [others: [%{rings: ~N[2026-02-04 09:00:00]}]]} =
+      assert {:set, %{days: 1}, [still: [%{rings: ~N[2026-02-06 09:00:00], each: @each_day}]]} =
                wish(server, :set, [but: [{5, nil}]] ++ weekdays)
     end
 

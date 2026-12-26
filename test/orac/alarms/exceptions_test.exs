@@ -170,6 +170,30 @@ defmodule Orac.Alarms.ExceptionsTest do
             )
     end
 
+    # Else nothing rings today, and nobody has said so.
+    test "success: today it stays as it was, when the new time is over" do
+      ten = {:each, @weekdays, ~T[22:00:00]}
+      today = ~N[2026-02-03 22:00:00]
+
+      for {time, beside} <- [{~T[19:00:00], [today]}, {~T[21:00:00], []}],
+          do:
+            assert(
+              {time, change([], alarm(ten), time)} ==
+                {time, %{new: [{@weekdays, time, []}], beside: beside, left: nil}}
+            )
+
+      # The person says what rings today.
+      assert change([but: [today: ~T[23:00:00]]], alarm(ten), ~T[19:00:00]).beside == [
+               ~N[2026-02-03 23:00:00]
+             ]
+
+      # It has rung today already.
+      assert change([], alarm({:each, @weekdays, @seven}), ~T[06:00:00]).beside == []
+
+      # One that goes also goes today.
+      assert cancel([but: [tomorrow: nil]], ten).beside == [~N[2026-02-04 22:00:00]]
+    end
+
     # It is eight in the evening, on a Tuesday.
     test "success: the day of the week that it is now is today as long as the new time is still ahead" do
       nine = ~T[21:00:00]
