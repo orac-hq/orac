@@ -402,6 +402,19 @@ final class LivePictureTests: XCTestCase {
       "document.querySelector('text').textContent")
     XCTAssertTrue((words as? String)?.hasPrefix("Made-up house ") == true)
   }
+
+  /// A camera can go on sending until this device closes its line to it, and Orac cannot
+  /// close that one. The line belongs to the page, so the page has to go.
+  func testTheLineToTheCameraEndsWithThePicture() async throws {
+    let picture = LivePicture()
+    try await until("the page has its line") { try await self.hasLine(picture) }
+    picture.end()
+    try await until("the page has gone") { try await !self.hasLine(picture) }
+  }
+
+  private func hasLine(_ picture: LivePicture) async throws -> Bool {
+    try await picture.view.evaluateJavaScript("typeof phone") as? String == "object"
+  }
 }
 
 /// The sizes of the pictures that the page was drawn after.
