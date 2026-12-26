@@ -4,7 +4,7 @@ This app shows the pages of your Orac. So a new panel is in the app at the same 
 
 - It finds Orac at home by itself, also when your computer gets a new address.
 - Keys of your house stand on the Lock Screen, in the Control Center and on the Home Screen.
-- You can ask Siri for the same things, but not yet Apple's new one, Siri AI.
+- You can ask Siri for the same things. Apple's new one, Siri AI, needs a shortcut for each of them.
 - On an iPhone, you feel a small tick when you push a key.
 - A key that you hold ends when your finger lifts, also when the page does not hear of it.
 - No grey bar stands above the keyboard of the phone.
@@ -44,7 +44,7 @@ On the Lock Screen and in the Control Center, a key is yellow while its thing is
 
 On an iPhone and an iPad, you can ask Siri for what these keys do. Open the app at home once, so that Siri knows the names of your house.
 
-**Apple's new Siri, called Siri AI, does not take these sentences yet.** It [understands only the kinds of actions that Apple has listed](https://developer.apple.com/documentation/appintents/siri-ai-developer-preview), and none of them turns on a lamp or a TV. Apple [plans to open it to all apps in 2027](https://developer.apple.com/news/?id=gdk2umrf). Until then, use the keys above, or talk to Orac in the app. Nobody has tried the sentences with the older Siri yet.
+**Apple's new Siri, called Siri AI, does not take these sentences yet.** It [understands only the kinds of actions that Apple has listed](https://developer.apple.com/documentation/appintents/siri-ai-developer-preview), and none of them turns on a lamp or a TV. Apple [plans to open it to all apps in 2027](https://developer.apple.com/news/?id=gdk2umrf). Until then, make [a shortcut of your own](#a-shortcut-of-your-own). Nobody has tried the sentences with the older Siri yet.
 
 | You say, eg                       | What it does                                                        |
 | --------------------------------- | ------------------------------------------------------------------- |
@@ -61,9 +61,22 @@ On an iPhone and an iPad, you can ask Siri for what these keys do. Open the app 
 - Siri works only at home, as the app does.
 - Siri can do this on the locked phone too, as a key on the Lock Screen does. If you do not want that, turn off `Allow Siri when locked` in the settings of Siri.
 
-On a Mac, Apple has no such sentences for an app. Make a shortcut in the app `Shortcuts`, with one of Orac's three actions `Start`, `Turn On` and `Turn Off`. Siri then knows it by the name that you give to it.
-
 Siri is Apple's, and it is not a part of this app. The page `Siri` in the Settings of your phone says what goes to Apple: the sound of what you say, only its words, or neither. Your phone can also send names from your apps there, so that Siri understands you better. And Apple [may take such names out of apps](https://developer.apple.com/documentation/appintents/app-shortcuts) to train its models, with nothing that says whose they are. It does not say if the names from your home are among them. If you do not want Siri to use them, open `Excluded Apps` on the same page, and add Orac. No other part of the app needs Siri.
+
+### A shortcut of your own
+
+Siri AI takes a shortcut by the name that you give to it, and that sentence needs no "Orac". We have tried this on an iPhone, with an activity. These are the steps on iOS 27:
+
+1. Open Apple's app `Shortcuts`, and push `New Shortcut`. If it is not there, push `All Shortcuts` first.
+2. Push `Edit` at the top right, and then `Search`. Write "Orac", and push `Start`.
+3. Push the blue word `Activity`, and choose eg `Watch TV in Living Room`.
+4. Push `Start` at the top, and then `Rename`. Write a name that nothing else at home has, eg "Film night", and push the key with the check mark.
+5. Push the play key at the bottom right. The TV comes on. Then push `Done`.
+6. Say "Hey Siri, film night."
+
+Each activity needs a shortcut of its own. For a lamp, a plug or a group, take `Turn On` or `Turn Off` in step 2, and for a whole room, take `Turn Off`. The blue word in step 3 is `Name` then. With `Turn Off`, Siri asks first in the same cases as above.
+
+On a Mac, Apple has no sentences for an app. So make a shortcut there too, with the same three actions.
 
 ## On a Mac
 
