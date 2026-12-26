@@ -206,6 +206,10 @@ defmodule Orac.Alarms.RingTest do
     assert Ring.just_now?(ring, minutes(14))
     refute Ring.just_now?(ring, minutes(15))
     refute Ring.just_now?(new(), minutes(1))
+
+    # The clock was ahead when it rang, by a little and by much.
+    assert Ring.just_now?(ring, minutes(-14))
+    refute Ring.just_now?(ring, minutes(-15))
   end
 
   # A look that comes later than the end of the hour is the first one after a new start, and the device can be back by then.

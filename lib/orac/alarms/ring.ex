@@ -66,7 +66,9 @@ defmodule Orac.Alarms.Ring do
   @doc "Whether it has rung a short while ago. Then a person can ask for some more minutes."
   @spec just_now?(t(), now :: DateTime.t()) :: boolean()
   def just_now?(%{rang: nil}, _now), do: false
-  def just_now?(%{rang: rang}, now), do: DateTime.diff(now, rang) < @rings
+
+  # One from the time when the clock was ahead is over, although it rang later than now.
+  def just_now?(%{rang: rang}, now), do: abs(DateTime.diff(now, rang)) < @rings
 
   @doc "Whether it is still to ring, because its device was not there at its time."
   @spec late?(t()) :: boolean()

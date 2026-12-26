@@ -471,6 +471,21 @@ defmodule Orac.Alarms.ServerTest do
       assert Server.book(server).alarms == []
     end
 
+    # It rang on the day after tomorrow, by that clock.
+    test "failure: a ring from the time when the clock was ahead does not hide it", context do
+      server = start(context)
+
+      ahead(server, 48 * @an_hour, fn ->
+        set(server, {:once, ~N[2026-02-05 20:05:00]})
+        pass(server, 5 * @a_minute)
+        assert_received {:intent, "HassStartTimer", _fields, "puck"}
+      end)
+
+      set(server, @seven)
+      server = start_again(context, ~U[2026-02-04 12:00:00Z])
+      assert [%{due: ~U[2026-02-04 07:00:00Z], missed: :off}] = never_rang(server)
+    end
+
     test "success: one that repeats then rings on each of its days, and it is still one",
          context do
       server = start(context)
