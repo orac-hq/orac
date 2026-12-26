@@ -50,7 +50,7 @@ defmodule Orac.Chat.Words do
       device: device && device.name,
       goes_off: Call.goes_off(call),
       text: Call.text(call),
-      way: Call.way(call),
+      way: Call.way_in_question(call),
       on?: not Call.off?(call, rooms),
       answer: nil
     }

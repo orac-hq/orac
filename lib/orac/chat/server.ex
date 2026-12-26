@@ -412,7 +412,7 @@ defmodule Orac.Chat.Server do
   defp hear_person(%{medium: :voice, step: {:question, question}} = state, text, room_id) do
     %{calls: [call | others]} = question
 
-    case Reply.read(text, Call.way(call), others != []) do
+    case Reply.read(text, Call.way_in_question(call), others != []) do
       :other -> state |> leave(:new_message) |> begin(text, room_id)
       yes_or_no -> answered(state, yes_or_no)
     end
@@ -1007,7 +1007,7 @@ defmodule Orac.Chat.Server do
 
   # What waited for a change of the rooms. A question can stay open at a page for a minute, and the room goes off meanwhile.
   defp look_again(%{medium: :page, step: {:question, %{off?: false, calls: [call]}}} = state) do
-    if Call.way(call) == :off and Call.off?(call, state.rooms),
+    if Call.way_in_question(call) == :off and Call.off?(call, state.rooms),
       do: drop_question(state, :went_off),
       else: state
   end

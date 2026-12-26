@@ -2389,6 +2389,34 @@ defmodule Orac.VoiceTest do
       assert heard() == {:asks, "Fan off. Turn off Router in The Loft?"}
     end
 
+    # "Turn off Router?" would say nothing of the On, eg when somebody wants it to start again.
+    test "invariant: one with another key is alone in its question, and that names each key",
+         context do
+      aquarium = {off("aquarium"), "Turn off Aquarium in The Loft?", "Left on. "}
+      router = {off_and_on("router"), "Off, On on Router in The Loft?", "Not done. "}
+
+      for [{one, first, after_no}, {other, second, _}] <- [[aquarium, router], [router, aquarium]] do
+        hear(context, "Turn everything off")
+        calls(asked(), [one, other])
+        assert heard() == {:asks, first}
+        hear(context, "No")
+        assert heard() == {:asks, after_no <> second}
+      end
+
+      assert sent() == []
+    end
+
+    # That is only a part of what a yes would do, so Claude gets these words.
+    test "failure: \"Turn it off\" is no yes to a question for more than that", context do
+      hear(context, "Start the router again")
+      calls(asked(), [off_and_on("router")])
+      assert heard() == {:asks, "Off, On on Router in The Loft?"}
+      hear(context, "Yes, turn it off")
+      answers(asked(), "Which one?")
+      assert heard() == {:says, "Which one?"}
+      assert sent() == []
+    end
+
     test "success: what must stay on has a question of its own", context do
       hear(context, "Turn everything off")
       calls(asked(), [off("router"), off("freezer"), off("aquarium")])
@@ -2457,6 +2485,7 @@ defmodule Orac.VoiceTest do
     defp loft_off(:room), do: push(@loft, @loft <> "/off")
     defp loft_off(thing), do: off(thing)
     defp off(thing), do: press(@loft, @loft <> "/" <> thing, ["power_off"])
+    defp off_and_on(thing), do: press(@loft, @loft <> "/" <> thing, ["power_off", "power_on"])
 
     # The house turns it off, and then it says so itself.
     defp goes_off(context, entity) do

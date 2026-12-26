@@ -49,7 +49,7 @@ defmodule Orac.Chat do
   - `:searched`: a search of the web, with the question in `text`. `result` is as in a line of `:did`.
   - `:ask`: Claude wants to do something that needs a yes. `way` is how a yes turns `device` in `room`, or the whole room
     when `device` is `nil`: `:off`, or `:on` when a file of the house says that this asks first. It is `nil` when a yes does
-    something else, eg record. Then `text` has the words of the page for it, as in a line of `:did`. `goes_off` has the names
+    something else, eg record, or more than that. Then `text` names all of it, in the words of a line of `:did`. `goes_off` has the names
     of what an activity turns off, eg two rooms, and it is empty when `room` or `device` says that. `on?` is `false` if the
     app knew at that moment that the thing was off, and it never changes. The app does not know that of a device behind a
     hub, so there it is `true`. For the shopping list, `room` and `device` are `nil`, and for an alarm, `room` is `nil` and

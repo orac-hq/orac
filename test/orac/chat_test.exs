@@ -4,6 +4,7 @@ defmodule Orac.ChatTest do
   import ExUnit.CaptureLog
 
   alias Orac.{Alarms, Clock, TestPuck}
+  alias Orac.Chat.Words
   alias Orac.House.Key
 
   @a_minute 60_000
@@ -2060,6 +2061,26 @@ defmodule Orac.ChatTest do
       assert [%{content: "Taken: 1 of 1."}] = results(asked())
       assert commands() == ["Play"]
     end
+
+    # "Turn off Television?" would say nothing of the other key.
+    @tag in_house: [rooms: [snug([:samsung_tv], samsung_tv: "ask: Menu")]]
+    test "invariant: a yes is for each key of the call, so the question names them all", %{
+      house: house,
+      chat: chat
+    } do
+      report(house, :samsung_tv, "on")
+      _rooms = House.rooms(house)
+      sent()
+      :ok = Chat.say(chat, "Turn it off", "home/the-snug")
+      television = "home/the-snug/television"
+      calls(asked(), [press("home/the-snug", television, ["menu", "power_off"])])
+      question = List.last(until(:asking).lines)
+      assert Words.question(question) == "Menu, Off on Television in The Snug?"
+      assert sent() == []
+      :ok = Chat.answer(chat, question.id, :yes)
+      press_all(chat)
+      assert [%{content: "Taken: 2 of 2."}] = results(asked())
+    end
   end
 
   describe "a light, a plug and a group" do
@@ -2168,6 +2189,26 @@ defmodule Orac.ChatTest do
       end
 
       assert [%{service: "switch.turn_off", entity: "switch.barn_freezer"}] = sent()
+    end
+
+    # The person wants it to start again, so its Off by itself is not all of that.
+    test "success: a question for an Off and an On stays when it goes off by itself", %{
+      house: house,
+      chat: chat
+    } do
+      say(house, {:state, "switch.barn_freezer", switched("switch.barn_freezer", "on")})
+      :ok = Chat.say(chat, "Start the freezer again", "home/the-barn")
+      again = press("home/the-barn", "home/the-barn/freezer", ["power_off", "power_on"])
+      calls(asked(), [again])
+      question = List.last(until(:asking).lines)
+      assert Words.question(question) == "Off, On on Freezer in The Barn?"
+      say(house, {:state, "switch.barn_freezer", switched("switch.barn_freezer", "off")})
+      _rooms = House.rooms(house)
+      assert %{state: :asking} = Chat.open(chat)
+      :ok = Chat.answer(chat, question.id, :yes)
+      press_all(chat)
+      assert [%{content: "Taken: 2 of 2."}] = results(asked())
+      assert List.last(sent()).service == "switch.turn_on"
     end
 
     test "success: nobody is asked for a yes that changes nothing", %{chat: chat} do

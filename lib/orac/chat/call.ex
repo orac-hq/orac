@@ -248,6 +248,20 @@ defmodule Orac.Chat.Call do
     end
   end
 
+  @doc """
+  The way that a question about it can have, `:on` or `:off`. It is `nil` too when the call has any other key, eg an Off and `Menu`. A yes
+  is for all of its keys, so the question then has to name each one (`text/1`).
+  """
+  @spec way_in_question(t()) :: :on | :off | nil
+  def way_in_question(%{act: :press, keys: keys} = call) do
+    case Enum.uniq_by(keys, &way(%{call | keys: [&1]})) do
+      [_key] -> way(call)
+      _more -> nil
+    end
+  end
+
+  def way_in_question(call), do: way(call)
+
   defp turns_on?(%{act: :press, keys: keys, device: %{state: state}}),
     do: :power_on in keys or (:power in keys and state == :off)
 

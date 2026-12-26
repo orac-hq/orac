@@ -125,7 +125,7 @@ defmodule Orac.Chat.Aloud do
 
   defp after_no([call | _] = calls, rooms) do
     off? = Enum.all?(calls, &Call.off?(&1, rooms))
-    [Words.after_no(Call.way(call), off?) <> "."]
+    [Words.after_no(Call.way_in_question(call), off?) <> "."]
   end
 
   # ---- What is true after a call

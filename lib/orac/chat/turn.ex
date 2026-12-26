@@ -263,12 +263,14 @@ defmodule Orac.Chat.Turn do
   def together(%{person: {:page, _room_id}} = turn, call), do: {[call], turn}
 
   def together(turn, call) do
-    case Enum.find([&Call.room_off?/1, &Call.plug_off?/1], & &1.(call)) do
+    only_off? = fn call, kind? -> kind?.(call) and Call.way_in_question(call) == :off end
+
+    case Enum.find([&Call.room_off?/1, &Call.plug_off?/1], &only_off?.(call, &1)) do
       nil ->
         {[call], turn}
 
-      same? ->
-        also? = &(same?.(&1) and Call.asks?(&1, turn.person))
+      kind? ->
+        also? = &(only_off?.(&1, kind?) and Call.asks?(&1, turn.person))
         {same, others} = Enum.split_with(turn.calls, also?)
         {[call | same], %{turn | calls: others}}
     end

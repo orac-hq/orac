@@ -820,6 +820,26 @@ defmodule Orac.Chat.CallTest do
           do: assert({tile, Call.way(push(tile, rooms))} == {tile, way})
     end
 
+    # Else a person who says yes to an Off lets out a key that they have not heard of.
+    test "invariant: a question says only on or off when each key of the call does that", %{
+      rooms: rooms
+    } do
+      for {keys, way} <- [
+            {["power_on"], :on},
+            {["power_off"], :off},
+            {["power_off", "power_off"], :off},
+            {["power_off", "Good bye"], :off},
+            {["record"], nil},
+            {["record", "power_off"], nil},
+            {["power_on", "power_off"], nil},
+            {["power_off", "volume_up", "volume_up"], nil}
+          ],
+          do: assert({keys, Call.way_in_question(press(keys, rooms))} == {keys, way})
+
+      for {tile, way} <- [{"watch", nil}, {"evening", :off}, {"off", :off}],
+          do: assert({tile, Call.way_in_question(push(tile, rooms))} == {tile, way})
+    end
+
     test "success: only the tile Off is for the whole room", %{rooms: rooms} do
       for {tile, whole?} <- [{"watch", false}, {"evening", false}, {"off", true}],
           do: assert({tile, Call.room_off?(push(tile, rooms))} == {tile, whole?})
