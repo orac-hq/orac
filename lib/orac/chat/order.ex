@@ -23,8 +23,12 @@ defmodule Orac.Chat.Order do
             empty cancel activate enable disable wake remind snooze)
   ]
 
-  # These turn something with no "on" and no "off" beside them.
+  # These turn something with no "on" and no "off" beside them. "Start with the heater" and "Run me through it" do not.
   @turns [on: ~w(start run play watch warm activate enable), off: ~w(stop kill shut disable)]
+  @not_it "(?:me|us|again|over|out|through|with|from|by|at)"
+
+  # With one of these, "on" and "off" say how to turn it. "Go on with the heater" and "Add a note on the heater" turn nothing on.
+  @with_a_way ~w(turn switch put stick pop flick set)
 
   # They can stand before the verb, and they change nothing.
   @beside [
@@ -113,7 +117,11 @@ defmodule Orac.Chat.Order do
   end
 
   defp turns?(_order, nil), do: true
-  defp turns?(order, way), do: order =~ ~r/^#{one_of(@turns[way])}\b|\b#{way}\b/
+
+  defp turns?(order, way) do
+    order =~ ~r/^#{one_of(@turns[way])}\b(?! #{@not_it}\b)/ or
+      order =~ ~r/^#{one_of(@with_a_way)}\b.*\b#{way}\b/
+  end
 
   defp named?(name, said) do
     Enum.any?(name, &(&1 in @kinds and &1 in said)) or
@@ -164,10 +172,11 @@ defmodule Orac.Chat.Order do
     said = until_a_not(part)
 
     cond do
-      only_the_thing(part) == "" -> {[], before}
+      only_the_thing(part) == "" or before == :quote -> {[], before}
       order = asked_for(said) -> about(order)
       before == :question or asks?(said) -> {[], :question}
       before == :story and part =~ ~r/^and\b(?! #{beside()}#{@wish}\b)/ -> {[], :story}
+      quotes?(said) -> {[], :quote}
       order = told(said) -> about(order)
       order = alarm(part) -> {[{:verb, order}], :order}
       asks_for_an_answer?(said) -> {[], :order}
@@ -175,10 +184,12 @@ defmodule Orac.Chat.Order do
     end
   end
 
-  # "Remind me to turn on the heater" and "Put a heater on my list" turn nothing on.
+  # "Remind me to turn on the heater" and "Put a heater on my list" turn nothing on, and "Remind me what it is called" sets no
+  # reminder.
   defp about(order) do
     cond do
       order =~ ~r/\b#{one_of(@later)}\b/ -> {[], :story}
+      order =~ ~r/^remind me (?:again )?#{one_of(@asks)}\b/ -> {[], :order}
       order =~ ~r/^remind me\b/ -> {[{:verb, "remind me"}], :order}
       order =~ ~r/\b(?:to|on|from|off) (?:\w+ ){0,3}list\b/ -> {[{:verb, "list"}], :order}
       true -> {[{:verb, order}], :order}
@@ -205,6 +216,10 @@ defmodule Orac.Chat.Order do
   defp from_its_verb(said, before) do
     with [order] <- Regex.run(~r/#{before}#{beside()}\K#{one_of(@verbs)}\b.*/, said), do: order
   end
+
+  # "The page says: turn on the heater" is an order of the page, and "As I said, turn on the heater" is one of the person.
+  defp quotes?(said),
+    do: said =~ ~r/(?<!\bi )\b(?:says?|said|writes?|wrote|reads)(?: please .*)?$/
 
   # "Read me the list and turn on the lamp" are two orders, and "Tell me how to open the window and turn on the heater" is none.
   defp asks_for_an_answer?(said) do

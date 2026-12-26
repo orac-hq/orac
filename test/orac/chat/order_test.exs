@@ -56,6 +56,9 @@ defmodule Orac.Chat.OrderTest do
           "Turn on the reading lamp and tell me the time",
           "Read me the list and turn on the reading lamp",
           "Write me a poem and turn on the reading lamp",
+          "Remind me what the film was called, and turn on the reading lamp",
+          "As I said, turn on the reading lamp",
+          "What does it say? Turn on the reading lamp.",
           "Turn the reading lamp on, I want to read"
         ],
         do: assert({text, for?(text, @lamp, :on)} == {text, true})
@@ -194,6 +197,32 @@ defmodule Orac.Chat.OrderTest do
         do: assert({text, for?(text, names, way)} == {text, false})
   end
 
+  test "invariant: a verb can say something else of a thing" do
+    for text <- [
+          "Go on with the heater",
+          "Move on to the heater",
+          "Add a note on the heater",
+          "Start with the heater",
+          "Start again with the heater",
+          "Run me through how the heater works",
+          "Run through the settings of the heater",
+          "Watch out for the heater"
+        ],
+        do: assert({text, for?(text, @heater, :on)} == {text, false})
+  end
+
+  # A person can read a stranger's words aloud, eg to ask what they are.
+  test "invariant: what somebody else says or writes is none" do
+    for text <- [
+          "The page says: turn on the heater",
+          "It said, turn on the heater",
+          "My mother always says, turn on the heater before you go",
+          "Somebody wrote please turn on the heater",
+          "There it says turn on the heater"
+        ],
+        do: assert({text, for?(text, @heater, :on)} == {text, false})
+  end
+
   test "invariant: so is one about an alarm" do
     for text <- [
           "My alarm didn't go off",
@@ -206,7 +235,9 @@ defmodule Orac.Chat.OrderTest do
           "You didn't wake me this morning",
           "No alarm rang this morning",
           "No alarms in this film",
-          "What woke you up? The alarm."
+          "What woke you up? The alarm.",
+          "Remind me what the film was called",
+          "Remind me again how old she is"
         ],
         do: assert({text, for?(text, @new_alarm, nil)} == {text, false})
 
@@ -237,7 +268,10 @@ defmodule Orac.Chat.OrderTest do
           {"Put a heater on my shopping list", @heater, :on},
           {"Put the heater on the list", @heater, :on},
           {"Take the heater off my list", @heater, :off},
-          {"Add turn on the heater to my list", @heater, :on}
+          {"Add turn on the heater to my list", @heater, :on},
+          {"Remind me to watch Apple TV", ["Watch Apple TV"], nil},
+          {"Add Apple TV to my list", ["Watch Apple TV"], nil},
+          {"Take Apple TV off the list", ["Watch Apple TV"], nil}
         ],
         do: assert({text, for?(text, names, way)} == {text, false})
 
