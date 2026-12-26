@@ -81,6 +81,21 @@ defmodule Orac.Voice.LoudnessTest do
   end
 
   # With all steps of the last 2.5 seconds, it would be 5.5 dB less.
+  # With the wake word right before the command, there is no moment before it in which a television could be heard.
+  test "success: when it was quiet for a quarter of a second after the first word, nothing was there to fill that pause" do
+    for {pause, how_sure} <- [{24, :probably}, {30, :perhaps}] do
+      said = [{@person, 160}, {@person - 12, 50}, {@room, pause}, {@person - 12, 180}]
+      assert {pause, now(said)} == {pause, {:quieter, how_sure}}
+    end
+  end
+
+  # In half a second of a sentence there is no pause yet, and that is no sign of a television.
+  test "success: what filled the pauses of the person is known only after a second in which they can have made one" do
+    said = [{@person, 100}, {@person - 12, 50}, {@room, 12}]
+    assert now(said ++ [{@person - 12, 180}]) == {:quieter, :perhaps}
+    assert now(said ++ [{@person - 12, 195}]) == {:quieter, :probably}
+  end
+
   test "success: the pauses between short words are no sign that something quieter goes on" do
     list = List.flatten(List.duplicate([{@room, 60}, {@person, 24}], 10))
     assert at_each_step([{@room, 50}, {@person, 100}] ++ list) == [nil]

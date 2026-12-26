@@ -418,6 +418,21 @@ defmodule Orac.Voice.EarTest do
       assert_in_delta at, 6.0 + 0.9, 0.06
     end
 
+    # Right after the wake word, there is no quiet before the first word. So only the pause shows that no television is there.
+    test "success: somebody who speaks at once can say one more thing softly after a pause" do
+      sound = speech(1.5) <> quiet(0.4) <> softer(4, 1.5) <> quiet(2)
+      {_ear, [{1, at, _sound}]} = until_asked(quick(takes: nil), sound)
+      assert_in_delta at, 3.4 + 0.9, 0.06
+
+      {ear, first} = asks_after(quick(), sound)
+      {ear, []} = Ear.words(ear, 1, {:ok, "Turn off the heaters downstairs."})
+      {ear, [{2, more, asked}]} = until_asked(ear, rest(sound, first))
+      assert asked == until(sound, first + more)
+
+      assert {_ear, []} =
+               Ear.words(ear, 2, {:ok, "Turn off the heaters downstairs. No, just the"})
+    end
+
     test "success: after a few words, the command is over. The ear has heard all of the sound for that" do
       sound = quiet(0.5) <> speech(1) <> softer(3, 6)
       {ear, [{1, at, asked}]} = until_asked(quick(), sound)

@@ -45,8 +45,12 @@ defmodule Orac.Voice.Loudness do
   @as_loud_as_before 6
 
   # What filled each pause of the command. The quietest pause was louder than the room, but this is the quietest moment of it.
+  # A person who has not made a pause yet speaks in each moment too. So this needs a second to look at, and it is nothing when it
+  # was quiet for a quarter of a second.
   @nearly_the_quietest 5
   @above_the_quietest_pause 12
+  @time_for_a_pause 100
+  @a_pause 25
 
   # What is around a command. A part of it comes with it on each side, because a person can begin and end softly.
   @near_the_loudest 6
@@ -243,19 +247,26 @@ defmodule Orac.Voice.Loudness do
   # silence.
   defp loudest_of_what_was_there(loudness) do
     {began, before} = before_the_first_word(loudness)
-
-    quietest_pause =
-      loudness.powers
-      |> Enum.drop(@while)
-      |> Enum.reverse()
-      |> Enum.drop(began)
-      |> quietest_moment()
+    command = loudness.powers |> Enum.drop(@while) |> Enum.reverse() |> Enum.drop(began)
+    quietest_pause = quietest_moment(command)
 
     cond do
       before > @silence -> before
+      length(command) < @time_for_a_pause -> @silence
       quietest_pause <= loudness.quietest + @nearly_the_quietest -> @silence
+      quiet_since?(loudness, began) -> @silence
       true -> quietest_pause + @above_the_quietest_pause
     end
+  end
+
+  # Whether it was quiet for a moment after so many steps. A person can say one more thing softly after that.
+  defp quiet_since?(loudness, began) do
+    loudness.levels
+    |> Enum.take(loudness.count - began)
+    |> Enum.chunk_by(&(&1 < loudness.quietest + @near_the_quietest))
+    |> Enum.any?(fn [level | _] = levels ->
+      level < loudness.quietest + @near_the_quietest and length(levels) >= @a_pause
+    end)
   end
 
   # After how many steps the command began, and how loud something can be now that sounded before it.
