@@ -620,6 +620,30 @@ defmodule Orac.Chat.PromptTest do
       end
     end
 
+    # Else the person hears only what the web says, and nobody tells them that no alarm is set.
+    test "success: by voice, Claude hears that it cannot do what needs that answer" do
+      [page, voice] =
+        for medium <- [:page, :voice],
+            %{name: "search", description: words, input_schema: schema} <- Prompt.tools(medium),
+            do: {words, schema.properties}
+
+      {words, %{more_to_answer: %{description: more}}} = voice
+
+      assert words =~
+               "You never see that answer. So you cannot set an alarm or a timer for a time that the search finds"
+
+      assert more =~ "something that needs what the search finds, eg \"and set a timer for that\""
+
+      {words, fields} = page
+      refute words =~ "You never see that answer."
+      refute Map.has_key?(fields, :more_to_answer)
+
+      assert %{content: content} = result(:search_comes, :voice)
+
+      assert content =~
+               "So now answer only the other part of the message, with no word about the search."
+    end
+
     test "success: a new conversation has what the page shows, and nothing of a message that went wrong" do
       freezer = %{room: "Kitchen", device: "Freezer", goes_off: [], text: "Off", way: :off}
       ask = Map.merge(freezer, %{kind: :ask, on?: true, answer: :yes})

@@ -155,8 +155,10 @@ defmodule Orac.Chat.Prompt do
     pushed:
       "It is on its way, and the app shows the person when it is done. That can take 20 seconds.",
     more: nil,
+    more_than_a_search: nil,
     unheard: "",
     after_all: "",
+    unsaid: "",
     search: """
      After
       a search, the app asks the person before each button that you press for the same message, and before
@@ -246,12 +248,17 @@ defmodule Orac.Chat.Prompt do
     more:
       "Whether the message also asks for something that this call does not do, eg \"what time is it?\" or \"tell me a " <>
         "joke\". Then you get another turn, and you answer that there.",
+    more_than_a_search:
+      "Whether the message also asks for something else, eg \"what time is it?\", or for something that needs what the " <>
+        "search finds, eg \"and set a timer for that\" or \"and wake me then\". Then you get another turn, and you answer " <>
+        "that there.",
     search: """
      Do not
       ask the person whether to search: the app does that itself, and it says itself what it finds.\
     """,
     how_it_searches:
-      "The app asks the person first, if it has to, and it says the answer itself.",
+      "The app asks the person first, if it has to, and it says the answer itself. You never see that answer. So you cannot " <>
+        "set an alarm or a timer for a time that the search finds: tell them that in your other turn.",
     found: """
     Somebody hears your answer, and sees no screen. So write one sentence, or two short ones when the
     question needs them, with 40 words at most in all, in the language of the question. Leave out what
@@ -612,7 +619,7 @@ defmodule Orac.Chat.Prompt do
             "news, results, prices, opening hours, trains, or the weather in another place, and when you are not sure of a " <>
             "fact. What you know well, answer yourself. #{words.how_it_searches}",
         input_schema:
-          with_more(words, %{
+          with_more(%{more: words.more_than_a_search}, %{
             type: "object",
             properties: %{
               question: %{
@@ -1149,8 +1156,8 @@ defmodule Orac.Chat.Prompt do
 
   defp words(:search_comes),
     do:
-      "The app does this when you are done. It asks the person first, if it has to, and it says itself what it finds. " <>
-        "So say nothing about it."
+      "The app itself says what the search finds, after your answer, and it asks the person first, if it has to. You never " <>
+        "see it. So now answer only the other part of the message, with no word about the search."
 
   defp words({:refused, reason}), do: "Nothing went out. #{refusal(reason)}"
   defp words({:wrong, why}), do: "Nothing went out. #{why}"
