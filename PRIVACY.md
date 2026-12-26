@@ -35,9 +35,15 @@ This goes there only when Claude needs it for your message. It then stays in tha
 - what is on your shopping list
 - your timers, and your alarms with their rooms
 
-**The sound of your voice never goes there.** But a voice device can take the words of a film, or of another person, for yours. Then those words go there.
+This never goes there:
 
-A room that you only hide in your browser goes there too. A room or a thing with the line `show: no` in [its file](docs/files.md#a-device-device) does not.
+- the sound of your voice
+- who is at home, your town, and the addresses in your home network
+- your passwords, and what you type on a TV
+- the pictures of your cameras
+- a room or a thing with the line `show: no` in [its file](docs/files.md#a-device-device)
+
+But your words and the names in your house go there as they are, eg a name with your street in it. A voice device can also take the words of a film, or of another person, for yours. Then those words go there. A room that you only hide in your browser goes there too.
 
 When Orac searches the web, Claude writes a question for that. It can have what you wrote, eg your town, but Orac adds nothing about your home. It goes to Anthropic as a message of its own, with the time, the date, your time zone and your country. Other companies search the web for Anthropic, so they can get the words of that search. [Anthropic's list](https://www.anthropic.com/subprocessors) names them.
 
