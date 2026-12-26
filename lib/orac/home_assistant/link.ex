@@ -30,12 +30,13 @@ defmodule Orac.HomeAssistant.Link do
   alias Orac.{HomeAssistant, JsonRequest, JsonSocket}
   alias Orac.HomeAssistant.{Inventory, SignIn, Wire}
 
-  # In milliseconds. Home Assistant counts a refused sign-in as an attack, so the link waits longer
-  # after one. After a start of Home Assistant, the devices come one after the other, so the link waits
-  # a moment for more names. One push of a person there can change many entries of a list, so it also waits
-  # before it asks for the lists again. Home Assistant can answer before it has loaded its voice assistants, and refuses the
-  # question about them until then.
+  # In milliseconds. A server that hangs must not hold the link, so it gives up soon and tries again. Home Assistant counts a
+  # refused sign-in as an attack, so the link waits longer after one. After a start of Home Assistant, the devices come one
+  # after the other, so the link waits a moment for more names. One push of a person there can change many entries of a list, so
+  # it also waits before it asks for the lists again. Home Assistant can answer before it has loaded its voice assistants, and
+  # refuses the question about them until then.
   @timing %{
+    connect: 3_000,
     retry: 2_000,
     retry_after_refusal: 60_000,
     ping: 5_000,
@@ -255,7 +256,7 @@ defmodule Orac.HomeAssistant.Link do
   # sign in.
   defp connect(state) do
     with {:ok, _token} <- state.token.(),
-         {:ok, socket} <- JsonSocket.start_link(state.url) do
+         {:ok, socket} <- JsonSocket.start_link(state.url, state.timing.connect) do
       %{
         state
         | socket: socket,

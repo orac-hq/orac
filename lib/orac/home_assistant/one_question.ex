@@ -9,7 +9,7 @@ defmodule Orac.HomeAssistant.OneQuestion do
   alias Orac.HomeAssistant.Wire
   alias Orac.JsonSocket
 
-  # In milliseconds, for each word of Home Assistant.
+  # In milliseconds, for the connection and for each word of Home Assistant.
   @patience 3_000
 
   @spec ask(url :: String.t(), token :: String.t(), type :: String.t()) ::
@@ -25,7 +25,7 @@ defmodule Orac.HomeAssistant.OneQuestion do
   defp open(url, token, question) do
     Process.flag(:trap_exit, true)
 
-    with {:ok, socket} <- JsonSocket.start_link(url) do
+    with {:ok, socket} <- JsonSocket.start_link(url, @patience) do
       answer = hear(socket, token, question)
       Process.exit(socket, :kill)
       answer

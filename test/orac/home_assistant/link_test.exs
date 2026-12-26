@@ -936,7 +936,9 @@ defmodule Orac.HomeAssistant.LinkTest do
     on = Keyword.get(opts, :on, :port)
     url = Server.start(Keyword.get(opts, :states, states), on, Keyword.get(opts, :lists, %{}))
     token = Keyword.get(opts, :token, fn -> {:ok, Server.token()} end)
-    timing = Keyword.get(opts, :timing, @quick)
+
+    # Beside many other tests, the server can take some seconds. With a clock that stands still, the link never tries again.
+    timing = [connect: 30_000] ++ Keyword.get(opts, :timing, @quick)
     owner = Keyword.get(opts, :owner, self())
     plans = Keyword.get(opts, :plans, [den()])
     link = [name: link(), owner: owner, plans: fn -> plans end]

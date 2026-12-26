@@ -10,6 +10,9 @@ defmodule Orac.JsonSocketTest do
   @text 1
   @ping 9
 
+  # Beside many other tests, a server can take some seconds for its yes.
+  @patience 30_000
+
   setup do
     Process.flag(:trap_exit, true)
     :ok
@@ -73,7 +76,8 @@ defmodule Orac.JsonSocketTest do
           say(server, "HTTP/1.1 502 Bad Gateway\r\ncontent-length: 0\r\n\r\n")
         end)
 
-      assert JsonSocket.start_link(url) == {:error, "its answer was the status 502"}
+      assert JsonSocket.start_link(url, @patience) ==
+               {:error, "its answer was the status 502"}
     end
 
     test "failure: is not there gives the reason" do
@@ -81,12 +85,12 @@ defmodule Orac.JsonSocketTest do
       {:ok, port} = :inet.port(door)
       :gen_tcp.close(door)
       closed = %Mint.TransportError{reason: :econnrefused}
-      assert JsonSocket.start_link("ws://127.0.0.1:#{port}/") == {:error, closed}
+      assert JsonSocket.start_link("ws://127.0.0.1:#{port}/", @patience) == {:error, closed}
     end
 
     test "failure: says nothing holds the caller only for a while" do
       url = serve(fn _server, _yes -> Process.sleep(:infinity) end)
-      assert JsonSocket.start_link(url) == {:error, %Mint.TransportError{reason: :timeout}}
+      assert JsonSocket.start_link(url, 50) == {:error, %Mint.TransportError{reason: :timeout}}
     end
   end
 
@@ -105,7 +109,7 @@ defmodule Orac.JsonSocketTest do
   end
 
   defp connect(talk) do
-    {:ok, socket} = JsonSocket.start_link(serve(talk))
+    {:ok, socket} = JsonSocket.start_link(serve(talk), @patience)
     socket
   end
 

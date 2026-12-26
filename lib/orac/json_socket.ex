@@ -13,12 +13,13 @@ defmodule Orac.JsonSocket do
   alias Mint.{HTTP, WebSocket}
   alias Orac.OwnConnection
 
-  # In milliseconds. The caller waits for the start, and a server that hangs must not hold it for long.
-  @patience 3_000
-
-  @spec start_link(String.t()) :: {:ok, pid()} | {:error, term()}
-  def start_link(url) do
-    with {:error, {:shutdown, reason}} <- GenServer.start_link(__MODULE__, {url, self()}),
+  @doc """
+  Opens the connection. The caller waits for it, but no longer than its `patience`, in milliseconds, because a server can hang.
+  """
+  @spec start_link(String.t(), patience :: pos_integer()) :: {:ok, pid()} | {:error, term()}
+  def start_link(url, patience) do
+    with {:error, {:shutdown, reason}} <-
+           GenServer.start_link(__MODULE__, {url, self(), patience}),
          do: {:error, reason}
   end
 
@@ -27,8 +28,8 @@ defmodule Orac.JsonSocket do
   def send_message(socket, message), do: GenServer.cast(socket, {:send, message})
 
   @impl true
-  def init({url, owner}) do
-    case open(URI.parse(url), now() + @patience) do
+  def init({url, owner, patience}) do
+    case open(URI.parse(url), now() + patience) do
       {:ok, conn, ref, websocket, first} ->
         state = %{owner: owner, conn: conn, ref: ref, websocket: websocket}
         {:ok, state, {:continue, {:read, first}}}
