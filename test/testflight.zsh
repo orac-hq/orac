@@ -59,6 +59,12 @@ if [[ $action == test ]]; then
   mkdir -p $given[-derivedDataPath]
   touch $given[-derivedDataPath]/built
   [[ $wrong != red ]] || exit 65
+elif [[ $action == archive && $wrong == platform ]]; then
+  # Its advice begins with a tab, and has an empty line in it.
+  print 'xcodebuild: error: Unable to find a destination matching the provided destination specifier:'
+  print '\t\t{ generic:1, platform:iOS }\n\n\tIneligible destinations for the "Orac" scheme:\n\t\t{ platform:iOS, error:iOS 27.2 is not installed. }\n'
+  print 'much that nobody wants to read'
+  exit 70
 elif [[ $action == archive ]]; then
   app=$given[-archivePath]/Products/Applications/Orac.app
   id=com.example.orac
@@ -151,6 +157,11 @@ print red >$XCODE/wrong
 refused "an app does not go out when one of its tests fails" "WayTests/testTheWay(): the list is empty" $send
 is "$(asked | cut -d' ' -f1 | xargs)" test "Xcode does not even make it"
 is "$(grep -c 'nobody wants to read' $folder/out)" 0 "a person sees nothing of the app's own log"
+
+forget
+print platform >$XCODE/wrong
+refused "when Xcode has nothing to build for a phone, a person sees what is missing" "iOS 27.2 is not installed" $send
+is "$(grep -c 'nobody wants to read' $folder/out)" 0 "and nothing else either"
 
 for wrong_app in \
   "tests:this is the app for tests" \

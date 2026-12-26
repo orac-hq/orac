@@ -64,9 +64,10 @@ xcode() {
 # log too, in the middle of a line.
 errors() {
   LC_ALL=C awk '
-    function show() { if (text != "" && !shown[text]++) printf "%s", text; text = "" }
+    function show() { if (text != "" && !shown[text]++) printf "%s", text; text = empty = "" }
     /^([^ ]+: |\/.*: )?(fatal )?error: / { show(); text = $0 "\n"; next }
-    text != "" && /^ / { text = text $0 "\n"; next }
+    text != "" && /^[ \t]/ { text = text empty $0 "\n"; empty = ""; next }
+    text != "" && $0 == "" { empty = empty "\n"; next }
     { show() }
     END { show() }
   ' $1
