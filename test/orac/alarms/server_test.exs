@@ -2,6 +2,7 @@ defmodule Orac.Alarms.ServerTest do
   use ExUnit.Case, async: true
 
   import ExUnit.CaptureLog
+  import Orac.HouseCase, only: [log_from: 2]
 
   alias Orac.Alarms.{Alarm, Ring, Server}
   alias Orac.{TestClock, TestFolder, TestPuck}
@@ -214,6 +215,64 @@ defmodule Orac.Alarms.ServerTest do
       assert %{"new puck" => %{device: "new puck"}} = Server.book(server).rings
     end
 
+    # Somebody has put other software on it, for example.
+    test "failure: when Home Assistant refuses it for one device, another one in the room rings at once",
+         context do
+      server = start_two(context, _refuses = "puck")
+      set(server, @seven)
+      pass(server, @until_seven)
+      assert [{"puck", :refused}, {"second puck", :rings}] = rung()
+      assert %{"second puck" => %{room: "loft"}} = Server.book(server).rings
+
+      pass(server, @an_hour)
+      assert rung() == []
+    end
+
+    test "failure: when the other one refuses it too, the own one rings as soon as it is back",
+         context do
+      server = start_two(context, _refuses = "second puck")
+      set(server, @seven)
+      says(context, second_there() ++ TestPuck.away())
+
+      log = TestPuck.log_of([server], fn -> pass(server, @until_seven) end)
+      assert rung() == [{"second puck", :refused}]
+      assert %{"puck" => %{device: "puck", rang: nil}} = Server.book(server).rings
+      assert log =~ ~s(Home Assistant did not start its timer: "failed_to_handle")
+
+      says(context, second_there() ++ TestPuck.states(here: "2026-02-04T07:00:05+00:00"))
+      pass(server, 10_000)
+      assert rung() == [{"puck", :rings}]
+    end
+
+    defp start_two(context, refuses) do
+      test = self()
+      second = TestPuck.device(%{device: "second puck", satellite: "assist_satellite.second"})
+      says(context, second_there() ++ TestPuck.states())
+
+      start(context,
+        devices: fn -> {:ok, [TestPuck.device(), second]} end,
+        intent: fn
+          "HassStartTimer", _fields, ^refuses ->
+            send(test, {:rung, refuses, :refused})
+            {:error, "failed_to_handle"}
+
+          "HassStartTimer", _fields, device ->
+            send(test, {:rung, device, :rings})
+            {:ok, %{}}
+        end
+      )
+    end
+
+    defp second_there, do: [%{"entity_id" => "assist_satellite.second", "state" => "idle"}]
+
+    defp rung do
+      receive do
+        {:rung, device, what} -> [{device, what} | rung()]
+      after
+        0 -> []
+      end
+    end
+
     # Orac does not change the volume, so only the log can say why nobody heard it.
     test "failure: when the sound of the device is off, the log says so", context do
       server = start(context)
@@ -305,6 +364,45 @@ defmodule Orac.Alarms.ServerTest do
       pass(server, 1)
       assert_received {:intent, "HassStartTimer", _fields, "puck"}
       assert Server.book(server).alarms == []
+    end
+  end
+
+  describe "the log" do
+    setup do: log_from(Server, :info)
+
+    test "invariant: it says what becomes of an alarm, and nothing of the time or the room",
+         context do
+      server = start(context)
+
+      log =
+        TestPuck.log_of([server], fn ->
+          set(server, @seven)
+          pass(server, @until_seven)
+          Server.stop_ring(server, "puck", nil)
+        end)
+
+      assert log =~ "Alarms: 0 before, and 1 now"
+      assert log =~ "An alarm rings"
+      assert log =~ "Somebody has stopped an alarm"
+      refute log =~ ~r/07:00|loft/i
+    end
+
+    # With the wake word, for example. A word to Orac can come after that.
+    test "success: it says once that somebody has stopped a ring, also when they did it at the device",
+         context do
+      server = start(context)
+      set(server, @seven)
+
+      log =
+        TestPuck.log_of([server], fn ->
+          pass(server, @until_seven)
+          says(context, TestPuck.states(rang: "2026-02-04T07:00:09+00:00"))
+          pass(server, 15_000)
+          Server.stop_ring(server, "puck", nil)
+        end)
+
+      assert [_before, _after_it] = String.split(log, "Somebody has stopped an alarm")
+      assert %{"puck" => %{over?: true}} = Server.book(server).rings
     end
   end
 

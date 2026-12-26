@@ -31,7 +31,7 @@ defmodule Orac.Alarms.RingTest do
       for {says, what} <- [
             {[], :ring},
             {[ringing: "on", rang: "2026-02-04T07:00:01+00:00"], :rings},
-            {stopped, :over},
+            {stopped, :stopped},
             {[here: "2026-02-04T07:00:05+00:00"], :ring}
           ],
           do: assert({says, what_now(asked, TestPuck.states(says), 1)} == {says, what})
@@ -52,7 +52,12 @@ defmodule Orac.Alarms.RingTest do
 
     test "success: when somebody has stopped it, it is over" do
       stopped = TestPuck.states(rang: "2026-02-04T07:00:09+00:00")
-      assert what_now(rung(), stopped, 1) == :over
+      assert what_now(rung(), stopped, 1) == :stopped
+    end
+
+    test "success: after 15 minutes, a device stops by itself, and nobody has done it" do
+      stopped = TestPuck.states(rang: "2026-02-04T07:15:01+00:00")
+      assert what_now(rung(), stopped, 15) == :over
     end
 
     test "success: with nothing to see, it is over after 15 minutes, because the device has stopped by itself" do
@@ -78,7 +83,38 @@ defmodule Orac.Alarms.RingTest do
 
       ring = Ring.asked(rung(), @puck, Ring.states(rings), @seven)
       stopped = TestPuck.states(here: back, rang: "2026-02-04T07:05:00+00:00")
-      assert what_now(ring, stopped, 5) == :over
+      assert what_now(ring, stopped, 5) == :stopped
+    end
+
+    # Home Assistant keeps an entity in its list that the device does not have any more. It never changes.
+    test "failure: a part that Home Assistant did not reach before the ring says nothing" do
+      old_part = %{
+        "entity_id" => "number.puck_old",
+        "state" => "unavailable",
+        "last_changed" => "2026-02-01T10:00:00+00:00"
+      }
+
+      puck = TestPuck.device(%{steady: ["number.puck_old" | @puck.steady]})
+      states = &Ring.states([old_part | TestPuck.states(&1)])
+      ring = Ring.asked(new(), puck, states.([]), @seven)
+
+      for {says, what} <- [
+            {[here: "2026-02-04T07:04:00+00:00"], :ring},
+            {[rang: "2026-02-04T07:00:09+00:00"], :stopped},
+            {[], :wait}
+          ],
+          do: assert({says, Ring.what_now(ring, puck, states.(says), minutes(5))} == {says, what})
+    end
+
+    # Its parts come back one after the other. When its switch comes last, nobody has turned it off.
+    test "failure: a switch that Home Assistant did not reach before the ring does not say that somebody has stopped it" do
+      [satellite, speaker, timers, switch | steady] = TestPuck.states()
+      not_yet = %{switch | "state" => "unavailable"}
+      states = Ring.states([satellite, speaker, timers, not_yet | steady])
+      there = TestPuck.states(rang: "2026-02-04T07:00:01+00:00")
+
+      assert new() |> Ring.asked(@puck, states, @seven) |> what_now(there, 1) == :wait
+      assert new() |> Ring.asked(@puck, states, nil) |> what_now(there, 1) == :ring
     end
 
     test "success: a person who only changes one thing of the device has not lost its power" do
@@ -124,6 +160,21 @@ defmodule Orac.Alarms.RingTest do
       assert Ring.device(new(), [@puck, %{@new | room: "attic"}], @there) == @puck
       assert Ring.device(new(), [@puck], @there) == @puck
       assert Ring.device(new(), [], @there) == nil
+    end
+
+    # Home Assistant can refuse the ring for the first one.
+    test "success: the others in the room come after it, and one that is away is none of them" do
+      there = Map.merge(@there, Ring.states(TestPuck.states()))
+      attic = %{@new | device: "attic puck", room: "attic"}
+      away = %{@new | device: "old puck", satellite: "assist_satellite.old"}
+      devices = [attic, away, @new, @puck]
+
+      assert Ring.devices(new(), devices, there) == [@puck, @new]
+      assert Ring.devices(new(), devices, @there) == [@new]
+      assert Ring.devices(new(), [attic, away, @puck], @there) == [@puck]
+      assert Ring.devices(new(), [attic, away], there) == [away]
+      assert Ring.devices(%{new() | room: nil}, [%{@new | room: nil}, attic], there) == []
+      assert Ring.devices(rung(), devices, there) == [@puck]
     end
 
     # It lost its power while it rang. The person sleeps beside it, so it rings once more.

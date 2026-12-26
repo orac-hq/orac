@@ -2,7 +2,6 @@ defmodule Orac.AlarmsTest do
   use ExUnit.Case, async: true
 
   import ExUnit.CaptureLog
-  import Orac.HouseCase, only: [log_from: 2]
 
   alias Orac.Alarms
   alias Orac.Alarms.Server
@@ -1488,23 +1487,6 @@ defmodule Orac.AlarmsTest do
 
       assert wish(server, :list) == {:alarms, [thursday], []}
     end
-  end
-
-  test "invariant: the log says nothing of the time or the room", %{server: server} do
-    log_from(Server, :info)
-
-    log =
-      TestPuck.log_of([server, self()], fn ->
-        wish(server, :set, time: ~T[21:00:00])
-        pass(server, @an_hour)
-        wish(server, :snooze)
-        wish(server, :cancel)
-      end)
-
-    assert log =~ "Alarms: 0 before, and 1 now"
-    assert log =~ "An alarm rings"
-    assert log =~ "Somebody has stopped an alarm"
-    refute log =~ ~r/21:00|loft/i
   end
 
   test "failure: when something hangs, nobody knows whether an alarm is set" do

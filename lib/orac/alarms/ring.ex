@@ -14,7 +14,7 @@ defmodule Orac.Alarms.Ring do
   - `due`: when the alarm had to ring.
   - `rang`: when it rang last, or `nil`.
   - `seen`: when each entity of the device had changed last, before Orac asked for the ring, or while it rang. Home Assistant says
-    that, and its clock can be another one.
+    that, and its clock can be another one. An entity that it did not reach then is not here.
   - `over?`: whether nothing more is to do, eg because somebody has stopped it.
   - `tried?`: whether it could not ring at the first try. So the log says that only once.
   """
@@ -72,23 +72,32 @@ defmodule Orac.Alarms.Ring do
     }
 
   @doc """
-  The voice device that rings now, or `nil`. While the one of the alarm does not answer, it is another one in the same room, eg a new one
-  beside a broken one. After its ring, an alarm stays with its device. It is the same for an `Orac.Alarms.Alarm`.
-  """
-  @spec device(t() | Alarm.t(), [Inventory.voice_device()], states()) ::
-          Inventory.voice_device() | nil
-  def device(%{rang: %DateTime{}} = ring, devices, _states), do: Alarm.device(ring, devices)
+  The voice devices that can ring now, and the best one is the first: the one of the alarm, and then each other one in the same room, eg
+  a new one beside a broken one. While that room has one that answers, one that is away is not among them.
 
-  def device(alarm, devices, states) do
+  After its ring, an alarm stays with its device. It is the same for an `Orac.Alarms.Alarm`.
+  """
+  @spec devices(t() | Alarm.t(), [Inventory.voice_device()], states()) ::
+          [Inventory.voice_device()]
+  def devices(%{rang: %DateTime{}} = ring, devices, _states),
+    do: ring |> Alarm.device(devices) |> List.wrap()
+
+  def devices(alarm, devices, states) do
     own = Alarm.device(alarm, devices)
     %{room: room} = own || alarm
 
-    another =
-      if room != nil and away?(own, states),
-        do: Enum.find(devices, &(&1.room == room and not away?(&1, states)))
+    others =
+      for %{room: ^room} = device when room != nil <- devices,
+          device != own and not away?(device, states),
+          do: device
 
-    another || own
+    if others != [] and away?(own, states), do: others, else: List.wrap(own) ++ others
   end
+
+  @doc "The first one of these, or `nil`."
+  @spec device(t() | Alarm.t(), [Inventory.voice_device()], states()) ::
+          Inventory.voice_device() | nil
+  def device(alarm, devices, states), do: alarm |> devices(devices, states) |> List.first()
 
   @doc """
   What to do about it now.
@@ -96,13 +105,14 @@ defmodule Orac.Alarms.Ring do
   - `:ring`: the device has to ring, for the first time or once more.
   - `:rings`: it rings.
   - `:wait`: it is not there yet, or nothing says whether it still rings.
+  - `:stopped`: somebody has stopped it at the device.
   - `:over`: nothing more is to do.
   - `:too_late`: it has never rung, and an hour is over.
 
   `device` is the voice device of now, or `nil` when Home Assistant has none for it any more.
   """
   @spec what_now(t(), Inventory.voice_device() | nil, states(), now :: DateTime.t()) ::
-          :ring | :rings | :wait | :over | :too_late
+          :ring | :rings | :wait | :stopped | :over | :too_late
   def what_now(%{over?: true}, _device, _states, _now), do: :over
 
   def what_now(%{rang: nil} = ring, device, states, now) do
@@ -112,7 +122,7 @@ defmodule Orac.Alarms.Ring do
       ring.seen == %{} -> :ring
       # Orac has asked for it, and no answer came. It can have rung all the same.
       rings?(device, states) -> :rings
-      stopped?(device, states, ring) and since_then(device, states, ring) == :here -> :over
+      stopped?(device, states, ring) and since_then(device, states, ring) == :here -> :stopped
       true -> :ring
     end
   end
@@ -123,9 +133,9 @@ defmodule Orac.Alarms.Ring do
       away?(device, states) -> :wait
       rings?(device, states) -> :rings
       since_then(device, states, ring) == :away -> :ring
-      stopped?(device, states, ring) -> :over
-      just_now?(ring, now) -> :wait
-      true -> :over
+      not just_now?(ring, now) -> :over
+      stopped?(device, states, ring) -> :stopped
+      true -> :wait
     end
   end
 
@@ -138,6 +148,7 @@ defmodule Orac.Alarms.Ring do
     seen =
       for entity <- [device.ringing | device.steady],
           %{"last_changed" => changed} <- [states[entity]],
+          says(states, entity) != "unavailable",
           into: %{},
           do: {entity, changed}
 
@@ -160,8 +171,10 @@ defmodule Orac.Alarms.Ring do
   defp rings?(%{ringing: switch}, states), do: says(states, switch) == "on"
 
   # While it rings, only a person turns this switch off.
-  defp stopped?(%{ringing: switch}, states, ring),
-    do: says(states, switch) == "off" and changed?(switch, states, ring)
+  defp stopped?(%{ringing: switch}, states, %{seen: seen} = ring),
+    do:
+      is_map_key(seen, switch) and says(states, switch) == "off" and
+        changed?(switch, states, ring)
 
   # Whether the device was away for a while. Then all of its parts have changed. A person changes one of them, eg its lamp.
   defp since_then(%{steady: steady}, states, ring) do

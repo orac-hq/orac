@@ -142,7 +142,10 @@ defmodule Orac.Alarms.Server do
   end
 
   def handle_call({:stop_ring, device, again}, _from, state) do
-    Logger.info("Somebody has stopped an alarm")
+    # The wake word can have done it already.
+    if match?(%{over?: false}, state.rings[device]),
+      do: Logger.info("Somebody has stopped an alarm")
+
     left = Enum.reject(state.alarms, &(&1.snooze? and &1.device == device))
     rings = Map.replace_lazy(state.rings, device, &%{&1 | over?: true})
     keep(state, left ++ List.wrap(again), rings)
@@ -252,12 +255,13 @@ defmodule Orac.Alarms.Server do
   end
 
   defp look_at(ring, devices, states, state) do
-    device = Ring.device(ring, devices, states)
+    there = Ring.devices(ring, devices, states)
+    device = List.first(there)
     now = state.now.()
 
     case Ring.what_now(ring, device, states, now) do
       :ring ->
-        ring(ring, device, states, state)
+        ring(ring, there, states, state)
 
       # The device can have been away for a moment. From now on, it is a person who stops it.
       :rings ->
@@ -267,8 +271,13 @@ defmodule Orac.Alarms.Server do
       :wait ->
         if ring.rang, do: ring, else: not_yet(ring, "Home Assistant does not reach its device")
 
+      :stopped ->
+        ring = rung(ring, now)
+        Logger.info("Somebody has stopped an alarm")
+        %{ring | over?: true}
+
       :over ->
-        %{rung(ring, now) | over?: true}
+        %{ring | over?: true}
 
       :too_late ->
         Logger.warning("An alarm did not ring for an hour, and now it is too late")
@@ -276,7 +285,9 @@ defmodule Orac.Alarms.Server do
     end
   end
 
-  defp ring(ring, %{device: id} = device, states, state) do
+  # Home Assistant can refuse it for one device, eg because that one takes no timer any more. Then another one in the room can ring. The
+  # alarm still belongs to its own one, because that can be back at the next look.
+  defp ring(ring, [%{device: id} = device | others], states, state) do
     start = fn -> state.intent.("HassStartTimer", %{name: "Alarm", seconds: 1}, id) end
 
     case ask(state, start) do
@@ -285,12 +296,17 @@ defmodule Orac.Alarms.Server do
         if Ring.silent?(device, states), do: Logger.warning("The sound of its device is off")
         Ring.asked(ring, device, states, state.now.())
 
+      # It can ring all the same.
+      {:error, :no_answer = trouble} ->
+        ring |> Ring.asked(device, states, nil) |> not_started(trouble)
+
       {:error, trouble} ->
-        ring
-        |> Ring.asked(device, states, nil)
-        |> not_yet("Home Assistant did not start its timer: #{inspect(trouble)}")
+        if others == [], do: not_started(ring, trouble), else: ring(ring, others, states, state)
     end
   end
+
+  defp not_started(ring, trouble),
+    do: not_yet(ring, "Home Assistant did not start its timer: #{inspect(trouble)}")
 
   # No answer came to the question for its timer, and it rang all the same.
   defp rung(%{rang: nil} = ring, now) do
