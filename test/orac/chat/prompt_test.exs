@@ -184,6 +184,12 @@ defmodule Orac.Chat.PromptTest do
     end
   end
 
+  # Speech-to-text writes "Iraq, what's the weather like?" for "Orac, what's the weather like?".
+  test "success: by voice, Claude hears that its own name can come as another word" do
+    assert in_one_line(:voice) =~ "such a word is your name when the rest makes sense without it"
+    refute in_one_line(:page) =~ "Iraq"
+  end
+
   test "invariant: Claude hears what it cannot do, and that it must not guess" do
     for medium <- [:page, :voice],
         words <- [

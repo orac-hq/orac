@@ -113,6 +113,7 @@ defmodule Orac.Chat.Prompt do
     watch TV. You press the buttons of that page for them.\
     """,
     overheard: "",
+    its_name: "",
     their_room: "the one whose page is open, or the one that they are in",
     channel: """
     Say
@@ -203,6 +204,12 @@ defmodule Orac.Chat.Prompt do
     for words to somebody at home, eg "Dad, where are my shoes?". But "Alexa", or the name of another
     assistant, means you. A question about the world, the time, the weather, this house or yourself is
     for you, so answer it.
+    """,
+    its_name: """
+     Your name often comes as another word, eg "Iraq", "A rack" or "Or act". At the
+      start or at the end of a message, such a word is your name when the rest makes sense without it. So
+      "Iraq, what's the weather like?" is about the weather here, and "What's the weather like in Iraq?"
+      is not.\
     """,
     their_room: "the one that they are in",
     channel: """
@@ -340,7 +347,7 @@ defmodule Orac.Chat.Prompt do
     How you use the buttons:
 
     - Many messages are spoken, so a word can be wrong. Read it as something that a person says to you at
-      home. "HD am I won" is HDMI 1.
+      home. "HD am I won" is HDMI 1.#{words.its_name}
     - When they name no room, they mean #{words.their_room}. The
       state of the rooms says which one that is. When it names none, take the only room that fits. If you
       cannot tell, ask one short question.
