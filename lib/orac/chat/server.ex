@@ -218,6 +218,10 @@ defmodule Orac.Chat.Server do
     {:ok, used(state)}
   end
 
+  @doc "As `Orac.Chat.time_to_answer/1`."
+  @spec time_to_answer(Call.medium()) :: pos_integer()
+  def time_to_answer(medium), do: timing(medium).question
+
   defp timing(:page), do: @timing
   defp timing(:voice), do: Map.merge(@timing, @timing_of_the_voice)
 

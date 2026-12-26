@@ -21,14 +21,11 @@ defmodule Orac.Voice.SpeechToText do
 
   require Logger
 
-  alias Orac.{HomeAssistant, PrivateFile}
+  alias Orac.{Chat, HomeAssistant, PrivateFile}
   alias Orac.Voice.Choice
 
   # In milliseconds. When Home Assistant starts, it loads one thing after the other, so Orac waits a moment before it looks.
   @soon 2_000
-
-  # So long a chat waits for the answer to a question of Orac (`Orac.Chat.Server`).
-  @question 30_000
 
   @doc """
   Starts the process. The options are `:file`, where it writes down what it has seen, `:measures?`, as for the door
@@ -104,7 +101,7 @@ defmodule Orac.Voice.SpeechToText do
   def handle_call(:answer?, _from, %{asked: nil} = state), do: {:reply, false, state}
 
   def handle_call(:answer?, _from, state),
-    do: {:reply, state.now.() - state.asked < @question, state}
+    do: {:reply, state.now.() - state.asked < Chat.time_to_answer(:voice), state}
 
   @impl GenServer
   def handle_cast(:asked, state), do: {:noreply, %{state | asked: state.now.()}}

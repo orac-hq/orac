@@ -153,6 +153,10 @@ defmodule Orac.Chat do
   def answer(id, line_id, answer) when answer in [:yes, :no],
     do: ask(id, {:answer, line_id, answer}, :ok)
 
+  @doc "How many milliseconds the person has for an answer to a question of Orac, at a page or aloud."
+  @spec time_to_answer(Orac.Chat.Call.medium()) :: pos_integer()
+  defdelegate time_to_answer(medium), to: Server
+
   @doc """
   Stops what Claude still does for the last message: its answer, the keys that have not gone out yet, and a question that is
   open. The words so far stay, and so does all that has gone out. The chat is then `:ready`, and Claude hears with the next
