@@ -8,6 +8,8 @@ defmodule Orac.Chat.Reply do
   With a yes and a no together, eg "Yes... no, leave it on", it is a no. The words are English, as the question is.
   """
 
+  import Orac.Chat.Sentence, only: [words: 1]
+
   @yes [
     "yes",
     "yeah",
@@ -136,18 +138,6 @@ defmodule Orac.Chat.Reply do
     "switch off the alarm"
   ]
 
-  # People leave these words out of a name, eg "the Apple TV" for "Watch Apple TV".
-  @left_out ~w(the a an my our to watch listen play)
-
-  # What a thing is names it too, eg "the lamp" for the "Reading Lamp".
-  @kinds ~w(light tv speaker heater blanket)
-
-  # The whole name of a thing can be one of these, eg "Right" for a lamp beside a bed. Then only what it is names it.
-  @everyday ~w(all back both cool down everything fine first good great it last left nice off ok on one other out please right second
-               sure switch that two up)
-
-  @nots ~w(no not dont never without)
-
   @doc """
   Whether these words are a yes, a no, or something else. `way` is how a yes turns the thing, `:search` when it searches the web,
   or `nil` when it does something else. `several?` is whether the question was about more than one room.
@@ -212,34 +202,6 @@ defmodule Orac.Chat.Reply do
   end
 
   @doc """
-  Whether the words of a person name one of these things: with its whole name, or with what it is, eg "the lamp" for the
-  `"Reading Lamp"`. A part of a name does not count, because "All right" names no `"Right Lamp"`. With a "no" or a "not" beside it,
-  nothing counts.
-  """
-  @spec names?(String.t(), names :: [String.t()]) :: boolean()
-  def names?(text, names) do
-    said = names_in(text)
-    not Enum.any?(said, &(&1 in @nots)) and Enum.any?(names, &(&1 |> names_in() |> named?(said)))
-  end
-
-  defp named?(name, said) do
-    Enum.any?(name, &(&1 in @kinds and &1 in said)) or
-      (Enum.all?(name, &(&1 in said)) and not Enum.all?(name, &(&1 in @everyday)))
-  end
-
-  defp names_in(text), do: for(word <- words(text), word not in @left_out, do: one_word(word))
-
-  # "The lights" are each light, and people have more than one word for some things.
-  defp one_word(word) do
-    case String.trim_trailing(word, "s") do
-      "lamp" -> "light"
-      "heating" -> "heater"
-      word when word in ["telly", "television"] -> "tv"
-      word -> word
-    end
-  end
-
-  @doc """
   Whether a person says in so many words that they want a search of the web, eg "Search for ..." or "Look up ...". That is a yes
   to it, so nobody has to ask them.
   """
@@ -300,12 +262,4 @@ defmodule Orac.Chat.Reply do
   defp other(:off), do: :on
   defp other(:on), do: :off
   defp other(:search), do: nil
-
-  # "Don't" is one word, with each kind of apostrophe.
-  defp words(text) do
-    text
-    |> String.downcase()
-    |> String.replace(["'", "’"], "")
-    |> String.split(~r/[^\p{L}\p{N}]+/u, trim: true)
-  end
 end

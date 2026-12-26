@@ -23,7 +23,7 @@ defmodule Orac.Chat.Server do
   the person. The next message begins a new conversation with what the page shows, so the pages are not in it.
 
   The answer is, and a page can have put an offer into it, eg "Shall I turn on the heater?". Then "Yes" is an answer to a stranger. So
-  until the page is empty again, a call asks the person too when their own message does not name its thing (`Orac.Chat.Reply.names?/2`).
+  until the page is empty again, a call asks the person too when their own message does not order it (`Orac.Chat.Order.for?/3`).
 
   ## By voice
 

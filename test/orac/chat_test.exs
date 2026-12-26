@@ -1290,7 +1290,7 @@ defmodule Orac.ChatTest do
     end
 
     # A web page can hold an order for Claude that no person sees.
-    test "invariant: after it, one lamp waits for a touch, and a later message that names it turns it on at once",
+    test "invariant: after it, one lamp waits for a touch, and a later message that orders it turns it on at once",
          %{chat: chat} do
       :ok = Chat.say(chat, "When does it close? And turn on the reading lamp.", nil)
       calls(asked(), [search(@question)])
@@ -1311,19 +1311,21 @@ defmodule Orac.ChatTest do
       assert_receive {:action, %{entity: "light.barn_reading_lamp"}}
     end
 
-    # What Claude offers there can be the offer of a stranger, and none of these names the lamp.
-    for yes <- [
+    # What Claude offers there can be the offer of a stranger. The first ones do not name the lamp, and the others do not order it.
+    for words <- [
           "Yes, please",
           "Yes, turn it on",
           "Turn it on, please",
           "That would be nice",
           "All right",
-          "Yes, in the barn"
+          "Yes, in the barn",
+          "Is it near Lamp Street?",
+          "Thanks. What does a good reading lamp cost?"
         ] do
-      test "invariant: after an offer in the answer, \"#{yes}\" turns no lamp on without a touch",
+      test "invariant: after an offer in the answer, \"#{words}\" turns no lamp on without a touch",
            %{chat: chat} do
         looks_up(chat, "At six. Shall I turn on the reading lamp?")
-        :ok = Chat.say(chat, unquote(yes), nil)
+        :ok = Chat.say(chat, unquote(words), nil)
         calls(asked(), [@lamp])
         assert %{kind: :ask, device: "Reading Lamp", way: :on} = List.last(until(:asking).lines)
         assert sent() == []

@@ -45,7 +45,7 @@ defmodule Orac.Chat.Call do
     goes out. So it is `nil` before that.
   - `why`: what does not fit, for a call that is `:wrong`.
   - `after_search?`: whether words of the web can have led Claude to this call. After a search, that is so for each call. In a later
-    message, it is so for each one whose thing the person has not named there.
+    message, it is so for each one that the person has not ordered there.
   - `more?`: whether the message of the person also asks for something else, which Claude wants to answer after this. Only one who
     speaks gets that from Claude, because at a page it always goes on.
   - `yes?`: whether the person said yes to it.
@@ -141,8 +141,8 @@ defmodule Orac.Chat.Call do
   - What a file of the house says after `ask` needs a yes in every case.
   - So does an alarm in another room that the person has not named (`elsewhere`), because somebody else can count on it.
   - After a search, each push, each press and each change of the shopping list or of an alarm needs it. A web page can hold an
-    order for Claude that no person sees. In a later message, only what the person has not named there needs it (`names/1`),
-    because a page can also hold an offer, and "Yes" is an answer to that.
+    order for Claude that no person sees. In a later message, only what the person has not ordered there by its name (`names/1`)
+    needs it, because a page can also hold an offer, and "Yes" is an answer to that.
   """
   @spec asks?(t(), person()) :: boolean()
   def asks?(%{yes?: true}, _person), do: false
@@ -173,7 +173,7 @@ defmodule Orac.Chat.Call do
 
   @doc """
   What a person calls the thing of this call: its name, and what it is. The room is not here, because "Yes, in the kitchen" names no
-  thing. It is empty when no name is enough, eg for all alarms together.
+  thing.
   """
   @spec names(t()) :: [String.t()]
   def names(%{act: :push, tile: %{name: name}}), do: [name]
@@ -181,9 +181,14 @@ defmodule Orac.Chat.Call do
   def names(%{act: :press, room: %{remote: %{name: name}}}), do: [name]
   def names(%{act: :list}), do: ["list"]
 
-  # "Wake me" and "Remind me" ask for a new one, and never for a change of those that are set.
+  # "Wake me" and "Remind me" ask for a new one. Only "Wake me at eight instead" is about one that is set.
   def names(%{act: :alarm, alarm: %{do: :set}}), do: ["alarm", "wake me", "remind me"]
-  def names(%{act: :alarm, alarm: %{do: :cancel_all}}), do: []
+  def names(%{act: :alarm, alarm: %{do: :change}}), do: ["alarm", "wake me instead"]
+
+  # "No alarm tomorrow" is enough for each one of a day, and not for all that are set.
+  def names(%{act: :alarm, alarm: %{do: :cancel_all, time: nil, day: nil, each: []}}),
+    do: ["all alarms", "both alarms", "every alarm"]
+
   def names(%{act: :alarm}), do: ["alarm"]
   def names(_it_has_no_name), do: []
 

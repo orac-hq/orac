@@ -13,7 +13,7 @@ defmodule Orac.Chat.Turn do
   A person who speaks hears what was done, in one answer or with a question of the app. Until then, this module keeps it.
   """
 
-  alias Orac.Chat.{Aloud, Call, Prompt, Reply, Search}
+  alias Orac.Chat.{Aloud, Call, Order, Prompt, Search}
   alias Orac.House.{Room, State}
 
   @most_answers 8
@@ -146,10 +146,14 @@ defmodule Orac.Chat.Turn do
   defp read_the_list(%{act: :alarm, alarm: %{do: :list}} = call), do: %{call | more?: true}
   defp read_the_list(call), do: call
 
-  # What Claude has from the web can be the wish of a stranger. So in a later message, the person has to name the thing.
+  # What Claude has from the web can be the wish of a stranger. So in a later message, the person has to order the call.
   defp after_search?(%{searched?: true}, _call), do: true
   defp after_search?(%{said: nil}, _call), do: false
-  defp after_search?(%{said: said}, call), do: not Reply.names?(said, Call.names(call))
+
+  defp after_search?(%{said: said}, call) do
+    way = if call.act == :press, do: Call.way(call)
+    not Order.for?(said, Call.names(call), way)
+  end
 
   @doc """
   Whether an answer has a call. Its `stop_reason` does not always say so, because the smaller Claude can end its turn with one.
