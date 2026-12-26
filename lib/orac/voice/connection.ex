@@ -18,7 +18,7 @@ defmodule Orac.Voice.Connection do
   require Logger
 
   alias Orac.{Files, HomeAssistant, House, Voice, Wyoming}
-  alias Orac.Voice.{Door, Ear, SpeechToText, Trial}
+  alias Orac.Voice.{Door, Ear, SpeechToText, Trial, WakeWords}
   alias ThousandIsland.Socket
 
   # - `heard_by`: what heard the sentence that this connection brought
@@ -164,8 +164,10 @@ defmodule Orac.Voice.Connection do
   # Each service leaves out what it does not know.
   defp take(_another_event, _socket, state), do: state
 
-  defp give(answer, socket, state),
-    do: answer |> Voice.after_missed_alarms(state.heard_by, state) |> say(socket, state)
+  defp give(answer, socket, state) do
+    {kind, words} = Voice.after_missed_alarms(answer, state.heard_by, state)
+    say({kind, WakeWords.take_out(words)}, socket, state)
+  end
 
   # This runs in a process of its own.
   defp find_words(%{words: words, speech_to_text: server}, {entity, language}, sound) do

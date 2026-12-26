@@ -144,6 +144,17 @@ defmodule Orac.Chat.Order do
     said =~ ~r/^#{beside()}#{asks}\b(?! about\b)/ and in_sentences(text) == []
   end
 
+  @doc """
+  Whether the words begin with an order, whatever that is for, eg "please open the door". `more` has the orders that count too, though
+  Orac knows no such thing.
+  """
+  @spec begins?(String.t(), more :: [String.t()]) :: boolean()
+  def begins?(text, more \\ []) do
+    said = text |> Sentence.words() |> Enum.join(" ")
+    asks = "(?:(?:#{@can} you|#{@wish}(?: you)? to) )?"
+    said =~ ~r/^#{beside()}#{asks}#{beside()}#{one_of(@verbs ++ @answers ++ more)}\b/
+  end
+
   defp for_it?({:verb, order}, name, way, _room),
     do: turns?(order, way) and named?(name, of_this_home(order))
 

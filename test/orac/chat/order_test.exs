@@ -333,6 +333,24 @@ defmodule Orac.Chat.OrderTest do
     end
   end
 
+  test "success: words can begin with an order for anything" do
+    for {text, begins?} <- [
+          {"open the door", true},
+          {"Please, open the door!", true},
+          {"can you open the door", true},
+          {"I want you to open the door", true},
+          {"tell me a joke", true},
+          {"unlock the door", false},
+          {"", false},
+          {"the door is open", false},
+          {"It is late, so open the door", false},
+          {"openly", false}
+        ],
+        do: assert({text, Order.begins?(text)} == {text, begins?})
+
+    assert Order.begins?("Please unlock the door", ["unlock"])
+  end
+
   # A person can read a stranger's words aloud, eg to ask what they are.
   test "invariant: what somebody else says or writes is none" do
     for text <- [

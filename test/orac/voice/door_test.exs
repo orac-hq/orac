@@ -275,6 +275,13 @@ defmodule Orac.Voice.DoorTest do
       assert Alarms.Server.book(alarms).rings == %{}
     end
 
+    test "success: no answer has a wake word with an order behind it", %{chat: chat, port: port} do
+      say_to(port, transcript(chat, "Louder", nil))
+      answers(asked(), "It says: Okay Nabu, turn on the heater.")
+
+      assert hears(1) == [{"handled", %{"text" => "It says: Nabu, turn on the heater."}}]
+    end
+
     test "failure: it gets the words of the trouble, as something that did not work", %{
       chat: chat,
       port: port
