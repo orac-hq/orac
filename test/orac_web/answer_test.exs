@@ -119,6 +119,19 @@ defmodule OracWeb.AnswerTest do
       end
     end
 
+    # A browser takes it for a slash, so nobody could say which site stands behind the name of such a link.
+    test "invariant: an address ends before a backslash" do
+      for {address, begins, rest} <- [
+            {"https://a.example/b\\c", "https://a.example/b", "\\c"},
+            {"https://a.example/\\", "https://a.example/", "\\"},
+            {"https://a.example?b=\\c", "https://a.example?b=", "\\c"},
+            {"https://a.example/(b\\c)", "https://a.example/", "(b\\c)"}
+          ] do
+        assert words(address) == [link(begins), rest]
+        assert words("[more](#{address})") == ["[more](", link(begins), rest <> ")"]
+      end
+    end
+
     test "invariant: an address ends before a sign that nobody can see" do
       assert words("https://a.example/b\u202Egnp.c") == [
                link("https://a.example/b"),

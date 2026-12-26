@@ -73,14 +73,14 @@ defmodule OracWeb.Answer do
     do: {kind, for({mark, text} <- Enum.reverse(points), do: {mark, words(text)})}
 
   # A site has small letters without accents, as a browser shows it, and nothing stands before it. After it, an address can
-  # have a pair of brackets in it, and the full stop at its end belongs to the sentence. A picture is a sign too, because else
-  # its address would be a link.
+  # have a pair of brackets in it, and the full stop at its end belongs to the sentence. It has no backslash, because a browser
+  # takes that for a slash. A picture is a sign too, because else its address would be a link.
   defp signs do
     ~r"""
     (?(DEFINE)
       (?<site> (?> [a-z\d] (?: [a-z\d._-]* [a-z\d] )? ) (?: :\d+ )? (?! [.:]* [\p{L}\p{M}\p{N}\p{Cf}@\\%_-] ) )
-      (?<pair> \( [^\s\p{C}()<>*]* \) )
-      (?<rest> [/?\#] (?: [^\s\p{C}()<>*] | (?&pair) )* (?: [^\s\p{C}()<>*.,:;!?'"’”] | (?&pair) ) | / )
+      (?<pair> \( [^\s\p{C}()<>*\\]* \) )
+      (?<rest> [/?\#] (?: [^\s\p{C}()<>*\\] | (?&pair) )* (?: [^\s\p{C}()<>*\\.,:;!?'"’”] | (?&pair) ) | / )
       (?<address> https:// (?&site) (?&rest)? )
     )
     !\[ [^\]\n]* \] \( [^)\n]* \)
