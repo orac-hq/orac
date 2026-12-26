@@ -437,11 +437,26 @@ defmodule Orac.VoiceTest do
       assert [%{role: "assistant"}, %{role: "user", content: [%{text: again}]}] =
                Enum.take(claude.request.messages, -2)
 
-      assert again =~ "no button was pressed, and nobody has heard your answer"
+      assert again =~ "So nothing was done, and nobody has heard your answer"
 
       says_and_calls(claude, "It was Leonardo da Vinci.", [turns("ceiling", "power_on")])
       goes_on(context, "light.barn_ceiling")
       assert heard() == {:says, "Ceiling on. It was Leonardo da Vinci."}
+    end
+
+    # A person could take these words for a yes, and sleep on.
+    test "failure: so does the call for an alarm", context do
+      hear(context, "Wake me at seven, and what day is it?")
+
+      {claude, log} =
+        with_log(fn ->
+          answers(asked(), "[alarm: set, 07:00] It is Tuesday.")
+          asked()
+        end)
+
+      assert log =~ "Claude wrote a call as words, and pressed nothing"
+      says_and_calls(claude, "It is Tuesday.", [alarm_call("set", %{"time" => "07:00"})])
+      assert heard() == {:says, "Alarm set for seven tomorrow morning. It is Tuesday."}
     end
 
     test "failure: when it writes that again, the person hears that Orac could not answer",

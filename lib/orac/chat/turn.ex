@@ -150,14 +150,19 @@ defmodule Orac.Chat.Turn do
   def calls?(content), do: Enum.any?(content, &(&1["type"] == "tool_use"))
 
   @doc """
-  Whether a call stands in the words of an answer, eg `"[press_keys: home/living-room/apple-tv, pause]"`.
+  Whether a call stands in the words of an answer, eg `"[press_keys: home/living-room/apple-tv, pause]"`, or
+  `"[alarm: set, 07:00]"`.
 
-  The smaller Claude can write that when a sentence asks for a button and for something else. It presses no button, and
-  nobody must hear such words.
+  The smaller Claude can write that when a sentence asks for a button and for something else. It presses no button and sets no
+  alarm, and nobody must hear such words.
   """
   @spec written_call?([map()]) :: boolean()
-  def written_call?(content),
-    do: Enum.any?(content, &((&1["text"] || "") =~ ~r{push_tile|press_keys|\bhome/[\w-]+/}))
+  def written_call?(content) do
+    # Most of these names are everyday words, so they count only in brackets.
+    names = Enum.map_join(Prompt.tools(:voice), "|", & &1.name)
+    call = ~r/push_tile|press_keys|\bhome\/[\w-]+\/|[\[{<][^\]}>]*\b(#{names})\b/i
+    Enum.any?(content, &((&1["text"] || "") =~ call))
+  end
 
   @doc "Sends such an answer back to Claude, once for each message of the person."
   @spec send_back(t(), [map()]) :: {:ok, t()} | :error

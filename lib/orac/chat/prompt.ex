@@ -668,7 +668,7 @@ defmodule Orac.Chat.Prompt do
     [
       text("""
       <house>
-      You wrote the call of a tool as words. So no button was pressed, and nobody has heard your answer. Call the
+      You wrote the call of a tool as words. So nothing was done, and nobody has heard your answer. Call the
       tool itself now. If there is more to answer, say so in that call.
       </house>\
       """)
