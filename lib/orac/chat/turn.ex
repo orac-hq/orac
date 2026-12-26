@@ -35,6 +35,7 @@ defmodule Orac.Chat.Turn do
     calls: [],
     results: %{},
     did: [],
+    heard: [],
     text: "",
     goes_on?: false,
     owes?: false,
@@ -57,7 +58,7 @@ defmodule Orac.Chat.Turn do
   - `messages`: the conversation as it goes to Claude.
   - `said`: the words of the person, when an answer before them was from the web. Else it is `nil`.
   - `content`: the answer whose calls the app does now, with the `calls` that wait, and the `results` that are there.
-  - `did`: what became of each call since the person last heard of it.
+  - `did`: what became of each call since the person last heard of it. `heard` has what they have heard before that.
   - `text`: what Claude said in its last answer, if the person has not heard it. It is empty when that has no words.
   - `goes_on?`: whether Claude has to see the results of this answer. Without that, the app can say itself what came of them.
   - `owes?`: whether Claude has read the forecast and has said nothing since. Only Claude can say what it means for the person.
@@ -78,6 +79,7 @@ defmodule Orac.Chat.Turn do
           calls: [Call.t()],
           results: %{String.t() => map()},
           did: Aloud.did(),
+          heard: Aloud.did(),
           text: String.t(),
           goes_on?: boolean(),
           owes?: boolean(),
@@ -313,7 +315,7 @@ defmodule Orac.Chat.Turn do
 
   @doc "The person has heard what was done, and what Claude said."
   @spec told(t()) :: t()
-  def told(turn), do: %{turn | did: [], text: ""}
+  def told(turn), do: %{turn | did: [], heard: turn.heard ++ turn.did, text: ""}
 
   @doc "Gives each of these calls the same end."
   @spec results(t(), [Call.t()], Prompt.outcome(), now :: NaiveDateTime.t()) :: t()

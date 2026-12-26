@@ -1531,6 +1531,34 @@ defmodule Orac.VoiceTest do
       end
     end
 
+    # The yes can only be for the last one.
+    test "success: with two questions in one answer, the person hears the first one once more at the end",
+         context do
+      hear(context, "Wake me at seven every weekday")
+      calls(asked(), [alarm_call("set", Map.put(@seven, "every", @weekdays))])
+      heard()
+
+      which = "Only tomorrow, or each weekday?"
+
+      hear(
+        context,
+        "Change my alarm to eight, turn the freezer off, and when does the museum close?"
+      )
+
+      later = alarm_call("change", %{"time" => "08:00"})
+      calls(asked(), [later, turns("freezer", "power_off"), search(@question)])
+      assert heard() == {:asks, which <> " Turn off Freezer in The Barn?"}
+
+      hear(context, "Yes")
+      assert_receive {:action, %{service: "switch.turn_off", entity: freezer}}
+      say(context.house, {:state, freezer, switched(freezer, "off")})
+      assert heard() == {:asks, "Freezer off. " <> @may_i}
+
+      hear(context, "No")
+      assert heard() == {:asks, "All right. " <> which}
+      refute_received {:asked, _claude, _request}
+    end
+
     test "success: Claude can answer the other part first", context do
       hear(context, "Set a timer, and when does the museum close?")
       {name, input} = search(@question)
