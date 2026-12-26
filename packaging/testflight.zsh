@@ -53,8 +53,15 @@ fi
 xcode() {
   if ! xcodebuild "$@" >>$out/log 2>&1; then
     { grep -a -E '(^|[ :])error: ' $out/log || true } | sort -u >&2
+    tests '.testFailures[] | "\(.testIdentifierString): \(.failureText)"' >&2
     fail "Xcode stopped. $out/log has all that it said"
   fi
+}
+
+# tests <question>: the tests run in several processes, so the log has neither their number nor why one of them failed. The
+# result of Xcode has both.
+tests() {
+  xcrun xcresulttool get test-results summary --path $out/tests.xcresult 2>>$out/log | jq -r $1 || true
 }
 
 rm -rf $out
@@ -63,8 +70,8 @@ xcodegen generate --quiet --spec native/apple/Orac/project.yml
 print 'The tests of the app run on this Mac.'
 # A test that hangs ends after a minute, and the log names it.
 xcode test -project native/apple/Orac/Orac.xcodeproj -scheme Orac -destination platform=macOS -derivedDataPath $out/build \
-  -test-timeouts-enabled YES -default-test-execution-time-allowance 60
-grep -a -E 'Executed [0-9]+ tests' $out/log | tail -1 || true
+  -resultBundlePath $out/tests.xcresult -test-timeouts-enabled YES -default-test-execution-time-allowance 60
+tests '"\(.passedTests) tests are right."'
 print "Xcode makes the app of Orac $version, build $number."
 xcode archive -project native/apple/Orac/Orac.xcodeproj -scheme Orac -configuration Release \
   -destination generic/platform=iOS -derivedDataPath $out/build -archivePath $archive \

@@ -101,4 +101,7 @@ schemes:
       targets:
         Orac: all
     test:
-      targets: [OracTests]
+      targets:
+        # Several processes at the same time, and each of them takes one class after the other.
+        - name: OracTests
+          parallelizable: true

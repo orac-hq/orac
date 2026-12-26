@@ -53,9 +53,7 @@ while (($#)); do
   shift
 done
 if [[ $action == test ]]; then
-  [[ $wrong == red ]] || exit 0
-  print 'WayTests.swift:7: error: testTheWay : the list is empty'
-  exit 65
+  [[ $wrong != red ]] || exit 65
 elif [[ $action == archive ]]; then
   app=$given[-archivePath]/Products/Applications/Orac.app
   id=com.example.orac
@@ -86,12 +84,19 @@ else
   [[ $(plutil -extract destination raw -o - $XCODE/options 2>/dev/null) == upload ]] || touch $given[-exportPath]/Orac.ipa
 fi
 XCODE
+# What Xcode wrote down about the tests of the app.
+cat >$folder/bin/xcrun <<'XCRUN'
+#!/bin/zsh
+red='{"testIdentifierString": "WayTests/testTheWay()", "failureText": "the list is empty"}'
+[[ $(cat $XCODE/wrong 2>/dev/null) == red ]] || red=
+print -r -- "{\"passedTests\": $RIGHT, \"testFailures\": [$red]}"
+XCRUN
 cat >$folder/bin/codesign <<'CODESIGN'
 #!/bin/zsh
 cat $argv[-1]/signature
 CODESIGN
 chmod +x $folder/bin/*
-export XCODE=$folder/xcode PATH=$folder/bin:$PATH
+export XCODE=$folder/xcode RIGHT=7 PATH=$folder/bin:$PATH
 
 git clone --quiet --bare $here $folder/origin
 git -c advice.detachedHead=false clone --quiet $folder/origin $folder/repo
@@ -113,6 +118,7 @@ option() { plutil -extract $1 raw -o - $XCODE/options 2>/dev/null }
 
 passes "a check needs no team" "as Apple wants it" $send check
 is "$(asked | cut -d' ' -f1 | xargs)" "test archive" "it runs the tests of the app first"
+is "$(grep 'are right' $folder/out)" "$RIGHT tests are right." "it says how many they were"
 is "$(asked | grep '^archive' | grep -c CODE_SIGNING_ALLOWED=NO)" 1 "it signs nothing"
 is "$(asked | grep -c -e -allowProvisioningUpdates -e DEVELOPMENT_TEAM)" 0 "it uses no login"
 is "$(ls $folder/home)" "" "it keeps nothing outside the repo"
@@ -129,7 +135,7 @@ git push --quiet origin main
 
 forget
 print red >$XCODE/wrong
-refused "an app does not go out when one of its tests fails" "the list is empty" $send
+refused "an app does not go out when one of its tests fails" "WayTests/testTheWay(): the list is empty" $send
 is "$(asked | cut -d' ' -f1 | xargs)" test "Xcode does not even make it"
 
 for wrong_app in \
