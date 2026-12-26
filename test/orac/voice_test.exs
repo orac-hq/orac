@@ -1246,6 +1246,46 @@ defmodule Orac.VoiceTest do
       assert [%{content: [_house, %{text: "Good morning"}]}] = asked().request.messages
     end
 
+    # Somebody still sleeps in the Den. A phone is in no room.
+    @tag voice_devices: [@voice_device, %{@another | room: "home/the-barn"}],
+         in_house: [rooms: @barn_rooms]
+    test "success: before one from somewhere else lets it ring later, Orac asks, and says which one it is",
+         context do
+      rings(context)
+      hear(context, "Snooze")
+      calls(asked(), [alarm_call("snooze")])
+      assert heard() == {:says, "It rings again in nine minutes."}
+      [second] = Alarms.Server.book(context.alarms).alarms
+
+      hear(context, "Snooze for two hours", nil)
+      calls(asked(), [alarm_call("snooze", %{"minutes" => 120})])
+
+      assert heard() ==
+               {:asks,
+                "Change the alarm for nine minutes past nine this evening in The Den to ring in two hours?"}
+
+      hear(context, "No", nil)
+      assert heard() == {:says, "Not done."}
+      assert Alarms.Server.book(context.alarms).alarms == [second]
+    end
+
+    # Nobody can hear the answer to a question then.
+    @tag voice_devices: [@voice_device, %{@another | room: "home/the-barn"}],
+         in_house: [rooms: @barn_rooms]
+    test "failure: with no Claude, a \"Snooze\" from somewhere else lets it ring no later",
+         context do
+      rings(context)
+      hear(context, "Snooze for five minutes")
+      calls(asked(), [alarm_call("snooze", %{"minutes" => 5})])
+      heard()
+      [second] = Alarms.Server.book(context.alarms).alarms
+
+      hear(context, "Snooze", nil)
+      ends(asked(), {:error, :no_internet})
+      assert heard() == {:trouble, "Claude cannot be reached."}
+      assert Alarms.Server.book(context.alarms).alarms == [second]
+    end
+
     test "failure: with no Claude and no ring, these words change nothing", context do
       hear(context, "Wake me at seven")
       calls(asked(), [alarm_call("set", @seven)])

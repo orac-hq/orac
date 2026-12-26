@@ -847,6 +847,7 @@ defmodule Orac.Chat.Server do
   defp has_rung?(:none), do: false
   defp has_rung?({:error, :nothing_rang}), do: false
   defp has_rung?({:which_room, _names}), do: false
+  defp has_rung?({:elsewhere, _alarms, _wish}), do: false
   defp has_rung?({nothing, _alarms}) when nothing in [:nothing_rings, :not_there], do: false
   defp has_rung?(_an_alarm_rang), do: true
 

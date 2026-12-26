@@ -1947,6 +1947,63 @@ defmodule Orac.AlarmsTest do
       assert {:alarms, [%{days: 0}, %{days: 1}], []} = wish(server, :list)
     end
 
+    # Somebody sleeps in the Loft, and counts on the second ring.
+    test "success: before one from another room makes the second ring later, Orac asks", %{
+      server: server
+    } do
+      wish(server, :snooze)
+
+      for person <- [@page, @phone, %{@loft | device: "attic puck", room: "attic"}],
+          minutes <- [10, 120, 1_440] do
+        assert {:elsewhere, [%{room: "Loft", days: 0, each: []}], %{minutes: ^minutes}} =
+                 wish(server, :snooze, [minutes: minutes], person, @two_rooms)
+      end
+
+      assert {:alarms, [%{rings: rings}, %{days: 1}], []} = wish(server, :list)
+      assert NaiveDateTime.truncate(rings, :second) == ~N[2026-02-03 21:09:00]
+
+      {:elsewhere, [_the_second_ring], later} =
+        wish(server, :snooze, [minutes: 120], @page, @two_rooms)
+
+      assert yes(server, later, @page) == {:snoozed, 7_200, "Loft", []}
+      assert {:alarms, [%{rings: rings}, %{days: 1}], []} = wish(server, :list)
+      assert NaiveDateTime.truncate(rings, :second) == ~N[2026-02-03 23:00:00]
+    end
+
+    # Who has just woken up answers no question.
+    test "success: nobody has to say yes who is in that room, who names it, or who makes the ring earlier",
+         %{server: server} do
+      for {minutes, more, person} <- [
+            {20, [], @loft},
+            {30, [], %{@page | room: "loft"}},
+            {40, [], %{@loft | device: "new puck"}},
+            {50, [room: "loft"], @page},
+            {5, [], @page}
+          ] do
+        words = [minutes: minutes] ++ more
+        assert {:snoozed, seconds, _room, []} = wish(server, :snooze, words, person, @two_rooms)
+        assert seconds == minutes * 60
+      end
+
+      assert {:alarms, [%{days: 0}, %{days: 1}], []} = wish(server, :list)
+    end
+
+    # In the meantime, somebody in the Loft has said when it has to ring.
+    test "invariant: a yes to a later ring is not for another one that is set there by then", %{
+      server: server
+    } do
+      wish(server, :snooze)
+      {:elsewhere, [_the_first], later} = wish(server, :snooze, [minutes: 120], @page, @two_rooms)
+      wish(server, :snooze, minutes: 5)
+      assert {:elsewhere, [%{rings: rings}], _later} = yes(server, later, @page)
+
+      assert {:elsewhere, [_the_same], %{minutes: 9}} =
+               wish(server, :snooze, [], @page, @two_rooms)
+
+      assert NaiveDateTime.truncate(rings, :second) == ~N[2026-02-03 21:05:00]
+      assert {:alarms, [%{rings: ^rings}, %{days: 1}], []} = wish(server, :list)
+    end
+
     test "success: before Orac takes the second ring away from another room, it asks", %{
       server: server
     } do

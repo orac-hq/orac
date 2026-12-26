@@ -237,7 +237,8 @@ defmodule Orac.Alarms do
 
   @doc "Lets the one that has just rung ring again after so many seconds."
   @spec ring_again(seconds :: pos_integer(), person(), keyword()) :: result()
-  def ring_again(seconds, person, opts \\ []), do: again(seconds, nil, Home.new(person, opts))
+  def ring_again(seconds, person, opts \\ []),
+    do: again(seconds, %{room: nil, these: nil}, Home.new(person, opts))
 
   @doc "What to say when nobody knows what came of it, because something hangs."
   @spec no_answer(wish()) :: {:error, trouble()}
@@ -261,8 +262,10 @@ defmodule Orac.Alarms do
     end
   end
 
-  defp do_it(%{do: :snooze, minutes: minutes, room: room}, home),
-    do: again((minutes || @snooze) * 60, room, home)
+  defp do_it(%{do: :snooze} = wish, home) do
+    minutes = wish.minutes || @snooze
+    again(minutes * 60, %{wish | minutes: minutes}, home)
+  end
 
   defp do_it(%{do: :stop}, %{alarms: [], bells: []}), do: :none
 
@@ -894,20 +897,20 @@ defmodule Orac.Alarms do
   end
 
   # The one of the person comes first, and then the only one in the house.
-  defp again(seconds, room, home) do
+  defp again(seconds, %{room: room} = wish, home) do
     rang = Enum.filter(home.bells, &(&1.rang != nil and room in [nil, &1.room]))
     own = Enum.find(rang, &Home.here?(&1, home))
     names = for bell <- rang, name = Home.name(bell.room, home), uniq: true, do: name
 
     cond do
       rang == [] -> {:error, :nothing_rang}
-      own != nil -> snooze(own, seconds, home)
+      own != nil -> snooze(own, seconds, wish, home)
       match?([_one, _another | _more], names) -> {:which_room, names}
-      true -> snooze(hd(rang), seconds, home)
+      true -> snooze(hd(rang), seconds, wish, home)
     end
   end
 
-  defp snooze(%{device: device, room: room, soon: soon} = bell, seconds, home) do
+  defp snooze(%{device: device, room: room, soon: soon} = bell, seconds, wish, home) do
     at = DateTime.add(home.now, seconds)
     again = %Alarm{rings: {:at, at}, device: device, room: room, since: home.now, snooze?: true}
 
@@ -919,10 +922,16 @@ defmodule Orac.Alarms do
       Home.gone?(bell, home) ->
         {:error, none_there(Home.name(room, home), home)}
 
-      # It rings again, so nobody has to say yes to that.
+      # It can ring there again already, and somebody else counts on that. When the new one comes no later, nobody has to say yes.
       true ->
-        with {:ok, now} <- Home.keep(soon, [again], %{home | elsewhere: ids(soon)}),
-             do: snoozed(bell, again, seconds, Home.look(now))
+        later? = &DateTime.before?(Alarm.next(&1, home.moment), at)
+        free = soon |> Enum.reject(later?) |> ids()
+
+        with {:ok, now} <- Home.keep(soon, [again], %{home | elsewhere: home.elsewhere ++ free}) do
+          snoozed(bell, again, seconds, Home.look(now))
+        else
+          nothing_changed -> or_ask(nothing_changed, soon, wish, home)
+        end
     end
   end
 

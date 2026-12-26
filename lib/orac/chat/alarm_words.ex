@@ -126,6 +126,15 @@ defmodule Orac.Chat.AlarmWords do
   def wish_for(%{do: :cancel}, [%{room: room} | _others] = alarms),
     do: "Cancel the alarms for #{alarms |> each_of(alarms) |> in_a_row("and")}#{in_room(room)}"
 
+  def wish_for(%{do: :snooze, minutes: minutes}, [%{room: room} = alarm | others] = alarms) do
+    set =
+      if others == [],
+        do: "alarm for #{rings(alarm)}",
+        else: "alarms for #{alarms |> each_of(alarms) |> in_a_row("and")}"
+
+    "Change the #{set}#{in_room(room)} to ring#{after_that(minutes)}"
+  end
+
   def wish_for(%{do: :change} = wish, [alarm]) do
     each = if wish.each != alarm.each, do: wish.each, else: []
     "Change the alarm for #{rings(alarm)}#{in_its_room(alarm)} to #{new(%{wish | each: each})}"
