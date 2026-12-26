@@ -1,4 +1,4 @@
-import AVFoundation
+import AVFAudio
 
 /// Sound as it comes in, until somebody stops it.
 struct Sound: Sendable {
@@ -10,7 +10,7 @@ struct Sound: Sendable {
 
   /// The first time, the system asks the person.
   static func microphone() async throws -> Sound {
-    guard await AVCaptureDevice.requestAccess(for: .audio) else { throw Trouble.notAllowed }
+    guard await AVAudioApplication.requestRecordPermission() else { throw Trouble.notAllowed }
     // The answer can come late, when nobody wants to speak any more.
     try Task.checkCancellation()
     let (pieces, out) = AsyncStream.makeStream(of: Piece.self)

@@ -17,6 +17,9 @@
 	<string>Orac looks for your house there.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Orac writes down what you say. The sound stays on this device.</string>
+	<!-- Apple wants this for its part that writes down speech, also when that part asks the person nothing. -->
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>This device writes down what you say to Orac.</string>
 	<!-- The folder that the app and its keys share. -->
 	<key>OracGroup</key>
 	<string>group.$(ORAC_ID)</string>
