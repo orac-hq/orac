@@ -97,12 +97,14 @@ defmodule OracWeb.Chat do
     """
   end
 
-  # The native app writes down what a person says. It knows these words then, eg a name of a maker.
+  # The native app writes down what a person says. It knows these words then, eg a name of a maker, or Orac's own.
   defp names(rooms) do
-    for %{name: room, tiles: tiles, devices: devices} <- rooms,
-        name <- [room | Enum.map(tiles ++ devices, & &1.name)],
-        uniq: true,
-        do: name
+    here =
+      for %{name: room, tiles: tiles, devices: devices} <- rooms,
+          name <- [room | Enum.map(tiles ++ devices, & &1.name)],
+          do: name
+
+    Enum.uniq(["Orac" | here])
   end
 
   defp answers(%{way: way, on?: on?, goes_off: names}),

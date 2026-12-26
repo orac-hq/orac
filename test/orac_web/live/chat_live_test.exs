@@ -225,7 +225,7 @@ defmodule OracWeb.ChatLiveTest do
     page: page,
     house: house
   } do
-    names = page |> render() |> LazyHTML.from_fragment() |> LazyHTML.query("#say") |> names()
+    names = names(page)
 
     for room <- House.rooms(house), thing <- [room | room.tiles ++ room.devices] do
       assert thing.name in names
@@ -234,8 +234,15 @@ defmodule OracWeb.ChatLiveTest do
     assert names == Enum.uniq(names)
   end
 
-  defp names(form) do
-    [names] = LazyHTML.attribute(form, "data-names")
+  test "success: the page gives the native app Orac's own name, because a person says it too", %{
+    page: page
+  } do
+    assert "Orac" in names(page)
+  end
+
+  defp names(page) do
+    say = page |> render() |> LazyHTML.from_fragment() |> LazyHTML.query("#say")
+    [names] = LazyHTML.attribute(say, "data-names")
     Jason.decode!(names)
   end
 
