@@ -225,6 +225,13 @@ defmodule Orac.WeatherTest do
       assert read(house([empty])) == {:error, :no_answer}
     end
 
+    test "failure: one that does not say in a number what it has can still know the weather of now" do
+      for features <- [nil, "3", [3], %{}, 3.0] do
+        house = house([state(@entity, "cloudy", %{@now | "supported_features" => features})])
+        assert {:ok, %{now: %{sky: "cloudy"}, hours: [], days: []}} = read(house)
+      end
+    end
+
     test "success: one that does not know the weather of now can know the one of tomorrow" do
       house =
         house([state(@entity, "unknown", %{"supported_features" => 1})], [], %{"daily" => [@day]})

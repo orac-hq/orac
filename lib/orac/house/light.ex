@@ -98,7 +98,7 @@ defmodule Orac.House.Light do
         |> Enum.filter(&is_map_key(@whites, &1))
         |> nearest(&(abs(now - kelvin(&1, attributes)) / now), @near_white)
 
-      %{"hs_color" => [place, full]} ->
+      %{"hs_color" => [place, full]} when is_number(place) and is_number(full) ->
         among
         |> Enum.filter(&(is_map_key(@whites, &1) or is_map_key(@colours, &1)))
         |> nearest(&distance({place, full}, on_the_circle(&1)), @near_colour)
@@ -121,9 +121,12 @@ defmodule Orac.House.Light do
     {kelvin, _colour} = @whites[key]
 
     kelvin
-    |> max(attributes["min_color_temp_kelvin"] || kelvin)
-    |> min(attributes["max_color_temp_kelvin"] || kelvin)
+    |> max(number(attributes["min_color_temp_kelvin"], kelvin))
+    |> min(number(attributes["max_color_temp_kelvin"], kelvin))
   end
+
+  defp number(value, _without) when is_number(value), do: value
+  defp number(_it_does_not_say, without), do: without
 
   defp on_the_circle(key) do
     case @whites do

@@ -161,8 +161,10 @@ defmodule Orac.Weather do
   defp silence("unknown"), do: 1
   defp silence(_it_answers), do: 0
 
-  defp has?(attributes, type),
-    do: Bitwise.band(attributes["supported_features"] || 0, @forecasts[type]) != 0
+  defp has?(%{"supported_features" => features}, type) when is_integer(features),
+    do: Bitwise.band(features, @forecasts[type]) != 0
+
+  defp has?(_says_nothing, _type), do: false
 
   defp forecast(ask, %{"entity_id" => entity, "attributes" => attributes}, type, at) do
     if has?(attributes, type) do

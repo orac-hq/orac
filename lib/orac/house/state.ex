@@ -1446,8 +1446,8 @@ defmodule Orac.House.State do
 
   defp holds?(state, {:can_turn_on, television}) do
     with :ok <- answers(state, television),
-         %{state: "off", attributes: %{"supported_features" => features}} <-
-           state.heard[television] do
+         %{state: "off", attributes: %{"supported_features" => features}}
+         when is_integer(features) <- state.heard[television] do
       (features &&& @can_turn_on) != 0
     else
       _on_or_away_or_nobody_can -> false
@@ -1457,7 +1457,7 @@ defmodule Orac.House.State do
   # After a start of Home Assistant, a TV has no list until it was on once.
   defp holds?(state, {:has_input, {television, _states} = on, name}) do
     inputs = if holds?(state, on), do: state.heard[television].attributes["source_list"]
-    name in (inputs || [])
+    is_list(inputs) and name in inputs
   end
 
   # A player can take other keys from one minute to the next.

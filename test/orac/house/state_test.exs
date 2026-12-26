@@ -57,6 +57,39 @@ defmodule Orac.House.StateTest do
       assert %Room{answering?: false, remote: nil, volume: nil} = room(missing)
     end
 
+    # Each integration of Home Assistant writes there what it wants.
+    test "invariant: a report with something else in it than usual stops no room" do
+      usual = %{
+        "supported_features" => 152_449,
+        "source_list" => ["HDMI 1"],
+        "volume_level" => 0.3,
+        "is_volume_muted" => false,
+        "media_title" => "A film",
+        "supported_color_modes" => ["color_temp", "hs"],
+        "color_mode" => "hs",
+        "brightness" => 128,
+        "color_temp_kelvin" => 3000,
+        "min_color_temp_kelvin" => 2000,
+        "max_color_temp_kelvin" => 6500,
+        "hs_color" => [30, 60]
+      }
+
+      # One of them is odd, or all are, or only the two ends of a scale.
+      odd = fn names, value -> Map.merge(usual, Map.new(names, &{&1, value})) end
+      ends = ["min_color_temp_kelvin", "max_color_temp_kelvin"]
+      which = [Map.keys(usual), ends | for(name <- Map.keys(usual), do: [name])]
+      plans = [hd(barn()), snug([:samsung_tv]), snug([:chromecast])]
+
+      for names <- which,
+          value <- [nil, 1.0e300, "2000", [], ["a", 7], %{}, true],
+          says <- ["on", "off"],
+          plan <- plans do
+        report = %{state: says, attributes: odd.(names, value)}
+        state = Enum.reduce(plan.entities, %State{linked?: true}, &hear(&2, &1, report))
+        assert State.room(state, plan).name == plan.name
+      end
+    end
+
     test "success: each device says what it is, and what its type builds on" do
       devices = room(running("Watch Films")).devices
       assert Map.new(devices, &{&1.name, &1.is})["Player"] == ["apple-tv", "player"]
