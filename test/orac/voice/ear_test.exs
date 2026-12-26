@@ -104,6 +104,28 @@ defmodule Orac.Voice.EarTest do
       end
     end
 
+    test "success: a soft sentence behind a whole command counts when it takes something back, or adds something" do
+      sound = quiet(0.5) <> speech(1.2) <> softer(10, 1.5) <> quiet(3)
+
+      for {until_now, behind} <- [
+            {"Except the", "Except the one in the hall."},
+            {"And the TV", "And the TV in the snug."}
+          ] do
+        {ear, first} = asks_after(quick(), sound)
+        {ear, []} = Ear.words(ear, 1, {:ok, "Turn off the lights."})
+
+        # The person still speaks, so the words stop in the middle of the second sentence.
+        {ear, more} = asks_after(ear, rest(sound, first))
+        assert_in_delta first + more, 1.7 + 0.9, 0.06
+        {ear, []} = Ear.words(ear, 2, {:ok, "Turn off the lights. " <> until_now})
+
+        {ear, last} = asks_after(ear, rest(sound, first + more))
+        assert_in_delta first + more + last, 3.2 + 0.3, 0.06
+        words = {:ok, "Turn off the lights. " <> behind}
+        assert {_ear, [{:over, :quiet, ^words}]} = Ear.words(ear, 3, words)
+      end
+    end
+
     test "success: a television that was there before the command is no soft end" do
       sound = quiet(0.3) <> softer(10, 1) <> speech(1.2) <> softer(10, 3)
       {ear, first} = asks_after(quick(), sound)

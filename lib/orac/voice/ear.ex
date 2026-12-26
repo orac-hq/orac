@@ -68,12 +68,17 @@ defmodule Orac.Voice.Ear do
   # Alone, these are a whole command or an answer.
   @alone ~w(play what both all don't)
 
-  # With one of these, the person names more than one thing, or leaves something out.
-  @names_more ~w(all every everything everywhere whole entire both each except but not without apart besides other leave keep
-                 don't)
+  # With one of these, the person names more than one thing.
+  @names_more ~w(all every everything everywhere whole entire both each other)
+
+  # With one of these, the person leaves something out.
+  @leaves_out ~w(except but not without apart besides leave keep don't)
 
   # With one of these they do it too, until they have said on which list the things go.
   @until_the_list ~w(and add)
+
+  # With one of these in a sentence behind a whole command, the person adds something, or takes something back.
+  @goes_on ~w(and also no only just stay stays wait stop never) ++ @leaves_out
 
   # With more words than this, a softer sound that was not there before can still be the same person.
   @a_few 4
@@ -334,7 +339,7 @@ defmodule Orac.Voice.Ear do
     cond do
       loudness.quiet_for < steps -> ear
       words == :no_answer or long_enough_then?(ear, steps) or whole?(ear) -> over(ear, why, words)
-      # Something sounds until now, and that can be the soft end of the sentence.
+      # Something has sounded since the ear asked, and that can be the soft end of the sentence.
       true -> ear |> ask(:quiet, ear.sound) |> after_the_words(words, {why, steps})
     end
   end
@@ -359,9 +364,12 @@ defmodule Orac.Voice.Ear do
   defp with_words(%{question: question} = ear, words),
     do: %{ear | question: %{question | words: without_more_sentences(question.before, words)}}
 
-  # What sounds on after a whole command can also be something else, eg a television. Its words are more sentences.
+  # What sounds on after a whole command can also be something else, eg a television. Its words are more sentences, and they
+  # do not count. But a person can also say something behind it softly, eg "Except the one in the hall."
   defp without_more_sentences({:ok, before}, {:ok, text}) do
-    if before =~ ~r/[.!?]\z/ and String.starts_with?(text, before),
+    more = String.replace_prefix(text, before, "")
+
+    if before =~ ~r/[.!?]\z/ and more != text and not has?(more, @goes_on),
       do: {:ok, before},
       else: {:ok, text}
   end
@@ -406,11 +414,11 @@ defmodule Orac.Voice.Ear do
 
   # In another language the ear knows no words, so these can always do it.
   defp names_more?(text, language) do
-    words = in_words(text)
-
-    not english?(language) or Enum.any?(words, &(&1 in @names_more)) or
-      ("list" not in words and Enum.any?(words, &(&1 in @until_the_list)))
+    not english?(language) or has?(text, @names_more ++ @leaves_out) or
+      (has?(text, @until_the_list) and not has?(text, ["list"]))
   end
+
+  defp has?(text, some), do: Enum.any?(in_words(text), &(&1 in some))
 
   defp english?(language), do: match?("en" <> _country, language)
 
