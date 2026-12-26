@@ -259,7 +259,9 @@ defmodule Orac.Chat.Call do
   half a minute. Home Assistant can take a while for the weather, and the web takes some seconds. So a lamp goes on before that.
 
   Of the timers and the alarms, a new one comes after the others. Else "Cancel all alarms, and wake me at eight" could take the new one
-  away too. The question which ones are there comes last.
+  away too. But after an alarm for some days of the week, a wish for one day can be about that one, eg "Each weekday at seven, but not
+  tomorrow". And of two alarms that change, the one goes first that has the new time of the other one (`Orac.Chat.AlarmCall.before?/2`).
+  The question which ones are there comes last.
   """
   @spec in_order([t()], person()) :: [t()]
   def in_order(calls, person) do
@@ -277,16 +279,48 @@ defmodule Orac.Chat.Call do
           else: {[call | at_once], later}
       end)
 
-    Enum.sort_by(timers, &turn/1) ++
+    in_turn(timers) ++
       changes ++ Enum.reverse(at_once) ++ slow ++ Enum.reverse(later)
   end
 
-  defp turn(%{act: :timer, timer: %{do: what}}), do: turn(what)
-  defp turn(%{act: :alarm, alarm: %{do: what}}), do: turn(what)
+  defp in_turn(timers) do
+    {turns, _for_days?} =
+      Enum.map_reduce(timers, false, fn call, for_days? ->
+        {{turn(call, for_days?), call},
+         for_days? or match?(%{alarm: %{do: :set, each: [_ | _]}}, call)}
+      end)
+
+    turns
+    |> Enum.sort_by(fn {turn, _call} -> turn end)
+    |> Enum.chunk_by(fn {turn, _call} -> turn end)
+    |> Enum.flat_map(fn turns -> free_first(for {_turn, call} <- turns, do: call) end)
+  end
+
+  defp turn(%{act: :timer, timer: %{do: what}}, _for_days?), do: turn(what)
+
+  defp turn(%{alarm: %{do: what, day: day, old_day: old_day}}, true)
+       when what in [:change, :cancel, :cancel_all] and (day != nil or old_day != nil),
+       do: 4
+
+  defp turn(%{act: :alarm, alarm: %{do: what}}, _for_days?), do: turn(what)
+
   defp turn(all) when all in [:stop_all, :cancel_all], do: 1
   defp turn(new) when new in [:start, :set], do: 3
-  defp turn(question) when question in [:time_left, :list], do: 4
+  defp turn(question) when question in [:time_left, :list], do: 5
   defp turn(_a_change), do: 2
+
+  # When each one waits for another one, eg because two alarms change places, the order of Claude counts.
+  defp free_first([]), do: []
+
+  defp free_first(calls) do
+    first = Enum.find(calls, hd(calls), &free?(&1, List.delete(calls, &1)))
+    [first | free_first(List.delete(calls, first))]
+  end
+
+  defp free?(%{alarm: %{} = wish}, others),
+    do: not Enum.any?(others, &(&1.alarm != nil and AlarmCall.before?(&1.alarm, wish)))
+
+  defp free?(_a_timer, _others), do: true
 
   defp before?(%{room: %{house?: true}}, _later), do: true
   defp before?(%{act: :push, tile: %{goes_off: [_ | _]}}, _later), do: true

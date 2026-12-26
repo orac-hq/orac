@@ -108,6 +108,20 @@ defmodule Orac.Chat.AlarmWordsTest do
                "Orac has another time zone than Home Assistant, so it can ring at the wrong time."
   end
 
+  test "success: when two alarms have the same time then, the person hears that they are one" do
+    [seven, eight] = for time <- [~T[07:00:00], ~T[08:00:00]], do: alarm(1, time)
+    each = alarm(2, ~T[07:00:00], each: @weekdays)
+
+    assert says({:changed, eight, seven, [{:one_now, eight}, :silent]}) ==
+             "Alarm changed from seven to eight tomorrow morning. " <>
+               "Another one was set for eight already, so it is one alarm now. " <>
+               "Its sound is off now, so nobody would hear it."
+
+    assert says({:moved, eight, each, 1, [one_now: eight]}) ==
+             "Alarm changed to eight tomorrow morning. From Thursday, it rings at seven again. " <>
+               "Another one was set for eight already, so it is one alarm now."
+  end
+
   # At one in the night, nobody can be sure which morning is "tomorrow morning".
   test "success: after midnight, the morning that comes is \"this morning\", and the one after it has its name" do
     [this, next] = for days <- [0, 1], do: alarm(days, ~T[07:00:00], night?: true)

@@ -120,8 +120,16 @@ defmodule Orac.Alarms do
   - `:silent`: the volume of the device is 0, or it is muted.
   - `:other_zone`: Home Assistant has another time zone than Orac.
   - `{:others, alarms}`: these ring on the same day in that place.
+  - `{:one_now, alarm}`: another one was set for its time already, so the two are one now.
   """
-  @type note :: :away | :gone | :late | :silent | :other_zone | {:others, [shown(), ...]}
+  @type note ::
+          :away
+          | :gone
+          | :late
+          | :silent
+          | :other_zone
+          | {:others, [shown(), ...]}
+          | {:one_now, shown()}
 
   @typedoc """
   - `:no_clock`: Orac does not know the time of the house (`Orac.Clock.known?/2`).
@@ -265,8 +273,8 @@ defmodule Orac.Alarms do
 
   defp set(new, device, home) do
     with {:ok, notes} <- look_at(device, new, home),
-         {:ok, now} <- Home.put(new, [], [], home),
-         do: {:set, Home.shown(new, home), notes ++ others(new, now)}
+         {:ok, put} <- Home.put(new, [], [], home),
+         do: {:set, Home.shown(new, home), notes ++ others(new, put.home)}
   end
 
   defp rings(words, home) do
@@ -499,20 +507,24 @@ defmodule Orac.Alarms do
   defp replace(%{rings: rings} = alarm, %{rings: rings}, home), do: already(alarm, home)
 
   defp replace(alarm, new, home) do
-    with {:ok, _now} <- Home.put(new, [alarm], [], home),
-         do: {:changed, Home.shown(new, home), Home.shown(alarm, home), Home.notes(new, home)}
+    with {:ok, put} <- Home.put(new, [alarm], [], home),
+         do: {:changed, Home.shown(new, home), Home.shown(alarm, home), notes(new, put)}
   end
 
   # The person did not name a day of this one, so it stays as it is.
   defp beside(alarm, new, home) do
-    with {:ok, _now} <- Home.put(new, [], [], home),
-         do: {:moved, Home.shown(new, home), Home.shown(alarm, home), nil, Home.notes(new, home)}
+    with {:ok, put} <- Home.put(new, [], [], home),
+         do: {:moved, Home.shown(new, home), Home.shown(alarm, home), nil, notes(new, put)}
   end
 
   defp move(alarm, new, left, days, home) do
-    with {:ok, _now} <- Home.put(new, [alarm], [left], home),
-         do: {:moved, Home.shown(new, home), Home.shown(left, home), days, Home.notes(new, home)}
+    with {:ok, put} <- Home.put(new, [alarm], [left], home),
+         do: {:moved, Home.shown(new, home), Home.shown(left, home), days, notes(new, put)}
   end
+
+  # Else a person who had two of them still counts on the second one.
+  defp notes(new, %{home: home, rings: alarm, two?: two?}),
+    do: if(two?, do: [one_now: Home.shown(new, home)], else: []) ++ Home.notes(alarm, home)
 
   # ---- One that has just rung
 

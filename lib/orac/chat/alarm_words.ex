@@ -307,6 +307,9 @@ defmodule Orac.Chat.AlarmWords do
 
   defp note(note, _alarm, _new), do: of_its_device(note)
 
+  defp of_its_device({:one_now, alarm}),
+    do: "Another one was set for #{time(alarm)} already, so it is one alarm now."
+
   defp of_its_device(:away), do: "Its voice device does not answer now."
   defp of_its_device(:gone), do: "Its voice device is gone, so it cannot ring."
   defp of_its_device(:silent), do: "Its sound is off now, so nobody would hear it."
@@ -416,7 +419,8 @@ defmodule Orac.Chat.AlarmWords do
   end
 
   # Beside "each weekday", "on Friday" sounds like each Friday.
-  defp this_day(alarm), do: alarm |> only_the_day() |> String.replace(~r/\Aon (\w+)\z/, "this \\1")
+  defp this_day(alarm),
+    do: alarm |> only_the_day() |> String.replace(~r/\Aon (\w+)\z/, "this \\1")
 
   # `among` are all that the person hears of together. When these are in several rooms, each one has its room.
   defp each_of(alarms, among) do

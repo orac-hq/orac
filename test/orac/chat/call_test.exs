@@ -406,6 +406,61 @@ defmodule Orac.Chat.CallTest do
           do: assert(Call.in_order([list, set, change, timer, all], person) == calls)
     end
 
+    # "Each weekday at seven, but not tomorrow, and on Friday at eight."
+    test "success: after an alarm for some days of the week, a wish for one day is about that one too" do
+      each = alarm(do: "set", time: "07:00", every: ["wednesday", "friday"])
+      not_then = alarm(do: "cancel", day: "tomorrow")
+      later = alarm(do: "change", day: "friday", time: "08:00")
+      moved = alarm(do: "change", old_day: "friday", time: "08:00")
+      none = alarm(do: "cancel_all", day: "tomorrow")
+      list = alarm(do: "list")
+
+      for calls <- [
+            [each, not_then, later, list],
+            [each, none, moved],
+            # "Take tomorrow's alarm away, and wake me on Wednesdays and Fridays."
+            [not_then, each]
+          ],
+          do: assert(Call.in_order(calls, {:voice, nil}) == calls)
+
+      # "Eight tomorrow, and not the one that is there."
+      single = alarm(do: "set", time: "08:00", day: "tomorrow")
+      assert Call.in_order([single, not_then], {:voice, nil}) == [not_then, single]
+
+      # It names no day, so it can be only one that was there before.
+      old = alarm(do: "cancel", time: "06:00")
+      assert Call.in_order([each, old], {:voice, nil}) == [old, each]
+    end
+
+    # "All of them a quarter of an hour later." In the order of Claude, only the last one would be left.
+    test "success: of several alarms that change, the one goes first that has the new time of another one" do
+      [seven, quarter_past, half_past] =
+        for {old, new} <- [{"07:00", "07:15"}, {"07:15", "07:30"}, {"07:30", "07:45"}],
+            do: alarm(do: "change", old_time: old, time: new)
+
+      [monday, tuesday] =
+        for {old, new} <- [{"monday", "tuesday"}, {"tuesday", "wednesday"}],
+            do: alarm(do: "change", old_day: old, day: new)
+
+      back = alarm(do: "change", old_time: "07:15", time: "07:00")
+      not_quarter_past = alarm(do: "cancel", time: "07:15")
+      nine = alarm(do: "change", old_time: "09:00", time: "10:00")
+      timer = read("timer", %{"do" => "stop"}, [])
+
+      for {calls, in_order} <- [
+            {[seven, quarter_past, half_past], [half_past, quarter_past, seven]},
+            {[seven, timer, not_quarter_past], [timer, not_quarter_past, seven]},
+            {[monday, tuesday], [tuesday, monday]},
+            {[nine, seven], [nine, seven]},
+            # Each of the two has the new time of the other one.
+            {[seven, back], [seven, back]}
+          ],
+          do: assert(Call.in_order(calls, {:voice, nil}) == in_order)
+    end
+
+    defp alarm(input),
+      do: read("alarm", Map.new(input, fn {name, value} -> {to_string(name), value} end), [])
+
     test "success: it asks nobody and comes first, but after a search a change of one asks", %{
       rooms: rooms
     } do

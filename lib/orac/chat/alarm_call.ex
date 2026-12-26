@@ -47,6 +47,27 @@ defmodule Orac.Chat.AlarmCall do
     end
   end
 
+  @doc """
+  Whether the first wish has to come before the other one, because its alarm has the time that the other one gives. "All of them a quarter
+  of an hour later" moves the one for seven onto the next one. If that one did not go first, the two would be one.
+  """
+  @spec before?(Alarms.wish(), Alarms.wish()) :: boolean()
+  def before?(%{do: :cancel} = wish, other), do: meet?({wish.time, its_day(wish)}, new(other))
+  def before?(%{do: :change} = wish, other), do: meet?({wish.old_time, its_day(wish)}, new(other))
+  def before?(_it_takes_no_single_one, _other), do: false
+
+  # The time and the day that an alarm gets.
+  defp new(%{do: :change} = wish), do: {wish.time || wish.old_time, wish.day || its_day(wish)}
+  defp new(_no_alarm_gets_any), do: {nil, nil}
+
+  defp its_day(%{old_day: old_day, day: day, each: each}), do: old_day || day || each
+
+  # The times say it. With no time, the days do.
+  defp meet?({time, _day}, {new_time, _new_day}) when time != nil and new_time != nil,
+    do: time == new_time
+
+  defp meet?({_time, day}, {_new_time, new_day}), do: day not in [[], :all] and day == new_day
+
   defp what(word) do
     case Enum.find(@wishes, &(to_string(&1) == word)) do
       nil -> {:error, "Give `do` as one of: #{Enum.join(@wishes, ", ")}."}

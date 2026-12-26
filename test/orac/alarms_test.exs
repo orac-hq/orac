@@ -66,7 +66,9 @@ defmodule Orac.AlarmsTest do
       # It is the same for one that gets this time.
       wish(server, :set, time: ~T[08:00:00])
 
-      assert {:changed, %{rings: ~N[2026-02-04 07:00:00], each: []}, _at_eight, []} =
+      seven = shown(~N[2026-02-04 07:00:00], 1)
+
+      assert {:changed, ^seven, _at_eight, [one_now: ^seven]} =
                wish(server, :change, old_time: ~T[08:00:00], time: ~T[07:00:00])
 
       assert wish(server, :list) == {:alarms, [weekdays], []}
@@ -703,7 +705,9 @@ defmodule Orac.AlarmsTest do
       assert wish(server, :list) == {:alarms, [weekdays], []}
 
       assert wish(server, :change, each: [5], only: false) == {:already, weekdays, []}
-      assert wish(server, :change, each: [6, 7], only: false) == {:changed, each_day, weekdays, []}
+
+      assert wish(server, :change, each: [6, 7], only: false) ==
+               {:changed, each_day, weekdays, []}
 
       assert wish(server, :change, each: [6, 7], only: true) ==
                {:changed, shown(~N[2026-02-07 07:00:00], 4, each: [6, 7]), each_day, []}
@@ -818,14 +822,44 @@ defmodule Orac.AlarmsTest do
       assert {:alarms, [%{each: [1, 2, 3, 4]}, %{each: [5]}], []} = wish(server, :list)
     end
 
-    test "success: two that ring at the same time then are one", %{server: server} do
+    # Else they still count on two.
+    test "success: two that ring at the same time then are one, and the person hears it", %{
+      server: server
+    } do
       wish(server, :set, time: ~T[07:00:00])
       wish(server, :set, time: ~T[08:00:00])
+      eight = shown(~N[2026-02-04 08:00:00], 1)
 
-      assert {:changed, eight, _seven, []} =
+      assert {:changed, ^eight, _seven, [one_now: ^eight]} =
                wish(server, :change, old_time: ~T[07:00:00], time: ~T[08:00:00])
 
       assert wish(server, :list) == {:alarms, [eight], []}
+
+      wish(server, :set, time: ~T[09:00:00], each: [6, 7])
+      weekend = shown(~N[2026-02-07 09:00:00], 4, each: [6, 7])
+
+      assert wish(server, :change, time: ~T[09:00:00], each: [6, 7], old_time: ~T[08:00:00]) ==
+               {:moved, weekend, eight, nil, [one_now: weekend]}
+    end
+
+    # The one for each weekday rings for both then. Nobody may find out in the morning that its sound is off.
+    test "failure: the one that stays can be on another voice device of the room, and its notes count",
+         %{server: server} do
+      parts = %{satellite: "assist_satellite.new", speakers: ["media_player.new"], timers: nil}
+      new = TestPuck.device(Map.put(parts, :device, "new puck"))
+      satellite = %{"entity_id" => "assist_satellite.new", "state" => "idle"}
+      speaker = %{"entity_id" => "media_player.new", "state" => "idle"}
+      off = Map.put(speaker, "attributes", %{"volume_level" => 0})
+      home = [devices: [TestPuck.device(), new], states: [satellite, off | TestPuck.states()]]
+
+      at_eight = [time: ~T[08:00:00], each: @weekdays]
+      wish(server, :set, at_eight, %{@loft | device: "new puck"}, home)
+      wish(server, :set, [time: ~T[07:00:00]], @loft, home)
+
+      assert {:changed, eight, _seven, [{:one_now, eight}, :silent]} =
+               wish(server, :change, [old_time: ~T[07:00:00], time: ~T[08:00:00]], @loft, home)
+
+      assert [%{device: "new puck"}] = Server.book(server).alarms
     end
 
     # It rings on the minute then, as each other one with a time of the clock.

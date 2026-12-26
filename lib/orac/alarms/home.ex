@@ -295,15 +295,19 @@ defmodule Orac.Alarms.Home do
   end
 
   @doc """
-  The same for one new alarm, in the place of those in `gone`. `left` is what is left of these. Of two alarms in one place that ring at the
-  same time, only one stays.
+  The same for one new alarm, in the place of those in `gone`. `left` is what is left of these.
+
+  Of two alarms in one place that ring at the same time, only one stays. So this also gives the one that `rings` then, which can be on
+  another device of the room, and whether there were `two?`.
   """
   @spec put(new :: Alarm.t(), gone :: [Alarm.t()], left :: [Alarm.t()], t()) ::
-          {:ok, t()} | {:error, :not_kept}
+          {:ok, %{home: t(), rings: Alarm.t(), two?: boolean()}} | {:error, :not_kept}
   def put(new, gone, left, home) do
     {covered, others} = Enum.split_with(home.alarms -- gone, &covers?(new, &1, home))
-    new = if Enum.any?(others, &covers?(&1, new, home)), do: [], else: [new]
-    keep(gone ++ covered, left ++ new, home)
+    there = Enum.find(others, &covers?(&1, new, home))
+
+    with {:ok, now} <- keep(gone ++ covered, left ++ if(there, do: [], else: [new]), home),
+         do: {:ok, %{home: now, rings: there || new, two?: there != nil or covered != []}}
   end
 
   @doc """
