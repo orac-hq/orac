@@ -72,6 +72,37 @@ defmodule Orac.House.ServerTest do
     assert [%{service: "switch.turn_on", entity: "switch.cellar_heater"}] = sent()
   end
 
+  test "invariant: a room with show: no takes nothing, and a key that was down there ends",
+       context do
+    %{house: house} = context
+    :ok = House.press("home/loft", :up, house)
+    :ok = House.still_down("home/loft", :up, house)
+    [%{entity: "remote.loft_apple_tv"}] = sent()
+    save(context, "home/loft/loft.room", "show: no\n")
+    assert_received {:rooms, []}
+    pass(house, 1_000)
+
+    refused = {:error, :unknown_room}
+    assert House.push("home/loft", "home/loft/off", house) == refused
+    assert House.confirm_push("home/loft", "home/loft/watch-tv", house) == refused
+    assert House.press("home/loft", :down, house) == refused
+    assert House.tap({"home/loft", "home/loft/tv"}, :power_on, house) == refused
+    assert House.confirm_tap({"home/loft", "home/loft/tv"}, :power_off, house) == refused
+    assert House.send_text("home/loft", "the news", house) == refused
+    assert sent() == []
+  end
+
+  test "invariant: a thing with show: no takes no key in a room that a person sees", context do
+    %{house: house} = context
+    save(context, "home/loft/fan.device", "type: switch\nentity: switch.loft_fan\nshow: no\n")
+    say(house, {:state, "switch.loft_fan", on("off")})
+    fan = "home/loft/fan"
+    assert House.tap({"home/loft", fan}, :power_on, house) == {:error, :unknown_device}
+    assert House.confirm_tap({"home/loft", fan}, :power_on, house) == {:error, :unknown_device}
+    assert House.push("home/loft", fan, house) == {:error, :unknown_tile}
+    assert sent() == []
+  end
+
   test "success: a file with another name for a device changes that alone", context do
     [%{devices: [tv, apple_tv]} = before] = House.rooms(context.house)
     save(context, "home/loft/tv.device", @tv <> "name: The Big One\n")
