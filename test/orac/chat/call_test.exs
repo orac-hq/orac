@@ -54,6 +54,20 @@ defmodule Orac.Chat.CallTest do
     assert %{act: :push, room: ^barn, tile: %{name: "Watch"}} = read("push_tile", tile, [barn])
   end
 
+  # In the words for Claude, only the app writes "<" and ">".
+  test "success: it finds a key by the name that Claude reads, also one with such a sign in it" do
+    keys = "keys:\n  Seek <<: Rewind\n  Seek >>: FastForward"
+    files = %{"home/barn/box.device" => "type: tv-box\nhub: remote.barn\nhub name: Box\n#{keys}"}
+    [barn] = for plan <- plans(files), do: State.room(%State{linked?: true}, plan)
+
+    for key <- ["Seek <<", "Seek >>"], name <- [key, Call.names_for_claude(key)] do
+      assert %{act: :press} = call = press([name], [barn])
+      assert {name, Call.text(call)} == {name, key}
+    end
+
+    assert Call.names_for_claude("Seek <<, Seek >>") == "Seek ‹‹, Seek ››"
+  end
+
   test "failure: it needs the room for what runs there, and a room that it names must fit", %{
     rooms: rooms
   } do

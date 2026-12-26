@@ -12,6 +12,9 @@ defmodule Orac.HomeAssistant.Wire do
   @lists %{areas: "area_registry", devices: "device_registry", entities: "entity_registry"}
   @changes for {_list, name} <- @lists, do: name <> "_updated"
 
+  # In characters. Nobody reads a longer name.
+  @longest 200
+
   @typedoc "One of the lists that `Orac.HomeAssistant.Inventory` reads."
   @type which :: :areas | :devices | :entities
 
@@ -188,11 +191,30 @@ defmodule Orac.HomeAssistant.Wire do
   defp why(%{"code" => "unknown_error", "message" => words}), do: {:unexpected, words}
   defp why(%{"message" => sentence}), do: sentence
 
-  @doc "The name of an entity that a person sees. With no name of its own, it is the last part of its id, as in Home Assistant."
-  @spec name(entity :: String.t(), HomeAssistant.report()) :: String.t()
-  def name(_entity, %{attributes: %{"friendly_name" => "" <> _ = name}}), do: name
+  @doc """
+  A name or a title as one line of up to #{@longest} characters. Each device and each app can write there what it wants, also a line
+  break.
+  """
+  @spec in_one_line(String.t()) :: String.t()
+  def in_one_line(text) do
+    text
+    |> String.slice(0, @longest)
+    |> String.replace(~r/[\p{Cc}\x{2028}\x{2029}]/u, " ")
+    |> String.split()
+    |> Enum.join(" ")
+  end
 
-  def name(entity, _report) do
+  @doc """
+  The name of an entity that a person sees, in one line. With no name of its own, it is the last part of its id, as in Home
+  Assistant.
+  """
+  @spec name(entity :: String.t(), HomeAssistant.report()) :: String.t()
+  def name(entity, %{attributes: %{"friendly_name" => "" <> text}}),
+    do: with("" <- in_one_line(text), do: by_its_id(entity))
+
+  def name(entity, _report), do: by_its_id(entity)
+
+  defp by_its_id(entity) do
     [_domain, id] = String.split(entity, ".", parts: 2)
     String.replace(id, "_", " ")
   end

@@ -67,6 +67,24 @@ defmodule Orac.HomeAssistant.InventoryTest do
     defp areas(entries), do: for({name, entry} <- entries, do: {name, thing(entry).area})
   end
 
+  # Each device can write there what it wants, also a line break.
+  test "invariant: the name of an area and the name of a device are one line" do
+    lists = %{
+      areas: [%{"area_id" => "loft", "name" => "Loft\nOld"}],
+      devices: [%{"id" => "plug", "name" => " Smart\u2028Plug\n"}],
+      entities: [entry("switch.plug", %{"device_id" => "plug", "name" => nil})]
+    }
+
+    said = %{"switch.plug" => %{name: "Socket", class: "outlet"}}
+    inventory = lists |> Inventory.new() |> Inventory.with_names(said)
+    assert %{areas: [%{name: "Loft Old"}], things: [%{name: "Smart Plug"}]} = inventory
+
+    # With a name that says nothing, the plug keeps its own one.
+    lists = %{lists | devices: [%{"id" => "plug", "name" => " \n"}]}
+    inventory = lists |> Inventory.new() |> Inventory.with_names(said)
+    assert %{things: [%{name: "Socket"}]} = inventory
+  end
+
   describe "a thing" do
     test "success: it keeps its id, and says what brought it and which device it is a part of" do
       entry = %{"id" => "1a2b", "platform" => "roku", "device_id" => "lamp"}

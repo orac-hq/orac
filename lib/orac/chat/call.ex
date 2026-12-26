@@ -109,6 +109,14 @@ defmodule Orac.Chat.Call do
   @spec timers() :: [atom()]
   def timers, do: @timers
 
+  @doc """
+  Words with names in them, as Claude reads them. Only the app writes "<" and ">" there, around its own words. So in a name, "‹" and "›"
+  stand for them, eg "Next ›". Claude can still press a key by such a name.
+  """
+  @spec names_for_claude(String.t()) :: String.t()
+  def names_for_claude(words),
+    do: words |> String.replace("<", "‹") |> String.replace(">", "›")
+
   @doc "Reads a call of a tool, as the Claude API gives it."
   @spec read(map(), [Room.t()]) :: t()
   def read(%{"id" => id, "name" => name, "input" => input}, rooms) do
@@ -636,7 +644,8 @@ defmodule Orac.Chat.Call do
         true -> {Key.remote(), "what runs in a room"}
       end
 
-    by_name = Map.new(there, &{to_string(&1), &1})
+    by_name = Map.new(there, &{&1 |> to_string() |> names_for_claude(), &1})
+    names = for name <- names, do: if(is_binary(name), do: names_for_claude(name), else: name)
 
     case Enum.reject(names, &is_map_key(by_name, &1)) do
       [] -> {:ok, Enum.map(names, &by_name[&1])}

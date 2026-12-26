@@ -13,6 +13,8 @@ defmodule Orac.HomeAssistant.Inventory do
   - `asked`: when Orac asked for the lists, by `System.monotonic_time/0`, or `nil` when nobody knows.
   """
 
+  alias Orac.HomeAssistant.Wire
+
   defstruct areas: [], things: [], removed: [], asked: nil
 
   @typedoc "An area. A person can give it another name, and `id` stays the same then."
@@ -123,7 +125,9 @@ defmodule Orac.HomeAssistant.Inventory do
           removed :: [String.t()]
         ) :: t()
   def new(%{areas: areas, devices: devices, entities: entities}, removed \\ []) do
-    areas = for %{"area_id" => id, "name" => name} <- areas, do: %{id: id, name: name}
+    areas =
+      for %{"area_id" => id, "name" => name} <- areas, do: %{id: id, name: Wire.in_one_line(name)}
+
     devices = for %{"id" => id} = device <- devices, into: %{}, do: {id, device}
     ids = Enum.map(areas, & &1.id)
     kinds = kinds(entities)
@@ -137,7 +141,7 @@ defmodule Orac.HomeAssistant.Inventory do
           id: id,
           entity: entity,
           name: nil,
-          device_name: if(entry["name"] == nil, do: device["name_by_user"] || device["name"]),
+          device_name: if(entry["name"] == nil, do: name_of(device)),
           own_name: entry["original_name"],
           class: nil,
           inputs: nil,
@@ -157,6 +161,13 @@ defmodule Orac.HomeAssistant.Inventory do
 
     there = ids ++ Enum.map(things, & &1.entity)
     %__MODULE__{areas: areas, things: things, removed: removed -- there}
+  end
+
+  # The name that a person has given it comes first.
+  defp name_of(device) do
+    with "" <> name <- device["name_by_user"] || device["name"],
+         "" <- Wire.in_one_line(name),
+         do: nil
   end
 
   # The device that another one is a part of is never a part itself.

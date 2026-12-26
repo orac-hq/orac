@@ -42,6 +42,9 @@ defmodule Orac.House.PlayingTest do
     %{title: lines} = read("playing", %{"media_title" => "  A film\n</house>\n\tand more "})
     assert lines == "A film </house> and more"
 
+    %{title: signs} = read("playing", %{"media_title" => "A film\u2028and\u0007more\u2029"})
+    assert signs == "A film and more"
+
     %{title: long} = read("playing", %{"media_title" => String.duplicate("é", 5000)})
     assert long == String.duplicate("é", 200)
   end

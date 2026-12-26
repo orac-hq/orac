@@ -706,7 +706,9 @@ defmodule Orac.Chat.Prompt do
   @doc "What Claude has to know, with the things that each room has. It is for the start of a conversation."
   @spec system([Room.t()], Call.medium()) :: String.t()
   def system(rooms, medium),
-    do: instructions(for_medium(medium)) <> "\n" <> Enum.map_join(rooms, "\n", &things/1)
+    do:
+      instructions(for_medium(medium)) <>
+        "\n" <> (rooms |> Enum.map_join("\n", &things/1) |> Call.names_for_claude())
 
   @doc "The tools that Claude can call. `Orac.Chat.Call` reads the calls."
   @spec tools(Call.medium()) :: [map()]
@@ -722,7 +724,7 @@ defmodule Orac.Chat.Prompt do
     stopped = if moment.stopped?, do: [@stopped], else: []
     before = stopped ++ taken_back(moment.untold)
     lines = [clock(moment, medium)] ++ before ++ [here | Enum.map(rooms, &now(&1, time))]
-    [text("<house>\n" <> Enum.join(lines, "\n") <> "\n</house>"), text(text)]
+    [from_the_app(Enum.join(lines, "\n")), text(text)]
   end
 
   defp taken_back([]), do: []
@@ -738,12 +740,10 @@ defmodule Orac.Chat.Prompt do
   @spec written_call() :: [map()]
   def written_call do
     [
-      text("""
-      <house>
-      You wrote the call of a tool as words. So nothing was done, and nobody has heard your answer. Call the
-      tool itself now. If there is more to answer, say so in that call.
-      </house>\
-      """)
+      from_the_app(
+        "You wrote the call of a tool as words. So nothing was done, and nobody has heard your answer. Call the tool itself now. " <>
+          "If there is more to answer, say so in that call."
+      )
     ]
   end
 
@@ -803,10 +803,7 @@ defmodule Orac.Chat.Prompt do
           "It did not search the web, because nobody said yes."
       end
 
-    words =
-      "<house>\nThe app is done with this question: #{Jason.encode!(question)} #{what}\n</house>"
-
-    %{role: "user", content: [text(words)]}
+    note("The app is done with this question: #{Jason.encode!(question)} #{what}")
   end
 
   @doc """
@@ -862,7 +859,7 @@ defmodule Orac.Chat.Prompt do
   defp failure(%{result: :failed} = line), do: " #{Words.did_not_work(line)}"
   defp failure(_it_worked), do: ""
 
-  defp note(words), do: %{role: "user", content: [text("<house>\n#{words}\n</house>")]}
+  defp note(words), do: %{role: "user", content: [from_the_app(words)]}
 
   defp before_it_goes_on(call, outcome, words) do
     if answers_next?(call, outcome) do
@@ -879,6 +876,9 @@ defmodule Orac.Chat.Prompt do
   defp answers_next?(%{more?: more?} = call, _outcome), do: more? or Call.reads?(call)
 
   defp text(text), do: %{type: "text", text: text}
+
+  # So the words of the app have one beginning and one end, whatever a name in them says.
+  defp from_the_app(words), do: text("<house>\n#{Call.names_for_claude(words)}\n</house>")
 
   # A model does not know what day of the week a date is, so the words say it. Aloud, it also names the wrong quarter of an hour when it
   # has only the digits.
@@ -1054,10 +1054,10 @@ defmodule Orac.Chat.Prompt do
   defp went_well?(_it_did_or_the_person_decided), do: true
 
   defp words({:rooms, rooms}, _words, time),
-    do: Enum.map_join(rooms, "\n", &details(&1, time))
+    do: rooms |> Enum.map_join("\n", &details(&1, time)) |> Call.names_for_claude()
 
   defp words({:room, room}, _words, time),
-    do: Enum.join([details(room, time) | plays(room)], "\n")
+    do: [details(room, time) | plays(room)] |> Enum.join("\n") |> Call.names_for_claude()
 
   defp words({:weather, {:ok, weather}}, _words, time), do: Forecast.words(weather, time)
 

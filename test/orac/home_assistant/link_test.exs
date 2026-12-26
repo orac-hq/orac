@@ -121,6 +121,17 @@ defmodule Orac.HomeAssistant.LinkTest do
       assert names() == %{"sun.sun" => "Sun", "remote.den" => "den"}
     end
 
+    test "invariant: each one is one line, and it says something" do
+      names = %{"light.one" => "One\nTwo", "light.desk_lamp" => " \n", "light.long" => 7}
+      connect_and_wait(states: for({entity, name} <- names, do: state(entity, lamp(name))))
+
+      assert names() == %{
+               "light.one" => "One Two",
+               "light.desk_lamp" => "desk lamp",
+               "light.long" => "long"
+             }
+    end
+
     test "success: some that come one after the other reach the house a moment later, all together" do
       session = connect_and_wait(states: [], clock: clock())
       assert names() == %{}

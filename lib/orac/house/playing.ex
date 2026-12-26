@@ -15,6 +15,7 @@ defmodule Orac.House.Playing do
   """
 
   alias Orac.HomeAssistant
+  alias Orac.HomeAssistant.Wire
 
   defstruct [:title, :series, :artist, :channel, :app, paused?: false]
 
@@ -36,9 +37,6 @@ defmodule Orac.House.Playing do
     app: "app_name"
   ]
 
-  # A longer one is no title that a person reads.
-  @longest 200
-
   @doc "What the report of a `media_player` says of it, or `nil` when it says nothing."
   @spec read(HomeAssistant.report()) :: t() | nil
   def read(%{state: state, attributes: attributes}) do
@@ -48,9 +46,8 @@ defmodule Orac.House.Playing do
     end
   end
 
-  # One line, also when somebody has put more into it.
   defp words("" <> text) do
-    case text |> String.slice(0, @longest) |> String.split() |> Enum.join(" ") do
+    case Wire.in_one_line(text) do
       "" -> nil
       words -> words
     end
