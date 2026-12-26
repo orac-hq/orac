@@ -188,7 +188,7 @@ defmodule Orac.Voice.EarTest do
     end
 
     # A lost "except the freezer" turns the freezer off. A lost "except the lamp" harms nothing.
-    test "success: after words that turn everything off, it takes 2.5 seconds, but not when they are only about the lights" do
+    test "success: after words that turn everything off, it takes 2.5 seconds, but not for the lights alone, nor for a question" do
       for {words, quiet} <- [
             {"Turn off everything downstairs.", 2.5},
             {"Turn off the lights, and everything in the kitchen.", 2.5},
@@ -196,6 +196,11 @@ defmodule Orac.Voice.EarTest do
             {"Turn it all off.", 2.5},
             {"Turn the heating off everywhere.", 2.5},
             {"Turn off every plug in the whole house.", 2.5},
+            {"Can you turn everything off?", 2.5},
+            {"Is it possible to turn everything off?", 2.5},
+            {"Is the heater on? Turn everything off.", 2.5},
+            {"Is everything off?", 1.7},
+            {"Is everything turned off?", 1.7},
             {"Turn every lamp off.", 1.7}
           ] do
         said = [{quiet(0.5), ""}, {speech(1.5), words}, {quiet(3), ""}]

@@ -11,7 +11,7 @@ defmodule Orac.Voice.Ear do
   - **The words of half a command**, eg "Turn off the". The person thinks, so the ear waits much longer.
   - **Words after which more can come**, eg a list. The ear waits a little longer.
   - **Words that turn everything off**, eg "Turn off everything downstairs." The next words can be what has to stay on, eg the
-    freezer. So the ear waits for longer again. When they are only about the lights, it does not.
+    freezer. So the ear waits for longer again. It does not when they are only about the lights, or when they are a question.
   - **Any other words** are the command.
 
   When the person speaks on, the words of before count no more.
@@ -82,6 +82,9 @@ defmodule Orac.Voice.Ear do
   # With one of these and "off", what has to stay on can go off, eg a freezer. When a lamp is named, only "everything" says so.
   @all_of_it ~w(all every everywhere whole entire)
   @lamps ~w(light lights lamp lamps)
+
+  # With one of these, words that look like a question ask for something to go off.
+  @turn ~w(turn switch shut)
 
   # With one of these, the person leaves something out.
   @leaves_out ~w(except but not without apart besides leave keep don't)
@@ -473,9 +476,13 @@ defmodule Orac.Voice.Ear do
   end
 
   defp everything_off?(text, language) do
-    english?(language) and has?(text, ["off"]) and
+    english?(language) and has?(text, ["off"]) and not one_question?(text) and
       (has?(text, ["everything"]) or (has?(text, @all_of_it) and not has?(text, @lamps)))
   end
+
+  # A question turns nothing off, eg "Is everything off?" But "Is it possible to turn everything off?" is a command.
+  defp one_question?(text),
+    do: text =~ ~r/\A(is|are|was|were|did|has)\b[^.!?…]*\?\z/iu and not has?(text, @turn)
 
   defp has?(text, some), do: Enum.any?(in_words(text), &(&1 in some))
 
