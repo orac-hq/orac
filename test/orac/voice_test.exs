@@ -2380,6 +2380,17 @@ defmodule Orac.VoiceTest do
       end
     end
 
+    # A person who has said yes to the room, and does not answer again, has its lamp off all the same.
+    test "success: after a yes to the room, its lamp does not wait for the freezer", context do
+      hear(context, "Turn the whole loft off")
+      calls(asked(), for(call <- [:room, "freezer", "lamp"], do: loft_off(call)))
+      assert heard() == {:asks, "Turn off The Loft?"}
+      hear(context, "Yes")
+      goes_off(context, "light.loft_lamp")
+      assert heard() == {:asks, "The Loft off. Lamp off. Turn off Freezer in The Loft?"}
+      refute Enum.any?(sent(), &(&1.entity == "switch.loft_freezer"))
+    end
+
     test "success: what the person names beside the room goes off at once", context do
       hear(context, "Turn off the loft and the lamp")
       calls(asked(), [loft_off("lamp"), loft_off(:room)])

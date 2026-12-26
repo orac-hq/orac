@@ -326,7 +326,9 @@ defmodule Orac.Chat.Call do
 
   One that needs a yes can wait for a minute. So the others go before it, but not those of the same room: there, the
   order can matter, eg off and then an activity. For an activity that turns rooms off, it matters in each room, eg for "good
-  night, but leave the hall light on".
+  night, but leave the hall light on". A light, a plug and a group go on and off by themselves. So a lamp does not wait for the
+  freezer in its room, or for the TV, and only what Claude wants of the same thing waits behind it. What waits, and needs no yes
+  itself, goes right behind what it waits for. So after a yes to a room, its lamp goes off at once.
 
   A timer and an alarm come first, and then a change of the shopping list. Each takes a moment, and a key for a TV that starts can take
   half a minute. Home Assistant can take a while for the weather, and the web takes some seconds. So a lamp goes on before that.
@@ -358,9 +360,13 @@ defmodule Orac.Chat.Call do
       calls
       |> behind_their_rooms(person)
       |> Enum.reduce({[], []}, fn call, {at_once, later} ->
-        if asks?(call, person) or Enum.any?(later, &before?(&1, call)),
-          do: {at_once, [call | later]},
-          else: {[call | at_once], later}
+        {others, before} = Enum.split_while(later, &(not before?(&1, call)))
+
+        cond do
+          asks?(call, person) -> {at_once, [call | later]}
+          before == [] -> {[call | at_once], later}
+          true -> {at_once, others ++ [call | before]}
+        end
       end)
 
     {alarms, later} = later |> Enum.reverse() |> Enum.split_with(&(&1.act == :alarm))
@@ -434,9 +440,20 @@ defmodule Orac.Chat.Call do
 
   defp free?(_a_timer, _others), do: true
 
-  defp before?(%{room: %{house?: true}}, _later), do: true
+  # Whether the first one has to be done before the later one.
   defp before?(%{act: :push, tile: %{goes_off: [_ | _]}}, _later), do: true
-  defp before?(call, later), do: room_id(call) == room_id(later)
+
+  defp before?(call, later) do
+    if by_itself?(call) or (call.act == :press and by_itself?(later)),
+      do: Enum.any?(devices(call), &(&1 in devices(later))),
+      else: match?(%{room: %{house?: true}}, call) or room_id(call) == room_id(later)
+  end
+
+  # A light, a plug or a group. A heater is a plug too.
+  defp by_itself?(%{act: :press, device: %{is: is}}),
+    do: Enum.any?(is, &(&1 in ["light", "switch", "group"]))
+
+  defp by_itself?(_call), do: false
 
   @doc "What a press belongs to, as `Orac.House.tap/3` takes it."
   @spec target(t()) :: Orac.House.target()

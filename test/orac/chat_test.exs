@@ -2081,34 +2081,33 @@ defmodule Orac.ChatTest do
       assert sent() == []
     end
 
-    @both_ask barn(%{
-                "home/The Barn/coffee-machine.device" =>
-                  "type: switch\nentity: switch.barn_coffee_machine\nask: Off"
-              })
+    @barn_with_a_tv barn(%{
+                      "home/The Barn/tv.device" =>
+                        "type: samsung-tv\nentity: media_player.barn_tv"
+                    })
 
-    # Both calls came with one answer of Claude. The freezer was off then, and it comes on while the first question is open.
-    @tag in_house: [rooms: @both_ask]
+    # Both calls came with one answer of Claude, and the second one waits behind the room. The freezer was off then, and it comes on
+    # while the question about the room is open.
+    @tag in_house: [rooms: @barn_with_a_tv]
     test "invariant: a yes that the house wants since a moment ago is asked for too", %{
       house: house,
       chat: chat
     } do
-      say(
-        house,
-        {:state, "switch.barn_coffee_machine", switched("switch.barn_coffee_machine", "on")}
-      )
+      for domain <- ["remote", "media_player"],
+          do: say(house, {:state, "#{domain}.barn_tv", %{state: "on", attributes: %{}}})
 
       _rooms = House.rooms(house)
-      :ok = Chat.say(chat, "Turn both off", nil)
+      :ok = Chat.say(chat, "Turn the barn off, and the freezer", nil)
 
       calls(asked(), [
-        press("home/the-barn", "home/the-barn/coffee-machine", ["power_off"]),
+        push("home/the-barn", "home/the-barn/off"),
         press("home/the-barn", "home/the-barn/freezer", ["power_off"])
       ])
 
-      assert %{device: "Coffee Machine", id: coffee} = List.last(until(:asking).lines)
+      assert %{device: nil, way: :off, id: room} = List.last(until(:asking).lines)
       say(house, {:state, "switch.barn_freezer", switched("switch.barn_freezer", "on")})
       _rooms = House.rooms(house)
-      :ok = Chat.answer(chat, coffee, :no)
+      :ok = Chat.answer(chat, room, :no)
 
       assert_receive {:chat, %{lines: [_said, %{answer: :no}, %{device: "Freezer"} = freezer]}}
       assert %{kind: :ask, answer: nil} = freezer

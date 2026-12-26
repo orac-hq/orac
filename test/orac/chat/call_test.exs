@@ -995,28 +995,58 @@ defmodule Orac.Chat.CallTest do
     end
   end
 
-  # Nobody waits behind such a call, and it does not make the others wait.
-  test "success: a call that needs a yes comes last, with the later ones of its room" do
+  # A person who does not answer has their lamps off all the same.
+  test "success: a lamp does not wait for a freezer in its room, and an On behind its Off does" do
     {rooms, _state} = barn_with(%{"switch.barn_freezer" => %{}})
 
-    calls =
+    [ceiling, freezer, stairs, again] =
       for {device, key} <- [
-            {"ceiling", "power_on"},
+            {"ceiling", "power_off"},
             {"freezer", "power_off"},
-            {"stairs", "power_on"}
+            {"stairs", "power_off"},
+            {"freezer", "power_on"}
           ],
           do: press_device(device, key, rooms)
 
-    ids = fn person ->
-      for call <- Call.in_order(calls, person), do: Path.basename(call.device.id)
+    for person <- [{:voice, "home/the-barn"}, {:voice, nil}, {:page, nil}] do
+      in_order = Call.in_order([ceiling, freezer, again, stairs], person)
+      assert in_order == [ceiling, stairs, freezer, again]
     end
+  end
 
-    assert ids.({:voice, "home/the-barn"}) == ["ceiling", "freezer", "stairs"]
+  test "success: a lamp does not wait for the TV in its room either, and each key of the TV does" do
+    files = %{
+      "home/loft/tv.device" => "type: samsung-tv\nentity: media_player.loft_tv",
+      "home/loft/lamp.device" => "type: light\nentity: light.loft_lamp",
+      "home/loft/freezer.device" => "type: switch\nentity: switch.loft_freezer\nask: Off"
+    }
 
-    loft = %{Enum.at(calls, 2) | room: %{hd(rooms) | id: "home/loft"}}
-    calls = [Enum.at(calls, 1), loft, Enum.at(calls, 0)]
-    order = for call <- Call.in_order(calls, {:voice, nil}), do: Path.basename(call.device.id)
-    assert order == ["stairs", "freezer", "ceiling"]
+    on = %{state: "on", attributes: %{}}
+    [loft] = plans(files)
+
+    state =
+      for entity <- loft.entities, reduce: %State{linked?: true} do
+        state -> state |> State.hear(entity, on) |> elem(1)
+      end
+
+    rooms = [State.room(state, loft)]
+
+    [tv, lamp, freezer, louder] =
+      for {device, key} <- [
+            {"tv", "power_off"},
+            {"lamp", "power_on"},
+            {"freezer", "power_off"},
+            {"tv", "volume_up"}
+          ] do
+        read("press_keys", %{"device" => "home/loft/#{device}", "keys" => [key]}, rooms)
+      end
+
+    assert Call.in_order([tv, louder, lamp], {:page, nil}) == [lamp, tv, louder]
+
+    # And what plays in a room has nothing to do with its freezer.
+    off = activity("home/loft/off", rooms)
+    assert Call.in_order([freezer, off], {:voice, "home/loft"}) == [off, freezer]
+    assert Call.in_order([off, lamp], {:page, nil}) == [off, lamp]
   end
 
   describe "a light, a plug and a group" do
