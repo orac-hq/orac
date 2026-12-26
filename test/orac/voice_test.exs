@@ -1145,6 +1145,33 @@ defmodule Orac.VoiceTest do
       refute_received {:asked, _claude, _request}
     end
 
+    # When nobody answers the first question, nobody hears the second one.
+    @tag voice_devices: [@voice_device, %{@another | room: "home/the-barn"}],
+         in_house: [rooms: @barn_rooms]
+    test "success: the question about the alarm comes before the one about something else",
+         context do
+      freezer = barn_reports(%{"switch.barn_freezer" => %{}})
+      for {entity, report} <- freezer, do: say(context.house, {:state, entity, report})
+
+      hear(context, "Wake me at seven in the barn")
+      calls(asked(), [alarm_call("set", Map.put(@seven, "room", "home/the-barn"))])
+      heard()
+
+      hear(context, "Turn the freezer off, and change my alarm to six")
+      earlier = alarm_call("change", %{"time" => "06:00"})
+      calls(asked(), [turns("freezer", "power_off"), earlier])
+
+      assert heard() ==
+               {:asks,
+                "Change the alarm for seven tomorrow morning in The Barn to six in the morning?"}
+
+      hear(context, "Yes")
+
+      assert heard() ==
+               {:asks,
+                "Alarm changed from seven to six tomorrow morning in The Barn. Turn off Freezer in The Barn?"}
+    end
+
     # The new one is set before the person says yes.
     @tag voice_devices: [
            @voice_device,

@@ -216,9 +216,18 @@ defmodule Orac.Chat.Turn do
     end
   end
 
-  @doc "Puts this call behind the others. The app has found out that it needs a yes, and a question comes after what needs none."
+  @doc """
+  Puts a call for an alarm behind those that need no yes. The app has found out that this one does.
+
+  Its question comes before the others. When a person does not answer the first one, they never hear the next one, and then nobody
+  would tell them that their alarm is as it was.
+  """
   @spec later(t(), Call.t()) :: t()
-  def later(turn, call), do: %{turn | calls: turn.calls ++ [call]}
+  def later(turn, call) do
+    others? = &(Call.asks?(&1, turn.person) and &1.elsewhere == nil)
+    {before, others} = Enum.split_while(turn.calls, &(not others?.(&1)))
+    %{turn | calls: before ++ [call | others]}
+  end
 
   @doc "Puts these calls in front again. The person said yes to them."
   @spec confirm(t(), [Call.t()]) :: t()
