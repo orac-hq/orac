@@ -60,7 +60,7 @@ On an iPhone and an iPad, you can ask Siri for what these keys do. Open the app 
 
 On a Mac, Apple has no such sentences for an app. Make a shortcut in the app `Shortcuts`, with one of Orac's three actions `Start`, `Turn On` and `Turn Off`. Siri then knows it by the name that you give to it.
 
-Siri is Apple's, and it is not a part of this app. The page `Siri` in the Settings of your phone says what goes to Apple: the sound of what you say, only its words, or neither. Your phone can also send names from your apps there, so that Siri understands you better. Apple does not say if the names of your rooms and activities are among them. If you do not want that, open `Excluded Apps` on the same page, and add Orac. No other part of the app needs Siri.
+Siri is Apple's, and it is not a part of this app. The page `Siri` in the Settings of your phone says what goes to Apple: the sound of what you say, only its words, or neither. Your phone can also send names from your apps there, so that Siri understands you better. And Apple [may take such names out of apps](https://developer.apple.com/documentation/appintents/app-shortcuts) to train its models, with nothing that says whose they are. It does not say if the names from your home are among them. If you do not want Siri to use them, open `Excluded Apps` on the same page, and add Orac. No other part of the app needs Siri.
 
 ## On a Mac
 

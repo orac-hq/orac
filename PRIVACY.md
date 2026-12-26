@@ -1,6 +1,6 @@
 # Privacy
 
-Orac runs on a computer in your home, and it sends nothing to the people who make it. You need no account for it. It shows no advertising, and it tracks nobody.
+Orac runs on a computer in your home. Neither Orac nor [its app for an iPhone, an iPad and a Mac](native/apple/Orac/README.md) sends anything to the people who make them. You need no account for them. They show no advertising, and they track nobody.
 
 Orac has no login of its own. So everybody who can open it sees what is on, and can ask for your shopping list and your alarms. [Security](SECURITY.md#how-to-stay-safe) says how you keep strangers out.
 
@@ -9,15 +9,18 @@ Orac has no login of its own. So everybody who can open it sees what is on, and 
 - **Orac** keeps some files on its computer. They are the files of your house, its login at your Home Assistant, and your alarms. They also say since when each lamp and plug is on, what Claude has cost today, which sign-ins for the page `Files` have ended, and which services your voice assistants use for your speech. The help says [how you take Orac away](packaging/app/DOCS.md#take-orac-away), and what stays then.
 - **Orac's log** says which page somebody opened, and what each message to Claude cost. With `Detailed log` on, it also has each push, eg the numbers of a PIN. It never has what you wrote or said.
 - **A chat** is only in Orac's memory, and no other phone, tablet or computer shows it. Orac forgets it one hour after its last use, and what you said by voice after ten minutes. The round arrow in the chat clears it at once, eg on a tablet that everybody uses.
-- **The sound of your voice** comes to Orac only if you have chosen `Orac` under `Speech-to-text`. Orac keeps it only in its memory, and forgets it when the command is over. It gives it only to the service that this voice assistant had before, or to one that you have set up with the `Wyoming Protocol`, eg Whisper.
+- **The sound of your voice** comes to Orac only if you have chosen `Orac` under `Speech-to-text`. Orac keeps it only in its memory, and forgets it when the command is over. It gives it only to the service that this voice assistant had before, or to one that you have set up with the `Wyoming Protocol`, eg Whisper. When you speak to the app, your device itself writes down your words, and the sound never leaves it.
 - **Your Home Assistant** keeps each command of Orac for 10 days. So it has what you typed on a TV, also a password, and what Orac put on your shopping list. An administrator can read that. [Four lines in its settings](packaging/app/DOCS.md#what-you-type-on-a-tv) stop it.
 - **The voice** leaves [more in Home Assistant](docs/voice.md#what-stays-in-your-home). It keeps the sound of each answer, and each night Orac lets it delete what nobody has heard for 90 days. If the program Whisper writes down your voice, its log has your words, and that can be for months. An administrator can read that log.
 - **Your browser** keeps the order of your rooms, the ones that you hide, and the one that you opened last. It also keeps a mark that says that Orac was open there before. The mark is the same for everybody. When you have signed in for the page `Files`, it keeps your ID at Home Assistant too. That goes when you push `Sign out`, or when you stay away for a year.
+- **The app** talks only to your Home Assistant and to your Orac. It keeps what a browser keeps, and also the names and the addresses of your houses, the names of their rooms and buttons, and your yes to Claude. What it keeps of one house, no other house gets. To take out a house with its names and with what its pages keep, hold its name and push `Forget`. On a Mac, click the name with the right button for that. Your yes to Claude stays then, because it is for the whole app. On an iPhone and an iPad, all of it goes when you delete the app. On a Mac, take your houses out before you delete it. A backup of your device can still have it.
 - **A backup** of Home Assistant can have Orac's files, those commands, and your key for Claude. So keep it as safe as a password.
 
 ## What goes to Anthropic
 
 Claude, the AI from Anthropic, answers you and does what you write or say. For that, somebody in your home has put a key for Claude into Orac. Without that key, nothing goes to Anthropic.
+
+The app asks you before it sends the first word there. A browser and a voice device do not ask. There, the person who put the key into Orac has said yes for the whole home.
 
 With each message, this goes there:
 
@@ -58,7 +61,9 @@ Anthropic [deletes each message within 30 days](https://privacy.claude.com/en/ar
 
 ## How you stop that
 
-Take the key for Claude out of Orac's settings. Then nothing goes to Anthropic any more, and all buttons still work. With Docker, take it out of `compose.yaml`, and run `docker compose up --detach orac` again.
+**In the app,** turn off `Send what I say to Claude`. On an iPhone and an iPad, it is in the Settings, under `Apps` and `Orac`. On a Mac, it is in the menu `Orac`. The chat closes, and the app asks you again before the next word goes out.
+
+**For the whole home,** take the key for Claude out of Orac's settings. Then nothing goes to Anthropic any more, and all buttons still work. With Docker, take it out of `compose.yaml`, and run `docker compose up --detach orac` again.
 
 What Anthropic has already goes within 30 days, as above. It says that it [deletes no single message sooner](https://privacy.claude.com/en/articles/7996875-can-you-delete-data-that-i-sent-via-api).
 
@@ -67,6 +72,8 @@ What Anthropic has already goes within 30 days, as above. It says that it [delet
 - **GitHub,** because Orac and its new versions come from there. It sees the internet address of your home. Everybody can read what you write to us there.
 - **The services of your voice assistant.** You choose them in Home Assistant. One writes down your voice, so it gets the sound. Another speaks the answers, so it gets their words. With `faster-whisper` and `piper`, all of that stays in your home.
 - **The maker of your phone's keyboard,** if you push the microphone on it. It can get the sound.
+- **Apple, when you use the app.** For its microphone, your device can load your language from there once. No word of yours goes there for that.
+- **Apple, through Siri.** On an iPhone and an iPad, the app gives the names of your rooms, activities and devices to Siri on your device each time that you open it, also when you never use Siri. So you can say eg "Watch TV with Orac". The page `Siri` in the Settings says what goes to Apple when you talk to Siri: the sound, only the words, or neither. Your device can send names from your apps with it, so that Siri understands you better. And Apple [may take such names out of apps](https://developer.apple.com/documentation/appintents/app-shortcuts) to train its models, with nothing that says whose they are. It does not say if the names from your home are among them. If you do not want Siri to use them, open `Excluded Apps` on the same page, and add Orac. Then the search of your device leaves Orac out too. [Apple says more](https://www.apple.com/legal/privacy/data/en/ask-siri-dictation/).
 - **The service that brings messages to your phone,** when a timer ends there. Home Assistant sends it eg "Pasta finished".
 - **The maker of a device,** if Home Assistant reaches that device through a service of its maker. The maker then learns what you switch.
 - **A web site,** when you open its link in an answer. The link can have words of your chat in it. Orac opens none by itself.
