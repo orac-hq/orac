@@ -174,4 +174,4 @@ Orac can say "Orac itself is not signed in as an administrator of Home Assistant
 
 On Fedora, and on other systems with SELinux, Orac can stop at each start with `could not write to file /data/signing_key.new: permission denied`. Then put `:z` at the end of the line under `volumes`, eg `/PATH_TO_YOUR_CONFIG/orac:/data:z`, and run `docker compose up --detach orac` again.
 
-[The help of the app](../packaging/app/DOCS.md#help) says what to do when a TV does not go on, how to open an issue, and what to leave out of it.
+[The help of the app](../packaging/app/DOCS.md#help) says what to do when something is not answering, or when a TV does not go on. It also says how to open an issue, and what to leave out of it.

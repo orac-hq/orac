@@ -51,7 +51,7 @@ Each light, plug, switch, TV, player and speaker in your rooms has a small text 
 
 This is how you change a file:
 
-1. Open Orac in the sidebar as an administrator of Home Assistant. Push `Rooms`, then the cog, and then `Files`.
+1. Open Orac in the sidebar as an administrator of Home Assistant. Push `Rooms`, then the cog at the top right, and then `Files`.
 2. Push the thing. That switches nothing here: you see the text of its file.
 3. Change the text, and push `Save`. It counts at once. If a line is wrong, the page says which one, and why. Often, `Fix it` writes the right line for you.
 
@@ -69,7 +69,7 @@ One push can also turn several things on or off, eg all lamps for a film. On the
 
 In the sidebar, each person has signed in to Home Assistant. Orac also has a page with no login, for the phones and the tablets at home. That page is closed until you open it:
 
-1. Open Orac in the sidebar as an administrator of Home Assistant. Push `Rooms`, and then the cog.
+1. Open Orac in the sidebar as an administrator of Home Assistant. Push `Rooms`, and then the cog at the top right.
 2. Turn on `Let phones and tablets in`. Orac starts again, so its page is away for a few seconds.
 3. The address now stands below that switch, eg `http://homeassistant.local:4650`. Open it on the phone. If the phone does not find that name, take the number of Home Assistant in its place, eg `http://192.168.77.5:4650`. You find the number under `Settings`, `System` and `Network`.
 4. Make an icon for Orac on the phone. On an iPhone or an iPad, choose `Share` in Safari, then `View More`, and then `Add to Home Screen`. Orac opens like an app from there. In Chrome on Android, open the menu, and choose `Install and create shortcut`, and then `Create shortcut`.
@@ -189,6 +189,8 @@ A backup has your key for Claude in it. So keep a backup that you download as sa
 ## Help
 
 If Orac does not start, `Log` on the page of this app says why.
+
+If Orac says that something is not answering, eg "Roku is not answering.", Home Assistant does not reach it. Mostly it is back after some seconds, and its keys are dim until then. If it stays away, look at its power and its network first. Then open `Settings`, `Devices & services` and its integration in Home Assistant, and choose `Reload` in the menu with the three dots.
 
 If a TV does not go on from Orac, turn it on by hand for now: the rest of its remote works. The TV may need one more step first, eg a setting on the TV itself. Home Assistant's page on your TV has that step, eg the one for [Samsung](https://www.home-assistant.io/integrations/samsungtv/#turn-on-action) or for [LG](https://www.home-assistant.io/integrations/webostv/#turning-on-the-tv-from-home-assistant).
 
