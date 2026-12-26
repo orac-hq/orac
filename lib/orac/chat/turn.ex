@@ -38,6 +38,7 @@ defmodule Orac.Chat.Turn do
     heard: [],
     text: "",
     goes_on?: false,
+    only_for_the_rest?: false,
     owes?: false,
     sent_back?: false,
     may_search?: false,
@@ -61,6 +62,8 @@ defmodule Orac.Chat.Turn do
   - `did`: what became of each call since the person last heard of it. `heard` has what they have heard before that.
   - `text`: what Claude said in its last answer, if the person has not heard it. It is empty when that has no words.
   - `goes_on?`: whether Claude has to see the results of this answer. Without that, the app can say itself what came of them.
+  - `only_for_the_rest?`: whether it goes on only because its last call was for all alarms or all timers (`Orac.Chat.Call.takes_all?/1`).
+    Claude has not said that there is more to answer, but something of the sentence can be missing.
   - `owes?`: whether Claude has read the forecast and has said nothing since. Only Claude can say what it means for the person.
   - `sent_back?`: whether an answer had a call as words, and went back to Claude for that.
   - `may_search?`: whether the person's own words ask for a search of the web (`Orac.Chat.Reply.wants_a_search?/1`).
@@ -82,6 +85,7 @@ defmodule Orac.Chat.Turn do
           heard: Aloud.did(),
           text: String.t(),
           goes_on?: boolean(),
+          only_for_the_rest?: boolean(),
           owes?: boolean(),
           sent_back?: boolean(),
           may_search?: boolean(),
@@ -117,8 +121,9 @@ defmodule Orac.Chat.Turn do
 
     # An early call often says that there is more to answer, and means the next call. So only the word of the last one counts.
     last = List.last(calls)
-    more? = owes? or last.more? or Call.takes_all?(last)
-    calls = calls |> Enum.map(&%{&1 | more?: more?}) |> with_what_it_reads()
+    more? = owes? or last.more?
+    all? = Call.takes_all?(last)
+    calls = calls |> Enum.map(&%{&1 | more?: more? or all?}) |> with_what_it_reads()
 
     %{
       turn
@@ -126,7 +131,8 @@ defmodule Orac.Chat.Turn do
         calls: Call.in_order(calls, turn.person),
         results: %{},
         text: text,
-        goes_on?: written? or more?,
+        goes_on?: written? or more? or all?,
+        only_for_the_rest?: all? and not (written? or more?),
         owes?: owes?,
         answers: turn.answers + 1
     }
@@ -294,11 +300,16 @@ defmodule Orac.Chat.Turn do
   @doc "Keeps what became of a call. `now` is the time by the clock of the house."
   @spec result(t(), Call.t(), Prompt.outcome(), now :: NaiveDateTime.t()) :: t()
   def result(%{person: {medium, _room_id}} = turn, call, outcome, now) do
+    # The person answers a question of the app first. If Claude went on now, it could take the answer upon itself. What is still missing
+    # of the sentence, it does after the answer.
+    waits? = turn.only_for_the_rest? and Aloud.asks?(outcome)
+    call = if waits?, do: %{call | more?: false}, else: call
+
     %{
       took(turn, call, outcome)
       | results: Map.put(turn.results, call.id, Prompt.result(call, outcome, medium, now)),
         did: turn.did ++ [{call, outcome}],
-        goes_on?: turn.goes_on? or not Aloud.knows?(outcome)
+        goes_on?: (turn.goes_on? and not waits?) or not Aloud.knows?(outcome)
     }
   end
 

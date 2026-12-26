@@ -46,6 +46,11 @@ defmodule Orac.Chat.Aloud do
   @spec questions(did()) :: [String.t()]
   def questions(did), do: of_timers_and_alarms(did, &which?/1)
 
+  @doc "Whether an outcome is such a question."
+  @spec asks?(Prompt.outcome()) :: boolean()
+  def asks?({kind, result}) when kind in [:timer, :alarm], do: which?(result)
+  def asks?(_outcome), do: false
+
   @doc "Those that have changed an alarm, a timer or the shopping list, or perhaps have. A page of the rooms shows none of that."
   @spec changes(did()) :: did()
   def changes(did), do: Enum.filter(did, fn {_call, outcome} -> changed?(outcome) end)
@@ -111,7 +116,9 @@ defmodule Orac.Chat.Aloud do
     for {call, {^kind, result}} <- did, these?.(result) and not Call.reads?(call), do: result
   end
 
-  defp which?({question, _these}), do: question in [:which, :which_room, :which_days]
+  defp which?({question, _these}),
+    do: question in [:which, :which_room, :which_days, :for_good]
+
   defp which?({:only_these_days, _alarm, _each}), do: true
   defp which?(_an_answer), do: false
 

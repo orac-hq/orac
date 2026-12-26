@@ -24,9 +24,12 @@ defmodule Orac.Chat.AlarmWords do
 
   @doc "What a page shows of a change, eg `\"Set for seven tomorrow morning\"`, with the name of the room, or `nil`."
   @spec lines(Alarms.result()) :: [{room :: String.t() | nil, String.t()}]
-  def lines({:set, alarm, _notes}), do: [{alarm.room, "Set for #{rings(alarm)}"}]
+  def lines({:set, alarm, notes}),
+    do: [{alarm.room, "Set for #{rings(alarm)}#{but(alarm, instead(notes))}"}]
 
-  def lines({:changed, alarm, before, _notes}) do
+  def lines({:changed, alarm, before, notes}) do
+    {instead, _until_then} = until_then(alarm, before, notes)
+
     from =
       cond do
         same_days?(alarm, before) -> " from #{time_beside(before, alarm)}"
@@ -34,13 +37,16 @@ defmodule Orac.Chat.AlarmWords do
         true -> " from #{rings(before)}"
       end
 
-    [{alarm.room, "Changed#{from} to #{rings(alarm)}#{but_not(alarm)}"}]
+    [{alarm.room, "Changed#{from} to #{rings(alarm)}#{but(alarm, instead)}"}]
   end
 
   def lines({:moved, %{days: days} = alarm, _each, days, _notes}),
     do: [{alarm.room, "Changed to #{time(alarm)}, only #{day(alarm)}"}]
 
-  def lines({:moved, alarm, _each, nil, _notes}), do: lines({:set, alarm, []})
+  def lines({:moved, alarm, each, nil, notes}) do
+    {instead, _until_then} = until_then(alarm, each, notes)
+    lines({:set, alarm, [instead: instead]})
+  end
 
   def lines({:moved, alarm, each, days, _notes}),
     do: lines({:set, alarm, []}) ++ [{each.room, without_the_day(each, days)}]
@@ -54,7 +60,7 @@ defmodule Orac.Chat.AlarmWords do
   def lines(_nothing_has_changed), do: []
 
   defp again(seconds), do: "Rings again in #{Timers.in_words(seconds)}"
-  defp cancelled(alarm), do: {alarm.room, "Cancelled: #{rings(alarm)}"}
+  defp cancelled(alarm), do: {alarm.room, "Cancelled: #{rings(alarm)}#{but(alarm)}"}
 
   defp skipped(%{each: []} = alarm), do: cancelled(alarm)
   defp skipped(alarm), do: {alarm.room, "Does not ring #{only_the_day(alarm)}"}
@@ -65,7 +71,8 @@ defmodule Orac.Chat.AlarmWords do
   """
   @spec wish(Alarms.wish(), room :: String.t() | nil) :: String.t()
   def wish(%{do: :set, minutes: nil, each: days} = wish, room),
-    do: "Set an alarm for #{wished(wish)}#{in_its_room(%{each: days, room: room})}"
+    do:
+      "Set an alarm for #{wished(wish)}#{in_its_room(%{each: days, room: room})}#{different(wish)}"
 
   def wish(%{do: :set, minutes: minutes}, room),
     do: "Set an alarm#{in_room(room)} that rings#{after_that(minutes)}"
@@ -79,13 +86,15 @@ defmodule Orac.Chat.AlarmWords do
     do: "Cancel the alarm#{in_room(room)}"
 
   def wish(%{do: :cancel, each: days} = wish, room),
-    do: "Cancel the alarm for #{wished(wish)}#{in_its_room(%{each: days, room: room})}"
+    do:
+      "Cancel the alarm for #{wished(wish)}#{in_its_room(%{each: days, room: room})}#{different(wish)}"
 
-  def wish(%{do: :cancel_all, time: nil, day: nil, each: []}, room),
-    do: "Cancel all alarms#{in_room(room)}"
+  def wish(%{do: :cancel_all, time: nil, day: nil, each: []} = wish, room),
+    do: "Cancel all alarms#{in_room(room)}#{different(wish)}"
 
   def wish(%{do: :cancel_all, each: days} = wish, room),
-    do: "Cancel all alarms for #{wished(wish)}#{in_its_room(%{each: days, room: room})}"
+    do:
+      "Cancel all alarms for #{wished(wish)}#{in_its_room(%{each: days, room: room})}#{different(wish)}"
 
   def wish(%{do: :stop}, room), do: "Stop the alarm#{in_room(room)}"
 
@@ -103,8 +112,8 @@ defmodule Orac.Chat.AlarmWords do
     wish(wish, if(nil not in rooms, do: Words.join(rooms)))
   end
 
-  def wish_for(%{do: :cancel}, [alarm]),
-    do: "Cancel the alarm for #{rings(alarm)}#{in_its_room(alarm)}"
+  def wish_for(%{do: :cancel} = wish, [alarm]),
+    do: "Cancel the alarm for #{rings(alarm)}#{in_its_room(alarm)}#{different(wish)}"
 
   # One can ring again after a snooze, while another one waits for its voice device.
   def wish_for(%{do: :cancel}, [%{room: room} | _others] = alarms),
@@ -115,7 +124,30 @@ defmodule Orac.Chat.AlarmWords do
     "Change the alarm for #{rings(alarm)}#{in_its_room(alarm)} to #{new(%{wish | each: each})}"
   end
 
-  defp new(%{only: only} = wish), do: wished(wish) <> if(only == false, do: " too", else: "")
+  defp new(%{only: only} = wish),
+    do: wished(wish) <> if(only == false, do: " too", else: "") <> different(wish)
+
+  # What the person says of single days, eg ", starting this Monday, but not tomorrow".
+  defp different(%{do: what, from: :today} = wish) when what in [:cancel, :cancel_all],
+    do: ", for good#{different(%{wish | from: nil})}"
+
+  defp different(%{from: from, but: but} = wish) do
+    out = for {day, nil} <- but, do: wished_on(day, from)
+
+    at =
+      for {day, %Time{} = time} <- but,
+          do:
+            "#{wished_on(day, from)} at #{time_beside(%{rings: time}, %{rings: wish.time || time})}"
+
+    if(from, do: ", starting #{wished_on(from, nil)}", else: "") <> but_in_words(out, at)
+  end
+
+  defp wished_on({:each, day}, _from), do: "on #{weekday_name(day)}s"
+  defp wished_on(%Date{} = date, _from), do: on(date)
+  # After a first day, it is the one that comes then.
+  defp wished_on(day, nil) when is_integer(day), do: "this #{weekday_name(day)}"
+  defp wished_on(day, _from) when is_integer(day), do: "on #{weekday_name(day)}"
+  defp wished_on(today_or_tomorrow, _from), do: to_string(today_or_tomorrow)
 
   defp after_that(nil), do: ""
   defp after_that(minutes), do: " in #{Timers.in_words(minutes * 60)}"
@@ -237,31 +269,35 @@ defmodule Orac.Chat.AlarmWords do
 
   # `new` has the ones that the person has set with this message. They know of these.
   defp sentence({:set, alarm, notes}, new) do
+    begins = but(alarm, instead(notes), begins?: true)
     notes = for note <- notes, words = note(note, alarm, new), do: words
-    Enum.join(["Alarm set for #{rings(alarm)}#{elsewhere(alarm)}." | notes], " ")
+    Enum.join(["Alarm set for #{rings(alarm)}#{elsewhere(alarm)}#{begins}." | notes], " ")
   end
 
   defp sentence({:already, alarm, notes}, _new),
-    do: noted("The alarm for #{in_full(alarm)} is set already#{but_not(alarm)}.", notes)
+    do: noted("The alarm for #{in_full(alarm)} is set already#{but(alarm)}.", notes)
 
   # The person can have thought of another one. So they hear how it was before.
   defp sentence({:changed, alarm, before, notes}, _new) do
-    place = elsewhere(alarm)
+    {instead, until_then} = until_then(alarm, before, notes)
+    begins = but(alarm, instead, begins?: true)
 
     words =
       cond do
         same_days?(alarm, before) ->
-          "Alarm changed from #{time_beside(before, alarm)} to #{rings(alarm)}#{place}"
+          "Alarm changed from #{time_beside(before, alarm)} to #{rings(alarm)}#{elsewhere(alarm)}#{begins}"
 
+        # Nobody has to hear when it begins, because it rings at the same time as before.
         same_time?(alarm, before) ->
           "The alarm for #{time_and_part(alarm)}#{elsewhere(%{alarm | each: []})} now rings each #{days(alarm.each)}" <>
-            no_longer(before.each, alarm.each)
+            no_longer(before.each, Enum.flat_map([alarm | instead], & &1.each)) <>
+            but(alarm, instead)
 
         true ->
-          "The alarm for #{in_full(before)} is now for #{rings(alarm)}"
+          "The alarm for #{in_full(before)} is now for #{rings(alarm)}#{begins}"
       end
 
-    noted("#{words}#{but_not(alarm)}.", notes)
+    noted("#{words}.#{until_then}", notes)
   end
 
   # Only this day has another time.
@@ -283,10 +319,12 @@ defmodule Orac.Chat.AlarmWords do
   end
 
   defp sentence({:moved, %{each: [_ | _]} = alarm, each, nil, notes}, _new) do
-    words = "Alarm changed to #{rings(alarm)}#{elsewhere(alarm)}#{but_not(alarm)}."
+    {instead, until_then} = until_then(alarm, each, notes)
+    begins = but(alarm, instead, begins?: true)
 
     noted(
-      "#{words} The other days stay at #{time_beside(each, alarm)}#{but_not(each)}.",
+      "Alarm changed to #{rings(alarm)}#{elsewhere(alarm)}#{begins}.#{until_then} " <>
+        "The other days stay at #{time_beside(each, alarm)}#{but(each)}.",
       notes
     )
   end
@@ -298,7 +336,7 @@ defmodule Orac.Chat.AlarmWords do
 
   defp sentence({:alarms, [alarm], notes}, _new) do
     noted(
-      "One alarm is set, for #{rings(alarm)}#{in_its_room(alarm)}#{but_not(alarm)}.",
+      "One alarm is set, for #{rings(alarm)}#{in_its_room(alarm)}#{but(alarm)}.",
       for({note, _this_one} <- notes, do: note)
     )
   end
@@ -309,7 +347,7 @@ defmodule Orac.Chat.AlarmWords do
     place = if Enum.all?(alarms, &(&1.room == room)), do: in_room(room), else: ""
 
     each =
-      for {alarm, words} <- Enum.zip(next, each_of(next, alarms)), do: words <> but_not(alarm)
+      for {alarm, words} <- Enum.zip(next, each_of(next, alarms)), do: words <> but(alarm)
 
     words = "#{count(alarms)} alarms are set#{place}: #{in_a_row(each ++ more, "and")}."
     Enum.join([words | notes |> Enum.map(&of_one_device/1) |> Enum.uniq()], " ")
@@ -325,8 +363,12 @@ defmodule Orac.Chat.AlarmWords do
     "#{do_not_ring(alarms)} #{still_set(others, alarm)}#{next}"
   end
 
-  defp sentence({:cancelled, _alarms, next, elsewhere} = result, _new),
-    do: gone(result) <> what_is_left(next, elsewhere)
+  # The person knows of the days that they have left out.
+  defp sentence({:cancelled, alarms, next, elsewhere} = result, _new) do
+    if next != nil and Enum.any?(alarms, &(next.days in &1.except)),
+      do: gone(result),
+      else: gone(result) <> what_is_left(next, elsewhere)
+  end
 
   defp sentence({:snoozed, seconds, room, notes}, _new),
     do: noted("It rings again in #{Timers.in_words(seconds)}#{in_room(room)}.", notes)
@@ -335,7 +377,7 @@ defmodule Orac.Chat.AlarmWords do
   defp sentence({:stopped, false, next}, _new), do: "The alarm has stopped.#{next(next)}"
 
   defp sentence({:nothing_rings, [alarm]}, _new),
-    do: "No alarm rings now. The one for #{in_full(alarm)} is still set#{but_not(alarm)}."
+    do: "No alarm rings now. The one for #{in_full(alarm)} is still set#{but(alarm)}."
 
   defp sentence({:nothing_rings, alarms}, _new),
     do: "No alarm rings now. #{count(alarms)} are still set."
@@ -358,6 +400,11 @@ defmodule Orac.Chat.AlarmWords do
     others = if each -- days == [], do: "still each #{days(days)}", else: "each #{days(days)} too"
     asked(alarm, "only each #{days(each)}, or #{others}?")
   end
+
+  defp sentence({:for_good, [alarm]}, _new),
+    do: asked(alarm, "only for a while, or for good?")
+
+  defp sentence({:for_good, _several}, _new), do: "Only for a while, or for good?"
 
   defp sentence({:which, alarms}, _new) when length(alarms) > @most,
     do: "There are #{Timers.number(length(alarms))} alarms. Which one?"
@@ -389,6 +436,16 @@ defmodule Orac.Chat.AlarmWords do
     do: "The voice device in #{room} cannot ring, so the alarm is not set."
 
   defp sentence({:error, {:over, alarm}}, _new), do: "#{capital(rings(alarm))} is over already."
+
+  defp sentence({:error, {:too_far, days}}, _new) do
+    weeks = div(days, 7)
+    far = if weeks < 52, do: "#{Timers.number(weeks)} weeks", else: "a year"
+    "That is more than #{far} away, so nothing has changed."
+  end
+
+  defp sentence({:error, {:only_once, alarm}}, _new),
+    do: "The alarm for #{in_full(alarm)} does not repeat, so nothing has changed."
+
   defp sentence({:error, :nothing_rang}, _new), do: "No alarm has just rung."
 
   defp sentence({:error, :not_kept}, _new),
@@ -411,7 +468,10 @@ defmodule Orac.Chat.AlarmWords do
   defp because(:off), do: "Orac was not running then"
   defp because(:clock), do: "the clock of the house has changed"
 
-  defp noted(words, notes), do: Enum.join([words | Enum.map(notes, &of_its_device/1)], " ")
+  defp noted(words, notes) do
+    notes = for note <- notes, words = of_its_device(note), do: words
+    Enum.join([words | notes], " ")
+  end
 
   defp asked(%{here?: here?, room: room}, question) when here? or room == nil,
     do: capital(question)
@@ -421,7 +481,23 @@ defmodule Orac.Chat.AlarmWords do
   defp note({:others, others}, alarm, new),
     do: if(others -- new != [], do: still_set(others -- new, alarm))
 
+  defp note({:still, others}, _alarm, new) do
+    case others -- new do
+      [] ->
+        nil
+
+      [one] ->
+        "The one for #{moment(one)} is still set."
+
+      several ->
+        "The ones for #{several |> Enum.map(&moment/1) |> in_a_row("and")} are still set."
+    end
+  end
+
   defp note(note, _alarm, _new), do: of_its_device(note)
+
+  # It stands beside the days.
+  defp of_its_device({:instead, _alarms}), do: nil
 
   defp of_its_device({:one_now, alarm}),
     do: "Another one was set for #{time(alarm)} already, so it is one alarm now."
@@ -466,13 +542,33 @@ defmodule Orac.Chat.AlarmWords do
 
   # What has gone, without a word on what is left.
   defp gone({:cancelled, [alarm], _next, _elsewhere}),
-    do: "Alarm for #{in_full(alarm)} cancelled."
+    do: "Alarm for #{in_full(alarm)} cancelled.#{last_rings([alarm])}"
 
   defp gone({:cancelled, alarms, _next, _elsewhere}),
-    do: "#{count(alarms)} alarms cancelled#{in_rooms(alarms, ", ")}."
+    do: "#{count(alarms)} alarms cancelled#{in_rooms(alarms, ", ")}.#{last_rings(alarms)}"
 
   defp gone({:skipped, [_alarm] = one, _others, _next}), do: do_not_ring(one)
   defp gone({_kind, alarms, _others, _next}), do: no_alarm(alarms)
+
+  # The days that the person keeps. "Cancelled, but not on Monday" sounds right to somebody who only wants no alarm until Monday. So they
+  # hear that this one is gone for good.
+  defp last_rings(alarms) do
+    days = for alarm <- alarms, days <- alarm.except, do: on_the_day(alarm, days)
+    days = days |> Enum.uniq_by(& &1.days) |> Enum.sort_by(& &1.days) |> Enum.map(&this_day/1)
+
+    who =
+      case Enum.filter(alarms, &(&1.except != [])) do
+        [] -> nil
+        [_it] when length(alarms) == 1 -> "It still rings"
+        [one] -> "The one for #{time_and_part(one)} still rings"
+        ^alarms -> "They still ring"
+        some -> "The ones for #{some |> Enum.map(&time_and_part/1) |> Words.join()} still ring"
+      end
+
+    if who,
+      do: " #{who} #{days |> at_most("days") |> in_a_row("and")}, and then no more.",
+      else: ""
+  end
 
   defp do_not_ring([alarm]),
     do:
@@ -527,12 +623,34 @@ defmodule Orac.Chat.AlarmWords do
     if gone == [], do: "", else: ", and no longer each #{days(gone)}"
   end
 
-  # The days on which one that repeats does not ring.
-  defp but_not(%{except: []}), do: ""
+  # The days on which one that repeats is different, eg ", starting tomorrow, but not this Friday". `instead` are the ones that ring then.
+  # With `begins?`, the person always hears the first day. So they notice at once when a word of theirs got lost.
+  defp but(alarm, instead \\ [], opts \\ [])
+  defp but(%{each: [], except: []}, _instead, _opts), do: ""
 
-  defp but_not(%{except: days} = alarm) do
-    days = for day <- days, do: this_day(on_the_day(alarm, day))
-    ", but not #{days |> at_most("days") |> in_a_row("or")}"
+  defp but(alarm, instead, opts) do
+    {weekly, once} = Enum.split_with(instead, &(&1.each != []))
+    first = Enum.min_by([alarm | weekly], & &1.days)
+    out = for one <- [alarm | weekly], days <- one.except, do: on_the_day(one, days)
+    {before, later} = out |> Enum.sort_by(& &1.days) |> Enum.split_with(&(&1.days < first.days))
+
+    begins? =
+      match?([_one, _another | _more], before) or (opts[:begins?] == true and before == [])
+
+    out = if begins?, do: later, else: before ++ later
+    not_on = for day <- out, not Enum.any?(once, &(&1.days == day.days)), do: this_day(day)
+    at = for one <- once, do: "#{this_day(one)} at #{time_beside(one, alarm)}"
+
+    Enum.map_join(weekly, &", and each #{days(&1.each)} at #{time_beside(&1, alarm)}") <>
+      if(begins?, do: ", starting #{this_day(first)}", else: "") <>
+      but_in_words(not_on, at)
+  end
+
+  defp but_in_words([], []), do: ""
+
+  defp but_in_words(not_on, at) do
+    not_on = if not_on == [], do: [], else: ["not #{not_on |> at_most("days") |> in_a_row("or")}"]
+    ", but #{Enum.join(not_on ++ at_most(at, "times"), ", and ")}"
   end
 
   defp at_most(days, what) do
@@ -541,6 +659,23 @@ defmodule Orac.Chat.AlarmWords do
       {next, more} -> next ++ ["on #{Timers.number(length(more))} more #{what}"]
     end
   end
+
+  # On several days before the first one, it rings at the time that it had. That is one sentence, and not one for each day.
+  defp until_then(alarm, before, notes) do
+    instead = instead(notes)
+
+    {stay, others} =
+      Enum.split_with(
+        instead,
+        &(&1.each == [] and &1.days < alarm.days and time_and_part(&1) == time_and_part(before))
+      )
+
+    if match?([_one, _another | _more], stay),
+      do: {others, " Until then, it stays at #{time_beside(before, alarm)}."},
+      else: {instead, ""}
+  end
+
+  defp instead(notes), do: for({:instead, alarms} <- notes, alarm <- alarms, do: alarm)
 
   # Beside "each weekday", "on Friday" sounds like each Friday.
   defp this_day(alarm),

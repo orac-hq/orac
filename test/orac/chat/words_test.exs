@@ -64,6 +64,8 @@ defmodule Orac.Chat.WordsTest do
       day: :tomorrow,
       old_day: nil,
       each: [],
+      from: nil,
+      but: [],
       minutes: nil,
       room: "home/loft",
       these: nil

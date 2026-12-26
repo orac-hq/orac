@@ -32,14 +32,18 @@ defmodule Orac.Chat.AlarmCall do
          {:ok, day} <- day(input["day"]),
          {:ok, old_day} <- day(input["old_day"]),
          {:ok, each} <- each(input["every"]),
+         {:ok, from} <- one_day(input["first_day"]),
+         {:ok, but} <- but(input["except"]),
          {:ok, only} <- only(input["only"]) do
-      whole(%{
+      with_exceptions(%{
         do: what,
         time: time,
         old_time: old_time,
         day: day,
         old_day: old_day,
         each: each,
+        from: from,
+        but: but,
         only: only,
         minutes: minutes,
         room: room,
@@ -111,6 +115,47 @@ defmodule Orac.Chat.AlarmCall do
     end
   end
 
+  defp one_day("all"), do: {:error, "Give `first_day` and each day in `except` as one day."}
+  defp one_day(day), do: day(day)
+
+  # The days that are different, each with its time or with none.
+  defp but(nil), do: {:ok, []}
+
+  # The smaller Claude writes that when it has the day in the wrong place: "All of them except tomorrow's" with tomorrow as `day`. Then
+  # just this alarm would go.
+  defp but([]) do
+    {:error,
+     "`except` was empty. Give each day that is different there, and not in `day`. When no day is different, leave `except` out."}
+  end
+
+  defp but(days) when is_list(days) do
+    read = Enum.map(days, &different/1)
+    Enum.find(read, {:ok, for({:ok, day} <- read, do: day)}, &match?({:error, _why}, &1))
+  end
+
+  defp but(_no_list), do: no_exceptions()
+
+  # Only a day of the week can come each week.
+  defp different(%{"day" => day} = entry) do
+    with {:ok, day} when day != nil <- one_day(day),
+         {:ok, time} <- time(entry["time"]) do
+      if entry["each_week"] == true and is_integer(day),
+        do: {:ok, {{:each, day}, time}},
+        else: {:ok, {day, time}}
+    else
+      {:ok, nil} -> no_exceptions()
+      trouble -> trouble
+    end
+  end
+
+  defp different(_no_day), do: no_exceptions()
+
+  defp no_exceptions do
+    {:error,
+     "Give `except` as a list of days, eg [{\"day\": \"tomorrow\", \"each_week\": false}], and with a time when it rings at " <>
+       "another time then."}
+  end
+
   defp each(nil), do: {:ok, []}
 
   defp each(days) when is_list(days) do
@@ -131,6 +176,76 @@ defmodule Orac.Chat.AlarmCall do
 
   # ---- Whether it is enough, and whether all of it means something
 
+  defp with_exceptions(%{from: nil, but: []} = wish), do: whole(wish)
+
+  # Only one that repeats has days that can be different.
+  defp with_exceptions(%{do: what})
+       when what not in [:set, :change, :cancel, :cancel_all],
+       do: {:error, "Only set, change, cancel and cancel_all take `first_day` and `except`."}
+
+  defp with_exceptions(%{do: what, day: day, old_day: old_day, minutes: minutes})
+       when day not in [nil, :all] or old_day not in [nil, :all] or minutes != nil do
+    with_them =
+      if what in [:set, :change],
+        do: "give `every` with them, and no `day`",
+        else: "give no `day` with them"
+
+    {:error,
+     "`first_day` and `except` are for an alarm that repeats: #{with_them}. For one day alone, give only `day`."}
+  end
+
+  defp with_exceptions(%{do: :set, each: [], day: nil}),
+    do:
+      {:error,
+       "`first_day` and `except` are for an alarm that repeats: give `every` too. For one day alone, give only `day`."}
+
+  defp with_exceptions(%{do: :change, time: nil}),
+    do:
+      {:error,
+       "With `first_day` or `except`, a change needs the new `time`. For other days, make the change without these first."}
+
+  defp with_exceptions(wish) do
+    with :ok <- only_days(wish),
+         {:ok, wish} <- wish |> with_no_end() |> on_all_days() |> whole(),
+         do: with_a_day_left(wish)
+  end
+
+  # "All of them except the one for nine" names an alarm, and no new time. If Orac took it for one, this alarm would go too.
+  defp only_days(%{do: what, but: but}) when what in [:cancel, :cancel_all] do
+    if Enum.all?(but, &match?({_day, nil}, &1)),
+      do: :ok,
+      else:
+        {:error,
+         "For cancel and cancel_all, `except` takes only days, and no `time`: the alarm stays as it is then. To keep one alarm by its " <>
+           "time, look at the list, and cancel each other one."}
+  end
+
+  defp only_days(_one_with_a_new_time), do: :ok
+
+  # "For good" says that it goes on with no end, and so does a first day.
+  defp with_no_end(%{do: what, from: nil} = wish)
+       when what in [:cancel, :cancel_all] and (wish.day == :all or wish.old_day == :all),
+       do: %{wish | from: :today}
+
+  defp with_no_end(wish), do: wish
+
+  # Nobody says "but not tomorrow" of one day. So this is about each of its days, and the app does not ask which ones.
+  defp on_all_days(%{do: what, each: [], day: nil, time: time} = wish)
+       when what in [:change, :cancel] or (what == :cancel_all and time != nil),
+       do: %{wish | each: :all}
+
+  defp on_all_days(wish), do: wish
+
+  defp with_a_day_left(%{do: :set, each: each, but: but} = wish) do
+    if each -- for({{:each, day}, _time} <- but, do: day) == [],
+      do:
+        {:error,
+         "That leaves no day on which it rings. Make one call for each time, with its days in `every`."},
+      else: {:ok, wish}
+  end
+
+  defp with_a_day_left(wish), do: {:ok, wish}
+
   # Claude does not know on which days an alarm repeats. So "all" is each of these, and for a new one it is each day of the week.
   defp whole(%{old_day: :all} = wish), do: whole(%{wish | old_day: nil, day: wish.day || :all})
 
@@ -144,6 +259,10 @@ defmodule Orac.Chat.AlarmCall do
 
     whole(%{wish | day: nil, each: each})
   end
+
+  # These are all of its days, so it is each alarm.
+  defp whole(%{do: :cancel_all, day: nil, each: @each_day} = wish),
+    do: whole(%{wish | each: if(wish.time, do: :all, else: [])})
 
   # "On Fridays" is each Friday, and not only the next one.
   defp whole(%{do: what, day: day, each: [day]} = wish) when what in [:set, :change, :cancel],

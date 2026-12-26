@@ -539,8 +539,10 @@ defmodule Orac.Chat.Prompt do
         name: "alarm",
         description:
           "Sets an alarm, or does something with the alarms of this home. An alarm rings on the voice device of a room, and the " <>
-            "app finds that device. It also finds the alarm that the person means. #{words.which_alarm} What it gave for an " <>
-            "earlier message can be old by now, so call it again, also when they say the same thing twice.",
+            "app finds that device. It also finds the alarm that the person means. #{words.which_alarm} Only a single day ends by " <>
+            "itself. So for anything with an end, eg \"every weekday next week\", \"no alarms until Monday\", \"no alarms this week, " <>
+            "except on Friday\" or \"at eight, but only this week\", make one call for each of these days, with its date as `day`. " <>
+            "What it gave for an earlier message can be old by now, so call it again, also when they say the same thing twice.",
         input_schema:
           with_more(words, %{
             type: "object",
@@ -553,9 +555,10 @@ defmodule Orac.Chat.Prompt do
                     "one away, also for \"Turn off my alarm\". For these two, never look at the list first, not even " <>
                     "for the days: the app finds the alarm, and the result says when the person has to choose. Only when they " <>
                     "say by how much, eg \"half an hour earlier\", #{words.first_the_list} " <>
-                    "cancel_all: take all of them away, only when the person says that they want none. With a day, all of that " <>
-                    "day, eg for \"I want no alarms on Friday\". stop: the one that rings now. It takes none away that is still " <>
-                    "to ring. snooze: the one that has just rung rings again a little later."
+                    "cancel_all: take all of them away for good, only when the person says that they want none. To keep some, give " <>
+                    "the days that stay in `except`, and not in `day`, eg for \"all except tomorrow's\". With `day`, only what rings " <>
+                    "on that day goes, eg for \"I want no alarms on Friday\". stop: the one that rings now. It takes none away that " <>
+                    "is still to ring. snooze: the one that has just rung rings again a little later."
               },
               time: %{
                 type: "string",
@@ -579,9 +582,10 @@ defmodule Orac.Chat.Prompt do
                 type: "string",
                 description:
                   "Only when the person names one day: today, tomorrow, a day of the week, eg \"saturday\", or a date, eg " <>
-                    "\"2027-01-31\". With none, a new one rings the next time that the clock shows this time. For change and " <>
-                    "cancel, an alarm that repeats then changes on this day alone. With \"all\", it changes on each of its days: " <>
-                    "only when they say so, eg \"for good\". For change to another day, it is the new day."
+                    "\"2027-01-31\". A day of the week is the next one with that name, so for a later one, eg \"Wednesday next " <>
+                    "week\", give the date. With none, a new one rings the next time that the clock shows this time. For change " <>
+                    "and cancel, an alarm that repeats then changes on this day alone. With \"all\", it changes on each of its " <>
+                    "days: only when they say so, eg \"for good\". For change to another day, it is the new day."
               },
               old_day: %{
                 type: "string",
@@ -593,10 +597,44 @@ defmodule Orac.Chat.Prompt do
                 type: "array",
                 items: %{type: "string", enum: AlarmCall.days()},
                 description:
-                  "Only for an alarm that repeats: each day of the week on which it rings. For \"every day\", give all seven. " <>
-                    "For cancel, the days that go, eg [\"friday\"] for \"not on Fridays any more\". For change, the days that " <>
-                    "change: with a new time, the others keep theirs. Give only days that the person names, and never the ones " <>
-                    "from the list. When they say neither a day nor \"all\", give none: the app then asks them."
+                  "Only for an alarm that repeats each week, with no end: each day of the week on which it rings. For \"every " <>
+                    "day\", give all seven. For cancel, the days that go, eg [\"friday\"] for \"not on Fridays any more\". For " <>
+                    "change, the days that change: with a new time, the others keep theirs. Give only days that the person names, " <>
+                    "and never the ones from the list. When they say neither a day nor \"all\", give none: the app then asks them."
+              },
+              first_day: %{
+                type: "string",
+                description:
+                  "Only for one that goes on with no end, when the person says on which day that begins, eg \"thursday\" for \"each " <>
+                    "weekday, starting on Thursday\", or the date of the next Monday for \"from next week on\". For change and " <>
+                    "cancel, the alarm stays as it is until then."
+              },
+              except: %{
+                type: "array",
+                items: %{
+                  type: "object",
+                  properties: %{
+                    day: %{type: "string", description: "The day, as in the field `day`."},
+                    each_week: %{
+                      type: "boolean",
+                      description:
+                        "true only when they say that it is so each week, eg \"on Fridays\" or \"every Friday\". false for one " <>
+                          "day alone, eg \"tomorrow\", \"this Friday\" or \"on Friday\", also when that day is a holiday."
+                    },
+                    time: %{
+                      type: "string",
+                      description:
+                        "The time at which it rings then. Leave it out when they say none, and always for cancel and cancel_all."
+                    }
+                  },
+                  required: ["day", "each_week"],
+                  additionalProperties: false
+                },
+                description:
+                  "Only when the person says that some days are different, eg [{\"day\": \"tomorrow\", \"each_week\": false}] for " <>
+                    "\"each weekday, but not tomorrow\". With a time, it rings at that time then, eg \"06:00\" for \"but tomorrow at " <>
+                    "six\", or \"08:00\" for \"and at eight on Fridays\". With none, a new alarm does not ring then, and for change, " <>
+                    "cancel and cancel_all, this day stays as it is."
               },
               only: %{
                 type: "boolean",
@@ -1081,6 +1119,16 @@ defmodule Orac.Chat.Prompt do
     "#{words.asks}: #{aloud(:alarm, result)} Their next message is the answer. For only these days, make the same call once " <>
       "more with only: true. When they want the other days too, make it once more with only: false.#{its_room(alarm)} When " <>
       "their answer does not say which, eg \"never mind\", call nothing, and say that the alarm stays as it is."
+  end
+
+  # The call does not say on which days it must not ring then. So Claude has to name each one.
+  defp words({:alarm, {:for_good, alarms} = result}, words, _time) do
+    room = with [alarm] <- alarms, do: its_room(alarm), else: (_several -> "")
+
+    "#{words.asks}: #{aloud(:alarm, result)} Their next message is the answer. For good, make the same call once more with day " <>
+      "\"all\".#{room} For a while, eg only this week, leave `except` out, and make one call for each day on which it must not " <>
+      "ring, with its date as `day`. When you do not know until when, ask them. When their answer does not say which, eg " <>
+      "\"never mind\", call nothing, and say that the alarm stays as it is."
   end
 
   defp words({:alarm, {:which_room, _names} = result}, words, _time) do

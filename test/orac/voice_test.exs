@@ -815,7 +815,9 @@ defmodule Orac.VoiceTest do
          context do
       hear(context, "Wake me at seven every weekday")
       calls(asked(), [alarm_call("set", Map.put(@seven, "every", @weekdays))])
-      assert heard() == {:says, "Alarm set for seven in the morning, each weekday."}
+
+      assert heard() ==
+               {:says, "Alarm set for seven in the morning, each weekday, starting tomorrow."}
 
       hear(context, "Cancel my alarm")
       calls(asked(), [alarm_call("cancel")])
@@ -828,6 +830,49 @@ defmodule Orac.VoiceTest do
 
       assert heard() ==
                {:says, "No alarm tomorrow. The next one is at seven on Thursday morning."}
+    end
+
+    # In one call, because Claude forgets the second one: "Wake me at seven every weekday, but tomorrow at six."
+    test "success: a day that is different comes back in the same sentence, and it rings then",
+         context do
+      hear(context, "Wake me at seven every weekday, but tomorrow at six")
+      tomorrow = %{"day" => "tomorrow", "each_week" => false, "time" => "06:00"}
+      weekdays = Map.merge(@seven, %{"every" => @weekdays, "except" => [tomorrow]})
+      calls(asked(), [alarm_call("set", weekdays)])
+
+      assert heard() ==
+               {:says, "Alarm set for seven in the morning, each weekday, but tomorrow at six."}
+
+      hear(context, "What alarms are set?")
+      calls(asked(), [alarm_call("list")])
+
+      assert heard() ==
+               {:says,
+                "Two alarms are set in The Den: six tomorrow morning, and seven in the morning, each weekday, but not tomorrow."}
+    end
+
+    # Claude can make a cancel for good of that, and then nothing wakes the person in the next week.
+    test "success: with no alarms this week but one, Orac asks, and the alarm still rings in the next week",
+         context do
+      hear(context, "Wake me at seven every weekday")
+      calls(asked(), [alarm_call("set", Map.put(@seven, "every", @weekdays))])
+      heard()
+
+      hear(context, "No alarms this week, except on Friday")
+      friday = %{"day" => "friday", "each_week" => false}
+      calls(asked(), [alarm_call("cancel_all", %{"except" => [friday]})])
+      assert heard() == {:asks, "Only for a while, or for good?"}
+
+      hear(context, "Only this week")
+      not_then = for day <- ~w(2026-02-04 2026-02-05), do: alarm_call("cancel", %{"day" => day})
+      calls(asked(), not_then)
+
+      assert heard() ==
+               {:says,
+                "No alarm tomorrow, or on Thursday. The next one is at seven on Friday morning."}
+
+      assert [%{rings: {:each, [1, 2, 3, 4, 5], _seven}, except: [_thursday, _tomorrow]}] =
+               Alarms.Server.book(context.alarms).alarms
     end
 
     test "success: with no clear answer, the alarm stays as it is", context do
@@ -845,6 +890,47 @@ defmodule Orac.VoiceTest do
 
       assert [%{rings: {:each, [1, 2, 3, 4, 5], ~T[07:00:00]}, except: []}] =
                Alarms.Server.book(context.alarms).alarms
+    end
+
+    # In another turn, Claude could answer the question itself.
+    test "success: with a question after \"all\", the rest of the sentence comes after the answer",
+         context do
+      hear(context, "Wake me at eight every weekday")
+      calls(asked(), [alarm_call("set", %{"time" => "08:00", "every" => @weekdays})])
+      heard()
+
+      hear(context, "Cancel all alarms except tomorrow's, and wake me at seven on Saturday")
+      but = %{"except" => [%{"day" => "tomorrow", "each_week" => false}]}
+      calls(asked(), [alarm_call("cancel_all", but)])
+      assert heard() == {:asks, "Only for a while, or for good?"}
+
+      hear(context, "For good")
+      claude = asked()
+      assert %{content: [%{type: "tool_result", content: question}]} = before_last(claude)
+      refute question =~ "Make each call that is still missing"
+      calls(claude, [alarm_call("cancel_all", Map.put(but, "day", "all"))])
+      claude = asked()
+      assert [%{content: words}] = results(claude)
+      assert words =~ "Make each call that is still missing, eg for a new alarm."
+      calls(claude, [alarm_call("set", Map.put(@seven, "day", "saturday"))])
+
+      assert heard() ==
+               {:says,
+                "Alarm for eight in the morning, each weekday, cancelled. It still rings tomorrow, and then no more. " <>
+                  "Alarm set for seven on Saturday morning."}
+    end
+
+    test "success: when Claude says that there is more to answer, it goes on, and the question comes last",
+         context do
+      hear(context, "Wake me at eight every weekday")
+      calls(asked(), [alarm_call("set", %{"time" => "08:00", "every" => @weekdays})])
+      heard()
+
+      hear(context, "Cancel all alarms except tomorrow's, and what is seven times eight?")
+      but = %{"except" => [%{"day" => "tomorrow", "each_week" => false}]}
+      calls(asked(), [alarm_call("cancel_all", Map.put(but, "more_to_answer", true))])
+      answers(asked(), "Seven times eight is 56.")
+      assert heard() == {:asks, "Seven times eight is 56. Only for a while, or for good?"}
     end
 
     # The smaller Claude mostly makes only the first call, and then nothing wakes the person at seven.
@@ -1314,6 +1400,8 @@ defmodule Orac.VoiceTest do
         day: nil,
         old_day: nil,
         each: [],
+        from: nil,
+        but: [],
         only: nil,
         minutes: nil,
         room: nil,

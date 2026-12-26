@@ -127,7 +127,20 @@ defmodule Orac.Chat.PromptTest do
              {"press_keys", [:device, :keys, :room]},
              {"weather", []},
              {"shopping_list", [:add, :take_off]},
-             {"alarm", [:day, :do, :every, :minutes, :old_day, :old_time, :only, :room, :time]},
+             {"alarm",
+              [
+                :day,
+                :do,
+                :every,
+                :except,
+                :first_day,
+                :minutes,
+                :old_day,
+                :old_time,
+                :only,
+                :room,
+                :time
+              ]},
              {"search", [:question]}
            ]
 
@@ -143,6 +156,8 @@ defmodule Orac.Chat.PromptTest do
                 :day,
                 :do,
                 :every,
+                :except,
+                :first_day,
                 :minutes,
                 :more_to_answer,
                 :old_day,
@@ -503,6 +518,22 @@ defmodule Orac.Chat.PromptTest do
         assert result({:alarm, question}, :voice).content =~
                  ~s(. Give that call the id of the room "Attic" too. When their answer does not say which)
       end
+
+      assert result({:alarm, {:for_good, [attic]}}, :voice).content =~
+               ~s(with day "all". Give that call the id of the room "Attic" too. For a while, eg only this week,)
+
+      # The person has not heard which rooms these are, so the app asks for them.
+      refute result({:alarm, {:for_good, [attic, attic]}}, :voice).content =~ "room"
+    end
+
+    # "No alarms this week, except on Friday." The first call did not say on which days it must not ring.
+    test "success: after the question whether it is for good, it reads both calls, and which days it has to name" do
+      assert result({:alarm, {:for_good, [@weekdays]}}, :page).content ==
+               ~s(Nothing changed yet. Ask the person this: "Only for a while, or for good?" ) <>
+                 ~s(Their next message is the answer. For good, make the same call once more with day "all". ) <>
+                 "For a while, eg only this week, leave `except` out, and make one call for each day on which it must not " <>
+                 "ring, with its date as `day`. When you do not know until when, ask them. " <>
+                 ~s(When their answer does not say which, eg "never mind", call nothing, and say that the alarm stays as it is.)
     end
 
     test "success: after the question for only some days, it reads both calls too" do

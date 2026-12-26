@@ -278,6 +278,8 @@ defmodule Orac.Chat.CallTest do
       day: nil,
       old_day: nil,
       each: [],
+      from: nil,
+      but: [],
       only: nil,
       minutes: nil,
       room: nil,
@@ -345,6 +347,126 @@ defmodule Orac.Chat.CallTest do
 
       assert %{alarm: %{each: :all, old_day: nil}} =
                read("alarm", %{"do" => "cancel", "old_day" => "all"}, [])
+    end
+
+    # "Each weekday at seven, from Monday on, but not on Friday."
+    test "success: one that repeats can have a first day, and days that are different" do
+      tomorrow = %{"day" => "tomorrow", "each_week" => false}
+      weekdays = Enum.take(AlarmCall.days(), 5)
+      set = %{"do" => "set", "time" => "07:00", "every" => weekdays}
+      new = %{do: :set, time: ~T[07:00:00], each: [1, 2, 3, 4, 5]}
+
+      for {input, wish} <- [
+            {Map.put(set, "first_day", "monday"), Map.put(new, :from, 1)},
+            {Map.put(set, "first_day", "2026-02-09"), Map.put(new, :from, ~D[2026-02-09])},
+            {Map.put(set, "except", [tomorrow]), Map.put(new, :but, tomorrow: nil)},
+            {Map.put(set, "except", [
+               Map.put(tomorrow, "time", "06:00"),
+               %{"day" => "friday", "each_week" => false}
+             ]), Map.put(new, :but, [{:tomorrow, ~T[06:00:00]}, {5, nil}])},
+            {Map.put(set, "except", [%{"day" => "friday", "each_week" => true, "time" => "8:00"}]),
+             Map.put(new, :but, [{{:each, 5}, ~T[08:00:00]}])},
+            # That is only one day, whatever Claude says.
+            {Map.put(set, "except", [%{tomorrow | "each_week" => true}]),
+             Map.put(new, :but, tomorrow: nil)},
+            {%{"do" => "set", "time" => "07:00", "day" => "all", "except" => [tomorrow]},
+             %{do: :set, time: ~T[07:00:00], each: [1, 2, 3, 4, 5, 6, 7], but: [tomorrow: nil]}},
+            # It is about each day of the one that is there, so Orac does not ask which ones.
+            {%{"do" => "change", "time" => "08:00", "except" => [tomorrow]},
+             %{do: :change, time: ~T[08:00:00], each: :all, but: [tomorrow: nil]}},
+            {%{
+               "do" => "change",
+               "time" => "08:00",
+               "every" => ["friday"],
+               "first_day" => "friday"
+             }, %{do: :change, time: ~T[08:00:00], each: [5], from: 5}},
+            {%{"do" => "cancel", "except" => [tomorrow]},
+             %{do: :cancel, each: :all, but: [tomorrow: nil]}},
+            {%{"do" => "cancel_all", "first_day" => "friday"}, %{do: :cancel_all, from: 5}},
+            # "For good" goes on with no end, and so does what has a first day.
+            {%{"do" => "cancel_all", "day" => "all", "except" => [tomorrow]},
+             %{do: :cancel_all, from: :today, but: [tomorrow: nil]}},
+            {%{"do" => "cancel", "day" => "all", "except" => [tomorrow]},
+             %{do: :cancel, each: :all, from: :today, but: [tomorrow: nil]}},
+            {%{"do" => "cancel", "old_day" => "all", "except" => [tomorrow]},
+             %{do: :cancel, each: :all, from: :today, but: [tomorrow: nil]}},
+            {%{"do" => "cancel", "day" => "all", "first_day" => "friday"},
+             %{do: :cancel, each: :all, from: 5}},
+            {%{"do" => "change", "time" => "08:00", "day" => "all", "except" => [tomorrow]},
+             %{do: :change, time: ~T[08:00:00], each: :all, but: [tomorrow: nil]}},
+            {%{"do" => "cancel_all", "time" => "07:00", "except" => [tomorrow]},
+             %{do: :cancel_all, time: ~T[07:00:00], each: :all, but: [tomorrow: nil]}},
+            # On all days, it is all of them.
+            {%{"do" => "cancel_all", "every" => AlarmCall.days(), "except" => [tomorrow]},
+             %{do: :cancel_all, but: [tomorrow: nil]}},
+            {%{"do" => "cancel_all", "every" => AlarmCall.days(), "time" => "07:00"},
+             %{do: :cancel_all, time: ~T[07:00:00], each: :all}}
+          ] do
+        assert %{act: :alarm, alarm: alarm} = read("alarm", input, [])
+        assert {input, alarm} == {input, Map.merge(@nothing, wish)}
+      end
+    end
+
+    test "failure: what does not fit to these days is nothing, and Claude hears what does" do
+      set = %{"do" => "set", "time" => "07:00", "every" => ["thursday", "friday"]}
+      not_tomorrow = [%{"day" => "tomorrow", "each_week" => false}]
+      each_friday = %{"day" => "friday", "each_week" => true}
+
+      a_list =
+        ~s(Give `except` as a list of days, eg [{"day": "tomorrow", "each_week": false}], ) <>
+          "and with a time when it rings at another time then."
+
+      one_day = "Give `first_day` and each day in `except` as one day."
+
+      that_repeats =
+        "`first_day` and `except` are for an alarm that repeats: give `every` with them, and no `day`. " <>
+          "For one day alone, give only `day`."
+
+      with_no_day =
+        "`first_day` and `except` are for an alarm that repeats: give no `day` with them. For one day alone, give only `day`."
+
+      empty =
+        "`except` was empty. Give each day that is different there, and not in `day`. When no day is different, leave `except` out."
+
+      for {input, words} <- [
+            {Map.put(set, "except", "tomorrow"), a_list},
+            {Map.put(set, "except", ["tomorrow"]), a_list},
+            {Map.put(set, "except", [%{"day" => nil, "each_week" => false}]), a_list},
+            {Map.put(set, "except", [%{"day" => "all", "each_week" => true}]), one_day},
+            {Map.put(set, "first_day", "all"), one_day},
+            {Map.put(set, "first_day", "someday"),
+             ~s(Give `day` as today, tomorrow, a day of the week, eg "monday", a date, eg "2027-01-31", or "all".)},
+            {Map.put(set, "except", [
+               %{"day" => "tomorrow", "each_week" => false, "time" => "six"}
+             ]), ~s(Give a time as a clock with 24 hours shows it, eg "07:00".)},
+            {%{"do" => "set", "time" => "07:00", "day" => "tomorrow", "except" => not_tomorrow},
+             that_repeats},
+            {%{"do" => "cancel", "old_day" => "friday", "except" => not_tomorrow}, with_no_day},
+            {%{"do" => "cancel_all", "day" => "today", "except" => not_tomorrow}, with_no_day},
+            # "All alarms except tomorrow's", with that day in the wrong place. Just this alarm would go.
+            {%{"do" => "cancel_all", "day" => "tomorrow", "except" => []}, empty},
+            {%{"do" => "set", "minutes" => 20, "first_day" => "friday"}, that_repeats},
+            {%{"do" => "set", "time" => "07:00", "except" => not_tomorrow},
+             "`first_day` and `except` are for an alarm that repeats: give `every` too. For one day alone, give only `day`."},
+            {%{"do" => "change", "every" => ["friday"], "first_day" => "friday"},
+             "With `first_day` or `except`, a change needs the new `time`. " <>
+               "For other days, make the change without these first."},
+            {%{"do" => "snooze", "first_day" => "tomorrow"},
+             "Only set, change, cancel and cancel_all take `first_day` and `except`."},
+            # "All alarms except the one for nine." That is one of them, and no new time.
+            {%{
+               "do" => "cancel_all",
+               "except" => [%{"day" => "tomorrow", "each_week" => false, "time" => "09:00"}]
+             },
+             "For cancel and cancel_all, `except` takes only days, and no `time`: the alarm stays as it is then. " <>
+               "To keep one alarm by its time, look at the list, and cancel each other one."},
+            # An alarm with no day at all.
+            {Map.put(set, "except", [each_friday, %{each_friday | "day" => "thursday"}]),
+             "That leaves no day on which it rings. Make one call for each time, with its days in `every`."}
+          ] do
+        assert %{act: :wrong, why: why} = read("alarm", input, [])
+        assert {input, why} == {input, words}
+      end
     end
 
     test "success: Claude can call for each thing that a person can want of an alarm" do

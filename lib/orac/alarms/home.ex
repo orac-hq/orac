@@ -341,26 +341,42 @@ defmodule Orac.Alarms.Home do
     do: if(theirs?(gone, home), do: write(gone, new, home), else: {:error, :elsewhere})
 
   @doc """
-  The same for one new alarm, in the place of those in `gone`. `left` is what is left of these.
+  The same for new alarms, in the place of those in `gone`. `left` is what is left of these. The first one is the alarm itself, and the
+  others ring in its place on some days.
 
-  Of two alarms in one place that ring at the same time, only one stays. So this also gives the one that `rings` then, which can be on
-  another device of the room, and whether there were `two?`.
+  Of two alarms in one place that ring at the same time, only one stays, and `two` has each new one for which that was so. `rings` is the
+  one that rings in the place of the first one, and it can be on another device of the room. With no new one, it is `nil`.
   """
-  @spec put(new :: Alarm.t(), gone :: [Alarm.t()], left :: [Alarm.t()], t()) ::
-          {:ok, %{home: t(), rings: Alarm.t(), two?: boolean()}}
+  @spec put(new :: [Alarm.t()], gone :: [Alarm.t()], left :: [Alarm.t()], t()) ::
+          {:ok, %{home: t(), rings: Alarm.t() | nil, two: [Alarm.t()]}}
           | {:error, :elsewhere | :not_kept}
   def put(new, gone, left, home) do
-    {covered, others} = Enum.split_with(home.alarms -- gone, &covers?(new, &1, home))
-    there = Enum.find(others, &covers?(&1, new, home))
-    new_ones = left ++ if(there, do: [], else: [new])
+    new = one_for_each_time(new, home)
+    first = List.first(new)
+    covers = fn alarms, other -> Enum.find(alarms, &covers?(&1, other, home)) end
+    {covered, others} = Enum.split_with(home.alarms -- gone, &covers.(new, &1))
+    there = for alarm <- new, other = covers.(others, alarm), into: %{}, do: {alarm, other}
+
+    two =
+      for alarm <- new,
+          is_map_key(there, alarm) or Enum.any?(covered, &covers?(alarm, &1, home)),
+          do: alarm
 
     with true <- theirs?(gone, home),
-         {:ok, now} <- write(gone ++ covered, new_ones, home) do
-      {:ok, %{home: now, rings: there || new, two?: there != nil or covered != []}}
+         {:ok, now} <- write(gone ++ covered, left ++ (new -- Map.keys(there)), home) do
+      {:ok, %{home: now, rings: Map.get(there, first, first), two: two}}
     else
       false -> {:error, :elsewhere}
       not_kept -> not_kept
     end
+  end
+
+  defp one_for_each_time(alarms, home) do
+    Enum.reduce(alarms, [], fn alarm, kept ->
+      if Enum.any?(kept, &covers?(&1, alarm, home)),
+        do: kept,
+        else: Enum.reject(kept, &covers?(alarm, &1, home)) ++ [alarm]
+    end)
   end
 
   defp theirs?(alarms, home) do
@@ -391,8 +407,10 @@ defmodule Orac.Alarms.Home do
 
   defp rings_with?(alarm, %{rings: {:each, days, time}} = other, home) do
     case alarm.rings do
+      # A day that somebody has taken out counts only when the other one rings then.
       {:each, more, ^time} ->
-        days -- more == [] and left_out(alarm, home) -- left_out(other, home) == []
+        out = left_out(%{alarm | rings: other.rings}, home)
+        days -- more == [] and out -- left_out(other, home) == []
 
       _another_time_or_once ->
         false
@@ -519,10 +537,8 @@ defmodule Orac.Alarms.Home do
 
   @doc "The same for an alarm on one of its days."
   @spec shown_on(Alarm.t(), Date.t(), t()) :: Alarms.shown()
-  def shown_on(alarm, date, home) do
-    time = alarm |> Spoken.next(home) |> NaiveDateTime.to_time()
-    shown_at(alarm, NaiveDateTime.new!(date, time), home)
-  end
+  def shown_on(alarm, date, home),
+    do: shown_at(alarm, NaiveDateTime.new!(date, Spoken.time(alarm, home)), home)
 
   defp shown_at(%{rings: rings, room: room} = alarm, time, home) do
     each = with {:each, days, _time} <- rings, do: days, else: (_once -> [])

@@ -65,6 +65,11 @@ defmodule Orac.Alarms.Spoken do
   @spec next(Alarm.t(), clock()) :: NaiveDateTime.t()
   def next(alarm, clock), do: alarm |> Alarm.next(clock.moment) |> clock.at.()
 
+  @doc "What it shows each time that the alarm rings."
+  @spec time(Alarm.t(), clock()) :: Time.t()
+  def time(%{rings: {:each, _days, time}}, _clock), do: time
+  def time(alarm, clock), do: alarm |> next(clock) |> NaiveDateTime.to_time()
+
   @doc """
   The day that the person means, on which this alarm rings. It is `nil` when it rings on none of those, or when somebody has taken that
   day out.
@@ -85,7 +90,7 @@ defmodule Orac.Alarms.Spoken do
   # The day that the person means, if nobody had taken any out. So "No alarm on Friday" means the same Friday when they say it twice.
   defp with_each_day(alarm, day, clock) do
     day
-    |> dates_that_come(NaiveDateTime.to_time(next(alarm, clock)), here(clock))
+    |> dates_that_come(time(alarm, clock), here(clock))
     |> Enum.find(&rings_on?(alarm, &1, clock))
   end
 

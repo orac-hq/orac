@@ -121,6 +121,15 @@ defmodule Orac.Alarms.SpokenTest do
       assert Spoken.next(weekdays, clock()) == ~N[2026-02-05 07:00:00]
     end
 
+    test "success: each one has its time of the clock" do
+      for {rings, time} <- [
+            {{:once, ~N[2026-02-07 09:00:00]}, ~T[09:00:00]},
+            {{:each, @weekdays, ~T[07:00:00]}, ~T[07:00:00]},
+            {{:at, ~U[2026-02-03 20:20:00Z]}, ~T[20:20:00]}
+          ],
+          do: assert(Spoken.time(alarm(rings), clock()) == time)
+    end
+
     # A person who is awake after midnight can mean both days. If Orac took the second one, they would lose a day that they did not name.
     test "invariant: after midnight, tomorrow is never the day after the coming morning" do
       clock = clock(@one_in_the_night)
