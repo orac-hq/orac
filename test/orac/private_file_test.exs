@@ -59,7 +59,10 @@ defmodule Orac.PrivateFileTest do
     end
 
     test "success: with no file yet, it says nothing, and that is no trouble", %{on_disk: file} do
-      assert {[], ""} = with_log(fn -> read(file) end)
+      {numbers, log} = with_log(fn -> read(file) end)
+      assert numbers == []
+      # The log has the lines of each other test that runs at the same moment.
+      refute log =~ file
     end
 
     test "success: a text that is right counts", %{on_disk: file} do
