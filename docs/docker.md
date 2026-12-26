@@ -125,7 +125,7 @@ The key is now in `compose.yaml`, so keep that file to yourself.
 
 ## Voice
 
-You can also speak to Orac, through a voice assistant in Home Assistant, as [the help of the app](../packaging/app/DOCS.md#voice) says. The voice needs your key for Claude too. With Docker, these steps come in place of the first one there:
+You can also speak to Orac, through a voice assistant in Home Assistant, as [the help of the app](../packaging/app/DOCS.md#voice) says. The voice needs your key for Claude too, and [this page](voice.md) says what you can say. With Docker, these steps come in place of the first one there:
 
 1. If you have no voice assistant yet, start `Whisper` and `Piper`. With Docker, they are two more containers, and [the page of Whisper](https://github.com/OHF-Voice/wyoming-faster-whisper#docker-image) and [the page of Piper](https://github.com/OHF-Voice/wyoming-piper#docker-image) have the commands.
 2. In Home Assistant, open `Settings` and `Devices & services`. Push `Add integration`, and choose `Wyoming Protocol`. The host is `localhost`, and the port is `10460`.
@@ -159,7 +159,7 @@ To go back, put your old version into the line `image` of `compose.yaml`, eg `im
 2. Run `docker compose rm --stop orac`, and then take the lines of Orac out of `compose.yaml`.
 3. Delete the folder `orac`, in the folder with the configuration of Home Assistant. It has the files of your house and Orac's login.
 4. The person who signed in for Orac opens their profile in Home Assistant, and then `Security`. Under `Refresh tokens`, they delete the one with Orac's address.
-5. If you have used the voice, Home Assistant still has the sound of Orac's answers. Delete it with the action `Clear TTS cache`, as [the help of the app](../packaging/app/DOCS.md#voice) says.
+5. If you have used the voice, Home Assistant still has the sound of Orac's answers. Delete it with the action `Clear TTS cache`, as [the page on the voice](voice.md#what-stays-in-your-home) says.
 6. Delete your key for Claude on [platform.claude.com](https://platform.claude.com/keys/api-keys), if nothing else uses it.
 
 ## If something does not work

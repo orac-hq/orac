@@ -39,7 +39,7 @@ Then Orac asks about each of the others, eg `What is Fan?`
 
 - **`A lamp`:** it goes on and off with the lights of its room.
 - **`It gets hot`,** eg a fan heater or a coffee machine: Orac turns it off after 2 hours.
-- **`It stays on`,** eg a freezer: Orac asks before it turns it off.
+- **`It stays on`,** eg a freezer or a router: Orac asks before it turns it off.
 - **`It opens a door or a gate`:** it is only on the page `Files`, and Claude does not see it.
 - **`Something else`,** eg a fan: one push turns it on or off.
 
@@ -121,33 +121,8 @@ You can also speak to Orac, through a voice assistant in Home Assistant. You spe
 1. In Home Assistant, open `Settings` and `Devices & services`. On the card `Orac`, push `Add`, and then `Submit`. If that card is not there, restart Home Assistant once: open `Settings`, push the three dots at the top right, and then `Restart Home Assistant`.
 2. Open `Settings` and `Voice assistants`, and there your assistant. Under `Conversation agent`, choose `Orac`. Under `Speech-to-text`, take one that writes down every sentence, eg `faster-whisper`, which is Whisper, or `Home Assistant Link`. `speech-to-phrase` knows only its own phrases. Under `Text-to-speech`, take eg `piper`.
 3. Turn `Prefer handling commands locally` off, and push `Update`. If it is on, Home Assistant does some commands without Orac. Then nobody asks before a freezer goes off.
-4. Do you want your answer sooner? Open your assistant once more, choose `Orac` under `Speech-to-text`, and push `Update`. Orac then hears when you have finished. It finds no words itself, so it gives the sound to the one that this assistant had before. This step is new, and nobody has tried it with a real voice yet. You can leave it out.
 
-With step 4, a silence of about a second ends your sentence. After half a sentence, and when you name several things, Orac waits longer. After "Turn off everything downstairs." you have two and a half seconds to say what has to stay on, eg "except the freezer". The setting `Finished speaking detection` of a voice device does nothing then. If Orac often cuts you off, choose the one from before again. If `Orac` is not in that list, or hears nothing after that, `Log` on the page of this app says why. Do you want step 4 for two assistants in the same language? Give both the same `Speech-to-text` first, and then `Orac`.
-
-This is how you speak to it on an iPhone:
-
-1. Open Home Assistant's app, push the three dots at the top right, and then `Assist`. It listens at once. The first time, the iPhone asks if the app may use the microphone. Allow it.
-2. Look at the circle at the bottom left. It has the first letter of your assistant. If it has another letter, push it, and choose yours.
-3. Push the microphone at the bottom right, and speak at once. Say the room too, eg "Turn on the lights in the kitchen". If you see `No text recognized`, push the microphone again.
-
-When Orac asks a question, the app listens by itself, and you only answer. A voice device begins to listen when it hears its wake word, eg "Okay Nabu".
-
-Orac does most commands at once, and says so in one short line, eg "Reading Lamp on." or "Added milk to the list." After `louder` or `pause`, it says nothing. A question, eg "What time is it?", gets an answer of one or two sentences. You can say a command and a question in one sentence.
-
-If Orac does not know the answer, it asks "Would you like me to search for an answer?" With a `yes`, it searches the web, and it says where the answer is from. If you say "Search for …" or "Look up …", it begins at once. To hear the answer again, say "What did you say?" right after it.
-
-Orac does not do what a web page offers. If you hear an offer in such an answer, eg "Shall I turn on the heater?", a `yes` turns nothing on. And when you want something with a time from the answer, eg a timer, say that time. After Orac has read you your shopping list or the title of a film, it also asks before it turns something on that you have not ordered in your own words.
-
-Orac also sets timers, and only by voice. Say eg "Set a timer for ten minutes.", "Set a pasta timer for eight minutes.", "How long is left?", "Give the pasta two more minutes." or "Stop the timer." At the end, a voice device rings. Say "Stop", and it is quiet. A phone does not ring. It gets a message from Home Assistant's app, eg "Pasta finished" or "Ten minutes finished", so let that app show messages. That message can go through the internet. A timer can last 24 hours at most. When Home Assistant starts again, all timers are gone. Timers are new too, and nobody has tried one with a real phone or voice device yet.
-
-With a voice device, Orac also sets alarms, and the device rings at that time. Say or write it in your own words, eg "Wake me at seven.", "Wake me at half past six every weekday, but not tomorrow.", "No alarm on Friday." or "What alarms are set?" Orac answers eg "Alarm set for seven tomorrow morning." An alarm rings on the voice device that hears you. If you sleep in another room, name that one, eg "Wake me at seven in the bedroom." With voice devices in several rooms, Orac also says in which one it rings, or it asks you. "Stop" ends the ring, as for a timer. An alarm says no words, also not for "Remind me at six to feed the cat."
-
-A change counts only for the days that you name. After "Change my alarm to nine at the weekend.", the other days stay as they are. After "From Monday on, wake me at eight.", the days before Monday stay as they are. If you name no day for an alarm that repeats, Orac asks "Only tomorrow, or each weekday?" It also asks before it changes an alarm in another room that you have not named. Without a clear answer, nothing changes.
-
-Do you want to sleep a little longer? The wake word ends the ring, but the device does not listen then. So say the wake word once more, and then "Snooze." or "Ten more minutes." Orac answers eg "It rings again in nine minutes." With no such answer, it does not ring again.
-
-An alarm rings without the internet too, and with Whisper, "Snooze." also works then. An alarm stays when Home Assistant starts again. But at its time, Orac, Home Assistant and the voice device have to run. If one of them is away then, the alarm rings as soon as all are back, up to an hour late. Until then, you can still cancel it. After that hour, it does not ring any more. Orac then tells you why, once, before its next answer in that room. With the volume of the device at 0, nobody hears the ring. So for a flight or an exam, set the alarm of your phone too. When you change the time zone in Home Assistant, restart Orac. Alarms are new, and nobody has tried one with a real voice device yet.
+[Speak to Orac](https://github.com/builtwith-orac/orac/blob/main/docs/voice.md) says what you can say, eg for a timer or an alarm, how your answer comes sooner, and what stays in your home.
 
 Orac asks aloud before these go off:
 
@@ -161,13 +136,7 @@ Say `yes`, and it goes off. With `no`, with other words or with no answer, it st
 
 Orac's own words are in English, also these questions. You can speak to it in another language, but nobody has tried that yet, and only an English `yes` counts.
 
-"Turn off the kitchen" is for the TV and the players there. The lamps and the plugs there stay as they are, also the one of a freezer.
-
-Give your voice device an area in Home Assistant. "Turn the lights off" then means the lights of that room. Orac does not know where a phone is, so say the room there too.
-
-With Whisper, the sound of your voice stays in your home. With `Home Assistant Link`, it goes to the servers of that service. It never goes to Anthropic. If you have chosen `Orac` under `Speech-to-text`, Orac gets the sound of each command too. It keeps it only in its memory, and forgets it when the command is over. The words of each command go to Anthropic as a message in the chat does, with the room of the device. If a film wakes the device by mistake, the next words of the film go there too.
-
-Your Home Assistant keeps some of this too. The log of Whisper has the words of each command, and no setting of Whisper leaves them out. An administrator can read them under `Settings`, `Apps`, `Whisper` and `Log`. The oldest ones go when the log of the whole system is full, and that can take months. Home Assistant also keeps the sound of each answer. Each night, Orac lets it delete what nobody has heard for 90 days. Under `Configuration`, you can change that number. It does not count for the words in the log. To delete all the sound at once, open `Settings`, `Tools` and `Actions`, choose the action `Clear TTS cache`, and push `Perform action`. A backup has neither the words nor the sound.
+With Whisper, the sound of your voice stays in your home. With `Home Assistant Link`, it goes to the servers of that service. It never goes to Anthropic. The words of each command go there as text, with the room of the device.
 
 Under `Configuration`, `Claude for the voice` is `haiku` at first, and you can choose `sonnet`. Both did nearly every command of our tests, and `sonnet` costs about 15 times as much. The limit for one day counts the chat and the voice.
 
@@ -194,7 +163,7 @@ A backup has your key for Claude in it. So keep a backup that you download as sa
 
 1. If you use the voice, open `Settings` and `Voice assistants`, and there your assistant. Under `Conversation agent`, choose `Home Assistant` again. If `Orac` is under `Speech-to-text` too, choose another one there. Then push `Update`.
 2. On the page of this app, push `Uninstall`. Its card in `Devices & services` then goes by itself. The files of your house stay, unless you also turn on `Also delete the app's configuration folder (if used)`.
-3. If you have used the voice, Home Assistant still has the sound of Orac's answers. Delete it with the action `Clear TTS cache`, as above.
+3. If you have used the voice, Home Assistant still has the sound of Orac's answers. Open `Settings`, `Tools` and `Actions`, choose the action `Clear TTS cache`, and push `Perform action`.
 4. Delete your key for Claude on [platform.claude.com](https://platform.claude.com/keys/api-keys). Then nobody can use it any more, also not from an old backup.
 
 ## Help
@@ -214,7 +183,7 @@ If something else does not work, the log can say more:
 3. Do again what did not work. Then open `Log` on the page of this app, and copy the lines.
 4. Turn `Detailed log` off again in the same way, because it writes down each push in your home.
 
-If Orac ends your spoken commands too early or too late, turn on `Measure spoken commands` there in its place. The text below it says how it works.
+If Orac ends your spoken commands too early or too late, do the same with `Measure spoken commands` in place of `Detailed log`. The text below it says how it works.
 
 Open an issue on [GitHub](https://github.com/builtwith-orac/orac/issues/new?template=mistake.yml), and add the lines. They never have your key for Claude, or what you typed or said, eg a password. But they name your rooms and devices, and all that you pushed, eg the numbers of a PIN for the TV. They also have the name of your weather forecast, and that can be your street or your town. Everybody can read an issue, so take out what you want to keep to yourself.
 
