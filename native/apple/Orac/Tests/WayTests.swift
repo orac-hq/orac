@@ -560,7 +560,7 @@ final class WayTests: XCTestCase {
     try await aWhile()
     XCTAssertEqual(way.silence, .which(.noAnswer))
     way.open(typed: home.house.address.url.absoluteString)
-    XCTAssertEqual(way.silence, .which(nil))
+    XCTAssertEqual(way.silence, .which(.notFound))
     try await untilOpen(home.house, in: way)
   }
 
