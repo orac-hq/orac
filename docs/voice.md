@@ -49,7 +49,7 @@ With a voice device, Orac also sets alarms, and the device rings at that time. S
 
 An alarm rings on the voice device that hears you. If you sleep in another room, name that one, eg "Wake me at seven in the bedroom." With voice devices in several rooms, Orac also says in which one it rings, or it asks you. "Stop" ends the ring, as for a timer. An alarm says no words, also not for "Remind me at six to feed the cat."
 
-A change counts only for the days that you name. After "Change my alarm to nine at the weekend.", the other days stay as they are. After "From Monday on, wake me at eight.", the days before Monday stay as they are. If you name no day for an alarm that repeats, Orac asks "Only tomorrow, or each weekday?" It also asks before it changes an alarm in another room that you have not named. Without a clear answer, nothing changes.
+A change counts only for the days that you name. After "Change my alarm to nine at the weekend.", the other days stay as they are. After "From Monday on, wake me at eight.", the days before Monday stay as they are. If you name no day for an alarm that repeats, Orac asks "Only tomorrow, or each weekday?" With voice devices in several rooms, it also asks before it changes an alarm in another room that you have not named. Without a clear answer, nothing changes. With only one voice device, everybody at home can change its alarms from each room.
 
 **Do you want to sleep a little longer?** The wake word ends the ring, but the device does not listen then. So say the wake word once more, and then "Snooze." or "Ten more minutes." Orac answers eg "It rings again in nine minutes." With no such answer, it does not ring again.
 
