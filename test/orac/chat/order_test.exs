@@ -211,6 +211,35 @@ defmodule Orac.Chat.OrderTest do
         do: assert({text, for?(text, @heater, :on)} == {text, false})
   end
 
+  test "invariant: what has to stay as it is gets no order" do
+    for text <- [
+          "Turn everything off but the heater",
+          "Turn off all but the heater",
+          "All off but the heater",
+          "Turn everything off except the heater",
+          "Turn everything off apart from the heater",
+          "Turn off everything bar the heater",
+          "Turn it all off, with the exception of the heater",
+          "Turn everything off, but leave the heater on",
+          "Turn the lights off and keep the heater on",
+          "Can you turn everything off and leave the heater on?",
+          "Turn everything off, the heater stays on"
+        ] do
+      assert {text, for?(text, @heater, :off)} == {text, false}
+      swapped = String.replace(text, ~r/\bo(?:n|ff)\b/, &%{"on" => "off", "off" => "on"}[&1])
+      assert {swapped, for?(swapped, @heater, :on)} == {swapped, false}
+    end
+  end
+
+  test "success: another order can come behind a but, and in front of one" do
+    for text <- [
+          "Turn off the TV but turn on the reading lamp",
+          "Turn on the reading lamp but leave the TV off",
+          "Turn on the reading lamp, but not the TV"
+        ],
+        do: assert({text, for?(text, @lamp, :on)} == {text, true})
+  end
+
   # A person can read a stranger's words aloud, eg to ask what they are.
   test "invariant: what somebody else says or writes is none" do
     for text <- [

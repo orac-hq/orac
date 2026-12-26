@@ -48,13 +48,23 @@ defmodule Orac.Chat.Order do
   # An order with one of these is for another time, eg "Turn on the heater when I come home".
   @later ["as soon as" | ~w(when if unless once)]
 
+  # One with one of these also says what stays as it is, eg "Turn everything on, the heater stays off".
+  @stays ~w(stay stays remain remains)
+
   # These order an answer, and never a thing, eg "Tell me how long the heater can stay on".
   @answers ~w(tell look search google find explain say show read write check see ask let)
 
   @wish "(?:(?:i|we) (?:want|need|would like|would love)|(?:id|wed) (?:like|love))"
 
-  # What comes after one of these stays as it is, eg "Turn everything on except the heater".
-  @nots ~w(no not dont never without except)
+  # What comes after one of these stays as it is, eg "Turn everything on except the heater" or "Turn it all off and leave the lamp on". So
+  # does what comes after a "but" with no order behind it, and after the "bar" of "everything bar the heater".
+  @nots [
+    "apart from",
+    "aside from",
+    "other than",
+    "with the exception"
+    | ~w(no not dont never without except excluding besides leave keep)
+  ]
 
   # "Weekday alarm at half past seven" and "My alarm should ring at six" have no verb of the kind above. They have a time, and beside it
   # only these other words.
@@ -153,14 +163,16 @@ defmodule Orac.Chat.Order do
       |> String.split(~r/(?<=[.;!?\n])|(?=\band #{beside()}#{one_of([@can | @asks])}\b)/)
       |> Enum.flat_map(&in_sentence/1)
 
-    if String.contains?(text, "?"), do: parts, else: [{:no_verb, only_the_thing(text)} | parts]
+    if String.contains?(text, "?"),
+      do: parts,
+      else: [{:no_verb, text |> until_a_not() |> only_the_thing()} | parts]
   end
 
-  # After a comma and after an "and", something new begins only with a verb or with a question. So "Turn on the lamp, the heater and the
-  # radio" is one order for all three.
+  # After a comma, an "and" and a "but", something new begins only with a verb or with a question. So "Turn on the lamp, the heater and
+  # the radio" is one order for all three.
   defp in_sentence(sentence) do
     begins = one_of([@can, @wish | @verbs ++ @asks ++ @answers])
-    next = ~r/(?=(?:[,:–—]| - |\band\b)\s*(?:#{one_of(@beside)}[\s,]+)*#{begins}\b)/u
+    next = ~r/(?=(?:[,:–—]| - |\b(?:and|but)\b)\s*(?:#{one_of(@beside)}[\s,]+)*#{begins}\b)/u
     before = if String.contains?(sentence, "?"), do: :question
     {orders, _before} = sentence |> String.split(next) |> Enum.flat_map_reduce(before, &in_part/2)
     orders
@@ -188,7 +200,7 @@ defmodule Orac.Chat.Order do
   # reminder.
   defp about(order) do
     cond do
-      order =~ ~r/\b#{one_of(@later)}\b/ -> {[], :story}
+      order =~ ~r/\b#{one_of(@later ++ @stays)}\b/ -> {[], :story}
       order =~ ~r/^remind me (?:again )?#{one_of(@asks)}\b/ -> {[], :order}
       order =~ ~r/^remind me\b/ -> {[{:verb, "remind me"}], :order}
       order =~ ~r/\b(?:to|on|from|off) (?:\w+ ){0,3}list\b/ -> {[{:verb, "list"}], :order}
@@ -201,7 +213,7 @@ defmodule Orac.Chat.Order do
     part
     |> Sentence.words()
     |> Enum.join(" ")
-    |> String.replace(~r/\b#{one_of(@nots)}\b.*/, "")
+    |> String.replace(~r/(?:\b#{one_of(@nots)}|(?<=\w )but|(?<=all |thing )bar)\b.*/, "")
   end
 
   defp asks?(said), do: said =~ ~r/^#{beside()}(?:#{one_of(@asks ++ @later)}\b|#{@can} (?!you\b))/
@@ -241,7 +253,7 @@ defmodule Orac.Chat.Order do
   # "The heater" alone only answers a question.
   defp no_verb(part) do
     pieces = pieces(part)
-    said = only_the_thing(part)
+    said = part |> until_a_not() |> only_the_thing()
 
     cond do
       Enum.all?(pieces, &(&1 =~ ~r/^(?!(?:i|we|you|they)\b)(?:\w+ ){1,3}(?:on|off)$/)) ->
