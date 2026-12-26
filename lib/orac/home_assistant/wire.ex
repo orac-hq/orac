@@ -84,6 +84,14 @@ defmodule Orac.HomeAssistant.Wire do
   @spec question(pos_integer(), type :: String.t(), fields :: map()) :: map()
   def question(id, type, fields), do: Map.merge(fields, %{id: id, type: type})
 
+  @doc """
+  Asks for the picture of a camera, with the offer of a phone. `of_a_picture/1` reads what comes then. When the connection ends, Home
+  Assistant is done with this picture.
+  """
+  @spec picture(pos_integer(), entity :: String.t(), offer :: String.t()) :: map()
+  def picture(id, entity, offer),
+    do: %{id: id, type: "camera/webrtc/offer", entity_id: entity, offer: offer}
+
   @spec ping(pos_integer()) :: map()
   def ping(id), do: %{id: id, type: "ping"}
 
@@ -165,6 +173,40 @@ defmodule Orac.HomeAssistant.Wire do
     do: {:assistants, for(%{"change_type" => how, "item" => item} <- changes, do: {how, item})}
 
   def read(_message), do: :of_no_use
+
+  @doc """
+  What a message says on a connection that is only for the picture of a camera (`picture/3`).
+
+  Of an error, it is only the code. The words beside it can have the address of the camera, with the password in it.
+  """
+  @spec of_a_picture(map()) ::
+          :sign_in_first
+          | :signed_in
+          | {:answer, sdp :: String.t()}
+          | {:candidate, map()}
+          | {:error, code :: String.t()}
+          | :of_no_use
+  def of_a_picture(%{"type" => type} = message) when type in ["auth_required", "auth_ok"],
+    do: read(message)
+
+  def of_a_picture(%{"type" => "result", "success" => false} = message),
+    do: {:error, code(message["error"])}
+
+  def of_a_picture(%{"type" => "event", "event" => %{"type" => "error"} = error}),
+    do: {:error, code(error)}
+
+  def of_a_picture(%{"event" => %{"type" => "answer", "answer" => "" <> sdp}}), do: {:answer, sdp}
+
+  def of_a_picture(%{"event" => %{"type" => "candidate", "candidate" => %{} = candidate}}),
+    do: {:candidate, candidate}
+
+  def of_a_picture(_message), do: :of_no_use
+
+  # A code is one word of a program, eg `go2rtc_webrtc_offer_failed`.
+  defp code(%{"code" => "" <> code}),
+    do: if(code =~ ~r/\A[a-z0-9_]{1,60}\z/, do: code, else: "an error with no code")
+
+  defp code(_nothing), do: "an error with no code"
 
   @doc """
   Whether Home Assistant has loaded or lost something that a voice assistant uses, eg a speech-to-text. The state of one also

@@ -20,6 +20,9 @@ defmodule Orac.HomeAssistantServer do
   With `"assistants"` in `lists`, these are its voice assistants. With `:refused` it has not loaded them, until
   `load_assistants/2`.
 
+  For a camera, the test gets each offer of a phone as `{:offer, session, message}`, and it answers with `say/3`. With `"channel"` in
+  `lists`, a camera needs a data channel with this name, and with `:refused` it has no WebRTC at all.
+
   The house is in Great Britain. With `"settings"` in `lists`, it has other settings, or none with `:refused`. Each `weather`
   has fog at 21:00.
   """
@@ -50,6 +53,9 @@ defmodule Orac.HomeAssistantServer do
   end
 
   def push(session, message), do: send(session, {:push, message})
+
+  @doc "Says something of the picture whose offer had this id."
+  def say(session, id, event), do: push(session, %{id: id, type: "event", event: event})
 
   @doc "Changes the state of an entity, or takes it away with `nil`. The session hears of it."
   def change(session, id, report), do: send(session, {:change, id, report})
@@ -235,6 +241,22 @@ defmodule Orac.HomeAssistantServer do
          ) do
       anna = %{id: "anna", name: "Anna", is_admin: "system-admin" in groups}
       {:push, result(id, anna), state}
+    end
+
+    defp answer(%{"type" => "camera/webrtc/offer", "id" => id} = message, state) do
+      send(state.test, {:offer, self(), message})
+      {:push, [result(id, nil), text(%{id: id, type: "event", event: %{type: "session"}})], state}
+    end
+
+    defp answer(
+           %{"type" => "camera/webrtc/get_client_config", "id" => id},
+           %{lists: %{"channel" => :refused}} = state
+         ),
+         do: {:push, error(id, "webrtc_get_client_config_failed", "No WebRTC"), state}
+
+    defp answer(%{"type" => "camera/webrtc/get_client_config", "id" => id}, state) do
+      channel = for {"channel", name} <- state.lists, into: %{}, do: {:dataChannel, name}
+      {:push, result(id, Map.put(channel, :configuration, %{iceServers: []})), state}
     end
 
     defp answer(%{"type" => "auth/current_user", "id" => id}, state),

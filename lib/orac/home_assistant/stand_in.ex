@@ -100,7 +100,7 @@ defmodule Orac.HomeAssistant.StandIn do
   When the house has a bedroom, a voice device stands there (`Orac.HomeAssistant.MadeUpVoice`). It takes a new timer, and rings at
   its end. It takes no other wish about a timer, and no other device takes any.
 
-  Nobody there finds the words in a sound.
+  Nobody there finds the words in a sound, and a camera there has no picture.
   """
 
   @behaviour Orac.HomeAssistant
@@ -164,6 +164,9 @@ defmodule Orac.HomeAssistant.StandIn do
 
   @impl Orac.HomeAssistant
   def states(server, plans), do: Orac.call(server, {:states, plans})
+
+  @impl Orac.HomeAssistant
+  def address(_server), do: :made_up
 
   @doc "Starts an activity as a Harmony remote does, with no push in the app."
   @spec harmony_remote(String.t(), String.t(), GenServer.server()) :: :ok
@@ -404,6 +407,9 @@ defmodule Orac.HomeAssistant.StandIn do
     list = %{"entity_id" => @list, "platform" => "shopping_list", "disabled_by" => nil}
     {:reply, {:ok, [list]}, state}
   end
+
+  def handle_call({:ask, "camera/webrtc/get_client_config", _camera}, _from, state),
+    do: {:reply, {:ok, %{"configuration" => %{}}}, state}
 
   def handle_call({:ask, "todo/item/list", %{entity_id: @list}}, _from, state),
     do: {:reply, {:ok, %{"items" => state.shopping}}, state}

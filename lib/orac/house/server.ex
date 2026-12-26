@@ -31,7 +31,7 @@ defmodule Orac.House.Server do
 
   alias Orac.{Clock, Files}
   alias Orac.HomeAssistant.Allowed
-  alias Orac.House.{Key, Keyboard, Light, Line, OnSince, Plan, State}
+  alias Orac.House.{Camera, Key, Keyboard, Light, Line, OnSince, Plan, State}
 
   # In milliseconds. Most of these times come from measurements on real devices, with some room for slower ones.
   #
@@ -137,6 +137,8 @@ defmodule Orac.House.Server do
   # `look` has the moment when the next thing goes off by itself, and the timer that looks for it.
   #
   # `watch` says when the process of the files ends, and `inventory` is what Home Assistant has.
+  #
+  # `no_picture` has each camera that gave none at the last look, with the reason.
   defstruct [
     :files,
     :watch,
@@ -155,6 +157,7 @@ defmodule Orac.House.Server do
     with_cameras: [],
     lines: %{},
     lights: %{},
+    no_picture: %{},
     out: [],
     holds: %{},
     deadlines: %{},
@@ -198,6 +201,23 @@ defmodule Orac.House.Server do
   @doc "What the house knows now. `Orac.House.Preview` works out other rooms with it."
   @spec known(GenServer.server()) :: State.t()
   def known(server \\ __MODULE__), do: Orac.call(server, :known)
+
+  @doc """
+  What `Orac.Cameras` needs of the camera with this id: its entity, whether it answers, and the link to Home Assistant. A camera that
+  `Orac.House.rooms_with_cameras/1` does not have is gone, and so is each other thing.
+  """
+  @spec camera(GenServer.server(), id :: String.t()) ::
+          {:ok, %{entity: String.t(), answers?: boolean(), link: {module(), GenServer.server()}}}
+          | {:error, :gone}
+  def camera(server \\ __MODULE__, id), do: Orac.call(server, {:camera, id})
+
+  @doc """
+  Says how a look at this camera went. While somebody looks at one with no picture, the app tries again each few seconds. So the log has
+  each reason once, until the camera gives a picture again.
+  """
+  @spec looked(GenServer.server(), entity :: String.t(), :ok | {:error, why :: String.t()}) :: :ok
+  def looked(server \\ __MODULE__, entity, how_it_went),
+    do: GenServer.cast(server, {:looked, entity, how_it_went})
 
   @impl true
   def init(opts) do
@@ -259,6 +279,20 @@ defmodule Orac.House.Server do
   def handle_call(:rooms_with_cameras, _from, state), do: {:reply, state.with_cameras, state}
   def handle_call(:plans, _from, state), do: {:reply, state.plans, state}
   def handle_call(:known, _from, state), do: {:reply, state.house, state}
+
+  def handle_call({:camera, id}, _from, %{house: house, link: link} = state) do
+    answer =
+      case State.camera(house, state.plans, id) do
+        {:ok, %{entity: entity} = camera} ->
+          {:ok, %{entity: entity, answers?: Camera.answers?(camera, house), link: link}}
+
+        :none ->
+          {:error, :gone}
+      end
+
+    {:reply, answer, state}
+  end
+
   def handle_call(:name, _from, state), do: {:reply, state.name, state}
   def handle_call(:region, _from, state), do: {:reply, state.house.region, state}
 
@@ -315,6 +349,17 @@ defmodule Orac.House.Server do
 
   def handle_call({:release, target, key}, {caller, _tag}, state),
     do: {:reply, :ok, let_go(state, find_hold(state, {caller, target, key}))}
+
+  @impl true
+  def handle_cast({:looked, entity, :ok}, state),
+    do: {:noreply, %{state | no_picture: Map.delete(state.no_picture, entity)}}
+
+  def handle_cast({:looked, entity, {:error, why}}, %{no_picture: none} = state) do
+    if none[entity] != why,
+      do: Logger.warning("Home Assistant gives no picture of #{entity}: #{why}")
+
+    {:noreply, %{state | no_picture: Map.put(none, entity, why)}}
+  end
 
   @impl true
   def handle_info({:home_assistant, event}, state), do: {:noreply, hear(state, event)}

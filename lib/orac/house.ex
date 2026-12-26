@@ -25,7 +25,7 @@ defmodule Orac.House do
 
   Two more calls are for the app alone. `rooms_with_cameras/0` gives the same rooms with their cameras, each a `Orac.House.Device`
   whose `push` is `:looks`. After `subscribe_with_cameras/0`, the calling process gets `{:rooms, rooms}` with these rooms each time one
-  of them changes. A camera has no key, and `push/2` gives `{:error, :unknown_tile}` for its tile.
+  of them changes. A camera has no key, and `push/2` gives `{:error, :unknown_tile}` for its tile. `Orac.Cameras` has its picture.
 
   ## Push a tile
 

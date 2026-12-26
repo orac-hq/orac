@@ -17,7 +17,7 @@ defmodule Orac.HomeAssistant.Link do
   - `:token`: a function that gets a token. The link asks for one at each sign-in and each day, and does not
     keep it. With nothing set, it comes from `Orac.HomeAssistant.SignIn`.
   - `:timing`: other values for the times, in milliseconds.
-  - `:clock`: a function that sends a message to the link after a time, in milliseconds. A test gives one
+  - `:clock`: a function that sends a message to the process that calls it after a time, in milliseconds. A test gives one
     of its own where a busy machine would change the result.
   """
 
@@ -34,7 +34,7 @@ defmodule Orac.HomeAssistant.Link do
   # refused sign-in as an attack, so the link waits longer after one. After a start of Home Assistant, the devices come one
   # after the other, so the link waits a moment for more names. One push of a person there can change many entries of a list, so
   # it also waits before it asks for the lists again. Home Assistant can answer before it has loaded its voice assistants, and
-  # refuses the question about them until then.
+  # refuses the question about them until then. `picture` is how long a camera may say nothing after an offer.
   @timing %{
     connect: 3_000,
     retry: 2_000,
@@ -43,7 +43,8 @@ defmodule Orac.HomeAssistant.Link do
     new_token: 24 * 60 * 60 * 1_000,
     names: 1_000,
     lists: 1_000,
-    assistants: 30_000
+    assistants: 30_000,
+    picture: 30_000
   }
 
   defstruct [
@@ -89,6 +90,9 @@ defmodule Orac.HomeAssistant.Link do
 
   @impl Orac.HomeAssistant
   def states(server, plans), do: GenServer.call(server, {:states, entities(plans)}, :infinity)
+
+  @impl Orac.HomeAssistant
+  def address(server), do: GenServer.call(server, :address, :infinity)
 
   # The name of a timer is a `TypedText`, so not even the detailed log shows it.
   @impl Orac.HomeAssistant
@@ -195,6 +199,12 @@ defmodule Orac.HomeAssistant.Link do
 
     {id, state} = ask(state, &Wire.all_states/1)
     {:noreply, put_in(state.calls[id], {:question, from, read})}
+  end
+
+  def handle_call(:address, _from, %{phase: :up, timing: timing} = state) do
+    address = Map.take(state, [:url, :token, :clock])
+    times = %{patience: timing.connect, silence: timing.picture}
+    {:reply, {:ok, Map.merge(address, times)}, state}
   end
 
   def handle_call(_question_with_no_link, _from, state), do: {:reply, {:error, :down}, state}

@@ -760,6 +760,14 @@ defmodule Orac.House.State do
     Enum.sort_by(rooms, &(&1.panel.rows == []))
   end
 
+  @doc "The camera with this id, when it is in one of these rooms. An id of something else is none."
+  @spec camera(t(), [Plan.t()], id :: String.t()) :: {:ok, Camera.t()} | :none
+  def camera(state, plans, id) do
+    devices = Enum.flat_map(rooms_with_cameras(state, plans), & &1.devices)
+    camera = plans |> Enum.flat_map(& &1.cameras) |> Enum.find(&(&1.id == id))
+    if camera != nil and Enum.any?(devices, &(&1.id == id)), do: {:ok, camera}, else: :none
+  end
+
   @doc "Whether a person can type a text on something in these rooms, eg on an Apple TV, while its activity runs."
   @spec takes_texts?(t(), [Plan.t()]) :: boolean()
   def takes_texts?(state, plans) do

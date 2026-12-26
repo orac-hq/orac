@@ -68,6 +68,20 @@ defmodule Orac.HomeAssistant do
 
   @type answer :: {:ok, term()} | {:error, trouble()}
 
+  @typedoc """
+  Where Home Assistant takes one more connection, and a function that gets a token for it.
+
+  `patience` is how long it may take to open the connection, and `silence` how long nobody may answer for a picture. Both are in
+  milliseconds. `clock` sends a message to the process that calls it, after such a time.
+  """
+  @type address :: %{
+          url: String.t(),
+          token: (-> {:ok, String.t()} | {:error, term()}),
+          patience: pos_integer(),
+          silence: pos_integer(),
+          clock: (message :: term(), pos_integer() -> term())
+        }
+
   @doc """
   Asks the Home Assistant of this house, eg to put a device into another area. `type` and `fields` are those of its WebSocket
   API.
@@ -182,6 +196,12 @@ defmodule Orac.HomeAssistant do
 
   @doc "Asks Home Assistant something, as `ask/2` does."
   @callback ask(GenServer.server(), type :: String.t(), fields :: map()) :: answer()
+
+  @doc """
+  Where the picture of a camera (`Orac.Cameras`) can have a connection of its own. The made-up house has none, and with no link nobody
+  knows whether Home Assistant answers.
+  """
+  @callback address(GenServer.server()) :: {:ok, address()} | :made_up | {:error, :down}
 
   @doc """
   Uses an intent, as `intent/3` does. It gets the options of the link and not its process, because Home Assistant takes an
