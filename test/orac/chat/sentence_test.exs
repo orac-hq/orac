@@ -3,6 +3,40 @@ defmodule Orac.Chat.SentenceTest do
 
   alias Orac.Chat.Sentence
 
+  describe "word_from?/3" do
+    test "success: one word of a thing is enough, with another ending too" do
+      for {thing, text} <- [
+            {"A bag of spinach", "How long does spinach keep?"},
+            {"6 eggs", "Can I freeze an egg?"},
+            {"Tomatoes", "Is a tomato a fruit?"},
+            {"Strawberry", "ARE STRAWBERRIES IN SEASON"},
+            {"Batteries (AA)", "Which battery lasts longest?"},
+            {"Tea bags", "How much caffeine is in tea?"},
+            {"Milch für die Katze", "Wie lange hält Milch?"}
+          ] do
+        assert {thing, Sentence.word_from?(text, ["Bread", thing], "")} == {thing, true}
+        assert {thing, Sentence.word_from?(text, ["Bread"], "")} == {thing, false}
+      end
+    end
+
+    test "success: a number, a small word and a part of a word are none" do
+      for {thing, text} <- [
+            {"6 eggs", "Who won 6 to 2?"},
+            {"One more lemon", "Can one see more of the comet?"},
+            {"2 l of milk", "What is the capital of Peru?"},
+            {"Ham", "Who wrote Hamlet?"},
+            {"7", "What happened on 7 May?"}
+          ],
+          do: assert({thing, Sentence.word_from?(text, [thing], "")} == {thing, false})
+    end
+
+    test "success: a word that is known already is none" do
+      things = ["6 eggs", "Bread"]
+      refute Sentence.word_from?("How long do eggs keep?", things, "Can I freeze an egg?")
+      assert Sentence.word_from?("Do eggs or bread keep longer?", things, "Can I freeze an egg?")
+    end
+  end
+
   # Speech-to-texts wrote all of these when somebody said "Orac".
   describe "without_name/1" do
     test "success: the name goes from the start, whatever a speech-to-text writes for it" do

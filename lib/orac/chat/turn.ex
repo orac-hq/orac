@@ -13,7 +13,7 @@ defmodule Orac.Chat.Turn do
   A person who speaks hears what was done, in one answer or with a question of the app. Until then, this module keeps it.
   """
 
-  alias Orac.Chat.{Aloud, Call, Order, Prompt, Search}
+  alias Orac.Chat.{Aloud, Call, Order, Prompt, Search, Sentence}
   alias Orac.House.{Room, State}
 
   @most_answers 8
@@ -31,8 +31,10 @@ defmodule Orac.Chat.Turn do
     :person,
     :messages,
     :said,
+    said_before: [],
     after_search?: false,
     has_read?: false,
+    on_the_list: [],
     content: [],
     calls: [],
     results: %{},
@@ -59,9 +61,10 @@ defmodule Orac.Chat.Turn do
   - `before`: the conversation before this message.
   - `person`: who said it, and in which room.
   - `messages`: the conversation as it goes to Claude.
-  - `said`: the words of the person.
+  - `said`: the words of the person. `said_before` has their messages before this one, in the same conversation.
   - `after_search?`: whether an answer before them was from the web.
   - `has_read?`: whether Claude has read words of other people in this conversation: the title of what plays, or the shopping list.
+    `on_the_list` has the things that Claude has read on that list.
   - `content`: the answer whose calls the app does now, with the `calls` that wait, and the `results` that are there.
   - `did`: what became of each call since the person last heard of it. `heard` has what they have heard before that.
   - `text`: what Claude said in its last answer, if the person has not heard it. It is empty when that has no words.
@@ -82,8 +85,10 @@ defmodule Orac.Chat.Turn do
           person: Call.person(),
           messages: [map()],
           said: String.t() | nil,
+          said_before: [String.t()],
           after_search?: boolean(),
           has_read?: boolean(),
+          on_the_list: [String.t()],
           content: [map()],
           calls: [Call.t()],
           results: %{String.t() => map()},
@@ -159,8 +164,15 @@ defmodule Orac.Chat.Turn do
       | after_search?: turn.searched? or (turn.after_search? and not ordered?),
         after_reading?: turn.has_read? and not ordered?,
         unnamed?:
-          match?({:voice, _room_id}, turn.person) and not (ordered? or named?(call, turn.said))
+          match?({:voice, _room_id}, turn.person) and not (ordered? or named?(call, turn.said)),
+        from_the_list?: call.act == :search and from_the_list?(call.question, turn)
     }
+  end
+
+  # A person knows that their own words go out.
+  defp from_the_list?(question, turn) do
+    theirs = Enum.join([turn.said | turn.said_before], " ")
+    Sentence.word_from?(question, turn.on_the_list, theirs)
   end
 
   defp ordered?(_call, nil), do: false
@@ -294,14 +306,14 @@ defmodule Orac.Chat.Turn do
   too many for one message.
   """
   @spec count(t(), Call.t()) :: {:ok, t()} | {:error, Prompt.outcome()}
+  # They were counted before the question.
+  def count(turn, %{yes?: yes?, elsewhere: elsewhere}) when yes? or elsewhere != nil,
+    do: {:ok, turn}
+
   def count(%{searches: @most_searches}, %{act: :search}),
     do: {:error, {:limit, :search, @most_searches}}
 
   def count(turn, %{act: :search}), do: {:ok, %{turn | searches: turn.searches + 1}}
-
-  # They were counted before the question.
-  def count(turn, %{yes?: yes?, elsewhere: elsewhere}) when yes? or elsewhere != nil,
-    do: {:ok, turn}
 
   def count(%{timers: @most_timers}, %{act: act}) when act in [:timer, :alarm],
     do: {:error, {:limit, :timers, @most_timers}}
@@ -360,9 +372,12 @@ defmodule Orac.Chat.Turn do
   defp took(turn, _call, {:room, %{devices: devices}}),
     do: %{turn | has_read?: turn.has_read? or Enum.any?(devices, &(&1.playing != nil))}
 
-  defp took(turn, _call, {:list, {:ok, [_ | _]}}), do: %{turn | has_read?: true}
-  defp took(turn, _call, {:listed, %{still_on: [_ | _]}}), do: %{turn | has_read?: true}
+  defp took(turn, _call, {:list, {:ok, [_ | _] = things}}), do: has_read(turn, things)
+  defp took(turn, _call, {:listed, %{still_on: [_ | _] = things}}), do: has_read(turn, things)
   defp took(turn, _call, _outcome), do: turn
+
+  defp has_read(turn, things),
+    do: %{turn | has_read?: true, on_the_list: Enum.uniq(turn.on_the_list ++ things)}
 
   @doc "The person has heard what was done, and what Claude said."
   @spec told(t()) :: t()

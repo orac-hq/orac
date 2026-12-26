@@ -109,6 +109,19 @@ defmodule Orac.Chat.CallTest do
     assert %{act: :search} = read("search", %{"question" => String.duplicate("a", 1_000)}, [])
   end
 
+  test "invariant: a search with a word from the shopping list asks first at a page" do
+    search = read("search", %{"question" => "How long do eggs keep?"}, [])
+    refute Call.asks?(search, {:page, nil})
+
+    search = %{search | from_the_list?: true}
+    assert Call.asks?(search, {:page, nil})
+    refute Call.asks?(%{search | yes?: true}, {:page, nil})
+    assert {Call.way(search), Call.off?(search, [])} == {nil, false}
+
+    # The app offers a person who speaks the search itself.
+    refute Call.asks?(search, {:voice, nil})
+  end
+
   # A web page can hold an order for Claude that no person sees.
   test "invariant: after a search, each push and each press asks first, also in the room of the person",
        %{rooms: [barn] = rooms} do

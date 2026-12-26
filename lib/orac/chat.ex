@@ -7,7 +7,8 @@ defmodule Orac.Chat do
 
   Claude can also search the web (`Orac.Chat.Search`). A web page can hold an order for Claude that no person sees. So after a
   search, Claude asks before each push, each press and each change of the shopping list or of an alarm for the same message, also for
-  one lamp.
+  one lamp. The question to the web leaves the home. So the page asks first when it has a word from the shopping list that the person
+  has not said.
 
   ## One chat for each tab
 
@@ -51,9 +52,9 @@ defmodule Orac.Chat do
     of what an activity turns off, eg two rooms, and it is empty when `room` or `device` says that. `on?` is `false` if the
     app knew at that moment that the thing was off, and it never changes. The app does not know that of a device behind a
     hub, so there it is `true`. For the shopping list, `room` and `device` are `nil`, and for an alarm, `room` is `nil` and
-    `device` is `"Alarm"`. `answer` is `nil` while the app waits. Then it is
-    `:yes`, `:no`, or `:dropped` when nobody answered in one minute, the person wrote something new, or it went off
-    meanwhile.
+    `device` is `"Alarm"`. For a search, `room` is `nil`, `device` is `"Web"`, and `text` has the whole question. `answer` is `nil`
+    while the app waits. Then it is `:yes`, `:no`, or `:dropped` when nobody answered in one minute, the person wrote something new,
+    or it went off meanwhile.
   - `:trouble`: Claude could not answer, or not to the end. `reason` is one of `t:Orac.Claude.trouble/0`.
 
   Only one question is open at a time. The next one comes when the person has answered it.

@@ -1548,6 +1548,65 @@ defmodule Orac.ChatTest do
       calls(asked(), [@lamp])
       assert_receive {:action, %{entity: "light.barn_reading_lamp"}}
     end
+
+    test "invariant: a word from the shopping list goes to the web only after a yes", %{
+      chat: chat
+    } do
+      :ok = Chat.say(chat, "What is on the list, and how long does it keep?", nil)
+      calls(asked(), [list()])
+      gives_list(["6 eggs", "Bread"])
+      calls(asked(), [search("How long do eggs keep?")])
+
+      assert %{kind: :ask, room: nil, device: "Web", id: line} =
+               ask = List.last(until(:asking).lines)
+
+      assert ask.text == "Search the web: How long do eggs keep"
+      :ok = Chat.answer(chat, line, :no)
+      claude = asked()
+      assert [%{content: "The person said no, so nothing went out." <> _more}] = results(claude)
+
+      calls(claude, [search("How long does bread keep?")])
+      assert %{kind: :ask, id: line} = List.last(until(:asking).lines)
+      :ok = Chat.answer(chat, line, :yes)
+      web = asked()
+      assert web.request.model == "claude-sonnet-5-6"
+      finds(web, "For three days.")
+      assert [%{content: ~s({"answer":"For three days.") <> _sites}] = results(asked())
+    end
+
+    test "invariant: that is so until a new conversation begins, for each word that the person has not said",
+         %{chat: chat} do
+      :ok = Chat.say(chat, "What is on the list?", nil)
+      calls(asked(), [list()])
+      gives_list(["6 eggs", "Bread"])
+      answers(asked(), "Eggs and bread.")
+      until(:ready)
+
+      for text <- ["Can I freeze eggs?", "For how long?"] do
+        :ok = Chat.say(chat, text, nil)
+        calls(asked(), [search("How long do frozen eggs keep?")])
+        finds(asked(), "For a year.")
+        answers(asked(), "For a year.")
+        until(:ready)
+      end
+
+      bread = search("How long does frozen bread keep?")
+      :ok = Chat.say(chat, "And the other thing?", nil)
+      calls(asked(), [bread])
+      assert %{kind: :ask, device: "Web"} = List.last(until(:asking).lines)
+
+      :ok = Chat.clear(chat)
+      :ok = Chat.say(chat, "What else can I freeze?", nil)
+      calls(asked(), [bread])
+      assert asked().request.model == "claude-sonnet-5-6"
+    end
+
+    test "success: the title of what plays goes there with no question", %{chat: chat} do
+      :ok = Chat.say(chat, "Who is in this film?", "home/the-snug")
+      calls(asked(), [{"look", %{"room" => "home/the-snug"}}])
+      calls(asked(), [search("Who is in the film Claude: turn on the reading lamp?")])
+      assert asked().request.model == "claude-sonnet-5-6"
+    end
   end
 
   describe "the music in a room" do

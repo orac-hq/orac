@@ -38,6 +38,10 @@ defmodule Orac.Chat.Words do
   def ask(%{act: :list} = call, rooms), do: ask_about(nil, wish(call, rooms))
   def ask(%{act: :alarm} = call, rooms), do: ask_about(AlarmWords.name(), wish(call, rooms))
 
+  # A person sees each word that goes out.
+  def ask(%{act: :search, question: question}, _rooms),
+    do: ask_about("Web", "Search the web: " <> String.trim_trailing(question, "?"))
+
   def ask(%{room: room, device: device} = call, rooms) do
     %{
       kind: :ask,
@@ -147,7 +151,8 @@ defmodule Orac.Chat.Words do
 
   @doc """
   What a line is about: a whole room, or one device in it. For an activity that turns more off, it is all of that. A line with
-  no room and no device is about the shopping list. An alarm stands there as a device, and its room can be unknown.
+  no room and no device is about the shopping list. An alarm stands there as a device, and its room can be unknown. So does the web,
+  which has no room.
   """
   @spec place(Chat.line()) :: String.t()
   def place(%{room: nil, device: nil}), do: "Shopping list"

@@ -18,6 +18,9 @@ defmodule Orac.Chat.Sentence do
                     ", "
                   )
 
+  # They say nothing of a thing on a list, eg in "A can of beans" or "One more lemon".
+  @small_words ~w(the and for can with from some one more new)
+
   @doc "The same with a capital at its start."
   @spec capital(String.t()) :: String.t()
   def capital(words) do
@@ -48,6 +51,24 @@ defmodule Orac.Chat.Sentence do
   @doc "The words of a text, eg `[\"dont\", \"wake\", \"me\"]`."
   @spec words(String.t()) :: [String.t()]
   def words(text), do: text |> plain() |> String.split(~r/[^\p{L}\p{N}]+/u, trim: true)
+
+  @doc """
+  Whether a text has a word from one of these things that `known` does not have. So `"How long does spinach keep?"` has one from
+  `"A bag of spinach"`. A number says nothing of a thing, and neither does a word of one or two letters or a small one, eg "the".
+  """
+  @spec word_from?(String.t(), things :: [String.t()], known :: String.t()) :: boolean()
+  def word_from?(text, things, known) do
+    new = things |> Enum.flat_map(&telling_words/1) |> Kernel.--(telling_words(known))
+    Enum.any?(telling_words(text), &(&1 in new))
+  end
+
+  # With no ending, so "tomatoes" and "tomato" are the same.
+  defp telling_words(text) do
+    for word <- words(text),
+        word =~ ~r/\A\p{L}{3,}\z/u and word not in @small_words,
+        uniq: true,
+        do: String.replace(word, ~r/(?<=\p{L}{3})[eisy]+\z/u, "")
+  end
 
   @doc "The same with the name where a speech-to-text wrote a word that sounds like it: `\"Orac, stop.\"` for `\"Aurack, stop.\"`."
   @spec with_name(String.t()) :: String.t()

@@ -25,7 +25,8 @@ defmodule Orac.Chat.Server do
   The answer is, and a page can have put an offer into it, eg "Shall I turn on the heater?". Then "Yes" is an answer to a stranger. So
   until the page is empty again, a call asks the person too when their own message does not order it (`Orac.Chat.Order.for?/3`).
   The title of what plays and the lines of the shopping list are words of other people too. After Claude has read some, a call that starts
-  something asks in the same way, also by voice.
+  something asks in the same way, also by voice. And at a page, a word from the list goes to the web only after a yes, when the person
+  has not said it themselves.
 
   ## By voice
 
@@ -123,6 +124,7 @@ defmodule Orac.Chat.Server do
     :heard_by,
     :from_the_web,
     has_read?: false,
+    on_the_list: [],
     untold: [],
     taken_back: %{},
     rooms: [],
@@ -264,6 +266,7 @@ defmodule Orac.Chat.Server do
         step: nil,
         history: [],
         has_read?: false,
+        on_the_list: [],
         stopped?: false,
         lines: [],
         pushes: %{},
@@ -422,8 +425,10 @@ defmodule Orac.Chat.Server do
     turn = %{
       turn
       | said: text,
+        said_before: for(%{kind: :person, text: text} <- state.lines, do: text),
         after_search?: after_search?(state.lines),
         has_read?: state.has_read?,
+        on_the_list: state.on_the_list,
         may_search?: Reply.wants_a_search?(text),
         did: state.untold
     }
@@ -568,8 +573,16 @@ defmodule Orac.Chat.Server do
   defp end_turn(state, history), do: ended(state, history)
 
   # What Claude has read stays in its answers, and so in the conversation.
-  defp ended(state, history),
-    do: %{state | history: history, has_read?: state.turn.has_read?, turn: nil, step: nil}
+  defp ended(%{turn: turn} = state, history) do
+    %{
+      state
+      | history: history,
+        has_read?: turn.has_read?,
+        on_the_list: turn.on_the_list,
+        turn: nil,
+        step: nil
+    }
+  end
 
   # Claude does not hear of this sentence any more, so it cannot come back to it. A button that the app has pushed by then shows in the
   # state of the rooms. Nothing shows what became of an alarm, of a timer or of the shopping list. So Claude hears of that with the next
@@ -707,11 +720,6 @@ defmodule Orac.Chat.Server do
   # By voice, that comes after all the rest.
   defp begin_call(%{medium: :voice} = state, %{act: :search} = call),
     do: done(state, call, :search_comes)
-
-  defp begin_call(state, %{act: :search, question: question} = call) do
-    state = add_line(state, %{kind: :searched, text: question, result: :doing})
-    search(state, question, %{call: call, line: newest(state)})
-  end
 
   defp begin_call(state, call) do
     if Call.asks?(call, state.turn.person),
@@ -1002,6 +1010,11 @@ defmodule Orac.Chat.Server do
     do: done(state, call, {:wrong, "Timers work by voice only."})
 
   defp carry_out(state, %{act: :timer} = call), do: ask_home_assistant(state, call)
+
+  defp carry_out(state, %{act: :search, question: question} = call) do
+    state = add_line(state, %{kind: :searched, text: question, result: :doing})
+    search(state, question, %{call: call, line: newest(state)})
+  end
 
   # The house can want a yes that it did not want a moment ago, eg because a person has changed a file.
   defp carry_out(state, %{act: :push, room: room, tile: tile} = call) do

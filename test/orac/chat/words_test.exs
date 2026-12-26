@@ -77,6 +77,18 @@ defmodule Orac.Chat.WordsTest do
     end
   end
 
+  test "success: a question about a search has all that goes to the web" do
+    for {question, asks} <- [
+          {"How long do eggs keep?", "Search the web: How long do eggs keep?"},
+          {"Recipe with eggs and bread", "Search the web: Recipe with eggs and bread?"}
+        ] do
+      ask = Words.ask(%Call{id: "call_1", act: :search, question: question}, [])
+      assert Words.question(ask) == asks
+      assert Words.place(ask) == "Web"
+      assert Words.after_no(ask.way, not ask.on?) == "Not done"
+    end
+  end
+
   test "success: a question about an alarm has its time and its room" do
     wish = %{
       do: :set,

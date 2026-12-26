@@ -32,6 +32,7 @@ defmodule Orac.Chat.Call do
     after_search?: false,
     after_reading?: false,
     unnamed?: false,
+    from_the_list?: false,
     more?: false,
     yes?: false
   ]
@@ -52,6 +53,8 @@ defmodule Orac.Chat.Call do
     has read some, it is so for each call that the person has not ordered.
   - `unnamed?`: whether the person speaks and has not named it, eg after "Turn everything off". A page shows them what there is, so for a
     person there it is always `false`.
+  - `from_the_list?`: whether the `question` for the web has a word from the shopping list that the person has not said in this
+    conversation.
   - `more?`: whether the message of the person also asks for something else, which Claude wants to answer after this. Only one who
     speaks gets that from Claude, because at a page it always goes on.
   - `yes?`: whether the person said yes to it.
@@ -73,6 +76,7 @@ defmodule Orac.Chat.Call do
           after_search?: boolean(),
           after_reading?: boolean(),
           unnamed?: boolean(),
+          from_the_list?: boolean(),
           more?: boolean(),
           yes?: boolean()
         }
@@ -163,10 +167,15 @@ defmodule Orac.Chat.Call do
     needs it, because a page can also hold an offer, and "Yes" is an answer to that.
   - Who writes a title or a line of the shopping list can put such words there too. After Claude has read some, a call needs a yes when
     it starts something or changes an alarm, and the person has not ordered that. The sound, a pause and each Off go on as before.
+  - The question of a search leaves the home. So at a page, it needs a yes when it has a word from the shopping list that the person
+    has not said (`from_the_list?`). A person who speaks hears the offer of a search before each one that they have not asked for.
   """
   @spec asks?(t(), person()) :: boolean()
   def asks?(%{yes?: true}, _person), do: false
   def asks?(%{elsewhere: [_ | _]}, _person), do: true
+
+  def asks?(%{act: :search, from_the_list?: from_the_list?}, {:page, _room_id}),
+    do: from_the_list?
 
   def asks?(%{after_search?: true, act: act} = call, _person) when act in [:push, :press, :list],
     do: not reads?(call)
@@ -242,7 +251,7 @@ defmodule Orac.Chat.Call do
   that is what a person has to know first.
   """
   @spec way(t()) :: :on | :off | nil
-  def way(%{act: act}) when act in [:list, :timer, :alarm], do: nil
+  def way(%{act: act}) when act in [:search, :list, :timer, :alarm], do: nil
 
   def way(call) do
     cond do
@@ -312,7 +321,7 @@ defmodule Orac.Chat.Call do
     do: match?(%{turns_off?: true, state: :on}, tile_now(call, rooms))
 
   def off?(%{act: :press} = call, rooms), do: match?(%{off?: true}, device_now(call, rooms))
-  def off?(%{act: act}, _rooms) when act in [:list, :timer, :alarm], do: false
+  def off?(%{act: act}, _rooms) when act in [:search, :list, :timer, :alarm], do: false
 
   @doc "The tile of the call as it is now, or `nil` when it is gone."
   @spec tile_now(t(), [Room.t()]) :: Tile.t() | nil
