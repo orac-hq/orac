@@ -1094,6 +1094,70 @@ defmodule Orac.VoiceTest do
       assert [%{device: "another puck"}] = Alarms.Server.book(context.alarms).alarms
     end
 
+    @tag voice_devices: [@voice_device, %{@another | room: "home/the-barn"}],
+         in_house: [rooms: @barn_rooms]
+    test "success: before one in another room goes, Orac asks at the end, and says which one it is",
+         context do
+      hear(context, "Wake me at seven in the barn")
+      calls(asked(), [alarm_call("set", Map.put(@seven, "room", "home/the-barn"))])
+      assert heard() == {:says, "Alarm set for seven tomorrow morning in The Barn."}
+
+      hear(context, "Cancel the alarm for seven, and wake me at nine")
+      at_nine = alarm_call("set", %{"time" => "09:00"})
+      calls(asked(), [alarm_call("cancel", @seven), at_nine])
+      question = "Cancel the alarm for seven tomorrow morning in The Barn?"
+
+      assert heard() ==
+               {:asks, "Alarm set for nine tomorrow morning in The Den. " <> question}
+
+      hear(context, "No")
+      assert heard() == {:says, "Not done."}
+      assert [_nine, _seven] = Alarms.Server.book(context.alarms).alarms
+
+      hear(context, "Cancel the alarm for seven")
+      calls(asked(), [alarm_call("cancel", @seven)])
+      assert heard() == {:asks, question}
+      hear(context, "Yes please")
+
+      assert heard() ==
+               {:says,
+                "Alarm for seven tomorrow morning in The Barn cancelled. The next one is at nine tomorrow morning."}
+
+      assert [%{device: "puck"}] = Alarms.Server.book(context.alarms).alarms
+      refute_received {:asked, _claude, _request}
+    end
+
+    # The new one is set before the person says yes.
+    @tag voice_devices: [
+           @voice_device,
+           %{@another | room: "home/the-barn"},
+           %{@another | device: "third puck", room: "home/the-snug"}
+         ],
+         in_house: [rooms: [@snug | @barn_rooms]]
+    test "invariant: after \"Cancel all alarms, and wake me at nine\", the yes takes only the ones that Orac has named",
+         context do
+      for room <- ["home/the-barn", "home/the-snug"] do
+        hear(context, "Wake me at seven in there")
+        calls(asked(), [alarm_call("set", Map.put(@seven, "room", room))])
+        heard()
+      end
+
+      hear(context, "Cancel all alarms, and wake me at nine")
+      calls(asked(), [alarm_call("cancel_all"), alarm_call("set", %{"time" => "09:00"})])
+      question = "Cancel all alarms in The Barn and The Snug?"
+
+      assert heard() ==
+               {:asks, "Alarm set for nine tomorrow morning in The Den. " <> question}
+
+      hear(context, "Yes")
+
+      assert heard() ==
+               {:says,
+                "Two alarms cancelled, in The Barn and The Snug. The next one is at nine tomorrow morning."}
+
+      assert [%{device: "puck"}] = Alarms.Server.book(context.alarms).alarms
+    end
+
     test "failure: one sentence can do ten things with timers and alarms at most", context do
       hear(context, "Set eleven of them")
       timers = List.duplicate(timer_call("start", %{"minutes" => 10}), 5)
@@ -1129,8 +1193,10 @@ defmodule Orac.VoiceTest do
         day: nil,
         old_day: nil,
         each: [],
+        only: nil,
         minutes: nil,
-        room: nil
+        room: nil,
+        these: nil
       }
 
       puck = fn -> {:ok, [@voice_device]} end

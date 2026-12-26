@@ -20,6 +20,9 @@ defmodule Orac.AlarmsTest do
   @page %{device: nil, room: "cellar", rooms: @rooms}
 
   @attic TestPuck.device(%{device: "attic puck", room: "attic"})
+  @cellar TestPuck.device(%{device: "cellar puck", room: "cellar"})
+  @two_rooms [devices: [TestPuck.device(), @attic]]
+  @three_rooms [devices: [TestPuck.device(), @attic, @cellar]]
 
   # `there` has the voice devices that Orac can reach when an alarm has to ring.
   setup %{tmp_dir: folder} = context do
@@ -121,11 +124,13 @@ defmodule Orac.AlarmsTest do
   end
 
   describe "where it rings" do
-    # A page can show another room than the one in which the person sleeps. So they hear the room, unless they speak to its device.
+    # A page can show another room than the one in which the person sleeps. So they hear the room, unless they speak to the only voice
+    # device of the house.
     test "success: it is the room that the person names, else their own one, else the only one there is",
          %{server: server} do
       for {person, room, devices, device, where} <- [
-            {@loft, nil, [@attic, TestPuck.device()], "puck", {"Loft", true}},
+            {@loft, nil, [TestPuck.device()], "puck", {"Loft", true}},
+            {@loft, nil, [@attic, TestPuck.device()], "puck", {"Loft", false}},
             {@loft, "attic", [@attic, TestPuck.device()], "attic puck", {"Attic", false}},
             {%{@page | room: "attic"}, nil, [@attic, TestPuck.device()], "attic puck",
              {"Attic", false}},
@@ -136,7 +141,11 @@ defmodule Orac.AlarmsTest do
                  wish(server, :set, [time: ~T[07:00:00], room: room], person, devices: devices)
 
         assert [%{device: ^device}] = Server.book(server).alarms
-        assert {device, alarm.room, alarm.here?} == {device, elem(where, 0), elem(where, 1)}
+        assert {device, {alarm.room, alarm.here?}} == {device, where}
+
+        assert {:already, ^alarm, _notes} =
+                 wish(server, :set, [time: ~T[07:00:00], room: room], person, devices: devices)
+
         wish(server, :cancel_all)
       end
     end
@@ -565,7 +574,7 @@ defmodule Orac.AlarmsTest do
                {:cancelled, [shown(~N[2026-02-04 08:00:00], 1)], thursday, 0}
     end
 
-    test "success: all of them are those of the person's own device, and else those of the house",
+    test "success: all of them are those of the person's own device, and with none there, those of the house",
          %{
            server: server
          } do
@@ -573,13 +582,14 @@ defmodule Orac.AlarmsTest do
       wish(server, :set, time: ~T[08:00:00], each: @weekdays)
       wish(server, :set, [time: ~T[09:00:00]], @phone, devices: [@attic])
 
-      both = [devices: [TestPuck.device(), @attic]]
-
       assert {:cancelled, [%{room: "Loft"}, %{room: "Loft"}], nil, 1} =
-               wish(server, :cancel_all, [], @loft, both)
+               wish(server, :cancel_all, [], @loft, @two_rooms)
 
-      assert {:cancelled, [%{room: "Attic", here?: false}], nil, 0} =
-               wish(server, :cancel_all, [], @loft, both)
+      assert {:elsewhere, [%{room: "Attic"}], _wish} =
+               wish(server, :cancel_all, [], @loft, @two_rooms)
+
+      assert {:cancelled, [%{room: "Loft", here?: false}], nil, 0} =
+               wish(server, :cancel_all, [], @page)
 
       assert wish(server, :cancel_all) == :none
     end
@@ -945,6 +955,162 @@ defmodule Orac.AlarmsTest do
   end
 
   # A timer rings too, and a person can say "Stop the alarm" then.
+  # The person can mean one of their own that is gone already, and somebody else counts on this one.
+  # Somebody who sleeps in the other room could trust it.
+  test "success: with a voice device in another room, the person hears in which room a changed one rings",
+       %{server: server} do
+    wish(server, :set, [time: ~T[07:00:00], each: @weekdays], @loft, @two_rooms)
+
+    for {words, kind} <- [
+          {[time: ~T[08:00:00], day: 5], :moved},
+          {[time: ~T[08:00:00], each: [1, 2]], :moved},
+          {[old_time: ~T[07:00:00], time: ~T[06:00:00], each: :all], :changed}
+        ] do
+      result = wish(server, :change, words, @loft, @two_rooms)
+
+      assert {kind, "Loft", false} ==
+               {elem(result, 0), elem(result, 1).room, elem(result, 1).here?}
+    end
+  end
+
+  describe "one in another room that the person has not named" do
+    setup %{server: server} do
+      wish(server, :set, [time: ~T[07:00:00], room: "attic"], @phone, @two_rooms)
+      :ok
+    end
+
+    test "success: Orac says which alarm that is, and only a yes takes it away", %{server: server} do
+      seven = in_the_attic(~N[2026-02-04 07:00:00], 1)
+
+      for {person, words} <- [
+            {@loft, []},
+            {@page, []},
+            {@phone, [time: ~T[07:00:00]]},
+            {@loft, [day: :tomorrow]}
+          ] do
+        assert {:elsewhere, [^seven], wish} = wish(server, :cancel, words, person, @two_rooms)
+        assert [%{room: "attic", id: id}] = Server.book(server).alarms
+        assert wish.these == [id]
+        assert yes(server, wish, person) == {:cancelled, [seven], nil, 0}
+        wish(server, :set, [time: ~T[07:00:00], room: "attic"], @phone, @two_rooms)
+      end
+    end
+
+    test "success: it is the same for a change, also when this one stays and a new one comes beside it",
+         %{server: server} do
+      seven = in_the_attic(~N[2026-02-04 07:00:00], 1)
+      eight = in_the_attic(~N[2026-02-04 08:00:00], 1)
+      on_saturday = in_the_attic(~N[2026-02-07 09:00:00], 4)
+
+      for {words, result} <- [
+            {[time: ~T[08:00:00]], {:changed, eight, seven, []}},
+            {[time: ~T[09:00:00], day: 6], {:moved, on_saturday, eight, nil, []}}
+          ] do
+        before = Server.book(server).alarms
+
+        assert {:elsewhere, [_seven_or_eight], wish} =
+                 wish(server, :change, words, @loft, @two_rooms)
+
+        assert Server.book(server).alarms == before
+        assert yes(server, wish, @loft) == result
+      end
+    end
+
+    test "success: of one that repeats, the person hears what goes or changes", %{server: server} do
+      each_at_six = [time: ~T[06:00:00], each: @weekdays, room: "attic"]
+      wish(server, :set, each_at_six, @phone, @two_rooms)
+      tomorrow = in_the_attic(~N[2026-02-04 06:00:00], 1)
+      each = %{tomorrow | each: @weekdays}
+
+      for {what, words, shown} <- [
+            {:cancel, [day: :tomorrow, time: ~T[06:00:00]], tomorrow},
+            {:cancel, [each: [5, 6]], %{tomorrow | each: [5]}},
+            {:cancel, [each: :all], each},
+            {:change, [day: :tomorrow, old_time: ~T[06:00:00], time: ~T[06:30:00]], each}
+          ],
+          do: assert({:elsewhere, [^shown], _wish} = wish(server, what, words, @loft, @two_rooms))
+
+      # The question about its days comes first, because it changes nothing.
+      at_six = [time: ~T[06:00:00]]
+      assert {:which_days, ^each} = wish(server, :cancel, at_six, @loft, @two_rooms)
+    end
+
+    # "Cancel all alarms, and wake me at nine": the one for nine is set before the person says yes.
+    test "invariant: one question is for all of them, and the yes takes no other one away", %{
+      server: server
+    } do
+      wish(server, :set, [time: ~T[08:00:00], room: "cellar"], @phone, @three_rooms)
+
+      for {words, gone} <- [
+            {[day: :tomorrow], :skipped},
+            {[], :cancelled}
+          ] do
+        assert {:elsewhere, [%{room: "Attic"}, %{room: "Cellar"}], wish} =
+                 wish(server, :cancel_all, words, @loft, @three_rooms)
+
+        assert [_seven, _eight] = Server.book(server).alarms
+        wish(server, :set, [time: ~T[09:00:00]], @loft, @three_rooms)
+        wish(server, :set, [time: ~T[09:00:00], room: "attic"], @phone, @three_rooms)
+
+        result = yes(server, wish, @loft, @three_rooms)
+        assert {^gone, [%{room: "Attic"}, %{room: "Cellar"}], _others, _next} = result
+
+        assert ["attic", "loft"] ==
+                 Enum.sort(for alarm <- Server.book(server).alarms, do: alarm.room)
+
+        wish(server, :cancel_all, [room: "loft"], @phone, @three_rooms)
+        wish(server, :cancel_all, [room: "attic"], @phone, @three_rooms)
+        wish(server, :set, [time: ~T[07:00:00], room: "attic"], @phone, @three_rooms)
+        wish(server, :set, [time: ~T[08:00:00], room: "cellar"], @phone, @three_rooms)
+      end
+    end
+
+    # Somebody in that room did not wait for the answer.
+    test "failure: what has changed before the yes stays as it is", %{server: server} do
+      {:elsewhere, [_seven], to_nine} =
+        wish(server, :change, [time: ~T[09:00:00]], @loft, @two_rooms)
+
+      {:elsewhere, [_seven], cancel} = wish(server, :cancel, [], @loft, @two_rooms)
+      wish(server, :change, [time: ~T[08:00:00], room: "attic"], @phone, @two_rooms)
+      eight = in_the_attic(~N[2026-02-04 08:00:00], 1)
+
+      for wish <- [to_nine, cancel],
+          do: assert(yes(server, wish, @loft) == {:not_there, [eight]})
+
+      wish(server, :cancel_all, [room: "attic"], @phone, @two_rooms)
+      assert yes(server, cancel, @loft) == :none
+
+      set = [time: ~T[07:00:00], each: @weekdays, room: "attic"]
+      wish(server, :set, set, @phone, @two_rooms)
+      not_then = [day: :tomorrow]
+      {:elsewhere, [tomorrow], wish} = wish(server, :cancel, not_then, @loft, @two_rooms)
+      wish(server, :cancel, [room: "attic"] ++ not_then, @phone, @two_rooms)
+      thursday = in_the_attic(~N[2026-02-05 07:00:00], 2)
+
+      assert yes(server, wish, @loft) ==
+               {:no_alarm, [%{tomorrow | each: @weekdays, except: [1]}], [],
+                %{thursday | each: @weekdays, except: [1]}}
+    end
+
+    test "success: with the name of the room, Orac does it at once", %{server: server} do
+      to_eight = [time: ~T[08:00:00], room: "attic"]
+
+      assert {:changed, _eight, _seven, []} =
+               wish(server, :change, to_eight, @loft, @two_rooms)
+
+      assert {:cancelled, [_eight], nil, 0} =
+               wish(server, :cancel_all, [room: "attic"], @loft, @two_rooms)
+    end
+
+    # There can be one in the room of the person.
+    test "failure: while nobody knows the voice devices, Orac asks too", %{server: server} do
+      assert {:elsewhere, [%{room: "Attic"}], _wish} =
+               wish(server, :cancel, [], @loft, devices: :not_known)
+    end
+
+    defp in_the_attic(rings, days), do: shown(rings, days, room: "Attic", here?: false)
+  end
+
   describe "when no alarm rings" do
     test "invariant: to stop it takes nothing away, whatever they say of it", %{server: server} do
       wish(server, :set, time: ~T[07:00:00], each: @weekdays)
@@ -1002,6 +1168,40 @@ defmodule Orac.AlarmsTest do
       assert wish(server, :snooze, [], @page, rings) == {:rings_on, "Loft", 540}
       assert wish(server, :cancel, [], @page, rings) == {:rings_on, "Loft", :not_again}
       assert {:alarms, [%{each: @weekdays}], []} = wish(server, :list)
+    end
+
+    # It rings again, so nobody oversleeps by that.
+    test "success: also with a voice device in another room, nobody has to say yes to a second ring",
+         %{server: server} do
+      for _twice <- 1..2,
+          do: assert(wish(server, :snooze, [], @phone, @two_rooms) == {:snoozed, 540, "Loft"})
+
+      assert {:alarms, [%{days: 0}, %{days: 1}], []} = wish(server, :list)
+    end
+
+    test "success: before Orac takes the second ring away from another room, it asks", %{
+      server: server
+    } do
+      wish(server, :snooze)
+
+      assert {:elsewhere, [%{room: "Loft", days: 0, each: []}], wish} =
+               wish(server, :cancel, [], @page, @two_rooms)
+
+      assert {:alarms, [%{days: 0}, %{days: 1}], []} = wish(server, :list)
+      assert {:cancelled, [%{days: 0}], %{days: 1}, 0} = yes(server, wish, @page)
+      assert {:alarms, [%{days: 1}], []} = wish(server, :list)
+    end
+
+    # Somebody in the Loft wants to sleep on once more.
+    test "invariant: a yes takes no other second ring away than the one that Orac has named", %{
+      server: server
+    } do
+      wish(server, :snooze)
+      {:elsewhere, [_the_first], wish} = wish(server, :cancel, [], @page, @two_rooms)
+      wish(server, :snooze, minutes: 5)
+
+      assert {:not_there, [%{days: 0}, %{days: 1}]} = yes(server, wish, @page)
+      assert {:alarms, [%{days: 0}, %{days: 1}], []} = wish(server, :list)
     end
 
     test "success: with the name of a room, it is the one that has just rung there", %{
@@ -1142,7 +1342,8 @@ defmodule Orac.AlarmsTest do
 
       wish(server, :set, [time: ~T[07:00:00]], in_the_attic, devices)
 
-      assert {:cancelled, [%{room: "Attic"}], nil, 1} =
+      # They are in the Loft, so they hear when it rings there next.
+      assert {:cancelled, [%{room: "Attic"}], %{room: "Loft", here?: true, days: 1}, 0} =
                wish(server, :cancel, [room: "attic"], @loft, devices)
     end
 
@@ -1218,6 +1419,17 @@ defmodule Orac.AlarmsTest do
       assert before == late()
 
       assert {:alarms, [%{rings: ~N[2026-02-03 22:00:00]}, _tomorrow], []} = wish(server, :list)
+    end
+
+    # It can still ring when its device is back, and nobody has said that it must not.
+    test "invariant: a change that names other days leaves it waiting", %{server: server} do
+      wish(server, :cancel, each: @weekdays)
+      late = late()
+
+      assert {:moved, %{each: [6, 7]}, ^late, nil, []} =
+               wish(server, :change, time: ~T[09:00:00], each: [6, 7])
+
+      assert {:alarms, [^late, %{each: [6, 7]}], [late: ^late]} = wish(server, :list)
     end
 
     # The new one only rings tomorrow. So without the other one, nobody would wake up now.
@@ -1302,32 +1514,37 @@ defmodule Orac.AlarmsTest do
   end
 
   defp wish(server, what, words \\ [], person \\ @loft, home \\ []) do
-    wish =
-      Map.merge(
-        %{
-          do: what,
-          time: nil,
-          old_time: nil,
-          day: nil,
-          old_day: nil,
-          each: [],
-          only: nil,
-          minutes: nil,
-          room: nil
-        },
-        Map.new(words)
-      )
+    nothing = %{
+      time: nil,
+      old_time: nil,
+      day: nil,
+      old_day: nil,
+      each: [],
+      only: nil,
+      minutes: nil,
+      room: nil,
+      these: nil
+    }
 
+    wish = nothing |> Map.merge(Map.new(words)) |> Map.put(:do, what)
+    Alarms.carry_out(wish, person, options(server, home))
+  end
+
+  # The answer to the question about another room.
+  defp yes(server, wish, person, home \\ @two_rooms),
+    do: Alarms.carry_out(wish, person, options(server, home))
+
+  defp options(server, home) do
     states = Keyword.get(home, :states, TestPuck.states())
     devices = Keyword.get(home, :devices, [TestPuck.device()])
 
-    Alarms.carry_out(wish, person,
+    [
       server: server,
       devices: devices(devices),
       ask: fn "get_states", %{} -> {:ok, states} end,
       zone: fn -> home[:zone] end,
       clock?: Keyword.get(home, :clock?, true)
-    )
+    ]
   end
 
   defp devices(:not_known), do: fn -> {:error, :not_known} end

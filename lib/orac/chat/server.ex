@@ -692,6 +692,16 @@ defmodule Orac.Chat.Server do
     end
   end
 
+  # Now the call has all that the question needs. The question after a search named no other room, so a yes to that one does not count.
+  defp home_assistant_says(
+         %{step: {:home_assistant, %{call: call}}} = state,
+         {:alarm, {:elsewhere, alarms, wish}}
+       ) do
+    call = %{call | alarm: wish, elsewhere: alarms, yes?: false}
+    state = stop_time(state, :home_assistant)
+    next(%{state | turn: Turn.later(state.turn, call), step: nil})
+  end
+
   defp home_assistant_says(%{step: {:home_assistant, %{call: call}}} = state, outcome),
     do: state |> stop_time(:home_assistant) |> show_change(outcome) |> done(call, outcome)
 

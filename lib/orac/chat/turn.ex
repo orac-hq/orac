@@ -211,6 +211,10 @@ defmodule Orac.Chat.Turn do
     end
   end
 
+  @doc "Puts this call behind the others. The app has found out that it needs a yes, and a question comes after what needs none."
+  @spec later(t(), Call.t()) :: t()
+  def later(turn, call), do: %{turn | calls: turn.calls ++ [call]}
+
   @doc "Puts these calls in front again. The person said yes to them."
   @spec confirm(t(), [Call.t()]) :: t()
   def confirm(turn, calls),
@@ -240,7 +244,8 @@ defmodule Orac.Chat.Turn do
   def count(turn, %{act: :search}), do: {:ok, %{turn | searches: turn.searches + 1}}
 
   # They were counted before the question.
-  def count(turn, %{yes?: true}), do: {:ok, turn}
+  def count(turn, %{yes?: yes?, elsewhere: elsewhere}) when yes? or elsewhere != nil,
+    do: {:ok, turn}
 
   def count(%{timers: @most_timers}, %{act: act}) when act in [:timer, :alarm],
     do: {:error, {:limit, :timers, @most_timers}}

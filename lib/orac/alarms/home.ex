@@ -10,6 +10,8 @@ defmodule Orac.Alarms.Home do
   - `states`: what Home Assistant says of them now, after `look/1`. Before that, it is empty.
   - `now`, `moment`, `at`: the clock, as in `Orac.Alarms.Server.book/1`. `clock?` is whether that is the time of the house. `zone` gives
     the time zone of Home Assistant, or `nil`.
+  - `elsewhere`: the ids of the alarms in other rooms that can change too, because the person has named their room, or has said yes to
+    them.
   """
 
   alias Orac.Alarms
@@ -31,7 +33,7 @@ defmodule Orac.Alarms.Home do
     :server,
     :ask
   ]
-  defstruct [states: %{}] ++ @enforce_keys
+  defstruct [states: %{}, elsewhere: []] ++ @enforce_keys
 
   @type t :: %__MODULE__{
           person: Alarms.person(),
@@ -40,6 +42,7 @@ defmodule Orac.Alarms.Home do
           bells: [bell()],
           devices: {:ok, [Inventory.voice_device()]} | {:error, :not_known},
           states: Ring.states(),
+          elsewhere: [id :: String.t()],
           now: DateTime.t(),
           moment: Alarm.moment(),
           at: (DateTime.t() -> NaiveDateTime.t()),
@@ -62,10 +65,11 @@ defmodule Orac.Alarms.Home do
 
   @typedoc """
   Where alarms are: the whole house, or where one alarm, a bell or a person is. That is the same voice device, or another one in the same
-  room.
+  room. It can also be only the alarms with these ids, wherever they are.
   """
   @type place ::
           :house
+          | %{these: [id :: String.t(), ...]}
           | %{
               :device => String.t() | nil,
               :room => String.t() | nil,
@@ -144,9 +148,12 @@ defmodule Orac.Alarms.Home do
   The alarms that a wish can mean, by its `room`, `time`, `day` and `each`.
 
   The own ones of the person come first. When they name neither a time nor a room, the ones in other rooms do not count beside these,
-  because somebody else would oversleep.
+  because somebody else would oversleep. After a yes, it can only be one of `these`.
   """
   @spec meant(Alarms.wish(), t()) :: [Alarm.t()]
+  def meant(%{these: [_ | _] = ids} = wish, home),
+    do: %{these: ids} |> in_place(home) |> that_fit(wish, home)
+
   def meant(%{room: room, time: time} = wish, home) do
     {own, others} =
       home.alarms
@@ -200,10 +207,17 @@ defmodule Orac.Alarms.Home do
 
   @doc """
   What has just rung, or rings soon, where the person is, or in the room that they name. Somebody with no alarm of their own can also
-  mean the only one that has just rung in the house.
+  mean the only one that has just rung in the house. After a yes, it is the one with some of `these`, and with no others.
   """
-  @spec bell(room :: String.t() | nil, t()) :: bell() | nil
-  def bell(nil, home) do
+  @spec bell(Alarms.wish(), t()) :: bell() | nil
+  def bell(%{these: [_ | _] = ids}, home) do
+    Enum.find_value(home.bells, fn bell ->
+      soon = Enum.filter(bell.soon, &(&1.id in ids))
+      if soon != [], do: %{bell | soon: soon}
+    end)
+  end
+
+  def bell(%{room: nil}, home) do
     own? = Enum.any?(home.alarms, &here?(&1, home))
     rang = Enum.filter(home.bells, & &1.rang)
 
@@ -211,15 +225,20 @@ defmodule Orac.Alarms.Home do
       if(not own? and match?([_only_one], rang), do: hd(rang))
   end
 
-  def bell(room, home), do: Enum.find(home.bells, &(&1.room == room))
+  def bell(%{room: room}, home), do: Enum.find(home.bells, &(&1.room == room))
 
-  @doc "Where the alarms are that a person can mean: in the room that they name, else where they are, else in the whole house."
-  @spec place(room :: String.t() | nil, t()) :: place()
-  def place(nil, home) do
+  @doc """
+  Where the alarms are that a person can mean: in the room that they name, else where they are, else in the whole house. After a yes, it
+  is only `these`.
+  """
+  @spec place(Alarms.wish(), t()) :: place()
+  def place(%{these: [_ | _] = ids}, _home), do: %{these: ids}
+
+  def place(%{room: nil}, home) do
     if Enum.any?(home.alarms, &here?(&1, home)), do: home.person, else: :house
   end
 
-  def place(room, _home), do: %{device: nil, room: room}
+  def place(%{room: room}, _home), do: %{device: nil, room: room}
 
   @doc "Whether nobody has told Orac yet that they have stopped it."
   @spec open?(bell()) :: boolean()
@@ -285,14 +304,29 @@ defmodule Orac.Alarms.Home do
     end
   end
 
+  @doc """
+  Whether the house has voice devices in more than one place. With one place only, nobody has to hear or to say which one it is.
+  """
+  @spec several_places?(t()) :: boolean()
+  def several_places?(%{devices: {:ok, devices}}),
+    do: match?([_one, _another | _more], Enum.uniq_by(devices, &(&1.room || &1.device)))
+
+  # It can have them, so Orac asks.
+  def several_places?(%{devices: {:error, :not_known}}), do: true
+
   # ---- What changes
 
-  @doc "Takes some alarms away and sets others, and gives what is there then."
-  @spec keep(gone :: [Alarm.t()], new :: [Alarm.t()], t()) :: {:ok, t()} | {:error, :not_kept}
-  def keep(gone, new, home) do
-    with :ok <- Server.change(home.server, gone, new),
-         do: {:ok, %{home | alarms: in_order((home.alarms -- gone) ++ new, home.moment)}}
-  end
+  @doc """
+  Takes some alarms away and sets others, and gives what is there then. One that is in both lists stays as it is.
+
+  In a house with voice devices in several places, each one in `gone` has to be where the person is, or one of those in `elsewhere`.
+  Else nothing changes, and it is `{:error, :elsewhere}`: the person can mean one of their own that is gone already, and somebody else
+  would oversleep.
+  """
+  @spec keep(gone :: [Alarm.t()], new :: [Alarm.t()], t()) ::
+          {:ok, t()} | {:error, :elsewhere | :not_kept}
+  def keep(gone, new, home),
+    do: if(theirs?(gone, home), do: write(gone, new, home), else: {:error, :elsewhere})
 
   @doc """
   The same for one new alarm, in the place of those in `gone`. `left` is what is left of these.
@@ -301,13 +335,30 @@ defmodule Orac.Alarms.Home do
   another device of the room, and whether there were `two?`.
   """
   @spec put(new :: Alarm.t(), gone :: [Alarm.t()], left :: [Alarm.t()], t()) ::
-          {:ok, %{home: t(), rings: Alarm.t(), two?: boolean()}} | {:error, :not_kept}
+          {:ok, %{home: t(), rings: Alarm.t(), two?: boolean()}}
+          | {:error, :elsewhere | :not_kept}
   def put(new, gone, left, home) do
     {covered, others} = Enum.split_with(home.alarms -- gone, &covers?(new, &1, home))
     there = Enum.find(others, &covers?(&1, new, home))
+    new_ones = left ++ if(there, do: [], else: [new])
 
-    with {:ok, now} <- keep(gone ++ covered, left ++ if(there, do: [], else: [new]), home),
-         do: {:ok, %{home: now, rings: there || new, two?: there != nil or covered != []}}
+    with true <- theirs?(gone, home),
+         {:ok, now} <- write(gone ++ covered, new_ones, home) do
+      {:ok, %{home: now, rings: there || new, two?: there != nil or covered != []}}
+    else
+      false -> {:error, :elsewhere}
+      not_kept -> not_kept
+    end
+  end
+
+  defp theirs?(alarms, home) do
+    not several_places?(home) or
+      Enum.all?(alarms, &(&1.id in home.elsewhere or here?(&1, home)))
+  end
+
+  defp write(gone, new, home) do
+    with :ok <- Server.change(home.server, gone -- new, new -- gone),
+         do: {:ok, %{home | alarms: in_order((home.alarms -- gone) ++ new, home.moment)}}
   end
 
   @doc """
@@ -371,6 +422,7 @@ defmodule Orac.Alarms.Home do
     do: place |> in_place(home) |> Enum.filter(&(Spoken.day_of(&1, date, home) != nil))
 
   defp together?(_alarm, :house), do: true
+  defp together?(%{id: id}, %{these: ids}), do: id in ids
   defp together?(%{device: device}, %{device: device}), do: true
   defp together?(%{room: room}, %{room: another}), do: room != nil and room == another
 

@@ -24,6 +24,7 @@ defmodule Orac.Chat.Call do
     :question,
     :timer,
     :alarm,
+    :elsewhere,
     :why,
     keys: [],
     add: [],
@@ -40,6 +41,8 @@ defmodule Orac.Chat.Call do
     `add` on the shopping list, and takes those in `take_off` off it. With neither, it reads the list. `:timer` does with a timer
     what `timer` says, and `:alarm` with an alarm what `alarm` says.
   - `device`: the one that gets the keys, or `nil` for what runs in the room.
+  - `elsewhere`: the alarms that it would change in another room, which the person has not named. `Orac.Alarms` finds them when the call
+    goes out. So it is `nil` before that.
   - `why`: what does not fit, for a call that is `:wrong`.
   - `after_search?`: whether words of the web can have led Claude to this call. After a search, that is so for each call. In a later
     message, it is so for each one whose thing the person has not named there.
@@ -56,6 +59,7 @@ defmodule Orac.Chat.Call do
           question: String.t() | nil,
           timer: Timers.wish() | nil,
           alarm: Alarms.wish() | nil,
+          elsewhere: [Alarms.shown(), ...] | nil,
           why: String.t() | nil,
           keys: [Key.t() | String.t()],
           add: [String.t()],
@@ -135,12 +139,14 @@ defmodule Orac.Chat.Call do
     a yes, and so does the whole house. With no known room, each room is another one.
   - An activity that turns a whole room off needs it in every case, because its name does not say so.
   - What a file of the house says after `ask` needs a yes in every case.
+  - So does an alarm in another room that the person has not named (`elsewhere`), because somebody else can count on it.
   - After a search, each push, each press and each change of the shopping list or of an alarm needs it. A web page can hold an
     order for Claude that no person sees. In a later message, only what the person has not named there needs it (`names/1`),
     because a page can also hold an offer, and "Yes" is an answer to that.
   """
   @spec asks?(t(), person()) :: boolean()
   def asks?(%{yes?: true}, _person), do: false
+  def asks?(%{elsewhere: [_ | _]}, _person), do: true
 
   def asks?(%{after_search?: true, act: act} = call, _person) when act in [:push, :press, :list],
     do: not reads?(call)

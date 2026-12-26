@@ -1048,13 +1048,14 @@ defmodule Orac.Chat.Prompt do
 
     "#{words.asks}: #{aloud(:alarm, result)} Their next message is the answer. For the one day, make the same call once more " <>
       "with day #{Jason.encode!(day)}. For all of its days, also after \"every day\" or \"always\", make it once more with day " <>
-      "\"all\". When their answer does not say which, eg \"never mind\", call nothing, and say that the alarm stays as it is."
+      "\"all\".#{its_room(alarm)} When their answer does not say which, eg \"never mind\", call nothing, and say that the " <>
+      "alarm stays as it is."
   end
 
-  defp words({:alarm, {:only_these_days, _alarm, _each} = result}, words, _time) do
+  defp words({:alarm, {:only_these_days, alarm, _each} = result}, words, _time) do
     "#{words.asks}: #{aloud(:alarm, result)} Their next message is the answer. For only these days, make the same call once " <>
-      "more with only: true. When they want the other days too, make it once more with only: false. When their answer does " <>
-      "not say which, eg \"never mind\", call nothing, and say that the alarm stays as it is."
+      "more with only: true. When they want the other days too, make it once more with only: false.#{its_room(alarm)} When " <>
+      "their answer does not say which, eg \"never mind\", call nothing, and say that the alarm stays as it is."
   end
 
   defp words({:alarm, {:which_room, _names} = result}, words, _time) do
@@ -1070,6 +1071,12 @@ defmodule Orac.Chat.Prompt do
   defp words(outcome, _words, _time), do: words(outcome)
 
   defp in_order(fields), do: Jason.OrderedObject.new(fields)
+
+  # The question has named the room of this alarm. Without it, the app would ask for that too.
+  defp its_room(%{here?: false, room: "" <> room}),
+    do: " Give that call the id of the room #{Jason.encode!(room)} too."
+
+  defp its_room(_the_person_is_there), do: ""
 
   # The next day of an alarm, and the days on which it repeats, as a call of the tool takes them.
   defp in_values(%{rings: rings, each: each}) do

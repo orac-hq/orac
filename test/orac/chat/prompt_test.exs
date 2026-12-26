@@ -494,6 +494,16 @@ defmodule Orac.Chat.PromptTest do
                  answer
     end
 
+    # Else the app asks a second time, for the room.
+    test "success: when that alarm is in another room, it reads that the call takes this room" do
+      attic = %{@weekdays | here?: false}
+
+      for question <- [{:which_days, attic}, {:only_these_days, attic, [6, 7]}] do
+        assert result({:alarm, question}, :voice).content =~
+                 ~s(. Give that call the id of the room "Attic" too. When their answer does not say which)
+      end
+    end
+
     test "success: after the question for only some days, it reads both calls too" do
       which = {:alarm, {:only_these_days, @weekdays, [6, 7]}}
 

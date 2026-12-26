@@ -110,6 +110,18 @@ defmodule Orac.Chat.CallTest do
     end
   end
 
+  # Somebody else can count on it.
+  test "success: an alarm that the app has found in another room needs a yes, by voice and at a page" do
+    cancel = read("alarm", %{"do" => "cancel"}, [])
+    seven = %{rings: ~N[2026-02-04 07:00:00], room: "Attic"}
+
+    for medium <- [:voice, :page] do
+      refute Call.asks?(cancel, {medium, "home/barn"})
+      assert Call.asks?(%{cancel | elsewhere: [seven]}, {medium, "home/barn"})
+      refute Call.asks?(%{cancel | elsewhere: [seven], yes?: true}, {medium, "home/barn"})
+    end
+  end
+
   test "success: a person can name the thing of a call, and the room is no name for it", %{
     rooms: [barn] = rooms
   } do
@@ -256,7 +268,8 @@ defmodule Orac.Chat.CallTest do
       each: [],
       only: nil,
       minutes: nil,
-      room: nil
+      room: nil,
+      these: nil
     }
 
     test "success: it says what the person wants, when, and in which room", %{rooms: rooms} do

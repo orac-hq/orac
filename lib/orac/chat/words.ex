@@ -34,6 +34,9 @@ defmodule Orac.Chat.Words do
   @spec ask(Call.t(), [Room.t()]) :: Chat.line()
   def ask(%{act: :list} = call, _rooms), do: ask_about(nil, change(call))
 
+  def ask(%{act: :alarm, alarm: wish, elsewhere: [_ | _] = alarms}, _rooms),
+    do: ask_about(AlarmWords.name(), AlarmWords.wish_for(wish, alarms))
+
   def ask(%{act: :alarm, alarm: wish}, rooms) do
     room = Enum.find_value(rooms, &if(&1.id == wish.room, do: &1.name))
     ask_about(AlarmWords.name(), AlarmWords.wish(wish, room))

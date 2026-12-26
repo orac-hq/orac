@@ -20,10 +20,12 @@ defmodule Orac.ChatTest do
     %{house: house, chat: chat, alarms: alarms[:server]}
   end
 
+  @puck TestPuck.device(%{room: "home/the-den", ringing: nil})
+
   # The tests about alarms have a voice device in the Den, and a folder for the file with the alarms. This one has no switch that
   # says whether it rings.
-  defp alarms(%{tmp_dir: folder}),
-    do: TestPuck.start_alarms(folder, [TestPuck.device(%{room: "home/the-den", ringing: nil})])
+  defp alarms(%{tmp_dir: folder} = context),
+    do: TestPuck.start_alarms(folder, Map.get(context, :voice_devices, [@puck]))
 
   defp alarms(_other_tests), do: []
 
@@ -1127,6 +1129,38 @@ defmodule Orac.ChatTest do
       answers(asked(), "It is set.")
       until(:ready)
       assert [%{rings: {:once, _seven}}] = Alarms.Server.book(alarms).alarms
+    end
+
+    # A page does not know in which room the person is.
+    @tag voice_devices: [@puck, %{@puck | device: "another puck", room: "home/the-barn"}]
+    test "success: with voice devices in two rooms, the page asks before an alarm goes, and says which one",
+         %{chat: chat, alarms: alarms} do
+      :ok = Chat.say(chat, "Wake me at seven in the den", nil)
+      in_the_den = %{"time" => "07:00", "room" => "home/the-den"}
+      calls(asked(), [alarm_call("set", in_the_den)])
+      answers(asked(), "It is set.")
+      until(:ready)
+
+      for {answer, set} <- [no: [{:once, ~N[2026-02-04 07:00:00]}], yes: []] do
+        :ok = Chat.say(chat, "Cancel the alarm", nil)
+        calls(asked(), [alarm_call("cancel")])
+
+        assert %{
+                 kind: :ask,
+                 id: line,
+                 room: nil,
+                 device: "Alarm",
+                 text: "Cancel the alarm for seven tomorrow morning in The Den"
+               } = List.last(until(:asking).lines)
+
+        :ok = Chat.answer(chat, line, answer)
+        answers(asked(), "All right.")
+        until(:ready)
+        assert for(alarm <- Alarms.Server.book(alarms).alarms, do: alarm.rings) == set
+      end
+
+      assert %{kind: :did, room: "The Den", text: "Cancelled: seven tomorrow morning"} =
+               Enum.at(Chat.open(chat).lines, -2)
     end
 
     test "failure: while one rings, a page cannot stop it, and Claude hears where a person can",

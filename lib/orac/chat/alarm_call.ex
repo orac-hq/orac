@@ -42,7 +42,8 @@ defmodule Orac.Chat.AlarmCall do
         each: each,
         only: only,
         minutes: minutes,
-        room: room
+        room: room,
+        these: nil
       })
     end
   end

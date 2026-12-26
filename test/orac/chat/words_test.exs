@@ -65,14 +65,30 @@ defmodule Orac.Chat.WordsTest do
       old_day: nil,
       each: [],
       minutes: nil,
-      room: "home/loft"
+      room: "home/loft",
+      these: nil
     }
 
     rooms = [%{id: "home/kitchen", name: "Kitchen"}, %{id: "home/loft", name: "Loft"}]
-    ask = Words.ask(%Call{id: "call_1", act: :alarm, alarm: wish}, rooms)
-    assert Words.question(ask) == "Set an alarm for seven in the morning tomorrow in Loft?"
+    call = %Call{id: "call_1", act: :alarm, alarm: wish}
+    ask = Words.ask(call, rooms)
+    assert Words.question(ask) == "Set an alarm for seven tomorrow morning in Loft?"
     assert Words.place(ask) == "Alarm"
     assert Words.after_no(ask.way, not ask.on?) == "Not done"
+
+    # One that Orac has found in another room.
+    seven = %{
+      rings: ~N[2026-02-04 07:00:00],
+      days: 1,
+      night?: false,
+      each: [],
+      except: [],
+      room: "Kitchen",
+      here?: false
+    }
+
+    ask = Words.ask(%{call | alarm: %{wish | do: :cancel}, elsewhere: [seven]}, rooms)
+    assert Words.question(ask) == "Cancel the alarm for seven tomorrow morning in Kitchen?"
   end
 
   test "success: a line about an alarm has its room, when that is known" do

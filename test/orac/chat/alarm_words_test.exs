@@ -642,14 +642,18 @@ defmodule Orac.Chat.AlarmWordsTest do
     each: [],
     only: nil,
     minutes: nil,
-    room: nil
+    room: nil,
+    these: nil
   }
 
   test "success: the question before a change has all that the person will get" do
     for {wish, room, words} <- [
           {[do: :set, time: ~T[07:00:00]], nil, "Set an alarm for seven in the morning"},
           {[do: :set, time: ~T[07:00:00], day: :tomorrow], "Loft",
-           "Set an alarm for seven in the morning tomorrow in Loft"},
+           "Set an alarm for seven tomorrow morning in Loft"},
+          {[do: :set, time: ~T[19:00:00], day: :today], nil,
+           "Set an alarm for seven this evening"},
+          {[do: :set, time: ~T[12:00:00], day: :tomorrow], nil, "Set an alarm for noon tomorrow"},
           {[do: :set, time: ~T[12:00:00], day: 6], nil, "Set an alarm for noon on Saturday"},
           {[do: :set, time: ~T[18:30:00], day: ~D[2026-02-14]], nil,
            "Set an alarm for half past six in the evening on Saturday the 14th of February"},
@@ -661,7 +665,7 @@ defmodule Orac.Chat.AlarmWordsTest do
           {[do: :change, day: 7], "Loft", "Change the alarm in Loft to Sunday"},
           {[do: :change, old_day: 6, day: 7], nil, "Change the alarm for Saturday to Sunday"},
           {[do: :change, old_time: ~T[09:00:00], old_day: 6, day: 7, time: ~T[10:00:00]], "Loft",
-           "Change the alarm for nine in the morning on Saturday in Loft to ten in the morning on Sunday"},
+           "Change the alarm for nine on Saturday morning in Loft to ten on Sunday morning"},
           {[do: :change, each: [6, 7]], nil, "Change the alarm to each Saturday and Sunday"},
           {[do: :change, each: [6, 7], only: false], nil,
            "Change the alarm to each Saturday and Sunday too"},
@@ -681,6 +685,37 @@ defmodule Orac.Chat.AlarmWordsTest do
           {[do: :snooze, minutes: 5], "Loft", "Let the alarm in Loft ring again in five minutes"}
         ] do
       assert {wish, AlarmWords.wish(Map.merge(@no_words, Map.new(wish)), room)} == {wish, words}
+    end
+  end
+
+  # The person has not named that room, so they hear which alarm it is.
+  test "success: the question about alarms in another room names each room" do
+    seven = alarm(1, ~T[07:00:00], here?: false)
+    weekdays = %{seven | each: @weekdays}
+    [cellar, nowhere] = for room <- ["Cellar", nil], do: %{seven | room: room}
+    [soon, a_little_later] = for time <- [~T[21:05:00], ~T[21:09:00]], do: alarm(0, time)
+
+    for {wish, alarms, words} <- [
+          {[do: :cancel], [seven], "Cancel the alarm for seven tomorrow morning in Loft"},
+          {[do: :cancel], [nowhere], "Cancel the alarm for seven tomorrow morning"},
+          {[do: :cancel, each: @weekdays], [weekdays],
+           "Cancel the alarm for seven in the morning, each weekday, in Loft"},
+          {[do: :cancel], [soon, a_little_later],
+           "Cancel the alarms for five past nine this evening, and nine minutes past nine this evening in Loft"},
+          {[do: :change, time: ~T[08:00:00]], [seven],
+           "Change the alarm for seven tomorrow morning in Loft to eight in the morning"},
+          {[do: :change, time: ~T[08:00:00], day: :tomorrow], [weekdays],
+           "Change the alarm for seven in the morning, each weekday, in Loft to eight tomorrow morning"},
+          {[do: :change, time: ~T[08:00:00], each: @weekdays], [weekdays],
+           "Change the alarm for seven in the morning, each weekday, in Loft to eight in the morning"},
+          {[do: :change, each: [6, 7], only: false], [weekdays],
+           "Change the alarm for seven in the morning, each weekday, in Loft to each Saturday and Sunday too"},
+          {[do: :cancel_all], [seven, cellar, weekdays], "Cancel all alarms in Loft and Cellar"},
+          {[do: :cancel_all, day: :tomorrow], [seven], "Cancel all alarms for tomorrow in Loft"},
+          {[do: :cancel_all], [seven, nowhere], "Cancel all alarms"}
+        ] do
+      wish = Map.merge(@no_words, Map.new(wish))
+      assert {alarms, AlarmWords.wish_for(wish, alarms)} == {alarms, words}
     end
   end
 

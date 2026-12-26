@@ -71,8 +71,7 @@ defmodule Orac.Chat.AlarmWords do
 
   def wish(%{do: :change, old_time: time, old_day: day} = wish, room) do
     which = if time || day, do: " for #{wished(%{time: time, day: day, each: []})}", else: ""
-    too = if wish.only == false, do: " too", else: ""
-    "Change the alarm#{which}#{in_room(room)} to #{wished(wish)}#{too}"
+    "Change the alarm#{which}#{in_room(room)} to #{new(wish)}"
   end
 
   def wish(%{do: :cancel, time: nil, day: nil, each: []}, room),
@@ -92,6 +91,31 @@ defmodule Orac.Chat.AlarmWords do
   def wish(%{do: :snooze, minutes: minutes}, room),
     do: "Let the alarm#{in_room(room)} ring again#{after_that(minutes)}"
 
+  @doc """
+  The same for alarms in another room, which Orac has found, eg `"Cancel the alarm for seven tomorrow morning in Barn"`. So the person
+  hears which ones these are.
+  """
+  @spec wish_for(Alarms.wish(), [Alarms.shown(), ...]) :: String.t()
+  def wish_for(%{do: :cancel_all} = wish, alarms) do
+    rooms = for alarm <- alarms, uniq: true, do: alarm.room
+    # A voice device can also be in no room.
+    wish(wish, if(nil not in rooms, do: Words.join(rooms)))
+  end
+
+  def wish_for(%{do: :cancel}, [alarm]),
+    do: "Cancel the alarm for #{rings(alarm)}#{in_its_room(alarm)}"
+
+  # One can ring again after a snooze, while another one waits for its voice device.
+  def wish_for(%{do: :cancel}, [%{room: room} | _others] = alarms),
+    do: "Cancel the alarms for #{alarms |> each_of(alarms) |> in_a_row("and")}#{in_room(room)}"
+
+  def wish_for(%{do: :change} = wish, [alarm]) do
+    each = if wish.each != alarm.each, do: wish.each, else: []
+    "Change the alarm for #{rings(alarm)}#{in_its_room(alarm)} to #{new(%{wish | each: each})}"
+  end
+
+  defp new(%{only: only} = wish), do: wished(wish) <> if(only == false, do: " too", else: "")
+
   defp after_that(nil), do: ""
   defp after_that(minutes), do: " in #{Timers.in_words(minutes * 60)}"
 
@@ -99,10 +123,18 @@ defmodule Orac.Chat.AlarmWords do
   defp wished(%{time: nil, day: day}), do: wished_day(day)
 
   defp wished(%{time: time, day: day, each: days}) do
-    day = if day in [nil, :today, :tomorrow], do: day, else: "on #{wished_day(day)}"
     each = if days == [], do: "", else: ", #{each_of_them(days)}"
-    Enum.join([time_and_part(%{rings: time}) | List.wrap(day)], " ") <> each
+    wished_time(%{rings: time}, part(%{rings: time}), day) <> each
   end
+
+  # As people say it, eg "seven tomorrow morning".
+  defp wished_time(at, _part, nil), do: time_and_part(at)
+  defp wished_time(at, _part, %Date{} = date), do: "#{time_and_part(at)} on #{weekday(date)}"
+  defp wished_time(at, nil, day) when is_atom(day), do: "#{time(at)} #{day}"
+  defp wished_time(at, part, :today), do: "#{time(at)} this #{part}"
+  defp wished_time(at, part, :tomorrow), do: "#{time(at)} tomorrow #{part}"
+  defp wished_time(at, nil, day), do: "#{time(at)} on #{weekday_name(day)}"
+  defp wished_time(at, part, day), do: "#{time(at)} on #{weekday_name(day)} #{part}"
 
   defp each_of_them(:all), do: "each of its days"
   defp each_of_them(days), do: "each #{days(days)}"
