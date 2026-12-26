@@ -11,7 +11,7 @@ This app shows the pages of your Orac. So a new panel is in the app at the same 
 - You can speak to Orac, when it has a key for Claude. Push the microphone on any page: the chat opens, the app listens, and your words appear in the field. Only you send them, with the arrow.
 - On a Mac, the keys of a room are also in the menu bar.
 
-The app is not in the App Store yet, and nobody has it on a real iPhone yet. You can build it for your own Mac and for a simulator.
+The app is not in the App Store yet. You can build it for your own Mac and for a simulator.
 
 ## How it finds your house
 
@@ -33,7 +33,7 @@ On an iPhone and an iPad, a key of your house can stand outside the app, eg `Wat
 - **In the Control Center:** swipe down from the top right corner. Push the plus at the top, and then `Add a Control`.
 - **On the Home Screen:** hold an empty place. At the top left, push `Edit` (on an iPad, the picture there), and then `Add Widget`. This widget has four keys. To choose them, hold it and push `Edit Widget`.
 
-In each place, type `Orac` to find the keys. On the Lock Screen and in the Control Center, push `Choose`, and take the key that you want.
+In each place, type `Orac` to find the keys. On the Lock Screen and in the Control Center, push `Key`, then `Choose`, and take the key that you want.
 
 You can push a key on the locked phone. If Orac has to ask first, eg before it turns a freezer off, the app opens with the question. When you are not at home, a key that you push shows that the house does not answer.
 
