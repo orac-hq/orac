@@ -1,4 +1,5 @@
 // The websocket between a page and the app.
+import {goOn} from "./inside"
 import {house, inApp} from "./native_app"
 
 // The last word of the app, or the moment after it when the page came into sight again. By the time of day,
@@ -24,8 +25,10 @@ export const gap = () => (since ? {gap: Date.now() - since} : {})
 
 // Each new try waits longer, up to one second, so a page is back as soon as the app is. A link counts only when the app
 // has said a word on it: Home Assistant accepts each link to its sidebar, also while Orac is away.
+export const wait = tries => [10, 50, 100, 150, 200, 250, 500][tries] ?? 1_000
+
 let tries = 0
-export const pause = () => [10, 50, 100, 150, 200, 250, 500][tries++] ?? 1_000
+export const pause = () => wait(tries++)
 
 // Inside Home Assistant, each link ends with the code for "all is done", also when Orac only starts again. LiveView takes
 // that code for the wish of the app: it stays away for 5 to 10 seconds, and then it loads the page again, also when nobody
@@ -50,7 +53,12 @@ class Link extends WebSocket {
   }
 
   set onclose(tell) {
-    super.onclose = tell && (end => tell(end.code === NORMAL ? new CloseEvent("close", {code: LOST}) : end))
+    super.onclose =
+      tell &&
+      (end => {
+        goOn()
+        tell(end.code === NORMAL ? new CloseEvent("close", {code: LOST}) : end)
+      })
   }
 
   // When the app gives no sign of life in time, Phoenix closes the link and opens a new one. Sometimes the old link was only
@@ -70,7 +78,7 @@ class Link extends WebSocket {
 // The Wi-Fi of a phone in a pocket can need a moment.
 const ANSWER_IN = 2_000
 
-const answers = async () => {
+export const houseAnswers = async () => {
   const signal = AbortSignal.timeout(ANSWER_IN)
   try {
     const answer = await fetch("/app/house", {headers: {"x-orac-app": "1"}, credentials: "omit", cache: "no-store", signal})
@@ -83,7 +91,7 @@ const answers = async () => {
 // For Phoenix, the link is there from the question on (connection.js).
 class AskedLink {
   constructor(...way) {
-    answers().then(yes => {
+    houseAnswers().then(yes => {
       if (this.ended) return
       if (yes) this.open(way)
       else {

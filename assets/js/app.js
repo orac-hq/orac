@@ -6,6 +6,7 @@ import "./copy"
 import "./edges"
 import Field from "./field"
 import FileText from "./file_text"
+import "./full_load"
 import Hands from "./hands"
 import {KeptRooms, keptRooms} from "./kept_rooms"
 import {LastRoom, ownRoom} from "./last_room"
@@ -27,6 +28,12 @@ const liveSocket = new LiveSocket(live, Socket, {
   // the page took up to a minute to say that it had lost the app (OracWeb.Screens.lost).
   heartbeatIntervalMs: 2_000,
   reconnectAfterMs: pause,
+  // When a push got lost with the link, LiveView loads the page that the person asked for (full_load.js). Before that, it waits
+  // 5 to 10 seconds, so that a thousand pages do not all come at once. A house has a few pages, and here a person waits. Only a
+  // page that has loaded ten times and never got its link waits, so that Orac gets time for whatever it is.
+  reloadJitterMin: 1,
+  reloadJitterMax: 1,
+  failsafeJitter: 5_000,
   params: () => ({
     _csrf_token: csrfToken,
     last_room: ownRoom(),
