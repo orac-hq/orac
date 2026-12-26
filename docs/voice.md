@@ -24,7 +24,7 @@ If Home Assistant answers in place of Orac, eg "Sorry, I couldn't understand tha
 
 ## What you can say
 
-Say what you want in your own words. You do not have to say "Orac" first.
+Say what you want in your own words. You do not have to say "Orac" first. If you do, Home Assistant can show another word for it, eg "Alright" or "Iraq", because its speech-to-text does not know the name. Orac understands you all the same.
 
 Orac does most commands at once, and says so in one short line, eg "Reading Lamp on." or "Added milk to the list." After `louder` or `pause`, it says nothing. A question, eg "What time is it?", gets an answer of one or two sentences. You can say a command and a question in one sentence.
 
