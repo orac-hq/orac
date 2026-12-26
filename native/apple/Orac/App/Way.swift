@@ -71,7 +71,9 @@ final class Way {
 
   /// A person looks at the app, for the first time or again.
   func wake() {
-    (isAwake, isArriving) = (true, true)
+    // The question for their face covers the app for a moment. Who looks through a
+    // camera has not come from somewhere else.
+    (isAwake, isArriving) = (true, camera == nil)
     if pages.stage == .nowhere, let last = houses.all.first { open(last) }
     pages.wake()
     arrive()
@@ -113,7 +115,7 @@ final class Way {
     guard camera == nil else { return }
     let camera = Camera(id, in: house, trust: houses.trust(of: house.id))
     camera.leave = { [weak self] in self?.leaveCamera() }
-    self.camera = camera
+    (self.camera, isArriving) = (camera, false)
     camera.begin()
   }
 

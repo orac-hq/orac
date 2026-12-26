@@ -258,6 +258,24 @@ final class OverPagesTests: MadeUpWayTests {
     XCTAssertTrue(way.camera === camera)
   }
 
+  /// The app opens another house by itself only for a person who has just come. The
+  /// question for their face covers the app for a moment, and they are still here.
+  func testACameraKeepsThePersonInItsHouse() async throws {
+    let (home, office) = (try await place("home"), try await place("office"))
+    houses.opened(office.house)
+    let way = try await wayWithACamera(to: home)
+    _ = try await look(in: way)
+    home.orac.stop()
+    try await way.pages.view.evaluateJavaScript("say('lost'); null")
+    try await until("the other house has answered") { way.found == [office.house] }
+    try await aWhile()
+    XCTAssertEqual(way.house, home.house)
+    way.pause()
+    way.wake()
+    try await aWhile()
+    XCTAssertEqual(way.house, home.house)
+  }
+
   /// Else the person would not see what the app wants to know.
   func testACameraMakesRoomForTheHousesAndForAQuestion() async throws {
     let home = try await place("home")
