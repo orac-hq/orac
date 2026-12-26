@@ -254,6 +254,7 @@ final class Pages: NSObject {
       house = about?.id == id ? about.map { House(about: $0, address: address) } : nil
       if stage == .open { changed() } else { move(to: .open) }
       tellWhatItTakes()
+      talk.learn()
     case .lost: if stage == .open { move(to: .reconnecting) }
     case .tick:
       #if os(iOS)

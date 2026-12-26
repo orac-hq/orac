@@ -47,6 +47,8 @@ final class Talk {
   @ObservationIgnored private var words = ""
   /// The microphone is on.
   @ObservationIgnored private var hears = false
+  /// The talks that have not given the microphone back yet.
+  @ObservationIgnored private var talks = 0
   @ObservationIgnored private var listening: Task<Void, Never>?
   @ObservationIgnored private var limit: Task<Void, any Error>?
   @ObservationIgnored private var silence: Task<Void, any Error>?
@@ -60,6 +62,13 @@ final class Talk {
   private var isAllowed: Bool {
     get { memory.bool(forKey: "claude") }
     set { memory.set(newValue, forKey: "claude") }
+  }
+
+  /// The device learns the name of Orac while nobody talks. Only a person who has
+  /// said yes needs it.
+  func learn() {
+    guard isAllowed, talks == 0 else { return }
+    Task(priority: .utility) { [ear] in await ear.learn() }
   }
 
   /// The page of the chat is there.
@@ -107,7 +116,13 @@ final class Talk {
     guard let names else { return }
     stop()
     words = ""
+    talks += 1
     listening = Task { [weak self, ear, before = listening] in
+      // The microphone is free then, and the lesson helps the next talk.
+      defer {
+        self?.talks -= 1
+        self?.learn()
+      }
       // The time before first gives the microphone back.
       await before?.value
       guard !Task.isCancelled else { return }

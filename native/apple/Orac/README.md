@@ -108,7 +108,7 @@ It runs the same tests, and looks at the code and at the app as TestFlight would
 - It opens only the pages of the house. Every other link opens in the browser.
 - It does not take another Orac for yours by mistake. In another network, another Orac can have the same address. So the app asks which house answers before it opens a page or sends a push. A computer that pretends to be your Orac can still deceive the app, because Orac has no https at home. What the pages of one house keep, eg the order of its rooms, goes to no other house.
 - It has no address of a house in it. It finds your house or asks for the address, and keeps the houses that you have opened.
-- It sends no sound anywhere. The device itself writes down what it hears, with Apple's part for that. A device gets each language from Apple once.
+- It sends no sound anywhere. The device itself writes down what it hears, with Apple's part for that. A device gets each language from Apple once. In some kinds of English, eg British and Australian, it also learns how the name Orac sounds. It does that by itself, and nothing comes from outside for it.
 - It never listens by itself, but only right after you push something. It stops when you send, type, leave the chat or leave the app, 15 seconds after your last word, and after a minute in any case.
 - It sends nothing to Anthropic, the company that makes Claude, before you have said yes to that.
 - To find your house and to show it, the app asks only two computers: the one with Home Assistant, and the one with your Orac. Orac has no https at home, so the app allows http.

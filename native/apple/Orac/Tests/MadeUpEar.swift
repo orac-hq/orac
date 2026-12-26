@@ -10,7 +10,7 @@ final class MadeUpEar: Ear {
   private let trouble: Trouble?
   private let startsAfter: Duration
   private let endsAfter: Duration
-  private let state = Mutex((asked: [[String]](), now: 0, mostAtOnce: 0))
+  private let state = Mutex((asked: [[String]](), now: 0, mostAtOnce: 0, lessons: [Int]()))
   private let said: AsyncStream<String>
   private let mouth: AsyncStream<String>.Continuation
 
@@ -32,6 +32,10 @@ final class MadeUpEar: Ear {
   var asked: [[String]] { state.withLock { $0.asked } }
   var isListening: Bool { state.withLock { $0.now > 0 } }
   var mostAtOnce: Int { state.withLock { $0.mostAtOnce } }
+  /// For each lesson, how many talks were over when it began.
+  var lessons: [Int] { state.withLock { $0.lessons } }
+
+  func learn() async { state.withLock { $0.lessons.append($0.asked.count - $0.now) } }
 
   func listen(for names: [String], heard: @MainActor @Sendable (String) -> Void) async throws {
     state.withLock {

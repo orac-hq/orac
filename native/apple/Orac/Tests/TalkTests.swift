@@ -123,6 +123,42 @@ final class TalkTests: XCTestCase {
     try await until("the app asks again") { pages.talk.isAsking }
   }
 
+  func testTheDeviceLearnsTheNameOnlyAfterAYes() async throws {
+    let pages = try await open(isAllowed: false)
+    pages.talk.answer(true)
+    // A page says it again when it has lost Orac for a moment.
+    try await run("say('ready')", in: pages)
+    try await until("the device learns") { !ear.lessons.isEmpty }
+    XCTAssertEqual(ear.lessons, [0])
+  }
+
+  /// So the second sentence of a person already has it. While they talk, a page can
+  /// say again that it is there.
+  func testTheDeviceLearnsTheNameRightAfterTheFirstTalk() async throws {
+    let pages = try await open(isAllowed: false)
+    try await openChat(in: pages)
+    try await until("the app asks") { pages.talk.isAsking }
+    pages.talk.answer(true)
+    try await until("the phone listens") { ear.isListening }
+    try await run("say('ready')", in: pages)
+    ear.say("Turn")
+    try await until("the page has the word") { try await isLast("Turn", true, in: pages) }
+    ear.end()
+    try await until("the device learns") { !ear.lessons.isEmpty }
+    XCTAssertEqual(ear.lessons, [1])
+  }
+
+  func testAPersonWhoBeginsAgainAtOnceTalksWithNoLessonBesideIt() async throws {
+    let ear = MadeUpEar(endsAfter: .milliseconds(200))
+    let pages = try await open(ear)
+    try await until("the device learns") { ear.lessons == [0] }
+    try await openChat(in: pages)
+    try await until("the phone listens") { ear.isListening }
+    try await run("say('stop'); say('listen', {names: ['Lamp']})", in: pages)
+    try await until("the device learns again") { ear.lessons.count == 2 }
+    XCTAssertEqual(ear.lessons, [0, 2])
+  }
+
   func testTheWordsGoToThePageAsAPersonSaysThem() async throws {
     let pages = try await open()
     try await openChat(in: pages)

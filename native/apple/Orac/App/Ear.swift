@@ -1,10 +1,14 @@
 import AVFAudio
+import OSLog
 import Speech
 
 /// Hears a person, and writes it down.
 protocol Ear: Sendable {
   /// Whether this device can write down a language of the person.
   var canListen: Bool { get async }
+
+  /// Learns the name of Orac. Nobody waits for that.
+  func learn() async
 
   /// Gives all the words so far, again and again, until its task ends. The
   /// first time comes before the first word, when the microphone is on.
@@ -16,8 +20,24 @@ struct DeviceEar: Ear {
   var sound: @Sendable () async throws -> Sound = Sound.microphone
   /// The languages of the person, the first one first.
   var languages = Locale.preferredLanguages
+  var ownName = OwnName.shared
 
   var canListen: Bool { get async { await language != nil } }
+
+  /// A lesson loads nothing from Apple. When this device does not have the language,
+  /// a person who talks gets it, and the lesson comes after that.
+  func learn() async {
+    guard let language = await language, await ownName.learnt(in: language) == nil else { return }
+    let writer = writer(of: language, with: ownName.files)
+    let state = await AssetInventory.status(forModules: [writer])
+    guard state == .installed else {
+      return Logger().notice(
+        "No lesson for the name: the language is \(String(describing: state), privacy: .public).")
+    }
+    await ownName.learn(in: language) {
+      try await write(down: .nothing, by: writer, for: []) { _ in }
+    }
+  }
 
   private var language: Locale? {
     get async {
@@ -38,27 +58,45 @@ struct DeviceEar: Ear {
     let sound = try await sound()
     defer { sound.stop() }
     await heard("")
+    let writer = writer(of: language, with: await ownName.learnt(in: language))
+    try await load(writer)
+    try await write(down: sound, by: writer, for: names, heard: heard)
+  }
 
-    let writer = DictationTranscriber(locale: language, preset: .progressiveShortDictation)
-    let shaper = Shaper(try await load(writer))
+  private func writer(
+    of language: Locale, with lesson: SFSpeechLanguageModel.Configuration?
+  ) -> DictationTranscriber {
+    var way = DictationTranscriber.Preset.progressiveShortDictation
+    if let lesson { way.contentHints.insert(.customizedLanguage(modelConfiguration: lesson)) }
+    return DictationTranscriber(locale: language, preset: way)
+  }
+
+  private func write(
+    down sound: Sound, by writer: DictationTranscriber, for names: [String],
+    heard: @MainActor @Sendable (String) -> Void
+  ) async throws {
+    let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [writer])
+    guard let format else { throw Trouble.noLanguage }
+    let shaper = Shaper(format)
     let analyzer = SpeechAnalyzer(modules: [writer])
     let context = AnalysisContext()
     context.contextualStrings[.general] = names
     try await analyzer.setContext(context)
 
-    async let end: Void = write(sound.pieces.map(shaper.shape), with: analyzer)
+    async let end: Void = give(
+      sound.pieces.map(shaper.shape), after: quiet(in: format), to: analyzer)
     var settled = ""
     for try await result in writer.results {
       let words = settled + String(result.text.characters)
       if result.isFinal { settled = words }
-      await heard(words)
+      await heard(OwnName.clean(words))
     }
     try await end
   }
 
   /// A device gets each language from Apple once. Most have the one of their
   /// person already, because the keyboard uses the same.
-  private func load(_ writer: DictationTranscriber) async throws -> AVAudioFormat {
+  private func load(_ writer: DictationTranscriber) async throws {
     do {
       try await AssetInventory.assetInstallationRequest(supporting: [writer])?.downloadAndInstall()
     } catch let why as CancellationError {
@@ -66,16 +104,30 @@ struct DeviceEar: Ear {
     } catch {
       throw Trouble.noLanguage
     }
-    let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [writer])
-    guard let format else { throw Trouble.noLanguage }
-    return format
   }
 
-  private func write(
+  /// The writer often misses the name of Orac when it is the very first sound that
+  /// it hears. So a moment without a sound comes before what the person says.
+  private func quiet(in format: AVAudioFormat) -> AsyncStream<AnalyzerInput> {
+    AsyncStream { out in
+      let frames = AVAudioFrameCount(format.sampleRate * 0.3)
+      if let quiet = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) {
+        quiet.frameLength = frames
+        for part in UnsafeMutableAudioBufferListPointer(quiet.mutableAudioBufferList) {
+          if let sound = part.mData { memset(sound, 0, Int(part.mDataByteSize)) }
+        }
+        out.yield(AnalyzerInput(buffer: quiet))
+      }
+      out.finish()
+    }
+  }
+
+  private func give(
     _ sound: some AsyncSequence<AnalyzerInput, any Error> & Sendable,
-    with analyzer: SpeechAnalyzer
+    after quiet: AsyncStream<AnalyzerInput>, to analyzer: SpeechAnalyzer
   ) async throws {
     do {
+      _ = try await analyzer.analyzeSequence(quiet)
       let end = try await analyzer.analyzeSequence(sound)
       if let end { return try await analyzer.finalizeAndFinish(through: end) }
       await analyzer.cancelAndFinishNow()

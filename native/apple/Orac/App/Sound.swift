@@ -8,6 +8,8 @@ struct Sound: Sendable {
   let pieces: AsyncStream<Piece>
   let stop: @Sendable () -> Void
 
+  static var nothing: Sound { Sound(pieces: AsyncStream { $0.finish() }, stop: {}) }
+
   /// The first time, the system asks the person.
   static func microphone() async throws -> Sound {
     guard await AVAudioApplication.requestRecordPermission() else { throw Trouble.notAllowed }
