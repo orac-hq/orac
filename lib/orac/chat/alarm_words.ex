@@ -148,11 +148,84 @@ defmodule Orac.Chat.AlarmWords do
   @spec sentences([Alarms.result()]) :: [String.t()]
   def sentences(results) do
     new = for {:set, alarm, _notes} <- results, do: alarm
+    runs = in_runs(results)
 
-    for {result, number} <- Enum.with_index(results, 1),
-        sentence = sentence(result, Enum.drop(results, number), new),
+    for {run, number} <- Enum.with_index(runs, 1),
+        later = runs |> Enum.drop(number) |> Enum.concat(),
+        sentence = of_a_run(run, later, new),
         do: sentence
   end
+
+  # "No alarms this week" comes as one wish for each day, and the person wants to hear one sentence.
+  defp in_runs(results) do
+    results
+    |> Enum.with_index()
+    |> Enum.chunk_by(fn {result, number} -> only_the_day_differs(result) || number end)
+    |> Enum.map(fn run -> for {result, _number} <- run, do: result end)
+  end
+
+  # What two results have in common when only their day is another one. It is `nil` for one that always stands alone.
+  defp only_the_day_differs({kind, alarms, [], _next}) when kind in [:skipped, :no_alarm],
+    do: {:no_alarm, in_rooms(alarms, " ")}
+
+  defp only_the_day_differs({:set, %{each: []} = alarm, _notes}),
+    do: {:set, time_and_part(alarm), elsewhere(alarm)}
+
+  defp only_the_day_differs({:moved, %{days: days} = alarm, each, days, _notes}),
+    do: {:moved, time_and_part(alarm), rings(each), in_its_room(alarm)}
+
+  defp only_the_day_differs(_result), do: nil
+
+  defp of_a_run([result], later, new), do: sentence(result, later, new)
+
+  defp of_a_run([{:set, alarm, _notes} | _more] = run, _later, new) do
+    notes = for {:set, alarm, notes} <- run, do: for(note <- notes, do: note(note, alarm, new))
+    days = days_of(for {:set, alarm, _notes} <- run, do: alarm)
+    words = "#{count(run)} alarms set#{elsewhere(alarm)} for #{time_and_part(alarm)}"
+    in_all("#{words}: #{in_a_row(days, "and")}.", notes)
+  end
+
+  defp of_a_run([{:moved, alarm, _each, _days, _notes} | _more] = run, _later, _new) do
+    {:moved, _alarm, each, _days, _notes} = List.last(run)
+    alarms = for {:moved, alarm, _each, _days, _notes} <- run, do: alarm
+    usual = time_beside(each, alarm)
+
+    then =
+      if Enum.all?(alarms, &(&1.days < each.days)),
+        do: "From #{name_of_day(each)}, it rings at #{usual} again.",
+        else: "On the other days, it rings at #{usual}."
+
+    words = "Alarm changed to #{time_and_part(alarm)}#{elsewhere(alarm)}"
+    notes = for {:moved, _, _, _, notes} <- run, do: Enum.map(notes, &of_its_device/1)
+    in_all("#{words}: #{alarms |> days_of() |> in_a_row("and")}. #{then}", notes)
+  end
+
+  defp of_a_run([{_kind, alarms, _others, _next} | _more] = run, later, _new) do
+    days = days_of(for {_kind, [alarm | _more], _others, _next} <- run, do: alarm)
+    days = in_a_row(days, "or")
+    where = in_rooms(alarms, " ")
+
+    gone =
+      for {:skipped, alarms, _others, _next} <- run, alarm <- alarms, do: time_and_part(alarm)
+
+    # A later wish can set another one for one of these days.
+    case {Enum.all?(later, &(lines(&1) == [])), Enum.uniq(gone)} do
+      {true, _gone} -> "No alarm#{where} #{days}.#{run |> List.last() |> elem(3) |> next()}"
+      {false, [time]} -> "The alarm for #{time}#{where} does not ring #{days}."
+      {false, _several} -> "No alarm#{where} #{days}."
+    end
+  end
+
+  defp days_of(alarms) do
+    alarms
+    |> Enum.uniq_by(& &1.days)
+    |> Enum.sort_by(& &1.days)
+    |> Enum.map(&only_the_day/1)
+    |> at_most("days")
+  end
+
+  defp in_all(words, notes),
+    do: Enum.join([words | notes |> Enum.concat() |> Enum.reject(&is_nil/1) |> Enum.uniq()], " ")
 
   # The wishes of one message come one after the other. What is left after this one counts only when no later one changes it.
   defp sentence({kind, _gone, _left, _next} = result, later, new)
@@ -458,10 +531,15 @@ defmodule Orac.Chat.AlarmWords do
   defp but_not(%{except: []}), do: ""
 
   defp but_not(%{except: days} = alarm) do
-    {next, more} = Enum.split(days, @most)
-    more = if more == [], do: [], else: ["on #{Timers.number(length(more))} more days"]
-    next = for day <- next, do: this_day(on_the_day(alarm, day))
-    ", but not #{in_a_row(next ++ more, "or")}"
+    days = for day <- days, do: this_day(on_the_day(alarm, day))
+    ", but not #{days |> at_most("days") |> in_a_row("or")}"
+  end
+
+  defp at_most(days, what) do
+    case Enum.split(days, @most) do
+      {days, []} -> days
+      {next, more} -> next ++ ["on #{Timers.number(length(more))} more #{what}"]
+    end
   end
 
   # Beside "each weekday", "on Friday" sounds like each Friday.

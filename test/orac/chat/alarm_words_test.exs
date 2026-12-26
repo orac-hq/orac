@@ -473,6 +473,84 @@ defmodule Orac.Chat.AlarmWordsTest do
         do: assert({results, Enum.join(AlarmWords.sentences(results), " ")} == {results, words})
   end
 
+  # "No alarms this week" comes as one wish for each day.
+  test "success: the same for several days is one sentence" do
+    seven = &alarm(&1, ~T[07:00:00])
+    nine = &alarm(&1, ~T[09:00:00])
+    in_the_loft = &%{&1 | here?: false}
+    in_the_attic = &%{&1 | here?: false, room: "Attic"}
+    skipped = &{:skipped, [&1], [], alarm(6, ~T[07:00:00])}
+    weekdays = &alarm(&1, ~T[07:00:00], each: @weekdays)
+    still = [{:others, [seven.(1)]}]
+
+    for {results, words} <- [
+          {[skipped.(seven.(1)), skipped.(seven.(2)), skipped.(seven.(3))],
+           "No alarm tomorrow, on Thursday, or on Friday. The next one is at seven on Monday morning."},
+          {[{:no_alarm, [seven.(0)], [], seven.(1)}, skipped.(seven.(1))],
+           "No alarm today, or tomorrow. The next one is at seven on Monday morning."},
+          {[skipped.(in_the_loft.(seven.(1))), skipped.(in_the_loft.(seven.(2)))],
+           "No alarm in Loft tomorrow, or on Thursday. The next one is at seven on Monday morning."},
+          {[skipped.(in_the_loft.(seven.(1))), skipped.(in_the_attic.(seven.(2)))],
+           "The alarm for seven in Loft does not ring tomorrow morning. No alarm on Thursday in Attic. " <>
+             "The next one is at seven on Monday morning."},
+          # Another one rings on Thursday, and that is another sentence.
+          {[skipped.(seven.(1)), {:skipped, [seven.(2)], [nine.(2)], nine.(2)}],
+           "The alarm for seven does not ring tomorrow morning. The alarm for seven does not ring on Thursday morning. " <>
+             "The one for nine is still set."},
+          {[skipped.(seven.(1)), skipped.(seven.(2)), {:set, nine.(1), []}],
+           "The alarm for seven in the morning does not ring tomorrow, or on Thursday. Alarm set for nine tomorrow morning."},
+          {[skipped.(seven.(1)), skipped.(nine.(4)), {:set, nine.(1), []}],
+           "No alarm tomorrow, or on Saturday. Alarm set for nine tomorrow morning."},
+          # "No alarm tomorrow, and none on Wednesday."
+          {[skipped.(seven.(1)), {:no_alarm, [seven.(1)], [], alarm(6, ~T[07:00:00])}],
+           "No alarm tomorrow. The next one is at seven on Monday morning."},
+          {for(days <- 1..7, do: skipped.(seven.(days))),
+           "No alarm tomorrow, on Thursday, on Friday, on Saturday, on Sunday, or on two more days. " <>
+             "The next one is at seven on Monday morning."},
+          {for(days <- [2, 1], do: {:set, nine.(days), still}),
+           "Two alarms set for nine in the morning: tomorrow, and on Thursday. The one for seven is still set."},
+          {[{:set, seven.(1), []}, {:set, nine.(2), []}],
+           "Alarm set for seven tomorrow morning. Alarm set for nine on Thursday morning."},
+          {for(days <- 1..2, do: {:set, in_the_loft.(nine.(days)), [:away]}),
+           "Two alarms set in Loft for nine in the morning: tomorrow, and on Thursday. Its voice device does not answer now."},
+          {[{:set, in_the_loft.(nine.(1)), []}, {:set, in_the_attic.(nine.(2)), []}],
+           "Alarm set for nine tomorrow morning in Loft. Alarm set for nine on Thursday morning in Attic."},
+          {[{:set, weekdays.(1), []}, {:set, alarm(4, ~T[07:00:00], each: [6]), []}],
+           "Alarm set for seven in the morning, each weekday. Alarm set for seven in the morning, each Saturday."},
+          {for(days <- 1..2, do: {:moved, nine.(days), weekdays.(days + 1), days, []}),
+           "Alarm changed to nine in the morning: tomorrow, and on Thursday. From Friday, it rings at seven again."},
+          {for(days <- [1, 6], do: {:moved, nine.(days), weekdays.(2), days, []}),
+           "Alarm changed to nine in the morning: tomorrow, and on Monday. On the other days, it rings at seven."},
+          # Each of these is another alarm, another time or another room.
+          {[
+             {:moved, nine.(1), weekdays.(2), 1, []},
+             {:moved, nine.(4), alarm(11, ~T[10:00:00], each: [6]), 4, []}
+           ],
+           "Alarm changed to nine tomorrow morning. From Thursday, it rings at seven again. " <>
+             "Alarm changed to nine on Saturday morning. From Saturday the 14th of February, it rings at ten again."},
+          {[
+             {:moved, nine.(1), weekdays.(2), 1, []},
+             {:moved, alarm(2, ~T[08:00:00]), weekdays.(3), 2, []}
+           ],
+           "Alarm changed to nine tomorrow morning. From Thursday, it rings at seven again. " <>
+             "Alarm changed to eight on Thursday morning. From Friday, it rings at seven again."},
+          {[
+             {:moved, in_the_loft.(nine.(1)), weekdays.(2), 1, []},
+             {:moved, in_the_attic.(nine.(2)), weekdays.(3), 2, []}
+           ],
+           "Alarm changed to nine tomorrow morning in Loft. From Thursday, it rings at seven again. " <>
+             "Alarm changed to nine on Thursday morning in Attic. From Friday, it rings at seven again."},
+          # These ring on other days than before.
+          {[
+             {:moved, nine.(4), weekdays.(1), 2, []},
+             {:moved, nine.(5), weekdays.(1), 3, []}
+           ],
+           "Alarm set for nine on Saturday morning. The one for each weekday does not ring this Thursday. " <>
+             "Alarm set for nine on Sunday morning. The one for each weekday does not ring this Friday."}
+        ],
+        do: assert({results, Enum.join(AlarmWords.sentences(results), " ")} == {results, words})
+  end
+
   test "success: right after a ring, the person hears whether it rings again" do
     seven = alarm(1, ~T[07:00:00])
     weekdays = alarm(2, ~T[07:00:00], each: @weekdays)
