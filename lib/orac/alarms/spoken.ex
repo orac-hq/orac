@@ -35,6 +35,12 @@ defmodule Orac.Alarms.Spoken do
 
   @end_of_the_night 4
 
+  # The evening before it, for an alarm that somebody moves over midnight.
+  @evening 20
+
+  # In minutes.
+  @a_day 1_440
+
   @doc "When an alarm with these words rings. `{:over, time}` is one that would have been over by now."
   @spec rings(words(), clock()) :: {:ok, Alarm.rings()} | {:over, NaiveDateTime.t()}
   def rings(%{minutes: minutes}, clock) when minutes != nil,
@@ -105,6 +111,32 @@ defmodule Orac.Alarms.Spoken do
   def at?(alarm, time, clock) do
     next = next(alarm, clock)
     {next.hour, next.minute} == {time.hour, time.minute}
+  end
+
+  @doc """
+  The day of an alarm that rings at `before`, when it gets another time of the clock. It stays on its day. But an evening and the hours
+  after midnight are one night, so half past eleven on Saturday can become half past midnight, and that is on Sunday.
+  """
+  @spec day_at(before :: NaiveDateTime.t(), Time.t()) :: Date.t()
+  def day_at(before, time) do
+    days =
+      cond do
+        before.hour >= @evening and time.hour < @end_of_the_night -> 1
+        before.hour < @end_of_the_night and time.hour >= @evening -> -1
+        true -> 0
+      end
+
+    before |> NaiveDateTime.to_date() |> Date.add(days)
+  end
+
+  @doc "This time of the clock or the one 12 hours later: the one that is nearer to `other`."
+  @spec nearer(Time.t(), other :: Time.t()) :: Time.t()
+  def nearer(time, other),
+    do: Enum.min_by([time, Time.add(time, 12, :hour)], &minutes_between(&1, other))
+
+  defp minutes_between(time, other) do
+    minutes = abs(Time.diff(time, other, :minute))
+    min(minutes, @a_day - minutes)
   end
 
   # The days on which an alarm that is set can ring. At night, "tomorrow" is only the morning that comes. If Orac took the one after it,

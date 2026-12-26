@@ -88,8 +88,10 @@ defmodule Orac.AlarmsTest do
       wish(server, :set, time: ~T[07:00:00], each: @weekdays)
       wish(server, :cancel, day: :tomorrow)
 
+      weekdays = shown(~N[2026-02-04 07:00:00], 1, each: @weekdays)
+
       assert wish(server, :set, time: ~T[07:00:00], each: @weekdays) ==
-               {:set, shown(~N[2026-02-04 07:00:00], 1, each: @weekdays), []}
+               {:set, weekdays, [one_now: weekdays]}
 
       assert [%{except: []}] = Server.book(server).alarms
     end
@@ -834,6 +836,45 @@ defmodule Orac.AlarmsTest do
                 shown(~N[2026-02-04 07:00:00], 1, each: [1, 2, 3, 4]), nil, []}
 
       assert {:alarms, [%{each: [1, 2, 3, 4]}, %{each: [5]}], []} = wish(server, :list)
+    end
+
+    # "Change my seven o'clock alarm to eight." Claude takes both for the morning.
+    test "success: the one in the evening stays in the evening, when there is no other one", %{
+      server: server
+    } do
+      wish(server, :set, time: ~T[19:00:00])
+
+      [seven, eight, nine] =
+        for time <- [~T[19:00:00], ~T[20:00:00], ~T[21:00:00]],
+            do: shown(NaiveDateTime.new!(~D[2026-02-04], time), 1)
+
+      to_eight = [old_time: ~T[07:00:00], time: ~T[08:00:00]]
+      assert wish(server, :change, to_eight) == {:changed, eight, seven, []}
+
+      # They have said "nine in the evening".
+      to_nine = [old_time: ~T[08:00:00], time: ~T[21:00:00]]
+      assert wish(server, :change, to_nine) == {:changed, nine, eight, []}
+
+      wish(server, :set, time: ~T[09:00:00])
+      to_ten = [old_time: ~T[09:00:00], time: ~T[10:00:00]]
+
+      assert {:changed, %{rings: ~N[2026-02-04 10:00:00]}, _in_the_morning, []} =
+               wish(server, :change, to_ten)
+    end
+
+    test "success: over midnight, it stays in the same night", %{server: server} do
+      wish(server, :set, time: ~T[00:30:00])
+
+      assert {:changed, %{rings: ~N[2026-02-03 23:30:00], days: 0}, _half_past_midnight, []} =
+               wish(server, :change, time: ~T[23:30:00])
+
+      wish(server, :cancel_all)
+      wish(server, :set, time: ~T[23:00:00], each: [5])
+
+      # This Friday, and not in the night before it.
+      assert {:moved, %{rings: ~N[2026-02-07 01:00:00], days: 4}, %{each: [5], except: [3]}, 3,
+              []} =
+               wish(server, :change, time: ~T[01:00:00], day: 5)
     end
 
     # Else they still count on two.

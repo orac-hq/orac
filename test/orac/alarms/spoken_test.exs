@@ -64,6 +64,34 @@ defmodule Orac.Alarms.SpokenTest do
     defp words(words), do: Map.merge(%{time: nil, minutes: nil, day: nil, each: []}, words)
   end
 
+  describe "when an alarm gets another time" do
+    # An evening and the hours after midnight are one night.
+    test "success: it stays on its day, or in its night" do
+      for {before, time, day} <- [
+            {~N[2026-02-07 07:00:00], ~T[23:30:00], ~D[2026-02-07]},
+            {~N[2026-02-07 23:30:00], ~T[00:30:00], ~D[2026-02-08]},
+            {~N[2026-02-07 20:00:00], ~T[03:59:00], ~D[2026-02-08]},
+            {~N[2026-02-07 19:59:00], ~T[03:59:00], ~D[2026-02-07]},
+            {~N[2026-02-07 23:30:00], ~T[04:00:00], ~D[2026-02-07]},
+            {~N[2026-02-08 00:30:00], ~T[23:30:00], ~D[2026-02-07]},
+            {~N[2026-02-08 00:30:00], ~T[07:00:00], ~D[2026-02-08]}
+          ],
+          do: assert({before, time, Spoken.day_at(before, time)} == {before, time, day})
+    end
+
+    test "success: of the two times that a clock with 12 hours shows alike, the nearer one counts" do
+      for {time, other, nearer} <- [
+            {~T[08:00:00], ~T[19:00:00], ~T[20:00:00]},
+            {~T[20:00:00], ~T[19:00:00], ~T[20:00:00]},
+            {~T[08:00:00], ~T[07:00:00], ~T[08:00:00]},
+            {~T[13:00:00], ~T[23:00:00], ~T[01:00:00]},
+            # Both are six hours away.
+            {~T[01:00:00], ~T[19:00:00], ~T[01:00:00]}
+          ],
+          do: assert({time, other, Spoken.nearer(time, other)} == {time, other, nearer})
+    end
+  end
+
   describe "one that is set" do
     test "success: it rings on the day that the person means, or on none of those" do
       once = alarm({:once, ~N[2026-02-07 09:00:00]})

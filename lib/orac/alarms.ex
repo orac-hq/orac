@@ -279,7 +279,7 @@ defmodule Orac.Alarms do
         {:not_there, Home.shown(home.alarms, home)}
 
       [alarm] ->
-        wish = on_its_days(wish, alarm)
+        wish = wish |> on_its_days(alarm) |> in_its_half_of_the_day(alarm, home)
 
         with {:error, :elsewhere} <- change(alarm, wish, Home.look(home)),
              do: {:elsewhere, [Home.shown(alarm, home)], %{wish | these: [alarm.id]}}
@@ -293,6 +293,16 @@ defmodule Orac.Alarms do
   defp on_its_days(%{each: :all} = wish, %{rings: {:each, days, _time}}), do: %{wish | each: days}
   defp on_its_days(%{each: :all} = wish, _alarm), do: %{wish | each: []}
   defp on_its_days(wish, _alarm), do: wish
+
+  # "Change my seven o'clock alarm to eight" can be about the one for seven in the evening. Then eight is in the evening too.
+  defp in_its_half_of_the_day(%{time: time, old_time: old_time} = wish, alarm, home)
+       when time != nil and old_time != nil do
+    if Spoken.at?(alarm, old_time, home),
+      do: wish,
+      else: %{wish | time: Spoken.nearer(time, NaiveDateTime.to_time(Spoken.next(alarm, home)))}
+  end
+
+  defp in_its_half_of_the_day(wish, _alarm, _home), do: wish
 
   # `Orac.Alarms.Home.keep/3` has stopped it, because these are in other rooms.
   defp or_ask({:error, :elsewhere}, alarms, wish, home),
@@ -509,9 +519,15 @@ defmodule Orac.Alarms do
          home
        ) do
     date = Spoken.day_of(alarm, old_day || new_day, home)
-    day = if old_day == nil or new_day in [nil, old_day], do: date || new_day, else: new_day
+    new_time = wish.time || time
+    same_day? = old_day == nil or new_day in [nil, old_day]
 
-    with {:ok, rings} <- rings(%{wish | time: wish.time || time, day: day, each: []}, home) do
+    day =
+      if same_day? and date != nil,
+        do: date |> NaiveDateTime.new!(time) |> Spoken.day_at(new_time),
+        else: new_day
+
+    with {:ok, rings} <- rings(%{wish | time: new_time, day: day, each: []}, home) do
       new = changed(alarm, rings, home)
       without_it = %{alarm | except: [date | alarm.except]}
 
@@ -528,7 +544,7 @@ defmodule Orac.Alarms do
     to_the_minute = %{NaiveDateTime.to_time(before) | second: 0, microsecond: {0, 0}}
     words = %{wish | time: wish.time || to_the_minute}
 
-    with {:ok, rings} <- rings_then(words, NaiveDateTime.to_date(before), home) do
+    with {:ok, rings} <- rings_then(words, Spoken.day_at(before, words.time), home) do
       new = changed(alarm, rings, home)
 
       if on_another_day?(alarm, words, words.time == to_the_minute, home),
