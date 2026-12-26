@@ -209,6 +209,28 @@ defmodule Orac.House.ServerTest do
     refute_received {:rooms, _rooms}
   end
 
+  # The link does not say it twice, because nothing is new there.
+  test "success: when the files start again, they hear once more what Home Assistant has",
+       context do
+    %{house: house, files: files} = context
+    inventory = %Inventory{areas: [%{id: "loft", name: "Loft"}]}
+    say(house, {:inventory, inventory})
+    :ok = stop_supervised(Files.Server)
+
+    # The house can hear of that a moment after the test does.
+    assert_receive {:timer, :house, _hear_again, 10_000} = timer
+    send(self(), timer)
+
+    # Nobody is there yet, so the house tries it again.
+    pass(house, 10_000)
+    options = [folder: context.tmp_dir, name: files, clock: TestClock.new(:files)]
+    start_supervised!({Files.Server, options})
+    pass(house, 9_999)
+    assert %{inventory: nil} = Files.Server.now(files)
+    pass(house, 1)
+    assert %{inventory: ^inventory} = Files.Server.now(files)
+  end
+
   defp on(state \\ "on"), do: %{state: state, attributes: %{}}
 
   defp save(%{tmp_dir: folder} = context, path, text) do

@@ -8,7 +8,8 @@ defmodule Orac.House.Server do
   end.
 
   The rooms come from the files of the house, as `Orac.Files.Server` reads them. When a person changes a file, the rooms
-  change too, and everything else goes on.
+  change too, and everything else goes on. When that process starts again, it hears once more from here what Home Assistant has,
+  because the link says that only once.
 
   A Roku, and an Apple TV with a remote of its own, gets one key at a time, as `Orac.House.Line` says.
   Every other device gets its keys at once. The wake of a push has no place in that line. Home Assistant sends it
@@ -80,6 +81,9 @@ defmodule Orac.House.Server do
   # does not see the Roku's own remote. So the letters of a text count for `text_counts`, and a text after that takes
   # nothing away.
   #
+  # The process of the files hears `files_again` after its new start what Home Assistant has. If that made it end, it can end
+  # again, and with some of these in a row, all of Orac would stop.
+  #
   # Nobody has measured a light yet. Home Assistant is done with one when the radio of that light has answered. For a light
   # that does not answer, that can take many seconds. So `light_answer` is the time after which the next action goes out,
   # and after which a level or a colour that nobody has seen ends. A light takes `brighter` to come to its new level.
@@ -113,7 +117,8 @@ defmodule Orac.House.Server do
     key_out: 50,
     text_lost: 60_000,
     text_counts: 120_000,
-    next_look: 60_000
+    next_look: 60_000,
+    files_again: 10_000
   }
 
   # How many repeats one word of the page allows. A page says every 0.3 seconds that a key is still down, and the
@@ -128,8 +133,12 @@ defmodule Orac.House.Server do
   # older one, and `next` is what goes out after it, with those who asked for it.
   #
   # `look` has the moment when the next thing goes off by itself, and the timer that looks for it.
+  #
+  # `watch` says when the process of the files ends, and `inventory` is what Home Assistant has.
   defstruct [
     :files,
+    :watch,
+    :inventory,
     :name,
     :plans,
     :link,
@@ -201,7 +210,7 @@ defmodule Orac.House.Server do
         opts[:plans] || houses(Keyword.fetch!(opts, :files))
       )
 
-    {:ok, %{state | rooms: State.rooms(state.house, state.plans)}}
+    {:ok, watch_files(%{state | rooms: State.rooms(state.house, state.plans)})}
   end
 
   # First this process hears of each change, and then it asks. So it misses none.
@@ -209,6 +218,9 @@ defmodule Orac.House.Server do
     :ok = Files.Server.subscribe(files)
     Files.Server.houses(files)
   end
+
+  defp watch_files(%{files: nil} = state), do: state
+  defp watch_files(%{files: files} = state), do: %{state | watch: Process.monitor(files)}
 
   defp take_house(state, [%Files.Place{} = house | others]) do
     for %{id: id} <- others,
@@ -305,6 +317,17 @@ defmodule Orac.House.Server do
     {:noreply, settle(state, State.keep(state.house, state.plans))}
   end
 
+  def handle_info({:DOWN, watch, :process, _files, _reason}, %{watch: watch} = state) do
+    state.clock.(:files_again, state.timing.files_again)
+    {:noreply, state}
+  end
+
+  # While that process is not there, this comes again.
+  def handle_info(:files_again, %{inventory: inventory} = state) do
+    if inventory, do: :ok = Files.Server.hear(state.files, {:inventory, inventory})
+    {:noreply, watch_files(state)}
+  end
+
   def handle_info({:repeat, hold_ref}, state) do
     case state.holds do
       %{^hold_ref => %{left: 0}} -> {:noreply, state}
@@ -369,9 +392,9 @@ defmodule Orac.House.Server do
   defp hear(state, {:missing, entity}), do: go_on(state, {[], State.miss(state.house, entity)})
 
   # These are for the files. A thing can have its name from there, and a room is an area.
-  defp hear(%{files: files} = state, {about, _what} = event) when about in [:names, :inventory] do
+  defp hear(%{files: files} = state, {about, what} = event) when about in [:names, :inventory] do
     if files, do: :ok = Files.Server.hear(files, event)
-    state
+    if about == :inventory, do: %{state | inventory: what}, else: state
   end
 
   defp hear(%{region: region} = state, {:region, region}), do: state
