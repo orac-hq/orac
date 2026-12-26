@@ -8,6 +8,11 @@ import Synchronization
 final class MadeUpOrac: Sendable {
   enum Answer: Sendable {
     case page(String, after: Duration = .zero)
+    /// A page that comes in two parts, each after this time. With the second one, it
+    /// says that it is there. Nobody sees the page of a test, so WebKit gives it next
+    /// to nothing of a busy Mac once all of it is there. While it still comes, it
+    /// gets enough.
+    case slowPage(Duration)
     case json(String)
     case status(Int)
     case moved(to: String)
@@ -21,13 +26,14 @@ final class MadeUpOrac: Sendable {
   }
 
   /// A page that says that it is there, as each page of Orac does.
-  static let page = Answer.page(
-    """
+  static let page = Answer.page(ready)
+  private static let ready = """
     <script>
       const say = word => webkit.messageHandlers.orac.postMessage({word})
       say("ready")
     </script>
-    """)
+    """
+  private static let start = "<!doctype html><title>Orac</title>"
 
   /// A page that says that it is there only after this many milliseconds.
   static func page(saysReadyAfter time: Int) -> String {
@@ -164,23 +170,36 @@ final class MadeUpOrac: Sendable {
     case .page(let html, let time):
       Task {
         try? await Task.sleep(for: time)
-        send(200, "<!doctype html><title>Orac</title>" + html, on: connection)
+        send(200, Self.start + html, on: connection)
+      }
+    case .slowPage(let time):
+      Task {
+        try? await Task.sleep(for: time)
+        let first = Self.head(200, Self.start + Self.ready) + Self.start
+        connection.send(content: Data(first.utf8), completion: .idempotent)
+        try? await Task.sleep(for: time)
+        end(Self.ready, on: connection)
       }
     }
   }
 
   private func send(
     _ status: Int, _ body: String, _ more: String = "", on connection: NWConnection
-  ) {
-    let head = """
-      HTTP/1.1 \(status) -\r
-      Content-Type: text/html; charset=utf-8\r
-      Content-Length: \(body.utf8.count)\r
-      Connection: close\r
-      \(more)\r\n
-      """
+  ) { end(Self.head(status, body, more) + body, on: connection) }
+
+  private static func head(_ status: Int, _ body: String, _ more: String = "") -> String {
+    """
+    HTTP/1.1 \(status) -\r
+    Content-Type: text/html; charset=utf-8\r
+    Content-Length: \(body.utf8.count)\r
+    Connection: close\r
+    \(more)\r\n
+    """
+  }
+
+  private func end(_ text: String, on connection: NWConnection) {
     connection.send(
-      content: Data((head + body).utf8), isComplete: true,
+      content: Data(text.utf8), isComplete: true,
       completion: .contentProcessed { _ in connection.cancel() })
   }
 }

@@ -192,9 +192,7 @@ final class PagesTests: XCTestCase {
   }
 
   func testAPageThatHasBegunToComeGetsMoreTime() async throws {
-    let slow = MadeUpOrac.Answer.page(
-      MadeUpOrac.page(saysReadyAfter: 600), after: .milliseconds(600))
-    let orac = try MadeUpOrac(slow)
+    let orac = try MadeUpOrac(.slowPage(.milliseconds(600)))
     let address = try await start(orac)
     // The first page of all takes a while, because the system starts a process.
     let pages = pages()
@@ -207,9 +205,7 @@ final class PagesTests: XCTestCase {
 
   /// The house has answered then, so nobody reads that the app is reconnecting.
   func testAPageThatHasBegunToComeNeedsNoWords() async throws {
-    let slow = MadeUpOrac.Answer.page(
-      MadeUpOrac.page(saysReadyAfter: 1_200), after: .milliseconds(1_200))
-    let address = try await start(MadeUpOrac(slow))
+    let address = try await start(MadeUpOrac(.slowPage(.milliseconds(1_200))))
     // The first page of all takes a while, because the system starts a process.
     let pages = pages(beforeWords: .seconds(2), forAnswer: .seconds(10))
     pages.open(Address(typed: try await start(MadeUpOrac())))
