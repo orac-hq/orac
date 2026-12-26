@@ -51,11 +51,25 @@ fi
 
 # xcode <words>: Xcode says very much, so that goes into a file. When it stops, a person sees why.
 xcode() {
-  if ! xcodebuild "$@" >>$out/log 2>&1; then
-    { grep -a -E '(^|[ :])error: ' $out/log || true } | sort -u >&2
-    tests '.testFailures[] | "\(.testIdentifierString): \(.failureText)"' >&2
-    fail "Xcode stopped. $out/log has all that it said"
-  fi
+  local -i stopped=0
+  xcodebuild "$@" >$out/step 2>&1 || stopped=1
+  cat $out/step >>$out/log
+  if ((stopped == 0)); then return; fi
+  errors $out/step >&2
+  tests '.testFailures[] | "\(.testIdentifierString): \(.failureText)"' >&2
+  fail "Xcode stopped. $out/log has all that it said"
+}
+
+# errors <file>: what is wrong in the words of Xcode, each once, with the advice below it. The app says "error: " in its own
+# log too, in the middle of a line.
+errors() {
+  LC_ALL=C awk '
+    function show() { if (text != "" && !shown[text]++) printf "%s", text; text = "" }
+    /^([^ ]+: |\/.*: )?(fatal )?error: / { show(); text = $0 "\n"; next }
+    text != "" && /^ / { text = text $0 "\n"; next }
+    { show() }
+    END { show() }
+  ' $1
 }
 
 # tests <question>: the tests run in several processes, so the log has neither their number nor why one of them failed. The
@@ -64,7 +78,12 @@ tests() {
   xcrun xcresulttool get test-results summary --path $out/tests.xcresult 2>>$out/log | jq -r $1 || true
 }
 
-rm -rf $out
+# A check can go on from what the last one has built. What goes to a phone is built from nothing.
+if [[ $what == check && -d $out ]]; then
+  find $out -mindepth 1 -maxdepth 1 ! -name build -exec rm -rf {} +
+else
+  rm -rf $out
+fi
 mkdir -p $out
 xcodegen generate --quiet --spec native/apple/Orac/project.yml
 print 'The tests of the app run on this Mac.'

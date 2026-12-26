@@ -53,6 +53,11 @@ while (($#)); do
   shift
 done
 if [[ $action == test ]]; then
+  # What the app itself says while its tests run
+  print '2031-02-28 12:00:00.000000+0000 Orac[1:2] [Way] nobody wants to read this, error: Error Domain=MadeUp Code=1'
+  [[ ! -e $given[-derivedDataPath]/built ]] || print again >$XCODE/again
+  mkdir -p $given[-derivedDataPath]
+  touch $given[-derivedDataPath]/built
   [[ $wrong != red ]] || exit 65
 elif [[ $action == archive ]]; then
   app=$given[-archivePath]/Products/Applications/Orac.app
@@ -77,7 +82,11 @@ elif [[ $action == archive ]]; then
   [[ $wrong == keys ]] || make $app/PlugIns/Keys.appex $id.keys ${wrong#keys-}
 elif [[ $wrong == refused ]]; then
   print 'much that nobody wants to read'
-  print 'error: exportArchive The bundle version must be higher than the previously uploaded version.'
+  for _ in 1 2; do
+    print 'error: exportArchive The bundle version must be higher than the previously uploaded version.'
+    print '  Give this build a higher number.'
+    print
+  done
   exit 70
 else
   cp $given[-exportOptionsPlist] $XCODE/options
@@ -122,6 +131,9 @@ is "$(grep 'are right' $folder/out)" "$RIGHT tests are right." "it says how many
 is "$(asked | grep '^archive' | grep -c CODE_SIGNING_ALLOWED=NO)" 1 "it signs nothing"
 is "$(asked | grep -c -e -allowProvisioningUpdates -e DEVELOPMENT_TEAM)" 0 "it uses no login"
 is "$(ls $folder/home)" "" "it keeps nothing outside the repo"
+is "$(cat $XCODE/again 2>/dev/null)" "" "the first check builds the app from nothing"
+$send check >/dev/null
+is "$(cat $XCODE/again 2>/dev/null)" again "the next one goes on from there"
 
 forget
 refused "without a team, nothing goes out" "git config orac.appleTeam" $send
@@ -137,6 +149,7 @@ forget
 print red >$XCODE/wrong
 refused "an app does not go out when one of its tests fails" "WayTests/testTheWay(): the list is empty" $send
 is "$(asked | cut -d' ' -f1 | xargs)" test "Xcode does not even make it"
+is "$(grep -c 'nobody wants to read' $folder/out)" 0 "a person sees nothing of the app's own log"
 
 for wrong_app in \
   "tests:this is the app for tests" \
@@ -158,6 +171,7 @@ done
 
 forget
 passes "a good app goes to Apple" "Apple has the app of Orac $version, build $(git rev-list --count HEAD)" $send
+is "$(cat $XCODE/again 2>/dev/null)" "" "it is built from nothing"
 is "$(asked | grep -o 'DEVELOPMENT_TEAM=[^ ]*')" DEVELOPMENT_TEAM=MADEUPTEAM "the team signs"
 is "$(option method) $(option destination) $(option teamID)" "app-store-connect upload MADEUPTEAM" "it goes to TestFlight, from that team"
 is "$(option manageAppVersionAndBuildNumber)" false "it keeps its number"
@@ -168,11 +182,13 @@ readonly before=$(git rev-list --count HEAD)
 git commit --quiet --allow-empty -m "One more"
 git push --quiet origin main
 forget
-passes "the next commit is the next build" "build $((before + 1))" $send
+rm -rf dist
+passes "the next commit is the next build, also where nothing is built yet" "build $((before + 1))" $send
 
 forget
 print refused >$XCODE/wrong
 refused "when Apple refuses it, a person sees why" "must be higher than the previously uploaded version" $send
+is "$(grep -c 'Give this build a higher number' $folder/out)" 1 "and what to do about it, once"
 is "$(grep -c 'nobody wants to read' $folder/out)" 0 "and nothing else"
 
 forget
