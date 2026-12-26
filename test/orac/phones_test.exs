@@ -138,6 +138,15 @@ defmodule Orac.PhonesTest do
       assert trust(context, TestPhone.new(), first.code) == {:error, :code}
     end
 
+    # Somebody can set the first clock, and the second one stands still while the computer sleeps.
+    test "invariant: the faster one of the two clocks ends it", context do
+      for clock <- [:clock, :uptime] do
+        %{code: code} = code(context)
+        TestClock.sleep(clock, @a_code)
+        assert {clock, trust(context, TestPhone.new(), code)} == {clock, {:error, :code}}
+      end
+    end
+
     test "failure: with another code, nothing happens", context do
       %{code: code} = code(context)
       assert trust(context, TestPhone.new(), "another-code") == {:error, :code}
@@ -249,10 +258,17 @@ defmodule Orac.PhonesTest do
       assert Phones.accept(@house, signed, context.server) == {:error, :number}
     end
 
+    # Its other clock stands still then.
+    test "invariant: it is the same when the computer sleeps", %{phone: phone} = context do
+      signed = answer(phone, number(context, context.id))
+      TestClock.sleep(:clock, @a_number)
+      assert Phones.accept(@house, signed, context.server) == {:error, :number}
+    end
+
     test "invariant: it ends the older numbers of that phone, and no other ones",
          %{phone: phone} = context do
-      {ben, his} = trusted(context, "Ben's iPhone")
-      of_ben = answer(ben, number(context, his))
+      {ben, bens_id} = trusted(context, "Ben's iPhone")
+      of_ben = answer(ben, number(context, bens_id))
       [old, middle, new] = for _number <- 1..3, do: answer(phone, number(context, context.id))
 
       assert Phones.accept(@house, middle, context.server) == {:ok, @look}
@@ -302,8 +318,8 @@ defmodule Orac.PhonesTest do
     # Everybody at home can ask for them.
     test "invariant: too many numbers end only the oldest ones of that phone",
          %{phone: phone} = context do
-      {ben, his} = trusted(context, "Ben's iPhone")
-      of_ben = answer(ben, number(context, his))
+      {ben, bens_id} = trusted(context, "Ben's iPhone")
+      of_ben = answer(ben, number(context, bens_id))
       first = answer(phone, number(context, context.id))
       second = answer(phone, number(context, context.id))
       for _number <- 2..Server.most_numbers()//1, do: number(context, context.id)

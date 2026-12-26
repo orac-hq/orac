@@ -35,7 +35,8 @@ defmodule Orac.Phones.SignedTest do
       key: key
     } do
       for order <- orders do
-        assert {:ok, words} = Signed.order(kept(order), order["with"])
+        {:ok, more} = Signed.more(order["with"])
+        words = Signed.order(kept(order), more)
         assert words == order["words"]
         assert Signed.fits?(words, order["signature"], key)
       end
@@ -51,11 +52,12 @@ defmodule Orac.Phones.SignedTest do
             order: "unlock home/hall/back-door",
             name: "Garage Door"
           ] do
-        {:ok, words} = order |> kept() |> Map.put(part, other) |> Signed.order(nil)
+        words = order |> kept() |> Map.put(part, other) |> Signed.order("")
         assert {part, Signed.fits?(words, order["signature"], key)} == {part, false}
       end
 
-      {:ok, words} = order |> kept() |> Signed.order("an offer")
+      {:ok, more} = Signed.more("an offer")
+      words = order |> kept() |> Signed.order(more)
       refute Signed.fits?(words, order["signature"], key)
     end
   end
@@ -65,18 +67,25 @@ defmodule Orac.Phones.SignedTest do
     {:ok, trust} = Signed.trust("this-house", "a-key", "an-id")
     assert trust == "orac trust 1\nthis-house\na-key\nan-id"
 
-    {:ok, order} = Signed.order(@order, nil)
-    assert order == "orac order 1\nthis-house\na-number\nlook home/hall/camera\n\nHall"
+    assert Signed.order(@order, "") ==
+             "orac order 1\nthis-house\na-number\nlook home/hall/camera\n\nHall"
   end
 
   test "invariant: a text that an order brings counts, also an empty one" do
-    texts = for more <- [nil, "", "an offer"], do: Signed.order(@order, more)
+    texts = for more <- [nil, "", "an offer"], do: Signed.more(more)
     assert Enum.uniq(texts) == texts
   end
 
   test "failure: what is no text belongs to no words" do
     assert Signed.trust("this-house", "a-key", %{"id" => 1}) == :error
-    assert Signed.order(@order, ["an offer"]) == :error
+    assert Signed.more(["an offer"]) == :error
+  end
+
+  # Everybody at home can send one.
+  test "failure: a phone never had an id of a hundred letters and more" do
+    longest = String.duplicate("a", 100)
+    assert {:ok, _words} = Signed.trust("this-house", "a-key", longest)
+    assert Signed.trust("this-house", "a-key", longest <> "a") == :error
   end
 
   describe "a key" do
@@ -107,7 +116,7 @@ defmodule Orac.Phones.SignedTest do
     test "failure: it fits no other key, also not one that is no point on the curve" do
       phone = TestPhone.new()
       %{"signature" => signature} = TestPhone.answer(phone, @order)
-      {:ok, words} = Signed.order(@order, nil)
+      words = Signed.order(@order, "")
       assert Signed.fits?(words, signature, phone.key)
 
       <<4, x::binary-size(32), _y::binary>> = phone.key

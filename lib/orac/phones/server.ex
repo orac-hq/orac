@@ -34,8 +34,7 @@ defmodule Orac.Phones.Server do
   - `:file`: where the phones are.
   - `:name`: the name of this process, for a test that has one of its own.
   - `:now`, `:uptime` and `:random`: for a test. The first one says what time it is. The second one says for how long this computer has
-    been on, in milliseconds. Nobody can set that, so it decides when a code or a number ends. The last one gives a text that nobody can
-    guess.
+    been on, in milliseconds. The last one gives a text that nobody can guess.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts),
@@ -72,11 +71,11 @@ defmodule Orac.Phones.Server do
         }) :: {:ok, String.t()} | {:error, :phone}
   def number(server, order), do: Orac.call(server, {:number, order})
 
-  @doc "What `Orac.Phones.accept/3` gives. What a phone has sent can be anything."
+  @doc "What `Orac.Phones.accept/3` gives. `more` is what `Signed.more/1` gives. The other two can be anything."
   @spec accept(GenServer.server(), %{
           house: String.t(),
           number: term(),
-          with: term(),
+          more: String.t(),
           signature: term()
         }) :: {:ok, order :: String.t()} | {:error, :number | :signature}
   def accept(server, signed), do: Orac.call(server, {:accept, signed})
@@ -114,29 +113,32 @@ defmodule Orac.Phones.Server do
     {:reply, answer, state}
   end
 
-  # The newest number of a phone comes first.
   defp forget_what_is_over(state) do
-    now = state.uptime.()
-    open? = &(&1.ends > now)
-    numbers = Map.new(state.numbers, fn {id, all} -> {id, Enum.take_while(all, open?)} end)
+    {time, uptime} = clocks(state)
+    open? = fn %{ends: {by_time, by_uptime}} -> by_time > time and by_uptime > uptime end
+    numbers = Map.new(state.numbers, fn {id, all} -> {id, Enum.filter(all, open?)} end)
     %{state | codes: Enum.filter(state.codes, open?), numbers: numbers}
+  end
+
+  # In milliseconds. Somebody can set the first one, and the second one stands still while a computer sleeps. So the faster one ends a
+  # code or a number.
+  defp clocks(state), do: {DateTime.to_unix(state.now.(), :millisecond), state.uptime.()}
+
+  defp in_seconds(state, seconds) do
+    {time, uptime} = clocks(state)
+    {time + 1_000 * seconds, uptime + 1_000 * seconds}
   end
 
   defp answer(state, :all),
     do: {for(phone <- state.phones, do: Map.take(phone, [:id, :name, :came])), state}
 
   defp answer(state, {:code, name}) do
-    code = %{
-      phone: state.random.(),
-      code: state.random.(),
-      name: name,
-      ends: in_seconds(state, @a_code),
-      # Of the phone that has used it.
-      key: nil
-    }
+    {until, _by_uptime} = ends = in_seconds(state, @a_code)
+    # `key` is that of the phone that has used it.
+    code = %{phone: state.random.(), code: state.random.(), name: name, ends: ends, key: nil}
 
-    until = DateTime.to_unix(state.now.()) + @a_code
-    {%{phone: code.phone, code: code.code, until: until}, %{state | codes: [code | state.codes]}}
+    {%{phone: code.phone, code: code.code, until: div(until, 1_000)},
+     %{state | codes: [code | state.codes]}}
   end
 
   defp answer(state, {:trust, %{words: words, proof: proof, key: key, was: was}}) do
@@ -171,13 +173,13 @@ defmodule Orac.Phones.Server do
   # A signature that does not fit ends nothing. Else somebody else at home could end each number of a phone.
   defp answer(state, {:accept, signed}) do
     with {phone, order} <- find(state, signed),
-         {:ok, words} <- Signed.order(order, signed.with),
+         words = Signed.order(order, signed.more),
          true <- Signed.fits?(words, signed.signature, phone.key) do
       newer = Enum.take_while(numbers(state, phone.id), &(&1 != order))
       {{:ok, order.order}, %{state | numbers: Map.put(state.numbers, phone.id, newer)}}
     else
       nil -> {{:error, :number}, state}
-      _it_does_not_fit -> {{:error, :signature}, state}
+      false -> {{:error, :signature}, state}
     end
   end
 
@@ -188,8 +190,8 @@ defmodule Orac.Phones.Server do
     end)
   end
 
+  # The newest one comes first.
   defp numbers(state, id), do: Map.get(state.numbers, id, [])
-  defp in_seconds(state, seconds), do: state.uptime.() + 1_000 * seconds
 
   # The code stays until its time is over, so that Orac can say what became of it. A key is on the list once. Else it would still have its
   # trust after an administrator has removed one of its entries.

@@ -32,7 +32,8 @@ defmodule Orac.TestPhone do
   `more` is the text that the order brings, if it brings one.
   """
   def answer(phone, order, more \\ nil) do
-    {:ok, words} = Signed.order(order, more)
+    {:ok, signed_too} = Signed.more(more)
+    words = Signed.order(order, signed_too)
 
     answer = %{
       "house" => order.house,

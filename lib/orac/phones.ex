@@ -117,12 +117,16 @@ defmodule Orac.Phones do
   @spec accept(house :: String.t(), request(), GenServer.server()) ::
           {:ok, order :: String.t()} | {:error, :number | :signature}
   def accept(house, request, server \\ Server) do
-    Server.accept(server, %{
-      house: house,
-      number: request["number"],
-      with: request["with"],
-      signature: request["signature"]
-    })
+    # Not in the one process for all phones, because this text can be long.
+    case Signed.more(request["with"]) do
+      {:ok, more} ->
+        number = request["number"]
+        signature = request["signature"]
+        Server.accept(server, %{house: house, number: number, more: more, signature: signature})
+
+      :error ->
+        {:error, :signature}
+    end
   end
 
   @doc "From now on, the caller gets `:phones_changed` when a phone has come or gone."
