@@ -33,6 +33,18 @@ defmodule OracWeb.AppCameras do
           beat: pos_integer()
         }
 
+  # For one phone, eg with a camera in each window of an iPad. The picture of a phone that has lost the Wi-Fi counts too, because
+  # Orac can need some minutes to see that nobody reads it any more.
+  @most_pictures 8
+
+  @doc "Keeps the list of the open pictures, by the id of their phone."
+  @spec child_spec(term()) :: Supervisor.child_spec()
+  def child_spec(_nothing), do: Registry.child_spec(keys: :duplicate, name: __MODULE__)
+
+  @doc "How many pictures one phone can have at the same time. A further one ends the oldest."
+  @spec most_pictures() :: pos_integer()
+  def most_pictures, do: @most_pictures
+
   @doc """
   Whether this page is in an app that has a page for a camera. The app says so at the end of the name of its browser, eg
   `Orac (camera)`, because Orac has to know it before it draws the first tile.
@@ -100,8 +112,9 @@ defmodule OracWeb.AppCameras do
   Does what the phone with this id has signed. `offer` is the text with which it asks for a picture (`OracWeb.Offer`).
 
   It gives the lines of the answer. Those of a picture go on until the picture ends, and the picture ends when nobody reads
-  them any more. It also ends when an administrator removes the phone, or takes the file of the camera away. An empty line says
-  that Orac is still there. The process that calls this has to read them.
+  them any more. It also ends when an administrator removes the phone, or takes the file of the camera away, and when the phone
+  opens too many others (`most_pictures/0`). An empty line says that Orac is still there. The process that calls this has to read
+  them.
 
   With `:phone`, an administrator has removed the phone in this moment.
   """
@@ -164,6 +177,7 @@ defmodule OracWeb.AppCameras do
 
     with :ok <- trusted(phone, phones),
          {:ok, camera} <- home.look.(id, offer, house) do
+      end_the_oldest(phone)
       send(reader, {self(), :open})
       pass_on(%{camera: camera, id: id, phone: phone, phones: phones, reader: reader})
     end
@@ -171,6 +185,16 @@ defmodule OracWeb.AppCameras do
 
   defp trusted(phone, phones),
     do: if(Enum.any?(Phones.all(phones), &(&1.id == phone)), do: :ok, else: {:error, :phone})
+
+  # This picture is the newest one of its phone.
+  defp end_the_oldest(phone) do
+    {:ok, _list} = Registry.register(__MODULE__, phone, System.unique_integer([:monotonic]))
+
+    pictures =
+      Enum.sort_by(Registry.lookup(__MODULE__, phone), fn {_picture, number} -> number end)
+
+    for {picture, _number} <- Enum.drop(pictures, -@most_pictures), do: send(picture, :too_many)
+  end
 
   defp pass_on(%{camera: camera, reader: reader} = picture) do
     receive do
@@ -189,6 +213,9 @@ defmodule OracWeb.AppCameras do
 
       {:rooms, rooms} ->
         with {:ok, _about} <- find(picture.id, rooms), do: pass_on(picture)
+
+      :too_many ->
+        :over
     end
   end
 

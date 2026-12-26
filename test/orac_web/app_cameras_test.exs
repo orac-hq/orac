@@ -201,6 +201,25 @@ defmodule OracWeb.AppCamerasTest do
       assert read == [%{"alert" => "on"}]
     end
 
+    test "invariant: a phone with too many of them loses the oldest, and no other phone loses one",
+         %{home: %{phones: phones}} = context do
+      context = put_in(context.home.beat, 1)
+      other = %{context | id: trusted(phones, TestPhone.new())}
+      as_many_as_it_can = List.duplicate(context, AppCameras.most_pictures())
+
+      [oldest | the_others] =
+        for one <- as_many_as_it_can ++ [other, context] do
+          {:ok, lines} = open(one)
+          assert_received {:look, camera, _id, _offer}
+          {lines, Process.monitor(camera)}
+        end
+
+      {_lines, over} = oldest
+      assert_receive {:DOWN, ^over, :process, _pid, :normal}
+      # An empty line says that the picture is still there.
+      for {lines, _monitor} <- the_others, do: assert(Enum.take(lines, 1) == ["\n"])
+    end
+
     test "failure: a phone that an administrator removes in this moment gets none", context do
       assert open(%{context | id: "removed"}) == {:error, :phone}
       refute_received {:look, _camera, _id, _offer}

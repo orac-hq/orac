@@ -28,7 +28,8 @@ defmodule Orac.Application do
         {Orac.Alarms.Server, file: Path.join(data(), "alarms.json")},
         {Orac.Phones.Server, file: Path.join(data(), "phones.json")},
         {Orac.Claude.Spending, file: Path.join(data(), "claude_spending.json")},
-        Orac.Chat.Supervisor
+        Orac.Chat.Supervisor,
+        OracWeb.AppCameras
       ] ++ doors(App.here?()) ++ voice(Application.fetch_env(:orac, :voice))
 
     # See https://elixir.hexdocs.pm/Supervisor.html
