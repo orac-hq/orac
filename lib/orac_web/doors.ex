@@ -71,9 +71,11 @@ defmodule OracWeb.Doors do
       plug Plug.RequestId
       plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
 
+      # Nobody sends a file or much text here. The largest one will be an app that offers its ways to a picture, with some 10 KB.
       plug Plug.Parsers,
-        parsers: [:urlencoded, :multipart, :json],
+        parsers: [:urlencoded, :json],
         pass: ["*/*"],
+        length: 64_000,
         json_decoder: Phoenix.json_library()
 
       plug Plug.MethodOverride

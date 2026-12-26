@@ -15,4 +15,15 @@ defmodule OracWeb.EndpointTest do
     next = first |> recycle() |> get(~p"/rooms")
     assert %{max_age: ^a_long_time} = next.resp_cookies["_orac_key"]
   end
+
+  for {what, type, body} <- [
+        {"JSON", "application/json", ~s({"id": "})},
+        {"a form", "application/x-www-form-urlencoded", "id="}
+      ] do
+    test "failure: nobody can send very much of #{what}", %{conn: conn} do
+      conn = put_req_header(conn, "content-type", unquote(type))
+      body = unquote(body) <> String.duplicate("a", 100_000)
+      assert_error_sent 413, fn -> post(conn, "/app/push", body) end
+    end
+  end
 end
