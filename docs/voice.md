@@ -32,7 +32,7 @@ When you turn a room off, eg with "Turn off the kitchen.", its TV and its player
 
 If Orac does not know the answer, it asks "Would you like me to search for an answer?" With a `yes`, it searches the web, and it says where the answer is from. If you say "Search for …" or "Look up …", it begins at once. To hear the answer again, say "What did you say?" right after it.
 
-Orac does not do what a web page offers. If you hear an offer in such an answer, eg "Shall I turn on the heater?", a `yes` turns nothing on. And when you want something with a time from the answer, eg a timer, say that time. After Orac has read you your shopping list, the title of a film, or the name that somebody else has given a timer, it also asks before it turns something on, unless your words say plainly what to turn on.
+Orac does not do what a web page offers. If you hear an offer in such an answer, eg "Shall I turn on the heater?", a `yes` turns nothing on. And when you want something with a time from the answer, eg a timer, say that time. After Orac has read you your shopping list, the title of a film, or the name that somebody else has given a timer, it also asks before it turns something on, and before it changes an alarm. After the list or a title, it asks before it changes a timer too. It asks nothing when your words say plainly what you want, eg "Snooze." or "Stop the pasta timer."
 
 ## Timers
 
@@ -49,7 +49,7 @@ With a voice device, Orac also sets alarms, and the device rings at that time. S
 
 An alarm rings on the voice device that hears you. If you sleep in another room, name that one, eg "Wake me at seven in the bedroom." With voice devices in several rooms, Orac also says in which one it rings, or it asks you. "Stop" ends the ring, as for a timer. An alarm says no words, also not for "Remind me at six to feed the cat."
 
-A change counts only for the days that you name. After "Change my alarm to nine at the weekend.", the other days stay as they are. After "From Monday on, wake me at eight.", the days before Monday stay as they are. If you name no day for an alarm that repeats, Orac asks "Only tomorrow, or each weekday?" With voice devices in several rooms, it also asks before it changes an alarm in another room that you have not named. Without a clear answer, nothing changes. With only one voice device, everybody at home can change its alarms from each room.
+A change counts only for the days that you name. After "Change my alarm to nine at the weekend.", the other days stay as they are. After "From Monday on, wake me at eight.", the days before Monday stay as they are. If you name no day for an alarm that repeats, Orac asks eg "The alarm for seven in the morning: only tomorrow, or each weekday?" With voice devices in several rooms, it also asks before it changes an alarm in another room that you have not named. Without a clear answer, nothing changes. With only one voice device, everybody at home can change its alarms from each room.
 
 **Do you want to sleep a little longer?** The wake word ends the ring, but the device does not listen then. So say the wake word once more, and then "Snooze." or "Ten more minutes." Orac answers eg "It rings again in nine minutes." With no such answer, it does not ring again.
 
