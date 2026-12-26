@@ -59,8 +59,9 @@ final class Siri {
 /// have the name of the app.
 struct Phrases: AppShortcutsProvider {
   /// Siri takes at most 1000 phrases from an app, and each name counts in each of
-  /// the 11 phrases here.
-  static let mostNames = 1000 / 11
+  /// the 11 phrases here. Apple does not say if it counts again with the other name
+  /// of the app (`Info.plist`), so there is room for both.
+  static let mostNames = 1000 / 11 / 2
   static let shortcutTileColor = ShortcutTileColor.yellow
 
   static var appShortcuts: [AppShortcut] {

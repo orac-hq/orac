@@ -166,7 +166,8 @@ final class SiriTests: MadeUpHouseTests {
     }
   }
 
-  /// Siri takes only so many. A whole room counts most, and then a group.
+  /// Siri takes only so many. A whole room counts most, and then a group. And no name
+  /// gets second words before each one has its best.
   func testWithTooManyWordsTheFirstOnesStay() {
     let keys = [
       made("Lamp", in: "Den", "light"), made("Lights", in: "Den", "group", "light"),
@@ -176,6 +177,9 @@ final class SiriTests: MadeUpHouseTests {
     let names = Name.all(.offs, of: keys, most: 4)
     XCTAssertEqual(names.map(\.words), ["Den", "Lights", "Lamp"])
     XCTAssertEqual(names.map(\.also), [["Everything in Den"], [], []])
+    XCTAssertEqual(
+      Name.all(.offs, of: keys, most: 6).map(\.also),
+      [["Everything in Den"], ["Den Lights"], ["Den Lamp"]])
   }
 
   /// The build puts the phrases into a file in the app, and Siri has them from there.
@@ -193,7 +197,9 @@ final class SiriTests: MadeUpHouseTests {
     let app = try JSONDecoder().decode(App.self, from: Data(contentsOf: file))
     let phrases = app.autoShortcuts.flatMap(\.phraseTemplates).map(\.key)
     XCTAssertTrue(phrases.contains("${activity} with ${applicationName}"))
-    XCTAssertLessThanOrEqual(phrases.count * Phrases.mostNames, 1000)
+    let others = Bundle.main.object(forInfoDictionaryKey: "INAlternativeAppNames") as? [Any]
+    let namesOfTheApp = 1 + (try XCTUnwrap(others).count)
+    XCTAssertLessThanOrEqual(phrases.count * namesOfTheApp * Phrases.mostNames, 1000)
   }
 
   func testSiriGetsTheNamesAtTheStartAndAgainWhenTheyChange() async throws {

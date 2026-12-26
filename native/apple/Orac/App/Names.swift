@@ -32,7 +32,8 @@ struct Name: Hashable {
   }
 
   /// The names for these keys. Keys that share a name also have one with their room.
-  /// There are at most so many words, and the other words come last.
+  /// There are at most so many words, and the other words come last: first the best
+  /// ones of each name.
   static func all(_ kind: Kind, of keys: [Key], most: Int = .max) -> [Name] {
     let keys = kind.of(keys)
     let sharing = Dictionary(grouping: keys, by: \.shortName.folded).filter { $1.count > 1 }
@@ -47,13 +48,18 @@ struct Name: Hashable {
         names.append(Name(words: words, keys: [key]))
       }
     }
-    var left = max(0, most - names.count)
-    return names.prefix(most).map { name in
-      guard name.keys.count == 1 else { return name }
-      let more = name.keys[0].fullNames.filter { places[$0.folded] == nil }.prefix(left)
-      left -= more.count
-      return Name(words: name.words, also: Array(more), keys: name.keys)
+    names = Array(names.prefix(most))
+    let others = names.map { name in
+      name.keys.count > 1 ? [] : name.keys[0].fullNames.filter { places[$0.folded] == nil }
     }
+    var left = most - names.count
+    for rank in 0..<(others.map(\.count).max() ?? 0) {
+      for (place, words) in others.enumerated() where rank < words.count && left > 0 {
+        names[place].also.append(words[rank])
+        left -= 1
+      }
+    }
+    return names
   }
 }
 

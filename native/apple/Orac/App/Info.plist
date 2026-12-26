@@ -2,6 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Siri can hear these two words when a person says Orac. -->
+	<key>INAlternativeAppNames</key>
+	<array>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>Or Rack</string>
+		</dict>
+	</array>
 	<!-- Orac runs on a computer at home, and there it has no https. Its address can be a number or any name. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
