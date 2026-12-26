@@ -103,7 +103,7 @@ What you write or say goes to Anthropic as text, with the names of your rooms an
 
 A web page can hold a hidden order for Claude, or an offer to you, eg "Shall I turn on the heater?" So after a search, Orac asks you before it pushes anything for you, and before it changes the shopping list or an alarm. Later in the same chat, an order in your own words works at once, eg "Turn on the reading lamp". After "Yes, turn it on", or after an order that is not in English, Orac asks.
 
-The title of a film and your shopping list are words of other people too. So after Claude has read one of them, Orac asks you before something goes on, gets warmer or moves, before an activity starts, and before an alarm changes. An order in your own words works at once there too, and so do the volume, a pause and each Off. The round arrow at the top right begins a new chat, and there all works as before. Your own pushes work as always.
+The title of a film and your shopping list are words of other people too. So after Claude has read one of them, Orac asks you before something goes on, gets warmer or moves, before an activity starts, and before an alarm changes. An order in your own words works at once there too. For the volume, a pause and an Off, nothing changes. The round arrow at the top right begins a new chat, and there all works as before. Your own pushes work as always.
 
 Claude can be wrong, and so can a web page. For health, law and money, ask somebody who knows. And somebody has to be there when Orac turns on something that gets hot, eg a fan heater on a plug. With the line `ask: On` in its file, Orac [asks first](https://github.com/builtwith-orac/orac/blob/main/docs/files.md#a-thing-that-gets-hot).
 
