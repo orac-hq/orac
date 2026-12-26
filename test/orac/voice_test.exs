@@ -642,6 +642,29 @@ defmodule Orac.VoiceTest do
       end
     end
 
+    # Anybody in the house can start a timer, and give it any name.
+    test "invariant: after the name of a timer that somebody else gave, a lamp waits for a yes too",
+         context do
+      hear(context, "How long does the pasta timer have?")
+      calls(asked(), [timer_call("time_left", %{"name" => "pasta"})])
+      gives_timers([timer(@order, 480, 95)])
+      claude = asked()
+      assert [%{content: words}] = results(claude)
+      assert words =~ "turn on the reading lamp"
+      calls(claude, [turns("reading-lamp", "power_on")])
+      assert heard() == {:asks, "Turn on Reading Lamp in The Barn?"}
+    end
+
+    test "success: after a name that the person has said, it needs none", context do
+      hear(context, "How long does the pasta timer have? And it is dark here.")
+      more = %{"name" => "pasta", "more_to_answer" => true}
+      calls(asked(), [timer_call("time_left", more)])
+      gives_timers([timer("Pasta", 480, 95)])
+      calls(asked(), [turns("reading-lamp", "power_on")])
+      goes_on(context, "light.barn_reading_lamp")
+      assert heard() == {:says, "Reading Lamp on. One minute and 40 seconds left."}
+    end
+
     test "success: an Off and the list itself need no question", context do
       reads_the_list(context, "Milk.")
       turn(context, "It is too bright", "ceiling", "power_off")

@@ -49,8 +49,8 @@ defmodule Orac.Chat.Call do
   - `why`: what does not fit, for a call that is `:wrong`.
   - `after_search?`: whether words of the web can have led Claude to this call. After a search, that is so for each call. In a later
     message, it is so for each one that the person has not ordered there (`Orac.Chat.Order.take/2`).
-  - `after_reading?`: the same for the words of other people in the house: the title of what plays, and the shopping list. After Claude
-    has read some, it is so for each call that the person has not ordered.
+  - `after_reading?`: the same for the words of other people in the house: the title of what plays, the shopping list, and the name of a
+    timer. After Claude has read some, it is so for each call that the person has not ordered.
   - `unnamed?`: whether the person speaks and has not named it, eg after "Turn everything off". So is an Off of the radio after "Lamp off,
     radio on". A page shows them what there is, so for a person there it is always `false`.
   - `from_the_list?`: whether the `question` for the web has a word from the shopping list that the person has not said in this

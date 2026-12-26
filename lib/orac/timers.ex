@@ -177,6 +177,14 @@ defmodule Orac.Timers do
   defp in_words(1, unit), do: "one #{unit}"
   defp in_words(count, unit), do: "#{number(count)} #{unit}s"
 
+  @doc "Each timer that a result tells of."
+  @spec in_result(result()) :: [timer()]
+  def in_result({:started, timer, _ending, beside}), do: [timer | beside]
+  def in_result({:stopped, %{timers: timers}}), do: timers
+  def in_result({:error, _trouble}), do: []
+  def in_result({_what_came_of_it, timers}), do: List.wrap(timers)
+  def in_result(:none), do: []
+
   @doc "A number as a person hears it, eg `\"two\"`. From 13 on, it stays in digits."
   @spec number(pos_integer()) :: String.t()
   def number(count), do: Enum.at(@numbers, count - 1, "#{count}")

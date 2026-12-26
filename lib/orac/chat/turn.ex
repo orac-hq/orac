@@ -15,6 +15,7 @@ defmodule Orac.Chat.Turn do
 
   alias Orac.Chat.{Aloud, Call, Order, Prompt, Search, Sentence}
   alias Orac.House.{Room, State}
+  alias Orac.Timers
 
   @most_answers 8
   @most_keys 30
@@ -67,8 +68,8 @@ defmodule Orac.Chat.Turn do
     this one, in the same conversation.
   - `orders`: what these words order, and what Claude has done of it. It is `nil` until the first answer with calls.
   - `after_search?`: whether an answer before them was from the web.
-  - `has_read?`: whether Claude has read words of other people in this conversation: the title of what plays, or the shopping list.
-    `on_the_list` has the things that Claude has read on that list.
+  - `has_read?`: whether Claude has read words of other people in this conversation: the title of what plays, the shopping list, or the
+    name of a timer that this person has not said. `on_the_list` has the things that Claude has read on that list.
   - `content`: the answer whose calls the app does now, with the `calls` that wait, and the `results` that are there.
   - `did`: what became of each call since the person last heard of it. `heard` has what they have heard before that.
   - `text`: what Claude said in its last answer, if the person has not heard it. It is empty when that has no words.
@@ -388,6 +389,13 @@ defmodule Orac.Chat.Turn do
 
   defp took(turn, _call, {:list, {:ok, [_ | _] = things}}), do: has_read(turn, things)
   defp took(turn, _call, {:listed, %{still_on: [_ | _] = things}}), do: has_read(turn, things)
+
+  # Somebody else can have given a timer its name.
+  defp took(turn, _call, {:timer, result}) do
+    new? = &(&1.called != nil and Sentence.word_from?(&1.called, [&1.called], theirs(turn)))
+    %{turn | has_read?: turn.has_read? or Enum.any?(Timers.in_result(result), new?)}
+  end
+
   defp took(turn, _call, _outcome), do: turn
 
   defp has_read(turn, things),

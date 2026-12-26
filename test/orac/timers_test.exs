@@ -302,6 +302,29 @@ defmodule Orac.TimersTest do
         do: assert({timers, Timers.here?(@puck, home(timers))} == {timers, here?})
   end
 
+  # Claude reads the names in a result, and anybody can have given them.
+  test "success: a result has each timer that it tells of" do
+    both = home([timer("Rice", 1_200, 700), timer("Pasta", 480, 95)])
+
+    for {what, name, home, called} <- [
+          {:start, "rice", both, ["Rice", "Rice"]},
+          {:time_left, nil, both, ["Pasta", "Rice"]},
+          {:add, "pasta", both, ["Pasta"]},
+          {:stop, "pasta", both, ["Pasta"]},
+          {:stop, nil, both, ["Pasta", "Rice"]},
+          {:stop, "eggs", both, ["Pasta", "Rice"]},
+          {:stop_all, nil, both, ["Pasta", "Rice"]},
+          {:stop, nil, home([]), []}
+        ] do
+      timers = Timers.in_result(carry_out(what, name, 60, @puck, home))
+
+      assert {what, name, Enum.sort(for timer <- timers, do: timer.called)} ==
+               {what, name, called}
+    end
+
+    assert Timers.in_result({:error, :cannot}) == []
+  end
+
   # An alarm has just rung there, and one ring too many is better than one too few.
   @tag :capture_log
   test "failure: when nobody knows the timers, some more minutes are for the alarm" do

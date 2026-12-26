@@ -24,9 +24,9 @@ defmodule Orac.Chat.Server do
 
   The answer is, and a page can have put an offer into it, eg "Shall I turn on the heater?". Then "Yes" is an answer to a stranger. So
   until the page is empty again, a call asks the person too when their own message does not order it (`Orac.Chat.Order`).
-  The title of what plays and the lines of the shopping list are words of other people too. After Claude has read some, a call that starts
-  something asks in the same way, also by voice. And at a page, a word from the list goes to the web only after a yes, when the person
-  has not said it themselves.
+  The title of what plays, the lines of the shopping list and the name of a timer are words of other people too. After Claude has read
+  some, a call that starts something asks in the same way, also by voice. And at a page, a word from the list goes to the web only after a
+  yes, when the person has not said it themselves.
 
   ## By voice
 
