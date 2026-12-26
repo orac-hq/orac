@@ -270,8 +270,9 @@ defmodule Orac.Chat.Call do
 
   Of the timers and the alarms, a new one comes after the others. Else "Cancel all alarms, and wake me at eight" could take the new one
   away too. But after an alarm for some days of the week, a wish for one day can be about that one, eg "Each weekday at seven, but not
-  tomorrow". And of two alarms that change, the one goes first that has the new time of the other one (`Orac.Chat.AlarmCall.before?/2`).
-  The question which ones are there comes last.
+  tomorrow". So an alarm for some days comes before such a wish, and each other new one still comes after it. And of two alarms that
+  change, the one goes first that has the new time of the other one (`Orac.Chat.AlarmCall.before?/2`). The question which ones are there
+  comes last.
   """
   @spec in_order([t()], person()) :: [t()]
   def in_order(calls, person) do
@@ -307,6 +308,7 @@ defmodule Orac.Chat.Call do
   end
 
   defp turn(%{act: :timer, timer: %{do: what}}, _for_days?), do: turn(what)
+  defp turn(%{alarm: %{do: :set, each: [_ | _]}}, _for_days?), do: 3
 
   defp turn(%{alarm: %{do: what, day: day, old_day: old_day}}, true)
        when what in [:change, :cancel, :cancel_all] and (day != nil or old_day != nil),
@@ -315,8 +317,8 @@ defmodule Orac.Chat.Call do
   defp turn(%{act: :alarm, alarm: %{do: what}}, _for_days?), do: turn(what)
 
   defp turn(all) when all in [:stop_all, :cancel_all], do: 1
-  defp turn(new) when new in [:start, :set], do: 3
-  defp turn(question) when question in [:time_left, :list], do: 5
+  defp turn(new) when new in [:start, :set], do: 5
+  defp turn(question) when question in [:time_left, :list], do: 6
   defp turn(_a_change), do: 2
 
   # When each one waits for another one, eg because two alarms change places, the order of Claude counts.

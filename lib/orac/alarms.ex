@@ -305,7 +305,7 @@ defmodule Orac.Alarms do
   defp set(new, device, home) do
     with {:ok, notes} <- look_at(device, new, home),
          {:ok, put} <- Home.put(new, [], [], home),
-         do: {:set, with_room(new, home), notes ++ others(new, put.home)}
+         do: {:set, with_room(new, home), one_now(new, put) ++ notes ++ others(new, put.home)}
   end
 
   defp rings(words, home) do
@@ -574,9 +574,12 @@ defmodule Orac.Alarms do
          do: {:moved, with_room(new, home), Home.shown(left, home), days, notes(new, put)}
   end
 
-  # Else a person who had two of them still counts on the second one.
-  defp notes(new, %{home: home, rings: alarm, two?: two?}),
-    do: if(two?, do: [one_now: Home.shown(new, home)], else: []) ++ Home.notes(alarm, home)
+  defp notes(new, %{home: home, rings: alarm} = put),
+    do: one_now(new, put) ++ Home.notes(alarm, home)
+
+  # Else a person who had two of them still counts on the second one. That one can also be the alarm of somebody else in the room.
+  defp one_now(_new, %{two?: false}), do: []
+  defp one_now(new, %{two?: true, home: home}), do: [one_now: Home.shown(new, home)]
 
   # ---- One that has just rung
 

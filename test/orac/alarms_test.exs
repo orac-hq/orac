@@ -54,10 +54,15 @@ defmodule Orac.AlarmsTest do
       assert [_only_one] = Server.book(server).alarms
     end
 
-    test "success: of two that ring there at the same time, only one stays", %{server: server} do
+    # The one that goes can be the alarm of somebody else in the room. "No alarm tomorrow" is then for both.
+    test "success: of two that ring there at the same time, only one stays, and the person hears it",
+         %{server: server} do
       wish(server, :set, time: ~T[07:00:00])
       weekdays = shown(~N[2026-02-04 07:00:00], 1, each: @weekdays)
-      assert wish(server, :set, time: ~T[07:00:00], each: @weekdays) == {:set, weekdays, []}
+
+      assert wish(server, :set, time: ~T[07:00:00], each: @weekdays) ==
+               {:set, weekdays, [one_now: weekdays]}
+
       assert wish(server, :list) == {:alarms, [weekdays], []}
 
       # On Fridays, there is one already.

@@ -452,6 +452,10 @@ defmodule Orac.Chat.CallTest do
       single = alarm(do: "set", time: "08:00", day: "tomorrow")
       assert Call.in_order([single, not_then], {:voice, nil}) == [not_then, single]
 
+      # "No alarms tomorrow, only one at eight." Else the new one would be gone too.
+      for calls <- [[each, none, single], [each, single, none], [single, each, none]],
+          do: assert(Call.in_order(calls, {:voice, nil}) == [each, none, single])
+
       # It names no day, so it can be only one that was there before.
       old = alarm(do: "cancel", time: "06:00")
       assert Call.in_order([each, old], {:voice, nil}) == [old, each]

@@ -120,6 +120,10 @@ defmodule Orac.Chat.AlarmWordsTest do
     assert says({:moved, eight, each, 1, [one_now: eight]}) ==
              "Alarm changed to eight tomorrow morning. From Thursday, it rings at seven again. " <>
                "Another one was set for eight already, so it is one alarm now."
+
+    assert says({:set, each, [one_now: each, others: [eight]]}) ==
+             "Alarm set for seven in the morning, each weekday. " <>
+               "Another one was set for seven already, so it is one alarm now. The one for eight is still set."
   end
 
   # At one in the night, nobody can be sure which morning is "tomorrow morning".
