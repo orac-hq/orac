@@ -25,6 +25,24 @@ defmodule Orac.HomeAssistant.WordsTest do
     end
   end
 
+  defmodule Slow do
+    @moduledoc "Home Assistant, with a speech-to-text that needs some time. The test gets the process of each request, and lets it go on."
+    @behaviour Plug
+
+    import Plug.Conn
+
+    @impl Plug
+    def init(test), do: test
+
+    @impl Plug
+    def call(conn, test) do
+      {:ok, sound, conn} = read_body(conn)
+      send(test, {:request, self(), byte_size(sound)})
+      receive do: (:go_on -> :ok)
+      send_resp(conn, 200, ~s({"text": "#{byte_size(sound)}", "result": "success"}))
+    end
+  end
+
   # As Home Assistant 2026.12 wants it. With another field, or with one less, it takes no sound.
   @about "format=wav; codec=pcm; sample_rate=16000; bit_rate=16; channel=1; language=en"
 
@@ -57,6 +75,7 @@ defmodule Orac.HomeAssistant.WordsTest do
              "Content-Length: #{byte_size(quiet(0.1))}",
              "Content-Type: application/octet-stream",
              "Host: 127.0.0.1:#{port}",
+             "User-Agent: mint/#{Application.spec(:mint, :vsn)}",
              "X-Speech-Content: #{@about}"
            ]
 
@@ -64,6 +83,48 @@ defmodule Orac.HomeAssistant.WordsTest do
     head = "HTTP/1.1 200 OK\r\ncontent-length: #{byte_size(answer)}\r\n\r\n"
     :ok = :gen_tcp.send(socket, head <> answer)
     assert Task.await(asked) == {:ok, "Louder."}
+  end
+
+  # A person takes a command back, or two people speak in two rooms. Erlang's own client puts each request behind the others
+  # as soon as a first one had its answer.
+  test "success: no sound waits until Home Assistant has done with another one" do
+    for on <- [:port, :file] do
+      options = [api: TestServer.start("http", {Slow, self()}, on) <> "/api", token: token()]
+
+      asks =
+        &Task.async(fn -> Link.words(options, "stt.a_name", "en", :binary.copy(<<1>>, &1)) end)
+
+      first = asks.(320)
+      assert_receive {:request, server, 320}, 5_000
+      send(server, :go_on)
+      assert Task.await(first) == {:ok, "320"}
+
+      at_once = for size <- [640, 960, 1_280], do: asks.(size)
+      servers = for _ <- at_once, do: assert_receive({:request, _server, _size}, 5_000)
+      for {:request, server, _size} <- Enum.reverse(servers), do: send(server, :go_on)
+      assert Task.await_many(at_once) == [{:ok, "640"}, {:ok, "960"}, {:ok, "1280"}]
+    end
+  end
+
+  # Erlang's own client keeps the last requests in some of its processes for a while.
+  test "invariant: when Home Assistant has answered, no process has the sound of the home any more" do
+    # No other test has a sound of this length.
+    size = 43_210
+
+    for on <- [:port, :file] do
+      options = [api: TestServer.start("http", {Slow, self()}, on) <> "/api", token: token()]
+
+      asked =
+        Task.async(fn -> Link.words(options, "stt.a_name", "en", :binary.copy(<<1>>, size)) end)
+
+      assert_receive {:request, server, ^size}, 5_000
+      gone = Process.monitor(server)
+      assert [_at_least_one | _more] = who_has(size)
+      send(server, :go_on)
+      assert Task.await(asked) == {:ok, "43210"}
+      assert_receive {:DOWN, ^gone, :process, ^server, _why}, 5_000
+      assert {on, who_has(size)} == {on, []}
+    end
   end
 
   test "success: with no words in the sound, the text is empty" do
@@ -102,9 +163,19 @@ defmodule Orac.HomeAssistant.WordsTest do
              {:error, {:unexpected, "status 404"}}
   end
 
+  defp token, do: fn -> {:ok, "a-token"} end
+
+  # Each process with something of this length in its memory, and what it is.
+  defp who_has(size) do
+    for pid <- Process.list(),
+        {:binary, all} <- [Process.info(pid, :binary)],
+        List.keymember?(all, size, 1),
+        do: Process.info(pid, [:registered_name, :initial_call, :dictionary])
+  end
+
   # The options of a link to a Home Assistant that has this answer.
   defp home(status, answer, on \\ :port) do
     address = TestServer.start("http", {Answer, {self(), status, answer}}, on)
-    [api: address <> "/api", token: fn -> {:ok, "a-token"} end]
+    [api: address <> "/api", token: token()]
   end
 end

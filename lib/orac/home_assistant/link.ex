@@ -121,8 +121,7 @@ defmodule Orac.HomeAssistant.Link do
     with {:ok, token} <- token.(),
          # The Supervisor of Home Assistant OS passes the second one on only with exactly these letters.
          headers = [{"Authorization", "Bearer #{token}"}, {"X-Speech-Content", about}],
-         {:ok, answer} <-
-           JsonRequest.post(url, {:bytes, sound}, headers, timeout: @finds_the_words) do
+         {:ok, answer} <- JsonRequest.post_bytes(url, sound, headers, @finds_the_words) do
       found(answer)
     else
       {:error, _no_token_or_no_connection} -> {:error, :down}

@@ -5,13 +5,13 @@ defmodule Orac.JsonSocket do
   The process that starts it gets each message as `{:from_socket, socket, message}`. If it traps
   exits, it gets `{:EXIT, socket, {:shutdown, reason}}` at the end.
 
-  A server on this computer can listen on a file in place of a port (Orac.SocketFile).
+  A server on this computer can listen on a file in place of a port (`Orac.OwnConnection`).
   """
 
   use GenServer
 
   alias Mint.{HTTP, WebSocket}
-  alias Orac.SocketFile
+  alias Orac.OwnConnection
 
   # In milliseconds. The caller waits for the start, and a server that hangs must not hold it for long.
   @patience 3_000
@@ -49,10 +49,10 @@ defmodule Orac.JsonSocket do
   def handle_info(message, state) do
     case WebSocket.stream(state.conn, message) do
       {:ok, conn, parts} ->
-        read(bytes(parts), %{state | conn: conn})
+        read(OwnConnection.body(parts), %{state | conn: conn})
 
       {:error, conn, reason, parts} ->
-        with {:noreply, state} <- read(bytes(parts), %{state | conn: conn}),
+        with {:noreply, state} <- read(OwnConnection.body(parts), %{state | conn: conn}),
              do: finish(reason, state)
 
       :unknown ->
@@ -62,12 +62,12 @@ defmodule Orac.JsonSocket do
 
   # While it opens, the socket asks for each part of the answer. From then on, each part comes as a message.
   defp open(uri, until) do
-    with {:ok, conn} <- connect(uri),
+    with {:ok, conn} <- OwnConnection.open(uri),
          {:ok, conn, ref} <- WebSocket.upgrade(web_socket(uri), conn, uri.path, []),
-         {:ok, conn, parts} <- answer(conn, until, []),
+         {:ok, conn, parts} <- OwnConnection.answer(conn, until),
          {:ok, conn, websocket} <- accept(conn, ref, parts),
          {:ok, conn} <- HTTP.set_mode(conn, :active) do
-      {:ok, conn, ref, websocket, bytes(parts)}
+      {:ok, conn, ref, websocket, OwnConnection.body(parts)}
     else
       {:error, reason} -> {:error, reason}
       {:error, _conn, reason} -> {:error, reason}
@@ -75,28 +75,8 @@ defmodule Orac.JsonSocket do
     end
   end
 
-  defp connect(uri) do
-    options = [mode: :passive, protocols: [:http1], transport_opts: [timeout: @patience]]
-
-    case {SocketFile.of(uri), web_socket(uri)} do
-      {nil, :ws} -> HTTP.connect(:http, uri.host, uri.port, options)
-      {nil, :wss} -> HTTP.connect(:https, uri.host, uri.port, options)
-      {file, :ws} -> HTTP.connect(:http, {:local, file}, 0, [hostname: "localhost"] ++ options)
-    end
-  end
-
   defp web_socket(%{scheme: "wss"}), do: :wss
   defp web_socket(_uri), do: :ws
-
-  defp answer(conn, until, parts) do
-    with {:ok, conn, more} <- HTTP.recv(conn, 0, max(until - now(), 0)) do
-      parts = parts ++ more
-
-      if List.keymember?(parts, :done, 0),
-        do: {:ok, conn, parts},
-        else: answer(conn, until, parts)
-    end
-  end
 
   # The error of the library has all headers of the answer, also the time. The owner compares each reason with the last
   # one, so it gets the status alone.
@@ -108,8 +88,6 @@ defmodule Orac.JsonSocket do
       do: WebSocket.new(conn, ref, status, headers),
       else: {:error, "its answer was the status #{status}"}
   end
-
-  defp bytes(parts), do: for({:data, _ref, bytes} <- parts, into: "", do: bytes)
 
   defp read(bytes, state) do
     case WebSocket.decode(state.websocket, bytes) do
