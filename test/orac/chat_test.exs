@@ -1131,12 +1131,32 @@ defmodule Orac.ChatTest do
       assert [%{rings: {:once, _seven}}] = Alarms.Server.book(alarms).alarms
     end
 
-    # These words are for a new one. Each other alarm is one that somebody counts on.
+    # It is eight in the evening. So "at nine" is in an hour, and nine in the morning can be the wish of a stranger.
+    test "invariant: in a later message, a reminder goes only for the next time that the person can mean",
+         %{chat: chat, alarms: alarms} do
+      looks_up(chat, "At six.")
+      remind = &alarm_call("set", %{"time" => &1})
+
+      :ok = Chat.say(chat, "Remind me at nine to call Anna", nil)
+      calls(asked(), [remind.("09:00")])
+      assert %{kind: :ask, id: line, device: "Alarm"} = List.last(until(:asking).lines)
+      :ok = Chat.answer(chat, line, :no)
+      answers(asked(), "All right.")
+      until(:ready)
+
+      :ok = Chat.say(chat, "Remind me at nine to call Anna", nil)
+      calls(asked(), [remind.("21:00")])
+      answers(asked(), "It is set.")
+      until(:ready)
+      assert [%{rings: {:once, ~N[2026-02-03 21:00:00]}}] = Alarms.Server.book(alarms).alarms
+    end
+
+    # Most of these words are for a new one, and the last ones are for one of them. Somebody counts on each other alarm.
     for {said, call} <- [
           {"Can you remind me when it closes?", alarm_call("cancel_all")},
           {"Wake me when it opens", alarm_call("cancel", %{"time" => "07:00"})},
           {"Remind me one hour before", alarm_call("change", %{"time" => "09:00"})},
-          {"Cancel my alarms", alarm_call("cancel_all")}
+          {"Cancel my alarm", alarm_call("cancel_all")}
         ] do
       test "invariant: in a later message, \"#{said}\" takes no alarm away without a touch", %{
         chat: chat,
@@ -1364,19 +1384,21 @@ defmodule Orac.ChatTest do
       assert_receive {:action, %{entity: "light.barn_reading_lamp"}}
     end
 
-    test "success: a change of the shopping list waits for a touch, unless the message names the list",
+    # "Them" can be anything that a stranger has written.
+    test "success: a change of the shopping list waits for a touch, unless the message says what goes there",
          %{chat: chat} do
       looks_up(chat, "Pasta, tomatoes and basil.")
-      :ok = Chat.say(chat, "Put them on the list", nil)
+      :ok = Chat.say(chat, "Put pasta on the list", nil)
       calls(asked(), [list(%{"add" => ["Pasta"]})])
       gives_list([])
       assert takes_change() == {"add_item", "Pasta"}
       answers(asked(), "It is there.")
       until(:ready)
 
-      :ok = Chat.say(chat, "And the others", nil)
-      calls(asked(), [list(%{"add" => ["Basil"]})])
-      assert %{kind: :ask} = List.last(until(:asking).lines)
+      :ok = Chat.say(chat, "Put them all on the list", nil)
+      calls(asked(), [list(%{"add" => ["Tomatoes", "Basil"]})])
+      assert %{kind: :ask, text: text} = List.last(until(:asking).lines)
+      assert text == "Put Tomatoes and Basil on the shopping list"
     end
 
     test "success: an order beside the search goes out at once, because Claude had read no page yet",

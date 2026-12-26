@@ -1,0 +1,547 @@
+defmodule Orac.Chat.Order.Alarm do
+  @moduledoc """
+  Reads what a person orders about an alarm, and says whether a wish of Claude is exactly that.
+
+  It makes their words simpler, step by step. "Half past seven" becomes one sign for a time, and "every weekday" becomes one for some
+  days. What is left has to be one of a few sentences (`@sentences`), eg "wake me at" and a time. So "from", "until" or "next week" is an
+  alarm that nobody can read here, and the app asks.
+
+  "Seven" is in the morning or in the evening, and only one of them is right for a new alarm. Else words of a stranger could choose the
+  wrong one, and nobody wakes up. The app follows the rule that Claude has in its prompt: an alarm is for the morning, and a reminder is
+  for the next time of the day that the person can mean.
+  """
+
+  alias Orac.Alarms
+  alias Orac.Chat.Order.{Names, Words}
+
+  @typedoc "A time as people say it: one minute of the day, or two that are half a day apart."
+  @type time :: [0..1439]
+
+  @type part :: :morning | :afternoon | :evening | :night
+
+  @typedoc """
+  - `do`: what Claude can want with it. `:none` is for "No alarm tomorrow", which is also all alarms of that day.
+  - `time`: the new time, or the one of the alarm that has to go. `old_time` is the one that a change is about. They are `nil` when the
+    person has not said them.
+  - `day` is one day, and `each` has the days on which it repeats. It is `:all` for "for good".
+  - `but`: a day that is different, with its time, or with `nil` when it does not ring then.
+  - `rooms`: the room that the person has said, or `nil` and their own one.
+  """
+  @type t :: %{
+          do: [:set | :change | :cancel | :cancel_all | :stop | :none, ...],
+          time: time() | nil,
+          old_time: time() | nil,
+          minutes: pos_integer() | nil,
+          part: part() | nil,
+          day: :today | :tomorrow | 1..7 | nil,
+          each: [1..7, ...] | :all | nil,
+          but: {:today | :tomorrow | 1..7 | {:each, 1..7}, time() | nil} | nil,
+          rooms: [String.t() | nil, ...]
+        }
+
+  # In minutes. People wake up from five in the morning on.
+  @half_a_day 720
+  @a_day 1_440
+  @five 300
+  @one_in_the_night 60
+
+  @days ~w(monday tuesday wednesday thursday friday saturday sunday)
+  @parts ~w(morning afternoon evening night)
+  @small ~w(one two three four five six seven eight nine)
+  @teens ~w(ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen)
+  @tens %{"twenty" => 20, "thirty" => 30, "forty" => 40, "fifty" => 50}
+  @numbers (@small ++ @teens) |> Enum.with_index(1) |> Map.new() |> Map.merge(@tens)
+
+  # The signs: `T` is a time that can be in the morning or in the evening, and `X` is one minute of the day. `M` is a number of minutes.
+  # `D` is one day, `E` is each of some days, and `P` is a part of the day. `N` is another alarm, eg in "one for eight".
+  @time "[TX]\\d+"
+
+  # A word of a free text, eg of what a reminder says. With one of these, the text can mean the opposite.
+  @free "(?!(?:not?|dont|never|but|if|when|unless|once|until|instead)\\b)[^ ]+"
+
+  # What stands for more than one word in `@sentences`.
+  @short %{
+    "TIME" => "(?<time>#{@time})",
+    "OLD" => "(?<old>#{@time})",
+    "MINUTES" => "(?<minutes>M\\d+)",
+    "WAKE" => "wake (?:me|us)(?: up)?",
+    "REMIND" => "remind (?:me|us)",
+    "SET" => "(?:set|make|create|add)",
+    "CHANGE" => "(?:change|move|push|shift|put|make)",
+    "CANCEL" =>
+      "(?:cancel|delete|remove|clear|skip|drop|turn off|switch off|get rid of|take away)",
+    "AN" => "(?:an?|another|a new)",
+    "MY" => "(?:my|the|our|that)",
+    "WHAT" => "(?:to|that|about) #{@free}(?: #{@free})*"
+  }
+
+  # What Claude can want with each sentence. A sentence is the whole text.
+  @sentences [
+    {[:set], "WAKE at TIME"},
+    {[:set], "at TIME WAKE"},
+    {[:set], "WAKE in MINUTES"},
+    {[:set], "in MINUTES WAKE"},
+    {[:set], "(?:SET )?(?:AN )?alarm (?:for|at) TIME"},
+    {[:set], "(?:SET )?(?:AN )?alarm (?:for|in) MINUTES"},
+    {[:set], "(?:(?:SET )?AN )?TIME alarm"},
+    {[:set], "REMIND (?:at TIME|in MINUTES)(?: WHAT)?"},
+    {[:set], "REMIND WHAT (?:at TIME|in MINUTES)"},
+    {[:set, :change], "set MY alarm (?:for|at|to) TIME"},
+    {[:set, :change], "(?:WAKE at|set (?:MY|AN) alarm (?:for|at|to)) TIME instead(?: of OLD)?"},
+    {[:change], "CHANGE (?:MY )?alarm to TIME(?: instead)?"},
+    {[:change], "CHANGE MY OLD alarm to TIME"},
+    {[:change], "CHANGE (?:MY )?alarm (?:from|for|at) OLD to TIME"},
+    {[:cancel, :stop], "(?:stop|turn off|switch off) (?:MY )?alarm"},
+    {[:cancel, :stop], "(?:(?:turn|switch) )?(?:MY )?alarm off"},
+    {[:cancel], "CANCEL (?:MY )?alarm(?: (?:for|at) TIME)?"},
+    {[:cancel], "CANCEL MY TIME alarm"},
+    {[:cancel], "(?:turn|switch) (?:MY )?alarm (?:for|at) TIME off"},
+    {[:cancel], "take (?:MY )?alarm away"},
+    {[:cancel, :none], "no (?:TIME )?alarm"},
+    {[:cancel, :none], "no alarm (?:for|at) TIME"},
+    {[:cancel, :cancel_all], "CANCEL (?:(?:all|both)(?: of)? )?(?:MY )?alarms"},
+    {[:cancel, :cancel_all], "CANCEL (?:every|each) alarm"},
+    {[:cancel, :cancel_all], "(?:(?:turn|switch) )?(?:all )?(?:MY )?alarms off"},
+    {[:cancel, :cancel_all], "take (?:all )?(?:MY )?alarms away"},
+    {[:cancel, :cancel_all], "no (?:more )?alarms(?: at all)?"}
+  ]
+
+  @patterns for {what, sentence} <- @sentences,
+                pattern = String.replace(sentence, Map.keys(@short), &Map.fetch!(@short, &1)),
+                do: {what, Regex.compile!("^#{pattern}$")}
+
+  @doc """
+  The alarms in the words of a part, or `:error`. "Wake me at seven on weekdays and at nine at the weekend" has two. But an "and" behind a
+  reminder belongs to what it says, eg in "Remind me at six to feed the cat and the dog".
+  """
+  @spec read([String.t()], Names.t(), now :: NaiveDateTime.t() | nil) :: [t(), ...] | :error
+  def read(words, names, now) do
+    {text, rooms} = signs(words, names)
+
+    with [said | but] when length(but) < 2 <- String.split(text, ~r/ (?:but|except) /),
+         [first | others] =
+           if(said =~ ~r/\bremind\b/, do: [said], else: String.split(said, " and ")),
+         {:ok, but} <- exception(but),
+         {:ok, rooms} <- rooms(rooms, names),
+         {:ok, alarm} <- alarm(first) do
+      alarm = Map.merge(alarm, %{but: but, rooms: rooms})
+      others = Enum.map(others, &another(&1, alarm))
+
+      if :error in others,
+        do: :error,
+        else: Enum.map([alarm | others], &at_their_time(&1, words, now))
+    else
+      _it_cannot_be_read -> :error
+    end
+  end
+
+  # Of the alarms that are there, the app finds the one that the person means. So only a new time can be the wrong one. "Change my alarm
+  # from nine to ten" goes to the nearer ten (`near?/2`).
+  defp at_their_time(%{do: [what | _], part: nil, old_time: nil} = alarm, words, now)
+       when what in [:set, :change] do
+    their_word = Enum.find(["remind", "wake"], &(&1 in words))
+    now = if alarm.each == nil and alarm.day in [nil, :today], do: now
+    but = with {day, time} <- alarm.but, do: {day, meant(time, nil, their_word, nil)}
+    %{alarm | time: meant(alarm.time, alarm.day, their_word, now), but: but}
+  end
+
+  defp at_their_time(alarm, _words, _now), do: alarm
+
+  # `now` is `nil` for another day. Then nobody knows at which four o'clock an alarm has to ring, and no time is right.
+  defp meant([morning, evening], day, their_word, now) do
+    cond do
+      now != nil and (day == :today or their_word == "remind" or morning < @five) ->
+        [next(morning, evening, now)]
+
+      morning >= @five ->
+        [morning]
+
+      their_word == "remind" ->
+        [evening]
+
+      their_word == "wake" and morning >= @one_in_the_night ->
+        [morning]
+
+      true ->
+        []
+    end
+  end
+
+  defp meant(one_or_none, _day, _their_word, _now), do: one_or_none
+
+  defp next(morning, evening, now),
+    do: if((now.hour * 60 + now.minute) in morning..(evening - 1), do: evening, else: morning)
+
+  # "Cancel all alarms, and set one for seven" has a new one.
+  @one "(?:(?<new>#{@short["SET"]} )?N )?"
+
+  @doc "Whether the words only say when or where, eg \"at seven\", \"tomorrow\" or \"one for eight\"."
+  @spec only_when?([String.t()], Names.t()) :: boolean()
+  def only_when?(words, names) do
+    {text, rooms} = signs(words, names)
+
+    if text == "",
+      do: rooms != [],
+      else: text =~ ~r/^#{@one}(?:(?:at |for |in )?[TXMDEP]\w+(?: |$))+$/
+  end
+
+  @doc """
+  Whether this wish of Claude is what the person has ordered.
+
+  With "Cancel the alarm" or "Change my alarm to eight", they have not said which one. Claude can name its time or its day, and that is no
+  fault. But it can have the wrong one from a stranger, so `as_said/2` takes that away.
+  """
+  @spec fits?(t(), Alarms.wish()) :: boolean()
+  def fits?(alarm, wish) do
+    wish = as_said(alarm, wish)
+
+    wish.do in what(alarm) and wish.only == nil and wish.room in alarm.rooms and
+      times?(alarm, wish) and
+      Enum.any?([alarm | on_fewer_days(alarm)], &(days?(&1, wish) and but?(&1, wish)))
+  end
+
+  @doc "The same wish without what the person has not said of the alarm that is there. Then the app finds that one, or it asks which one."
+  @spec as_said(t(), Alarms.wish()) :: Alarms.wish()
+  def as_said(alarm, %{do: what} = wish) when what in [:change, :cancel] do
+    cond do
+      all?(alarm) -> wish
+      what == :cancel and alarm.time == nil -> without_its_day(alarm, %{wish | time: nil})
+      what == :change and alarm.old_time == nil -> without_its_day(alarm, %{wish | old_time: nil})
+      true -> without_its_day(alarm, wish)
+    end
+  end
+
+  def as_said(_alarm, wish), do: wish
+
+  defp without_its_day(%{day: nil, each: nil}, wish), do: %{wish | day: nil, old_day: nil}
+  defp without_its_day(_alarm, wish), do: wish
+
+  # "Every day except Sunday" is each of six days.
+  defp on_fewer_days(%{each: [_ | _] = each, but: {day, nil}} = alarm) do
+    day = with {:each, day} <- day, do: day
+    if day in each and length(each) > 1, do: [%{alarm | each: each -- [day], but: nil}], else: []
+  end
+
+  defp on_fewer_days(_alarm), do: []
+
+  @doc "Whether it is for all alarms. Claude can take them away one by one, and each of these wishes is what the person has ordered."
+  @spec all?(t()) :: boolean()
+  def all?(alarm), do: :cancel_all in what(alarm)
+
+  # ---- What a wish has to be
+
+  defp what(%{do: what, day: day, each: each}) do
+    if :none in what and (day || each) != nil, do: [:cancel_all | what], else: what
+  end
+
+  defp times?(alarm, %{do: what} = wish) when what in [:set, :change] do
+    wish.minutes == alarm.minutes and time?(wish.time, alarm.time, alarm.part) and
+      (alarm.old_time == nil or
+         (time?(wish.old_time, alarm.old_time, nil) and near?(alarm.time, wish)))
+  end
+
+  # Of all alarms, each one has to go.
+  defp times?(%{time: nil}, %{do: :cancel}), do: true
+  defp times?(alarm, wish), do: time?(wish.time, alarm.time, alarm.part)
+
+  defp near?([_morning, _evening], %{time: time, old_time: old}) do
+    minutes = abs(Time.diff(time, old, :minute))
+    min(minutes, @a_day - minutes) < div(@half_a_day, 2)
+  end
+
+  defp near?(_only_one, _wish), do: true
+
+  defp time?(nil, nil, _part), do: true
+  defp time?(nil, _said, _part), do: false
+  defp time?(_time, nil, _part), do: false
+
+  defp time?(time, said, part),
+    do: (time.hour * 60 + time.minute) in said and part?(part, time.hour)
+
+  defp part?(nil, _hour), do: true
+  defp part?(:morning, hour), do: hour < 12
+  defp part?(:afternoon, hour), do: hour in 12..18
+  defp part?(:evening, hour), do: hour >= 16
+  defp part?(:night, hour), do: hour >= 18 or hour < 6
+
+  defp days?(%{day: nil, each: nil, do: [:cancel, :cancel_all]}, %{do: :cancel}), do: true
+
+  defp days?(%{day: nil, each: nil, but: but}, wish) do
+    each = if but, do: [[], :all], else: [[]]
+    wish.from == nil and wish.each in each and wish.day == nil and wish.old_day == nil
+  end
+
+  defp days?(%{day: nil, each: each}, wish) do
+    wish.from == nil and wish.day == nil and wish.old_day == nil and
+      all_days(wish.each) == all_days(each)
+  end
+
+  # With no day, a new alarm rings the next time that it is so late. That is what "tonight" means too.
+  defp days?(%{day: :today} = alarm, %{do: :set, day: nil} = wish),
+    do: days?(%{alarm | day: nil}, wish)
+
+  # A change can say it of the old day or of the new one.
+  defp days?(%{day: day}, wish) do
+    wish.from == nil and wish.each == [] and
+      Enum.uniq(for one <- [wish.day, wish.old_day], one != nil, do: one) == [day]
+  end
+
+  defp all_days(:all), do: Enum.to_list(1..7)
+  defp all_days(days), do: days
+
+  defp but?(%{but: nil}, wish), do: wish.but == []
+
+  defp but?(%{but: {day, said}}, wish) do
+    case wish.but do
+      [{^day, time}] -> time?(time, said, nil)
+      _another_day_or_more -> false
+    end
+  end
+
+  # ---- The words
+
+  defp alarm(text) do
+    with {:ok, moment, text} <- moment(text),
+         {what, said} <- Enum.find_value(@patterns, &sentence(&1, text)) do
+      {:ok,
+       Map.merge(moment, %{
+         do: what,
+         time: minutes_of(said["time"]),
+         old_time: minutes_of(said["old"]),
+         minutes: length_of(said["minutes"])
+       })}
+    else
+      _no_such_sentence -> :error
+    end
+  end
+
+  defp sentence({what, pattern}, text) do
+    said = Regex.named_captures(pattern, text)
+    if said, do: {what, said}
+  end
+
+  # The day, or some days, and the part of the day can stand anywhere.
+  defp moment(text) do
+    {days, text} = take(text, "D")
+    {each, text} = take(text, "E")
+    {parts, text} = take(text, "P")
+
+    case {days, each, parts} do
+      {days, each, parts} when length(days) + length(each) > 1 or length(parts) > 1 ->
+        :error
+
+      {days, each, parts} ->
+        moment = %{day: day(days), each: some_days(each), part: part(parts)}
+        {:ok, moment, text |> String.split() |> Enum.join(" ")}
+    end
+  end
+
+  defp take(text, sign) do
+    found = Regex.scan(~r/\b#{sign}(\w+)/, text, capture: :all_but_first)
+    {List.flatten(found), String.replace(text, ~r/\b#{sign}\w+/, "")}
+  end
+
+  defp day([]), do: nil
+  defp day(["today"]), do: :today
+  defp day(["tomorrow"]), do: :tomorrow
+  defp day([number]), do: String.to_integer(number)
+
+  defp some_days([]), do: nil
+  defp some_days(["all"]), do: :all
+  defp some_days([numbers]), do: numbers |> String.graphemes() |> Enum.map(&String.to_integer/1)
+
+  defp part([]), do: nil
+
+  defp part([part]),
+    do: Enum.find([:morning, :afternoon, :evening, :night], &(to_string(&1) == part))
+
+  # The same again for another time, or for another day at the same time.
+  defp another(text, alarm) do
+    with {:ok, moment, text} <- moment(text),
+         %{} = said <-
+           Regex.named_captures(~r/^#{@one}(?:(?:(?:at|for) )?(?<time>#{@time}))?$/, text),
+         true <- alarm.minutes == nil and alarm.but == nil and :change not in alarm.do do
+      time = minutes_of(said["time"])
+      new? = said["new"] != ""
+      days = if new? || moment.day || moment.each, do: moment, else: alarm
+
+      %{
+        alarm
+        | do: if(new?, do: [:set], else: alarm.do),
+          time: time || alarm.time,
+          part: if(time == nil, do: moment.part || alarm.part, else: moment.part),
+          day: days.day,
+          each: days.each
+      }
+    else
+      _it_is_no_alarm -> :error
+    end
+  end
+
+  # "But not tomorrow", "but skip tomorrow" or "but tomorrow at six".
+  defp exception([]), do: {:ok, nil}
+
+  defp exception([text]) do
+    with {:ok, moment, text} <- moment(text),
+         day when day != nil <- one_day(moment) do
+      case Regex.run(~r/^(?:not|skip|at (#{@time}))?$/, text) do
+        [_not] -> {:ok, {day, nil}}
+        [_at, time] -> {:ok, {day, minutes_of(time)}}
+        nil -> :error
+      end
+    else
+      _it_is_no_day -> :error
+    end
+  end
+
+  defp one_day(%{day: nil, each: [day]}), do: {:each, day}
+  defp one_day(%{day: day}), do: day
+
+  defp rooms([], names), do: {:ok, Enum.uniq([nil, names.here])}
+  defp rooms([room], _names) when room != nil, do: {:ok, [room]}
+  defp rooms(_more_or_not_known, _names), do: :error
+
+  defp minutes_of(nothing) when nothing in [nil, ""], do: nil
+  defp minutes_of("X" <> minutes), do: [String.to_integer(minutes)]
+
+  defp minutes_of("T" <> minutes) do
+    minutes = String.to_integer(minutes)
+    [minutes, minutes + @half_a_day]
+  end
+
+  defp length_of(nothing) when nothing in [nil, ""], do: nil
+  defp length_of("M" <> minutes), do: String.to_integer(minutes)
+
+  # ---- The signs
+
+  defp signs(words, names) do
+    {words, rooms} =
+      words |> Words.without([:nothing, :wish, :you]) |> without_rooms(names, "remind" in words)
+
+    text =
+      words
+      |> Enum.join(" ")
+      |> String.replace(
+        ~r/(?<!at |for |to |past )\b(?:(?:the|another) )?one (?=(?:for|at) )/,
+        "N "
+      )
+
+    {text |> String.split() |> digits() |> Enum.join(" ") |> times() |> days(), rooms}
+  end
+
+  # What a reminder says can have a room too, eg in "Remind me at six to turn on the heater in the loft".
+  defp without_rooms([], _names, _reminds?), do: {[], []}
+
+  defp without_rooms([word | _others] = words, _names, true) when word in ~w(to that about),
+    do: {words, []}
+
+  defp without_rooms([word | others] = words, names, reminds?) do
+    here = Enum.find(3..1//-1, &(Words.piece(Enum.take(words, &1)) == :here))
+    room = if word == "in", do: Names.room(names, others)
+
+    {room, others} =
+      cond do
+        here -> {[names.here], Enum.drop(words, here)}
+        room -> {[elem(room, 0)], elem(room, 1)}
+        true -> {[], others}
+      end
+
+    {words, rooms} = without_rooms(others, names, reminds?)
+    {if(room == [], do: [word | words], else: words), room ++ rooms}
+  end
+
+  defp digits([ten, one | words]) when is_map_key(@tens, ten) and one in @small,
+    do: ["#{@tens[ten] + @numbers[one]}" | digits(words)]
+
+  defp digits([word | words]), do: ["#{@numbers[word] || word}" | digits(words)]
+  defp digits([]), do: []
+
+  defp times(text) do
+    text
+    # "From ten to seven" has two times, and "ten to seven" is one.
+    |> replace(~r/\bfrom (\d{1,2}) to\b/, fn [hour] -> "from #{clock(hour, 0)} to" end)
+    |> String.replace(~r/\b(?:12 )?(?:noon|midday)\b/, "X#{@half_a_day}")
+    |> String.replace(~r/\b(?:12 )?midnight\b/, "X0")
+    |> replace(~r/\bhalf (?:past )?(\d{1,2})\b/, fn [hour] -> clock(hour, 30) end)
+    |> replace(~r/\b(?:a )?quarter (past|to) (\d{1,2})\b/, fn
+      ["past", hour] -> clock(hour, 15)
+      ["to", hour] -> clock(hour, -15)
+    end)
+    |> replace(
+      ~r/\b(\d{1,2}(?= minutes? (?:past|to))|(?:5|10|20|25)(?= (?:past|to)))(?: minutes?)? (past|to) (\d{1,2})\b/,
+      fn
+        [minutes, "past", hour] -> clock(hour, String.to_integer(minutes))
+        [minutes, "to", hour] -> clock(hour, -String.to_integer(minutes))
+      end
+    )
+    |> lengths()
+    |> replace(~r/\b(\d{1,2})(?::(\d\d)| ([1-5]\d))?(?: oclock)?\b/, fn
+      [hour] -> clock(hour, 0)
+      [hour | minutes] -> clock(hour, minutes |> List.last() |> String.to_integer())
+    end)
+    |> replace(~r/\bT(\d+) ([ap])m\b/, fn
+      [minutes, "a"] -> "X" <> minutes
+      [minutes, "p"] -> "X#{String.to_integer(minutes) + @half_a_day}"
+    end)
+  end
+
+  defp lengths(text) do
+    text
+    |> String.replace(~r/\bhalf an hour\b/, "M30")
+    |> String.replace(~r/\b(?:a )?quarter of an hour\b/, "M15")
+    |> replace(~r/\b(an|\d{1,2})( ½)? hours?( ½)?(?: and (\d{1,2}) minutes?)?(?= |$)/, fn
+      [hours | more] ->
+        hours = if hours == "an", do: 1, else: String.to_integer(hours)
+        "M#{hours * 60 + Enum.sum(for part <- more, do: part_of_an_hour(part))}"
+    end)
+    |> String.replace(~r/\b(\d{1,3}) minutes?\b/, "M\\1")
+  end
+
+  defp part_of_an_hour(""), do: 0
+  defp part_of_an_hour(" ½"), do: 30
+  defp part_of_an_hour(minutes), do: String.to_integer(minutes)
+
+  # The sign for a time. No clock has 25 hours, so that stays as it is, and no sentence has it.
+  defp clock(hour, minutes) do
+    case String.to_integer(hour) do
+      hour when hour in 1..12 -> "T#{Integer.mod(hour * 60 + minutes, @half_a_day)}"
+      hour when hour == 0 or hour in 13..23 -> "X#{Integer.mod(hour * 60 + minutes, @a_day)}"
+      _no_hour -> "#{hour}:#{minutes}"
+    end
+  end
+
+  defp days(text) do
+    day = Enum.join(@days, "|")
+    part = Enum.join(@parts, "|")
+
+    text
+    |> String.replace(~r/\b(?:every|each) (#{part})\b/, "E1234567 P\\1")
+    |> String.replace(~r/\btonight\b/, "today Pevening")
+    |> String.replace(~r/\bthis (#{part})\b/, "today P\\1")
+    |> String.replace(~r/\b(today|tomorrow|#{day}) (#{part})\b/, "\\1 P\\2")
+    |> String.replace(~r/\b(?:in the|at) (#{part})\b/, "P\\1")
+    |> String.replace(~r/\b(?:(?:every|each) day|daily)\b/, "E1234567")
+    |> String.replace(~r/\b(?:for good|for ?ever)\b/, "Eall")
+    |> String.replace(~r/\b(?:from )?monday (?:to|through) friday\b/, "E12345")
+    |> String.replace(~r/\b(?:on )?(?:(?:every|each) )?weekdays?\b/, "E12345")
+    |> String.replace(~r/\b(?:(?:at|on|for) )?(?:(?:the|every|each) )?weekends?\b/, "E67")
+    |> replace(~r/\b(?:on )?(?:(?:every|each) (#{day})|(#{day})s)\b/, fn days ->
+      "E#{number(List.last(days))}"
+    end)
+    |> replace(~r/\b(?:(?:on|for) )?(?:this )?(#{day})\b/, fn [day] -> "D#{number(day)}" end)
+    |> String.replace(~r/\b(?:for )?(today|tomorrow)s?\b/, "D\\1")
+    # "On Saturdays and Sundays" are the days of one alarm.
+    |> replace(~r/\b(E\d+(?: and E\d+)+)\b/, fn [days] ->
+      "E#{~r/\d/ |> Regex.scan(days) |> List.flatten() |> Enum.uniq() |> Enum.sort() |> Enum.join()}"
+    end)
+  end
+
+  defp number(day), do: Enum.find_index(@days, &(&1 == day)) + 1
+
+  # `String.replace/3` gives a function the whole match, and here it gets the pieces in it.
+  defp replace(text, regex, new),
+    do:
+      String.replace(text, regex, fn all ->
+        regex |> Regex.run(all, capture: :all_but_first) |> new.()
+      end)
+end

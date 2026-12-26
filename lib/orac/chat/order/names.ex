@@ -1,0 +1,309 @@
+defmodule Orac.Chat.Order.Names do
+  @moduledoc """
+  What a person can call the rooms and the things of their house, and which things they mean then.
+
+  A name counts only when all of it is said, eg "the reading lamp". What a thing is counts too, eg "the lamp". Then the room says which
+  one it is: the room that the person names, else their own one, else the only one with such a thing. When it can be more than one, it is
+  none.
+  """
+
+  alias Orac.Chat.Order.Words
+  alias Orac.Chat.Sentence
+  alias Orac.House.{Key, Room}
+
+  # What a thing is names it too. People have more than one word for some of them.
+  @kinds ~w(light tv speaker heater blanket)
+  @other_words %{
+    "lamp" => "light",
+    "telly" => "tv",
+    "television" => "tv",
+    "heating" => "heater"
+  }
+
+  # These show or play something.
+  @players ~w(tv player speaker)
+
+  # People leave these words out of the name of an activity, eg "the Apple TV" for "Watch Apple TV".
+  @articles ~w(the a an my our)
+  @left_out @articles ++ ~w(to watch listen play)
+
+  # The whole name of a thing can be one of these, eg "Right" for a lamp beside a bed. Then only what it is names it.
+  @everyday ~w(afternoon all back both cool day down evening everything fine first good great it last left morning nice night off ok on
+               one other out please right second sure switch that two up week)
+
+  @enforce_keys [:rooms, :here, :phrases, :longest]
+  defstruct [:rooms, :here, :phrases, :longest]
+
+  @typedoc "Words as this module compares them: in small letters, with no article and no ending, and with \"light\" for each lamp."
+  @type words :: [String.t()]
+
+  @typedoc """
+  A device, or a tile that starts something.
+
+  - `name`: its name, and `kinds` says what it is, eg `["light", "group"]`. A light with that word in its name is also a `"lamp"`.
+    `members` are the ids of the devices in a group.
+  - `plays?`: whether it shows or plays something.
+  - `alone?`: whether its name alone is an order, eg `Good Night`. "Apple TV" is none for `Watch Apple TV`.
+  """
+  @type thing :: %{
+          id: String.t(),
+          name: words(),
+          kinds: [String.t()],
+          members: [String.t()],
+          tile?: boolean(),
+          plays?: boolean(),
+          alone?: boolean()
+        }
+
+  @typedoc """
+  - `:room`: a room, by its id. `:name` is the name of a thing, and `:kind` is what a thing is.
+  - `:alone`: the name of an activity that is an everyday phrase, eg "Good night". It counts only when a person says nothing else.
+  """
+  @type piece ::
+          {:room, id :: String.t()}
+          | {:name | :alone, words()}
+          | {:kind, String.t(), plural? :: boolean()}
+
+  @typedoc "What a person says of a thing: its name, what it is, or both, eg \"the ceiling light\"."
+  @type what :: {words() | nil, kind :: String.t() | nil}
+
+  @typedoc "Where it is: in the room with this id, in the one of the person, in each one, or `nil` when they have not said it."
+  @type place :: String.t() | :here | :house | nil
+
+  @type t :: %__MODULE__{
+          rooms: [
+            %{id: String.t(), house?: boolean(), things: [thing()], plays: String.t() | nil}
+          ],
+          here: String.t() | nil,
+          phrases: %{words() => piece()},
+          longest: pos_integer()
+        }
+
+  @doc "The names in these rooms, for a person in the room `here`."
+  @spec new([Room.t()], here :: String.t() | nil) :: t()
+  def new(rooms, here) do
+    in_rooms =
+      for room <- rooms do
+        %{
+          id: room.id,
+          house?: room.house?,
+          things: things(room),
+          plays: room.remote && room.remote.id
+        }
+      end
+
+    phrases = phrases(rooms, Enum.flat_map(in_rooms, & &1.things))
+    longest = phrases |> Map.keys() |> Enum.map(&length/1) |> Enum.max()
+    %__MODULE__{rooms: in_rooms, here: here, phrases: phrases, longest: longest}
+  end
+
+  defp things(room) do
+    devices =
+      for %{id: id, name: name, is: is, members: members} <- room.devices do
+        lamp = if "light" in is and name =~ ~r/\blamp/i, do: ["lamp"], else: []
+
+        kinds =
+          Enum.take(Enum.filter(is, &(&1 in @kinds)), 1) ++
+            Enum.filter(is, &(&1 == "group")) ++ lamp
+
+        plays? = Enum.any?(is, &(&1 in @players))
+
+        %{
+          id: id,
+          name: words(name),
+          kinds: kinds,
+          members: members,
+          tile?: false,
+          plays?: plays?,
+          alone?: false
+        }
+      end
+
+    # The tile that turns a whole room off has no name here, so no order is for it. "Turn off the TV" is not one for all of the room.
+    tiles =
+      for %{id: id, name: name} <- room.tiles,
+          name != Key.label(:power_off),
+          whole = words(name),
+          short = whole -- @left_out do
+        %{
+          id: id,
+          name: short,
+          kinds: [],
+          members: [],
+          tile?: true,
+          plays?: true,
+          alone?: short == whole
+        }
+      end
+
+    devices ++ tiles
+  end
+
+  defp phrases(rooms, things) do
+    rooms = for %{house?: false} = room <- rooms, do: {words(room.name), {:room, room.id}}
+    # "The guest lights" are in the guest room. But "in the morning" is not in the morning room.
+    in_short =
+      for {name, room} <- rooms,
+          List.last(name) == "room",
+          short = name -- ["room"],
+          not everyday?(short),
+          do: {short, room}
+
+    kinds = for kind <- @kinds, do: {[kind], {:kind, kind, false}}
+    kinds_of_groups = [{["group"], {:kind, "group", false}}]
+
+    # When two have the same words, the later one counts.
+    (only_ones(in_short) ++
+       Enum.flat_map(things, &name/1) ++ only_ones(rooms) ++ kinds_of_groups ++ kinds)
+    |> Enum.reject(fn {words, _piece} -> words == [] end)
+    |> Map.new()
+  end
+
+  defp only_ones(rooms),
+    do: for({_words, [room]} <- Enum.group_by(rooms, &elem(&1, 0)), do: room)
+
+  # An activity `Wake Me` has no name here, because "Wake me at seven" is for an alarm.
+  defp name(%{name: name, kinds: kinds, tile?: tile?}) do
+    cond do
+      not everyday?(name) -> [{name, {:name, name}}]
+      tile? and Words.piece(name) != :alarm -> [{name, {:alone, name}}]
+      true -> for kind <- kinds, do: {name ++ [kind], {:name, name}}
+    end
+  end
+
+  defp everyday?(name), do: Enum.all?(name, &(&1 in @everyday)) or Words.piece(name) != nil
+
+  @doc "The piece for exactly these words of a sentence, or `nil`."
+  @spec piece(t(), [String.t()]) :: piece() | nil
+  def piece(names, said) do
+    case names.phrases[Enum.map(said, &one_word/1)] do
+      {:kind, _light, _plural?} when said == ["lamp"] -> {:kind, "lamp", false}
+      {:kind, kind, _plural?} -> {:kind, kind, List.last(said) =~ ~r/s\z/}
+      piece -> piece
+    end
+  end
+
+  @doc "The room whose name these words begin with, by its id, and the words behind it. It is `nil` when there is none."
+  @spec room(t(), [String.t()]) :: {id :: String.t(), [String.t()]} | nil
+  def room(names, said) do
+    said = Enum.drop_while(said, &(&1 in Words.left_out()))
+
+    Enum.find_value(names.longest..1//-1, fn count ->
+      case piece(names, Enum.take(said, count)) do
+        {:room, id} -> {id, Enum.drop(said, count)}
+        _no_room -> nil
+      end
+    end)
+  end
+
+  @doc "The words of a name or of a text."
+  @spec words(String.t()) :: words()
+  def words(text),
+    do: for(word <- Sentence.words(text), word not in @articles, do: one_word(word))
+
+  # "The lights" are each light.
+  defp one_word(word) do
+    word = String.trim_trailing(word, "s")
+    Map.get(@other_words, word, word)
+  end
+
+  @doc """
+  Whether the words of a text have this name, or say what the thing is, eg "the heater" for a `Fan Heater`. A name can be only everyday
+  words, eg "All right". Then it says nothing here.
+  """
+  @spec said?(name :: String.t(), said :: words()) :: boolean()
+  def said?(name, said) do
+    name = words(name) -- @left_out
+
+    Enum.any?(Enum.take(name, -1), &(&1 in @kinds and &1 in said)) or
+      (Enum.all?(name, &(&1 in said)) and not Enum.all?(name, &(&1 in @everyday)))
+  end
+
+  # ---- Which things a person means
+
+  @doc """
+  The things that a person means, or `[]` when nobody can be sure. `many` is what they say of the number: `:all`, `:both`, `:some` for
+  "the heaters", or `nil`.
+  """
+  @spec which(t(), what(), many :: :all | :both | :some | nil, place()) :: [thing()]
+  def which(names, what, many, place) do
+    there =
+      for room <- names.rooms,
+          things = in_room(room, what, many),
+          things != [],
+          do: {room, things}
+
+    case {place, many} do
+      {:house, _many} -> all(there)
+      {:here, _many} -> of_room(there, names.here)
+      {nil, :all} -> all(there)
+      {nil, :both} -> Enum.find([of_room(there, names.here), all(there)], [], &two?/1)
+      {nil, _one_or_some} -> nearest(there, what, many, names.here)
+      {id, _many} -> of_room(there, id)
+    end
+  end
+
+  defp all(there), do: Enum.flat_map(there, fn {_room, things} -> things end)
+
+  defp of_room(there, id),
+    do: Enum.find_value(there, [], fn {room, things} -> room.id == id && things end)
+
+  defp two?(things), do: Enum.count(things, &(not (&1.tile? or "group" in &1.kinds))) == 2
+
+  # What belongs to no room is as near as the person's own one, when they say its name. But "the blanket" is not the group "Blankets".
+  defp nearest(there, what, many, here) do
+    by_name? =
+      &(named?(&1, what) and
+          not (many == nil and match?({nil, _kind}, what) and "group" in &1.kinds))
+
+    case {of_room(there, here), there} do
+      {[], [{_the_only_room, things}]} ->
+        things
+
+      {[], _none_or_more} ->
+        []
+
+      {things, _there} ->
+        things ++ for({%{house?: true}, others} <- there, one <- others, by_name?.(one), do: one)
+    end
+  end
+
+  # "The lamp" is one with that word in its name, when there is any. Else it is a light.
+  defp in_room(%{things: things} = room, {name, "lamp"}, many) do
+    lamps = for thing <- things, name == nil and "lamp" in thing.kinds, do: thing
+    if lamps == [], do: in_room(room, {name, "light"}, many), else: lamps
+  end
+
+  defp in_room(%{things: things} = room, {nil, kind} = what, many) do
+    {named, others} = Enum.split_with(things, &named?(&1, what))
+    alike = Enum.filter(others, &(kind in &1.kinds))
+
+    found =
+      cond do
+        # "The light" is each light of a room, and also all of them together.
+        kind == "light" or many != nil -> named ++ alike
+        Enum.any?(named, &(not &1.tile?)) -> named
+        match?([_only_one], alike) -> named ++ alike
+        true -> named
+      end
+
+    with_what_runs(found, room)
+  end
+
+  defp in_room(%{things: things} = room, {_name, kind} = what, _many) do
+    found = Enum.filter(things, &(named?(&1, what) and (kind == nil or kind in &1.kinds)))
+    with_what_runs(found, room)
+  end
+
+  # "The TV" is also what runs on it.
+  defp with_what_runs(found, %{plays: id}) do
+    if id != nil and Enum.any?(found, &(&1.plays? and not &1.tile?)),
+      do:
+        found ++
+          [%{id: id, name: [], kinds: [], members: [], tile?: true, plays?: true, alone?: false}],
+      else: found
+  end
+
+  defp named?(thing, {nil, kind}), do: thing.name == [kind]
+  defp named?(thing, {name, _kind}), do: thing.name == name
+end

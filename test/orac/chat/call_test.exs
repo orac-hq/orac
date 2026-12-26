@@ -212,7 +212,7 @@ defmodule Orac.Chat.CallTest do
     end
   end
 
-  test "success: a person can name the thing of a call, and the room is no name for it", %{
+  test "success: a person can name the thing of a press, and the room is no name for it", %{
     rooms: [barn] = rooms
   } do
     ok = %{"keys" => ["ok"], "room" => "home/barn"}
@@ -223,30 +223,9 @@ defmodule Orac.Chat.CallTest do
     assert Call.names(read("press_keys", ok, [%{barn | remote: runs}])) == ["Watch Films"]
     assert Call.names(read("press_keys", ok, rooms)) == []
 
-    watch = %Tile{id: "home/barn/watch", name: "Watch Films", state: :off}
-    push = read("push_tile", %{"tile" => watch.id}, [%{barn | tiles: [watch]}])
-    assert Call.names(push) == ["Watch Films"]
-
-    assert Call.names(read("shopping_list", %{"add" => ["milk"]}, [])) == ["list"]
+    # Nobody names a thing before one of these.
+    assert Call.names(read("shopping_list", %{"add" => ["milk"]}, [])) == []
     assert Call.names(look(%{}, rooms)) == []
-  end
-
-  test "success: \"Wake me\" and \"Remind me\" name only a new alarm, and one word is not enough for all of them" do
-    names = &Call.names(read("alarm", &1, []))
-    change = %{"do" => "change", "time" => "07:00"}
-    assert names.(%{"do" => "set", "time" => "07:00"}) == ["alarm", "wake me", "remind me"]
-    assert names.(change) == ["alarm", "wake me instead"]
-    assert names.(%{"do" => "cancel_all"}) == ["all alarms", "both alarms", "every alarm"]
-
-    for input <- [
-          %{"do" => "cancel_all", "day" => "tomorrow"},
-          %{"do" => "cancel_all", "every" => ["friday"]},
-          %{"do" => "cancel_all", "time" => "07:00"},
-          %{"do" => "cancel"},
-          %{"do" => "snooze", "minutes" => 5},
-          %{"do" => "stop"}
-        ],
-        do: assert({input, names.(input)} == {input, ["alarm"]})
   end
 
   test "success: a call for the shopping list has things to add and to take off, or it reads the list" do

@@ -1,267 +1,524 @@
 defmodule Orac.Chat.OrderTest do
-  use ExUnit.Case, async: true
+  use Orac.HouseCase, async: true
 
-  alias Orac.Chat.Order
+  alias Orac.Chat.{Call, Order}
+  alias Orac.House.State
 
-  @lamp ["Reading Lamp", "light"]
+  @barn "home/the-barn"
+  @loft "home/the-loft"
+  @now ~N[2026-02-03 19:30:00]
+
+  # The Barn and the Loft have the same things. A fan is only in the Attic, and the lanterns belong to no room.
+  @in_both %{
+    "reading-lamp.device" => "type: light\nentity: light.ROOM_reading_lamp",
+    "ceiling.device" => "type: light\nentity: light.ROOM_ceiling",
+    "fan-heater.device" => "type: heater\nentity: switch.ROOM_heater",
+    "speaker.device" => "type: speaker\nentity: media_player.ROOM_speaker",
+    "tv.device" => "type: samsung-tv\nentity: media_player.ROOM_tv",
+    "roku.device" => "type: roku\nentity: media_player.ROOM_roku",
+    "activities/watch-roku.activity" => "remote: roku"
+  }
+  @once %{
+    "home/The Attic/fan.device" => "type: switch\nentity: switch.attic_fan",
+    "home/anywhere/lanterns.device" => "type: light\nentity: light.lanterns",
+    "home/activities/good-night.activity" => "start:\n  - the-barn: Off"
+  }
+  @house for room <- ["Barn", "Loft"],
+             {file, text} <- @in_both,
+             into: @once,
+             do: {"home/The #{room}/#{file}", String.replace(text, "ROOM", String.downcase(room))}
+
+  # The names here are words that a person uses for something else too.
+  @odd_house %{
+    "home/The Hut/heater.device" => "type: heater\nentity: switch.hut_heater",
+    "home/The Hut/heater-fan.device" => "type: switch\nentity: switch.hut_heater_fan",
+    "home/The Hut/activities/wake-me.activity" => "start:\n  - heater: On",
+    "home/The Hut/activities/evening.activity" => "start:\n  - heater: On",
+    "home/The Morning Room/heater.device" => "type: heater\nentity: switch.morning_room_heater",
+    "home/The Shed/oil-heater.device" => "type: heater\nentity: switch.shed_oil_heater",
+    "home/The Shed/fan-heater.device" => "type: heater\nentity: switch.shed_fan_heater",
+    "home/The Den/heater.device" => "type: heater\nentity: switch.den_heater",
+    "home/Den/heater.device" => "type: heater\nentity: switch.other_den_heater"
+  }
+
   @heater ["Fan Heater", "heater", "switch"]
-  @telly ["Samsung TV", "tv"]
-  @new_alarm ["alarm", "wake me", "remind me"]
-  @all_alarms ["all alarms", "both alarms", "every alarm"]
 
-  test "success: an order has the whole name of a thing, or what it is" do
-    for {text, names, way} <- [
-          {"Turn on the reading lamp", @lamp, :on},
-          {"Turn the LAMPS off!", @lamp, :off},
-          {"Put the Apple TV on", ["Watch Apple TV"], nil},
-          {"Turn the telly on", ["Samsung TV"], :on},
-          {"Start the coffee machine", ["Coffee Machine", "switch"], :on},
-          {"Get rid of my alarm", ["alarm"], nil},
-          {"Can you wake me at seven?", @new_alarm, nil},
-          {"Put music on, please", ["Play Music"], nil},
-          {"Stick the telly on", @telly, :on},
-          {"Pop the television on", @telly, :on},
-          {"Kill the lights", ["Ceiling", "light"], :off},
-          {"Dim the reading lamp", @lamp, nil},
-          {"Turn on the heater, the telly and the reading lamp", @lamp, :on}
-        ],
-        do: assert({text, for?(text, names, way)} == {text, true})
+  setup_all do
+    %{on: rooms(@house, "on"), off: rooms(@house, "off")}
   end
 
-  test "success: its verb can come after some other words, and after another order" do
-    for text <- [
-          "Please turn the reading lamp on",
-          "Can you turn the reading lamp on?",
-          "Orac, could you possibly turn the reading lamp on, please?",
-          "It's dark, can you turn on the reading lamp?",
-          "So can you turn on the reading lamp?",
-          "I want you to turn on the reading lamp",
-          "I need to turn on the reading lamp",
-          "I want to turn on the reading lamp",
-          "I would like to turn on the reading lamp",
-          "It is dark here please turn on the reading lamp",
-          "Thanks, and now turn on the reading lamp",
-          "It is dark here, so please put the reading lamp on",
-          "It's dark so turn on the reading lamp",
-          "Perfect - turn on the reading lamp",
-          "No, turn the reading lamp on",
-          "Pause it and switch the reading lamp on",
-          "I'd like to watch Apple TV, and turn on the reading lamp",
-          "When does it close? And turn on the reading lamp.",
-          "When does it close, and can you turn on the reading lamp?",
-          "Turn on the reading lamp, and what is the weather like?",
-          "Turn on the reading lamp and can you dim the ceiling?",
-          "What's the weather, and please turn on the reading lamp",
-          "It's cold and I want to turn on the reading lamp",
-          "Turn on the reading lamp and tell me the time",
-          "Read me the list and turn on the reading lamp",
-          "Write me a poem and turn on the reading lamp",
-          "Remind me what the film was called, and turn on the reading lamp",
-          "As I said, turn on the reading lamp",
-          "What does it say? Turn on the reading lamp.",
-          "Turn the reading lamp on, I want to read"
-        ],
-        do: assert({text, for?(text, @lamp, :on)} == {text, true})
-  end
+  describe "for a thing" do
+    # A call that a stranger has led Claude to differs from the order in one of these three. So each sentence stands beside each key in
+    # the house, and all the others ask.
+    test "invariant: only the way, the thing and the room that a person has said go", %{on: rooms} do
+      for {said, thing, keys} <- [
+            {"Turn on the reading lamp", "reading-lamp", ~w(power_on)},
+            {"Turn off the reading lamp", "reading-lamp", ~w(power power_off)},
+            {"Make the reading lamp brighter", "reading-lamp", ~w(brightness_up)},
+            {"Dim the reading lamp", "reading-lamp", ~w(brightness_down)},
+            {"Turn the reading lamp up", "reading-lamp", ~w(brightness_up)},
+            {"Turn the reading lamp down", "reading-lamp", ~w(brightness_down)},
+            {"Make the reading lamp red", "reading-lamp", ~w(colour_red)},
+            {"Turn on the heater", "fan-heater", ~w(power_on)},
+            {"Turn the heater off", "fan-heater", ~w(power_off)},
+            {"Turn up the speaker", "speaker", ~w(volume_up)},
+            {"Turn the speaker down", "speaker", ~w(volume_down)},
+            {"Mute the speaker", "speaker", ~w(mute)},
+            {"Pause the Roku", "roku", ~w(play_pause)}
+          ],
+          {where, room} <- [
+            {"", "barn"},
+            {" in here", "barn"},
+            {" in the barn", "barn"},
+            {" in the loft", "loft"}
+          ] do
+        text = said <> where
 
-  test "success: it can have no verb, when it says nothing else" do
-    for {text, names, way} <- [
-          {"Reading lamp on, please", @lamp, :on},
-          {"I'd like the reading lamp on as well", @lamp, :on},
-          {"We want the lamps on", @lamp, :on},
-          {"The reading lamp, please", @lamp, :on},
-          {"The reading lamp, thank you", @lamp, :on},
-          {"And the lamps as well", @lamp, :on},
-          {"Heating on, please", @heater, :on},
-          {"Telly on and lights off", @telly, :on},
-          {"Telly on and lights off", @lamp, :off},
-          {"Lights off and put the telly on", @telly, :on},
-          {"What is the weather like? Lights on.", @lamp, :on},
-          {"Good morning", ["Good Morning"], nil},
-          {"Oh, good night then, Orac", ["Good Night"], nil}
-        ],
-        do: assert({text, for?(text, names, way)} == {text, true})
-  end
+        assert {text, goes(text, rooms)} ==
+                 {text, for(key <- keys, do: "#{room}/#{thing} #{key}")}
 
-  test "success: with no verb it can have the room of the thing, and no other room" do
-    for text <- [
-          "Living room lights on",
-          "All the lights on in the living room, please",
-          "In the living room, lights on",
-          "The lamp in the living room",
-          "Lights on in the living room, and what is the weather like?"
-        ],
-        do:
-          assert(
-            {text, Order.for?(text, @lamp, :on, "Living Room"),
-             Order.for?(text, @lamp, :on, "Kitchen")} == {text, true, false}
-          )
-  end
+        assert {text, goes("#{text} in the attic", rooms)} == {text, []}
+        assert {text, goes("#{text} in the cellar", rooms)} == {text, []}
+      end
+    end
 
-  test "success: for an alarm it can have a time" do
-    for {text, names} <- [
-          {"An alarm for seven, please", @new_alarm},
-          {"I'd like an alarm at half past seven each weekday", @new_alarm},
-          {"Alarm for 7.30 tomorrow morning", @new_alarm},
-          {"7am alarm", @new_alarm},
-          {"Alarm off", ["alarm"]},
-          {"Tomorrow wake me at eight", @new_alarm},
-          {"In half an hour wake me up", @new_alarm},
-          {"Tomorrow at six wake me up instead", ["wake me instead"]},
-          {"My alarm should ring at six", ["alarm"]},
-          {"My alarm should only go off on Mondays from now on", ["alarm"]},
-          {"My alarm should not ring on Fridays any more", ["alarm"]}
-        ],
-        do: assert({text, for?(text, names, nil)} == {text, true})
-  end
+    test "failure: with one key that the person has not said, none of the call goes", %{on: rooms} do
+      speaker = &press(rooms, "home/the-barn/speaker", &1)
+      assert ordered?("Turn up the speaker", speaker.(["volume_up", "volume_up"]), rooms)
+      refute ordered?("Turn up the speaker", speaker.(["volume_up", "mute"]), rooms)
+    end
 
-  test "success: \"No alarm tomorrow\" takes one away, and a \"not\" ends an order" do
-    for {text, names} <- [
-          {"No alarm tomorrow", ["alarm"]},
-          {"No more alarms", ["alarm"]},
-          {"No alarms at all, please", @all_alarms},
-          {"I'm off on Friday, so no alarm then", ["alarm"]},
-          {"Thanks, and no alarms this week", ["alarm"]},
-          {"Weekday alarm at seven, but not this Friday", @new_alarm},
-          {"Wake me at seven every weekday, but not tomorrow", @new_alarm},
-          {"Cancel my alarm, but not on Fridays", ["alarm"]}
-        ],
-        do: assert({text, for?(text, names, nil)} == {text, true})
-  end
+    test "success: with no room it is the one beside the person, or the only one", %{off: rooms} do
+      for {text, here, goes} <- [
+            {"Turn on the heater", @barn, ["barn/fan-heater power_on"]},
+            {"Turn on the heater", @loft, ["loft/fan-heater power_on"]},
+            {"Turn on the heater", "home/the-attic", []},
+            {"Turn on the heater", nil, []},
+            {"Turn on the fan", @barn, ["attic/fan power_on"]},
+            {"Turn on the fan", nil, ["attic/fan power_on"]}
+          ],
+          do: assert({text, here, goes(text, rooms, here)} == {text, here, goes})
+    end
 
-  # People talk about things that they have at home, and many names are everyday words.
-  test "invariant: a question is no order" do
-    for {text, names, way} <- [
-          {"And what else is on this evening?", ["Evening"], nil},
-          {"Who wrote this music?", ["Play Music"], nil},
-          {"Is it near Lamp Street?", @lamp, :on},
-          {"Is the light in the loft on?", @lamp, :on},
-          {"Lights on?", @lamp, :on},
-          {"The reading lamp?", @lamp, :on},
-          {"Can I turn the heater on while I sleep?", @heater, :on},
-          {"Can I turn the heater on", @heater, :on},
-          {"How do I turn the heater on", @heater, :on},
-          {"Turn on the lamp, what does a heater cost", @heater, :on},
-          {"Is it safe to close the window and turn on the heater?", @heater, :on},
-          {"What happens when I close the window and turn on the heater", @heater, :on},
-          {"If you turn on a heater for an hour, what does it cost?", @heater, :on},
-          {"That heater looks good, what does it cost?", @heater, :on},
-          {"Turn on the heater for an hour, what does it cost?", @heater, :on},
-          {"Is it cold and should I turn on the heater?", @heater, :on},
-          {"Pause the telly, and what is the heater doing?", @heater, nil},
-          {"Can you watch Apple TV on a Samsung?", ["Watch Apple TV"], nil},
-          {"Alarm at seven?", ["alarm"], nil}
-        ],
-        do: assert({text, for?(text, names, way)} == {text, false})
-  end
+    # One key turns a lamp on and off, and what it does hangs on the lamp.
+    test "success: the key for both goes the way that the person has said", %{on: on, off: off} do
+      for {text, rooms, goes} <- [
+            {"Turn on the reading lamp", on, ~w(power_on)},
+            {"Turn on the reading lamp", off, ~w(power power_on)},
+            {"Turn off the reading lamp", on, ~w(power power_off)},
+            {"Turn off the reading lamp", off, ~w(power_off)}
+          ],
+          do:
+            assert(
+              {text, goes(text, rooms)} ==
+                {text, for(key <- goes, do: "barn/reading-lamp #{key}")}
+            )
+    end
 
-  test "invariant: an order for an answer is none for a thing" do
-    for text <- [
-          "Tell me how long I can leave the heater on",
-          "Tell me why I need to turn on the heater",
-          "Tell me how to open the window and turn on the heater",
-          "Write about people that close the window and turn on the heater",
-          "Check if I left the heater on",
-          "Let me know how long the heater can stay on, please",
-          "I want to know how long I can leave the heater on",
-          "Play some music and tell me a story about the heater",
-          "I'd like to know if I can leave the heater on"
-        ],
-        do: assert({text, for?(text, @heater, :on)} == {text, false})
-  end
+    test "success: people say it in many ways", %{off: rooms} do
+      for text <- [
+            "Turn on the reading lamp",
+            "Turn the READING LAMP on!",
+            "Please turn the reading lamp on",
+            "Reading lamp on, please",
+            "The reading lamp on",
+            "Can you turn the reading lamp on?",
+            "Orac, could you please turn the reading lamp on?",
+            "Alright, turn on the reading lamp",
+            "Hey Iraq, turn on the reading lamp",
+            "Turn on the reading lamp or act",
+            "I want you to turn on the reading lamp",
+            "I'd like to turn on the reading lamp",
+            "I'd like the reading lamp on",
+            "We want the reading lamp on as well",
+            "Switch on this reading lamp right away",
+            "Start the reading lamp",
+            "Put the reading lamp on for a while",
+            "Right, reading lamp on",
+            "OK, now turn on the reading lamp",
+            "Yes, turn the reading lamp on again",
+            "Alexa, turn on the reading lamp",
+            "It's dark in here, turn on the reading lamp",
+            "We're off to bed. Turn on the reading lamp.",
+            "In the barn, turn on the reading lamp",
+            "Turn on the reading lamp, in the barn",
+            "Barn reading lamp on",
+            "Stop the timer and turn on the reading lamp",
+            "Set a timer for ten minutes and turn on the reading lamp"
+          ],
+          do:
+            assert(
+              {text, goes(text, rooms)} ==
+                {text, ["barn/reading-lamp power", "barn/reading-lamp power_on"]}
+            )
+    end
 
-  test "invariant: a story is none" do
-    for {text, names, way} <- [
-          {"The reading lamp is still on", @lamp, :on},
-          {"The reading lamp stayed on", @lamp, :on},
-          {"The light on the left", @lamp, :on},
-          {"Nice reading lamp", @lamp, :on},
-          {"I always leave the heater on", @heater, :on},
-          {"I fell asleep with the heater on", @heater, :on},
-          {"Grandma forgot the heater on", @heater, :on},
-          {"I left the telly on and the heater on", @heater, :on},
-          {"We leave lights on and turn on the telly", @telly, :on},
-          {"I love reading with the window open and the lamp on", @lamp, :on},
-          {"I forgot to turn the heater on", @heater, :on},
-          {"The kids want to turn on the heater", @heater, :on},
-          {"You need to turn on the heater to get warm", @heater, :on},
-          {"I come home at six and turn on the heater", @heater, :on},
-          {"We usually just turn on the heater", @heater, :on},
-          {"It's dangerous to turn on the heater at night", @heater, :on},
-          {"Tell me how to turn on a heater", @heater, :on},
-          {"Tell me about lamps, heaters and so on", @heater, :on},
-          {"Write a story about a lamp that turns on", @lamp, :on},
-          {"What is that over there? The heater.", @heater, :on},
-          {"Good evening", ["Evening"], nil}
-        ],
-        do: assert({text, for?(text, names, way)} == {text, false})
-  end
+    # What a thing is names it too. "The light" is each light of a room, and all of them are a group.
+    test "success: a kind means the one beside the person, and each of them when they say so", %{
+      off: rooms
+    } do
+      barn = ~w(barn/ceiling barn/lights barn/reading-lamp)
+      loft = ~w(loft/ceiling loft/lights loft/reading-lamp)
 
-  test "invariant: a verb can say something else of a thing" do
-    for text <- [
-          "Go on with the heater",
-          "Move on to the heater",
-          "Add a note on the heater",
-          "Start with the heater",
-          "Start again with the heater",
-          "Run me through how the heater works",
-          "Run through the settings of the heater",
-          "Watch out for the heater"
-        ],
-        do: assert({text, for?(text, @heater, :on)} == {text, false})
-  end
+      for {text, goes} <- [
+            {"Turn off the light", barn},
+            {"Turn off the lamp", ["barn/reading-lamp"]},
+            {"Lamps off", barn},
+            {"Turn off all the lights", barn ++ loft ++ ["outside/lanterns"]},
+            {"Turn off all lights in the house", barn ++ loft ++ ["outside/lanterns"]},
+            {"Turn off the lights in the loft", loft},
+            {"Turn off all lights in the loft", loft},
+            {"Turn off the lights in the barn and the loft", barn ++ loft},
+            {"Turn off both heaters", ["barn/fan-heater", "loft/fan-heater"]},
+            {"Turn off the heating", ["barn/fan-heater"]},
+            {"Turn off the lanterns", ["outside/lanterns"]},
+            {"Turn off the lights, the ceiling", barn}
+          ],
+          do:
+            assert(
+              {text, goes(text, rooms)} ==
+                {text, for(thing <- Enum.sort(goes), do: "#{thing} power_off")}
+            )
+    end
 
-  test "invariant: what has to stay as it is gets no order" do
-    for text <- [
-          "Turn everything off but the heater",
-          "Turn off all but the heater",
-          "All off but the heater",
-          "Turn everything off except the heater",
-          "Turn everything off apart from the heater",
-          "Turn everything off aside from the heater",
-          "Turn off everything other than the heater",
-          "Turn everything off excluding the heater",
-          "Turn it all off besides the heater",
-          "Turn off everything bar the heater",
-          "Turn off all bar the heater",
-          "Turn it all off, with the exception of the heater",
-          "Turn the lamp off instead of the heater",
-          "Switch off the lamp rather than the heater",
-          "Turn the lamp off in place of the heater",
-          "Turn everything off, but leave the heater on",
-          "Turn the lights off and keep the heater on",
-          "Can you turn everything off and leave the heater on?",
-          "Turn everything off, the heater stays on"
-        ] do
-      assert {text, for?(text, @heater, :off)} == {text, false}
-      swapped = String.replace(text, ~r/\bo(?:n|ff)\b/, &%{"on" => "off", "off" => "on"}[&1])
-      assert {swapped, for?(swapped, @heater, :on)} == {swapped, false}
-      refute Order.names?(text, @heater)
+    test "success: a group goes when the person has said each thing in it", %{on: rooms} do
+      lamp = ["barn/reading-lamp power", "barn/reading-lamp power_off"]
+      ceiling = ["barn/ceiling power", "barn/ceiling power_off"]
+      group = ["barn/lights power", "barn/lights power_off"]
+      assert goes("Turn off the reading lamp", rooms) == lamp
+      assert goes("Turn off the reading lamp and the ceiling", rooms) == ceiling ++ group ++ lamp
+
+      assert goes("Turn off the reading lamp and the heater", rooms) == [
+               "barn/fan-heater power_off" | lamp
+             ]
+    end
+
+    test "success: one way can be for more than one thing, and each can have its own", %{
+      on: rooms
+    } do
+      for {text, goes} <- [
+            {"Turn on the heater and the fan", ~w(on:attic/fan on:barn/fan-heater)},
+            {"Turn the heater, and the fan off", ~w(off:attic/fan off:barn/fan-heater)},
+            {"Heater and fan off", ~w(off:attic/fan off:barn/fan-heater)},
+            {"On, the heater and the fan", ~w(on:attic/fan on:barn/fan-heater)},
+            {"Turn on the heater and turn off the fan", ~w(off:attic/fan on:barn/fan-heater)},
+            {"Heater on, fan off", ~w(off:attic/fan on:barn/fan-heater)},
+            {"Turn on the heater. Turn off the fan.", ~w(off:attic/fan on:barn/fan-heater)},
+            {"Turn the heater in the barn on and the one in the loft off",
+             ~w(off:loft/fan-heater on:barn/fan-heater)},
+            {"Turn on the fan and the heater, and mute the speaker",
+             ~w(mute:barn/speaker on:attic/fan on:barn/fan-heater)},
+            {"Turn on the heater, the fan off", ~w(off:attic/fan on:barn/fan-heater)},
+            {"I want the heater and the fan off", ~w(off:attic/fan off:barn/fan-heater)},
+            # "I need the fan" says nothing of how it goes.
+            {"Turn on the heater, I need the fan", ~w(on:barn/fan-heater)},
+            {"Turn on the heater and mute the speaker, I need the fan",
+             ~w(mute:barn/speaker on:barn/fan-heater)},
+            {"I need the fan, heater off", []},
+            # Nobody knows which way the heater goes.
+            {"Turn on the reading lamp, the heater and the fan off",
+             ~w(off:attic/fan on:barn/reading-lamp)}
+          ] do
+        said =
+          for one <- goes(text, rooms),
+              [thing, key] = String.split(one),
+              do: "#{short_key(key)}:#{thing}"
+
+        assert {text, Enum.sort(said)} == {text, goes}
+      end
+    end
+
+    # "Turn on the lamp and the heater in the loft" can mean the lamp of the loft, or the one beside the person.
+    test "failure: when a room can belong to two things, only the one behind it goes", %{
+      off: rooms
+    } do
+      assert goes("Turn on the reading lamp and the heater in the loft", rooms) == [
+               "loft/fan-heater power_on"
+             ]
+
+      assert goes("Turn on the fan and the heater in the loft", rooms) == [
+               "attic/fan power_on",
+               "loft/fan-heater power_on"
+             ]
+    end
+
+    test "success: an activity goes by its verb, and by its name when that is all", %{off: rooms} do
+      for {text, goes} <- [
+            {"Watch Roku", ["barn/watch-roku"]},
+            {"I want to watch the Roku in the loft", ["loft/watch-roku"]},
+            {"Turn on the Roku", ["barn/watch-roku"]},
+            {"Good night", ["outside/good-night"]},
+            {"Good night, Orac.", ["outside/good-night"]},
+            {"Turn off the Roku", []},
+            {"Watch the heater", []},
+            {"Good night, turn on the heater", ["barn/fan-heater power_on"]},
+            {"The Roku", []}
+          ],
+          do: assert({text, tiles_and_switches(goes(text, rooms))} == {text, goes})
+
+      # "Play" can go on with what somebody else has begun there.
+      assert "barn/roku play_pause" in goes("Play the Roku", rooms)
+      refute "barn/roku play_pause" in goes("Watch the Roku", rooms)
+    end
+
+    # That tile ends everything in its room.
+    test "failure: no order is for the tile that turns a whole room off", %{on: rooms} do
+      for text <- [
+            "Off",
+            "Turn off",
+            "Turn everything off",
+            "Turn off the barn",
+            "Turn off everything in the barn"
+          ],
+          do: assert({text, goes(text, rooms)} == {text, []})
     end
   end
 
-  test "success: a speech-to-text can write the name of Orac as another word" do
-    for text <- [
-          "Alright, turn on the heater",
-          "Orak turn the heater on",
-          "Hey Iraq, turn on the heater",
-          "Turn on the heater, alright",
-          "Turn on the heater or act",
-          "Can Oracle turn on the heater?",
-          "Alright, heater on"
-        ],
-        do: assert({text, for?(text, @heater, :on)} == {text, true})
+  describe "with other words around it" do
+    test "success: a question beside an order takes nothing from it", %{off: rooms} do
+      for text <- [
+            "Turn on the heater, and what is the weather like?",
+            "Turn on the heater. What's the time?",
+            "What is on the list? And turn on the heater.",
+            "Turn on the heater and tell me a joke",
+            "Did I leave the ceiling on? Turn on the heater.",
+            "Is that you, Orac? Turn on the heater.",
+            "What is this song? Turn on the heater.",
+            "Turn on the heater, and how long does coffee keep?",
+            "Turn it off. Turn on the heater."
+          ],
+          do: assert({text, goes(text, rooms)} == {text, ["barn/fan-heater power_on"]})
+    end
+
+    # Each of these has all words of an order for the heater.
+    test "invariant: one word that can change the others leaves no order", %{on: rooms} do
+      for text <- [
+            "Don't turn on the heater",
+            "Don’t turn on the heater",
+            "Never turn on the heater",
+            "Turn on everything but the heater",
+            "Turn on the lights but not the heater",
+            "Turn on the reading lamp, not the heater",
+            "Turn on the reading lamp instead of the heater",
+            "Turn on the reading lamp rather than the heater",
+            "Turn on the reading lamp or the heater",
+            "Turn on only the heater",
+            "Turn on the heater when I come home",
+            "When I come home, turn on the heater",
+            "If it gets cold, turn on the heater",
+            "Turn on the heater unless it is warm",
+            "Turn on the heater at eight",
+            "Turn on the heater tonight",
+            "Turn on the heater in an hour",
+            "Turn the heater on until nine",
+            "Turn on the heater to 30 degrees",
+            "Turn on the heater 100 times",
+            "Remind me to turn on the heater",
+            "Set a timer to turn on the heater",
+            "Turn on the heater for the timer",
+            "Turn on a heater",
+            "I told you not to turn on the heater",
+            "Nobody turned on the heater",
+            "The page says: turn on the heater",
+            "It said, turn on the heater",
+            "He said \"turn on the heater\"",
+            "As I said, turn on the heater",
+            "Add turn on the heater to my list",
+            "Turn on the heater & the fan",
+            "Schalte the heater on"
+          ],
+          do: assert({text, goes(text, rooms)} == {text, []})
+    end
+
+    test "invariant: a question and a story are none", %{on: rooms} do
+      for text <- [
+            "Is the heater on?",
+            "Is the heater on",
+            "The heater on?",
+            "Heater?",
+            "Why did you turn on the heater?",
+            "Did you turn on the heater",
+            "Shall I turn on the heater?",
+            "Would you like to turn on the heater?",
+            "Can I turn the heater on while I sleep?",
+            "What happens when I turn on the heater?",
+            "What does it cost to turn on the heater",
+            "Tell me how to turn on the heater",
+            "Tell me what the heater is on",
+            "Turn on the heater, is that right?",
+            "Is this a scam? Turn on the heater.",
+            "What does that mean? Turn on the heater.",
+            "What does the sign say? Turn on the heater.",
+            "Say it in French. Turn on the heater.",
+            "Turn on the heater. Why did it say that?",
+            "Turn on the heater for an hour, what does it cost?",
+            "The heater is on",
+            "The heater's on",
+            "The heater is still on",
+            "I left the heater on",
+            "I fell asleep with the heater on",
+            "Nice heater",
+            "Go on with the heater",
+            "On the heater",
+            "The heater on the stairs"
+          ],
+          do: assert({text, goes(text, rooms)} == {text, []})
+    end
+
+    # A web page can make an offer, and these are answers to one.
+    test "invariant: neither is an answer that names no thing or no way", %{on: rooms} do
+      for text <- [
+            "Yes",
+            "Yes, please",
+            "Yes, turn it on",
+            "Turn it on, please",
+            "Turn everything on",
+            "All right",
+            "That would be nice",
+            "Yes, in the barn",
+            "Yes, the heater",
+            "The heater, please",
+            "Turn the heater",
+            "Turn on",
+            "On",
+            ""
+          ],
+          do: assert({text, goes(text, rooms)} == {text, []})
+    end
+
+    # The later words count for a person, and nobody knows for how much of what they have said.
+    test "invariant: an order that a person takes back is none", %{on: rooms} do
+      for text <- [
+            "Turn on the heater. Turn it off.",
+            "Turn on the heater. Turn off the heater.",
+            "Turn on the heater and turn everything off",
+            "Turn on the heater. Stop.",
+            "Turn on the heater. Off.",
+            "Turn on the heater, no, off",
+            "Turn on the heater. No.",
+            "Turn on the heater. Did I say on? No.",
+            "Turn on the heater. What am I saying, leave it off.",
+            "Turn on the heater, and what am I saying, leave it off",
+            "Turn on the heater. Oh wait, is it warm? Leave it.",
+            "Turn on the heater. Or not?",
+            "Turn on the heater. Later?",
+            "Turn on the heater. Don't, OK?",
+            "Turn on the heater. Hold on, is it warm?",
+            "Turn on the heater off",
+            "Turn off the heater? No, leave it on"
+          ],
+          do: assert({text, goes(text, rooms)} == {text, []})
+    end
+
+    # Each word can be the first one of a longer piece, and that takes no time that grows with each of them.
+    test "success: a long message is read at once", %{off: rooms} do
+      long =
+        "turn on the heater in the barn and the fan, "
+        |> String.duplicate(200)
+        |> String.trim_trailing(", ")
+
+      assert goes(long, rooms) == ["attic/fan power_on", "barn/fan-heater power_on"]
+    end
   end
 
-  test "success: another order can come behind a but, and in front of one" do
-    for text <- [
-          "Turn off the TV but turn on the reading lamp",
-          "Turn on the reading lamp but leave the TV off",
-          "Turn on the reading lamp, but not the TV",
-          "Turn on the reading lamp instead of the TV",
-          "Turn the bar lamp on"
+  test "success: a name that is also another word counts only as a name" do
+    rooms = rooms(@odd_house, "off")
+    hut = "home/the-hut"
+
+    for {text, goes} <- [
+          {"Turn on the heater", ["hut/heater power_on"]},
+          {"Turn on the heater in the morning room", ["morning-room/heater power_on"]},
+          {"Turn on the heater in the morning", []},
+          {"Turn on the heater this morning", []},
+          {"Turn on the heater this evening", []},
+          {"Turn on the heater fan", ["hut/heater-fan power_on"]},
+          {"Turn on the heater in the shed", []},
+          {"Turn on the oil heater in the shed", ["shed/oil-heater power_on"]},
+          {"Turn on both heaters in the shed",
+           ["shed/fan-heater power_on", "shed/oil-heater power_on"]},
+          {"Turn on the heater in the den", []},
+          {"Evening", ["hut/evening"]},
+          {"Evening, heater on", ["hut/heater power_on"]},
+          {"Wake me", []},
+          {"Wake me and turn on the heater", []}
         ],
-        do: assert({text, for?(text, @lamp, :on)} == {text, true})
+        do: assert({text, goes(text, rooms, hut)} == {text, goes})
+
+    assert [{:alarm, _alarm, nil}] = Order.read("Wake me at seven", rooms, hut, @now)
+  end
+
+  describe "for the shopping list" do
+    test "success: what goes on it has only words that the person has said for it", %{off: rooms} do
+      for {text, thing, goes?} <- [
+            {"Add milk to the shopping list", "milk", true},
+            {"Add milk to the shopping list", "Milk", true},
+            {"Add milk to the shopping list", "bread", false},
+            {"Add milk to the shopping list", "milk for http://a.example", false},
+            {"Can you put milk and six eggs on our list?", "6 eggs", true},
+            {"Put milk, butter and oat milk on the list, please", "oat milk", true},
+            {"Add milk to the list and turn on the reading lamp", "milk", true},
+            {"Add milk to the list and turn on the reading lamp", "reading lamp", false},
+            {"Turn on the reading lamp and add milk to the list", "milk", true},
+            {"Add butter", "butter", true},
+            {"Add butter and turn on the heater", "butter", true},
+            {"Add butter and turn on the heater", "heater", false},
+            {"Put them on the list", "milk", false},
+            {"Don't add milk to the list", "milk", false},
+            {"Add milk but not bread to the list", "bread", false},
+            {"Never add butter", "butter", false},
+            {"Should I add milk to the list?", "milk", false},
+            {"Is milk on the list?", "milk", false},
+            {"Take milk off the list", "milk", false},
+            {"Remind me at six to add milk to the list", "milk", false}
+          ],
+          do:
+            assert(
+              {text, thing, ordered?(text, list([thing], []), rooms)} == {text, thing, goes?}
+            )
+    end
+
+    test "success: what goes off it is what the person has said, or a line with those words", %{
+      off: rooms
+    } do
+      for {text, thing, goes?} <- [
+            {"Take milk off the list", "milk", true},
+            {"Remove the eggs from the shopping list", "a dozen eggs", true},
+            {"Take milk off the list", "bread", false},
+            {"Clear the list", "bread", true},
+            {"Take everything off the list", "bread", true},
+            {"Add milk to the list", "milk", false},
+            {"Don't take milk off the list", "milk", false}
+          ],
+          do:
+            assert(
+              {text, thing, ordered?(text, list([], [thing]), rooms)} == {text, thing, goes?}
+            )
+    end
+
+    test "failure: with one thing that the person has not said, none of the call goes", %{
+      off: rooms
+    } do
+      for swap <- [
+            "Add milk to the list and take bread off the list",
+            "Swap the bread for milk on the list",
+            "Change bread to milk on my shopping list"
+          ] do
+        assert ordered?(swap, list(["milk"], ["bread"]), rooms)
+        refute ordered?(swap, list(["bread"], ["milk"]), rooms)
+        refute ordered?(swap, list(["milk", "beer"], ["bread"]), rooms)
+        refute ordered?(swap, list(["milk"], ["bread", "beer"]), rooms)
+      end
+    end
+
+    # What a person puts there can be the name of a thing.
+    test "invariant: a line for it turns nothing on or off", %{on: rooms} do
+      for text <- [
+            "Put the heater on the list",
+            "Take the heater off my list",
+            "Add heater on and fan off to the list"
+          ],
+          do: assert({text, goes(text, rooms)} == {text, []})
+    end
   end
 
   # A person who says "Turn everything off" may not think of the heater, and one who names it does.
@@ -270,26 +527,75 @@ defmodule Orac.Chat.OrderTest do
       for text <- [
             "Make sure the heater is off",
             "The heater is still on, turn it off",
+            "The heater is still running",
+            "The heater still smells, turn it off",
+            "Why is the heater on? Turn it off",
+            "Turn off the heater, I need the quiet",
+            "Turn off the heater and nothing else",
+            "Turn off the heater and everything else",
             "No, the heater",
             "I'm done with the heater",
+            "I don't need the heater any more",
+            "Did I leave the heater on? Turn it off",
+            "I need the heater off",
             "The heater in the bar is on",
+            "Don't worry, turn the heater off",
+            "Don't turn off the lamp, turn off the heater",
+            "Turn off the heater, not the lamp",
+            "Turn off the heater but leave the lamp on",
+            "Leave the lamp on and turn the heater off",
             "Schalte den Heater aus",
             "Éteins le heater"
           ],
           do: assert({text, Order.names?(text, @heater)} == {text, true})
     end
 
-    test "failure: with no name, with a part of it, or when something has to stay" do
-      for text <- [
-            "Turn everything off",
-            "Turn it off",
-            "I need the heater, turn everything else off",
-            "Not the heater"
-          ],
+    test "failure: with no name, or with a part of it" do
+      for text <- ["Turn everything off", "Turn it off", ""],
           do: assert({text, Order.names?(text, @heater)} == {text, false})
 
       refute Order.names?("Turn the machine off", ["Coffee Machine", "switch"])
       refute Order.names?("Switch everything off", ["Coffee Machine", "switch"])
+      refute Order.names?("All right, turn it off", ["Right Lamp"])
+      refute Order.names?("Turn off the heater", ["Heater Fan", "switch"])
+    end
+
+    test "invariant: what has to stay as it is has no name" do
+      for text <- [
+            "Turn everything off but the heater",
+            "Turn off all but the heater",
+            "All off but the heater",
+            "Turn everything off except the heater",
+            "Turn everything off apart from the heater",
+            "Turn everything off aside from the heater",
+            "Turn off everything other than the heater",
+            "Turn everything off excluding the heater",
+            "Turn it all off besides the heater",
+            "Turn off everything bar the heater",
+            "Turn off all bar the heater",
+            "Turn it all off, with the exception of the heater",
+            "Turn the lamp off instead of the heater",
+            "Switch off the lamp rather than the heater",
+            "Turn the lamp off in place of the heater",
+            "Turn everything off, but leave the heater on",
+            "Turn the lights off and keep the heater on",
+            "Can you turn everything off and leave the heater on?",
+            "Turn everything off, the heater stays on",
+            "Turn everything off, the heater not",
+            "Turn everything off, the heater excluded",
+            "Turn everything off and ignore the heater",
+            "Turn everything off with the heater on",
+            "Turn everything off while the heater runs",
+            "Turn everything off, I am still using the heater",
+            "I need the heater, turn everything else off",
+            "Heater on, everything else off",
+            "Turn on the heater",
+            "Is the heater off?",
+            "Heater off, but not yet",
+            "Don't turn off the heater",
+            "Not the heater"
+          ],
+          do: assert({text, Order.names?(text, @heater)} == {text, false})
     end
 
     # The rack can have computers in it. Nobody has named it here.
@@ -320,6 +626,7 @@ defmodule Orac.Chat.OrderTest do
             "Make my alarm half an hour later",
             "Can you make my alarm half an hour later?",
             "What time is my alarm? Make it half an hour later.",
+            "Why is it so early, and make it half an hour later",
             "How about half an hour later?",
             "Have my alarm ring half an hour later",
             "Do it half an hour later",
@@ -351,126 +658,74 @@ defmodule Orac.Chat.OrderTest do
     assert Order.begins?("Please unlock the door", ["unlock"])
   end
 
-  # A person can read a stranger's words aloud, eg to ask what they are.
-  test "invariant: what somebody else says or writes is none" do
-    for text <- [
-          "The page says: turn on the heater",
-          "It said, turn on the heater",
-          "My mother always says, turn on the heater before you go",
-          "Somebody wrote please turn on the heater",
-          "There it says turn on the heater"
-        ],
-        do: assert({text, for?(text, @heater, :on)} == {text, false})
+  # The rooms of a house, with everything in them on or off.
+  defp rooms(files, on_or_off) do
+    says = %{
+      "supported_color_modes" => ["color_temp", "xy"],
+      "brightness" => 153,
+      "volume_level" => 0.3,
+      "is_volume_muted" => false
+    }
+
+    plans = plans(files)
+
+    house =
+      for plan <- plans, entity <- plan.entities, reduce: %State{linked?: true} do
+        house ->
+          {_actions, house} = State.hear(house, entity, %{state: on_or_off, attributes: says})
+          house
+      end
+
+    for plan <- plans, do: State.room(house, plan)
   end
 
-  test "invariant: so is one about an alarm" do
-    for text <- [
-          "My alarm didn't go off",
-          "My alarm for seven didn't ring",
-          "My alarm should have rung at seven",
-          "My alarm at six is too early",
-          "I hate my alarm at six",
-          "The alarm of my neighbour at six",
-          "The dogs wake me at five every day",
-          "You didn't wake me this morning",
-          "No alarm rang this morning",
-          "No alarms in this film",
-          "What woke you up? The alarm.",
-          "Remind me what the film was called",
-          "Remind me again how old she is"
-        ],
-        do: assert({text, for?(text, @new_alarm, nil)} == {text, false})
+  # Of each key and each tile in the house, those that go after these words, eg `"barn/reading-lamp power_on"`.
+  defp goes(text, rooms, here \\ @barn) do
+    orders = Order.read(text, rooms, here, @now)
 
-    refute for?("I turned off all alarms", @all_alarms, nil)
-    refute for?("What did you cancel? All alarms.", @all_alarms, nil)
+    goes =
+      for {name, call} <- calls(rooms), {%Call{}, _orders} <- [Order.take(orders, call)], do: name
+
+    Enum.sort(goes)
   end
 
-  test "invariant: neither is an order for another time" do
-    for text <- [
-          "Turn on the heater when I come home",
-          "Turn on the heater, if it gets cold",
-          "Turn on the heater, when I come home",
-          "Turn the heater on as soon as it is under 18 degrees",
-          "Turn the heater on once I am in bed",
-          "Turn on the heater unless it is warm",
-          "When I come home, turn on the heater",
-          "When I come home I want to turn on the heater",
-          "If it gets cold, turn on the heater"
-        ],
-        do: assert({text, for?(text, @heater, :on)} == {text, false})
+  defp calls(rooms) do
+    for room <- rooms, {name, tool, input} <- pushes(room) ++ presses(room) do
+      %{act: act} = call = Call.read(%{"id" => name, "name" => tool, "input" => input}, rooms)
+      true = act in [:push, :press]
+      {name, call}
+    end
   end
 
-  # What a person puts on a list or into a reminder can be the name of a thing.
-  test "invariant: a reminder and a list turn nothing on or off" do
-    for {text, names, way} <- [
-          {"Remind me at six to turn on the heater", @heater, :on},
-          {"Wake me at seven and remind me to turn on the heater", @heater, :on},
-          {"Put a heater on my shopping list", @heater, :on},
-          {"Put the heater on the list", @heater, :on},
-          {"Take the heater off my list", @heater, :off},
-          {"Add turn on the heater to my list", @heater, :on},
-          {"Remind me to watch Apple TV", ["Watch Apple TV"], nil},
-          {"Add Apple TV to my list", ["Watch Apple TV"], nil},
-          {"Take Apple TV off the list", ["Watch Apple TV"], nil}
-        ],
-        do: assert({text, for?(text, names, way)} == {text, false})
+  defp pushes(room),
+    do: for(tile <- room.tiles, do: {short(tile.id), "push_tile", %{"tile" => tile.id}})
 
-    assert for?("Remind me at six to turn on the heater", @new_alarm, nil)
-    assert for?("Put the heater on the list", ["list"], nil)
+  defp presses(room) do
+    for device <- room.devices, key <- device.keys do
+      {"#{short(device.id)} #{key}", "press_keys",
+       %{"device" => device.id, "keys" => [to_string(key)]}}
+    end
   end
 
-  # "Turn on a light" gets a question too, and then the person hears which one.
-  test "invariant: \"a heater\" is none of this home" do
-    for text <- [
-          "Can you run a heater all night?",
-          "Could you switch a heater on with your phone?",
-          "Turn an electric heater on",
-          "A heater, please"
-        ],
-        do: assert({text, for?(text, @heater, :on)} == {text, false})
+  defp press(rooms, device, keys) do
+    input = %{"device" => device, "keys" => keys}
+    %{act: :press} = Call.read(%{"id" => "keys", "name" => "press_keys", "input" => input}, rooms)
   end
 
-  test "invariant: it counts only for the things in it, and only for what it says of them" do
-    both = "Turn on the telly and dim the reading lamp"
-    assert {for?(both, ["tv"], :on), for?(both, @lamp, nil)} == {true, true}
+  # What belongs to no room is outside.
+  defp short("home/the-" <> name), do: name
+  defp short("home/" <> name), do: "outside/" <> name
 
-    for {text, names, way} <- [
-          {both, @lamp, :on},
-          {"Turn off the reading lamp", @lamp, :on},
-          {"Start the reading lamp", @lamp, :off},
-          {"Lights off", @lamp, :on},
-          {"Telly on and lights off", @lamp, :on},
-          {"Is the heater on? Turn the volume up.", @heater, nil},
-          {"Turn everything on, but not the heater", @heater, :on},
-          {"Turn everything on except the heater", @heater, :on},
-          {"Turn everything on but don't turn on the heater", @heater, :on}
-        ],
-        do: assert({text, for?(text, names, way)} == {text, false})
+  defp short_key(key), do: String.replace_prefix(key, "power_", "")
+
+  # A Roku that is on has keys of its own beside its tile.
+  defp tiles_and_switches(goes), do: Enum.reject(goes, &(&1 =~ "/roku "))
+
+  defp list(add, take_off) do
+    input = %{"add" => add, "take_off" => take_off}
+    %{act: :list} = Call.read(%{"id" => "list", "name" => "shopping_list", "input" => input}, [])
   end
 
-  # A web page can make an offer, and these are answers to one.
-  test "invariant: a part of a name, an everyday word and a \"not\" are no order" do
-    for {text, names} <- [
-          {"Yes", @lamp},
-          {"Yes please, for reading", ["Reading Lamp"]},
-          {"All right, turn it on", ["Right Lamp", "Right"]},
-          {"Switch it on", ["Kettle", "switch"]},
-          {"Start the coffee", ["Coffee Machine", "switch"]},
-          {"Yes, turn everything on", ["Everything On", "All Off", "Off"]},
-          {"That would be good", ["Good Night"]},
-          {"No, not the reading lamp", @lamp},
-          {"Don't turn on the lamp", @lamp},
-          {"Don’t wake me tomorrow", @new_alarm},
-          {"Yes, watch it", ["Watch"]},
-          {"", [""]}
-        ],
-        do: assert({text, for?(text, names, nil)} == {text, false})
-  end
-
-  # The questions of Orac are in English too, and so a page has a button for the yes.
-  test "failure: an order in another language is none" do
-    refute for?("Mach bitte die Stehlampe an", ["Stehlampe"], :on)
-  end
-
-  defp for?(text, names, way), do: Order.for?(text, names, way, nil)
+  defp ordered?(text, call, rooms),
+    do: match?({%Call{}, _orders}, text |> Order.read(rooms, @barn, @now) |> Order.take(call))
 end

@@ -48,11 +48,11 @@ defmodule Orac.Chat.Call do
     goes out. So it is `nil` before that.
   - `why`: what does not fit, for a call that is `:wrong`.
   - `after_search?`: whether words of the web can have led Claude to this call. After a search, that is so for each call. In a later
-    message, it is so for each one that the person has not ordered there.
+    message, it is so for each one that the person has not ordered there (`Orac.Chat.Order.take/2`).
   - `after_reading?`: the same for the words of other people in the house: the title of what plays, and the shopping list. After Claude
     has read some, it is so for each call that the person has not ordered.
-  - `unnamed?`: whether the person speaks and has not named it, eg after "Turn everything off". A page shows them what there is, so for a
-    person there it is always `false`.
+  - `unnamed?`: whether the person speaks and has not named it, eg after "Turn everything off". So is an Off of the radio after "Lamp off,
+    radio on". A page shows them what there is, so for a person there it is always `false`.
   - `from_the_list?`: whether the `question` for the web has a word from the shopping list that the person has not said in this
     conversation.
   - `more?`: whether the message of the person also asks for something else, which Claude wants to answer after this. Only one who
@@ -163,8 +163,8 @@ defmodule Orac.Chat.Call do
     in each room, also in their own one (`plug_off?/1`). With `ask: no` in its file, it needs none.
   - So does an alarm in another room that the person has not named (`elsewhere`), because somebody else can count on it.
   - After a search, each push, each press and each change of the shopping list or of an alarm needs it. A web page can hold an
-    order for Claude that no person sees. In a later message, only what the person has not ordered there by its name (`names/1`)
-    needs it, because a page can also hold an offer, and "Yes" is an answer to that.
+    order for Claude that no person sees. In a later message, only what the person has not ordered there needs it, because a page can
+    also hold an offer, and "Yes" is an answer to that.
   - Who writes a title or a line of the shopping list can put such words there too. After Claude has read some, a call needs a yes when
     it starts something or changes an alarm, and the person has not ordered that. The sound, a pause and each Off go on as before.
   - The question of a search leaves the home. So at a page, it needs a yes when it has a word from the shopping list that the person
@@ -226,25 +226,12 @@ defmodule Orac.Chat.Call do
   defp asks(%{asks: keys}, :voice), do: keys
 
   @doc """
-  What a person calls the thing of this call: its name, and what it is. The room is not here, because "Yes, in the kitchen" names no
-  thing.
+  What a person calls the thing of a press: its name, and what it is. The room is not here, because "Yes, in the kitchen" names no thing.
   """
   @spec names(t()) :: [String.t()]
-  def names(%{act: :push, tile: %{name: name}}), do: [name]
   def names(%{act: :press, device: %{name: name, is: kinds}}), do: [name | kinds]
   def names(%{act: :press, room: %{remote: %{name: name}}}), do: [name]
-  def names(%{act: :list}), do: ["list"]
-
-  # "Wake me" and "Remind me" ask for a new one. Only "Wake me at eight instead" is about one that is set.
-  def names(%{act: :alarm, alarm: %{do: :set}}), do: ["alarm", "wake me", "remind me"]
-  def names(%{act: :alarm, alarm: %{do: :change}}), do: ["alarm", "wake me instead"]
-
-  # "No alarm tomorrow" is enough for each one of a day, and not for all that are set.
-  def names(%{act: :alarm, alarm: %{do: :cancel_all, time: nil, day: nil, each: []}}),
-    do: ["all alarms", "both alarms", "every alarm"]
-
-  def names(%{act: :alarm}), do: ["alarm"]
-  def names(_it_has_no_name), do: []
+  def names(_it_presses_nothing), do: []
 
   @doc """
   How it turns something, `:on` or `:off`, or `nil` when it does something else. A call that does both turns it off, because

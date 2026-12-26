@@ -2344,6 +2344,7 @@ defmodule Orac.VoiceTest do
          context do
       for words <- [
             "Turn everything off but the router",
+            "Lamp off, router on please",
             "Switch everything off",
             "Turn off all the plugs"
           ] do

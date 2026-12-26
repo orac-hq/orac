@@ -31,6 +31,8 @@ defmodule Orac.Chat.Turn do
     :person,
     :messages,
     :said,
+    :said_at,
+    :orders,
     said_before: [],
     after_search?: false,
     has_read?: false,
@@ -61,7 +63,9 @@ defmodule Orac.Chat.Turn do
   - `before`: the conversation before this message.
   - `person`: who said it, and in which room.
   - `messages`: the conversation as it goes to Claude.
-  - `said`: the words of the person. `said_before` has their messages before this one, in the same conversation.
+  - `said`: the words of the person, and `said_at` is when that was, by the clock of the house. `said_before` has their messages before
+    this one, in the same conversation.
+  - `orders`: what these words order, and what Claude has done of it. It is `nil` until the first answer with calls.
   - `after_search?`: whether an answer before them was from the web.
   - `has_read?`: whether Claude has read words of other people in this conversation: the title of what plays, or the shopping list.
     `on_the_list` has the things that Claude has read on that list.
@@ -85,6 +89,8 @@ defmodule Orac.Chat.Turn do
           person: Call.person(),
           messages: [map()],
           said: String.t() | nil,
+          said_at: NaiveDateTime.t() | nil,
+          orders: [Order.t()] | nil,
           said_before: [String.t()],
           after_search?: boolean(),
           has_read?: boolean(),
@@ -121,7 +127,8 @@ defmodule Orac.Chat.Turn do
   @doc "Takes in an answer that has calls."
   @spec take(t(), [map()], [Room.t()]) :: t()
   def take(turn, content, rooms) do
-    calls = for %{"type" => "tool_use"} = block <- content, do: led(Call.read(block, rooms), turn)
+    calls = for %{"type" => "tool_use"} = block <- content, do: Call.read(block, rooms)
+    {calls, orders} = Enum.map_reduce(calls, orders(turn, rooms), &led(&1, &2, turn))
 
     written? = written_call?(content)
     text = if written?, do: "", else: text(content, turn.person)
@@ -135,7 +142,8 @@ defmodule Orac.Chat.Turn do
 
     %{
       turn
-      | content: content,
+      | orders: orders,
+        content: content,
         calls: Call.in_order(calls, turn.person),
         results: %{},
         text: text,
@@ -154,34 +162,40 @@ defmodule Orac.Chat.Turn do
   defp read_the_list(%{act: :alarm, alarm: %{do: :list}} = call), do: %{call | more?: true}
   defp read_the_list(call), do: call
 
+  defp orders(%{orders: nil, said: nil}, _rooms), do: []
+
+  defp orders(%{orders: nil, person: {_medium, here}} = turn, rooms),
+    do: Order.read(turn.said, rooms, here, turn.said_at)
+
+  defp orders(%{orders: orders}, _rooms), do: orders
+
   # What Claude has read can be the wish of a stranger, and it can lead Claude. Only the person's own words show that they want a call
   # themselves. After a search in the same message, they do not count either, because those words asked for the search.
-  defp led(call, turn) do
-    ordered? = ordered?(call, turn.said)
+  defp led(call, orders, turn) do
+    {order, orders} = Order.take(orders, call)
+    ordered? = order != nil
+    call = if ordered? and (turn.after_search? or turn.has_read?), do: order, else: call
 
-    %{
+    call = %{
       call
       | after_search?: turn.searched? or (turn.after_search? and not ordered?),
         after_reading?: turn.has_read? and not ordered?,
         unnamed?:
-          match?({:voice, _room_id}, turn.person) and not (ordered? or named?(call, turn.said)),
+          match?({:voice, _room_id}, turn.person) and
+            not (ordered? or (orders == [] and named?(call, turn.said))),
         from_the_list?: call.act == :search and from_the_list?(call.question, turn)
     }
+
+    {call, orders}
   end
 
-  # A person knows that their own words go out.
-  defp from_the_list?(question, turn) do
-    theirs = Enum.join([turn.said | turn.said_before], " ")
-    Sentence.word_from?(question, turn.on_the_list, theirs)
-  end
+  defp from_the_list?(question, turn),
+    do: Sentence.word_from?(question, turn.on_the_list, theirs(turn))
 
-  defp ordered?(_call, nil), do: false
+  # A person knows their own words, also when Claude reads them somewhere.
+  defp theirs(turn), do: Enum.join([turn.said | turn.said_before], " ")
 
-  defp ordered?(call, said) do
-    way = if call.act == :press, do: Call.way(call)
-    Order.for?(said, Call.names(call), way, call.room && call.room.name)
-  end
-
+  # The name alone is enough only in words that the app cannot read as orders. In "Lamp off, radio on", the radio has its order.
   defp named?(_call, nil), do: false
   defp named?(call, said), do: Order.names?(said, Call.names(call))
 

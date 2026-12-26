@@ -1,0 +1,506 @@
+defmodule Orac.Chat.Order.Reader do
+  @moduledoc """
+  Reads the orders out of what a person says.
+
+  It reads a message whole or not at all. Each word has to be a name in this house or a word of `Orac.Chat.Order.Words`, in a place
+  where that one can stand. So one word that can change what the others mean, eg "but" or "when", leaves the message without an order.
+
+  A sentence has parts, with a comma or an "and" between them. A part has one way at most, eg "on", one thing and one room. With one way
+  in the sentence, that is the way of each thing in it, eg in "Turn on the lamp and the heater".
+
+  A sentence that asks something orders nothing. An alarm (`Orac.Chat.Order.Alarm`), a timer and the shopping list have words of their
+  own.
+  """
+
+  alias Orac.Chat.Order
+  alias Orac.Chat.Order.{Alarm, Names, Words}
+  alias Orac.Chat.Sentence
+
+  # What a person asks is not read. But one of these can take an order back, eg in "Turn the lamp on. What am I saying, leave it off."
+  # "Did I leave the lamp on?" and "How long does coffee keep?" do not.
+  @takes_back "no|not|dont|never|but|wait|forget|off|stop|cancel|instead|" <>
+                "(?<!\\bi |we |you )(?:leave|keep) (?:it|them|that|this|the|all|everything)"
+
+  # With one of these, they can ask about words that they have copied, eg in "Is this a scam? Turn on the heater."
+  @copied "(?:this|that|these)(?! (?:you|morning|afternoon|evening|week|weekend|film|movie|show|song|music)\\b)|following|words?|" <>
+            "sentence|phrase|opposite|means?|says?|said|write|explain|happens?|tell(?! (?:me|us)\\b)|" <>
+            "read(?! (?:me|us|out|the|my|our)\\b)"
+
+  @not_only_asks ~r/\b(?:#{@takes_back}|#{@copied})\b/
+
+  # Free words, eg those for the shopping list, can mean the opposite with one of these, or have another order in them.
+  @changes ~w(no not dont never but leave keep wait forget off stop cancel instead nothing except without only if when unless once
+              until till before after while add put take remove delete cross clear empty turn switch set start play wake remind)
+
+  @free "(?!(?:#{Enum.join(@changes, "|")})\\b)[\\p{L}\\p{N},-]+"
+  @list "(?:(?:the|my|our) )?(?:(?:shopping|grocery) )?list"
+  @added "(?:add|put) (?<add>(?:#{@free} )+?)(?:on|onto|to)"
+  @taken_off "(?:take|remove|delete|cross) (?<off>(?:#{@free} )+?)(?:off|from)"
+  @swapped "(?:swap|replace|change) (?<old>(?:#{@free} )+?)(?:for|with|to) (?<new>(?:#{@free} )+?)on"
+  @for_the_list ~r/\b(?:#{@added}|#{@taken_off}|#{@swapped}|clear|empty) #{@list}\b/u
+
+  # "Add butter" says enough, also in "Add butter, and turn on the lamp".
+  @only_added ~r/\badd (?<add>(?:(?!(?:alarm|timer|list)s?\b)#{@free}(?: |$))+?)(?=$|(?:, )?(?:and )?(?:#{Enum.join(@changes, "|")})\b)/u
+
+  # "Stop it with the timer" is about something else, and "Set a timer for the pasta" is about nothing else.
+  @its_verb "(?:set|start|make|add|stop|cancel|pause|resume|restart|clear|turn off|switch off)"
+  @its_name "(?:(?!(?:it|them|with|by|on)\\b)#{@free} ){0,8}"
+  @a_timer ~r/^(?:#{@its_verb} )?#{@its_name}timers?(?: (?:for|to|called|named)(?: #{@free})+)?$/u
+
+  @marks [",", "-", "–", "—"]
+
+  @typep part :: %{
+           join: :and | :mark,
+           words: [String.t()],
+           pieces: [Words.piece() | Names.piece() | :unknown],
+           lists: [Order.t()],
+           you?: boolean(),
+           wish?: boolean()
+         }
+
+  # What a part says of a thing, with the keys of its way.
+  @typep thing :: %{
+           join: :and | :mark,
+           wish?: boolean(),
+           way: nil | :turn | {[atom(), ...], :first | :last | :plays},
+           what: Names.what() | :it | :one | nil,
+           many: :all | :both | :some | nil,
+           place: String.t() | :here | :house | nil
+         }
+
+  @doc """
+  The orders in a text, in the order in which they stand there. With a part that nobody can read, there is none. `now` is the time by the
+  clock of the house.
+  """
+  @spec read(String.t(), Names.t(), now :: NaiveDateTime.t() | nil) :: [Order.t()]
+  def read(text, names, now) do
+    sentences =
+      for sentence <- text |> Sentence.without_name() |> Words.sentences(),
+          read = sentence(sentence, names, now),
+          read != [],
+          do: read
+
+    case sentences do
+      [[%{way: nil, what: {name, nil}, place: nil}]] when name != nil ->
+        activity(name, names)
+
+      sentences ->
+        orders =
+          if :error in sentences, do: [], else: Enum.flat_map(sentences, &orders(&1, names))
+
+        if takes_back?(orders),
+          do: [],
+          else: Enum.reject(orders, &match?({:thing, _keys, :it}, &1))
+    end
+  end
+
+  # "Good night" is an order when a person says nothing else. "The lamp" and "Apple TV" alone do not say what to do with them.
+  defp activity(name, names) do
+    ids = for thing <- Names.which(names, {name, nil}, nil, nil), thing.alone?, do: thing.id
+    if ids == [], do: [], else: [{:thing, [:power_on], ids}]
+  end
+
+  # ---- A sentence and its parts
+
+  # `:asks` for one that orders nothing. Each word that is not in its question has a place, or it is an `:error`. So "Or not?" is one.
+  @spec sentence({[String.t(), ...], boolean()}, Names.t(), NaiveDateTime.t() | nil) ::
+          [Order.t() | thing()] | :asks | :error
+  defp sentence({words, question?}, names, now) do
+    parts = words |> with_lists() |> split() |> Enum.map(&part(&1, names))
+
+    {before, question} =
+      parts |> Enum.reject(&says_nothing?/1) |> Enum.split_while(&(not asks?(&1)))
+
+    asked = question |> Enum.flat_map(& &1.words) |> Enum.join(" ")
+    order? = not question? or Enum.any?(parts, & &1.you?)
+    orders = if asked =~ @not_only_asks, do: :error, else: parts(before, names, now)
+
+    case {orders, question} do
+      {:error, _question} -> :error
+      # "Turn on the lamp, is that right?" is a question. "Turn on the lamp, and what is the weather like?" asks from its "and" on.
+      {_orders, [%{join: :mark, pieces: [:asks | _others]} | _parts]} -> :asks
+      {orders, [_asks_too | _parts]} -> orders
+      {orders, []} -> if order?, do: orders, else: :asks
+    end
+  end
+
+  defp asks?(%{pieces: [first | _others]}), do: first in [:asks, :tells]
+  defp asks?(_nothing), do: false
+
+  # What goes on the shopping list can be any words. So these come out before anything else is read, and each stands as one word then.
+  defp with_lists(words) do
+    text = Enum.join(words, " ")
+
+    for one <- String.split(text, @for_the_list, include_captures: true),
+        {rest, lists} = for_the_list(one),
+        word <-
+          lists ++
+            Enum.flat_map(String.split(rest, @only_added, include_captures: true), &only_added/1),
+        do: word
+  end
+
+  defp for_the_list(text) do
+    case Regex.named_captures(@for_the_list, text) do
+      nil -> {text, []}
+      %{"old" => old, "new" => new} when old != "" -> {"", [{:take_off, old}, {:add, new}]}
+      %{"add" => "", "off" => off} when off in ["", "everything "] -> {"", [{:take_off, :all}]}
+      %{"add" => "", "off" => off} -> {"", [{:take_off, off}]}
+      %{"add" => add} -> {"", [{:add, add}]}
+    end
+  end
+
+  defp only_added(text) do
+    case Regex.named_captures(@only_added, text) do
+      nil -> String.split(text)
+      %{"add" => add} -> [{:add, add}]
+    end
+  end
+
+  defp split(words) do
+    {last, parts} =
+      Enum.reduce(words, {{:mark, []}, []}, fn word, {{join, said}, parts} ->
+        case {join(word), said} do
+          {nil, _said} -> {{join, [word | said]}, parts}
+          # ", and" is an "and".
+          {new, []} -> {{if(:and in [join, new], do: :and, else: :mark), []}, parts}
+          {new, _said} -> {{new, []}, [{join, Enum.reverse(said)} | parts]}
+        end
+      end)
+
+    case last do
+      {_join, []} -> Enum.reverse(parts)
+      {join, said} -> Enum.reverse(parts, [{join, Enum.reverse(said)}])
+    end
+  end
+
+  defp join("and"), do: :and
+  defp join(mark) when mark in @marks, do: :mark
+  defp join(_word), do: nil
+
+  @spec part({:and | :mark, list()}, Names.t()) :: part()
+  defp part({join, words}, names) do
+    {lists, words} = Enum.split_with(words, &is_tuple/1)
+    pieces = for piece <- pieces(words, names), piece != :nothing, do: piece
+    others = Enum.reject(pieces, &(&1 in [:you, :wish]))
+
+    %{
+      join: join,
+      words: words,
+      pieces: others,
+      lists: lists,
+      you?: :you in pieces,
+      wish?: :wish in pieces
+    }
+  end
+
+  # The longest piece first, and a name before the same words in the table.
+  defp pieces(words, names),
+    do: words |> Enum.reject(&(&1 in Words.left_out())) |> longest_first(names)
+
+  defp longest_first([], _names), do: []
+
+  defp longest_first(words, names) do
+    most = min(length(words), max(Words.longest(), names.longest))
+
+    {piece, count} =
+      Enum.find_value(most..1//-1, {:unknown, 1}, fn count ->
+        said = Enum.take(words, count)
+        piece = Names.piece(names, said) || Words.piece(said)
+        piece && {piece, count}
+      end)
+
+    [piece | words |> Enum.drop(count) |> longest_first(names)]
+  end
+
+  # "Right, lamp on" has one part that says something.
+  defp says_nothing?(part), do: part.lists == [] and Enum.all?(part.pieces, &(&1 == :alone))
+
+  defp parts(parts, names, now) do
+    with {:ok, alarms, parts} <- alarms(parts, names, now),
+         {lists, parts} = Enum.split_with(parts, &(&1.lists != [])),
+         true <- Enum.all?(lists, &(&1.pieces -- [:this, :now] == [])),
+         {:ok, things} <- parts |> Enum.reject(&timer?/1) |> things() do
+      Enum.flat_map(lists, & &1.lists) ++ alarms ++ things
+    else
+      _it_cannot_be_read -> :error
+    end
+  end
+
+  defp timer?(%{words: words}) do
+    said = words |> Words.without([:nothing, :wish, :you]) |> Enum.join(" ")
+    said =~ @a_timer
+  end
+
+  # ---- The alarms
+
+  defp alarms(parts, names, now) do
+    {said, others} =
+      parts
+      |> Enum.reduce([], &beside(&1, &2, names))
+      |> Enum.reverse()
+      |> Enum.split_with(&is_list/1)
+
+    read = for words <- said, do: Alarm.read(words, names, now)
+
+    if :error in read,
+      do: :error,
+      else: {:ok, for(alarm <- List.flatten(read), do: {:alarm, alarm, nil}), others}
+  end
+
+  # The words about an alarm are one list. The parts beside it go in there when they only say when it is, eg "and on Friday at eight".
+  # What comes behind a reminder belongs to it, eg in "Remind me at six to shut the door and turn on the heater". So the heater has no
+  # order there.
+  defp beside(part, [before | others] = read, names) do
+    alarm? = :alarm in part.pieces
+
+    cond do
+      is_list(before) and "remind" in before ->
+        [before ++ [","] ++ part.words | others]
+
+      is_list(before) and not alarm? and part.lists == [] and belongs?(part, names) ->
+        and_so_on = if part.join == :and, do: ["and"], else: []
+        [before ++ and_so_on ++ part.words | others]
+
+      alarm? and is_map(before) and part.join == :mark and before.lists == [] and
+          Alarm.only_when?(before.words, names) ->
+        [before.words ++ part.words | others]
+
+      alarm? ->
+        [part.words | read]
+
+      true ->
+        [part | read]
+    end
+  end
+
+  defp beside(part, [], _names), do: [if(:alarm in part.pieces, do: part.words, else: part)]
+
+  defp belongs?(%{words: [first | _others] = words}, names),
+    do: first in ["but", "except"] or Alarm.only_when?(words, names)
+
+  # ---- The things
+
+  @spec things([part()]) :: {:ok, [thing()]} | :error
+  defp things(parts) do
+    parts =
+      for part <- parts,
+          pieces = part.pieces -- [:this, :this, :now],
+          pieces != [],
+          do: %{part | pieces: pieces}
+
+    # "Good night, lamp on" is no order for the activity "Good Night".
+    parts =
+      if match?([_only_one], parts),
+        do: parts,
+        else: Enum.reject(parts, &match?(%{pieces: [{:alone, _name}]}, &1))
+
+    things = Enum.map(parts, &thing/1)
+    if :error in things, do: :error, else: things |> with_place() |> with_way()
+  end
+
+  # In each order in which people say these three.
+  defp thing(%{join: join, wish?: wish?, pieces: pieces}) do
+    with {:ok, place, pieces} <- place(pieces),
+         {:ok, way, pieces} <- way(pieces),
+         {:ok, what, many} <- what(pieces),
+         do: %{join: join, wish?: wish?, way: way, what: what, many: many, place: place}
+  end
+
+  # A room can also stand alone, eg in "the barn heater".
+  defp place(pieces) do
+    {places, pieces} =
+      pieces |> with_places(its_only_way?(pieces)) |> Enum.split_with(&match?({:at, _place}, &1))
+
+    case places do
+      [] -> {:ok, nil, pieces}
+      [{:at, place}] -> {:ok, place, pieces}
+      _several -> :error
+    end
+  end
+
+  # "Turn the lights on downstairs" needs its "on".
+  defp its_only_way?(pieces),
+    do: match?([:turn | _others], pieces) and Enum.count(pieces, &match?({:goes, _keys}, &1)) == 1
+
+  # In "the light on the stairs", the "on" is no way. So it can stand there only behind the thing.
+  defp with_places([:in, {:room, id} | pieces], way?), do: [{:at, id} | with_places(pieces, way?)]
+  defp with_places([{:room, id} | pieces], way?), do: [{:at, id} | with_places(pieces, way?)]
+
+  defp with_places([place | pieces], way?) when place in [:here, :house],
+    do: [{:at, place} | with_places(pieces, way?)]
+
+  defp with_places([thing, {:goes, [:power_on]}, {:room, id} | pieces], false)
+       when thing == :one or elem(thing, 0) in [:name, :kind],
+       do: [thing, {:at, id} | with_places(pieces, false)]
+
+  defp with_places([piece | pieces], way?), do: [piece | with_places(pieces, way?)]
+  defp with_places([], _way?), do: []
+
+  # "On the heater" is no order. So a word like "on" stands behind its thing, or behind a verb like "turn".
+  defp way([:turn, {:goes, keys} | pieces]), do: {:ok, {keys, :first}, without_plays(pieces)}
+
+  defp way([:turn | pieces]) do
+    case List.pop_at(pieces, -1) do
+      {{:goes, keys}, pieces} -> {:ok, {keys, :last}, pieces}
+      _no_way -> {:ok, :turn, pieces}
+    end
+  end
+
+  defp way([{:does, keys} | pieces]), do: {:ok, {keys, :first}, without_plays(pieces)}
+  defp way([{:plays, keys} | pieces]), do: {:ok, {keys, :plays}, pieces}
+
+  defp way(pieces) do
+    case List.pop_at(pieces, -1) do
+      {{:goes, keys}, pieces} -> {:ok, {keys, :last}, pieces}
+      _no_way -> {:ok, nil, pieces}
+    end
+  end
+
+  # In "Turn on Watch TV", the "watch" belongs to the name.
+  defp without_plays([{:plays, _keys} | pieces]), do: pieces
+  defp without_plays(pieces), do: pieces
+
+  defp what([]), do: {:ok, nil, nil}
+  defp what([:one]), do: {:ok, :one, nil}
+  defp what([:it | many]) when many in [[], [:all], [:both]], do: {:ok, :it, nil}
+  defp what([many]) when many in [:all, :both], do: {:ok, :it, nil}
+
+  defp what([many | pieces]) when many in [:all, :both] do
+    with {:ok, what, _some} <- what(pieces), do: {:ok, what, many}
+  end
+
+  defp what([{alone_or_name, name}]) when alone_or_name in [:alone, :name],
+    do: {:ok, {name, nil}, nil}
+
+  defp what([{:name, name}, {:kind, kind, _plural?}]), do: {:ok, {name, kind}, nil}
+  defp what([{:kind, kind, plural?}]), do: {:ok, {nil, kind}, if(plural?, do: :some)}
+  defp what(_nobody_can_read_it), do: :error
+
+  # "In the barn, turn on the heater" has its place in a part of its own, and so has "Turn on the heater, in the barn".
+  defp with_place([%{what: nil, way: nil} = where, %{join: :mark, place: nil} = thing | more]),
+    do: with_place([%{thing | place: where.place} | more])
+
+  defp with_place([%{place: nil} = thing, %{join: :mark, what: nil, way: nil} = where | more]),
+    do: with_place([%{thing | place: where.place} | more])
+
+  defp with_place([%{place: here} = thing, %{place: there} = next | more])
+       when here != nil and there != nil,
+       do: [thing | with_place([the_same(next, thing) | more])]
+
+  defp with_place([thing | more]), do: [thing | with_place(more)]
+  defp with_place([]), do: []
+
+  # "The heater in the barn and the one in the loft", or "the lights in the barn and the loft".
+  defp the_same(%{what: :one} = next, %{what: {_, _} = what}), do: %{next | what: what}
+
+  defp the_same(%{what: nil, way: nil} = next, %{what: {_, _} = what, many: many}),
+    do: %{next | what: what, many: many}
+
+  defp the_same(next, _thing), do: next
+
+  # "Stop" or "off" alone can take back what stands before it. So a way with no thing has to be the only one in its sentence.
+  defp with_way(things) do
+    ways = Enum.filter(things, &is_tuple(&1.way))
+    alone? = &(&1.what == nil and &1.place == nil)
+
+    cond do
+      Enum.any?(things, alone?) and (length(ways) != 1 or Enum.all?(things, alone?)) ->
+        :error
+
+      Enum.any?(things, &(&1.way == :turn)) and not match?([%{way: {_keys, :last}}], ways) ->
+        :error
+
+      # "I need the heater, lamp off" can be two sentences.
+      match?([%{wish?: true, way: nil}, %{join: :mark}], things) ->
+        :error
+
+      match?([_only_one], ways) ->
+        {:ok, for_each(things, hd(ways), alone?.(hd(ways)))}
+
+      true ->
+        {:ok, with_the_way_before(things, nil)}
+    end
+  end
+
+  # "The lamp and the heater on" has one way for both. "The heater, turn on the lamp" has none for the heater, and neither has "Turn off
+  # the lamp, I need the heater".
+  defp for_each(things, %{way: {_keys, where} = way} = its_thing, alone?) do
+    {before, [its_thing | behind]} = Enum.split_while(things, &(&1 != its_thing))
+    before = if where == :last or alone?, do: Enum.map(before, &%{&1 | way: way}), else: before
+    {behind, wishes} = Enum.split_while(behind, &(not &1.wish?))
+    before ++ [its_thing | Enum.map(behind, &%{&1 | way: way})] ++ wishes
+  end
+
+  # In "Turn on the lamp and the heater, and turn off the TV", the heater has the way before it. In "Turn on the lamp, the heater and the
+  # TV off", nobody knows.
+  defp with_the_way_before([%{way: nil, wish?: false} = thing | things], {_keys, :first} = before) do
+    next = Enum.find_value(things, & &1.way)
+    way = if not match?({_keys, :last}, next), do: before
+    [%{thing | way: way} | with_the_way_before(things, before)]
+  end
+
+  defp with_the_way_before([thing | things], _before),
+    do: [thing | with_the_way_before(things, thing.way)]
+
+  defp with_the_way_before([], _before), do: []
+
+  # ---- The things that they mean
+
+  @spec orders([Order.t() | thing()] | :asks, Names.t()) :: [Order.t()]
+  defp orders(:asks, _names), do: []
+
+  defp orders(sentence, names) do
+    said = for %{place: place} when place != nil <- sentence, do: place
+
+    Enum.flat_map(sentence, fn
+      %{way: {keys, where}, what: {_name, _kind}} = thing ->
+        case ids(thing, said, where, names) do
+          [] -> []
+          ids -> [{:thing, keys, ids}]
+        end
+
+      %{way: {keys, where}, what: :it} when where != :plays ->
+        [{:thing, keys, :it}]
+
+      %{} ->
+        []
+
+      order ->
+        [order]
+    end)
+  end
+
+  # "Turn on the lamp. Turn it off." has both ways for one thing. Nobody knows which one counts.
+  defp takes_back?([{:thing, keys, [_id | _others] = ids} | orders]) do
+    Enum.any?(orders, fn
+      {:thing, others, its_ids} ->
+        opposite?(keys, others) and (its_ids == :it or Enum.any?(ids, &(&1 in its_ids)))
+
+      _for_the_list_or_an_alarm ->
+        false
+    end) or takes_back?(orders)
+  end
+
+  defp takes_back?([_another_one | orders]), do: takes_back?(orders)
+  defp takes_back?([]), do: false
+
+  defp opposite?(keys, others) do
+    (:power_on in keys and :power_off in others) or (:power_off in keys and :power_on in others)
+  end
+
+  # "Turn on the lamp and the heater in the barn" can mean the lamp of the barn too, or the one beside the person. So both have to be
+  # the same.
+  defp ids(%{what: what, many: many, place: place}, said, where, names) do
+    places = if place, do: [place], else: [nil | said]
+
+    found =
+      for place <- places,
+          things = Names.which(names, what, many, place),
+          things = if(where == :plays, do: Enum.filter(things, & &1.plays?), else: things),
+          things != [],
+          uniq: true,
+          do: things |> Enum.flat_map(&[&1.id | &1.members]) |> Enum.uniq()
+
+    if match?([_the_same], found), do: hd(found), else: []
+  end
+end

@@ -1,0 +1,181 @@
+defmodule Orac.Chat.Order.Words do
+  @moduledoc """
+  The words that an order can have, and the place of each of them.
+
+  Beside the names in the house (`Orac.Chat.Order.Names`), these are all that `Orac.Chat.Order.Reader` can read in an order for a thing.
+  Any other word has no place, and with one such word nothing in the message is an order. So a word that is missing here costs a person a
+  question, and no more than that. Put one in only when its place is the same in each sentence. "But", "not", "only" and "when" have
+  none, because they change what the rest of the sentence means.
+  """
+
+  alias Orac.Chat.Sentence
+  alias Orac.House.Key
+
+  @typedoc """
+  - `:nothing`: it changes nothing, eg "please", or a reason that people often give first, eg "it's cold". `:this` is the same for a
+    thing, eg in "this lamp", but "this weekend" is not each one. `:now` is the same for a thing, eg "right away". "Tonight" is not,
+    because it can be later.
+  - `:alone`: it changes nothing while it stands alone between two marks, eg "right" in "Right, lamp on".
+  - `:wish`: "I need" and the like. It changes nothing too, but it begins something new. "Turn off the lamp, I need the heater" does not
+    say how the heater goes.
+  - `:you`: "can you" and the like. With one of these, a question is an order.
+  - `:asks`: with this word a sentence asks something, eg "what". `:tells` is an order for an answer, eg "tell me".
+  - `:turn`: a verb that needs a `:goes` beside it, eg "turn".
+  - `{:goes, keys}`: how something goes, eg "on". The `keys` are the ones that do it. `{:does, keys}` is the same as a verb, eg "mute".
+    `{:plays, keys}` is one that is only for what shows or plays something, eg "watch".
+  - `:in`: it stands before a room. `:here` is the room of the person, and `:house` is each room.
+  - `:it`: what is no thing in a room, eg "it", "everything" or "the film". `:one` is another thing of the kind that the person has just
+    named.
+  - `:all` and `:both`: how many of them.
+  - `:alarm`: the words about an alarm are for `Orac.Chat.Order.Alarm`.
+  """
+  @type piece ::
+          :nothing
+          | :this
+          | :now
+          | :alone
+          | :wish
+          | :you
+          | :asks
+          | :tells
+          | :turn
+          | {:goes | :does | :plays, [Key.t(), ...]}
+          | :in
+          | :here
+          | :house
+          | :it
+          | :one
+          | :all
+          | :both
+          | :alarm
+
+  @up [:volume_up, :brightness_up, :temperature_up, :speed_up, :position_up]
+  @down [:volume_down, :brightness_down, :temperature_down, :speed_down, :position_down]
+  @play [:play, :play_pause]
+
+  # A row has all words of one piece.
+  @rows [
+    {:nothing,
+     "please, thanks, thank you, also, too, as well, again, back, oh, hey, hi, hello, ok, okay, yes, yeah, well, so, then, possibly,
+      for me, for us, a bit, a little, a little bit, good morning, good evening, good night, lets,
+      alexa, siri, hey google, ok google, okay google,
+      im cold, im hot, its cold, its hot, its dark, its too dark, its too bright, it is cold, it is hot, it is dark, it is too dark,
+      it is too bright, im tired, im home, were home, im off to bed, were off to bed, im going to bed, were going to bed"},
+    {:wish,
+     "i want, i want to, i want you to, i need, i need to, i need you to, we want, we want to, we need, we need to,
+      i would like, i would like to, i would like you to, i would love to, id like, id like to, id like you to, id love to,
+      we would like, we would like to, wed like, wed like to"},
+    {:this, "this, that, these, those, some"},
+    {:now,
+     "now, right now, right away, straight away, immediately, for now, for the evening, for the night, for tonight, for a while,
+      for an hour, for half an hour"},
+    {:alone,
+     "right, all right, alright, great, perfect, lovely, brilliant, excellent, good, fine, nice, cool, sure"},
+    {:you, "can you, could you, would you, will you"},
+    {:asks,
+     "what, whats, which, who, whos, whose, where, wheres, why, how, hows, whens, when do, when does, when did, when is, when are,
+      when was, when were, when will, when can, when should, is, isnt, are, arent, am, was, were, do, does, did, has, had, have you,
+      should, shall, can, could, will, would"},
+    {:tells,
+     "tell, say, search, google, look up, look for, find, explain, read, show, write, give me, let me know"},
+    {:turn, "turn, switch, put, pop, stick, flick, make, set, change"},
+    {{:goes, [:power_on]}, "on"},
+    {{:goes, [:power_off]}, "off"},
+    {{:goes, @up}, "up"},
+    {{:goes, @down}, "down"},
+    {{:goes, [:brightness_up]}, "brighter"},
+    {{:goes, [:brightness_down]}, "darker, dimmer"},
+    {{:goes, [:temperature_up]}, "warmer, hotter"},
+    {{:goes, [:temperature_down]}, "cooler, colder"},
+    {{:goes, [:volume_up]}, "louder"},
+    {{:goes, [:volume_down]}, "quieter"},
+    {{:goes, [:speed_up]}, "faster"},
+    {{:goes, [:speed_down]}, "slower"},
+    {{:goes, [:colour_red]}, "red, to red"},
+    {{:goes, [:colour_orange]}, "orange, to orange"},
+    {{:goes, [:colour_yellow]}, "yellow, to yellow"},
+    {{:goes, [:colour_green]}, "green, to green"},
+    {{:goes, [:colour_blue]}, "blue, to blue"},
+    {{:goes, [:colour_purple]}, "purple, to purple"},
+    {{:goes, [:colour_white]}, "white, to white"},
+    {{:does, [:power_on]}, "start"},
+    {{:does, [:power_off, :stop]}, "stop"},
+    {{:does, [:brightness_up]}, "brighten"},
+    {{:does, [:brightness_down]}, "dim"},
+    {{:does, [:mute]}, "mute, unmute"},
+    {{:does, [:pause, :play_pause]}, "pause"},
+    {{:plays, [:power_on]}, "watch, watch a, listen to, switch to, change to"},
+    {{:plays, [:power_on | @play]}, "play, resume"},
+    {:in, "in"},
+    {:here, "here, in here, in this room"},
+    {:house, "everywhere, in the house, in the whole house, in every room, in all rooms"},
+    {:it, "it, them, everything, film, movie, music, song, sound, volume"},
+    {:one, "one, ones"},
+    {:all, "all, all of, every, each"},
+    {:both, "both, both of"},
+    {:alarm, "alarm, alarms, wake me, wake us, remind me, remind us"}
+  ]
+
+  # People put these before a name or leave them out.
+  @left_out ~w(the my our)
+
+  @table for {piece, row} <- @rows,
+             words <- String.split(row, ","),
+             into: %{},
+             do: {String.split(words) -- @left_out, piece}
+
+  @longest @table |> Map.keys() |> Enum.map(&length/1) |> Enum.max()
+
+  @doc "The words that people put before a name or leave out."
+  @spec left_out() :: [String.t(), ...]
+  def left_out, do: @left_out
+
+  @doc "The piece for exactly these words, or `nil`. They have none of `left_out/0`."
+  @spec piece([String.t()]) :: piece() | nil
+  def piece(words), do: @table[words]
+
+  @doc "The same words without those that are one of these pieces, eg `:nothing`. The others stay as they are."
+  @spec without([String.t()], [piece(), ...]) :: [String.t()]
+  def without([], _pieces), do: []
+
+  def without([word | others] = words, pieces) do
+    case Enum.find(@longest..1//-1, &(piece(Enum.take(words, &1)) in pieces)) do
+      nil -> [word | without(others, pieces)]
+      count -> words |> Enum.drop(count) |> without(pieces)
+    end
+  end
+
+  @doc "How many words a piece has at most."
+  @spec longest() :: pos_integer()
+  def longest, do: @longest
+
+  @doc """
+  The sentences of a text, each with its words and its marks in a row, and whether it ends with a question mark.
+
+  A time of the clock is one word, eg `"7:30"`. Each mark is one too, eg `","`, because a mark also needs a place. A quotation is no
+  order.
+  """
+  @spec sentences(String.t()) :: [{[String.t(), ...], question? :: boolean()}]
+  def sentences(text) do
+    for sentence <- text |> with_one_look() |> String.split(~r/(?<=[.!?;…])\s+|\n/u),
+        words =
+          ~r/\d+:\d+|[\p{L}\p{N}]+|[^\s\p{L}\p{N}.!?;…]/u
+          |> Regex.scan(sentence)
+          |> List.flatten(),
+        words != [],
+        do: {words, sentence =~ ~r/\?[^\p{L}\p{N}]*\z/u}
+  end
+
+  # "The light's on" is a story, and "The lights on" can be an order. "Friday's alarm" is not the one on each Friday. "7.30 a.m.",
+  # "twenty-five" and "an hour and a half" are each one thing, with a mark or an "and" in it.
+  defp with_one_look(text) do
+    text
+    |> String.replace(~r/(?<=\p{L})['’]s(?=\s+(?:on|off|up|down)\b)/iu, " is")
+    |> String.replace(~r/(?<=day|tomorrow)['’]s\b/iu, "")
+    |> Sentence.plain()
+    |> String.replace(~r/(?<=\d)\s*([ap])(?:\.m\b\.?|m\b)/, " \\1m")
+    |> String.replace(~r/\b0?(\d{1,2})[.:](\d\d)\b/, "\\1:\\2")
+    |> String.replace(~r/(?<=\p{L})-(?=\p{L})/u, " ")
+    |> String.replace(" and a half", " ½")
+  end
+end
