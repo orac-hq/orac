@@ -292,6 +292,17 @@ defmodule OracWeb.FilesLiveTest do
       assert has_element?(page, "#preview #panel .rocker[aria-label='Brightness']")
     end
 
+    # Also in a browser, where the house has no camera. So the person sees that the file is right.
+    @tag more: %{"home/loft/door.device" => "type: camera\nentity: camera.door\n"}
+    test "success: the file of a camera shows its tile", %{conn: conn} do
+      camera = %{"camera.door" => %{state: "idle", attributes: %{}}}
+      states = fn _rooms -> {:ok, Map.merge(@states, camera)} end
+      page = conn |> init_test_session(%{"states" => states}) |> open("home/loft/door.device")
+      render_async(page)
+      assert has_element?(page, "#preview .tile", "Door")
+      assert has_element?(page, "#preview .tile [aria-label=Camera]")
+    end
+
     test "success: with a mistake that costs the thing, there is a message and no picture", %{
       conn: conn
     } do

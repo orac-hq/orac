@@ -1359,6 +1359,70 @@ defmodule OracWeb.HouseLiveTest do
     end
   end
 
+  # Only the app has a page for its picture (`OracWeb.AppCameras`).
+  describe "a camera" do
+    @camera "home/the-attic/front-door"
+    @its_room "/devices/home/the-attic"
+
+    setup %{test: test}, do: %{house: test |> TestHouse.start() |> TestHouse.with_a_camera()}
+
+    test "success: in the app it has a tile, and a push tells the app which one it is",
+         %{conn: conn, house: house} do
+      page = conn |> in_browser("Mobile/15E148 Orac (camera)") |> open(house, @its_room)
+      assert has_element?(page, tile(@camera), "Front Door")
+      assert has_element?(page, tile(@camera, " [role=img][aria-label=Camera]"))
+
+      push_tile(page, @camera)
+      assert_push_event(page, "camera", %{id: @camera})
+    end
+
+    test "success: the ring is then on it, and A does the same", %{conn: conn, house: house} do
+      page = conn |> in_browser("Mobile/15E148 Orac (camera)") |> open(house, @its_room)
+      push_tile(page, @camera)
+      assert_push_event(page, "camera", _which)
+      assert ring(page) == [dom_id(@camera)]
+      button(page, "KeyA")
+      assert_push_event(page, "camera", %{id: @camera})
+    end
+
+    # The page of the app tries again by itself.
+    test "failure: one that does not answer says so, and a push still opens its page",
+         %{conn: conn, house: house} do
+      TestHouse.report(house, silent("camera.front_door"))
+      page = conn |> in_browser("Mobile/15E148 Orac (camera)") |> open(house, @its_room)
+      assert has_element?(page, tile(@camera), "Not answering")
+      push_tile(page, @camera)
+      assert_push_event(page, "camera", %{id: @camera})
+    end
+
+    test "success: the tile follows the house while the page is open",
+         %{conn: conn, house: house} do
+      page = conn |> in_browser("Mobile/15E148 Orac (camera)") |> open(house, @its_room)
+      TestHouse.report(house, silent("camera.front_door"))
+      assert has_element?(page, tile(@camera), "Not answering")
+    end
+
+    test "invariant: a page in any other browser does not have it", %{conn: conn, house: house} do
+      for browser <- ["Version/18.0 Safari/605.1.15", "Orac (chat)", "Orac", "Orac(camera)"] do
+        page = conn |> in_browser(browser) |> open(house, @its_room)
+        refute render(page) =~ "Front Door"
+
+        TestHouse.set_up_the_cellar(house)
+        refute render(page) =~ "Front Door"
+      end
+    end
+
+    test "failure: there, a push on it all the same does nothing", %{conn: conn, house: house} do
+      page = open(conn, house, @its_room)
+      render_click(page, "push", %{"room" => "home/the-attic", "tile" => @camera})
+      refute_push_event(page, "camera", _which)
+      refute_received {:action, _action}
+    end
+
+    defp in_browser(conn, name),
+      do: put_req_header(conn, "user-agent", "Mozilla/5.0 (KHTML, like Gecko) " <> name)
+  end
+
   # It passes the volume on to a television that the house does not know. It cannot mute that one.
   describe "a room with one Apple TV" do
     test "success: louder and quieter go to it, and there is no key between them", %{

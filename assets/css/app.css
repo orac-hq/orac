@@ -1513,12 +1513,12 @@ body {
     }
   }
 
-  /* A push on this one opens a page. */
-  .tile:has(> .arrow) {
+  /* A push on this one opens a page, or the picture of a camera. */
+  .tile:has(> .opens) {
     padding-right: 3.125rem;
   }
 
-  .arrow {
+  .opens {
     position: absolute;
     inset: 0 0 0 auto;
     display: grid;
@@ -1527,7 +1527,7 @@ body {
     color: var(--color-quiet);
   }
 
-  .tile:is(.light, .dim) > .arrow {
+  .tile:is(.light, .dim) > .opens {
     color: inherit;
   }
 

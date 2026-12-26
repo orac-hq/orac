@@ -1,6 +1,8 @@
 defmodule OracWeb.Router do
   use OracWeb, :router
 
+  alias OracWeb.AppCameras
+
   # The cookies of `OracWeb.HiddenRooms` and `OracWeb.RoomOrder`.
   @about_rooms ["hidden", "room_order"]
 
@@ -64,10 +66,14 @@ defmodule OracWeb.Router do
   @doc """
   What this browser keeps: the room that it used last, the rooms that it does not show, and the order of the rooms.
   `assets/js/last_room.js` and `assets/js/kept_rooms.js` write them into cookies. A cookie that nobody can read is none.
+
+  With it comes whether a person can look through a camera there.
   """
   def kept(conn) do
     room = Map.get(conn.cookies, "room", "")
-    kept = Map.take(conn.cookies, @about_rooms)
+
+    kept =
+      conn.cookies |> Map.take(@about_rooms) |> Map.put("cameras?", AppCameras.shows?(conn))
 
     if room =~ ~r/\A([^%]|%[0-9a-f]{2})*\z/i,
       do: Map.put(kept, "last_room", URI.decode(room)),

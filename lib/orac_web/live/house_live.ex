@@ -27,8 +27,8 @@ defmodule OracWeb.HouseLive do
   alias Orac.{Chat, Editor, Files, HomeAssistant, House, KeptTexts, Phones, SetUp}
   alias Orac.HomeAssistant.SignIn
   alias Orac.House.{Device, Key, Panel, Room, Tile}
-  alias OracWeb.{AppKeys, Buttons, Doors, HiddenRooms, Language, NewDevices, Question, Ring}
-  alias OracWeb.{RoomOrder, SentText, SettingUp, SetUpScreens, Tiles}
+  alias OracWeb.{AppCameras, AppKeys, Buttons, Doors, HiddenRooms, Language, NewDevices}
+  alias OracWeb.{Question, Ring, RoomOrder, SentText, SettingUp, SetUpScreens, Tiles}
 
   # How long after its text an Apple TV can still say that its field is closed.
   @settles :timer.seconds(1)
@@ -51,9 +51,10 @@ defmodule OracWeb.HouseLive do
     ask = Map.get(session, "ask", &HomeAssistant.ask/2)
     texts = Map.get_lazy(session, "texts", &KeptTexts.folder/0)
     talk? = Map.get_lazy(session, "talk?", &Chat.possible?/0)
+    cameras? = Map.get(session, "cameras?", false)
 
     if connected?(socket) do
-      :ok = House.subscribe(house)
+      :ok = if cameras?, do: House.subscribe_with_cameras(house), else: House.subscribe(house)
       :ok = SetUp.subscribe(files)
       :ok = Phones.subscribe(phones)
     end
@@ -61,13 +62,14 @@ defmodule OracWeb.HouseLive do
     kept = if connected?(socket), do: get_connect_params(socket), else: session
     hidden = HiddenRooms.read(kept["hidden"])
     order = HiddenRooms.read(kept["room_order"])
-    rooms = house |> House.rooms() |> RoomOrder.sort(order)
+    rooms = house |> rooms(cameras?) |> RoomOrder.sort(order)
     room = first_room(rooms, hidden, kept["last_room"])
 
     {:ok,
      assign(socket,
        house: house,
        house_name: House.name(house),
+       cameras?: cameras?,
        rooms: rooms,
        hidden: hidden,
        order: order,
@@ -92,15 +94,11 @@ defmodule OracWeb.HouseLive do
        wrong?: person.administrator? and Editor.wrong?(files),
        let_in?: person.administrator? and Doors.inside?(),
        phones: phones,
-       phones?: phones?(person, phones)
+       phones?: false
      )
      |> SettingUp.hear()
      |> open_chat()}
   end
-
-  # The settings lead an administrator to the trusted phones when there is one, and while phones can reach Orac.
-  defp phones?(person, phones),
-    do: person.administrator? and Doors.port_open?() and Phones.all(phones) != []
 
   # The chat belongs to the tab of the browser, and only the connected page knows which one that is.
   defp open_chat(socket) do
@@ -152,9 +150,7 @@ defmodule OracWeb.HouseLive do
     {:noreply, socket |> assign(wrong?: wrong?) |> SettingUp.hear() |> SettingUp.look()}
   end
 
-  # In the native app, a page stays open for days.
-  def handle_info(:phones_changed, %{assigns: %{person: person, phones: phones}} = socket),
-    do: {:noreply, assign(socket, phones?: phones?(person, phones))}
+  def handle_info(:phones_changed, socket), do: {:noreply, lead_to_phones(socket)}
 
   # A push on a tile that runs already leaves the tile as it is, so the page itself marks it.
   def handle_info({:push_not_taken, room_id, tile_id, _name}, socket),
@@ -637,7 +633,13 @@ defmodule OracWeb.HouseLive do
   defp started?(%Room{remote: nil}), do: false
   defp started?(%Room{tiles: tiles} = room), do: Enum.any?(tiles, &Tiles.off?(&1, room))
 
-  defp show_now(socket), do: show(socket, House.rooms(socket.assigns.house))
+  # Only the native app can show the picture of a camera (`OracWeb.AppCameras`). For each other browser, the house has none.
+  defp rooms(house, true), do: House.rooms_with_cameras(house)
+  defp rooms(house, false), do: House.rooms(house)
+
+  defp rooms_now(%{assigns: %{house: house, cameras?: cameras?}}), do: rooms(house, cameras?)
+
+  defp show_now(socket), do: show(socket, rooms_now(socket))
 
   # A person can take a room or a device away at any time, in the files of the house. Its page then gives way to another one.
   defp show(%{assigns: %{room: before, here: here, sent: sent}} = socket, rooms) do
@@ -682,10 +684,26 @@ defmodule OracWeb.HouseLive do
     |> assign(page: page, ring: first_ring(before, page), refused: nil, not_taken: nil)
     |> assign(question: nil, too_long?: false, moving: nil, set_up: nil)
     |> assign(silent: Tiles.silent(socket.assigns.rooms))
+    |> lead_to_phones()
     |> title()
     |> scroll()
     |> ask_for_the_app()
   end
+
+  # The settings lead an administrator to the trusted phones, while phones can reach Orac. No way leads to a page that is of no
+  # use: the house has a camera, or a phone is on the list already. In the native app, a page stays open for days, so the
+  # settings ask each time.
+  defp lead_to_phones(%{assigns: %{page: :settings} = assigns} = socket) do
+    %{person: person, phones: phones, house: house} = assigns
+
+    phones? =
+      person.administrator? and Doors.port_open?() and
+        (Phones.all(phones) != [] or AppCameras.any?(house))
+
+    assign(socket, phones?: phones?)
+  end
+
+  defp lead_to_phones(socket), do: socket
 
   # A person who takes a card about a new device away is at the row that asks for them. Without that row, the ring begins as on
   # each page (`wanted/1`).
@@ -825,8 +843,8 @@ defmodule OracWeb.HouseLive do
       else: socket
   end
 
-  defp move_room(%{assigns: %{house: house, order: order}} = socket, id, there) do
-    rooms = House.rooms(house)
+  defp move_room(%{assigns: %{order: order}} = socket, id, there) do
+    rooms = rooms_now(socket)
 
     socket
     |> assign(order: RoomOrder.move(order, rooms, id, there), ring: HiddenRooms.place(id))
@@ -859,13 +877,15 @@ defmodule OracWeb.HouseLive do
     end
   end
 
-  # The tile of a device with a panel opens its page. Any other tile does something in its room, unless it says already that
-  # it does not answer. One that nobody has named asks what it is.
+  # The tile of a device with a panel opens its page, and the native app opens the one of a camera, also of one that does not
+  # answer. Any other tile does something in its room, unless it says already that it does not answer. One that nobody has
+  # named asks what it is.
   defp push_tile(%{assigns: %{rooms: rooms}} = socket, place) do
     socket = assign(socket, question: nil, set_up: nil)
 
     case Tiles.at(rooms, place) do
       %Tiles{path: path} when path != nil -> push_patch(socket, to: path)
+      %Tiles{thing: %Device{push: :looks} = camera} -> look(socket, place, camera)
       %Tiles{state: :no_answer, thing: %Tile{}, of: of} -> push_silent(socket, place, of)
       %Tiles{state: :no_answer} -> assign(socket, ring: place)
       %Tiles{thing: %Device{push: :names}, of: of} -> ask_about(socket, place, of)
@@ -873,6 +893,10 @@ defmodule OracWeb.HouseLive do
       nil -> do_push(socket, place, place)
     end
   end
+
+  # assets/js/hands.js passes it on to the app.
+  defp look(socket, place, %Device{id: id}),
+    do: socket |> assign(ring: place, refused: nil) |> push_event("camera", %{id: id})
 
   defp ask_about(socket, place, of),
     do: socket |> assign(ring: place, refused: nil) |> SettingUp.ask_about(of)

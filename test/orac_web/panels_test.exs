@@ -475,7 +475,7 @@ defmodule OracWeb.PanelsTest do
       switches = ["attic/lights", "attic/lamp", "attic/blanket"]
       assert ids(page, "[role=switch]") == switches
       assert ids(page, "button:has(> .switch)") == switches
-      assert texts(page, ".tile:has(> .arrow)") == ["TV"]
+      assert texts(page, ".tile:has(> .opens)") == ["TV"]
     end
 
     # A person who cannot see the page hears the state too.
@@ -499,7 +499,7 @@ defmodule OracWeb.PanelsTest do
     test "success: among the rooms there is no arrow" do
       page = rooms(attic(panel: %Panel{rows: [[{:tile, "attic/tv", nil}]]}))
       assert texts(page, ".tile") == ["TV"]
-      assert texts(page, ".arrow, .more") == []
+      assert texts(page, ".opens, .more") == []
     end
 
     test "success: a button opens the arrow of the tile that has the ring, and no other one" do

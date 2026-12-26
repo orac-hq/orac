@@ -3,8 +3,8 @@ defmodule OracWeb.Screens do
   The pages: the remote of one room, the tiles of every room, the devices of one room, one device, and the settings. The files
   have a module of their own (`OracWeb.FileScreens`).
 
-  One rule holds on all of them. What goes on and off has a switch, and what opens a page has an arrow. Only the page of the
-  rooms has no arrows, because it has no room for them.
+  One rule holds on all of them. What goes on and off has a switch, what opens a page has an arrow, and what shows the picture
+  of a camera has a small camera. Only the page of the rooms has neither of the last two, because it has no room for them.
 
   They draw what `Orac.House` gives them. They hold no list of rooms, tiles or devices, so one that
   is added shows here with no change. Which tiles and keys there are, and in which order, comes from the
@@ -143,7 +143,7 @@ defmodule OracWeb.Screens do
     """
   end
 
-  # An administrator has it too, while phones can reach Orac and one of them is a trusted one.
+  # An administrator has it too, while phones can reach Orac and there is something for a trusted one.
   defp phones_key(assigns) do
     ~H"""
     <button type="button" id="page-phones" phx-click={go(:phones, nil)} class="setting files-key">
@@ -858,7 +858,7 @@ defmodule OracWeb.Screens do
       shines?={shines?(@item.thing)}
       state={if @refused?, do: :failed, else: @item.state}
       says={if @says?, do: says(@item, @form)}
-      opens?={@arrow? and @item.path != nil}
+      opens={if @arrow?, do: opens(@item)}
       ring?={@item.place == @ring}
       class={kind(@item.thing, @asks?)}
       {push(@item)}
@@ -870,6 +870,9 @@ defmodule OracWeb.Screens do
   defp kind(%Tile{}, _asks?), do: "activity"
   defp kind(_device, true), do: "on-no-page"
   defp kind(_device, false), do: nil
+
+  defp opens(%Tiles{thing: %Device{push: :looks}}), do: :camera
+  defp opens(%Tiles{path: path}), do: if(path, do: :page)
 
   defp shines?(%Tile{turns_off?: true}), do: false
   defp shines?(_any_other), do: true

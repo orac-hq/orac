@@ -23,9 +23,9 @@ defmodule OracWeb.PhonesAtThePortTest do
     Application.put_env(:orac, :home_assistant, {Link, []})
     on_exit(fn -> Application.put_env(:orac, :home_assistant, before) end)
 
-    phones = TestPhones.start(test, tmp)
-    session = %{"house" => TestHouse.start(test), "phones" => phones}
-    %{conn: init_test_session(conn, session), phones: phones}
+    {house, phones} = {TestHouse.start(test), TestPhones.start(test, tmp)}
+    conn = init_test_session(conn, %{"house" => house, "phones" => phones})
+    %{conn: conn, house: house, phones: phones}
   end
 
   test "failure: where nobody can sign in, nobody gets the phones of a real house", %{conn: conn} do
@@ -156,13 +156,32 @@ defmodule OracWeb.PhonesAtThePortTest do
       assert has_element?(settings, "#page-phones", "Trusted phones")
     end
 
+    # Its picture needs a trusted phone, and here is the way to the first one.
+    test "success: they do so too when the house has a camera", context do
+      open_the_port()
+      TestHouse.with_a_camera(context.house)
+      assert context.conn |> signed_in(0) |> row?()
+    end
+
+    # In the native app, a page stays open for days.
+    test "success: a page that was open before the camera came shows the way in its settings",
+         context do
+      open_the_port()
+      {:ok, page, _html} = context.conn |> signed_in(0) |> live(~p"/rooms")
+      TestHouse.with_a_camera(context.house)
+      render_patch(page, ~p"/settings")
+      assert has_element?(page, "#page-phones", "Trusted phones")
+    end
+
     test "failure: the settings say nothing of the phones to anybody else", context do
       open_the_port()
+      TestHouse.with_a_camera(context.house)
       TestPhones.trusted(context.phones, @name)
       refute row?(context.conn)
     end
 
     test "success: the row is not there while no phone can reach Orac", context do
+      TestHouse.with_a_camera(context.house)
       TestPhones.trusted(context.phones, @name)
       refute context.conn |> signed_in(0) |> row?()
     end

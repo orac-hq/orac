@@ -177,12 +177,13 @@ final class SameTests: XCTestCase {
   }
 
   func testTheAppHasTheSignsOfThePages() throws {
-    let parts = try text("lib/orac_web/components/parts.ex")
-    for name in ["back", "tick", "cross"] {
+    let parts = try text("lib/orac_web/components/parts.ex").split(separator: /\s+/).joined()
+    for name in ["back", "tick", "cross", "camera"] {
       let folder = "native/apple/Orac/App/Signs.xcassets/\(name.capitalized).imageset"
       let sign = try text("\(folder)/\(name).svg")
       let shapes = try XCTUnwrap(sign.firstMatch(of: /<svg[^>]*>(.+)<\/svg>/)).1
-      XCTAssertTrue(parts.contains(#""\#(name)" => {24, ~s|\#(shapes)|}"#), name)
+      let same = #""\#(name)" => {24, ~s|\#(shapes)|}"#.split(separator: " ").joined()
+      XCTAssertTrue(parts.contains(same), name)
     }
   }
 

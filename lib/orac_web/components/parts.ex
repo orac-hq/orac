@@ -53,6 +53,9 @@ defmodule OracWeb.Parts do
       {24,
        ~s|<path d="M10.5 2.5h3l.3 2.4 1.9.8 1.9-1.5 2.2 2.2-1.5 1.9.8 1.9 2.4.3v3l-2.4.3-.8 1.9 1.5 1.9-2.2 2.2-1.9-1.5-1.9.8-.3 2.4h-3l-.3-2.4-1.9-.8-1.9 1.5-2.2-2.2 1.5-1.9-.8-1.9-2.4-.3v-3l2.4-.3.8-1.9-1.5-1.9 2.2-2.2 1.9 1.5 1.9-.8z"/><circle cx="12" cy="12" r="3"/>|},
     "again" => {24, ~s|<path d="M4.5 4v5.5H10"/><path d="M5 9.5a8 8 0 1 1-1 5"/>|},
+    "camera" =>
+      {24,
+       ~s|<rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.8l6-3.6v9.6l-6-3.6z"/>|},
     "bulb" =>
       {24,
        ~s|<path d="M8.6 15.6c0-1.3-.6-2.1-1.4-3A6.4 6.4 0 0 1 12 2.4a6.4 6.4 0 0 1 4.8 10.2c-.8.9-1.4 1.7-1.4 3z"/><path d="M9 19h6M10.4 22h3.2"/>|},
@@ -119,7 +122,7 @@ defmodule OracWeb.Parts do
     """
   end
 
-  @doc "One push: something that a person can do in a room, or the way to a device."
+  @doc "One push: something that a person can do in a room, or the way to a device or a camera."
   attr :id, :string, required: true
   attr :name, :string, required: true
 
@@ -130,7 +133,11 @@ defmodule OracWeb.Parts do
   attr :shines?, :boolean, default: true, doc: "whether it is yellow while it is on"
   attr :state, :atom, default: :off, doc: "as in `Orac.House.Device`"
   attr :says, :string, default: nil, doc: "below the name, in the place of its mark"
-  attr :opens?, :boolean, default: false, doc: "whether an arrow says that a push opens a page"
+
+  attr :opens, :atom,
+    default: nil,
+    doc: "what a push opens, if a picture at the right says so: a `:page` or a `:camera`"
+
   attr :ring?, :boolean, required: true, doc: "whether the button A pushes this tile"
   attr :class, :any, default: nil
   attr :rest, :global, doc: "what a push does"
@@ -149,14 +156,28 @@ defmodule OracWeb.Parts do
     >
       <.tile_name
         name={@name}
-        tile={if @opens?, do: :arrow, else: :name}
+        tile={if @opens, do: :arrow, else: :name}
         mark={if !@says and @state != :off, do: @state}
         on={if @shines?, do: "On", else: "Now"}
       />
       <span :if={@says} class="says">{@says}</span>
-      <span :if={@opens?} class="arrow"><.icon name="more" class="h-6" /></span>
+      <.opens :if={@opens} what={@opens} />
       <span :if={@ring?} class="ring-name">{Buttons.name(:push)}</span>
     </button>
+    """
+  end
+
+  attr :what, :atom, required: true
+
+  defp opens(%{what: :page} = assigns) do
+    ~H"""
+    <span class="opens"><.icon name="more" class="h-6" /></span>
+    """
+  end
+
+  defp opens(%{what: :camera} = assigns) do
+    ~H"""
+    <span role="img" aria-label="Camera" class="opens"><.icon name="camera" class="h-6" /></span>
     """
   end
 
@@ -166,7 +187,7 @@ defmodule OracWeb.Parts do
   attr :tile, :atom,
     default: :name,
     doc:
-      "what stands on the tile: only the `:name`, or also an `:arrow` or a `:switch`. An `:answer` is one on a card"
+      "what stands on the tile: only the `:name`, or also an `:arrow` or a `:switch`. An `:answer` is one on a card. A picture is as wide as an arrow"
 
   attr :mark, :atom, default: nil, doc: "the state that a mark beside the name says, or `nil`"
 
