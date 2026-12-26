@@ -171,7 +171,7 @@ defmodule Orac.Chat.AlarmWords do
   defp wished_time(at, _part, nil), do: time_and_part(at)
   defp wished_time(at, _part, %Date{} = date), do: "#{time_and_part(at)} on #{weekday(date)}"
   defp wished_time(at, nil, day) when is_atom(day), do: "#{time(at)} #{day}"
-  defp wished_time(at, part, :today), do: "#{time(at)} this #{part}"
+  defp wished_time(at, part, :today), do: "#{time(at)} #{ClockWords.this(part)}"
   defp wished_time(at, part, :tomorrow), do: "#{time(at)} tomorrow #{part}"
   defp wished_time(at, nil, day), do: "#{time(at)} on #{weekday_name(day)}"
   defp wished_time(at, part, day), do: "#{time(at)} on #{weekday_name(day)} #{part}"
@@ -810,9 +810,10 @@ defmodule Orac.Chat.AlarmWords do
   defp day(%{rings: rings, days: days} = alarm) do
     case part(alarm) do
       nil -> only_the_day(alarm)
-      part when days == 0 -> "this #{part}"
+      part when days == 0 -> ClockWords.this(part)
+      "night" when days == -1 -> "last night"
       part when days in -1..6 -> "#{only_the_day(alarm)} #{part}"
-      part -> "in the #{part} #{on(rings)}"
+      part -> "#{ClockWords.in_the(part)} #{on(rings)}"
     end
   end
 
@@ -831,7 +832,7 @@ defmodule Orac.Chat.AlarmWords do
   defp only_the_day(%{night?: true, days: 0} = alarm) do
     case part(alarm) do
       nil -> "today"
-      part -> "this #{part}"
+      part -> ClockWords.this(part)
     end
   end
 

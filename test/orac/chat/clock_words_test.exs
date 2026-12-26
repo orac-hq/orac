@@ -19,7 +19,9 @@ defmodule Orac.Chat.ClockWordsTest do
           {~T[17:55:00], "five to six in the afternoon"},
           {~T[18:00:00], "six in the evening"},
           {~T[20:40:00], "20 to nine in the evening"},
-          {~T[23:46:00], "14 minutes to twelve in the evening"}
+          {~T[21:59:00], "one minute to ten in the evening"},
+          {~T[22:00:00], "ten at night"},
+          {~T[23:46:00], "14 minutes to twelve at night"}
         ],
         do: assert({time, ClockWords.time_and_part(time)} == {time, words})
   end
@@ -32,7 +34,8 @@ defmodule Orac.Chat.ClockWordsTest do
 
   test "success: the time and the part of the day stand alone too" do
     for {time, words, part} <- [
-          {~T[22:10:00], "ten past ten", "evening"},
+          {~T[21:10:00], "ten past nine", "evening"},
+          {~T[22:10:00], "ten past ten", "night"},
           {~T[12:00:00], "noon", nil}
         ],
         do:

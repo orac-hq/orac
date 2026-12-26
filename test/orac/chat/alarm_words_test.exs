@@ -33,10 +33,14 @@ defmodule Orac.Chat.AlarmWordsTest do
           {0, ~T[00:20:00], "20 past twelve this morning"},
           {0, ~T[14:00:00], "two this afternoon"},
           {0, ~T[21:00:00], "nine this evening"},
+          {0, ~T[22:00:00], "ten tonight"},
           {1, ~T[18:30:00], "half past six tomorrow evening"},
+          {1, ~T[22:30:00], "half past ten tomorrow night"},
+          {3, ~T[23:00:00], "eleven on Friday night"},
           {4, ~T[09:00:00], "nine on Saturday morning"},
           {7, ~T[09:00:00], "nine in the morning on Tuesday the 10th of February"},
           {27, ~T[12:30:00], "half past twelve in the afternoon on Monday the 2nd of March"},
+          {27, ~T[23:00:00], "eleven at night on Monday the 2nd of March"},
           {48, ~T[12:00:00], "noon on Monday the 23rd of March"},
           {0, ~T[12:00:00], "noon today"},
           {1, ~T[12:00:00], "noon tomorrow"}
@@ -785,7 +789,7 @@ defmodule Orac.Chat.AlarmWordsTest do
            "The alarm for seven does not ring tomorrow morning. The one for nine is still set."},
           {{:skipped, [seven], [evening], this_evening},
            "The alarm for seven does not ring tomorrow morning. The one for nine in the evening is still set. " <>
-             "The next one is at ten this evening."},
+             "The next one is at ten tonight."},
           # A new one for that day can come before the yes to this.
           {{:skipped, [%{seven | here?: false}, %{seven | room: "Attic", here?: false}], [nine],
             nine},
@@ -1145,6 +1149,8 @@ defmodule Orac.Chat.AlarmWordsTest do
            "Set an alarm for seven tomorrow morning in Loft"},
           {[do: :set, time: ~T[19:00:00], day: :today], nil,
            "Set an alarm for seven this evening"},
+          {[do: :set, time: ~T[22:30:00], day: :today], nil,
+           "Set an alarm for half past ten tonight"},
           {[do: :set, time: ~T[12:00:00], day: :tomorrow], nil, "Set an alarm for noon tomorrow"},
           {[do: :set, time: ~T[12:00:00], day: 6], nil, "Set an alarm for noon on Saturday"},
           {[do: :set, time: ~T[18:30:00], day: ~D[2026-02-14]], nil,
@@ -1214,7 +1220,7 @@ defmodule Orac.Chat.AlarmWordsTest do
           {%{seven | here?: false}, :off,
            "The alarm for seven this morning in Loft did not ring, because Orac was not running then."},
           {alarm(-1, ~T[23:30:00]), :cannot,
-           "The alarm for half past eleven yesterday evening did not ring, because its voice device could not."},
+           "The alarm for half past eleven last night did not ring, because its voice device could not."},
           {alarm(-4, ~T[07:00:00]), :clock,
            "The alarm for seven in the morning on Friday the 30th of January did not ring, because the clock of the house has changed."}
         ],

@@ -15,16 +15,27 @@ defmodule Orac.Chat.ClockWords do
   def time_and_part(time) do
     case part(time) do
       nil -> time(time)
-      part -> "#{time(time)} in the #{part}"
+      part -> "#{time(time)} #{in_the(part)}"
     end
   end
+
+  @doc "Eg `\"in the morning\"`, and `\"at night\"`."
+  @spec in_the(part :: String.t()) :: String.t()
+  def in_the("night"), do: "at night"
+  def in_the(part), do: "in the #{part}"
+
+  @doc "The part of today, eg `\"this morning\"`, and `\"tonight\"`."
+  @spec this(part :: String.t()) :: String.t()
+  def this("night"), do: "tonight"
+  def this(part), do: "this #{part}"
 
   @doc "The part of the day, or `nil` for noon and for midnight."
   @spec part(time()) :: String.t() | nil
   def part(%{hour: hour, minute: 0}) when hour in [0, 12], do: nil
   def part(%{hour: hour}) when hour < 12, do: "morning"
   def part(%{hour: hour}) when hour < 18, do: "afternoon"
-  def part(_time), do: "evening"
+  def part(%{hour: hour}) when hour < 22, do: "evening"
+  def part(_time), do: "night"
 
   @doc "The time alone, eg `\"ten past seven\"`."
   @spec time(time()) :: String.t()
