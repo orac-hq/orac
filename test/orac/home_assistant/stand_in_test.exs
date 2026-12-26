@@ -823,12 +823,12 @@ defmodule Orac.HomeAssistant.StandInTest do
       House.release({"home/the-barn", id}, key, house)
     end
 
-    # This device, the first time that it is so.
+    # This device, the first time that it is so. The first rooms of a house can have no devices yet.
     defp comes_to(id, so?) do
       receive do
         {:rooms, [%{devices: devices}]} ->
           device = Enum.find(devices, &(&1.id == id))
-          if so?.(device), do: device, else: comes_to(id, so?)
+          if device != nil and so?.(device), do: device, else: comes_to(id, so?)
       after
         5_000 -> flunk("#{id} is never so")
       end
