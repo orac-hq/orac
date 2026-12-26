@@ -78,6 +78,23 @@ defmodule Orac.Alarms.AlarmTest do
     defp until(alarm, now), do: Alarm.until(alarm, now, TestPuck.clock()[:moment])
   end
 
+  test "success: it says whether it is still to ring at one moment" do
+    seven = ~U[2026-02-04 07:00:00Z]
+    moment = TestPuck.clock()[:moment]
+    without = %{alarm({:each, [3, 4], ~T[07:00:00]}) | except: [~D[2026-02-04]]}
+
+    for {rings_then?, alarm} <- [
+          {true, alarm({:once, ~N[2026-02-04 07:00:00]})},
+          {true, alarm({:at, seven})},
+          {true, alarm({:each, [3, 4], ~T[07:00:00]})},
+          {false, alarm({:once, ~N[2026-02-04 07:00:01]})},
+          {false, alarm({:each, [4], ~T[07:00:00]})},
+          {false, without},
+          {false, %{alarm({:each, [3, 4], ~T[07:00:00]}) | since: seven}}
+        ],
+        do: assert({alarm, Alarm.rings_at?(alarm, seven, moment)} == {alarm, rings_then?})
+  end
+
   describe "its voice device" do
     test "success: when its own one is gone, it is the one in its room, or the only one there is" do
       own = TestPuck.device()

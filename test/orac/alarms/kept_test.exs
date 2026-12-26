@@ -31,6 +31,13 @@ defmodule Orac.Alarms.KeptTest do
     assert {[], rings} |> Kept.text() |> Kept.read() == {:ok, {[], rings}, 0}
   end
 
+  test "success: one that never rang comes back with the reason" do
+    for why <- [:away, :cannot, :off, :clock] do
+      rings = %{"puck" => Ring.missed(%Ring{id: "a", device: "puck", due: @since}, why)}
+      assert {[], rings} |> Kept.text() |> Kept.read() == {:ok, {[], rings}, 0}
+    end
+  end
+
   # Else one bad entry takes all alarms away, and everybody oversleeps.
   test "failure: what Orac cannot read takes away only itself, and Orac knows how many these are" do
     good = %Alarm{

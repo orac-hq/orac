@@ -47,6 +47,12 @@ defmodule Orac.TestPuck do
   def pass_for_alarms(server, time),
     do: TestClock.pass(:alarms, server, time, fn -> :sys.get_state(server) end)
 
+  @doc "Orac does not run from the evening until nine in the next morning. So an alarm in between never rings."
+  def sleep_until_nine(server) do
+    TestClock.sleep(:alarms, 13 * 3_600_000)
+    pass_for_alarms(server, 60_000)
+  end
+
   @doc "What these processes say in the log while `run` runs. Other tests say something there at the same time."
   def log_of(processes, run) do
     theirs = for process <- processes, do: "pid=#{:erlang.pid_to_list(process)} "

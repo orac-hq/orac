@@ -6,6 +6,7 @@ defmodule Orac.Alarms.Home do
   - `alarms`: the ones that are set. The next one comes first. One that still waits for its voice device is here too, and `late` has the
     id of each such one.
   - `bells`: what has just rung on a voice device, or rings there soon. The device of the person comes first.
+  - `missed`: those that never rang, each with the reason. Nobody has heard of these yet.
   - `devices`: the voice devices, as `Orac.Files.Server.voice_devices/1` gives them.
   - `states`: what Home Assistant says of them now, after `look/1`. Before that, it is empty.
   - `now`, `moment`, `at`: the clock, as in `Orac.Alarms.Server.book/1`. `clock?` is whether that is the time of the house. `zone` gives
@@ -24,6 +25,7 @@ defmodule Orac.Alarms.Home do
     :alarms,
     :late,
     :bells,
+    :missed,
     :devices,
     :now,
     :moment,
@@ -40,6 +42,7 @@ defmodule Orac.Alarms.Home do
           alarms: [Alarm.t()],
           late: [id :: String.t()],
           bells: [bell()],
+          missed: [{Alarm.t(), Ring.why()}],
           devices: {:ok, [Inventory.voice_device()]} | {:error, :not_known},
           states: Ring.states(),
           elsewhere: [id :: String.t()],
@@ -94,6 +97,7 @@ defmodule Orac.Alarms.Home do
       alarms: alarms,
       late: late,
       bells: bells(for(ring <- rings, Ring.just_now?(ring, now), do: ring), alarms, late, person),
+      missed: never_rang(rings, now),
       devices: devices,
       now: now,
       moment: moment,
@@ -103,6 +107,13 @@ defmodule Orac.Alarms.Home do
       server: server,
       ask: Keyword.get(opts, :ask, &HomeAssistant.ask/2)
     }
+  end
+
+  # One whose time is still to come can still ring, because the clock was only ahead (`Orac.Alarms.Server`).
+  defp never_rang(rings, now) do
+    for %{missed: why, due: due} = ring when why != nil <- rings,
+        not DateTime.after?(due, now),
+        do: {Ring.as_alarm(ring), why}
   end
 
   # Somebody can have put the device into another room, or a new one into its place.
@@ -398,6 +409,22 @@ defmodule Orac.Alarms.Home do
   defp ring_after(alarm, moment, home), do: Alarm.next(%{alarm | since: moment}, home.moment)
 
   # ---- What the person hears
+
+  @doc """
+  Those that never rang and of which this person has to hear: the ones where they are, and each other one whose voice device does not
+  answer now. Else its own person would not hear of that one at all.
+  """
+  @spec missed(t()) :: [{Alarm.t(), Ring.why()}]
+  def missed(home) do
+    {here, others} = Enum.split_with(home.missed, fn {alarm, _why} -> here?(alarm, home) end)
+    looked = if others == [], do: home, else: look(home)
+    here ++ Enum.filter(others, fn {alarm, _why} -> no_device?(alarm, looked) end)
+  end
+
+  defp no_device?(alarm, %{devices: {:ok, devices}, states: states}),
+    do: alarm |> Ring.device(devices, states) |> Ring.away?(states)
+
+  defp no_device?(_alarm, %{devices: {:error, :not_known}}), do: false
 
   @doc """
   The one that rings next in this place, as a person hears of it, or `nil`. One that waits for its device is the next one only when no

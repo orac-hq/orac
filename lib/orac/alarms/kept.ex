@@ -83,12 +83,16 @@ defmodule Orac.Alarms.Kept do
          rang: rang,
          seen: seen,
          over?: entry["over?"] == true,
-         tried?: entry["tried?"] == true
+         tried?: entry["tried?"] == true,
+         missed: why(entry["missed"])
        }}
     end
   end
 
   defp ring(_no_ring), do: :error
+
+  defp why(text) when text in ~w(away cannot off clock), do: String.to_existing_atom(text)
+  defp why(_it_rang_or_still_can), do: nil
 
   defp moment("" <> text) do
     with {:ok, moment, _offset} <- DateTime.from_iso8601(text), do: {:ok, moment}

@@ -182,6 +182,28 @@ defmodule Orac.Alarms do
     do_it(wish, %{home | elsewhere: elsewhere(wish, home)})
   end
 
+  @doc """
+  The alarms that never rang, for a person to whom Orac says something now. These are the ones of their voice device or of their room, and
+  each one whose device does not answer. Each one comes only once. `who` gives that person, and it runs only when there is one.
+
+  The app says it itself, before its answer. It never speaks for that alone, because somebody can sleep there. And Claude does not hear
+  of it.
+  """
+  @spec missed((-> person()), keyword()) :: [{shown(), Ring.why()}]
+  def missed(who, opts \\ []) do
+    server = Keyword.get(opts, :server, Server)
+
+    if Enum.any?(Server.book(server).rings, fn {_device, ring} -> ring.missed != nil end) do
+      home = Home.new(who.(), opts)
+      missed = Home.missed(home)
+      shown = for {alarm, why} <- missed, do: {Home.shown(alarm, home), why}
+      Server.told(server, for({%{id: id}, _why} <- missed, do: id))
+      shown
+    else
+      []
+    end
+  end
+
   # The person has said yes to these, or has named their room.
   defp elsewhere(%{these: [_ | _] = ids}, _home), do: ids
   defp elsewhere(%{room: nil}, _home), do: []

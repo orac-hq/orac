@@ -9,6 +9,7 @@ defmodule Orac.Chat.AlarmWords do
   import Orac.Chat.Sentence
 
   alias Orac.{Alarms, Timers}
+  alias Orac.Alarms.Ring
   alias Orac.Chat.Words
 
   # Nobody wants to hear more alarms than that.
@@ -326,6 +327,16 @@ defmodule Orac.Chat.AlarmWords do
   defp sentence({:error, :no_answer}, _new), do: "The alarms do not answer now."
   defp sentence({:error, :perhaps_not_set}, _new), do: "The alarm may not be set."
   defp sentence({:error, :perhaps_not_changed}, _new), do: "The alarm may not have changed."
+
+  @doc "What a person has to hear of an alarm that never rang."
+  @spec missed({Alarms.shown(), Ring.why()}) :: String.t()
+  def missed({alarm, why}),
+    do: "The alarm for #{in_full(alarm)} did not ring, because #{because(why)}."
+
+  defp because(:away), do: "its voice device did not answer"
+  defp because(:cannot), do: "its voice device could not"
+  defp because(:off), do: "Orac was not running then"
+  defp because(:clock), do: "the clock of the house has changed"
 
   defp noted(words, notes), do: Enum.join([words | Enum.map(notes, &of_its_device/1)], " ")
 

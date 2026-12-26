@@ -6,7 +6,11 @@ defmodule Orac.Alarms.Server do
   only when it is in that file.
 
   At the time of an alarm, Home Assistant starts a timer of one second on the voice device. At its end, the device rings as after each
-  other timer. `Orac.Alarms.Ring` says what to do when it is away, or when it loses its power.
+  other timer. `Orac.Alarms.Ring` says what to do when it is away, or when it loses its power. One that never rang stays here until a
+  person has heard of it.
+
+  The clock of a computer can be ahead for a while, eg after a new start. When it is right again, an alarm that was over only by that
+  clock is still to ring.
 
   Everything that this needs of Home Assistant goes out from here. A chat can give up at any moment, and an alarm never does. The process
   that knows the voice devices also reads the files of the house, and the disk with these can hang. So while that process does not
@@ -99,6 +103,10 @@ defmodule Orac.Alarms.Server do
           :ok | {:error, :not_kept}
   def stop_ring(server, device, again), do: Orac.call(server, {:stop_ring, device, again})
 
+  @doc "A person has heard that the alarms with these ids never rang."
+  @spec told(GenServer.server(), [id :: String.t()]) :: :ok
+  def told(server, ids), do: GenServer.cast(server, {:told, ids})
+
   @impl true
   def init(opts) do
     # So an alarm is in the file before Orac stops, also on a slow disk. And a question that fails ends only itself.
@@ -153,6 +161,14 @@ defmodule Orac.Alarms.Server do
     keep(state, left ++ List.wrap(again), rings)
   end
 
+  # When it cannot be written down, a new start says it once more.
+  @impl true
+  def handle_cast({:told, ids}, state) do
+    left = Map.reject(state.rings, fn {_device, ring} -> ring.id in ids end)
+    write(%{state | rings: left})
+    {:noreply, %{state | rings: left}}
+  end
+
   @impl true
   def handle_info({:tick, ref}, %{tick: ref} = state), do: {:noreply, state |> look() |> wait()}
   def handle_info(_an_older_tick_or_the_end_of_a_question, state), do: {:noreply, state}
@@ -198,49 +214,70 @@ defmodule Orac.Alarms.Server do
     # One that is over stays for a while, because a person can want some more minutes.
     rings =
       Map.filter(state.rings, fn {_device, ring} ->
-        not ring.over? or Ring.just_now?(ring, now)
+        not ring.over? or ring.missed != nil or Ring.just_now?(ring, now)
       end)
+
+    {early, rings} = Map.split_with(rings, fn {_device, ring} -> early?(ring, now) end)
 
     {alarms, rings} =
       Enum.flat_map_reduce(state.alarms, rings, fn alarm, rings ->
         case Alarm.until(alarm, now, state.moment) do
-          {nil, nil} -> {[], over_before(rings)}
+          {nil, nil} -> {[], over_before(rings, alarm, now, state.moment)}
           {left, nil} -> {[left], rings}
           {left, due} -> {List.wrap(left), due(rings, alarm, due, now)}
         end
       end)
 
-    %{state | alarms: alarms, rings: rings}
+    again =
+      for {_device, ring} <- early,
+          not Enum.any?(alarms, &rings_then?(&1, ring, state.moment)),
+          do: Ring.as_alarm(ring)
+
+    %{state | alarms: again ++ alarms, rings: rings}
   end
 
-  defp over_before(rings) do
+  # Its time is still to come. So the clock was ahead when it had to ring.
+  defp early?(%{rang: rang, due: due}, now), do: rang == nil and DateTime.after?(due, now)
+
+  # One that repeats is still there, and it rings then by itself.
+  defp rings_then?(%{device: device} = alarm, %{device: device, due: due}, moment),
+    do: Alarm.rings_at?(alarm, due, moment)
+
+  defp rings_then?(_alarm, _ring_of_another_device, _moment), do: false
+
+  defp over_before(rings, alarm, now, moment) do
     Logger.warning(
       "The clock of the house has changed, and the time of an alarm is over now. So it does not ring"
     )
 
-    rings
+    due = Alarm.next(%{alarm | since: DateTime.from_unix!(0)}, moment)
+    put_ring(rings, alarm |> new_ring(due) |> Ring.missed(:clock), now)
   end
 
-  # Two alarms of one device can come at the same time, and it rings once. The later one counts, because it can still ring for longer.
-  defp due(rings, %{device: device, room: room}, due, now) do
-    cond do
-      not Ring.can_still?(due, now) ->
-        Logger.warning(
-          "Orac was away for more than an hour after the time of an alarm, so it does not ring"
-        )
+  defp due(rings, alarm, due, now) do
+    ring = new_ring(alarm, due)
 
-        rings
+    if Ring.can_still?(due, now) do
+      put_ring(rings, ring, now)
+    else
+      Logger.warning(
+        "Orac was away for more than an hour after the time of an alarm, so it does not ring"
+      )
 
-      later?(rings[device], due) ->
-        rings
-
-      true ->
-        Map.put(rings, device, %Ring{id: new_id(), device: device, room: room, due: due})
+      put_ring(rings, Ring.missed(ring, :off), now)
     end
   end
 
-  defp later?(nil, _due), do: false
-  defp later?(%{due: another}, due), do: DateTime.after?(another, due)
+  defp new_ring(%{device: device, room: room}, due),
+    do: %Ring{id: new_id(), device: device, room: room, due: due}
+
+  # Two alarms of one device can come at the same time, and it rings once. One that can still ring goes before one that has rung or that
+  # never will. Of two such, the later one counts, because it can still ring for longer.
+  defp put_ring(rings, %{device: device} = ring, now),
+    do: Map.update(rings, device, ring, &Enum.max_by([ring, &1], fn one -> order(one, now) end))
+
+  defp order(%{due: due} = ring, now),
+    do: {Ring.late?(ring) and Ring.can_still?(due, now), DateTime.to_unix(due, :microsecond)}
 
   defp let_ring(state) do
     {over, open} = state.rings |> Map.values() |> Enum.split_with(& &1.over?)
@@ -289,7 +326,7 @@ defmodule Orac.Alarms.Server do
 
       :too_late ->
         Logger.warning("An alarm did not ring for an hour, and now it is too late")
-        %{ring | over?: true}
+        Ring.missed(ring, Ring.why_not(ring, device, states, now))
     end
   end
 

@@ -17,8 +17,9 @@ defmodule Orac.Voice.Connection do
   alias Orac.Voice.Door
   alias ThousandIsland.Socket
 
-  @enforce_keys [:from, :house, :files]
-  defstruct [:from, :house, :files, rest: ""]
+  # `heard_by` is what heard the sentence that this connection brought.
+  @enforce_keys [:from, :house, :files, :alarms]
+  defstruct [:from, :house, :files, :alarms, :heard_by, rest: ""]
 
   @doc "What a new connection begins with. The options are those of `Orac.Voice.Door.start_link/1`."
   @spec new(keyword()) :: %__MODULE__{}
@@ -26,7 +27,8 @@ defmodule Orac.Voice.Connection do
     %__MODULE__{
       from: Keyword.fetch!(opts, :from),
       house: Keyword.get(opts, :house, House.Server),
-      files: Keyword.get(opts, :files, Files.Server)
+      files: Keyword.get(opts, :files, Files.Server),
+      alarms: Keyword.get(opts, :alarms, [])
     }
   end
 
@@ -61,7 +63,7 @@ defmodule Orac.Voice.Connection do
   # The answer to the sentence that this connection brought.
   @impl GenServer
   def handle_info({:answer, answer}, {socket, state}),
-    do: {:noreply, {socket, say(answer, socket, state)}}
+    do: {:noreply, {socket, give(answer, socket, state)}}
 
   defp take({"describe", _nothing}, socket, state),
     do: send_out({"info", %{handle: [service()]}}, socket, state)
@@ -79,14 +81,19 @@ defmodule Orac.Voice.Connection do
       device: context["device_id"]
     }
 
+    state = %{state | heard_by: Map.take(sentence, [:satellite, :device])}
+
     case Voice.hear(sentence, state.house, state.files) do
       :wait -> state
-      answer -> say(answer, socket, state)
+      answer -> give(answer, socket, state)
     end
   end
 
   # Each service leaves out what it does not know.
   defp take(_another_event, _socket, state), do: state
+
+  defp give(answer, socket, state),
+    do: answer |> Voice.after_missed_alarms(state.heard_by, state) |> say(socket, state)
 
   defp say({:says, text}, socket, state),
     do: send_out({"handled", %{text: text}}, socket, state)

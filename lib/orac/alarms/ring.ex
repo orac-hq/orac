@@ -17,13 +17,14 @@ defmodule Orac.Alarms.Ring do
     that, and its clock can be another one. An entity that it did not reach then is not here.
   - `over?`: whether nothing more is to do, eg because somebody has stopped it.
   - `tried?`: whether it could not ring at the first try. So the log says that only once.
+  - `missed`: why it never rang. A person has to hear of that, and until then the ring stays. For any other one it is `nil`.
   """
 
   alias Orac.Alarms.Alarm
   alias Orac.HomeAssistant.Inventory
 
   @enforce_keys [:id, :device, :due]
-  defstruct [:id, :device, :room, :due, :rang, seen: %{}, over?: false, tried?: false]
+  defstruct [:id, :device, :room, :due, :rang, :missed, seen: %{}, over?: false, tried?: false]
 
   @type t :: %__MODULE__{
           id: String.t(),
@@ -33,15 +34,26 @@ defmodule Orac.Alarms.Ring do
           rang: DateTime.t() | nil,
           seen: %{(entity :: String.t()) => String.t()},
           over?: boolean(),
-          tried?: boolean()
+          tried?: boolean(),
+          missed: why() | nil
         }
+
+  @typedoc """
+  Why an alarm never rang.
+
+  - `:away`: its voice device did not answer for an hour. `:cannot`: the device answers, and Home Assistant did not let it ring.
+  - `:off`: Orac did not run at that time, or not for the whole hour after it.
+  - `:clock`: the clock of the house has changed, and so the time was over at once.
+  """
+  @type why :: :away | :cannot | :off | :clock
 
   @typedoc "What Home Assistant says of each entity now, by its entity ID."
   @type states :: %{(entity :: String.t()) => map()}
 
-  # In seconds.
+  # In seconds. While a ring waits, `Orac.Alarms.Server` looks at it much more often than the last one says.
   @waits 3_600
   @rings 900
+  @between_two_looks 120
 
   @doc "The states as Home Assistant gives them, by entity ID."
   @spec states([map()]) :: states()
@@ -60,7 +72,11 @@ defmodule Orac.Alarms.Ring do
   @spec late?(t()) :: boolean()
   def late?(%{rang: rang, over?: over?}), do: rang == nil and not over?
 
-  @doc "Such a one, as an alarm that a person can still take away or change."
+  @doc "One that never rang. Nothing more is to do for it but to say so."
+  @spec missed(t(), why()) :: t()
+  def missed(ring, why), do: %{ring | over?: true, missed: why}
+
+  @doc "The same as an alarm. So a person can take away or change one that is still to ring, and hear of one that never rang."
   @spec as_alarm(t()) :: Alarm.t()
   def as_alarm(%{id: id, device: device, room: room, due: due}),
     do: %Alarm{
@@ -136,6 +152,19 @@ defmodule Orac.Alarms.Ring do
       not just_now?(ring, now) -> :over
       stopped?(device, states, ring) -> :stopped
       true -> :wait
+    end
+  end
+
+  @doc """
+  Why it has not rung in its hour (`:too_late`). When the look for that comes long after the hour, it is the first one after a new start
+  of Orac. Then nobody knows what the device did in that hour.
+  """
+  @spec why_not(t(), Inventory.voice_device() | nil, states(), now :: DateTime.t()) :: why()
+  def why_not(%{due: due}, device, states, now) do
+    cond do
+      not can_still?(due, DateTime.add(now, -@between_two_looks)) -> :off
+      away?(device, states) -> :away
+      true -> :cannot
     end
   end
 

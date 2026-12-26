@@ -27,7 +27,7 @@ defmodule Orac.VoiceTest do
     :ok = Files.Server.hear(files, {:inventory, inventory([{"the_den", "The Den"}], [puck])})
     alarms = TestPuck.start_alarms(folder, Map.get(context, :voice_devices, [@voice_device]))
     chat = start_chat({:voice, to_string(test)}, house: house, alarms: alarms)
-    %{house: house, files: files, chat: chat, alarms: alarms[:server]}
+    %{house: house, files: files, chat: chat, alarms: alarms[:server], of_alarms: alarms}
   end
 
   describe "what somebody says" do
@@ -1156,6 +1156,60 @@ defmodule Orac.VoiceTest do
                 "Two alarms cancelled, in The Barn and The Snug. The next one is at nine tomorrow morning."}
 
       assert [%{device: "puck"}] = Alarms.Server.book(context.alarms).alarms
+    end
+
+    @never_rang "The alarm for seven this morning did not ring, because Orac was not running then."
+
+    # The person can still wait for it in bed.
+    @tag :capture_log
+    test "success: when one never rang, Orac says so once, before its next answer, and Claude hears nothing of it",
+         context do
+      sleep_over_seven(context)
+      hear(context, "Louder")
+      answers(asked(), "How much?")
+      assert aloud(context) == {:says, @never_rang <> " How much?"}
+
+      hear(context, "Three")
+      claude = asked()
+      refute messages(claude) =~ "did not ring"
+      answers(claude, "Three it is.")
+      assert aloud(context) == {:says, "Three it is."}
+    end
+
+    @tag :capture_log
+    test "success: it comes with no answer that nobody hears, and a question stays at the end",
+         context do
+      sleep_over_seven(context)
+      hear(context, "He told her to turn it off.")
+      answers(asked(), "-")
+      assert aloud(context) == {:says, ""}
+
+      hear(context, "Who won the race today?")
+      calls(asked(), [search("Who won the race today?")])
+      offer = " Would you like me to search for an answer?"
+      assert aloud(context) == {:asks, @never_rang <> offer}
+    end
+
+    @tag :capture_log
+    test "failure: when the alarms do not answer, the person hears their answer all the same",
+         context do
+      stop_supervised!(Alarms.Server)
+      hear(context, "Louder")
+      answers(asked(), "How much?")
+      assert aloud(context) == {:says, "How much?"}
+    end
+
+    defp sleep_over_seven(context) do
+      hear(context, "Wake me at seven")
+      calls(asked(), [alarm_call("set", @seven)])
+      heard()
+      TestPuck.sleep_until_nine(context.alarms)
+    end
+
+    # As it goes to Home Assistant.
+    defp aloud(%{of_alarms: alarms} = context) do
+      home = %{house: context.house, files: context.files, alarms: alarms}
+      Voice.after_missed_alarms(heard(), %{satellite: @puck, device: "puck"}, home)
     end
 
     test "failure: one sentence can do ten things with timers and alarms at most", context do

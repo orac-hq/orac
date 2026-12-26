@@ -82,6 +82,13 @@ defmodule Orac.Alarms.Alarm do
   defp the_only_one([device]), do: device
   defp the_only_one(_none_or_several), do: nil
 
+  @doc "Whether it is still to ring at exactly this moment."
+  @spec rings_at?(t(), DateTime.t(), moment()) :: boolean()
+  def rings_at?(%{since: since} = alarm, at, moment \\ &Clock.moment/1) do
+    next = next(%{alarm | since: DateTime.add(at, -1)}, moment)
+    DateTime.before?(since, at) and next != nil and DateTime.compare(next, at) == :eq
+  end
+
   @doc """
   What is left of an alarm when it is `now`, and the last ring until then. There is no alarm left after the only ring of one
   that does not repeat.

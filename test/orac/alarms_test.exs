@@ -5,7 +5,7 @@ defmodule Orac.AlarmsTest do
 
   alias Orac.Alarms
   alias Orac.Alarms.Server
-  alias Orac.TestPuck
+  alias Orac.{TestClock, TestPuck}
 
   @moduletag :tmp_dir
 
@@ -1560,6 +1560,66 @@ defmodule Orac.AlarmsTest do
     assert Alarms.no_answer(%{do: :snooze}) == {:error, :perhaps_not_set}
     assert Alarms.no_answer(%{do: :cancel}) == {:error, :perhaps_not_changed}
   end
+
+  # It was for seven in the morning, and now it is nine.
+  describe "one that never rang" do
+    @describetag :capture_log
+
+    setup %{server: server} do
+      wish(server, :set, time: ~T[07:00:00])
+      TestPuck.sleep_until_nine(server)
+    end
+
+    test "success: somebody at its voice device or in its room hears of it, and only once", %{
+      server: server
+    } do
+      assert missed(server, @phone) == []
+      assert missed(server, @loft) == [{shown(~N[2026-02-04 07:00:00], 0), :off}]
+      assert missed(server, @loft) == []
+    end
+
+    test "success: so does somebody at another device in that room", %{server: server} do
+      another = TestPuck.device(%{device: "another puck"})
+      home = [devices: [TestPuck.device(), another]]
+      seven = shown(~N[2026-02-04 07:00:00], 0)
+      assert missed(server, %{@loft | device: "another puck"}, home) == [{seven, :off}]
+    end
+
+    # Its own person cannot hear of it there.
+    test "success: while its device is away, it is for anybody, with the name of its room", %{
+      server: server
+    } do
+      away = [states: TestPuck.away()]
+      seven = shown(~N[2026-02-04 07:00:00], 0, here?: false)
+      assert missed(server, @phone, away) == [{seven, :off}]
+      assert missed(server, @loft, away) == []
+    end
+
+    test "success: so it is when Home Assistant has none for it any more", %{server: server} do
+      assert [{%{room: "Loft"}, :off}] = missed(server, @phone, devices: [@attic, @cellar])
+    end
+
+    test "invariant: while its time is still to come, nobody hears that", %{server: server} do
+      TestClock.sleep(:alarms, -3 * @an_hour)
+      assert missed(server, @loft) == []
+    end
+
+    test "failure: while nobody knows which devices there are, it waits", %{server: server} do
+      assert missed(server, @phone, devices: :not_known) == []
+      assert [{_seven, :off}] = missed(server, @loft)
+    end
+  end
+
+  test "success: when each alarm has rung, nobody has to say who hears something", %{
+    server: server
+  } do
+    wish(server, :set, time: ~T[07:00:00])
+    pass(server, 12 * @an_hour)
+    assert Alarms.missed(fn -> flunk("nobody") end, options(server, [])) == []
+  end
+
+  defp missed(server, person, home \\ []),
+    do: Alarms.missed(fn -> person end, options(server, home))
 
   defp wish(server, what, words \\ [], person \\ @loft, home \\ []) do
     nothing = %{

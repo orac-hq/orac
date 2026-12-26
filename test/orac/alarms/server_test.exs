@@ -124,7 +124,6 @@ defmodule Orac.Alarms.ServerTest do
       says(context, TestPuck.states())
       pass(server, @an_hour)
       refute_received {:intent, _name, _fields, _device}
-      assert Server.book(server).rings == %{}
     end
 
     for {what, does} <- [
@@ -377,6 +376,140 @@ defmodule Orac.Alarms.ServerTest do
       assert_received {:intent, "HassStartTimer", _fields, "puck"}
       assert Server.book(server).alarms == []
     end
+  end
+
+  # A person can still wait for it.
+  describe "one that never rang" do
+    @describetag :capture_log
+
+    test "success: it stays until somebody has heard of it, also over a new start", context do
+      server = start(context)
+      set(server, @seven)
+      says(context, TestPuck.away())
+      pass(server, @until_seven + @an_hour)
+      assert [%{due: ~U[2026-02-04 07:00:00Z], room: "loft", missed: :away}] = never_rang(server)
+
+      says(context, TestPuck.states())
+      server = start_again(context, ~U[2026-02-06 07:00:00Z])
+      assert [%{id: id, missed: :away}] = never_rang(server)
+
+      Server.told(server, [id])
+      assert never_rang(server) == []
+      assert never_rang(start_again(context, ~U[2026-02-06 08:00:00Z])) == []
+      refute_received {:intent, _name, _fields, _device}
+    end
+
+    test "failure: when the device is there and Home Assistant lets nothing ring, it says so",
+         context do
+      server = start(context, answer: fn -> {:error, "failed_to_handle"} end)
+      set(server, @seven)
+      pass(server, @until_seven + @an_hour)
+      assert [%{missed: :cannot}] = never_rang(server)
+    end
+
+    # For one that repeats, the last time counts.
+    test "failure: so it is when Orac did not run at that time", context do
+      server = start(context)
+      set(server, {:each, @weekdays, ~T[07:00:00]})
+      server = start_again(context, ~U[2026-02-06 12:00:00Z])
+      assert [%{due: ~U[2026-02-06 07:00:00Z], missed: :off}] = never_rang(server)
+      assert [_for_the_next_days] = Server.book(server).alarms
+    end
+
+    test "failure: so it is when the clock has changed, and the time is over at once", context do
+      server = start(context)
+      set(server, {:once, ~N[2026-02-03 19:30:00]})
+      pass(server, @a_minute)
+      assert [%{due: ~U[2026-02-03 19:30:00Z], missed: :clock}] = never_rang(server)
+    end
+
+    test "success: of several on one device, only the last one counts", context do
+      server = start(context)
+      set(server, {:once, ~N[2026-02-04 07:30:00]})
+      set(server, @seven)
+      set(server, {:once, ~N[2026-02-04 15:00:00]})
+      server = start_again(context, ~U[2026-02-04 12:00:00Z])
+      assert [%{due: ~U[2026-02-04 07:30:00Z]}] = never_rang(server)
+
+      pass(server, 3 * @an_hour)
+      assert_received {:intent, "HassStartTimer", _fields, "puck"}
+      assert never_rang(server) == []
+    end
+
+    test "success: when only the clock was ahead, the alarm is still to ring", context do
+      server = start(context)
+      set(server, @seven)
+      ahead(server, 13 * @an_hour, fn -> assert [%{missed: :off}] = never_rang(server) end)
+
+      assert never_rang(server) == []
+
+      assert [%{rings: {:at, ~U[2026-02-04 07:00:00Z]}, room: "loft"}] =
+               Server.book(server).alarms
+
+      set(server, {:once, ~N[2026-02-04 06:00:00]})
+
+      for time <- [@until_seven - @an_hour, @an_hour] do
+        pass(server, time)
+        assert_received {:intent, "HassStartTimer", _fields, "puck"}
+      end
+
+      assert Server.book(server).alarms == []
+    end
+
+    test "success: one that repeats then rings on each of its days, and it is still one",
+         context do
+      server = start(context)
+      set(server, {:each, @weekdays, ~T[07:00:00]})
+      ahead(server, 37 * @an_hour, fn -> assert [%{missed: :off}] = never_rang(server) end)
+
+      assert never_rang(server) == []
+      assert [%{rings: {:each, _weekdays, _seven}}] = Server.book(server).alarms
+
+      for time <- [@until_seven, 24 * @an_hour] do
+        pass(server, time)
+        assert_received {:intent, "HassStartTimer", _fields, "puck"}
+        refute_received {:intent, _name, _fields, _device}
+      end
+    end
+
+    # The first one waited for its device when Orac stopped.
+    test "success: so it is when Orac did not run for the rest of the morning", context do
+      server = start(context)
+      set(server, @seven)
+      set(server, {:once, ~N[2026-02-04 08:30:00]})
+      says(context, TestPuck.away())
+      pass(server, @until_seven + 20 * @a_minute)
+      server = start_again(context, ~U[2026-02-04 12:00:00Z])
+      assert [%{due: ~U[2026-02-04 08:30:00Z], missed: :off}] = never_rang(server)
+    end
+
+    # Its time was over before it began, and that is later than the time of the one that waits.
+    test "success: it does not take the place of one that can still ring", context do
+      server = start(context)
+      set(server, @seven)
+      says(context, TestPuck.away())
+      pass(server, @until_seven + 20 * @a_minute)
+      set(server, {:once, ~N[2026-02-04 07:10:00]})
+      says(context, TestPuck.states())
+      pass(server, @a_minute)
+      assert_received {:intent, "HassStartTimer", _fields, "puck"}
+    end
+
+    # The clock of the computer is wrong for a minute.
+    defp ahead(server, time, then) do
+      TestClock.sleep(:alarms, time)
+      pass(server, @a_minute)
+      then.()
+      TestClock.sleep(:alarms, -time)
+      pass(server, @a_minute)
+    end
+
+    defp never_rang(server),
+      do:
+        for(
+          {_device, %{missed: why} = ring} when why != nil <- Server.book(server).rings,
+          do: ring
+        )
   end
 
   describe "the log" do

@@ -206,6 +206,23 @@ defmodule Orac.Alarms.RingTest do
     refute Ring.just_now?(new(), minutes(1))
   end
 
+  # A look that comes later than the end of the hour is the first one after a new start, and the device can be back by then.
+  test "success: it says why it has not rung in its hour" do
+    away = Ring.states(TestPuck.away())
+    there = Ring.states(TestPuck.states())
+
+    for {states, minutes, why} <- [
+          {away, 60, :away},
+          {there, 60, :cannot},
+          {away, 65, :off},
+          {there, 65, :off}
+        ],
+        do:
+          assert(
+            {minutes, Ring.why_not(new(), @puck, states, minutes(minutes))} == {minutes, why}
+          )
+  end
+
   test "success: one that still waits for its device is an alarm that a person can take away" do
     assert Ring.late?(new())
     refute Ring.late?(%{new() | rang: @seven})

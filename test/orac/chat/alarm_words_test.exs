@@ -696,6 +696,22 @@ defmodule Orac.Chat.AlarmWordsTest do
     end
   end
 
+  test "success: a person hears which alarm never rang, and why" do
+    seven = alarm(0, ~T[07:00:00])
+
+    for {alarm, why, words} <- [
+          {seven, :away,
+           "The alarm for seven this morning did not ring, because its voice device did not answer."},
+          {%{seven | here?: false}, :off,
+           "The alarm for seven this morning in Loft did not ring, because Orac was not running then."},
+          {alarm(-1, ~T[23:30:00]), :cannot,
+           "The alarm for half past eleven yesterday evening did not ring, because its voice device could not."},
+          {alarm(-4, ~T[07:00:00]), :clock,
+           "The alarm for seven in the morning on Friday the 30th of January did not ring, because the clock of the house has changed."}
+        ],
+        do: assert({why, AlarmWords.missed({alarm, why})} == {why, words})
+  end
+
   # The person has not named that room, so they hear which alarm it is.
   test "success: the question about alarms in another room names each room" do
     seven = alarm(1, ~T[07:00:00], here?: false)

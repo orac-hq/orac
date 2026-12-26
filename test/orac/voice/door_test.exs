@@ -5,7 +5,7 @@ defmodule Orac.Voice.DoorTest do
   import ExUnit.CaptureLog
   import Orac.TestInventory
 
-  alias Orac.{Files, SupervisorServer, Wyoming}
+  alias Orac.{Alarms, Files, SupervisorServer, TestPuck, Wyoming}
   alias Orac.Voice.{Connection, Door}
   alias ThousandIsland.Socket
 
@@ -21,9 +21,10 @@ defmodule Orac.Voice.DoorTest do
       areas = [{"the_den", "The Den"}]
       puck = thing("assist_satellite.den_puck", "Puck", "the_den")
       :ok = Files.Server.hear(files, {:inventory, inventory(areas, [puck])})
-      chat = start_chat({:voice, to_string(test)}, house: house)
-      port = open_door(from: "localhost", house: house, files: files)
-      %{chat: chat, port: port}
+      alarms = TestPuck.start_alarms(folder, [TestPuck.device(%{device: "a-device", room: @den})])
+      chat = start_chat({:voice, to_string(test)}, house: house, alarms: alarms)
+      port = open_door(from: "localhost", house: house, files: files, alarms: alarms)
+      %{chat: chat, port: port, alarms: alarms[:server]}
     end
 
     test "success: it hears what Orac is, in the words that Home Assistant needs", %{port: port} do
@@ -60,6 +61,27 @@ defmodule Orac.Voice.DoorTest do
       assert {"HassStartTimer", _fields, "a-device"} = takes_intent()
       words = "Timer set for ten minutes. You get a message when it ends."
       assert hears(1) == [{"handled", %{"text" => words}}]
+    end
+
+    @tag :capture_log
+    test "success: before the next answer on its device, it gets the alarm that never rang", %{
+      chat: chat,
+      port: port,
+      alarms: alarms
+    } do
+      say_to(port, transcript(chat, "Wake me at seven", nil))
+      calls(asked(), [alarm_call("set", %{"time" => "07:00"})])
+      assert [{"handled", _alarm_set}] = hears(1)
+      TestPuck.sleep_until_nine(alarms)
+
+      say_to(port, transcript(chat, "Louder", nil))
+      answers(asked(), "How much?")
+
+      never_rang =
+        "The alarm for seven this morning did not ring, because Orac was not running then."
+
+      assert hears(1) == [{"handled", %{"text" => never_rang <> " How much?"}}]
+      assert Alarms.Server.book(alarms).rings == %{}
     end
 
     test "failure: it gets the words of the trouble, as something that did not work", %{
