@@ -1,0 +1,300 @@
+defmodule OracWeb.AppCamerasTest do
+  use OracWeb.ConnCase, async: true
+
+  alias Orac.{Phones, TestPhone}
+  alias OracWeb.{AppCameras, AppController, TestHouse, TestPhones, ThisHouse}
+
+  @moduletag :tmp_dir
+
+  @camera "home/the-attic/front-door"
+  @administrator %{id: "anna", administrator?: true}
+
+  # The connection of an app that has gone.
+  defmodule Gone do
+    def send_chunked(state, _status, _headers), do: {:ok, nil, state}
+    def chunk(_state, _line), do: {:error, :closed}
+  end
+
+  # The test is the camera. It hears what a phone wants of it, and says what comes back.
+  setup %{conn: conn, test: test, tmp_dir: folder} do
+    phones = TestPhones.start(test, folder)
+    phone = TestPhone.new()
+    me = self()
+    picture = make_ref()
+
+    look = fn id, offer, _house ->
+      send(me, {:look, self(), id, offer})
+      {:ok, picture}
+    end
+
+    home = %{
+      house: test |> TestHouse.start() |> TestHouse.with_a_camera(),
+      phones: phones,
+      channel: fn @camera, _house -> {:ok, nil} end,
+      look: look,
+      alert: fn @camera, turn, _house -> {:ok, turn} end,
+      beat: :timer.minutes(1)
+    }
+
+    %{conn: conn, home: home, picture: picture, phone: phone, id: trusted(phones, phone)}
+  end
+
+  describe "a push on a camera" do
+    test "success: a phone on the list hears what it has to sign", context do
+      assert %{"signs" => signs} = context |> wants(phone: context.id) |> json_response(200)
+
+      assert %{
+               "number" => <<_::binary-size(22)>>,
+               "order" => "look " <> @camera,
+               "name" => "Front Door",
+               "room" => "The Attic"
+             } = signs
+
+      refute is_map_key(signs, "channel")
+    end
+
+    test "success: it hears of the channel that the offer for some cameras needs", context do
+      context = says(context, :channel, fn @camera, _house -> {:ok, "a-channel"} end)
+
+      assert %{"signs" => %{"channel" => "a-channel"}} =
+               context |> wants(phone: context.id) |> json_response(200)
+    end
+
+    test "success: with a turn, it is for the alert on motion", context do
+      for turn <- ["on", "off"] do
+        answer = context |> wants(phone: context.id, turn: turn) |> json_response(200)
+        assert answer["signs"]["order"] == "alert-#{turn} #{@camera}"
+      end
+    end
+
+    test "failure: any other phone hears that the house does not trust it, and still the name",
+         context do
+      for phone <- [nil, "none", 7] do
+        assert context |> wants(phone: phone) |> json_response(403) ==
+                 %{"error" => "phone", "name" => "Front Door", "room" => "The Attic"}
+      end
+    end
+
+    test "failure: Siri has no camera", context do
+      assert context |> wants(by: "siri", phone: context.id) |> response(404)
+    end
+
+    test "failure: what is no camera needs no signature", context do
+      assert context |> wants(id: "home/the-attic/box", phone: context.id) |> response(404)
+      assert context |> wants(id: 7, phone: context.id) |> response(404)
+    end
+  end
+
+  describe "the picture of a camera" do
+    test "success: the phone gets each word of the camera in a line of its own, until it is over",
+         context do
+      answer = look_later(context, "an offer")
+      assert_receive {:look, camera, @camera, "an offer"}
+
+      address = %{"candidate" => "candidate:1 1 udp", "sdpMid" => "0", "sdpMLineIndex" => 0}
+
+      for said <- [
+            {:alert, :on},
+            {:answer, "v=0\r\n"},
+            {:candidate, address},
+            {:alert, :off},
+            :over
+          ],
+          do: send(camera, {:camera, context.picture, said})
+
+      answer = Task.await(answer)
+      assert get_resp_header(answer, "content-type") == ["application/x-ndjson; charset=utf-8"]
+
+      assert lines(answer) == [
+               %{"alert" => "on"},
+               %{"answer" => "v=0\r\n"},
+               %{"candidate" => address},
+               %{"alert" => "off"}
+             ]
+    end
+
+    test "success: the made-up house has a picture that the app draws", context do
+      answer = look_later(context)
+      assert_receive {:look, camera, _id, _offer}
+      for said <- [:made_up, :over], do: send(camera, {:camera, context.picture, said})
+      assert answer |> Task.await() |> lines() == [%{"made-up" => true}]
+    end
+
+    test "failure: when the camera has none, the answer says so and ends", context do
+      answer = look_later(context)
+      assert_receive {:look, camera, _id, _offer}
+      send(camera, {:camera, context.picture, :no_picture})
+      assert answer |> Task.await() |> lines() == [%{"error" => "camera"}]
+    end
+
+    test "success: an empty line says that Orac is still there", context do
+      {:ok, lines} = open(put_in(context.home.beat, 1))
+      assert Enum.take(lines, 2) == ["\n", "\n"]
+    end
+
+    test "invariant: it is over when the app has gone", context do
+      context = put_in(context.home.beat, 1)
+      signed = signed(context, [], "an offer")
+
+      request =
+        Task.async(fn ->
+          %{request(context) | params: signed, adapter: {Gone, nil}}
+          |> AppController.call(:carry_out)
+        end)
+
+      assert_receive {:look, camera, _id, _offer}
+      over = Process.monitor(camera)
+      assert %{state: :chunked} = Task.await(request)
+      assert_receive {:DOWN, ^over, :process, _pid, _why}
+    end
+
+    test "invariant: it is over when nobody reads it any more", context do
+      {:ok, lines} = open(put_in(context.home.beat, 1))
+      assert_received {:look, camera, _id, _offer}
+      over = Process.monitor(camera)
+      assert ["\n"] = Enum.take(lines, 1)
+      # With another reason, the log would call the end of each picture a crash.
+      assert_receive {:DOWN, ^over, :process, _pid, :shutdown}
+    end
+
+    test "invariant: it is over when the process of the request ends", context do
+      request = spawn(fn -> context |> open() |> elem(1) |> Stream.run() end)
+      assert_receive {:look, camera, _id, _offer}
+      over = Process.monitor(camera)
+      Process.exit(request, :kill)
+      assert_receive {:DOWN, ^over, :process, _pid, _why}
+    end
+
+    test "invariant: it is over when an administrator removes the phone, and no other one is",
+         %{home: %{phones: phones}} = context do
+      other = trusted(phones, TestPhone.new())
+      {:ok, lines} = open(context)
+      assert_received {:look, camera, _id, _offer}
+      :ok = Phones.remove(@administrator, other, phones)
+      send(camera, {:camera, context.picture, {:alert, :on}})
+
+      read =
+        for line <- lines do
+          :ok = Phones.remove(@administrator, context.id, phones)
+          Jason.decode!(line)
+        end
+
+      assert read == [%{"alert" => "on"}]
+    end
+
+    test "failure: a phone that an administrator removes in this moment gets none", context do
+      assert open(%{context | id: "removed"}) == {:error, :phone}
+      refute_received {:look, _camera, _id, _offer}
+    end
+
+    test "failure: Home Assistant does not answer", context do
+      context = says(context, :look, fn @camera, _offer, _house -> {:error, :no_answer} end)
+      assert context |> look() |> json_response(503) == %{"error" => "camera"}
+    end
+
+    test "failure: the camera is gone", context do
+      context = says(context, :look, fn @camera, _offer, _house -> {:error, :gone} end)
+      assert context |> look() |> response(404)
+    end
+
+    test "failure: with no offer, there is none", context do
+      assert context |> look(nil) |> response(400)
+      refute_received {:look, _camera, _id, _offer}
+    end
+  end
+
+  describe "the alert on motion" do
+    test "success: it goes on and off, and the answer says how it is then", context do
+      for turn <- ["on", "off"] do
+        answer = context |> signed(turn: turn) |> send_answer(context)
+        assert lines(answer) == [%{"alert" => turn}]
+      end
+    end
+
+    test "failure: when the camera does not take it, the answer says so", context do
+      context = says(context, :alert, fn @camera, :off, _house -> {:ok, :failed} end)
+
+      assert context |> signed(turn: "off") |> send_answer(context) |> lines() == [
+               %{"alert" => "failed"}
+             ]
+    end
+
+    test "failure: a camera without one has no such order", context do
+      context = says(context, :alert, fn @camera, _turn, _house -> {:error, :gone} end)
+      assert context |> signed(turn: "on") |> send_answer(context) |> response(404)
+    end
+  end
+
+  describe "an order that Orac does not take" do
+    test "failure: a number works once", context do
+      answer = signed(context, turn: "on")
+      assert answer |> send_answer(context) |> response(200)
+      assert answer |> send_answer(context) |> json_response(403) == %{"error" => "number"}
+    end
+
+    test "failure: with another offer, the signature does not fit", context do
+      answer = context |> signed([], "an offer") |> Map.put("with", "another offer")
+      assert answer |> send_answer(context) |> json_response(403) == %{"error" => "signature"}
+      refute_received {:look, _camera, _id, _offer}
+    end
+
+    test "failure: one for another house does nothing in this one", context do
+      answer = context |> signed(turn: "on") |> Map.put("house", "another-house")
+      assert answer |> send_answer(context) |> response(404)
+    end
+
+    test "failure: a web site gets no answer", context do
+      answer = signed(context, turn: "on")
+      assert context.conn |> post(~p"/app/answer", answer) |> response(403)
+    end
+  end
+
+  defp trusted(phones, phone) do
+    {:ok, %{code: code}} = Phones.code(@administrator, "Anna's iPhone", phones)
+    {:ok, id} = TestPhones.read(code, phones, phone)
+    id
+  end
+
+  defp says(context, what, answer), do: put_in(context.home[what], answer)
+
+  defp wants(context, push) do
+    %{by: "hand", house: ThisHouse.about().id, id: @camera}
+    |> Map.merge(Map.new(push))
+    |> send_to(~p"/app/push", context)
+  end
+
+  # What the phone sends after a push, with its signature.
+  defp signed(context, push, offer \\ nil) do
+    %{"signs" => signs} = context |> wants([phone: context.id] ++ push) |> json_response(200)
+    order = Map.new(["number", "order", "name"], &{String.to_existing_atom(&1), signs[&1]})
+    TestPhone.answer(context.phone, Map.put(order, :house, ThisHouse.about().id), offer)
+  end
+
+  defp send_answer(answer, context), do: send_to(answer, ~p"/app/answer", context)
+
+  defp look(context, offer \\ "an offer"),
+    do: context |> signed([], offer) |> send_answer(context)
+
+  defp look_later(context, offer \\ "an offer"), do: Task.async(fn -> look(context, offer) end)
+
+  # The same with no request, for what only the process that reads it can see.
+  defp open(%{home: home, id: phone}),
+    do: AppCameras.carry_out("look " <> @camera, "an offer", phone, home)
+
+  defp send_to(words, door, context),
+    do: context |> request() |> post(door, Jason.encode!(words))
+
+  defp request(%{conn: conn, home: home}) do
+    conn
+    |> put_req_header("x-orac-app", "1.0")
+    |> put_req_header("content-type", "application/json")
+    |> merge_assigns(Map.to_list(home))
+  end
+
+  defp lines(answer),
+    do:
+      for(
+        line <- answer |> response(200) |> String.split("\n", trim: true),
+        do: Jason.decode!(line)
+      )
+end

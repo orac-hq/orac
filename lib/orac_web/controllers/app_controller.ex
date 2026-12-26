@@ -8,13 +8,17 @@ defmodule OracWeb.AppController do
   """
   use OracWeb, :controller
 
-  alias Orac.{House, Phones}
-  alias OracWeb.{AppKeys, Siri, ThisHouse}
+  alias Orac.{Cameras, House, Phones}
+  alias OracWeb.{AppCameras, AppKeys, Siri, ThisHouse}
 
   plug :only_for_the_app
 
   # How long a push waits until the thing has done it, in milliseconds. A lamp needs a part of a second.
   @waits :timer.seconds(2)
+
+  # How often an open answer has a line, in milliseconds. After 12 seconds without one, the app takes Orac for gone. Orac sees
+  # that the app has gone at the second line after that, because the network still takes the first one.
+  @beat :timer.seconds(2)
 
   @doc """
   Which house this is, and the keys of each of its rooms (`OracWeb.AppKeys`).
@@ -32,13 +36,20 @@ defmodule OracWeb.AppController do
 
   `by` is who does it: the `hand` of a person, or `siri` (`OracWeb.Siri`). For Siri, the answer also has what it `says`. When
   that is a question, the answer has `asks`. After a yes of the person, the push comes once more, with the question as `yes`.
+
+  A camera is no key, and Siri has none. For the hand of a person, the answer `signs` has what their `phone` has to sign
+  (`OracWeb.AppCameras`), and `carry_out/2` does it.
   """
   def push_key(conn, %{"turn" => "on"} = push), do: push_key(conn, push, :power_on)
   def push_key(conn, %{"turn" => "off"} = push), do: push_key(conn, push, :power_off)
   def push_key(conn, push) when not is_map_key(push, "turn"), do: push_key(conn, push, nil)
 
-  defp push_key(conn, %{"house" => house, "id" => id, "by" => "hand"}, turn),
-    do: answer(conn, house, &AppKeys.push(id, turn, &1, &2))
+  defp push_key(conn, %{"house" => house, "id" => id, "by" => "hand"} = push, turn) do
+    answer(conn, house, fn its_house, waits ->
+      with {:error, :gone} <- AppKeys.push(id, turn, its_house, waits),
+           do: AppCameras.order(id, turn, push["phone"], home(conn))
+    end)
+  end
 
   defp push_key(conn, %{"house" => house, "id" => id, "by" => "siri"} = push, turn),
     do: answer(conn, house, &Siri.push(id, turn, push["yes"], &1, &2))
@@ -47,6 +58,8 @@ defmodule OracWeb.AppController do
     case in_this(house, fn -> push.(its_house(conn), Map.get(conn.assigns, :waits, @waits)) end) do
       {:ok, key} -> json(conn, key)
       {:asks, key} -> json(conn, Map.put(key, :asks, true))
+      {:signs, order} -> json(conn, %{signs: order})
+      {:error, {:phone, about}} -> refuse(conn, Map.put(about, :error, :phone))
       {:error, :gone} -> send_resp(conn, :not_found, "This house has no such key.\n")
       {:error, :no_switch} -> send_resp(conn, :bad_request, "This key has no on and off.\n")
     end
@@ -57,23 +70,76 @@ defmodule OracWeb.AppController do
   has on the list. When it gets an `error`, the app knows the words for it.
   """
   def trust(conn, %{"house" => house} = request) do
-    phones = Map.get(conn.assigns, :phones, Phones.Server)
-
-    case in_this(house, fn -> Phones.trust(house, request, phones) end) do
+    case in_this(house, fn -> Phones.trust(house, request, home(conn).phones) end) do
       {:ok, id} -> json(conn, %{phone: id})
       {:error, :gone} -> send_resp(conn, :not_found, "This is another house.\n")
       {:error, :not_kept} -> conn |> put_status(:service_unavailable) |> json(%{error: "kept"})
-      {:error, why} -> conn |> put_status(:forbidden) |> json(%{error: why})
+      {:error, why} -> refuse(conn, %{error: why})
     end
   end
+
+  @doc """
+  A phone that this house trusts has signed what `push_key/2` gave it (`Orac.Phones.accept/3`). `with` is the text that belongs
+  to it, eg the one that asks for the picture of a camera.
+
+  The answer comes in lines, each with some JSON or empty (`OracWeb.AppCameras`). It can stay open for a long time, and it ends
+  when the app has gone.
+  """
+  def carry_out(conn, %{"house" => house} = signed) do
+    home = home(conn)
+
+    with {:ok, order, phone} <-
+           in_this(house, fn -> Phones.accept(house, signed, home.phones) end),
+         {:ok, lines} <- AppCameras.carry_out(order, signed["with"], phone, home) do
+      send_lines(conn, lines)
+    else
+      {:error, :gone} -> send_resp(conn, :not_found, "This house has no such thing.\n")
+      {:error, :no_offer} -> send_resp(conn, :bad_request, "A picture needs an offer.\n")
+      {:error, :no_answer} -> conn |> put_status(:service_unavailable) |> json(%{error: "camera"})
+      {:error, why} -> refuse(conn, %{error: why})
+    end
+  end
+
+  defp send_lines(conn, lines) do
+    conn =
+      conn
+      |> put_resp_content_type("application/x-ndjson")
+      |> put_resp_header("cache-control", "no-store")
+      |> send_chunked(:ok)
+
+    Enum.reduce_while(lines, conn, fn line, conn ->
+      case chunk(conn, line) do
+        {:ok, conn} -> {:cont, conn}
+        {:error, _the_app_has_gone} -> {:halt, conn}
+      end
+    end)
+  end
+
+  defp refuse(conn, about), do: conn |> put_status(:forbidden) |> json(about)
 
   # On the network of a second house, its Orac can have the address that this one has here. What is for that house does nothing
   # in this one, also when both have a kitchen with a lamp.
   defp in_this(house, act),
     do: if(house == ThisHouse.about().id, do: act.(), else: {:error, :gone})
 
-  # A test gives its own house, and its own phones.
+  # A test gives its own house.
   defp its_house(conn), do: Map.get(conn.assigns, :house, House.Server)
+
+  # The same for its phones and its cameras.
+  defp home(conn) do
+    Map.merge(
+      %{
+        house: its_house(conn),
+        phones: Phones.Server,
+        channel: &Cameras.channel/2,
+        look: &Cameras.look/3,
+        # Orac knows no camera yet whose alert it can turn, so the app shows no key for it.
+        alert: fn _id, _turn, _house -> {:error, :gone} end,
+        beat: @beat
+      },
+      Map.take(conn.assigns, [:phones, :channel, :look, :alert, :beat])
+    )
+  end
 
   defp only_for_the_app(conn, _options) do
     case get_req_header(conn, "x-orac-app") do

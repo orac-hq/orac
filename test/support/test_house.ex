@@ -113,6 +113,14 @@ defmodule OracWeb.TestHouse do
     :ok
   end
 
+  @doc "Puts a camera into the Attic while the house runs, as a person does with a file. It answers."
+  def with_a_camera(house) do
+    file = "type: camera\nentity: camera.front_door"
+    change_files(house, &Map.put(&1, "home/The Attic/front-door.device", file))
+    says(house, "camera.front_door", "idle")
+    house
+  end
+
   @doc "Says what the television of the Shed says of itself, eg `\"on\"` and its level. Its remote goes on and off with it."
   def telly(house, state, attributes \\ %{}) do
     says(house, "remote.shed_telly", state)

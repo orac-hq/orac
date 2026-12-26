@@ -57,6 +57,8 @@ defmodule OracWeb.Router do
     get "/house", AppController, :house
     post "/push", AppController, :push_key
     post "/trust", AppController, :trust, log: false
+    # What the phone and a camera say to find each other has addresses of the home in it.
+    post "/answer", AppController, :carry_out, log: false
   end
 
   @doc """
