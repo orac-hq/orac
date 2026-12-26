@@ -57,6 +57,7 @@ On an iPhone and an iPad, you can ask Siri for what these keys do. Open the app 
 - After a change of a name in your files, open the app once more. Then Siri knows the new one.
 - In a big home, Siri does not know each lamp, because an app can give it only so many names. It knows the rooms and the groups first.
 - Siri works only at home, as the app does.
+- Siri can do this on the locked phone too, as a key on the Lock Screen does. If you do not want that, turn off `Allow Siri when locked` in the settings of Siri.
 
 On a Mac, Apple has no such sentences for an app. Make a shortcut in the app `Shortcuts`, with one of Orac's three actions `Start`, `Turn On` and `Turn Off`. Siri then knows it by the name that you give to it.
 
