@@ -37,6 +37,7 @@ defmodule Orac.Chat.Turn do
     said_before: [],
     after_search?: false,
     has_read?: false,
+    has_read_a_name?: false,
     on_the_list: [],
     content: [],
     calls: [],
@@ -68,8 +69,9 @@ defmodule Orac.Chat.Turn do
     this one, in the same conversation.
   - `orders`: what these words order, and what Claude has done of it. It is `nil` until the first answer with calls.
   - `after_search?`: whether an answer before them was from the web.
-  - `has_read?`: whether Claude has read words of other people in this conversation: the title of what plays, the shopping list, or the
-    name of a timer that this person has not said. `on_the_list` has the things that Claude has read on that list.
+  - `has_read?`: whether Claude has read words of other people in this conversation: the title of what plays, or the shopping list.
+    `on_the_list` has the things that it has read there. `has_read_a_name?` is the same for the name of a timer that this person has not
+    said.
   - `content`: the answer whose calls the app does now, with the `calls` that wait, and the `results` that are there.
   - `did`: what became of each call since the person last heard of it. `heard` has what they have heard before that.
   - `text`: what Claude said in its last answer, if the person has not heard it. It is empty when that has no words.
@@ -95,6 +97,7 @@ defmodule Orac.Chat.Turn do
           said_before: [String.t()],
           after_search?: boolean(),
           has_read?: boolean(),
+          has_read_a_name?: boolean(),
           on_the_list: [String.t()],
           content: [map()],
           calls: [Call.t()],
@@ -174,16 +177,20 @@ defmodule Orac.Chat.Turn do
   # themselves. After a search in the same message, they do not count either, because those words asked for the search.
   defp led(call, orders, turn) do
     {order, orders} = Order.take(orders, call)
+    speaks? = match?({:voice, _room_id}, turn.person)
+    order = order || if(speaks?, do: Order.in_any_words(call, turn.said || ""))
     ordered? = order != nil
-    call = if ordered? and (turn.after_search? or turn.has_read?), do: order, else: call
+
+    # Who can give a timer its name can also stop it, so that name holds back no change of a timer. The answer to "Which one: the Pasta
+    # timer, or the Rice timer?" gets no second question.
+    has_read? = turn.has_read? or (turn.has_read_a_name? and call.act != :timer)
+    call = if ordered? and (turn.after_search? or has_read?), do: order, else: call
 
     call = %{
       call
       | after_search?: turn.searched? or (turn.after_search? and not ordered?),
-        after_reading?: turn.has_read? and not ordered?,
-        unnamed?:
-          match?({:voice, _room_id}, turn.person) and
-            not (ordered? or (orders == [] and named?(call, turn.said))),
+        after_reading?: has_read? and not ordered?,
+        unnamed?: speaks? and not (ordered? or (orders == [] and named?(call, turn.said))),
         from_the_list?: call.act == :search and from_the_list?(call.question, turn)
     }
 
@@ -395,7 +402,7 @@ defmodule Orac.Chat.Turn do
   # Somebody else can have given a timer its name.
   defp took(turn, _call, {:timer, result}) do
     new? = &(&1.called != nil and Sentence.word_from?(&1.called, [&1.called], theirs(turn)))
-    %{turn | has_read?: turn.has_read? or Enum.any?(Timers.in_result(result), new?)}
+    %{turn | has_read_a_name?: turn.has_read_a_name? or Enum.any?(Timers.in_result(result), new?)}
   end
 
   defp took(turn, _call, _outcome), do: turn

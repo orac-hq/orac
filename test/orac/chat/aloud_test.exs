@@ -343,10 +343,12 @@ defmodule Orac.Chat.AloudTest do
             {{:which, [@seven, eight]},
              "Which one: seven tomorrow morning, or eight tomorrow morning?"},
             {{:which_room, ["Loft", "Attic"]}, "Which room: Loft, or Attic?"},
-            {{:which_days, %{@seven | each: [1, 2, 3, 4, 5]}}, "Only tomorrow, or each weekday?"},
+            {{:which_days, %{@seven | each: [1, 2, 3, 4, 5]}},
+             "The alarm for seven in the morning: only tomorrow, or each weekday?"},
             {{:only_these_days, %{@seven | each: [1, 2, 3, 4, 5]}, [6]},
-             "Only each Saturday, or each weekday too?"},
-            {{:for_good, [%{@seven | each: [1, 2, 3, 4, 5]}]}, "Only for a while, or for good?"}
+             "The alarm for seven in the morning: only each Saturday, or each weekday too?"},
+            {{:for_good, [%{@seven | each: [1, 2, 3, 4, 5]}]},
+             "The alarm for seven in the morning: only for a while, or for good?"}
           ] do
         assert says([alarm(result), alarm(:none)], rooms) == ["No alarm is set."]
         assert Aloud.questions([alarm(result), alarm(:none)]) == [question]

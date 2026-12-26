@@ -162,11 +162,12 @@ defmodule Orac.Chat.Call do
   - A plug with `type: switch` can have anything in it, eg an aquarium. When a person speaks and has not named it, its Off needs a yes
     in each room, also in their own one (`plug_off?/1`). With `ask: no` in its file, it needs none.
   - So does an alarm in another room that the person has not named (`elsewhere`), because somebody else can count on it.
-  - After a search, each push, each press and each change of the shopping list or of an alarm needs it. A web page can hold an
-    order for Claude that no person sees. In a later message, only what the person has not ordered there needs it, because a page can
-    also hold an offer, and "Yes" is an answer to that.
+  - After a search, each push, each press and each change of the shopping list, of an alarm or of a timer needs it. A web page can
+    hold an order for Claude that no person sees. In a later message, only what the person has not ordered there needs it, because a
+    page can also hold an offer, and "Yes" is an answer to that.
   - Who writes a title or a line of the shopping list can put such words there too. After Claude has read some, a call needs a yes when
-    it starts something or changes an alarm, and the person has not ordered that. The sound, a pause and each Off go on as before.
+    it starts something, or changes an alarm or a timer, and the person has not ordered that. The sound, a pause of what plays, and
+    each Off go on as before.
   - The question of a search leaves the home. So at a page, it needs a yes when it has a word from the shopping list that the person
     has not said (`from_the_list?`). A person who speaks hears the offer of a search before each one that they have not asked for.
   """
@@ -177,13 +178,17 @@ defmodule Orac.Chat.Call do
   def asks?(%{act: :search, from_the_list?: from_the_list?}, {:page, _room_id}),
     do: from_the_list?
 
+  # There are none at a page.
+  def asks?(%{act: :timer}, {:page, _room_id}), do: false
+
   def asks?(%{after_search?: true, act: act} = call, _person) when act in [:push, :press, :list],
     do: not reads?(call)
 
-  def asks?(%{after_search?: true, act: :alarm, alarm: %{do: what}}, _person), do: what != :list
+  def asks?(%{after_search?: true, act: act} = call, _person) when act in [:timer, :alarm],
+    do: changes?(call)
 
   def asks?(%{after_reading?: true} = call, person),
-    do: starts?(call) or asks?(%{call | after_reading?: false}, person)
+    do: starts?(call) or changes?(call) or asks?(%{call | after_reading?: false}, person)
 
   def asks?(%{act: :push, tile: tile}, {:page, _room_id}), do: tile.claude_asks?
 
@@ -199,10 +204,12 @@ defmodule Orac.Chat.Call do
 
   def asks?(_call, _person), do: false
 
-  defp starts?(%{act: :push} = call), do: not room_off?(call)
+  # A new timer changes nothing that is there.
+  defp changes?(%{act: :timer, timer: %{do: what}}), do: what not in [:start, :time_left]
+  defp changes?(%{act: :alarm, alarm: %{do: what}}), do: what != :list
+  defp changes?(_call), do: false
 
-  defp starts?(%{act: :alarm, alarm: %{do: what}}),
-    do: what in [:set, :change, :cancel, :cancel_all]
+  defp starts?(%{act: :push} = call), do: not room_off?(call)
 
   defp starts?(%{act: :press, keys: keys, device: device, room: room}) do
     state = state(device || room.remote, room)
@@ -249,10 +256,18 @@ defmodule Orac.Chat.Call do
   end
 
   @doc """
-  The way that a question about it can have, `:on` or `:off`. It is `nil` too when the call has any other key, eg an Off and `Menu`. A yes
-  is for all of its keys, so the question then has to name each one (`text/1`).
+  The way that a question about it can have: `:on` or `:off`, or `:stop` or `:cancel` for a timer or an alarm. It is `nil` too when the
+  call has any other key, eg an Off and `Menu`. A yes is for all of its keys, so the question then has to name each one (`text/1`).
   """
-  @spec way_in_question(t()) :: :on | :off | nil
+  @spec way_in_question(t()) :: :on | :off | :stop | :cancel | nil
+  def way_in_question(%{act: act} = call) when act in [:timer, :alarm] do
+    case Map.fetch!(call, act) do
+      %{do: what} when what in [:stop, :stop_all] -> :stop
+      %{do: what} when what in [:cancel, :cancel_all] -> :cancel
+      _it_goes_on -> nil
+    end
+  end
+
   def way_in_question(%{act: :press, keys: keys} = call) do
     case Enum.uniq_by(keys, &way(%{call | keys: [&1]})) do
       [_key] -> way(call)
@@ -357,8 +372,8 @@ defmodule Orac.Chat.Call do
   change, the one goes first that has the new time of the other one (`Orac.Chat.AlarmCall.before?/2`). The question which ones are there
   comes last.
 
-  Of the calls that need a yes, the ones for an alarm come first, in the same order. A person who does not answer the first question
-  never hears the next one, and then nobody would tell them that their alarm is as it was.
+  Of the calls that need a yes, the ones for a timer or an alarm come first, in the same order. A person who does not answer the first
+  question never hears the next one, and then nobody would tell them that their alarm is as it was.
 
   The Off of a plug that the person has not named comes last of all, and only what Claude wants of the same plug waits behind it. So when
   nobody answers, everything else is done. And what a no to a whole room holds back (`holds_back?/2`) waits behind the question about that
@@ -387,10 +402,8 @@ defmodule Orac.Chat.Call do
         end
       end)
 
-    {alarms, later} = later |> Enum.reverse() |> Enum.split_with(&(&1.act == :alarm))
-
-    in_turn(timers) ++
-      changes ++ Enum.reverse(at_once) ++ slow ++ in_turn(alarms) ++ later ++ plugs
+    {ask, later} = later |> Enum.reverse() |> Enum.split_with(&(&1.act in [:timer, :alarm]))
+    in_turn(timers) ++ changes ++ Enum.reverse(at_once) ++ slow ++ in_turn(ask) ++ later ++ plugs
   end
 
   defp behind_their_rooms(calls, person) do

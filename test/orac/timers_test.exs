@@ -292,6 +292,21 @@ defmodule Orac.TimersTest do
     end
   end
 
+  test "success: a name can be only a length, or say nothing" do
+    for {name, says} <- [
+          {nil, nil},
+          {"", nil},
+          {"timer", nil},
+          {"the timer", nil},
+          {"10 minutes", {:length, 600}},
+          {"the ten-minute timer", {:length, 600}},
+          {"0 minutes", {:name, "0 minutes"}},
+          {"Pasta", {:name, "Pasta"}},
+          {"the pasta timer", {:name, "pasta"}}
+        ],
+        do: assert({name, Timers.named(name)} == {name, says})
+  end
+
   test "success: some more minutes are for a timer only when one is there, on the person's own device" do
     for {timers, here?} <- [
           {[], false},

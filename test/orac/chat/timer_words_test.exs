@@ -3,6 +3,23 @@ defmodule Orac.Chat.TimerWordsTest do
 
   alias Orac.Chat.TimerWords
 
+  test "success: what a person wants of a timer has all that would change, and which one it is" do
+    for {what, seconds, name, words} <- [
+          {:start, 600, "Pasta", "Set a timer for ten minutes"},
+          {:stop, 0, nil, "Stop the timer"},
+          {:stop, 0, "Pasta", "Stop the Pasta timer"},
+          {:stop, 0, "the pasta timer", "Stop the pasta timer"},
+          {:stop, 0, "10 minutes", "Stop the timer for ten minutes"},
+          {:stop_all, 0, nil, "Stop the timers"},
+          {:pause, 0, "Pasta", "Pause the Pasta timer"},
+          {:go_on, 0, "Pasta", "Let the Pasta timer go on"},
+          {:add, 18_000, nil, "Add five hours to the timer"},
+          {:take_off, 240, "Pasta", "Take four minutes off the Pasta timer"},
+          {:change_to, 600, "Pasta", "Change the Pasta timer to ten minutes"}
+        ],
+        do: assert(TimerWords.wish(%{do: what, seconds: seconds, name: name}) == words)
+  end
+
   test "success: a new timer has its length, and its name when it has one" do
     assert says({:started, timer(nil, 600), :rings, []}) == "Timer set for ten minutes."
     assert says({:started, timer("Pasta", 60), :rings, []}) == "Pasta timer set for one minute."

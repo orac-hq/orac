@@ -125,6 +125,7 @@ defmodule Orac.Chat.Server do
     :heard_by,
     :from_the_web,
     has_read?: false,
+    has_read_a_name?: false,
     on_the_list: [],
     untold: [],
     taken_back: %{},
@@ -288,6 +289,7 @@ defmodule Orac.Chat.Server do
         step: nil,
         history: [],
         has_read?: false,
+        has_read_a_name?: false,
         on_the_list: [],
         stopped?: false,
         lines: [],
@@ -451,6 +453,7 @@ defmodule Orac.Chat.Server do
         said_before: for(%{kind: :person, text: text} <- state.lines, do: text),
         after_search?: after_search?(state.lines),
         has_read?: state.has_read?,
+        has_read_a_name?: state.has_read_a_name?,
         on_the_list: state.on_the_list,
         may_search?: Reply.wants_a_search?(text),
         did: state.untold
@@ -601,6 +604,7 @@ defmodule Orac.Chat.Server do
       state
       | history: history,
         has_read?: turn.has_read?,
+        has_read_a_name?: turn.has_read_a_name?,
         on_the_list: turn.on_the_list,
         turn: nil,
         step: nil

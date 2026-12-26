@@ -12,7 +12,7 @@ defmodule Orac.Chat.Order.Alarm do
   """
 
   alias Orac.Alarms
-  alias Orac.Chat.Order.{Names, Words}
+  alias Orac.Chat.Order.{Lengths, Names, Words}
 
   @typedoc "A time as people say it: one minute of the day, or two that are half a day apart."
   @type time :: [0..1439]
@@ -21,14 +21,14 @@ defmodule Orac.Chat.Order.Alarm do
 
   @typedoc """
   - `do`: what Claude can want with it. `:none` is for "No alarm tomorrow", which is also all alarms of that day.
-  - `time`: the new time, or the one of the alarm that has to go. `old_time` is the one that a change is about. They are `nil` when the
-    person has not said them.
+  - `time`: the new time, or the one of the alarm that has to go. `old_time` is the one that a change is about. `minutes` is how long it is
+    until a new alarm, or until one that has just rung rings again. They are `nil` when the person has not said them.
   - `day` is one day, and `each` has the days on which it repeats. It is `:all` for "for good".
   - `but`: a day that is different, with its time, or with `nil` when it does not ring then.
   - `rooms`: the room that the person has said, or `nil` and their own one.
   """
   @type t :: %{
-          do: [:set | :change | :cancel | :cancel_all | :stop | :none, ...],
+          do: [:set | :change | :cancel | :cancel_all | :snooze | :stop | :none, ...],
           time: time() | nil,
           old_time: time() | nil,
           minutes: pos_integer() | nil,
@@ -47,13 +47,10 @@ defmodule Orac.Chat.Order.Alarm do
 
   @days ~w(monday tuesday wednesday thursday friday saturday sunday)
   @parts ~w(morning afternoon evening night)
-  @small ~w(one two three four five six seven eight nine)
-  @teens ~w(ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen)
-  @tens %{"twenty" => 20, "thirty" => 30, "forty" => 40, "fifty" => 50}
-  @numbers (@small ++ @teens) |> Enum.with_index(1) |> Map.new() |> Map.merge(@tens)
 
-  # The signs: `T` is a time that can be in the morning or in the evening, and `X` is one minute of the day. `M` is a number of minutes.
-  # `D` is one day, `E` is each of some days, and `P` is a part of the day. `N` is another alarm, eg in "one for eight".
+  # The signs: `T` is a time that can be in the morning or in the evening, and `X` is one minute of the day. `L` is a length of time
+  # (`Orac.Chat.Order.Lengths`). `D` is one day, `E` is each of some days, and `P` is a part of the day. `N` is another alarm, eg in "one
+  # for eight".
   @time "[TX]\\d+"
 
   # A word of a free text, eg of what a reminder says. With one of these, the text can mean the opposite.
@@ -63,13 +60,13 @@ defmodule Orac.Chat.Order.Alarm do
   @short %{
     "TIME" => "(?<time>#{@time})",
     "OLD" => "(?<old>#{@time})",
-    "MINUTES" => "(?<minutes>M\\d+)",
+    "LENGTH" => "L(?<length>\\d+)(?: more)?",
     "WAKE" => "wake (?:me|us)(?: up)?",
     "REMIND" => "remind (?:me|us)",
     "SET" => "(?:set|make|create|add)",
     "CHANGE" => "(?:change|move|push|shift|put|make)",
     "CANCEL" =>
-      "(?:cancel|delete|remove|clear|skip|drop|turn off|switch off|get rid of|take away)",
+      "(?:cancel|delete|remove|clear|(?<only_a_day>skip|drop)|turn off|switch off|get rid of|take away)",
     "AN" => "(?:an?|another|a new)",
     "MY" => "(?:my|the|our|that)",
     "WHAT" => "(?:to|that|about) #{@free}(?: #{@free})*"
@@ -79,19 +76,22 @@ defmodule Orac.Chat.Order.Alarm do
   @sentences [
     {[:set], "WAKE at TIME"},
     {[:set], "at TIME WAKE"},
-    {[:set], "WAKE in MINUTES"},
-    {[:set], "in MINUTES WAKE"},
+    {[:set, :snooze], "WAKE in LENGTH"},
+    {[:set, :snooze], "in LENGTH WAKE"},
     {[:set], "(?:SET )?(?:AN )?alarm (?:for|at) TIME"},
-    {[:set], "(?:SET )?(?:AN )?alarm (?:for|in) MINUTES"},
+    {[:set], "(?:SET )?(?:AN )?alarm (?:for|in) LENGTH"},
     {[:set], "(?:(?:SET )?AN )?TIME alarm"},
-    {[:set], "REMIND (?:at TIME|in MINUTES)(?: WHAT)?"},
-    {[:set], "REMIND WHAT (?:at TIME|in MINUTES)"},
+    {[:set], "REMIND (?:at TIME|in LENGTH)(?: WHAT)?"},
+    {[:set], "REMIND WHAT (?:at TIME|in LENGTH)"},
+    {[:snooze], "snooze(?: (?:it|this|(?:MY )?alarm))?(?: (?:for )?LENGTH)?"},
+    {[:snooze], "let (?:me|us) sleep (?:longer|more|(?:for )?LENGTH)"},
+    {[:snooze], "L(?<length>\\d+) more"},
     {[:set, :change], "set MY alarm (?:for|at|to) TIME"},
     {[:set, :change], "(?:WAKE at|set (?:MY|AN) alarm (?:for|at|to)) TIME instead(?: of OLD)?"},
     {[:change], "CHANGE (?:MY )?alarm to TIME(?: instead)?"},
     {[:change], "CHANGE MY OLD alarm to TIME"},
     {[:change], "CHANGE (?:MY )?alarm (?:from|for|at) OLD to TIME"},
-    {[:cancel, :stop], "(?:stop|turn off|switch off) (?:MY )?alarm"},
+    {[:cancel, :stop], "(?:stop|CANCEL) (?:MY )?alarm"},
     {[:cancel, :stop], "(?:(?:turn|switch) )?(?:MY )?alarm off"},
     {[:cancel], "CANCEL (?:MY )?alarm(?: (?:for|at) TIME)?"},
     {[:cancel], "CANCEL MY TIME alarm"},
@@ -182,7 +182,7 @@ defmodule Orac.Chat.Order.Alarm do
 
     if text == "",
       do: rooms != [],
-      else: text =~ ~r/^#{@one}(?:(?:at |for |in )?[TXMDEP]\w+(?: |$))+$/
+      else: text =~ ~r/^#{@one}(?:(?:at |for |in )?[TXLDEP]\w+(?: more)?(?: |$))+$/
   end
 
   @doc """
@@ -200,9 +200,23 @@ defmodule Orac.Chat.Order.Alarm do
       Enum.any?([alarm | on_fewer_days(alarm)], &(days?(&1, wish) and but?(&1, wish)))
   end
 
-  @doc "The same wish without what the person has not said of the alarm that is there. Then the app finds that one, or it asks which one."
+  @doc """
+  The same wish without what the person has not said of the alarm that is there. Then the app finds that one, or it asks which one.
+
+  "The alarm at seven" can be the one in the morning and the one in the evening, whatever Claude says (`either_half?`). One that has just
+  rung rings again after the minutes that the person has said, or after the usual ones. And nobody who says "Snooze" wants to hear it no
+  more.
+  """
   @spec as_said(t(), Alarms.wish()) :: Alarms.wish()
-  def as_said(alarm, %{do: what} = wish) when what in [:change, :cancel] do
+  def as_said(alarm, %{do: :snooze} = wish), do: %{wish | minutes: alarm.minutes}
+
+  def as_said(%{do: [:snooze]} = alarm, %{do: what, time: nil, day: nil, each: []} = wish)
+      when what in [:stop, :cancel],
+      do: as_said(alarm, %{wish | do: :snooze})
+
+  def as_said(alarm, %{do: what} = wish) when what in [:change, :cancel, :cancel_all] do
+    wish = %{wish | either_half?: either_half?(alarm, what)}
+
     cond do
       all?(alarm) -> wish
       what == :cancel and alarm.time == nil -> without_its_day(alarm, %{wish | time: nil})
@@ -212,6 +226,11 @@ defmodule Orac.Chat.Order.Alarm do
   end
 
   def as_said(_alarm, wish), do: wish
+
+  # With "in the evening", or with a new time like "20:00", only one of the two fits (`times?/2`).
+  defp either_half?(%{part: nil, old_time: [_, _], time: [_, _]}, :change), do: true
+  defp either_half?(_only_one, :change), do: false
+  defp either_half?(alarm, _cancel), do: match?(%{part: nil, time: [_, _]}, alarm)
 
   defp without_its_day(%{day: nil, each: nil}, wish), do: %{wish | day: nil, old_day: nil}
   defp without_its_day(_alarm, wish), do: wish
@@ -237,7 +256,7 @@ defmodule Orac.Chat.Order.Alarm do
   defp times?(alarm, %{do: what} = wish) when what in [:set, :change] do
     wish.minutes == alarm.minutes and time?(wish.time, alarm.time, alarm.part) and
       (alarm.old_time == nil or
-         (time?(wish.old_time, alarm.old_time, nil) and near?(alarm.time, wish)))
+         (time?(wish.old_time, alarm.old_time, nil) and near?(alarm, wish)))
   end
 
   # "No alarms tomorrow evening" is not for the one in the morning.
@@ -249,12 +268,13 @@ defmodule Orac.Chat.Order.Alarm do
   defp times?(%{time: nil}, %{do: :cancel}), do: true
   defp times?(alarm, wish), do: time?(wish.time, alarm.time, alarm.part)
 
-  defp near?([_morning, _evening], %{time: time, old_time: old}) do
+  # Of the two times that a person can mean, it is the one nearer to the other time.
+  defp near?(%{time: [_new], old_time: [_old]}, _wish), do: true
+
+  defp near?(_one_of_two, %{time: time, old_time: old}) do
     minutes = abs(Time.diff(time, old, :minute))
     min(minutes, @a_day - minutes) < div(@half_a_day, 2)
   end
-
-  defp near?(_only_one, _wish), do: true
 
   defp time?(nil, nil, _part), do: true
   defp time?(nil, _said, _part), do: false
@@ -307,18 +327,24 @@ defmodule Orac.Chat.Order.Alarm do
 
   defp alarm(text) do
     with {:ok, moment, text} <- moment(text),
-         {what, said} <- Enum.find_value(@patterns, &sentence(&1, text)) do
+         {what, said} <- Enum.find_value(@patterns, &sentence(&1, text)),
+         true <- says_when?(said["only_a_day"], moment),
+         {:ok, minutes} <- whole_minutes(said["length"]) do
       {:ok,
        Map.merge(moment, %{
          do: what,
          time: minutes_of(said["time"]),
          old_time: minutes_of(said["old"]),
-         minutes: length_of(said["minutes"])
+         minutes: minutes
        })}
     else
       _no_such_sentence -> :error
     end
   end
+
+  # "Skip my alarm" is mostly about the next day only. So with no day, nobody knows whether it is for good.
+  defp says_when?(nothing, _moment) when nothing in [nil, ""], do: true
+  defp says_when?(_skip, %{day: day, each: each}), do: (day || each) != nil
 
   defp sentence({what, pattern}, text) do
     said = Regex.named_captures(pattern, text)
@@ -414,8 +440,13 @@ defmodule Orac.Chat.Order.Alarm do
     [minutes, minutes + @half_a_day]
   end
 
-  defp length_of(nothing) when nothing in [nil, ""], do: nil
-  defp length_of("M" <> minutes), do: String.to_integer(minutes)
+  # Claude can give no seconds.
+  defp whole_minutes(nothing) when nothing in [nil, ""], do: {:ok, nil}
+
+  defp whole_minutes(seconds) do
+    seconds = String.to_integer(seconds)
+    if rem(seconds, 60) == 0, do: {:ok, div(seconds, 60)}, else: :error
+  end
 
   # ---- The signs
 
@@ -431,7 +462,7 @@ defmodule Orac.Chat.Order.Alarm do
         "N "
       )
 
-    {text |> String.split() |> digits() |> Enum.join(" ") |> times() |> days(), rooms}
+    {text |> String.split() |> Lengths.digits() |> Enum.join(" ") |> times() |> days(), rooms}
   end
 
   # What a reminder says can have a room too, eg in "Remind me at six to turn on the heater in the loft".
@@ -455,12 +486,6 @@ defmodule Orac.Chat.Order.Alarm do
     {if(room == [], do: [word | words], else: words), room ++ rooms}
   end
 
-  defp digits([ten, one | words]) when is_map_key(@tens, ten) and one in @small,
-    do: ["#{@tens[ten] + @numbers[one]}" | digits(words)]
-
-  defp digits([word | words]), do: ["#{@numbers[word] || word}" | digits(words)]
-  defp digits([]), do: []
-
   defp times(text) do
     text
     # "From ten to seven" has two times, and "ten to seven" is one.
@@ -479,7 +504,7 @@ defmodule Orac.Chat.Order.Alarm do
         [minutes, "to", hour] -> clock(hour, -String.to_integer(minutes))
       end
     )
-    |> lengths()
+    |> Lengths.signs()
     |> replace(~r/\b(\d{1,2})(?::(\d\d)| ([1-5]\d))?(?: oclock)?\b/, fn
       [hour] -> clock(hour, 0)
       [hour | minutes] -> clock(hour, minutes |> List.last() |> String.to_integer())
@@ -489,22 +514,6 @@ defmodule Orac.Chat.Order.Alarm do
       [minutes, "p"] -> "X#{String.to_integer(minutes) + @half_a_day}"
     end)
   end
-
-  defp lengths(text) do
-    text
-    |> String.replace(~r/\bhalf an hour\b/, "M30")
-    |> String.replace(~r/\b(?:a )?quarter of an hour\b/, "M15")
-    |> replace(~r/\b(an|\d{1,2})( ½)? hours?( ½)?(?: and (\d{1,2}) minutes?)?(?= |$)/, fn
-      [hours | more] ->
-        hours = if hours == "an", do: 1, else: String.to_integer(hours)
-        "M#{hours * 60 + Enum.sum(for part <- more, do: part_of_an_hour(part))}"
-    end)
-    |> String.replace(~r/\b(\d{1,3}) minutes?\b/, "M\\1")
-  end
-
-  defp part_of_an_hour(""), do: 0
-  defp part_of_an_hour(" ½"), do: 30
-  defp part_of_an_hour(minutes), do: String.to_integer(minutes)
 
   # The sign for a time. No clock has 25 hours, so that stays as it is, and no sentence has it.
   defp clock(hour, minutes) do

@@ -482,6 +482,27 @@ defmodule Orac.AlarmsTest do
       assert {:alarms, [_seven, _eight], []} = wish(server, :list)
     end
 
+    # Whoever loses the wrong one oversleeps.
+    test "success: with only \"seven\", it is the one in the morning or in the evening, and with both, the person says which one",
+         %{server: server} do
+      seven = &[time: &1, either_half?: true]
+      [morning, evening] = [~T[07:00:00], ~T[19:00:00]]
+
+      for only <- [morning, evening], said <- [morning, evening] do
+        wish(server, :set, time: only)
+        assert {:cancelled, [%{rings: rings}], nil, 0} = wish(server, :cancel, seven.(said))
+        assert NaiveDateTime.to_time(rings) == only
+      end
+
+      for time <- [morning, evening], do: wish(server, :set, time: time)
+
+      for said <- [morning, evening] do
+        assert {:which, [_morning, _evening]} = wish(server, :cancel, seven.(said))
+        eight = [old_time: said, time: Time.add(said, 1, :hour), either_half?: true]
+        assert {:which, [_morning, _evening]} = wish(server, :change, eight)
+      end
+    end
+
     test "failure: when none goes by these words, the person's words get the ones that are set",
          %{
            server: server
@@ -2409,6 +2430,7 @@ defmodule Orac.AlarmsTest do
       only: nil,
       minutes: nil,
       room: nil,
+      either_half?: false,
       these: nil
     }
 

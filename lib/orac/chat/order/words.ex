@@ -113,7 +113,8 @@ defmodule Orac.Chat.Order.Words do
     {:one, "one, ones"},
     {:all, "all, all of, every, each"},
     {:both, "both, both of"},
-    {:alarm, "alarm, alarms, wake me, wake us, remind me, remind us"}
+    {:alarm,
+     "alarm, alarms, wake me, wake us, remind me, remind us, snooze, let me sleep, let us sleep"}
   ]
 
   # People put these before a name or leave them out.

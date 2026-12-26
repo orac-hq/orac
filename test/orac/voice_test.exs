@@ -696,6 +696,85 @@ defmodule Orac.VoiceTest do
       assert [_pause, _quieter] = sent()
     end
 
+    test "invariant: a timer waits for a yes too, and an order for it needs none", context do
+      reads_the_list(context, "Milk.")
+      stop = timer_call("stop", %{"name" => "pasta"})
+
+      hear(context, "Is there a good film on tonight?")
+      calls(asked(), [stop])
+      assert heard() == {:asks, "Stop the pasta timer?"}
+      hear(context, "No")
+      assert heard() == {:says, "Not done."}
+      refute_received {:uses_intent, _pid, _intent}
+
+      hear(context, "Stop the pasta timer")
+      calls(asked(), [stop])
+      gives_timers([timer("Pasta", 480, 95)])
+      assert {"HassCancelTimer", _fields, _device} = takes_intent()
+      assert heard() == {:says, "Pasta timer stopped."}
+    end
+
+    # Who has just woken up can sleep on, and never answer.
+    test "invariant: a little more time needs none, and it is as long as the person has said",
+         context do
+      rings(context)
+      reads_the_list(context, "Milk.")
+
+      for {text, minutes, answer} <- [
+            {"Snooze", 1_440, "It rings again in nine minutes."},
+            {"Oh no, twenty more minutes", 20, "It rings again in 20 minutes."}
+          ] do
+        hear(context, text)
+        calls(asked(), [alarm_call("snooze", %{"minutes" => minutes, "room" => @barn})])
+        assert {text, heard()} == {text, {:says, answer}}
+      end
+
+      hear(context, "Can I have five more minutes?")
+      calls(asked(), [timer_call("add", %{"minutes" => 5, "name" => "rice"})])
+      gives_timers([])
+      assert heard() == {:says, "It rings again in five minutes."}
+    end
+
+    test "invariant: the second ring stays until the person says a stop, also when Claude wants to stop it",
+         context do
+      rings(context)
+      reads_the_list(context, "Milk.")
+
+      stops = fn text, input ->
+        hear(context, text)
+        calls(asked(), [alarm_call("stop", input)])
+        heard()
+      end
+
+      assert stops.("I would like to sleep longer today", %{}) ==
+               {:says, "It rings again in nine minutes."}
+
+      # The answer to the question goes with no Claude.
+      for {answer, words, left} <- [
+            {"No", "Not done.", 1},
+            {"Stop", "It does not ring again.", 0}
+          ] do
+        assert stops.("I am awake", %{}) == {:asks, "Stop the alarm?"}
+        hear(context, answer)
+        assert {answer, heard()} == {answer, {:says, words}}
+        assert length(Alarms.Server.book(context.alarms).alarms) == left
+      end
+    end
+
+    test "success: with the words for it, the ring beside the person stops at once, whatever room Claude names",
+         context do
+      rings(context)
+      reads_the_list(context, "Milk.")
+      hear(context, "Snooze")
+      calls(asked(), [alarm_call("snooze")])
+      heard()
+
+      hear(context, "Stop")
+      calls(asked(), [alarm_call("stop", %{"room" => @barn})])
+      assert heard() == {:says, "It does not ring again."}
+      assert Alarms.Server.book(context.alarms).alarms == []
+    end
+
     test "success: what Claude does before it has read them needs none", context do
       hear(context, "It is dark here, and what is on the list?")
       calls(asked(), [list(), turns("reading-lamp", "power_on")])
@@ -806,6 +885,20 @@ defmodule Orac.VoiceTest do
 
       assert heard() == {:says, "Six minutes and 40 seconds left now."}
       refute_received {:asked, _claude, _request}
+    end
+
+    # Claude has read its name by then. Who gives a timer its name can also stop it, so that one leads to no question.
+    test "success: and then they can stop it in any words", context do
+      hear(context, "How long is left?")
+      calls(asked(), [timer_call("time_left")])
+      gives_timers([@pasta])
+      heard()
+
+      hear(context, "That is long enough")
+      calls(asked(), [timer_call("stop", %{"name" => "Pasta"})])
+      gives_timers([@pasta])
+      assert {"HassCancelTimer", _fields, _device} = takes_intent()
+      assert heard() == {:says, "Pasta timer stopped."}
     end
 
     test "success: one sentence can turn a lamp off and start a timer, and Orac says both",
@@ -982,7 +1075,9 @@ defmodule Orac.VoiceTest do
 
       hear(context, "Cancel my alarm")
       calls(asked(), [alarm_call("cancel")])
-      assert heard() == {:asks, "Only tomorrow, or each weekday?"}
+
+      assert heard() ==
+               {:asks, "The alarm for seven in the morning: only tomorrow, or each weekday?"}
 
       hear(context, "Only tomorrow")
       claude = asked()
@@ -1022,7 +1117,9 @@ defmodule Orac.VoiceTest do
       hear(context, "No alarms this week, except on Friday")
       friday = %{"day" => "friday", "each_week" => false}
       calls(asked(), [alarm_call("cancel_all", %{"except" => [friday]})])
-      assert heard() == {:asks, "Only for a while, or for good?"}
+
+      assert heard() ==
+               {:asks, "The alarm for seven in the morning: only for a while, or for good?"}
 
       hear(context, "Only this week")
       not_then = for day <- ~w(2026-02-04 2026-02-05), do: alarm_call("cancel", %{"day" => day})
@@ -1043,7 +1140,9 @@ defmodule Orac.VoiceTest do
 
       hear(context, "Change my alarm to eight")
       calls(asked(), [alarm_call("change", %{"time" => "08:00"})])
-      assert heard() == {:asks, "Only tomorrow, or each weekday?"}
+
+      assert heard() ==
+               {:asks, "The alarm for seven in the morning: only tomorrow, or each weekday?"}
 
       hear(context, "I don't know yet")
       answers(asked(), "All right, it stays at seven.")
@@ -1063,7 +1162,9 @@ defmodule Orac.VoiceTest do
       hear(context, "Cancel all alarms except tomorrow's, and wake me at seven on Saturday")
       but = %{"except" => [%{"day" => "tomorrow", "each_week" => false}]}
       calls(asked(), [alarm_call("cancel_all", but)])
-      assert heard() == {:asks, "Only for a while, or for good?"}
+
+      assert heard() ==
+               {:asks, "The alarm for eight in the morning: only for a while, or for good?"}
 
       hear(context, "For good")
       claude = asked()
@@ -1091,7 +1192,11 @@ defmodule Orac.VoiceTest do
       but = %{"except" => [%{"day" => "tomorrow", "each_week" => false}]}
       calls(asked(), [alarm_call("cancel_all", Map.put(but, "more_to_answer", true))])
       answers(asked(), "Seven times eight is 56.")
-      assert heard() == {:asks, "Seven times eight is 56. Only for a while, or for good?"}
+
+      assert heard() ==
+               {:asks,
+                "Seven times eight is 56. " <>
+                  "The alarm for eight in the morning: only for a while, or for good?"}
     end
 
     # The smaller Claude mostly makes only the first call, and then nothing wakes the person at seven.
@@ -1606,6 +1711,7 @@ defmodule Orac.VoiceTest do
         only: nil,
         minutes: nil,
         room: nil,
+        either_half?: false,
         these: nil
       }
 
@@ -1718,6 +1824,16 @@ defmodule Orac.VoiceTest do
                ~s("#{@question}" It asked the web, and it said the answer aloud, so they have it. Strangers)
 
       refute messages(claude) =~ ~r/At six|Opening times|web_search|sciencemuseum/
+    end
+
+    # Who has just woken up can sleep on, and never answer.
+    test "success: after that answer, an alarm that has just rung can ring again with no question",
+         context do
+      rings(context)
+      looks_up(context, "At six. Say yes, and I stop the alarm.")
+      hear(context, "Can I sleep a little longer?")
+      calls(asked(), [alarm_call("snooze")])
+      assert heard() == {:says, "It rings again in nine minutes."}
     end
 
     @offer "At six. Say yes, and I turn on the reading lamp and the heater."
@@ -1838,7 +1954,8 @@ defmodule Orac.VoiceTest do
         hear(context, "Change my alarm to eight, and look up when the museum closes")
         calls(asked(), [alarm_call("change", %{"time" => "08:00"}), search(@question)])
         the_web_answers.(asked())
-        assert heard() == {:asks, words <> " Only tomorrow, or each weekday?"}
+        which = " The alarm for seven in the morning: only tomorrow, or each weekday?"
+        assert heard() == {:asks, words <> which}
       end
     end
 
@@ -1849,7 +1966,7 @@ defmodule Orac.VoiceTest do
       calls(asked(), [alarm_call("set", Map.put(@seven, "every", @weekdays))])
       heard()
 
-      which = "Only tomorrow, or each weekday?"
+      which = "The alarm for seven in the morning: only tomorrow, or each weekday?"
 
       hear(
         context,

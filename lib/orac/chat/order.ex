@@ -6,27 +6,34 @@ defmodule Orac.Chat.Order do
   and then what it does is the wish of a stranger. So the app asks the person before such a call, except when they have ordered it
   themselves (`Orac.Chat.Call.asks?/2`). The app looks for that order, and Claude never says whether there is one.
 
-  `read/4` makes data of the words: which thing goes which way, what goes on the shopping list, or what an alarm has to do. `take/2`
-  compares a call with that data. It is ordered only when all of it is the same: the way, the thing and its room, or the time and the day.
-  Whatever nobody can read (`Orac.Chat.Order.Reader`) is no order, because a needless question costs the person only a "yes".
+  `read/4` makes data of the words: which thing goes which way, what goes on the shopping list, or what an alarm or a timer has to do.
+  `take/2` compares a call with that data. It is ordered only when all of it is the same: the way, the thing and its room, or the time and
+  the day. Whatever nobody can read (`Orac.Chat.Order.Reader`) is no order, because a needless question costs the person only a "yes".
+
+  Somebody who has just woken up can sleep on, and never answer. So for a person who speaks, a little more time is an order in any words
+  (`in_any_words/2`).
 
   The words are English here, as the questions of the app are. So who gives an order in another language gets a question.
   """
 
-  alias Orac.Alarms
-  alias Orac.Chat.{Call, Sentence}
-  alias Orac.Chat.Order.{Alarm, Names, Reader}
+  alias Orac.{Alarms, Timers}
+  alias Orac.Chat.{Call, Reply, Sentence}
+  alias Orac.Chat.Order.{Alarm, Lengths, Names, Reader, Timer}
   alias Orac.House.{Key, Room}
 
   @typedoc """
   - `:thing`: each of these devices and tiles gets one of these keys. A push of a tile is its `:power_on`.
   - `:add` and `:take_off`: what the person has said for the shopping list, in their words. `:all` is each line of it.
-  - `:alarm`: an alarm, with the wish of Claude that was this order. It is `nil` until then.
+  - `:alarm` and `:timer`: an alarm or a timer, with the wish of Claude that was this order. It is `nil` until then.
   """
   @type t ::
           {:thing, keys :: [Key.t(), ...], ids :: [String.t(), ...]}
           | {:add | :take_off, text :: String.t() | :all}
           | {:alarm, Alarm.t(), Alarms.wish() | nil}
+          | {:timer, Timer.t(), Timers.wish() | nil}
+
+  # One order for these is one wish of Claude, and each module reads its own ones.
+  @one_by_one %{alarm: Alarm, timer: Timer}
 
   @doc """
   The orders in the words of a person who is in the room `here`, or `[]`. `rooms` are the rooms of the house, and `now` is the time by its
@@ -40,35 +47,60 @@ defmodule Orac.Chat.Order do
   The call as the person has ordered it, or `nil` when these orders do not have it, and the orders after it.
 
   "Wake me at seven" is one alarm. So the first wish that fits is this order, and another one is none. The same wish counts again, because
-  Claude can try it a second time. And of an alarm that is there, the call has only what the person has said
+  Claude can try it a second time. And of an alarm or a timer that is there, the call has only what the person has said
   (`Orac.Chat.Order.Alarm.as_said/2`).
   """
   @spec take([t()], Call.t()) :: {Call.t() | nil, [t()]}
-  def take(orders, %{act: :alarm, alarm: wish} = call) do
-    same = Enum.find_index(orders, &match?({:alarm, _alarm, ^wish}, &1))
+  def take(orders, %{act: act} = call) when is_map_key(@one_by_one, act) do
+    {wish, reader} = {Map.fetch!(call, act), @one_by_one[act]}
+    same = Enum.find_index(orders, &match?({^act, _order, ^wish}, &1))
+    fits? = &(match?({^act, _order, nil}, &1) and reader.fits?(elem(&1, 1), wish))
 
-    case same || Enum.find_index(orders, &fits?(&1, wish)) do
+    case same || Enum.find_index(orders, fits?) do
       nil ->
         {nil, orders}
 
       index ->
-        {:alarm, alarm, _wish} = Enum.at(orders, index)
+        {^act, order, _wish} = Enum.at(orders, index)
+        # Claude can take all of them away one by one.
+        its_wish = if not reader.all?(order), do: wish
 
-        {%{call | alarm: Alarm.as_said(alarm, wish)},
-         List.update_at(orders, index, &with_its_wish(&1, wish))}
+        {Map.put(call, act, reader.as_said(order, wish)),
+         List.replace_at(orders, index, {act, order, its_wish})}
     end
   end
 
   def take(orders, call), do: {if(ordered?(orders, call), do: call), orders}
 
-  defp fits?({:alarm, alarm, nil}, wish), do: Alarm.fits?(alarm, wish)
-  defp fits?(_order, _wish), do: false
+  @doc """
+  The same for a little more time, in any words of a person who speaks, or `nil`. A question can find them asleep, and then nothing wakes
+  them.
 
-  # Claude can take all alarms away one by one.
-  defp with_its_wish({:alarm, alarm, nil}, wish),
-    do: {:alarm, alarm, if(not Alarm.all?(alarm), do: wish)}
+  - "Can I have five more minutes?" is an order for these five minutes. A name of a timer that they have not said goes out.
+  - An alarm that has just rung beside them can always ring again. But the minutes count only when they have said them. With none, these
+    are the usual ones.
+  - It rings no more only after a "stop". And when they want to sleep longer, it rings again, also when Claude wants to stop it
+    (`Orac.Chat.Reply.after_a_ring/1`).
+  """
+  @spec in_any_words(Call.t(), said :: String.t()) :: Call.t() | nil
+  def in_any_words(
+        %{act: :timer, timer: %{do: :add, seconds: seconds, name: name} = wish} = call,
+        said
+      ) do
+    name = if Timer.named?(name, said), do: name
+    if Lengths.more?(said, seconds), do: %{call | timer: %{wish | name: name}}
+  end
 
-  defp with_its_wish(order, _wish), do: order
+  def in_any_words(%{act: :alarm, alarm: %{do: :snooze, minutes: minutes} = wish} = call, said) do
+    minutes = if minutes != nil and Lengths.said?(said, minutes), do: minutes
+    %{call | alarm: %{wish | minutes: minutes, room: nil}}
+  end
+
+  def in_any_words(%{act: :alarm, alarm: %{do: :stop} = wish} = call, said) do
+    if what = Reply.after_a_ring(said), do: %{call | alarm: %{wish | do: what, room: nil}}
+  end
+
+  def in_any_words(_another_call, _said), do: nil
 
   defp ordered?(orders, %{act: :push, tile: tile}), do: goes?(orders, tile, :power_on)
 

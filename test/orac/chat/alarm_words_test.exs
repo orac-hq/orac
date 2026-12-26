@@ -147,7 +147,8 @@ defmodule Orac.Chat.AlarmWordsTest do
           {{:set, next, []}, "Alarm set for seven on Wednesday morning."},
           {{:skipped, [weekdays], [], %{next | each: @weekdays}},
            "No alarm this morning. The next one is at seven on Wednesday morning."},
-          {{:which_days, weekdays}, "Only this morning, or each weekday?"},
+          {{:which_days, weekdays},
+           "The alarm for seven in the morning: only this morning, or each weekday?"},
           {{:alarms, [%{weekdays | except: [1]}], []},
            "One alarm is set, for seven in the morning, each weekday, in Loft, but not this Wednesday."}
         ],
@@ -966,34 +967,43 @@ defmodule Orac.Chat.AlarmWordsTest do
         do: assert({result, says(result)} == {result, words})
   end
 
-  test "success: for one that repeats, Orac asks with its next day and with all its days" do
+  # Somebody with several alarms has to hear which one it is.
+  test "success: for one that repeats, Orac asks with its time, its next day and all its days" do
     weekdays = alarm(1, ~T[07:00:00], each: @weekdays)
     in_a_week = %{weekdays | rings: ~N[2026-02-10 07:00:00], days: 7, each: [2]}
 
     for {alarm, words} <- [
-          {weekdays, "Only tomorrow, or each weekday?"},
-          {%{weekdays | days: 0, rings: ~N[2026-02-03 21:00:00]}, "Only today, or each weekday?"},
-          {alarm(6, ~T[07:00:00], each: @weekdays), "Only on Monday, or each weekday?"},
+          {weekdays, "seven in the morning: only tomorrow, or each weekday?"},
+          {%{weekdays | days: 0, rings: ~N[2026-02-03 21:00:00]},
+           "nine in the evening: only today, or each weekday?"},
+          {alarm(6, ~T[07:00:00], each: @weekdays),
+           "seven in the morning: only on Monday, or each weekday?"},
           {alarm(4, ~T[09:00:00], each: [6, 7]),
-           "Only on Saturday, or each Saturday and Sunday?"},
-          {in_a_week, "Only on Tuesday the 10th of February, or each Tuesday?"},
-          {%{weekdays | here?: false}, "The alarm in Loft: only tomorrow, or each weekday?"},
-          {%{weekdays | here?: false, room: nil}, "Only tomorrow, or each weekday?"}
+           "nine in the morning: only on Saturday, or each Saturday and Sunday?"},
+          {in_a_week,
+           "seven in the morning: only on Tuesday the 10th of February, or each Tuesday?"},
+          {%{weekdays | here?: false},
+           "seven in the morning in Loft: only tomorrow, or each weekday?"},
+          {%{weekdays | here?: false, room: nil},
+           "seven in the morning: only tomorrow, or each weekday?"}
         ],
-        do: assert({words, says({:which_days, alarm})} == {words, words})
+        do: assert(says({:which_days, alarm}) == "The alarm for " <> words)
   end
 
   test "success: with other days alone, Orac asks whether it is only these" do
     weekdays = alarm(1, ~T[07:00:00], each: @weekdays)
 
     for {alarm, each, words} <- [
-          {weekdays, [6, 7], "Only each Saturday and Sunday, or each weekday too?"},
-          {weekdays, [5, 6], "Only each Friday and Saturday, or each weekday too?"},
-          {weekdays, [1], "Only each Monday, or still each weekday?"},
-          {%{weekdays | here?: false}, [1],
-           "The alarm in Loft: only each Monday, or still each weekday?"}
+          {weekdays, [6, 7], ": only each Saturday and Sunday, or each weekday too?"},
+          {weekdays, [5, 6], ": only each Friday and Saturday, or each weekday too?"},
+          {weekdays, [1], ": only each Monday, or still each weekday?"},
+          {%{weekdays | here?: false}, [1], " in Loft: only each Monday, or still each weekday?"}
         ],
-        do: assert({words, says({:only_these_days, alarm, each})} == {words, words})
+        do:
+          assert(
+            says({:only_these_days, alarm, each}) ==
+              "The alarm for seven in the morning" <> words
+          )
   end
 
   test "success: before one goes for good that still rings on some days, Orac asks whether it is only for a while" do
@@ -1001,8 +1011,9 @@ defmodule Orac.Chat.AlarmWordsTest do
     attic = %{weekdays | room: "Attic", here?: false}
 
     for {alarms, words} <- [
-          {[weekdays], "Only for a while, or for good?"},
-          {[attic], "The alarm in Attic: only for a while, or for good?"},
+          {[weekdays], "The alarm for seven in the morning: only for a while, or for good?"},
+          {[attic],
+           "The alarm for seven in the morning in Attic: only for a while, or for good?"},
           {[weekdays, attic], "Only for a while, or for good?"}
         ],
         do: assert({words, says({:for_good, alarms})} == {words, words})
@@ -1139,6 +1150,7 @@ defmodule Orac.Chat.AlarmWordsTest do
     only: nil,
     minutes: nil,
     room: nil,
+    either_half?: false,
     these: nil
   }
 

@@ -492,10 +492,9 @@ defmodule Orac.Chat.AlarmWords do
     Enum.join([words | notes], " ")
   end
 
-  defp asked(%{here?: here?, room: room}, question) when here? or room == nil,
-    do: capital(question)
-
-  defp asked(%{room: room}, question), do: "The alarm in #{room}: #{question}"
+  # Somebody with several alarms has to hear which one it is.
+  defp asked(alarm, question),
+    do: "The alarm for #{time_and_part(alarm)}#{elsewhere(%{alarm | each: []})}: #{question}"
 
   defp note({:others, others}, alarm, new),
     do: if(others -- new != [], do: still_set(others -- new, alarm))

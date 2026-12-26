@@ -38,6 +38,7 @@ defmodule Orac.Chat.Words do
   @spec ask(Call.t(), [Room.t()]) :: Chat.line()
   def ask(%{act: :list} = call, rooms), do: ask_about(nil, wish(call, rooms))
   def ask(%{act: :alarm} = call, rooms), do: ask_about(AlarmWords.name(), wish(call, rooms))
+  def ask(%{act: :timer} = call, rooms), do: ask_about(TimerWords.name(), wish(call, rooms))
 
   # A person sees each word that goes out.
   def ask(%{act: :search, question: question}, _rooms),
@@ -140,20 +141,20 @@ defmodule Orac.Chat.Words do
   defp on(%{device: device}), do: " on #{device}"
 
   @doc """
-  What came of a no. `way` is how a yes would have turned the thing, or `nil` when it does something else. `off?` is whether
-  the app knows that the thing is off.
+  What came of a no. `way` is what a yes would have done (`Orac.Chat.Call.way_in_question/1`). `off?` is whether the app knows that the
+  thing is off.
   """
-  @spec after_no(way :: :on | :off | nil, off? :: boolean()) :: String.t()
+  @spec after_no(way :: :on | :off | :stop | :cancel | nil, off? :: boolean()) :: String.t()
   def after_no(:off, false), do: "Left on"
   def after_no(:off, true), do: "Not turned off"
   def after_no(:on, true), do: "Left off"
   def after_no(:on, false), do: "Not turned on"
-  def after_no(nil, _off?), do: "Not done"
+  def after_no(_another_way, _off?), do: "Not done"
 
   @doc """
   What a line is about: a whole room, or one device in it. For an activity that turns more off, it is all of that. A line with
-  no room and no device is about the shopping list. An alarm stands there as a device, and its room can be unknown. So does the web,
-  which has no room.
+  no room and no device is about the shopping list. An alarm stands there as a device, and its room can be unknown. So do a timer
+  and the web, which have no room.
   """
   @spec place(Chat.line()) :: String.t()
   def place(%{room: nil, device: nil}), do: "Shopping list"

@@ -122,9 +122,9 @@ defmodule Orac.Chat.TakenBackTest do
              "set the alarm to ring again in five minutes"},
             {alarm_call("stop"), "stop the alarm"},
             {@ten_minutes, "set a timer for ten minutes"},
-            {timer_call("add", %{"minutes" => 5}), "change the timer"},
-            {timer_call("take_off", %{"minutes" => 5}), "change the timer"},
-            {timer_call("change_to", %{"minutes" => 5}), "change the timer"},
+            {timer_call("add", %{"minutes" => 5}), "add five minutes to the timer"},
+            {timer_call("take_off", %{"minutes" => 5}), "take five minutes off the timer"},
+            {timer_call("change_to", %{"minutes" => 5}), "change the timer to five minutes"},
             {timer_call("pause"), "pause the timer"},
             {timer_call("go_on"), "let the timer go on"},
             {timer_call("stop"), "stop the timer"},
@@ -194,8 +194,8 @@ defmodule Orac.Chat.TakenBackTest do
     end
 
     test "success: nobody hears the same words twice" do
-      calls = for what <- ["add", "take_off"], do: timer_call(what, %{"minutes" => 5})
-      assert words(calls) == ["Orac did not change the timer."]
+      stop = timer_call("stop")
+      assert words([stop, stop]) == ["Orac did not stop the timer."]
     end
 
     test "success: nobody hears a long row of things" do

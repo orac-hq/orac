@@ -185,6 +185,21 @@ defmodule Orac.Timers do
   def in_result({_what_came_of_it, timers}), do: List.wrap(timers)
   def in_result(:none), do: []
 
+  @doc """
+  What a name says of a timer: only its length, in seconds, or the name that a person gave it. It is `nil` when it says nothing, eg "the
+  timer".
+  """
+  @spec named(name :: String.t() | nil) :: {:length, pos_integer()} | {:name, String.t()} | nil
+  def named(name) do
+    with "" <> name <- name(name) do
+      seconds = length_in(name)
+
+      if seconds in [nil, 0],
+        do: {:name, name |> without_timer() |> String.replace(~r/\Athe\s+/iu, "")},
+        else: {:length, seconds}
+    end
+  end
+
   @doc "A number as a person hears it, eg `\"two\"`. From 13 on, it stays in digits."
   @spec number(pos_integer()) :: String.t()
   def number(count), do: Enum.at(@numbers, count - 1, "#{count}")

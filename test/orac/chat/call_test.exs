@@ -153,7 +153,9 @@ defmodule Orac.Chat.CallTest do
       alarm.(%{"do" => "set", "time" => "07:00"}),
       alarm.(%{"do" => "change", "time" => "07:00"}),
       alarm.(%{"do" => "cancel"}),
-      alarm.(%{"do" => "cancel_all"})
+      alarm.(%{"do" => "cancel_all"}),
+      alarm.(%{"do" => "snooze"}),
+      alarm.(%{"do" => "stop"})
     ]
 
     goes_on = [
@@ -162,15 +164,14 @@ defmodule Orac.Chat.CallTest do
       press_device("ceiling", "brightness_up", rooms),
       read("press_keys", %{"room" => room.id, "keys" => ["power"]}, rooms),
       alarm.(%{"do" => "list"}),
-      alarm.(%{"do" => "stop"}),
       look(%{}, rooms),
       read("shopping_list", %{"add" => ["milk"]}, rooms),
       read("timer", %{"do" => "start", "minutes" => 5}, rooms)
     ]
 
-    asks_first = [:push, :press, :press, :alarm, :alarm, :alarm, :alarm]
+    asks_first = [:push, :press, :press, :alarm, :alarm, :alarm, :alarm, :alarm, :alarm]
     assert for(call <- starts, do: call.act) == asks_first
-    asks_nobody = [:push, :press, :press, :press, :alarm, :alarm, :look, :list, :timer]
+    asks_nobody = [:push, :press, :press, :press, :alarm, :look, :list, :timer]
     assert for(call <- goes_on, do: call.act) == asks_nobody
 
     for medium <- [:page, :voice], person = {medium, "home/the-barn"} do
@@ -185,6 +186,22 @@ defmodule Orac.Chat.CallTest do
     # What asks in any case still does, eg the Off of another room.
     off = %{hd(goes_on) | tile: %{off | claude_asks?: true}, after_reading?: true}
     assert Call.asks?(off, {:voice, "home/the-den"})
+  end
+
+  test "invariant: after words of others, each change of a timer that is there needs a yes by voice, and there are none at a page" do
+    how_long = &if(&1 in ~w(start add take_off change_to), do: %{"minutes" => 5}, else: %{})
+
+    timers =
+      for what <- ~w(start time_left add take_off change_to pause go_on stop stop_all),
+          do: read("timer", Map.put(how_long.(what), "do", what), [])
+
+    changes = ~w(add take_off change_to pause go_on stop stop_all)a
+
+    for strangers <- [%{after_reading?: true}, %{after_search?: true}] do
+      asks = &for(call <- timers, Call.asks?(Map.merge(call, strangers), &1), do: call.timer.do)
+      assert asks.({:voice, "home/the-barn"}) == changes
+      assert asks.({:page, "home/the-barn"}) == []
+    end
   end
 
   # A key for brighter turns on the others too.
@@ -356,6 +373,7 @@ defmodule Orac.Chat.CallTest do
       only: nil,
       minutes: nil,
       room: nil,
+      either_half?: false,
       these: nil
     }
 
@@ -838,6 +856,19 @@ defmodule Orac.Chat.CallTest do
 
       for {tile, way} <- [{"watch", nil}, {"evening", :off}, {"off", :off}],
           do: assert({tile, Call.way_in_question(push(tile, rooms))} == {tile, way})
+    end
+
+    test "success: a question about a timer or an alarm has the word of what a yes ends" do
+      for {tool, input, way} <- [
+            {"timer", %{"do" => "stop"}, :stop},
+            {"timer", %{"do" => "stop_all"}, :stop},
+            {"timer", %{"do" => "pause"}, nil},
+            {"alarm", %{"do" => "stop"}, :stop},
+            {"alarm", %{"do" => "cancel"}, :cancel},
+            {"alarm", %{"do" => "cancel_all"}, :cancel},
+            {"alarm", %{"do" => "set", "time" => "07:00"}, nil}
+          ],
+          do: assert({input, Call.way_in_question(read(tool, input, []))} == {input, way})
     end
 
     test "success: only the tile Off is for the whole room", %{rooms: rooms} do

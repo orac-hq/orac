@@ -77,6 +77,14 @@ defmodule Orac.Chat.WordsTest do
     end
   end
 
+  test "success: a question about a timer says which one it is" do
+    call = %Call{id: "call_1", act: :timer, timer: %{do: :stop, seconds: 0, name: "Pasta"}}
+    ask = Words.ask(call, [])
+    assert Words.question(ask) == "Stop the Pasta timer?"
+    assert Words.place(ask) == "Timer"
+    assert Words.after_no(ask.way, not ask.on?) == "Not done"
+  end
+
   test "success: a question about a search has all that goes to the web" do
     for {question, asks} <- [
           {"How long do eggs keep?", "Search the web: How long do eggs keep?"},
@@ -101,6 +109,7 @@ defmodule Orac.Chat.WordsTest do
       but: [],
       minutes: nil,
       room: "home/loft",
+      either_half?: false,
       these: nil
     }
 

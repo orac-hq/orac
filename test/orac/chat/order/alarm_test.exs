@@ -80,12 +80,19 @@ defmodule Orac.Chat.Order.AlarmTest do
           {"Move my seven o'clock alarm to eight in the loft",
            ["change 07:00 to 08:00 in loft", "change 19:00 to 20:00 in loft"]},
           {"Wake me at 8 am instead", here.(["set 08:00", "change to 08:00"])},
-          {"Cancel my alarm", here.(["cancel"])},
-          {"Cancel the alarm in the loft", ["cancel in loft"]},
+          {"Cancel my alarm", here.(["cancel", "stop"])},
+          {"Cancel the alarm in the loft", ["cancel in loft", "stop in loft"]},
           {"Cancel my alarm for 7 am", here.(["cancel 07:00"])},
-          {"Cancel my alarm on Friday", here.(["cancel friday"])},
+          {"Cancel my alarm on Friday", here.(["cancel friday", "stop friday"])},
           {"Stop the alarm", here.(["cancel", "stop"])},
-          {"Turn my alarm off tomorrow", here.(["cancel tomorrow", "stop tomorrow"])}
+          {"Turn my alarm off tomorrow", here.(["cancel tomorrow", "stop tomorrow"])},
+          {"Skip my alarm tomorrow", here.(["cancel tomorrow", "stop tomorrow"])},
+          {"Skip my alarm on Fridays", here.(["cancel each friday", "stop each friday"])},
+          # Also when Claude wants to stop it.
+          {"Snooze", here.(["snooze"])},
+          {"Snooze the alarm in the loft", ["snooze in loft"]},
+          {"Let me sleep a bit longer, please", here.(["snooze"])},
+          {"Wake me in ten minutes", here.(["snooze"])}
         ],
         do: assert({text, goes_out(text, context)} == {text, Enum.sort(goes)})
   end
@@ -160,6 +167,60 @@ defmodule Orac.Chat.Order.AlarmTest do
       refute goes?("Cancel my alarm tomorrow evening", wish, rooms)
       assert goes?("Cancel my alarm tomorrow", wish, rooms)
     end
+  end
+
+  # Else a stranger could let somebody sleep until the next day.
+  test "invariant: one that has just rung rings again after the minutes that the person has said",
+       %{
+         rooms: rooms
+       } do
+    for {text, minutes} <- [
+          {"Snooze", nil},
+          {"Snooze it", nil},
+          {"Let me sleep longer", nil},
+          {"Snooze for ten minutes", 10},
+          {"Snooze my alarm for half an hour", 30},
+          {"Ten more minutes, please", 10},
+          {"Another ten minutes", 10},
+          {"Let us sleep for two hours", 120},
+          {"Wake me in an hour", 60}
+        ],
+        wanted <- [nil, 10, 1_440] do
+      snooze = call(%{"do" => "snooze", "minutes" => wanted}, rooms)
+      {goes, _orders} = text |> Order.read(rooms, @barn, @now) |> Order.take(snooze)
+      assert {text, wanted, goes.alarm.minutes} == {text, wanted, minutes}
+    end
+
+    refute goes?("Snooze for ninety seconds", %{"do" => "snooze"}, rooms)
+  end
+
+  # With both of them set, the app asks which one it is.
+  test "invariant: \"the alarm at seven\" can be the one in the morning and the one in the evening",
+       %{rooms: rooms} do
+    cancel = &%{"do" => "cancel", "time" => &1}
+    change = &%{"do" => "change", "old_time" => &1, "time" => &2}
+
+    for {text, wish, either_half?} <- [
+          {"Cancel the alarm at seven", cancel.("07:00"), true},
+          {"Cancel the alarm at seven", cancel.("19:00"), true},
+          {"Cancel the alarm at seven in the evening", cancel.("19:00"), false},
+          {"Cancel my alarm for 7 am", cancel.("07:00"), false},
+          {"Cancel my alarm", cancel.("07:00"), false},
+          {"Change my alarm from seven to eight", change.("07:00", "08:00"), true},
+          {"Change my alarm from seven to eight", change.("19:00", "20:00"), true},
+          {"Change my alarm from 7 am to eight", change.("07:00", "08:00"), false},
+          {"Change my alarm from seven to 20:00", change.("19:00", "20:00"), false},
+          {"Change my alarm to eight", change.("07:00", "08:00"), false}
+        ] do
+      {goes, _orders} =
+        text |> Order.read(rooms, @barn, @now) |> Order.take(call(wish, rooms))
+
+      assert {text, goes.alarm.either_half?} == {text, either_half?}
+    end
+
+    # Twenty o'clock is nearer to the one in the evening.
+    refute goes?("Change my alarm from seven to 20:00", change.("07:00", "20:00"), rooms)
+    refute goes?("Change my alarm from 7 am to eight", change.("07:00", "20:00"), rooms)
   end
 
   # With words of a stranger, Claude could else set ten of them after one order.
@@ -478,6 +539,11 @@ defmodule Orac.Chat.Order.AlarmTest do
           "Wake me tomorrow",
           "Set an alarm",
           "Change my alarm",
+          "Skip my alarm",
+          "Skip all alarms",
+          "Drop the alarm",
+          "Don't snooze",
+          "Let me sleep",
           "Yes, at seven",
           "Seven",
           "Wake me at seven, no, at eight",

@@ -13,14 +13,34 @@ defmodule Orac.Chat.TimerWords do
   # Nobody wants to hear more timers than that.
   @most 5
 
-  @doc "What a person wants of a timer, eg `\"Set a timer for ten minutes\"`."
+  @doc "What a line of the chat calls a timer, in the place of a device."
+  @spec name() :: String.t()
+  def name, do: "Timer"
+
+  @doc "What a person wants of a timer, eg `\"Set a timer for ten minutes\"` or `\"Add two minutes to the Pasta timer\"`."
   @spec wish(Timers.wish()) :: String.t()
   def wish(%{do: :start, seconds: seconds}), do: "Set a timer for #{Timers.in_words(seconds)}"
-  def wish(%{do: :pause}), do: "Pause the timer"
-  def wish(%{do: :go_on}), do: "Let the timer go on"
-  def wish(%{do: :stop}), do: "Stop the timer"
+  def wish(%{do: :pause, name: name}), do: "Pause #{the_one(name)}"
+  def wish(%{do: :go_on, name: name}), do: "Let #{the_one(name)} go on"
+  def wish(%{do: :stop, name: name}), do: "Stop #{the_one(name)}"
   def wish(%{do: :stop_all}), do: "Stop the timers"
-  def wish(%{do: what}) when what in [:add, :take_off, :change_to], do: "Change the timer"
+
+  def wish(%{do: :add, seconds: seconds, name: name}),
+    do: "Add #{Timers.in_words(seconds)} to #{the_one(name)}"
+
+  def wish(%{do: :take_off, seconds: seconds, name: name}),
+    do: "Take #{Timers.in_words(seconds)} off #{the_one(name)}"
+
+  def wish(%{do: :change_to, seconds: seconds, name: name}),
+    do: "Change #{the_one(name)} to #{Timers.in_words(seconds)}"
+
+  defp the_one(name) do
+    case Timers.named(name) do
+      nil -> "the timer"
+      {:length, seconds} -> "the timer for #{Timers.in_words(seconds)}"
+      {:name, name} -> "the #{name} timer"
+    end
+  end
 
   @doc "The sentences about what came of some wishes. There is none for a timer that is not there, because Claude looks for it."
   @spec sentences([Timers.result()]) :: [String.t()]

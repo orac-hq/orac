@@ -523,6 +523,7 @@ defmodule Orac.Chat.PromptTest do
     # "Only tomorrow" is a day, and "All of them" must not become all alarms of the house.
     test "success: after the question for one day or all days, it reads both calls, and what no clear answer means" do
       which = {:alarm, {:which_days, @weekdays}}
+      question = "The alarm for half past six in the morning: only tomorrow, or each weekday?"
 
       answer =
         ~s( Their next message is the answer. For the one day, make the same call once more with day "2026-02-04". ) <>
@@ -530,12 +531,11 @@ defmodule Orac.Chat.PromptTest do
           ~s(When their answer does not say which, eg "never mind", call nothing, and say that the alarm stays as it is.)
 
       assert result(which, :voice).content ==
-               "Nothing changed yet. The app asks the person this aloud: " <>
-                 ~s("Only tomorrow, or each weekday?") <> answer
+               ~s(Nothing changed yet. The app asks the person this aloud: "#{question}") <>
+                 answer
 
       assert result(which, :page).content ==
-               ~s(Nothing changed yet. Ask the person this: "Only tomorrow, or each weekday?") <>
-                 answer
+               ~s(Nothing changed yet. Ask the person this: "#{question}") <> answer
     end
 
     # Else the app asks a second time, for the room.
@@ -556,8 +556,10 @@ defmodule Orac.Chat.PromptTest do
 
     # "No alarms this week, except on Friday." The first call did not say on which days it must not ring.
     test "success: after the question whether it is for good, it reads both calls, and which days it has to name" do
+      question = "The alarm for half past six in the morning: only for a while, or for good?"
+
       assert result({:alarm, {:for_good, [@weekdays]}}, :page).content ==
-               ~s(Nothing changed yet. Ask the person this: "Only for a while, or for good?" ) <>
+               ~s(Nothing changed yet. Ask the person this: "#{question}" ) <>
                  ~s(Their next message is the answer. For good, make the same call once more with day "all". ) <>
                  "For a while, eg only this week, leave `except` out, and make one call for each day on which it must not " <>
                  "ring, with its date as `day`. When you do not know until when, ask them. " <>
@@ -567,8 +569,11 @@ defmodule Orac.Chat.PromptTest do
     test "success: after the question for only some days, it reads both calls too" do
       which = {:alarm, {:only_these_days, @weekdays, [6, 7]}}
 
+      question =
+        "The alarm for half past six in the morning: only each Saturday and Sunday, or each weekday too?"
+
       assert result(which, :page).content ==
-               ~s(Nothing changed yet. Ask the person this: "Only each Saturday and Sunday, or each weekday too?" ) <>
+               ~s(Nothing changed yet. Ask the person this: "#{question}" ) <>
                  "Their next message is the answer. For only these days, make the same call once more with only: true. " <>
                  "When they want the other days too, make it once more with only: false. " <>
                  ~s(When their answer does not say which, eg "never mind", call nothing, and say that the alarm stays as it is.)

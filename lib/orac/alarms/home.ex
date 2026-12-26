@@ -157,7 +157,7 @@ defmodule Orac.Alarms.Home do
   # ---- Which one the person means
 
   @doc """
-  The alarms that a wish can mean, by its `room`, `time`, `day` and `each`.
+  The alarms that a wish can mean, by its `room`, `time`, `day` and `each`. With `either_half?`, the time is one of two.
 
   The own ones of the person come first. When they name neither a time nor a room, the ones in other rooms do not count beside these,
   because somebody else would oversleep. After a yes, it can only be one of `these`.
@@ -178,17 +178,22 @@ defmodule Orac.Alarms.Home do
     end
   end
 
-  defp that_fit(alarms, %{time: time, day: day, each: each}, home) do
+  defp that_fit(alarms, %{day: day, each: each} = wish, home) do
     alarms
     |> Enum.filter(&(day == nil or Spoken.day_of(&1, day, home) != nil))
-    |> at_this_time(time, home)
+    |> at_this_time(wish, home)
     |> on_these_days(each)
   end
 
-  defp at_this_time(alarms, nil, _home), do: alarms
+  defp at_this_time(alarms, %{time: nil}, _home), do: alarms
+
+  defp at_this_time(alarms, %{time: time, either_half?: true}, home) do
+    times = [time, Time.add(time, 12, :hour)]
+    Enum.filter(alarms, fn alarm -> Enum.any?(times, &Spoken.at?(alarm, &1, home)) end)
+  end
 
   # "Seven" can be the one in the evening too. "19:00" is never the one in the morning.
-  defp at_this_time(alarms, time, home) do
+  defp at_this_time(alarms, %{time: time}, home) do
     at? = fn time -> Enum.filter(alarms, &Spoken.at?(&1, time, home)) end
 
     case at?.(time) do

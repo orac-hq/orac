@@ -8,12 +8,12 @@ defmodule Orac.Chat.Order.Reader do
   A sentence has parts, with a comma or an "and" between them. A part has one way at most, eg "on", one thing and one room. With one way
   in the sentence, that is the way of each thing in it, eg in "Turn on the lamp and the heater".
 
-  A sentence that asks something orders nothing. An alarm (`Orac.Chat.Order.Alarm`), a timer and the shopping list have words of their
-  own.
+  A sentence that asks something orders nothing. An alarm (`Orac.Chat.Order.Alarm`), a timer (`Orac.Chat.Order.Timer`) and the shopping
+  list have words of their own.
   """
 
   alias Orac.Chat.Order
-  alias Orac.Chat.Order.{Alarm, Names, Words}
+  alias Orac.Chat.Order.{Alarm, Names, Timer, Words}
   alias Orac.Chat.Sentence
 
   # What a person asks is not read. But one of these can take an order back, eg in "Turn the lamp on. What am I saying, leave it off."
@@ -39,8 +39,9 @@ defmodule Orac.Chat.Order.Reader do
   @swapped "(?:swap|replace|change) (?<old>(?:#{@free} )+?)(?:for|with|to) (?<new>(?:#{@free} )+?)on"
   @for_the_list ~r/\b(?:#{@added}|#{@taken_off}|#{@swapped}|clear|empty) #{@list}\b/u
 
-  # "Add butter" says enough, also in "Add butter, and turn on the lamp".
-  @only_added ~r/\badd (?<add>(?:(?!(?:alarm|timer|list)s?\b)#{@free}(?: |$))+?)(?=$|(?:, )?(?:and )?(?:#{Enum.join(@changes, "|")})\b)/u
+  # "Add butter" says enough, also in "Add butter, and turn on the lamp". "Add two minutes" is for a timer.
+  @not_for_a_list "(?:alarm|timer|list|hour|minute|second)s?\\b"
+  @only_added ~r/\badd (?<add>(?:(?!#{@not_for_a_list})#{@free}(?: |$))+?)(?=$|(?:, )?(?:and )?(?:#{Enum.join(@changes, "|")})\b)/u
 
   # "Stop it with the timer" is about something else, and "Set a timer for the pasta" is about nothing else.
   @its_verb "(?:set|start|make|add|stop|cancel|pause|resume|restart|clear|turn off|switch off)"
@@ -219,11 +220,39 @@ defmodule Orac.Chat.Order.Reader do
     with {:ok, alarms, parts} <- alarms(parts, names, now),
          {lists, parts} = Enum.split_with(parts, &(&1.lists != [])),
          true <- Enum.all?(lists, &(&1.pieces -- [:this, :now] == [])),
-         {:ok, things} <- parts |> Enum.reject(&timer?/1) |> things() do
-      Enum.flat_map(lists, & &1.lists) ++ alarms ++ things
+         {timers, parts} = timers(parts, names, now),
+         {:ok, things} <- things(parts),
+         # In "Stop the timer and the lamp", the lamp has the way of the timer.
+         true <- timers == [] or Enum.all?(things, &(&1.way != nil)) do
+      Enum.flat_map(lists, & &1.lists) ++ alarms ++ timers ++ things
     else
       _it_cannot_be_read -> :error
     end
+  end
+
+  # ---- The timers
+
+  # What nobody can read of a timer is no order, eg a new one. And it is none for a thing either.
+  defp timers(parts, names, now) do
+    {timers, others} =
+      parts
+      |> Enum.map(&{&1, Timer.read(&1.words)})
+      |> Enum.split_with(fn {part, timer} -> timer != nil or timer?(part) end)
+
+    orders =
+      for {part, timer} <- timers,
+          timer != nil,
+          order <- [{:timer, timer, nil} | rings_again(part, names, now)],
+          do: order
+
+    {orders, for({part, nil} <- others, do: part)}
+  end
+
+  # "Ten more minutes" can also be for the alarm that has just rung.
+  defp rings_again(%{words: words}, names, now) do
+    with [_ | _] = alarms <- Alarm.read(words, names, now),
+         do: for(alarm <- alarms, do: {:alarm, alarm, nil}),
+         else: (:error -> [])
   end
 
   defp timer?(%{words: words}) do
@@ -476,7 +505,7 @@ defmodule Orac.Chat.Order.Reader do
       {:thing, others, its_ids} ->
         opposite?(keys, others) and (its_ids == :it or Enum.any?(ids, &(&1 in its_ids)))
 
-      _for_the_list_or_an_alarm ->
+      _another_order ->
         false
     end) or takes_back?(orders)
   end

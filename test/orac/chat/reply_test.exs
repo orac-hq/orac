@@ -103,6 +103,26 @@ defmodule Orac.Chat.ReplyTest do
   end
 
   # The question is "Would you like me to search for an answer?".
+  # After any other question, a "stop" is a no.
+  test "success: after \"Stop the alarm?\" and \"Cancel the alarm?\", a yes and a no can have these words" do
+    for {way, text, answer} <- [
+          {:stop, "Stop.", :yes},
+          {:stop, "Yes, stop it.", :yes},
+          {:stop, "Turn it off, please.", :yes},
+          {:stop, "Don't stop it.", :no},
+          {:stop, "No, leave it on.", :no},
+          {:stop, "Cancel.", :no},
+          {:cancel, "Cancel it.", :yes},
+          {:cancel, "Yes, cancel them.", :yes},
+          {:cancel, "Cancel.", :no},
+          {:cancel, "Cancel that.", :other},
+          {:cancel, "Stop.", :no},
+          {:cancel, "Do not cancel it!", :no},
+          {:off, "Stop.", :no}
+        ],
+        do: assert({way, text, Reply.read(text, way)} == {way, text, answer})
+  end
+
   test "success: before a search, a yes and a no can have its words" do
     for {text, answer} <- [
           {"Yes, please.", :yes},

@@ -31,6 +31,8 @@ defmodule Orac.Alarms do
     `each`, or with `:cancel_all`, and never with a `day`. A first day also says that it goes on with no end.
   - `old_time`, `old_day`: to change one, the time that it has now, and the day when that is another one than `day`.
   - `room`: the id of the room that the person names.
+  - `either_half?`: whether the one that is there can also ring in the other half of the day, because the person has only said "seven".
+    Then its `time` or its `old_time` is one of two, and Orac asks when there is an alarm at both.
   - `these`: the ids of alarms in other rooms, after a yes to a change of exactly these. Only the result `:elsewhere` gives them. Before
     that, it is `nil`.
   """
@@ -46,6 +48,7 @@ defmodule Orac.Alarms do
           only: boolean() | nil,
           minutes: pos_integer() | nil,
           room: String.t() | nil,
+          either_half?: boolean(),
           these: [id :: String.t(), ...] | nil
         }
 

@@ -142,10 +142,16 @@ defmodule Orac.Chat.Reply do
   ]
 
   @doc """
-  Whether these words are a yes, a no, or something else. `way` is how a yes turns the thing, `:search` when it searches the web,
-  or `nil` when it does something else. `several?` is whether the question was about more than one room.
+  Whether these words are a yes, a no, or something else. `several?` is whether the question was about more than one room.
+
+  `way` is what a yes does. It is `:on` or `:off`, `:stop` or `:cancel` for a timer or an alarm, and `:search` for a search of the web. For
+  anything else, it is `nil`.
   """
-  @spec read(String.t(), way :: :on | :off | :search | nil, several? :: boolean()) ::
+  @spec read(
+          String.t(),
+          way :: :on | :off | :stop | :cancel | :search | nil,
+          several? :: boolean()
+        ) ::
           :yes | :no | :other
   def read(text, way, several? \\ false) do
     parts = text |> with_name() |> words() |> parts(answers(way, several?))
@@ -252,6 +258,10 @@ defmodule Orac.Chat.Reply do
 
   defp turns(nil), do: []
   defp turns(:search), do: @searches
+
+  # "Stop the alarm?" and "Stop." After "Cancel the alarm?", a "cancel" can also be for the question, so it is a no there.
+  defp turns(:stop), do: ["stop", "stop it", "stop them"] ++ turns(:off)
+  defp turns(:cancel), do: ["cancel it", "cancel them"] ++ turns(:off)
   defp turns(way), do: for(turn <- @turns, do: "#{turn} #{way}")
 
   defp likes(:search), do: @likes
@@ -265,7 +275,7 @@ defmodule Orac.Chat.Reply do
     stays ++ not_so
   end
 
-  defp other(:off), do: :on
+  defp other(way) when way in [:off, :stop, :cancel], do: :on
   defp other(:on), do: :off
   defp other(:search), do: nil
 end
