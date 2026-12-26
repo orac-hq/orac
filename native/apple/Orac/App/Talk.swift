@@ -134,6 +134,8 @@ final class Talk {
 
   private func failed(_ why: any Error) {
     trouble = why as? Trouble ?? .other
-    Logger().error("The microphone did not work: \(why)")
+    // The log of a device hides an error, except when the app shows it. No word
+    // of the person is in this one.
+    Logger().error("The microphone did not work: \(why, privacy: .public)")
   }
 }
