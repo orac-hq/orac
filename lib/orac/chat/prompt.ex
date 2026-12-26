@@ -15,7 +15,7 @@ defmodule Orac.Chat.Prompt do
   """
 
   alias Orac.{Alarms, Chat, Claude, House, ShoppingList, Timers, Weather}
-  alias Orac.Chat.{AlarmCall, AlarmWords, Call, Forecast, Search, TimerWords, Words}
+  alias Orac.Chat.{AlarmCall, AlarmWords, Aloud, Call, Forecast, Search, TimerWords, Words}
   alias Orac.House.{Key, Light, Playing, Room, State, Tile}
 
   @typedoc """
@@ -287,6 +287,8 @@ defmodule Orac.Chat.Prompt do
         "timer, of an alarm or of a change of the shopping list: the app says that itself.",
     after_all:
       " Make each call that is still missing, eg for a new alarm. When they asked for nothing else, answer with a single dash: -.",
+    unsaid:
+      " But the app does not say what did not work here. So make a better call, or say that yourself.",
     new_message: "The person said something new, and it comes next."
   }
 
@@ -812,10 +814,12 @@ defmodule Orac.Chat.Prompt do
   defp note(words), do: %{role: "user", content: [text("<house>\n#{words}\n</house>")]}
 
   defp before_it_goes_on(call, outcome, words) do
-    cond do
-      not answers_next?(call, outcome) -> ""
-      Call.takes_all?(call) -> words.unheard <> words.after_all
-      true -> words.unheard
+    if answers_next?(call, outcome) do
+      after_all = if Call.takes_all?(call), do: words.after_all, else: ""
+      unsaid = if Call.reads?(call) or Aloud.knows?(outcome), do: "", else: words.unsaid
+      words.unheard <> after_all <> unsaid
+    else
+      ""
     end
   end
 

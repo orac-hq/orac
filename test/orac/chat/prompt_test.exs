@@ -749,6 +749,31 @@ defmodule Orac.Chat.PromptTest do
     end
   end
 
+  # Else Claude reads that the app says it, and nobody does.
+  test "invariant: by voice, Claude hears when the app does not say what did not work" do
+    unsaid =
+      " But the app does not say what did not work here. So make a better call, or say that yourself."
+
+    for {call, outcome, unsaid?} <- [
+          {%{act: :wrong}, {:wrong, "Give `time` as HH:MM."}, true},
+          {%{act: :alarm, alarm: %{do: :set}}, {:limit, :timers, 10}, true},
+          {%{act: :alarm, alarm: %{do: :cancel}}, {:alarm, {:not_there, []}}, true},
+          {%{act: :alarm, alarm: %{do: :cancel_all}}, {:alarm, {:not_there, []}}, true},
+          {%{act: :timer, timer: %{do: :stop}}, {:timer, {:not_there, []}}, true},
+          {%{act: :alarm, alarm: %{do: :cancel}}, {:alarm, :none}, false},
+          {%{act: :search}, :search_comes, false},
+          {%{act: :press}, :said_no, false},
+          {%{act: :weather}, {:weather, {:error, :none}}, false}
+        ] do
+      call = struct!(Call, Map.merge(call, %{id: "call_1", more?: true}))
+      %{content: voice} = Prompt.result(call, outcome, :voice, @moment.time)
+      %{content: page} = Prompt.result(call, outcome, :page, @moment.time)
+
+      assert {outcome, String.ends_with?(voice, unsaid)} == {outcome, unsaid?}
+      refute page =~ "the app does not say what did not work"
+    end
+  end
+
   # Nobody who speaks sees a button. So Claude must not talk of one, and it must not say what the app says itself.
   test "success: by voice, Claude hears that the app speaks for itself, and asks aloud" do
     voice = Prompt.system([], :voice)
