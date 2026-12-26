@@ -119,7 +119,14 @@ defmodule Orac.Files.Device do
   defp type(%{entity: [{"switch." <> _id, line} | _more]}, catalog),
     do: type({"switch", line}, false, catalog)
 
-  defp type(_fields, _catalog), do: {:error, {nil, "write what it is, eg type: light"}}
+  defp type(fields, _catalog) do
+    type =
+      if match?(%{entity: [{"camera." <> _id, _line} | _more]}, fields),
+        do: "camera",
+        else: "light"
+
+    {:error, {nil, "write what it is, eg type: #{type}"}}
+  end
 
   defp type({name, line}, named?, catalog) do
     case Catalog.type(catalog, name) do

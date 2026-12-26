@@ -29,6 +29,16 @@ defmodule Orac.Files.Example do
           | {:activity, place_id :: String.t()}
 
   @doc """
+  The text for a camera with these entity IDs. A file has one picture, so the others stand below it in notes. Then a person can take
+  another one.
+  """
+  @spec camera([entity :: String.t(), ...]) :: String.t()
+  def camera([entity | others]) do
+    notes = for other <- others, do: "# " <> Text.line("entity", other)
+    Enum.join(["type: camera\n", Text.line("entity", entity) | notes])
+  end
+
+  @doc """
   The text, or `nil` when there is nothing for such a file, or when it is there already. A plug has no panel, and a room with
   no TV and no player gets no activity. `house` is what `Orac.Files.read/5` makes of the files.
   """

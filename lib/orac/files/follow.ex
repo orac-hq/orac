@@ -86,6 +86,9 @@ defmodule Orac.Files.Follow do
           room: String.t() | nil
         }
 
+  @typedoc "A camera that no file names. `entities` has each picture that it has for a person, and the best one for a file comes first."
+  @type new_camera :: %{name: String.t(), entities: [entity :: String.t(), ...]}
+
   # What each part of the plan needs to know. `rooms` has the room of each area, in the order of Home Assistant. `things` has
   # each thing by its entity ID, also by the one that a file still has for it.
   @typep about :: %{
@@ -205,6 +208,61 @@ defmodule Orac.Files.Follow do
     else
       _nobody_knows_or_none -> []
     end
+  end
+
+  @doc """
+  The next camera for this room that no file names, or `nil`. Only a person writes the file of a camera, because they decide which one the
+  app shows.
+
+  A camera belongs to the room of its area. One in no area can go into each room. Many cameras have an entity for each of their streams,
+  eg a small and a sharp one. A file with one of them is enough for the whole camera.
+
+  Its name is that of the device, without the name of the room. Those of the entities say the stream, eg `Low resolution`.
+  """
+  @spec new_camera(Files.files(), Inventory.t(), Memory.t(), room :: Files.Place.t()) ::
+          new_camera() | nil
+  def new_camera(files, inventory, memory, room) do
+    about = about(files, inventory, memory)
+    named = entities_in(files, about)
+    cameras = Enum.filter(inventory.things, &(Inventory.kind(&1) == "camera"))
+    done = for one <- cameras, one.entity in named, into: MapSet.new(), do: device(one)
+
+    new =
+      for %{used?: true, name: "" <> _name} = one <- cameras,
+          device(one) not in done,
+          in_reach?(one, room, about),
+          do: one
+
+    with true <- readable?(files), [first | _others] <- new do
+      # One with no name of its own is the whole camera, and not a stream of it.
+      streams = Enum.filter(new, &(device(&1) == device(first)))
+      entities = for one <- Enum.sort_by(streams, &(not &1.main?)), do: one.entity
+      names = [room.name | for({area, %{id: id}} <- about.rooms, id == room.id, do: area.name)]
+      %{name: first |> name_of_a_camera(names) |> next_free(room.id, files), entities: entities}
+    else
+      _nobody_knows_or_none -> nil
+    end
+  end
+
+  defp device(%{device: device, entity: entity}), do: device || entity
+
+  defp in_reach?(%{area: area}, room, about) do
+    case there(area, about) do
+      {_area, %{id: id}} -> id == room.id
+      nil -> true
+    end
+  end
+
+  defp name_of_a_camera(%{device_name: device, name: name}, rooms) do
+    short = Word.in_room(device || name, rooms)
+    if Word.slug(short) == "", do: "Camera", else: short
+  end
+
+  # The same name with a number when the room has it already, eg `Camera 2`.
+  defp next_free(name, room, files) do
+    slug = Word.slug(name)
+    free = FirstFile.free(slug, Path.basename(room), names_in(room, taken(files)))
+    name <> (free |> String.replace_prefix(slug, "") |> String.replace("-", " "))
   end
 
   defp new_thing(%{name: name} = thing, types, about) do

@@ -5,7 +5,7 @@ defmodule Orac.EditorExampleTest do
 
   import Orac.TestFolder
 
-  alias Orac.{Editor, TestFiles}
+  alias Orac.{Editor, TestFiles, TestInventory}
   alias Orac.Files.Folder
 
   @moduletag :tmp_dir
@@ -106,6 +106,16 @@ defmodule Orac.EditorExampleTest do
   defp shown(%{shows: {:device, room, id}, rooms: rooms}) do
     %{devices: devices} = Enum.find(rooms, &(&1.id == room))
     {room, Enum.find(devices, &(&1.id == id)).name}
+  end
+
+  test "success: that of a new camera has no mistake, and its room shows it", context do
+    window = TestInventory.thing("camera.window", "Kitchen Window", "kitchen")
+    TestFiles.hear(context.files, [{"kitchen", "Kitchen"}], [window])
+    assert {name, text} = Editor.example({:camera, "home/kitchen"}, context.files)
+    new = {:camera, "home/kitchen", name}
+    ask = fn _plans -> {:ok, %{"camera.window" => %{state: "idle", attributes: %{}}}} end
+    assert {:ok, check} = Editor.check(new, text, context.files, context.house, ask)
+    assert {check.mistakes, shown(check)} == {[], {"home/kitchen", "Window"}}
   end
 
   test "success: once somebody has saved the file, there is no such text any more", context do

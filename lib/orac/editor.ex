@@ -71,11 +71,12 @@ defmodule Orac.Editor do
   @typedoc """
   A file that is not there yet:
 
-  - A group or an activity for the room or the house with this id. The person types its name, and Orac makes that of the file.
+  - A group, an activity or a camera for the room or the house with this id. The person types its name, and Orac makes that of the
+    file.
   - The panel of the thing, the room or the house with this id, or that of a type.
   """
   @type new ::
-          {:group | :activity, place_id :: String.t(), name :: String.t()}
+          {:group | :activity | :camera, place_id :: String.t(), name :: String.t()}
           | {:panel, id :: String.t()}
           | {:type_panel, type :: String.t()}
 
@@ -222,10 +223,28 @@ defmodule Orac.Editor do
   The text that a new file starts with, as `Orac.Files.Example` makes it. A group and an activity have no name yet, so `what`
   has only their room or the house.
 
+  For a camera in this room, it is the name of the next one that Home Assistant has and no file names, with the text. A camera with no
+  area is there for each room, and none is there for the whole house.
+
   It is `nil` where there is nothing for such a file, and when it is there already.
   """
-  @spec example(Example.what(), GenServer.server()) :: String.t() | nil
-  def example(what, files \\ Server) do
+  @spec example(Example.what() | {:camera, room_id :: String.t()}, GenServer.server()) ::
+          String.t() | {name :: String.t(), text :: String.t()} | nil
+  def example(what, files \\ Server)
+
+  def example({:camera, id}, files) do
+    now = Server.now(files)
+
+    with %{houses: [%{rooms: rooms} | _others], inventory: %{} = inventory} <- now,
+         %{} = room <- Enum.find(rooms, &(&1.id == id)),
+         %{} = camera <- Follow.new_camera(all_files(now), inventory, now.memory, room) do
+      {camera.name, Example.camera(camera.entities)}
+    else
+      _nobody_knows_or_none -> nil
+    end
+  end
+
+  def example(what, files) do
     now = Server.now(files)
 
     case now.houses do
@@ -361,7 +380,7 @@ defmodule Orac.Editor do
     end
   end
 
-  defp new_path({kind, place, name}, now) when kind in [:group, :activity] do
+  defp new_path({kind, place, name}, now) when kind in [:group, :activity, :camera] do
     {sources, misplaced, _mistakes} = Source.all(all_files(now))
 
     things =
@@ -375,7 +394,7 @@ defmodule Orac.Editor do
          {:ok, folder} <- folder(place, sources),
          false <- id in things or id in rooms or slug == Path.basename(place) do
       {of, ending} =
-        if kind == :group, do: {:device, ".device"}, else: {:activity, ".activity"}
+        if kind == :activity, do: {:activity, ".activity"}, else: {:device, ".device"}
 
       {:ok, String.replace_prefix(Source.path(of, id), place, folder) <> ending}
     else
@@ -401,8 +420,8 @@ defmodule Orac.Editor do
   end
 
   # Capitals inside a word do not come back from the name of a file, and neither does a sign.
-  defp with_name({kind, _place, name}, text) when kind in [:group, :activity] do
-    {fields, _wrong} = Fields.read(if(kind == :group, do: :device, else: :activity), text)
+  defp with_name({kind, _place, name}, text) when kind in [:group, :activity, :camera] do
+    {fields, _wrong} = Fields.read(if(kind == :activity, do: :activity, else: :device), text)
 
     if match?(%{name: _own}, fields) or Word.title(Word.slug(name)) == String.trim(name),
       do: text,

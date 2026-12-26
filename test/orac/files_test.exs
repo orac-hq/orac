@@ -1203,6 +1203,7 @@ defmodule Orac.FilesTest do
         "home/garage/b.device" => "type: light\n",
         "home/garage/c.device" => "type: group\n",
         "home/garage/d.device" => "type: group\nall: light\nentity: light.d\n",
+        "home/garage/f.device" => "entity: camera.f\n",
         "home/garage/activities/e.activity" => "name: E\n"
       }
 
@@ -1211,7 +1212,8 @@ defmodule Orac.FilesTest do
                "garage/activities/e.activity: write what it does, eg start: and below it a line   - tv: On",
                "garage/b.device: write its entity ID, eg entity: light.living_room_lamp",
                "garage/c.device: write what is in the group, eg devices: lamp, christmas-tree",
-               "garage/d.device: a group names its devices, and no entity and no hub"
+               "garage/d.device: a group names its devices, and no entity and no hub",
+               "garage/f.device: write what it is, eg type: camera"
              ]
     end
 

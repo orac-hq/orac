@@ -201,6 +201,7 @@ defmodule Orac.EditorTest do
           {{:group, "home/loft", "Reading"}, "home/Loft/reading.device"},
           {{:group, "home", "Lamps"}, "home/anywhere/lamps.device"},
           {{:activity, "home/loft", "Watch TV"}, "home/Loft/activities/watch-tv.activity"},
+          {{:camera, "home/loft", "Front Door"}, "home/Loft/front-door.device"},
           {{:panel, "home/loft/lamp"}, "home/Loft/lamp.orac"},
           {{:panel, "home/loft"}, "home/Loft/Loft.orac"},
           {{:panel, "home"}, "home/home.orac"},
@@ -240,6 +241,8 @@ defmodule Orac.EditorTest do
     for {new, trouble} <- [
           {{:group, "home/loft", "Lamp"}, :exists},
           {{:group, "home/loft", "watch"}, :exists},
+          {{:camera, "home/loft", "Lamp"}, :exists},
+          {{:camera, "home/loft", "!?"}, "Give it a name with letters."},
           {{:group, "home/loft", "Loft"}, :exists},
           {{:group, "home", "Loft"}, :exists},
           {{:panel, "home/loft/watch"}, :exists},
@@ -257,6 +260,95 @@ defmodule Orac.EditorTest do
 
         assert on_the_disk(folder) == @files
       end
+    end
+  end
+
+  describe "a camera that no file names" do
+    @rooms [{"loft", "Loft"}, {"den", "Den"}]
+    @door [device: "door", device_name: "Loft Door"]
+    @small thing("camera.door_small", "Loft Door Small", "loft", @door)
+    @sharp thing("camera.door_sharp", "Loft Door Sharp", "loft", @door)
+
+    # What the page of this room offers after Home Assistant has said that it has these.
+    defp offers(files, things, room \\ "home/loft") do
+      hear(files, @rooms, things)
+      Editor.example({:camera, room}, files)
+    end
+
+    test "success: it has the name of its device, and its text has each of its pictures",
+         context do
+      text = "type: camera\nentity: camera.door_small\n# entity: camera.door_sharp\n"
+      assert offers(context.files, [@small, @sharp]) == {"Door", text}
+    end
+
+    test "success: one that is no stream of it comes first, and a hidden one is not there",
+         context do
+      whole = thing("camera.door", "Loft Door", "loft", [main?: true] ++ @door)
+      text = "type: camera\nentity: camera.door\n# entity: camera.door_small\n"
+      assert offers(context.files, [@small, %{@sharp | used?: false}, whole]) == {"Door", text}
+    end
+
+    for {what, device, name} <- [
+          {"the name that a person has given it", nil, "Door Small"},
+          {"with nothing but the name of the room", "Loft", "Camera"},
+          {"with no letters", "!?", "Camera"},
+          {"that something in the room has already", "Loft lamp", "Lamp 2"}
+        ] do
+      test "success: a name #{what} becomes #{name}", %{files: files} do
+        assert {unquote(name), "type: camera\n" <> _entity} =
+                 offers(files, [%{@small | device_name: unquote(device)}])
+      end
+    end
+
+    test "success: the room can have another name than its area", context do
+      write(context.folder, "home/Loft/Loft.room", "name: Up\narea: Loft\n")
+      pass(context.files)
+      assert {"Door", _text} = offers(context.files, [@small])
+      assert {"Door", _text} = offers(context.files, [%{@small | device_name: "Up Door"}])
+    end
+
+    test "success: once a file has one of its pictures, the next camera comes", %{files: files} do
+      garden = thing("camera.garden", "Garden", "loft")
+      desk = thing("light.desk", "Desk", "loft")
+      text = "type: camera\nentity: camera.garden\n"
+      assert {"Door", of_the_door} = offers(files, [desk, @small, @sharp, garden])
+      refute of_the_door =~ "garden"
+      other = "type: camera\nentity: camera.door_sharp\n"
+      door = {:camera, "home/loft", "Door"}
+      assert {:ok, _file} = Editor.save(@admin, door, other, nil, files)
+      assert Editor.example({:camera, "home/loft"}, files) == {"Garden", text}
+      garden = {:camera, "home/loft", "Garden"}
+      assert {:ok, %{text: ^text}} = Editor.save(@admin, garden, text, nil, files)
+      assert Editor.example({:camera, "home/loft"}, files) == nil
+    end
+
+    test "success: one with an area is only for that room, and one with none is for each",
+         context do
+      %{files: files, folder: folder} = context
+      write(folder, "home/Den/desk.device", "type: light\nentity: light.desk\n")
+      pass(files)
+      assert offers(files, [@small], "home/den") == nil
+      assert {"Loft Door", _text} = offers(files, [%{@small | area: nil}], "home/den")
+      assert {"Door", _text} = offers(files, [%{@small | area: nil}], "home/loft")
+    end
+
+    test "failure: the whole house has none, and neither has a room that is not there", context do
+      for room <- ["home", "home/attic", ""],
+          do: assert({room, offers(context.files, [%{@small | area: nil}], room)} == {room, nil})
+    end
+
+    test "failure: nobody knows of one before Home Assistant has said its name", %{files: files} do
+      assert Editor.example({:camera, "home/loft"}, files) == nil
+      assert offers(files, [%{@small | name: nil}]) == nil
+    end
+
+    test "failure: while nobody can read a file, there is none, because it can name the camera",
+         context do
+      lamp = Path.join(context.folder, "home/Loft/lamp.device")
+      File.chmod!(lamp, 0o000)
+      on_exit(fn -> File.chmod!(lamp, 0o600) end)
+      pass(context.files)
+      assert offers(context.files, [@small]) == nil
     end
   end
 
