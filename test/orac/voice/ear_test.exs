@@ -187,6 +187,32 @@ defmodule Orac.Voice.EarTest do
       end
     end
 
+    # Whisper writes "Orac" as "Alright" and the like, with a mark behind it. That is no list, and no reason to wait.
+    test "success: the name of Orac at the start or at the end changes nothing, and it stays in the words" do
+      for {words, quiet} <- [
+            {"Alright, turn on the lamp.", 0.9},
+            {"Orac. Turn on the lamp.", 0.9},
+            {"Turn on the lamp, Orak.", 0.9},
+            {"Turn on the lamp. All right.", 0.9},
+            {"Orac.", 0.9},
+            {"Aurac, turn on the lamp.", 0.9},
+            {"Turn on the lamp or at.", 0.9},
+            {"Alright, turn on the lamp and the TV.", 1.7},
+            {"Iraq, turn off everything.", 2.5},
+            {"Alright, is everything off?", 1.7}
+          ] do
+        said = [{quiet(0.5), ""}, {speech(1.5), words}, {quiet(3), ""}]
+        assert {^words, {at, :quiet, {:ok, ^words}}} = {words, until_over_with(quick(), said)}
+        assert_in_delta at, 2.0 + quiet, 0.06
+      end
+
+      for half <- ["Turn on the, alright", "Set an alarm for seven or at"] do
+        said = [{quiet(0.5), ""}, {speech(1.5), half}, {quiet(3), ""}]
+        assert {^half, {at, :thinking, {:ok, ^half}}} = {half, until_over_with(quick(), said)}
+        assert_in_delta at, 2.0 + 2.7, 0.06
+      end
+    end
+
     # A lost "except the freezer" turns the freezer off. A lost "except the lamp" harms nothing.
     test "success: after words that turn everything off, it takes 2.5 seconds, but not for the lights alone, nor for a question" do
       for {words, quiet} <- [

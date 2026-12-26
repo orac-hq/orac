@@ -240,6 +240,19 @@ defmodule Orac.Chat.OrderTest do
     end
   end
 
+  test "success: a speech-to-text can write the name of Orac as another word" do
+    for text <- [
+          "Alright, turn on the heater",
+          "Orak turn the heater on",
+          "Hey Iraq, turn on the heater",
+          "Turn on the heater, alright",
+          "Turn on the heater or act",
+          "Can Oracle turn on the heater?",
+          "Alright, heater on"
+        ],
+        do: assert({text, for?(text, @heater, :on)} == {text, true})
+  end
+
   test "success: another order can come behind a but, and in front of one" do
     for text <- [
           "Turn off the TV but turn on the reading lamp",
@@ -277,6 +290,13 @@ defmodule Orac.Chat.OrderTest do
 
       refute Order.names?("Turn the machine off", ["Coffee Machine", "switch"])
       refute Order.names?("Switch everything off", ["Coffee Machine", "switch"])
+    end
+
+    # The rack can have computers in it. Nobody has named it here.
+    test "invariant: a word that stands for the name of Orac names nothing" do
+      assert Order.names?("Turn the rack off", ["Rack", "switch"])
+      refute Order.names?("A rack, turn everything off", ["Rack", "switch"])
+      refute Order.names?("Turn everything off, rack", ["Rack", "switch"])
     end
   end
 

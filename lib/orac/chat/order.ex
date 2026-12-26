@@ -34,7 +34,7 @@ defmodule Orac.Chat.Order do
   @beside [
     "thank you",
     "as well"
-    | ~w(orac please thanks and then now first just actually lets so but also yes yeah ok okay oh well hey too again)
+    | ~w(please thanks and then now first just actually lets so but also yes yeah ok okay oh well hey too again)
   ]
 
   # With one of these, a person asks something. "Can ...?" asks too, but "Can you ...?" is an order.
@@ -109,7 +109,7 @@ defmodule Orac.Chat.Order do
           room :: String.t() | nil
         ) :: boolean()
   def for?(text, names, way, room) do
-    orders = orders(text)
+    orders = text |> Sentence.without_name() |> orders()
 
     Enum.any?(names, fn name ->
       name = names_in(name)
@@ -125,6 +125,7 @@ defmodule Orac.Chat.Order do
   """
   @spec names?(String.t(), names :: [String.t()]) :: boolean()
   def names?(text, names) do
+    text = Sentence.without_name(text)
     said = names_in(text)
     stays = one_of(["but", "else", "(?<=all |thing )bar" | (@nots -- ["no"]) ++ @stays])
 
@@ -135,6 +136,7 @@ defmodule Orac.Chat.Order do
   @doc "Whether a person asks something and orders nothing, eg \"When does my alarm ring?\""
   @spec only_asks?(String.t()) :: boolean()
   def only_asks?(text) do
+    text = Sentence.without_name(text)
     said = text |> Sentence.words() |> Enum.join(" ")
 
     # "How about half an hour later?" is a wish, and so are "Do it later" and "Have it ring later".

@@ -1,6 +1,23 @@
 defmodule Orac.Chat.Sentence do
   @moduledoc "How a sentence for the ear is put together, and how one of a person is taken apart."
 
+  # No speech-to-text knows the name of Orac, so it writes a word that sounds like it. These mean nothing else, eg "Orak", "Aurack",
+  # "Urek" or "Alrak".
+  @by_sound "(?:o|ou|au|a|u)r+(?:(?:a|o|ua|ae)(?:c|k|ck|q|g|ch|x|ct)|e[ckg]|a[dt])|[au]l(?:a|ra|ar)(?:c|k|ck|g|ch)|lorac"
+
+  # No order begins or ends with one of these.
+  @nearly_the_name ["ora", "or act", "or rack", "or wrack", "or egg", "or ask"]
+
+  # No order begins with one of these, but it can end with one, eg "Watch The Lorax".
+  @only_at_the_start ["all rack", "bora", "lorax"]
+
+  # These have a meaning of their own, eg in "Turn off all right lamps", "Turn on the towel rack" or "What is the weather like in Iraq?".
+  # When one of them stands for the name, there is a mark between it and the order.
+  @sounds_like_it String.split(
+                    "alright, all right, rack, a rack, oh rack, iraq, oracle, borax, aura, oura, or ac, or app, or at, or rag, o rag",
+                    ", "
+                  )
+
   @doc "The same with a capital at its start."
   @spec capital(String.t()) :: String.t()
   def capital(words) do
@@ -31,4 +48,55 @@ defmodule Orac.Chat.Sentence do
   @doc "The words of a text, eg `[\"dont\", \"wake\", \"me\"]`."
   @spec words(String.t()) :: [String.t()]
   def words(text), do: text |> plain() |> String.split(~r/[^\p{L}\p{N}]+/u, trim: true)
+
+  @doc "The same with the name where a speech-to-text wrote a word that sounds like it: `\"Orac, stop.\"` for `\"Aurack, stop.\"`."
+  @spec with_name(String.t()) :: String.t()
+  def with_name(text), do: String.replace(text, ~r/\b(?:#{@by_sound})\b(?!['’])/iu, "Orac")
+
+  @doc "The name of Orac, and the other words that can stand for it, in small letters. A text goes through `with_name/1` first."
+  @spec names() :: [String.t(), ...]
+  def names, do: ["orac"] ++ @nearly_the_name ++ @only_at_the_start ++ @sounds_like_it
+
+  @doc """
+  What a person says to Orac, without the name: `"Orac, turn the lamp on."` is `"Turn the lamp on."`, and `"Can Orac turn it on?"` is
+  `"Can you turn it on?"`.
+
+  A word of `names/0` with a meaning of its own is the name only where nothing else can stand: before the first mark, behind the last
+  one, or behind a "hey" or a "can". Alone it is an answer, eg "All right."
+
+  This is for the app, where it reads the words itself. Claude gets them as they are.
+  """
+  @spec without_name(String.t()) :: String.t()
+  def without_name(text) do
+    {name, any} = {one_of(["orac"]), one_of(names())}
+    first = one_of(["orac"] ++ @nearly_the_name ++ @only_at_the_start)
+    # Half an order can end with "or at", but it has no mark behind it then.
+    last = one_of(["orac", "or at(?=[.!?…])"] ++ @nearly_the_name)
+    mark = "[.,;:!?…–—]"
+    the_end = "\\s*#{mark}*\\s*\\z"
+
+    said =
+      text
+      |> with_name()
+      |> String.replace(~r/\b(can|could|will|would) #{any}/iu, "\\1 you")
+      |> String.replace(~r/\b(want|need|like|love) #{any}(?= to\b)/iu, "\\1 you")
+      |> String.replace(~r/\A(?:#{any}\s*#{mark}+\s*)+/iu, "")
+      |> String.replace(
+        ~r/\A(?:(?:hey|hi|ok|okay)[,\s]+(?:#{any}(?=\s*#{mark})|#{first})|(?:or |for )?#{first})\s*#{mark}*\s*/iu,
+        ""
+      )
+      |> String.replace(~r/[,;:–—]\s*#{any}(?=#{the_end})/iu, "")
+      |> String.replace(~r/(?<=[.!?…])\s*#{any}#{the_end}/iu, "")
+      |> String.replace(~r/\s+#{last}(?=#{the_end})|[,\s]*#{name}/iu, "")
+
+    cond do
+      said == text -> text
+      said == "" and not (with_name(text) =~ ~r/#{name}/iu) -> text
+      text =~ ~r/\A\p{Lu}/u -> capital(said)
+      true -> said
+    end
+  end
+
+  # As whole words. "Orac's" is no call.
+  defp one_of(words), do: "\\b(?:#{Enum.join(words, "|")})\\b(?!['’])"
 end

@@ -14,7 +14,7 @@ defmodule Orac.Voice.Ear do
     freezer. So the ear waits for longer again. It does not when they are only about the lights, or when they are a question.
   - **Any other words** are the command.
 
-  When the person speaks on, the words of before count no more.
+  When the person speaks on, the words of before count no more. The name of Orac before the command or behind it decides nothing.
 
   Beside a television, it is never quiet, but something quieter goes on. Then the ear asks only for the words in the part of the
   sound with the command, and some words of the television can be in it too. A soft word of the person can be missing there, so an
@@ -34,6 +34,7 @@ defmodule Orac.Voice.Ear do
   sound nor the words.
   """
 
+  alias Orac.Chat.Sentence
   alias Orac.Voice.Loudness
 
   # One step is 10 milliseconds. The sound has 16,000 samples of 16 bits in each second, and one channel. Home Assistant brings
@@ -126,8 +127,8 @@ defmodule Orac.Voice.Ear do
   # - `waits_for`: each request without an answer yet, by its number, and at which step the ear asked
   # - `texts`: each text that has come in, the last one first
   # - `question`: the request that decides, with its `number`, `at` which step the ear asked, its `words` as soon as they are
-  #   there, and `why` the ear asked: it was `:quiet`, or something quieter went on, or no more sound counts (`:last`). The words
-  #   of the request `before` it stay with it when they were a whole command
+  #   there, the same without the name of Orac (`command`), and `why` the ear asked: it was `:quiet`, or something quieter went
+  #   on, or no more sound counts (`:last`). The words of the request `before` it stay with it when they were a whole command
   # - `needs`: how sure the ear has to be that the person is done when something quieter goes on
   # - `knock`: at which step the last knock was
   # - `ended?`: whether no more sound comes
@@ -329,7 +330,14 @@ defmodule Orac.Voice.Ear do
       ear
       | asked: number,
         waits_for: Map.put(ear.waits_for, number, ear.steps),
-        question: %{number: number, at: ear.steps, why: why, words: nil, before: nil},
+        question: %{
+          number: number,
+          at: ear.steps,
+          why: why,
+          words: nil,
+          command: nil,
+          before: nil
+        },
         says: [{:ask, number, sound} | ear.says]
     }
   end
@@ -361,7 +369,7 @@ defmodule Orac.Voice.Ear do
   defp judge(%{question: %{words: nil}} = ear), do: ear
 
   defp judge(%{question: %{why: :quiet, words: words}, loudness: loudness} = ear) do
-    {why, steps} = waits(words, ear.language)
+    {why, steps} = waits(ear.question.command, ear.language)
 
     cond do
       loudness.quiet_for < steps -> ear
@@ -372,7 +380,7 @@ defmodule Orac.Voice.Ear do
   end
 
   defp judge(%{question: %{why: {:quieter, how_sure}, words: words}} = ear) do
-    needs = needs(words, ear.language)
+    needs = needs(ear.question.command, ear.language)
 
     if enough?(how_sure, needs),
       do: over(ear, :quieter, words),
@@ -388,17 +396,25 @@ defmodule Orac.Voice.Ear do
     %{ear | question: %{ear.question | before: before}}
   end
 
-  defp with_words(%{question: %{why: {:quieter, _how_sure}} = question} = ear, {:ok, text}) do
-    fullest = Enum.find(ear.texts, text, &more_of_it?(&1, text))
-    %{ear | question: %{question | words: {:ok, fullest}}}
+  defp with_words(%{question: question} = ear, words) do
+    words = fullest(question, words, ear)
+    %{ear | question: %{question | words: words, command: command(words, ear.language)}}
   end
 
-  defp with_words(%{question: question} = ear, words),
-    do: %{ear | question: %{question | words: without_more_sentences(question.before, words)}}
+  defp fullest(%{why: {:quieter, _how_sure}}, {:ok, text} = words, ear) do
+    command = command(words, ear.language)
+    {:ok, Enum.find(ear.texts, text, &more_of_it?(command({:ok, &1}, ear.language), command))}
+  end
+
+  defp fullest(%{before: before}, words, _ear), do: without_more_sentences(before, words)
+
+  # A speech-to-text can write the name as eg "Alright", with a mark behind it. Then it looks as if more can come.
+  defp command({:ok, text}, "en" <> _country), do: {:ok, Sentence.without_name(text)}
+  defp command(words, _another_language), do: words
 
   # Whether an earlier text has more of the same command: it goes on behind the same words, or it leaves something out and the
   # last one does not, eg "Don't turn off the freezer." With more than one sentence, the others can be those of the television.
-  defp more_of_it?(earlier, text) do
+  defp more_of_it?({:ok, earlier}, {:ok, text}) do
     {earlier_words, words} = {in_words(earlier), in_words(text)}
 
     not (earlier =~ ~r/[.!?…]\s+\S/u) and same_command?(earlier_words, words) and

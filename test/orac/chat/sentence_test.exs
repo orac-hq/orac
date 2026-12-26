@@ -1,0 +1,109 @@
+defmodule Orac.Chat.SentenceTest do
+  use ExUnit.Case, async: true
+
+  alias Orac.Chat.Sentence
+
+  # Speech-to-texts wrote all of these when somebody said "Orac".
+  describe "without_name/1" do
+    test "success: the name goes from the start, whatever a speech-to-text writes for it" do
+      for name <- [
+            "Orac,",
+            "Orak,",
+            "Alright,",
+            "All right,",
+            "Iraq,",
+            "A rack,",
+            "Or act,",
+            "Orac",
+            "Lorax",
+            "All rack",
+            "Orac.",
+            "Hey Orac,",
+            "Hey alright,",
+            "Okay Orac,",
+            "Or Orac",
+            "For Orac,",
+            "Alright, Orac,",
+            "Aurac,",
+            "Orack",
+            "Arag,",
+            "Orec,",
+            "Alrak,",
+            "Aura,",
+            "Oh rack,",
+            "Or app,",
+            "Okay, alright,",
+            "Okay, Aurag,"
+          ] do
+        text = "#{name} turn on the lamp."
+        assert {text, Sentence.without_name(text)} == {text, "Turn on the lamp."}
+      end
+    end
+
+    test "success: it goes from the end too, and the mark of the sentence stays" do
+      for name <- [
+            ", Orac",
+            ", Orak",
+            ", alright",
+            ", or wrack",
+            ", Lorax",
+            " Orac",
+            " or act",
+            " Aurax",
+            ", Ulrach",
+            ", O rag",
+            ", or ac",
+            ", or at",
+            " or at"
+          ] do
+        text = "Is the lamp on#{name}?"
+        assert {text, Sentence.without_name(text)} == {text, "Is the lamp on?"}
+      end
+
+      assert Sentence.without_name("Turn on the lamp. All right.") == "Turn on the lamp."
+      assert Sentence.without_name("turn on the lamp orac") == "turn on the lamp"
+    end
+
+    test "success: in the middle, Orac is the one that the person speaks to" do
+      for {text, without} <- [
+            {"Can Orac turn it on?", "Can you turn it on?"},
+            {"Could alright turn it on?", "Could you turn it on?"},
+            {"Can Aurack turn it on?", "Can you turn it on?"},
+            {"I want Orac to turn it on.", "I want you to turn it on."},
+            {"I want alright to turn it on.", "I want you to turn it on."},
+            {"Yes, Orak, turn it on.", "Yes, turn it on."}
+          ],
+          do: assert({text, Sentence.without_name(text)} == {text, without})
+    end
+
+    test "invariant: words with a meaning of their own stay where they can have it" do
+      for text <- [
+            "What's the weather like in Iraq?",
+            "Is the capital of Iran, Iraq, and Syria the same?",
+            "Turn off all right lamps",
+            "Turn on the towel rack.",
+            "Watch The Lorax.",
+            "Is it all right?",
+            "Ask the oracle.",
+            "Is Orac's light on?",
+            "Okay, all right lamps off",
+            "I want a rack in the hall.",
+            "Is the blind down, or up?",
+            "Turn off the Oreck.",
+            "Set an alarm for seven or at",
+            "Turn on the lamp.",
+            ""
+          ],
+          do: assert({text, Sentence.without_name(text)} == {text, text})
+    end
+
+    # "Alright." can be an answer. The name itself is none, and it asks for nothing.
+    test "invariant: alone, only the name itself goes" do
+      for text <- ["Alright.", "All right.", "Iraq", "A rack."],
+          do: assert({text, Sentence.without_name(text)} == {text, text})
+
+      assert Sentence.without_name("Orac.") == ""
+      assert Sentence.without_name("Hey Orak!") == ""
+    end
+  end
+end

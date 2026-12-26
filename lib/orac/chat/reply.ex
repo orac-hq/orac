@@ -8,7 +8,7 @@ defmodule Orac.Chat.Reply do
   With a yes and a no together, eg "Yes... no, leave it on", it is a no. The words are English, as the question is.
   """
 
-  import Orac.Chat.Sentence, only: [words: 1]
+  import Orac.Chat.Sentence, only: [names: 0, with_name: 1, without_name: 1, words: 1]
 
   @yes [
     "yes",
@@ -52,8 +52,10 @@ defmodule Orac.Chat.Reply do
     "stop"
   ]
 
-  # They change nothing, and alone they are no answer.
-  @beside ["thanks", "thank you", "orac", "oh", "um", "uh"]
+  # They change nothing, and alone they are no answer. "Alright" can be a yes, but it can also be the name of Orac. A rack can be a
+  # thing in the question, so with that word the app does not go by the answer.
+  @beside ["thanks", "thank you", "oh", "um", "uh"] ++
+            (names() -- ["rack", "a rack", "all rack", "oh rack"])
 
   # "Turn it off" is a yes only when the question was about that, and "leave it on" is a no only then.
   @turns ["turn it", "turn them", "switch it", "switch them"]
@@ -145,7 +147,7 @@ defmodule Orac.Chat.Reply do
   @spec read(String.t(), way :: :on | :off | :search | nil, several? :: boolean()) ::
           :yes | :no | :other
   def read(text, way, several? \\ false) do
-    parts = text |> words() |> parts(answers(way, several?))
+    parts = text |> with_name() |> words() |> parts(answers(way, several?))
 
     cond do
       :other in parts -> :other
@@ -157,7 +159,7 @@ defmodule Orac.Chat.Reply do
 
   @doc "Whether a person wants to hear the last answer once more, eg \"What did you say?\"."
   @spec again?(String.t()) :: boolean()
-  def again?(text), do: only?(text, @again)
+  def again?(text), do: text |> without_name() |> only?(@again)
 
   @doc """
   What somebody who has just heard an alarm wants of it: to sleep a little longer, or to hear it no more. The app goes by their words
@@ -197,7 +199,9 @@ defmodule Orac.Chat.Reply do
   end
 
   defp only?(text, these) do
-    parts = text |> words() |> parts(phrases(these: these, beside: ["please" | @beside]))
+    parts =
+      text |> with_name() |> words() |> parts(phrases(these: these, beside: ["please" | @beside]))
+
     :these in parts and :other not in parts
   end
 
@@ -208,13 +212,14 @@ defmodule Orac.Chat.Reply do
   @spec wants_a_search?(String.t()) :: boolean()
   def wants_a_search?(text) do
     text
+    |> without_name()
     |> String.split(~r/[.,:;!?]+/)
     |> Enum.any?(&(&1 |> words() |> Enum.join(" ") |> orders_a_search?()))
   end
 
   # The words stand where an order has its verb. So "Is Google down?" is no such order, and "a search engine" is none.
   defp orders_a_search?(part) do
-    order = ~r/(^|\b(orac|please|you|to|and|then|just|now|lets) )(#{search_words()})\b/
+    order = ~r/(^|\b(please|you|to|and|then|just|now|lets) )(#{search_words()})\b/
     part =~ order and not (part =~ ~r/\b(dont|not|never|without)\b/)
   end
 

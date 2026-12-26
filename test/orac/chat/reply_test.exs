@@ -43,17 +43,44 @@ defmodule Orac.Chat.ReplyTest do
         do: assert({text, Reply.read(text, :off)} == {text, :no})
   end
 
+  # A speech-to-text writes the name of Orac as another word. Beside an answer, such a word changes nothing.
+  test "success: so does the name of Orac, also as a word that only sounds like it" do
+    for {text, answer} <- [
+          {"Yes, Orak.", :yes},
+          {"Yes, alright.", :yes},
+          {"Yes. All right.", :yes},
+          {"Alright, yes, please.", :yes},
+          {"No, alright.", :no},
+          {"Iraq, no.", :no},
+          {"Don't, or act.", :no},
+          {"Aurac, yes.", :yes},
+          {"Yes, or rag.", :yes},
+          {"No, or at.", :no},
+          {"No, Ulrach.", :no}
+        ],
+        do: assert({text, Reply.read(text, :off)} == {text, answer})
+  end
+
   # Then nothing goes off, and Claude gets the words.
   test "failure: with anything else beside it, it is neither" do
     for text <- [
           "",
           "Thank you.",
+          "Orac.",
+          "Alright.",
+          "All right, Orac.",
           "No, just the lights.",
           "Yes, but not the freezer.",
           "Yesterday",
           "Turn off the kitchen.",
           "He said yes, and she laughed."
         ],
+        do: assert({text, Reply.read(text, :off)} == {text, :other})
+  end
+
+  # The question can be "Turn off Rack and Router in Loft?". The word can be the name of Orac too, but a wrong yes turns the router off.
+  test "failure: a rack is a thing, and not the name of Orac" do
+    for text <- ["Yes, rack.", "Yes. A rack."],
         do: assert({text, Reply.read(text, :off)} == {text, :other})
   end
 
@@ -96,6 +123,7 @@ defmodule Orac.Chat.ReplyTest do
     for text <- [
           "Search for the opening hours of the Science Museum.",
           "Orac, look up when the museum closes",
+          "Alright, look up when the museum closes",
           "Can you look the trains up?",
           "Turn on the lights, and google the score of the match.",
           "Please search the web: who won?",
@@ -122,7 +150,13 @@ defmodule Orac.Chat.ReplyTest do
   end
 
   test "success: a person can want to hear an answer once more" do
-    for text <- ["What did you say?", "Sorry?", "Say that again, please.", "I didn't catch that."],
+    for text <- [
+          "What did you say?",
+          "Sorry?",
+          "Say that again, please.",
+          "I didn't catch that.",
+          "Alright, say that again."
+        ],
         do: assert({text, Reply.again?(text)} == {text, true})
 
     for text <- ["Say that you are sorry", "What time is it?", "Turn it on again", "Please", ""],
@@ -146,6 +180,7 @@ defmodule Orac.Chat.ReplyTest do
             "Stop.",
             "Oh, stop it, please",
             "Cancel the alarm",
+            "Alright, stop.",
             "Turn it off. Thank you",
             "Cancel the snooze"
           ],
@@ -168,6 +203,7 @@ defmodule Orac.Chat.ReplyTest do
             "Never mind.",
             "No, thanks",
             "Thank you, Orac",
+            "Thank you, Orak",
             "Radio off",
             "Can you pass me the towel?",
             ""
