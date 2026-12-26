@@ -32,7 +32,7 @@ When you turn a room off, eg with "Turn off the kitchen.", its TV and its player
 
 If Orac does not know the answer, it asks "Would you like me to search for an answer?" With a `yes`, it searches the web, and it says where the answer is from. If you say "Search for …" or "Look up …", it begins at once. To hear the answer again, say "What did you say?" right after it.
 
-Orac does not do what a web page offers. If you hear an offer in such an answer, eg "Shall I turn on the heater?", a `yes` turns nothing on. And when you want something with a time from the answer, eg a timer, say that time. After Orac has read you your shopping list or the title of a film, it also asks before it turns something on that you have not ordered in your own words.
+Orac does not do what a web page offers. If you hear an offer in such an answer, eg "Shall I turn on the heater?", a `yes` turns nothing on. And when you want something with a time from the answer, eg a timer, say that time. After Orac has read you your shopping list, the title of a film, or the name that somebody else has given a timer, it also asks before it turns something on, unless your words say plainly what to turn on.
 
 ## Timers
 
