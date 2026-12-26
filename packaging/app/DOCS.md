@@ -99,13 +99,9 @@ For news, opening hours and much else, Orac searches the web. The pages that it 
 
 Orac also uses the shopping list of Home Assistant, which is on its page `To-do lists`. Write eg `put milk and 6 eggs on the shopping list`, `take the bread off the list` or `what is on the shopping list`. Orac uses no other list. Is yours not there? Open `Settings` and `Devices & services`, push `Add integration`, and choose `Shopping list`.
 
-Each message goes to Anthropic, with the names of your house, your rooms, your devices and your activities. What is on, how loud it is, and what plays or is paused go with it. So do the room that is open, the time, the date, your time zone and your country. When you ask what is playing in a room, the title and the app go there too. When you ask about the weather, the forecast goes there too, without the name of your town. What is on the shopping list goes there only when you ask what is on it, or when you want something off that Orac does not find there. The names of your timers, and the times and the rooms of your alarms, go there only when you write or say something about them.
-
-A search is a message of its own to Anthropic. It has only a question that Claude writes for it, the date, the time, your time zone and your country. Orac adds nothing about your home, and it tells Claude to leave that out of the question.
+What you write or say goes to Anthropic as text, with the names of your rooms and devices, and with what is on. The sound of your voice never goes there. Orac writes none of it into a file, and it forgets a chat one hour after its last use. [Privacy](https://github.com/builtwith-orac/orac/blob/main/PRIVACY.md) says what else goes there, when, how long it stays, and how you stop that.
 
 A web page can hold a hidden order for Claude, or an offer to you, eg "Shall I turn on the heater?" So after a search, Orac asks you before it pushes anything for you, and before it changes the shopping list or an alarm. Later in the same chat, it also asks when you do not name the thing: "Turn on the reading lamp" works at once, and after "Yes, turn it on" Orac asks. The round arrow at the top right begins a new chat, and there it works as before. Your own pushes work as always.
-
-Anthropic says that it [deletes each message within 30 days](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), with a few exceptions. If its checks find that a message breaks its rules, it can keep that one for up to 2 years. It also says that it [trains no model with them](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training) by default. Orac itself writes no message into a file. It forgets a chat one hour after its last use, and what you said by voice after ten minutes.
 
 Claude can be wrong, and so can a web page. For health, law and money, ask somebody who knows. And somebody has to be there when Orac turns on something that gets hot, eg a fan heater on a plug. With the line `ask: On` in its file, Orac [asks first](https://github.com/builtwith-orac/orac/blob/main/docs/files.md#a-thing-that-gets-hot).
 
@@ -192,7 +188,8 @@ A backup has your key for Claude in it. So keep a backup that you download as sa
 
 1. If you use the voice, open `Settings` and `Voice assistants`, and there your assistant. Under `Conversation agent`, choose `Home Assistant` again, and push `Update`.
 2. On the page of this app, push `Uninstall`. Its card in `Devices & services` then goes by itself. The files of your house stay, unless you also turn on `Also delete the app's configuration folder (if used)`.
-3. Delete your key for Claude on [platform.claude.com](https://platform.claude.com/keys/api-keys). Then nobody can use it any more, also not from an old backup.
+3. If you have used the voice, Home Assistant still has the sound of Orac's answers. Delete it with the action `Clear TTS cache`, as above.
+4. Delete your key for Claude on [platform.claude.com](https://platform.claude.com/keys/api-keys). Then nobody can use it any more, also not from an old backup.
 
 ## Help
 

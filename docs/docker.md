@@ -119,7 +119,7 @@ services:
 
 Run `docker compose up --detach orac` again, and open Orac again. A microphone now stands at the top right. Push it, and write what you want. On a phone, you can also say it, with the microphone on its keyboard.
 
-`ORAC_CLAUDE_LIMIT` is the limit for one day, in US dollars, for the whole house. With 0, Claude is off. The help of the app also says what Claude gets, where the weather comes from, and what more you can do about the cost.
+`ORAC_CLAUDE_LIMIT` is the limit for one day, in US dollars, for the whole house. With 0, Claude is off. [Privacy](../PRIVACY.md) says what goes to Anthropic. The help of the app also says where the weather comes from, and what more you can do about the cost.
 
 The key is now in `compose.yaml`, so keep that file to yourself.
 
@@ -159,7 +159,8 @@ To go back, put your old version into the line `image` of `compose.yaml`, eg `im
 2. Run `docker compose rm --stop orac`, and then take the lines of Orac out of `compose.yaml`.
 3. Delete the folder `orac`, in the folder with the configuration of Home Assistant. It has the files of your house and Orac's login.
 4. The person who signed in for Orac opens their profile in Home Assistant, and then `Security`. Under `Refresh tokens`, they delete the one with Orac's address.
-5. Delete your key for Claude on [platform.claude.com](https://platform.claude.com/keys/api-keys), if nothing else uses it.
+5. If you have used the voice, Home Assistant still has the sound of Orac's answers. Delete it with the action `Clear TTS cache`, as [the help of the app](../packaging/app/DOCS.md#voice) says.
+6. Delete your key for Claude on [platform.claude.com](https://platform.claude.com/keys/api-keys), if nothing else uses it.
 
 ## If something does not work
 

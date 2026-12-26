@@ -2,7 +2,7 @@ defmodule Orac.GuidesTest do
   use ExUnit.Case, async: true
 
   # What a person reads on GitHub and in Home Assistant.
-  @pages ~w(README.md CONTRIBUTING.md SECURITY.md CHANGELOG.md native/apple/Orac/README.md) ++
+  @pages ~w(README.md CONTRIBUTING.md SECURITY.md PRIVACY.md CHANGELOG.md native/apple/Orac/README.md) ++
            Path.wildcard("docs/*.md") ++
            Path.wildcard("packaging/app/*.md") ++ Path.wildcard(".github/ISSUE_TEMPLATE/*.yml")
 
