@@ -905,11 +905,8 @@ defmodule Orac.House.Server do
   defp tell(topic, rooms),
     do: :ok = Phoenix.PubSub.broadcast(Orac.PubSub, topic, {:rooms, rooms})
 
-  # With no camera in the house, both are the same.
   defp look_at_rooms(%{house: house, plans: plans} = state) do
-    rooms = State.rooms(house, plans)
-    cameras? = Enum.any?(plans, &(&1.cameras != []))
-    with_cameras = if cameras?, do: State.rooms_with_cameras(house, plans), else: rooms
+    {rooms, with_cameras} = State.both_ways(house, plans)
     %{state | rooms: rooms, with_cameras: with_cameras}
   end
 end

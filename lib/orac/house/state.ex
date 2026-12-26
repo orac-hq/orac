@@ -745,19 +745,35 @@ defmodule Orac.House.State do
   with nothing in it comes after all others, also when a file names it first.
   """
   @spec rooms(t(), [Plan.t()]) :: [Room.t()]
-  def rooms(state, plans),
-    do: rooms_with_cameras(state, Enum.map(plans, &Plan.without_cameras/1))
+  def rooms(state, plans), do: state |> both_ways(plans) |> elem(0)
 
   @doc "The same rooms with their cameras, as `Orac.House.rooms_with_cameras/1` gives them."
   @spec rooms_with_cameras(t(), [Plan.t()]) :: [Room.t()]
-  def rooms_with_cameras(state, plans) do
-    rooms =
-      for %{place: %{show?: true}} = plan <- plans,
-          room = room(state, plan),
-          not room.house? or room.tiles != [] or room.devices != [],
-          do: room
+  def rooms_with_cameras(state, plans), do: state |> both_ways(plans) |> elem(1)
 
-    Enum.sort_by(rooms, &(&1.panel.rows == []))
+  @doc """
+  What `rooms/2` and `rooms_with_cameras/2` give, in this order. A house needs both after each change, and most of its rooms have no
+  camera. So it works out only the others twice.
+  """
+  @spec both_ways(t(), [Plan.t()]) :: {[Room.t()], [Room.t()]}
+  def both_ways(state, plans) do
+    both =
+      for %{place: %{show?: true}} = plan <- plans do
+        room = room(state, plan)
+
+        if plan.cameras == [],
+          do: {room, room},
+          else: {room(state, Plan.without_cameras(plan)), room}
+      end
+
+    {rooms, with_cameras} = Enum.unzip(both)
+    {for_a_screen(rooms), for_a_screen(with_cameras)}
+  end
+
+  defp for_a_screen(rooms) do
+    rooms
+    |> Enum.reject(&(&1.house? and &1.tiles == [] and &1.devices == []))
+    |> Enum.sort_by(&(&1.panel.rows == []))
   end
 
   @doc "The camera with this id, when it is in one of these rooms. An id of something else is none."

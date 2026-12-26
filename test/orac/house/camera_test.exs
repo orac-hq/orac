@@ -99,6 +99,19 @@ defmodule Orac.House.CameraTest do
     assert room(rooms, "The Attic").panel.rows == [[], row(["home/the-attic/roof"])]
   end
 
+  # Without its camera, the Attic is empty, so it comes last.
+  test "success: a room with only a camera keeps its place" do
+    rooms = State.rooms_with_cameras(known(@says), plans(@files))
+    assert Enum.map(rooms, & &1.name) == ["The Attic", "The Hut"]
+  end
+
+  test "success: when nobody sees a thing of the whole house, it is not there, with and without cameras" do
+    lamp = %{"home/anywhere/lamp.device" => "type: light\nentity: light.hut\nshow: no"}
+
+    for rooms <- [&State.rooms/2, &State.rooms_with_cameras/2],
+        do: assert(rooms.(known(@says), plans(lamp)) == [])
+  end
+
   test "success: one for the whole house stands there, and without it nothing does" do
     plans = plans(%{"home/anywhere/gate.device" => "type: camera\nentity: camera.hut"})
     known = known(@says)

@@ -213,8 +213,6 @@ defmodule Orac.House.Plan do
   one stays, as `Orac.House.Panel.room/3` says.
   """
   @spec without_cameras(t()) :: t()
-  def without_cameras(%{cameras: []} = plan), do: plan
-
   def without_cameras(plan),
     do: build(plan.place, plan.things, plan.on_off, [], plan.rooms)
 

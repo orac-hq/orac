@@ -116,48 +116,59 @@ defmodule Orac.HomeAssistant.AllowedTest do
   end
 
   describe "a house whose files name such a thing" do
-    # Each type that a file can have, with each of these things behind it.
-    setup %{test: test} do
-      types = for path <- Path.wildcard(types()), do: Path.basename(path, ".device")
-
+    # A room for each of these types, with each of these things behind it.
+    setup %{test: test, types: types, more: more} do
       files =
-        for type <- types, kind <- @never, into: %{} do
+        for type <- types, kind <- @never, into: more do
           {"home/#{type}/#{kind}.device", "type: #{type}\nentity: #{kind}.front"}
         end
 
-      steps = "start:\n  - player/lock: Off\n  - tv/cover: Off"
-
-      {[place], _mistakes} =
-        Files.read(Map.put(files, "home/player/activities/in.activity", steps))
-
+      {[place], _mistakes} = Files.read(files)
       rooms = Orac.House.Plan.all(place)
       %{house: start_house(test, rooms: rooms), rooms: rooms}
     end
 
-    test "invariant: nothing goes out to it, whatever anybody pushes or presses", context do
-      %{house: house, rooms: rooms} = context
-      for room <- rooms, entity <- room.entities, do: say(house, {:state, entity, on()})
-      [_the_den | rooms] = House.rooms(house)
+    # Each type that a file can have. It gets a house of its own, because each change works out all rooms of a house.
+    types =
+      for path <- Path.wildcard(Application.app_dir(:orac, "priv/types/*.device")),
+          type = Path.basename(path, ".device"),
+          do: {type, [type], %{}}
 
-      log =
-        capture_log(fn ->
-          for room <- rooms, %{id: id} <- room.tiles ++ room.devices do
-            House.push(room.id, id, house)
-          end
+    steps = "start:\n  - player/lock: Off\n  - tv/cover: Off"
+    activity = {"a step", ["player", "tv"], %{"home/player/activities/in.activity" => steps}}
 
-          for room <- rooms, device <- room.devices, key <- device.has do
-            House.tap({room.id, device.id}, key, house)
-          end
+    for {as, types, more} <- [activity | types] do
+      @tag types: types, more: more
+      test "invariant: nothing goes out to it as #{as}, whatever anybody pushes or presses",
+           %{house: house, rooms: rooms} do
+        for room <- rooms, entity <- room.entities, do: say(house, {:state, entity, on()})
+        [_the_den | rooms] = House.rooms_with_cameras(house)
 
-          # The word on each action comes in a message of its own.
-          House.rooms(house)
-        end)
+        log =
+          capture_log(fn ->
+            for room <- rooms, %{id: id} <- room.tiles ++ room.devices do
+              House.push(room.id, id, house)
+            end
 
-      assert sent() == []
-      assert log =~ "Orac never sends lock.turn_off to lock.front"
-      assert log =~ "Orac never sends alarm_control_panel.turn_off to alarm_control_panel.front"
+            for room <- rooms, device <- room.devices, key <- device.has do
+              House.tap({room.id, device.id}, key, house)
+            end
+
+            # The word on each action comes in a message of its own.
+            House.rooms(house)
+          end)
+
+        assert sent() == []
+
+        # So the keys of each thing were there to press.
+        for room <- rooms, %{id: id, has: [_ | _]} <- room.devices do
+          kind = id |> Path.basename() |> String.replace("-", "_")
+          assert log =~ "Orac never sends #{kind}.turn_off to #{kind}.front"
+        end
+      end
     end
 
+    @tag types: ["tv"], more: %{}
     test "failure: the push has failed then, and the key says that nobody took it", context do
       %{house: house} = context
       say(house, {:state, "lock.front", on()})
@@ -183,7 +194,6 @@ defmodule Orac.HomeAssistant.AllowedTest do
     assert sent() == []
   end
 
-  defp types, do: Application.app_dir(:orac, "priv/types/*.device")
   defp on, do: %{state: "on", attributes: %{}}
 
   defp allowed?(service, entity),
