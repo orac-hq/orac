@@ -24,7 +24,7 @@ defmodule OracWeb.HouseLive do
 
   require Logger
 
-  alias Orac.{Chat, Editor, Files, HomeAssistant, House, KeptTexts, SetUp}
+  alias Orac.{Chat, Editor, Files, HomeAssistant, House, KeptTexts, Phones, SetUp}
   alias Orac.HomeAssistant.SignIn
   alias Orac.House.{Device, Key, Panel, Room, Tile}
   alias OracWeb.{AppKeys, Buttons, Doors, HiddenRooms, Language, NewDevices, Question, Ring}
@@ -44,9 +44,10 @@ defmodule OracWeb.HouseLive do
 
   @impl true
   def mount(_params, session, %{assigns: %{person: person}} = socket) do
-    # A test gives its own house, its own files and its own folder, and it answers for Home Assistant.
+    # A test gives its own house, its own files, phones and folder, and it answers for Home Assistant.
     house = Map.get(session, "house", House.Server)
     files = Map.get(session, "files", Files.Server)
+    phones = Map.get(session, "phones", Phones.Server)
     ask = Map.get(session, "ask", &HomeAssistant.ask/2)
     texts = Map.get_lazy(session, "texts", &KeptTexts.folder/0)
     talk? = Map.get_lazy(session, "talk?", &Chat.possible?/0)
@@ -54,6 +55,7 @@ defmodule OracWeb.HouseLive do
     if connected?(socket) do
       :ok = House.subscribe(house)
       :ok = SetUp.subscribe(files)
+      :ok = Phones.subscribe(phones)
     end
 
     kept = if connected?(socket), do: get_connect_params(socket), else: session
@@ -88,11 +90,17 @@ defmodule OracWeb.HouseLive do
        set_up: nil,
        sign_in?: false,
        wrong?: person.administrator? and Editor.wrong?(files),
-       let_in?: person.administrator? and Doors.inside?()
+       let_in?: person.administrator? and Doors.inside?(),
+       phones: phones,
+       phones?: phones?(person, phones)
      )
      |> SettingUp.hear()
      |> open_chat()}
   end
+
+  # The settings lead an administrator to the trusted phones when there is one, and while phones can reach Orac.
+  defp phones?(person, phones),
+    do: person.administrator? and Doors.port_open?() and Phones.all(phones) != []
 
   # The chat belongs to the tab of the browser, and only the connected page knows which one that is.
   defp open_chat(socket) do
@@ -143,6 +151,10 @@ defmodule OracWeb.HouseLive do
     wrong? = person.administrator? and Editor.wrong?(files)
     {:noreply, socket |> assign(wrong?: wrong?) |> SettingUp.hear() |> SettingUp.look()}
   end
+
+  # In the native app, a page stays open for days.
+  def handle_info(:phones_changed, %{assigns: %{person: person, phones: phones}} = socket),
+    do: {:noreply, assign(socket, phones?: phones?(person, phones))}
 
   # A push on a tile that runs already leaves the tile as it is, so the page itself marks it.
   def handle_info({:push_not_taken, room_id, tile_id, _name}, socket),
@@ -443,6 +455,7 @@ defmodule OracWeb.HouseLive do
         moving={@moving}
         ring={ring(assigns)}
         files?={@person.administrator?}
+        phones?={@phones?}
         sign_out?={@person.administrator? and SignIn.possible?()}
         wrong?={@wrong?}
         talk?={@talk?}

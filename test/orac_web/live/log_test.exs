@@ -8,7 +8,7 @@ defmodule OracWeb.LogTest do
   import ExUnit.CaptureLog
   import Phoenix.LiveViewTest
 
-  alias OracWeb.TestHouse
+  alias OracWeb.{TestHouse, TestPhones}
 
   @moduletag :capture_log
 
@@ -114,6 +114,48 @@ defmodule OracWeb.LogTest do
 
     assert log =~ "OracWeb.HouseLive crashed"
     refute log =~ "the news"
+  end
+
+  describe "of a new phone" do
+    @describetag :tmp_dir
+
+    setup %{conn: conn, test: test, tmp_dir: tmp} do
+      Logger.put_module_level(Phoenix.Logger, :debug)
+      on_exit(fn -> Logger.delete_module_level(Phoenix.Logger) end)
+      phones = TestPhones.start(test, tmp)
+      {:ok, page, _html} = conn |> init_test_session(%{"phones" => phones}) |> live("/phones")
+      %{phones: phones, page: page}
+    end
+
+    test "invariant: it has the push for a code, but no name and no code", %{page: page} do
+      log =
+        capture_log([level: :debug], fn ->
+          page |> form("#new-phone", name: "Anna's iPhone") |> render_submit()
+        end)
+
+      assert log =~ ~s(HANDLE EVENT "trust")
+      [_page, code] = Regex.run(~r/code=([\w-]+)/, render(page))
+      for words <- ["Anna", code], do: refute(log =~ words)
+    end
+
+    test "invariant: it says that a phone came, and nothing of what it brought", context do
+      anna = %{id: "anna", administrator?: true}
+      {:ok, %{code: code}} = Orac.Phones.code(anna, "Anna's iPhone", context.phones)
+      %{"key" => key, "proof" => proof, "signature" => signature} = TestPhones.request(code)
+      brought = %{"key" => key, "proof" => proof, "signature" => signature}
+
+      log =
+        capture_log([level: :debug], fn ->
+          context.conn
+          |> put_req_header("x-orac-app", "1.0")
+          |> assign(:phones, context.phones)
+          |> post("/app/trust", Map.put(brought, "house", OracWeb.ThisHouse.about().id))
+          |> json_response(200)
+        end)
+
+      assert log =~ "POST /app/trust"
+      for {_field, value} <- brought, do: refute(log =~ value)
+    end
   end
 
   # The remote of a room with an Apple TV that waits for a text.

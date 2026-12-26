@@ -8,7 +8,7 @@ defmodule OracWeb.AppController do
   """
   use OracWeb, :controller
 
-  alias Orac.House
+  alias Orac.{House, Phones}
   alias OracWeb.{AppKeys, Siri, ThisHouse}
 
   plug :only_for_the_app
@@ -44,7 +44,7 @@ defmodule OracWeb.AppController do
     do: answer(conn, house, &Siri.push(id, turn, push["yes"], &1, &2))
 
   defp answer(conn, house, push) do
-    case push_in(house, push, conn) do
+    case in_this(house, fn -> push.(its_house(conn), Map.get(conn.assigns, :waits, @waits)) end) do
       {:ok, key} -> json(conn, key)
       {:asks, key} -> json(conn, Map.put(key, :asks, true))
       {:error, :gone} -> send_resp(conn, :not_found, "This house has no such key.\n")
@@ -52,15 +52,27 @@ defmodule OracWeb.AppController do
     end
   end
 
-  # On the network of a second house, its Orac can have the address that this one has here. A push for that house does nothing
-  # in this one, also when both have a kitchen with a lamp.
-  defp push_in(house, push, conn) do
-    if house == ThisHouse.about().id,
-      do: push.(its_house(conn), Map.get(conn.assigns, :waits, @waits)),
-      else: {:error, :gone}
+  @doc """
+  A phone that has read a code of an administrator wants this house to trust it (`Orac.Phones.trust/3`). It gets the id that it
+  has on the list. When it gets an `error`, the app knows the words for it.
+  """
+  def trust(conn, %{"house" => house} = request) do
+    phones = Map.get(conn.assigns, :phones, Phones.Server)
+
+    case in_this(house, fn -> Phones.trust(house, request, phones) end) do
+      {:ok, id} -> json(conn, %{phone: id})
+      {:error, :gone} -> send_resp(conn, :not_found, "This is another house.\n")
+      {:error, :not_kept} -> conn |> put_status(:service_unavailable) |> json(%{error: "kept"})
+      {:error, why} -> conn |> put_status(:forbidden) |> json(%{error: why})
+    end
   end
 
-  # A test gives its own house.
+  # On the network of a second house, its Orac can have the address that this one has here. What is for that house does nothing
+  # in this one, also when both have a kitchen with a lamp.
+  defp in_this(house, act),
+    do: if(house == ThisHouse.about().id, do: act.(), else: {:error, :gone})
+
+  # A test gives its own house, and its own phones.
   defp its_house(conn), do: Map.get(conn.assigns, :house, House.Server)
 
   defp only_for_the_app(conn, _options) do

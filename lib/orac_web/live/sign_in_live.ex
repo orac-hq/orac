@@ -2,8 +2,8 @@ defmodule OracWeb.SignInLive do
   @moduledoc """
   The one key that a person needs before all others: the sign-in at Home Assistant.
 
-  Until somebody has signed in for Orac, every other page leads here. Later, only the page Files does, at `/sign-in/files`,
-  because it has to know who the person is.
+  Until somebody has signed in for Orac, every other page leads here. Later, only the pages of an administrator do, eg Files
+  with `/sign-in/files`, because they have to know who the person is (`OracWeb.OnlyAdministrators`).
   """
   use OracWeb, :live_view
 
@@ -46,8 +46,18 @@ defmodule OracWeb.SignInLive do
 
   # The page that a person needs in the place of this one, or `nil` when they are right here.
   defp elsewhere(:orac, needed?), do: if(not needed?, do: ~p"/")
-  defp elsewhere(:files, true), do: ~p"/sign-in"
-  defp elsewhere(:files, false), do: if(not SignIn.possible?(), do: ~p"/settings")
+  defp elsewhere(_page, true), do: ~p"/sign-in"
+  defp elsewhere(_page, false), do: if(not SignIn.possible?(), do: ~p"/settings")
+
+  # The page that the person wants to open.
+  defp name(:files), do: "Files"
+  defp name(:phones), do: "Trusted phones"
+
+  @doc "Where a person signs in who wants to open this page."
+  @spec way(:orac | :files | :phones) :: String.t()
+  def way(:orac), do: ~p"/sign-in"
+  def way(:files), do: ~p"/sign-in/files"
+  def way(:phones), do: ~p"/sign-in/phones"
 
   # The browser alone can send the form, and `phx-trigger-action` asks it to.
   @impl true
@@ -61,22 +71,22 @@ defmodule OracWeb.SignInLive do
     <main
       id="screen"
       class="frame"
-      data-screen={@live_action == :files && "files"}
+      data-screen={@live_action != :orac && @live_action}
       phx-window-keydown="push"
       phx-key={Buttons.name(:push)}
     >
       <.name_key
-        :if={@live_action == :files}
+        :if={@live_action != :orac}
         to={:settings}
-        label="Files, back to the settings"
+        label={"#{name(@live_action)}, back to the settings"}
         asks?={true}
       >
-        Files
+        {name(@live_action)}
       </.name_key>
       <.form
         for={%{}}
         id="sign-in"
-        action={if @live_action == :files, do: ~p"/sign-in/files", else: ~p"/sign-in"}
+        action={way(@live_action)}
         phx-trigger-action={@pushed?}
         class="grid flex-1 place-content-center justify-items-center gap-6"
       >

@@ -43,7 +43,8 @@ defmodule OracWeb.Buttons do
   the room answers.
   `:devices` is the page of the devices of a room, `:device` is the page of one, and `:group` is the page of one that has
   tiles. The chat is `:asking` while Claude waits for a yes or a no, and else `:chat`. Among the `:files` no button does
-  anything, because each one can belong to a text, and the same is true for the `:lamps`, a page with many ticks.
+  anything, because each one can belong to a text, and the same is true for the `:lamps`, a page with many ticks, and for the
+  trusted `:phones`, where a person writes a name.
   `:first_day` is the page of a house where nobody has set up anything yet. `{:question, screen}` is any other page with a
   question over it, and `{:card, screen}` is one with a card that takes the arrows: about a new device, or to move a room.
   """
@@ -60,6 +61,7 @@ defmodule OracWeb.Buttons do
           | :asking
           | :files
           | :lamps
+          | :phones
           | :first_day
           | {:question, screen()}
           | {:card, screen()}
@@ -163,11 +165,12 @@ defmodule OracWeb.Buttons do
     group: @tiles ++ [@more, @to_rooms, @to_devices, @to_chat],
     files: [],
     lamps: [],
+    phones: [],
     first_day: [{:push, ["A", "Enter"]}, @to_settings]
   }
 
   # On these pages, each key of a keyboard does what it does on any page of a browser.
-  @forms [:files, :lamps]
+  @forms [:files, :lamps, :phones]
 
   # The other pages have no keys.
   @with_keys [:remote, :devices, :device, :group]
@@ -190,7 +193,8 @@ defmodule OracWeb.Buttons do
     chat: {:go, :home},
     device: {:go, :devices},
     group: {:go, :devices},
-    lamps: {:go, :rooms}
+    lamps: {:go, :rooms},
+    phones: {:go, :settings}
   }
 
   @buttons @screens |> Map.values() |> Enum.concat() |> Enum.uniq()

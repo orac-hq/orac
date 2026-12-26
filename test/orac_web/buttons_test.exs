@@ -280,10 +280,11 @@ defmodule OracWeb.ButtonsTest do
     end
 
     assert works.(:lamps) == [{"Escape", {:go, :rooms}}]
+    assert works.(:phones) == [{"Escape", {:go, :settings}}]
     assert works.(:files) == []
 
-    assert for(screen <- [:lamps, :files, :rooms], do: Buttons.taken(screen)) ==
-             ["Escape", "", Buttons.codes()]
+    assert for(screen <- [:lamps, :phones, :files, :rooms], do: Buttons.taken(screen)) ==
+             ["Escape", "Escape", "", Buttons.codes()]
   end
 
   # A computer has this key. The handheld has its B.

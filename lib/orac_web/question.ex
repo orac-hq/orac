@@ -20,7 +20,10 @@ defmodule OracWeb.Question do
 
   @typedoc "What a person tried: a push on a tile, or a key, or something with a file."
   @type about ::
-          {:push, Tiles.place()} | {:key, House.target(), House.key()} | FileQuestion.about()
+          {:push, Tiles.place()}
+          | {:key, House.target(), House.key()}
+          | {:phone, id :: String.t()}
+          | FileQuestion.about()
 
   @typedoc "The words for no, and those for yes."
   @type answers :: {no :: String.t(), yes :: String.t()}

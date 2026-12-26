@@ -71,7 +71,8 @@ defmodule OracWeb.Doors do
       plug Plug.RequestId
       plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
 
-      # Nobody sends a file or much text here. The largest one will be an app that offers its ways to a picture, with some 10 KB.
+      # Nobody sends a file or much text here. The largest one will be the offer of the app for the picture of a camera (WebRTC),
+      # with some 10 KB.
       plug Plug.Parsers,
         parsers: [:urlencoded, :json],
         pass: ["*/*"],

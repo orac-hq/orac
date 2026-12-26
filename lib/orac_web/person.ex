@@ -14,8 +14,9 @@ defmodule OracWeb.Person do
   alias Orac.HomeAssistant
   alias Orac.HomeAssistant.Registry
 
-  # In seconds: 30 days.
+  # In seconds: 30 days, and ten minutes.
   @stays 30 * 24 * 60 * 60
+  @new 10 * 60
 
   @typedoc "`id` is the one in Home Assistant, or `nil` for somebody who has not signed in."
   @type t :: %{id: String.t() | nil, administrator?: boolean()}
@@ -51,6 +52,21 @@ defmodule OracWeb.Person do
   @spec keep(t(), now :: integer()) :: map()
   def keep(%{id: id, administrator?: true}, now \\ System.os_time(:second)),
     do: %{"id" => id, "until" => now + @stays}
+
+  @doc """
+  For how many seconds the sign-in that a browser has kept still counts as a new one. An old one can be on a tablet that
+  everybody at home uses. So who wants to trust a phone there signs in for it (`OracWeb.PhonesLive`).
+  """
+  @spec new_for(kept :: map() | nil, now :: integer()) :: non_neg_integer()
+  def new_for(kept, now \\ System.os_time(:second))
+  def new_for(nil, _now), do: 0
+
+  # A computer without a clock of its own can start with an old time. Then a sign-in of last week is one of tomorrow, and that is
+  # no new one.
+  def new_for(%{"until" => until}, now) do
+    left = until - @stays + @new - now
+    if left in 0..@new, do: left, else: 0
+  end
 
   @doc "What a person reads who was an administrator when the page opened, and is none any more."
   @spec no_administrator() :: String.t()

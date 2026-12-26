@@ -39,6 +39,18 @@ defmodule OracWeb.PersonTest do
     assert Person.at_the_port(nil, signed_in) == nobody
   end
 
+  # So nobody can trust a phone with the sign-in that somebody has left on a tablet some days ago.
+  test "success: a sign-in is a new one for ten minutes" do
+    signed_in = System.os_time(:second)
+    kept = Person.keep(@anna, signed_in)
+
+    # The last one is a clock that has gone back.
+    for {passed, left} <- [{0, 600}, {599, 1}, {600, 0}, {24 * 60 * 60, 0}, {-1, 0}],
+        do: assert({passed, Person.new_for(kept, signed_in + passed)} == {passed, left})
+
+    assert Person.new_for(nil, signed_in) == 0
+  end
+
   describe "at a change" do
     # What Home Assistant says of Anna.
     defp now(person, words) do

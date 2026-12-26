@@ -13,21 +13,18 @@ defmodule OracWeb.FilesLive do
   - The id of a room or of the house. Without a file of its own, it shows what Orac makes of it by itself.
   - One of the two with `?new=`, for a file that a person can make from there (`OracWeb.NewFile`).
 
-  Before each change, Home Assistant says whether the person is still an administrator (`OracWeb.Person`). At Orac's own port,
-  it also says so before the page opens.
+  Before each change, Home Assistant says whether the person is still an administrator (`OracWeb.Person`).
   """
 
   use OracWeb, :live_view
 
   import OracWeb.FileScreens
-  import OracWeb.Screens, only: [lost: 1, made_up: 1, pages: 1, question_card: 1]
+  import OracWeb.Screens, only: [address: 1, lost: 1, made_up: 1, pages: 1, question_card: 1]
 
   alias Orac.{Editor, Files, HomeAssistant, House, KeptTexts}
-  alias Orac.HomeAssistant.SignIn
 
   alias OracWeb.{
     Buttons,
-    Doors,
     FileOwner,
     FileQuestion,
     HiddenRooms,
@@ -43,29 +40,10 @@ defmodule OracWeb.FilesLive do
   # How long after the last key Orac looks at the text, in milliseconds. Before that, a word can still be half a word.
   @pause 500
 
-  # Eg in Docker, a person says first who they are.
+  on_mount {OracWeb.OnlyAdministrators, :files}
+
   @impl true
-  def mount(_params, _session, %{assigns: %{person: %{administrator?: false}}} = socket),
-    do: {:ok, lead_away(socket)}
-
-  # The sign-in at the port can be 30 days old. Inside Home Assistant, the person has their right from the Supervisor just now.
-  def mount(_params, session, %{assigns: %{person: person}} = socket) do
-    # A test answers for Home Assistant.
-    ask = Map.get(session, "ask", &HomeAssistant.ask/2)
-
-    case Doors.inside?() || Person.administrator_now(person, ask) do
-      {:error, sentence} -> {:ok, socket |> put_flash(:error, sentence) |> lead_away()}
-      _still_an_administrator -> open(assign(socket, ask: ask), session)
-    end
-  end
-
-  defp lead_away(socket) do
-    if SignIn.possible?(),
-      do: redirect(socket, to: ~p"/sign-in/files"),
-      else: push_navigate(socket, to: ~p"/settings")
-  end
-
-  defp open(socket, session) do
+  def mount(_params, session, socket) do
     # A test gives its own house, its own files and its own folder.
     house = Map.get(session, "house", House.Server)
     files = Map.get(session, "files", Files.Server)
@@ -439,12 +417,8 @@ defmodule OracWeb.FilesLive do
   defp go(socket, {:patch, to}), do: push_patch(socket, to: to)
   defp go(socket, {:navigate, to}), do: push_navigate(socket, to: to)
 
-  # The pages of the house are another live page than this one.
   defp way("files"), do: {:patch, ~p"/files"}
-  defp way("home"), do: {:navigate, ~p"/"}
-  defp way("rooms"), do: {:navigate, ~p"/rooms"}
-  defp way("devices"), do: {:navigate, ~p"/devices"}
-  defp way("settings"), do: {:navigate, ~p"/settings"}
+  defp way(page), do: {:navigate, address(page)}
 
   defp file(path, query \\ []), do: {:patch, to(path, query)}
   defp to(path, query \\ []), do: ~p"/files/#{String.split(path, "/")}?#{query}"

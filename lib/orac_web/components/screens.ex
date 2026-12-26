@@ -21,7 +21,13 @@ defmodule OracWeb.Screens do
   alias OracWeb.{HiddenRooms, Language, Layouts, Question, RoomOrder, SentText, Tiles}
 
   # The pages that have no way of their own at the bottom.
-  @pages_of_others %{device: :devices, settings: :rooms, files: :rooms, set_up: :rooms}
+  @pages_of_others %{
+    device: :devices,
+    settings: :rooms,
+    files: :rooms,
+    phones: :rooms,
+    set_up: :rooms
+  }
 
   @doc "The made-up house says on each page that it is one."
   def made_up(assigns) do
@@ -137,15 +143,35 @@ defmodule OracWeb.Screens do
     """
   end
 
+  # An administrator has it too, while phones can reach Orac and one of them is a trusted one.
+  defp phones_key(assigns) do
+    ~H"""
+    <button type="button" id="page-phones" phx-click={go(:phones, nil)} class="setting files-key">
+      <span>Trusted phones</span><.icon name="more" class="h-6" />
+    </button>
+    """
+  end
+
   defp go(:home, _room), do: JS.patch(~p"/")
   defp go(:rooms, _room), do: JS.patch(~p"/rooms")
   defp go(:settings, _room), do: JS.patch(~p"/settings")
   defp go(:files, _room), do: JS.navigate(~p"/files")
+  defp go(:phones, _room), do: JS.navigate(~p"/phones")
   defp go(:devices, room), do: JS.patch(Tiles.path(room))
   defp go(:houses, _room), do: tell_app("houses")
 
   # The page Files can have a text that nobody has saved yet.
   defp leave(page), do: JS.push("leave", value: %{to: page})
+
+  @doc """
+  The page of the house that the event `leave` names. The files and the trusted phones are live pages of their own, so they lead
+  there with `push_navigate/2`.
+  """
+  @spec address(page :: String.t()) :: String.t()
+  def address("home"), do: ~p"/"
+  def address("rooms"), do: ~p"/rooms"
+  def address("devices"), do: ~p"/devices"
+  def address("settings"), do: ~p"/settings"
 
   # A word for the native app, if this page is in one (assets/js/native_app.js).
   defp tell_app(js \\ %JS{}, word), do: JS.dispatch(js, "app", detail: %{word: word})
@@ -594,6 +620,7 @@ defmodule OracWeb.Screens do
 
   attr :ring, :any, required: true
   attr :files?, :boolean, default: false, doc: "whether this person can open the files"
+  attr :phones?, :boolean, default: false, doc: "whether they can open the trusted phones"
 
   attr :sign_out?, :boolean,
     default: false,
@@ -623,6 +650,7 @@ defmodule OracWeb.Screens do
         <button class="setting files-key"><span>Sign out</span></button>
       </.form>
       {render_slot(@let_in)}
+      <.phones_key :if={@phones?} />
       <h2>
         Rooms on this
         <span class="on-a-phone">phone</span><span class="on-a-tablet">tablet</span><span class="on-a-computer">computer</span>
@@ -1050,6 +1078,7 @@ defmodule OracWeb.Screens do
   defp pushed({:push, place}), do: "[id=#{inspect(Tiles.dom_id(place))}]"
   defp pushed({:key, _target, key}), do: "[data-key=#{inspect(to_string(key))}]"
   defp pushed(:delete), do: "#delete"
+  defp pushed({:phone, id}), do: "#remove-#{id}"
   defp pushed(:changed), do: "#save"
   defp pushed({:panel, _this_one, _every_one}), do: "#change-panel"
   defp pushed({:leave, _way}), do: "#to-files, #to-room"

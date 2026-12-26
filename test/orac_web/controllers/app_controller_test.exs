@@ -1,9 +1,9 @@
 defmodule OracWeb.AppControllerTest do
   use OracWeb.ConnCase, async: true
 
-  alias Orac.{Files, HouseCase}
+  alias Orac.{Files, HouseCase, Phones, TestFolder, TestPhone}
   alias Orac.House.Plan
-  alias OracWeb.{TestHouse, ThisHouse}
+  alias OracWeb.{TestHouse, TestPhones, ThisHouse}
 
   @lamp "home/the-barn/reading-lamp"
   @freezer "home/the-barn/freezer"
@@ -406,7 +406,69 @@ defmodule OracWeb.AppControllerTest do
     end
   end
 
+  describe "a phone that wants the trust of this house" do
+    @describetag :tmp_dir
+    @describetag :capture_log
+
+    setup %{conn: conn, test: test, tmp_dir: tmp} do
+      phones = TestPhones.start(test, tmp)
+      anna = %{id: "anna", administrator?: true}
+      {:ok, new} = Phones.code(anna, "Anna's iPhone", phones)
+      %{conn: conn, phones: phones, id: new.phone, code: new.code}
+    end
+
+    test "success: with the code of an administrator, it gets its id on the list", context do
+      request = TestPhones.request(context.code)
+      assert context |> send_trust(request) |> json_response(200) == %{"phone" => context.id}
+      assert [%{name: "Anna's iPhone"}] = Phones.all(context.phones)
+
+      # The first answer can get lost on the Wi-Fi.
+      assert context |> send_trust(request) |> json_response(200) == %{"phone" => context.id}
+    end
+
+    test "failure: with another code, it is not on the list", context do
+      request = TestPhones.request("AAAAAAAAAAAAAAAAAAAAAA")
+      assert context |> send_trust(request) |> json_response(403) == %{"error" => "code"}
+      assert Phones.all(context.phones) == []
+    end
+
+    test "failure: with a code that another phone has used, it hears that", context do
+      {:ok, _id} = TestPhones.read(context.code, context.phones)
+      request = TestPhones.request(context.code)
+      assert context |> send_trust(request) |> json_response(403) == %{"error" => "used"}
+    end
+
+    test "failure: with a code of another house, nothing happens here", context do
+      request = TestPhone.trust(TestPhone.new(), "another-house", context.code)
+      assert context |> send_trust(request) |> response(404)
+      assert Phones.all(context.phones) == []
+    end
+
+    test "failure: when the disk takes nothing, it can come again", context do
+      TestFolder.read_only(context.tmp_dir)
+      request = TestPhones.request(context.code)
+      assert context |> send_trust(request) |> json_response(503) == %{"error" => "kept"}
+
+      File.chmod!(context.tmp_dir, 0o700)
+      assert context |> send_trust(request) |> json_response(200) == %{"phone" => context.id}
+    end
+
+    test "failure: a web site gets no trust", context do
+      request = TestPhones.request(context.code)
+      assert context.conn |> post(~p"/app/trust", request) |> response(403)
+      assert Phones.all(context.phones) == []
+    end
+  end
+
   defp from_the_app(conn), do: put_req_header(conn, "x-orac-app", "1.0")
+
+  defp send_trust(%{conn: conn, phones: phones}, request) do
+    conn
+    |> from_the_app()
+    |> put_req_header("content-type", "application/json")
+    |> assign(:phones, phones)
+    |> post(~p"/app/trust", Jason.encode!(request))
+  end
 
   # The keys of each room, by its name.
   defp keys(conn, house) do

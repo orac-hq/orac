@@ -27,11 +27,13 @@ defmodule OracWeb.Router do
     live_session :sign_in, on_mount: [OracWeb.Doors, OracWeb.OldPage] do
       live "/sign-in", SignInLive, :orac
       live "/sign-in/files", SignInLive, :files
+      live "/sign-in/phones", SignInLive, :phones
     end
 
     post "/sign-in", SignInController, :begin
     post "/sign-in/files", SignInController, :begin_for_files
     post "/sign-in/set-up", SignInController, :begin_to_set_up
+    post "/sign-in/phones", SignInController, :begin_to_trust
     post "/sign-out", SignInController, :sign_out
     # Its address has what Home Assistant gives to Orac, and that is not for the log.
     get "/signed-in", SignInController, :finish, log: false
@@ -47,12 +49,14 @@ defmodule OracWeb.Router do
       # The id of a room or a device is a path, eg `home/kitchen/samsung-tv`.
       live "/devices/*id", HouseLive, :devices
       live "/files/*path", FilesLive
+      live "/phones", PhonesLive
     end
   end
 
   scope "/app", OracWeb do
     get "/house", AppController, :house
     post "/push", AppController, :push_key
+    post "/trust", AppController, :trust, log: false
   end
 
   @doc """

@@ -1,7 +1,7 @@
 import {pushesHere} from "./tab"
 
 // What the fields for words have in common: the one of the chat (./chat.js), the one for a text on the television (./type.js),
-// the name and the text of a file (./file_text.js), and the name of a new room (./new_room.js).
+// the name and the text of a file (./file_text.js), the name of a new room (./new_room.js), and that of a phone (./field.js).
 
 const FIELDS = ".say textarea, .type textarea, .its-name, .file-text textarea"
 
