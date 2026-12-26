@@ -1064,6 +1064,26 @@ defmodule Orac.AlarmsTest do
       end
     end
 
+    # "No alarms tomorrow, only one at nine in the attic", from a phone. The new one is set before the question.
+    test "success: after the yes, the person hears what is still set there", %{server: server} do
+      seven = in_the_attic(~N[2026-02-04 07:00:00], 1)
+      nine = in_the_attic(~N[2026-02-04 09:00:00], 1)
+
+      for {words, result} <- [
+            {[day: :tomorrow], {:skipped, [seven], [nine], nine}},
+            {[], {:cancelled, [seven], nine, 0}}
+          ] do
+        assert {:elsewhere, [^seven], wish} =
+                 wish(server, :cancel_all, words, @phone, @two_rooms)
+
+        wish(server, :set, [time: ~T[09:00:00], room: "attic"], @phone, @two_rooms)
+        assert {words, yes(server, wish, @phone)} == {words, result}
+
+        wish(server, :cancel_all, [room: "attic"], @phone, @two_rooms)
+        wish(server, :set, [time: ~T[07:00:00], room: "attic"], @phone, @two_rooms)
+      end
+    end
+
     # Somebody in that room did not wait for the answer.
     test "failure: what has changed before the yes stays as it is", %{server: server} do
       {:elsewhere, [_seven], to_nine} =

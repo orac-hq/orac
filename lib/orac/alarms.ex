@@ -259,15 +259,14 @@ defmodule Orac.Alarms do
   defp do_it(%{do: :cancel} = wish, home), do: cancel(wish, home)
 
   defp do_it(%{do: :cancel_all, time: nil, each: [], day: day} = wish, home) do
-    place = Home.place(wish, home)
-    there = Home.in_place(place, home)
+    there = wish |> Home.place(home) |> Home.in_place(home)
     then = Enum.filter(there, &(day == nil or Spoken.day_of(&1, day, home) != nil))
 
     cond do
       there == [] -> {:not_there, Home.shown(home.alarms, home)}
       then == [] -> none_fits(wish, home)
-      day == nil -> then |> take_away(place, home) |> or_ask(then, wish, home)
-      true -> then |> skip(day, place, home) |> or_ask(then, wish, home)
+      day == nil -> then |> take_away(home) |> or_ask(then, wish, home)
+      true -> then |> skip(day, home) |> or_ask(then, wish, home)
     end
   end
 
@@ -380,15 +379,15 @@ defmodule Orac.Alarms do
 
   defp cancel(%{rings: {:each, days, time}} = alarm, %{day: nil, each: each}, home) do
     case days -- each do
-      [] -> take_away([alarm], alarm, home)
+      [] -> take_away([alarm], home)
       left -> replace(alarm, changed(alarm, {:each, left, time}, home), Home.look(home))
     end
   end
 
   defp cancel(%{rings: {:each, _days, _time}} = alarm, %{day: day}, home),
-    do: skip([alarm], day, alarm, home)
+    do: skip([alarm], day, home)
 
-  defp cancel(alarm, _wish, home), do: take_away([alarm], alarm, home)
+  defp cancel(alarm, _wish, home), do: take_away([alarm], home)
 
   # With a day, it can be that none rings then anyway, eg when a person says "No alarm tomorrow" twice.
   defp none_fits(%{day: nil}, home), do: {:not_there, Home.shown(home.alarms, home)}
@@ -417,17 +416,18 @@ defmodule Orac.Alarms do
   defp still_then(place, date, home),
     do: place |> Home.on_that_day(date, home) |> Home.shown(home)
 
-  defp take_away(gone, place, home) do
-    with {:ok, now} <- Home.keep(gone, [], home), do: cancelled(gone, place, home, now)
+  defp take_away(gone, home) do
+    with {:ok, now} <- Home.keep(gone, [], home), do: cancelled(gone, home, now)
   end
 
-  defp cancelled(gone, place, home, now) do
-    next = Home.next_in(place, now) || Home.next_in(home.person, now)
+  # After a yes, only some alarms of a room can be gone. So the next one is not one of `these`, but one where they were.
+  defp cancelled(gone, home, now) do
+    next = Home.next_in(gone, now) || Home.next_in(home.person, now)
     {:cancelled, Home.shown(gone, home), next, if(next, do: 0, else: length(now.alarms))}
   end
 
   # One that repeats rings again after that day.
-  defp skip([first | _others] = alarms, day, place, home) do
+  defp skip([first | _others] = alarms, day, home) do
     then = for alarm <- alarms, do: {alarm, Spoken.day_of(alarm, day, home)}
     gone = for {alarm, date} <- then, do: Home.shown_on(alarm, date, home)
 
@@ -436,8 +436,8 @@ defmodule Orac.Alarms do
           do: %{alarm | except: [date | alarm.except]}
 
     with {:ok, now} <- Home.keep(alarms, left, home) do
-      others = still_then(place, Spoken.day_of(first, day, home), now)
-      {:skipped, gone, others, Home.next_in(place, now)}
+      others = still_then(alarms, Spoken.day_of(first, day, home), now)
+      {:skipped, gone, others, Home.next_in(alarms, now)}
     end
   end
 
@@ -613,7 +613,7 @@ defmodule Orac.Alarms do
               stopped(bell, wish, home, now)
 
             true ->
-              cancelled(soon, bell, home, now)
+              cancelled(soon, home, now)
           end
         else
           nothing_changed -> or_ask(nothing_changed, soon, wish, home)
@@ -629,7 +629,7 @@ defmodule Orac.Alarms do
     next = Home.next_in(bell, now)
 
     cond do
-      Enum.any?(soon, &Home.late?(&1, home)) -> cancelled(soon, bell, home, now)
+      Enum.any?(soon, &Home.late?(&1, home)) -> cancelled(soon, home, now)
       # After "stop", a person gets up. Then only one more of this morning counts.
       wish.do == :cancel or match?(%{days: 0}, next) -> {:stopped, soon != [], next}
       true -> {:stopped, soon != [], nil}

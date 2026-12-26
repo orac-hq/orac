@@ -1029,9 +1029,10 @@ defmodule Orac.Chat.Prompt do
         in_order(time: Calendar.strftime(rings, "%H:%M"), day: day, every: days, room: room)
       end
 
+    # A room that Claude names counts as one that the person has named. Then the app does not ask before it changes there.
     "There is no such alarm. These are set: #{Jason.encode!(there)}. If the person means one of them, call the tool again " <>
-      "with its time, its room and the day that they named. If not, say that there is no such alarm, because the app does " <>
-      "not say that."
+      "with its time and the day that they named, and with its room only when they have named that room. If not, say that " <>
+      "there is no such alarm, because the app does not say that."
   end
 
   defp words({kind, {:which, _several} = result}, words, _time) when kind in [:timer, :alarm] do

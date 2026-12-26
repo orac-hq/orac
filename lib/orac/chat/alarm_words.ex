@@ -244,11 +244,11 @@ defmodule Orac.Chat.AlarmWords do
   defp sentence({kind, alarms, [], next}, _new) when kind in [:skipped, :no_alarm],
     do: no_alarm(alarms) <> next(next)
 
-  defp sentence({kind, [alarm | _more], others, next}, _new)
+  defp sentence({kind, [alarm | _more] = alarms, others, next}, _new)
        when kind in [:skipped, :no_alarm] do
     # The next one can be one of these.
     next = if next not in others, do: next(next), else: ""
-    "#{does_not_ring(alarm)} #{still_set(others, alarm)}#{next}"
+    "#{do_not_ring(alarms)} #{still_set(others, alarm)}#{next}"
   end
 
   defp sentence({:cancelled, _alarms, next, elsewhere} = result, _new),
@@ -387,12 +387,15 @@ defmodule Orac.Chat.AlarmWords do
   defp gone({:cancelled, alarms, _next, _elsewhere}),
     do: "#{count(alarms)} alarms cancelled#{in_rooms(alarms, ", ")}."
 
-  defp gone({:skipped, [alarm], _others, _next}), do: does_not_ring(alarm)
+  defp gone({:skipped, [_alarm] = one, _others, _next}), do: do_not_ring(one)
   defp gone({_kind, alarms, _others, _next}), do: no_alarm(alarms)
 
-  defp does_not_ring(alarm),
+  defp do_not_ring([alarm]),
     do:
       "The alarm for #{time(alarm)}#{elsewhere(%{alarm | each: []})} does not ring #{day(alarm)}."
+
+  defp do_not_ring([alarm | _more] = alarms),
+    do: "#{count(alarms)} alarms#{in_rooms(alarms, " ")} do not ring #{only_the_day(alarm)}."
 
   defp no_alarm([alarm | _more] = alarms),
     do: "No alarm #{only_the_day(alarm)}#{in_rooms(alarms, " ")}."

@@ -520,7 +520,8 @@ defmodule Orac.Chat.PromptTest do
                  ~s([{"time":"06:30","day":"2026-02-04",) <>
                  ~s("every":["monday","tuesday","wednesday","thursday","friday"],"room":"Attic"},) <>
                  ~s({"time":"07:00","day":"2026-02-04","every":[],"room":"Loft"}]. ) <>
-                 "If the person means one of them, call the tool again with its time, its room and the day that they named. " <>
+                 "If the person means one of them, call the tool again with its time and the day that they named, " <>
+                 "and with its room only when they have named that room. " <>
                  "If not, say that there is no such alarm, because the app does not say that."
     end
 

@@ -65,10 +65,11 @@ defmodule Orac.Alarms.Home do
 
   @typedoc """
   Where alarms are: the whole house, or where one alarm, a bell or a person is. That is the same voice device, or another one in the same
-  room. It can also be only the alarms with these ids, wherever they are.
+  room. With several alarms, it is where each of these is. It can also be only the alarms with these ids, wherever they are.
   """
   @type place ::
           :house
+          | [Alarm.t()]
           | %{these: [id :: String.t(), ...]}
           | %{
               :device => String.t() | nil,
@@ -422,6 +423,7 @@ defmodule Orac.Alarms.Home do
     do: place |> in_place(home) |> Enum.filter(&(Spoken.day_of(&1, date, home) != nil))
 
   defp together?(_alarm, :house), do: true
+  defp together?(alarm, places) when is_list(places), do: Enum.any?(places, &together?(alarm, &1))
   defp together?(%{id: id}, %{these: ids}), do: id in ids
   defp together?(%{device: device}, %{device: device}), do: true
   defp together?(%{room: room}, %{room: another}), do: room != nil and room == another

@@ -429,6 +429,10 @@ defmodule Orac.Chat.AlarmWordsTest do
           {{:skipped, [seven], [evening], this_evening},
            "The alarm for seven does not ring tomorrow morning. The one for nine in the evening is still set. " <>
              "The next one is at ten this evening."},
+          # A new one for that day can come before the yes to this.
+          {{:skipped, [%{seven | here?: false}, %{seven | room: "Attic", here?: false}], [nine],
+            nine},
+           "Two alarms in Loft and Attic do not ring tomorrow. The one for nine is still set."},
           {{:no_alarm, [%{seven | here?: false}], [nine, evening], nine},
            "The alarm for seven in Loft does not ring tomorrow morning. " <>
              "The ones for nine and nine in the evening are still set."}
