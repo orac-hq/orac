@@ -2,6 +2,7 @@ defmodule OracWeb.NewFileTest do
   use ExUnit.Case, async: true
 
   import Orac.TestFolder
+  import Orac.TestInventory
 
   alias Orac.{Editor, TestFiles}
   alias OracWeb.{FileOwner, NewFile}
@@ -87,6 +88,38 @@ defmodule OracWeb.NewFileTest do
       assert start(context, "home/loft", "type-panel") == nil
       assert start(context, "home/loft", "secret") == nil
       assert start(context, "home/loft/new/desk.device", "panel") == nil
+    end
+  end
+
+  describe "a camera that Home Assistant has" do
+    setup %{files: files} do
+      TestFiles.hear(files, [{"loft", "Loft"}, {"attic", "Attic"}], [
+        thing("camera.loft_door", "Loft Door", "loft")
+      ])
+
+      :ok
+    end
+
+    test "success: a person can make its file on the page of its room", context do
+      %{files: files, all: all} = context
+      words = fn path -> all |> FileOwner.of(path) |> NewFile.offers(files) end
+      assert words.("home/loft") == ["panel", "group", "activity", "camera"]
+      for path <- ["home/attic", "home"], do: refute("camera" in words.(path))
+    end
+
+    test "success: it starts with the name that it has there, and with no path", context do
+      open = start(context, "home/loft", "camera")
+      assert %{what: {:camera, "home/loft", "Door"}, path: nil} = open
+      assert open.text == "type: camera\nentity: camera.loft_door\n"
+
+      assert %{name: "New camera", room: "Loft", kind: :device, files: []} =
+               owner(context, "home/loft", "camera")
+    end
+
+    test "failure: with a file in some room, there is none", %{tmp_dir: folder} = context do
+      write(folder, "home/attic/door.device", "type: camera\nentity: camera.loft_door\n")
+      TestFiles.pass(context.files)
+      assert start(context, "home/loft", "camera") == nil
     end
   end
 

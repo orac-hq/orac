@@ -57,7 +57,7 @@ defmodule OracWeb.FileQuestion do
       answers: {"No", "Save"}
     }
 
-  # A new group or activity has no file yet that a person could know.
+  # A new group, activity or camera has no file yet that a person could know.
   defp called(%{what: {kind, _place, _name}}), do: "this #{kind}"
   defp called(%{path: path}), do: Path.basename(path)
 

@@ -61,5 +61,6 @@ defmodule OracWeb.FileQuestionTest do
 
     assert %{text: "Save this group?"} = leave.({:group, "home/loft", "Films"}, nil)
     assert %{text: "Save this activity?"} = leave.({:activity, "home/loft", ""}, nil)
+    assert %{text: "Save this camera?"} = leave.({:camera, "home/loft", "Door"}, nil)
   end
 end

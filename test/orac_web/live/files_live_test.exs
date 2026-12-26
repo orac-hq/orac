@@ -745,6 +745,71 @@ defmodule OracWeb.FilesLiveTest do
     assert on_the_disk(folder)["home/loft/activities/watch-films.activity"] == text
   end
 
+  describe "a new camera" do
+    @new_camera @panel <> "?new=camera"
+    @camera_text "type: camera\nentity: camera.loft_door\n"
+    @camera "home/loft/door.device"
+
+    setup %{conn: conn, files: files} do
+      camera = %{"camera.loft_door" => %{state: "idle", attributes: %{}}}
+      states = fn _rooms -> {:ok, Map.merge(@states, camera)} end
+      page = conn |> init_test_session(%{"states" => states}) |> open(@panel)
+      refute has_element?(page, "#new-camera")
+      hear(files, [{"loft", "Loft"}], [thing("camera.loft_door", "Loft Door", "loft")])
+      click(page, "#new-camera")
+      assert_patch(page, "/files/" <> @new_camera)
+      %{page: page}
+    end
+
+    test "success: with a second push it has a file, and its room has no key for it any more",
+         context do
+      %{page: page, folder: folder} = context
+      assert has_element?(page, "#file-owner", "New camera")
+      assert has_element?(page, ".its-name[value=Door]")
+      assert text(page, ".file-text textarea") == @camera_text
+      assert page |> checked() |> has_element?("#preview .tile", "Door")
+
+      page |> element("#save:not([disabled])") |> render_click()
+      assert on_the_disk(folder)[@camera] == @camera_text
+      assert_patch(page, "/files/" <> @camera)
+      assert has_element?(page, "#file-owner", "Door")
+      assert has_element?(page, "#save[disabled]")
+      refute context.conn |> open(@panel) |> has_element?("#new-camera")
+    end
+
+    test "success: a person who has changed nothing can go at once", context do
+      %{page: page, folder: folder} = context
+      click(page, "#to-room")
+      assert_patch(page, "/files/" <> @panel)
+      assert has_element?(page, "#new-camera")
+      assert on_the_disk(folder) == @files
+    end
+
+    test "success: its file gets the name that the person gives it", context do
+      %{page: page, folder: folder} = context
+      say(page, "type", @new_camera, %{text: @camera_text, name: "Way In"})
+      click(page, "#to-room")
+      assert asked(page) == "Save this camera?"
+      page |> element("#ask-yes", "Save") |> render_click()
+      assert on_the_disk(folder)["home/loft/way-in.device"] == @camera_text
+    end
+
+    test "success: with No, the name goes too, also for the browser", context do
+      %{page: page, folder: folder} = context
+      say(page, "type", @new_camera, %{text: @camera_text, name: "Way In"})
+      click(page, "#to-room")
+      click(page, "#ask-no")
+      assert_push_event(page, "text", %{path: @new_camera, name: "Door", unsaved: false})
+      assert on_the_disk(folder) == @files
+    end
+
+    test "failure: when somebody else is faster, the page of the room is there", context do
+      somebody_writes(context, "home/attic/door.device", @camera_text)
+      assert_patch(context.page, "/files/" <> @panel)
+      refute has_element?(context.page, "#new-camera")
+    end
+  end
+
   describe "the lines that keep the texts of a TV out of Home Assistant" do
     setup %{conn: conn, tmp_dir: tmp, house: house} do
       texts = Path.join(tmp, "data")

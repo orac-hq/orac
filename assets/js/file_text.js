@@ -1,6 +1,6 @@
 import {closeKeyboard, fieldEars, keyboardIsUp, onPhone, openKeyboard, underKeyboard} from "./writing"
 
-// The text of a file on the page Files (OracWeb.FileScreens), and above it the name of a new group or a new activity.
+// The text of a file on the page Files (OracWeb.FileScreens), and above it the name of a new group, activity or camera.
 //
 // The browser has these fields for itself, so nothing that the app draws takes a letter away. The app hears what a person
 // types, and it says when another text comes into them.
@@ -55,7 +55,8 @@ export default {
     this.draw()
     const line = this.line(this.el.dataset.line - 1) ?? this.el.querySelector(".wrong, .new")
     line?.scrollIntoView({block: "center"})
-    if (this.name) openKeyboard()
+    // A camera comes with its name, so nobody has to write one.
+    if (this.name?.defaultValue === "") openKeyboard()
   },
 
   updated() {
@@ -85,10 +86,11 @@ export default {
     this.showCaret()
   },
 
-  // Lines that Orac has written come before an older text, and not before what a person has typed after them.
+  // Lines that Orac has written come before an older text, and not before what a person has typed after them. So does the text
+  // of a camera: the older one can be about another camera, which has its file by now.
   bringBack() {
-    const kept = unsaved.of(this.el.dataset.path)
-    if (!kept || (this.el.dataset.new && kept.over !== this.over)) return
+    const kept = unsaved.of(this.el.dataset.path), byOrac = this.el.dataset.new || this.name?.defaultValue
+    if (!kept || (byOrac && kept.over !== this.over)) return
 
     this.words.value = kept.text
     this.mark = kept.mark

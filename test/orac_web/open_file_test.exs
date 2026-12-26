@@ -19,6 +19,14 @@ defmodule OracWeb.OpenFileTest do
   defp new_group(name \\ ""),
     do: {:group, "home/loft", ""} |> OpenFile.start(nil, @address, @group) |> named(name)
 
+  # Home Assistant has given it this name.
+  @new_camera OpenFile.start(
+                {:camera, "home/loft", "Door"},
+                nil,
+                "home/loft?new=camera",
+                "type: camera\nentity: camera.loft_door\n"
+              )
+
   defp new_panel,
     do:
       OpenFile.start(
@@ -134,20 +142,30 @@ defmodule OracWeb.OpenFileTest do
 
   describe "a new file" do
     test "success: a person can change it, and it has nothing of theirs at its start" do
-      for open <- [new_group(), new_panel()] do
+      for open <- [new_group(), new_panel(), @new_camera] do
         assert OpenFile.new?(open)
         assert OpenFile.changes?(open)
         refute OpenFile.unsaved?(open)
       end
     end
 
+    test "success: a camera has its name already, so a person can save it as it starts" do
+      assert OpenFile.to_save?(@new_camera)
+      for open <- [new_group(), new_panel(), open()], do: refute(OpenFile.to_save?(open))
+    end
+
     test "success: a text or a name is something that nobody has saved" do
       assert new_panel() |> OpenFile.type("On\n") |> OpenFile.unsaved?()
       assert new_group() |> OpenFile.type("type: group\n") |> OpenFile.unsaved?()
-      assert OpenFile.unsaved?(new_group("Films"))
+
+      for open <- [new_group("Films"), named(@new_camera, "Porch"), named(@new_camera, "")] do
+        assert OpenFile.unsaved?(open)
+        assert OpenFile.to_save?(open)
+      end
     end
 
-    test "success: only a group and an activity ask for a name" do
+    test "success: a panel has no name, and each other new file has one" do
+      assert OpenFile.name(@new_camera) == "Door"
       assert OpenFile.name(new_group("Films")) == "Films"
       assert OpenFile.name(new_panel()) == nil
       assert new_panel() |> OpenFile.type("On\n", "Films") |> OpenFile.name() == nil
@@ -162,12 +180,21 @@ defmodule OracWeb.OpenFileTest do
       assert %{what: "home/loft/films.device", field: @address, mark: "new"} = saved
       assert saved.text == "name: FILMS\n" <> @group
       refute OpenFile.new?(saved)
-      refute OpenFile.unsaved?(saved)
     end
 
-    test "success: back at its start, it has no name" do
+    test "success: after a save there is nothing more to save" do
+      for open <- [new_group("Films"), @new_camera] do
+        file = %{path: "home/loft/films.device", text: open.text, mark: "new"}
+        saved = OpenFile.saved(open, file)
+        refute OpenFile.unsaved?(saved)
+        refute OpenFile.to_save?(saved)
+      end
+    end
+
+    test "success: back at its start, it has the name that it had there" do
       open = "Films" |> new_group() |> OpenFile.type("type: group\n")
       assert OpenFile.put_back(open) == new_group()
+      assert @new_camera |> named("Porch") |> OpenFile.put_back() == @new_camera
     end
 
     test "success: a field that comes back brings the text and the name" do

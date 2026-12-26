@@ -3,8 +3,8 @@ defmodule OracWeb.FileScreens do
   The page Files: the list of all files, and one file with its text and with what that makes (`OracWeb.Preview`).
 
   The list begins with what is wrong. Then each room has a tile for each of its things, and a push on one opens its file. A push
-  on the name of the room opens the page of the room, where a person can make a group and an activity. Each message is that of
-  the log, so the guide and the page use the same words.
+  on the name of the room opens the page of the room, where a person can make a group, an activity and a camera. Each message is
+  that of the log, so the guide and the page use the same words.
   """
 
   use OracWeb, :html
@@ -287,7 +287,7 @@ defmodule OracWeb.FileScreens do
         text?: text?,
         name: text? && OpenFile.name(open),
         changes?: text? and OpenFile.changes?(open) and not read_only?,
-        unsaved?: text? and OpenFile.unsaved?(open),
+        to_save?: text? and OpenFile.to_save?(open),
         mistakes: if(text?, do: Enum.sort_by(open.check.mistakes, & &1.line), else: []),
         on_no_page?: FileOwner.on_no_page?(owner, open && open.check.shows),
         panel?: panel != [],
@@ -389,8 +389,8 @@ defmodule OracWeb.FileScreens do
             type="button"
             id="save"
             phx-click="save"
-            disabled={not @unsaved?}
-            class={["tile", if(@unsaved?, do: "light bg-yellow text-ink", else: "dim")]}
+            disabled={not @to_save?}
+            class={["tile", if(@to_save?, do: "light bg-yellow text-ink", else: "dim")]}
           >
             Save
           </button>

@@ -1,14 +1,16 @@
 defmodule OracWeb.OpenFile do
   @moduledoc """
   The file that a person has open on the page Files: its text on the disk, what is in the field of the page, and what Orac says
-  of that. A new file has no text on the disk yet. It starts with one from `Orac.Editor.example/1`.
+  of that. A new file has no text on the disk yet. It starts with one from `Orac.Editor.example/1`, and a camera has its name too.
 
   - `what`: the path of the file. For a new one it is as `Orac.Editor` has it, with the name that a person has typed so far.
-  - `path`: the same path. A new panel has the one that it gets, and a new group or activity has none before it has a name.
+  - `path`: the same path. A new panel has the one that it gets, and any other new file has none before a person saves it.
   - `field`: the address of the page when the file opened. The field of the page has its id from that. So it stays when a new
     file gets its path, and a person can go on typing.
   - `saved` and `mark`: the file as `Orac.Editor.read/1` gives it. Without a mark, nobody can change it. A new file has the text
     that it started with, and no mark.
+  - `name_at_start`: the name that a new file started with. It is `""` for a group and an activity, and `nil` where nobody is
+    asked for a name.
   - `put`: what Orac itself has put into the field last.
   - `by_orac`: the lines there that Orac has written, by their number in `put`.
   - `text`: what is in the field now.
@@ -29,6 +31,7 @@ defmodule OracWeb.OpenFile do
     :put,
     :text,
     :check,
+    :name_at_start,
     :name_trouble,
     by_orac: []
   ]
@@ -39,6 +42,7 @@ defmodule OracWeb.OpenFile do
           field: String.t(),
           saved: String.t(),
           mark: Folder.mark() | nil,
+          name_at_start: String.t() | nil,
           put: String.t(),
           by_orac: [pos_integer()],
           text: String.t(),
@@ -60,8 +64,10 @@ defmodule OracWeb.OpenFile do
   @doc "A file that is not there yet, with the text that it starts with. `path` and `field` are as above."
   @spec start(Editor.new(), path :: String.t() | nil, field :: String.t(), text :: String.t()) ::
           t()
-  def start(what, path, field, text),
-    do: with_text(text, what: what, path: path, field: field, mark: nil, mistakes: [])
+  def start(what, path, field, text) do
+    open = with_text(text, what: what, path: path, field: field, mark: nil, mistakes: [])
+    %{open | name_at_start: name(open)}
+  end
 
   defp with_text(text, file) do
     {mistakes, file} = Keyword.pop!(file, :mistakes)
@@ -81,7 +87,7 @@ defmodule OracWeb.OpenFile do
   @spec id(t()) :: String.t()
   def id(%{field: field} = open), do: if(new?(open), do: field, else: open.path)
 
-  @doc "The name that a person has typed for a new group or a new activity, or `nil`. No other file asks for one."
+  @doc "The name of a new group, a new activity or a new camera, or `nil`. No other file asks for one."
   @spec name(t()) :: String.t() | nil
   def name(%{what: {_kind, _place, name}}), do: name
   def name(_file_or_panel), do: nil
@@ -104,16 +110,16 @@ defmodule OracWeb.OpenFile do
     %{open | put: text, text: text, by_orac: by_orac}
   end
 
-  @doc "Puts the text of the disk into the field again, or that of the start. A name goes too."
+  @doc "Puts the text of the disk into the field again, or that of the start, with the name that it had there."
   @spec put_back(t()) :: t()
-  def put_back(%{saved: saved} = open),
-    do: type(%{open | put: saved, by_orac: [], name_trouble: nil}, saved, "")
+  def put_back(%{saved: saved, name_at_start: name} = open),
+    do: type(%{open | put: saved, by_orac: [], name_trouble: nil}, saved, name)
 
   @doc "The same after a save. A person can have typed more by now. A new file has its path then."
   @spec saved(t(), Editor.file()) :: t()
   def saved(%{what: what} = open, %{path: path, text: text, mark: mark}) when is_tuple(what) do
     file = %{what: path, path: path, saved: text, mark: mark, put: text, text: text}
-    Map.merge(open, Map.put(file, :name_trouble, nil))
+    Map.merge(open, Map.merge(file, %{name_at_start: nil, name_trouble: nil}))
   end
 
   def saved(open, %{text: text, mark: mark}),
@@ -179,8 +185,12 @@ defmodule OracWeb.OpenFile do
 
   @doc "Whether a person would lose something that is not on the disk. A new file has nothing of theirs at its start."
   @spec unsaved?(t()) :: boolean()
-  def unsaved?(%{saved: saved, text: text} = open),
-    do: changes?(open) and (name(open) not in [nil, ""] or not same?(text, saved))
+  def unsaved?(%{saved: saved, text: text, name_at_start: name} = open),
+    do: changes?(open) and (name(open) != name or not same?(text, saved))
+
+  @doc "Whether there is something to save. A camera has a name from its start, so a person can save it as it is."
+  @spec to_save?(t()) :: boolean()
+  def to_save?(open), do: unsaved?(open) or name(open) not in [nil, ""]
 
   @doc "Whether two texts say the same. A browser gives other ends of the lines than the disk has."
   @spec same?(String.t(), String.t()) :: boolean()
