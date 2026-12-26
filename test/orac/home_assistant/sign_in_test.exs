@@ -128,13 +128,13 @@ defmodule Orac.HomeAssistant.SignInTest do
     assert SignIn.token() == {:ok, HomeAssistantServer.token()}
   end
 
-  test "success: Orac can reach Home Assistant, also while that starts" do
-    assert SignIn.reach() == :ok
+  test "success: a sign-in can work, also while Home Assistant starts" do
+    assert SignIn.can_work() == :ok
   end
 
   test "failure: when nobody answers there, Orac says at which address" do
     Application.put_env(:orac, :sign_in, "http://localhost:1")
-    assert {:error, {:no_answer, "http://localhost:1", _reason}} = SignIn.reach()
+    assert {:error, {:no_answer, "http://localhost:1", _reason}} = SignIn.can_work()
   end
 
   test "failure: a code of another sign-in gives no login" do
@@ -155,6 +155,7 @@ defmodule Orac.HomeAssistant.SignInTest do
 
     begun = SignIn.begin(@orac)
     assert SignIn.finish(begun, code(begun)) == {:error, :too_many_codes}
+    assert SignIn.can_work() == {:error, :too_many_codes}
 
     assert_received :refused_a_login
     assert_received :refused_a_login

@@ -50,12 +50,16 @@ defmodule Orac.HomeAssistant.SignIn do
   def subscribe, do: Phoenix.PubSub.subscribe(Orac.PubSub, @topic)
 
   @doc """
-  Can Orac reach Home Assistant? The browser of a person can know a name that Orac does not, eg `homeassistant.local`
-  while Orac runs in Docker. Then no sign-in can work.
+  Can a sign-in work now? A person wants to know that before they type a password.
+
+  Their browser can know a name of Home Assistant that Orac does not, eg `homeassistant.local` while Orac runs in Docker. And
+  after some sign-ins that did not work, the next one has to wait (`Orac.HomeAssistant.Codes`).
   """
-  @spec reach() :: :ok | {:error, no_answer()}
-  def reach do
-    with {:ok, _any_answer} <- request(&JsonRequest.get(&1 <> "/auth/authorize")), do: :ok
+  @spec can_work() :: :ok | {:error, no_answer() | :too_many_codes}
+  def can_work do
+    with :ok <- Codes.takes_another(home_assistant()),
+         {:ok, _any_answer} <- request(&JsonRequest.get(&1 <> "/auth/authorize")),
+         do: :ok
   end
 
   @doc """

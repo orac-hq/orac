@@ -119,17 +119,20 @@ defmodule OracWeb.SignInLiveTest do
     conn: conn
   } do
     capture_log(fn ->
+      at_home_assistant = begin(conn)
       for _twice <- 1..2, do: SignIn.finish(SignIn.begin("http://orac.local:4650"), "no-code")
 
-      back = conn |> begin() |> come_back()
-      assert redirected_to(back) == ~p"/sign-in"
-      {:ok, page, _html} = back |> recycle() |> live(~p"/sign-in")
+      # The second one reads it before they type a password.
+      for answer <- [come_back(at_home_assistant), begin(conn)] do
+        assert redirected_to(answer) == ~p"/sign-in"
+        {:ok, page, _html} = answer |> recycle() |> live(~p"/sign-in")
 
-      assert has_element?(
-               page,
-               "main [role=alert]",
-               "Too many tries. Try again in 10 minutes."
-             )
+        assert has_element?(
+                 page,
+                 "main [role=alert]",
+                 "Too many tries. Try again in 10 minutes."
+               )
+      end
     end)
 
     assert SignIn.needed?()

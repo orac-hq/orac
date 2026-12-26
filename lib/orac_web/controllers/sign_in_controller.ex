@@ -39,11 +39,11 @@ defmodule OracWeb.SignInController do
   # The browser says under which address it has opened Orac. Orac cannot know that, because something can stand in front
   # of it, eg for https.
   #
-  # Before the person types a password, Orac tries to reach Home Assistant itself.
+  # The page of Home Assistant asks for a password. So Orac looks first if the sign-in can work.
   defp go(conn, what_for) do
     [orac] = get_req_header(conn, "origin")
 
-    case SignIn.reach() do
+    case SignIn.can_work() do
       :ok ->
         begun = SignIn.begin(orac)
         state = Phoenix.Token.encrypt(conn, "sign in", {what_for, begun})
