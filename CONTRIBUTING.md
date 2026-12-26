@@ -148,6 +148,8 @@ git config core.hooksPath .githooks
 
 From then on, git refuses a commit that has one of these words.
 
+Git then also runs the hooks of each branch that you check out. So read the branch of somebody else first, eg on its page at GitHub.
+
 ## Where things are
 
 | Folder              | What is there                                                                                                                                                                                                                         |
