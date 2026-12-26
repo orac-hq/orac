@@ -446,25 +446,11 @@ final class WayTests: XCTestCase {
       try await until("VoiceOver reads what is in front") {
         window.layoutSubtreeIfNeeded()
         let read = read(window)
-        let field = read.contains { $0.accessibilityLabel() == "Address of Orac" }
+        let field = read.contains { $0.accessibilityLabel?() == "Address of Orac" }
         let page = read.contains { $0 === way.pages.view }
         return (field, page) == (isChoosing, !isChoosing)
       }
     }
-  }
-
-  /// What VoiceOver does to each app when it starts. Without that, SwiftUI says
-  /// nothing about its views.
-  private func setVoiceOver(_ isOn: Bool) {
-    // By its name, because AppKit marks this call as old. VoiceOver still uses it.
-    let call = NSSelectorFromString("accessibilitySetValue:forAttribute:")
-    NSApplication.shared.perform(call, with: isOn, with: "AXEnhancedUserInterface")
-  }
-
-  /// What VoiceOver gets of this part of the app.
-  private func read(_ part: Any) -> [any NSAccessibilityProtocol] {
-    guard let part = part as? any NSAccessibilityProtocol else { return [] }
-    return [part] + (part.accessibilityChildren() ?? []).flatMap(read)
   }
 
   func testNothingOpensByItselfWhileAPersonChooses() async throws {
@@ -968,5 +954,102 @@ final class WayTests: XCTestCase {
     XCTAssertFalse(way.trust.isAsking)
     way.wake()
     try await until("the app asks") { way.trust.isAsking }
+  }
+
+  // MARK: A camera
+
+  /// The person has pushed the tile of a camera on the page of this house.
+  private func look(in way: Way) async throws -> Camera {
+    try await push(way.pages)
+    try await way.pages.view.evaluateJavaScript("say('camera', {id: 'home/porch/camera'}); null")
+    try await until("the camera is there") { way.camera != nil }
+    return try XCTUnwrap(way.camera)
+  }
+
+  /// The camera of a test does nothing before a person shows their face, and here
+  /// nobody does.
+  private func wayWithACamera(to home: Place) async throws -> Way {
+    home.orac.answer("/app/push", .nothing)
+    houses.opened(home.house)
+    let way = way(to: home)
+    way.wake()
+    try await untilOpen(home.house, in: way)
+    return way
+  }
+
+  func testACameraOpensOnlyAfterAPush() async throws {
+    let home = try await place("home")
+    let way = try await wayWithACamera(to: home)
+    try await way.pages.view.evaluateJavaScript("say('camera', {id: 'home/porch/camera'}); null")
+    try await aWhile()
+    XCTAssertNil(way.camera)
+    _ = try await look(in: way)
+    try await until("the app asks for the order") { try !home.orac.pushes.isEmpty }
+    XCTAssertEqual(
+      try home.orac.pushes, [["house": "home", "id": "home/porch/camera", "by": "hand"]])
+  }
+
+  func testACameraIsThereOnlyWhileThePersonLooksAtTheApp() async throws {
+    let home = try await place("home")
+    let way = try await wayWithACamera(to: home)
+    let camera = try await look(in: way)
+    way.pause()
+    XCTAssertTrue(camera.isCovered)
+    way.wake()
+    XCTAssertFalse(camera.isCovered)
+    way.sleep()
+    XCTAssertNil(way.camera)
+    way.wake()
+    XCTAssertNil(way.camera)
+  }
+
+  func testVoiceOverReadsTheCameraAndNotThePageBehindIt() async throws {
+    setVoiceOver(true)
+    defer { setVoiceOver(false) }
+    let home = try await place("home")
+    let way = try await wayWithACamera(to: home)
+    let window = NSHostingView(rootView: HouseView(way: way))
+    window.frame = NSRect(x: 0, y: 0, width: 400, height: 800)
+    _ = try await look(in: way)
+    try await until("VoiceOver reads what is in front") {
+      window.layoutSubtreeIfNeeded()
+      let read = read(window)
+      return read.contains { $0.accessibilityLabel?() == "back to the devices" }
+        && !read.contains { $0 === way.pages.view }
+    }
+  }
+
+  func testThePersonGoesBackFromACamera() async throws {
+    let home = try await place("home")
+    let way = try await wayWithACamera(to: home)
+    try await look(in: way).leave()
+    XCTAssertNil(way.camera)
+  }
+
+  func testASecondPushOpensNoSecondCamera() async throws {
+    let home = try await place("home")
+    let way = try await wayWithACamera(to: home)
+    let camera = try await look(in: way)
+    try await push(way.pages)
+    try await way.pages.view.evaluateJavaScript("say('camera', {id: 'home/porch/camera'}); null")
+    try await aWhile()
+    XCTAssertTrue(way.camera === camera)
+  }
+
+  /// Else the person would not see what the app wants to know.
+  func testACameraMakesRoomForTheHousesAndForAQuestion() async throws {
+    let home = try await place("home")
+    let way = try await wayWithACamera(to: home)
+    _ = try await look(in: way)
+    way.showList()
+    XCTAssertNil(way.camera)
+    way.choose(home.house)
+    _ = try await look(in: way)
+    questions.ask(freezer(of: home.house), .off)
+    way.askPage()
+    XCTAssertNil(way.camera)
+    _ = try await look(in: way)
+    houses.forget(home.house)
+    XCTAssertNil(way.camera)
   }
 }

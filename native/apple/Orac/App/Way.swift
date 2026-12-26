@@ -22,6 +22,8 @@ final class Way {
   let houses: Houses
   let questions: Questions
   let trust: Trust
+  /// The person looks through it. Its page lies over those of the house.
+  private(set) var camera: Camera?
   /// The house in this window. It is `nil` before the first one, and while an
   /// address that a person has typed gives no answer.
   private(set) var house: House?
@@ -60,6 +62,7 @@ final class Way {
     pages.showHouses = { [weak self] in self?.showList() }
     pages.hasMoreHouses = { houses.all.count > 1 }
     pages.follow = { [trust = self.trust] in trust.follow($0) }
+    pages.showCamera = { [weak self] in self?.show(camera: $0, in: $1) }
     houses.whenForgotten.append { [weak self] in self?.leave($0) }
     self.trust.found = { [weak self] in self?.found ?? [] }
     self.trust.changed = { [weak self] in self?.look() }
@@ -77,6 +80,7 @@ final class Way {
     // anew. Else a search goes on, because an answer can take some seconds.
     if !isAllowed { stopLooking() }
     trust.wake()
+    camera?.isCovered = false
     look()
     askPage()
   }
@@ -86,24 +90,42 @@ final class Way {
   func pause() {
     for task in waiting { task.cancel() }
     trust.pause()
+    camera?.isCovered = true
   }
 
   /// The app is away, or its window has gone.
   func sleep() {
     isAwake = false
     pause()
+    leaveCamera()
     pages.talk.end()
     look()
   }
 
   func showList() {
     isChoosing = true
+    leaveCamera()
     look()
+  }
+
+  /// A second push on the tile, before the page is there, does nothing.
+  private func show(camera id: String, in house: House) {
+    guard camera == nil else { return }
+    let camera = Camera(id, in: house, trust: houses.trust(of: house.id))
+    camera.leave = { [weak self] in self?.leaveCamera() }
+    self.camera = camera
+    camera.begin()
+  }
+
+  private func leaveCamera() {
+    camera?.end()
+    camera = nil
   }
 
   /// The person has pushed the name of a house.
   func choose(_ house: House) {
     (isChoosing, isArriving) = (false, false)
+    leaveCamera()
     if house.id == self.house?.id, pages.stage == .open { return look() }
     open(found.first { $0.id == house.id } ?? house)
   }
@@ -125,6 +147,7 @@ final class Way {
     else { return questions.forget(question) }
     if isChoosing || house.id != self.house?.id { choose(house) }
     guard pages.stage == .open, pages.house?.id == house.id else { return }
+    leaveCamera()
     var push = ["id": question.key.path]
     push["turn"] = question.turn?.rawValue
     pages.tell(.ask, push) { [questions] in questions.forget(question) }
@@ -135,6 +158,7 @@ final class Way {
   private func leave(_ forgotten: House.ID) {
     if forgotten == house?.id {
       (house, isChoosing) = (nil, true)
+      leaveCamera()
       pages.close()
     }
     pages.tellWhatItTakes()

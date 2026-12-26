@@ -7,11 +7,11 @@ import WebKit
     override var inputAccessoryView: UIView? { nil }
   }
 
-  struct PagesView: UIViewRepresentable {
-    let pages: Pages
+  struct PageView: UIViewRepresentable {
+    let view: WKWebView
 
-    func makeUIView(context _: Context) -> WebView { pages.view }
-    func updateUIView(_: WebView, context _: Context) {}
+    func makeUIView(context _: Context) -> WKWebView { view }
+    func updateUIView(_: WKWebView, context _: Context) {}
   }
 #else
   final class WebView: WKWebView {
@@ -26,10 +26,10 @@ import WebKit
     }
   }
 
-  struct PagesView: NSViewRepresentable {
-    let pages: Pages
+  struct PageView: NSViewRepresentable {
+    let view: WKWebView
 
-    func makeNSView(context _: Context) -> WebView { pages.view }
-    func updateNSView(_: WebView, context _: Context) {}
+    func makeNSView(context _: Context) -> WKWebView { view }
+    func updateNSView(_: WKWebView, context _: Context) {}
   }
 #endif

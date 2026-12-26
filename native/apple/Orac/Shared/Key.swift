@@ -94,27 +94,35 @@ extension Key.Now {
   /// Off never is.
   var isLit: Bool { !key.isOff && (state == .on || state == .changing) }
 
-  /// What is wrong, in the words of the pages, and as a picture: on the Lock
-  /// Screen, a key has no words, and without a sign a silent house would look as if
-  /// the lights had just gone off. Only a push has such an answer. The system can
-  /// show it for hours, and at home a key with a sign on it is no key.
+  /// What is wrong, in words and as a picture: on the Lock Screen, a key has no
+  /// words, and without a sign a silent house would look as if the lights had just
+  /// gone off. Only a push has such an answer. The system can show it for hours, and
+  /// at home a key with a sign on it is no key.
   var trouble: (words: String, picture: String)? {
-    switch state {
-    case .failed where isAnswer: ("Did not work", "exclamationmark.triangle.fill")
-    case .noAnswer where isAnswer: ("Not answering", "wifi.slash")
-    case _: nil
+    guard isAnswer, let state else { return nil }
+    return switch state {
+    case .failed: (state.words, "exclamationmark.triangle.fill")
+    case .noAnswer: (state.words, "wifi.slash")
+    case .on, .off, .changing: nil
     }
   }
 
-  static let moment = "One moment"
-
   /// What a push has done. After an Off, the room itself shows it.
   var outcome: String? {
-    switch state {
-    case .changing where isAnswer: Self.moment
-    case .on where isAnswer && !key.isOff: "On"
-    case .off where isAnswer && !key.isOff: "Off"
-    case _: trouble?.words
+    guard isAnswer, let state else { return nil }
+    return key.isOff && (state == .on || state == .off) ? nil : state.words
+  }
+}
+
+extension Key.State {
+  /// In the words of the pages.
+  var words: String {
+    switch self {
+    case .on: "On"
+    case .off: "Off"
+    case .changing: "One moment"
+    case .failed: "Did not work"
+    case .noAnswer: "Not answering"
     }
   }
 }

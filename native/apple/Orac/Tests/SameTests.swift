@@ -145,11 +145,52 @@ final class SameTests: XCTestCase {
     }
   }
 
+  func testAnOrderHasTheSameWordsToo() throws {
+    struct Examples: Decodable {
+      struct Signed: Decodable {
+        let house: String
+        let with: String?
+        let words: String
+      }
+      let orders: [Signed]
+    }
+    let file = try Data(text("test/support/trust.json").utf8)
+    struct Orders: Decodable { let orders: [Order] }
+    let orders = try JSONDecoder().decode(Orders.self, from: file).orders
+    let examples = try JSONDecoder().decode(Examples.self, from: file).orders
+    XCTAssertEqual(examples.map { $0.with == nil }, [true, false])
+    let key = PhoneKey(open: Data(), sealed: Data()) { $0 }
+    for (order, example) in zip(orders, examples) {
+      let signed = try SignedOrder(order, in: example.house, with: example.with, key: key)
+      XCTAssertEqual(signed.number, order.number)
+      XCTAssertEqual(signed.signature, Data(example.words.utf8).base64EncodedString())
+    }
+  }
+
+  /// The page of a camera is the app's own, and it looks as those of the house do.
+  func testTheAppHasTheSizesOfThePages() throws {
+    let css = try text("assets/css/app.css").filter { !$0.isWhitespace }
+    for rule in [
+      "clamp(11px,min(100vw/24.375,100dvh/40.5),19px)",
+      "clamp(10px,min(100vw/40,100dvh/30,(100dvh-var(--inset-bottom))/29.375),24px)",
+    ] { XCTAssertTrue(css.contains("font-size:\(rule);"), rule) }
+  }
+
+  func testTheAppHasTheSignsOfThePages() throws {
+    let parts = try text("lib/orac_web/components/parts.ex")
+    for name in ["back", "tick", "cross"] {
+      let folder = "native/apple/Orac/App/Signs.xcassets/\(name.capitalized).imageset"
+      let sign = try text("\(folder)/\(name).svg")
+      let shapes = try XCTUnwrap(sign.firstMatch(of: /<svg[^>]*>(.+)<\/svg>/)).1
+      XCTAssertTrue(parts.contains(#""\#(name)" => {24, ~s|\#(shapes)|}"#), name)
+    }
+  }
+
   func testTheAppHasTheColoursOfThePages() throws {
     let css = try text("assets/css/app.css")
     let colours = [
       "ink": NSColor.ink, "paper": .paper, "brick": .brick, "edge": .edge, "quiet": .quiet,
-      "yellow": .lit, "activity": .activity,
+      "yellow": .lit, "activity": .activity, "red": .wrong,
     ]
     for (name, colour) in colours {
       let parts = try XCTUnwrap(colour.usingColorSpace(.sRGB))

@@ -329,8 +329,9 @@ final class TalkTests: XCTestCase {
     for canListen in [true, false] {
       let pages = try await open(MadeUpEar(canListen: canListen))
       let known = try await heard(by: pages).first?["words"] as? [String] ?? []
-      let words = FromPage.allCases.filter { $0 != .houses && (canListen || $0 != .listen) }
-      XCTAssertEqual(known, words.map(\.rawValue))
+      // Nobody can trust a Mac yet. So it has no camera.
+      let not: [FromPage] = canListen ? [.houses, .camera] : [.houses, .camera, .listen]
+      XCTAssertEqual(known, FromPage.allCases.filter { !not.contains($0) }.map(\.rawValue))
     }
   }
 }

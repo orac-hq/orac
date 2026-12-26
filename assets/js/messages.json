@@ -6,7 +6,8 @@
     "chat": "A person can talk to Orac here. So the app asks first if the words may go to Anthropic.",
     "listen": "The phone listens and writes down what it hears. `names` is what a person can name in this house.",
     "stop": "The phone stops listening.",
-    "houses": "A person wants to see another house. The page shows the key for it only when the app knows more than one."
+    "houses": "A person wants to see another house. The page shows the key for it only when the app knows more than one.",
+    "camera": "A person wants to look through a camera. `id` is the one. The app has a page of its own for it, and the phone looks at the face of the person first."
   },
   "from_the_app": {
     "can": "`words` has each word of the page that this app takes now, on this device.",

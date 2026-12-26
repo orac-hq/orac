@@ -150,7 +150,7 @@ final class Trust {
       }
     } catch let no as LAError where no.code == .passcodeNotSet {
       return .noPasscode
-    } catch let no as LAError where Self.noes.contains(no.code) {
+    } catch let no as LAError where no.isNo {
       return nil
     } catch {
       Logger().error("This device has made no key for a house: \(error, privacy: .public)")
@@ -160,9 +160,4 @@ final class Trust {
 
   /// The words of `/app/trust` (`OracWeb.AppController`).
   private static let troubles: [String: Trouble] = ["code": .code, "used": .used, "kept": .kept]
-
-  /// The person does not want it after all, or is not the right one.
-  private static let noes: [LAError.Code] = [
-    .userCancel, .systemCancel, .appCancel, .authenticationFailed,
-  ]
 }

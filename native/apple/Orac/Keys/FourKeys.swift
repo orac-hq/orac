@@ -116,7 +116,7 @@ private struct Pushed: ToggleStyle {
   func makeBody(configuration: Configuration) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       configuration.label.font(.title(16)).foregroundStyle(Color.paper)
-      if let more = configuration.isOn ? Key.Now.moment : more {
+      if let more = configuration.isOn ? Key.State.changing.words : more {
         Text(more).font(.line(13)).foregroundStyle(Color.quiet)
       }
     }

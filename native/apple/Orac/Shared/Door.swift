@@ -39,7 +39,7 @@ enum Door {
 
   /// Without a turn, a push does what a push on the tile does.
   static func push(_ key: Key, _ turn: Key.Turn?, at address: Address) async -> Answer? {
-    let said = await push(key, turn, ["by": "hand"], at: address)
+    let said: Said.Thing? = await push(key.path, of: key.house, turn, ["by": "hand"], at: address)
     return said.map { $0.asks == true ? .asks : .done($0.now) }
   }
 
@@ -48,23 +48,55 @@ enum Door {
   static func push(
     _ key: Key, _ turn: Key.Turn?, saidYesTo yes: String?, at address: Address
   ) async -> Words? {
-    let siri = ["by": "siri"].merging(yes.map { ["yes": $0] } ?? [:]) { $1 }
-    guard let said = await push(key, turn, siri, at: address), let words = said.says else {
-      return nil
-    }
+    let siri = ["by": "siri", "yes": yes]
+    let said: Said.Thing? = await push(key.path, of: key.house, turn, siri, at: address)
+    guard let said, let words = said.says else { return nil }
     let hasFailed = said.now == .failed || said.now == .noAnswer
     return Words(words: words, isQuestion: said.asks == true, hasFailed: hasFailed)
   }
 
+  /// What a house says when a person wants something for which their phone has to
+  /// sign.
+  enum Signs: Equatable {
+    case order(Order)
+    /// The house does not trust this phone. It still says what the thing is called.
+    case stranger(name: String?, room: String?)
+  }
+
+  /// `phone` is the id that this phone has on the list of the house. `nil` says that
+  /// no answer came.
+  static func order(
+    for thing: String, _ turn: Key.Turn?, by phone: String?, in house: House
+  ) async -> Signs? {
+    let hand = ["by": "hand", "phone": phone]
+    let said: Said.Signs? = await push(thing, of: house.id, turn, hand, at: house.address)
+    guard let said else { return nil }
+    if said.error == "phone" { return .stranger(name: said.name, room: said.room) }
+    return said.signs.map(Signs.order)
+  }
+
   /// In another network, another computer can have this address, and it hears
-  /// nothing of the key.
-  private static func push(
-    _ key: Key, _ turn: Key.Turn?, _ who: [String: String], at address: Address
-  ) async -> Said.Thing? {
-    guard await look(at: address, by: patient)?.house.id == key.house else { return nil }
-    var push = ["house": key.house, "id": key.path].merging(who) { $1 }
+  /// nothing of the thing.
+  private static func push<Words: Decodable>(
+    _ thing: String, of house: House.ID, _ turn: Key.Turn?, _ who: [String: String?],
+    at address: Address
+  ) async -> Words? {
+    guard await look(at: address, by: patient)?.house.id == house else { return nil }
+    var push = ["house": house, "id": thing].merging(who.compactMapValues { $0 }) { $1 }
     push["turn"] = turn?.rawValue
     return await answer(to: post(push, address, "app/push"), by: patient)
+  }
+
+  /// What comes after an order with its signature, line by line. It stays open as
+  /// long as somebody reads it, eg while a person looks through a camera.
+  static func lines(
+    after order: some Encodable, at address: Address
+  ) async throws -> AsyncLineSequence<URLSession.AsyncBytes> {
+    let (bytes, answer) = try await open.bytes(for: post(order, address, "app/answer"))
+    guard let place = answer.url, Origin(place) == address.origin else {
+      throw URLError(.badServerResponse)
+    }
+    return bytes.lines
   }
 
   /// What a house says to a phone that wants its trust.
@@ -88,11 +120,14 @@ enum Door {
   /// Orac waits for up to two seconds until a thing has done it, and only then it
   /// answers.
   static let patient = line(5)
+  /// In an answer that stays open, an empty line comes every five seconds. So a
+  /// house that says nothing for this long has gone.
+  private static let open = line(12, staysOpen: true)
 
-  private static func line(_ seconds: TimeInterval) -> URLSession {
+  private static func line(_ seconds: TimeInterval, staysOpen: Bool = false) -> URLSession {
     let settings = URLSessionConfiguration.ephemeral
     settings.timeoutIntervalForRequest = seconds
-    settings.timeoutIntervalForResource = seconds
+    if !staysOpen { settings.timeoutIntervalForResource = seconds }
     settings.httpMaximumConnectionsPerHost = Address.ports.count
     return URLSession(configuration: settings)
   }
@@ -124,6 +159,21 @@ enum Door {
   }
 }
 
+/// What a person wants of a thing for which their phone has to sign, eg to look
+/// through a camera. Orac has written it down, and does it when the signature is
+/// there.
+struct Order: Decodable, Equatable {
+  /// It works once, and not for long.
+  let number: String
+  /// A verb and the thing, eg `look home/porch/front-door`.
+  let order: String
+  /// What the thing is called. The person sees it, and the phone signs it.
+  let name: String
+  let room: String?
+  /// Some cameras want this in the offer for their picture.
+  let channel: String?
+}
+
 /// The words of `OracWeb.AppController`. An Orac that is older than the keys has
 /// no rooms in its answer.
 private struct Said: Decodable {
@@ -153,6 +203,13 @@ private struct Said: Decodable {
   struct Trust: Decodable {
     let phone: String?
     let error: String?
+  }
+
+  struct Signs: Decodable {
+    let signs: Order?
+    let error: String?
+    let name: String?
+    let room: String?
   }
 
   let id: String

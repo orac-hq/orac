@@ -2,22 +2,24 @@ import Accessibility
 import SwiftUI
 
 /// One window with the pages of a house. While no page is there, the app itself
-/// speaks.
+/// speaks. The page of a camera is the app's own too.
 struct HouseView: View {
   let way: Way
 
   var body: some View {
     ZStack {
       Color.ink.ignoresSafeArea()
-      PagesView(pages: way.pages)
+      PageView(view: way.pages.view)
         .id(ObjectIdentifier(way.pages.view))
         .ignoresSafeArea()
         .opacity(way.silence == nil ? 1 : 0)
         // A new page hears a moment late how high the clock is, and then it moves
         // down. Nobody sees that while the page is still faint.
         .animation(way.silence == nil ? .easeIn(duration: 0.15) : nil, value: way.silence == nil)
-        .accessibilityHidden(way.silence != nil)
-      if let silence = way.silence {
+        .accessibilityHidden(way.silence != nil || way.camera != nil)
+      if let camera = way.camera {
+        CameraView(camera: camera).id(ObjectIdentifier(camera))
+      } else if let silence = way.silence {
         switch silence {
         case .nothing: EmptyView()
         case .starting: Starting()
@@ -31,15 +33,20 @@ struct HouseView: View {
     .preferredColorScheme(.dark)
     .onAppear(perform: way.wake)
     .onDisappear(perform: way.sleep)
-    .onChange(of: way.silence == nil, initial: true) { if $1 { way.pages.takeKeyboard() } }
-    .onChange(of: way.silence?.alert) { if let words = $1 { say(words) } }
+    .onChange(of: way.silence == nil && way.camera == nil, initial: true) {
+      if $1 { way.pages.takeKeyboard() }
+    }
+    .onChange(of: way.camera == nil) { if !$1 { way.pages.giveKeyboardBack() } }
+    .onChange(of: way.silence?.alert) { if let words = $1 { VoiceOver.say(words) } }
     // The Action button works also while the app is in front.
     .onChange(of: way.questions.waiting) { way.askPage() }
   }
+}
 
-  /// VoiceOver hears of new words on the screen only when the app tells it. A
-  /// page does that itself.
-  private func say(_ words: String) {
+@MainActor enum VoiceOver {
+  /// VoiceOver hears of new words on the screen only when the app tells it. A page
+  /// does that itself.
+  static func say(_ words: String) {
     var words = AttributedString(words)
     words.accessibilitySpeechAnnouncementPriority = .high
     AccessibilityNotification.Announcement(words).post()

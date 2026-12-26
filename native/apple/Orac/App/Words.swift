@@ -9,6 +9,7 @@ enum FromPage: String, CaseIterable {
   case listen
   case stop
   case houses
+  case camera
 
   init?(_ word: Any?) {
     guard let word = word as? String else { return nil }

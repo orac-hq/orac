@@ -31,8 +31,8 @@ final class Pages: NSObject {
     var forAnswer = Duration.seconds(10)
     /// How long it waits after a No.
     var afterNo = Duration.seconds(1)
-    /// The microphone starts only this soon after a push. One on the microphone of
-    /// another page opens the chat first.
+    /// The microphone starts only this soon after a push, and the page of a camera
+    /// opens only then. A push on the microphone of another page opens the chat first.
     var afterPush = Duration.seconds(5)
   }
 
@@ -63,6 +63,8 @@ final class Pages: NSObject {
   @ObservationIgnored var showHouses: () -> Void = {}
   /// The person has pushed the link of a QR code, on the page of the trusted phones.
   @ObservationIgnored var follow: (TrustLink) -> Void = { _ in }
+  /// The person has pushed the tile of a camera. The page says which one it is.
+  @ObservationIgnored var showCamera: (String, House) -> Void = { _, _ in }
   @ObservationIgnored var hasMoreHouses: () -> Bool = { false }
 
   @ObservationIgnored private let patience: Patience
@@ -161,6 +163,16 @@ final class Pages: NSObject {
       view.becomeFirstResponder()
     #else
       view.window?.makeFirstResponder(view)
+    #endif
+  }
+
+  /// Something of the app itself lies over the page. So the page hears no key.
+  func giveKeyboardBack() {
+    #if os(iOS)
+      view.endEditing(true)
+      view.resignFirstResponder()
+    #else
+      view.window?.makeFirstResponder(nil)
     #endif
   }
 
@@ -269,17 +281,21 @@ final class Pages: NSObject {
       #endif
     case .chat: talk.open()
     case .listen:
-      if let pushed, pushed + patience.afterPush > .now {
+      if hasJustPushed {
         talk.listen(for: said["names"] as? [String] ?? [])
       } else {
         tell(.heard, ["words": "", "listens": false])
       }
     case .stop: talk.stop()
     case .houses: showHouses()
+    case .camera:
+      if hasJustPushed, let house, let id = said["id"] as? String { showCamera(id, house) }
     }
   }
 
   fileprivate func sawPush() { pushed = .now }
+
+  private var hasJustPushed: Bool { pushed.map { $0 + patience.afterPush > .now } ?? false }
 
   /// Only the page knows if its chat is open. One that has lost Orac hears this
   /// when it is back.
@@ -295,6 +311,10 @@ final class Pages: NSObject {
         switch word {
         case .listen: canListen
         case .houses: hasMoreHouses()
+        #if os(macOS)
+          // Nobody can trust a Mac yet.
+          case .camera: false
+        #endif
         default: true
         }
       }.map(\.rawValue)

@@ -16,6 +16,23 @@ struct PhoneKey: Sendable {
   /// reason. A phone without a code cannot have such a key.
   @concurrent
   static func make(for reason: String) async throws -> PhoneKey {
+    let (person, rule) = try await look(for: reason)
+    return PhoneKey(
+      try SecureEnclave.P256.Signing.PrivateKey(accessControl: rule, authenticationContext: person))
+  }
+
+  /// Takes the one that the app has kept, after the same look. It signs without
+  /// another one until the app lets go of it.
+  @concurrent
+  static func take(_ sealed: Data, for reason: String) async throws -> PhoneKey {
+    let (person, _) = try await look(for: reason)
+    return PhoneKey(
+      try SecureEnclave.P256.Signing.PrivateKey(
+        dataRepresentation: sealed, authenticationContext: person))
+  }
+
+  @concurrent
+  private static func look(for reason: String) async throws -> (LAContext, SecAccessControl) {
     var why: Unmanaged<CFError>?
     guard
       let rule = SecAccessControlCreateWithFlags(
@@ -25,11 +42,22 @@ struct PhoneKey: Sendable {
     let person = LAContext()
     _ = try await person.evaluateAccessControl(
       rule, operation: .useKeySign, localizedReason: reason)
-    let key = try SecureEnclave.P256.Signing.PrivateKey(
-      accessControl: rule, authenticationContext: person)
-    return PhoneKey(open: key.publicKey.x963Representation, sealed: key.dataRepresentation) {
+    return (person, rule)
+  }
+}
+
+extension PhoneKey {
+  private init(_ key: SecureEnclave.P256.Signing.PrivateKey) {
+    self.init(open: key.publicKey.x963Representation, sealed: key.dataRepresentation) {
       try key.signature(for: $0).derRepresentation
     }
+  }
+}
+
+extension LAError {
+  /// The person does not want it after all, or is not the right one.
+  var isNo: Bool {
+    [.userCancel, .systemCancel, .appCancel, .authenticationFailed].contains(code)
   }
 }
 
@@ -53,5 +81,22 @@ struct TrustRequest: Encodable, Equatable {
     (self.house, self.key, self.was) = (house, open, was)
     self.proof = Data(proof).base64EncodedString()
     signature = try key.sign(words).base64EncodedString()
+  }
+}
+
+/// An order with the signature of this phone. Orac puts the same words together here
+/// too.
+struct SignedOrder: Encodable {
+  let house: House.ID
+  let number: String
+  /// What the order brings, eg the offer for a picture.
+  let with: String?
+  let signature: String
+
+  init(_ order: Order, in house: House.ID, with: String? = nil, key: PhoneKey) throws {
+    let more = with.map { Data(SHA256.hash(data: Data($0.utf8))).base64EncodedString() }
+    let words = ["orac order 1", house, order.number, order.order, more ?? "", order.name]
+    (self.house, number, self.with) = (house, order.number, with)
+    signature = try key.sign(Data(words.joined(separator: "\n").utf8)).base64EncodedString()
   }
 }

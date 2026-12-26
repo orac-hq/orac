@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <!-- The picture of a camera, as the app shows it (LivePicture.swift). This page belongs to the app, and it loads nothing. -->
+  <meta charset="utf-8">
+  <meta http-equiv="content-security-policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+  <meta name="viewport" content="width=device-width">
+  <title>Camera</title>
+  <style>
+    html, body { height: 100%; margin: 0; overflow: hidden; background: #000 }
+    video, svg { display: block; width: 100%; height: 100%; object-fit: contain }
+    [hidden] { display: none }
+  </style>
+
+  <video autoplay muted playsinline></video>
+
+  <!-- The camera of the made-up house: the path to the gate, and a parcel on the step. -->
+  <svg hidden viewBox="-247 0 853 480">
+    <defs>
+      <g id="houses">
+        <path d="M0 196V118l46-34 46 34v-22l52-38 52 38v26l44-32 44 32v-18l40-30 36 27v95z" fill="#161d21"/>
+        <path d="M30 138h16v22H30zM66 138h16v22H66zM128 116h18v24h-18zM262 142h16v22h-16zM318 128h16v22h-16z" fill="#d9a93a"/>
+        <path d="M164 116h18v24h-18zM228 142h16v22h-16z" fill="#3a4449"/>
+      </g>
+      <path id="hedge" d="M-300 158C-210 140-70 196 0 176c40-14 92-10 134 10v62C92 258 40 268 0 282-70 300-200 322-300 334z" fill="#1a2a20"/>
+    </defs>
+    <path d="M-247 0h853v480h-853z" fill="#3b5468"/>
+    <use href="#houses" x="-360"/>
+    <use href="#houses"/>
+    <use href="#houses" x="360"/>
+    <path d="M-247 196h853v34h-853z" fill="#3b4449"/>
+    <path d="M-247 230h853v250h-853z" fill="#232c27"/>
+    <path d="M150 230h60l98 250H52z" fill="#5a5f5d"/>
+    <path d="M142 262h76l5 13H137zM128 300h104l7 17H121zM108 350h144l10 24H98z" fill="#676d6a"/>
+    <use href="#hedge"/>
+    <use href="#hedge" transform="matrix(-1 0 0 1 360 0)"/>
+    <path d="M138 188h7v52h-7zM215 188h7v52h-7zM150 204h60v5h-60zM150 228h60v5h-60zM156 198h4v38h-4zM170 198h4v38h-4zM184 198h4v38h-4zM198 198h4v38h-4z" fill="#0f1416"/>
+    <path d="M-247 418h853v62h-853z" fill="#8b8d86"/>
+    <path d="M-247 418h853v8h-853z" fill="#a3a59d"/>
+    <path d="M232 372l62-8 34 16v52l-34 12-62-10z" fill="#a67a48"/>
+    <path d="M232 372l62-8 34 16-36 8z" fill="#c4935a"/>
+    <path d="M292 388l36-8v52l-34 12z" fill="#8a6338"/>
+    <path d="M258 368l16-2 32 18-14 4z" fill="#dcb680"/>
+    <text x="-223" y="46" fill="#f6f6f3" font-family="system-ui" font-size="30" font-weight="600">Made-up house <tspan id="time"></tspan></text>
+  </svg>
+
+  <script>
+    const video = document.querySelector("video")
+    const phone = new RTCPeerConnection()
+
+    // The text with which this phone asks for the picture. It has all the addresses of the phone at home, because one
+    // signature covers the whole text. Some makers refuse a phone that wants no sound. This page plays none.
+    const offer = async channel => {
+      for (const kind of ["audio", "video"]) phone.addTransceiver(kind, {direction: "recvonly"})
+      if (channel) phone.createDataChannel(channel)
+      const addresses = new Promise(all => {
+        phone.addEventListener("icecandidate", ({candidate}) => { if (!candidate) all() })
+        setTimeout(all, 2000)
+      })
+      await phone.setLocalDescription()
+      await addresses
+      return phone.localDescription.sdp
+    }
+
+    phone.addEventListener("track", ({track}) => {
+      if (track.kind === "video") video.srcObject = new MediaStream([track])
+    })
+
+    // An address of the camera can come before its answer, and the phone takes none so early.
+    let early = []
+    const add = address => early ? early.push(address) : phone.addIceCandidate(address)
+
+    // One line of what Orac says.
+    const hear = async ({answer, candidate, "made-up": isMadeUp}) => {
+      if (isMadeUp) draw()
+      if (candidate) add(candidate)
+      if (answer) {
+        await phone.setRemoteDescription({type: "answer", sdp: answer})
+        const addresses = early
+        early = null
+        addresses.forEach(add)
+      }
+    }
+
+    // A camera can be connected and send nothing, and the other way round, WebKit does not always say that it is connected.
+    // So only what a person sees counts. The app hears of it once a second.
+    let told = -Infinity
+    const saw = now => {
+      if (now - told < 1000) return
+      told = now
+      webkit.messageHandlers.moves.postMessage(null)
+    }
+    const next = () => video.requestVideoFrameCallback(now => {
+      saw(now)
+      next()
+    })
+    next()
+
+    const draw = () => {
+      video.hidden = true
+      document.querySelector("svg").removeAttribute("hidden")
+      const tick = () => {
+        document.querySelector("#time").textContent = new Date().toLocaleTimeString("en-GB")
+        saw(performance.now())
+      }
+      tick()
+      setInterval(tick, 1000)
+    }
+  </script>
+</html>

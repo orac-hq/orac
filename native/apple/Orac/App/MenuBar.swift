@@ -237,7 +237,7 @@
     /// Why the key does not simply say if its thing is on. The panel shows how the
     /// thing is now, so this is never old.
     private var words: String? {
-      if now.state == .changing { return Key.Now.moment }
+      if now.state == .changing { return Key.State.changing.words }
       return Key.Now(key: now.key, state: now.state, isAnswer: true).trouble?.words
     }
   }

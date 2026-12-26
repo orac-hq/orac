@@ -20,6 +20,8 @@ final class MadeUpOrac: Sendable {
     case moved(to: String)
     /// It takes the question and says nothing.
     case nothing
+    /// It stays open after these lines. More of them come with `say`.
+    case lines([String])
 
     /// What an Orac says to the app when it asks which house this is.
     static func house(_ id: String, name: String = "Home", rooms: String = "[]") -> Answer {
@@ -52,6 +54,8 @@ final class MadeUpOrac: Sendable {
     /// Each path has a line of them, and the last one stays.
     var answers: [String: [Answer]]
     var usual: Answer
+    /// The answers that are still open.
+    var open: [ObjectIdentifier: NWConnection] = [:]
 
     mutating func next(for path: String) -> Answer {
       guard let line = answers[path], let first = line.first else { return usual }
@@ -134,6 +138,21 @@ final class MadeUpOrac: Sendable {
     }
   }
 
+  /// Another line of each answer that is still open.
+  func say(_ line: String) {
+    for connection in state.withLock({ $0.open.values }) {
+      connection.send(content: Data((line + "\n").utf8), completion: .idempotent)
+    }
+  }
+
+  /// Ends them.
+  func hangUp() {
+    for connection in state.withLock({ $0.open.values }) { end("", on: connection) }
+  }
+
+  /// How many answers are still open. The app can end them too.
+  var open: Int { state.withLock { $0.open.count } }
+
   private func read(_ connection: NWConnection, _ before: Data) {
     connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) {
       [weak self] data, _, isDone, _ in
@@ -179,6 +198,12 @@ final class MadeUpOrac: Sendable {
     case .status(let status): send(status, "", on: connection)
     case .moved(let place): send(303, "", "Location: \(place)\r\n", on: connection)
     case .json(let said, let status): send(status, said, on: connection)
+    case .lines(let lines):
+      state.withLock { $0.open[ObjectIdentifier(connection)] = connection }
+      untilItEnds(connection)
+      let start = "HTTP/1.1 200 -\r\nContent-Type: application/x-ndjson\r\n\r\n"
+      let all = lines.map { $0 + "\n" }.joined()
+      connection.send(content: Data((start + all).utf8), completion: .idempotent)
     case .page(let html, let time):
       Task {
         try? await Task.sleep(for: time)
@@ -192,6 +217,14 @@ final class MadeUpOrac: Sendable {
         try? await Task.sleep(for: time)
         end(Self.ready, on: connection)
       }
+    }
+  }
+
+  /// Nothing more comes from the app, so whatever comes is the end.
+  private func untilItEnds(_ connection: NWConnection) {
+    connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { [weak self] _, _, _, _ in
+      self?.state.withLock { _ = $0.open.removeValue(forKey: ObjectIdentifier(connection)) }
+      connection.cancel()
     }
   }
 
