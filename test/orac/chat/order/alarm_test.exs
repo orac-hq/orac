@@ -135,6 +135,33 @@ defmodule Orac.Chat.Order.AlarmTest do
         do: assert({text, wish, goes?(text, wish, rooms)} == {text, wish, goes?})
   end
 
+  # Else "No alarms tomorrow evening" could take the one that wakes somebody up.
+  test "invariant: with a part of the day, only an alarm in that part goes", %{rooms: rooms} do
+    for {text, day, in_it, not_in_it} <- [
+          {"No alarms tomorrow evening", @tomorrow, "19:00", "07:00"},
+          {"No alarm tomorrow evening", @tomorrow, "19:00", "07:00"},
+          {"No alarms tomorrow morning", @tomorrow, "07:00", "19:00"},
+          {"Cancel all alarms on Friday evening", @friday, "19:00", "07:00"},
+          {"Cancel all alarms in the evening", @no_day, "19:00", "07:00"},
+          {"Turn all alarms off in the morning", @no_day, "07:00", "19:00"}
+        ],
+        what <- ["cancel", "cancel_all"],
+        # With no time, it is for the other part of the day too.
+        {time, goes?} <- [{in_it, true}, {not_in_it, false}, {nil, false}] do
+      wish = Map.merge(day, %{"do" => what, "time" => time})
+      assert {text, wish, goes?(text, wish, rooms)} == {text, wish, goes?}
+    end
+  end
+
+  # The only alarm of tomorrow can be the one at seven in the morning, and the app takes the only one with no question.
+  test "invariant: \"Cancel my alarm tomorrow evening\" asks which one it is", %{rooms: rooms} do
+    for time <- [nil, "07:00", "19:00"] do
+      wish = Map.merge(@tomorrow, %{"do" => "cancel", "time" => time})
+      refute goes?("Cancel my alarm tomorrow evening", wish, rooms)
+      assert goes?("Cancel my alarm tomorrow", wish, rooms)
+    end
+  end
+
   # With words of a stranger, Claude could else set ten of them after one order.
   test "invariant: an order for one alarm is for one, and Claude can try it again", %{
     rooms: rooms

@@ -240,6 +240,11 @@ defmodule Orac.Chat.Order.Alarm do
          (time?(wish.old_time, alarm.old_time, nil) and near?(alarm.time, wish)))
   end
 
+  # "No alarms tomorrow evening" is not for the one in the morning.
+  defp times?(%{time: nil, part: part}, %{do: what, time: time})
+       when part != nil and what in [:cancel, :cancel_all],
+       do: time != nil and part?(part, time.hour)
+
   # Of all alarms, each one has to go.
   defp times?(%{time: nil}, %{do: :cancel}), do: true
   defp times?(alarm, wish), do: time?(wish.time, alarm.time, alarm.part)
