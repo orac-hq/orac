@@ -24,6 +24,7 @@ defmodule Orac.Chat.OnlyWordsTest do
   @at_once [:goes_out, :goes_out]
   @later [:goes_back, :goes_out]
   @never [:goes_back, :not_done]
+  @rings [:goes_back, :ring_again]
 
   describe "an order for an alarm or a timer" do
     test "failure: with no call for it, nobody hears that it is done" do
@@ -63,7 +64,12 @@ defmodule Orac.Chat.OnlyWordsTest do
             {"Look up how long a roast takes, and set the timer",
              "I can't see the time myself. Give me the minutes, and I'll set it."},
             {"Set an alarm for every other day",
-             "I can't do that. I can set one for some weekdays, such as Monday, or for a date."}
+             "I can't do that. I can set one for some weekdays, such as Monday, or for a date."},
+            {"Set an alarm", "What time should it ring? I'll set it then."},
+            {"I have to get up early",
+             "When do you need to get up? Tell me, and I'll set an alarm for it."},
+            {"I have to get up early",
+             "What time do you need to get up? I'll set an alarm for it."}
           ],
           do: assert({said, text, both(said, text)} == {said, text, @at_once})
     end
@@ -74,6 +80,10 @@ defmodule Orac.Chat.OnlyWordsTest do
             {"Cancel my alarm", @which},
             {"Set an alarm", "Sure! At what time?"},
             {"Set a timer", "For how long? Say it, and the timer starts."},
+            {"Wake me at seven, and turn the lamp on later",
+             "When do you want the lamp on? I'll wake you as you said."},
+            {"Wake me at seven, and turn the lamp on later",
+             "When do you want the lamp on? I'll set your alarm for seven."},
             {"Cancel my alarm", "There is no alarm."},
             {"Cancel my alarm", "I can't find an alarm."},
             {"Cancel my alarm", "I can't do that. There is no alarm."},
@@ -223,9 +233,116 @@ defmodule Orac.Chat.OnlyWordsTest do
   end
 
   describe "right after a ring" do
-    test "failure: with no call, nobody who wants to sleep on hears that all is well" do
-      for said <- ["I need a little more sleep", "Snooze"],
-          do: assert({said, both(said, "Sleep well!", rang?: true)} == {said, @never})
+    test "failure: with no call for more sleep, it rings again all the same" do
+      for said <- ["I need a little more sleep", "Snooze", "Lamp on, and snooze"],
+          called <- [[], [@lamp], [@look]] do
+        both = both(said, "Sleep well!", rang?: true, called: called)
+        assert {said, called, both} == {said, called, @rings}
+      end
+    end
+
+    # Who is half asleep hears no question, and no "I can't do that".
+    test "failure: for a sleepy person, nothing counts but a call" do
+      for said <- [
+            "Ten more",
+            "Again in ten",
+            "Not yet",
+            "Leave me alone",
+            "In a bit",
+            "I'm so tired, give me a moment",
+            "Is it OK if I sleep a bit longer?",
+            "Is there time for ten more minutes?"
+          ],
+          text <- ["OK.", "Sleep well!", "Ten more of what?", "Sorry, I can't do that."],
+          do: assert({said, text, both(said, text, rang?: true)} == {said, text, @rings})
+    end
+
+    # Nobody can know all words for that.
+    test "failure: when only the words of Claude let them sleep, it rings again too" do
+      for said <- ["My head hurts", "My head hurts, OK?", "Come back when the sun is up"],
+          text <- ["Sleep well!", "OK, ten more minutes.", "No problem, rest a little."],
+          do: assert({said, text, both(said, text, rang?: true)} == {said, text, @rings})
+    end
+
+    test "success: a word that can be for anything counts only right after the ring" do
+      lamp = called(@lamp)
+
+      for said <- ["Ten more", "Not yet", "In a bit"],
+          do: assert({said, both(said, "OK.", rang?: true, before: lamp)} == {said, @at_once})
+
+      asks = [message(:user, "Hello"), message(:assistant, "Shall the alarm ring again?")]
+
+      for before <- [called(alarm_call("snooze")), asks],
+          do: assert(both("Ten more", "OK.", rang?: true, before: before) == @rings)
+
+      assert both("Ten more minutes", "OK.", rang?: true, before: lamp) == @rings
+    end
+
+    test "success: an answer about something else goes out at once" do
+      weather = {"weather", %{}}
+
+      for {said, called, text} <- [
+            {"Will it rain later?", [weather], "Yes, until nine."},
+            {"Good morning, what's the weather later?", [weather], "It rains until nine."},
+            {"How many minutes does an egg take?", [], "About six minutes."},
+            {"Turn on the lamp for ten minutes", [@lamp], "It is on."},
+            {"Turn on the lamp, I'll be down in five minutes", [@lamp], "It is on."},
+            {"Turn on the lamp", [@lamp], "It is on. Sleep well!"},
+            {"Good morning", [], "Good morning! Did you sleep well?"},
+            {"Thanks", [], "You're welcome. Sleep well!"},
+            {"Did I sleep well?", [], "I hope that you had a good sleep."},
+            {"My head hurts", [], "Do you want to sleep a bit longer?"},
+            {"Wait, what time is it?", [], "It is nine o'clock."},
+            {"I'm not tired", [], "Good morning!"}
+          ],
+          do: assert({said, both(said, text, rang?: true, called: called)} == {said, @at_once})
+    end
+
+    test "success: what answers a question about something else is no wish for more sleep" do
+      for {said, place, what_now} <- [
+            {"Ten minutes", :first, @rings},
+            {"Ten minutes", :later, @rings},
+            {"Ten minutes", :answer, @at_once},
+            {"Not yet", :first, @rings},
+            {"Not yet", :later, @at_once},
+            {"Not yet", :answer, @at_once},
+            {"Let me sleep", :answer, @rings}
+          ] do
+        both = both(said, "OK.", rang?: true, place: place)
+        assert {said, place, both} == {said, place, what_now}
+      end
+    end
+
+    test "failure: an order for a timer lets nothing ring again" do
+      for said <- [
+            "Set a timer for ten minutes.",
+            "Give the pasta timer two more minutes",
+            "Remind me in ten minutes to feed the cat."
+          ],
+          text <- ["Timer set for ten minutes.", "Sleep well!"],
+          do: assert({said, text, both(said, text, rang?: true)} == {said, text, @never})
+    end
+
+    test "success: only where a ring says what becomes of an answer, the app has to look for one" do
+      for {said, text, what_now} <- [
+            {"Ten more", "OK.", [:did_it_ring?, :did_it_ring?]},
+            {"My head hurts", "Sleep well!", [:did_it_ring?, :did_it_ring?]},
+            {"What time is it?", "Nine o'clock.", @at_once},
+            {"Wake me at seven", "Sleep well!", @never}
+          ],
+          do: assert({said, both(said, text, rang?: nil)} == {said, what_now})
+    end
+
+    test "success: a call that lets it ring again is enough" do
+      for call <- [alarm_call("snooze"), timer_call("add", %{"minutes" => 5})] do
+        both = both("I need a little more sleep", "Sleep well!", rang?: true, called: [call])
+        assert {call, both} == {call, @at_once}
+      end
+    end
+
+    test "failure: another alarm that is missing does not ring by itself" do
+      both = both("Wake me at seven tomorrow", "Sleep well!", rang?: true)
+      assert both == @never
     end
 
     test "success: with no ring before it, there is nothing to snooze" do
@@ -331,7 +448,7 @@ defmodule Orac.Chat.OnlyWordsTest do
     {person, more} = Keyword.pop(more, :person, {:voice, @loft})
 
     turn = Turn.new(before, person, [%{type: "text", text: said}])
-    turn = struct!(turn, [said: said, said_at: ~N[2026-02-03 20:00:00]] ++ more)
+    turn = struct!(turn, [said: said, said_at: ~N[2026-02-03 20:00:00], rang?: false] ++ more)
     turn = Turn.with_orders(turn, rooms)
     turn = if called == [], do: turn, else: Turn.take(turn, blocks(called), rooms)
     false = Enum.any?(turn.called, &(&1.act == :wrong))

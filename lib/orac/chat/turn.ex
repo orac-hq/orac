@@ -13,7 +13,7 @@ defmodule Orac.Chat.Turn do
   A person who speaks hears what was done, in one answer or with a question of the app. Until then, this module keeps it.
   """
 
-  alias Orac.Chat.{Aloud, Call, Order, Prompt, Search, Sentence}
+  alias Orac.Chat.{AfterARing, Aloud, Call, Order, Prompt, Search, Sentence}
   alias Orac.House.{Room, State}
   alias Orac.Timers
 
@@ -34,12 +34,13 @@ defmodule Orac.Chat.Turn do
     :said,
     :said_at,
     :orders,
+    :rang?,
+    place: :first,
     said_before: [],
     after_search?: false,
     has_read?: false,
     has_read_a_name?: false,
     on_the_list: [],
-    rang?: false,
     content: [],
     calls: [],
     called: [],
@@ -75,7 +76,8 @@ defmodule Orac.Chat.Turn do
   - `has_read?`: whether Claude has read words of other people in this conversation: the title of what plays, or the shopping list.
     `on_the_list` has the things that it has read there. `has_read_a_name?` is the same for the name of a timer that this person has not
     said.
-  - `rang?`: whether an alarm had just rung beside the person when they said that. The app looks for it only when they can mean one.
+  - `rang?`: whether an alarm had just rung beside the person when they said that. It is `nil` as long as nobody has to know it. `place`
+    is where their words stand behind the last ones of Orac (`Orac.Chat.AfterARing.place/2`).
   - `content`: the answer whose calls the app does now, with the `calls` that wait, and the `results` that are there. A `note` of the app
     goes behind them. `called` has all calls of the message so far.
   - `did`: what became of each call since the person last heard of it. `heard` has what they have heard before that.
@@ -104,7 +106,8 @@ defmodule Orac.Chat.Turn do
           has_read?: boolean(),
           has_read_a_name?: boolean(),
           on_the_list: [String.t()],
-          rang?: boolean(),
+          rang?: boolean() | nil,
+          place: AfterARing.place(),
           content: [map()],
           calls: [Call.t()],
           called: [Call.t()],
@@ -239,6 +242,19 @@ defmodule Orac.Chat.Turn do
     names = Enum.map_join(Prompt.tools(:voice), "|", & &1.name)
     call = ~r/push_tile|press_keys|\bhome\/[\w-]+\/|[\[{<][^\]}>]*\b(#{names})\b/i
     Enum.any?(content, &((&1["text"] || "") =~ call))
+  end
+
+  @doc "Whether Claude has called for a change of an alarm or a timer in this turn."
+  @spec changed_a_ring?(t()) :: boolean()
+  def changed_a_ring?(turn),
+    do: Enum.any?(turn.called, &(&1.act in [:alarm, :timer] and Call.out_of_sight?(&1)))
+
+  @doc "Puts a note of the app in front of the words of the person."
+  @spec tell(t(), note :: [map()]) :: t()
+  def tell(turn, note) do
+    {%{content: content} = message, before} = List.pop_at(turn.messages, -1)
+    {words, others} = List.pop_at(content, -1)
+    %{turn | messages: before ++ [%{message | content: others ++ note ++ [words]}]}
   end
 
   @doc """

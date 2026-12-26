@@ -114,33 +114,6 @@ defmodule Orac.Chat.Reply do
     "excuse me"
   ]
 
-  # Eg "Snooze", "Five more minutes" or "Let me sleep a bit longer", and not "Turn it off, I can't sleep any longer".
-  @sleeps ~w(snooze sleep longer later minute minutes)
-  @wakes ~w(stop off cancel)
-
-  # Somebody wants to hear an alarm no more.
-  @stops [
-    "stop",
-    "stop it",
-    "stop that",
-    "stop the alarm",
-    "stop my alarm",
-    "cancel",
-    "cancel it",
-    "cancel that",
-    "cancel the alarm",
-    "cancel my alarm",
-    "cancel the snooze",
-    "no snooze",
-    "alarm off",
-    "turn it off",
-    "turn the alarm off",
-    "turn off the alarm",
-    "switch it off",
-    "switch the alarm off",
-    "switch off the alarm"
-  ]
-
   @doc """
   Whether these words are a yes, a no, or something else. `several?` is whether the question was about more than one room.
 
@@ -168,44 +141,13 @@ defmodule Orac.Chat.Reply do
   @spec again?(String.t()) :: boolean()
   def again?(text), do: text |> without_name() |> only?(@again)
 
-  @doc """
-  What somebody who has just heard an alarm wants of it: to sleep a little longer, or to hear it no more. The app goes by their words
-  only when Claude does not answer.
+  @doc "Whether a person says that they want nothing, eg \"Never mind\", or nothing at all, eg \"Thanks\"."
+  @spec wants_nothing?(String.t()) :: boolean()
+  def wants_nothing?(text), do: only?(text, @no) or only?(text, @beside)
 
-  One ring too many is better than one too few. So for more sleep, each word counts that can mean it, and a "stop" counts only when
-  they say nothing else.
-  """
-  @spec after_a_ring(String.t()) :: :snooze | :stop | nil
-  def after_a_ring(text) do
-    said = words(text)
-
-    cond do
-      only?(text, @stops) -> :stop
-      Enum.any?(said, &(&1 in @wakes)) -> nil
-      Enum.any?(said, &(&1 in @sleeps)) -> :snooze
-      true -> nil
-    end
-  end
-
-  @doc """
-  The same for words that mean nothing to Claude.
-
-  Who has just woken up speaks softly, and "Snooze" can become a word like "Smooth" on its way to text. They hear no answer then, and
-  sleep on. So up to three such words are a wish for more sleep too. Somebody who wants nothing says so, eg "Never mind" or "Thanks".
-  """
-  @spec perhaps_after_a_ring(String.t()) :: :snooze | :stop | nil
-  def perhaps_after_a_ring(text) do
-    said = words(text)
-
-    cond do
-      what = after_a_ring(text) -> what
-      Enum.any?(said, &(&1 in @wakes)) or only?(text, @no) or only?(text, @beside) -> nil
-      length(said) in 1..3 -> :snooze
-      true -> nil
-    end
-  end
-
-  defp only?(text, these) do
+  @doc "Whether a person says one of these, and nothing else but the name of Orac or a word like \"please\"."
+  @spec only?(String.t(), these :: [String.t()]) :: boolean()
+  def only?(text, these) do
     parts =
       text |> with_name() |> words() |> parts(phrases(these: these, beside: ["please" | @beside]))
 

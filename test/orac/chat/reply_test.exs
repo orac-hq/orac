@@ -186,67 +186,12 @@ defmodule Orac.Chat.ReplyTest do
         do: assert({text, Reply.again?(text)} == {text, false})
   end
 
-  describe "after the ring of an alarm, when Claude does not answer" do
-    test "success: each word for more sleep counts" do
-      for text <- [
-            "Snooze.",
-            "Five more minutes",
-            "Let me sleep a bit longer, please",
-            "Wake me again later",
-            "I don't want to get up. One more minute!"
-          ],
-          do: assert({text, Reply.after_a_ring(text)} == {text, :snooze})
-    end
+  test "success: who wants nothing says so, or says nothing at all of it" do
+    for text <- ["Never mind.", "No, thanks", "Thank you, Orac", "Thanks"],
+        do: assert({text, Reply.wants_nothing?(text)} == {text, true})
 
-    test "success: a stop counts when they say nothing else" do
-      for text <- [
-            "Stop.",
-            "Oh, stop it, please",
-            "Cancel the alarm",
-            "Alright, stop.",
-            "Hey Orac, stop.",
-            "Turn it off. Thank you",
-            "Cancel the snooze"
-          ],
-          do: assert({text, Reply.after_a_ring(text)} == {text, :stop})
-    end
-
-    # Else they sleep on, and nothing rings.
-    test "success: up to three words that nobody understands are a wish for more sleep" do
-      for {text, what} <- [
-            {"Smooth.", :snooze},
-            {"The snows, please", :snooze},
-            {"Stop it", :stop},
-            {"Five more minutes", :snooze}
-          ],
-          do: assert({text, Reply.perhaps_after_a_ring(text)} == {text, what})
-    end
-
-    test "invariant: words that want nothing, and words to somebody else, are none" do
-      for text <- [
-            "Never mind.",
-            "No, thanks",
-            "Thank you, Orac",
-            "Thank you, Orak",
-            "Radio off",
-            "Can you pass me the towel?",
-            ""
-          ],
-          do: assert({text, Reply.perhaps_after_a_ring(text)} == {text, nil})
-    end
-
-    # Else the second ring does not come, and the person oversleeps.
-    test "invariant: a stop of something else is none for the alarm" do
-      for text <- [
-            "Stop the music",
-            "Turn the TV off",
-            "Cancel the timer",
-            "Turn it off, I can't sleep any longer",
-            "Good morning",
-            ""
-          ],
-          do: assert({text, Reply.after_a_ring(text)} == {text, nil})
-    end
+    for text <- ["Smooth.", "No, the lamp", "Stop the music", "Yes"],
+        do: assert({text, Reply.wants_nothing?(text)} == {text, false})
   end
 
   test "success: after a question about several rooms, \"both\" is a yes too" do

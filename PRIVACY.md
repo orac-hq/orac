@@ -39,6 +39,7 @@ This goes there only when Claude needs it for your message. It then stays in tha
 - the weather forecast, without the name of your town
 - what is on your shopping list
 - your timers, and your alarms with their rooms
+- that an alarm has just rung beside you, without its time and its room. This goes there only by voice, in the first 15 minutes, and only when your words can mean more sleep, eg "Ten more"
 
 This never goes there:
 

@@ -1448,6 +1448,203 @@ defmodule Orac.VoiceTest do
       assert [%{snooze?: true}] = Alarms.Server.book(context.alarms).alarms
     end
 
+    # Claude cannot see that one has rung, and nobody can know all words of somebody who is half asleep.
+    test "success: with words that can mean more sleep, Claude hears that an alarm has just rung",
+         context do
+      hear(context, "Ten more")
+      claude = asked()
+      assert [_house, %{text: "Ten more"}] = last_message(claude).content
+      answers(claude, "Ten more of what?")
+      heard()
+
+      rings(context)
+      hear(context, "Ten more")
+      claude = asked()
+      assert [_house, %{text: note}, %{text: "Ten more"}] = last_message(claude).content
+      assert note =~ "An alarm has just rung beside the person"
+      calls(claude, [alarm_call("snooze", %{"minutes" => 10})])
+      assert heard() == {:says, "It rings again in ten minutes."}
+    end
+
+    # The time is for the new alarm, or for the timer.
+    test "success: right after a question of Claude, \"Ten\" is the answer to it, and no wish for more sleep",
+         context do
+      rings(context)
+
+      for {order, question, answer} <- [
+            {"Set an alarm for tomorrow.", "At what time?", "Ten."},
+            {"Set a timer.", "For how long?", "Ten minutes."}
+          ] do
+        hear(context, order)
+        answers(asked(), question)
+        assert {order, heard()} == {order, {:says, question}}
+
+        hear(context, answer)
+        claude = asked()
+        assert [_house, %{text: ^answer}] = last_message(claude).content
+        ends(claude, {:error, :no_internet})
+        assert {answer, heard()} == {answer, {:trouble, "Claude cannot be reached."}}
+      end
+
+      assert Alarms.Server.book(context.alarms).alarms == []
+    end
+
+    # The next alarm can have rung since the question.
+    test "success: after half a minute with no answer, \"Ten more\" is a wish for more sleep again",
+         context do
+      clock = start_supervised!({Agent, fn -> ~N[2026-02-03 20:00:00] end})
+      now = fn -> Agent.get(clock, & &1) end
+      stop_supervised!(Chat.Server)
+      start_chat(context.chat, house: context.house, alarms: context.of_alarms, now: now)
+      rings(context)
+
+      for {seconds, notes} <- [{30, 0}, {31, 1}] do
+        hear(context, "Set an alarm for tomorrow.")
+        answers(asked(), "At what time?")
+        heard()
+        Agent.update(clock, &NaiveDateTime.add(&1, seconds))
+        hear(context, "Ten more")
+        claude = asked()
+        assert {seconds, length(last_message(claude).content) - 2} == {seconds, notes}
+        ends(claude, {:error, :no_internet})
+        heard()
+      end
+    end
+
+    test "failure: a timer that Claude only speaks of lets nothing ring again, with no Claude too",
+         context do
+      rings(context)
+
+      for text <- ["Set a timer for ten minutes.", "Remind me in ten minutes to feed the cat."] do
+        hear(context, text)
+        for _twice <- 1..2, do: answers(asked(), "Timer set for ten minutes.")
+        assert {text, heard()} == {text, {:trouble, "Orac could not answer that."}}
+
+        hear(context, text)
+        ends(asked(), {:error, :no_internet})
+        assert {text, heard()} == {text, {:trouble, "Claude cannot be reached."}}
+      end
+
+      assert Alarms.Server.book(context.alarms).alarms == []
+    end
+
+    @tag in_house: [rooms: @barn_rooms]
+    test "success: after a ring, the answer to something else is the one that Claude gives",
+         context do
+      for {entity, report} <- barn_reports(), do: say(context.house, {:state, entity, report})
+      _rooms = House.rooms(context.house)
+      rings(context)
+
+      hear(context, "Turn on the ceiling light for ten minutes")
+      calls(asked(), [turns("ceiling", "power_on")])
+      goes_on(context, "light.barn_ceiling")
+      assert heard() == {:says, "Ceiling on."}
+
+      hear(context, "Will it rain later?")
+      calls(asked(), [{"weather", %{}}])
+      gives_weather()
+      answers(asked(), "Yes, until nine.")
+      assert heard() == {:says, "Yes, until nine."}
+      assert Alarms.Server.book(context.alarms).alarms == []
+    end
+
+    # Then nobody can let it ring again either, and a sleepy person has to hear that.
+    @tag :capture_log
+    test "failure: when nobody can say whether an alarm has rung, nobody hears \"Sleep well!\"",
+         context do
+      rings(context)
+      :sys.suspend(context.alarms)
+      hear(context, "Ten more")
+      let_pass(context.chat, 4_000)
+
+      for _twice <- 1..2 do
+        claude = asked()
+        refute inspect(last_message(claude)) =~ "has just rung"
+        answers(claude, "Sleep well!")
+        let_pass(context.chat, 4_000)
+      end
+
+      assert heard() == {:says, "The alarm may not be set."}
+      :sys.resume(context.alarms)
+    end
+
+    @tag :capture_log
+    @tag in_house: [rooms: @barn_rooms]
+    test "failure: a lamp goes on then, and they hear that the alarm may not ring", context do
+      for {entity, report} <- barn_reports(), do: say(context.house, {:state, entity, report})
+      _rooms = House.rooms(context.house)
+      rings(context)
+      :sys.suspend(context.alarms)
+      hear(context, "Turn on the ceiling light, I need a little more sleep")
+      let_pass(context.chat, 4_000)
+      says_and_calls(asked(), "Sleep well!", [turns("ceiling", "power_on")])
+      let_pass(context.chat, 4_000)
+      goes_on(context, "light.barn_ceiling")
+      answers(asked(), "Sleep well!")
+      let_pass(context.chat, 4_000)
+      assert heard() == {:says, "Ceiling on. The alarm may not be set."}
+      :sys.resume(context.alarms)
+    end
+
+    @tag :capture_log
+    test "failure: when the alarms are away, a sleepy person hears that too", context do
+      rings(context)
+      stop_supervised!(Alarms.Server)
+      hear(context, "Ten more")
+      for _twice <- 1..2, do: answers(asked(), "Sleep well!")
+      assert heard() == {:says, "The alarm may not be set."}
+    end
+
+    # The lamp shows by itself, and a ring that is missing does not.
+    @tag :capture_log
+    @tag in_house: [rooms: @barn_rooms]
+    test "failure: when Claude forgets it beside a lamp, twice, it rings again too", context do
+      for {entity, report} <- barn_reports(), do: say(context.house, {:state, entity, report})
+      lamp = turns("ceiling", "power_on")
+      rings(context)
+
+      for {said, forgets_it_again, words} <- [
+            {"Turn on the ceiling light, I need a little more sleep", &answers(&1, "Sleep well!"),
+             "It rings again in nine minutes."},
+            {"Turn on the ceiling light, and snooze for half an hour",
+             &says_and_calls(&1, "Sleep well!", [lamp]), "It rings again in 30 minutes."}
+          ] do
+        off = switched("light.barn_ceiling", "off")
+        say(context.house, {:state, "light.barn_ceiling", off})
+        _rooms = House.rooms(context.house)
+        hear(context, said)
+        says_and_calls(asked(), "Sleep well!", [lamp])
+        goes_on(context, "light.barn_ceiling")
+        forgets_it_again.(asked())
+        assert {said, heard()} == {said, {:says, "Ceiling on. " <> words}}
+        assert [%{snooze?: true}] = Alarms.Server.book(context.alarms).alarms
+      end
+    end
+
+    @tag :capture_log
+    @tag in_house: [rooms: @barn_rooms]
+    test "failure: with no Claude after the lamp, it rings again too", context do
+      for {entity, report} <- barn_reports(), do: say(context.house, {:state, entity, report})
+      _rooms = House.rooms(context.house)
+      rings(context)
+      hear(context, "Turn on the ceiling light, I need a little more sleep")
+      calls(asked(), [turns("ceiling", "power_on")])
+      goes_on(context, "light.barn_ceiling")
+      ends(asked(), {:error, :no_internet})
+
+      assert heard() ==
+               {:trouble, "Ceiling on. It rings again in nine minutes. Claude cannot be reached."}
+
+      # Claude knows of what it has done itself.
+      hear(context, "Good morning")
+      messages = asked().request.messages
+
+      assert Enum.any?(
+               messages,
+               &match?(%{role: "assistant", content: [%{"name" => "press_keys"}]}, &1)
+             )
+    end
+
     test "success: Claude hears of that with the next message, as of a call of its own",
          context do
       rings(context)
@@ -1578,6 +1775,31 @@ defmodule Orac.VoiceTest do
       assert [%{role: "user"}] = messages
     end
 
+    # Claude takes that for a word to somebody else, and says nothing.
+    test "success: so does a whole sentence, when it is the first one after the ring", context do
+      rings(context)
+
+      for {text, answer} <- [
+            {"I'd rather miss the bus than get up now.", "It rings again in nine minutes."},
+            {"I'm not tired.", ""},
+            {"Can you pass me the towel?", ""}
+          ] do
+        hear(context, text)
+        answers(asked(), "-")
+        assert {text, heard()} == {text, {:says, answer}}
+      end
+
+      hear(context, "Turn it down.")
+      answers(asked(), "Which one do you mean?")
+      heard()
+
+      for _twice <- 1..2 do
+        hear(context, "I'd rather miss the bus than get up now.")
+        answers(asked(), "-")
+        assert heard() == {:says, ""}
+      end
+    end
+
     # Nobody has said then that these words mean nothing.
     test "invariant: with no Claude, other words right after a ring let nothing ring again",
          context do
@@ -1588,7 +1810,7 @@ defmodule Orac.VoiceTest do
       assert Alarms.Server.book(context.alarms).alarms == []
     end
 
-    test "invariant: with no ring, from a phone, or with more words, such a sentence gets no answer",
+    test "invariant: with no ring, from a phone, or for a question, such a sentence gets no answer",
          context do
       hear(context, "Smooth.")
       answers(asked(), "-")
@@ -1835,13 +2057,25 @@ defmodule Orac.VoiceTest do
     test "invariant: before a person asks for the alarms, Claude hears nothing of them",
          context do
       rings(context)
-      hear(context, "What time is it?")
-      %{request: request} = claude = asked()
 
-      refute inspect(request.messages, limit: :infinity, printable_limit: :infinity) =~ ~r/alarm/i
+      for text <- [
+            "What time is it?",
+            "Good morning",
+            "Will it rain later today?",
+            "Set a timer for ten minutes.",
+            "Turn on the lamp for ten minutes",
+            "Turn on the lamp, I'll be down in five minutes"
+          ] do
+        hear(context, text)
+        %{request: request} = claude = asked()
 
-      answers(claude, "Nine o'clock.")
-      heard()
+        refute inspect(request.messages, limit: :infinity, printable_limit: :infinity) =~
+                 ~r/alarm/i
+
+        # The next one is the first of this conversation too, because Claude has answered none.
+        ends(claude, {:error, :no_internet})
+        assert {text, heard()} == {text, {:trouble, "Claude cannot be reached."}}
+      end
     end
 
     # An alarm of the puck has rung a moment ago.
@@ -2877,6 +3111,29 @@ defmodule Orac.VoiceTest do
       answers(asked(), "It is nine o'clock.")
       not_done = "Orac did not set the alarm to ring again in ten minutes."
       assert heard() == {:says, not_done <> " It is nine o'clock."}
+    end
+
+    # Then nothing of an answer is done, whatever is in it.
+    @tag :capture_log
+    test "success: it says so too when Claude has answered, and the app still looks for a ring",
+         context do
+      :sys.suspend(context.alarms)
+      speaker = speak(context, "Put milk on the list, and give me ten more minutes")
+      until(:thinking)
+      let_pass(context.chat, 4_000)
+      claude = asked()
+      answered = Process.monitor(claude.pid)
+      calls(claude, [list(%{"add" => ["Milk"]})])
+      assert_receive {:DOWN, ^answered, _, _pid, _reason}
+      let_pass(context.chat, 0)
+      hang_up(speaker)
+      :sys.resume(context.alarms)
+
+      hear(context, "What time is it?")
+      answers(asked(), "It is nine o'clock.")
+
+      assert heard() ==
+               {:says, "Orac did not put Milk on the shopping list. It is nine o'clock."}
     end
 
     @heater plans(%{

@@ -10,10 +10,13 @@ defmodule Orac.Chat.OnlyWords do
   only words come again, the person hears that Orac could not do it.
 
   Claude can also leave it open, eg "In the morning or in the evening?" or "I can't do that". Then nobody counts on anything, and the
-  person hears it at once. The words are English here, as those of the app are.
+  person hears it at once. But who wants more sleep right after a ring hears no question, and no answer at all. So there, nothing counts
+  but a call, and in the end the app lets the alarm ring again itself.
+
+  The words are English here, as those of the app are.
   """
 
-  alias Orac.Chat.{Call, Order, Reply, Sentence, Turn}
+  alias Orac.Chat.{AfterARing, Call, Order, Reply, Sentence, Turn}
   alias Orac.Chat.Order.Lengths
   alias Orac.House.Room
 
@@ -58,6 +61,10 @@ defmodule Orac.Chat.OnlyWords do
                  "(?:mon|tues|wednes|thurs|fri|satur|sun)days?"
   @a_time ~r/\b(?:#{@day_or_time})\b/
 
+  # Claude lets somebody sleep on, or believes that it does.
+  @more_minutes "(?:more|extra|few) minutes|minutes (?:more|longer|extra)"
+  @lets_sleep ~r/\b(?:sleep|snooz(?:e|ing)|doze|nap|lie in|(?:some|more|your|extra) rest|rest (?:a|up|well)|#{@more_minutes})\b/
+
   # The app says these itself after a call. So Claude never has a reason to. A bell rings too, and an alarm for smoke is another thing.
   @wake_you "(?:wake|remind) you"
   @wakes_you ~r/\b(?:i|ill|we|well|it|itll|orac)\b.* #{@wake_you}\b|\b#{@wake_you}\b.* (?:at|in|every|each|tomorrow)\b/
@@ -85,8 +92,10 @@ defmodule Orac.Chat.OnlyWords do
   - `:goes_out`: the person hears it.
   - `:goes_back`: Claude gets it back.
   - `:not_done`: Claude had it back already, and the person would still count on something that nobody has done.
+  - `:ring_again`: the same for more sleep, right after a ring. The app can do that itself.
+  - `:did_it_ring?`: that depends on whether an alarm has just rung beside the person (`rang?`), and nobody has looked yet.
   """
-  @type what_now :: :goes_out | :goes_back | :not_done
+  @type what_now :: :goes_out | :goes_back | :not_done | :ring_again | :did_it_ring?
 
   # What a piece of an answer says. A `:small` one can mean anything, eg "OK".
   @typep says :: :asks | :cannot | :nothing | :tells | :small
@@ -101,15 +110,26 @@ defmodule Orac.Chat.OnlyWords do
   @spec what_now(Turn.t(), [Room.t()]) :: what_now()
   def what_now(%{person: {:page, _room_id}}, _rooms), do: :goes_out
 
+  def what_now(%{rang?: nil} = turn, rooms) do
+    case Enum.uniq(for rang? <- [true, false], do: what_now(%{turn | rang?: rang?}, rooms)) do
+      [what_now] -> what_now
+      _it_depends -> :did_it_ring?
+    end
+  end
+
   def what_now(turn, rooms) do
     pieces = pieces(turn.text)
     said = turn.said |> Sentence.without_name() |> in_words()
 
-    case {missing(turn, said, pieces, rooms), turn.sent_back?} do
-      {nil, _sent_back?} -> :goes_out
-      {_a_call, false} -> if at_once?(turn, pieces), do: :goes_out, else: :goes_back
-      {:perhaps, true} -> :goes_out
-      {:sure, true} -> if in_the_end?(turn, pieces), do: :goes_out, else: :not_done
+    if sleeps_on?(turn, said, pieces) do
+      if turn.sent_back?, do: :ring_again, else: :goes_back
+    else
+      case {missing(turn, said, pieces, rooms), turn.sent_back?} do
+        {nil, _sent_back?} -> :goes_out
+        {_a_call, false} -> if at_once?(turn, pieces), do: :goes_out, else: :goes_back
+        {:perhaps, true} -> :goes_out
+        {:sure, true} -> if in_the_end?(turn, pieces), do: :goes_out, else: :not_done
+      end
     end
   end
 
@@ -145,10 +165,21 @@ defmodule Orac.Chat.OnlyWords do
   # "There is no school tomorrow, but I will wake you at seven" has two pieces, and the first one says nothing of an alarm.
   @spec pieces(String.t()) :: [{says(), words :: String.t()}]
   defp pieces(text) do
-    for [sentence] <- Regex.scan(~r/[^.!?…\n]+[.!?…]*/u, text),
-        piece <- in_pieces(sentence),
-        do: piece
+    pieces =
+      for [sentence] <- Regex.scan(~r/[^.!?…\n]+[.!?…]*/u, text),
+          piece <- in_pieces(sentence),
+          do: piece
+
+    {before, behind} = Enum.split_while(pieces, &(not asks_when?(&1)))
+    before ++ Enum.reject(behind, &waits_for_a_time?/1)
   end
+
+  # Behind "What time do you need to get up?", an "I'll set an alarm for it" says nothing more.
+  defp asks_when?({says, words}),
+    do: says == :asks and words =~ ~r/\b(?:what time|when|how long)\b/
+
+  defp waits_for_a_time?({says, words}),
+    do: says != :asks and words =~ @will and not (words =~ @a_time or words =~ @wakes_you)
 
   defp in_pieces(sentence) do
     words = in_words(sentence)
@@ -177,6 +208,33 @@ defmodule Orac.Chat.OnlyWords do
     end
   end
 
+  # ---- More sleep
+
+  # Right after a ring, eg "I need a little more sleep". Nobody can know all words for that. So when Claude has called nothing, its own
+  # words count too, eg "Sleep well!" after "My head hurts".
+  defp sleeps_on?(%{rang?: true, called: called} = turn, said, pieces) do
+    not Turn.changed_a_ring?(turn) and
+      (wants_more_sleep?(turn) or
+         (called == [] and Enum.any?(pieces, &lets_sleep?/1) and
+            not about_something_else?(turn, said)))
+  end
+
+  defp sleeps_on?(_no_ring, _said, _pieces), do: false
+
+  # Nobody knows here whether the ring came before the last words of this conversation. So with other words before it, "Ten more" is a
+  # wish only when Claude takes it for one.
+  defp wants_more_sleep?(%{place: :first, before: before, said: said} = turn) do
+    first? = before == [] or just_before(turn) in [:a_call, :a_question]
+    AfterARing.wish(said, if(first?, do: :first, else: :later)) == :snooze
+  end
+
+  defp wants_more_sleep?(turn), do: AfterARing.wish(turn.said, turn.place) == :snooze
+
+  defp lets_sleep?({says, words}), do: says in [:tells, :small] and words =~ @lets_sleep
+
+  defp about_something_else?(turn, said),
+    do: Order.only_asks?(turn.said) or said =~ @only_thanks or ordered?(turn, said)
+
   # ---- What is missing
 
   # `:sure` is for a person who counts on a call that is not there. With `:perhaps`, the words can also be true.
@@ -189,7 +247,7 @@ defmodule Orac.Chat.OnlyWords do
     it_rings? = Enum.any?(news, &(&1 =~ @wakes_you or &1 =~ @rings or &1 =~ @a_ring))
 
     cond do
-      (ordered?(turn, said) and not changed?(turn)) or still_hot?(turn, rooms) ->
+      (ordered?(turn, said) and not Turn.changed_a_ring?(turn)) or still_hot?(turn, rooms) ->
         :sure
 
       looked?(turn) ->
@@ -222,21 +280,14 @@ defmodule Orac.Chat.OnlyWords do
 
   defp looked?(turn), do: Enum.any?(turn.called, &(&1.act in [:alarm, :timer]))
 
-  defp changed?(turn),
-    do: Enum.any?(turn.called, &(&1.act in [:alarm, :timer] and Call.out_of_sight?(&1)))
-
   defp ordered?(turn, said) do
-    Enum.any?(turn.orders, &for_a_ring?(&1, turn.rang?)) or sleeps_on?(turn) or
-      begins_one?(turn, said) or goes_on_with_one?(turn, said)
+    Enum.any?(turn.orders, &for_a_ring?/1) or begins_one?(turn, said) or
+      goes_on_with_one?(turn, said)
   end
 
   # With no ring, there is nothing to snooze.
-  defp for_a_ring?({:alarm, %{do: [:snooze]}, _wish}, rang?), do: rang?
-  defp for_a_ring?(order, _rang?), do: elem(order, 0) in [:alarm, :timer]
-
-  # Right after a ring, eg "I need a little more sleep".
-  defp sleeps_on?(%{rang?: rang?, said: said}),
-    do: rang? and Reply.after_a_ring(said) == :snooze and not Order.only_asks?(said)
+  defp for_a_ring?({:alarm, %{do: [:snooze]}, _wish}), do: false
+  defp for_a_ring?(order), do: elem(order, 0) in [:alarm, :timer]
 
   # The strict reader knows no new timer, and it gives up at each word that it does not know. But "Remind me to buy milk" has no time, so
   # a line on the shopping list does it too.

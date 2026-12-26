@@ -17,7 +17,7 @@ defmodule Orac.Chat.Order do
   """
 
   alias Orac.{Alarms, Timers}
-  alias Orac.Chat.{Call, Reply, Sentence}
+  alias Orac.Chat.{AfterARing, Call, Sentence}
   alias Orac.Chat.Order.{Alarm, Lengths, Names, Reader, Timer, Words}
   alias Orac.House.{Key, Room}
 
@@ -80,7 +80,7 @@ defmodule Orac.Chat.Order do
   - An alarm that has just rung beside them can always ring again. But the minutes count only when they have said them. With none, these
     are the usual ones.
   - It rings no more only after a "stop". And when they want to sleep longer, it rings again, also when Claude wants to stop it
-    (`Orac.Chat.Reply.after_a_ring/1`).
+    (`Orac.Chat.AfterARing.likely/1`).
   """
   @spec in_any_words(Call.t(), said :: String.t()) :: Call.t() | nil
   def in_any_words(
@@ -97,7 +97,7 @@ defmodule Orac.Chat.Order do
   end
 
   def in_any_words(%{act: :alarm, alarm: %{do: :stop} = wish} = call, said) do
-    if what = Reply.after_a_ring(said), do: %{call | alarm: %{wish | do: what, room: nil}}
+    if what = AfterARing.likely(said), do: %{call | alarm: %{wish | do: what, room: nil}}
   end
 
   def in_any_words(_another_call, _said), do: nil
@@ -263,6 +263,13 @@ defmodule Orac.Chat.Order do
     do: plain_snooze(alarm, true, text)
 
   def snooze(_other_orders, _text), do: nil
+
+  @doc "The minutes of a snooze that can stand beside other orders, or `:usual`."
+  @spec minutes_of_a_snooze([t()]) :: pos_integer() | :usual
+  def minutes_of_a_snooze(orders) do
+    minutes = for {:alarm, %{do: [:snooze], minutes: minutes}, _wish} <- orders, do: minutes
+    List.first(minutes) || :usual
+  end
 
   defp plain_snooze(%{do: [:snooze], day: nil, rooms: [nil | _here]} = alarm, timer?, text) do
     parts = text |> Sentence.without_name() |> Sentence.plain() |> String.split(@parts)

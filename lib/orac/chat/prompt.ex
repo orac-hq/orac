@@ -736,6 +736,22 @@ defmodule Orac.Chat.Prompt do
     ]
   end
 
+  @doc """
+  What Claude hears in front of words that can mean more sleep, when an alarm has just rung beside the person.
+
+  It says when somebody gets up. So it goes with no other words, and it has no time.
+  """
+  @spec rang() :: [map()]
+  def rang do
+    [
+      from_the_app(
+        "An alarm has just rung beside the person, so they can still be half asleep. When they want more time, in any words, eg " <>
+          "\"Ten more\" or \"Not yet\", call alarm with snooze at once, and ask nothing. A question or an order for something else " <>
+          "has nothing to do with that alarm."
+      )
+    ]
+  end
+
   @doc "What Claude hears after an answer in which a call stood as words (`Orac.Chat.Turn.written_call?/1`)."
   @spec written_call() :: [map()]
   def written_call do
