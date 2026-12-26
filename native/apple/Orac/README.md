@@ -92,7 +92,7 @@ open Orac.xcodeproj
 
 In Xcode, choose `My Mac` or a simulator, and push Run. The app looks for an Orac at home. After three seconds with no answer, it also shows a field for an address. For the made-up house on the same Mac, type `localhost:4640`. Without a number, the app takes the port 4650, as an installed Orac has it.
 
-`App` has the app, `Keys` has the keys outside it, and `Shared` has what both need. A new file is in the project after the next `xcodegen generate`.
+`App` has the app, `Keys` has the keys outside it, and `Shared` has what both need. Xcode finds a new file in these folders by itself. After a change of `project.yml`, also one that comes with a `git pull`, run `xcodegen generate` again.
 
 ## Run its tests
 

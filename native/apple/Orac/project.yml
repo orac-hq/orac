@@ -6,6 +6,8 @@ options:
     iOS: "26.0"
     macOS: "26.0"
   xcodeVersion: "27.2"
+  # Xcode itself looks what is in the folders below. So a new file is in the project at once.
+  defaultSourceDirectoryType: syncedFolder
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -43,10 +45,9 @@ targets:
     supportedDestinations: [iOS, macOS]
     templates: [Shared]
     sources:
-      - path: App
-        excludes: [Settings.bundle]
+      - App
       # A Mac has no such settings. The app has a menu for them there.
-      - path: App/Settings.bundle
+      - path: Settings.bundle
         destinationFilters: [iOS]
     dependencies:
       - target: Keys

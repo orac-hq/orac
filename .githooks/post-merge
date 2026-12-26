@@ -1,0 +1,8 @@
+#!/bin/sh
+# Xcode's project is not in git, because XcodeGen makes it from project.yml. When a pull has changed that file, this makes the
+# project again.
+cd native/apple/Orac || exit 0
+if [ -d Orac.xcodeproj ] && [ project.yml -nt Orac.xcodeproj/project.pbxproj ]; then
+  xcodegen generate --quiet || echo 'project.yml has changed. Run this: (cd native/apple/Orac && xcodegen generate)'
+fi
+exit 0

@@ -45,7 +45,7 @@ final class SameTests: XCTestCase {
   }
 
   func testThePhoneAndTheMacHaveTheSameSwitch() throws {
-    let file = try Data(text("native/apple/Orac/App/Settings.bundle/Root.plist").utf8)
+    let file = try Data(text("native/apple/Orac/Settings.bundle/Root.plist").utf8)
     let settings = try PropertyListSerialization.propertyList(from: file, format: nil)
     let switches = (settings as? [String: [[String: Any]]])?["PreferenceSpecifiers"]
     XCTAssertEqual(switches?.map { $0["Key"] as? String }, [Talk.yes])
