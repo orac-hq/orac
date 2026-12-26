@@ -28,7 +28,7 @@ There is no release yet, so each fix goes into `main`. After the first release, 
 
 **But a plug or a switch can open a gate or a garage, and Orac cannot know that.** What Home Assistant calls an outlet works from the start. Any other switch does nothing until an administrator has said what it is. With the answer `It opens a door or a gate`, it is only on the page `Files`, and Claude does not see it. So give that answer before anybody pushes its tile.
 
-**A web page can hold a hidden order for Claude, or an offer to you,** eg "Shall I turn on the heater?" So the Claude that searches the web has no keys, and it knows nothing about your home. By voice, the Claude with the keys gets no word of the answer. In the chat, it gets only the answer. Orac then asks you before it pushes anything for you, and before it changes your shopping list or an alarm. Later in the same chat, it also asks when your message does not name the thing. An answer can have links, and a link can take words of your chat to its site. Orac opens none of them by itself, and it shows no picture from an answer.
+**A web page can hold a hidden order for Claude, or an offer to you,** eg "Shall I turn on the heater?" So the Claude that searches the web has no keys, and it knows nothing about your home. By voice, the Claude with the keys gets no word of the answer. In the chat, it gets only the answer. Orac then asks you before it pushes anything for you, and before it changes your shopping list or an alarm. Later in the same chat, it also asks when your message does not name the thing. An answer can have links, and a link can take words of your chat to its site. Behind the name of each link stands its site, eg "times and prices (museum.example.org)". So you see where a link goes before you push it. Orac opens none of them by itself, and it shows no picture from an answer.
 
 **Apart from your Home Assistant, Orac talks only to Anthropic,** and only when it has your key for Claude. [Privacy](PRIVACY.md#what-goes-to-anthropic) says what goes there, and how long it stays. Orac sends nothing to the people who make it, and its pages load nothing from another site.
 
@@ -69,6 +69,7 @@ Report each of these in private:
 - Somebody who is no administrator of Home Assistant changes a file of your house on Orac's page, or gives a device a room there.
 - The log or an error shows one of your secrets, what you typed or said, your chat, or the time of an alarm.
 - A text that Claude reads, eg the name of a device or a web page, makes Claude push a key that nobody asked for.
+- A link in an answer opens another site than the one that stands there.
 - Something goes to Anthropic that [Privacy](PRIVACY.md#what-goes-to-anthropic) does not name, eg the address of your house.
 - Orac sends something to a lock, a door, a garage, a gate, a valve, a burglar alarm or a camera.
 
