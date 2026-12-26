@@ -200,8 +200,13 @@ defmodule Orac.Phones.Server do
     phone = %{id: code.phone, name: code.name, key: key, came: came}
     codes = for one <- state.codes, do: if(one == code, do: %{code | key: key}, else: one)
 
-    before = for %{id: id, key: ^key} <- state.phones, do: id
-    left = without(%{state | codes: codes}, [was | before])
+    # Only the phone says which one it was, and an administrator gives the names. So that counts for an entry with the same name.
+    before =
+      for one <- state.phones,
+          one.key == key or (one.id == was and one.name == code.name),
+          do: one.id
+
+    left = without(%{state | codes: codes}, before)
     new = %{left | phones: left.phones ++ [phone]}
     keep(state, new, {:ok, phone.id}, "A phone is trusted now")
   end

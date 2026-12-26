@@ -63,6 +63,9 @@ defmodule Orac.Phones do
   With `:code`, it does not know a code that is open, or something in the request does not fit. With `:used`, another phone has used that
   code. The phone that has used it gets its id once more, because the first answer can get lost. With `:not_kept`, the disk takes nothing
   now, so nothing has changed.
+
+  A phone that was on the list before says so with `was`. It takes the place of that entry when an administrator has given both the same
+  name. Else both stay on the list.
   """
   @spec trust(house :: String.t(), request(), GenServer.server()) ::
           {:ok, id :: String.t()} | {:error, :code | :used | :not_kept}

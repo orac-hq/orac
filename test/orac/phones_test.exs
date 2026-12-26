@@ -187,7 +187,7 @@ defmodule Orac.PhonesTest do
     end
 
     test "success: a phone that comes back takes the place of its entry of before", context do
-      {first, id} = trusted(context, "Anna's old name")
+      {first, id} = trusted(context, "Anna's iPhone")
       {_ben, other} = trusted(context, "Ben's iPhone")
       number = number(context, id)
 
@@ -197,6 +197,24 @@ defmodule Orac.PhonesTest do
 
       assert [%{id: ^other}, %{id: ^new, name: "Anna's iPhone"}] = Phones.all(context.server)
       assert Phones.accept(@house, answer(first, number), context.server) == {:error, :number}
+    end
+
+    # Only the phone itself says which one it was.
+    test "failure: it does not take the place of a phone with another name", context do
+      {anna, id} = trusted(context, "Anna's iPhone")
+      %{phone: new, code: code} = code(context, "Ben's iPhone")
+      request = TestPhone.trust(TestPhone.new(), @house, code, id)
+      assert Phones.trust(@house, request, context.server) == {:ok, new}
+
+      assert [%{id: ^id}, %{id: ^new}] = Phones.all(context.server)
+      assert {:ok, _order, ^id} = accept(context, anna, id)
+    end
+
+    test "failure: it does not end the code of a phone that has not come yet", context do
+      [first, second] = for _code <- 1..2, do: code(context)
+      request = TestPhone.trust(TestPhone.new(), @house, second.code, first.phone)
+      assert Phones.trust(@house, request, context.server) == {:ok, second.phone}
+      assert trust(context, TestPhone.new(), first.code) == {:ok, first.phone}
     end
 
     # Else it would still have its trust after a `remove`.
