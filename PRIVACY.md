@@ -49,7 +49,7 @@ This never goes there:
 
 But your words and the names in your house go there as they are, eg a name with your street in it. A voice device can also take the words of a film, or of another person, for yours. Then those words go there. A room that you only hide in your browser goes there too.
 
-When Orac searches the web, Claude writes a question for that. It can have what you wrote, eg your town, but Orac adds nothing about your home. It goes to Anthropic as a message of its own, with the time, the date, your time zone and your country. Other companies search the web for Anthropic, so they can get the words of that search. [Anthropic's list](https://www.anthropic.com/subprocessors) names them.
+When Orac searches the web, Claude writes a question for that. It can have what you wrote, eg your town, and the title of what plays. Orac tells Claude to leave out the names in your home. When the question has a word from your shopping list that you have not said, the chat shows it to you and asks first. By voice, Orac asks before each search that you have not asked for. The question goes to Anthropic as a message of its own, with the time, the date, your time zone and your country. Other companies search the web for Anthropic, so they can get the words of that search. [Anthropic's list](https://www.anthropic.com/subprocessors) names them.
 
 ## What Anthropic does with it
 

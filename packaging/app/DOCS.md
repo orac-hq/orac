@@ -95,7 +95,7 @@ Orac does what you write, eg `turn the TV off`, and it answers questions, eg `do
 
 Orac knows the time and the date. For the weather, it takes the forecast of your Home Assistant. With none there, open `Settings` and `Devices & services`, push `Add integration`, and choose a weather service, eg `Meteorologisk institutt (Met.no)`.
 
-For news, opening hours and much else, Orac searches the web. The pages that it used stand below the answer. Orac does not know your town, so it asks for it when it needs it, eg for the nearest pharmacy. The question for the search then has it too.
+For news, opening hours and much else, Orac searches the web. The pages that it used stand below the answer. Orac does not know your town, so it asks for it when it needs it, eg for the nearest pharmacy. The question for the search then has it too. When that question has a word from your shopping list that you have not said, Orac shows it to you and asks first.
 
 Orac also uses the shopping list of Home Assistant, which is on its page `To-do lists`. Write eg `put milk and 6 eggs on the shopping list`, `take the bread off the list` or `what is on the shopping list`. Orac uses no other list. Is yours not there? Open `Settings` and `Devices & services`, push `Add integration`, and choose `Shopping list`.
 
