@@ -24,11 +24,11 @@ There is no release yet, so each fix goes into `main`. After the first release, 
 - **From outside, use a VPN** into your home network.
 - **Some visitors must not push keys?** Put them on a guest network, if your router keeps that network apart.
 
-**Orac sends nothing to a lock, a door, a garage, a gate, a valve, an alarm or a camera.** It starts no scene and no script either. A speaker gets only the keys of a remote, eg Pause, so nobody can make it speak through Orac. No file can change that, and Claude cannot either.
+**Orac sends nothing to a lock, a door, a garage, a gate, a valve, a burglar alarm or a camera.** It starts no scene and no script either. A speaker gets only the keys of a remote, eg Pause, so nobody can make it speak through Orac. No file can change that, and Claude cannot either.
 
 **But a plug or a switch can open a gate or a garage, and Orac cannot know that.** What Home Assistant calls an outlet works from the start. Any other switch does nothing until an administrator has said what it is. With the answer `It opens a door or a gate`, it is only on the page `Files`, and Claude does not see it. So give that answer before anybody pushes its tile.
 
-**A web page can hold a hidden order for Claude, or an offer to you,** eg "Shall I turn on the heater?" So the Claude that searches the web has no keys, and it knows nothing about your home. By voice, the Claude with the keys gets no word of the answer. In the chat, it gets only the answer. Orac then asks you before it pushes anything for you, and before it changes your shopping list. Later in the same chat, it also asks when your message does not name the thing. An answer can have links, and a link can take words of your chat to its site. Orac opens none of them by itself, and it shows no picture from an answer.
+**A web page can hold a hidden order for Claude, or an offer to you,** eg "Shall I turn on the heater?" So the Claude that searches the web has no keys, and it knows nothing about your home. By voice, the Claude with the keys gets no word of the answer. In the chat, it gets only the answer. Orac then asks you before it pushes anything for you, and before it changes your shopping list or an alarm. Later in the same chat, it also asks when your message does not name the thing. An answer can have links, and a link can take words of your chat to its site. Orac opens none of them by itself, and it shows no picture from an answer.
 
 **Apart from your Home Assistant, Orac talks only to Anthropic,** and only when it has your key for Claude. [The help of the app](packaging/app/DOCS.md#claude) says what goes there. Orac sends nothing to the people who make it, and its pages load nothing from another site.
 
@@ -56,7 +56,7 @@ If you use another name of your own, add it to the start: `LISTEN_ALL=1 PHX_HOST
 - **The login, in the file `home_assistant`:** open your user profile in Home Assistant, and then **Security**. Under **Refresh tokens**, delete the one with Orac's address. Orac's page then asks you to sign in again.
 - **Orac's own key, in the file `signing_key`:** delete the file and start Orac again. Then Orac makes a new key, and nobody is signed in for the page `Files` any more.
 
-Both files are in `~/Library/Application Support/orac` on a Mac, and in `~/.local/share/orac` on Linux. With Docker, they are in the folder `orac`, in the folder with the configuration of Home Assistant. A backup of Home Assistant can have your secrets in it, so keep it as safe as a password.
+Both files are in `~/Library/Application Support/orac` on a Mac, and in `~/.local/share/orac` on Linux. With Docker, they are in the folder `orac`, in the folder with the configuration of Home Assistant. The file `alarms.json` beside them has the times and the rooms of your alarms. A backup of Home Assistant can have your secrets in it, so keep it as safe as a password.
 
 You sign in on Home Assistant's own page, so Orac never sees your password. For the page `Files`, Orac asks Home Assistant who you are, and it gives that login back at once. Only your browser keeps your ID.
 
@@ -67,9 +67,9 @@ Report each of these in private:
 - Somebody outside your home network can see the page or push a key. That includes a web site that you have open.
 - A computer other than Orac's own and the one of Home Assistant gets in at the port of the voice.
 - Somebody who is no administrator of Home Assistant changes a file of your house on Orac's page, or gives a device a room there.
-- The log or an error shows one of your secrets, what you typed or said, or your chat.
+- The log or an error shows one of your secrets, what you typed or said, your chat, or the time of an alarm.
 - A text that Claude reads, eg the name of a device or a web page, makes Claude push a key that nobody asked for.
 - Something goes to Anthropic that [the help of the app](packaging/app/DOCS.md#claude) does not name, eg your address.
-- Orac sends something to a lock, a door, a garage, a gate, a valve, an alarm or a camera.
+- Orac sends something to a lock, a door, a garage, a gate, a valve, a burglar alarm or a camera.
 
 Everybody on your home network can use the page with no login. And a page that another site has opened takes your push after a moment. Orac works like that on purpose, so you do not need to report it.

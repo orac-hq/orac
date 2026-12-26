@@ -25,7 +25,7 @@ You need a Linux computer that is always on, with [Docker and Compose](https://d
    If you have such a file for Home Assistant already, put only the lines from `orac:` on into it, below `services:`.
 
 2. Change two lines, or three:
-   - `TZ` is [your time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). Orac takes the time from it.
+   - `TZ` is [your time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). Write it as that list does, also the capital letters. Orac takes the time from it. With a wrong name, its clock shows UTC, and it sets no alarm. When Home Assistant has another time zone, an alarm can ring at the wrong time, and Orac says so when you set it.
    - `/PATH_TO_YOUR_CONFIG` is the folder with the configuration of Home Assistant. In the lines for Home Assistant, it stands in front of `:/config`. Orac makes its own folder `orac` there, so a backup of Home Assistant has it too.
    - `HOME_ASSISTANT` stays as it is when Home Assistant runs on this same computer. If not, it is the address, eg `http://192.168.77.5:8123`. You find the number in Home Assistant, under `Settings`, `System` and `Network`. A name such as `homeassistant.local` often does not work inside Docker. If your browser opens Home Assistant only with `https`, write that address, eg `https://my-home.example.org:8123`. Orac needs a certificate there that every browser trusts, so one that you made yourself does not work.
 3. In the folder of that file, run `docker compose up --detach orac`.

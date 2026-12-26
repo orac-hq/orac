@@ -76,7 +76,7 @@ In the sidebar, each person has signed in to Home Assistant. Orac also has a pag
 
 Orac's page needs iOS or iPadOS 16.4, Chrome 111 or Firefox 128, or a later version. On a phone or a tablet with Android 7 or later, an up-to-date Chrome is new enough. An older iPhone or iPad with version 15 may work too, but nobody has tried one.
 
-Everybody on your home network can then use Orac, also a guest. They can also write to Orac, eg to read or change the shopping list, and you pay Anthropic for that. Nobody can change your files there. **Never open this port to the internet.** Turn the switch off again, and the page is closed.
+Everybody on your home network can then use Orac, also a guest. They can also write to Orac, eg to read or change the shopping list and the alarms, and you pay Anthropic for that. Nobody can change your files there. **Never open this port to the internet.** Turn the switch off again, and the page is closed.
 
 Each phone and tablet can hide rooms, and have the others in an order of its own. Push `Rooms` there, and then the cog.
 
@@ -99,11 +99,11 @@ For news, opening hours and much else, Orac searches the web. The pages that it 
 
 Orac also uses the shopping list of Home Assistant, which is on its page `To-do lists`. Write eg `put milk and 6 eggs on the shopping list`, `take the bread off the list` or `what is on the shopping list`. Orac uses no other list. Is yours not there? Open `Settings` and `Devices & services`, push `Add integration`, and choose `Shopping list`.
 
-Each message goes to Anthropic, with the names of your rooms and devices, with what is on, and with what plays or is paused. The time, the date, your time zone and your country go with it. When you ask what is playing in a room, the title and the app go there too. When you ask about the weather, the forecast goes there too, without the name of your town. What is on the shopping list goes there only when you ask what is on it, or when you want something off that Orac does not find there.
+Each message goes to Anthropic, with the names of your house, your rooms, your devices and your activities. What is on, how loud it is, and what plays or is paused go with it. So do the room that is open, the time, the date, your time zone and your country. When you ask what is playing in a room, the title and the app go there too. When you ask about the weather, the forecast goes there too, without the name of your town. What is on the shopping list goes there only when you ask what is on it, or when you want something off that Orac does not find there. The names of your timers, and the times and the rooms of your alarms, go there only when you write or say something about them.
 
 A search is a message of its own to Anthropic. It has only a question that Claude writes for it, the date, the time, your time zone and your country. Orac adds nothing about your home, and it tells Claude to leave that out of the question.
 
-A web page can hold a hidden order for Claude, or an offer to you, eg "Shall I turn on the heater?" So after a search, Orac asks you before it pushes anything for you, and before it changes the shopping list. Later in the same chat, it also asks when you do not name the thing: "Turn on the reading lamp" works at once, and after "Yes, turn it on" Orac asks. The round arrow at the top right begins a new chat, and there it works as before. Your own pushes work as always.
+A web page can hold a hidden order for Claude, or an offer to you, eg "Shall I turn on the heater?" So after a search, Orac asks you before it pushes anything for you, and before it changes the shopping list or an alarm. Later in the same chat, it also asks when you do not name the thing: "Turn on the reading lamp" works at once, and after "Yes, turn it on" Orac asks. The round arrow at the top right begins a new chat, and there it works as before. Your own pushes work as always.
 
 Anthropic says that it [deletes each message within 30 days](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), with a few exceptions. If its checks find that a message breaks its rules, it can keep that one for up to 2 years. It also says that it [trains no model with them](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training) by default. Orac itself writes no message into a file. It forgets a chat one hour after its last use, and what you said by voice after ten minutes.
 
@@ -140,6 +140,14 @@ Orac does not do what a web page offers. If you hear an offer in such an answer,
 
 Orac also sets timers, and only by voice. Say eg "Set a timer for ten minutes.", "Set a pasta timer for eight minutes.", "How long is left?", "Give the pasta two more minutes." or "Stop the timer." At the end, a voice device rings. Say "Stop", and it is quiet. A phone does not ring. It gets a message from Home Assistant's app, eg "Pasta finished" or "Ten minutes finished", so let that app show messages. That message can go through the internet. A timer can last 24 hours at most. When Home Assistant starts again, all timers are gone. Timers are new too, and nobody has tried one with a real phone or voice device yet.
 
+With a voice device, Orac also sets alarms, and the device rings at that time. Say or write it in your own words, eg "Wake me at seven.", "Wake me at half past six every weekday.", "No alarm tomorrow." or "What alarms are set?" Orac answers eg "Alarm set for seven tomorrow morning." An alarm rings on the voice device that hears you. If you sleep in another room, name that one, eg "Wake me at seven in the bedroom." With voice devices in several rooms, Orac also says in which one it rings, or it asks you. "Stop" ends the ring, as for a timer. An alarm says no words, also not for "Remind me at six to feed the cat."
+
+A change counts only for the days that you name. After "Change my alarm to nine at the weekend.", the other days stay as they are. If you name no day for an alarm that repeats, Orac asks "Only tomorrow, or each weekday?" It also asks before it changes an alarm in another room that you have not named. Without a clear answer, nothing changes.
+
+Do you want to sleep a little longer? The wake word ends the ring, but the device does not listen then. So say the wake word once more, and then "Snooze." or "Ten more minutes." Orac answers eg "It rings again in nine minutes." With no such answer, it does not ring again.
+
+An alarm rings without the internet too, and with Whisper, "Snooze." also works then. An alarm stays when Home Assistant starts again. But at its time, Orac, Home Assistant and the voice device have to run. If one of them is away then, the alarm rings as soon as all are back, up to an hour late. Until then, you can still cancel it. After that hour, it does not ring any more. Orac then tells you why, before its next answer in that room. With the volume of the device at 0, nobody hears the ring. So for a flight or an exam, set the alarm of your phone too. When you change the time zone in Home Assistant, restart Orac. Alarms are new, and nobody has tried one with a real voice device yet.
+
 Orac asks aloud before these go off:
 
 - a thing that must stay on, eg a freezer, or a plug of which nobody has said yet what it is
@@ -155,7 +163,7 @@ Orac's own words are in English, also these questions. You can speak to it in an
 
 Give your voice device an area in Home Assistant. "Turn the lights off" then means the lights of that room. Orac does not know where a phone is, so say the room there too.
 
-Orac gets only the words, and never the sound. With Whisper, the sound stays in your home. With `Home Assistant Link`, it goes to the servers of that service. Each command goes to Anthropic as a message in the chat does, with the room of the device. The names of your timers go there only when you say something about a timer. If a film wakes the device by mistake, the next words of the film go there too.
+Orac gets only the words, and never the sound. With Whisper, the sound stays in your home. With `Home Assistant Link`, it goes to the servers of that service. Each command goes to Anthropic as a message in the chat does, with the room of the device. If a film wakes the device by mistake, the next words of the film go there too.
 
 Your Home Assistant keeps some of this too. The log of Whisper has the words of each command, and no setting of Whisper leaves them out. An administrator can read them under `Settings`, `Apps`, `Whisper` and `Log`. The oldest ones go when the log of the whole system is full, and that can take months. Home Assistant also keeps the sound of each answer. Each night, Orac lets it delete what nobody has heard for 90 days. Under `Configuration`, you can change that number. It does not count for the words in the log. To delete all the sound at once, open `Settings`, `Tools` and `Actions`, choose the action `Clear TTS cache`, and push `Perform action`. A backup has neither the words nor the sound.
 
@@ -176,7 +184,7 @@ A text from before goes after 10 days. To take it out at once, open `Settings`, 
 
 ## Updates and backups
 
-Home Assistant says when there is a new version. Turn on `Create backup before updating` first. With that backup, you can go back to the old version: open `Settings`, `System` and `Backups`, and push `Show all backups`. Choose the one of Orac, and push `Restore`.
+Home Assistant says when there is a new version. Turn on `Create backup before updating` first. With that backup, you can go back to the old version: open `Settings`, `System` and `Backups`, and push `Show all backups`. Choose the one of Orac, and push `Restore`. Then ask Orac "What alarms are set?", because they are now those of the backup.
 
 A backup has your key for Claude in it. So keep a backup that you download as safe as a password.
 
