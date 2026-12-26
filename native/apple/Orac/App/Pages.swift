@@ -304,6 +304,13 @@ final class Pages: NSObject {
     tell(.leave)
   }
 
+  #if os(macOS)
+    // Nobody can trust a Mac yet.
+    private static let hasCameras = false
+  #else
+    private static let hasCameras = true
+  #endif
+
   private var known: [String] {
     get async {
       let canListen = await talk.ear.canListen
@@ -311,10 +318,7 @@ final class Pages: NSObject {
         switch word {
         case .listen: canListen
         case .houses: hasMoreHouses()
-        #if os(macOS)
-          // Nobody can trust a Mac yet.
-          case .camera: false
-        #endif
+        case .camera: Self.hasCameras
         default: true
         }
       }.map(\.rawValue)
@@ -327,6 +331,12 @@ final class Pages: NSObject {
     settings.userContentController.add(Ears(self), name: "orac")
     settings.userContentController.add(Eyes(self), contentWorld: .ofTheApp, name: "pushed")
     settings.userContentController.addUserScript(Eyes.script)
+    // Orac draws the tile of a camera only for an app that has a page for it. It has to
+    // know that before the page is there.
+    if Self.hasCameras {
+      let usual = settings.applicationNameForUserAgent.map { $0 + " " } ?? ""
+      settings.applicationNameForUserAgent = usual + "Orac (camera)"
+    }
     #if os(macOS)
       // Else Tab leads a person only from field to field, and to no key.
       settings.preferences.tabFocusesLinks = true

@@ -18,7 +18,11 @@ final class LivePicture: NSObject {
     let settings = WKWebViewConfiguration()
     settings.websiteDataStore = .nonPersistent()
     settings.mediaTypesRequiringUserActionForPlayback = []
+    // The picture stays in the app. So it goes to no TV, and into no small window over
+    // another app.
+    settings.allowsAirPlayForMediaPlayback = false
     #if os(iOS)
+      settings.allowsPictureInPictureMediaPlayback = false
       settings.allowsInlineMediaPlayback = true
     #endif
     view = WKWebView(frame: .zero, configuration: settings)
