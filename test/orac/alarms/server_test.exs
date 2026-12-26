@@ -299,22 +299,95 @@ defmodule Orac.Alarms.ServerTest do
       end
     end
 
-    # Orac does not change the volume, so only the log can say why nobody heard it.
-    test "failure: when the sound of the device is off, the log says so", context do
-      server = start(context)
-      set(server, @seven)
-      says(context, TestPuck.states(volume: 0))
-      log = TestPuck.log_of([server], fn -> pass(server, @until_seven) end)
-      assert_received {:intent, "HassStartTimer", _fields, "puck"}
-      assert log =~ "The sound of its device is off"
-    end
-
     test "success: a new device in the same room rings in place of one that is gone", context do
       new = TestPuck.device(%{device: "new puck"})
       server = start(context, devices: fn -> {:ok, [new]} end)
       set(server, @seven)
       pass(server, @until_seven)
       assert_received {:intent, "HassStartTimer", _fields, "new puck"}
+    end
+  end
+
+  describe "when the sound of the device is off" do
+    @unmute {"volume_mute", "media_player.puck", %{is_volume_muted: false}}
+    @up {"volume_set", "media_player.puck", %{volume_level: 0.6}}
+
+    test "success: it comes on, and then the alarm rings", context do
+      server = start(context)
+      set(server, @seven)
+      says(context, TestPuck.states(volume: 0, muted?: true))
+      log = TestPuck.log_of([server], fn -> pass(server, @until_seven) end)
+
+      assert went_out() == [@unmute, @up, "puck"]
+      refute log =~ "The sound of its device is off"
+    end
+
+    test "success: so it does before a ring that comes late, and before one that comes once more",
+         context do
+      server = start(context)
+      set(server, @seven)
+      says(context, TestPuck.away())
+      pass(server, @until_seven + @a_minute)
+      assert went_out() == []
+
+      says(context, TestPuck.states(here: "2026-02-04T07:01:00+00:00", volume: 0))
+      pass(server, 10_000)
+      assert went_out() == [@up, "puck"]
+
+      says(context, TestPuck.states(here: "2026-02-04T07:02:00+00:00", volume: 0))
+      pass(server, @a_minute)
+      assert went_out() == [@up, "puck"]
+    end
+
+    test "success: when it is on, only the ring goes out", context do
+      server = start(context)
+      set(server, @seven)
+      pass(server, @until_seven)
+      assert went_out() == ["puck"]
+    end
+
+    test "failure: when Home Assistant refuses a part of it, the alarm rings all the same, and the log says so",
+         context do
+      refuses = fn
+        "volume_mute" -> {:ok, %{}}
+        "volume_set" -> {:error, "This player has no volume."}
+      end
+
+      server = start(context, sound: refuses)
+      set(server, @seven)
+      says(context, TestPuck.states(volume: 0, muted?: true))
+      log = TestPuck.log_of([server], fn -> pass(server, @until_seven) end)
+      assert went_out() == [@unmute, @up, "puck"]
+      assert log =~ "The sound of its device is off"
+    end
+
+    # Else it would ring a minute late.
+    test "failure: when Home Assistant hangs there, the alarm does not wait for it", context do
+      never = fn _service ->
+        receive do
+          :never -> {:ok, %{}}
+        end
+      end
+
+      server = start(context, sound: never, patience: @a_minute)
+      set(server, @seven)
+      says(context, TestPuck.states(volume: 0))
+      capture_log(fn -> pass(server, @until_seven) end)
+      assert went_out() == [@up, "puck"]
+      assert %{rang: %DateTime{}} = Server.book(server).rings["puck"]
+    end
+
+    # What Home Assistant had to do, one after the other.
+    defp went_out do
+      receive do
+        {:service, "media_player", service, speaker, data} ->
+          [{service, speaker, data} | went_out()]
+
+        {:intent, "HassStartTimer", _fields, device} ->
+          [device | went_out()]
+      after
+        0 -> []
+      end
     end
   end
 
@@ -562,6 +635,14 @@ defmodule Orac.Alarms.ServerTest do
       refute log =~ ~r/07:00|loft/i
     end
 
+    test "success: it says that Orac has turned the sound of a device on", context do
+      server = start(context)
+      set(server, @seven)
+      says(context, TestPuck.states(volume: 0))
+      log = TestPuck.log_of([server], fn -> pass(server, @until_seven) end)
+      assert log =~ "Orac has turned on the sound of a voice device for an alarm"
+    end
+
     # With the wake word, for example. A word to Orac can come after that.
     test "success: it says once that somebody has stopped a ring, also when they did it at the device",
          context do
@@ -697,13 +778,24 @@ defmodule Orac.Alarms.ServerTest do
     test = self()
     {start, opts} = Keyword.pop(opts, :start, @evening)
     {answer, opts} = Keyword.pop(opts, :answer, fn -> {:ok, %{}} end)
+    {sound, opts} = Keyword.pop(opts, :sound, fn _service -> {:ok, %{}} end)
+
+    ask = fn
+      "get_states", %{} ->
+        {:ok, Agent.get(home, & &1)}
+
+      "call_service",
+      %{domain: domain, service: service, target: %{entity_id: entity}} = fields ->
+        send(test, {:service, domain, service, entity, fields.service_data})
+        sound.(service)
+    end
 
     of_a_test =
       [
         name: nil,
         file: file,
         devices: fn -> {:ok, [TestPuck.device()]} end,
-        ask: fn "get_states", %{} -> {:ok, Agent.get(home, & &1)} end,
+        ask: ask,
         intent: fn name, fields, device ->
           send(test, {:intent, name, fields, device})
           answer.()

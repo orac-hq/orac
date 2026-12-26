@@ -183,22 +183,44 @@ defmodule Orac.Alarms.RingTest do
     end
   end
 
-  test "success: a device with no sound says so" do
-    for {says, silent?} <- [
-          {[], false},
-          {[volume: 0], true},
-          {[volume: 0.0], true},
-          {[volume: 7.450580596923828e-9], true},
-          {[volume: 0.01], false},
-          {[muted?: true], true}
-        ],
-        do:
-          assert(
-            {says, says |> TestPuck.states() |> Ring.states() |> then(&Ring.silent?(@puck, &1))} ==
-              {says, silent?}
-          )
+  describe "the sound" do
+    @unmute {"volume_mute", "media_player.puck", %{is_volume_muted: false}}
+    @turn_up {"volume_set", "media_player.puck", %{volume_level: 0.6}}
 
-    refute Ring.silent?(@puck, %{})
+    test "success: it comes on when nobody would hear the ring, and else it stays as it is" do
+      for {says, services} <- [
+            {[], []},
+            {[volume: 0.01], []},
+            {[volume: 0], [@turn_up]},
+            {[volume: 0.0], [@turn_up]},
+            {[volume: 7.450580596923828e-9], [@turn_up]},
+            {[muted?: true], [@unmute]},
+            {[volume: 0, muted?: true], [@unmute, @turn_up]}
+          ] do
+        states = says |> TestPuck.states() |> Ring.states()
+        assert {says, Ring.sound_on(@puck, states)} == {says, services}
+        assert {says, Ring.silent?(@puck, states)} == {says, services != []}
+      end
+    end
+
+    # Nobody knows from which one the ring comes.
+    test "success: of several speakers, that goes for each one" do
+      puck = %{
+        @puck
+        | speakers: ["media_player.puck", "media_player.second", "media_player.third"]
+      }
+
+      second = %{"entity_id" => "media_player.second", "attributes" => %{"volume_level" => 0}}
+      states = Ring.states([second | TestPuck.states(muted?: true)])
+
+      assert Ring.sound_on(puck, states) ==
+               [@unmute, {"volume_set", "media_player.second", %{volume_level: 0.6}}]
+    end
+
+    test "success: with nothing known of it, it stays as it is" do
+      assert Ring.sound_on(@puck, %{}) == []
+      refute Ring.silent?(@puck, %{})
+    end
   end
 
   test "success: for 15 minutes after a ring, a person can ask for some more minutes" do

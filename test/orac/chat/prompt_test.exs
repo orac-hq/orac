@@ -490,7 +490,7 @@ defmodule Orac.Chat.PromptTest do
       set = {:alarm, {:set, @seven, [:silent]}}
 
       words =
-        ~s("Alarm set for seven tomorrow morning. Its sound is off now, so nobody would hear it.")
+        ~s("Alarm set for seven tomorrow morning. Its sound is off now, so Orac turns it on when the alarm rings.")
 
       assert result(set, :voice) == %{
                type: "tool_result",

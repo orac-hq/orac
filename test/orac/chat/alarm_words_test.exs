@@ -98,10 +98,10 @@ defmodule Orac.Chat.AlarmWordsTest do
              "Alarm set for seven tomorrow morning. Its voice device does not answer now."
 
     assert says({:set, seven, [:silent]}) ==
-             "Alarm set for seven tomorrow morning. Its sound is off now, so nobody would hear it."
+             "Alarm set for seven tomorrow morning. Its sound is off now, so Orac turns it on when the alarm rings."
 
     assert says({:already, seven, [:silent]}) ==
-             "The alarm for seven tomorrow morning is set already. Its sound is off now, so nobody would hear it."
+             "The alarm for seven tomorrow morning is set already. Its sound is off now, so Orac turns it on when the alarm rings."
 
     assert says({:changed, seven, alarm(1, ~T[06:00:00]), [:gone]}) ==
              "Alarm changed from six to seven tomorrow morning. Its voice device is gone, so it cannot ring."
@@ -122,7 +122,7 @@ defmodule Orac.Chat.AlarmWordsTest do
     assert says({:changed, eight, seven, [{:one_now, eight}, :silent]}) ==
              "Alarm changed from seven to eight tomorrow morning. " <>
                "Another one was set for eight already, so it is one alarm now. " <>
-               "Its sound is off now, so nobody would hear it."
+               "Its sound is off now, so Orac turns it on when the alarm rings."
 
     assert says({:moved, eight, each, 1, [one_now: eight]}) ==
              "Alarm changed to eight tomorrow morning. From Thursday, it rings at seven again. " <>
@@ -579,7 +579,7 @@ defmodule Orac.Chat.AlarmWordsTest do
 
     for {note, words} <- [
           {{:away, eight}, "Its voice device does not answer now."},
-          {{:silent, eight}, "Its sound is off now, so nobody would hear it."},
+          {{:silent, eight}, "Its sound is off now, so Orac turns it on when the alarm rings."},
           {{:gone, eight}, "Its voice device is gone, so it cannot ring."}
         ],
         do:
@@ -596,7 +596,7 @@ defmodule Orac.Chat.AlarmWordsTest do
           {{:away, attic}, "The voice device in Attic does not answer now."},
           {{:away, %{attic | room: nil}}, "The voice device does not answer now."},
           {{:silent, attic},
-           "The sound of the voice device in Attic is off now, so nobody would hear it."},
+           "The sound of the voice device in Attic is off now, so Orac turns it on when the alarm rings."},
           {{:gone, attic}, "The voice device in Attic is gone, so no alarm rings there."},
           {{:late, late},
            "The one for seven this morning has not rung yet, because its voice device does not answer."}

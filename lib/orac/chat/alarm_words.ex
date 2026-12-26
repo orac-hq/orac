@@ -520,7 +520,9 @@ defmodule Orac.Chat.AlarmWords do
 
   defp of_its_device(:away), do: "Its voice device does not answer now."
   defp of_its_device(:gone), do: "Its voice device is gone, so it cannot ring."
-  defp of_its_device(:silent), do: "Its sound is off now, so nobody would hear it."
+
+  defp of_its_device(:silent),
+    do: "Its sound is off now, so Orac turns it on when the alarm rings."
 
   defp of_its_device(:late),
     do: "It has not rung yet, because its voice device does not answer."
@@ -536,7 +538,8 @@ defmodule Orac.Chat.AlarmWords do
     do: "The voice device#{in_room(room)} is gone, so no alarm rings there."
 
   defp of_one_device({:silent, %{room: room}}),
-    do: "The sound of the voice device#{in_room(room)} is off now, so nobody would hear it."
+    do:
+      "The sound of the voice device#{in_room(room)} is off now, so Orac turns it on when the alarm rings."
 
   defp of_one_device({:late, alarm}),
     do:

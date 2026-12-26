@@ -9,6 +9,8 @@ defmodule Orac.Alarms.Server do
   other timer. `Orac.Alarms.Ring` says what to do when it is away, or when it loses its power. One that never rang stays here until a
   person has heard of it.
 
+  When the sound of the device is off, Orac turns it on just before that. It stays on, because the person can want some more minutes.
+
   The clock of a computer can be ahead for a while, eg after a new start. When it is right again, an alarm that was over only by that
   clock is still to ring.
 
@@ -31,6 +33,9 @@ defmodule Orac.Alarms.Server do
   @look_for_the_device 10_000
   @look_at_the_ring 15_000
   @patience 10_000
+
+  # An alarm does not wait longer than that for its sound.
+  @for_the_sound 1_000
 
   # In seconds. Such a long timer ends long after Orac has stopped it.
   @trial 82_800
@@ -333,12 +338,13 @@ defmodule Orac.Alarms.Server do
   # Home Assistant can refuse it for one device, eg because that one takes no timer any more. Then another one in the room can ring. The
   # alarm still belongs to its own one, because that can be back at the next look.
   defp ring(ring, [%{device: id} = device | others], states, state) do
+    sound? = turn_sound_on(device, states, state)
     start = fn -> state.intent.("HassStartTimer", %{name: "Alarm", seconds: 1}, id) end
 
     case ask(state, start) do
       {:ok, _it_runs} ->
         Logger.info("An alarm rings")
-        if Ring.silent?(device, states), do: Logger.warning("The sound of its device is off")
+        if not sound?, do: Logger.warning("The sound of its device is off")
         Ring.asked(ring, device, states, state.now.())
 
       # It can ring all the same.
@@ -348,6 +354,31 @@ defmodule Orac.Alarms.Server do
       {:error, trouble} ->
         if others == [], do: not_started(ring, trouble), else: ring(ring, others, states, state)
     end
+  end
+
+  # Whether it is on then. The ring comes a second after its timer has started, so its sound is there in time.
+  defp turn_sound_on(device, states, state) do
+    case Ring.sound_on(device, states) do
+      [] ->
+        true
+
+      services ->
+        all = fn -> services |> Enum.map(&use_service(&1, state)) |> Enum.all?() end
+        on? = ask(%{state | patience: min(state.patience, @for_the_sound)}, all) == true
+        if on?, do: Logger.info("Orac has turned on the sound of a voice device for an alarm")
+        on?
+    end
+  end
+
+  defp use_service({service, speaker, data}, state) do
+    fields = %{
+      domain: "media_player",
+      service: service,
+      service_data: data,
+      target: %{entity_id: speaker}
+    }
+
+    match?({:ok, _done}, state.ask.("call_service", fields))
   end
 
   defp not_started(ring, trouble),
