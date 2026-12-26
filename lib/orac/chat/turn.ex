@@ -161,7 +161,7 @@ defmodule Orac.Chat.Turn do
 
   defp ordered?(call, said) do
     way = if call.act == :press, do: Call.way(call)
-    Order.for?(said, Call.names(call), way)
+    Order.for?(said, Call.names(call), way, call.room && call.room.name)
   end
 
   @doc """

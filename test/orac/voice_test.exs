@@ -623,7 +623,7 @@ defmodule Orac.VoiceTest do
     end
 
     # Claude can say the words of the list as an offer of its own.
-    test "invariant: after the shopping list, a yes to an offer is no order, and the name of the lamp is one",
+    test "invariant: after the shopping list, a yes to an offer is no order, and one with the name of the lamp or its room is",
          context do
       reads_the_list(context, "Milk. Shall I turn on the reading lamp?")
 
@@ -632,9 +632,13 @@ defmodule Orac.VoiceTest do
         assert {words, heard()} == {words, {:asks, "Turn on Reading Lamp in The Barn?"}}
       end
 
-      turn(context, "Turn on the reading lamp", "reading-lamp", "power_on")
-      goes_on(context, "light.barn_reading_lamp")
-      assert heard() == {:says, "Reading Lamp on."}
+      for words <- ["Turn on the reading lamp", "Barn lights on, please"] do
+        turn(context, words, "reading-lamp", "power_on")
+        goes_on(context, "light.barn_reading_lamp")
+        assert {words, heard()} == {words, {:says, "Reading Lamp on."}}
+        off = switched("light.barn_reading_lamp", "off")
+        say(context.house, {:state, "light.barn_reading_lamp", off})
+      end
     end
 
     test "success: an Off and the list itself need no question", context do

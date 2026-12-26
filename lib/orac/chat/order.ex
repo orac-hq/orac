@@ -7,8 +7,9 @@ defmodule Orac.Chat.Order do
   themselves (`Orac.Chat.Call.asks?/2`). The app looks for that order, and Claude never says whether there is one.
 
   An order has its verb where English puts it, eg "Turn the lamp on", "Could you please dim the lamp?" or "It is dark, so turn the lamp
-  on". Or it is short, eg "Lights off, please". A question is none, and neither is a story, eg "I come home at six and turn on the
-  heater". Where the words can be both, they count as no order, because a needless question costs the person only a "yes".
+  on". Or it has none, and then it says nothing else, eg "Lights off, please" or "An alarm for seven". A question is no order, and
+  neither is a story, eg "I come home at six and turn on the heater" or "I fell asleep with the heater on". Where the words can be both,
+  they count as no order, because a needless question costs the person only a "yes".
 
   The words are English here, as the questions of the app are. So who gives an order in another language gets a question.
   """
@@ -17,9 +18,9 @@ defmodule Orac.Chat.Order do
 
   @verbs [
     "get rid"
-    | ~w(turn switch put set start stop run play watch listen go pause resume mute unmute skip dim brighten raise lower increase
-            decrease reduce make change move swap push press open close shut kill warm add take remove delete clear empty cancel
-            activate enable disable wake remind snooze)
+    | ~w(turn switch put stick pop flick set start stop run play watch listen go pause resume mute unmute skip dim brighten raise
+            lower increase decrease reduce make change move swap push press open close shut kill warm add take remove delete clear
+            empty cancel activate enable disable wake remind snooze)
   ]
 
   # These turn something with no "on" and no "off" beside them.
@@ -32,26 +33,44 @@ defmodule Orac.Chat.Order do
     | ~w(orac please thanks and then now first just actually lets so but also yes yeah ok okay oh well hey too again)
   ]
 
-  # With one of these, a person asks something, or says when something would be so. "Can ...?" asks too, but "Can you ...?" is an order.
-  @asks ~w(what whats when whens where wheres who whos whose which why how hows is isnt are arent am was were do does did has have had
-           should shall if unless)
+  # With one of these, a person asks something. "Can ...?" asks too, but "Can you ...?" is an order.
+  @asks [
+    "when (?:do|does|did|is|are|was|were|will|can|should)"
+    | ~w(what whats whens where wheres who whos whose which why how hows is isnt are arent am was were do does did has have had
+            should shall)
+  ]
   @can "(?:can|could|will|would)"
 
-  # Short words with one of these say only how something is, eg "The heater is still on" or "My alarm for seven didn't ring".
-  @says ~w(is are was were be been has have had did didnt does doesnt go goes went stays stayed turns turned switches switched came
-          comes rang)
+  # An order with one of these is for another time, eg "Turn on the heater when I come home".
+  @later ["as soon as" | ~w(when if unless once)]
+
+  # These order an answer, and never a thing, eg "Tell me how long the heater can stay on".
+  @answers ~w(tell look search google find explain say show read write check see ask let)
+
+  @wish "(?:(?:i|we) (?:want|need|would like|would love)|(?:id|wed) (?:like|love))"
 
   # What comes after one of these stays as it is, eg "Turn everything on except the heater".
   @nots ~w(no not dont never without except)
 
-  # A thing "on the list" or "off my shopping list" goes neither on nor off.
-  @a_list "(?:\\w+ ){0,3}list\\b"
+  # "Weekday alarm at half past seven" and "My alarm should ring at six" have no verb of the kind above. They have a time, and beside it
+  # only these other words.
+  @a_time "(?:\\d+\\w*|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|(?:day|week|weekday|weekend|morning|afternoon|evening|night)s?|" <>
+            "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|half|quarter|oclock|" <>
+            "noon|midnight|minutes?|hours?|today|tonight|tomorrow|daily)"
+  @beside_a_time "(?:at|on|in|for|from|to|past|until|till|am|pm|or|an?|the|my|our|another|new|each|every|all|this|next|only|up|" <>
+                   "instead|any ?more|should(?: not)?|shouldnt|ring|go off|be)"
 
   # People leave these words out of a name, eg "the Apple TV" for "Watch Apple TV".
   @left_out ~w(the a an my our to watch listen play)
 
-  # What a thing is names it too, eg "the lamp" for the "Reading Lamp".
+  # What a thing is names it too, eg "the lamp" for the "Reading Lamp". People have more than one word for some of them.
   @kinds ~w(light tv speaker heater blanket)
+  @other_words %{
+    "lamp" => "light",
+    "telly" => "tv",
+    "television" => "tv",
+    "heating" => "heater"
+  }
 
   # The whole name of a thing can be one of these, eg "Right" for a lamp beside a bed. Then only what it is names it.
   @everyday ~w(all back both cool down everything fine first good great it last left nice off ok on one other out please right second
@@ -59,66 +78,80 @@ defmodule Orac.Chat.Order do
 
   @doc """
   Whether there is an order for one of these things. It has the whole name of the thing, or what it is, eg "the lamp" for the
-  `"Reading Lamp"`. `way` is how it has to turn the thing, or `nil` when each order counts.
+  `"Reading Lamp"`. `way` is how it has to turn the thing, or `nil` when each order counts. `room` is the name of its room, or `nil` when
+  it is in none.
 
   Many names are everyday words. So a name alone is an order only when the person says nothing else, eg "Good night". "What is on this
   evening?" is none for the lamps `"Evening"`, and "Who wrote this music?" is none for `"Play Music"`. A part of a name never
   counts, because "All right" is no word for the `"Right Lamp"`.
   """
-  @spec for?(String.t(), names :: [String.t()], way :: :on | :off | nil) :: boolean()
-  def for?(text, names, way) do
-    orders = for order <- orders(text), turns?(order, way), do: names_in(order)
-    alone = alone(text)
+  @spec for?(
+          String.t(),
+          names :: [String.t()],
+          way :: :on | :off | nil,
+          room :: String.t() | nil
+        ) :: boolean()
+  def for?(text, names, way, room) do
+    orders = orders(text)
 
     Enum.any?(names, fn name ->
       name = names_in(name)
-      Enum.any?(orders, &named?(name, &1)) or (named?(name, alone) and alone -- name == [])
+      Enum.any?(orders, &for_it?(&1, name, way, room))
     end)
   end
 
+  defp for_it?({:verb, order}, name, way, _room),
+    do: turns?(order, way) and named?(name, of_this_home(order))
+
+  # Nothing else is said, apart from the room of the thing, eg "Kitchen lights on".
+  defp for_it?({:no_verb, order}, name, way, room) do
+    beside =
+      ["in", "all" | names_in(room || "")] ++ if(way, do: [to_string(way)], else: ~w(on off))
+
+    said = of_this_home(order)
+    named?(name, said) and Enum.all?(said -- name, &(&1 in beside))
+  end
+
   defp turns?(_order, nil), do: true
-
-  defp turns?(order, way) do
-    order = String.replace(order, ~r/\b(?:on|off) #{@a_list}/, "")
-    order =~ ~r/^#{one_of(@turns[way])}\b|\b#{way}\b/
-  end
-
-  defp alone(text) do
-    if String.contains?(text, "?"), do: [], else: text |> without_beside() |> names_in()
-  end
+  defp turns?(order, way), do: order =~ ~r/^#{one_of(@turns[way])}\b|\b#{way}\b/
 
   defp named?(name, said) do
     Enum.any?(name, &(&1 in @kinds and &1 in said)) or
       (Enum.all?(name, &(&1 in said)) and not Enum.all?(name, &(&1 in @everyday)))
   end
 
+  # "A heater" is none of this home. "Turn on a light" gets a question too, and then the person hears which one.
+  defp of_this_home(order) do
+    kinds = one_of(@kinds ++ Map.keys(@other_words))
+    order |> String.replace(~r/\ban? (?:\w+ )?#{kinds}\b/, " ") |> names_in()
+  end
+
   defp names_in(text),
     do: for(word <- Sentence.words(text), word not in @left_out, do: one_word(word))
 
-  # "The lights" are each light, and people have more than one word for some things.
+  # "The lights" are each light.
   defp one_word(word) do
-    case String.trim_trailing(word, "s") do
-      "lamp" -> "light"
-      "heating" -> "heater"
-      word when word in ["telly", "television"] -> "tv"
-      word -> word
-    end
+    word = String.trim_trailing(word, "s")
+    Map.get(@other_words, word, word)
   end
 
-  # ---- The orders in a text, each from its verb on
+  # ---- The orders in a text. Those with a verb begin with it.
 
   # "Put the telly on, and what is the weather like?" asks only from its "and" on.
   defp orders(text) do
-    text
-    |> Sentence.plain()
-    |> String.split(~r/(?<=[.;!?\n])|(?=\band #{beside()}#{one_of([@can | @asks])}\b)/)
-    |> Enum.flat_map(&in_sentence/1)
+    parts =
+      text
+      |> Sentence.plain()
+      |> String.split(~r/(?<=[.;!?\n])|(?=\band #{beside()}#{one_of([@can | @asks])}\b)/)
+      |> Enum.flat_map(&in_sentence/1)
+
+    if String.contains?(text, "?"), do: parts, else: [{:no_verb, only_the_thing(text)} | parts]
   end
 
   # After a comma and after an "and", something new begins only with a verb or with a question. So "Turn on the lamp, the heater and the
   # radio" is one order for all three.
   defp in_sentence(sentence) do
-    begins = one_of([@can | @verbs ++ @asks])
+    begins = one_of([@can, @wish | @verbs ++ @asks ++ @answers])
     next = ~r/(?=(?:[,:–—]| - |\band\b)\s*(?:#{one_of(@beside)}[\s,]+)*#{begins}\b)/u
     before = if String.contains?(sentence, "?"), do: :question
     {orders, _before} = sentence |> String.split(next) |> Enum.flat_map_reduce(before, &in_part/2)
@@ -131,53 +164,100 @@ defmodule Orac.Chat.Order do
     said = until_a_not(part)
 
     cond do
-      part |> without_beside() |> Sentence.words() == [] -> {[], before}
-      order = asked_for(said) -> {[order], :order}
+      only_the_thing(part) == "" -> {[], before}
+      order = asked_for(said) -> about(order)
       before == :question or asks?(said) -> {[], :question}
-      before == :story and part =~ ~r/^and\b/ -> {[], :story}
-      order = told(said) -> {[order], :order}
-      true -> {[], :story}
+      before == :story and part =~ ~r/^and\b(?! #{beside()}#{@wish}\b)/ -> {[], :story}
+      order = told(said) -> about(order)
+      order = alarm(part) -> {[{:verb, order}], :order}
+      asks_for_an_answer?(said) -> {[], :order}
+      true -> no_verb(part)
     end
   end
 
-  # "Wake me at seven, but not tomorrow" is an order up to the "not", and "Don't wake me" is none. "No alarm tomorrow" takes one away.
+  # "Remind me to turn on the heater" and "Put a heater on my list" turn nothing on.
+  defp about(order) do
+    cond do
+      order =~ ~r/\b#{one_of(@later)}\b/ -> {[], :story}
+      order =~ ~r/^remind me\b/ -> {[{:verb, "remind me"}], :order}
+      order =~ ~r/\b(?:to|on|from|off) (?:\w+ ){0,3}list\b/ -> {[{:verb, "list"}], :order}
+      true -> {[{:verb, order}], :order}
+    end
+  end
+
+  # "Wake me at seven, but not tomorrow" is an order up to the "not", and "Don't wake me" is none.
   defp until_a_not(part) do
     part
     |> Sentence.words()
     |> Enum.join(" ")
-    |> String.replace(
-      ~r/(?:^|\bso )#{beside()}\Kno (?=alarms?\b(?! #{one_of(@says)}\b))/,
-      "cancel "
-    )
     |> String.replace(~r/\b#{one_of(@nots)}\b.*/, "")
   end
 
-  defp asks?(said), do: said =~ ~r/^#{beside()}(?:#{one_of(@asks)}\b|#{@can} (?!you\b))/
+  defp asks?(said), do: said =~ ~r/^#{beside()}(?:#{one_of(@asks ++ @later)}\b|#{@can} (?!you\b))/
 
-  defp asked_for(said), do: from_its_verb(said, "^#{beside()}(?:please|#{@can} you(?: \\w+)?) ")
+  # "Can you watch ...?" is about people, because Orac watches nothing.
+  defp asked_for(said),
+    do: from_its_verb(said, "^#{beside()}(?:please|#{@can} you(?! watch| listen)(?: \\w+)?) ")
 
-  defp told(said) do
-    from_its_verb(said, "(?:^|\\b(?:so|please|(?:want|need|id like|would like|you) to) )") ||
-      if(short?(said), do: said)
-  end
+  defp told(said),
+    do: from_its_verb(said, "(?:^#{beside()}#{@wish}(?: you)? to |^|\\b(?:so|please) )")
 
   defp from_its_verb(said, before) do
     with [order] <- Regex.run(~r/#{before}#{beside()}\K#{one_of(@verbs)}\b.*/, said), do: order
   end
 
-  # Eg "Lights off, please", "Milk and bread on the list" or "Tomorrow wake me at eight".
-  defp short?(said) do
-    turns = "(?<!so )(?:on|off)(?: #{one_of(@beside)})*$"
-    names = "alarms? (?:at|for)\\b|on #{@a_list}"
+  # "Read me the list and turn on the lamp" are two orders, and "Tell me how to open the window and turn on the heater" is none.
+  defp asks_for_an_answer?(said) do
+    said =~ ~r/^#{beside()}#{one_of(@answers)}\b/ and
+      not (said =~ ~r/\b#{one_of(["that" | @asks ++ @later])}\b/)
+  end
 
-    said =~ ~r/(?<!nt )\b(?:wake|remind) me\b|\balarms? should (?!have\b)/ or
-      (said =~ ~r/\b(?:#{turns}|#{names})/ and not (said =~ ~r/\b#{one_of(@says)}\b/))
+  # Eg "An alarm for seven, please", "Tomorrow wake me at eight" or "I'm off on Friday, so no alarm then". "No alarm rang" is a story.
+  defp alarm(part) do
+    beside = "(?:#{@a_time}|#{@beside_a_time})"
+
+    Enum.find(pieces(part), fn said ->
+      said =~ ~r/^(?:no (?:more )?)?(?:#{beside} )*(?:alarms?|(?:wake|remind) me)(?: #{beside})*$/ and
+        said =~ ~r/^no |\b#{@a_time}\b/
+    end)
+  end
+
+  # "Telly on and lights off" are two orders, and another one can follow them. "With the window open and the heater on" is a story, and
+  # "The heater" alone only answers a question.
+  defp no_verb(part) do
+    pieces = pieces(part)
+    said = only_the_thing(part)
+
+    cond do
+      Enum.all?(pieces, &(&1 =~ ~r/^(?!(?:i|we|you|they)\b)(?:\w+ ){1,3}(?:on|off)$/)) ->
+        {for(piece <- pieces, do: {:no_verb, piece}), :order}
+
+      said =~ ~r/\b(?:on|off)\b/ ->
+        {[{:no_verb, said}], :story}
+
+      true ->
+        {[], :story}
+    end
+  end
+
+  defp pieces(part) do
+    for piece <- String.split(part, ~r/[,:–—]| - |\b(?:and|so|but)\b/u),
+        said = only_the_thing(piece),
+        said != "",
+        do: said
   end
 
   defp beside, do: "(?:#{one_of(@beside)} )*"
 
-  defp without_beside(text),
-    do: text |> Sentence.plain() |> String.replace(~r/\b#{one_of(@beside)}\b/, " ")
+  # "I'd like the lamp on, please" says no more than "The lamp on".
+  defp only_the_thing(text) do
+    text
+    |> Sentence.plain()
+    |> String.replace(~r/\b#{one_of(@beside)}\b/, " ")
+    |> Sentence.words()
+    |> Enum.join(" ")
+    |> String.replace(~r/^#{@wish}\b ?/, "")
+  end
 
   defp one_of(words), do: "(?:#{Enum.join(words, "|")})"
 end
