@@ -781,6 +781,17 @@ defmodule Orac.Chat.CallTest do
       assert Call.asks?(call, {:voice, "home/barn"})
     end
 
+    # It can turn anything off, in each room.
+    test "success: what comes behind the Off of the whole house waits for its answer", %{
+      rooms: [barn]
+    } do
+      off = push("off", [%{barn | house?: true}])
+      all = %{off | room: %{off.room | id: "home"}}
+      ok = press(["ok"], [barn])
+      assert Call.in_order([all, ok], {:voice, nil}) == [all, ok]
+      assert Call.in_order([ok, all], {:voice, nil}) == [ok, all]
+    end
+
     test "success: with a yes, nothing asks again", %{rooms: rooms} do
       for call <- [push("off", rooms), press(["power_off"], rooms), press(["record"], rooms)],
           person <- [{:page, nil}, {:voice, nil}],
@@ -820,6 +831,7 @@ defmodule Orac.Chat.CallTest do
           "home/loft/tv.device" => "type: samsung-tv\nentity: media_player.loft_tv",
           "home/loft/lamp.device" => "type: light\nentity: light.loft",
           "home/attic/tv.device" => "type: samsung-tv\nentity: media_player.attic_tv",
+          "home/attic/lamp.device" => "type: light\nentity: light.attic",
           "home/loft/activities/film.activity" => steps.(["tv: On", "lamp: Off"]),
           "home/loft/activities/party.activity" => steps.(["tv: On", "attic: Off"]),
           "home/loft/activities/evening.activity" => steps.(["lamp: On"]),
@@ -866,16 +878,13 @@ defmodule Orac.Chat.CallTest do
     end
 
     # "Good night, but leave the lamp in the loft on."
-    test "success: what comes after one that turns rooms off waits for its answer too", %{
-      rooms: rooms
-    } do
-      input = %{"device" => "home/loft/lamp", "keys" => ["power_on"]}
-      lamp = read("press_keys", input, rooms)
-
-      assert %{act: :press} = lamp
-
+    test "success: what comes after one that turns rooms off waits for its answer too, in each room",
+         %{rooms: rooms} do
       for tile <- ["home/good-night", "home/loft/party"],
+          room <- ["home/loft", "home/attic"],
           person <- [{:page, nil}, {:voice, nil}] do
+        input = %{"device" => room <> "/lamp", "keys" => ["power_on"]}
+        lamp = %{act: :press} = read("press_keys", input, rooms)
         calls = [activity(tile, rooms), lamp]
         assert Call.in_order(calls, person) == calls
         # What comes before it does not wait for its answer.
@@ -958,6 +967,16 @@ defmodule Orac.Chat.CallTest do
           do: assert(Call.in_order([call, loft], {:voice, nil}) == [call, loft])
     end
 
+    # A person expects them in the order of their own words.
+    test "success: the questions stay in the order of Claude", %{rooms: rooms} do
+      [loft, attic] = for room <- ~w(loft attic), do: activity("home/#{room}/off", rooms)
+      input = %{"device" => "home/loft/tv", "keys" => ["power_off"]}
+      tv = read("press_keys", input, rooms)
+
+      for call <- [loft, attic, tv], do: assert(Call.asks?(call, {:page, nil}))
+      assert Call.in_order([loft, attic, tv], {:page, nil}) == [loft, attic, tv]
+    end
+
     # Else the router stays off.
     test "success: an On behind such an Off stays behind it", %{rooms: rooms} do
       [off, on] = for key <- ["power_off", "power_on"], do: unnamed("loft/router", [key], rooms)
@@ -1014,10 +1033,12 @@ defmodule Orac.Chat.CallTest do
     end
   end
 
-  test "success: a lamp does not wait for the TV in its room either, and each key of the TV does" do
+  test "success: a lamp and a group do not wait for the TV in their room either, and each key of the TV does" do
     files = %{
       "home/loft/tv.device" => "type: samsung-tv\nentity: media_player.loft_tv",
       "home/loft/lamp.device" => "type: light\nentity: light.loft_lamp",
+      "home/loft/pump.device" => "type: switch\nentity: switch.loft_pump",
+      "home/loft/evening.device" => "type: group\ndevices: lamp, pump",
       "home/loft/freezer.device" => "type: switch\nentity: switch.loft_freezer\nask: Off"
     }
 
@@ -1031,10 +1052,11 @@ defmodule Orac.Chat.CallTest do
 
     rooms = [State.room(state, loft)]
 
-    [tv, lamp, freezer, louder] =
+    [tv, lamp, evening, freezer, louder] =
       for {device, key} <- [
             {"tv", "power_off"},
             {"lamp", "power_on"},
+            {"evening", "power_on"},
             {"freezer", "power_off"},
             {"tv", "volume_up"}
           ] do
@@ -1042,6 +1064,7 @@ defmodule Orac.Chat.CallTest do
       end
 
     assert Call.in_order([tv, louder, lamp], {:page, nil}) == [lamp, tv, louder]
+    assert Call.in_order([tv, louder, evening], {:page, nil}) == [evening, tv, louder]
 
     # And what plays in a room has nothing to do with its freezer.
     off = activity("home/loft/off", rooms)
@@ -1076,6 +1099,7 @@ defmodule Orac.Chat.CallTest do
 
       for {device, key, asks?} <- [
             {"coffee-machine", "power_off", true},
+            {"coffee-machine", ["power_on", "power_off"], true},
             # The coffee machine goes off with it.
             {"evening", "power_off", true},
             {"evening", "power", true},
@@ -1095,6 +1119,22 @@ defmodule Orac.Chat.CallTest do
         refute Call.asks?(%{call | yes?: true}, {:voice, nil})
         refute Call.asks?(call, {:page, nil})
       end
+    end
+
+    # Else the lamp goes off with its group, after it went on.
+    test "success: an On of a lamp stays behind the question about a group with that lamp" do
+      on = ~w(light.barn_ceiling light.barn_reading_lamp switch.barn_coffee_machine)
+      {rooms, _state} = barn_with(Map.new(on, &{&1, %{}}))
+
+      [evening, lamp, ceiling] =
+        for {device, key} <- [
+              {"evening", "power_off"},
+              {"reading-lamp", "power_on"},
+              {"ceiling", "power_off"}
+            ],
+            do: %{press_device(device, key, rooms) | unnamed?: true}
+
+      assert Call.in_order([evening, lamp, ceiling], {:voice, nil}) == [ceiling, evening, lamp]
     end
 
     test "success: nobody has to answer for one that is off already" do

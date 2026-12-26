@@ -2011,6 +2011,24 @@ defmodule Orac.ChatTest do
       end
     end
 
+    # Only a voice asks about such a plug, so it does not wait here for the others.
+    test "success: a plug that the person has not named keeps its place", %{
+      house: house,
+      chat: chat
+    } do
+      entities = ["switch.barn_coffee_machine", "light.barn_ceiling"]
+      for entity <- entities, do: say(house, {:state, entity, switched(entity, "on")})
+      :ok = Chat.say(chat, "Turn everything off", "home/the-barn")
+
+      calls(asked(), [
+        press("home/the-barn", "home/the-barn/coffee-machine", ["power_off"]),
+        press("home/the-barn", "home/the-barn/ceiling", ["power_off"])
+      ])
+
+      asked()
+      assert Enum.map(sent(), & &1.entity) == entities
+    end
+
     test "success: a bit brighter is two steps, and the next message has the new level", %{
       house: house,
       chat: chat

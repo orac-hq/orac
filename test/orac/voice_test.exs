@@ -2109,6 +2109,25 @@ defmodule Orac.VoiceTest do
       assert heard() == {:says, "The Den and The Snug off."}
     end
 
+    # The file of the player says that its Play needs a yes, so the Off behind it waits too.
+    @tag in_house: [
+           den: [player: "ask: Play"],
+           activity: "Watch Films",
+           rooms: [@snug | @barn_rooms]
+         ]
+    test "invariant: a question about other rooms does not name the one of the person", context do
+      hear(context, "Turn the snug off, play the end once more, and then turn it off here")
+
+      calls(asked(), [
+        push("home/the-snug", "home/the-snug/off"),
+        press(@den, @den <> "/player", ["play"]),
+        push(@den, @den <> "/off")
+      ])
+
+      assert heard() == {:asks, "Turn off The Snug?"}
+      assert sent() == []
+    end
+
     test "failure: after a no, it stays on, and the person hears that", context do
       hear(context, "Turn off the snug")
       calls(asked(), [push("home/the-snug", "home/the-snug/off")])
@@ -2310,6 +2329,7 @@ defmodule Orac.VoiceTest do
             "Turn the router off",
             "Turn off the router and the TV, please",
             "The router is still on, turn it off",
+            "Don't worry, turn the router off",
             "Schalte den Router aus"
           ] do
         hear(context, words)
