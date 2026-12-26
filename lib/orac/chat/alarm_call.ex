@@ -31,7 +31,8 @@ defmodule Orac.Chat.AlarmCall do
          {:ok, minutes} <- minutes(input["minutes"]),
          {:ok, day} <- day(input["day"]),
          {:ok, old_day} <- day(input["old_day"]),
-         {:ok, each} <- each(input["every"]) do
+         {:ok, each} <- each(input["every"]),
+         {:ok, only} <- only(input["only"]) do
       whole(%{
         do: what,
         time: time,
@@ -39,6 +40,7 @@ defmodule Orac.Chat.AlarmCall do
         day: day,
         old_day: old_day,
         each: each,
+        only: only,
         minutes: minutes,
         room: room
       })
@@ -100,6 +102,9 @@ defmodule Orac.Chat.AlarmCall do
   defp no_days,
     do: {:error, "Give `every` as a list of days of the week, eg [\"monday\", \"tuesday\"]."}
 
+  defp only(only) when only in [nil, true, false], do: {:ok, only}
+  defp only(_no_answer), do: {:error, "Give `only` as true or false."}
+
   defp number(day), do: Enum.find_index(@days, &(&1 == day)) + 1
 
   # ---- Whether it is enough, and whether all of it means something
@@ -119,8 +124,15 @@ defmodule Orac.Chat.AlarmCall do
   end
 
   # "On Fridays" is each Friday, and not only the next one.
-  defp whole(%{do: what, day: day, each: [day]} = wish) when what in [:change, :cancel],
+  defp whole(%{do: what, day: day, each: [day]} = wish) when what in [:set, :change, :cancel],
     do: whole(%{wish | day: nil})
+
+  # Else one of the two gets lost, eg tomorrow in "Wake me at seven tomorrow, and each Friday".
+  defp whole(%{do: what, day: day, old_day: old_day, each: [_ | _]})
+       when what in [:set, :change] and (day != nil or old_day != nil),
+       do:
+         {:error,
+          "Give `day` for one day, or `every` for the days of the week on which it repeats, and not both. For both, make two calls."}
 
   defp whole(%{do: what, minutes: minutes}) when minutes != nil and what not in [:set, :snooze],
     do: {:error, "Only set and snooze take `minutes`."}

@@ -126,7 +126,7 @@ defmodule Orac.Chat.PromptTest do
              {"press_keys", [:device, :keys, :room]},
              {"weather", []},
              {"shopping_list", [:add, :take_off]},
-             {"alarm", [:day, :do, :every, :minutes, :old_day, :old_time, :room, :time]},
+             {"alarm", [:day, :do, :every, :minutes, :old_day, :old_time, :only, :room, :time]},
              {"search", [:question]}
            ]
 
@@ -138,7 +138,18 @@ defmodule Orac.Chat.PromptTest do
              {"shopping_list", [:add, :more_to_answer, :take_off]},
              {"timer", [:do, :hours, :minutes, :more_to_answer, :name, :seconds]},
              {"alarm",
-              [:day, :do, :every, :minutes, :more_to_answer, :old_day, :old_time, :room, :time]},
+              [
+                :day,
+                :do,
+                :every,
+                :minutes,
+                :more_to_answer,
+                :old_day,
+                :old_time,
+                :only,
+                :room,
+                :time
+              ]},
              {"search", [:more_to_answer, :question]}
            ]
   end
@@ -481,6 +492,16 @@ defmodule Orac.Chat.PromptTest do
       assert result(which, :page).content ==
                ~s(Nothing changed yet. Ask the person this: "Only tomorrow, or each weekday?") <>
                  answer
+    end
+
+    test "success: after the question for only some days, it reads both calls too" do
+      which = {:alarm, {:only_these_days, @weekdays, [6, 7]}}
+
+      assert result(which, :page).content ==
+               ~s(Nothing changed yet. Ask the person this: "Only each Saturday and Sunday, or each weekday too?" ) <>
+                 "Their next message is the answer. For only these days, make the same call once more with only: true. " <>
+                 "When they want the other days too, make it once more with only: false. " <>
+                 ~s(When their answer does not say which, eg "never mind", call nothing, and say that the alarm stays as it is.)
     end
 
     test "failure: when none goes by their words, it reads which ones are set" do

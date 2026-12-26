@@ -97,6 +97,7 @@ defmodule Orac.Chat.Aloud do
   end
 
   defp which?({question, _these}), do: question in [:which, :which_room, :which_days]
+  defp which?({:only_these_days, _alarm, _each}), do: true
   defp which?(_an_answer), do: false
 
   # What became of the shopping list, also by several calls.

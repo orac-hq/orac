@@ -254,6 +254,7 @@ defmodule Orac.Chat.CallTest do
       day: nil,
       old_day: nil,
       each: [],
+      only: nil,
       minutes: nil,
       room: nil
     }
@@ -271,12 +272,16 @@ defmodule Orac.Chat.CallTest do
             {%{"do" => "change", "day" => "saturday"}, %{do: :change, day: 6}},
             {%{"do" => "change", "old_day" => "saturday", "day" => "sunday"},
              %{do: :change, old_day: 6, day: 7}},
+            {%{"do" => "change", "every" => ["sunday"], "only" => false},
+             %{do: :change, each: [7], only: false}},
             {%{"do" => "cancel", "day" => "2026-02-14"}, %{do: :cancel, day: ~D[2026-02-14]}},
             # "On Fridays" is each Friday, and "tomorrow's weekday alarm" is only the one of tomorrow.
             {%{"do" => "cancel", "day" => "friday", "every" => ["friday"]},
              %{do: :cancel, each: [5]}},
             {%{"do" => "change", "day" => "friday", "every" => ["friday"], "time" => "08:00"},
              %{do: :change, time: ~T[08:00:00], each: [5]}},
+            {%{"do" => "set", "day" => "friday", "every" => ["friday"], "time" => "08:00"},
+             %{do: :set, time: ~T[08:00:00], each: [5]}},
             {%{"do" => "cancel", "day" => "tomorrow", "every" => ["monday", "friday"]},
              %{do: :cancel, day: :tomorrow, each: [1, 5]}},
             {%{"do" => "cancel", "old_time" => "07:00"},
@@ -331,6 +336,10 @@ defmodule Orac.Chat.CallTest do
       minutes = "Give `minutes` as a number from 1 to 1440."
       days = ~s(Give `every` as a list of days of the week, eg ["monday", "tuesday"].)
 
+      not_both =
+        "Give `day` for one day, or `every` for the days of the week on which it repeats, and not both. " <>
+          "For both, make two calls."
+
       for {input, words} <- [
             {%{"do" => "ring"},
              "Give `do` as one of: set, list, change, cancel, cancel_all, stop, snooze."},
@@ -348,6 +357,19 @@ defmodule Orac.Chat.CallTest do
              ~s(Give `day` as today, tomorrow, a day of the week, eg "monday", a date, eg "2027-01-31", or "all".)},
             {%{"do" => "set", "time" => "07:00", "every" => "monday"}, days},
             {%{"do" => "set", "time" => "07:00", "every" => ["weekday"]}, days},
+            # Else tomorrow is lost, and nobody hears it.
+            {%{"do" => "set", "time" => "07:00", "day" => "tomorrow", "every" => ["friday"]},
+             not_both},
+            {%{
+               "do" => "change",
+               "time" => "09:00",
+               "day" => "tomorrow",
+               "every" => ["saturday", "sunday"]
+             }, not_both},
+            {%{"do" => "change", "old_day" => "saturday", "every" => ["saturday", "sunday"]},
+             not_both},
+            {%{"do" => "change", "every" => ["friday"], "only" => "yes"},
+             "Give `only` as true or false."},
             {%{"do" => "change", "old_time" => "07:00", "old_day" => "monday"},
              "Say what is new: give `time`, `day` or `every`."},
             {%{"do" => "change", "old_time" => "07:00", "day" => "all"},

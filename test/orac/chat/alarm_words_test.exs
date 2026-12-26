@@ -120,7 +120,7 @@ defmodule Orac.Chat.AlarmWordsTest do
            "No alarm this morning. The next one is at seven on Wednesday morning."},
           {{:which_days, weekdays}, "Only this morning, or each weekday?"},
           {{:alarms, [%{weekdays | except: [1]}], []},
-           "One alarm is set, for seven in the morning, each weekday, in Loft, but not on Wednesday."}
+           "One alarm is set, for seven in the morning, each weekday, in Loft, but not this Wednesday."}
         ],
         do: assert({result, says(result)} == {result, words})
   end
@@ -171,7 +171,7 @@ defmodule Orac.Chat.AlarmWordsTest do
           {{:moved, alarm(4, ~T[07:00:00]), each, nil, []},
            "Alarm set for seven on Saturday morning. The one for each weekday stays as it is."},
           {{:moved, alarm(4, ~T[07:00:00]), each, 3, []},
-           "Alarm set for seven on Saturday morning. The one for each weekday does not ring on Friday."}
+           "Alarm set for seven on Saturday morning. The one for each weekday does not ring this Friday."}
         ],
         do: assert({words, says(result)} == {words, words})
   end
@@ -189,6 +189,39 @@ defmodule Orac.Chat.AlarmWordsTest do
           assert(
             {words, says({:moved, alarm(3, time, each: [5]), each, nil, []})} == {words, words}
           )
+
+    # "No alarm tomorrow", and then "Six on Thursdays and Fridays".
+    six = alarm(2, ~T[06:00:00], each: [4, 5], except: [3])
+    seven = alarm(6, ~T[07:00:00], each: [1, 2, 3], except: [1])
+
+    assert says({:moved, six, seven, nil, []}) ==
+             "Alarm changed to six in the morning, each Thursday and Friday, but not this Friday. " <>
+               "The other days stay at seven, but not tomorrow."
+  end
+
+  test "success: one that stays, because the person did not name its day, has its time and its day" do
+    seven = alarm(1, ~T[07:00:00])
+
+    for {new, other, words} <- [
+          {alarm(4, ~T[09:00:00], each: [6, 7]), seven,
+           "Alarm set for nine in the morning, each Saturday and Sunday. The one for seven tomorrow morning is still set."},
+          {%{seven | here?: false}, alarm(4, ~T[09:00:00], here?: false),
+           "Alarm set for seven tomorrow morning in Loft. The one for nine on Saturday morning is still set."}
+        ],
+        do: assert({words, says({:moved, new, other, nil, []})} == {words, words})
+  end
+
+  # Else a person hears "is set already", and nothing rings tomorrow.
+  test "success: a day that somebody has taken out is there wherever the alarm is" do
+    weekdays = alarm(2, ~T[07:00:00], each: @weekdays, except: [1])
+
+    for {result, words} <- [
+          {{:already, weekdays, []},
+           "The alarm for seven in the morning, each weekday, is set already, but not tomorrow."},
+          {{:nothing_rings, [weekdays]},
+           "No alarm rings now. The one for seven in the morning, each weekday, is still set, but not tomorrow."}
+        ],
+        do: assert({result, says(result)} == {result, words})
   end
 
   # "Change tomorrow's alarm to eight" can get the one of Saturday, when there is no other one.
@@ -206,8 +239,8 @@ defmodule Orac.Chat.AlarmWordsTest do
            "The alarm for nine on Saturday morning in Loft is now for eight tomorrow morning."},
           {each_day, weekdays, "The alarm for seven in the morning now rings each day."},
           {%{weekdays | each: [1, 2, 3, 4], here?: false}, %{weekdays | here?: false},
-           "The alarm for seven in the morning in Loft now rings each day from Monday to Thursday."},
-          # Somebody who said "at weekends too", or "not on Fridays", has to hear that the other days are gone.
+           "The alarm for seven in the morning in Loft now rings each day from Monday to Thursday, and no longer each Friday."},
+          # Somebody who said "at weekends too", or "only on Fridays", has to hear which days are gone.
           {%{weekdays | each: [6, 7]}, weekdays,
            "The alarm for seven in the morning now rings each Saturday and Sunday, and no longer each weekday."},
           {%{weekdays | each: [5]}, weekdays,
@@ -242,10 +275,10 @@ defmodule Orac.Chat.AlarmWordsTest do
 
     for {except, words} <- [
           {[1], "but not tomorrow"},
-          {[0, 3], "but not today, or on Friday"},
-          {[3, 6, 7], "but not on Friday, on Monday, or on Tuesday the 10th of February"},
+          {[0, 3], "but not today, or this Friday"},
+          {[3, 6, 7], "but not this Friday, this Monday, or on Tuesday the 10th of February"},
           {[1, 2, 3, 6, 7, 8, 9],
-           "but not tomorrow, on Thursday, on Friday, on Monday, on Tuesday the 10th of February, or on two more days"}
+           "but not tomorrow, this Thursday, this Friday, this Monday, on Tuesday the 10th of February, or on two more days"}
         ] do
       assert says({:alarms, [%{seven | except: except}], []}) ==
                "One alarm is set, for seven in the morning, each weekday, in Loft, #{words}."
@@ -464,6 +497,19 @@ defmodule Orac.Chat.AlarmWordsTest do
         do: assert({words, says({:which_days, alarm})} == {words, words})
   end
 
+  test "success: with other days alone, Orac asks whether it is only these" do
+    weekdays = alarm(1, ~T[07:00:00], each: @weekdays)
+
+    for {alarm, each, words} <- [
+          {weekdays, [6, 7], "Only each Saturday and Sunday, or each weekday too?"},
+          {weekdays, [5, 6], "Only each Friday and Saturday, or each weekday too?"},
+          {weekdays, [1], "Only each Monday, or still each weekday?"},
+          {%{weekdays | here?: false}, [1],
+           "The alarm in Loft: only each Monday, or still each weekday?"}
+        ],
+        do: assert({words, says({:only_these_days, alarm, each})} == {words, words})
+  end
+
   test "success: when it can be more than one, Orac asks" do
     [seven, eight] = for time <- [~T[07:00:00], ~T[08:00:00]], do: alarm(1, time)
     attic = %{eight | room: "Attic"}
@@ -520,7 +566,7 @@ defmodule Orac.Chat.AlarmWordsTest do
           {{:changed, %{weekdays | each: [1, 2], except: [6]}, weekdays, []},
            [
              {"Attic",
-              "Changed to seven in the morning, each Monday and Tuesday, but not on Monday"}
+              "Changed to seven in the morning, each Monday and Tuesday, but not this Monday"}
            ]},
           {{:moved, alarm(1, ~T[08:00:00]), weekdays, 1, []},
            [{"Loft", "Changed to eight, only tomorrow morning"}]},
@@ -531,7 +577,7 @@ defmodule Orac.Chat.AlarmWordsTest do
           {{:moved, alarm(4, ~T[08:00:00]), weekdays, 3, []},
            [
              {"Loft", "Set for eight on Saturday morning"},
-             {"Attic", "The one for each weekday does not ring on Friday"}
+             {"Attic", "The one for each weekday does not ring this Friday"}
            ]},
           {{:skipped, [%{weekdays | rings: ~N[2026-02-04 07:00:00], days: 1}], [seven], seven},
            [{"Attic", "Does not ring tomorrow"}]},
@@ -565,6 +611,7 @@ defmodule Orac.Chat.AlarmWordsTest do
           {:rings_on, "Loft", nil},
           {:which, [seven, seven]},
           {:which_days, seven},
+          {:only_these_days, seven, [6, 7]},
           {:which_room, ["Loft", "Attic"]},
           {:not_there, [seven]},
           :none,
@@ -579,6 +626,7 @@ defmodule Orac.Chat.AlarmWordsTest do
     day: nil,
     old_day: nil,
     each: [],
+    only: nil,
     minutes: nil,
     room: nil
   }
@@ -601,6 +649,8 @@ defmodule Orac.Chat.AlarmWordsTest do
           {[do: :change, old_time: ~T[09:00:00], old_day: 6, day: 7, time: ~T[10:00:00]], "Loft",
            "Change the alarm for nine in the morning on Saturday in Loft to ten in the morning on Sunday"},
           {[do: :change, each: [6, 7]], nil, "Change the alarm to each Saturday and Sunday"},
+          {[do: :change, each: [6, 7], only: false], nil,
+           "Change the alarm to each Saturday and Sunday too"},
           {[do: :change, time: ~T[08:00:00], each: :all], "Loft",
            "Change the alarm in Loft to eight in the morning, each of its days"},
           {[do: :cancel, each: :all], "Loft", "Cancel the alarm for each of its days in Loft"},

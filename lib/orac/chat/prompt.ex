@@ -583,9 +583,15 @@ defmodule Orac.Chat.Prompt do
                 description:
                   "Only for an alarm that repeats: each day of the week on which it rings. For \"every day\", give all seven. " <>
                     "For cancel, the days that go, eg [\"friday\"] for \"not on Fridays any more\". For change, the days that " <>
-                    "get the new time. Give only days that the person names, and never the ones from the list. When they say " <>
-                    "neither a day nor \"all\", give none: the app then asks them. When they want more days than now, eg \"at " <>
-                    "weekends too\", set a new one for these days, with the time from the list."
+                    "change: with a new time, the others keep theirs. Give only days that the person names, and never the ones " <>
+                    "from the list. When they say neither a day nor \"all\", give none: the app then asks them."
+              },
+              only: %{
+                type: "boolean",
+                description:
+                  "Only for change to other days with no new time. true: from now on, it rings on the days in `every` and on no " <>
+                    "others, eg for \"only at weekends\". false: it rings on these days too, eg for \"at weekends too\". When the " <>
+                    "person says neither, leave it out, and the app asks them."
               },
               room: %{
                 type: "string",
@@ -1043,6 +1049,12 @@ defmodule Orac.Chat.Prompt do
     "#{words.asks}: #{aloud(:alarm, result)} Their next message is the answer. For the one day, make the same call once more " <>
       "with day #{Jason.encode!(day)}. For all of its days, also after \"every day\" or \"always\", make it once more with day " <>
       "\"all\". When their answer does not say which, eg \"never mind\", call nothing, and say that the alarm stays as it is."
+  end
+
+  defp words({:alarm, {:only_these_days, _alarm, _each} = result}, words, _time) do
+    "#{words.asks}: #{aloud(:alarm, result)} Their next message is the answer. For only these days, make the same call once " <>
+      "more with only: true. When they want the other days too, make it once more with only: false. When their answer does " <>
+      "not say which, eg \"never mind\", call nothing, and say that the alarm stays as it is."
   end
 
   defp words({:alarm, {:which_room, _names} = result}, words, _time) do
