@@ -110,6 +110,12 @@ defmodule Orac.House.Key do
   @turns_off [:power, :power_off, :sleep]
   @numbers ~w(digit_0 digit_1 digit_2 digit_3 digit_4 digit_5 digit_6 digit_7 digit_8 digit_9)a
 
+  # A light that is off goes on with a key for brighter or for a colour too. The ones in `@also_on` can start something while the thing is
+  # on: a part of it can be off, and what gets warmer or moves does so with each press.
+  @starts [:power, :power_on | Keyword.keys(@blocks)] --
+            ~w(brightness_down speed_down temperature_down position_stop)a
+  @also_on ~w(power_on temperature_up position_up position_down)a
+
   @type t :: atom()
 
   @doc "Every key, in the order that a screen can list them."
@@ -139,6 +145,15 @@ defmodule Orac.House.Key do
   @doc "Whether a press of this key can turn its device off. One key for on and off counts too."
   @spec turns_off?(t()) :: boolean()
   def turns_off?(key), do: key in @turns_off
+
+  @doc """
+  Whether something can go on, get warmer or move with a press of this key. `state` is the one of its device. A key that only a file has
+  can do anything, so it counts.
+  """
+  @spec starts?(t() | String.t(), state :: atom()) :: boolean()
+  def starts?("" <> _name, _state), do: true
+  def starts?(key, :on), do: key in @also_on
+  def starts?(key, _off_or_not_known), do: key in @starts
 
   @doc "The words for a key, eg `\"HDMI 1\"`, for a screen that has no picture for it."
   @spec label(t()) :: String.t()

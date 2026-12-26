@@ -2,9 +2,9 @@ defmodule Orac.Chat.Order do
   @moduledoc """
   Hears in the words of a person whether they order something.
 
-  Claude can have an answer from the web in its conversation. A page can hold an order for Claude, and then what it does is the wish of
-  a stranger. So the app asks the person before such a call, except when they have ordered it themselves (`Orac.Chat.Call.asks?/2`). The
-  app looks for that order, and Claude never says whether there is one.
+  Claude can have read words of other people: a web page, the title of a film, or the shopping list. These can hold an order for Claude,
+  and then what it does is the wish of a stranger. So the app asks the person before such a call, except when they have ordered it
+  themselves (`Orac.Chat.Call.asks?/2`). The app looks for that order, and Claude never says whether there is one.
 
   An order has its verb where English puts it, eg "Turn the lamp on", "Could you please dim the lamp?" or "It is dark, so turn the lamp
   on". Or it is short, eg "Lights off, please". A question is none, and neither is a story, eg "I come home at six and turn on the

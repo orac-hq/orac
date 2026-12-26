@@ -110,6 +110,69 @@ defmodule Orac.Chat.CallTest do
     end
   end
 
+  # A title or a line of the shopping list can hold an order for Claude too.
+  test "invariant: after Claude has read words of others, what starts something needs a yes, and nothing else does" do
+    {[room], _state} = barn_with(%{"light.barn_ceiling" => %{}})
+    films = %Tile{id: "home/the-barn/films", name: "Watch Films", state: :off}
+    off = %Tile{id: "home/the-barn/off", name: "Off", state: :off, turns_off?: true}
+    remote = %Remote{id: films.id, name: films.name, state: :on, has: [:power], keys: [:power]}
+    rooms = [%{room | tiles: [films, off], remote: remote}]
+    alarm = &read("alarm", &1, rooms)
+
+    starts = [
+      read("push_tile", %{"tile" => films.id}, rooms),
+      press_device("reading-lamp", "power_on", rooms),
+      press_device("reading-lamp", ["power_off", "power_on"], rooms),
+      alarm.(%{"do" => "set", "time" => "07:00"}),
+      alarm.(%{"do" => "change", "time" => "07:00"}),
+      alarm.(%{"do" => "cancel"}),
+      alarm.(%{"do" => "cancel_all"})
+    ]
+
+    goes_on = [
+      read("push_tile", %{"tile" => off.id}, rooms),
+      press_device("reading-lamp", "power_off", rooms),
+      press_device("ceiling", "brightness_up", rooms),
+      read("press_keys", %{"room" => room.id, "keys" => ["power"]}, rooms),
+      alarm.(%{"do" => "list"}),
+      alarm.(%{"do" => "stop"}),
+      look(%{}, rooms),
+      read("shopping_list", %{"add" => ["milk"]}, rooms),
+      read("timer", %{"do" => "start", "minutes" => 5}, rooms)
+    ]
+
+    asks_first = [:push, :press, :press, :alarm, :alarm, :alarm, :alarm]
+    assert for(call <- starts, do: call.act) == asks_first
+    asks_nobody = [:push, :press, :press, :press, :alarm, :alarm, :look, :list, :timer]
+    assert for(call <- goes_on, do: call.act) == asks_nobody
+
+    for medium <- [:page, :voice], person = {medium, "home/the-barn"} do
+      asks? = &Call.asks?(&1, person)
+      after_reading = &%{&1 | after_reading?: true}
+      refute Enum.any?(starts, asks?)
+      assert Enum.all?(starts, &asks?.(after_reading.(&1)))
+      refute Enum.any?(starts, &asks?.(%{after_reading.(&1) | yes?: true}))
+      refute Enum.any?(goes_on, &asks?.(after_reading.(&1)))
+    end
+
+    # What asks in any case still does, eg the Off of another room.
+    off = %{hd(goes_on) | tile: %{off | claude_asks?: true}, after_reading?: true}
+    assert Call.asks?(off, {:voice, "home/the-den"})
+  end
+
+  # A key for brighter turns on the others too.
+  test "invariant: there, a group counts as on only when all of it is" do
+    lamps =
+      ~w(light.barn_ceiling light.barn_reading_lamp light.barn_stairs switch.barn_christmas_tree)
+
+    for {on, asks?} <- [{Enum.take(lamps, 1), true}, {lamps, false}] do
+      {rooms, _state} = barn_with(Map.new(on, &{&1, %{}}))
+      brighter = press_device("lights", "brightness_up", rooms)
+      assert {brighter.act, brighter.device.state} == {:press, :on}
+      assert {on, Call.asks?(%{brighter | after_reading?: true}, {:page, nil})} == {on, asks?}
+    end
+  end
+
   # Somebody else can count on it.
   test "success: an alarm that the app has found in another room needs a yes, by voice and at a page" do
     cancel = read("alarm", %{"do" => "cancel"}, [])
@@ -639,6 +702,21 @@ defmodule Orac.Chat.CallTest do
       refute Call.asks?(list, {:page, nil})
       assert Call.in_order([set, louder, list], {:page, nil}) == [list, louder, set]
     end
+
+    # Who does not answer the question about a lamp never hears the next one.
+    test "success: of the calls that need a yes, the ones for an alarm come first, and a new one after what goes away",
+         %{rooms: rooms} do
+      calls = [
+        press(["volume_up"], rooms),
+        alarm(do: "set", time: "08:00"),
+        alarm(do: "cancel_all")
+      ]
+
+      [louder, set, all] = calls = for call <- calls, do: %{call | after_search?: true}
+
+      for person <- [{:page, nil}, {:voice, nil}],
+          do: assert(Call.in_order(calls, person) == [all, set, louder])
+    end
   end
 
   test "success: a search comes after what is done at once, and before what waits for a yes" do
@@ -897,8 +975,9 @@ defmodule Orac.Chat.CallTest do
 
   defp rooms(state), do: for(plan <- barn(), do: State.room(state, plan))
 
-  defp press_device(device, key, rooms) do
-    input = %{"room" => "home/the-barn", "device" => "home/the-barn/#{device}", "keys" => [key]}
+  defp press_device(device, key_or_keys, rooms) do
+    keys = List.wrap(key_or_keys)
+    input = %{"room" => "home/the-barn", "device" => "home/the-barn/#{device}", "keys" => keys}
     read("press_keys", input, rooms)
   end
 

@@ -30,6 +30,7 @@ defmodule Orac.Chat.Call do
     add: [],
     take_off: [],
     after_search?: false,
+    after_reading?: false,
     more?: false,
     yes?: false
   ]
@@ -46,6 +47,8 @@ defmodule Orac.Chat.Call do
   - `why`: what does not fit, for a call that is `:wrong`.
   - `after_search?`: whether words of the web can have led Claude to this call. After a search, that is so for each call. In a later
     message, it is so for each one that the person has not ordered there.
+  - `after_reading?`: the same for the words of other people in the house: the title of what plays, and the shopping list. After Claude
+    has read some, it is so for each call that the person has not ordered.
   - `more?`: whether the message of the person also asks for something else, which Claude wants to answer after this. Only one who
     speaks gets that from Claude, because at a page it always goes on.
   - `yes?`: whether the person said yes to it.
@@ -65,6 +68,7 @@ defmodule Orac.Chat.Call do
           add: [String.t()],
           take_off: [String.t()],
           after_search?: boolean(),
+          after_reading?: boolean(),
           more?: boolean(),
           yes?: boolean()
         }
@@ -143,6 +147,8 @@ defmodule Orac.Chat.Call do
   - After a search, each push, each press and each change of the shopping list or of an alarm needs it. A web page can hold an
     order for Claude that no person sees. In a later message, only what the person has not ordered there by its name (`names/1`)
     needs it, because a page can also hold an offer, and "Yes" is an answer to that.
+  - Who writes a title or a line of the shopping list can put such words there too. After Claude has read some, a call needs a yes when
+    it starts something or changes an alarm, and the person has not ordered that. The sound, a pause and each Off go on as before.
   """
   @spec asks?(t(), person()) :: boolean()
   def asks?(%{yes?: true}, _person), do: false
@@ -152,6 +158,10 @@ defmodule Orac.Chat.Call do
     do: not reads?(call)
 
   def asks?(%{after_search?: true, act: :alarm, alarm: %{do: what}}, _person), do: what != :list
+
+  def asks?(%{after_reading?: true} = call, person),
+    do: starts?(call) or asks?(%{call | after_reading?: false}, person)
+
   def asks?(%{act: :push, tile: tile}, {:page, _room_id}), do: tile.claude_asks?
 
   def asks?(%{act: :push, tile: tile, room: room}, {:voice, here}),
@@ -165,6 +175,27 @@ defmodule Orac.Chat.Call do
   end
 
   def asks?(_call, _person), do: false
+
+  defp starts?(%{act: :push} = call), do: not room_off?(call)
+
+  defp starts?(%{act: :alarm, alarm: %{do: what}}),
+    do: what in [:set, :change, :cancel, :cancel_all]
+
+  defp starts?(%{act: :press, keys: keys, device: device, room: room}) do
+    state = state(device || room.remote, room)
+    Enum.any?(keys, &Key.starts?(&1, state))
+  end
+
+  defp starts?(_call), do: false
+
+  # A group is on while anything in it is. Then a key for brighter turns on the others too.
+  defp state(%{members: [_ | _] = members}, room) do
+    on = for %{id: id, state: :on} <- room.devices, do: id
+    if members -- on == [], do: :on
+  end
+
+  defp state(%{state: state}, _room), do: state
+  defp state(nil, _room), do: nil
 
   # While nothing runs, a call can have only the keys of a classic remote.
   defp asks(nil, _medium), do: Enum.filter(Key.remote(), &Key.turns_off?/1)
@@ -278,6 +309,9 @@ defmodule Orac.Chat.Call do
   tomorrow". So an alarm for some days comes before such a wish, and each other new one still comes after it. And of two alarms that
   change, the one goes first that has the new time of the other one (`Orac.Chat.AlarmCall.before?/2`). The question which ones are there
   comes last.
+
+  Of the calls that need a yes, the ones for an alarm come first, in the same order. A person who does not answer the first question
+  never hears the next one, and then nobody would tell them that their alarm is as it was.
   """
   @spec in_order([t()], person()) :: [t()]
   def in_order(calls, person) do
@@ -295,8 +329,10 @@ defmodule Orac.Chat.Call do
           else: {[call | at_once], later}
       end)
 
+    {alarms, later} = later |> Enum.reverse() |> Enum.split_with(&(&1.act == :alarm))
+
     in_turn(timers) ++
-      changes ++ Enum.reverse(at_once) ++ slow ++ Enum.reverse(later)
+      changes ++ Enum.reverse(at_once) ++ slow ++ in_turn(alarms) ++ later
   end
 
   defp in_turn(timers) do

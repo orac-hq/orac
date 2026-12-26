@@ -31,6 +31,8 @@ defmodule Orac.Chat.Turn do
     :person,
     :messages,
     :said,
+    after_search?: false,
+    has_read?: false,
     content: [],
     calls: [],
     results: %{},
@@ -57,7 +59,9 @@ defmodule Orac.Chat.Turn do
   - `before`: the conversation before this message.
   - `person`: who said it, and in which room.
   - `messages`: the conversation as it goes to Claude.
-  - `said`: the words of the person, when an answer before them was from the web. Else it is `nil`.
+  - `said`: the words of the person.
+  - `after_search?`: whether an answer before them was from the web.
+  - `has_read?`: whether Claude has read words of other people in this conversation: the title of what plays, or the shopping list.
   - `content`: the answer whose calls the app does now, with the `calls` that wait, and the `results` that are there.
   - `did`: what became of each call since the person last heard of it. `heard` has what they have heard before that.
   - `text`: what Claude said in its last answer, if the person has not heard it. It is empty when that has no words.
@@ -78,6 +82,8 @@ defmodule Orac.Chat.Turn do
           person: Call.person(),
           messages: [map()],
           said: String.t() | nil,
+          after_search?: boolean(),
+          has_read?: boolean(),
           content: [map()],
           calls: [Call.t()],
           results: %{String.t() => map()},
@@ -110,10 +116,7 @@ defmodule Orac.Chat.Turn do
   @doc "Takes in an answer that has calls."
   @spec take(t(), [map()], [Room.t()]) :: t()
   def take(turn, content, rooms) do
-    calls =
-      for %{"type" => "tool_use"} = block <- content,
-          call = Call.read(block, rooms),
-          do: %{call | after_search?: after_search?(turn, call)}
+    calls = for %{"type" => "tool_use"} = block <- content, do: led(Call.read(block, rooms), turn)
 
     written? = written_call?(content)
     text = if written?, do: "", else: text(content, turn.person)
@@ -146,13 +149,19 @@ defmodule Orac.Chat.Turn do
   defp read_the_list(%{act: :alarm, alarm: %{do: :list}} = call), do: %{call | more?: true}
   defp read_the_list(call), do: call
 
-  # What Claude has from the web can be the wish of a stranger. So in a later message, the person has to order the call.
-  defp after_search?(%{searched?: true}, _call), do: true
-  defp after_search?(%{said: nil}, _call), do: false
+  # What Claude has read can be the wish of a stranger, and it can lead Claude. Only the person's own words show that they want a call
+  # themselves. After a search in the same message, they do not count either, because those words asked for the search.
+  defp led(call, turn) do
+    ordered? = ordered?(call, turn.said)
+    after_search? = turn.searched? or (turn.after_search? and not ordered?)
+    %{call | after_search?: after_search?, after_reading?: turn.has_read? and not ordered?}
+  end
 
-  defp after_search?(%{said: said}, call) do
+  defp ordered?(_call, nil), do: false
+
+  defp ordered?(call, said) do
     way = if call.act == :press, do: Call.way(call)
-    not Order.for?(said, Call.names(call), way)
+    Order.for?(said, Call.names(call), way)
   end
 
   @doc """
@@ -326,6 +335,12 @@ defmodule Orac.Chat.Turn do
   defp took(turn, %{question: question}, :search_comes),
     do: %{turn | questions: turn.questions ++ [question]}
 
+  # The words of other people. A list with nothing on it has none.
+  defp took(turn, _call, {:room, %{devices: devices}}),
+    do: %{turn | has_read?: turn.has_read? or Enum.any?(devices, &(&1.playing != nil))}
+
+  defp took(turn, _call, {:list, {:ok, [_ | _]}}), do: %{turn | has_read?: true}
+  defp took(turn, _call, {:listed, %{still_on: [_ | _]}}), do: %{turn | has_read?: true}
   defp took(turn, _call, _outcome), do: turn
 
   @doc "The person has heard what was done, and what Claude said."

@@ -24,6 +24,8 @@ defmodule Orac.Chat.Server do
 
   The answer is, and a page can have put an offer into it, eg "Shall I turn on the heater?". Then "Yes" is an answer to a stranger. So
   until the page is empty again, a call asks the person too when their own message does not order it (`Orac.Chat.Order.for?/3`).
+  The title of what plays and the lines of the shopping list are words of other people too. After Claude has read some, a call that starts
+  something asks in the same way, also by voice.
 
   ## By voice
 
@@ -115,6 +117,7 @@ defmodule Orac.Chat.Server do
     :listener,
     :heard_by,
     :from_the_web,
+    has_read?: false,
     untold: [],
     rooms: [],
     history: [],
@@ -250,6 +253,7 @@ defmodule Orac.Chat.Server do
         turn: nil,
         step: nil,
         history: [],
+        has_read?: false,
         stopped?: false,
         lines: [],
         pushes: %{},
@@ -391,9 +395,16 @@ defmodule Orac.Chat.Server do
     rooms = House.rooms(state.house)
     person = {state.medium, room_id}
     turn = Turn.new(state.history, person, Prompt.message(text, rooms, person, moment(state)))
-    said = if after_search?(state.lines), do: text
-    search? = Reply.wants_a_search?(text)
-    turn = %{turn | may_search?: search?, said: said, did: state.untold}
+
+    turn = %{
+      turn
+      | said: text,
+        after_search?: after_search?(state.lines),
+        has_read?: state.has_read?,
+        may_search?: Reply.wants_a_search?(text),
+        did: state.untold
+    }
+
     system = state.system || Prompt.system(rooms, state.medium)
 
     %{state | rooms: rooms, turn: turn, system: system, stopped?: false, untold: []}
@@ -524,9 +535,13 @@ defmodule Orac.Chat.Server do
 
   # Nobody can take something out of a conversation with Claude. So after a search, the next message begins a new one.
   defp end_turn(%{turn: %{searched?: true}} = state, _history),
-    do: %{state | history: Prompt.again(state.lines), system: nil, turn: nil, step: nil}
+    do: ended(%{state | system: nil}, Prompt.again(state.lines))
 
-  defp end_turn(state, history), do: %{state | history: history, turn: nil, step: nil}
+  defp end_turn(state, history), do: ended(state, history)
+
+  # What Claude has read stays in its answers, and so in the conversation.
+  defp ended(state, history),
+    do: %{state | history: history, has_read?: state.turn.has_read?, turn: nil, step: nil}
 
   # Claude does not hear of this sentence any more, so it cannot come back to it. A button that the app has pushed by then shows in the
   # state of the rooms. Nothing shows a change of an alarm, of a timer or of the shopping list. So Claude hears of that with the next
@@ -722,7 +737,7 @@ defmodule Orac.Chat.Server do
     end
   end
 
-  # Now the call has all that the question needs. The question after a search named no other room, so a yes to that one does not count.
+  # Now the call has all that the question needs. A question before that named no other room, so a yes to that one does not count.
   defp home_assistant_says(
          %{step: {:home_assistant, %{call: call}}} = state,
          {:alarm, {:elsewhere, alarms, wish}}
