@@ -15,7 +15,8 @@ defmodule Orac.Chat.Prompt do
   """
 
   alias Orac.{Alarms, Chat, Claude, House, ShoppingList, Timers, Weather}
-  alias Orac.Chat.{AlarmCall, AlarmWords, Aloud, Call, Forecast, Search, TimerWords, Words}
+  alias Orac.Chat.{AlarmCall, AlarmWords, Aloud, Call, ClockWords, Forecast, Search}
+  alias Orac.Chat.{TimerWords, Words}
   alias Orac.House.{Key, Light, Playing, Room, State, Tile}
 
   @typedoc """
@@ -103,8 +104,10 @@ defmodule Orac.Chat.Prompt do
   @for_the_ear """
   The app reads each word aloud as it stands. So write no list, no markup, no sign, no short form and
   no id: "7 degrees" and not "7°C", "kilometres per hour" and not "km/h". Say a time as people say it,
-  eg "quarter to nine". Write a telephone number with a space after each digit, also a short one:
-  "9 9 9" and not "999".\
+  and to the minute: 17:50 is "ten to six", and 09:05 is "five past nine". Never round it. In another
+  language than English, write the two numbers of the clock as they are, eg "Es ist 9 Uhr 55." or "Son
+  las 13 y 5.", and nothing else. Write a telephone number with a space after each digit, also a short
+  one: "9 9 9" and not "999".\
   """
 
   @page %{
@@ -240,8 +243,10 @@ defmodule Orac.Chat.Prompt do
     """,
     answer: """
     Write in the person's language, as you would say it aloud: one short sentence, or two when the
-    question needs them. Begin with the answer itself. When they ask what you can do, name three or four
-    things, and not all. Only a story or a recipe can be longer, up to ten sentences.
+    question needs them. Begin with the answer itself. When you have to work out a time or a number, eg for
+    "How long is it until six?" or "What time will it be in forty minutes?", think first, with the digits,
+    and write only the result. When they ask what you can do, name three or four things, and not all. Only
+    a story or a recipe can be longer, up to ten sentences.
 
     #{@for_the_ear}\
     """,
@@ -716,7 +721,7 @@ defmodule Orac.Chat.Prompt do
     here = here(medium, Enum.find(rooms, &(&1.id == room_id)))
     stopped = if moment.stopped?, do: [@stopped], else: []
     before = stopped ++ taken_back(moment.untold)
-    lines = [clock(moment)] ++ before ++ [here | Enum.map(rooms, &now(&1, time))]
+    lines = [clock(moment, medium)] ++ before ++ [here | Enum.map(rooms, &now(&1, time))]
     [text("<house>\n" <> Enum.join(lines, "\n") <> "\n</house>"), text(text)]
   end
 
@@ -757,7 +762,7 @@ defmodule Orac.Chat.Prompt do
   @spec search(Call.medium(), moment()) :: String.t()
   def search(medium, moment) do
     """
-    You answer one question from the web, for somebody at home. #{clock(moment)}
+    You answer one question from the web, for somebody at home. #{clock(moment, medium)}
 
     Search the web first, also when you believe that you know the answer. Often one search is enough. Say
     how old a fact is when that matters, eg a price. When the pages do not say it, or when they do not
@@ -875,11 +880,13 @@ defmodule Orac.Chat.Prompt do
 
   defp text(text), do: %{type: "text", text: text}
 
-  # A model does not know what day of the week a date is, so the words say it.
-  defp clock(%{time: time, zone: zone, country: country}) do
+  # A model does not know what day of the week a date is, so the words say it. Aloud, it also names the wrong quarter of an hour when it
+  # has only the digits.
+  defp clock(%{time: time, zone: zone, country: country}, medium) do
     now = Calendar.strftime(time, "%A, %-d %B %Y, %H:%M")
+    aloud = if medium == :voice, do: " (\"#{ClockWords.time_and_part(time)}\")", else: ""
     where = if country, do: " The country is #{country}.", else: ""
-    "It is #{now}#{by_the_clock(zone)}#{where}"
+    "It is #{now}#{aloud}#{by_the_clock(zone)}#{where}"
   end
 
   defp by_the_clock(nil) do

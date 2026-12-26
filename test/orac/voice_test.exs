@@ -48,7 +48,8 @@ defmodule Orac.VoiceTest do
 
       assert String.starts_with?(
                house,
-               "It is Tuesday, 3 February 2026, 20:00, in the time zone #{Clock.zone()}. The country is GB.\n"
+               ~s[It is Tuesday, 3 February 2026, 20:00 ("eight in the evening"), in the time zone #{Clock.zone()}. ] <>
+                 "The country is GB.\n"
              )
     end
 

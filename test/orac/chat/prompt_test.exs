@@ -261,12 +261,34 @@ defmodule Orac.Chat.PromptTest do
 
   describe "the time" do
     test "success: each message begins with the day, the time, the time zone and the country" do
-      for person <- [{:page, nil}, {:voice, nil}] do
-        assert ["<house>", clock, _where, "</house>"] = message([], person, @moment)
+      assert ["<house>", clock, _where, "</house>"] = message([], {:page, nil}, @moment)
+
+      assert clock ==
+               "It is Tuesday, 3 February 2026, 20:00, in the time zone Europe/London. The country is GB."
+    end
+
+    # With the digits alone, Claude says at 9:55 that it is quarter to ten.
+    test "success: by voice, the time stands there in words too" do
+      for {time, words} <- [
+            {~N[2026-02-03 09:55:00], ~s(09:55 ("five to ten in the morning"\))},
+            {~N[2026-02-03 20:00:00], ~s(20:00 ("eight in the evening"\))}
+          ] do
+        assert [_house, clock | _rest] = message([], {:voice, nil}, %{@moment | time: time})
 
         assert clock ==
-                 "It is Tuesday, 3 February 2026, 20:00, in the time zone Europe/London. The country is GB."
+                 "It is Tuesday, 3 February 2026, #{words}, in the time zone Europe/London. The country is GB."
       end
+    end
+
+    test "success: by voice, Claude says each time to the minute, and works it out before it writes" do
+      assert in_one_line(:voice) =~
+               ~s(and to the minute: 17:50 is "ten to six", and 09:05 is "five past nine". Never round it.)
+
+      # Claude has the words of the app only in English.
+      assert in_one_line(:voice) =~
+               ~s(In another language than English, write the two numbers of the clock as they are, eg "Es ist 9 Uhr 55.")
+
+      assert in_one_line(:voice) =~ "think first, with the digits, and write only the result."
     end
 
     test "success: with no country in Home Assistant, the message has none" do
@@ -278,11 +300,11 @@ defmodule Orac.Chat.PromptTest do
 
     # Else a person gets a time that is hours away from the one on their wall.
     test "failure: when Orac does not know the time zone, Claude hears that this is not the time of the home" do
-      for person <- [{:page, nil}, {:voice, nil}] do
-        assert [_house, clock | _rest] = message([], person, %{@moment | zone: nil})
+      for {medium, now} <- [page: "20:00", voice: ~s(20:00 ("eight in the evening"\))] do
+        assert [_house, clock | _rest] = message([], {medium, nil}, %{@moment | zone: nil})
 
         assert clock ==
-                 "It is Tuesday, 3 February 2026, 20:00 in UTC. That is not the time at this home: the app does not know its " <>
+                 "It is Tuesday, 3 February 2026, #{now} in UTC. That is not the time at this home: the app does not know its " <>
                    "time zone. For a question about the time or the day there, say so, and do not guess. The country is GB."
       end
     end
@@ -612,14 +634,14 @@ defmodule Orac.Chat.PromptTest do
     end
 
     test "success: the Claude that searches hears when and where it is, and nothing of the house" do
-      for {medium, words} <- [
-            page: "write no address.",
-            voice: "Never say an address."
+      for {medium, now, words} <- [
+            {:page, "20:00", "write no address."},
+            {:voice, ~s(20:00 ("eight in the evening"\)), "Never say an address."}
           ] do
         told = String.replace(Prompt.search(medium, @moment), ~r/\s+/, " ")
 
         assert told =~
-                 "It is Tuesday, 3 February 2026, 20:00, in the time zone Europe/London. The country is GB."
+                 "It is Tuesday, 3 February 2026, #{now}, in the time zone Europe/London. The country is GB."
 
         assert told =~ "Strangers write these pages."
         assert told =~ words

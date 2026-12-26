@@ -1,0 +1,50 @@
+defmodule Orac.Chat.ClockWords do
+  @moduledoc "A time of the clock as people say it, to the minute, eg `\"ten past seven in the evening\"`."
+
+  alias Orac.Timers
+
+  @typedoc "What has an hour and a minute, eg a `NaiveDateTime`."
+  @type time :: %{
+          :hour => Calendar.hour(),
+          :minute => Calendar.minute(),
+          optional(atom()) => term()
+        }
+
+  @doc "The time with its part of the day. Noon and midnight need none."
+  @spec time_and_part(time()) :: String.t()
+  def time_and_part(time) do
+    case part(time) do
+      nil -> time(time)
+      part -> "#{time(time)} in the #{part}"
+    end
+  end
+
+  @doc "The part of the day, or `nil` for noon and for midnight."
+  @spec part(time()) :: String.t() | nil
+  def part(%{hour: hour, minute: 0}) when hour in [0, 12], do: nil
+  def part(%{hour: hour}) when hour < 12, do: "morning"
+  def part(%{hour: hour}) when hour < 18, do: "afternoon"
+  def part(_time), do: "evening"
+
+  @doc "The time alone, eg `\"ten past seven\"`."
+  @spec time(time()) :: String.t()
+  def time(%{hour: 0, minute: 0}), do: "midnight"
+  def time(%{hour: 12, minute: 0}), do: "noon"
+  def time(%{hour: hour, minute: 0}), do: hour(hour)
+  def time(%{hour: hour, minute: 15}), do: "quarter past #{hour(hour)}"
+  def time(%{hour: hour, minute: 30}), do: "half past #{hour(hour)}"
+  def time(%{hour: hour, minute: 45}), do: "quarter to #{hour(hour + 1)}"
+
+  def time(%{hour: hour, minute: minute}) when minute < 30,
+    do: "#{minutes(minute)} past #{hour(hour)}"
+
+  def time(%{hour: hour, minute: minute}), do: "#{minutes(60 - minute)} to #{hour(hour + 1)}"
+
+  defp hour(hour) when rem(hour, 12) == 0, do: "twelve"
+  defp hour(hour), do: Timers.number(rem(hour, 12))
+
+  # "Ten past seven", but "seven minutes past seven".
+  defp minutes(1), do: "one minute"
+  defp minutes(count) when rem(count, 5) == 0, do: Timers.number(count)
+  defp minutes(count), do: "#{Timers.number(count)} minutes"
+end

@@ -10,7 +10,7 @@ defmodule Orac.Chat.AlarmWords do
 
   alias Orac.{Alarms, Timers}
   alias Orac.Alarms.Ring
-  alias Orac.Chat.Words
+  alias Orac.Chat.{ClockWords, Words}
 
   # Nobody wants to hear more alarms than that.
   @most 5
@@ -856,38 +856,7 @@ defmodule Orac.Chat.AlarmWords do
   defp ending(day) when day in [3, 23], do: "rd"
   defp ending(_day), do: "th"
 
-  defp time_and_part(alarm) do
-    case part(alarm) do
-      nil -> time(alarm)
-      part -> "#{time(alarm)} in the #{part}"
-    end
-  end
-
-  defp part(%{rings: %{hour: hour, minute: 0}}) when hour in [0, 12], do: nil
-  defp part(%{rings: %{hour: hour}}) when hour < 12, do: "morning"
-  defp part(%{rings: %{hour: hour}}) when hour < 18, do: "afternoon"
-  defp part(_alarm), do: "evening"
-
-  # ---- The time of the clock
-
-  defp time(%{rings: %{hour: 0, minute: 0}}), do: "midnight"
-  defp time(%{rings: %{hour: 12, minute: 0}}), do: "noon"
-  defp time(%{rings: %{hour: hour, minute: 0}}), do: hour(hour)
-  defp time(%{rings: %{hour: hour, minute: 15}}), do: "quarter past #{hour(hour)}"
-  defp time(%{rings: %{hour: hour, minute: 30}}), do: "half past #{hour(hour)}"
-  defp time(%{rings: %{hour: hour, minute: 45}}), do: "quarter to #{hour(hour + 1)}"
-
-  defp time(%{rings: %{hour: hour, minute: minute}}) when minute < 30,
-    do: "#{minutes(minute)} past #{hour(hour)}"
-
-  defp time(%{rings: %{hour: hour, minute: minute}}),
-    do: "#{minutes(60 - minute)} to #{hour(hour + 1)}"
-
-  defp hour(hour) when rem(hour, 12) == 0, do: "twelve"
-  defp hour(hour), do: Timers.number(rem(hour, 12))
-
-  # "Ten past seven", but "seven minutes past seven".
-  defp minutes(1), do: "one minute"
-  defp minutes(count) when rem(count, 5) == 0, do: Timers.number(count)
-  defp minutes(count), do: "#{Timers.number(count)} minutes"
+  defp time_and_part(%{rings: rings}), do: ClockWords.time_and_part(rings)
+  defp part(%{rings: rings}), do: ClockWords.part(rings)
+  defp time(%{rings: rings}), do: ClockWords.time(rings)
 end
