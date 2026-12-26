@@ -155,7 +155,7 @@ To go back, put your old version into the line `image` of `compose.yaml`, eg `im
 
 ## Take Orac away
 
-1. If you use the voice, open `Settings` and `Voice assistants` in Home Assistant, and there your assistant. Under `Conversation agent`, choose `Home Assistant` again, and push `Update`. Then open `Settings`, `Devices & services` and `Wyoming Protocol`, and delete the entry `Orac`.
+1. If you use the voice, open `Settings` and `Voice assistants` in Home Assistant, and there your assistant. Under `Conversation agent`, choose `Home Assistant` again. If `Orac` is under `Speech-to-text` too, choose another one there. Push `Update`. Then open `Settings`, `Devices & services` and `Wyoming Protocol`, and delete the entry `Orac`.
 2. Run `docker compose rm --stop orac`, and then take the lines of Orac out of `compose.yaml`.
 3. Delete the folder `orac`, in the folder with the configuration of Home Assistant. It has the files of your house and Orac's login.
 4. The person who signed in for Orac opens their profile in Home Assistant, and then `Security`. Under `Refresh tokens`, they delete the one with Orac's address.
@@ -167,6 +167,8 @@ To go back, put your old version into the line `image` of `compose.yaml`, eg `im
 If Orac's page does not open, take the address of the computer in place of its name. If the computer has a firewall, open port 4650 there, as you did with 8123 for Home Assistant.
 
 `docker compose logs orac` shows what Orac says. It can say more: put `ORAC_DETAILED_LOG: "true"` under `environment`, and run `docker compose up --detach orac`. The log then has each push in your home, so take that line out again later.
+
+If you have chosen `Orac` under `Speech-to-text`, and it ends your sentences too early or too late, put `ORAC_MEASURE_VOICE: "true"` there, and run `docker compose up --detach orac`. Home Assistant then ends each command, and the log gets its numbers, with no word of what you said. Take `ORAC_MEASURE_VOICE` out again later, because Orac does not hear when you have finished while it is there.
 
 Orac can say "Orac itself is not signed in as an administrator of Home Assistant." Then somebody else signed in at the start. Do one of these:
 

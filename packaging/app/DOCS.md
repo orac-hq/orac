@@ -121,6 +121,9 @@ You can also speak to Orac, through a voice assistant in Home Assistant. You spe
 1. In Home Assistant, open `Settings` and `Devices & services`. On the card `Orac`, push `Add`, and then `Submit`. If that card is not there, restart Home Assistant once: open `Settings`, push the three dots at the top right, and then `Restart Home Assistant`.
 2. Open `Settings` and `Voice assistants`, and there your assistant. Under `Conversation agent`, choose `Orac`. Under `Speech-to-text`, take one that writes down every sentence, eg `faster-whisper`, which is Whisper, or `Home Assistant Link`. `speech-to-phrase` knows only its own phrases. Under `Text-to-speech`, take eg `piper`.
 3. Turn `Prefer handling commands locally` off, and push `Update`. If it is on, Home Assistant does some commands without Orac. Then nobody asks before a freezer goes off.
+4. Do you want your answer sooner? Open your assistant once more, choose `Orac` under `Speech-to-text`, and push `Update`. Orac then hears when you have finished. It finds no words itself, so it gives the sound to the one that this assistant had before. This step is new, and nobody has tried it with a real voice yet. You can leave it out.
+
+With step 4, a silence of about a second ends your sentence. After half a sentence, and when you name several things, Orac waits longer. After "Turn off everything downstairs." you have two and a half seconds to say what has to stay on, eg "except the freezer". The setting `Finished speaking detection` of a voice device does nothing then. If Orac often cuts you off, choose the one from before again. If `Orac` is not in that list, or hears nothing after that, `Log` on the page of this app says why. Do you want step 4 for two assistants in the same language? Give both the same `Speech-to-text` first, and then `Orac`.
 
 This is how you speak to it on an iPhone:
 
@@ -162,7 +165,7 @@ Orac's own words are in English, also these questions. You can speak to it in an
 
 Give your voice device an area in Home Assistant. "Turn the lights off" then means the lights of that room. Orac does not know where a phone is, so say the room there too.
 
-Orac gets only the words, and never the sound. With Whisper, the sound stays in your home. With `Home Assistant Link`, it goes to the servers of that service. Each command goes to Anthropic as a message in the chat does, with the room of the device. If a film wakes the device by mistake, the next words of the film go there too.
+With Whisper, the sound of your voice stays in your home. With `Home Assistant Link`, it goes to the servers of that service. It never goes to Anthropic. If you have chosen `Orac` under `Speech-to-text`, Orac gets the sound of each command too. It keeps it only in its memory, and forgets it when the command is over. The words of each command go to Anthropic as a message in the chat does, with the room of the device. If a film wakes the device by mistake, the next words of the film go there too.
 
 Your Home Assistant keeps some of this too. The log of Whisper has the words of each command, and no setting of Whisper leaves them out. An administrator can read them under `Settings`, `Apps`, `Whisper` and `Log`. The oldest ones go when the log of the whole system is full, and that can take months. Home Assistant also keeps the sound of each answer. Each night, Orac lets it delete what nobody has heard for 90 days. Under `Configuration`, you can change that number. It does not count for the words in the log. To delete all the sound at once, open `Settings`, `Tools` and `Actions`, choose the action `Clear TTS cache`, and push `Perform action`. A backup has neither the words nor the sound.
 
@@ -189,7 +192,7 @@ A backup has your key for Claude in it. So keep a backup that you download as sa
 
 ## Take Orac away
 
-1. If you use the voice, open `Settings` and `Voice assistants`, and there your assistant. Under `Conversation agent`, choose `Home Assistant` again, and push `Update`.
+1. If you use the voice, open `Settings` and `Voice assistants`, and there your assistant. Under `Conversation agent`, choose `Home Assistant` again. If `Orac` is under `Speech-to-text` too, choose another one there. Then push `Update`.
 2. On the page of this app, push `Uninstall`. Its card in `Devices & services` then goes by itself. The files of your house stay, unless you also turn on `Also delete the app's configuration folder (if used)`.
 3. If you have used the voice, Home Assistant still has the sound of Orac's answers. Delete it with the action `Clear TTS cache`, as above.
 4. Delete your key for Claude on [platform.claude.com](https://platform.claude.com/keys/api-keys). Then nobody can use it any more, also not from an old backup.
@@ -210,6 +213,8 @@ If something else does not work, the log can say more:
 2. Turn on `Detailed log`, and push `Save`. Then Home Assistant asks for a restart of Orac: push `Restart`.
 3. Do again what did not work. Then open `Log` on the page of this app, and copy the lines.
 4. Turn `Detailed log` off again in the same way, because it writes down each push in your home.
+
+If Orac ends your spoken commands too early or too late, turn on `Measure spoken commands` there in its place. The text below it says how it works.
 
 Open an issue on [GitHub](https://github.com/builtwith-orac/orac/issues/new?template=mistake.yml), and add the lines. They never have your key for Claude, or what you typed or said, eg a password. But they name your rooms and devices, and all that you pushed, eg the numbers of a PIN for the TV. They also have the name of your weather forecast, and that can be your street or your town. Everybody can read an issue, so take out what you want to keep to yourself.
 
