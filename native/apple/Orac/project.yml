@@ -1,7 +1,7 @@
 # The Orac app for the iPhone, the iPad and the Mac. README.md says how to build it.
 name: Orac
 options:
-  bundleIdPrefix: com.matthewsinclair.orac
+  bundleIdPrefix: com.geodica.orac
   deploymentTarget:
     iOS: "26.0"
     macOS: "26.0"
@@ -18,10 +18,10 @@ settings:
   configs:
     # A build for tests is another app to the system, so it can never touch the house of the real one.
     Debug:
-      ORAC_ID: com.matthewsinclair.orac.test
+      ORAC_ID: com.geodica.orac.test
       INFOPLIST_KEY_CFBundleDisplayName: Orac Test
     Release:
-      ORAC_ID: com.matthewsinclair.orac
+      ORAC_ID: com.geodica.orac
       INFOPLIST_KEY_CFBundleDisplayName: Orac
 targetTemplates:
   # What the app and its keys both have.
