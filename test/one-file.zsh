@@ -32,7 +32,7 @@ exit 7" >"$folder/release/bin/orac"
   cp "$folder/target/release/orac" "$folder/$1"
 }
 
-# run <version> <word ...>: runs it with $cache, and keeps what it says and its status
+# run <version> <word ...>: runs it with the folder orac in $cache, and keeps what it says and its status
 run() {
   local version=$1
   shift
@@ -58,24 +58,26 @@ expect 'its status is the one of Orac' '(( exit_code == 7 ))'
 run 1 eval 'one word'
 expect 'the next start is silent, and passes the words on' '[[ "$(<$folder/out)" == "1 got: eval one word" && ! -s $folder/err ]]'
 
-mkdir "$cache/orac-notes" && print mine >"$cache/orac-notes/file" && print mine >"$cache/other"
+# What a person has there, also with a name that looks like one of Orac.
+readonly -a theirs=("$cache/"{draft-letters,orac-1,orac/draft-letters,orac/orac-draft-letters,orac/orac-notes}/file "$cache/orac/other")
+mkdir -p "${theirs[@]:h}" && print mine | tee "${theirs[@]}" >/dev/null
 run 2
-expect 'a new version leaves the one before it, which can still run' '[[ -x $cache/orac-1/bin/orac && -x $cache/orac-2/bin/orac ]]'
+expect 'a new version leaves the one before it, which can still run' '[[ -x $cache/orac/orac-1/bin/orac && -x $cache/orac/orac-2/bin/orac ]]'
 run 3
-expect 'the version after that takes the oldest one away' '[[ ! -e $cache/orac-1 && -x $cache/orac-2/bin/orac && -x $cache/orac-3/bin/orac ]]'
-expect 'what somebody else put into the folder stays' '[[ -s $cache/orac-notes/file && -s $cache/other ]]'
+expect 'the version after that takes the oldest one away' '[[ ! -e $cache/orac/orac-1 && -x $cache/orac/orac-2/bin/orac && -x $cache/orac/orac-3/bin/orac ]]'
+expect 'what a person has there stays' 'cat "${theirs[@]}" >/dev/null 2>>$folder/err'
 
 cache="$folder/killed"
 fake_tar 'head -c 1000000 >"$4/half"; kill -9 $PPID'
 PATH="$folder/fake:$PATH" run 1
-expect 'a stop in the middle of the first start leaves no release' '(( exit_code == 137 )) && [[ ! -e $cache/orac-1 && -n "$(print -r -- $cache/draft-*/half(N))" ]]'
+expect 'a stop in the middle of the first start leaves no release' '(( exit_code == 137 )) && [[ ! -e $cache/orac/orac-1 && -n "$(print -r -- $cache/orac/*draft-*/half(N))" ]]'
 run 1
-expect 'the start after that works, and takes the half away' '[[ "$(<$folder/out)" == "1 got: start" && -z "$(print -r -- $cache/draft-*(N))" ]]'
+expect 'the start after that works, and takes the half away' '[[ "$(<$folder/out)" == "1 got: start" && -z "$(print -r -- $cache/orac/*draft-*(N))" ]]'
 
 cache="$folder/failed"
 fake_tar 'echo "tar: the disk is full" >&2; exit 1'
 PATH="$folder/fake:$PATH" run 1
-expect 'when tar fails, Orac says so and does not start' '(( exit_code == 1 )) && grep -q "tar did not succeed" $folder/err && [[ ! -s $folder/out && ! -e $cache/orac-1 ]]'
+expect 'when tar fails, Orac says so and does not start' '(( exit_code == 1 )) && grep -q "tar did not succeed" $folder/err && [[ ! -s $folder/out && ! -e $cache/orac/orac-1 ]]'
 
 cache="$folder/two"
 fake_tar 'sleep 1; exec /usr/bin/tar "$@"'
@@ -83,6 +85,13 @@ for n in 1 2; do PATH="$folder/fake:$PATH" ORAC_CACHE=$cache "$folder/1" "$n" >"
 wait
 cat "$folder"/out[12] >"$folder/out" && cat "$folder"/err[12] >"$folder/err"
 expect 'two first starts at one time both work, and only one unpacks' '(( $(wc -l <$folder/err) == 1 )) && [[ "$(<$folder/out)" == $'"'1 got: 1\n1 got: 2'"' ]]'
+
+# A folder that belongs to neither this user nor root. Most systems have one for a service of their own.
+foreign=$(find /private/var /var /Library -maxdepth 3 -type d ! -user root ! -user "$(id -un)" -perm -005 -print 2>/dev/null | head -n 1)
+[[ -n $foreign ]] || { foreign="$folder/foreign" && mkdir "$foreign" && sudo -n chown 1 "$foreign" || exit 1 }
+cache="$folder/shared" && mkdir "$cache" && ln -s "$foreign" "$cache/orac"
+run 1
+expect 'in a folder of another user, it starts nothing and says why' '(( exit_code == 1 )) && [[ ! -s $folder/out ]] && grep -q "belongs to another user" $folder/err'
 
 env -i PATH=/usr/bin:/bin "$folder/1" >"$folder/out" 2>"$folder/err"
 expect 'with no folder to unpack into, it says what to set' 'grep -q "set HOME, or name a folder with ORAC_CACHE" $folder/err'

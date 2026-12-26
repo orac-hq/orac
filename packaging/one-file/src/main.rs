@@ -1,12 +1,13 @@
 //! One file that holds all of Orac, with an Erlang of its own.
 //!
-//! The first start of a version unpacks it into the folder that this computer has for such things. Each start then runs
-//! what is there. `ORAC_CACHE=<folder>` names another folder.
+//! The first start of a version unpacks it into the folder `orac`, in the place that this computer has for such things.
+//! Each start then runs what is there. `ORAC_CACHE=<folder>` names another place.
 
 use std::env;
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Write};
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command, ExitCode, Stdio};
@@ -17,8 +18,13 @@ static RELEASE: &[u8] = include_bytes!(env!("ORAC_RELEASE"));
 /// The name of the folder of this release: the version, and the start of the checksum. So no two releases share one.
 const NAME: &str = env!("ORAC_NAME");
 
-/// How the name of a release starts while it is not whole.
-const DRAFT: &str = "draft-";
+/// How the name of a release starts while it is not whole. The number of the program that unpacks it comes behind it.
+const DRAFT: &str = "orac-draft-";
+
+unsafe extern "C" {
+    /// The user in whose name this program runs.
+    safe fn geteuid() -> u32;
+}
 
 fn main() -> ExitCode {
     let release = match cache().and_then(|cache| unpacked(&cache)) {
@@ -41,30 +47,40 @@ fn fail(why: &str) -> ExitCode {
     ExitCode::FAILURE
 }
 
+/// Orac's own folder. It never uses the place itself, because a person can have files there.
 fn cache() -> io::Result<PathBuf> {
     let set = |name| env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from);
-    if let Some(folder) = set("ORAC_CACHE") {
-        return Ok(folder);
-    }
-
     let home = || set("HOME").ok_or_else(|| io::Error::other("set HOME, or name a folder with ORAC_CACHE"));
-    if cfg!(target_os = "macos") {
-        return Ok(home()?.join("Library/Caches/orac"));
+
+    let place = match (set("ORAC_CACHE"), set("XDG_CACHE_HOME")) {
+        (Some(place), _) => place,
+        (None, _) if cfg!(target_os = "macos") => home()?.join("Library/Caches"),
+        (None, Some(place)) => place,
+        (None, None) => home()?.join(".cache"),
+    };
+    Ok(place.join("orac"))
+}
+
+/// In a place where each user can write, eg `/tmp`, somebody else can make the folder first, with a program of their own
+/// in it. So the folder has to belong to the user of this program, or to root.
+fn trusted(cache: &Path) -> io::Result<()> {
+    let owners = [fs::symlink_metadata(cache)?.uid(), fs::metadata(cache)?.uid()];
+    if owners.iter().all(|owner| [0, geteuid()].contains(owner)) {
+        return Ok(());
     }
-    match set("XDG_CACHE_HOME") {
-        Some(folder) => Ok(folder.join("orac")),
-        None => Ok(home()?.join(".cache/orac")),
-    }
+    let why = "belongs to another user, who can change what Orac runs. Name another place with ORAC_CACHE";
+    Err(io::Error::other(format!("{} {why}", cache.display())))
 }
 
 /// The folder of this release. When it is not there yet, this puts it there.
 fn unpacked(cache: &Path) -> io::Result<PathBuf> {
+    fs::create_dir_all(cache)?;
+    trusted(cache)?;
     let release = cache.join(NAME);
     if release.is_dir() {
         return Ok(release);
     }
 
-    fs::create_dir_all(cache)?;
     // A second Orac that starts at this moment waits here. The lock ends with the program, also when somebody kills it.
     let lock = File::create(cache.join("lock"))?;
     lock.lock()?;
@@ -101,7 +117,8 @@ fn clean(cache: &Path) -> io::Result<()> {
     for entry in fs::read_dir(cache)? {
         let path = entry?.path();
         let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
-        if name.starts_with(DRAFT) && path.is_dir() {
+        let draft = name.strip_prefix(DRAFT).is_some_and(|number| number.parse::<u32>().is_ok());
+        if draft && path.is_dir() {
             remove(&path);
         } else if name.starts_with("orac-") && path.join("bin/orac").is_file() {
             releases.push((path.metadata()?.modified()?, path));
