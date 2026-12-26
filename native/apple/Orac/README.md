@@ -4,7 +4,7 @@ This app shows the pages of your Orac. So a new panel is in the app at the same 
 
 - It finds Orac at home by itself, also when your computer gets a new address.
 - Keys of your house stand on the Lock Screen, in the Control Center and on the Home Screen.
-- You can ask Siri for the same things.
+- You can ask Siri for the same things, but not yet Apple's new one, Siri AI.
 - On an iPhone, you feel a small tick when you push a key.
 - A key that you hold ends when your finger lifts, also when the page does not hear of it.
 - No grey bar stands above the keyboard of the phone.
@@ -43,6 +43,8 @@ On the Lock Screen and in the Control Center, a key is yellow while its thing is
 ## Siri
 
 On an iPhone and an iPad, you can ask Siri for what these keys do. Open the app at home once, so that Siri knows the names of your house.
+
+**Apple's new Siri, called Siri AI, does not take these sentences yet.** It [understands only the kinds of actions that Apple has listed](https://developer.apple.com/documentation/appintents/siri-ai-developer-preview), and none of them turns on a lamp or a TV. Apple [plans to open it to all apps in 2027](https://developer.apple.com/news/?id=gdk2umrf). Until then, use the keys above, or talk to Orac in the app. Nobody has tried the sentences with the older Siri yet.
 
 | You say, eg                       | What it does                                                        |
 | --------------------------------- | ------------------------------------------------------------------- |
