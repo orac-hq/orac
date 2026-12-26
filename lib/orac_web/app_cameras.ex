@@ -15,7 +15,7 @@ defmodule OracWeb.AppCameras do
 
   alias Orac.{House, Phones}
   alias Orac.House.{Device, Room}
-  alias OracWeb.{AppKeys, ThisHouse}
+  alias OracWeb.{AppKeys, Offer, ThisHouse}
 
   @typedoc """
   The processes of this house, and what `Orac.Cameras` does. An empty line comes when nothing else has come for the time
@@ -96,7 +96,7 @@ defmodule OracWeb.AppCameras do
   defp channel(_turn, _id, _home), do: {:ok, nil}
 
   @doc """
-  Does what the phone with this id has signed. `offer` is the text with which it asks for a picture.
+  Does what the phone with this id has signed. `offer` is the text with which it asks for a picture (`OracWeb.Offer`).
 
   It gives the lines of the answer. Those of a picture go on until the picture ends, and the picture ends when nobody reads
   them any more. An empty line says that Orac is still there. The process that calls this has to read them.
@@ -105,8 +105,12 @@ defmodule OracWeb.AppCameras do
   """
   @spec carry_out(order :: String.t(), offer :: term(), phone :: String.t(), home()) ::
           {:ok, Enumerable.t()} | {:error, :gone | :no_answer | :no_offer | :phone}
-  def carry_out("look " <> id, "" <> offer, phone, home), do: look(id, offer, phone, home)
-  def carry_out("look " <> _id, _no_offer, _phone, _home), do: {:error, :no_offer}
+  def carry_out("look " <> id, offer, phone, home) do
+    if Offer.only_receives?(offer),
+      do: look(id, offer, phone, home),
+      else: {:error, :no_offer}
+  end
+
   def carry_out("alert-on " <> id, _nothing, _phone, home), do: turn(id, :on, home)
   def carry_out("alert-off " <> id, _nothing, _phone, home), do: turn(id, :off, home)
 

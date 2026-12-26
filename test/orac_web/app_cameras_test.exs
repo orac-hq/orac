@@ -8,6 +8,8 @@ defmodule OracWeb.AppCamerasTest do
 
   @camera "home/the-attic/front-door"
   @administrator %{id: "anna", administrator?: true}
+  # The least that an offer needs (`OracWeb.Offer`).
+  @offer "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=recvonly\r\n"
 
   # The connection of an app that has gone.
   defmodule Gone do
@@ -88,8 +90,8 @@ defmodule OracWeb.AppCamerasTest do
   describe "the picture of a camera" do
     test "success: the phone gets each word of the camera in a line of its own, until it is over",
          context do
-      answer = look_later(context, "an offer")
-      assert_receive {:look, camera, @camera, "an offer"}
+      answer = look_later(context)
+      assert_receive {:look, camera, @camera, @offer}
 
       address = %{"candidate" => "candidate:1 1 udp", "sdpMid" => "0", "sdpMLineIndex" => 0}
 
@@ -134,7 +136,7 @@ defmodule OracWeb.AppCamerasTest do
 
     test "invariant: it is over when the app has gone", context do
       context = put_in(context.home.beat, 1)
-      signed = signed(context, [], "an offer")
+      signed = signed(context, [], @offer)
 
       request =
         Task.async(fn ->
@@ -198,7 +200,13 @@ defmodule OracWeb.AppCamerasTest do
     end
 
     test "failure: with no offer, there is none", context do
-      assert context |> look(nil) |> response(400)
+      for no_offer <- [nil, "an offer"], do: assert(context |> look(no_offer) |> response(400))
+      refute_received {:look, _camera, _id, _offer}
+    end
+
+    test "failure: a phone that could also send something to the camera gets none", context do
+      offer = String.replace(@offer, "recvonly", "sendrecv")
+      assert context |> look(offer) |> response(400)
       refute_received {:look, _camera, _id, _offer}
     end
   end
@@ -233,7 +241,7 @@ defmodule OracWeb.AppCamerasTest do
     end
 
     test "failure: with another offer, the signature does not fit", context do
-      answer = context |> signed([], "an offer") |> Map.put("with", "another offer")
+      answer = context |> signed([], @offer) |> Map.put("with", @offer <> "a=mid:0\r\n")
       assert answer |> send_answer(context) |> json_response(403) == %{"error" => "signature"}
       refute_received {:look, _camera, _id, _offer}
     end
@@ -272,14 +280,14 @@ defmodule OracWeb.AppCamerasTest do
 
   defp send_answer(answer, context), do: send_to(answer, ~p"/app/answer", context)
 
-  defp look(context, offer \\ "an offer"),
+  defp look(context, offer \\ @offer),
     do: context |> signed([], offer) |> send_answer(context)
 
-  defp look_later(context, offer \\ "an offer"), do: Task.async(fn -> look(context, offer) end)
+  defp look_later(context), do: Task.async(fn -> look(context) end)
 
   # The same with no request, for what only the process that reads it can see.
   defp open(%{home: home, id: phone}),
-    do: AppCameras.carry_out("look " <> @camera, "an offer", phone, home)
+    do: AppCameras.carry_out("look " <> @camera, @offer, phone, home)
 
   defp send_to(words, door, context),
     do: context |> request() |> post(door, Jason.encode!(words))
