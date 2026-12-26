@@ -48,8 +48,8 @@ WORDS
 
 git init -q --bare "$folder/far"
 git init -q -b main "$folder/near"
-cd "$folder/near"
-git remote add origin "$folder/far"
+# All that follows changes the settings of a repo, commits and pushes. So it goes on only in the made-up one, eg not when the disk is full and there is none.
+cd "$folder/near" && git remote add origin "$folder/far" || exit 1
 mkdir bin .githooks
 cp "$here/bin/private-words" bin/
 cp "$here"/.githooks/* .githooks/

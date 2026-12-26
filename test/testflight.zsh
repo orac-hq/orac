@@ -109,7 +109,8 @@ export XCODE=$folder/xcode RIGHT=7 PATH=$folder/bin:$PATH
 
 git clone --quiet --bare $here $folder/origin
 git -c advice.detachedHead=false clone --quiet $folder/origin $folder/repo
-cd $folder/repo
+# All that follows deletes, commits and pushes. So it goes on only in the copy, eg not when the disk is full and there is none.
+cd $folder/repo && [[ $(git remote get-url origin) == $folder/origin ]] || exit 1
 # The copy that this runs in can stand on no branch at all.
 git checkout --quiet -B main
 # What is not in a commit yet is a part of the test too.
