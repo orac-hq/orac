@@ -20,9 +20,13 @@ const WITHOUT_A_LOOK = 3_000
 const inBrowser =
   !inApp && !navigator.standalone && !hasButtons() && !document.documentElement.classList.contains("in-home-assistant")
 
-// What this tab keeps: how its page waits, and that it has left the page.
+// What this tab keeps: how its page waits, and the place in its history at which it has left the page.
 const WAITS = "waits", LEFT = "left"
 
+// A place has the same key when its page loads again. An older browser only says how many places there are.
+const place = () => window.navigation?.currentEntry?.key ?? `${history.length}`
+
+// "no":     a person has opened the page by themselves.
 // "always": another site has opened the page.
 // "once":   the tab has gone back to a page that a person had opened, and another site can have done that. This wait ends for
 //           good with the first push that counts.
@@ -34,13 +38,16 @@ const WAITS = "waits", LEFT = "left"
 // next page would not know that it has to wait.
 const howItWaits = () => {
   const type = performance.getEntriesByType("navigation")[0]?.type
-  const before = sessionStorage.getItem(WAITS)
+  const before = sessionStorage.getItem(WAITS), left = sessionStorage.getItem(LEFT)
   const byHand = document.querySelector("meta[name='by-hand']").content === "yes"
 
   // A tab that has not left the page has not gone back to it. After a new start, Safari has lost what a tab keeps.
-  if (type === "back_forward") return before ?? (byHand && !sessionStorage.getItem(LEFT) ? null : "once")
-  if (type === "reload" || document.referrer.startsWith(`${location.origin}/`)) return before
-  return byHand ? null : "always"
+  if (type === "back_forward") return before === "no" && left ? "once" : (before ?? "once")
+  // A tab that has kept nothing, or that has left Orac at another place, does not know who has opened this page.
+  if (type === "reload" && before && (!left || left === place())) return before
+  if (type === "reload") return byHand ? "once" : "always"
+  if (document.referrer.startsWith(`${location.origin}/`)) return before ?? "always"
+  return byHand ? "no" : "always"
 }
 
 // How this page waits, whether a push counts now, and when the last one came that did not.
@@ -54,7 +61,7 @@ const leave = () => {
 }
 
 const begin = () => {
-  if (!waits) return
+  if (waits === "no") return
 
   counts = false
   last = performance.now()
@@ -62,9 +69,8 @@ const begin = () => {
 }
 
 const opened = how => {
-  waits = inBrowser ? how : null
-  if (waits) sessionStorage.setItem(WAITS, waits)
-  else sessionStorage.removeItem(WAITS)
+  waits = inBrowser ? how : "no"
+  sessionStorage.setItem(WAITS, waits)
   sessionStorage.removeItem(LEFT)
   begin()
 }
@@ -74,7 +80,7 @@ const hear = (event, quiet) => {
 
   // A busy page hears of a push late, so its own time counts. But an iPhone gives some keys a time far in the future.
   counts = Math.min(event.timeStamp, performance.now()) - last >= quiet
-  if (counts && waits === "once") opened(null)
+  if (counts && waits === "once") opened("no")
   if (counts) return
 
   last = performance.now()
@@ -105,6 +111,6 @@ window.addEventListener("focus", begin)
 document.addEventListener("visibilitychange", begin)
 // Orac has no address with a `#`. One moves the focus, also on a page that is open.
 window.addEventListener("hashchange", begin)
-window.addEventListener("pagehide", () => sessionStorage.setItem(LEFT, "yes"))
+window.addEventListener("pagehide", () => sessionStorage.setItem(LEFT, place()))
 // The browser has kept the page, and the tab goes back to it. LiveView then loads it again.
-window.addEventListener("pageshow", ({persisted}) => persisted && opened(waits ?? "once"))
+window.addEventListener("pageshow", ({persisted}) => persisted && opened(waits === "no" ? "once" : waits))
