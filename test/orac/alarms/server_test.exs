@@ -229,56 +229,71 @@ defmodule Orac.Alarms.ServerTest do
     # Somebody has put other software on it, for example.
     test "failure: when Home Assistant refuses it for one device, another one in the room rings at once",
          context do
-      server = start_two(context, _refuses = "puck")
+      server = start_two(context, %{"puck" => &refuses/0})
       set(server, @seven)
       pass(server, @until_seven)
-      assert [{"puck", :refused}, {"second puck", :rings}] = rung()
+      assert rung() == ["puck", "second puck"]
       assert %{"second puck" => %{room: "loft"}} = Server.book(server).rings
 
       pass(server, @an_hour)
       assert rung() == []
     end
 
+    # It can have the timer all the same. Then two would ring.
+    test "failure: when Home Assistant does not say whether one device rings, no other one does",
+         context do
+      never = fn ->
+        receive do
+          :never -> {:ok, %{}}
+        end
+      end
+
+      server = start_two(context, %{"puck" => never}, patience: 100)
+      set(server, @seven)
+      capture_log(fn -> pass(server, @until_seven) end)
+      assert rung() == ["puck"]
+      assert %{"puck" => %{rang: nil}} = Server.book(server).rings
+    end
+
     test "failure: when the other one refuses it too, the own one rings as soon as it is back",
          context do
-      server = start_two(context, _refuses = "second puck")
+      server = start_two(context, %{"second puck" => &refuses/0})
       set(server, @seven)
       says(context, second_there() ++ TestPuck.away())
 
       log = TestPuck.log_of([server], fn -> pass(server, @until_seven) end)
-      assert rung() == [{"second puck", :refused}]
+      assert rung() == ["second puck"]
       assert %{"puck" => %{device: "puck", rang: nil}} = Server.book(server).rings
       assert log =~ ~s(Home Assistant did not start its timer: "failed_to_handle")
 
       says(context, second_there() ++ TestPuck.states(here: "2026-02-04T07:00:05+00:00"))
       pass(server, 10_000)
-      assert rung() == [{"puck", :rings}]
+      assert rung() == ["puck"]
     end
 
-    defp start_two(context, refuses) do
+    # `answers` has a function for each device that does not simply ring.
+    defp start_two(context, answers, opts \\ []) do
       test = self()
       second = TestPuck.device(%{device: "second puck", satellite: "assist_satellite.second"})
       says(context, second_there() ++ TestPuck.states())
 
-      start(context,
-        devices: fn -> {:ok, [TestPuck.device(), second]} end,
-        intent: fn
-          "HassStartTimer", _fields, ^refuses ->
-            send(test, {:rung, refuses, :refused})
-            {:error, "failed_to_handle"}
+      intent = fn "HassStartTimer", _fields, device ->
+        send(test, {:rung, device})
+        Map.get(answers, device, fn -> {:ok, %{}} end).()
+      end
 
-          "HassStartTimer", _fields, device ->
-            send(test, {:rung, device, :rings})
-            {:ok, %{}}
-        end
-      )
+      devices = fn -> {:ok, [TestPuck.device(), second]} end
+      start(context, [devices: devices, intent: intent] ++ opts)
     end
+
+    defp refuses, do: {:error, "failed_to_handle"}
 
     defp second_there, do: [%{"entity_id" => "assist_satellite.second", "state" => "idle"}]
 
+    # The devices that Home Assistant had to let ring, one after the other.
     defp rung do
       receive do
-        {:rung, device, what} -> [{device, what} | rung()]
+        {:rung, device} -> [device | rung()]
       after
         0 -> []
       end

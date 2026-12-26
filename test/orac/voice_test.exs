@@ -1172,6 +1172,28 @@ defmodule Orac.VoiceTest do
                 "Alarm changed from seven to six tomorrow morning in The Barn. Turn off Freezer in The Barn?"}
     end
 
+    @tag voice_devices: [@voice_device, %{@another | room: "home/the-barn"}],
+         in_house: [rooms: @barn_rooms]
+    test "success: of two alarms in another room, the question about the first one comes first",
+         context do
+      for time <- ["07:00", "09:00"] do
+        hear(context, "Set an alarm in the barn")
+        calls(asked(), [alarm_call("set", %{"time" => time, "room" => "home/the-barn"})])
+        heard()
+      end
+
+      hear(context, "Cancel the alarm for seven and the one for nine")
+      calls(asked(), [alarm_call("cancel", @seven), alarm_call("cancel", %{"time" => "09:00"})])
+      assert heard() == {:asks, "Cancel the alarm for seven tomorrow morning in The Barn?"}
+
+      hear(context, "Yes")
+
+      assert heard() ==
+               {:asks,
+                "Alarm for seven tomorrow morning in The Barn cancelled. The next one is at nine tomorrow morning in The Barn. " <>
+                  "Cancel the alarm for nine tomorrow morning in The Barn?"}
+    end
+
     # The new one is set before the person says yes.
     @tag voice_devices: [
            @voice_device,

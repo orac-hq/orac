@@ -25,8 +25,10 @@ defmodule Orac.AlarmsTest do
 
   # `there` has the voice devices that Orac can reach when an alarm has to ring.
   setup %{tmp_dir: folder} = context do
-    there = Map.get(context, :there, [TestPuck.device()])
-    %{server: TestPuck.start_alarms(folder, there)[:server]}
+    devices = Map.get(context, :there, [TestPuck.device()])
+    there = start_supervised!({Agent, fn -> devices end})
+    alarms = TestPuck.start_alarms(folder, fn -> Agent.get(there, & &1) end)
+    %{server: alarms[:server], there: there}
   end
 
   describe "a new one" do
@@ -999,8 +1001,6 @@ defmodule Orac.AlarmsTest do
     end
   end
 
-  # A timer rings too, and a person can say "Stop the alarm" then.
-  # The person can mean one of their own that is gone already, and somebody else counts on this one.
   # Somebody who sleeps in the other room could trust it.
   test "success: with a voice device in another room, the person hears in which room a changed one rings",
        %{server: server} do
@@ -1018,6 +1018,7 @@ defmodule Orac.AlarmsTest do
     end
   end
 
+  # The person can mean one of their own that is gone already, and somebody else counts on this one.
   describe "one in another room that the person has not named" do
     setup %{server: server} do
       wish(server, :set, [time: ~T[07:00:00], room: "attic"], @phone, @two_rooms)
@@ -1176,6 +1177,7 @@ defmodule Orac.AlarmsTest do
     defp in_the_attic(rings, days), do: shown(rings, days, room: "Attic", here?: false)
   end
 
+  # A timer rings too, and a person can say "Stop the alarm" then.
   describe "when no alarm rings" do
     test "invariant: to stop it takes nothing away, whatever they say of it", %{server: server} do
       wish(server, :set, time: ~T[07:00:00], each: @weekdays)
@@ -1267,6 +1269,22 @@ defmodule Orac.AlarmsTest do
 
       assert {:not_there, [%{days: 0}, %{days: 1}]} = yes(server, wish, @page)
       assert {:alarms, [%{days: 0}, %{days: 1}], []} = wish(server, :list)
+    end
+
+    # It can still ring when its voice device is back.
+    test "invariant: nor an alarm that waits for its voice device since then", %{
+      server: server,
+      there: there
+    } do
+      wish(server, :snooze)
+      {:elsewhere, [_the_second_ring], wish} = wish(server, :cancel, [], @page, @two_rooms)
+      wish(server, :set, minutes: 2)
+      Agent.update(there, fn _devices -> [] end)
+      capture_log(fn -> pass(server, 2 * 60_000) end)
+
+      assert {:cancelled, [%{rings: rings}], _next, 0} = yes(server, wish, @page)
+      assert NaiveDateTime.truncate(rings, :second) == ~N[2026-02-03 21:09:00]
+      assert {:alarms, [%{days: 0}, %{days: 1}], [late: _the_new_one]} = wish(server, :list)
     end
 
     test "success: with the name of a room, it is the one that has just rung there", %{

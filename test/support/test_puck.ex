@@ -16,9 +16,15 @@ defmodule Orac.TestPuck do
 
   @doc """
   Starts it with these voice devices, and gives the options for `Orac.Alarms.carry_out/3`. The alarms are in a file in this folder. The
-  test gets each intent as `{:intent, name, device}`, and each one works. Only the device "deaf puck" never answers.
+  test gets each intent as `{:intent, name, device}`, and each one works. Only the device "deaf puck" never answers. For devices that
+  come and go, `devices` is a function that gives them.
   """
-  def start_alarms(folder, devices \\ [device()]) do
+  def start_alarms(folder, devices \\ [device()])
+
+  def start_alarms(folder, devices) when is_list(devices),
+    do: start_alarms(folder, fn -> devices end)
+
+  def start_alarms(folder, devices) do
     test = self()
 
     intent = fn name, _fields, device ->
@@ -27,7 +33,7 @@ defmodule Orac.TestPuck do
     end
 
     here = [
-      devices: fn -> {:ok, devices} end,
+      devices: fn -> {:ok, devices.()} end,
       ask: fn "get_states", %{} -> {:ok, states()} end
     ]
 
