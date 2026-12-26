@@ -387,6 +387,29 @@ defmodule Orac.Voice.EarTest do
       end
     end
 
+    # The last request is only for the loud part of the sound, and a soft word can be missing there.
+    test "success: an earlier text counts when it has more of the same command" do
+      sound = news(2) <> speech(1) <> quiet(0.4) <> news(10)
+
+      for {earlier, last, counts} <- [
+            {"Don't turn off the freezer.", "Turn off the freezer.",
+             "Don't turn off the freezer."},
+            {"Turn off the fan at 7 on weekdays.", "Turn off the fan at seven.",
+             "Turn off the fan at 7 on weekdays."},
+            {"Turn off the lamp in the hall. It stays cold.", "Turn off the lamp in the hall.",
+             "Turn off the lamp in the hall."},
+            {"Turn off the lamp in the hole", "Turn off the lamp in the hall now.",
+             "Turn off the lamp in the hall now."},
+            {"The mayor does not come.", "Turn off the freezer.", "Turn off the freezer."}
+          ] do
+        {ear, first} = asks_after(quick(), sound)
+        {ear, []} = Ear.words(ear, 1, {:ok, earlier})
+
+        assert {_at, :quieter, {:ok, ^counts}} =
+                 until_over_with(ear, [{rest(sound, first), last}])
+      end
+    end
+
     # With the quiet, Whisper would hear the words of the television too: "People cancel the banks." in place of "Cancel."
     test "success: when one sounds before the command, there is no quiet behind the sound" do
       sound = news(1) <> speech(1) <> quiet(2)

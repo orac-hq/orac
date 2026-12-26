@@ -17,9 +17,9 @@ defmodule Orac.Voice.Ear do
   When the person speaks on, the words of before count no more.
 
   Beside a television, it is never quiet, but something quieter goes on. Then the ear asks only for the words in the part of the
-  sound with the command, and some words of the television can be in it too. After words with which more can come, it waits until
-  it is sure. A person can also get softer in a quiet room, eg when they walk away. There, only a few words are the command at
-  once.
+  sound with the command, and some words of the television can be in it too. A soft word of the person can be missing there, so an
+  earlier text counts when it has more of the command. After words with which more can come, the ear waits until it is sure. A
+  person can also get softer in a quiet room, eg when they walk away. There, only a few words are the command at once.
 
   Some speech-to-texts need only a moment. Then the ear asks for the words early, before it has been quiet for long enough, and
   the person waits less. A slow one does one sound after the other. There, each early request holds up the one that counts, so
@@ -113,6 +113,7 @@ defmodule Orac.Voice.Ear do
     steps: 0,
     asked: 0,
     waits_for: %{},
+    texts: [],
     ended?: false,
     over?: false,
     says: []
@@ -120,6 +121,7 @@ defmodule Orac.Voice.Ear do
 
   # - `steps`: how many steps of the sound it has heard, and `rest` is the beginning of the next one
   # - `waits_for`: each request without an answer yet, by its number, and at which step the ear asked
+  # - `texts`: each text that has come in, the last one first
   # - `question`: the request that decides, with its `number`, `at` which step the ear asked, its `words` as soon as they are
   #   there, and `why` the ear asked: it was `:quiet`, or something quieter went on, or no more sound counts (`:last`). The words
   #   of the request `before` it stay with it when they were a whole command
@@ -192,7 +194,8 @@ defmodule Orac.Voice.Ear do
   def words(%__MODULE__{over?: false} = ear, number, words)
       when is_map_key(ear.waits_for, number) do
     {step, waits_for} = Map.pop!(ear.waits_for, number)
-    %{ear | waits_for: waits_for} |> found(number, step, plain(words)) |> events()
+    words = plain(words)
+    %{ear | waits_for: waits_for} |> remember(words) |> found(number, step, words) |> events()
   end
 
   def words(%__MODULE__{} = ear, _number, _words), do: {ear, []}
@@ -328,6 +331,9 @@ defmodule Orac.Voice.Ear do
     }
   end
 
+  defp remember(ear, {:ok, text}), do: %{ear | texts: [text | ear.texts]}
+  defp remember(ear, :no_answer), do: ear
+
   defp found(%{question: %{number: number}} = ear, number, step, words) do
     cond do
       no_more?(ear) -> over(ear, why_no_more(ear), words)
@@ -379,8 +385,37 @@ defmodule Orac.Voice.Ear do
     %{ear | question: %{ear.question | before: before}}
   end
 
+  defp with_words(%{question: %{why: {:quieter, _how_sure}} = question} = ear, {:ok, text}) do
+    fullest = Enum.find(ear.texts, text, &more_of_it?(&1, text))
+    %{ear | question: %{question | words: {:ok, fullest}}}
+  end
+
   defp with_words(%{question: question} = ear, words),
     do: %{ear | question: %{question | words: without_more_sentences(question.before, words)}}
+
+  # Whether an earlier text has more of the same command: it goes on behind the same words, or it leaves something out and the
+  # last one does not, eg "Don't turn off the freezer." With more than one sentence, the others can be those of the television.
+  defp more_of_it?(earlier, text) do
+    {earlier_words, words} = {in_words(earlier), in_words(text)}
+
+    not (earlier =~ ~r/[.!?…]\s+\S/u) and same_command?(earlier_words, words) and
+      (goes_on_behind?(earlier_words, words) or
+         (has?(earlier, @leaves_out) and not has?(text, @leaves_out)))
+  end
+
+  defp same_command?(words, others), do: not MapSet.disjoint?(in_threes(words), in_threes(others))
+  defp in_threes(words), do: words |> Enum.chunk_every(3, 1, :discard) |> MapSet.new()
+
+  defp goes_on_behind?(earlier, words) when length(earlier) > length(words),
+    do: earlier |> Enum.zip(words) |> Enum.all?(&same_word?/1)
+
+  defp goes_on_behind?(_earlier, _words), do: false
+
+  # Whisper writes the same number in digits or as a word, eg "7" and "seven".
+  defp same_word?({word, word}), do: true
+  defp same_word?({one, other}), do: digits?(one) != digits?(other)
+
+  defp digits?(word), do: word =~ ~r/\A\d+\z/
 
   # What sounds on after a whole command can also be something else, eg a television. Its words are more sentences, and they
   # do not count. But a person can also say something behind it softly, eg "Except the one in the hall."
@@ -396,7 +431,7 @@ defmodule Orac.Voice.Ear do
 
   defp over(ear, why, words) do
     event = {:over, why, words}
-    %{ear | over?: true, question: nil, rest: "", sound: "", says: [event | ear.says]}
+    %{ear | over?: true, question: nil, rest: "", sound: "", texts: [], says: [event | ear.says]}
   end
 
   # For how long it has to be quiet after these words, and why it is over then.
