@@ -97,6 +97,13 @@ defmodule Orac.Chat.Sentence do
     end
   end
 
+  @doc "Whether somebody says only the name, or a word that stands for it, eg `\"Orac.\"`, `\"Alright.\"` or `\"Hey Orac.\"`."
+  @spec only_the_name?(String.t()) :: boolean()
+  def only_the_name?(text) do
+    text |> with_name() |> plain() =~
+      ~r/\A\W*(?:(?:hey|hi|ok|okay)\W+)?#{one_of(names())}\W*\z/u
+  end
+
   # As whole words. "Orac's" is no call.
   defp one_of(words), do: "\\b(?:#{Enum.join(words, "|")})\\b(?!['’])"
 end

@@ -54,8 +54,9 @@ defmodule Orac.Chat.Reply do
 
   # They change nothing, and alone they are no answer. "Alright" can be a yes, but it can also be the name of Orac. A rack can be a
   # thing in the question, so with that word the app does not go by the answer.
+  @names names() -- ["rack", "a rack", "all rack", "oh rack"]
   @beside ["thanks", "thank you", "oh", "um", "uh"] ++
-            (names() -- ["rack", "a rack", "all rack", "oh rack"])
+            @names ++ for(name <- @names, do: "hey " <> name)
 
   # "Turn it off" is a yes only when the question was about that, and "leave it on" is a no only then.
   @turns ["turn it", "turn them", "switch it", "switch them"]

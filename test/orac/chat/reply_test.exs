@@ -56,7 +56,9 @@ defmodule Orac.Chat.ReplyTest do
           {"Aurac, yes.", :yes},
           {"Yes, or rag.", :yes},
           {"No, or at.", :no},
-          {"No, Ulrach.", :no}
+          {"No, Ulrach.", :no},
+          {"Hey Orac, yes.", :yes},
+          {"Hey, alright. No.", :no}
         ],
         do: assert({text, Reply.read(text, :off)} == {text, answer})
   end
@@ -69,6 +71,7 @@ defmodule Orac.Chat.ReplyTest do
           "Orac.",
           "Alright.",
           "All right, Orac.",
+          "Hey Orac.",
           "No, just the lights.",
           "Yes, but not the freezer.",
           "Yesterday",
@@ -181,6 +184,7 @@ defmodule Orac.Chat.ReplyTest do
             "Oh, stop it, please",
             "Cancel the alarm",
             "Alright, stop.",
+            "Hey Orac, stop.",
             "Turn it off. Thank you",
             "Cancel the snooze"
           ],

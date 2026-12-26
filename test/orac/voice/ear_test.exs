@@ -194,7 +194,6 @@ defmodule Orac.Voice.EarTest do
             {"Orac. Turn on the lamp.", 0.9},
             {"Turn on the lamp, Orak.", 0.9},
             {"Turn on the lamp. All right.", 0.9},
-            {"Orac.", 0.9},
             {"Aurac, turn on the lamp.", 0.9},
             {"Turn on the lamp or at.", 0.9},
             {"Alright, turn on the lamp and the TV.", 1.7},
@@ -275,6 +274,16 @@ defmodule Orac.Voice.EarTest do
         {ear, []} = Ear.words(ear, 1, {:ok, half})
         assert {^half, {at, :thinking, {:ok, ^half}}} = {half, until_over(ear, quiet(5))}
         assert_in_delta at, 2.7 - 0.3, 0.06
+      end
+    end
+
+    test "success: so has a person who has said only the name of Orac, but not after a question" do
+      for name <- ["Orac.", "Alright.", "Hey Orac"],
+          {answer?, why, time} <- [{false, :thinking, 2.7}, {true, :quiet, 0.9}] do
+        said = [{quiet(0.5), ""}, {speech(1), name}, {quiet(3), ""}]
+        over = until_over_with(quick(answer?: answer?), said)
+        assert {^name, {at, ^why, {:ok, ^name}}} = {name, over}
+        assert_in_delta at, 1.5 + time, 0.06
       end
     end
 

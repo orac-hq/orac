@@ -8,13 +8,13 @@ defmodule Orac.Voice.Ear do
   How loud the sound is says when the person seems to be done (`Orac.Voice.Loudness`). Then the words decide:
 
   - **No words.** It was a knock on the table, or a cough. The ear forgets how loud that was, and listens on.
-  - **The words of half a command**, eg "Turn off the". The person thinks, so the ear waits much longer.
+  - **The words of half a command**, eg "Turn off the", or only the name of Orac. The person thinks, so the ear waits much longer.
   - **Words after which more can come**, eg a list. The ear waits a little longer.
   - **Words that turn everything off**, eg "Turn off everything downstairs." The next words can be what has to stay on, eg the
     freezer. So the ear waits for longer again. It does not when they are only about the lights, or when they are a question.
   - **Any other words** are the command.
 
-  When the person speaks on, the words of before count no more. The name of Orac before the command or behind it decides nothing.
+  When the person speaks on, the words of before count no more. The name of Orac before a command or behind it decides nothing.
 
   Beside a television, it is never quiet, but something quieter goes on. Then the ear asks only for the words in the part of the
   sound with the command, and some words of the television can be in it too. A soft word of the person can be missing there, so an
@@ -142,7 +142,7 @@ defmodule Orac.Voice.Ear do
 
   - `:quiet`: the person was done, and the room was quiet
   - `:quieter`: the person was done, and something quieter went on
-  - `:thinking`: the person did not go on with half a command
+  - `:thinking`: the person did not go on with half a command, or after the name of Orac
   - `:nobody`: nobody has said anything
   - `:too_long`: somebody or something did not stop
   - `:ended`: no more sound came, eg because the person pushed the button again
@@ -369,7 +369,7 @@ defmodule Orac.Voice.Ear do
   defp judge(%{question: %{words: nil}} = ear), do: ear
 
   defp judge(%{question: %{why: :quiet, words: words}, loudness: loudness} = ear) do
-    {why, steps} = waits(ear.question.command, ear.language)
+    {why, steps} = waits(ear.question, ear)
 
     cond do
       loudness.quiet_for < steps -> ear
@@ -454,10 +454,11 @@ defmodule Orac.Voice.Ear do
   end
 
   # For how long it has to be quiet after these words, and why it is over then.
-  defp waits(:no_answer, _language), do: {:quiet, Loudness.quiet()}
+  defp waits(%{words: :no_answer}, _ear), do: {:quiet, Loudness.quiet()}
 
-  defp waits({:ok, text}, language) do
+  defp waits(%{words: {:ok, words}, command: {:ok, text}}, %{language: language} = ear) do
     cond do
+      only_the_name?(words, ear) -> {:thinking, @half}
       half?(text, language) and String.ends_with?(text, "?") -> {:thinking, @half_a_question}
       half?(text, language) -> {:thinking, @half}
       everything_off?(text, language) -> {:quiet, @everything_off}
@@ -466,6 +467,10 @@ defmodule Orac.Voice.Ear do
       true -> {:quiet, Loudness.quiet()}
     end
   end
+
+  # Somebody can say the name first, and think then. But after a question, a word that sounds like it can be the answer, eg "Alright."
+  defp only_the_name?(words, ear),
+    do: english?(ear.language) and not ear.answer? and Sentence.only_the_name?(words)
 
   # How sure it has to be after these words that the person is done, when something quieter goes on.
   defp needs(:no_answer, _language), do: :perhaps
