@@ -123,6 +123,7 @@ Its keys go to the Apple TV itself, and through the hub if that does not work. W
 ## If something is wrong
 
 - **The TV stayed dark, or it stayed on:** push the same tile once more. Orac then sends the TV its `On` or its `Off` again.
+- **The TV stays on after `Off` when you have used an Apple TV:** write `before off: Home` into the file of that activity. The Apple TV then goes to its first page before the hub turns the TV off. One Samsung TV took no `Off` at all while its Apple TV showed the page for AirPlay.
 - **The tile gets a red cross:** the hub did not start the activity. Compare its `hub name` with `activity_list`.
 - **No key of a device works:** compare its `hub name` with `devices_list`.
 - **The cog on the page `Rooms` has a red mark:** Orac cannot read a line. The page `Files` says which one, and why. You can also correct it there.

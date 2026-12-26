@@ -337,7 +337,7 @@ defmodule Orac.House.PlanTest do
             {activity, %{entity: "remote.living_room", data: data}} <- before,
             do: {tile.name, activity, data.device, data.command}
 
-      assert before == [{"Off", "Watch Apple TV", "Living Room Apple TV", "Back"}]
+      assert before == [{"Off", "Watch Apple TV", "Living Room Apple TV", "Home"}]
     end
 
     test "success: a push on Watch Apple TV connects that Apple TV, and no other push does" do

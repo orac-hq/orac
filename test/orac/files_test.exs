@@ -118,7 +118,7 @@ defmodule Orac.FilesTest do
     hub: remote.living_room
     hub name: Watch Apple TV
     remote: apple-tv
-    before off: Back
+    before off: Home
     """,
     "home/kitchen/kitchen.room" => "name: The Kitchen\n",
     "home/kitchen/samsung-tv.device" => """
@@ -425,7 +425,7 @@ defmodule Orac.FilesTest do
                name: "Movies",
                hub: %{entity: "remote.living_room", name: "Watch Apple TV"},
                remote: "home/tv-room/apple-tv",
-               before_off: :back
+               before_off: :home
              } = things["home/tv-room/watch-apple-tv"]
     end
 

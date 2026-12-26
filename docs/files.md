@@ -267,7 +267,7 @@ name: Movies
 hub: remote.living_room
 hub name: Watch Apple TV
 remote: apple-tv
-before off: Back
+before off: Home
 ```
 
 With no hub, the steps are in the file. `New activity` on the page `Files` starts with the ones for the TV and the first player of that room. A step is a device, by the name of its file, and a key of it. No step can change the volume of a speaker.
