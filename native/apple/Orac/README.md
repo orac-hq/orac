@@ -106,7 +106,7 @@ It runs the same tests, and looks at the code and at the app as TestFlight would
 ## What the app never does
 
 - It opens only the pages of the house. Every other link opens in the browser.
-- It never takes another Orac for yours. In another network, another Orac can have the same address. So the app asks which house answers before it opens a page or sends a push. What the pages of one house keep, eg the order of its rooms, goes to no other house.
+- It does not take another Orac for yours by mistake. In another network, another Orac can have the same address. So the app asks which house answers before it opens a page or sends a push. A computer that pretends to be your Orac can still deceive the app, because Orac has no https at home. What the pages of one house keep, eg the order of its rooms, goes to no other house.
 - It has no address of a house in it. It finds your house or asks for the address, and keeps the houses that you have opened.
 - It sends no sound anywhere. The device itself writes down what it hears, with Apple's part for that. A device gets each language from Apple once.
 - It never listens by itself, but only right after you push something. It stops when you send, type, leave the chat or leave the app, 15 seconds after your last word, and after a minute in any case.

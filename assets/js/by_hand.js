@@ -29,6 +29,9 @@ const WAITS = "waits", LEFT = "left"
 //
 // Orac's page can load itself again, eg after an update (OracWeb.OldPage), and a browser can bring back a tab that it had put
 // away. Nobody has opened the page anew then, so it waits as before.
+//
+// Orac's pages lead to each other by buttons alone. A plain link (`<a href>`) works before this script has run, and then the
+// next page would not know that it has to wait.
 const howItWaits = () => {
   const type = performance.getEntriesByType("navigation")[0]?.type
   const before = sessionStorage.getItem(WAITS)
