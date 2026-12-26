@@ -1,7 +1,9 @@
 defmodule Orac.PrivateFileTest do
   use ExUnit.Case, async: true
 
-  alias Orac.PrivateFile
+  import ExUnit.CaptureLog
+
+  alias Orac.{PrivateFile, TestFolder}
 
   @moduletag :tmp_dir
 
@@ -48,6 +50,73 @@ defmodule Orac.PrivateFileTest do
 
     assert_raise File.Error, ~r/could not make directory \(with -p\) .*a file/, fn ->
       PrivateFile.write!(Path.join(file, "alarms.json"), "seven")
+    end
+  end
+
+  describe "what a file says" do
+    setup %{tmp_dir: folder} do
+      %{on_disk: Path.join(folder, "numbers")}
+    end
+
+    test "success: with no file yet, it says nothing, and that is no trouble", %{on_disk: file} do
+      assert {[], ""} = with_log(fn -> read(file) end)
+    end
+
+    test "success: a text that is right counts", %{on_disk: file} do
+      PrivateFile.write!(file, "7 8 9")
+      assert read(file) == [7, 8, 9]
+    end
+
+    test "failure: a text that Orac did not write gets another name", %{on_disk: file} do
+      File.write!(file, "")
+      {numbers, log} = with_log(fn -> read(file) end)
+      assert numbers == []
+
+      assert log =~
+               "Orac cannot read the numbers, so there is none. #{file}: Orac did not write this text. " <>
+                 "The file is now #{file}.old"
+
+      assert File.ls!(Path.dirname(file)) == ["numbers.old"]
+    end
+
+    test "failure: when some entries are wrong, the others count, and the text has a copy", %{
+      on_disk: file
+    } do
+      File.write!(file, "7 eight 9")
+      {numbers, log} = with_log(fn -> read(file) end)
+      assert numbers == [7, 9]
+
+      assert log =~
+               "Orac cannot read 1 of the numbers. #{file}: The whole text is now also in #{file}.old"
+
+      for text <- [file, file <> ".old"], do: assert(File.read!(text) == "7 eight 9")
+    end
+
+    test "failure: in a folder that takes nothing, the text stays, and the log says so", %{
+      on_disk: file,
+      tmp_dir: folder
+    } do
+      other = file <> "-too"
+      File.write!(file, "")
+      File.write!(other, "seven")
+      TestFolder.read_only(folder)
+
+      log = capture_log(fn -> for file <- [file, other], do: assert(read(file) == []) end)
+      assert log =~ "#{file}: Orac did not write this text. It stays where it is: permission"
+      assert log =~ "#{other}: There is no copy of the text: permission denied"
+      assert Enum.sort(File.ls!(folder)) == ["numbers", "numbers-too"]
+    end
+
+    defp read(file),
+      do: PrivateFile.read(file, &numbers/1, [], {"the numbers", "there is none"})
+
+    # Eg "7 8 9".
+    defp numbers(""), do: :error
+
+    defp numbers(text) do
+      words = String.split(text)
+      numbers = for word <- words, {number, ""} <- [Integer.parse(word)], do: number
+      {:ok, numbers, length(words) - length(numbers)}
     end
   end
 end

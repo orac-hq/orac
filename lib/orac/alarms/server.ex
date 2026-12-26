@@ -117,7 +117,9 @@ defmodule Orac.Alarms.Server do
     # So an alarm is in the file before Orac stops, also on a slow disk. And a question that fails ends only itself.
     Process.flag(:trap_exit, true)
     file = Keyword.fetch!(opts, :file)
-    {alarms, rings} = read(file)
+
+    {alarms, rings} =
+      PrivateFile.read(file, &Kept.read/1, {[], %{}}, {"the alarms", "none is set"})
 
     state = %__MODULE__{
       file: file,
@@ -468,45 +470,6 @@ defmodule Orac.Alarms.Server do
   defp time_until_next_look(_it_rang), do: @look_at_the_ring
 
   # ---- The file
-
-  # Nothing that Orac cannot read is lost. The next alarm gets a new file.
-  defp read(file) do
-    with {:ok, text} <- File.read(file), {:ok, kept, unread} <- Kept.read(text) do
-      if unread > 0,
-        do: Logger.error("Orac cannot read #{unread} of the alarms. #{file}: #{copy(file)}")
-
-      kept
-    else
-      # Nobody has set an alarm yet.
-      {:error, :enoent} ->
-        {[], %{}}
-
-      trouble ->
-        Logger.error(
-          "Orac cannot read the alarms, so none is set. #{file}: #{why(trouble)}. #{put_aside(file)}"
-        )
-
-        {[], %{}}
-    end
-  end
-
-  defp why({:error, reason}), do: :file.format_error(reason)
-  defp why(:error), do: "Orac did not write this text"
-
-  defp put_aside(file) do
-    case File.rename(file, file <> ".old") do
-      :ok -> "The file is now #{file}.old"
-      {:error, reason} -> "It stays where it is: #{:file.format_error(reason)}"
-    end
-  end
-
-  # The others stay, so the file does too.
-  defp copy(file) do
-    case File.cp(file, file <> ".old") do
-      :ok -> "The whole text is now also in #{file}.old"
-      {:error, reason} -> "There is no copy of the text: #{:file.format_error(reason)}"
-    end
-  end
 
   defp write(state) do
     PrivateFile.write!(state.file, Kept.text({state.alarms, state.rings}))
