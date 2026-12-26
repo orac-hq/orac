@@ -31,9 +31,15 @@ defmodule Orac.TestClock do
   def sleep(name, time), do: :atomics.add(Process.get({__MODULE__, name, :passed}), 1, time)
 
   @doc """
+  The state of a process, after everything that came before. On a busy machine, that can take many seconds, eg when the process writes a
+  file.
+  """
+  def settle(process), do: :sys.get_state(process, 30_000)
+
+  @doc """
   Lets this many milliseconds pass for a process.
 
-  `settle` is a call that the process answers after everything that came before. So all timers that it has set are in
+  `settle` is a call that the process answers after everything that came before, eg `settle/1`. So all timers that it has set are in
   the mailbox of the test then.
   """
   def pass(name, process, time, settle) do

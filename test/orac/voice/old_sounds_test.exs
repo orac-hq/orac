@@ -151,5 +151,5 @@ defmodule Orac.Voice.OldSoundsTest do
   end
 
   defp pass(sounds, time),
-    do: TestClock.pass(:sounds, sounds, time, fn -> :sys.get_state(sounds) end)
+    do: TestClock.pass(:sounds, sounds, time, fn -> TestClock.settle(sounds) end)
 end

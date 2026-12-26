@@ -713,7 +713,7 @@ defmodule Orac.Alarms.ServerTest do
       ] ++ TestPuck.clock()
 
     server = start_supervised!({Server, Keyword.merge(of_a_test, opts)})
-    :sys.get_state(server)
+    TestClock.settle(server)
     server
   end
 
@@ -748,5 +748,5 @@ defmodule Orac.Alarms.ServerTest do
   defp to_the_second(moment), do: DateTime.truncate(moment, :second)
 
   defp pass(server, time),
-    do: TestClock.pass(:alarms, server, time, fn -> :sys.get_state(server) end)
+    do: TestClock.pass(:alarms, server, time, fn -> TestClock.settle(server) end)
 end

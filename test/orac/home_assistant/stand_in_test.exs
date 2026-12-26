@@ -968,7 +968,7 @@ defmodule Orac.HomeAssistant.StandInTest do
     options = [name: link, owner: house, plans: fn -> rooms end] ++ Keyword.merge(times, options)
     start_supervised!({StandIn, options}, id: link)
     # A push finds its room only when the house has heard all that the stand-in says at its start.
-    :sys.get_state(link)
+    Orac.TestClock.settle(link)
     House.rooms(house)
     %{snug: house, stand_in: link}
   end

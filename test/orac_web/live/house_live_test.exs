@@ -1163,7 +1163,7 @@ defmodule OracWeb.HouseLiveTest do
       test: test
     } do
       {_house, page} = asked(conn, test)
-      %{socket: %{assigns: %{asked: asked}}} = :sys.get_state(page.pid)
+      %{socket: %{assigns: %{asked: asked}}} = Orac.TestClock.settle(page.pid)
       send(page.pid, {:nobody_answered, asked})
       refute has_element?(page, "#ask")
 
@@ -1173,7 +1173,7 @@ defmodule OracWeb.HouseLiveTest do
 
     test "success: the time of an older question takes no new one away", %{conn: conn, test: test} do
       {_house, page} = asked(conn, test)
-      %{socket: %{assigns: %{asked: older}}} = :sys.get_state(page.pid)
+      %{socket: %{assigns: %{asked: older}}} = Orac.TestClock.settle(page.pid)
       push_tile(page, @freezer)
       send(page.pid, {:nobody_answered, older})
       assert has_element?(page, "#ask-what", @question)

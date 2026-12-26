@@ -252,9 +252,9 @@ defmodule Orac.ChatCase do
 
   # A chat can end while the time passes.
   defp settle(chat) do
-    %{house: house} = :sys.get_state(chat)
+    %{house: house} = TestClock.settle(chat)
     _rooms = House.rooms(house)
-    :sys.get_state(chat)
+    TestClock.settle(chat)
   catch
     :exit, {gone, _call} when gone in [:noproc, :normal] -> :gone
   end
