@@ -184,6 +184,23 @@ defmodule OracWeb.AppCamerasTest do
       assert read == [%{"alert" => "on"}]
     end
 
+    test "invariant: it is over when an administrator takes the file of the camera away",
+         %{home: %{house: house}} = context do
+      {:ok, lines} = open(context)
+      assert_received {:look, camera, _id, _offer}
+      # A change of something else in the house does not end it.
+      TestHouse.runs(house, "home/the-attic", "Watch TV")
+      send(camera, {:camera, context.picture, {:alert, :on}})
+
+      read =
+        for line <- lines do
+          TestHouse.change_files(house, &Map.delete(&1, "home/The Attic/front-door.device"))
+          Jason.decode!(line)
+        end
+
+      assert read == [%{"alert" => "on"}]
+    end
+
     test "failure: a phone that an administrator removes in this moment gets none", context do
       assert open(%{context | id: "removed"}) == {:error, :phone}
       refute_received {:look, _camera, _id, _offer}

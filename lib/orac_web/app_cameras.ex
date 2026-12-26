@@ -51,11 +51,11 @@ defmodule OracWeb.AppCameras do
 
   @doc "Whether the house has a camera."
   @spec any?(GenServer.name()) :: boolean()
-  def any?(house), do: all(house) != %{}
+  def any?(house), do: house |> House.rooms_with_cameras() |> cameras() != %{}
 
   # What each camera is called, by its id.
-  defp all(house) do
-    for %Room{name: room, devices: devices} <- House.rooms_with_cameras(house),
+  defp cameras(rooms) do
+    for %Room{name: room, devices: devices} <- rooms,
         %Device{id: id, name: name, push: :looks} <- devices,
         into: %{},
         do: {id, %{name: name, room: room}}
@@ -70,7 +70,7 @@ defmodule OracWeb.AppCameras do
   @spec order(id :: String.t(), AppKeys.turn(), phone :: term(), home()) ::
           {:signs, map()} | {:error, :gone | {:phone, %{name: String.t(), room: String.t()}}}
   def order(id, turn, phone, %{house: house} = home) do
-    with {:ok, about} <- find(id, house),
+    with {:ok, about} <- find(id, House.rooms_with_cameras(house)),
          order = verb(turn) <> " " <> id,
          {:ok, number} <- number(phone, order, about, home),
          {:ok, channel} <- channel(turn, id, home) do
@@ -83,7 +83,8 @@ defmodule OracWeb.AppCameras do
   defp verb(:power_on), do: "alert-on"
   defp verb(:power_off), do: "alert-off"
 
-  defp find(id, house), do: with(:error <- Map.fetch(all(house), id), do: {:error, :gone})
+  defp find(id, rooms),
+    do: with(:error <- rooms |> cameras() |> Map.fetch(id), do: {:error, :gone})
 
   defp number(phone, order, about, %{phones: phones}) do
     with {:error, :phone} <-
@@ -99,7 +100,8 @@ defmodule OracWeb.AppCameras do
   Does what the phone with this id has signed. `offer` is the text with which it asks for a picture (`OracWeb.Offer`).
 
   It gives the lines of the answer. Those of a picture go on until the picture ends, and the picture ends when nobody reads
-  them any more. An empty line says that Orac is still there. The process that calls this has to read them.
+  them any more. It also ends when an administrator removes the phone, or takes the file of the camera away. An empty line says
+  that Orac is still there. The process that calls this has to read them.
 
   With `:phone`, an administrator has removed the phone in this moment.
   """
@@ -158,11 +160,12 @@ defmodule OracWeb.AppCameras do
 
   defp show(id, offer, phone, %{house: house, phones: phones} = home, reader) do
     :ok = Phones.subscribe(phones)
+    :ok = House.subscribe_with_cameras(house)
 
     with :ok <- trusted(phone, phones),
          {:ok, camera} <- home.look.(id, offer, house) do
       send(reader, {self(), :open})
-      pass_on(%{camera: camera, phone: phone, phones: phones, reader: reader})
+      pass_on(%{camera: camera, id: id, phone: phone, phones: phones, reader: reader})
     end
   end
 
@@ -183,6 +186,9 @@ defmodule OracWeb.AppCameras do
 
       :phones_changed ->
         with :ok <- trusted(picture.phone, picture.phones), do: pass_on(picture)
+
+      {:rooms, rooms} ->
+        with {:ok, _about} <- find(picture.id, rooms), do: pass_on(picture)
     end
   end
 
