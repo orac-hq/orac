@@ -18,6 +18,8 @@ When Orac asks a question, the app listens by itself, and you only answer.
 
 A voice device begins to listen when it hears its wake word, eg "Okay Nabu". Give it an area in Home Assistant. "Turn the lights off" then means the lights of that room.
 
+If you say the wake word again before Orac has answered, it forgets what you said first. When that was for an alarm, a timer or the shopping list, its next answer says what Orac has not done. The same is true for the Off of something that gets hot, eg a heater.
+
 If Home Assistant answers in place of Orac, eg "Sorry, I couldn't understand that", the device has another assistant. Open `Settings`, `Devices & services`, `Devices` and then the voice device, and choose yours under `Assistant`.
 
 ## What you can say
@@ -53,7 +55,7 @@ A change counts only for the days that you name. After "Change my alarm to nine 
 
 **An alarm rings without the internet too,** and with Whisper, "Snooze." also works then. An alarm stays when Home Assistant starts again. But at its time, Orac, Home Assistant and the voice device have to run. If one of them is away then, the alarm rings as soon as all are back, up to an hour late. Until then, you can still cancel it. After that hour, it does not ring any more. Orac then tells you why, once, before its next answer in that room.
 
-**For a flight or an exam, set the alarm of your phone too.** With the volume of the device at 0, nobody hears the ring. When you change the time zone in Home Assistant, restart Orac. Alarms are new, and nobody has tried one with a real voice device yet.
+**For a flight or an exam, set the alarm of your phone too.** When the sound of the voice device is off, Orac turns it on for the ring, and it stays on. A low volume stays as it is. When you change the time zone in Home Assistant, restart Orac. Alarms are new, and nobody has tried one with a real voice device yet.
 
 ## Get your answer sooner
 
