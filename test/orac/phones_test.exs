@@ -220,10 +220,11 @@ defmodule Orac.PhonesTest do
       %{phone: phone, id: id}
     end
 
-    test "success: Orac takes the one that belongs to the number", %{phone: phone} = context do
+    test "success: Orac takes the one that belongs to the number, and says whose it is",
+         %{phone: phone} = context do
       number = number(context, context.id, @unlock, "Front Door")
       signed = answer(phone, number, @unlock, "Front Door")
-      assert Phones.accept(@house, signed, context.server) == {:ok, @unlock}
+      assert Phones.accept(@house, signed, context.server) == {:ok, @unlock, context.id}
     end
 
     test "success: a text that it brings is signed too", %{phone: phone} = context do
@@ -233,19 +234,19 @@ defmodule Orac.PhonesTest do
       for other <- [%{signed | "with" => "another offer"}, Map.delete(signed, "with")],
           do: assert(Phones.accept(@house, other, context.server) == {:error, :signature})
 
-      assert Phones.accept(@house, signed, context.server) == {:ok, @look}
+      assert Phones.accept(@house, signed, context.server) == {:ok, @look, context.id}
     end
 
     test "failure: a number works once", %{phone: phone} = context do
       signed = answer(phone, number(context, context.id))
-      assert Phones.accept(@house, signed, context.server) == {:ok, @look}
+      assert Phones.accept(@house, signed, context.server) == {:ok, @look, context.id}
       assert Phones.accept(@house, signed, context.server) == {:error, :number}
     end
 
     test "failure: a number works for 30 seconds", %{phone: phone} = context do
       [first, second] = for _number <- 1..2, do: answer(phone, number(context, context.id))
       pass(@a_number - 1)
-      assert Phones.accept(@house, first, context.server) == {:ok, @look}
+      assert Phones.accept(@house, first, context.server) == {:ok, @look, context.id}
       pass(1)
       assert Phones.accept(@house, second, context.server) == {:error, :number}
     end
@@ -271,10 +272,10 @@ defmodule Orac.PhonesTest do
       of_ben = answer(ben, number(context, bens_id))
       [old, middle, new] = for _number <- 1..3, do: answer(phone, number(context, context.id))
 
-      assert Phones.accept(@house, middle, context.server) == {:ok, @look}
+      assert Phones.accept(@house, middle, context.server) == {:ok, @look, context.id}
       assert Phones.accept(@house, old, context.server) == {:error, :number}
-      assert Phones.accept(@house, new, context.server) == {:ok, @look}
-      assert Phones.accept(@house, of_ben, context.server) == {:ok, @look}
+      assert Phones.accept(@house, new, context.server) == {:ok, @look, context.id}
+      assert Phones.accept(@house, of_ben, context.server) == {:ok, @look, bens_id}
     end
 
     test "failure: a signature for something else does not fit, and uses up nothing",
@@ -292,7 +293,7 @@ defmodule Orac.PhonesTest do
           ],
           do: assert(Phones.accept(@house, wrong, context.server) == {:error, :signature})
 
-      assert Phones.accept(@house, signed, context.server) == {:ok, @look}
+      assert Phones.accept(@house, signed, context.server) == {:ok, @look, context.id}
     end
 
     test "failure: one for another house does nothing in this one", %{phone: phone} = context do
@@ -325,8 +326,8 @@ defmodule Orac.PhonesTest do
       for _number <- 2..Server.most_numbers()//1, do: number(context, context.id)
 
       assert Phones.accept(@house, first, context.server) == {:error, :number}
-      assert Phones.accept(@house, second, context.server) == {:ok, @look}
-      assert Phones.accept(@house, of_ben, context.server) == {:ok, @look}
+      assert Phones.accept(@house, second, context.server) == {:ok, @look, context.id}
+      assert Phones.accept(@house, of_ben, context.server) == {:ok, @look, bens_id}
     end
   end
 
@@ -390,7 +391,7 @@ defmodule Orac.PhonesTest do
       assert trust(context, TestPhone.new(), code) == {:error, :code}
 
       again = answer(phone, number(context, id))
-      assert Phones.accept(@house, again, context.server) == {:ok, @look}
+      assert Phones.accept(@house, again, context.server) == {:ok, @look, id}
     end
 
     test "invariant: there is none before the first trust, and no code is ever in it", context do
@@ -416,7 +417,7 @@ defmodule Orac.PhonesTest do
       assert log =~ "Orac cannot write the trusted phones down. "
       refute_received :phones_changed
       assert [%{id: ^id}] = Phones.all(context.server)
-      assert Phones.accept(@house, signed, context.server) == {:ok, @look}
+      assert Phones.accept(@house, signed, context.server) == {:ok, @look, id}
 
       # The code is still open.
       File.chmod!(context.tmp_dir, 0o700)
@@ -462,7 +463,7 @@ defmodule Orac.PhonesTest do
     log =
       TestPuck.log_of([Process.whereis(context.server)], fn ->
         {phone, id} = trusted(context)
-        {:ok, _order} = accept(context, phone, id)
+        {:ok, _order, ^id} = accept(context, phone, id)
         {:error, :signature} = accept(context, TestPhone.new(), id)
         :ok = Phones.remove(@administrator, id, context.server)
       end)
@@ -489,7 +490,7 @@ defmodule Orac.PhonesTest do
 
     for %{"order" => order, "name" => name, "number" => number} = signed <- orders do
       assert Phones.number(house, "new-id", order, name, context.server) == {:ok, number}
-      assert Phones.accept(house, signed, context.server) == {:ok, order}
+      assert Phones.accept(house, signed, context.server) == {:ok, order, "new-id"}
     end
   end
 

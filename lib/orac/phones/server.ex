@@ -77,7 +77,7 @@ defmodule Orac.Phones.Server do
           number: term(),
           more: String.t(),
           signature: term()
-        }) :: {:ok, order :: String.t()} | {:error, :number | :signature}
+        }) :: {:ok, order :: String.t(), phone :: String.t()} | {:error, :number | :signature}
   def accept(server, signed), do: Orac.call(server, {:accept, signed})
 
   @doc "How many numbers one phone can have. A further one ends the oldest."
@@ -176,7 +176,7 @@ defmodule Orac.Phones.Server do
          words = Signed.order(order, signed.more),
          true <- Signed.fits?(words, signed.signature, phone.key) do
       newer = Enum.take_while(numbers(state, phone.id), &(&1 != order))
-      {{:ok, order.order}, %{state | numbers: Map.put(state.numbers, phone.id, newer)}}
+      {{:ok, order.order, phone.id}, %{state | numbers: Map.put(state.numbers, phone.id, newer)}}
     else
       nil -> {{:error, :number}, state}
       false -> {{:error, :signature}, state}

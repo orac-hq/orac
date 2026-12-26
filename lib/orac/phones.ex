@@ -109,13 +109,13 @@ defmodule Orac.Phones do
     do: Server.number(server, %{house: house, phone: phone, order: order, name: name})
 
   @doc """
-  Takes a signed order. It gives the order that belongs to the number, and nobody can use that number again. The older numbers of that
-  phone end too.
+  Takes a signed order. It gives the order that belongs to the number, and the id of the phone that has signed it. Nobody can use that
+  number again, and the older numbers of that phone end too.
 
   With `:number`, there is no such number any more. With `:signature`, the signature is not the one of that phone for that order.
   """
   @spec accept(house :: String.t(), request(), GenServer.server()) ::
-          {:ok, order :: String.t()} | {:error, :number | :signature}
+          {:ok, order :: String.t(), phone :: String.t()} | {:error, :number | :signature}
   def accept(house, request, server \\ Server) do
     # Not in the one process for all phones, because this text can be long.
     case Signed.more(request["with"]) do
