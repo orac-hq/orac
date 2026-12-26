@@ -38,6 +38,14 @@ defmodule Orac.Voice.LoudnessTest do
     assert now(said ++ [{fan + 9, 200}]) == nil
   end
 
+  # The person speaks at once, so until then the quietest moment is one of theirs.
+  test "success: the quiet begins with the room, and not with an end that is as soft as the quietest moment before" do
+    said = [{@person, 100}, {@person - 14, 12}, {@person, 60}, {@person - 12, 30}]
+    assert after_all(said).quiet_for > 0
+    assert now(said ++ [{@room, 80}]) == nil
+    assert now(said ++ [{@room, 100}]) == :quiet
+  end
+
   test "success: 5 dB less for 2.5 seconds is something quieter. For 6 seconds, it can still be the same person" do
     said = [{@room, 50}, {@person, 100}]
     assert now(said ++ [{@person - 6, 220}]) == nil

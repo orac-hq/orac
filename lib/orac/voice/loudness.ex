@@ -168,7 +168,12 @@ defmodule Orac.Voice.Loudness do
       level < loudness.quietest + @near_the_quietest
   end
 
-  defp goes_on(loudness, true), do: %{loudness | quiet_for: loudness.quiet_for + 1}
+  # Somebody can speak from the first step on. Until the room is quiet for the first time, the quietest moment is one of theirs.
+  # Beside that one, the soft end of a sentence seems to be quiet too. So a quieter moment can take steps away again.
+  defp goes_on(loudness, true) do
+    steps = Enum.take(loudness.levels, loudness.quiet_for + 1)
+    %{loudness | quiet_for: steps |> Enum.take_while(&quiet?(loudness, &1)) |> length()}
+  end
 
   defp goes_on(%{quiet_for: steps} = loudness, false) when steps >= @quiet,
     do: %{loudness | quiet_for: 0, halves_since_quiet: [@silence]}
