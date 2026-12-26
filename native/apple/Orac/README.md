@@ -123,6 +123,9 @@ It runs the same tests, and looks at the code and at the app as TestFlight would
 | The types and the states in `OracWeb.AppKeys` | `Shared/Key.swift`                                 |
 | The words on a tile in `OracWeb.Parts`        | `Shared/Key.swift`                                 |
 | The ports in `config/runtime.exs`             | `Shared/Address.swift`                             |
+| The addresses at home in `OracWeb.AtHome`     | `Shared/Address.swift`                             |
+| The link in `OracWeb.TrustLink`               | `App/TrustLink.swift`                              |
+| `test/support/trust.json`                     | `App/PhoneKey.swift`                               |
 | The colours in `assets/css/app.css`           | `Shared/Colours.xcassets`                          |
 | `priv/static/images/icon.svg`                 | `App/AppIcon.icon`                                 |
 | `priv/static/fonts`                           | Nothing to change. The build takes them from there |

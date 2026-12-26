@@ -28,6 +28,12 @@ final class AddressTests: XCTestCase {
     }
   }
 
+  /// The system also reads a number that has another form.
+  func testANumberCountsAsTheOneThatTheSystemReads() {
+    XCTAssertEqual(Address(typed: "http://3232255237")?.isAtHome, true)
+    XCTAssertEqual(Address(typed: "http://3405803783")?.isAtHome, false)
+  }
+
   func testThePagesAtAnAddressHaveOneOrigin() throws {
     let address = try XCTUnwrap(Address(typed: "https://orac.example"))
     let same = ["https://orac.example/rooms", "https://ORAC.example:443/"]

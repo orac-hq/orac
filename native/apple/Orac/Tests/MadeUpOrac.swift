@@ -1,6 +1,8 @@
-import Foundation
 import Network
 import Synchronization
+import XCTest
+
+@testable import Orac
 
 /// A made-up Orac on this Mac. It gives each path the answer that a test sets,
 /// and it records what it was asked for. It is also a proxy that leads each
@@ -13,7 +15,7 @@ final class MadeUpOrac: Sendable {
     /// to nothing of a busy Mac once all of it is there. While it still comes, it
     /// gets enough.
     case slowPage(Duration)
-    case json(String)
+    case json(String, status: Int = 200)
     case status(Int)
     case moved(to: String)
     /// It takes the question and says nothing.
@@ -47,8 +49,15 @@ final class MadeUpOrac: Sendable {
   private struct State {
     var asked: [String] = []
     var bodies: [Data] = []
-    var answers: [String: Answer]
+    /// Each path has a line of them, and the last one stays.
+    var answers: [String: [Answer]]
     var usual: Answer
+
+    mutating func next(for path: String) -> Answer {
+      guard let line = answers[path], let first = line.first else { return usual }
+      if line.count > 1 { answers[path] = Array(line.dropFirst()) }
+      return first
+    }
   }
 
   private let listener: NWListener
@@ -56,7 +65,8 @@ final class MadeUpOrac: Sendable {
 
   init(_ usual: Answer = page, _ answers: [String: Answer] = [:]) throws {
     let house = ["/app/house": Answer.house("made-up")]
-    state = Mutex(State(answers: house.merging(answers) { $1 }, usual: usual))
+    let all = house.merging(answers) { $1 }
+    state = Mutex(State(answers: all.mapValues { [$0] }, usual: usual))
     let local = NWParameters.tcp
     local.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
     listener = try NWListener(using: local)
@@ -107,7 +117,9 @@ final class MadeUpOrac: Sendable {
   /// From now on, each path gets this answer. Without one of its own, a path gets
   /// the usual one again.
   func answer(_ usual: Answer) { state.withLock { $0.usual = usual } }
-  func answer(_ path: String, _ answer: Answer?) { state.withLock { $0.answers[path] = answer } }
+  func answer(_ path: String, _ answers: Answer...) {
+    state.withLock { $0.answers[path] = answers }
+  }
 
   /// The paths, in the order of the questions.
   var asked: [String] { state.withLock { $0.asked } }
@@ -160,13 +172,13 @@ final class MadeUpOrac: Sendable {
   private func reply(to path: String, on connection: NWConnection) {
     let answer = state.withLock { state in
       state.asked.append(path)
-      return state.answers[path] ?? state.usual
+      return state.next(for: path)
     }
     switch answer {
     case .nothing: break
     case .status(let status): send(status, "", on: connection)
     case .moved(let place): send(303, "", "Location: \(place)\r\n", on: connection)
-    case .json(let said): send(200, said, on: connection)
+    case .json(let said, let status): send(status, said, on: connection)
     case .page(let html, let time):
       Task {
         try? await Task.sleep(for: time)
@@ -201,5 +213,22 @@ final class MadeUpOrac: Sendable {
     connection.send(
       content: Data(text.utf8), isComplete: true,
       completion: .contentProcessed { _ in connection.cancel() })
+  }
+}
+
+/// A house with a made-up Orac.
+struct Place {
+  let orac: MadeUpOrac
+  let house: House
+  var port: Int { house.address.origin?.port ?? 0 }
+}
+
+extension XCTestCase {
+  @MainActor func place(_ id: String, name: String = "Home") async throws -> Place {
+    let orac = try MadeUpOrac(house: id, name: name)
+    addTeardownBlock { orac.stop() }
+    let typed = try await orac.start()
+    let address = try XCTUnwrap(Address(typed: typed))
+    return Place(orac: orac, house: House(about: .init(id: id, name: name), address: address))
   }
 }

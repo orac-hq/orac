@@ -64,11 +64,20 @@ enum Door {
     guard await look(at: address, by: patient)?.house.id == key.house else { return nil }
     var push = ["house": key.house, "id": key.path].merging(who) { $1 }
     push["turn"] = turn?.rawValue
-    var question = question(address, "app/push")
-    question.httpMethod = "POST"
-    question.setValue("application/json", forHTTPHeaderField: "content-type")
-    question.httpBody = try? JSONEncoder().encode(push)
-    return await answer(to: question, by: patient)
+    return await answer(to: post(push, address, "app/push"), by: patient)
+  }
+
+  /// What a house says to a phone that wants its trust.
+  enum Trust: Equatable {
+    /// The id that this phone has on the list now.
+    case phone(String)
+    case no(String)
+  }
+
+  /// `nil` says that no answer came.
+  static func trust(_ request: some Encodable, at address: Address) async -> Trust? {
+    let said: Said.Trust? = await answer(to: post(request, address, "app/trust"), by: patient)
+    return said?.phone.map(Trust.phone) ?? said?.error.map(Trust.no)
   }
 
   /// An Orac at home answers in a few milliseconds. So who looks for one waits for
@@ -91,6 +100,16 @@ enum Door {
   private static func question(_ address: Address, _ path: String) -> URLRequest {
     var question = URLRequest(url: address.url.appending(path: path))
     question.setValue("1", forHTTPHeaderField: "x-orac-app")
+    return question
+  }
+
+  private static func post(
+    _ words: some Encodable, _ address: Address, _ path: String
+  ) -> URLRequest {
+    var question = question(address, path)
+    question.httpMethod = "POST"
+    question.setValue("application/json", forHTTPHeaderField: "content-type")
+    question.httpBody = try? JSONEncoder().encode(words)
     return question
   }
 
@@ -129,6 +148,11 @@ private struct Said: Decodable {
         house: house, path: id, name: name, room: room.name, roomPath: room.id, types: self.is)
       return .init(key: key, state: now)
     }
+  }
+
+  struct Trust: Decodable {
+    let phone: String?
+    let error: String?
   }
 
   let id: String

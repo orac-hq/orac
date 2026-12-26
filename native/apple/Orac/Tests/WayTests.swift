@@ -20,23 +20,6 @@ final class WayTests: XCTestCase {
     addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
   }
 
-  private struct Place {
-    let orac: MadeUpOrac
-    let house: House
-    var port: Int { house.address.origin?.port ?? 0 }
-  }
-
-  /// An Orac that runs on this Mac. The others are on the made-up network too,
-  /// if `isNearby` says so.
-  private func place(_ id: String, name: String = "Home") async throws -> Place {
-    let orac = try MadeUpOrac(house: id, name: name)
-    addTeardownBlock { orac.stop() }
-    let typed = try await orac.start()
-    let address = try XCTUnwrap(Address(typed: typed))
-    let about = try XCTUnwrap(House.About(["id": id, "name": name]))
-    return Place(orac: orac, house: House(about: about, address: address))
-  }
-
   /// A house whose Orac is away.
   private func gone(_ id: String, name: String = "Home") async throws -> House {
     let place = try await place(id, name: name)
@@ -71,6 +54,11 @@ final class WayTests: XCTestCase {
 
   /// Several rounds of questions go by.
   private func aWhile() async throws { try await Task.sleep(for: .milliseconds(800)) }
+
+  private func link(to house: House) throws -> TrustLink {
+    let link = "com.geodica.orac.test://trust?house=\(house.id)&code=secret"
+    return try XCTUnwrap(TrustLink(try XCTUnwrap(URL(string: link))))
+  }
 
   // MARK: The first start
 
@@ -785,7 +773,7 @@ final class WayTests: XCTestCase {
     way.wake()
     try await until("the connection is down") { way.silence == .down }
     XCTAssertNotNil(questions.waiting)
-    home.orac.answer("/", nil)
+    home.orac.answer("/")
     try await until("the page has it") { questions.waiting == nil }
   }
 
@@ -918,5 +906,67 @@ final class WayTests: XCTestCase {
   func testAListThatTheAppCannotReadIsEmpty() {
     memory.set(Data("nonsense".utf8), forKey: "houses")
     XCTAssertEqual(houses.all, [])
+  }
+
+  // MARK: The link that makes a phone a trusted one
+
+  func testALinkFindsItsHouseWhileAnotherOneIsOpen() async throws {
+    let (home, office) = (try await place("home"), try await place("office", name: "Office"))
+    houses.opened(home.house)
+    nearby.show(MadeUpComputer())
+    let way = way(to: office)
+    way.wake()
+    try await untilOpen(home.house, in: way)
+
+    way.trust.follow(try link(to: office.house))
+    try await until("the app asks") { way.trust.isAsking }
+    XCTAssertEqual(way.trust.house, office.house)
+    XCTAssertEqual(way.house, home.house)
+
+    way.trust.open(office.house)
+    try await untilOpen(office.house, in: way)
+  }
+
+  /// Here the open house answers at its number first, because another one is silent.
+  func testAPageStaysWhileTheAppLooksForTheHouseOfALink() async throws {
+    let (home, office) = (try await place("home"), try await place("office"))
+    office.orac.answer("/app/house", .nothing)
+    let name = try XCTUnwrap(Address(typed: "localhost:\(home.port)"))
+    let here = House(about: home.house.about, address: name)
+    for house in [office.house, here] { houses.opened(house) }
+    nearby.show(MadeUpComputer())
+    let way = way(to: home)
+    way.wake()
+    try await untilOpen(here, in: way)
+
+    way.trust.follow(try link(to: office.house))
+    try await until("the house has answered at its number") { way.found == [home.house] }
+    try await aWhile()
+    XCTAssertEqual(way.pages.address, name)
+    XCTAssertEqual(home.orac.pages, ["/"])
+  }
+
+  func testThePageOfAHouseCanHaveSuchALinkToo() async throws {
+    let home = try await place("home")
+    houses.opened(home.house)
+    let way = way(to: home)
+    way.wake()
+    try await untilOpen(home.house, in: way)
+    way.pages.follow(try link(to: home.house))
+    try await until("the app asks") { way.trust.isAsking }
+  }
+
+  func testALinkWaitsWhileSomethingIsInFrontOfTheApp() async throws {
+    let home = try await place("home")
+    houses.opened(home.house)
+    let way = way(to: home)
+    way.wake()
+    way.trust.follow(try link(to: home.house))
+    way.pause()
+    try await until("the house is found") { way.found == [home.house] }
+    try await aWhile()
+    XCTAssertFalse(way.trust.isAsking)
+    way.wake()
+    try await until("the app asks") { way.trust.isAsking }
   }
 }

@@ -61,6 +61,8 @@ final class Pages: NSObject {
   @ObservationIgnored var changed: () -> Void = {}
   /// The person has pushed the name of the house.
   @ObservationIgnored var showHouses: () -> Void = {}
+  /// The person has pushed the link of a QR code, on the page of the trusted phones.
+  @ObservationIgnored var follow: (TrustLink) -> Void = { _ in }
   @ObservationIgnored var hasMoreHouses: () -> Bool = { false }
 
   @ObservationIgnored private let patience: Patience
@@ -349,10 +351,13 @@ final class Pages: NSObject {
 extension Pages: WKNavigationDelegate {
   /// The app shows the pages of the house, and nothing else. When a person
   /// pushes something that leads to another place, that opens in the browser, eg
-  /// the page where they sign in to Home Assistant.
+  /// the page where they sign in to Home Assistant. Only the link that makes this
+  /// phone a trusted one stays in the app.
   func webView(
     _ view: WKWebView, decidePolicyFor action: WKNavigationAction
   ) async -> WKNavigationActionPolicy {
+    let isLink = action.navigationType == .linkActivated
+    if isLink, let link = action.request.url.flatMap(TrustLink.init) { follow(link) }
     guard let url = action.request.url, let place = Origin(url) else { return .cancel }
     if let frame = action.targetFrame, let address, place == address.origin {
       if !frame.isMainFrame { return .allow }
@@ -363,7 +368,7 @@ extension Pages: WKNavigationDelegate {
       askLater()
       return .cancel
     }
-    if [.linkActivated, .formSubmitted].contains(action.navigationType) { openInBrowser(url) }
+    if isLink || action.navigationType == .formSubmitted { openInBrowser(url) }
     return .cancel
   }
 

@@ -52,6 +52,23 @@ final class Houses {
     keep([house] + others.filter { ($0.address, $0.name) != (house.address, house.name) })
   }
 
+  /// What a phone keeps that a house trusts.
+  struct Trust: Codable, Equatable {
+    /// The id that the phone has on the list of that house.
+    let phone: String
+    /// The half of its key that signs, as only this phone can use it.
+    let key: Data
+  }
+
+  func trust(of house: House.ID) -> Trust? { memory.recall(Self.trust(house)) }
+
+  func keep(_ trust: Trust, of house: House) {
+    memory.keep(trust, as: Self.trust(house.id))
+    opened(house)
+  }
+
+  private static func trust(_ house: House.ID) -> String { "trust.\(house)" }
+
   func forget(_ house: House) {
     keep(all.filter { $0.id != house.id })
     for tell in whenForgotten { tell(house.id) }
@@ -62,7 +79,10 @@ final class Houses {
     let gone = Set(all.map(\.id)).subtracting(houses.map(\.id))
     all = houses
     memory.keep(houses, as: "houses")
-    for house in gone { Keyring(memory: memory).forget(house) }
+    for house in gone {
+      memory.removeObject(forKey: Self.trust(house))
+      Keyring(memory: memory).forget(house)
+    }
     Keyring.showAgain()
   }
 }

@@ -21,6 +21,7 @@ final class Way {
   let pages: Pages
   let houses: Houses
   let questions: Questions
+  let trust: Trust
   /// The house in this window. It is `nil` before the first one, and while an
   /// address that a person has typed gives no answer.
   private(set) var house: House?
@@ -49,15 +50,20 @@ final class Way {
 
   init(
     pages: Pages = Pages(), houses: Houses = .shared, questions: Questions = .shared,
-    nearby: any Nearby = HomeNetwork(), ports: [Int] = Array(Address.ports),
-    patience: Patience = Patience()
+    trust: Trust? = nil, nearby: any Nearby = HomeNetwork(),
+    ports: [Int] = Array(Address.ports), patience: Patience = Patience()
   ) {
     (self.pages, self.houses, self.questions, self.nearby) = (pages, houses, questions, nearby)
     (self.ports, self.patience) = (ports, patience)
+    self.trust = trust ?? Trust(houses: houses)
     pages.changed = { [weak self] in self?.pagesChanged() }
     pages.showHouses = { [weak self] in self?.showList() }
     pages.hasMoreHouses = { houses.all.count > 1 }
+    pages.follow = { [trust = self.trust] in trust.follow($0) }
     houses.whenForgotten.append { [weak self] in self?.leave($0) }
+    self.trust.found = { [weak self] in self?.found ?? [] }
+    self.trust.changed = { [weak self] in self?.look() }
+    self.trust.open = { [weak self] in self?.choose($0) }
   }
 
   /// A person looks at the app, for the first time or again.
@@ -70,13 +76,17 @@ final class Way {
     // Maybe the person has just let the app use the network, and then it looks
     // anew. Else a search goes on, because an answer can take some seconds.
     if !isAllowed { stopLooking() }
+    trust.wake()
     look()
     askPage()
   }
 
   /// Something else is in front of the app, eg Apple's question about the
   /// network. So nobody waits for the words and the field now.
-  func pause() { for task in waiting { task.cancel() } }
+  func pause() {
+    for task in waiting { task.cancel() }
+    trust.pause()
+  }
 
   /// The app is away, or its window has gone.
   func sleep() {
@@ -166,7 +176,7 @@ final class Way {
 extension Way {
   /// Looks for houses as long as a person needs one, and no longer.
   private func look() {
-    let isNeeded = isAwake && (isChoosing || pages.stage == .nowhere || pages.stage.isSilent)
+    let isNeeded = isAwake && (isChoosing || trust.isLooking || needsPage)
     guard isNeeded == (looking == nil) else { return }
     if isNeeded {
       looking = Task { [weak self, nearby, patience] in
@@ -188,6 +198,9 @@ extension Way {
     looking?.cancel()
     looking = nil
   }
+
+  /// The window has no page, and none is on its way.
+  private var needsPage: Bool { pages.stage == .nowhere || pages.stage.isSilent }
 
   private func saw(_ sight: Sight) {
     switch sight {
@@ -219,9 +232,10 @@ extension Way {
   }
 
   /// A person who has chosen a house or an address stays there. And nobody gets
-  /// another house while they use this one, eg while Orac starts again.
+  /// another house while they use this one, eg while Orac starts again, or while the
+  /// app looks for the house of a link.
   private func openByItself() {
-    if isChoosing { return }
+    if isChoosing || !needsPage { return }
     if let house {
       if let same = found.first(where: { $0.id == house.id }) {
         // At its old address, the page comes by itself.

@@ -2,6 +2,18 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Orac's page has such a link in a QR code. It makes a phone a trusted one. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(ORAC_ID)</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(ORAC_ID)</string>
+			</array>
+		</dict>
+	</array>
 	<!-- Siri can hear these two words when a person says Orac. -->
 	<key>INAlternativeAppNames</key>
 	<array>
@@ -21,6 +33,9 @@
 	<array>
 		<string>_home-assistant._tcp</string>
 	</array>
+	<!-- Apple asks the person first, with these words. -->
+	<key>NSFaceIDUsageDescription</key>
+	<string>Orac checks that it is you before it shows a camera.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Orac looks for your house there.</string>
 	<key>NSMicrophoneUsageDescription</key>

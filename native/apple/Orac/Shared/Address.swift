@@ -1,4 +1,5 @@
 import Foundation
+import Network
 
 /// Where a page comes from. The pages of one house all have the same origin.
 struct Origin: Equatable {
@@ -42,5 +43,33 @@ struct Address: Codable, Hashable {
     parts.path = "/"
     guard let url = parts.url, Origin(url) != nil else { return nil }
     self.url = url
+  }
+
+  /// Can only a home network have this name or number? Orac has the same rules
+  /// (`OracWeb.AtHome`).
+  var isAtHome: Bool {
+    guard let host = origin?.host else { return false }
+    // This also reads a number without its dots, as the system does.
+    var number = in_addr()
+    if inet_aton(host, &number) != 0 { return Self.isPrivate(UInt32(bigEndian: number.s_addr)) }
+    if let long = IPv6Address(host) { return Self.isPrivate(long) }
+    return !host.contains(".") || Self.endings.contains(where: host.hasSuffix)
+  }
+
+  private static let endings = [".local", ".internal", ".home.arpa", ".ts.net"]
+
+  private static func isPrivate(_ number: UInt32) -> Bool {
+    switch (number >> 24, number >> 16 & 0xFF) {
+    case (10, _), (127, _), (169, 254), (172, 16...31), (192, 168): true
+    // Those of Tailscale.
+    case (100, 64...127): true
+    default: false
+    }
+  }
+
+  private static func isPrivate(_ long: IPv6Address) -> Bool {
+    let first = long.rawValue.prefix(2).reduce(0) { $0 << 8 | Int($1) }
+    return long == .loopback || (0xFC00...0xFDFF).contains(first)
+      || (0xFE80...0xFEBF).contains(first)
   }
 }

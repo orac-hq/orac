@@ -365,6 +365,18 @@ final class PagesTests: XCTestCase {
     XCTAssertEqual(opened.map(\.absoluteString), ["https://elsewhere.example/"])
   }
 
+  func testALinkForATrustedPhoneStaysInTheApp() async throws {
+    let pages = try await open(MadeUpOrac())
+    var links: [TrustLink] = []
+    pages.follow = { links.append($0) }
+    let link = "com.geodica.orac://trust?house=home&code=secret"
+    try await click(link, in: pages, target: "_blank")
+    try await until("the app has it") { !links.isEmpty }
+    XCTAssertEqual(links, [try XCTUnwrap(URL(string: link).flatMap(TrustLink.init))])
+    XCTAssertEqual(opened, [])
+    XCTAssertEqual(pages.stage, .open)
+  }
+
   private func click(_ link: String, in pages: Pages, target: String = "") async throws {
     _ = try await pages.view.callAsyncJavaScript(
       """

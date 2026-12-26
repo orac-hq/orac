@@ -106,6 +106,45 @@ final class SameTests: XCTestCase {
     XCTAssertTrue(settings.contains("do: \"\(first)\""))
   }
 
+  func testTheAppAndOracTakeTheSameAddressesForThoseOfAHome() throws {
+    let tests = try text("test/orac_web/at_home_test.exs")
+    let lists = tests.matches(of: /(?s)@(at_home|foreign) ~w\((.+?)\)/)
+    XCTAssertEqual(lists.map(\.1), ["at_home", "foreign"])
+    for list in lists {
+      for host in list.2.split(whereSeparator: \.isWhitespace) {
+        let address = try XCTUnwrap(Address(typed: String(host)), String(host))
+        XCTAssertEqual(address.isAtHome, list.1 == "at_home", String(host))
+      }
+    }
+  }
+
+  func testAPhoneAndOracPutTheSameWordsTogether() throws {
+    struct Examples: Decodable {
+      struct Trust: Decodable {
+        let house: String
+        let code: String
+        let key: String
+        let was: String?
+        let proof: String
+        let words: String
+      }
+      let trusts: [Trust]
+    }
+    let file = try Data(text("test/support/trust.json").utf8)
+    let trusts = try JSONDecoder().decode(Examples.self, from: file).trusts
+    XCTAssertEqual(trusts.map { $0.was == nil }, [true, false])
+    for trust in trusts {
+      let open = try XCTUnwrap(Data(base64Encoded: trust.key))
+      // This key gives back what it has to sign.
+      let key = PhoneKey(open: open, sealed: Data()) { $0 }
+      let request = try TrustRequest(
+        house: trust.house, code: trust.code, was: trust.was, key: key)
+      XCTAssertEqual(request.key, trust.key)
+      XCTAssertEqual(request.proof, trust.proof)
+      XCTAssertEqual(request.signature, Data(trust.words.utf8).base64EncodedString())
+    }
+  }
+
   func testTheAppHasTheColoursOfThePages() throws {
     let css = try text("assets/css/app.css")
     let colours = [

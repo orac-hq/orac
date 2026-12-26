@@ -27,6 +27,7 @@ struct HouseView: View {
       }
     }
     .talks(way.pages.talk)
+    .trusts(way.trust)
     .preferredColorScheme(.dark)
     .onAppear(perform: way.wake)
     .onDisappear(perform: way.sleep)

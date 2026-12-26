@@ -52,6 +52,14 @@
       window.makeKeyAndVisible()
       self.window = window
       if options.shortcutItem != nil { way.showList() }
+      follow(options.urlContexts)
+    }
+
+    /// A person has opened a link that is for the app, eg with the camera.
+    func scene(_: UIScene, openURLContexts links: Set<UIOpenURLContext>) { follow(links) }
+
+    private func follow(_ links: Set<UIOpenURLContext>) {
+      if let link = links.lazy.compactMap({ TrustLink($0.url) }).first { way.trust.follow(link) }
     }
 
     /// `Info.plist` has the only action of the app's icon: the way out of a house
