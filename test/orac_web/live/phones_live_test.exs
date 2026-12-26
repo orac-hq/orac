@@ -178,6 +178,39 @@ defmodule OracWeb.PhonesLiveTest do
 
       refute has_element?(page, "[id='phone-#{ben}']", "2026")
     end
+
+    @tag day: ~U[2026-02-03 12:00:00Z]
+    test "success: with two phones of one name, the key and its question say which one goes",
+         context do
+      [first, second, ben] =
+        for name <- [@name, @name, "Ben's iPhone"], do: TestPhones.trusted(context.phones, name)
+
+      page = open(context.conn)
+
+      for {id, which} <- [
+            {first, "#{@name}, 3 February 2026"},
+            {ben, "Ben's iPhone"},
+            {second, @name}
+          ] do
+        page |> element(~s([id="remove-#{id}"][aria-label="Remove #{which}"])) |> render_click()
+        assert has_element?(page, "#ask-what", "Remove #{which}?")
+        page |> element("#ask-yes") |> render_click()
+        refute has_element?(page, "[id='phone-#{id}']")
+      end
+    end
+
+    # The person who answers has to know which one goes, also when the other one has just come.
+    @tag day: ~U[2026-02-03 12:00:00Z]
+    test "success: a question gets the day when another phone comes with the same name",
+         context do
+      id = TestPhones.trusted(context.phones, @name)
+      page = open(context.conn)
+      page |> element("[id='remove-#{id}']") |> render_click()
+      assert has_element?(page, "#ask-what", "Remove #{@name}?")
+
+      TestPhones.trusted(context.phones, @name)
+      assert has_element?(page, "#ask-what", "Remove #{@name}, 3 February 2026?")
+    end
   end
 
   test "success: each way off the page leads to another page of the house", %{conn: conn} do

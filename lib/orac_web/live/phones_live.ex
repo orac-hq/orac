@@ -55,14 +55,16 @@ defmodule OracWeb.PhonesLive do
     assign(socket, sign_in_first?: seconds == 0)
   end
 
-  # A card can be about a phone that is there by now, and a question about one that is gone.
+  # A card can be about a phone that is there by now, and a question about one that is gone. A question can also need the day by
+  # now, because another phone with the same name has come.
   defp look(%{assigns: %{server: phones, new: new, question: question}} = socket) do
     phones = Phones.all(phones)
-    there? = fn id -> Enum.any?(phones, &(&1.id == id)) end
-    new = if new && not there?.(new.id), do: new
-    question = if question && there?.(id(question)), do: question
+    new = if new && phone(new.id, phones) == nil, do: new
+    question = question && ask_first(id(question), phones)
     assign(socket, phones: phones, new: new, question: question)
   end
+
+  defp phone(id, phones), do: Enum.find(phones, &(&1.id == id))
 
   defp id(%Question{about: {:phone, id}}), do: id
 
@@ -95,9 +97,9 @@ defmodule OracWeb.PhonesLive do
   def handle_event("close", _nothing, socket), do: {:noreply, close(socket)}
 
   def handle_event("remove", %{"phone" => id}, %{assigns: %{phones: phones}} = socket) do
-    case Enum.find(phones, &(&1.id == id)) do
+    case ask_first(id, phones) do
       nil -> {:noreply, socket}
-      phone -> {:noreply, socket |> close() |> assign(question: ask_first(phone), trouble: nil)}
+      question -> {:noreply, socket |> close() |> assign(question: question, trouble: nil)}
     end
   end
 
@@ -133,12 +135,15 @@ defmodule OracWeb.PhonesLive do
     assign(socket, new: nil)
   end
 
-  defp ask_first(%{id: id, name: name}) do
-    %Question{
-      about: {:phone, id},
-      text: "Remove #{name}?",
-      answers: {"No, keep it", "Yes, remove it"}
-    }
+  # The question before a phone goes, or `nil` when it is gone already.
+  defp ask_first(id, phones) do
+    with %{} = phone <- phone(id, phones) do
+      %Question{
+        about: {:phone, id},
+        text: "Remove #{which(phone, phones)}?",
+        answers: {"No, keep it", "Yes, remove it"}
+      }
+    end
   end
 
   defp answer(socket, _id, "no"), do: socket
@@ -177,7 +182,7 @@ defmodule OracWeb.PhonesLive do
             <button
               type="button"
               id={"remove-#{phone.id}"}
-              aria-label={"Remove #{phone.name}"}
+              aria-label={"Remove #{which(phone, @phones)}"}
               phx-click="remove"
               phx-value-phone={phone.id}
               class="tile bg-edge text-paper"
@@ -230,6 +235,9 @@ defmodule OracWeb.PhonesLive do
   end
 
   # Two phones can have the same name, eg an old one and the new one. Then the day says which one is which.
+  defp which(%{name: name} = phone, phones),
+    do: if(twice?(phone, phones), do: "#{name}, #{day(phone)}", else: name)
+
   defp twice?(%{name: name}, phones), do: Enum.count(phones, &(&1.name == name)) > 1
   defp day(%{came: came}), do: came |> Clock.at() |> Calendar.strftime("%-d %B %Y")
 
