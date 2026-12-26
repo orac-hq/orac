@@ -360,6 +360,31 @@ defmodule Orac.Chat.AloudTest do
     end
   end
 
+  # A person who breaks off hears of these later.
+  test "success: a change is what no page of the rooms shows", %{rooms: rooms} do
+    changes = [
+      alarm({:cancelled, [@seven], nil, 0}),
+      alarm({:error, :perhaps_not_set}),
+      timer({:started, @pasta, :rings, []}),
+      timer({:error, :perhaps_not_changed}),
+      list(added: ["Milk"]),
+      list(taken_off: ["Milk"])
+    ]
+
+    others = [
+      on(rooms, @living <> "/ceiling"),
+      alarm(:none),
+      alarm({:which_room, ["Loft", "Attic"]}),
+      alarm({:error, :no_device}),
+      timer({:left, [@pasta]}),
+      timer(:none),
+      list(there: ["Milk"]),
+      {%Call{id: "call_1", act: :list}, {:list, {:error, :no_answer}}}
+    ]
+
+    assert Aloud.changes(others ++ changes) == changes
+  end
+
   describe "after a no" do
     test "success: it says once what stays as it is", %{rooms: rooms} do
       offs = for room <- [@kitchen, @loft], do: {push(rooms, room <> "/off"), :said_no}

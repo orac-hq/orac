@@ -46,6 +46,21 @@ defmodule Orac.Chat.Aloud do
   @spec questions(did()) :: [String.t()]
   def questions(did), do: of_timers_and_alarms(did, &which?/1)
 
+  @doc "Those that have changed an alarm, a timer or the shopping list, or perhaps have. A page of the rooms shows none of that."
+  @spec changes(did()) :: did()
+  def changes(did), do: Enum.filter(did, fn {_call, outcome} -> changed?(outcome) end)
+
+  defp changed?({kind, {:error, trouble}}) when kind in [:timer, :alarm],
+    do: trouble in [:perhaps_not_set, :perhaps_not_started, :perhaps_not_changed]
+
+  defp changed?({:alarm, result}), do: AlarmWords.lines(result) != []
+
+  defp changed?({:timer, result}) when is_tuple(result),
+    do: elem(result, 0) in [:started, :changed, :paused, :goes_on, :stopped]
+
+  defp changed?({:listed, change}), do: change.added != [] or change.taken_off != []
+  defp changed?(_outcome), do: false
+
   @doc """
   Whether one of these things has not said yet that it is on or off. Only then Orac knows whether the push worked, and until
   when the thing stays on.

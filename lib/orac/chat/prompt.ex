@@ -86,13 +86,15 @@ defmodule Orac.Chat.Prompt do
   @typedoc """
   When a message comes, and where the house is: the time by the clock of the house, the time zone of that clock, and the
   country, or `nil`. No town goes out. With no time zone, the time is in UTC, because Orac does not know the one of the house.
-  `stopped?` says whether the person stopped the last answer.
+  `stopped?` says whether the person stopped the last answer. `untold` has what the app did for a sentence that the person has taken back,
+  in the words with which it begins its next answer.
   """
   @type moment :: %{
           time: NaiveDateTime.t(),
           zone: String.t() | nil,
           country: String.t() | nil,
-          stopped?: boolean()
+          stopped?: boolean(),
+          untold: [String.t()]
         }
 
   # ---- What is different at a page and by voice
@@ -658,8 +660,18 @@ defmodule Orac.Chat.Prompt do
   def message(text, rooms, {medium, room_id}, %{time: time} = moment) do
     here = here(medium, Enum.find(rooms, &(&1.id == room_id)))
     stopped = if moment.stopped?, do: [@stopped], else: []
-    lines = [clock(moment)] ++ stopped ++ [here | Enum.map(rooms, &now(&1, time))]
+    before = stopped ++ taken_back(moment.untold)
+    lines = [clock(moment)] ++ before ++ [here | Enum.map(rooms, &now(&1, time))]
     [text("<house>\n" <> Enum.join(lines, "\n") <> "\n</house>"), text(text)]
+  end
+
+  defp taken_back([]), do: []
+
+  defp taken_back(sentences) do
+    [
+      "The person broke off before you were done with their last message. You do not have that message, so do nothing more for it. " <>
+        "By then this was done, and the app says it aloud in front of your answer: #{in_quotes(sentences)}"
+    ]
   end
 
   @doc "What Claude hears after an answer in which a call stood as words (`Orac.Chat.Turn.written_call?/1`)."

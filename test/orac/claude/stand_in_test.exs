@@ -227,7 +227,8 @@ defmodule Orac.Claude.StandInTest do
       time: ~N[2026-02-03 20:00:00],
       zone: "Europe/London",
       country: "GB",
-      stopped?: false
+      stopped?: false,
+      untold: []
     }
 
     said = %{role: "user", content: Prompt.message(text, rooms, person, moment)}

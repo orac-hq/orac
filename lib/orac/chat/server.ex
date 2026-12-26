@@ -115,6 +115,7 @@ defmodule Orac.Chat.Server do
     :listener,
     :heard_by,
     :from_the_web,
+    untold: [],
     rooms: [],
     history: [],
     stopped?: false,
@@ -391,10 +392,11 @@ defmodule Orac.Chat.Server do
     person = {state.medium, room_id}
     turn = Turn.new(state.history, person, Prompt.message(text, rooms, person, moment(state)))
     said = if after_search?(state.lines), do: text
-    turn = %{turn | may_search?: Reply.wants_a_search?(text), said: said}
+    search? = Reply.wants_a_search?(text)
+    turn = %{turn | may_search?: search?, said: said, did: state.untold}
     system = state.system || Prompt.system(rooms, state.medium)
 
-    %{state | rooms: rooms, turn: turn, system: system, stopped?: false}
+    %{state | rooms: rooms, turn: turn, system: system, stopped?: false, untold: []}
     |> add_line(%{kind: :person, text: text})
     |> ask_claude()
   end
@@ -404,7 +406,9 @@ defmodule Orac.Chat.Server do
 
   defp moment(state) do
     %{country: country} = House.region(state.house)
-    %{time: state.now.(), zone: Clock.zone(), country: country, stopped?: state.stopped?}
+    now = state.now.()
+    untold = Aloud.sentences(state.untold, state.rooms, nil, now)
+    %{time: now, zone: Clock.zone(), country: country, stopped?: state.stopped?, untold: untold}
   end
 
   defp ask_claude(%{claude: {module, opts}} = state) do
@@ -476,9 +480,13 @@ defmodule Orac.Chat.Server do
         ask_for_the_ring(state, call, :silence)
 
       true ->
-        end_aloud(state, turn.before)
+        say_nothing(state)
     end
   end
+
+  # What the app still has to say of an earlier sentence waits for an answer that somebody hears.
+  defp say_nothing(%{turn: turn} = state),
+    do: end_aloud(%{state | untold: turn.did, turn: %{turn | did: []}}, turn.before)
 
   defp send_back(state, content) do
     Logger.warning("Claude wrote a call as words, and pressed nothing")
@@ -520,13 +528,20 @@ defmodule Orac.Chat.Server do
 
   defp end_turn(state, history), do: %{state | history: history, turn: nil, step: nil}
 
-  # Claude does not hear of this sentence any more, so it cannot come back to it. What the app has done by then shows in the
-  # state of the rooms.
-  defp take_back(state) do
+  # Claude does not hear of this sentence any more, so it cannot come back to it. A button that the app has pushed by then shows in the
+  # state of the rooms. Nothing shows a change of an alarm, of a timer or of the shopping list. So Claude hears of that with the next
+  # sentence, and the person with the next answer.
+  defp take_back(%{turn: turn} = state) do
     stop_request(state)
+    untold = Aloud.changes(turn.did ++ perhaps_done(state.step))
     times = Map.take(state.times, [:forget])
-    %{end_turn(state, state.turn.before) | listener: nil, times: times}
+    %{end_turn(state, turn.before) | listener: nil, times: times, untold: untold}
   end
+
+  # Nobody knows whether this one was done by then. For one of the app itself, mostly no alarm has rung.
+  defp perhaps_done({:home_assistant, %{instead: _words}}), do: []
+  defp perhaps_done({:home_assistant, %{call: call}}), do: [{call, no_answer(call)}]
+  defp perhaps_done(_another_step), do: []
 
   ## The answer to a person who speaks
 
@@ -552,12 +567,20 @@ defmodule Orac.Chat.Server do
     reply(state, {:asks, Words.question(asks)})
   end
 
-  # First what the app did, then what Claude says, and the question or the trouble at the end.
+  # First what the app did, then what Claude says, and then `words`, eg the trouble or what the web says. A question comes last, because
+  # the puck listens after it. The one in `words` is the last of all, because the next sentence can be its yes.
   defp reply(%{turn: turn} = state, {kind, words}) do
     {:voice, here} = turn.person
     did = Aloud.sentences(turn.did, state.rooms, here, state.now.())
-    said = did ++ [turn.text] ++ Aloud.questions(turn.did) ++ [words]
-    text = said |> Enum.reject(&(&1 == "")) |> Enum.join(" ")
+
+    {kind, words} =
+      case Aloud.questions(turn.did) do
+        [] -> {kind, [words]}
+        questions when kind == :asks -> {:asks, questions ++ [words]}
+        questions -> {:asks, [words | questions]}
+      end
+
+    text = (did ++ [turn.text | words]) |> Enum.reject(&(&1 == "")) |> Enum.join(" ")
     tell_listener(%{state | turn: Turn.told(turn)}, {kind, text})
   end
 
@@ -681,14 +704,16 @@ defmodule Orac.Chat.Server do
          %{step: {:home_assistant, %{instead: instead, call: call}}, turn: turn} = state,
          {:alarm, result} = outcome
        ) do
-    did = if has_rung?(result), do: [{call, outcome}], else: []
+    rung? = has_rung?(result)
+    did = if rung?, do: turn.did ++ [{call, outcome}], else: turn.did
 
     state =
       %{state | turn: %{turn | did: did}} |> stop_time(:home_assistant) |> show_change(outcome)
 
     case instead do
       {:trouble, reason} -> trouble(state, reason, turn.before)
-      :silence -> end_aloud(state, turn.before)
+      :silence when rung? -> end_aloud(state, turn.before)
+      :silence -> say_nothing(state)
     end
   end
 
@@ -731,10 +756,8 @@ defmodule Orac.Chat.Server do
   ## The web
 
   # What Claude wants to ask the web comes last. When the person's own words ask for a search, nobody has to ask them.
-  defp end_aloud(%{turn: %{questions: []} = turn} = state, history) do
-    kind = if Aloud.questions(turn.did) == [], do: :says, else: :asks
-    speak(state, {:end, {kind, ""}, history})
-  end
+  defp end_aloud(%{turn: %{questions: []}} = state, history),
+    do: speak(state, {:end, {:says, ""}, history})
 
   defp end_aloud(%{listener: nil} = state, _history),
     do: end_turn(state, Turn.searched(state.turn, :no_answer).messages)
@@ -835,11 +858,6 @@ defmodule Orac.Chat.Server do
   defp leave(%{step: {:press, press}} = state, why) do
     {state, pressed} = stop_press(state, press, why)
     leave_turn(state, Turn.result(state.turn, press.call, pressed, state.now.()), why)
-  end
-
-  defp leave(%{step: {:home_assistant, %{trouble: _reason}}, turn: turn} = state, _why) do
-    stop_request(state)
-    state |> stop_time(:home_assistant) |> end_turn(turn.before)
   end
 
   # A change of the shopping list, of a timer or of an alarm can be done by then, so nobody knows what is there.

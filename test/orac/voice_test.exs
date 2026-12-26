@@ -755,9 +755,12 @@ defmodule Orac.VoiceTest do
       assert_receive {:uses_intent, pid, _intent}
       hang_up(speaker, %{pid: pid})
 
-      hear(context, "Did you do that?")
-      [_call, %{content: [result]}, _question] = last(asked(), 3)
-      assert result.content == ~s(The app says this aloud: "The timer may not have started.")
+      hear(context, "What time is it?")
+      claude = asked()
+      %{content: [%{text: house}, _question]} = last_message(claude)
+      assert house =~ "in front of your answer: \"The timer may not have started.\""
+      answers(claude, "It is eight o'clock.")
+      assert heard() == {:says, "The timer may not have started. It is eight o'clock."}
     end
 
     test "failure: one sentence can do ten things with timers at most", context do
@@ -1484,6 +1487,23 @@ defmodule Orac.VoiceTest do
       assert heard() == {:says, "The museum's site says at six."}
     end
 
+    test "success: after a question about an alarm, the puck listens, whatever the search gives",
+         context do
+      hear(context, "Wake me at seven every weekday")
+      calls(asked(), [alarm_call("set", Map.put(@seven, "every", @weekdays))])
+      heard()
+
+      for {the_web_answers, words} <- [
+            {&finds(&1, "The museum's site says at six."), "The museum's site says at six."},
+            {&ends(&1, {:error, :other}), "The search did not work."}
+          ] do
+        hear(context, "Change my alarm to eight, and look up when the museum closes")
+        calls(asked(), [alarm_call("change", %{"time" => "08:00"}), search(@question)])
+        the_web_answers.(asked())
+        assert heard() == {:asks, words <> " Only tomorrow, or each weekday?"}
+      end
+    end
+
     test "success: Claude can answer the other part first", context do
       hear(context, "Set a timer, and when does the museum close?")
       {name, input} = search(@question)
@@ -1909,6 +1929,47 @@ defmodule Orac.VoiceTest do
 
       hear(context, "Louder")
       assert [%{content: [_house, %{text: "Louder"}]}] = asked().request.messages
+    end
+
+    # Else the alarms are gone, and nobody knows it.
+    test "success: what Orac has changed by then, the person hears before the next answer, and Claude knows it",
+         context do
+      hear(context, "Wake me at seven")
+      calls(asked(), [alarm_call("set", @seven)])
+      heard()
+
+      speaker = speak(context, "Cancel all alarms and set one for eight")
+      calls(asked(), [alarm_call("cancel_all")])
+      hang_up(speaker, asked())
+
+      hear(context, "No, leave my alarms as they are")
+      claude = asked()
+      cancelled = "Alarm for seven tomorrow morning cancelled. No alarm is set now."
+      %{content: [%{text: house}, _words]} = last_message(claude)
+      assert house =~ "in front of your answer: \"#{cancelled}\""
+      refute messages(claude) =~ "set one for eight"
+
+      answers(claude, "Shall I set it again?")
+      assert heard() == {:says, cancelled <> " Shall I set it again?"}
+      hear(context, "No")
+      answers(asked(), "All right.")
+      assert heard() == {:says, "All right."}
+    end
+
+    test "success: that waits for an answer that somebody hears", context do
+      speaker = speak(context, "Wake me at seven, and tell me a joke")
+      calls(asked(), [alarm_call("set", Map.put(@seven, "more_to_answer", true))])
+      hang_up(speaker, asked())
+
+      hear(context, "He told her to turn it off.")
+      answers(asked(), "-")
+      assert heard() == {:says, ""}
+
+      hear(context, "What time is it?")
+      claude = asked()
+      assert messages(claude) =~ "Alarm set for seven tomorrow morning."
+      answers(claude, "It is eight o'clock.")
+      assert heard() == {:says, "Alarm set for seven tomorrow morning. It is eight o'clock."}
     end
 
     @tag in_house: [activity: "Watch Films"]

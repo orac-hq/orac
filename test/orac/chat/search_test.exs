@@ -12,7 +12,8 @@ defmodule Orac.Chat.SearchTest do
     time: ~N[2026-02-03 20:00:00],
     zone: "Europe/London",
     country: "GB",
-    stopped?: false
+    stopped?: false,
+    untold: []
   }
 
   @museum %{
