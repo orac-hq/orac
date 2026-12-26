@@ -121,10 +121,10 @@ defmodule Orac.Voice.DoorTest do
     # A person pushes the button of the puck again.
     test "success: when the sound ends, its words are the command", %{port: port} do
       socket = say_to(port, {"transcribe", %{"language" => "en-GB"}})
-      send_sound(socket, quiet(0.5) <> speech(0.5))
+      said = quiet(0.5) <> speech(0.5)
+      send_sound(socket, said)
       :ok = :gen_tcp.send(socket, Wyoming.write({"audio-stop", %{}}))
-      assert_receive {:find_words, finder, _speech_to_text, "en", sound}
-      assert seconds(sound) == 1.0
+      assert_receive {:find_words, finder, _speech_to_text, "en", ^said <> _quiet}
       send(finder, {:words, {:ok, "Louder"}})
       assert hears(1) == [{"transcript", %{"text" => "Louder"}}]
     end

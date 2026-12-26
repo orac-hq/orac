@@ -274,6 +274,13 @@ defmodule Orac.Voice.Loudness do
      if(length(sounded) >= @sounded, do: level(sounded) + @as_loud_as_before, else: @silence)}
   end
 
+  @doc "Whether something sounded already before the first word, eg a television."
+  @spec there_first?(t()) :: boolean()
+  def there_first?(%__MODULE__{count: 0}), do: false
+
+  def there_first?(%__MODULE__{} = loudness),
+    do: elem(before_the_first_word(loudness), 1) > @silence
+
   defp quietest_moment(powers) do
     powers
     |> Enum.chunk_every(10, 1, :discard)

@@ -25,7 +25,9 @@ defmodule Orac.Voice.Ear do
   the ear asks only when it has to.
 
   Somebody can end a sentence so softly that it seems to be quiet already, and then an early request is too early for the last
-  word. So when something came after a request that can be the person, the ear asks again.
+  word. So when something came after a request that can be the person, the ear asks again. Whisper also leaves out a soft last
+  word when no quiet follows it, and it hears words in the bang of a cup. So the ear puts some quiet behind the sound, but none
+  beside a television.
 
   The sound is what somebody said in their home. The ear lets it go when the command is over, and `inspect/1` shows neither the
   sound nor the words.
@@ -44,6 +46,10 @@ defmodule Orac.Voice.Ear do
   # milliseconds, because then they are there before it has been quiet for long enough.
   @early 30
   @soon 600
+
+  # So much quiet goes behind the sound of a request: 1.5 seconds. With it, Whisper hears softer words, and beside a television
+  # these are the wrong ones.
+  @some_quiet :binary.copy(<<0>>, 150 * @step)
 
   # For so long it has to be quiet after words with which more can come, and after half a command. For any others,
   # `Orac.Voice.Loudness` knows how long. In another language than English, the ear knows no such words, and it waits after each
@@ -250,7 +256,7 @@ defmodule Orac.Voice.Ear do
   # One request at a time, because a speech-to-text does one sound after the other.
   defp ask_early(ear) do
     if ear.waits_for == %{} and quick?(ear) and early?(ear),
-      do: ask(ear, :quiet, ear.sound),
+      do: ask_for_all(ear, :quiet),
       else: ear
   end
 
@@ -268,7 +274,7 @@ defmodule Orac.Voice.Ear do
   defp quiet(ear) do
     cond do
       ear.answer? and Loudness.bang?(ear.loudness) -> knock(ear, ear.steps)
-      ear.question == nil -> ask(ear, :quiet, ear.sound)
+      ear.question == nil -> ask_for_all(ear, :quiet)
       true -> ear |> ask_early() |> judge()
     end
   end
@@ -291,12 +297,18 @@ defmodule Orac.Voice.Ear do
   end
 
   # The words until now are the command, as they are.
-  defp no_more(%{question: nil} = ear), do: ask(ear, :last, ear.sound)
+  defp no_more(%{question: nil} = ear), do: ask_for_all(ear, :last)
   defp no_more(%{question: %{words: nil}} = ear), do: ear
   defp no_more(%{question: %{words: words}} = ear), do: over(ear, why_no_more(ear), words)
 
   defp no_more?(ear), do: ear.ended? or ear.steps == @longest
   defp why_no_more(ear), do: if(ear.ended?, do: :ended, else: :too_long)
+
+  # Asks for the words in all of the sound until now.
+  defp ask_for_all(ear, why) do
+    sound = if Loudness.there_first?(ear.loudness), do: ear.sound, else: ear.sound <> @some_quiet
+    ask(ear, why, sound)
+  end
 
   defp ask(ear, why, sound) do
     number = ear.asked + 1
@@ -340,7 +352,7 @@ defmodule Orac.Voice.Ear do
       loudness.quiet_for < steps -> ear
       words == :no_answer or long_enough_then?(ear, steps) or whole?(ear) -> over(ear, why, words)
       # Something has sounded since the ear asked, and that can be the soft end of the sentence.
-      true -> ear |> ask(:quiet, ear.sound) |> after_the_words(words, {why, steps})
+      true -> ear |> ask_for_all(:quiet) |> after_the_words(words, {why, steps})
     end
   end
 

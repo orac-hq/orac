@@ -14,8 +14,7 @@ defmodule Orac.Voice.EarTest do
 
       # The quiet begins after 1.7 seconds. The loudness is that of the last 0.05 seconds, so it needs a moment too.
       assert_in_delta asked_at, 1.7 + 0.3, 0.06
-      assert asked == binary_part(sound, 0, byte_size(asked))
-      assert_in_delta seconds(asked), asked_at, 0.001
+      assert asked == until(sound, asked_at) <> nothing(1.5)
 
       {ear, []} = Ear.words(ear, 1, {:ok, @all})
       assert {at, :quiet, {:ok, @all}} = until_over(ear, rest(sound, asked_at))
@@ -51,7 +50,7 @@ defmodule Orac.Voice.EarTest do
       {ear, []} = Ear.words(ear, 1, {:ok, "Turn off the reading"})
 
       {ear, [{2, more, all}]} = until_asked(ear, rest(sound, first_at))
-      assert_in_delta seconds(all), first_at + more, 0.001
+      assert all == until(sound, first_at + more) <> nothing(1.5)
 
       {ear, []} = Ear.words(ear, 2, {:ok, @all})
       assert {_at, :quiet, {:ok, @all}} = until_over(ear, rest(sound, first_at + more))
@@ -80,7 +79,7 @@ defmodule Orac.Voice.EarTest do
 
       {ear, [{2, more, all}]} = until_asked(ear, rest(sound, first))
       assert_in_delta first + more, 2.7 + 0.3, 0.06
-      assert_in_delta seconds(all), first + more, 0.001
+      assert all == until(sound, first + more) <> nothing(1.5)
 
       words = {:ok, "Turn everything off in the barn."}
       {ear, []} = Ear.words(ear, 2, words)
@@ -140,7 +139,8 @@ defmodule Orac.Voice.EarTest do
       assert_in_delta first, 1.7 + 0.9, 0.06
       {ear, []} = Ear.hear(ear, rest(sound, first))
 
-      {ear, [{:ask, 2, ^sound}]} = Ear.words(ear, 1, {:ok, "Turn everything off."})
+      all = sound <> nothing(1.5)
+      {ear, [{:ask, 2, ^all}]} = Ear.words(ear, 1, {:ok, "Turn everything off."})
       words = {:ok, "Turn everything off in the barn."}
       assert {_ear, [{:over, :quiet, ^words}]} = Ear.words(ear, 2, words)
     end
@@ -266,7 +266,7 @@ defmodule Orac.Voice.EarTest do
       # More than two seconds later, and the pause is longer than the words. Until it is quiet again, nobody asks.
       {ear, [{2, more, sound}]} = until_asked(ear, quiet(1.9) <> speech(0.5) <> quiet(3))
       assert_in_delta more, 1.9 + 0.5 + 0.3, 0.06
-      assert_in_delta seconds(sound), 1.8 + more, 0.06
+      assert_in_delta seconds(sound), 1.8 + more + 1.5, 0.06
 
       {ear, []} = Ear.words(ear, 2, {:ok, @all})
       assert {_at, :quiet, {:ok, @all}} = until_over(ear, quiet(3))
@@ -365,14 +365,21 @@ defmodule Orac.Voice.EarTest do
       for beside <- [news(5), television(5)] do
         sound = speech(1) <> beside
         {_ear, [{1, _at, asked}]} = until_asked(quick(takes: nil), sound)
-        assert asked == binary_part(sound, 0, byte_size(asked))
+        assert String.starts_with?(asked, speech(1))
       end
+    end
+
+    # With the quiet, Whisper would hear the words of the television too: "People cancel the banks." in place of "Cancel."
+    test "success: when one sounds before the command, there is no quiet behind the sound" do
+      sound = news(1) <> speech(1) <> quiet(2)
+      {_ear, [{1, at, asked}]} = until_asked(quick(), sound)
+      assert asked == until(sound, at)
     end
 
     test "success: one that is as loud as the person ends it after 15 seconds" do
       {ear, [{1, at, asked}]} = until_asked(quick(), quiet(0.5) <> speech(20))
       assert at == 15.0
-      assert seconds(asked) == 15.0
+      assert seconds(asked) == 15.0 + 1.5
       assert {ear, []} = Ear.hear(ear, speech(5))
       assert {_ear, [{:over, :too_long, {:ok, ""}}]} = Ear.words(ear, 1, {:ok, ""})
     end
@@ -467,9 +474,10 @@ defmodule Orac.Voice.EarTest do
 
   describe "when no more sound comes" do
     test "success: the words until then are the command, also half ones" do
-      {ear, []} = Ear.hear(quick(), quiet(0.5) <> speech(1))
-      assert {ear, [{:ask, 1, sound}]} = Ear.ended(ear)
-      assert seconds(sound) == 1.5
+      sound = quiet(0.5) <> speech(1)
+      {ear, []} = Ear.hear(quick(), sound)
+      all = sound <> nothing(1.5)
+      assert {ear, [{:ask, 1, ^all}]} = Ear.ended(ear)
 
       assert {ear, [{:over, :ended, {:ok, "Turn off the"}}]} =
                Ear.words(ear, 1, {:ok, "Turn off the"})
@@ -523,6 +531,7 @@ defmodule Orac.Voice.EarTest do
     {ear, events ++ more}
   end
 
+  defp until(sound, seconds), do: binary_slice(sound, 0, round(seconds * 100) * 320)
   defp rest(sound, seconds), do: binary_slice(sound, round(seconds * 100) * 320, byte_size(sound))
 
   # Lets the ear hear this in steps until it asks for words. It gives each request with the second in which it came.
