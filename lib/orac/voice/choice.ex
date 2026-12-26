@@ -13,6 +13,9 @@ defmodule Orac.Voice.Choice do
 
   So a person who wants another one chooses it in the voice assistant, and after that Orac again. Orac has no setting for it.
 
+  A person can also take the one of before out of Home Assistant. Then it counts no more, also when it comes back one day. It can
+  come back by itself with something else of the same company, and Home Assistant gives it the entity ID of before again.
+
   Orac knows only what it has seen. When a voice assistant has changed while Orac was away, it can have had another service in
   between. Then the one of before counts only if it runs in the house.
 
@@ -25,10 +28,13 @@ defmodule Orac.Voice.Choice do
   @several "Nobody finds the words for Orac. Several voice assistants with the same language have it, and before that they had " <>
              "different speech-to-texts. Choose the same one in all of them first, and then Orac again"
 
+  # The integration of Home Assistant for the services with the protocol of `Orac.Wyoming`.
+  @in_house "wyoming"
+
   defstruct services: %{}, orac: [], assistants: %{}
 
-  # - `services`: what this home has besides Orac, by its entity ID. `there?` is whether it finds words now, and `languages` are
-  #   those of the last time when it did.
+  # - `services`: what this home has besides Orac, by its entity ID. `platform` is the integration that it comes from, `there?` is
+  #   whether it finds words now, and `languages` are those of the last time when it did.
   # - `orac`: the entity IDs of Orac itself
   # - `assistants`: what each voice assistant has `now`, what it had `before` Orac, and its `language`
   @opaque t :: %__MODULE__{}
@@ -42,10 +48,8 @@ defmodule Orac.Voice.Choice do
   @doc "Takes what Home Assistant has now: all its entities, and each speech-to-text that finds words at this moment."
   @spec services(t(), entries :: [map()], loaded :: [map()]) :: t()
   def services(%__MODULE__{} = choice, entries, loaded) do
-    {orac, others} =
-      entries
-      |> Enum.filter(&match?(%{"entity_id" => "stt." <> _name}, &1))
-      |> Enum.split_with(&orac?/1)
+    all = Enum.filter(entries, &match?(%{"entity_id" => "stt." <> _name}, &1))
+    {orac, others} = Enum.split_with(all, &orac?/1)
 
     now =
       for %{"engine_id" => entity, "supported_languages" => [_one | _more] = languages} <- loaded,
@@ -58,14 +62,31 @@ defmodule Orac.Voice.Choice do
           into: %{} do
         languages = now[entity] || languages_of(choice, entity)
         there? = is_map_key(now, entity)
-        {entity, %{in_house?: platform == "wyoming", there?: there?, languages: languages}}
+        {entity, %{platform: platform, there?: there?, languages: languages}}
       end
 
-    %{choice | services: services, orac: Enum.map(orac, & &1["entity_id"])}
+    platforms = Map.new(all, &{&1["entity_id"], &1["platform"]})
+
+    assistants =
+      Map.new(choice.assistants, fn {id, one} ->
+        before = if still_there?(choice, one.before, platforms), do: one.before
+        {id, %{one | before: before}}
+      end)
+
+    orac = Enum.map(orac, & &1["entity_id"])
+    %{choice | services: services, orac: orac, assistants: assistants}
+  end
+
+  # The list has each one that a person has not taken away, also one that is not loaded now.
+  defp still_there?(%{services: services}, entity, platforms) do
+    case services do
+      %{^entity => %{platform: platform}} -> platforms[entity] == platform
+      _no_longer_known -> is_map_key(platforms, entity)
+    end
   end
 
   # A person can give an entity another name, but this one stays.
-  defp orac?(entry), do: entry["platform"] == "wyoming" and entry["original_name"] == "Orac"
+  defp orac?(entry), do: entry["platform"] == @in_house and entry["original_name"] == "Orac"
 
   defp languages_of(%{services: services}, entity) do
     case services do
@@ -102,7 +123,7 @@ defmodule Orac.Voice.Choice do
   defp before(choice, %{now: last, before: before}, _now, seen?) do
     cond do
       last in choice.orac -> before
-      seen? or match?(%{^last => %{in_house?: true}}, choice.services) -> last
+      seen? or match?(%{^last => %{platform: @in_house}}, choice.services) -> last
       true -> nil
     end
   end
@@ -151,7 +172,7 @@ defmodule Orac.Voice.Choice do
   # Each one that can get a sound at all.
   defp allowed(choice) do
     chosen = for {_id, one} <- choice.assistants, entity = chosen(choice, one), do: entity
-    in_house = for {entity, %{in_house?: true}} <- choice.services, do: entity
+    in_house = for {entity, %{platform: @in_house}} <- choice.services, do: entity
     Enum.uniq(chosen ++ in_house)
   end
 
@@ -188,7 +209,7 @@ defmodule Orac.Voice.Choice do
   # computer.
   defp in_house(choice, language) do
     theirs =
-      for {entity, %{in_house?: true, there?: there?}} <- choice.services,
+      for {entity, %{platform: @in_house, there?: there?}} <- choice.services,
           service = in_its_words(choice, entity, language),
           do: {not there?, service}
 
@@ -243,8 +264,8 @@ defmodule Orac.Voice.Choice do
   @spec to_map(t()) :: map()
   def to_map(%__MODULE__{} = choice) do
     services =
-      Map.new(choice.services, fn {entity, %{in_house?: in_house?, languages: languages}} ->
-        {entity, %{"in_house" => in_house?, "languages" => languages}}
+      Map.new(choice.services, fn {entity, %{platform: platform, languages: languages}} ->
+        {entity, %{"platform" => platform, "languages" => languages}}
       end)
 
     assistants =
@@ -260,9 +281,9 @@ defmodule Orac.Voice.Choice do
   def from_map(%{"services" => %{} = services, "orac" => orac, "assistants" => %{} = assistants})
       when is_list(orac) do
     services =
-      for {entity, %{"in_house" => in_house?, "languages" => languages}} <- services,
+      for {entity, %{"platform" => platform, "languages" => languages}} <- services,
           into: %{},
-          do: {entity, %{in_house?: in_house?, there?: false, languages: languages}}
+          do: {entity, %{platform: platform, there?: false, languages: languages}}
 
     assistants =
       for {id, %{"now" => now, "before" => before, "language" => language}} <- assistants,

@@ -92,6 +92,32 @@ defmodule Orac.Voice.ChoiceTest do
       end
     end
 
+    # It can come back by itself, with something else of the same company. Then it has the entity ID of before again.
+    test "invariant: one that a person has taken out of the home counts no more, also when it comes back" do
+      all = [@orac, @cloud, @whisper]
+      choice = all |> home() |> then_orac("den", "stt.a_cloud")
+      without = services(choice, [@orac, @whisper])
+
+      for choice <- [without, after_a_new_start(without)] do
+        assert choice |> services(all) |> Choice.for_command("en") == @whispers
+        assert {:error, _why} = choice |> services([@orac, @cloud]) |> Choice.for_command("en")
+      end
+
+      another = %{@cloud | "platform" => "a_company"}
+
+      assert choice |> services([@orac, another, @whisper]) |> Choice.for_command("en") ==
+               @whispers
+    end
+
+    test "success: one that is off for some time, or not loaded, is still the one of before" do
+      choice = [@orac, @cloud] |> home() |> then_orac("den", "stt.a_cloud")
+      off = services(choice, [@orac, Map.put(@cloud, "disabled_by", "user")])
+      not_loaded = Choice.services(choice, [@orac, @cloud], [])
+
+      for choice <- [off, not_loaded, after_a_new_start(off)],
+          do: assert(choice |> services([@orac, @cloud]) |> Choice.for_command("en") == @clouds)
+    end
+
     # The card of a Whisper that has moved to another computer is still there.
     test "success: in the house, one that finds words now comes first" do
       choice = [@orac, @old_whisper, @whisper] |> home() |> now("den", "stt.orac")
@@ -275,13 +301,19 @@ defmodule Orac.Voice.ChoiceTest do
 
   test "invariant: what Orac writes down is all that it needs after a new start" do
     choice = [@orac, @whisper, @cloud] |> home() |> then_orac("den", "stt.a_cloud")
-    text = choice |> Choice.to_map() |> Jason.encode!()
-    assert {:ok, again} = text |> Jason.decode!() |> Choice.from_map()
+    again = after_a_new_start(choice)
     assert Choice.for_command(again, "en") == @clouds
     assert services(again, [@orac, @whisper, @cloud]) == choice
 
     for broken <- [nil, [], %{"services" => []}],
         do: assert({broken, Choice.from_map(broken)} == {broken, :error})
+  end
+
+  # What Orac knows from its file.
+  defp after_a_new_start(choice) do
+    text = choice |> Choice.to_map() |> Jason.encode!()
+    assert {:ok, again} = text |> Jason.decode!() |> Choice.from_map()
+    again
   end
 
   # A home where all of these are loaded.
