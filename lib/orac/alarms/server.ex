@@ -8,7 +8,9 @@ defmodule Orac.Alarms.Server do
   At the time of an alarm, Home Assistant starts a timer of one second on the voice device. At its end, the device rings as after each
   other timer. `Orac.Alarms.Ring` says what to do when it is away, or when it loses its power.
 
-  Everything that this needs of Home Assistant goes out from here. A chat can give up at any moment, and an alarm never does.
+  Everything that this needs of Home Assistant goes out from here. A chat can give up at any moment, and an alarm never does. The process
+  that knows the voice devices also reads the files of the house, and the disk with these can hang. So while that process does not
+  answer, an alarm rings on the devices that were there before.
 
   The log says that an alarm is set, and never for when, or in which room.
   """
@@ -42,7 +44,7 @@ defmodule Orac.Alarms.Server do
     :at,
     :clock
   ]
-  defstruct [:tick | @enforce_keys]
+  defstruct [:tick, known: []] ++ @enforce_keys
 
   @typedoc """
   What is there now, with the clock for it.
@@ -176,10 +178,18 @@ defmodule Orac.Alarms.Server do
 
   # ---- The time of an alarm
 
-  defp look(state) do
+  defp look(before) do
+    state = know_devices(before)
     looked = state |> take_what_is_due() |> let_ring()
     if looked != state, do: write(looked)
     looked
+  end
+
+  defp know_devices(state) do
+    case ask(state, state.devices) do
+      {:ok, devices} -> %{state | known: devices}
+      {:error, _nobody_says} -> state
+    end
   end
 
   defp take_what_is_due(state) do
@@ -246,11 +256,9 @@ defmodule Orac.Alarms.Server do
 
   # While Home Assistant does not answer, no device is there.
   defp there(state) do
-    with {:ok, devices} <- ask(state, state.devices),
-         {:ok, states} <- ask(state, fn -> state.ask.("get_states", %{}) end) do
-      {devices, Ring.states(states)}
-    else
-      {:error, _nobody_knows} -> {[], %{}}
+    case ask(state, fn -> state.ask.("get_states", %{}) end) do
+      {:ok, states} -> {state.known, Ring.states(states)}
+      {:error, _no_answer} -> {[], %{}}
     end
   end
 

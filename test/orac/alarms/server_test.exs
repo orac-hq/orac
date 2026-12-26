@@ -101,6 +101,18 @@ defmodule Orac.Alarms.ServerTest do
       assert_received {:intent, "HassStartTimer", _fields, "puck"}
     end
 
+    # The process that says it can have started again, or it waits for a disk that hangs.
+    test "failure: while nobody says which devices there are, it rings on the one that was there",
+         context do
+      says = start_supervised!({Agent, fn -> {:ok, [TestPuck.device()]} end}, id: :devices)
+      server = start(context, devices: fn -> Agent.get(says, & &1) end)
+      set(server, @seven)
+      pass(server, @an_hour)
+      Agent.update(says, fn _devices -> {:error, :not_known} end)
+      pass(server, @until_seven - @an_hour)
+      assert_received {:intent, "HassStartTimer", _fields, "puck"}
+    end
+
     test "failure: after an hour it is too late, and the log says so", context do
       server = start(context)
       set(server, @seven)
