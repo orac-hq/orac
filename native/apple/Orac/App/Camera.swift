@@ -207,17 +207,17 @@ final class Camera {
     if let key { return key }
     guard let trust, let title else { throw Trouble.notTrusted }
     trouble = nil
-    do {
-      let key = try await takeKey(trust.key, title)
-      try Task.checkCancellation()
-      (self.key, isLocked) = (key, false)
-      return key
-    } catch let no as LAError where no.isNo {
+    let key: PhoneKey
+    do { key = try await takeKey(trust.key, title) } catch let no as LAError where no.isNo {
       throw no
     } catch {
       Logger().error("This device cannot use its key for a house: \(error, privacy: .public)")
       throw Trouble.notTrusted
     }
+    // The person can have left the page in the meantime.
+    try Task.checkCancellation()
+    (self.key, isLocked) = (key, false)
+    return key
   }
 
   /// The person has pushed the key of the alert.
