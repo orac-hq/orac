@@ -13,7 +13,8 @@ defmodule Orac.Chat do
   ## One chat for each tab
 
   A tab of a browser has a chat of its own, with an id that nobody can guess. The core keeps the chat, so it is still
-  there when the page comes back. It forgets a chat one hour after its last use.
+  there when the page comes back. It forgets a chat one hour after its last use, or earlier when there are too many
+  (`Orac.Chat.Supervisor`).
 
   Each conversation with a voice assistant has one too (`Orac.Voice`). Its id is `{:voice, conversation}`, so no page can
   open it. It ends ten minutes after its last use.
@@ -103,6 +104,9 @@ defmodule Orac.Chat do
   # A person can put a letter into a message, and ask something about it.
   @longest_text 8_000
 
+  # How a call ends when the process of the chat is not there, or goes at that moment.
+  @gone [:noproc, :normal, :shutdown]
+
   @doc """
   Whether there is a Claude to talk to in this house. There is none while Orac has no key for Claude, and then a chat can only
   say so. A key can be there and be a wrong one: nobody asks Claude for that.
@@ -142,11 +146,11 @@ defmodule Orac.Chat do
     end
   end
 
-  # A chat can forget itself in this very moment. Then the text goes to a new one.
+  # A chat can forget itself in this very moment, or go for a new one. Then the text goes to a new one too.
   defp say_it(id, message, house) do
     with {:ok, chat} <- Server.start(id, house), do: Orac.call(chat, message)
   catch
-    :exit, {gone, _call} when gone in [:noproc, :normal] -> say_it(id, message, house)
+    :exit, {gone, _call} when gone in @gone -> say_it(id, message, house)
   end
 
   @doc "The person answers the question in this line. It does nothing for a question that is no longer open."
@@ -180,6 +184,6 @@ defmodule Orac.Chat do
       chat -> Orac.call(chat, message)
     end
   catch
-    :exit, {gone, _call} when gone in [:noproc, :normal] -> otherwise
+    :exit, {gone, _call} when gone in @gone -> otherwise
   end
 end

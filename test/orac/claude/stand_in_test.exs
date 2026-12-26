@@ -191,6 +191,7 @@ defmodule Orac.Claude.StandInTest do
           {"limit", :limit},
           {"no internet", :no_internet},
           {"too much", :too_much},
+          {"busy", :busy},
           {"trouble", :other}
         ] do
       :ok = Chat.say(chat, text, nil)

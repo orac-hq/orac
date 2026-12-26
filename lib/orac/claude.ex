@@ -43,9 +43,10 @@ defmodule Orac.Claude do
   - `:limit`: Claude has cost as much today as the settings of Orac allow (`Orac.Claude.Limit`);
   - `:no_internet`: the app cannot reach Claude, or no answer came in time;
   - `:too_much`: the answer got too long;
+  - `:busy`: the answers that are on their way can cost the rest of that limit. One moment later, there can be room for one more;
   - `:other`: something else. The log of the app says what.
   """
-  @type trouble :: :no_key | :no_money | :limit | :no_internet | :too_much | :other
+  @type trouble :: :no_key | :no_money | :limit | :no_internet | :too_much | :busy | :other
 
   @doc """
   Asks Claude, and gives the whole answer. `tell` gets each piece of its text meanwhile, in order. An empty piece says that

@@ -22,6 +22,7 @@ defmodule Orac.Chat.Words do
   def trouble(:limit), do: "Orac has done enough for today. All buttons still work."
   def trouble(:no_internet), do: "Claude cannot be reached."
   def trouble(:too_much), do: "Ask for one thing at a time."
+  def trouble(:busy), do: "Orac is busy. Try again in a moment."
   def trouble(:other), do: "Orac could not answer that."
 
   @doc "The question before Orac searches the web for a person who speaks."

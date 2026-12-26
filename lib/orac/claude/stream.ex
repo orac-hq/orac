@@ -67,9 +67,13 @@ defmodule Orac.Claude.Stream do
   def usage(%{usage: usage, written: 0}), do: usage
 
   def usage(%{usage: usage, written: bytes}) do
-    estimate = div(bytes, @bytes_in_a_token) + 1
+    estimate = tokens(bytes)
     Map.update(usage, "output_tokens", estimate, &max(&1, estimate))
   end
+
+  @doc "About how many tokens so many bytes of text are. It is too many rather than too few."
+  @spec tokens(non_neg_integer()) :: pos_integer()
+  def tokens(bytes), do: div(bytes, @bytes_in_a_token) + 1
 
   @doc "The Claude that took over from the first one, eg `\"claude-opus-5-5\"`, or `nil`."
   @spec second(t()) :: String.t() | nil

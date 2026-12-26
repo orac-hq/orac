@@ -37,6 +37,7 @@ defmodule Orac.Claude.StandIn do
     "limit" => :limit,
     "no internet" => :no_internet,
     "too much" => :too_much,
+    "busy" => :busy,
     "trouble" => :other
   }
 

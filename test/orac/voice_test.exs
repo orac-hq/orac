@@ -2056,6 +2056,7 @@ defmodule Orac.VoiceTest do
         no_key: "Claude is not set up yet.",
         limit: "Orac has done enough for today. All buttons still work.",
         no_internet: "Claude cannot be reached.",
+        busy: "Orac is busy. Try again in a moment.",
         other: "Orac could not answer that."
       ] do
     test "failure: with #{reason}, a person hears the words of the page", context do

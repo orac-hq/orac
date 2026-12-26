@@ -2,9 +2,12 @@ defmodule Orac.Claude.Spending do
   @moduledoc """
   What Claude has cost today, for the whole house. All costs are as `Orac.Claude.Prices` counts them.
 
-  A process that asks Claude reads `today/1` before each request. While the answer comes, it says with `add/2` what that
-  costs. So an answer that a person stops counts too, up to its last word. But the API says only at the end how long
-  Claude thought, so that part of such an answer is not in the sum.
+  A process that asks Claude calls `begin/4` before each request, and `done/1` after it. The cost of its text is in the sum at once, and
+  the cost of the longest answer is set aside meanwhile. So a hundred requests at the same moment cannot pass the limit of a day together.
+  Only the last one that goes out can.
+
+  While the answer comes, the process says with `add/2` what that costs. So an answer that a person stops counts too, up to its last
+  word. But the API says only at the end how long Claude thought, so that part of such an answer is not in the sum.
 
   A day begins at midnight by the clock of the house (`Orac.Clock`).
 
@@ -19,7 +22,8 @@ defmodule Orac.Claude.Spending do
   alias Orac.Claude.Prices
   alias Orac.{Clock, PrivateFile}
 
-  defstruct [:file, :date, :day, sum: 0, asking: MapSet.new()]
+  # `asking` has each process that has asked Claude, with what is set aside for its answer.
+  defstruct [:file, :date, :day, sum: 0, asking: %{}]
 
   @doc """
   Starts the count.
@@ -35,6 +39,21 @@ defmodule Orac.Claude.Spending do
   @doc "What Claude has cost today."
   @spec today(GenServer.server()) :: Prices.cost()
   def today(spending \\ __MODULE__), do: Orac.call(spending, :today)
+
+  @doc """
+  Whether a request of the calling process can go out. `text` is what its text costs, and `longest` is what the longest answer costs.
+
+  With `:limit`, Claude has cost as much today as it may (`limit`). With `:others`, the answers that are on their way can cost the rest
+  of it. That is over when one of them ends. `today` and `aside` are the two costs then.
+  """
+  @spec begin(GenServer.server(), Prices.cost(), Prices.cost(), limit :: Prices.cost()) ::
+          :ok | {:limit | :others, today :: Prices.cost(), aside :: Prices.cost()}
+  def begin(spending, text, longest, limit),
+    do: Orac.call(spending, {:begin, text, longest, limit})
+
+  @doc "The request of the calling process is over, so nothing is set aside for it any more. The end of the process says the same."
+  @spec done(GenServer.server()) :: :ok
+  def done(spending), do: GenServer.cast(spending, {:done, self()})
 
   @doc """
   Adds this cost to the sum. The process that asks Claude has to call this itself. The cost is below zero when that
@@ -66,20 +85,39 @@ defmodule Orac.Claude.Spending do
     {:reply, state.sum, state}
   end
 
-  # An answer can come over midnight. Then a cost below zero can be about the day before.
-  @impl true
-  def handle_cast({:add, asking, cost}, state) do
+  def handle_call({:begin, text, longest, limit}, {asking, _tag}, state) do
     state = on_its_day(state)
-    if asking not in state.asking, do: Process.monitor(asking)
-    {:noreply, %{state | sum: max(state.sum + cost, 0), asking: MapSet.put(state.asking, asking)}}
+    aside = state.asking |> Map.values() |> Enum.sum()
+
+    cond do
+      state.sum >= limit -> {:reply, {:limit, state.sum, aside}, state}
+      state.sum + aside >= limit -> {:reply, {:others, state.sum, aside}, state}
+      true -> {:reply, :ok, state |> watch(asking, longest) |> grow(text)}
+    end
   end
 
   @impl true
-  def handle_info({:DOWN, _ref, :process, asking, _reason}, state),
-    do: {:noreply, write(%{state | asking: MapSet.delete(state.asking, asking)})}
+  def handle_cast({:add, asking, cost}, state) do
+    aside = Map.get(state.asking, asking, 0)
+    {:noreply, state |> on_its_day() |> watch(asking, aside) |> grow(cost)}
+  end
+
+  def handle_cast({:done, asking}, state), do: {:noreply, watch(state, asking, 0)}
 
   @impl true
-  def terminate(_reason, state), do: if(MapSet.size(state.asking) > 0, do: write(state))
+  def handle_info({:DOWN, _ref, :process, asking, _reason}, state),
+    do: {:noreply, write(%{state | asking: Map.delete(state.asking, asking)})}
+
+  @impl true
+  def terminate(_reason, state), do: if(state.asking != %{}, do: write(state))
+
+  defp watch(%{asking: all} = state, asking, aside) do
+    if not is_map_key(all, asking), do: Process.monitor(asking)
+    %{state | asking: Map.put(all, asking, aside)}
+  end
+
+  # An answer can come over midnight. Then a cost below zero can be about the day before.
+  defp grow(state, cost), do: %{state | sum: max(state.sum + cost, 0)}
 
   defp on_its_day(%{day: day} = state) do
     case state.date.() do

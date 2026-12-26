@@ -11,8 +11,12 @@ defmodule Orac.Claude.Api do
   A request that fails goes out again, two times at most. That happens only for a fault that can pass, and only
   before the first word of the answer. After that, a second answer would begin in the middle of the first.
 
-  No request goes out when Claude has cost as much today as it may (`Orac.Claude.Spending`, `Orac.Claude.Limit`). An
-  answer that has begun goes on to its end, so the sum of a day can pass the limit by some cents.
+  No request goes out when Claude has cost as much today as it may (`Orac.Claude.Spending`, `Orac.Claude.Limit`), or when the answers
+  that are on their way can cost the rest. An answer that has begun goes on to its end, so the sum of a day can pass the limit by some
+  cents.
+
+  The text of a request costs something from the moment that it goes out, also when the chat stops the request before its first word. A
+  request that the API refuses costs nothing.
 
   Options:
 
@@ -43,6 +47,9 @@ defmodule Orac.Claude.Api do
   # In tokens, with what Claude thinks. Most answers of the chat need some hundred, and a long letter some thousand.
   @longest_answer 8_000
 
+  # In tokens too: the pages that one search of the web brings. In our tests, that was up to 22,000.
+  @pages 22_000
+
   # The API keeps what comes before such a mark in its cache, and the next request then costs much less. One hour costs
   # more at first than five minutes, but a remote control gets its messages here and there in an evening. A chat lives
   # for one hour after its last use too, so a long one is never written into the cache again.
@@ -70,10 +77,14 @@ defmodule Orac.Claude.Api do
       url = String.to_charlist(Keyword.get(opts, :url, @url))
       model = Keyword.get(opts, :model, Model.of_the_page())
       headers = if Model.second?(model), do: [@second_header | headers], else: headers
+      body = body(request, model)
 
       ask(%{
-        http: {url, headers, ~c"application/json", body(request, model)},
+        http: {url, headers, ~c"application/json", body},
         model: model,
+        text:
+          Prices.of(model, %{"cache_creation_input_tokens" => Stream.tokens(byte_size(body))}),
+        longest: Prices.of(model, longest(request)),
         tell: tell,
         limit: Keyword.get(opts, :limit, &Limit.of_a_day/0),
         spending: Keyword.get(opts, :spending, Spending),
@@ -110,6 +121,17 @@ defmodule Orac.Claude.Api do
     |> Jason.encode!()
   end
 
+  # The dearest answer to this request, as the API would count it.
+  defp longest(%{tools: tools}) do
+    searches = Enum.sum(for %{max_uses: searches} <- tools, do: searches)
+
+    %{
+      "input_tokens" => searches * @pages,
+      "output_tokens" => @longest_answer,
+      "server_tool_use" => %{"web_search_requests" => searches}
+    }
+  end
+
   defp ask(%{try: try, timing: timing} = asked) do
     case ask_once(asked) do
       {:again, _trouble, pause} when try < @tries ->
@@ -126,30 +148,43 @@ defmodule Orac.Claude.Api do
 
   # Every request goes past here, because each one costs money.
   defp ask_once(asked) do
-    {today, limit} = {Spending.today(asked.spending), Prices.of_dollars(asked.limit.())}
-    if today < limit, do: send_out(asked), else: at_the_limit(today, limit)
+    limit = Prices.of_dollars(asked.limit.())
+
+    case Spending.begin(asked.spending, asked.text, asked.longest, limit) do
+      :ok ->
+        outcome = send_out(asked)
+        :ok = Spending.done(asked.spending)
+        outcome
+
+      {:limit, today, _aside} ->
+        no_request("it has cost #{Prices.words(today)} today", limit)
+        {:error, :limit}
+
+      # Most of them end after some seconds.
+      {:others, today, aside} ->
+        others = "the answers on their way can cost #{Prices.words(aside)} more"
+        no_request("it has cost #{Prices.words(today)} today, #{others}", limit)
+        {:again, :busy, 4 * asked.timing.again}
+    end
   end
 
-  defp at_the_limit(today, limit) do
-    Logger.warning(
-      "No request to Claude: it has cost #{Prices.words(today)} today, and the limit is #{Prices.words(limit)}"
-    )
-
-    {:error, :limit}
-  end
+  defp no_request(why, limit),
+    do: Logger.warning("No request to Claude: #{why}, and the limit is #{Prices.words(limit)}")
 
   # The client of Erlang has a way of its own to try again. It is off, because it waits as long as the API says. It also
   # follows a server to another address, and that is off too: the key must not go there.
   defp send_out(%{http: http, timing: timing} = asked) do
     http_options = [connect_timeout: timing.connect, autoretry: 0, autoredirect: false]
     options = [sync: false, stream: :self, body_format: :binary]
+    so_far = %{since: now(), first: nil, cost: asked.text}
 
     case :httpc.request(:post, http, http_options, options) do
       {:ok, id} ->
         stop_with_me(id)
-        hear(asked, id, Stream.new(), %{since: now(), first: nil, cost: 0})
+        hear(asked, id, Stream.new(), so_far)
 
       {:error, reason} ->
+        costs(asked, 0, so_far)
         lost(reason, nil)
     end
   end
@@ -179,7 +214,13 @@ defmodule Orac.Claude.Api do
         lost(:ended_too_soon, so_far.first)
 
       {:http, {^id, {{_version, status, _phrase}, headers, body}}} ->
+        costs(asked, 0, so_far)
         refused(status, headers, body)
+
+      # Without a connection, nothing has gone out.
+      {:http, {^id, {:error, {:failed_connect, _why} = reason}}} ->
+        costs(asked, 0, so_far)
+        lost(reason, so_far.first)
 
       {:http, {^id, {:error, reason}}} ->
         lost(reason, so_far.first)
@@ -211,10 +252,17 @@ defmodule Orac.Claude.Api do
     end
   end
 
-  # The chat can end this process in the middle of an answer. So the sum of the day grows with each piece of it.
-  defp count(%{spending: spending, model: model}, stream, %{cost: before} = so_far) do
-    cost = Prices.of(Stream.second(stream) || model, Stream.usage(stream))
-    if cost != before, do: Spending.add(spending, cost - before)
+  # The chat can end this process in the middle of an answer. So the sum of the day grows with each piece of it. Until the API has said
+  # what it has read, the sum has the cost of the text.
+  defp count(asked, stream, so_far) do
+    case Stream.usage(stream) do
+      nothing when nothing == %{} -> so_far
+      usage -> costs(asked, Prices.of(Stream.second(stream) || asked.model, usage), so_far)
+    end
+  end
+
+  defp costs(asked, cost, %{cost: before} = so_far) do
+    if cost != before, do: Spending.add(asked.spending, cost - before)
     %{so_far | cost: cost}
   end
 

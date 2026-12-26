@@ -95,6 +95,59 @@ defmodule Orac.Claude.SpendingTest do
     end
   end
 
+  # Here a text costs 10, the longest answer costs 40, and the limit is 100.
+  describe "a request" do
+    setup %{count: count} do
+      start_supervised!({Spending, count})
+      :ok
+    end
+
+    test "success: the cost of its text is in the sum at once", %{name: name} do
+      assert {_asking, :ok} = begins(name)
+      assert Spending.today(name) == 10
+    end
+
+    # Two texts cost 20, and the two answers can cost 80 more.
+    test "invariant: many at the same moment cannot pass the limit together", %{name: name} do
+      assert [{first, :ok}, {_second, :ok} | others] = for(_n <- 1..20, do: begins(name))
+      assert Enum.all?(others, &match?({_asking, {:others, 20, 80}}, &1))
+
+      :ok = Agent.get(first, fn _nothing -> Spending.done(name) end)
+      assert {_asking, :ok} = begins(name)
+      assert {_asking, {:others, 30, 80}} = begins(name)
+    end
+
+    test "success: one that somebody stops leaves room for the next one", %{name: name} do
+      [{first, :ok}, {_second, :ok}] = for _n <- 1..2, do: begins(name)
+      stops(first, name)
+      assert {_asking, :ok} = begins(name)
+      assert Spending.today(name) == 30
+    end
+
+    test "failure: at the limit none goes out, whatever is on its way", %{name: name} do
+      assert {_asking, :ok} = begins(name)
+      costs(name, [90])
+      assert {_asking, {:limit, 100, 40}} = begins(name)
+      assert Spending.today(name) == 100
+    end
+
+    test "success: the last one below the limit goes out", %{name: name} do
+      costs(name, [99])
+      assert {_asking, :ok} = begins(name)
+      assert Spending.today(name) == 109
+    end
+
+    test "success: after midnight, the answers that are on their way still count", %{
+      name: name,
+      day: day
+    } do
+      for _n <- 1..2, do: assert({_asking, :ok} = begins(name))
+      Agent.update(day, &Date.add(&1, 1))
+      assert {_asking, :ok} = begins(name)
+      assert {_asking, {:others, 10, 120}} = begins(name)
+    end
+  end
+
   describe "the file" do
     test "success: only Orac can read it", %{count: count, name: name, on_disk: file} do
       start_supervised!({Spending, count})
@@ -168,6 +221,20 @@ defmodule Orac.Claude.SpendingTest do
     code = "IO.write(Orac.Claude.Spending.date())"
     {day, 0} = System.cmd("elixir", ["-pa", ebin, "-e", code], env: [{"TZ", zone}])
     Date.from_iso8601!(day)
+  end
+
+  # A process that asks Claude and waits for the answer, and what the count has said to it.
+  defp begins(name) do
+    asking = start_supervised!({Agent, fn -> nil end}, id: make_ref())
+    {asking, Agent.get(asking, fn _nothing -> Spending.begin(name, 10, 40, 100) end)}
+  end
+
+  # The count hears of the end by itself, and the test waits until it has.
+  defp stops(asking, name) do
+    count = Process.whereis(name)
+    :erlang.trace(count, true, [:receive])
+    Process.exit(asking, :kill)
+    assert_receive {:trace, ^count, :receive, {:DOWN, _ref, :process, ^asking, :killed}}
   end
 
   # A process asks Claude, says what that costs, and ends. The sum is on the disk then.

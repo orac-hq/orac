@@ -3,7 +3,7 @@ defmodule Orac.Claude.ApiTest do
 
   import ExUnit.CaptureLog
 
-  alias Orac.Claude.{Api, Prices, Spending}
+  alias Orac.Claude.{Api, Prices, Spending, Stream}
   alias Orac.ClaudeServer, as: Server
 
   @key "sk-ant-api03-not-a-real-one"
@@ -22,6 +22,9 @@ defmodule Orac.Claude.ApiTest do
   ]
 
   @moduletag :tmp_dir
+
+  # In tokens, as each request asks for it.
+  @longest_answer 8_000
 
   # An answer can break off with this.
   @overloaded %{type: "error", error: %{type: "overloaded_error", message: "Overloaded"}}
@@ -53,7 +56,7 @@ defmodule Orac.Claude.ApiTest do
 
       assert body == %{
                "model" => "claude-opus-5-6",
-               "max_tokens" => 8_000,
+               "max_tokens" => @longest_answer,
                "stream" => true,
                "system" => [
                  %{
@@ -303,6 +306,95 @@ defmodule Orac.Claude.ApiTest do
       assert_receive {:answer, {:ok, _answer}}
     end
 
+    @tag :capture_log
+    test "invariant: many chats at the same moment pass the limit by one answer at most", %{
+      claude: claude
+    } do
+      ask(claude)
+      served(longest_answer())
+      assert_receive {:answer, {:ok, _answer}}
+      one = today(claude)
+      limit = 5 * one
+
+      asked = for _n <- 1..50, do: ask(claude, limit: fn -> limit / Prices.of_dollars(1) end)
+      {out, held} = asked |> Enum.map(&what_comes/1) |> Enum.split_with(&is_pid/1)
+      assert Enum.uniq(held) == [{:error, :busy}]
+
+      for server <- out do
+        :ok = Server.stream(server, longest_answer())
+        :ok = Server.finish(server)
+        assert_receive {:answer, {:ok, _answer}}
+      end
+
+      assert today(claude) in (limit - one)..(limit + one)
+    end
+
+    # The person at the other tab waits a moment, and hears nothing of a limit.
+    @tag :capture_log
+    test "success: a request waits until the answers on their way leave enough", %{claude: claude} do
+      test = self()
+
+      limit = fn ->
+        send(test, {:looks, self()})
+        receive do: (:now -> 0.1)
+      end
+
+      ask(claude)
+      assert_receive {:request, first, _request}
+      ask(claude, limit: limit)
+      assert_receive {:looks, second}
+      send(second, :now)
+      assert_receive {:looks, ^second}
+      refute_received {:request, _server, _request}
+
+      :ok = Server.stream(first, Server.says("Yes."))
+      :ok = Server.finish(first)
+      assert_receive {:answer, {:ok, _answer}}
+      send(second, :now)
+      served(Server.says("Yes."))
+      assert_receive {:answer, {:ok, _answer}}
+    end
+
+    # Each search costs money, and so do the pages that it brings. A request with no search would leave enough here.
+    @tag :capture_log
+    test "success: what the searches of a request can cost is set aside too", %{claude: claude} do
+      search = %{type: "web_search_20260318", name: "web_search", max_uses: 3}
+      ask(claude, request: %{@request | tools: [search]})
+      assert_receive {:request, _server, _request}
+      ask(claude, limit: fn -> 0.3 end)
+      assert_receive {:answer, {:error, :busy}}
+    end
+
+    test "success: a request that the chat stops before its first word costs its text", %{
+      claude: claude
+    } do
+      asker = ask(claude)
+      assert_receive {:request, server, %{body: body}}
+      Process.exit(asker, :kill)
+      assert Server.gone?(server)
+      assert today(claude) == price_of_text(body)
+    end
+
+    # The API has shown that it is there, and has not said yet what it counts. It goes out three times.
+    test "success: so does each try that falls silent before its first word", %{claude: claude} do
+      asker = ask(claude)
+      assert_receive {:request, _server, _request}
+      Process.exit(asker, :kill)
+      text = today(claude)
+      ask(claude, timing: [silence: 50, again: 0])
+      assert pinged() == {:error, :no_internet}
+      assert today(claude) == 4 * text
+    end
+
+    # An answer could cost more than this limit, and the first try is over.
+    test "success: a request that goes out again does not wait for itself", %{claude: claude} do
+      ask(claude, limit: fn -> 0.1 end)
+      assert_receive {:request, server, _request}
+      :ok = Server.refuse(server, 529, %{type: "overloaded_error", message: "Overloaded"})
+      served(Server.says("Yes."))
+      assert_receive {:answer, {:ok, _answer}}
+    end
+
     test "failure: the log says that Claude is at its limit", %{claude: claude} do
       :ok = Spending.add(claude[:spending], 2_013_249_000)
 
@@ -354,6 +446,7 @@ defmodule Orac.Claude.ApiTest do
         assert_receive {:answer, answer}
         assert {status, error.type, answer} == {status, error.type, {:error, trouble}}
         refute_received {:request, _server, _again}
+        assert today(claude) == 0
       end
     end
 
@@ -500,6 +593,7 @@ defmodule Orac.Claude.ApiTest do
       :ok = :gen_tcp.close(socket)
       ask(claude, url: "http://127.0.0.1:#{port}/v1/messages")
       assert_receive {:answer, {:error, :no_internet}}
+      assert today(claude) == 0
     end
 
     # A name that ends like this never has an address (RFC 2606). A pause here would be longer than this test can be.
@@ -529,6 +623,27 @@ defmodule Orac.Claude.ApiTest do
 
   defp today(claude), do: Spending.today(claude[:spending])
 
+  defp price_of_text(body) do
+    tokens = body |> Jason.encode!() |> byte_size() |> Stream.tokens()
+    Prices.of(body["model"], %{"cache_creation_input_tokens" => tokens})
+  end
+
+  # The next request at the server, or the next answer that needed none.
+  defp what_comes(_asker) do
+    receive do
+      {:request, server, _request} -> server
+      {:answer, answer} -> answer
+    after
+      5_000 -> flunk("Nothing came")
+    end
+  end
+
+  # It costs as much as an answer can.
+  defp longest_answer do
+    [start, block, piece, delta, stop] = Server.says("A long letter.")
+    [start, block, piece, put_in(delta.usage.output_tokens, @longest_answer), stop]
+  end
+
   # What the link writes into the log. The tests keep that to warnings.
   defp info(work) do
     Logger.put_module_level(Api, :info)
@@ -550,6 +665,18 @@ defmodule Orac.Claude.ApiTest do
       {:request, server, _request} -> [server | asked()]
     after
       0 -> []
+    end
+  end
+
+  # The answer to a request whose servers give only two signs of life each.
+  defp pinged do
+    receive do
+      {:answer, answer} ->
+        answer
+
+      {:request, server, _request} ->
+        for _sign <- 1..2, do: Server.stream(server, [%{type: "ping"}])
+        pinged()
     end
   end
 

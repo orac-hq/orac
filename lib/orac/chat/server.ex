@@ -107,6 +107,7 @@ defmodule Orac.Chat.Server do
   @whole ["tool_use", "end_turn", "stop_sequence"]
 
   defstruct [
+    :id,
     :medium,
     :topic,
     :house,
@@ -145,7 +146,12 @@ defmodule Orac.Chat.Server do
     end
   end
 
-  @doc "The same, and it starts the process when it is not there. That one uses the buttons of this house."
+  @doc """
+  The same, and it starts the process when it is not there. That one uses the buttons of this house.
+
+  When there are too many, the chat goes that nobody has used for the longest time. So a script that opens a hundred chats keeps nobody
+  from a new one, eg a person who speaks. When it goes on, it can end the chats of others early.
+  """
   @spec start(Chat.id(), GenServer.server()) :: {:ok, pid()} | {:error, :busy}
   def start(id, house) do
     case find(id) do
@@ -165,10 +171,25 @@ defmodule Orac.Chat.Server do
       {:error, {:already_started, chat}} ->
         {:ok, chat}
 
+      {:error, :max_children} ->
+        forget_the_oldest()
+        start_child(id, house)
+
       {:error, reason} ->
         Logger.error("No new chat: #{inspect(reason)}")
         {:error, :busy}
     end
+  end
+
+  # The value of a name is the time of the last use (`used/1`). The page of that chat is empty then, and an answer on its way ends.
+  defp forget_the_oldest do
+    times = Registry.select(Orac.Chat.Registry, [{{:"$1", :_, :"$2"}, [], [{{:"$2", :"$1"}}]}])
+    {_time, oldest} = Enum.min(times)
+    Logger.warning("There are too many chats, so the oldest one goes")
+    :ok = Chat.clear(oldest)
+
+    with chat when is_pid(chat) <- find(oldest),
+         do: DynamicSupervisor.terminate_child(Orac.Chat.Chats, chat)
   end
 
   defp claude(:page, link), do: link
@@ -205,13 +226,14 @@ defmodule Orac.Chat.Server do
 
   @impl true
   def init(opts) do
-    house = Keyword.fetch!(opts, :house)
-    medium = medium(opts[:id])
+    {id, house} = {Keyword.fetch!(opts, :id), Keyword.fetch!(opts, :house)}
+    medium = medium(id)
     :ok = House.subscribe(house)
 
     state = %__MODULE__{
+      id: id,
       medium: medium,
-      topic: topic(opts[:id]),
+      topic: topic(id),
       house: house,
       claude: Keyword.fetch!(opts, :claude),
       timing: Map.merge(timing(medium), Map.new(opts[:timing] || [])),
@@ -1256,7 +1278,14 @@ defmodule Orac.Chat.Server do
 
   defp stop_time(state, name), do: %{state | times: Map.delete(state.times, name)}
 
-  defp used(state), do: set_time(state, :forget)
+  defp used(state) do
+    {_now, _before} =
+      Registry.update_value(Orac.Chat.Registry, state.id, fn _before ->
+        System.monotonic_time()
+      end)
+
+    set_time(state, :forget)
+  end
 
   defp time_over(:forget, state), do: {:stop, :normal, tell(state, %Chat{})}
 

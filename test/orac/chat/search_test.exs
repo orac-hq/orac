@@ -83,7 +83,7 @@ defmodule Orac.Chat.SearchTest do
     end
 
     test "failure: any other trouble goes to the chat, and nothing more goes out" do
-      for trouble <- [:limit, :no_key, :no_money, :no_internet, :too_much] do
+      for trouble <- [:limit, :no_key, :no_money, :no_internet, :too_much, :busy] do
         assert search([{:error, trouble}]) == {:error, trouble}
       end
     end
