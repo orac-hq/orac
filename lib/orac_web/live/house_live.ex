@@ -443,7 +443,7 @@ defmodule OracWeb.HouseLive do
         talk?={@talk?}
       >
         <:let_in :if={@let_in?}>
-          <.live_component module={OracWeb.LetIn} id="let-in-tile" />
+          <.live_component module={OracWeb.LetIn} id="let-in-tile" person={@person} ask={@ask} />
         </:let_in>
       </.settings>
       <.devices

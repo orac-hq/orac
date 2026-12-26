@@ -3,6 +3,7 @@ defmodule OracWeb.LetInTest do
   use OracWeb.ConnCase, async: false
 
   import ExUnit.CaptureLog
+  import Orac.HomeAssistantServer, only: [anna: 1]
   import OracWeb.TestSidebar, only: [through_home_assistant: 2]
   import Phoenix.LiveViewTest
 
@@ -14,8 +15,12 @@ defmodule OracWeb.LetInTest do
 
   setup_all {TestSidebar, :start}
 
-  setup %{conn: conn, test: test},
-    do: %{conn: init_test_session(conn, %{"house" => TestHouse.start(test)})}
+  # What Home Assistant says of Anna when somebody pushes the switch.
+  setup %{conn: conn, test: test} = context do
+    answer = Map.get(context, :answer, {:ok, [anna("system-admin")]})
+    ask = fn "config/auth/list", %{} -> answer end
+    %{conn: init_test_session(conn, %{"house" => TestHouse.start(test), "ask" => ask})}
+  end
 
   # Under this name, the person has opened Home Assistant.
   @at_home "homeassistant.local"
@@ -54,6 +59,26 @@ defmodule OracWeb.LetInTest do
 
     assert has_element?(page, "#let-in[data-state=failed]")
     assert log =~ "did not change Orac's port"
+  end
+
+  # Anna was an administrator when the page opened.
+  for {what, answer, sentence} <- [
+        {"a right that somebody has taken away is gone at the next push",
+         {:ok, [anna("system-users")]}, "You are no longer an administrator of Home Assistant."},
+        {"without an answer of Home Assistant, nobody has the right", {:error, :down},
+         "Home Assistant does not answer."}
+      ] do
+    @tag answer: answer
+    test "failure: #{what}", %{conn: conn} do
+      SupervisorServer.use_for_test()
+      page = open(conn, @administrator)
+      page |> element("#let-in") |> render_click()
+      render_async(page)
+
+      assert has_element?(page, "#let-in[data-state=failed]")
+      assert has_element?(page, ".let-in [role=alert]", unquote(sentence))
+      refute_received {:asked, "POST", _path, _body}
+    end
   end
 
   for groups <- ["", "system-users", "system-read-only", "not-system-admin"] do

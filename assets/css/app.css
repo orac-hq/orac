@@ -1368,15 +1368,19 @@ body {
     display: grid;
     align-content: start;
     gap: 0.25rem;
+
+    /* Below the switch. */
+    & > :is(.address, [role="alert"]) {
+      overflow-wrap: anywhere;
+      padding: 0 0.875rem 0.125rem;
+      color: var(--color-quiet);
+      font-size: 1rem;
+      line-height: 1.25rem;
+    }
   }
 
   /* A person reads it, and types it on their phone. */
   .address {
-    overflow-wrap: anywhere;
-    padding: 0 0.875rem 0.125rem;
-    color: var(--color-quiet);
-    font-size: 1rem;
-    line-height: 1.25rem;
     text-decoration: underline;
     user-select: text;
   }
