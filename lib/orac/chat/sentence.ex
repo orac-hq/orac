@@ -97,11 +97,14 @@ defmodule Orac.Chat.Sentence do
     end
   end
 
-  @doc "Whether somebody says only the name, or a word that stands for it, eg `\"Orac.\"`, `\"Alright.\"` or `\"Hey Orac.\"`."
+  @doc """
+  Whether somebody says only the name, or a word that stands for it, eg `"Orac."`, `"Alright."` or `"Hey Orac."`. For the "hey"
+  too, a speech-to-text can write another short word, eg `"They alright."`.
+  """
   @spec only_the_name?(String.t()) :: boolean()
   def only_the_name?(text) do
     text |> with_name() |> plain() =~
-      ~r/\A\W*(?:(?:hey|hi|ok|okay)\W+)?#{one_of(names())}\W*\z/u
+      ~r/\A\W*(?:(?:hey|hi|ok|okay|a|eh|he|say|they)\W+)?#{one_of(["or i" | names()])}\W*\z/u
   end
 
   # As whole words. "Orac's" is no call.

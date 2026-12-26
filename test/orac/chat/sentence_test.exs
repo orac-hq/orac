@@ -108,12 +108,23 @@ defmodule Orac.Chat.SentenceTest do
   end
 
   test "invariant: only_the_name?/1 is for the name and for each word that can stand for it, with nothing else" do
-    for text <- ["Orac", "Aurack.", "Alright...", "Hey, Orak!", "Okay rack.", "Or act?"],
+    for text <- [
+          "Orac",
+          "Aurack.",
+          "Alright...",
+          "Hey, Orak!",
+          "Okay rack.",
+          "Or act?",
+          "A alright.",
+          "They alright.",
+          "Hey or I."
+        ],
         do: assert({text, Sentence.only_the_name?(text)} == {text, true})
 
     for text <- [
           "Orac, stop.",
           "All right lamps",
+          "They all stop.",
           "Yes, alright.",
           "Hey.",
           "Right.",
