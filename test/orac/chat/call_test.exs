@@ -365,6 +365,9 @@ defmodule Orac.Chat.CallTest do
         "Give `day` for one day, or `every` for the days of the week on which it repeats, and not both. " <>
           "For both, make two calls."
 
+      twice =
+        "You gave the same time twice. `time` is the new one, and `old_time` is the one that the alarm has now."
+
       for {input, words} <- [
             {%{"do" => "ring"},
              "Give `do` as one of: set, list, change, cancel, cancel_all, stop, snooze."},
@@ -399,6 +402,10 @@ defmodule Orac.Chat.CallTest do
              "Say what is new: give `time`, `day` or `every`."},
             {%{"do" => "change", "old_time" => "07:00", "day" => "all"},
              "Say what is new: give `time`, `day` or `every`."},
+            # "Change my seven o'clock alarm to eight."
+            {%{"do" => "change", "old_time" => "07:00", "time" => "07:00"}, twice},
+            {%{"do" => "change", "old_time" => "07:00", "time" => "07:00", "day" => "all"},
+             twice},
             {%{"do" => "snooze", "time" => "07:00"},
              "Snooze takes `minutes`. For a time of the clock, set a new alarm."}
           ] do

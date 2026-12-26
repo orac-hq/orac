@@ -174,6 +174,13 @@ defmodule Orac.Chat.AlarmCall do
   defp whole(%{do: :change, time: nil, day: nil, each: each}) when each in [[], :all],
     do: {:error, "Say what is new: give `time`, `day` or `every`."}
 
+  # Else the person hears that this alarm is set already, and nothing of the new time.
+  defp whole(%{do: :change, time: time, old_time: time, day: nil, old_day: nil, each: each})
+       when each in [[], :all],
+       do:
+         {:error,
+          "You gave the same time twice. `time` is the new one, and `old_time` is the one that the alarm has now."}
+
   # The one that a person wants to lose has only one time and one day.
   defp whole(%{do: :cancel} = wish),
     do: {:ok, %{wish | time: wish.time || wish.old_time, day: wish.day || wish.old_day}}
