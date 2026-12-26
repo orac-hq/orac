@@ -13,7 +13,8 @@ defmodule OracWeb.FilesLive do
   - The id of a room or of the house. Without a file of its own, it shows what Orac makes of it by itself.
   - One of the two with `?new=`, for a file that a person can make from there (`OracWeb.NewFile`).
 
-  Before each change, Home Assistant says whether the person is still an administrator (`OracWeb.Person`).
+  Before each change, Home Assistant says whether the person is still an administrator (`OracWeb.Person`). At Orac's own port,
+  it also says so before the page opens.
   """
 
   use OracWeb, :live_view
@@ -26,6 +27,7 @@ defmodule OracWeb.FilesLive do
 
   alias OracWeb.{
     Buttons,
+    Doors,
     FileOwner,
     FileQuestion,
     HiddenRooms,
@@ -42,17 +44,30 @@ defmodule OracWeb.FilesLive do
 
   # Eg in Docker, a person says first who they are.
   @impl true
-  def mount(_params, _session, %{assigns: %{person: %{administrator?: false}}} = socket) do
-    if SignIn.possible?(),
-      do: {:ok, redirect(socket, to: ~p"/sign-in/files")},
-      else: {:ok, push_navigate(socket, to: ~p"/settings")}
+  def mount(_params, _session, %{assigns: %{person: %{administrator?: false}}} = socket),
+    do: {:ok, lead_away(socket)}
+
+  # The sign-in at the port can be 30 days old. Inside Home Assistant, the person has their right from the Supervisor just now.
+  def mount(_params, session, %{assigns: %{person: person}} = socket) do
+    # A test answers for Home Assistant.
+    ask = Map.get(session, "ask", &HomeAssistant.ask/2)
+
+    case Doors.inside?() || Person.administrator_now(person, ask) do
+      {:error, sentence} -> {:ok, socket |> put_flash(:error, sentence) |> lead_away()}
+      _still_an_administrator -> open(assign(socket, ask: ask), session)
+    end
   end
 
-  def mount(_params, session, socket) do
-    # A test gives its own house, its own files and its own folder, and it answers for Home Assistant.
+  defp lead_away(socket) do
+    if SignIn.possible?(),
+      do: redirect(socket, to: ~p"/sign-in/files"),
+      else: push_navigate(socket, to: ~p"/settings")
+  end
+
+  defp open(socket, session) do
+    # A test gives its own house, its own files and its own folder.
     house = Map.get(session, "house", House.Server)
     files = Map.get(session, "files", Files.Server)
-    ask = Map.get(session, "ask", &HomeAssistant.ask/2)
     states = Map.get(session, "states", &HomeAssistant.states/1)
     texts = Map.get_lazy(session, "texts", &KeptTexts.folder/0)
     if connected?(socket), do: :ok = Editor.subscribe(files)
@@ -60,7 +75,7 @@ defmodule OracWeb.FilesLive do
 
     {:ok,
      socket
-     |> assign(house: house, files: files, ask: ask, states: states, texts: texts)
+     |> assign(house: house, files: files, states: states, texts: texts)
      |> assign(order: HiddenRooms.read(kept["room_order"]))
      |> assign(path: nil, new: nil, line: nil, from: nil, open: nil, offers: [])
      |> assign(trouble: nil, question: nil, soon: nil)

@@ -9,7 +9,8 @@ defmodule OracWeb.Doors do
   `~p` asks this module for a path, and the module asks the door by which the person of this process came in.
 
   Each page also gets `@person`, as `OracWeb.Person` has it. Inside Home Assistant, a request says who that is. At the port,
-  no such word counts, and only the cookie of a person who has signed in says it.
+  no such word counts, and only the cookie of a person who has signed in says it, until that sign-in ends
+  (`OracWeb.SignedOut`).
 
   `use OracWeb.Doors, guard: guard` makes a door. The guard is a plug that stands in front of everything there, the live
   links included.
@@ -19,7 +20,7 @@ defmodule OracWeb.Doors do
   import Phoenix.Component, only: [assign: 3]
   import Phoenix.LiveView, only: [get_connect_info: 2]
 
-  alias OracWeb.{AtHome, Endpoint, Layouts, Person, Sidebar}
+  alias OracWeb.{AtHome, Endpoint, Layouts, Person, Sidebar, SignedOut}
 
   defmacro __using__(guard: guard) do
     quote do
@@ -110,8 +111,10 @@ defmodule OracWeb.Doors do
   defp person(%{endpoint: Sidebar} = socket, _session),
     do: socket |> get_connect_info(:x_headers) |> Person.from_home_assistant()
 
-  defp person(_at_the_port, session),
-    do: if(Layouts.made_up?(), do: Person.made_up(), else: Person.at_the_port(session["person"]))
+  defp person(_at_the_port, session) do
+    kept = if not SignedOut.has?(session["live_socket_id"]), do: session["person"]
+    if Layouts.made_up?(), do: Person.made_up(), else: Person.at_the_port(kept)
+  end
 
   @doc "Whether this page is the one inside Home Assistant."
   @spec inside?() :: boolean()

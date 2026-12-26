@@ -32,9 +32,8 @@ defmodule OracWeb.LetIn do
      socket
      |> assign(state: :changing, trouble: nil)
      |> start_async(:port, fn ->
-       case Person.now(person, ask) do
-         {:ok, %{administrator?: true}} -> App.open_port(open?)
-         {:ok, _somebody_else} -> {:says, Person.no_administrator()}
+       case Person.administrator_now(person, ask) do
+         :ok -> App.open_port(open?)
          {:error, sentence} -> {:says, sentence}
        end
      end)}

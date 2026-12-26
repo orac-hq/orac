@@ -15,7 +15,7 @@ defmodule OracWeb.SignInController do
   require Logger
 
   alias Orac.HomeAssistant.{Codes, SignIn}
-  alias OracWeb.{Endpoint, Person}
+  alias OracWeb.{Endpoint, Person, SignedOut}
 
   # Nobody at home changes the login that Orac has.
   def begin(conn, _nothing) do
@@ -84,7 +84,7 @@ defmodule OracWeb.SignInController do
   defp for_orac(conn, begun, code) do
     case SignIn.needed?() && SignIn.finish(begun, code) do
       {:error, reason} -> try_again(conn, :orac, reason)
-      {:ok, %{administrator?: true} = person} -> conn |> keep(person) |> redirect(to: ~p"/")
+      {:ok, %{administrator?: true} = person} -> keep(conn, person, ~p"/")
       _it_has_a_login -> redirect(conn, to: ~p"/")
     end
   end
@@ -92,7 +92,7 @@ defmodule OracWeb.SignInController do
   defp for_administrator(conn, what_for, begun, code) do
     with {:ok, id} <- SignIn.who(begun, code),
          {:ok, %{administrator?: true} = person} <- right_of_now(id) do
-      conn |> keep(person) |> redirect(to: goal(what_for))
+      keep(conn, person, goal(what_for))
     else
       {:ok, _somebody_else} ->
         try_again(conn, what_for, {:says, "You are not an administrator of Home Assistant."})
@@ -105,10 +105,12 @@ defmodule OracWeb.SignInController do
   defp goal(:files), do: ~p"/files"
   defp goal(:set_up), do: ~p"/set-up"
 
-  defp keep(conn, person) do
+  # `live_socket_id` is the name of the sign-in. By that name, LiveView finds the pages that are open since then.
+  defp keep(conn, person, goal) do
     conn
     |> put_session("person", Person.keep(person))
-    |> put_session("live_socket_id", "signed-in:#{Base.encode16(:crypto.strong_rand_bytes(8))}")
+    |> put_session("live_socket_id", "signed-in-#{Base.encode16(:crypto.strong_rand_bytes(8))}")
+    |> leave(conn, goal)
   end
 
   # Orac asks for it as before each change. So a login of Orac that is too weak for that question shows itself here, and not
@@ -118,18 +120,20 @@ defmodule OracWeb.SignInController do
          do: {:error, {:says, sentence}}
   end
 
-  # The other open pages of this browser lose the right too: each one connects again. The answer goes first, because it takes
-  # the person out of the cookie.
   def sign_out(conn, _nothing) do
-    pages = get_session(conn, "live_socket_id")
+    conn
+    |> delete_session("person")
+    |> delete_session("live_socket_id")
+    |> leave(conn, ~p"/settings")
+  end
 
-    conn =
-      conn
-      |> delete_session("person")
-      |> delete_session("live_socket_id")
-      |> redirect(to: ~p"/settings")
-
-    if pages, do: Endpoint.broadcast(pages, "disconnect", %{})
+  # A browser has one sign-in. The one that it had `before` ends here, and the pages that are open since then connect again.
+  # The answer goes first, because it has the cookie for them.
+  defp leave(conn, before, goal) do
+    ended = get_session(before, "live_socket_id")
+    if ended, do: SignedOut.add(ended, get_session(before, "person")["until"])
+    conn = redirect(conn, to: goal)
+    if ended, do: Endpoint.broadcast(ended, "disconnect", %{})
     conn
   end
 

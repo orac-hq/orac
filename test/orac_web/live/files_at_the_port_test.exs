@@ -9,7 +9,7 @@ defmodule OracWeb.FilesAtThePortTest do
 
   alias Orac.HomeAssistant.{Link, SignIn}
   alias Orac.{LoginServer, TestFiles}
-  alias OracWeb.{Endpoint, TestHouse, TestSignIn}
+  alias OracWeb.{Endpoint, Person, TestHouse, TestSignIn}
 
   @moduletag :tmp_dir
   @moduletag :capture_log
@@ -96,6 +96,43 @@ defmodule OracWeb.FilesAtThePortTest do
       assert {:error, {:redirect, %{to: "/sign-in/files"}}} = files
     end
 
+    test "success: after `Sign out`, no copy of the cookie opens the files", %{conn: conn} do
+      orac_signs_in(%{"people" => [anna("system-admin")]})
+      signed_in = sign_in(conn)
+      signed_in |> recycle() |> post(~p"/sign-out")
+      files = signed_in |> recycle() |> live(~p"/files")
+      assert {:error, {:redirect, %{to: "/sign-in/files"}}} = files
+    end
+
+    test "success: a new sign-in in the same browser ends the one before", %{conn: conn} do
+      orac_signs_in(%{"people" => [anna("system-admin")]})
+      first = sign_in(conn)
+      :ok = first |> get_session("live_socket_id") |> Endpoint.subscribe()
+      second = first |> recycle() |> sign_in()
+      assert_received %Phoenix.Socket.Broadcast{event: "disconnect"}
+      files = first |> recycle() |> live(~p"/files")
+      assert {:error, {:redirect, %{to: "/sign-in/files"}}} = files
+      assert {:ok, _page, _html} = second |> recycle() |> live(~p"/files")
+    end
+
+    # The browser has kept who signed in there some days ago.
+    for {who, lists, sentence} <- [
+          {"somebody who has lost the right", %{"people" => [anna("system-users")]},
+           "You are no longer an administrator of Home Assistant."},
+          {"a person whose right Home Assistant does not say", %{},
+           "Orac itself is not signed in as an administrator of Home Assistant."}
+        ] do
+      @tag lists: lists
+      test "failure: the files do not open for #{who}", %{conn: conn, lists: lists} do
+        orac_signs_in(lists)
+        person = Person.keep(%{id: "anna", administrator?: true})
+        led_away = conn |> init_test_session(%{"person" => person}) |> get(~p"/files")
+        assert redirected_to(led_away) == ~p"/sign-in/files"
+        {:ok, page, _html} = led_away |> recycle() |> live(~p"/sign-in/files")
+        assert says(page) == unquote(sentence)
+      end
+    end
+
     # What the page of the sign-in says after a try, and whether that browser has the files then.
     defp says_after_the_sign_in(conn) do
       back = sign_in(conn)
@@ -103,7 +140,10 @@ defmodule OracWeb.FilesAtThePortTest do
       {:ok, page, _html} = back |> recycle() |> live(~p"/sign-in/files")
       files = back |> recycle() |> live(~p"/files")
       assert {:error, {:redirect, %{to: "/sign-in/files"}}} = files
+      says(page)
+    end
 
+    defp says(page) do
       page
       |> element("main [role=alert]")
       |> render()

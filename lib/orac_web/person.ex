@@ -7,8 +7,8 @@ defmodule OracWeb.Person do
   their browser keeps that for 30 days. Everybody else there is nobody. The made-up house has no Home Assistant, and nothing
   real moves in it. So there everybody may.
 
-  `administrator?` is what was so when the page opened, and it says only what a page shows. Before each change, `now/1` asks
-  Home Assistant again.
+  `administrator?` is what was so when the page opened or when the person signed in, and it says only what a page shows.
+  Before each change, `now/1` asks Home Assistant again.
   """
 
   alias Orac.HomeAssistant
@@ -55,6 +55,16 @@ defmodule OracWeb.Person do
   @doc "What a person reads who was an administrator when the page opened, and is none any more."
   @spec no_administrator() :: String.t()
   def no_administrator, do: "You are no longer an administrator of Home Assistant."
+
+  @doc "Whether this person is an administrator now. If not, the sentence says why."
+  @spec administrator_now(t(), Registry.ask()) :: :ok | {:error, String.t()}
+  def administrator_now(person, ask \\ &HomeAssistant.ask/2) do
+    case now(person, ask) do
+      {:ok, %{administrator?: true}} -> :ok
+      {:ok, _somebody_else} -> {:error, no_administrator()}
+      {:error, sentence} -> {:error, sentence}
+    end
+  end
 
   @doc """
   The same person with the right that they have now, or a sentence that says why nobody knows it. `ask` is what asks Home
