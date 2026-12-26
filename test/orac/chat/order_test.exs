@@ -218,8 +218,16 @@ defmodule Orac.Chat.OrderTest do
           "All off but the heater",
           "Turn everything off except the heater",
           "Turn everything off apart from the heater",
+          "Turn everything off aside from the heater",
+          "Turn off everything other than the heater",
+          "Turn everything off excluding the heater",
+          "Turn it all off besides the heater",
           "Turn off everything bar the heater",
+          "Turn off all bar the heater",
           "Turn it all off, with the exception of the heater",
+          "Turn the lamp off instead of the heater",
+          "Switch off the lamp rather than the heater",
+          "Turn the lamp off in place of the heater",
           "Turn everything off, but leave the heater on",
           "Turn the lights off and keep the heater on",
           "Can you turn everything off and leave the heater on?",
@@ -236,7 +244,9 @@ defmodule Orac.Chat.OrderTest do
     for text <- [
           "Turn off the TV but turn on the reading lamp",
           "Turn on the reading lamp but leave the TV off",
-          "Turn on the reading lamp, but not the TV"
+          "Turn on the reading lamp, but not the TV",
+          "Turn on the reading lamp instead of the TV",
+          "Turn the bar lamp on"
         ],
         do: assert({text, for?(text, @lamp, :on)} == {text, true})
   end

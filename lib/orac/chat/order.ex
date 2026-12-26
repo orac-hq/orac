@@ -62,6 +62,9 @@ defmodule Orac.Chat.Order do
     "apart from",
     "aside from",
     "other than",
+    "instead of",
+    "in place of",
+    "rather than",
     "with the exception"
     | ~w(no not dont never without except excluding besides leave keep)
   ]
