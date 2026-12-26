@@ -30,7 +30,7 @@ defmodule Orac.Chat.TakenBack do
   end
 
   defp counts?(call, said, rooms) do
-    changes?(call) or still_hot?(call, rooms) or
+    Call.out_of_sight?(call) or Call.still_hot?(call, rooms) or
       (first_half?(call) and not Order.only_asks?(said))
   end
 
@@ -43,37 +43,19 @@ defmodule Orac.Chat.TakenBack do
   defp over({_call, {:listed, _change}} = one, _rooms), do: [one]
 
   defp over({%{act: :press} = call, _outcome}, rooms),
-    do: if(still_hot?(call, rooms), do: [{call, :not_done}], else: [])
+    do: if(Call.still_hot?(call, rooms), do: [{call, :not_done}], else: [])
 
   defp over({call, outcome} = one, _rooms) do
     cond do
-      not changes?(call) -> []
+      not Call.out_of_sight?(call) -> []
       # The person has not heard the question of the app, and Claude does not look any more for what was not there.
       Aloud.asks?(outcome) or not Aloud.knows?(outcome) -> [{call, :not_done}]
       true -> [one]
     end
   end
 
-  # Whether it is for something that no page of the rooms shows.
-  defp changes?(%{act: :alarm, alarm: %{do: what}}), do: what != :list
-  defp changes?(%{act: :timer, timer: %{do: what}}), do: what != :time_left
-  defp changes?(%{act: :list, add: add, take_off: take_off}), do: add != [] or take_off != []
-  defp changes?(_call), do: false
-
   # For "Wake me half an hour later", Claude first looks when that alarm rings.
   defp first_half?(call), do: match?(%{act: :alarm, alarm: %{do: :list}, more?: true}, call)
-
-  # Whether it turns something off that gets hot, and that is not off yet.
-  defp still_hot?(%{act: :press, device: %{} = device} = call, rooms),
-    do: Call.way(call) == :off and not Call.off?(call, rooms) and gets_hot?(device, rooms)
-
-  defp still_hot?(_call, _rooms), do: false
-
-  # In a group, one such thing is enough.
-  defp gets_hot?(%{is: is, members: members}, rooms) do
-    in_it = for room <- rooms, device <- room.devices, device.id in members, do: device.is
-    Enum.any?([is | in_it], &("heater" in &1))
-  end
 
   @doc """
   The sentence about what Orac did not do, or none. When the person has said something again since, the later call says what became of it.
@@ -97,7 +79,7 @@ defmodule Orac.Chat.TakenBack do
     [add, take_off] = for names <- [call.add, call.take_off], do: names |> not_in(again) |> few()
 
     for part <- [%{call | add: add, take_off: []}, %{call | add: [], take_off: take_off}],
-        changes?(part),
+        Call.out_of_sight?(part),
         do: Words.wish(part, rooms, here)
   end
 
@@ -124,7 +106,7 @@ defmodule Orac.Chat.TakenBack do
 
   # Whether the later call is for the same.
   defp again?(%{act: :alarm, alarm: %{do: :list}}, later),
-    do: later.act == :alarm and changes?(later)
+    do: later.act == :alarm and Call.out_of_sight?(later)
 
   defp again?(%{act: :alarm, alarm: wish}, %{act: :alarm, alarm: later}),
     do: AlarmCall.same?(wish, later)

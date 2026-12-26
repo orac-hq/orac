@@ -25,6 +25,10 @@ defmodule Orac.Chat.Words do
   def trouble(:busy), do: "Orac is busy. Try again in a moment."
   def trouble(:other), do: "Orac could not answer that."
 
+  @doc "What a person hears beside all that Orac has done, when a part of the sentence is missing."
+  @spec not_all() :: String.t()
+  def not_all, do: "Orac could not do all of that."
+
   @doc "The question before Orac searches the web for a person who speaks."
   @spec offer() :: String.t()
   def offer, do: "Would you like me to search for an answer?"

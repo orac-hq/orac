@@ -295,6 +295,13 @@ defmodule Orac.Chat.Call do
   defp turns_off?(key, %{asks: asks, claude_asks: claude_asks}),
     do: key in claude_asks and key not in asks
 
+  @doc "Whether it changes something that no page of the rooms shows: an alarm, a timer or the shopping list."
+  @spec out_of_sight?(t()) :: boolean()
+  def out_of_sight?(%{act: :alarm, alarm: %{do: what}}), do: what != :list
+  def out_of_sight?(%{act: :timer, timer: %{do: what}}), do: what != :time_left
+  def out_of_sight?(%{act: :list} = call), do: not reads?(call)
+  def out_of_sight?(_call), do: false
+
   @doc """
   The names of what goes off with an activity that turns more off than its own room, eg the rooms of `Good Night`. It is empty
   for each other call.
@@ -338,6 +345,20 @@ defmodule Orac.Chat.Call do
 
   def off?(%{act: :press} = call, rooms), do: match?(%{off?: true}, device_now(call, rooms))
   def off?(%{act: act}, _rooms) when act in [:search, :list, :timer, :alarm], do: false
+
+  @doc "Whether it turns something off that gets hot, and that is not off yet."
+  @spec still_hot?(t(), [Room.t()]) :: boolean()
+  def still_hot?(%{act: :press, device: %{} = device} = call, rooms),
+    do: way(call) == :off and not off?(call, rooms) and gets_hot?(device, rooms)
+
+  def still_hot?(_call, _rooms), do: false
+
+  @doc "Whether this device gets hot. In a group, one such thing is enough."
+  @spec gets_hot?(Device.t(), [Room.t()]) :: boolean()
+  def gets_hot?(%{is: is, members: members}, rooms) do
+    in_it = for room <- rooms, device <- room.devices, device.id in members, do: device.is
+    Enum.any?([is | in_it], &("heater" in &1))
+  end
 
   @doc "The tile of the call as it is now, or `nil` when it is gone."
   @spec tile_now(t(), [Room.t()]) :: Tile.t() | nil

@@ -18,7 +18,7 @@ defmodule Orac.Chat.Order do
 
   alias Orac.{Alarms, Timers}
   alias Orac.Chat.{Call, Reply, Sentence}
-  alias Orac.Chat.Order.{Alarm, Lengths, Names, Reader, Timer}
+  alias Orac.Chat.Order.{Alarm, Lengths, Names, Reader, Timer, Words}
   alias Orac.House.{Key, Room}
 
   @typedoc """
@@ -152,7 +152,7 @@ defmodule Orac.Chat.Order do
            "empty|cancel|activate|enable|disable|wake|remind|snooze|get rid"
 
   # These order an answer, and never a thing, eg "Tell me how long the heater can stay on".
-  @answers "tell|look|search|google|find|explain|say|show|read|write|check|see|ask|let"
+  @answers "tell|look|search|google|find|explain|say|show|read|write|check|see|ask"
 
   # They can stand before the verb, and they change nothing. With "*+", the pattern never goes back over them. Else a message that has
   # "and" some hundred times takes too long.
@@ -221,13 +221,56 @@ defmodule Orac.Chat.Order do
     end
   end
 
-  @doc "Whether a person asks something and orders nothing, eg \"When does my alarm ring?\""
+  @for_an_answer ~r/^#{@before_a_verb}(?:#{@answers})\b/
+
+  @doc "Whether a person asks something and orders nothing, eg \"When does my alarm ring?\" or \"Tell me when my alarm rings\"."
   @spec only_asks?(String.t()) :: boolean()
   def only_asks?(text) do
-    text = text |> Sentence.without_name() |> Sentence.plain()
-    clauses = for clause <- String.split(text, @clauses), do: in_words(clause)
-    in_words(text) =~ @a_question and not Enum.any?(clauses, &(&1 =~ @an_order))
+    clauses = clauses(text)
+    said = Enum.join(clauses, " ")
+
+    (said =~ @a_question or said =~ @for_an_answer) and
+      not Enum.any?(clauses, &(&1 =~ @an_order))
   end
+
+  # "Turn on the light when my alarm rings" is for the light, and "Remind me what the film was called" is for no alarm.
+  @remind "remind (?:me|us)(?! (?:again )?(?:what|who|how|why|when|where|which|of)\\b)"
+  @its_ring "(?:#{@verbs}) (?:(?!(?:when|while|if|until|till|once|after|before|as)\\b)[^ ]+ ){0,5}(?:alarm|timer)s?"
+  @of_a_ring ~r/^#{@before_a_verb}(?:wake (?!up\b)|#{@remind}\b|#{@its_ring}\b)/
+
+  @doc """
+  Whether a person orders something of an alarm or a timer, in words that nobody has to read whole, eg "Set a timer for the eggs". That is
+  less than an order, because it does not say what they want of it.
+  """
+  @spec of_a_ring?(String.t()) :: boolean()
+  def of_a_ring?(text), do: Enum.any?(clauses(text), &(&1 =~ @of_a_ring))
+
+  defp clauses(text) do
+    text = text |> Sentence.without_name() |> Sentence.plain()
+    for clause <- String.split(text, @clauses), do: in_words(clause)
+  end
+
+  @doc """
+  The minutes of a plain "Snooze" for the alarm beside the person, or `:usual` when they have said none. It is `nil` when these orders
+  have anything else, and also when the text has something that is no order here, eg "and turn the lamp off" in a house with no lamp.
+  `timer?` says whether the words can also be for a timer, eg "Ten more minutes".
+  """
+  @spec snooze([t()], text :: String.t()) ::
+          {minutes :: pos_integer() | :usual, timer? :: boolean()} | nil
+  def snooze([{:alarm, alarm, nil}], text), do: plain_snooze(alarm, false, text)
+
+  def snooze([{:timer, %{do: [:add], name: nil}, nil}, {:alarm, alarm, nil}], text),
+    do: plain_snooze(alarm, true, text)
+
+  def snooze(_other_orders, _text), do: nil
+
+  defp plain_snooze(%{do: [:snooze], day: nil, rooms: [nil | _here]} = alarm, timer?, text) do
+    parts = text |> Sentence.without_name() |> Sentence.plain() |> String.split(@parts)
+    tells? = &(Words.without(Sentence.words(&1), [:nothing, :wish, :you, :now, :alone]) != [])
+    if Enum.count(parts, tells?) == 1, do: {alarm.minutes || :usual, timer?}
+  end
+
+  defp plain_snooze(_alarm, _timer?, _text), do: nil
 
   @doc """
   Whether the words begin with an order, whatever that is for, eg "please open the door". `more` has the orders that count too, though
@@ -235,7 +278,7 @@ defmodule Orac.Chat.Order do
   """
   @spec begins?(String.t(), more :: [String.t()]) :: boolean()
   def begins?(text, more \\ []) do
-    verbs = Enum.join([@verbs, @answers | more], "|")
+    verbs = Enum.join([@verbs, @answers, "let" | more], "|")
     in_words(text) =~ ~r/^#{@before_a_verb}(?:#{verbs})\b/
   end
 

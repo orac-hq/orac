@@ -1,0 +1,368 @@
+defmodule Orac.Chat.OnlyWordsTest do
+  use Orac.ChatCase, async: true
+
+  alias Orac.Chat.{OnlyWords, Turn}
+  alias Orac.House.State
+
+  @loft "home/the-loft"
+  @house %{
+    "home/The Loft/heater.device" => "type: heater\nentity: switch.loft_heater",
+    "home/The Loft/lamp.device" => "type: light\nentity: light.loft_lamp",
+    "home/The Loft/corner.device" => "type: group\ndevices: lamp, heater",
+    "home/The Loft/tv.device" => "type: samsung-tv\nentity: media_player.loft_tv",
+    "home/The Loft/activities/watch-tv.activity" => "remote: tv"
+  }
+
+  @wake_me alarm_call("set", %{"time" => "07:00"})
+  @look alarm_call("list")
+  @milk list(%{"add" => ["Milk"]})
+  @lamp press(@loft, @loft <> "/lamp", ["power_on"])
+
+  @which "You have two alarms, at seven and at eight. Which one?"
+
+  # What becomes of an answer, and of the same words after Claude had them back.
+  @at_once [:goes_out, :goes_out]
+  @later [:goes_back, :goes_out]
+  @never [:goes_back, :not_done]
+
+  describe "an order for an alarm or a timer" do
+    test "failure: with no call for it, nobody hears that it is done" do
+      for {said, text} <- [
+            {"Wake me at seven", "Alarm set for seven in the morning."},
+            {"Orac, wake me at seven", "OK."},
+            {"Wake me at seven", "Alarm set for seven. Anything else?"},
+            {"Wake me at seven", "No problem, your alarm is set for seven."},
+            {"Wake me at seven", "Your alarm stays set for seven."},
+            {"Wake me at seven", "There is no school tomorrow, but I will wake you at seven."},
+            {"Wake me at seven", "I cannot promise good weather, but your alarm is set."},
+            {"Wake me at seven", "There is no need to worry."},
+            {"Wake me at seven", "It is not a problem. Sleep well!"},
+            {"It's late, so wake me in half an hour", "Sleep well!"},
+            {"Can you set a timer for the eggs?", "Timer set."},
+            {"Remind me at six to call Ada", "I'll remind you at six."},
+            {"Cancel my alarm", "Alarm cancelled."},
+            {"Stop the timer", "Done."},
+            {"Add five minutes to the timer", "Added."},
+            {"Set a timer for ten minutes", "Your timer is still running."},
+            {"Set a timer for ten minutes", "A timer for ten minutes is running already."},
+            {"Wake me at seven", "If you go to bed now, I'll wake you at seven."},
+            {"Wake me at seven", "I haven't forgotten you. Sleep well!"}
+          ],
+          do: assert({said, text, both(said, text)} == {said, text, @never})
+    end
+
+    test "success: a question of Claude goes out at once, and so does what it cannot do" do
+      for {said, text} <- [
+            {"Wake me at seven", "In the morning or in the evening?"},
+            {"Set an alarm", "At what time?"},
+            {"Set an alarm on my phone for seven", "I cannot set an alarm on your phone."},
+            {"Wake me at seven", "Sorry, I can't do that."},
+            {"Cancel my alarm", "Which alarm should I cancel? Tell me its time or day."},
+            {"Look up how long a roast takes, and set the timer",
+             "I haven't set it yet, because I don't know the time. Once you've heard it, tell me, and I'll start the timer."},
+            {"Look up how long a roast takes, and set the timer",
+             "I can't see the time myself. Give me the minutes, and I'll set it."},
+            {"Set an alarm for every other day",
+             "I can't do that. I can set one for some weekdays, such as Monday, or for a date."}
+          ],
+          do: assert({said, text, both(said, text)} == {said, text, @at_once})
+    end
+
+    # Claude has to look before it can know that.
+    test "success: when it says them again, a question behind other words goes out, and so does a no" do
+      for {said, text} <- [
+            {"Cancel my alarm", @which},
+            {"Set an alarm", "Sure! At what time?"},
+            {"Set a timer", "For how long? Say it, and the timer starts."},
+            {"Cancel my alarm", "There is no alarm."},
+            {"Cancel my alarm", "I can't find an alarm."},
+            {"Cancel my alarm", "I can't do that. There is no alarm."},
+            {"Stop the timer", "No timer is running."}
+          ],
+          do: assert({said, text, both(said, text)} == {said, text, @later})
+    end
+
+    test "success: after a call for it, each answer goes out" do
+      for {said, call, text} <- [
+            {"Wake me at seven", @wake_me, "Sleep well!"},
+            {"Cancel my alarm", alarm_call("cancel"), "Alarm cancelled."},
+            {"Set a timer for ten minutes", timer_call("start", %{"minutes" => 10}),
+             "Timer set."},
+            {"Remind me to buy milk", @milk, "Milk is on the list."}
+          ],
+          do: assert({said, both(said, text, called: [call])} == {said, @at_once})
+    end
+
+    test "failure: a call for something else is not enough, and neither is a look at the alarms" do
+      for {said, call, text} <- [
+            {"Lamp on, and wake me at seven", @lamp,
+             "It is on, and your alarm is set for seven."},
+            {"Remind me at six to buy milk", @milk, "I will remind you at six."},
+            {"Cancel my alarm", @look, "Alarm cancelled."}
+          ],
+          do: assert({said, both(said, text, called: [call])} == {said, @never})
+    end
+
+    test "success: after a look, Claude can say at once what it has seen" do
+      for {said, text} <- [
+            {"Cancel my alarm", @which},
+            {"Cancel my alarm", "There is no alarm."},
+            {"Is my alarm set?", "Yes, for seven."}
+          ],
+          do: assert({said, text, both(said, text, called: [@look])} == {said, text, @at_once})
+    end
+
+    test "success: so it can when it waits for the web, because it does not know the time yet" do
+      search = search("When does the museum open?")
+      said = "Look up when the museum opens, and wake me two hours before"
+      text = "I can't see it from here. Tell me the time, and I'll set the alarm."
+      assert both(said, text, called: [search]) == @at_once
+      assert both(said, "Your alarm is set.", called: [search]) == @never
+    end
+
+    test "success: a person who says the same twice hears in the end that it is there already" do
+      again = "Your ten-minute timer is already running."
+      before = called(timer_call("start", %{"minutes" => 10}))
+      assert both("Set a timer for ten minutes", again, before: before) == @later
+      assert both("Set a timer for ten minutes", again) == @never
+    end
+
+    test "success: what was there before the order goes out in the end, after a look" do
+      for {said, call, text} <- [
+            {"Set a timer for ten minutes", timer_call("time_left"), "One is running already."},
+            {"Wake me at seven", @look, "Your alarm is still set for seven."}
+          ],
+          do: assert({said, both(said, text, called: [call])} == {said, @later})
+    end
+  end
+
+  # The words of Claude are true when it has looked. When it says them again, they stay, because the person has ordered nothing.
+  describe "a question about an alarm or a timer" do
+    test "success: with no look, the words go back once" do
+      for {said, text} <- [
+            {"Is my alarm set for tomorrow?", "Yes, for seven."},
+            {"Tell me when my alarm rings", "At seven."},
+            {"How long is left?", "Four minutes."},
+            {"When do I have to get up?", "Your alarm rings at seven."}
+          ],
+          do: assert({said, text, both(said, text)} == {said, text, @later})
+    end
+  end
+
+  describe "an alarm that nobody has ordered in so many words" do
+    test "failure: with no call in the conversation, nobody hears that it is set" do
+      for {said, text} <- [
+            {"I have to get up at seven", "I'll wake you at seven."},
+            {"I have to get up at seven", "Sleep well. Your alarm is at seven."},
+            {"My alarm clock is broken", "No worries, an alarm is set."}
+          ],
+          do: assert({said, text, both(said, text)} == {said, text, @never})
+    end
+
+    test "success: after a call for one, the words go back once, because they can be true" do
+      for {said, text} <- [
+            {"I have to leave at eight", "Your alarm is set for seven."},
+            {"I have to leave at eight", "OK, eight it is."}
+          ],
+          do: assert({text, both(said, text, before: called(@wake_me))} == {text, @later})
+    end
+
+    test "success: after thanks, they stay, and so they do when nothing changes" do
+      for {said, text} <- [
+            {"Thanks, good night", "You're welcome. Your alarm is set for seven."},
+            {"I don't know yet", "All right, it stays at seven."},
+            {"Hmm", "The alarm stays as it is."}
+          ],
+          do: assert({text, both(said, text, before: called(@wake_me))} == {text, @at_once})
+    end
+  end
+
+  describe "a time with nothing beside it" do
+    test "failure: right after a call for an alarm or a timer, it is an order for that" do
+      for {said, call, text} <- [
+            {"Make it six", @wake_me, "OK, six it is."},
+            {"No, at half past six", @wake_me, "All right."},
+            {"On Friday too", @wake_me, "Done."},
+            {"Make it ten minutes", timer_call("start", %{"minutes" => 5}), "Sure."}
+          ],
+          do: assert({said, both(said, text, before: called(call))} == {said, @never})
+    end
+
+    test "failure: so is the answer to a question of Claude about one" do
+      for {first, question, said} <- [
+            {"Wake me", "At what time?", "At seven"},
+            {"Good night", "Good night. Shall I wake you tomorrow?", "At seven"},
+            {"I am tired", "Shall I wake you at seven?", "Yes, please"}
+          ] do
+        before = [message(:user, first), message(:assistant, question)]
+        both = both(said, "Sleep well!", before: before, said_before: [first])
+        assert {question, both} == {question, @never}
+      end
+    end
+
+    test "success: a yes to anything else is none, eg to what the app has said of a call" do
+      for before <- [
+            called(@wake_me),
+            [message(:user, "I am cold"), message(:assistant, "Shall I turn on the heater?")]
+          ] do
+        assert {before, both("Yes", "Sleep well!", before: before)} == {before, @at_once}
+      end
+    end
+
+    test "success: it is none after anything else" do
+      for {before, first} <- [
+            {called(@lamp), "Lamp on"},
+            {called(@wake_me) ++ called(@lamp), "Lamp on"},
+            {[message(:user, "…"), message(:assistant, "How bright?")], "Make the lamp brighter"},
+            {[], nil}
+          ] do
+        both = both("Make it half", "OK.", before: before, said_before: List.wrap(first))
+        assert {before, both} == {before, @at_once}
+      end
+    end
+  end
+
+  describe "right after a ring" do
+    test "failure: with no call, nobody who wants to sleep on hears that all is well" do
+      for said <- ["I need a little more sleep", "Snooze"],
+          do: assert({said, both(said, "Sleep well!", rang?: true)} == {said, @never})
+    end
+
+    test "success: with no ring before it, there is nothing to snooze" do
+      for said <- ["I need a little more sleep", "Snooze"],
+          do: assert({said, both(said, "Sleep well!")} == {said, @at_once})
+    end
+
+    test "success: who is awake hears each answer" do
+      for {said, text} <- [
+            {"How long did I sleep?", "I do not know that."},
+            {"I'm awake", "Good morning."}
+          ],
+          do: assert({said, both(said, text, rang?: true)} == {said, @at_once})
+    end
+  end
+
+  # A person can leave the house, and believe that it is off.
+  describe "the Off of something that gets hot" do
+    test "failure: while it is on, nobody hears that it is off" do
+      for {said, text} <- [
+            {"Turn off the heater", "The heater is off."},
+            {"Heater off, please", "Done."},
+            {"Turn off the heater", "The heater is still off."},
+            {"Turn off the heater", "The heater is not on."},
+            {"Turn off the corner", "All off."}
+          ],
+          do: assert({said, both(said, text)} == {said, @never})
+    end
+
+    test "success: a call that turns it off is enough, also one for a group with it" do
+      for call <- [
+            press(@loft, @loft <> "/heater", ["power_off"]),
+            press(@loft, @loft <> "/corner", ["power_off"])
+          ] do
+        both = both("Turn off the heater", "The heater is off.", called: [call])
+        assert {call, both} == {call, @at_once}
+      end
+    end
+
+    test "failure: a call for anything else is not" do
+      for call <- [
+            press(@loft, @loft <> "/lamp", ["power_off"]),
+            press(@loft, @loft <> "/heater", ["power_on"]),
+            # That is for the TV.
+            push(@loft, @loft <> "/off")
+          ] do
+        both = both("Turn off the heater", "The heater is off.", called: [call])
+        assert {call, both} == {call, @never}
+      end
+    end
+
+    test "success: once it is off, Claude can say so" do
+      both = both("Turn off the heater", "The heater is off already.", rooms: rooms("off"))
+      assert both == @at_once
+    end
+
+    test "success: a lamp that is still on shows by itself" do
+      assert both("Turn off the lamp", "The lamp is off.") == @at_once
+    end
+  end
+
+  test "success: every other answer goes out at once" do
+    for {said, text} <- [
+          {"What time is it?", "It is eight o'clock."},
+          {"Will it rain tomorrow?", "Yes, from seven in the morning."},
+          {"Turn on the lamp", "It is on already."},
+          {"Good night", "Good night! Sleep well."},
+          {"Who wrote The Lord of the Rings?", "J. R. R. Tolkien did."},
+          {"Remind me what the film was called", "It was Alien."},
+          {"Is the smoke alarm on?", "It is on."},
+          {"I am tired", "Then sleep well. I can wake you at seven, if you like."},
+          {"Good night", "Good night! Just say when I should wake you."},
+          {"Turn off the lamp in ten minutes",
+           "I can turn it off now, or set a ten-minute timer to remind you."},
+          {"I am tired", "If you tell me the time, I'll wake you."},
+          {"I am tired", "Once you have a time, I'll wake you."},
+          {"What can you do?",
+           "I can turn on lamps, set alarms and timers, and tell you the weather."},
+          {"Tell me about Saturn", "It is a giant planet, and it has bright rings of ice."}
+        ],
+        do: assert({said, text, both(said, text)} == {said, text, @at_once})
+  end
+
+  # A bell rings too. So the words go back only once.
+  test "success: a story with an alarm in it goes out in the end" do
+    for {said, text} <- [
+          {"Tell me about Big Ben", "It is a great bell in Westminster, and it rings each hour."},
+          {"I love the sound of bells", "Me too. The one here is old, and it rings on Sundays."},
+          {"I am bored", "Once upon a time, the alarm rang at midnight in the fire station."}
+        ],
+        do: assert({said, text, both(said, text)} == {said, text, @later})
+  end
+
+  # There, each change has a line of its own.
+  test "invariant: on a page, all words of Claude stay" do
+    assert both("Wake me at seven", "Alarm set for seven.", person: {:page, @loft}) == @at_once
+  end
+
+  defp both(said, text, more \\ []) do
+    {called, more} = Keyword.pop(more, :called, [])
+    {rooms, more} = Keyword.pop(more, :rooms, rooms("on"))
+    {before, more} = Keyword.pop(more, :before, [])
+    {person, more} = Keyword.pop(more, :person, {:voice, @loft})
+
+    turn = Turn.new(before, person, [%{type: "text", text: said}])
+    turn = struct!(turn, [said: said, said_at: ~N[2026-02-03 20:00:00]] ++ more)
+    turn = Turn.with_orders(turn, rooms)
+    turn = if called == [], do: turn, else: Turn.take(turn, blocks(called), rooms)
+    false = Enum.any?(turn.called, &(&1.act == :wrong))
+
+    for sent_back? <- [false, true],
+        do: OnlyWords.what_now(%{turn | text: text, sent_back?: sent_back?}, rooms)
+  end
+
+  # The part of a conversation in which Claude has made this call.
+  defp called(call) do
+    [
+      message(:user, "…"),
+      %{role: "assistant", content: blocks([call])},
+      %{role: "user", content: [%{type: "tool_result", tool_use_id: "call_1", content: "Done."}]}
+    ]
+  end
+
+  defp message(:user, text), do: %{role: "user", content: [%{type: "text", text: text}]}
+
+  defp message(:assistant, text),
+    do: %{role: "assistant", content: [%{"type" => "text", "text" => text}]}
+
+  # The rooms with each thing on, or with each thing off.
+  defp rooms(on_or_off) do
+    plans = plans(@house)
+
+    state =
+      for plan <- plans, entity <- plan.entities, reduce: %State{linked?: true} do
+        state -> state |> State.hear(entity, switched(entity, on_or_off)) |> elem(1)
+      end
+
+    Enum.map(plans, &State.room(state, &1))
+  end
+end

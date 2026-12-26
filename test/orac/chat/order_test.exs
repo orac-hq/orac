@@ -616,7 +616,9 @@ defmodule Orac.Chat.OrderTest do
             "Which ones are set",
             "Why did my alarm not ring this morning?",
             "Is my alarm on for tomorrow?",
-            "Orac, is there an alarm for tomorrow?"
+            "Orac, is there an alarm for tomorrow?",
+            "Tell me when my alarm rings",
+            "Check my alarm for tomorrow, please"
           ],
           do: assert({text, Order.only_asks?(text)} == {text, true})
     end
@@ -627,6 +629,8 @@ defmodule Orac.Chat.OrderTest do
             "Can you make my alarm half an hour later?",
             "What time is my alarm? Make it half an hour later.",
             "Why is it so early, and make it half an hour later",
+            "Check my alarm, and make it half an hour later",
+            "Let my alarm ring half an hour later",
             "How about half an hour later?",
             "Have my alarm ring half an hour later",
             "Do it half an hour later",
@@ -640,9 +644,81 @@ defmodule Orac.Chat.OrderTest do
     end
   end
 
+  describe "of_a_ring?/1" do
+    test "success: an order for an alarm or a timer needs no word that says more of it" do
+      for text <- [
+            "Wake me at seven",
+            "Orac, can you please set an alarm for seven?",
+            "Set a timer for the eggs",
+            "Start a ten minute timer",
+            "Remind me to call Ada",
+            "Cancel all of my alarms",
+            "It's late, so wake me at eight",
+            "What time is it, and wake me at eight"
+          ],
+          do: assert({text, Order.of_a_ring?(text)} == {text, true})
+    end
+
+    test "failure: each other sentence is none, also with a word for one in it" do
+      for text <- [
+            "Wake up",
+            "When does my alarm ring?",
+            "Tell me when the timer rings",
+            "Turn on the light when my alarm rings",
+            "Turn off the lamp after the timer",
+            "Remind me what the film was called",
+            "Remind me again how long an egg takes",
+            "I have an alarm",
+            "Turn on the heater"
+          ],
+          do: assert({text, Order.of_a_ring?(text)} == {text, false})
+    end
+  end
+
+  describe "snooze/2" do
+    test "success: nothing else is in a plain one, and it has its minutes" do
+      for {text, snooze} <- [
+            {"Snooze", {:usual, false}},
+            {"Snooze, please, Orac.", {:usual, false}},
+            {"OK, snooze the alarm", {:usual, false}},
+            {"Let me sleep a bit longer", {:usual, false}},
+            {"Snooze for half an hour", {30, false}},
+            # These can also be for a timer.
+            {"Ten more minutes", {10, true}},
+            {"Another five minutes, please", {5, true}}
+          ],
+          do: assert({text, snooze(text)} == {text, snooze})
+    end
+
+    test "failure: with anything else in the sentence, it is none" do
+      for text <- [
+            "Snooze and turn the lamp off",
+            "Snooze, and what's the time?",
+            "Snooze the alarm in the loft",
+            "Snooze until eight",
+            "Don't snooze",
+            "Stop the alarm",
+            "Wake me in ten minutes",
+            "Ten more minutes for the pasta",
+            "I need a little more sleep",
+            "What does snooze mean?"
+          ],
+          do: assert({text, snooze(text)} == {text, nil})
+    end
+
+    test "failure: for another room, it is none", %{off: rooms} do
+      text = "Snooze the alarm in the loft"
+      assert text |> Order.read(rooms, @barn, @now) |> Order.snooze(text) == nil
+    end
+
+    # In a house with no lamp and no loft, these words are for nothing that Orac knows.
+    defp snooze(text), do: text |> Order.read([], @barn, @now) |> Order.snooze(text)
+  end
+
   test "success: words can begin with an order for anything" do
     for {text, begins?} <- [
           {"open the door", true},
+          {"let me hear some music", true},
           {"Please, open the door!", true},
           {"can you open the door", true},
           {"I want you to open the door", true},

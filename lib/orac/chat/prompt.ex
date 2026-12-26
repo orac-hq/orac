@@ -747,6 +747,19 @@ defmodule Orac.Chat.Prompt do
     ]
   end
 
+  @doc "What Claude hears after an answer that says something is done, with no call for it (`Orac.Chat.OnlyWords`)."
+  @spec only_words() :: [map()]
+  def only_words do
+    [
+      from_the_app(
+        "Nobody has heard your last words, and they did nothing. Only a call of a tool sets, changes or stops an alarm or a timer, " <>
+          "or turns something off. So when the person wants one of these, make the call that is missing now. Which alarms and timers " <>
+          "there are, only their tool knows, so call it for that too. When you have to ask the person something first, ask it. And " <>
+          "when no call is missing, say your words again."
+      )
+    ]
+  end
+
   @doc "What became of a call, as the Claude API takes it. `time` is the time by the clock of the house."
   @spec result(Call.t(), outcome(), Call.medium(), NaiveDateTime.t()) :: map()
   def result(call, outcome, medium, time) do

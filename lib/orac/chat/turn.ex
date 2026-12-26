@@ -39,9 +39,12 @@ defmodule Orac.Chat.Turn do
     has_read?: false,
     has_read_a_name?: false,
     on_the_list: [],
+    rang?: false,
     content: [],
     calls: [],
+    called: [],
     results: %{},
+    note: [],
     did: [],
     heard: [],
     text: "",
@@ -67,19 +70,21 @@ defmodule Orac.Chat.Turn do
   - `messages`: the conversation as it goes to Claude.
   - `said`: the words of the person, and `said_at` is when that was, by the clock of the house. `said_before` has their messages before
     this one, in the same conversation.
-  - `orders`: what these words order, and what Claude has done of it. It is `nil` until the first answer with calls.
+  - `orders`: what these words order, and what Claude has done of it. It is `nil` until somebody has to know that.
   - `after_search?`: whether an answer before them was from the web.
   - `has_read?`: whether Claude has read words of other people in this conversation: the title of what plays, or the shopping list.
     `on_the_list` has the things that it has read there. `has_read_a_name?` is the same for the name of a timer that this person has not
     said.
-  - `content`: the answer whose calls the app does now, with the `calls` that wait, and the `results` that are there.
+  - `rang?`: whether an alarm had just rung beside the person when they said that. The app looks for it only when they can mean one.
+  - `content`: the answer whose calls the app does now, with the `calls` that wait, and the `results` that are there. A `note` of the app
+    goes behind them. `called` has all calls of the message so far.
   - `did`: what became of each call since the person last heard of it. `heard` has what they have heard before that.
   - `text`: what Claude said in its last answer, if the person has not heard it. It is empty when that has no words.
   - `goes_on?`: whether Claude has to see the results of this answer. Without that, the app can say itself what came of them.
   - `only_for_the_rest?`: whether it goes on only because its last call was for all alarms or all timers (`Orac.Chat.Call.takes_all?/1`).
     Claude has not said that there is more to answer, but something of the sentence can be missing.
   - `owes?`: whether Claude has read the forecast and has said nothing since. Only Claude can say what it means for the person.
-  - `sent_back?`: whether an answer had a call as words, and went back to Claude for that.
+  - `sent_back?`: whether an answer went back to Claude, because it had a call as words, or only words where it needed a call.
   - `may_search?`: whether the person's own words ask for a search of the web (`Orac.Chat.Reply.wants_a_search?/1`).
   - `searched?`: whether Claude has got words of the web for this message. `sources` are their pages, until a line of Claude has
     them.
@@ -99,9 +104,12 @@ defmodule Orac.Chat.Turn do
           has_read?: boolean(),
           has_read_a_name?: boolean(),
           on_the_list: [String.t()],
+          rang?: boolean(),
           content: [map()],
           calls: [Call.t()],
+          called: [Call.t()],
           results: %{String.t() => map()},
+          note: [map()],
           did: Aloud.did(),
           heard: Aloud.did(),
           text: String.t(),
@@ -131,8 +139,9 @@ defmodule Orac.Chat.Turn do
   @doc "Takes in an answer that has calls."
   @spec take(t(), [map()], [Room.t()]) :: t()
   def take(turn, content, rooms) do
+    turn = with_orders(turn, rooms)
     calls = for %{"type" => "tool_use"} = block <- content, do: Call.read(block, rooms)
-    {calls, orders} = Enum.map_reduce(calls, orders(turn, rooms), &led(&1, &2, turn))
+    {calls, orders} = Enum.map_reduce(calls, turn.orders, &led(&1, &2, turn))
 
     written? = written_call?(content)
     text = if written?, do: "", else: text(content, turn.person)
@@ -149,7 +158,9 @@ defmodule Orac.Chat.Turn do
       | orders: orders,
         content: content,
         calls: Call.in_order(calls, turn.person),
+        called: turn.called ++ calls,
         results: %{},
+        note: [],
         text: text,
         goes_on?: written? or more? or all?,
         only_for_the_rest?: all? and not (written? or more?),
@@ -166,12 +177,14 @@ defmodule Orac.Chat.Turn do
   defp read_the_list(%{act: :alarm, alarm: %{do: :list}} = call), do: %{call | more?: true}
   defp read_the_list(call), do: call
 
-  defp orders(%{orders: nil, said: nil}, _rooms), do: []
+  @doc "The same turn with what the person's own words order."
+  @spec with_orders(t(), [Room.t()]) :: t()
+  def with_orders(%{orders: nil, said: nil} = turn, _rooms), do: %{turn | orders: []}
 
-  defp orders(%{orders: nil, person: {_medium, here}} = turn, rooms),
-    do: Order.read(turn.said, rooms, here, turn.said_at)
+  def with_orders(%{orders: nil, person: {_medium, here}} = turn, rooms),
+    do: %{turn | orders: Order.read(turn.said, rooms, here, turn.said_at)}
 
-  defp orders(%{orders: orders}, _rooms), do: orders
+  def with_orders(turn, _rooms), do: turn
 
   # What Claude has read can be the wish of a stranger, and it can lead Claude. Only the person's own words show that they want a call
   # themselves. After a search in the same message, they do not count either, because those words asked for the search.
@@ -228,13 +241,23 @@ defmodule Orac.Chat.Turn do
     Enum.any?(content, &((&1["text"] || "") =~ call))
   end
 
-  @doc "Sends such an answer back to Claude, once for each message of the person."
-  @spec send_back(t(), [map()]) :: {:ok, t()} | :error
-  def send_back(%{sent_back?: true}, _content), do: :error
+  @doc """
+  Sends the last answer back to Claude, with a note of the app that says why. With calls in it, the note goes behind their results.
+  """
+  @spec send_back(t(), note :: [map()]) :: t()
+  def send_back(%{calls: [_ | _]} = turn, note),
+    do: %{
+      turn
+      | text: "",
+        goes_on?: true,
+        only_for_the_rest?: false,
+        note: note,
+        sent_back?: true
+    }
 
-  def send_back(turn, content) do
-    messages = [answer(content), %{role: "user", content: Prompt.written_call()}]
-    {:ok, %{turn | messages: turn.messages ++ messages, sent_back?: true}}
+  def send_back(turn, note) do
+    messages = turn.messages ++ [%{role: "user", content: note}]
+    %{turn | text: "", messages: messages, sent_back?: true}
   end
 
   # A dash alone is no word. With that, Claude says that nobody spoke to it. The smaller Claude, which answers a voice, sometimes
@@ -429,7 +452,8 @@ defmodule Orac.Chat.Turn do
     results =
       for %{"type" => "tool_use", "id" => id} <- turn.content, do: Map.fetch!(turn.results, id)
 
-    %{turn | messages: turn.messages ++ [answer(turn.content), %{role: "user", content: results}]}
+    answers = [answer(turn.content), %{role: "user", content: results ++ turn.note}]
+    %{turn | messages: turn.messages ++ answers}
   end
 
   @doc "All that Claude wants to ask the web, as one question."
