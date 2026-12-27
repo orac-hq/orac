@@ -705,11 +705,20 @@ defmodule Orac.Chat.Call do
     names = for name <- names, do: if(is_binary(name), do: names_for_claude(name), else: name)
 
     case Enum.reject(names, &is_map_key(by_name, &1)) do
-      [] -> {:ok, Enum.map(names, &by_name[&1])}
+      [] -> {:ok, Enum.map(names, &one_way(by_name[&1], device))}
       unknown -> {:error, "#{inspect(unknown)}: no such key for #{whose}."}
     end
   end
 
   defp keys(_none_or_too_many, _device, _remote),
     do: {:error, "Give 1 to #{@most_keys} keys in a list."}
+
+  # The one key for on and off gets its way here, before anybody asks about it. Later it could go the other way, because the thing can
+  # change before the "yes" of the person, or by a key in front of this one.
+  defp one_way(:power, %{state: state, has: has}) do
+    way = if state == :off, do: :power_on, else: :power_off
+    if way in has, do: way, else: :power
+  end
+
+  defp one_way(key, _device), do: key
 end

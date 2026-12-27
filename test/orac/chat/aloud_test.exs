@@ -126,9 +126,9 @@ defmodule Orac.Chat.AloudTest do
 
     test "success: with the one key for on and off, a light says which it was", %{rooms: rooms} do
       lamp = @living <> "/reading-lamp"
-      call = {press(rooms, lamp, ["power"]), @done}
-      assert says([call], rooms(%{"light.living_lamp" => %{}})) == ["Reading Lamp on."]
-      assert says([call], rooms) == ["Reading Lamp off."]
+      on = rooms(%{"light.living_lamp" => %{}})
+      assert says([{press(rooms, lamp, ["power"]), @done}], on) == ["Reading Lamp on."]
+      assert says([{press(on, lamp, ["power"]), @done}], rooms) == ["Reading Lamp off."]
 
       # Nobody knows it of a television.
       assert says([{press(rooms, "home/garage/projector", ["power"]), @done}], rooms) == []

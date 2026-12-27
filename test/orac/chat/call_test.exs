@@ -68,6 +68,39 @@ defmodule Orac.Chat.CallTest do
     assert Call.names_for_claude("Seek <<, Seek >>") == "Seek ‹‹, Seek ››"
   end
 
+  # A lamp can go off by itself while the app waits for a "yes". Then the key from that question must not turn it on.
+  test "success: the one key for on and off has its way from the start" do
+    {rooms, _state} = barn_with(%{"light.barn_ceiling" => %{}})
+
+    for {device, keys, ways} <- [
+          {"ceiling", ["power"], [:power_off]},
+          {"reading-lamp", ["power"], [:power_on]},
+          {"ceiling", ["power_off", "power"], [:power_off, :power_off]},
+          {"ceiling", ["brightness_up", "power"], [:brightness_up, :power_off]}
+        ] do
+      assert %{act: :press, keys: found} = press_device(device, keys, rooms)
+      assert {device, keys, found} == {device, keys, ways}
+    end
+  end
+
+  # Off is the safe way for a lamp that has not said its state.
+  test "success: with no known state, that key is Off" do
+    {_rooms, state} = barn_with(%{})
+    unknown = %{state: "unknown", attributes: %{"supported_color_modes" => ["brightness"]}}
+    {_actions, state} = State.hear(state, "light.barn_ceiling", unknown)
+    assert %{act: :press, keys: [:power_off]} = press_device("ceiling", ["power"], rooms(state))
+  end
+
+  # Nobody knows whether this TV is on.
+  test "success: a TV with only that key keeps it" do
+    files = %{
+      "home/barn/box.device" => "type: tv\nhub: remote.barn\nhub name: TV\nwithout: On, Off"
+    }
+
+    [barn] = for plan <- plans(files), do: State.room(%State{linked?: true}, plan)
+    assert %{act: :press, keys: [:power]} = press(["power"], [barn])
+  end
+
   test "failure: it needs the room for what runs there, and a room that it names must fit", %{
     rooms: rooms
   } do
