@@ -232,6 +232,17 @@ defmodule Orac.House.ActivityTest do
       assert %{state: :changing} = tile(state, home, @good_night)
     end
 
+    # A second Off can turn it on again.
+    test "invariant: a television gets its Off once, also when a step names it beside its room" do
+      home = plan(good_night(["the-loft/tv: Off", "The Loft: Off"]), "home")
+      {actions, _state} = push(heard(@loft_on), home, @good_night)
+
+      assert Enum.sort(actions) == [
+               {"media_player.loft_tv", "media_player.turn_off"},
+               {"remote.loft_apple_tv", "suspend"}
+             ]
+    end
+
     test "success: a lamp that comes on at the end of what runs there stays off with its own step" do
       files = Map.merge(film_night(), good_night(["the-loft/lamp: Off", "The Loft: Off"]))
       {_actions, state} = push(heard(@lamps_on), plan(files, @loft), @film_night)
