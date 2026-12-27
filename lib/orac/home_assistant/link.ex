@@ -34,9 +34,11 @@ defmodule Orac.HomeAssistant.Link do
   # refused sign-in as an attack, so the link waits longer after one. After a start of Home Assistant, the devices come one
   # after the other, so the link waits a moment for more names. One push of a person there can change many entries of a list, so
   # it also waits before it asks for the lists again. Home Assistant can answer before it has loaded its voice assistants, and
-  # refuses the question about them until then. `picture` is how long a camera may say nothing after an offer.
+  # refuses the question about them until then. `begin` is how long it may take from the connection to the states of all, and
+  # `picture` how long a camera may say nothing after an offer.
   @timing %{
     connect: 3_000,
+    begin: 30_000,
     retry: 2_000,
     retry_after_refusal: 60_000,
     ping: 5_000,
@@ -220,6 +222,12 @@ defmodule Orac.HomeAssistant.Link do
   def handle_info({:EXIT, socket, reason}, %{socket: socket} = state),
     do: {:noreply, lose(state, reason)}
 
+  # Home Assistant hangs, or its computer has lost its power. Until the link is up, it sends no ping that would show that.
+  def handle_info({:begin, socket}, %{socket: socket, phase: phase} = state) when phase != :up do
+    Process.exit(socket, :kill)
+    {:noreply, state}
+  end
+
   # Home Assistant did not answer the last ping, so the connection is dead.
   def handle_info({:ping, socket}, %{socket: socket, ping_id: id} = state) when id != nil do
     Process.exit(socket, :kill)
@@ -258,8 +266,8 @@ defmodule Orac.HomeAssistant.Link do
       when about in [:from_socket, :EXIT],
       do: {:noreply, state}
 
-  def handle_info({about, _a_connection_that_ended}, state)
-      when about in [:ping, :new_token, :assistants],
+  def handle_info({about, _a_connection_that_ended_or_is_up}, state)
+      when about in [:begin, :ping, :new_token, :assistants],
       do: {:noreply, state}
 
   # The token has to be there before the link knocks: Home Assistant logs each caller that does not
@@ -267,6 +275,8 @@ defmodule Orac.HomeAssistant.Link do
   defp connect(state) do
     with {:ok, _token} <- state.token.(),
          {:ok, socket} <- JsonSocket.start_link(state.url, state.timing.connect) do
+      state.clock.({:begin, socket}, state.timing.begin)
+
       %{
         state
         | socket: socket,

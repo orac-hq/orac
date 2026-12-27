@@ -25,6 +25,9 @@ defmodule Orac.HomeAssistantServer do
 
   The house is in Great Britain. With `"settings"` in `lists`, it has other settings, or none with `:refused`. Each `weather`
   has fog at 21:00.
+
+  With `"hangs"` in `lists`, it takes each connection and then says nothing: from the first word on with `:sign_in`, or from the
+  question about the states on with `:states`.
   """
 
   @behaviour Plug
@@ -114,6 +117,7 @@ defmodule Orac.HomeAssistantServer do
     alias Orac.HomeAssistantServer
 
     @impl true
+    def init(%{lists: %{"hangs" => :sign_in}} = state), do: {:ok, Map.put(state, :hangs?, true)}
     def init(state), do: {:push, text(%{type: "auth_required"}), Map.put(state, :hangs?, false)}
 
     @impl true
@@ -181,6 +185,9 @@ defmodule Orac.HomeAssistantServer do
       send(state.test, :pinged)
       {:push, text(%{id: id, type: "pong"}), state}
     end
+
+    defp answer(%{"type" => "get_states"}, %{lists: %{"hangs" => :states}} = state),
+      do: {:ok, %{state | hangs?: true}}
 
     defp answer(%{"type" => "get_states", "id" => id}, %{states: :refused} = state),
       do: {:push, error(id, "unknown_error", "Unknown error"), state}

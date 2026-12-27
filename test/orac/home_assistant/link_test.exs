@@ -827,6 +827,31 @@ defmodule Orac.HomeAssistant.LinkTest do
       end)
     end
 
+    # Its computer can lose its power at any moment, and no other sign of that comes.
+    for word <- [:sign_in, :states] do
+      test "failure: it begins again when nothing comes in place of the #{word}" do
+        log =
+          capture_log(fn ->
+            connect(lists: %{"hangs" => unquote(word)}, clock: clock())
+
+            for _try <- 1..2 do
+              let_time_pass(:begin)
+              let_time_pass(:connect)
+            end
+          end)
+
+        assert log =~ "No link to Home Assistant: it stopped answering"
+        refute_received {:home_assistant, :up}
+      end
+    end
+
+    test "invariant: that time ends no connection that is up" do
+      session = connect_and_wait(clock: clock())
+      let_time_pass(:begin)
+      heard_all(session)
+      refute_received {:home_assistant, :down}
+    end
+
     # Home Assistant and the Supervisor end a connection that gives no answer to that.
     test "success: it answers when Home Assistant asks whether it is still there" do
       session = connect_and_wait()
