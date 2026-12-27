@@ -204,6 +204,15 @@ defmodule Orac.House.ControlsTest do
       assert Enum.sort(listen.claude_asks) == [:record, "Sleep now"]
     end
 
+    test "success: with Power after ask, On and Off of a TV ask too, as those of a lamp do" do
+      tv = "type: tv\nhub: remote.attic\nhub name: TV\n"
+      asks = &device(hd(plans(%{"home/attic/tv.device" => tv <> &1})), "home/attic/tv").asks
+
+      assert asks.("ask: Power") == [:power_on, :power_off]
+      assert asks.("ask: Off") == [:power_off]
+      assert asks.("without: On, Off\nask: Power") == [:power]
+    end
+
     # The volume keys of the TV go to the speaker.
     test "success: what plays the sound says whether the volume keys ask, on each page that has them" do
       [attic] =

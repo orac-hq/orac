@@ -149,7 +149,7 @@ defmodule Orac.House.OnOff do
       of: device.id,
       name: device.name,
       keys: keys(device.type),
-      asks?: Enum.any?(@power, &(&1 in device.type.ask)),
+      asks?: Type.asks_first?(device.type, :power),
       plain?: plain?(device.type),
       show?: device.show?,
       off_after: nil
@@ -172,13 +172,13 @@ defmodule Orac.House.OnOff do
   end
 
   # A push on a group asks nobody about a thing in it. So the group does not do what that thing asks before.
-  defp in_group(%{type: %{ask: ask}, parts: parts}),
-    do: for(part <- parts, do: %{part | keys: keys_in_group(part.keys, ask)})
+  defp in_group(%{type: type, parts: parts}),
+    do: for(part <- parts, do: %{part | keys: keys_in_group(part.keys, type)})
 
-  defp keys_in_group(keys, ask) do
+  defp keys_in_group(keys, type) do
     cond do
-      :power in ask or :power_off in ask -> []
-      :power_on in ask -> Enum.filter(keys, &(&1 == :power_off))
+      Type.asks_first?(type, :power_off) -> []
+      Type.asks_first?(type, :power_on) -> Enum.filter(keys, &(&1 == :power_off))
       true -> keys
     end
   end
@@ -332,14 +332,16 @@ defmodule Orac.House.OnOff do
   defp file_asks?(thing, :power, known),
     do: file_asks?(thing, if(goes_on?(thing, known), do: :power_on, else: :power_off), known)
 
-  defp file_asks?(%{type: %{ask: ask}} = thing, key, known) when key in [:power_on, :power_off] do
-    (key in ask or :power in ask) and
-      last_push(thing, known) != {:changing, key == :power_on}
-  end
+  defp file_asks?(thing, key, known) when key in [:power_on, :power_off],
+    do:
+      Type.asks_first?(thing.type, key) and
+        last_push(thing, known) != {:changing, key == :power_on}
 
   # Any other key turns a light on that is off.
-  defp file_asks?(%{type: %{ask: ask}} = thing, key, known),
-    do: key in ask or (not any_on?(thing, known) and file_asks?(thing, :power_on, known))
+  defp file_asks?(thing, key, known),
+    do:
+      Type.asks_first?(thing.type, key) or
+        (not any_on?(thing, known) and file_asks?(thing, :power_on, known))
 
   # A heater is a switch too, but its type says what it is.
   defp plain?(%{is: is, never_asks?: never_asks?}),

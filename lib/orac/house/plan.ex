@@ -9,7 +9,7 @@ defmodule Orac.House.Plan do
   What belongs to the whole house is in a plan of its own, which comes first.
   """
 
-  alias Orac.Files.Place
+  alias Orac.Files.{Place, Type}
   alias Orac.HomeAssistant
   alias Orac.HomeAssistant.Inventory
   alias Orac.House.{Appliance, Camera, Controls, Key, Keyboard, OnOff, Panel, Tiles}
@@ -143,10 +143,10 @@ defmodule Orac.House.Plan do
 
     of_things =
       for %{device: %{folder: ^id, show?: true}} = thing <- things,
-          %{player: "" <> player, device: %{type: %{ask: asks}}} = sound <- [
+          %{player: "" <> player, device: %{type: type}} = sound <- [
             Controls.sound(thing, things)
           ],
-          is_map_key(Appliance.uses(sound), :mute) and :mute not in asks,
+          is_map_key(Appliance.uses(sound), :mute) and not Type.asks_first?(type, :mute),
           do: player
 
     Enum.uniq(of_activities ++ of_things)

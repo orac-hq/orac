@@ -313,7 +313,8 @@ defmodule Orac.House.Tiles do
   end
 
   # A file says so of one of the keys.
-  defp asks?(keys), do: Enum.any?(keys, fn {one, key} -> key in one.device.type.ask end)
+  defp asks?(keys),
+    do: Enum.any?(keys, fn {one, key} -> Type.asks_first?(one.device.type, key) end)
 
   # An activity can turn one thing off and start another. Then a person who asks Claude for it gets it at once.
   defp only_off?(keys) do

@@ -403,13 +403,25 @@ defmodule Orac.Files.Type do
   end
 
   @doc """
+  Whether the file says that this key asks first. `Power` after `ask` is for both ways, On and Off. The one key for on and off can go
+  either way, so it asks with each of the three.
+  """
+  @spec asks_first?(t(), Key.t() | String.t()) :: boolean()
+  def asks_first?(%{ask: ask}, :power), do: Enum.any?(Key.power(), &(&1 in ask))
+
+  def asks_first?(%{ask: ask}, key) when key in [:power_on, :power_off],
+    do: key in ask or :power in ask
+
+  def asks_first?(%{ask: ask}, key), do: key in ask
+
+  @doc """
   The keys that Claude presses only after a person said yes: those that can turn the thing off, and those after `ask`.
 
   Orac does not know a key that only a file has. So the command of such a key says whether it can turn the thing off.
   """
   @spec asks(t()) :: [Key.t() | String.t()]
-  def asks(%{keys: keys, ask: ask}),
-    do: for(%{key: key} = one <- keys, key in ask or turns_off?(one), do: key)
+  def asks(%{keys: keys} = type),
+    do: for(%{key: key} = one <- keys, asks_first?(type, key) or turns_off?(one), do: key)
 
   defp turns_off?(%{key: key}) when is_atom(key), do: Key.turns_off?(key)
 

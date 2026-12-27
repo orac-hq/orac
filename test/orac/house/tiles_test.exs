@@ -246,7 +246,9 @@ defmodule Orac.House.TilesTest do
             {["tv: Power"], "wakes by: Power", false, false, false},
             {["tv: Off", "apple-tv: On"], "", false, false, false},
             {["tv: Off", "apple-tv: Play"], "", false, false, false},
-            {["tv: Off", "apple-tv: On"], "ask: Off", false, true, true}
+            {["tv: Off", "apple-tv: On"], "ask: Off", false, true, true},
+            {["tv: Off", "apple-tv: On"], "ask: Power", false, true, true},
+            {["tv: Power"], "ask: Off", false, true, true}
           ] do
         tile = evening(steps, more)
 
@@ -259,9 +261,10 @@ defmodule Orac.House.TilesTest do
       tv = "type: samsung-tv\nentity: media_player.tv\n"
       by_hub = "type: tv\nhub: remote.kitchen\nhub name: TV\n"
 
-      for {tv, activity, service} <- [
-            {tv, "remote: tv", nil},
-            {by_hub, "remote: tv\nhub: remote.kitchen\nhub name: Watch", "remote.turn_off"}
+      for {tv, activity, service, asks} <- [
+            {tv, "remote: tv", nil, ["ask: Off"]},
+            {by_hub, "remote: tv\nhub: remote.kitchen\nhub name: Watch", "remote.turn_off",
+             ["ask: Off", "ask: Power"]}
           ] do
         off = fn ask ->
           files = %{"tv.device" => tv <> ask, "activities/watch.activity" => activity}
@@ -271,7 +274,7 @@ defmodule Orac.House.TilesTest do
         assert off.("")[:action][:service] == service
         assert %{asks?: false, claude_asks?: true} = off.("")
         assert %{asks?: false} = off.("ask: Home")
-        assert %{asks?: true, claude_asks?: true} = off.("ask: Off")
+        for ask <- asks, do: assert(%{asks?: true, claude_asks?: true} = off.(ask))
       end
     end
 

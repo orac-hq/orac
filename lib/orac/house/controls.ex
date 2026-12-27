@@ -221,23 +221,24 @@ defmodule Orac.House.Controls do
         inputs: Enum.filter(Type.inputs(type), &(&1 in has))
       })
 
-    ask = ask(type, sound)
+    asks = Enum.filter(has, &asks_first?(type, sound, &1))
 
     %__MODULE__{
       id: id,
       name: name,
       uses: uses,
       has: has,
-      asks: Enum.filter(has, &(&1 in ask)),
-      claude_asks: Enum.filter(has, &(&1 in ask or &1 in Type.asks(type))),
+      asks: asks,
+      claude_asks: Enum.filter(has, &(&1 in asks or &1 in Type.asks(type))),
       words: words,
       panel: panel
     }
   end
 
   # The volume keys go to what plays the sound. So the file of that one says whether they ask first.
-  defp ask(type, sound) do
-    of_sound = if sound, do: sound.device.type.ask, else: []
-    (type.ask -- Key.sound()) ++ Enum.filter(of_sound, &(&1 in Key.sound()))
+  defp asks_first?(type, sound, key) do
+    if key in Key.sound(),
+      do: sound != nil and Type.asks_first?(sound.device.type, key),
+      else: Type.asks_first?(type, key)
   end
 end
