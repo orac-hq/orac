@@ -19,14 +19,19 @@ extension UserDefaults {
   func recall<Thing: Decodable>(_ name: String) -> Thing? {
     guard let data = data(forKey: name) else { return nil }
     do { return try JSONDecoder().decode(Thing.self, from: data) } catch {
-      Logger().error("The app cannot read what it has kept as \(name): \(error)")
+      Logger().error(
+        """
+        The app cannot read what it has kept as \(name, privacy: .public): \
+        \(error.forTheLog, privacy: .public)
+        """)
       return nil
     }
   }
 
   func keep(_ thing: some Encodable, as name: String) {
     do { set(try JSONEncoder().encode(thing), forKey: name) } catch {
-      Logger().error("The app cannot keep \(name): \(error)")
+      Logger().error(
+        "The app cannot keep \(name, privacy: .public): \(error.forTheLog, privacy: .public)")
     }
   }
 }
