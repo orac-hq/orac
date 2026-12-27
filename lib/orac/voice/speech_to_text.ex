@@ -152,8 +152,24 @@ defmodule Orac.Voice.SpeechToText do
     with {:ok, cards} <- ask.("config_entries/get", %{domain: "wyoming"}),
          {:ok, entries} <- ask.("config/entity_registry/list", %{}),
          {:ok, %{"providers" => loaded}} <- ask.("stt/engine/list", %{}),
-         {:ok, %{"pipelines" => assistants}} <- ask.("assist_pipeline/pipeline/list", %{}),
-         do: {:ok, %{cards: cards, entries: entries, loaded: loaded, assistants: assistants}}
+         {:ok, %{"pipelines" => assistants}} <- ask.("assist_pipeline/pipeline/list", %{}) do
+      {:ok, %{cards: cards, entries: entries, loaded: loaded, assistants: assistants}}
+    else
+      # It tells of its voice assistants when it is back, and then Orac looks again.
+      {:error, :down} ->
+        :error
+
+      {:error, trouble} ->
+        say_unseen(HomeAssistant.why(trouble))
+
+      {:ok, _another_kind_of_answer} ->
+        say_unseen("Its answer has none of what Orac needs.")
+    end
+  end
+
+  defp say_unseen(why) do
+    Logger.warning("Orac cannot see which speech-to-text Home Assistant has. #{why}")
+    :error
   end
 
   defp load_again(state, []), do: state

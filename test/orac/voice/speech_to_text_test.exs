@@ -148,6 +148,26 @@ defmodule Orac.Voice.SpeechToTextTest do
     end
   end
 
+  # Without this, nothing says why Orac hears nobody.
+  test "failure: when Home Assistant does not say what it has, the log says why", context do
+    for {trouble, why} <- [
+          {{:error, "Unauthorized"}, "Orac itself is not signed in as an administrator"},
+          {{:ok, %{}}, "Its answer has none of what Orac needs."}
+        ] do
+      become(context, trouble: trouble)
+      {server, log} = with_log(fn -> start(context) end)
+      assert SpeechToText.languages(server) == []
+      assert log =~ "Orac cannot see which speech-to-text Home Assistant has. " <> why
+    end
+  end
+
+  # It is away at each start of its own, and it tells of itself when it is back.
+  test "success: while Home Assistant does not answer, the log says nothing of it", context do
+    become(context, :down)
+    {_server, log} = with_log(fn -> context |> start() |> tap(&SpeechToText.languages/1) end)
+    refute log =~ "Orac cannot see"
+  end
+
   test "failure: a file that nobody can read counts as none, and the log says so", context do
     become(context, :down)
 
@@ -259,6 +279,7 @@ defmodule Orac.Voice.SpeechToTextTest do
   end
 
   defp says(%{down?: true}, _type), do: {:error, :down}
+  defp says(%{trouble: trouble}, "stt/engine/list"), do: trouble
   defp says(home, "config_entries/get"), do: {:ok, home.cards}
   defp says(home, "config/entity_registry/list"), do: {:ok, home.entries}
 
