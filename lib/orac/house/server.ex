@@ -91,10 +91,11 @@ defmodule Orac.House.Server do
   # that does not answer, that can take many seconds. So `light_answer` is the time after which the next action goes out,
   # and after which a level or a colour that nobody has seen ends. A light takes `brighter` to come to its new level.
   #
-  # Nobody has measured a voice device yet either. Its room is silent for `longest_talk` at most each time that it listens. After
-  # its answer, the sound comes back `after_answer`, because between a question of Orac and the answer of the person the device says
-  # for an instant that it does nothing. A player that still says after `sound_again` that it is muted has missed that, and it hears
-  # it once more. Home Assistant asks some players only every 10 seconds what they do. If one with a single key for both got that key
+  # Nobody has measured a voice device yet either. Its room is silent while it listens, while Claude thinks and while it answers. The
+  # longest of these is a story, which can take more than a minute. So only a device that hangs reaches `longest_talk`. After its
+  # answer, the sound comes back `after_answer`, because between a question of Orac and the answer of the person the device says for
+  # an instant that it does nothing. A player that still says after `sound_again` that it is muted has missed that, and it hears it
+  # once more. Home Assistant asks some players only every 10 seconds what they do. If one with a single key for both got that key
   # again before then, it would be silent for good.
   @timing %{
     first_repeat: 400,
@@ -128,7 +129,7 @@ defmodule Orac.House.Server do
     text_counts: 120_000,
     next_look: 60_000,
     files_again: 10_000,
-    longest_talk: 10_000,
+    longest_talk: 180_000,
     after_answer: 1_000,
     sound_again: 12_000
   }

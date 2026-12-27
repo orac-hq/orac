@@ -3,9 +3,9 @@ defmodule Orac.House.Silence do
   Mutes a room while its voice device listens, and gives the sound back after the answer. Otherwise the words of a film get into
   what a person says.
 
-  - The silence begins each time that the device begins to listen. It ends a moment after the answer, and some seconds after it began
-    in any case. That moment is for a question of Orac. Between the question and the answer of the person, the device says for an
-    instant that it does nothing.
+  - The silence begins when the device begins to listen, and it ends a moment after the answer. That moment is for a question of Orac.
+    Between the question and the answer of the person, the device says for an instant that it does nothing.
+  - A device can also hang. So the silence ends in any case when the device has done the same thing for too long.
   - Orac mutes only what gives a sound now, and what says of itself that it is not muted. So a speaker that a person has muted stays
     as it is. So does a television that cannot say it, because one lost key would leave that one with no sound.
   - It never mutes the player of a voice device, because nobody would hear the answer. Music Assistant can have that player a second
@@ -27,8 +27,8 @@ defmodule Orac.House.Silence do
 
   @typedoc """
   - `rooms`: the players that Orac mutes while this device listens.
-  - `talks`: each device that somebody speaks to, with the players that are silent for it. `times` is how many times it began to
-    listen, and `answered?` says whether it has given its answer.
+  - `talks`: each device that somebody speaks to, with the players that are silent for it. `times` goes up by one each time that it does
+    something else, and `answered?` says whether it has given its answer.
   - `muted`: each player that Orac has muted, with the level that it had before then. After a new start, nobody knows that one. `left`
     is how many actions can still go out for its sound.
   """
@@ -152,9 +152,9 @@ defmodule Orac.House.Silence do
     end
   end
 
-  defp hear_device(%{silence: silence}, _device, _players, {_before, busy})
-       when busy in ["processing", "responding"],
-       do: silence
+  defp hear_device(%{silence: silence}, device, _players, {_before, busy})
+       when is_map_key(silence.talks, device) and busy in ["processing", "responding"],
+       do: update_in(silence.talks[device], &%{&1 | times: &1.times + 1, answered?: false})
 
   defp hear_device(%{silence: silence}, device, _players, _idle_or_away)
        when is_map_key(silence.talks, device),

@@ -7,7 +7,7 @@ defmodule Orac.House.SilenceTest do
   alias Orac.House.{Plan, Server, Since}
   alias OracWeb.TestHouse
 
-  @longest_talk 10_000
+  @longest_talk 180_000
   @after_answer 1_000
   @sound_again 3_000
 
@@ -92,21 +92,36 @@ defmodule Orac.House.SilenceTest do
     test "success: its sound goes off, and it comes back after the answer", %{house: house} do
       assert puck(house, "listening") == [mute: @speaker]
       assert says(house, @speaker, plays(30, true)) == []
-      for does <- ["processing", "responding"], do: assert(puck(house, does) == [])
-      assert after_a_while(house, 2 * @after_answer) == []
-      assert puck(house, "idle") == []
+
+      for does <- ["processing", "responding", "idle"] do
+        assert after_a_while(house, @longest_talk - 1) == []
+        assert puck(house, does) == []
+      end
+
       assert after_a_while(house, @after_answer - 1) == []
       assert after_a_while(house, 1) == [sound: @speaker]
       assert says(house, @speaker, plays(30)) == []
       assert after_a_while(house, @longest_talk) == []
     end
 
-    test "success: its sound comes back in any case, also with no answer", %{house: house} do
-      assert puck(house, "listening") == [mute: @speaker]
-      assert says(house, @speaker, plays(30, true)) == []
-      assert puck(house, "processing") == []
-      assert after_a_while(house, @longest_talk - 1) == []
-      assert after_a_while(house, 1) == [sound: @speaker]
+    test "success: a device that hangs gives the sound back", %{house: house} = context do
+      for before <- [[], ["processing"], ["processing", "responding"]] do
+        :ok = silent(context)
+        for does <- before, do: assert(puck(house, does) == [])
+        assert after_a_while(house, @longest_talk - 1) == []
+        assert after_a_while(house, 1) == [sound: @speaker]
+        assert says(house, @speaker, plays(30)) == []
+        assert puck(house, "idle") == []
+      end
+    end
+
+    test "success: when the device says more right after its answer, the sound waits for the end of that",
+         %{house: house} = context do
+      :ok = silent(context)
+      for does <- ["responding", "idle", "responding"], do: assert(puck(house, does) == [])
+      assert after_a_while(house, @after_answer) == []
+      assert puck(house, "idle") == []
+      assert after_a_while(house, @after_answer) == [sound: @speaker]
     end
 
     # For an instant, the device can do nothing between the two.
@@ -150,6 +165,20 @@ defmodule Orac.House.SilenceTest do
     test "invariant: another room keeps its sound", %{house: house} do
       assert puck(house, "listening", @in_the_snug.satellite) == []
     end
+  end
+
+  # A person speaks slowly, Claude searches the web, and then it tells a story.
+  test "success: a long answer is clear to its end", %{test: test} do
+    of_orac_itself = []
+    house = start(test, timing: of_orac_itself)
+    :ok = silent(%{house: house})
+
+    for {time, does} <- [{35_000, "processing"}, {45_000, "responding"}, {120_000, "idle"}] do
+      assert after_a_while(house, time) == []
+      assert puck(house, does) == []
+    end
+
+    assert after_a_while(house, @after_answer) == [sound: @speaker]
   end
 
   test "success: with two voice devices in a room, the sound comes back after the last answer",
