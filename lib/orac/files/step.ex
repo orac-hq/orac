@@ -13,6 +13,9 @@ defmodule Orac.Files.Step do
 
   @type answer :: :ok | {:error, Folder.trouble()}
 
+  @typedoc "Why a change of a person did not work: a word that a page knows, or a sentence for the person."
+  @type trouble :: :changed | :exists | :read_only | String.t()
+
   @doc "Makes the change in this folder."
   @spec take(t(), folder :: Path.t()) :: answer()
   def take({:create, path, text}, folder), do: Folder.create(folder, path, text)
@@ -46,8 +49,8 @@ defmodule Orac.Files.Step do
   defp did({:delete, path, _mark}), do: "deleted #{path}"
   defp did({:move, from, to}), do: "moved #{from} to #{to}"
 
-  @doc "Why a change of a person did not work: a word that a page knows, or a sentence for the person."
-  @spec trouble(Folder.trouble()) :: :changed | :exists | :read_only | String.t()
+  @doc "The same reason for the person who wanted the change."
+  @spec trouble(Folder.trouble()) :: trouble()
   def trouble(reason) when reason in [:changed, :exists, :read_only], do: reason
   def trouble(reason), do: "Orac cannot write this file: #{why(reason)}."
 

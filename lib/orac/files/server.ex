@@ -168,10 +168,12 @@ defmodule Orac.Files.Server do
 
   @doc """
   Changes the folder for a person, one step after the other, up to the first one that does not work. The houses and the
-  mistakes are the new ones when the answer comes.
+  mistakes are the new ones when the answer comes. The trouble is one for that person, as `Orac.Files.Step.trouble/1` says it.
   """
-  @spec write(GenServer.server(), [Step.t()]) :: Step.answer()
-  def write(server \\ __MODULE__, steps), do: ask(server, {:write, steps})
+  @spec write(GenServer.server(), [Step.t()]) :: :ok | {:error, Step.trouble()}
+  def write(server \\ __MODULE__, steps) do
+    with {:error, reason} <- ask(server, {:write, steps}), do: {:error, Step.trouble(reason)}
+  end
 
   @doc """
   Puts some things into an area of Home Assistant, and makes the area if it is not there yet. It gives the id of their room.

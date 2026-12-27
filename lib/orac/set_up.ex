@@ -20,7 +20,7 @@ defmodule Orac.SetUp do
   """
 
   alias Orac.{Editor, HomeAssistant}
-  alias Orac.Files.{Areas, Entities, Folder, Follow, Server, Source, Step, Text, Waiting, Word}
+  alias Orac.Files.{Areas, Entities, Folder, Follow, Server, Source, Text, Waiting, Word}
   alias Orac.HomeAssistant.Registry
 
   @typedoc """
@@ -134,7 +134,7 @@ defmodule Orac.SetUp do
 
       new ->
         steps = for {:create, path, text} <- new, do: {:create, path, change.(text)}
-        with :ok <- write(steps, files), do: {:ok, Follow.house(there).id}
+        with :ok <- Server.write(files, steps), do: {:ok, Follow.house(there).id}
     end
   end
 
@@ -162,7 +162,7 @@ defmodule Orac.SetUp do
         end
       end)
 
-    with :ok <- steps |> Enum.reverse() |> write(files), do: answer
+    with :ok <- Server.write(files, Enum.reverse(steps)), do: answer
   end
 
   def say_what(_nobody_with_that_right, _things, _what, _files), do: {:error, :not_allowed}
@@ -230,11 +230,5 @@ defmodule Orac.SetUp do
       nil -> Text.add_line(text, "#{word}: #{value}")
       %{number: number} -> Text.with_line(text, number, "#{word}: #{value}")
     end
-  end
-
-  defp write([], _files), do: :ok
-
-  defp write(steps, files) do
-    with {:error, reason} <- Server.write(files, steps), do: {:error, Step.trouble(reason)}
   end
 end

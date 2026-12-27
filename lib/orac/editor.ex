@@ -203,14 +203,14 @@ defmodule Orac.Editor do
   def save(%{administrator?: true}, path, text, mark, files) when is_binary(path) do
     with {:ok, before} <- read(path, files),
          text = Text.with_ends_of(text, before.text),
-         :ok <- write([{:change, path, text, mark}], files),
+         :ok <- Server.write(files, [{:change, path, text, mark}]),
          do: {:ok, file(path, text)}
   end
 
   def save(%{administrator?: true}, new, text, nil, files) do
     with {:ok, path} <- new_path(new, Server.now(files)),
          text = with_name(new, Text.with_ends_of(text, "")),
-         :ok <- write([{:create, path, text}], files),
+         :ok <- Server.write(files, [{:create, path, text}]),
          do: {:ok, file(path, text)}
   end
 
@@ -356,10 +356,6 @@ defmodule Orac.Editor do
         do: id
   end
 
-  defp write(steps, files) do
-    with {:error, reason} <- Server.write(files, steps), do: {:error, Step.trouble(reason)}
-  end
-
   # ---- The path of a new file
 
   defp new_path({:type_panel, type}, _now), do: {:ok, Source.path(:type, type) <> ".orac"}
@@ -440,7 +436,7 @@ defmodule Orac.Editor do
   def delete(%{administrator?: true}, path, mark, files) do
     now = Server.now(files)
     panel = for panel <- its_panel(path, now), do: {:delete, panel, Folder.mark(now.files[panel])}
-    write([{:delete, path, mark} | panel], files)
+    Server.write(files, [{:delete, path, mark} | panel])
   end
 
   def delete(_nobody_with_that_right, _path, _mark, _files), do: {:error, :not_allowed}
@@ -503,7 +499,7 @@ defmodule Orac.Editor do
   defp move_file(now, path, files) do
     steps = Follow.to_its_area(Server.all_files(now), now.inventory, now.memory, path)
     [{:move, ^path, there} | _its_panel] = steps
-    with :ok <- write(steps, files), do: {:ok, there}
+    with :ok <- Server.write(files, steps), do: {:ok, there}
   end
 
   defp move_thing(%{houses: [house | _others]} = now, path, room, files, ask) do

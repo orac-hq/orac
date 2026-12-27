@@ -5,7 +5,7 @@ defmodule Orac.Files.ServerTest do
   import Orac.TestFolder
   import Orac.TestInventory
 
-  alias Orac.Files.{Folder, Mistake, Server}
+  alias Orac.Files.{Folder, Mistake, Server, Step}
   alias Orac.HomeAssistant.Inventory
   alias Orac.TestClock
 
@@ -202,7 +202,7 @@ defmodule Orac.Files.ServerTest do
           for {wrong, reason} <- [
                 {{:create, lamp, "type: tv\n"}, :exists},
                 {{:change, lamp, "type: tv\n", Folder.mark("another text")}, :changed},
-                {{:create, "../lamp.device", text}, :outside}
+                {{:create, "../lamp.device", text}, Step.trouble(:outside)}
               ] do
             assert Server.write(files, [wrong, named]) == {:error, reason}
           end
