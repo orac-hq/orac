@@ -71,15 +71,23 @@ defmodule Orac.ShoppingListTest do
     assert_received {"remove_item", ["a1", "b2"]}
   end
 
-  # Such a space comes with a text that somebody has copied, eg from a web page.
-  test "success: a space at which no line breaks makes no other thing" do
-    items = [%{"uid" => "d4", "summary" => "Oat\u00A0Milk", "status" => "needs_action"}]
-    house = house(items: {:ok, %{"items" => items}})
+  # Such a space comes with a text that somebody has copied, eg from a web page. And an iPhone writes another apostrophe than most
+  # keyboards.
+  for {what, on_the_list, said} <- [
+        {"a space at which no line breaks", "Oat\u00A0Milk", "oat milk"},
+        {"another kind of apostrophe", "Baker’s Yeast", "baker's yeast"}
+      ] do
+    test "success: #{what} makes no other thing" do
+      items = [%{"uid" => "d4", "summary" => unquote(on_the_list), "status" => "needs_action"}]
+      house = house(items: {:ok, %{"items" => items}})
+      said = unquote(said)
 
-    assert ShoppingList.change(["oat milk"], [], house) == change(there: ["oat milk"])
-    assert ShoppingList.change([], ["oat milk"], house) == change(taken_off: ["Oat\u00A0Milk"])
-    assert_received {"remove_item", ["d4"]}
-    refute_received {"add_item", _a_second_one}
+      assert ShoppingList.change([said], [], house) == change(there: [said])
+
+      assert ShoppingList.change([], [said], house) == change(taken_off: [unquote(on_the_list)])
+      assert_received {"remove_item", ["d4"]}
+      refute_received {"add_item", _a_second_one}
+    end
   end
 
   test "success: one thing takes the place of another one" do

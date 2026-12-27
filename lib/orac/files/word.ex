@@ -2,7 +2,8 @@ defmodule Orac.Files.Word do
   @moduledoc """
   Compares the words that a person writes in the files.
 
-  Capitals and spaces make no difference. When nobody knows a word, `near/2` finds the one that the person probably meant.
+  Capitals, spaces and the kind of apostrophe make no difference. When nobody knows a word, `near/2` finds the one that the
+  person probably meant.
   """
 
   # In a name that Orac makes from the name of a file, these have capitals.
@@ -13,8 +14,13 @@ defmodule Orac.Files.Word do
 
   @doc "The word as Orac compares it, eg `\"hdmi 1\"` for `\"HDMI  1\"`."
   @spec plain(String.t()) :: String.t()
-  def plain(word),
-    do: word |> String.downcase() |> String.replace(~r/\s+/u, " ") |> String.trim()
+  def plain(word) do
+    word
+    |> String.downcase()
+    |> String.replace("’", "'")
+    |> String.replace(~r/\s+/u, " ")
+    |> String.trim()
+  end
 
   @doc """
   The name of a file or a folder as a part of an id, eg `"guest-room"` for `"Guest Room"`.

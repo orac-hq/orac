@@ -3,8 +3,9 @@ defmodule Orac.Files.WordTest do
 
   alias Orac.Files.Word
 
-  test "success: capitals and spaces make no difference" do
+  test "success: capitals, spaces and the kind of apostrophe make no difference" do
     assert Word.plain("  HDMI   1 ") == "hdmi 1"
+    assert Word.plain("Anna’s Lamp") == "anna's lamp"
   end
 
   test "success: a name in a path has small letters and lines between the words" do
