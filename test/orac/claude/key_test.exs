@@ -2,6 +2,8 @@ defmodule Orac.Claude.KeyTest do
   # It sets variables of the whole system, so it runs alone.
   use ExUnit.Case, async: false
 
+  import ExUnit.CaptureLog
+
   alias Orac.Claude.Key
 
   @moduletag :tmp_dir
@@ -10,7 +12,7 @@ defmodule Orac.Claude.KeyTest do
   @moduletag skip: :os.type() != {:unix, :darwin}
 
   setup %{tmp_dir: folder} do
-    before = %{"CLAUDE_KEYCHAIN" => System.get_env("CLAUDE_KEYCHAIN")}
+    before = Map.new(["CLAUDE_KEYCHAIN", "PATH"], &{&1, System.get_env(&1)})
     keychain = Path.join(folder, "test.keychain-db")
     security(["create-keychain", "-p", "test", keychain])
 
@@ -35,6 +37,17 @@ defmodule Orac.Claude.KeyTest do
     assert Key.read() == {:ok, "sk-ant-made-up"}
     assert Key.there?()
     assert check() == {"there\n", 0}
+  end
+
+  # The real `security` would ask the person at this Mac, so another one stands in for it.
+  test "failure: when the keychain does not give the key, the log says so", %{tmp_dir: folder} do
+    refuses = Path.join(folder, "security")
+    File.write!(refuses, "#!/bin/sh\necho 'User canceled the operation.' >&2\nexit 128\n")
+    File.chmod!(refuses, 0o700)
+    System.put_env("PATH", folder <> ":" <> System.get_env("PATH"))
+
+    log = capture_log(fn -> assert Key.read() == {:error, :no_key} end)
+    assert log =~ "The keychain does not give the key for Claude, with the status 128"
   end
 
   defp check, do: System.cmd(Application.app_dir(:orac, "priv/claude-key"), ["check"])

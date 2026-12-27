@@ -9,7 +9,12 @@ defmodule Orac.Claude.Key do
   later works with no new start of the app. With no key the page works as before, and the chat says that it has none.
   """
 
+  require Logger
+
   alias Orac.Claude.Settings
+
+  # With this status, `security` of the Mac says that the keychain has no such entry.
+  @no_entry 44
 
   @spec read() :: {:ok, String.t()} | {:error, :no_key}
   def read do
@@ -34,8 +39,15 @@ defmodule Orac.Claude.Key do
 
   defp from_keychain({:unix, :darwin}) do
     case keychain("get") do
-      {key, 0} -> {:ok, String.trim(key)}
-      {_not_found, _status} -> {:error, :no_key}
+      {key, 0} ->
+        {:ok, String.trim(key)}
+
+      {_says, @no_entry} ->
+        {:error, :no_key}
+
+      {_says, status} ->
+        Logger.warning("The keychain does not give the key for Claude, with the status #{status}")
+        {:error, :no_key}
     end
   end
 
