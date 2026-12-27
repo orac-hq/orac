@@ -16,9 +16,14 @@ defmodule Orac.Claude.Key do
   # With this status, `security` of the Mac says that the keychain has no such entry.
   @no_entry 44
 
-  @spec read() :: {:ok, String.t()} | {:error, :no_key}
+  @doc "The key. While Home Assistant does not give the settings, nobody knows if there is one, so it says `:busy`."
+  @spec read() :: {:ok, String.t()} | {:error, :no_key | :busy}
   def read do
-    with :error <- Settings.key(), do: from_keychain(:os.type())
+    case Settings.look_up_key() do
+      {:ok, key} -> {:ok, key}
+      :not_set -> from_keychain(:os.type())
+      :not_known -> {:error, :busy}
+    end
   end
 
   @doc """

@@ -64,6 +64,12 @@ defmodule Orac.Claude.SettingsTest do
       capture_log(fn -> assert Key.there?() end)
     end
 
+    # "Claude is not set up yet" would send the person to the settings for nothing.
+    test "failure: who asks Claude in that moment hears that Orac is busy" do
+      SupervisorServer.use_for_test(%{settings: :broken})
+      capture_log(fn -> assert Key.read() == {:error, :busy} end)
+    end
+
     test "failure: when Home Assistant does not give the settings, the log says so" do
       SupervisorServer.use_for_test(%{settings: :broken})
 
