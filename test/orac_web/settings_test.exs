@@ -5,7 +5,7 @@ defmodule OracWeb.SettingsTest do
   import Orac.TestVariables
 
   # A person can have one of these in their own shell, eg for a try with a real house.
-  @variables ~r/get_env\("(\w+)"\)/
+  @variables ~r/(?:get|fetch)_env!?\("(\w+)"/
              |> Regex.scan(File.read!("config/runtime.exs"), capture: :all_but_first)
              |> Map.new(fn [name] -> {name, nil} end)
 
