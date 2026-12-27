@@ -1,7 +1,7 @@
 defmodule Orac.House.Line do
   @moduledoc """
-  The keys for one Roku, or for one Apple TV that has a remote of its own in Home Assistant. They go out one at
-  a time. A text that a person typed for that device goes out in the same line, and here it is a key like the others.
+  The keys for one device that has a remote of its own in Home Assistant, eg a Roku or an Apple TV. They go out one at a time. A text
+  that a person typed for that device goes out in the same line, and here it is a key like the others.
 
   A Roku can hang and take no key for a minute. Home Assistant gives each key 5 seconds, one after
   the other, and nobody can take back a key that waits there. When such a Roku wakes up, the old keys go out,

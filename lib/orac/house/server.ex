@@ -11,9 +11,9 @@ defmodule Orac.House.Server do
   change too, and everything else goes on. When that process starts again, it hears once more from here what Home Assistant has,
   because the link says that only once.
 
-  A Roku, and an Apple TV with a remote of its own, gets one key at a time, as `Orac.House.Line` says.
-  Every other device gets its keys at once. The wake of a push has no place in that line. Home Assistant sends it
-  beside a key, so no key of a person waits for it.
+  A device with a remote of its own in Home Assistant, eg a Roku or an Apple TV, gets one key at a time, as `Orac.House.Line` says. One
+  whose type has `keys at once: yes` gets them at once, and so does every other device. The wake of a push has no place in that line.
+  Home Assistant sends it beside a key, so no key of a person waits for it.
 
   A light and a plug get one action at a time too. Actions that overtake each other could leave a light on that a person
   turned off. What a person asks meanwhile waits, and it becomes one action with what waits already. So a light on a slow

@@ -2,8 +2,9 @@ defmodule Orac.House do
   @moduledoc """
   The contract between the core of the app and its screens.
 
-  A screen reads the rooms and tells the core what a person did. It calls nothing else in `Orac`,
-  except for the names and the words of the keys in `Orac.House.Key`, and `Orac.Chat` for the talk with Claude.
+  A screen reads the rooms and tells the core what a person did. For a tile, a key or a text in a room it calls only this module, and
+  `Orac.House.Key` has the names and the words of the keys. For all else there is another module, eg `Orac.Chat` for the talk with
+  Claude and `Orac.Editor` for the files of the house.
 
   ## Read
 
@@ -47,7 +48,8 @@ defmodule Orac.House do
 
   In some rooms, the speaker shows that the television came on. The file of that television says so. There, the
   core can see a television that missed the keys of the hub and stayed off after a push. It sends that one its
-  key for on 1 second after the hub is done, and again after 6 and 12 seconds more, as long as it stays off.
+  key for on 1 second after the hub is done, and once more 6 seconds later, as long as it stays off. Its file can have `wakes by` too.
+  Then the key of that line goes out 12 seconds later, as the last way, when nobody has used the room meanwhile.
   When it comes on by that, the key for the input of the activity follows 6 seconds later. In that time the tile
   shows `:on`, as the hub says. A push on another tile ends this, and so does a key for that television, or a
   break in the link to Home Assistant. A push on the same tile sends both keys at once.
@@ -156,7 +158,8 @@ defmodule Orac.House do
   - A key is in the `keys` of a room or a device when a press of it is accepted now, and only then.
   - While a hub starts an activity or turns its room off, Home Assistant keeps every key for that hub,
     and at the end it sends them all at once. So in that time those keys are out of `keys`, and a
-    press gives `{:error, :changing}`. The volume and the mute never go through the hub, and they work.
+    press gives `{:error, :changing}`. The volume and the mute still work when what plays the sound has a way of its own, eg a speaker
+    in Home Assistant.
   - One hold of `:volume_up` makes the sound louder by 20 points at most. To go on, a person lets go
     and presses again. The other keys have no such limit.
   - A speaker that starts to play its television goes to 0 by itself, and about 3 seconds later it is back at
@@ -216,9 +219,9 @@ defmodule Orac.House do
     as it is, so that one brings `{:push_not_taken, room_id, tile_id, device}`. There, `device` is `nil` when no
     device of the room took the push, eg because it went to the hub.
 
-  The message comes when Home Assistant refuses the key. A Roku, or an Apple TV with a remote of its own in
-  Home Assistant, can also hang. Then each key ends after 5 seconds, and nobody can take one back. So such a
-  device gets one key at a time:
+  The message comes when Home Assistant refuses the key. A device with a remote of its own in Home Assistant, eg a Roku or an Apple TV,
+  can also hang. Then each key ends after 5 seconds, and nobody can take one back. So such a device gets one key at a time, unless its
+  type has `keys at once: yes`:
 
   - The next press waits until the device is done with the one before. After 1 second it is dropped, and the
     message comes. So no key goes out more than 1 second after its press.
