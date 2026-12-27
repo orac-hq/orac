@@ -17,7 +17,7 @@ defmodule Orac.Files.Source do
   alias Orac.Files.{Mistake, Word}
 
   @enforce_keys [:kind, :id, :folder, :folders, :name, :location, :file, :text]
-  defstruct [:kind, :id, :folder, :folders, :name, :location, :file, :text]
+  defstruct [:kind, :id, :folder, :folders, :name, :location, :file, :text, readable?: true]
 
   @typedoc "What a file is about. An activity and a type have a kind of panel each. `:panel` is that of anything else."
   @type kind ::
@@ -26,7 +26,7 @@ defmodule Orac.Files.Source do
   @typedoc """
   `folder` is the id of the room or the house that the file belongs to. `folders` has the names of that house and that room
   as the person wrote them. `name` is the name of the file with no ending. `location` and `file` are as in
-  `Orac.Files.Mistake`.
+  `Orac.Files.Mistake`. `readable?` is false when nobody can read the whole file. Then `text` is what is left of it.
   """
   @type t :: %__MODULE__{
           kind: kind(),
@@ -36,7 +36,8 @@ defmodule Orac.Files.Source do
           name: String.t(),
           location: String.t() | nil,
           file: String.t(),
-          text: String.t()
+          text: String.t(),
+          readable?: boolean()
         }
 
   # The folders that Orac keeps for itself. Each other one is a house, or a room in a house.
@@ -56,13 +57,13 @@ defmodule Orac.Files.Source do
   @doc """
   The files that Orac knows, in the order of their paths, and what is wrong with the place of the others.
 
-  `misplaced` has the devices and the activities that are in a wrong folder of their house. They count for nothing. But
-  another file can name one, and then that line is not wrong too.
+  `lost` has the files of things, rooms and types that count for nothing: a device or an activity in a wrong folder of its
+  house, and each file that nobody can read. But another file can name one, and then that line is not wrong too.
 
   A file with another ending is none of ours. One that begins with a dot is none either: macOS and network drives leave
   such files behind.
   """
-  @spec all(Orac.Files.files()) :: {[t()], misplaced :: [t()], [Mistake.t()]}
+  @spec all(Orac.Files.files()) :: {[t()], lost :: [t()], [Mistake.t()]}
   def all(files) do
     read =
       for {path, text} <- Enum.sort(files),
@@ -70,18 +71,22 @@ defmodule Orac.Files.Source do
           not Enum.any?(parts, &hidden?/1),
           do: source(by_ending(path), parts, text)
 
-    {sources, twice} = once(for {%__MODULE__{} = source, nil} <- read, do: source)
-    there = for source <- sources, do: source.id
-    misplaced = for {%{id: id} = source, %Mistake{}} <- read, id not in there, do: source
+    {sources, seen, twice} = once(for {%__MODULE__{} = source, nil} <- read, do: source)
 
-    {sources, misplaced, for({_source, %Mistake{} = wrong} <- read, do: wrong) ++ twice}
+    lost =
+      for {%{kind: kind} = source, %Mistake{}} <- read,
+          kind not in [:panel, :activity_panel, :type_panel],
+          not is_map_key(seen, key(source)),
+          do: source
+
+    {sources, lost, for({_source, %Mistake{} = wrong} <- read, do: wrong) ++ twice}
   end
 
-  @doc "The ids that no new device and no new activity can have. A file in a wrong folder keeps its id."
+  @doc "The ids that no new device and no new activity can have. A lost file keeps its id."
   @spec taken(Orac.Files.files()) :: [String.t()]
   def taken(files) do
-    {sources, misplaced, _mistakes} = all(files)
-    for %{kind: kind, id: id} <- sources ++ misplaced, kind in [:device, :activity], do: id
+    {sources, lost, _mistakes} = all(files)
+    for %{kind: kind, id: id} <- sources ++ lost, kind in [:device, :activity], do: id
   end
 
   @doc "Whether the name of a file has an ending that Orac knows."
@@ -159,17 +164,17 @@ defmodule Orac.Files.Source do
   @spec hidden?(name :: String.t()) :: boolean()
   def hidden?(name), do: String.starts_with?(name, ".")
 
-  # The source of a file, and what is wrong with its place.
-  defp source(_kind, parts, {:error, reason}),
-    do: {nil, mistake(parts, "Orac cannot read this: #{:file.format_error(reason)}")}
-
+  # The source of a file, and what is wrong with it or with its place. The path says what a file is, also when nobody can read
+  # it. A folder that nobody can read has no kind.
+  defp source(nil, parts, {:error, _reason} = text), do: {nil, mistake(parts, unreadable(text))}
   defp source(nil, _parts, _text), do: {nil, nil}
 
   defp source(kind, parts, text) do
     {folders, [file]} = Enum.split(parts, -1)
     name = Path.basename(file, Path.extname(file))
+    unreadable = unreadable(text)
 
-    with :ok <- readable(parts, text),
+    with :ok <- plain(parts),
          {:ok, path} <- slugs(folders ++ [name]),
          {folder, place} = folder(Enum.drop(path, -1)),
          {kind, id, wrong} <- about(kind, folder, place, List.last(path)),
@@ -185,26 +190,25 @@ defmodule Orac.Files.Source do
         name: name,
         location: location,
         file: file,
-        text: text
+        text: if(is_binary(text), do: String.replace_invalid(text), else: ""),
+        readable?: unreadable == nil
       }
 
+      wrong = unreadable || wrong
       {source, wrong && mistake(parts, wrong)}
     else
-      {:error, text} -> {nil, mistake(parts, text)}
+      {:error, wrong} -> {nil, mistake(parts, unreadable || wrong)}
     end
   end
 
-  defp readable(parts, text) do
-    cond do
-      not Enum.all?(parts, &String.valid?/1) ->
-        {:error, "give this file and its folders a name in plain letters"}
+  # Why nobody can read this text, or `nil`.
+  defp unreadable({:error, reason}), do: "Orac cannot read this: #{:file.format_error(reason)}"
+  defp unreadable(text), do: if(not String.valid?(text), do: "save this file as UTF-8")
 
-      not String.valid?(text) ->
-        {:error, "save this file as UTF-8"}
-
-      true ->
-        :ok
-    end
+  defp plain(parts) do
+    if Enum.all?(parts, &String.valid?/1),
+      do: :ok,
+      else: {:error, "give this file and its folders a name in plain letters"}
   end
 
   defp slugs(names) do
@@ -314,16 +318,17 @@ defmodule Orac.Files.Source do
   end
 
   # Two files can have one id, eg `Main Lamp.device` and `main-lamp.device`, or a device and an activity with one name. The
-  # first one counts. A thing of the whole house can also have the id of a room. Then the room counts.
+  # first one counts. A thing of the whole house can also have the id of a room. Then the room counts. It also gives what is
+  # there now, by its key.
   defp once(sources) do
     rooms =
       for %{folder: folder, folders: [_location, room]} <- sources,
           into: %{},
           do: {{:thing, folder}, "the room #{room}"}
 
-    {sources, {_seen, mistakes}} =
+    {sources, {seen, mistakes}} =
       Enum.flat_map_reduce(sources, {rooms, []}, fn source, {seen, mistakes} ->
-        key = {if(source.kind in [:device, :activity], do: :thing, else: source.kind), source.id}
+        key = key(source)
 
         case seen do
           %{^key => first} ->
@@ -343,6 +348,9 @@ defmodule Orac.Files.Source do
         end
       end)
 
-    {sources, mistakes}
+    {sources, seen, mistakes}
   end
+
+  defp key(%{kind: kind, id: id}) when kind in [:device, :activity], do: {:thing, id}
+  defp key(%{kind: kind, id: id}), do: {kind, id}
 end

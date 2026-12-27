@@ -17,15 +17,18 @@ defmodule Orac.Files.Catalog do
           panels: %{String.t() => [[Panel.word()]]}
         }
 
-  @doc "The types from these files, and what is wrong in each file."
-  @spec read(own :: [Source.t()], by_orac :: [Source.t()]) ::
+  @doc """
+  The types from these files, and what is wrong in each file. `lost` has the files that nobody can read. When Orac has a type
+  with the name of such a one, that one counts.
+  """
+  @spec read(own :: [Source.t()], by_orac :: [Source.t()], lost :: [Source.t()]) ::
           {t(), [{Source.t(), Fields.wrong()}]}
-  def read(own, by_orac) do
+  def read(own, by_orac, lost \\ []) do
     files =
-      for {whose, sources} <- [own: own, by_orac: by_orac],
+      for {whose, sources} <- [own: own, by_orac: by_orac, lost: lost],
           %{kind: :type} = source <- sources,
           into: %{} do
-        {{whose, source.id}, {source, Fields.read(:type, source.text)}}
+        {{whose, source.id}, {source, fields(whose, source)}}
       end
 
     built =
@@ -36,7 +39,7 @@ defmodule Orac.Files.Catalog do
 
     # What a person has takes the place of what Orac has with the same name.
     types =
-      for whose <- [:by_orac, :own],
+      for whose <- [:lost, :by_orac, :own],
           {{^whose, id}, _source, type, _wrong} <- built,
           into: %{},
           do: {id, type}
@@ -50,6 +53,9 @@ defmodule Orac.Files.Catalog do
     wrong = for {_at, source, _type, wrong} <- built, one <- wrong, do: {source, one}
     {catalog, wrong ++ Enum.flat_map(Map.values(panels), &panel(&1, catalog))}
   end
+
+  defp fields(:lost, _source), do: {:lost, []}
+  defp fields(_whose, source), do: Fields.read(:type, source.text)
 
   # The type of one file, and what is wrong in this file. `path` has the files that build on it.
   defp build({_whose, id} = at, files, path) do

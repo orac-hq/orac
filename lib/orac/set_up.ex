@@ -179,7 +179,7 @@ defmodule Orac.SetUp do
   # `sources` has the files that are there, and `new` has those that Orac would write next by itself.
   defp with_their_files(now) do
     there = Server.all_files(now)
-    {sources, _misplaced, _mistakes} = Source.all(there)
+    {sources, _lost, _mistakes} = Source.all(there)
     no_file? = Enum.any?(now.waiting, &(&1.what? and &1.room != nil and &1.id == nil))
     new = if no_file?, do: Follow.steps(there, now.inventory, now.memory), else: []
     Map.merge(now, %{sources: sources, new: new})

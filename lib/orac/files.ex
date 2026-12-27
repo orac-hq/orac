@@ -32,16 +32,26 @@ defmodule Orac.Files do
           InputNames.inputs()
         ) :: {[Place.t()], [Mistake.t()]}
   def read(files, names \\ nil, areas \\ nil, outlets \\ [], inputs \\ %{}) do
-    {sources, misplaced, mistakes} = Source.all(files)
-    {catalog, wrong_types} = Catalog.read(sources, Standard.sources())
+    {sources, lost, mistakes} = Source.all(files)
+    {catalog, wrong_types} = Catalog.read(sources, Standard.sources(), lost)
 
     read =
       for(source <- sources, lines?(source), do: {source, Fields.read(source.kind, source.text)}) ++
-        for(source <- misplaced, do: {source, {:lost, []}})
+        for(source <- lost, lines?(source), do: {source, {:lost, []}})
 
     unreadable = for {source, {_fields, wrong}} <- read, one <- wrong, do: {source, one}
 
     {rooms, houses} = places(sources, read, areas)
+
+    # A room with only lost files is there for the lines that name it, and for nothing else. Such a file brings no house,
+    # because Orac runs the first one.
+    {of_lost_files, _no_houses} = places(lost, read, areas)
+    there = for %{id: id} <- rooms ++ houses, do: id
+
+    lost_rooms =
+      for %{id: id, folder: house} = room <- of_lost_files,
+          id not in there and house in there,
+          do: room
 
     wrong_areas =
       for {%{kind: :room, id: id} = source, {%{area: area}, _wrong}} <- read,
@@ -51,7 +61,9 @@ defmodule Orac.Files do
 
     known = {names, for({_path, text} <- files, entity <- Entities.named(text), do: entity)}
     {devices, wrong_devices} = devices(read, rooms, catalog, {known, outlets})
-    {activities, wrong_activities} = activities(read, devices, rooms, known)
+
+    {activities, wrong_activities} =
+      activities(read, devices, rooms ++ Enum.map(lost_rooms, &lost/1), known)
 
     panels = panels(sources, :panel)
     of_activities = panels(sources, :activity_panel)
@@ -60,7 +72,8 @@ defmodule Orac.Files do
     {activities, wrong_activity_panels} =
       each(activities, &activity_panel(&1, of_activities, devices))
 
-    {houses, wrong_place_panels} = each(houses, &house(&1, rooms, devices ++ activities, panels))
+    {houses, wrong_place_panels} =
+      each(houses, &house(&1, rooms, lost_rooms, devices ++ activities, panels))
 
     alone =
       alone(panels, devices ++ rooms ++ houses, {:activity, activities}) ++
@@ -133,12 +146,24 @@ defmodule Orac.Files do
           {lost, []}
       end)
 
-    taken = for {source, _read} <- read, do: source.id
-    {devices ++ Device.lights(devices, taken, catalog), wrong ++ wrong_names}
+    lights = Device.lights(devices, taken(read), catalog)
+    {with_own(devices, lights), wrong ++ wrong_names}
+  end
+
+  # The ids that files have. While nobody can read a file, the thing that Orac makes by itself with this id counts.
+  defp taken(read), do: for({%{readable?: true, id: id}, _read} <- read, do: id)
+
+  # What Orac makes by itself takes the place of a thing whose file nobody can read.
+  defp with_own(things, own) do
+    ids = for %{id: id} <- own, do: id
+    Enum.reject(things, &(&1.id in ids)) ++ own
   end
 
   defp hide(%Device{} = device, true), do: %{device | show?: false}
   defp hide(device, _in_a_hidden_room?), do: device
+
+  defp lost(%Place{id: id, folder: folder, name: name}),
+    do: Index.lost(%{kind: :room, id: id, folder: folder}, name)
 
   # The rooms and the houses, with nothing in them. Each folder is one.
   defp places(sources, read, areas) do
@@ -193,13 +218,13 @@ defmodule Orac.Files do
       end)
 
     with_a_hub = for %Activity{hub: %{}, folder: folder} <- found, uniq: true, do: folder
-    taken = for {source, _read} <- read, do: source.id
+    taken = taken(read)
 
     in_a_room =
       for %{folder: folder} = one <- devices, Enum.any?(rooms, &(&1.id == folder)), do: one
 
-    # The lights of a room can be lost too, and they have no file.
-    lost = for %{lost?: true, id: id} = one <- in_a_room, id in taken, do: one
+    # The lights of a room can be lost too, and they are no player.
+    lost = for %{lost?: true} = one <- in_a_room, one.id != Word.lights(one.folder), do: one
     without_a_hub = for %Device{hub: nil, show?: true} = one <- in_a_room, do: one
     players = Enum.filter(without_a_hub, &Device.is?(&1, "player"))
 
@@ -217,7 +242,7 @@ defmodule Orac.Files do
           activity.id not in taken,
           do: activity
 
-    {found ++ by_themselves, wrong}
+    {with_own(found, by_themselves), wrong}
   end
 
   # The steps of the activities that count on the Off of a room, where that room has none, or another one. In a room with a
@@ -305,8 +330,8 @@ defmodule Orac.Files do
     end
   end
 
-  # A house with its rooms, and the panel of each.
-  defp house(house, rooms, things, panels) do
+  # A house with its rooms, and the panel of each. The panel of the house can name a lost room too.
+  defp house(house, rooms, lost_rooms, things, panels) do
     things = for one <- things, String.starts_with?(one.id, house.id <> "/"), do: one
     devices = fn folder -> for %Device{folder: ^folder} = one <- things, do: one end
     activities = fn folder -> for %Activity{folder: ^folder} = one <- things, do: one end
@@ -318,7 +343,9 @@ defmodule Orac.Files do
       end)
 
     house = Place.build(house, rooms, devices.(house.id), activities.(house.id))
-    {house, wrong} = rows(house, panels, Place.words(house, things), "this house")
+    lost_rooms = for room <- lost_rooms, room.folder == house.id, do: room
+    words = Place.words(%{house | rooms: house.rooms ++ lost_rooms}, things)
+    {house, wrong} = rows(house, panels, words, "this house")
     {Place.arrange(house, house.rows), wrong_rooms ++ wrong}
   end
 

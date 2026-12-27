@@ -5,7 +5,7 @@ defmodule Orac.Files.SourceTest do
 
   # The kind and the id of each file, and the messages.
   defp all(paths) do
-    {sources, _misplaced, mistakes} = Source.all(Map.new(paths, &{&1, ""}))
+    {sources, _lost, mistakes} = Source.all(Map.new(paths, &{&1, ""}))
     {for(source <- sources, do: {source.kind, source.id}), Enum.map(mistakes, &Mistake.message/1)}
   end
 
@@ -128,12 +128,37 @@ defmodule Orac.Files.SourceTest do
     end
   end
 
-  test "failure: a text that is not UTF-8 cannot be read" do
-    {sources, [], [mistake]} =
+  test "failure: a text that is not UTF-8 counts for nothing, but its path says what it is" do
+    {sources, [lost], [mistake]} =
       Source.all(%{"home/loft/lamp.device" => <<"name: K", 0xFC, "che">>})
 
     assert sources == []
+
+    assert %{kind: :device, id: "home/loft/lamp", text: "name: K\uFFFDche", readable?: false} =
+             lost
+
     assert Mistake.message(mistake) == "loft/lamp.device: save this file as UTF-8"
+  end
+
+  test "failure: a file that the disk does not give keeps its name, and a folder is no thing" do
+    files = %{"home/attic" => {:error, :eacces}, "home/loft/lamp.device" => {:error, :eacces}}
+    {[], [lost], mistakes} = Source.all(files)
+
+    assert %{kind: :device, id: "home/loft/lamp", text: "", readable?: false} = lost
+
+    assert Enum.map(mistakes, &Mistake.message/1) == [
+             "attic: Orac cannot read this: permission denied",
+             "loft/lamp.device: Orac cannot read this: permission denied"
+           ]
+  end
+
+  test "invariant: nothing new takes the name of a file that nobody can read, also with a panel beside it" do
+    files = %{"home/loft/lamp.device" => {:error, :eacces}, "home/loft/lamp.orac" => "On\n"}
+    assert Source.taken(files) == ["home/loft/lamp"]
+  end
+
+  test "invariant: a panel that nobody can read is no lost thing" do
+    assert {[], [], [_mistake]} = Source.all(%{"home/loft/lamp.orac" => {:error, :eacces}})
   end
 
   test "failure: of two files with one name, the first one counts" do

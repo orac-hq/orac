@@ -330,7 +330,7 @@ defmodule Orac.Files.Follow do
   @doc "The house that Orac runs: its id, and the name of its folder. It is there as soon as it has a file."
   @spec house(Files.files()) :: room()
   def house(files) do
-    {sources, _misplaced, _mistakes} = Source.all(files)
+    {sources, _lost, _mistakes} = Source.all(files)
     house_of(sources)
   end
 
@@ -343,7 +343,7 @@ defmodule Orac.Files.Follow do
   @doc "The room of each area, in the order of Home Assistant. An area with no folder gets a new one."
   @spec rooms(Files.files(), Inventory.t(), Memory.t()) :: [{Inventory.area(), room()}]
   def rooms(files, inventory, memory) do
-    {sources, _misplaced, _mistakes} = Source.all(files)
+    {sources, _lost, _mistakes} = Source.all(files)
     house = house_of(sources)
     folders = folders(house, files, sources, inventory.things, memory)
     found = Areas.folders(folders, inventory.areas)
@@ -430,7 +430,7 @@ defmodule Orac.Files.Follow do
 
   # Each file that counts, with its path.
   defp sources(files) do
-    {sources, _misplaced, _mistakes} = Source.all(files)
+    {sources, _lost, _mistakes} = Source.all(files)
     for source <- sources, do: {Source.path(source), source}
   end
 
@@ -746,7 +746,7 @@ defmodule Orac.Files.Follow do
 
   # Those of a person come first.
   defp types(files) do
-    {sources, _misplaced, _mistakes} = Source.all(files)
+    {sources, _lost, _mistakes} = Source.all(files)
     {%{types: types}, _wrong} = Catalog.read(sources, Standard.sources())
     own = for %{kind: :type, id: id} <- sources, do: id
     Enum.sort_by(for({_id, %Type{} = type} <- types, do: type), &{&1.id not in own, &1.id})

@@ -304,12 +304,12 @@ defmodule Orac.Editor do
     files = follow(files, now)
     {houses, mistakes} = Server.read(files, now)
     {own, others} = Enum.split_with(mistakes, &(Mistake.path(&1) == path))
-    {sources, misplaced, _mistakes} = Source.all(files)
+    {sources, lost, _mistakes} = Source.all(files)
     preview = Preview.new(houses, now.names, house, ask)
 
     %{
-      mistakes: Overview.mistakes(own, sources ++ misplaced),
-      others: Overview.mistakes(others -- now.mistakes, sources ++ misplaced),
+      mistakes: Overview.mistakes(own, sources ++ lost),
+      others: Overview.mistakes(others -- now.mistakes, sources ++ lost),
       rooms: preview.rooms,
       shows: sources |> about(path, houses) |> Enum.find_value(&Preview.fullest(preview, &1))
     }
@@ -317,9 +317,9 @@ defmodule Orac.Editor do
 
   defp own_mistakes(files, path, now) do
     {_houses, mistakes} = Server.read(files, now)
-    {sources, misplaced, _mistakes} = Source.all(files)
+    {sources, lost, _mistakes} = Source.all(files)
     own = for mistake <- mistakes, Mistake.path(mistake) == path, do: mistake
-    Overview.mistakes(own, sources ++ misplaced)
+    Overview.mistakes(own, sources ++ lost)
   end
 
   # Orac writes a file by itself for what Home Assistant has and no file names, eg after a delete.
@@ -362,7 +362,7 @@ defmodule Orac.Editor do
 
   # A panel stands beside the file of its thing. One for a room or a house has the name of its folder.
   defp new_path({:panel, id}, now) do
-    {sources, _misplaced, _mistakes} = Source.all(Server.all_files(now))
+    {sources, _lost, _mistakes} = Source.all(Server.all_files(now))
     thing = Enum.find(sources, &(&1.id == id and &1.kind in [:device, :activity]))
 
     if thing do
@@ -375,7 +375,7 @@ defmodule Orac.Editor do
 
   defp new_path({kind, place, name}, now) when kind in [:group, :activity, :camera] do
     files = Server.all_files(now)
-    {sources, _misplaced, _mistakes} = Source.all(files)
+    {sources, _lost, _mistakes} = Source.all(files)
     rooms = for %{folder: folder} <- sources, do: folder
     slug = Word.slug(name)
     id = place <> "/" <> slug

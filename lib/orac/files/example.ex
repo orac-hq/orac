@@ -44,7 +44,7 @@ defmodule Orac.Files.Example do
   """
   @spec text(what(), Files.files(), house :: Place.t()) :: String.t() | nil
   def text(what, files, house) do
-    {sources, _misplaced, _mistakes} = Source.all(files)
+    {sources, _lost, _mistakes} = Source.all(files)
     with "" <- new(what, sources, house), do: nil
   end
 

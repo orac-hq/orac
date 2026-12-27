@@ -80,12 +80,12 @@ defmodule Orac.Files.Overview do
   """
   @spec new(Files.files(), [Place.t()], [Mistake.t()], Entities.names()) :: t()
   def new(files, houses, mistakes, names) do
-    {sources, misplaced, _mistakes} = Source.all(files)
+    {sources, lost, _mistakes} = Source.all(files)
 
     %{
       places: houses |> Enum.take(1) |> Enum.flat_map(&places(&1, sources, names)),
       types: types(sources),
-      mistakes: mistakes(mistakes, sources ++ misplaced)
+      mistakes: mistakes(mistakes, sources ++ lost)
     }
   end
 

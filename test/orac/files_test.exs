@@ -1241,6 +1241,86 @@ defmodule Orac.FilesTest do
       refute is_map_key(things, "home/loft/watch-tv")
     end
 
+    for {text, says} <- [
+          {{:error, :eacces}, "Orac cannot read this: permission denied"},
+          {<<"type: light\nname: K", 0xFC, "che\n">>, "save this file as UTF-8"}
+        ] do
+      test "failure: a person reads about a file that nobody can read once, also when others name it: #{says}" do
+        files = %{
+          "home/loft/lamp.device" => unquote(Macro.escape(text)),
+          "home/loft/lamp.orac" => "On, Off\n",
+          "home/loft/loft.orac" => "lamp\n",
+          "home/anywhere/all-lamps.device" =>
+            "type: group\ndevices: loft/lamp, front-door/lamp\n",
+          "home/activities/good-night.activity" =>
+            "start:\n  - loft/lamp: Off\n  - blankets: Off\n"
+        }
+
+        %{messages: messages, things: things} = read(change(files))
+
+        assert messages == ["loft/lamp.device: " <> unquote(says)]
+        assert things["home/all-lamps"].members == ["home/front-door/lamp"]
+        refute is_map_key(things, "home/loft/lamp")
+      end
+    end
+
+    for file <- ["loft/lamp.device", "loft/loft.room"] do
+      test "failure: a line can name a room whose only file is lost, and there is no such room: #{file}" do
+        files = %{
+          "home/home.orac" => "Good Night\nLoft\n",
+          "home/activities/good-night.activity" => "start:\n  - loft: Off\n  - blankets: Off\n",
+          ("home/" <> unquote(file)) => {:error, :eacces}
+        }
+
+        %{messages: messages, things: things} = read(change(files))
+
+        assert messages == [unquote(file) <> ": Orac cannot read this: permission denied"]
+        refute is_map_key(things, "home/loft")
+        assert for(%{thing: id} <- things["home/good-night"].start, do: id) == ["home/blankets"]
+      end
+    end
+
+    test "invariant: a file that nobody can read brings no house, because Orac runs the first one" do
+      things = read(change(%{"attic/loft/lamp.device" => {:error, :eacces}})).things
+      assert changed(read(@house).things, things) == []
+    end
+
+    test "failure: a device whose type nobody can read says so" do
+      files = %{
+        "meta/types/my-lamp.device" => {:error, :eacces},
+        "home/loft/lamp.device" => "type: my-lamp\nentity: light.loft\n"
+      }
+
+      assert read(change(files)).messages == [
+               "meta/types/my-lamp.device: Orac cannot read this: permission denied",
+               "loft/lamp.device, line 1: the type my-lamp has a mistake in its own file"
+             ]
+    end
+
+    # Orac has a type, the lights of a room, and the activity of a player by itself too.
+    for path <- [
+          "meta/types/harmony.device",
+          "home/tv-room/lights.device",
+          "home/kitchen/activities/watch-apple-tv.activity"
+        ] do
+      test "invariant: while nobody can read #{path}, the one of Orac with its name counts" do
+        path = unquote(path)
+        %{messages: messages, things: things} = read(change(%{path => {:error, :eacces}}))
+
+        file = String.replace_prefix(path, "home/", "")
+        assert messages == ["#{file}: Orac cannot read this: permission denied"]
+        assert changed(read(Map.delete(@house, path)).things, things) == []
+      end
+    end
+
+    test "invariant: a file in a wrong folder keeps its name, so Orac makes no other thing with it" do
+      right = "home/kitchen/activities/watch-apple-tv.activity"
+      {text, files} = Map.pop!(@house, right)
+
+      things = read(Map.put(files, "home/kitchen/watch-apple-tv.activity", text)).things
+      refute is_map_key(things, "home/kitchen/watch-apple-tv")
+    end
+
     test "failure: a thing in both folders counts in the right one" do
       files = %{
         "home/loft/activities/party.activity" => "start:\n  - bedroom/roku: Home\n",
