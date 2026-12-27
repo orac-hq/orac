@@ -2176,13 +2176,54 @@ defmodule Orac.AlarmsTest do
       tomorrow = shown(~N[2026-02-04 21:00:00], 1, each: @weekdays, here?: false)
       stopped = TestPuck.states(ringing: "off", rang: "2026-02-03T21:00:09+00:00")
       assert wish(server, :cancel, [], @page, states: stopped) == {:nothing_rings, [tomorrow]}
-
-      # With no such switch, nobody knows it.
-      plain = [%{TestPuck.device() | ringing: nil}]
-
-      assert wish(server, :cancel, [], @page, states: stopped, devices: plain) ==
-               {:rings_on, "Loft", nil}
     end
+
+    # With no switch for a ring, a device does not say that somebody has stopped it there.
+    test "failure: when nobody knows whether it still rings, a person elsewhere hears that, and what is set",
+         %{server: server} do
+      tomorrow = shown(~N[2026-02-04 21:00:00], 1, each: @weekdays, here?: false)
+
+      for {word, then, alarms} <- [
+            {:stop, nil, [tomorrow]},
+            {:snooze, 540, []},
+            {:cancel, :not_again, []},
+            {:cancel, nil, [tomorrow]}
+          ],
+          do:
+            assert(
+              wish(server, word, [], @page, devices: [no_switch(TestPuck.device())]) ==
+                {:perhaps_rings, "Loft", then, alarms}
+            )
+
+      # It is the same while the device does not answer.
+      assert wish(server, :stop, [], @page, states: TestPuck.away()) ==
+               {:perhaps_rings, "Loft", nil, [tomorrow]}
+    end
+
+    test "success: after a Stop by voice, Orac knows it also with no such switch", %{
+      server: server
+    } do
+      home = [devices: [no_switch(TestPuck.device())]]
+      assert wish(server, :stop, [], @loft, home) == {:stopped, false, nil}
+      assert {:nothing_rings, [%{each: @weekdays}]} = wish(server, :stop, [], @page, home)
+    end
+
+    @tag there: [TestPuck.device(), @attic]
+    test "failure: with two of them, a person elsewhere hears of the one that rings for sure",
+         %{server: server} do
+      loft = TestPuck.device()
+      wish(server, :set, [minutes: 5], %{@page | device: "attic puck", room: "attic"}, @two_rooms)
+      pass(server, 5 * 60_000)
+
+      for {devices, room} <- [
+            {[no_switch(loft), @attic], "Attic"},
+            {[loft, no_switch(@attic)], "Loft"}
+          ],
+          home = [devices: devices, states: TestPuck.states(ringing: "on")],
+          do: assert(wish(server, :stop, [], @page, home) == {:rings_on, room, nil})
+    end
+
+    defp no_switch(device), do: %{device | ringing: nil}
 
     # They have an alarm of their own, and it does not ring.
     test "failure: a person in another room hears where it rings", %{server: server} do
@@ -2191,6 +2232,10 @@ defmodule Orac.AlarmsTest do
       wish(server, :set, [time: ~T[07:00:00]], in_the_attic, devices: devices)
       home = [devices: devices, states: TestPuck.states(ringing: "on")]
       assert wish(server, :stop, [], in_the_attic, home) == {:rings_on, "Loft", nil}
+
+      # The room that they name is another one.
+      assert {:nothing_rings, [%{room: "Attic"}]} =
+               wish(server, :stop, [room: "attic"], @page, home)
     end
 
     test "success: a person with an alarm of their own means that one, and with a room the one there",

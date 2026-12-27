@@ -60,6 +60,7 @@ defmodule Orac.Chat.AlarmWords do
   def lines({:stopped, true, _next}), do: [{nil, "Does not ring again"}]
   def lines({:rings_on, room, :not_again}), do: [{room, "Does not ring again"}]
   def lines({:rings_on, room, seconds}) when seconds != nil, do: [{room, again(seconds)}]
+  def lines({:perhaps_rings, room, then, _alarms}), do: lines({:rings_on, room, then})
   def lines(_nothing_has_changed), do: []
 
   defp again(seconds), do: "Rings again in #{Timers.in_words(seconds)}"
@@ -385,11 +386,7 @@ defmodule Orac.Chat.AlarmWords do
   defp sentence({:stopped, true, next}, _new), do: "It does not ring again.#{next(next)}"
   defp sentence({:stopped, false, next}, _new), do: "The alarm has stopped.#{next(next)}"
 
-  defp sentence({:nothing_rings, [alarm]}, _new),
-    do: "No alarm rings now. The one for #{in_full(alarm)} is still set#{but(alarm)}."
-
-  defp sentence({:nothing_rings, alarms}, _new),
-    do: "No alarm rings now. #{count(alarms)} are still set."
+  defp sentence({:nothing_rings, alarms}, _new), do: "No alarm rings now.#{are_set(alarms)}"
 
   defp sentence({:rings_on, room, then}, _new) do
     then =
@@ -400,6 +397,17 @@ defmodule Orac.Chat.AlarmWords do
       end
 
     "It rings until somebody stops it at the voice device#{in_room(room)}#{then}."
+  end
+
+  defp sentence({:perhaps_rings, room, then, alarms}, _new) do
+    then =
+      case then do
+        nil -> are_set(alarms)
+        :not_again -> " It does not ring again."
+        seconds -> " It rings again in #{Timers.in_words(seconds)}."
+      end
+
+    "If it still rings, stop it at the voice device#{in_room(room)}.#{then}"
   end
 
   defp sentence({:which_days, alarm}, _new),
@@ -555,6 +563,10 @@ defmodule Orac.Chat.AlarmWords do
 
   defp of_one_device({:other_zone, _alarm}),
     do: "Orac has another time zone than Home Assistant, so they can ring at the wrong time."
+
+  defp are_set([]), do: ""
+  defp are_set([alarm]), do: " The one for #{in_full(alarm)} is still set#{but(alarm)}."
+  defp are_set(alarms), do: " #{count(alarms)} are still set."
 
   defp still_set(others, alarm) do
     case Enum.map(others, &time_beside(&1, alarm)) do

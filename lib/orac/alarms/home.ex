@@ -261,17 +261,20 @@ defmodule Orac.Alarms.Home do
   @spec open?(bell()) :: boolean()
   def open?(bell), do: match?(%{rang: %{over?: false}}, bell)
 
-  @doc "Whether it can still ring now. The switch of its device says at once that somebody has stopped it."
-  @spec rings?(bell(), t()) :: boolean()
-  def rings?(%{device: device} = bell, home), do: open?(bell) and not stopped_there?(device, home)
+  @doc """
+  Whether it still rings now. The switch of its device says that at once, and `Orac.Alarms.Server` looks at it only now and then. With no
+  such switch, nobody knows it.
+  """
+  @spec rings(bell(), t()) :: :yes | :no | :perhaps
+  def rings(bell, home), do: if(open?(bell), do: rings_there(bell.device, home), else: :no)
 
-  # `Orac.Alarms.Server` looks at that only now and then.
-  defp stopped_there?(device, %{devices: devices, states: states}) do
+  defp rings_there(device, %{devices: devices, states: states}) do
     with {:ok, devices} <- devices,
-         %{ringing: "" <> switch} <- Enum.find(devices, &(&1.device == device)) do
-      match?(%{"state" => "off"}, states[switch])
+         %{ringing: "" <> switch} <- Enum.find(devices, &(&1.device == device)),
+         %{"state" => state} when state in ["on", "off"] <- states[switch] do
+      if state == "on", do: :yes, else: :no
     else
-      _nobody_knows -> false
+      _nobody_knows -> :perhaps
     end
   end
 

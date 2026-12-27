@@ -962,7 +962,17 @@ defmodule Orac.Chat.AlarmWordsTest do
           {{:rings_on, "Loft", :not_again},
            "It rings until somebody stops it at the voice device in Loft, and then not again."},
           {{:rings_on, "Loft", 540},
-           "It rings until somebody stops it at the voice device in Loft, and again in nine minutes."}
+           "It rings until somebody stops it at the voice device in Loft, and again in nine minutes."},
+          {{:perhaps_rings, "Loft", nil, []},
+           "If it still rings, stop it at the voice device in Loft."},
+          {{:perhaps_rings, nil, nil, [seven]},
+           "If it still rings, stop it at the voice device. The one for seven tomorrow morning is still set."},
+          {{:perhaps_rings, "Loft", nil, [seven, weekdays]},
+           "If it still rings, stop it at the voice device in Loft. Two are still set."},
+          {{:perhaps_rings, "Loft", :not_again, []},
+           "If it still rings, stop it at the voice device in Loft. It does not ring again."},
+          {{:perhaps_rings, "Loft", 540, []},
+           "If it still rings, stop it at the voice device in Loft. It rings again in nine minutes."}
         ],
         do: assert({result, says(result)} == {result, words})
   end
@@ -1112,6 +1122,8 @@ defmodule Orac.Chat.AlarmWordsTest do
           {{:snoozed, 540, "Loft", []}, [{"Loft", "Rings again in nine minutes"}]},
           {{:rings_on, "Loft", 540}, [{"Loft", "Rings again in nine minutes"}]},
           {{:rings_on, "Loft", :not_again}, [{"Loft", "Does not ring again"}]},
+          {{:perhaps_rings, "Loft", 540, []}, [{"Loft", "Rings again in nine minutes"}]},
+          {{:perhaps_rings, "Loft", :not_again, []}, [{"Loft", "Does not ring again"}]},
           {{:stopped, true, seven}, [{nil, "Does not ring again"}]}
         ],
         do: assert({result, AlarmWords.lines(result)} == {result, lines})
@@ -1127,6 +1139,7 @@ defmodule Orac.Chat.AlarmWordsTest do
           {:stopped, false, seven},
           {:nothing_rings, [seven]},
           {:rings_on, "Loft", nil},
+          {:perhaps_rings, "Loft", nil, [seven]},
           {:which, [seven, seven]},
           {:which_days, seven},
           {:only_these_days, seven, [6, 7]},

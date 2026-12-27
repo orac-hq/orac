@@ -100,8 +100,10 @@ defmodule Orac.Alarms do
   - `{:snoozed, seconds, room, notes}`: it rings again after that time. The room is `nil` for somebody who speaks to its device.
   - `{:stopped, again?, next}`: it had just rung. `again?` is whether it would have rung once more.
   - `{:nothing_rings, alarms}`: these are still set there, because the person can mean one of these. Nothing has changed.
-  - `{:rings_on, room, then}`: it can still ring in this room, and only somebody at the device can stop it. After that, it does what it did
+  - `{:rings_on, room, then}`: it still rings in this room, and only somebody at the device can stop it. After that, it does what it did
     before (`nil`), or it does not ring again (`:not_again`), or it rings again in so many seconds.
+  - `{:perhaps_rings, room, then, alarms}`: the same, but nobody knows whether it still rings, because its device does not say it. These
+    alarms are set there.
   - `{:which, alarms}`: it can be each of these. `{:which_room, names}`: there is a voice device in each of these. `{:which_days, alarm}`:
     this one repeats, and the person can mean only its next day. `{:only_these_days, alarm, each}`: it can get these days in the place of
     its own ones, or beside them. `{:for_good, alarms}`: these repeat and would go, except on some single days. The person can also mean
@@ -121,7 +123,8 @@ defmodule Orac.Alarms do
           | {:snoozed, seconds :: pos_integer(), room :: String.t() | nil, [note()]}
           | {:stopped, again? :: boolean(), next :: shown() | nil}
           | {:nothing_rings, [shown(), ...]}
-          | {:rings_on, room :: String.t() | nil, nil | :not_again | (seconds :: pos_integer())}
+          | {:rings_on, room :: String.t() | nil, after_it()}
+          | {:perhaps_rings, room :: String.t() | nil, after_it(), [shown()]}
           | {:which, [shown(), ...]}
           | {:which_room, [String.t(), ...]}
           | {:which_days, shown()}
@@ -131,6 +134,8 @@ defmodule Orac.Alarms do
           | {:not_there, [shown(), ...]}
           | :none
           | {:error, trouble()}
+
+  @type after_it :: nil | :not_again | (seconds :: pos_integer())
 
   @typedoc """
   - `:away`: the device does not answer now. `:gone`: Home Assistant does not have it any more.
@@ -835,14 +840,25 @@ defmodule Orac.Alarms do
 
   # A timer rings too, and "Stop the alarm" can be for that one. So this takes away nothing that is still to ring.
   defp nothing_to_stop(wish, home) do
-    elsewhere = if wish.room == nil, do: Enum.find(home.bells, &Home.rings?(&1, home))
+    elsewhere = if wish.room == nil, do: home.bells, else: []
     set = wish |> Home.place(home) |> Home.in_place(home)
 
     cond do
-      elsewhere != nil -> {:rings_on, Home.name(elsewhere.room, home), nil}
+      rings = still_rings(elsewhere, nil, set, home) -> rings
       home.alarms == [] -> :none
       set == [] -> {:not_there, Home.shown(home.alarms, home)}
       true -> {:nothing_rings, Home.shown(set, home)}
+    end
+  end
+
+  # The first one of these that still rings, or else one of which nobody knows it. `set` are the alarms that are set there.
+  defp still_rings(bells, then, set, home) do
+    how = Enum.group_by(bells, &Home.rings(&1, home), &Home.name(&1.room, home))
+
+    case how do
+      %{yes: [room | _others]} -> {:rings_on, room, then}
+      %{perhaps: [room | _others]} -> {:perhaps_rings, room, then, Home.shown(set, home)}
+      _none_rings -> nil
     end
   end
 
@@ -859,14 +875,9 @@ defmodule Orac.Alarms do
       soon != [] and (theirs? or wish.do == :cancel) ->
         with {:ok, now} <- Home.keep(soon, [], home) do
           cond do
-            Home.rings?(bell, Home.look(now)) ->
-              {:rings_on, Home.name(bell.room, now), :not_again}
-
-            theirs? ->
-              stopped(bell, wish, home, now)
-
-            true ->
-              cancelled(soon, [], home, now)
+            rings = still_rings([bell], :not_again, [], Home.look(now)) -> rings
+            theirs? -> stopped(bell, wish, home, now)
+            true -> cancelled(soon, [], home, now)
           end
         else
           nothing_changed -> or_ask(nothing_changed, soon, wish, home)
@@ -893,7 +904,7 @@ defmodule Orac.Alarms do
     set = if bell.soon == [], do: Home.in_place(bell, home), else: bell.soon
 
     cond do
-      Home.rings?(bell, home) -> {:rings_on, Home.name(bell.room, home), nil}
+      rings = still_rings([bell], nil, set, home) -> rings
       set == [] -> {:stopped, false, nil}
       true -> {:nothing_rings, Home.shown(set, home)}
     end
@@ -944,11 +955,8 @@ defmodule Orac.Alarms do
 
   # With a note, nobody knows whether it still rings, or nobody hears it. So the note says more.
   defp snoozed(bell, again, seconds, home) do
-    room = Home.name(bell.room, home)
     notes = Home.of_its_device(again, home)
-
-    if notes == [] and Home.rings?(bell, home),
-      do: {:rings_on, room, seconds},
-      else: {:snoozed, seconds, room, notes}
+    rings = if notes == [], do: still_rings([bell], seconds, [], home)
+    rings || {:snoozed, seconds, Home.name(bell.room, home), notes}
   end
 end

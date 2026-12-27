@@ -1250,7 +1250,7 @@ defmodule Orac.ChatTest do
       assert [
                %{
                  content:
-                   ~s(Tell the person this in your own words: "It rings until somebody stops it at the voice device in The Den.")
+                   ~s(Tell the person this in your own words: "If it still rings, stop it at the voice device in The Den.")
                }
              ] = results(asked())
     end
