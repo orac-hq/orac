@@ -769,6 +769,7 @@ defmodule Orac.VoiceTest do
 
       for {text, minutes, answer} <- [
             {"I need more sleep", 1_440, "It rings again in nine minutes."},
+            {"Oh no, twenty more minutes", 1_440, "It rings again in nine minutes."},
             {"Oh no, twenty more minutes", 20, "It rings again in 20 minutes."}
           ] do
         hear(context, text)
@@ -1760,6 +1761,10 @@ defmodule Orac.VoiceTest do
       gives_weather()
       answers(asked(), "Yes, until nine.")
       assert heard() == {:says, "Yes, until nine."}
+
+      hear(context, "Will it rain later today?")
+      answers(asked(), "No, it stays dry today.")
+      assert heard() == {:says, "No, it stays dry today."}
       assert Alarms.Server.book(context.alarms).alarms == []
     end
 
