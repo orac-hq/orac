@@ -1267,7 +1267,11 @@ defmodule Orac.Chat.Prompt do
   defp words({:pushed, state}) when state in [:off, :failed],
     do: "Pushed. A part of it does not answer now. A look at the rooms shows which one."
 
-  defp words({:pushed, _no_change}),
+  # Nothing in it reports to the app, eg a player that only a hub knows.
+  defp words({:pushed, nil}),
+    do: "Pushed. Nothing in it says whether it is on, so the app does not know that."
+
+  defp words({:pushed, :on}),
     do:
       "Pushed. It was like that already, so the app only sent the TV its key once more, in case it was not."
 

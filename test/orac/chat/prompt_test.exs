@@ -978,6 +978,15 @@ defmodule Orac.Chat.PromptTest do
              "Pushed. A part of it does not answer now. A look at the rooms shows which one."
   end
 
+  test "failure: it hears that the app does not know whether an activity is on" do
+    for medium <- [:page, :voice] do
+      assert result({:pushed, nil}, medium).content ==
+               "Pushed. Nothing in it says whether it is on, so the app does not know that."
+
+      assert result({:pushed, :on}, medium).content =~ "Pushed. It was like that already"
+    end
+  end
+
   test "success: with each message, Claude hears what it can expect of each room", %{test: test} do
     house = start_house(test, rooms: [snug([:roku])])
 
