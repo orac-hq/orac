@@ -116,18 +116,27 @@ defmodule Orac.HomeAssistant.AllowedTest do
   end
 
   describe "a question" do
+    # As it stands in the code: `ask.("get_states", …)`, `ask(link, "camera/webrtc/get_client_config", …)`, or a change as
+    # `{"config/entity_registry/update", …}`.
+    @asked ~r/(?|\bask\.\(\s*"([^"]+)"|\bask\(\s*[^"\s][^"\n]*,\s*"([a-z][^"]+)"|\{"(config\/[^"]+)")/
+
+    # These two go past the list, and neither of them changes anything: how to get the picture of a camera, which goes to the link of
+    # its own house, and who somebody is, with the login of that person.
+    @past_the_list ["camera/webrtc/get_client_config", "auth/current_user"]
+
     test "success: each one that the code of Orac has is on the list" do
       asked =
         for file <- Path.wildcard("lib/**/*.ex"),
             text = File.read!(file),
-            [_all, type] <- Regex.scan(~r/(?|\bask\.\(\s*"([^"]+)"|\{"(config\/[^"]+)")/, text),
+            [_all, type] <- Regex.scan(@asked, text),
             uniq: true,
             do: type
 
-      for type <- ["config/entity_registry/list", "config/entity_registry/update"],
-          do: assert(type in asked)
+      seen = ["config/entity_registry/list", "config/entity_registry/update" | @past_the_list]
+      for type <- seen, do: assert(type in asked)
 
-      for type <- asked -- ["call_service"], do: assert({type, question?(type)} == {type, true})
+      for type <- asked -- ["call_service" | @past_the_list],
+          do: assert({type, question?(type)} == {type, true})
     end
 
     test "success: it can have the fields that Orac gives" do
