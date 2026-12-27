@@ -201,6 +201,13 @@ defmodule Orac.House.Plan do
   def tiles_on_a_page(plans),
     do: for(plan <- plans, {:tile, id, _word} <- List.flatten(plan.panel.rows), do: id)
 
+  @doc """
+  The ids of all that these rooms can have a tile for. An activity that can do nothing has none, and neither has a thing that a
+  person hides.
+  """
+  @spec with_a_tile([t()]) :: [String.t()]
+  def with_a_tile(plans), do: Enum.flat_map(plans, &(ids(&1.tiles) ++ ids(&1.devices)))
+
   # The devices that a room can need: its own, and those of each other room that a line here names, eg for the sound.
   defp used(place, things) do
     remotes = for %{remote: id} <- place.activities, do: id

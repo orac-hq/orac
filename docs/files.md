@@ -18,7 +18,7 @@ While you write, you see what the text makes, eg the remote of a TV. It is below
 
 - **A mistake** is at the top of the page. Push it, and its file opens at that line. The cog has a red mark until no file has a mistake any more.
 - **`Fix it`** comes with a message when Orac knows the right line. It writes that line into the text, and you push `Save`.
-- **A darker tile** is a thing that no other page shows. Open it, and push `Show it` and then `Save`. If it has no `Show it`, a line is wrong or missing.
+- **A darker tile** is a thing that no other page shows. Open it, and push `Show it` and then `Save`. If it has no `Show it`, look at the page of its room: a whole room can be hidden too. If that page has none either, a line is wrong or missing.
 - **`Delete`** takes the file away. If the thing has an area in Home Assistant, Orac then makes a new file, and you can start again.
 - **`Where is Reading Lamp?`** is at the end of the page when the file and Home Assistant have that lamp in two rooms. Push the right room, and both have it there.
 

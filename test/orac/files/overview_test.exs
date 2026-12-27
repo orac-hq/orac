@@ -287,15 +287,31 @@ defmodule Orac.Files.OverviewTest do
       assert show(files, "home/lamp") == {"home/home.orac", "Tree, Lamp\n", []}
     end
 
-    # Nobody has said what is in this plug. So the activity has no step that Orac can do, and no tile.
-    test "failure: no word brings back an activity that can do nothing, beside a panel with only rooms" do
+    test "failure: in a hidden room, no change of its own file brings a hidden thing back" do
       files = %{
-        "home/loft/plug.device" => "entity: switch.plug\n",
-        "home/activities/evening.activity" => "start:\n  - loft/plug: On\n",
-        "home/home.orac" => "Loft\n"
+        "home/den/den.room" => "show: no",
+        "home/den/roku.device" => @roku <> "show: no\n"
       }
 
-      assert %{"home/evening" => %{place: :no_page, show_it: nil}} = things(files)
+      assert %{"home/den/roku" => %{place: :hidden, show_it: nil}} = things(files)
+    end
+
+    # Nobody has said what is in this plug. So the activity has no step that Orac can do, and no tile.
+    test "failure: no word on a panel brings back an activity that can do nothing" do
+      for {place, panel} <- [
+            {"home", %{"home/home.orac" => "Loft\n"}},
+            {"home", %{"home/home.orac" => "Loft\nloft/lamp\n"}},
+            {"home/loft", %{"home/loft/loft.orac" => "Lamp\n"}}
+          ] do
+        files = %{
+          "home/loft/lamp.device" => @lamp,
+          "home/loft/plug.device" => "entity: switch.plug\n",
+          (place <> "/activities/evening.activity") => "start:\n  - loft/plug: On\n"
+        }
+
+        evening = things(Map.merge(files, panel))[place <> "/evening"]
+        assert {panel, evening.place, evening.show_it} == {panel, :no_page, nil}
+      end
     end
 
     test "invariant: a thing on a page has nothing to show" do

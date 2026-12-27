@@ -121,6 +121,7 @@ defmodule Orac.Files.Overview do
       names: names,
       all: Enum.flat_map(places, &things/1),
       tiles: Plan.tiles_on_a_page(plans),
+      with_a_tile: Plan.with_a_tile(plans),
       nowhere: Plan.on_no_page(plans),
       unused: Plan.not_yet(house)
     }
@@ -198,14 +199,15 @@ defmodule Orac.Files.Overview do
   defp gone?(entities, names),
     do: entities != [] and not Enum.any?(entities, &Entities.there?(names, &1))
 
-  defp show_it(:hidden, source, _place, _about), do: with_show(source)
+  # In a hidden room, only the file of the room brings something back.
+  defp show_it(:hidden, source, %{show?: true}, _about), do: with_show(source)
 
   defp show_it(:no_page, %{id: id}, place, about) do
     words = Place.words(place, about.all)
     word = Panel.word({:tile, id, nil}, words)
     panel = Enum.find(about.sources, &(&1.kind == :panel and &1.id == place.id))
 
-    with true <- panel != nil and word != nil,
+    with true <- id in about.with_a_tile and panel != nil and word != nil,
          "" <> text <- with_word(place, panel.text, word, words) do
       change(panel, text)
     else
