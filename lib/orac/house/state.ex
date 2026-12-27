@@ -543,7 +543,7 @@ defmodule Orac.House.State do
   # Claude asks for each of them too.
   defp both_ask(state, plan, controls) do
     asks = asks(state, plan, controls)
-    {asks, Enum.filter(controls.has, &(&1 in asks or &1 in controls.claude_asks))}
+    {asks, Enum.filter(controls.has, &(&1 in asks or &1 in controls.off_keys))}
   end
 
   defp key_of_room(state, plan, of, key) do

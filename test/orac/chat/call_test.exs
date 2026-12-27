@@ -287,6 +287,29 @@ defmodule Orac.Chat.CallTest do
     end
   end
 
+  # The volume keys of a TV go to its speaker. So the file of that one says whether they ask.
+  test "success: before a Mute, Claude asks where the page does, and nowhere else" do
+    tv = "type: samsung-tv\nentity: media_player.snug_samsung_tv\nsound: speaker\n"
+    speaker = "type: speaker\nentity: media_player.den\n"
+
+    reports =
+      snug_reports(:samsung_tv, "on") ++ [{"media_player.den", television_report(30, false)}]
+
+    for {of_tv, of_speaker, asks} <- [{"ask: Mute", "", []}, {"", "ask: Mute", [:mute]}] do
+      files = %{
+        "home/den/tv.device" => tv <> of_tv,
+        "home/den/speaker.device" => speaker <> of_speaker
+      }
+
+      [den] = plans(files)
+      room = room(reports, den)
+      input = %{"room" => room.id, "device" => "home/den/tv", "keys" => ["mute"]}
+      mute = read("press_keys", input, [room])
+      assert {of_tv, mute.device.asks} == {of_tv, asks}
+      assert {of_tv, Call.asks?(mute, {:page, room.id})} == {of_tv, asks != []}
+    end
+  end
+
   test "invariant: after words of others, each change of a timer that is there needs a yes by voice, and there are none at a page" do
     how_long = &if(&1 in ~w(start add take_off change_to), do: %{"minutes" => 5}, else: %{})
 

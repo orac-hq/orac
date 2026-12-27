@@ -318,10 +318,12 @@ defmodule Orac.House.Tiles do
 
   # An activity can turn one thing off and start another. Then a person who asks Claude for it gets it at once.
   defp only_off?(keys) do
-    Enum.all?(keys, fn {one, key} ->
-      key in Type.asks(one.device.type) and not Appliance.turns_on?(one, key)
+    Enum.all?(keys, fn {one, key} = step ->
+      turns_off?(step) and not Appliance.turns_on?(one, key)
     end)
   end
+
+  defp turns_off?({one, key}), do: Type.turns_off?(one.device.type, key)
 
   # A second push is what a person does when nothing happens, so it goes out while the activity is on its way. But a second
   # key for off can turn a TV on.

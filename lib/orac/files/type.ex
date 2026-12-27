@@ -415,19 +415,17 @@ defmodule Orac.Files.Type do
   def asks_first?(%{ask: ask}, key), do: key in ask
 
   @doc """
-  The keys that Claude presses only after a person said yes: those that can turn the thing off, and those after `ask`.
+  Whether this key can turn the thing off.
 
-  Orac does not know a key that only a file has. So the command of such a key says whether it can turn the thing off.
+  Orac does not know a key that only a file has. So the command of such a key says it, eg `KEY_POWEROFF`, `PowerToggle` or `Standby`.
   """
-  @spec asks(t()) :: [Key.t() | String.t()]
-  def asks(%{keys: keys} = type),
-    do: for(%{key: key} = one <- keys, asks_first?(type, key) or turns_off?(one), do: key)
+  @spec turns_off?(t(), Key.t() | String.t()) :: boolean()
+  def turns_off?(_type, key) when is_atom(key), do: Key.turns_off?(key)
 
-  defp turns_off?(%{key: key}) when is_atom(key), do: Key.turns_off?(key)
+  def turns_off?(%{keys: keys}, key) do
+    commands =
+      for %{key: ^key} = one <- keys, "" <> command <- [one.command, one.by_hub], do: command
 
-  # Eg `KEY_POWEROFF`, `PowerToggle` or `Standby`.
-  defp turns_off?(%{command: command, by_hub: by_hub}) do
-    commands = for "" <> command <- [command, by_hub], do: command
     Enum.any?(commands, &(&1 =~ ~r/power|off|standby|sleep|suspend/i))
   end
 

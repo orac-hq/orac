@@ -32,19 +32,19 @@ defmodule Orac.House.Controls do
     wake_keys: [],
     answers: [],
     asks: [],
-    claude_asks: [],
+    off_keys: [],
     asleep: [],
     words: %{},
     panel: %Panel{rows: []}
   ]
 
   @typedoc """
-  `uses` says what each key does, and `has` has the keys in the order for a screen. `is`, `asks`, `claude_asks`, `words` and
-  `panel` are those of `Orac.House.Device`. `level` is the entity that reports the level of the sound, and `player` is the one
-  that says what the device plays. `answers` is what answers for a device, as `Orac.House.Appliance.answers/1` says. `asleep`
-  is what has to be so while a device is off. It is empty for a device with no report. `wake_keys` can turn a device on, or the one
-  that gets the keys of an activity, and `on` is what has to be so while it is on. `Orac.House.Appliance` says both. `keyboard` is
-  how a text goes to an activity.
+  `uses` says what each key does, and `has` has the keys in the order for a screen. `is`, `asks`, `words` and `panel` are those of
+  `Orac.House.Device`. `level` is the entity that reports the level of the sound, and `player` is the one that says what the device
+  plays. `answers` is what answers for a device, as `Orac.House.Appliance.answers/1` says. `asleep` is what has to be so while a
+  device is off. It is empty for a device with no report. `wake_keys` can turn a device on, or the one that gets the keys of an
+  activity, and `on` is what has to be so while it is on. `Orac.House.Appliance` says both. `off_keys` can turn it off.
+  `keyboard` is how a text goes to an activity.
   """
   @type t :: %__MODULE__{
           id: String.t(),
@@ -56,7 +56,7 @@ defmodule Orac.House.Controls do
           player: String.t() | nil,
           answers: [String.t()],
           asks: [Key.t() | String.t()],
-          claude_asks: [Key.t() | String.t()],
+          off_keys: [Key.t() | String.t()],
           asleep: [Appliance.condition()],
           wake_keys: [Key.t() | String.t()],
           on: [Appliance.condition()] | nil,
@@ -229,7 +229,7 @@ defmodule Orac.House.Controls do
       uses: uses,
       has: has,
       asks: asks,
-      claude_asks: Enum.filter(has, &(&1 in asks or &1 in Type.asks(type))),
+      off_keys: Enum.filter(has, &Type.turns_off?(type, &1)),
       words: words,
       panel: panel
     }

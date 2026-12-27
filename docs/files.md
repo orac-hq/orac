@@ -143,7 +143,7 @@ All of this is YAML, so other programs can read it too. A panel (`.orac`) is the
 | `without`   | one word, or several with commas     | What to leave out.                                                                                                                    |
 | `keys`      | lines below it, eg `HDMI 1: TV Box`  | Keys to add: first the word on the page, then the command that the device knows. Beside a `hub`, it is a command of the hub.          |
 | `inputs`    | lines below it, eg `HDMI 1: TV Box`  | Inputs to add, in the same way.                                                                                                       |
-| `sound`     | a word or a name                     | The device that its sound comes from. The volume keys go there.                                                                       |
+| `sound`     | a word or a name                     | The device that its sound comes from. The volume keys go there, and they ask first when its own file says so.                         |
 | `input`     | a word or a name                     | For a player: the input of the TV that it is plugged into.                                                                            |
 | `ask`       | one word, or several with commas     | The keys that ask first, for a hand, for Claude and for a voice, eg `Off` for a freezer. With `no`, a plug goes off with no question. |
 | `all`       | a word or a name                     | For a group: everything of one type.                                                                                                  |

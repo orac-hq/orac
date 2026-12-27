@@ -180,7 +180,7 @@ defmodule Orac.House.ControlsTest do
     end
 
     # The Radio has two keys that only its file has.
-    test "success: a key asks where the file says so, and Claude asks before one that can turn it off too" do
+    test "success: a key asks where the file says so, and the command of a new key says whether it can turn it off" do
       [attic] =
         plans(%{
           "home/attic/radio.device" => """
@@ -198,10 +198,10 @@ defmodule Orac.House.ControlsTest do
 
       radio = device(attic, "home/attic/radio")
       assert radio.asks == [:record]
-      assert Enum.sort(radio.claude_asks) == [:power_off, :record, :sleep, "Sleep now"]
+      assert Enum.sort(radio.off_keys) == [:power_off, :sleep, "Sleep now"]
       assert [listen] = attic.activities
       assert listen.asks == [:record]
-      assert Enum.sort(listen.claude_asks) == [:record, "Sleep now"]
+      assert listen.off_keys == ["Sleep now"]
     end
 
     test "success: with Power after ask, On and Off of a TV ask too, as those of a lamp do" do
