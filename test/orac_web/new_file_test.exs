@@ -109,7 +109,7 @@ defmodule OracWeb.NewFileTest do
 
     test "success: it starts with the name that it has there, and with no path", context do
       open = start(context, "home/loft", "camera")
-      assert %{what: {:camera, "home/loft", "Door"}, path: nil} = open
+      assert %{what: {:camera, "home/loft", "Loft Door"}, path: nil} = open
       assert open.text == "type: camera\nentity: camera.loft_door\n"
 
       assert %{name: "New camera", room: "Loft", kind: :device, files: []} =

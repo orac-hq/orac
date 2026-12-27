@@ -115,7 +115,7 @@ defmodule Orac.EditorExampleTest do
     new = {:camera, "home/kitchen", name}
     ask = fn _plans -> {:ok, %{"camera.window" => %{state: "idle", attributes: %{}}}} end
     assert {:ok, check} = Editor.check(new, text, context.files, context.house, ask)
-    assert {check.mistakes, shown(check)} == {[], {"home/kitchen", "Window"}}
+    assert {check.mistakes, shown(check)} == {[], {"home/kitchen", "Kitchen Window"}}
   end
 
   test "success: once somebody has saved the file, there is no such text any more", context do

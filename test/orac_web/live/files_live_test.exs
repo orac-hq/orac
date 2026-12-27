@@ -766,7 +766,7 @@ defmodule OracWeb.FilesLiveTest do
   describe "a new camera" do
     @new_camera @panel <> "?new=camera"
     @camera_text "type: camera\nentity: camera.loft_door\n"
-    @camera "home/loft/door.device"
+    @camera "home/loft/loft-door.device"
 
     setup %{conn: conn, files: files} do
       camera = %{"camera.loft_door" => %{state: "idle", attributes: %{}}}
@@ -783,14 +783,14 @@ defmodule OracWeb.FilesLiveTest do
          context do
       %{page: page, folder: folder} = context
       assert has_element?(page, "#file-owner", "New camera")
-      assert has_element?(page, ".its-name[value=Door]")
+      assert has_element?(page, ".its-name[value='Loft Door']")
       assert text(page, ".file-text textarea") == @camera_text
-      assert page |> checked() |> has_element?("#preview .tile", "Door")
+      assert page |> checked() |> has_element?("#preview .tile", "Loft Door")
 
       page |> element("#save:not([disabled])") |> render_click()
-      assert on_the_disk(folder)[@camera] == @camera_text
+      assert on_the_disk(folder)[@camera] == "name: Loft Door\n" <> @camera_text
       assert_patch(page, "/files/" <> @camera)
-      assert has_element?(page, "#file-owner", "Door")
+      assert has_element?(page, "#file-owner", "Loft Door")
       assert has_element?(page, "#save[disabled]")
       refute context.conn |> open(@panel) |> has_element?("#new-camera")
     end
@@ -821,7 +821,7 @@ defmodule OracWeb.FilesLiveTest do
       click(page, "#to-room")
       assert asked(page) == "Save this camera?"
       page |> element("#ask-yes", "Save") |> render_click()
-      assert on_the_disk(folder)["home/loft/way-in.device"] == @camera_text
+      assert on_the_disk(folder)["home/loft/way-in.device"] == "name: Way In\n" <> @camera_text
     end
 
     test "success: with No, the name goes too, also for the browser", context do
@@ -829,7 +829,7 @@ defmodule OracWeb.FilesLiveTest do
       say(page, "type", @new_camera, %{text: @camera_text, name: "Way In"})
       click(page, "#to-room")
       click(page, "#ask-no")
-      assert_push_event(page, "text", %{path: @new_camera, name: "Door", unsaved: false})
+      assert_push_event(page, "text", %{path: @new_camera, name: "Loft Door", unsaved: false})
       assert on_the_disk(folder) == @files
     end
 

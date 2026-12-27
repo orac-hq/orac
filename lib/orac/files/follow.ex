@@ -219,7 +219,7 @@ defmodule Orac.Files.Follow do
   A camera belongs to the room of its area. One in no area can go into each room. Many cameras have an entity for each of their streams,
   eg a small and a sharp one. A file with one of them is enough for the whole camera.
 
-  Its name is that of the device, without the name of the room. Those of the entities say the stream, eg `Low resolution`.
+  Its name is the whole one of the device, eg `Loft Door`. Those of the entities say the stream, eg `Low resolution`.
   """
   @spec new_camera(Files.files(), Inventory.t(), Memory.t(), room :: Files.Place.t()) ::
           new_camera() | nil
@@ -255,9 +255,10 @@ defmodule Orac.Files.Follow do
     end
   end
 
+  # A name with nothing but that of its room says nothing of a camera.
   defp name_of_a_camera(%{device_name: device, name: name}, rooms) do
-    short = Word.in_room(device || name, rooms)
-    if Word.slug(short) == "", do: "Camera", else: short
+    name = device || name
+    if name |> Word.in_room(rooms) |> Word.slug() == "", do: "Camera", else: name
   end
 
   # The same name with a number when the room has it already, eg `Camera 2`.

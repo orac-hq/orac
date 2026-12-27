@@ -406,11 +406,13 @@ defmodule Orac.Editor do
     end)
   end
 
-  # Capitals inside a word do not come back from the name of a file, and neither does a sign.
+  # Capitals inside a word do not come back from the name of a file, and neither does a sign. And with no such line, a camera has the name of
+  # its entity in Home Assistant, eg with the word for a stream in it.
   defp with_name({kind, _place, name}, text) when kind in [:group, :activity, :camera] do
     {fields, _wrong} = Fields.read(if(kind == :activity, do: :activity, else: :device), text)
+    comes_back? = kind != :camera and Word.title(Word.slug(name)) == String.trim(name)
 
-    if match?(%{name: _own}, fields) or Word.title(Word.slug(name)) == String.trim(name),
+    if match?(%{name: _own}, fields) or comes_back?,
       do: text,
       else: Text.line("name", name) <> text
   end

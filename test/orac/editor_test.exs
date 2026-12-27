@@ -286,21 +286,22 @@ defmodule Orac.EditorTest do
     test "success: it has the name of its device, and its text has each of its pictures",
          context do
       text = "type: camera\nentity: camera.door_small\n# entity: camera.door_sharp\n"
-      assert offers(context.files, [@small, @sharp]) == {"Door", text}
+      assert offers(context.files, [@small, @sharp]) == {"Loft Door", text}
     end
 
     test "success: one that is no stream of it comes first, and a hidden one is not there",
          context do
       whole = thing("camera.door", "Loft Door", "loft", [main?: true] ++ @door)
       text = "type: camera\nentity: camera.door\n# entity: camera.door_small\n"
-      assert offers(context.files, [@small, %{@sharp | used?: false}, whole]) == {"Door", text}
+      things = [@small, %{@sharp | used?: false}, whole]
+      assert offers(context.files, things) == {"Loft Door", text}
     end
 
     for {what, device, name} <- [
-          {"the name that a person has given it", nil, "Door Small"},
+          {"that a person has given it", nil, "Loft Door Small"},
           {"with nothing but the name of the room", "Loft", "Camera"},
           {"with no letters", "!?", "Camera"},
-          {"that something in the room has already", "Loft lamp", "Lamp 2"}
+          {"that something in the room has already", "Lamp", "Lamp 2"}
         ] do
       test "success: a name #{what} becomes #{name}", %{files: files} do
         assert {unquote(name), "type: camera\n" <> _entity} =
@@ -311,23 +312,34 @@ defmodule Orac.EditorTest do
     test "success: the room can have another name than its area", context do
       write(context.folder, "home/Loft/Loft.room", "name: Up\narea: Loft\n")
       pass(context.files)
-      assert {"Door", _text} = offers(context.files, [@small])
-      assert {"Door", _text} = offers(context.files, [%{@small | device_name: "Up Door"}])
+
+      for name <- ["Loft", "Up"],
+          do: assert({"Camera", _} = offers(context.files, [%{@small | device_name: name}]))
     end
 
     test "success: once a file has one of its pictures, the next camera comes", %{files: files} do
       garden = thing("camera.garden", "Garden", "loft")
       desk = thing("light.desk", "Desk", "loft")
       text = "type: camera\nentity: camera.garden\n"
-      assert {"Door", of_the_door} = offers(files, [desk, @small, @sharp, garden])
+      assert {"Loft Door", of_the_door} = offers(files, [desk, @small, @sharp, garden])
       refute of_the_door =~ "garden"
       other = "type: camera\nentity: camera.door_sharp\n"
       door = {:camera, "home/loft", "Door"}
       assert {:ok, _file} = Editor.save(@admin, door, other, nil, files)
       assert Editor.example({:camera, "home/loft"}, files) == {"Garden", text}
       garden = {:camera, "home/loft", "Garden"}
-      assert {:ok, %{text: ^text}} = Editor.save(@admin, garden, text, nil, files)
+      assert {:ok, _file} = Editor.save(@admin, garden, text, nil, files)
       assert Editor.example({:camera, "home/loft"}, files) == nil
+    end
+
+    # Its page shows the name of the device. With no line for it, the tile would have the one of the stream.
+    test "success: its tile has the name that its page shows", %{files: files} do
+      {name, text} = offers(files, [%{@small | device_name: "Way In"}])
+      new = {:camera, "home/loft", name}
+      assert {:ok, %{text: saved}} = Editor.save(@admin, new, text, nil, files)
+      assert saved == "name: Way In\n" <> text
+      names = for %{things: things} <- Editor.all(files).places, %{name: name} <- things, do: name
+      assert "Way In" in names
     end
 
     test "success: one with an area is only for that room, and one with none is for each",
@@ -337,7 +349,7 @@ defmodule Orac.EditorTest do
       pass(files)
       assert offers(files, [@small], "home/den") == nil
       assert {"Loft Door", _text} = offers(files, [%{@small | area: nil}], "home/den")
-      assert {"Door", _text} = offers(files, [%{@small | area: nil}], "home/loft")
+      assert {"Loft Door", _text} = offers(files, [%{@small | area: nil}], "home/loft")
     end
 
     test "failure: the whole house has none, and neither has a room that is not there", context do
