@@ -11,7 +11,8 @@ defmodule Orac.Chat.PromptTest do
     zone: "Europe/London",
     country: "GB",
     stopped?: false,
-    untold: []
+    untold: [],
+    not_set_up: 0
   }
 
   # All that can go wrong with a timer.
@@ -79,15 +80,47 @@ defmodule Orac.Chat.PromptTest do
       end
     end
 
+    test "success: Claude can say how a new device or a camera comes into the app, and who does what for that" do
+      for medium <- [:page, :voice],
+          words <- [
+            "has to be in Home Assistant first. Then it comes into the app by itself.",
+            "Its name and its room come from there too, so when a person changes one of them there, the app follows.",
+            ~s(There, "Not set up yet" is one key with the names of all that wait.),
+            ~s(an administrator puts it into its room on the page Files, with "New camera".),
+            "You never see a camera, or whether there is one.",
+            ~s(Only an administrator of Home Assistant sees "Not set up yet" and the page Files)
+          ],
+          do: assert(in_one_line(medium) =~ words)
+    end
+
+    # In Docker, Orac is in no sidebar.
+    test "success: Claude names the way to the questions that this installation has" do
+      docker = "with /files at its end, and sign in there."
+
+      for medium <- [:page, :voice],
+          {sign_in?, its_way, other_way} <- [
+            {true, docker, "sidebar"},
+            {false, "sidebar", "/files"}
+          ] do
+        words = in_one_line(medium, sign_in?)
+        assert words =~ its_way
+        refute words =~ other_way
+      end
+    end
+
     # The API then has it in its cache for the next conversation too.
     test "invariant: this stays the same whatever happens in the rooms", %{on: on, off: off} do
       assert on != off
       assert Prompt.system(on, :page) == Prompt.system(off, :page)
     end
 
-    # Claude could say such a name to the person.
+    # Claude could say such a name to the person. Only for a new device or a camera do they need the one of Home Assistant.
     test "invariant: the systems behind the rooms have no name there", %{on: rooms} do
       for medium <- [:page, :voice] do
+        [before, about_a_new_device] =
+          rooms |> Prompt.system(medium) |> String.split("- You cannot add a device")
+
+        [_the_way, after_it] = String.split(about_a_new_device, "- You cannot press a button")
         look = result({:rooms, rooms}, medium)
         no_weather = for why <- [:none, :no_answer], do: result({:weather, {:error, why}}, medium)
         no_search = result({:searched, {:error, :other}}, medium)
@@ -98,7 +131,7 @@ defmodule Orac.Chat.PromptTest do
         tools = Jason.encode!(Prompt.tools(medium))
 
         for text <-
-              [Prompt.system(rooms, medium), Prompt.search(medium, @moment), tools, house] ++
+              [before, after_it, Prompt.search(medium, @moment), tools, house] ++
                 Enum.map(
                   [look, no_search] ++ no_weather ++ no_list ++ no_timer ++ no_alarm,
                   & &1.content
@@ -257,7 +290,8 @@ defmodule Orac.Chat.PromptTest do
     assert voice =~ "first call for the list, with more_to_answer: true, to see its time."
   end
 
-  defp in_one_line(medium), do: [] |> Prompt.system(medium) |> String.replace(~r/\s+/, " ")
+  defp in_one_line(medium, sign_in? \\ false),
+    do: [] |> Prompt.system(medium, sign_in?) |> String.replace(~r/\s+/, " ")
 
   describe "the time" do
     test "success: each message begins with the day, the time, the time zone and the country" do
@@ -296,6 +330,19 @@ defmodule Orac.Chat.PromptTest do
                message([], {:page, nil}, %{@moment | country: nil, zone: "UTC+01:00"})
 
       assert clock == "It is Tuesday, 3 February 2026, 20:00, in the time zone UTC+01:00."
+    end
+
+    test "success: while devices wait for a person, the message ends with how many" do
+      for {number, told} <- [
+            {0, []},
+            {1, ["One device is not set up yet."]},
+            {12, ["12 devices are not set up yet."]}
+          ] do
+        assert [_house, _clock, _where | rest] =
+                 message([], {:page, nil}, %{@moment | not_set_up: number})
+
+        assert rest == told ++ ["</house>"]
+      end
     end
 
     # Else a person gets a time that is hours away from the one on their wall.

@@ -60,7 +60,19 @@ defmodule Orac.Chat.Server do
 
   require Logger
 
-  alias Orac.{Alarms, Chat, Clock, HomeAssistant, House, ShoppingList, Timers, Weather}
+  alias Orac.{
+    Alarms,
+    Chat,
+    Clock,
+    Files,
+    HomeAssistant,
+    House,
+    SetUp,
+    ShoppingList,
+    Timers,
+    Weather
+  }
+
   alias Orac.Chat.{AfterARing, AlarmWords, Aloud, Call, OnlyWords, Order, Prompt, Reply, Search}
   alias Orac.Chat.{TakenBack, Turn, Words}
   alias Orac.Claude.Model
@@ -122,6 +134,7 @@ defmodule Orac.Chat.Server do
     :ask,
     :intent,
     :alarms,
+    :files,
     :system,
     :turn,
     :step,
@@ -223,6 +236,7 @@ defmodule Orac.Chat.Server do
   - `:now`: a function that gives the time by the clock of the house, as `Orac.Clock.now/0` does.
   - `:ask`: a function that asks Home Assistant something, as `Orac.HomeAssistant.ask/2` does. `:intent` is one for the timers, as
     `Orac.HomeAssistant.intent/3`. `:alarms` has the options of `Orac.Alarms.carry_out/3`.
+  - `:files`: the process of the files, as for `Orac.SetUp.all/1`.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
@@ -248,6 +262,7 @@ defmodule Orac.Chat.Server do
       ask: Keyword.get(opts, :ask, &HomeAssistant.ask/2),
       intent: Keyword.get(opts, :intent, &HomeAssistant.intent/3),
       alarms: Keyword.get(opts, :alarms, []),
+      files: Keyword.get(opts, :files, Files.Server),
       rooms: House.rooms(house)
     }
 
@@ -563,7 +578,8 @@ defmodule Orac.Chat.Server do
       zone: Clock.zone(),
       country: country,
       stopped?: state.stopped?,
-      untold: untold
+      untold: untold,
+      not_set_up: length(SetUp.all(state.files))
     }
   end
 

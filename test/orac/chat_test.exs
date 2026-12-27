@@ -2,8 +2,9 @@ defmodule Orac.ChatTest do
   use Orac.ChatCase, async: true
 
   import ExUnit.CaptureLog
+  import Orac.TestInventory, only: [thing: 3]
 
-  alias Orac.{Alarms, Clock, TestPuck}
+  alias Orac.{Alarms, Clock, TestFiles, TestPuck}
   alias Orac.Chat.Words
   alias Orac.House.Key
 
@@ -80,6 +81,29 @@ defmodule Orac.ChatTest do
              The Den: Watch TV is starting, volume 20 and muted.
              </house>
              """
+    end
+
+    @tag :tmp_dir
+    test "success: Claude hears how many devices wait for a person now, and no name of one",
+         %{house: house, tmp_dir: tmp} do
+      files = TestFiles.start(Path.join(tmp, "config"), memory: Path.join(tmp, "files.json"))
+      :ok = stop_supervised(Chat.Server)
+      chat = start_chat("lamps in no room", house: house, files: files)
+
+      heard =
+        for areas <- [[nil, nil], ["loft", nil], ["loft", "loft"]] do
+          lamps = for {area, n} <- Enum.zip(areas, 1..2), do: lamp(area, n)
+          TestFiles.hear(files, [{"loft", "Loft"}], lamps)
+          talk(chat, "How do I add my lamps?", nil)
+        end
+
+      assert for(house <- heard, do: Regex.run(~r/^.* set up.*$/m, house)) == [
+               ["2 devices are not set up yet."],
+               ["One device is not set up yet."],
+               nil
+             ]
+
+      refute Enum.join(heard) =~ "Walrus"
     end
 
     test "invariant: the conversation only grows, and what came before goes out as it was", %{
@@ -2435,6 +2459,8 @@ defmodule Orac.ChatTest do
     answers(asked(), answer)
     until(:ready)
   end
+
+  defp lamp(area, n), do: thing("light.walrus_#{n}", "Walrus #{n}", area)
 
   # Says something to Claude, and gives what Claude then hears of the rooms. Claude answers.
   defp talk(chat, text, room) do

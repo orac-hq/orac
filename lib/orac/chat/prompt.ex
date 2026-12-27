@@ -11,12 +11,14 @@ defmodule Orac.Chat.Prompt do
   Most of the words are the same for a page and for a voice assistant. What is different stands in `@page` and `@voice`,
   with the same keys.
 
-  These words never name the systems behind the rooms. Claude could say such a name to the person.
+  These words name Home Assistant only for what a person has to do there. They name no other system behind the rooms, eg no hub.
+  Claude could say such a name to the person.
   """
 
   alias Orac.{Alarms, Chat, Claude, House, ShoppingList, Timers, Weather}
   alias Orac.Chat.{AlarmCall, AlarmWords, Aloud, Call, ClockWords, Forecast, Search}
   alias Orac.Chat.{TimerWords, Words}
+  alias Orac.HomeAssistant.SignIn
   alias Orac.House.{Key, Light, Playing, Room, State, Tile}
 
   @typedoc """
@@ -88,14 +90,15 @@ defmodule Orac.Chat.Prompt do
   When a message comes, and where the house is: the time by the clock of the house, the time zone of that clock, and the
   country, or `nil`. No town goes out. With no time zone, the time is in UTC, because Orac does not know the one of the house.
   `stopped?` says whether the person stopped the last answer. `untold` has what the app did for a sentence that the person has taken back,
-  in the words with which it begins its next answer.
+  in the words with which it begins its next answer. `not_set_up` is how many devices wait for a person, as `Orac.SetUp.all/1` has them.
   """
   @type moment :: %{
           time: NaiveDateTime.t(),
           zone: String.t() | nil,
           country: String.t() | nil,
           stopped?: boolean(),
-          untold: [String.t()]
+          untold: [String.t()],
+          not_set_up: non_neg_integer()
         }
 
   # ---- What is different at a page and by voice
@@ -345,6 +348,17 @@ defmodule Orac.Chat.Prompt do
       also for one that you know nothing of. An alarm only rings, and it says no words. So it is also what
       you have for a reminder at a time of the clock, eg "Remind me at six to feed the cat". It rings without
       the internet too.
+    - You cannot add a device or set one up. A new lamp, plug, TV, player or speaker has to be in Home
+      Assistant first. Then it comes into the app by itself. Its name and its room come from there too, so
+      when a person changes one of them there, the app follows. When a device has no room yet, or when nobody
+      has said what a plug or a switch turns on, it waits at the end of the page Rooms. There, "Not set up yet"
+      is one key with the names of all that wait. One push on it, and the app asks about all of them, one after
+      the other. The state of the rooms says how many devices wait. When it says nothing of that, none does.
+    - A camera does not come by itself. When Home Assistant has it, an administrator puts it into its room on
+      the page Files, with "New camera". You never see a camera, or whether there is one. Only Orac's app for
+      iPhone and iPad shows its picture, on a phone that an administrator has trusted.
+    - Only an administrator of Home Assistant sees "Not set up yet" and the page Files, eg the person who set
+      it up, and #{words.for_administrators}
     - You cannot press a button later, keep another list, send a message, or buy something. You remember
       nothing after this conversation. Only a person can change the files of the house. If they ask for
       something like that, say so in a few words, eg "I can't send a message."
@@ -703,12 +717,25 @@ defmodule Orac.Chat.Prompt do
   defp for_medium(:page), do: @page
   defp for_medium(:voice), do: @voice
 
-  @doc "What Claude has to know, with the things that each room has. It is for the start of a conversation."
-  @spec system([Room.t()], Call.medium()) :: String.t()
-  def system(rooms, medium),
-    do:
-      instructions(for_medium(medium)) <>
-        "\n" <> (rooms |> Enum.map_join("\n", &things/1) |> Call.names_for_claude())
+  @in_the_sidebar "only when they open the app from the sidebar of Home Assistant."
+
+  @at_its_address """
+  only in a browser where they have signed in to the app. In another browser, they open the
+    address of the app with /files at its end, and sign in there.\
+  """
+
+  @doc """
+  What Claude has to know, with the things that each room has. It is for the start of a conversation. `sign_in?` is whether a person
+  can sign in at the address of Orac. Inside Home Assistant OS they cannot, because Orac is in its sidebar.
+  """
+  @spec system([Room.t()], Call.medium(), sign_in? :: boolean()) :: String.t()
+  def system(rooms, medium, sign_in? \\ SignIn.possible?()) do
+    way = if sign_in?, do: @at_its_address, else: @in_the_sidebar
+    words = medium |> for_medium() |> Map.put(:for_administrators, way)
+
+    instructions(words) <>
+      "\n" <> (rooms |> Enum.map_join("\n", &things/1) |> Call.names_for_claude())
+  end
 
   @doc "The tools that Claude can call. `Orac.Chat.Call` reads the calls."
   @spec tools(Call.medium()) :: [map()]
@@ -723,9 +750,15 @@ defmodule Orac.Chat.Prompt do
     here = here(medium, Enum.find(rooms, &(&1.id == room_id)))
     stopped = if moment.stopped?, do: [@stopped], else: []
     before = stopped ++ taken_back(moment.untold)
-    lines = [clock(moment, medium)] ++ before ++ [here | Enum.map(rooms, &now(&1, time))]
+    states = Enum.map(rooms, &now(&1, time)) ++ not_set_up(moment.not_set_up)
+    lines = [clock(moment, medium)] ++ before ++ [here | states]
     [from_the_app(Enum.join(lines, "\n")), text(text)]
   end
+
+  # Nobody has said yet where these are, or what they are. So Claude hears only how many there are.
+  defp not_set_up(0), do: []
+  defp not_set_up(1), do: ["One device is not set up yet."]
+  defp not_set_up(number), do: ["#{number} devices are not set up yet."]
 
   defp taken_back([]), do: []
 

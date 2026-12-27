@@ -13,7 +13,8 @@ defmodule Orac.Chat.SearchTest do
     zone: "Europe/London",
     country: "GB",
     stopped?: false,
-    untold: []
+    untold: [],
+    not_set_up: 0
   }
 
   @museum %{

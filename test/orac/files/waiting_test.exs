@@ -74,6 +74,20 @@ defmodule Orac.Files.WaitingTest do
            ]
   end
 
+  # Claude hears how many things wait. So that number must not say that a home has cameras.
+  test "invariant: a camera does not wait, with a room or without one, and with a file or without one" do
+    lamp = thing("light.lamp", "Lamp", nil)
+    file = %{"home/loft/window.device" => "type: camera\nentity: camera.window\n"}
+
+    cameras = [
+      thing("camera.window", "Window", "loft"),
+      thing("camera.door", "Loft Door", "loft"),
+      thing("camera.gate", "Gate", nil)
+    ]
+
+    assert [%{entity: "light.lamp"}] = waiting(file, [lamp | cameras])
+  end
+
   # A page can ask about a thing where nobody sees its room.
   test "success: it also has all of its name, with a file and without one" do
     files = %{

@@ -29,6 +29,7 @@ With each message, this goes there:
 - the names of your house, your rooms, your activities and your devices, with the buttons of each device and the names of their files
 - what is on, how bright or how loud it is, and when it goes off by itself
 - what plays or is paused, without its title, and what does not answer
+- how many devices are not set up yet
 - the room whose page is open, or the room of the voice device
 - the time, the date, your time zone and your country
 - the key, which says whose account pays, and the internet address of your home
