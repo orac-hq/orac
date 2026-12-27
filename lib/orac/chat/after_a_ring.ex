@@ -15,7 +15,7 @@ defmodule Orac.Chat.AfterARing do
   import Orac.Chat.Sentence, only: [in_one_form: 1, without_name: 1, words: 1, yes: 0]
 
   alias Orac.Alarms
-  alias Orac.Chat.Order.Lengths
+  alias Orac.Chat.Order.{Lengths, Words}
   alias Orac.Chat.Reply
 
   @typedoc "To sleep a little longer, or to hear the alarm no more. It is `nil` when the words are about something else."
@@ -128,8 +128,9 @@ defmodule Orac.Chat.AfterARing do
 
   # ---- Something else
 
-  # "What about ten minutes?" and "Do I have time for ten more minutes?" are wishes.
-  @asks ~r/^(?:how|what|when|did|(?:were|have|do) (?:i|we|you))\b(?! (?:about|if|mind|(?:\S+ )?(?:have|need) to)\b)(?!.* time for\b)/
+  # "Why so early?", "What about ten minutes?" and "Do I have time for ten more minutes?" are wishes.
+  @asks_what Enum.join(["when" | Words.asks() -- ["why"]], "|")
+  @asks ~r/^(?:#{@asks_what}|did|(?:were|have|do) (?:i|we|you))\b(?! (?:about|if|mind|(?:\S+ )?(?:have|need) to)\b)(?!.* time for\b)/
 
   # Before a verb, these say that it does not have to happen. "Don't wake me again before nine" and "Don't wake me again so early" still ask
   # for a ring.

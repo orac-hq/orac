@@ -57,6 +57,12 @@ defmodule Orac.Chat.Order.Words do
   @down [:volume_down, :brightness_down, :temperature_down, :speed_down, :position_down]
   @play [:play, :play_pause]
 
+  # A sentence that begins with one of these asks something. With the second ones, it asks whether something is so.
+  @asks ~w(what whats which who whos whose where wheres why how hows whens) ++
+          for(is <- ~w(do does did is are was were will can should), do: "when " <> is)
+  @asks_whether ~w(is isnt are arent am was were do does did has had should shall can could will would) ++
+                  ["have you"]
+
   # A row has all words of one piece.
   @rows [
     {:nothing, Enum.join(Sentence.yes(), ", ")},
@@ -76,10 +82,7 @@ defmodule Orac.Chat.Order.Words do
     {:alone,
      "right, all right, alright, great, perfect, lovely, brilliant, excellent, good, fine, nice, cool, sure"},
     {:you, Enum.map_join(Sentence.can_you(), ", ", &"#{&1}, #{&1} possibly")},
-    {:asks,
-     "what, whats, which, who, whos, whose, where, wheres, why, how, hows, whens, when do, when does, when did, when is, when are,
-      when was, when were, when will, when can, when should, is, isnt, are, arent, am, was, were, do, does, did, has, had, have you,
-      should, shall, can, could, will, would"},
+    {:asks, Enum.join(@asks ++ @asks_whether, ", ")},
     {:tells,
      "tell, say, search, google, look up, look for, find, explain, read, show, write, give me, let me know"},
     {:turn, "turn, switch, flick, make"},
@@ -158,6 +161,14 @@ defmodule Orac.Chat.Order.Words do
   @doc "The words that people put before a name or leave out."
   @spec left_out() :: [String.t(), ...]
   def left_out, do: @left_out
+
+  @doc "The words with which a question begins, eg `\"what\"` or `\"when does\"`."
+  @spec asks() :: [String.t(), ...]
+  def asks, do: @asks
+
+  @doc "The words with which a question begins when its answer is a yes or a no, eg `\"is\"`. Some of them can begin a wish too."
+  @spec asks_whether() :: [String.t(), ...]
+  def asks_whether, do: @asks_whether
 
   @doc "The words that people put before \"alarm\" or \"timer\" when there can be only one, eg `\"this\"`."
   @spec its() :: [String.t(), ...]

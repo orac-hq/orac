@@ -174,11 +174,10 @@ defmodule Orac.Chat.Order do
   @before_a_verb "#{@beside}(?:(?:#{Enum.join(Sentence.can_you(), "|")}|#{@wish}) )?#{@beside}"
   @an_order ~r/^#{@before_a_verb}(?:#{@verbs})\b/
 
-  # With one of these, a person asks something. "Do it later", "Have it ring later" and "How about half an hour later?" are wishes.
-  @asks_whether "is|isnt|are|arent|am|was|were|did|does|has|had|should|shall"
-  @asks "#{@asks_whether}|when (?:do|does|did|is|are|was|were|will|can|should)|what|whats|whens|where|wheres|who|whos|whose|" <>
-          "which|why|how|hows"
-  @a_question ~r/^#{@beside}(?:#{@asks})\b(?! about\b)/
+  # With one of these, a person asks something. "Do it later", "Can you do it later?" and "How about half an hour later?" are wishes.
+  @can_be_a_wish ["do", "have you", "can", "could", "will", "would"]
+  @asks_whether Enum.join(Words.asks_whether() -- @can_be_a_wish, "|")
+  @a_question ~r/^#{@beside}(?:#{@asks_whether}|#{Enum.join(Words.asks(), "|")})\b(?! about\b)/
 
   # A new one begins only where an order begins. So "Turn everything on except the lamp, the heater and the TV" is one.
   @new "(?=\\s*#{@before_a_verb}(?:#{@verbs}|leave|keep|dont)\\b)"
