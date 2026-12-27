@@ -771,10 +771,12 @@ defmodule Orac.Alarms.ServerTest do
   end
 
   describe "the trial of a device" do
-    test "success: a long timer starts there and ends at once", context do
+    # When Orac cannot end it, it must not ring in the night that comes.
+    test "success: a timer of more than twelve hours starts there and ends at once", context do
       server = start(context)
       assert Server.try_out(server, "puck") == :ok
       assert_received {:intent, "HassStartTimer", %{name: name, seconds: length}, "puck"}
+      assert length > 12 * 3_600
       assert_received {:intent, "HassCancelTimer", %{name: ^name, start_seconds: ^length}, "puck"}
     end
 
