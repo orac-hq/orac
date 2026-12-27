@@ -226,6 +226,12 @@ defmodule OracWeb.TilesTest do
   end
 
   describe "the remote of a room" do
+    # A page asks this for each room after each change, and a room can have a hundred devices.
+    test "invariant: the first activity of a room says that it has one, and nobody looks at the rest" do
+      hall = with_rows(@hall, [[{:tile, "hall/watch-tv", nil}], :nobody_looks_here])
+      assert Tiles.remote?([hall], hall)
+    end
+
     test "success: it has the activities of the first row, and no device" do
       assert names(Tiles.of_remote([@hall], @hall)) == ["Watch TV", "Tre"]
     end

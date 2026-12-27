@@ -206,7 +206,9 @@ defmodule OracWeb.Tiles do
   @spec remote?([Room.t()], Room.t()) :: boolean()
   def remote?(_rooms, %Room{house?: true}), do: false
 
-  def remote?(rooms, room), do: of_remote(rooms, room) != []
+  # Mostly the first row has an activity already. A page asks this for each room after each change.
+  def remote?(rooms, %Room{panel: %Panel{rows: rows}} = room),
+    do: Enum.any?(rows, fn row -> rooms |> items(room, row) |> Enum.any?(&activity?/1) end)
 
   @doc """
   Whether the house has a page for a remote: it has something to watch, or nobody has set up anything yet. That page then
