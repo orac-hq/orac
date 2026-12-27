@@ -63,6 +63,18 @@ defmodule Orac.HomeAssistant.SignInTest do
     assert [_login] = LoginServer.logins()
   end
 
+  test "failure: on a disk that only reads, Home Assistant gets the login back", context do
+    TestFolder.read_only(context.tmp_dir)
+    begun = SignIn.begin(@orac)
+
+    log =
+      capture_log(fn -> assert SignIn.finish(begun, code(begun)) == {:error, :not_kept} end)
+
+    assert log =~ "Orac cannot keep its login for Home Assistant. could not write to file"
+    assert LoginServer.logins() == []
+    assert SignIn.needed?()
+  end
+
   test "success: the link finds Home Assistant as soon as somebody has signed in" do
     options = [name: :a_link, owner: self(), plans: fn -> [den()] end]
     options = [url: HomeAssistantServer.start([])] ++ options

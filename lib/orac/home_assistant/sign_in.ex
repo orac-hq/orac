@@ -108,8 +108,7 @@ defmodule Orac.HomeAssistant.SignIn do
   """
   @spec finish(begun(), String.t()) :: {:ok, person() | nil} | {:error, term()}
   def finish(begun, code) do
-    with {:ok, login} <- login(begun, code) do
-      PrivateFile.write!(file(), Jason.encode!(login))
+    with {:ok, login} <- login(begun, code), :ok <- keep(login) do
       Logger.info("Somebody has signed in for Orac at Home Assistant")
       tell()
 
@@ -117,6 +116,18 @@ defmodule Orac.HomeAssistant.SignIn do
         Logger.warning("Nobody knows who has signed in for Orac: #{inspect(reason)}")
         {:ok, nil}
       end
+    end
+  end
+
+  # A login that Orac cannot keep is of no use, so Home Assistant gets it back. After some troubles of a disk, it is in the file
+  # all the same.
+  defp keep(login) do
+    sentence = "Orac cannot keep its login for Home Assistant."
+
+    with :error <- PrivateFile.write(file(), Jason.encode!(login), sentence) do
+      remove()
+      give_back(login)
+      {:error, :not_kept}
     end
   end
 
