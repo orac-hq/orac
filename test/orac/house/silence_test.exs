@@ -138,6 +138,20 @@ defmodule Orac.House.SilenceTest do
       end
     end
 
+    # After an answer, Orac looks a moment later whether the sound is back. That look says nothing of the next mute.
+    test "success: who speaks again soon after an answer mutes the speaker once",
+         %{house: house} = context do
+      :ok = silent(context)
+      assert puck(house, "idle") == []
+      assert after_a_while(house, @after_answer) == [sound: @speaker]
+      assert says(house, @speaker, plays(30)) == []
+      assert after_a_while(house, @sound_again - 1) == []
+      assert puck(house, "listening") == [mute: @speaker]
+      assert after_a_while(house, 1) == []
+      assert puck(house, "idle") == []
+      assert after_a_while(house, @after_answer) == [sound: @speaker]
+    end
+
     # For a speaker with no mute of its own, Home Assistant sets the level to 0. A person can also set one meanwhile.
     test "invariant: no screen sees that it is muted", %{house: house} = context do
       rooms = House.rooms(house)

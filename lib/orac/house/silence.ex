@@ -277,10 +277,17 @@ defmodule Orac.House.Silence do
   def give_up(%{silence: silence}, {:talk, device}),
     do: %{silence | talks: Map.delete(silence.talks, device)}
 
+  # When the person speaks again soon after an answer, the player is silent for the next talk, and this wait is an older one.
   def give_up(%{silence: silence} = house, {:sound, player}) do
     case {silence.muted[player], muted?(house, player)} do
-      {%{left: left}, true} when left > 0 -> put_in(silence.muted[player].step, :said)
-      _the_sound_is_back_or_does_not_come -> sound_is_back(silence, player)
+      {%{step: :back, left: left}, true} when left > 0 ->
+        put_in(silence.muted[player].step, :said)
+
+      {%{step: :back}, _the_sound_is_back_or_does_not_come} ->
+        sound_is_back(silence, player)
+
+      _a_later_mute ->
+        silence
     end
   end
 
