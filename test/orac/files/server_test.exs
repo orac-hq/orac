@@ -7,7 +7,7 @@ defmodule Orac.Files.ServerTest do
 
   alias Orac.Files.{Folder, Mistake, Server, Step}
   alias Orac.HomeAssistant.Inventory
-  alias Orac.TestClock
+  alias Orac.{TestClock, TestFiles}
 
   @moduletag :tmp_dir
 
@@ -297,10 +297,7 @@ defmodule Orac.Files.ServerTest do
       Server.houses(files)
     end
 
-    defp on_the_disk(context) do
-      {:ok, files} = Folder.read(context.config)
-      files
-    end
+    defp on_the_disk(context), do: TestFiles.on_the_disk(context.config)
 
     test "success: a house with no file gets its first ones, and it is there at once", context do
       files = follow(context, :new)

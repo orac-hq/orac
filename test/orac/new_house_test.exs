@@ -4,10 +4,11 @@ defmodule Orac.NewHouseTest do
   use OracWeb.ConnCase, async: true
 
   import Orac.ChatCase, only: [asked: 0, calls: 2, press: 3, start_chat: 2]
+  import Orac.TestFiles, only: [on_the_disk: 1]
   import Phoenix.LiveViewTest
 
   alias Orac.{Chat, Files, House, HouseCase, TestClock, TestFolder}
-  alias Orac.Files.{Entities, Folder}
+  alias Orac.Files.Entities
   alias Orac.HomeAssistant.{Inventory, Link, StandIn}
   alias Orac.HomeAssistantServer, as: HomeAssistant
 
@@ -98,11 +99,6 @@ defmodule Orac.NewHouseTest do
   end
 
   defp stop, do: for(part <- [Link, House.Server, Files.Server], do: :ok = stop_supervised(part))
-
-  defp on_the_disk(folder) do
-    {:ok, files} = Folder.read(folder)
-    files
-  end
 
   # Nobody has said yet that it is safe to push the gate.
   defp all_there do
