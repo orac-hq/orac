@@ -131,7 +131,10 @@ defmodule Orac.Files.Folder do
            :ok <- unchanged(file, mark),
            {:ok, before} <- File.stat(file) do
         with_draft(file, text, before, fn draft ->
-          with :ok <- File.chmod(draft, before.mode &&& 0o7777), do: File.rename(draft, file)
+          # On a slow disk, the draft can take a while, and a person can save the file in that time.
+          with :ok <- File.chmod(draft, before.mode &&& 0o7777),
+               :ok <- unchanged(file, mark),
+               do: File.rename(draft, file)
         end)
       end
     )

@@ -174,6 +174,24 @@ defmodule Orac.Files.FolderTest do
       assert Folder.read(folder) == {:ok, %{@lamp => @light}}
     end
 
+    # Here the draft is a pipe, so Orac writes it only as fast as another program reads it. That one saves the file after the
+    # first letters. Its whole path is here, because the one process of Erlang that could look for it waits for the pipe.
+    test "failure: a text that a person saves while Orac writes stays", %{tmp_dir: folder} do
+      write(folder, @lamp, @light)
+
+      [file, draft] =
+        for name <- ~w(lamp.device .lamp.device.new), do: "#{folder}/home/loft/#{name}"
+
+      {_says, 0} = System.cmd("mkfifo", [draft])
+      saves = ~S({ head -c 1; echo "type: switch" > "$0"; cat; } < "$1" > /dev/null)
+      person = Task.async(fn -> System.cmd("/bin/sh", ["-c", saves, file, draft]) end)
+
+      longer = String.duplicate("# A note\n", 10_000)
+      assert Folder.change(folder, @lamp, longer, Folder.mark(@light)) == {:error, :changed}
+      assert Task.await(person) == {"", 0}
+      assert Folder.read(folder) == {:ok, %{@lamp => "type: switch\n"}}
+    end
+
     test "success: the file keeps its rights", %{tmp_dir: folder} do
       write(folder, @lamp, @light)
       file = Path.join(folder, @lamp)
