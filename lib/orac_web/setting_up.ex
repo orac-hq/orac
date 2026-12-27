@@ -2,10 +2,11 @@ defmodule OracWeb.SettingUp do
   @moduledoc """
   What the page of the house does with the questions about new devices (`OracWeb.NewDevices`).
 
-  Three assigns of that page belong to it:
+  Four assigns of that page belong to it:
 
   - `waiting`: what waits, as `Orac.SetUp` gives it. On the first day, everybody sees how many things that are.
   - `first_day?`: whether nobody has set up anything yet.
+  - `nothing?`: whether there is nothing in this house for a page. Until Orac knows that, a page with no room says nothing.
   - `set_up`: the run through the questions, or `nil`. Only an administrator has one.
 
   The questions have an address of their own, `/set-up`. So the way back of the browser closes them, and after a reload they
@@ -48,8 +49,16 @@ defmodule OracWeb.SettingUp do
 
   @doc "Asks what waits for a person now. `files` is the server of the files."
   @spec hear(Socket.t()) :: Socket.t()
-  def hear(%{assigns: %{files: files}} = socket),
-    do: assign(socket, waiting: SetUp.all(files), first_day?: first_day?(files))
+  def hear(%{assigns: %{files: files}} = socket) do
+    waiting = SetUp.all(files)
+    houses = Files.Server.houses(files)
+
+    assign(socket,
+      waiting: waiting,
+      first_day?: NewDevices.first_day?(houses, waiting),
+      nothing?: NewDevices.nothing?(houses, waiting, Files.Server.heard?(files))
+    )
+  end
 
   @doc "Whether nobody has set up anything in the house of these files yet, as `OracWeb.NewDevices` says."
   @spec first_day?(GenServer.server()) :: boolean()

@@ -87,6 +87,27 @@ defmodule OracWeb.NewDevicesTest do
         refute NewDevices.first_day?(houses, [thing("Lamp", :light)]), path
       end
     end
+
+    # No page has a room that its file hides.
+    test "success: a house can also have nothing at all, or nothing that a person sees" do
+      hidden = Map.new(@bare_files, fn {path, _area} -> {path, "show: no\n"} end)
+
+      for files <- [%{}, %{"home/home.orac" => "...\n"}, hidden],
+          do: assert(NewDevices.nothing?(houses(files), [], true))
+    end
+
+    test "failure: nobody knows that before Home Assistant has said what it has" do
+      refute NewDevices.nothing?([], [], false)
+    end
+
+    test "failure: an empty room is something, and so is a thing that waits or that is in no room" do
+      anywhere = %{"home/anywhere/lamp.device" => "type: light\nentity: light.lamp\n"}
+
+      for files <- [@bare_files, anywhere],
+          do: refute(NewDevices.nothing?(houses(files), [], true))
+
+      refute NewDevices.nothing?([], [thing("Lamp", :light)], true)
+    end
   end
 
   describe "the order of the questions" do

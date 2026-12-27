@@ -92,6 +92,10 @@ defmodule Orac.Files.Server do
   @spec waiting(GenServer.server()) :: [Waiting.t()]
   def waiting(server \\ __MODULE__), do: ask(server, :waiting)
 
+  @doc "Whether Home Assistant has said what it has. Until then, nothing waits, because nobody knows of anything."
+  @spec heard?(GenServer.server()) :: boolean()
+  def heard?(server \\ __MODULE__), do: ask(server, :heard?)
+
   @doc """
   Sends the calling process `{:files, houses}` each time the houses change, and `{:voice_devices, devices}` each time the voice
   devices or their rooms do.
@@ -220,6 +224,7 @@ defmodule Orac.Files.Server do
   def handle_call(:mistakes, _from, state), do: {:reply, state.mistakes, state}
   def handle_call(:missing, _from, state), do: {:reply, state.missing, state}
   def handle_call(:waiting, _from, state), do: {:reply, state.waiting, state}
+  def handle_call(:heard?, _from, state), do: {:reply, state.inventory != nil, state}
 
   def handle_call(:now, _from, state) do
     now = Map.take(state, [:files, :missing, :houses, :mistakes, :waiting, :inventory])

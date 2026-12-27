@@ -271,6 +271,11 @@ defmodule OracWeb.ButtonsTest do
     assert Buttons.action(:first_day, "KeyS") == {:go, :settings}
   end
 
+  test "failure: before Orac knows what Home Assistant has, that page has nothing to push" do
+    assert Buttons.action(:reading, "KeyA") == nil
+    assert Buttons.action(:reading, "KeyS") == {:go, :settings}
+  end
+
   # On a page with many ticks, Enter and the space bar are those of the browser.
   test "invariant: on a page with a form, the browser keeps every button but the one that goes back" do
     codes = String.split(Buttons.codes())

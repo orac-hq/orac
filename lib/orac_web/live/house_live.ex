@@ -401,7 +401,7 @@ defmodule OracWeb.HouseLive do
     >
       <.made_up />
       <.first_day
-        :if={@shown == :first_day}
+        :if={@shown in [:first_day, :reading]}
         house={@house_name}
         language={Language.of_home(@rooms)}
         waiting={@waiting}
@@ -502,7 +502,7 @@ defmodule OracWeb.HouseLive do
       />
       <.not_yours :if={@shown in [:home, :rooms, :devices, :device] and not @person.administrator?} />
       <.pages
-        :if={@shown not in [:first_day, :lamps]}
+        :if={@shown not in [:first_day, :reading, :lamps]}
         page={@page}
         rooms={@rooms}
         first_day?={@first_day?}
@@ -514,10 +514,16 @@ defmodule OracWeb.HouseLive do
     """
   end
 
-  # What a person sees at the address of this page. On the first day, a page of the rooms has nothing else to show. The
-  # questions about new devices lie over the page of the rooms, and one of them needs a page for itself.
-  defp shown(%{page: page} = assigns) when page in [:home, :rooms, :devices],
-    do: if(assigns.first_day? and Tiles.linked?(assigns.rooms), do: :first_day, else: page)
+  # What a person sees at the address of this page. On the first day, a page of the rooms has nothing else to show, and before
+  # Orac has read what Home Assistant has, it can say nothing at all. The questions about new devices lie over the page of the
+  # rooms, and one of them needs a page for itself.
+  defp shown(%{page: page, rooms: rooms} = assigns) when page in [:home, :rooms, :devices] do
+    cond do
+      assigns.first_day? and Tiles.linked?(rooms) -> :first_day
+      rooms == [] and not assigns.nothing? -> :reading
+      true -> page
+    end
+  end
 
   defp shown(%{page: :set_up, set_up: %{question: :lamps}, rooms: rooms}),
     do: if(Tiles.linked?(rooms), do: :lamps, else: :rooms)

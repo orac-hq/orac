@@ -1126,12 +1126,12 @@ defmodule OracWeb.Screens do
   defp something?(:rooms, rooms, room),
     do: Tiles.among_rooms(rooms, room, []) ++ Tiles.switches(rooms, room, []) != []
 
-  # In the place of the keys.
+  @doc "Why a page has nothing to show, in the place of its keys."
   attr :id, :string, required: true
   attr :why, :atom, required: true
   attr :room, Room, default: nil, doc: "the room that this page shows"
 
-  defp message(assigns) do
+  def message(assigns) do
     assigns = assign(assigns, lines: in_full(assigns))
 
     ~H"""
@@ -1150,6 +1150,9 @@ defmodule OracWeb.Screens do
   # A name can be anything, eg "The Den" or "Emma's Room". So a sentence puts nothing in front of it. The name of a thing can
   # also be a plural, eg "Lights". It is at the top of the page, so the lines about a thing leave it out.
   defp in_full(%{why: :no_answer}), do: ["Reconnecting…", "The connection is down."]
+
+  # Orac does not know yet what Home Assistant has. That is mostly over before a person can read a word about it.
+  defp in_full(%{why: :reading}), do: ["", "Reconnecting…"]
 
   defp in_full(%{why: :not_set_up, room: room}),
     do: ["#{room.name} is not set up yet."]

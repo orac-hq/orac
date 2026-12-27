@@ -602,6 +602,13 @@ defmodule Orac.Files.ServerTest do
     assert Server.room_of(files, puck) == "home/loft"
   end
 
+  test "success: it says whether Home Assistant has told what it has, also when that is nothing",
+       %{files: files} do
+    refute Server.heard?(files)
+    :ok = Server.hear(files, {:inventory, inventory([], [])})
+    assert Server.heard?(files)
+  end
+
   test "success: it knows the voice devices with their rooms, and none before the news of them",
        %{files: files} do
     assert Server.voice_devices(files) == {:error, :not_known}

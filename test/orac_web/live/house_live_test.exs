@@ -3,7 +3,7 @@ defmodule OracWeb.HouseLiveTest do
 
   import Phoenix.LiveViewTest
 
-  alias Orac.{House, HouseCase}
+  alias Orac.{House, HouseCase, TestFiles}
   alias Orac.House.Key
   alias OracWeb.{HiddenRooms, Ring, TestHouse, ThisHouse, Tiles}
 
@@ -2219,10 +2219,15 @@ defmodule OracWeb.HouseLiveTest do
       end
     end
 
+    @tag :tmp_dir
     test "failure: a house with no room says so on each page, until the first room is there", %{
       conn: conn,
-      test: test
+      test: test,
+      tmp_dir: tmp
     } do
+      files = TestFiles.start(tmp)
+      TestFiles.hear(files, [], [])
+      conn = init_test_session(conn, %{"files" => files})
       house = TestHouse.start(test)
       TestHouse.change_files(house, fn _files -> %{} end)
       pages = for path <- ["/", "/rooms", "/devices"], do: open(conn, house, path)

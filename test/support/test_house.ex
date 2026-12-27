@@ -83,12 +83,23 @@ defmodule OracWeb.TestHouse do
   the name of the server for the files.
   """
   def start_new(name, folder, areas, things) do
-    memory = Path.join(folder, "files.json")
-    files = folder |> Path.join("config") |> TestFiles.start(memory: memory)
+    files = start_files(folder)
     TestFiles.hear(files, areas, things)
     start_house(name, [files: files], [])
     for %{entity: entity} <- things, do: switched(name, entity, "off")
     files
+  end
+
+  @doc "Starts the same house, before Home Assistant has said what it has. Then `Orac.TestFiles.hear/3` says it."
+  def start_unread(name, folder) do
+    files = start_files(folder)
+    start_house(name, [files: files], [])
+    files
+  end
+
+  defp start_files(folder) do
+    memory = Path.join(folder, "files.json")
+    folder |> Path.join("config") |> TestFiles.start(memory: memory)
   end
 
   @doc """

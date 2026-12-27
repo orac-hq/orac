@@ -121,6 +121,18 @@ defmodule OracWeb.NewDevices do
     Enum.all?(places, &(&1.devices == [] and &1.activities == []))
   end
 
+  @doc """
+  Whether there is nothing in this house for a page, so that no room comes. A room that its file hides is nothing here. Before
+  Home Assistant has said what it has (`heard?`), nobody knows that.
+  """
+  @spec nothing?([Place.t()], [Waiting.t()], heard? :: boolean()) :: boolean()
+  def nothing?(houses, waiting, heard?) do
+    heard? and waiting == [] and
+      Enum.all?(houses, fn %{rooms: rooms, devices: devices, activities: activities} ->
+        devices == [] and activities == [] and not Enum.any?(rooms, & &1.show?)
+      end)
+  end
+
   @doc "The place of the row that starts the questions on the page of the rooms, as for a tile of `OracWeb.Tiles`."
   @spec place() :: OracWeb.Tiles.place()
   def place, do: {"set-up", "all"}

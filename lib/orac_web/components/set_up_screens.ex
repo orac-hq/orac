@@ -13,7 +13,7 @@ defmodule OracWeb.SetUpScreens do
   use OracWeb, :html
 
   import OracWeb.Parts, except: [lamps: 1]
-  import OracWeb.Screens, only: [houses_key: 1, logo: 1, name_key: 1, settings_key: 1]
+  import OracWeb.Screens, only: [houses_key: 1, logo: 1, message: 1, name_key: 1, settings_key: 1]
 
   alias OracWeb.{Language, NewDevices, Tiles}
 
@@ -25,6 +25,8 @@ defmodule OracWeb.SetUpScreens do
   @doc """
   The first page of a house where nobody has set up anything yet. Everybody sees how many devices wait. The key is for a person
   who can set them up, or who can still say at Home Assistant that they are one.
+
+  While nothing waits, only its head is there, because Orac still reads what Home Assistant has.
   """
   attr :house, :string, required: true, doc: "the name of the house"
   attr :language, :string, required: true, doc: "of the home, as `OracWeb.Language` has it"
@@ -41,7 +43,8 @@ defmodule OracWeb.SetUpScreens do
       <.houses_key house={@house} lang={Language.of_name(@house, @language)} />
       <.settings_key wrong?={@wrong?} />
     </header>
-    <section id="first-day" class="first-day">
+    <.message :if={@waiting == []} id="nothing" why={:reading} />
+    <section :if={@waiting != []} id="first-day" class="first-day">
       <h1>{not_set_up(@waiting)}</h1>
       <p :if={@trouble} role="alert" class="trouble">{@trouble}</p>
       <button

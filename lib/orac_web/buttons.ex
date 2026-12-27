@@ -45,8 +45,9 @@ defmodule OracWeb.Buttons do
   tiles. The chat is `:asking` while Claude waits for a yes or a no, and else `:chat`. Among the `:files` no button does
   anything, because each one can belong to a text, and the same is true for the `:lamps`, a page with many ticks, and for the
   trusted `:phones`, where a person writes a name.
-  `:first_day` is the page of a house where nobody has set up anything yet. `{:question, screen}` is any other page with a
-  question over it, and `{:card, screen}` is one with a card that takes the arrows: about a new device, or to move a room.
+  `:first_day` is the page of a house where nobody has set up anything yet, and `:reading` is the one before Orac knows what
+  Home Assistant has. `{:question, screen}` is any other page with a question over it, and `{:card, screen}` is one with a card
+  that takes the arrows: about a new device, or to move a room.
   """
   @type screen ::
           :remote
@@ -63,6 +64,7 @@ defmodule OracWeb.Buttons do
           | :lamps
           | :phones
           | :first_day
+          | :reading
           | {:question, screen()}
           | {:card, screen()}
 
@@ -166,7 +168,8 @@ defmodule OracWeb.Buttons do
     files: [],
     lamps: [],
     phones: [],
-    first_day: [{:push, ["A", "Enter"]}, @to_settings]
+    first_day: [{:push, ["A", "Enter"]}, @to_settings],
+    reading: [@to_settings]
   }
 
   # On these pages, each key of a keyboard does what it does on any page of a browser.
