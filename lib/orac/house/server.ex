@@ -564,7 +564,7 @@ defmodule Orac.House.Server do
 
   # A person can hide a room while a page there is open. Then it takes nothing any more, as if it were gone.
   defp plan(state, room_id) do
-    case Enum.find(state.plans, &(&1.id == room_id and &1.place.show?)) do
+    case Enum.find(Plan.in_sight(state.plans), &(&1.id == room_id)) do
       nil -> {:error, :unknown_room}
       plan -> {:ok, plan}
     end

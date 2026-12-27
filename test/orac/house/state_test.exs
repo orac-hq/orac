@@ -1326,6 +1326,11 @@ defmodule Orac.House.StateTest do
       for {state, plan} <- [{text_field(state, "on"), den()}, {state, direct()}],
           do: refute(State.takes_texts?(state, [plan]))
     end
+
+    test "failure: a room that a file hides has nothing for a text either" do
+      state = "Watch Films" |> running() |> text_field("on")
+      refute State.takes_texts?(state, [put_in(direct().place.show?, false)])
+    end
   end
 
   describe "a volume key while the speaker starts to play its television" do

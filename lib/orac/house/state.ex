@@ -842,7 +842,7 @@ defmodule Orac.House.State do
   @spec both_ways(t(), [Plan.t()]) :: {[Room.t()], [Room.t()]}
   def both_ways(state, plans) do
     both =
-      for %{place: %{show?: true}} = plan <- plans do
+      for plan <- Plan.in_sight(plans) do
         room = room(state, plan)
 
         if plan.cameras == [],
@@ -871,7 +871,7 @@ defmodule Orac.House.State do
   @doc "Whether a person can type a text on something in these rooms, eg on an Apple TV, while its activity runs."
   @spec takes_texts?(t(), [Plan.t()]) :: boolean()
   def takes_texts?(state, plans) do
-    Enum.any?(plans, fn plan ->
+    Enum.any?(Plan.in_sight(plans), fn plan ->
       Enum.any?(there(state, plan).activities, &(text(state, &1) != nil))
     end)
   end

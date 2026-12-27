@@ -250,6 +250,10 @@ defmodule Orac.House.Plan do
     end
   end
 
+  @doc "The rooms that a person sees, so without those that a file hides."
+  @spec in_sight([t()]) :: [t()]
+  def in_sight(plans), do: Enum.filter(plans, & &1.place.show?)
+
   @doc """
   The plan as everybody at home sees it, with no camera. When its panel names only cameras in a row, that row goes, and only the first
   one stays, as `Orac.House.Panel.room/3` says.
