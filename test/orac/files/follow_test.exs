@@ -180,6 +180,22 @@ defmodule Orac.Files.FollowTest do
     end
   end
 
+  describe "an Apple TV" do
+    # Home Assistant gives the sensor the name of the Apple TV, but a person can change that.
+    test "success: its file names the sensor for a text field, also with a type of one's own" do
+      own = %{"meta/types/my-box.device" => "type: apple-tv\nfits: apple_tv\n"}
+      box = &thing(&1, "Loft Box", "loft", device: "box", integration: "apple_tv")
+      parts = Enum.map(["media_player.box", "remote.box", "binary_sensor.typing"], box)
+
+      for {files, type} <- [{%{}, "apple-tv"}, {own, "my-box"}] do
+        assert new(files, inventory(@loft, parts)) == %{
+                 "home/loft/box.device" =>
+                   "type: #{type}\nentity: media_player.box, binary_sensor.typing\n"
+               }
+      end
+    end
+  end
+
   # Google Cast says of a speaker that it is one, and nothing of a TV or a stick.
   describe "a TV that is there twice" do
     @tcl thing("media_player.tcl_2", "TCL TV", "loft",

@@ -282,7 +282,7 @@ defmodule Orac.Files.Follow do
       name: if(short == "", do: name, else: short),
       full_name: Word.in_full(name, short),
       type: type,
-      is: Enum.find_value(types, List.wrap(type), &(&1.id == type && &1.is)),
+      is: FirstFile.is(type, types),
       room: room
     }
   end
@@ -741,7 +741,7 @@ defmodule Orac.Files.Follow do
 
   defp first_text(thing, types, about) do
     beside = for one <- about.inventory.things, one.device && one.device == thing.device, do: one
-    FirstFile.text(thing, FirstFile.type(thing, types), beside)
+    FirstFile.text(thing, types, beside)
   end
 
   # Those of a person come first.

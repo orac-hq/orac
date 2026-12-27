@@ -241,19 +241,19 @@ defmodule Orac.Files.FirstFileTest do
 
   describe "the text" do
     test "success: a plug has no type, because a person has to say what is in it" do
-      assert FirstFile.text(thing("light.loft", "Lamp", "loft"), "light", []) ==
+      assert FirstFile.text(thing("light.loft", "Lamp", "loft"), types(), []) ==
                "type: light\nentity: light.loft\n"
 
-      assert FirstFile.text(thing("switch.loft", "Plug", "loft"), nil, []) ==
+      assert FirstFile.text(thing("switch.loft", "Plug", "loft"), types(), []) ==
                "entity: switch.loft\n"
     end
 
     test "success: the other parts of a player are there only when they have other names" do
-      player = thing("media_player.loft", "Loft", "loft")
+      player = thing("media_player.loft", "Loft", "loft", integration: "apple_tv")
 
       beside = fn entities ->
         parts = for entity <- entities, do: thing(entity, "Part", "loft")
-        FirstFile.text(player, "apple-tv", [player | parts])
+        FirstFile.text(player, types(), [player | parts])
       end
 
       assert beside.(["remote.loft", "binary_sensor.loft_keyboard_focus"]) ==
@@ -267,20 +267,24 @@ defmodule Orac.Files.FirstFileTest do
     end
 
     test "success: a speaker has no remote, also when Home Assistant has one for it" do
-      pod = thing("media_player.loft", "Loft", "loft")
       remote = thing("remote.pod", "Pod", "loft")
 
-      for type <- ["speaker", "receiver"] do
-        assert FirstFile.text(pod, type, [pod, remote]) ==
+      for {type, more} <- [
+            {"speaker", integration: "apple_tv", model: "HomePod"},
+            {"receiver", integration: "denonavr", class: "receiver"}
+          ] do
+        pod = thing("media_player.loft", "Loft", "loft", more)
+
+        assert FirstFile.text(pod, types(), [pod, remote]) ==
                  "type: #{type}\nentity: media_player.loft\n"
       end
     end
 
     test "success: a sensor of another make says nothing about a text" do
-      player = thing("media_player.loft", "Loft", "loft")
+      player = thing("media_player.loft", "Loft", "loft", integration: "roku")
       sensor = thing("binary_sensor.loft_headphones", "Headphones", "loft")
 
-      assert FirstFile.text(player, "roku", [player, sensor]) ==
+      assert FirstFile.text(player, types(), [player, sensor]) ==
                "type: roku\nentity: media_player.loft\n"
     end
   end

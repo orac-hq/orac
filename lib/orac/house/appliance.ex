@@ -132,8 +132,12 @@ defmodule Orac.House.Appliance do
   defp pair(nil, nil, first), do: {first, nil}
   defp pair(player, remote, _first), do: {player, remote}
 
-  defp text_field("remote." <> id), do: "binary_sensor.#{id}_keyboard_focus"
-  defp text_field(nil), do: nil
+  @doc """
+  The sensor that says whether an app of an Apple TV has a text field open. It has this name on a new one with this remote.
+  """
+  @spec text_field(remote :: String.t() | nil) :: String.t() | nil
+  def text_field("remote." <> id), do: "binary_sensor.#{id}_keyboard_focus"
+  def text_field(nil), do: nil
 
   @doc "The TV that this player plays on, or `nil` when that one is not among `things`."
   @spec tv(t(), things :: [t()]) :: t() | nil

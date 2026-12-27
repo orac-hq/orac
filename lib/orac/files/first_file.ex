@@ -16,6 +16,7 @@ defmodule Orac.Files.FirstFile do
 
   alias Orac.Files.{Type, Word}
   alias Orac.HomeAssistant.Inventory
+  alias Orac.House.Appliance
 
   # The types that each kind of entity can have.
   @types %{
@@ -107,6 +108,10 @@ defmodule Orac.Files.FirstFile do
   defp type_for("switch", _class), do: nil
   defp type_for("media_player", class), do: Map.get(@classes, class, "player")
 
+  @doc "What a thing of this type is, eg `[\"my-box\", \"apple-tv\", \"player\"]`. `types` is as for `type/2`."
+  @spec is(type :: String.t() | nil, [Type.t()]) :: [String.t()]
+  def is(type, types), do: Enum.find_value(types, List.wrap(type), &(&1.id == type && &1.is))
+
   @doc """
   The name of the file, with no ending: the name of the thing without that of its room. `taken` has the names that are in
   this folder already.
@@ -135,36 +140,32 @@ defmodule Orac.Files.FirstFile do
   @spec free(name :: String.t(), folder :: String.t(), taken :: [String.t()]) :: String.t()
   def free(name, folder, taken), do: Word.free(name, [folder | Word.kept()] ++ taken)
 
-  @doc "The text of the file. `beside` has the other things of the same device."
-  @spec text(Inventory.thing(), type :: String.t() | nil, beside :: [Inventory.thing()]) ::
-          String.t()
-  def text(thing, type, beside) do
-    entity = "entity: #{Enum.join([thing.entity | parts(thing, type, beside)], ", ")}\n"
+  @doc "The text of the file. `types` is as for `type/2`, and `beside` has the other things of the same device."
+  @spec text(Inventory.thing(), [Type.t()], beside :: [Inventory.thing()]) :: String.t()
+  def text(thing, types, beside) do
+    type = type(thing, types)
+    parts = parts(thing, is(type, types), beside)
+    entity = "entity: #{Enum.join([thing.entity | parts], ", ")}\n"
     if type, do: "type: #{type}\n" <> entity, else: entity
   end
 
   # The integration Apple TV has a remote for a HomePod too. A speaker needs none.
-  defp parts(_speaker, type, _beside) when type in ["speaker", "receiver"], do: []
+  defp parts(_speaker, [type | _], _beside) when type in ["speaker", "receiver"], do: []
 
   # The remote of a player, and what says that an Apple TV waits for a text. They have the name of the player, unless a
   # person has changed one. Then the file has to say theirs, because `Orac.House.Appliance` looks for the same name.
-  defp parts(%{entity: "media_player." <> id}, type, beside) do
-    remote = other(beside, "remote.", id)
-    id = if remote, do: String.replace_prefix(remote, "remote.", ""), else: id
-
-    field =
-      if type == "apple-tv", do: other(beside, "binary_sensor.", id <> "_keyboard_focus")
-
-    Enum.filter([remote, field], & &1)
+  defp parts(%{entity: "media_player." <> id}, is, beside) do
+    remote = other(beside, "remote." <> id)
+    field = Appliance.text_field(remote || "remote." <> id)
+    Enum.filter([remote, "apple-tv" in is && other(beside, field)], & &1)
   end
 
-  defp parts(_light_or_plug, _type, _beside), do: []
+  defp parts(_light_or_plug, _is, _beside), do: []
 
-  # The entity of this kind when it has another name than this one.
-  defp other(beside, kind, id) do
-    entities =
-      for %{entity: entity, used?: true} <- beside, String.starts_with?(entity, kind), do: entity
-
-    if (kind <> id) not in entities, do: List.first(entities)
+  # The entity of the same kind when it has another name than this one.
+  defp other(beside, entity) do
+    [kind, _name] = String.split(entity, ".", parts: 2)
+    there = for %{used?: true} = one <- beside, Inventory.kind(one) == kind, do: one.entity
+    if entity not in there, do: List.first(there)
   end
 end
