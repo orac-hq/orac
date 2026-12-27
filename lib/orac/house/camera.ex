@@ -8,6 +8,7 @@ defmodule Orac.House.Camera do
   """
 
   alias Orac.{Files, House}
+  alias Orac.House.Heard
 
   @enforce_keys [:id, :folder, :name, :is, :entity]
   defstruct [:id, :folder, :name, :is, :entity]
@@ -53,6 +54,5 @@ defmodule Orac.House.Camera do
 
   @doc "Whether Home Assistant has the camera now."
   @spec answers?(t(), House.State.t()) :: boolean()
-  def answers?(%{entity: entity}, known),
-    do: known.linked? and not known.heard[entity].away?
+  def answers?(%{entity: entity}, known), do: Heard.now(known, entity) != nil
 end
