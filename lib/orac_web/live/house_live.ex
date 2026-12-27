@@ -753,15 +753,14 @@ defmodule OracWeb.HouseLive do
 
   defp act(answer, _code, %{assigns: %{page: :chat, chat: chat, yes?: yes?}} = socket)
        when answer in [:push, :no],
-       do:
-         answer_claude(socket, question(chat), if(answer == :push and yes?, do: :yes, else: :no))
+       do: answer_claude(socket, question(chat), said(answer, yes?))
 
   defp act({:ring, side}, _code, %{assigns: %{question: %Question{}}} = socket),
     do: update(socket, :question, &%{&1 | yes?: side == :right})
 
   defp act(answer, _code, %{assigns: %{question: %Question{yes?: yes?}}} = socket)
        when answer in [:push, :no],
-       do: answer(socket, if(answer == :push and yes?, do: :yes, else: :no))
+       do: answer(socket, said(answer, yes?))
 
   # The arrows move the room that a person has taken to where the ring would go. Any other button of a tile puts it down.
   defp act({:ring, direction}, _code, %{assigns: %{moving: id}} = socket) when id != nil do
@@ -831,6 +830,10 @@ defmodule OracWeb.HouseLive do
 
   defp act({:go, :devices}, _code, socket),
     do: push_patch(socket, to: Tiles.path(socket.assigns.here))
+
+  # A push says what the ring is on.
+  defp said(:push, true = _on_the_yes), do: :yes
+  defp said(_push_or_no, _yes?), do: :no
 
   # The remote then leaves a room that this screen does not show any more.
   defp switch_room(%{assigns: %{rooms: rooms, hidden: hidden, room: room}} = socket, id) do
