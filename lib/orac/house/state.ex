@@ -650,6 +650,34 @@ defmodule Orac.House.State do
         do: {entity, wait}
   end
 
+  @doc "How long such a wait may take, by the name of that time in `Orac.House.Server`."
+  @spec time(wait()) :: atom()
+  def time({:off, _times}), do: :long_off
+  def time({:last_word, _activity}), do: :last_word
+  def time({what, _times} = wait) when what in [:power, :light], do: Wanted.time(wait)
+  def time({what, _times} = wait) when what in [:talk, :answered, :sound], do: Silence.time(wait)
+  def time({_request, {:television, 0, true}}), do: :television_silence
+  def time({_request, {:television, _level, _plays?}}), do: :television_step
+
+  # Home Assistant gives a hub 60 seconds to start an activity.
+  def time({_request, starting}) when starting != nil, do: :longest_start
+  def time({{:wake, %{wakes: %{left: 0}}}, nil}), do: :tile_answer
+  def time({{:wake, _tile}, nil}), do: :wake_again
+  def time({{:can_wake, _off, _awake}, nil}), do: :wake_again
+  def time({{:off_again, _off, _awake}, nil}), do: :off_again
+  def time({{:tile, %{steps: _steps}, _progress}, nil}), do: :room_answer
+  def time({{:tile, _tile, _progress}, nil}), do: :tile_answer
+  def time({{:before, _tile}, nil}), do: :before
+  def time({{:afterwards, _tile}, nil}), do: :afterwards
+  def time({{:sign, _tile}, nil}), do: :television_sign
+
+  def time({{:turned_on, %{television: %{left: left}}}, nil}) when left > 0,
+    do: :television_again
+
+  def time({{waits, _tile}, nil}) when waits in [:turned_on, :toggled], do: :television_last
+  def time({{:input, _tile}, nil}), do: :television_input
+  def time({{:level, _level}, nil}), do: :volume_answer
+
   @doc """
   Ends a wait that takes too long. The actions are those that waited behind it.
 

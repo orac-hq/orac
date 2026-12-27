@@ -272,6 +272,12 @@ defmodule Orac.House.Silence do
     talks ++ sounds
   end
 
+  @doc "How long such a wait may take, by the name of that time in `Orac.House.Server`."
+  @spec time(wait()) :: atom()
+  def time({:talk, _times}), do: :longest_talk
+  def time({:answered, _times}), do: :after_answer
+  def time({:sound, _left}), do: :sound_again
+
   @doc "Ends one of these waits."
   @spec give_up(house(), about()) :: t()
   def give_up(%{silence: silence}, {:talk, device}),

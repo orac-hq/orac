@@ -832,40 +832,9 @@ defmodule Orac.House.Server do
 
   defp new_deadline(state, about, wait) do
     deadline = make_ref()
-    state.clock.({:deadline, about, deadline}, patience(wait, state.timing))
+    state.clock.({:deadline, about, deadline}, Map.fetch!(state.timing, State.time(wait)))
     deadline
   end
-
-  defp patience({:off, _times}, timing), do: timing.long_off
-  defp patience({:last_word, _activity}, timing), do: timing.last_word
-  defp patience({:power, _times}, timing), do: timing.tile_answer
-  defp patience({:light, _times}, timing), do: timing.light_answer
-  defp patience({:talk, _times}, timing), do: timing.longest_talk
-  defp patience({:answered, _times}, timing), do: timing.after_answer
-  defp patience({:sound, _left}, timing), do: timing.sound_again
-  defp patience({_request, {:television, 0, true}}, timing), do: timing.television_silence
-  defp patience({_request, {:television, _level, _plays?}}, timing), do: timing.television_step
-
-  # Home Assistant gives a hub 60 seconds to start an activity.
-  defp patience({_request, starting}, timing) when starting != nil, do: timing.longest_start
-  defp patience({{:wake, %{wakes: %{left: 0}}}, nil}, timing), do: timing.tile_answer
-  defp patience({{:wake, _tile}, nil}, timing), do: timing.wake_again
-  defp patience({{:can_wake, _off, _awake}, nil}, timing), do: timing.wake_again
-  defp patience({{:off_again, _off, _awake}, nil}, timing), do: timing.off_again
-  defp patience({{:tile, %{steps: _steps}, _progress}, nil}, timing), do: timing.room_answer
-  defp patience({{:tile, _tile, _progress}, nil}, timing), do: timing.tile_answer
-  defp patience({{:before, _tile}, nil}, timing), do: timing.before
-  defp patience({{:afterwards, _tile}, nil}, timing), do: timing.afterwards
-  defp patience({{:sign, _tile}, nil}, timing), do: timing.television_sign
-
-  defp patience({{:turned_on, %{television: %{left: left}}}, nil}, timing) when left > 0,
-    do: timing.television_again
-
-  defp patience({{waits, _tile}, nil}, timing) when waits in [:turned_on, :toggled],
-    do: timing.television_last
-
-  defp patience({{:input, _tile}, nil}, timing), do: timing.television_input
-  defp patience({{:level, _level}, nil}, timing), do: timing.volume_answer
 
   # The monitor of the caller also names the press and its hold. A timer of a hold that ended finds none.
   #

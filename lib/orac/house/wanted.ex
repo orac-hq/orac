@@ -181,6 +181,11 @@ defmodule Orac.House.Wanted do
         do: {entity, {if(wish.on? == nil, do: :light, else: :power), wish.times}}
   end
 
+  @doc "How long such a wait may take, by the name of that time in `Orac.House.Server`."
+  @spec time({:power | :light, pos_integer()}) :: atom()
+  def time({:power, _times}), do: :tile_answer
+  def time({:light, _times}), do: :light_answer
+
   @doc """
   How far the last push on this thing is, and whether it turns the thing on. It is `nil` when nothing of it is left to show.
   `entities` are the parts of the thing.
