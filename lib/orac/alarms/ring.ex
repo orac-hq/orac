@@ -47,6 +47,9 @@ defmodule Orac.Alarms.Ring do
   """
   @type why :: :away | :cannot | :off | :clock
 
+  # All of them (`whys/0`).
+  @whys [:away, :cannot, :off, :clock]
+
   @typedoc "What Home Assistant says of each entity now, by its entity ID."
   @type states :: %{(entity :: String.t()) => map()}
 
@@ -92,6 +95,10 @@ defmodule Orac.Alarms.Ring do
   @doc "One that never rang. Nothing more is to do for it but to say so."
   @spec missed(t(), why()) :: t()
   def missed(ring, why), do: %{ring | over?: true, missed: why}
+
+  @doc "Each reason why an alarm can never have rung."
+  @spec whys() :: [why(), ...]
+  def whys, do: @whys
 
   @doc "The same as an alarm. So a person can take away or change one that is still to ring, and hear of one that never rang."
   @spec as_alarm(t()) :: Alarm.t()

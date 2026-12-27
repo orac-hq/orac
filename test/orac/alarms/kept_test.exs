@@ -34,10 +34,20 @@ defmodule Orac.Alarms.KeptTest do
   test "success: one that never rang comes back with the reason" do
     ring = %Ring{id: "a", device: "puck", due: @since}
 
-    for why <- [:away, :cannot, :off, :clock] do
+    for why <- Ring.whys() do
       rings = %{"puck" => ring, {:missed, "puck"} => Ring.missed(ring, why)}
       assert {[], rings} |> Kept.text() |> Kept.read() == {:ok, {[], rings}, 0}
     end
+  end
+
+  # Else it would count as one that has rung, and nobody would hear of it.
+  test "failure: Orac cannot read one that never rang for a reason that it does not know" do
+    ring = Ring.missed(%Ring{id: "a", device: "puck", due: @since}, :away)
+    text = Kept.text({[], %{Ring.key(ring) => ring}})
+    assert text =~ ~s("missed":"away")
+
+    assert text |> String.replace(~s("away"), ~s("no such reason")) |> Kept.read() ==
+             {:ok, {[], %{}}, 1}
   end
 
   # Else one bad entry takes all alarms away, and everybody oversleeps.

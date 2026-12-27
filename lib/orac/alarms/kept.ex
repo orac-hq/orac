@@ -73,7 +73,8 @@ defmodule Orac.Alarms.Kept do
 
   defp ring(%{"id" => "" <> id, "device" => "" <> device, "seen" => %{} = seen} = entry) do
     with {:ok, due} <- moment(entry["due"]),
-         {:ok, rang} <- if(entry["rang"], do: moment(entry["rang"]), else: {:ok, nil}) do
+         {:ok, rang} <- if(entry["rang"], do: moment(entry["rang"]), else: {:ok, nil}),
+         {:ok, missed} <- missed(entry["missed"]) do
       {:ok,
        %Ring{
          id: id,
@@ -84,15 +85,20 @@ defmodule Orac.Alarms.Kept do
          seen: seen,
          over?: entry["over?"] == true,
          tried?: entry["tried?"] == true,
-         missed: why(entry["missed"])
+         missed: missed
        }}
     end
   end
 
   defp ring(_no_ring), do: :error
 
-  defp why(text) when text in ~w(away cannot off clock), do: String.to_existing_atom(text)
-  defp why(_it_rang_or_still_can), do: nil
+  # It has rung, or it still can.
+  defp missed(nil), do: {:ok, nil}
+
+  defp missed(text) do
+    why = Enum.find(Ring.whys(), &(Atom.to_string(&1) == text))
+    if why, do: {:ok, why}, else: :error
+  end
 
   defp moment("" <> text) do
     with {:ok, moment, _offset} <- DateTime.from_iso8601(text), do: {:ok, moment}
