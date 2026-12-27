@@ -7,7 +7,8 @@ defmodule Orac.CrashReportsTest do
 
   alias Orac.CrashReports
 
-  @words "my password"
+  # The log of a test also has the lines of the tests that run at the same moment. So no other test has these words.
+  @words "my tulips"
 
   defmodule Server do
     @moduledoc "A server that has the words in its state, in its message, and in what it does with them."
@@ -54,7 +55,7 @@ defmodule Orac.CrashReportsTest do
       log = capture_log(fn -> catch_exit(GenServer.call(server, {way, @words})) end)
       assert {way, log =~ "Orac.CrashReportsTest.Server crashed: #{what}"} == {way, true}
       assert {way, log =~ where} == {way, true}
-      assert {way, log =~ "password"} == {way, false}
+      assert {way, log =~ "tulips"} == {way, false}
     end
   end
 
@@ -69,14 +70,14 @@ defmodule Orac.CrashReportsTest do
         ] do
       log = capture_log(fn -> ended(start.()) end)
       assert {name, log =~ "crashed"} == {name, true}
-      assert {name, log =~ "password"} == {name, false}
+      assert {name, log =~ "tulips"} == {name, false}
     end
   end
 
   test "success: Erlang writes the report of a process with no parent, so that one has no name" do
     other = spawn(fn -> :ok end)
     meta = %{pid: other, crash_reason: {%RuntimeError{message: @words}, []}}
-    event = %{level: :error, msg: {:string, "It raised my password"}, meta: meta}
+    event = %{level: :error, msg: {:string, "It raised my tulips"}, meta: meta}
     assert %{msg: {:string, text}, meta: %{pid: ^other} = left} = CrashReports.filter(event, [])
     assert String.trim(text) == "A process crashed: RuntimeError"
     refute is_map_key(left, :crash_reason)

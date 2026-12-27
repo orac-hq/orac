@@ -97,18 +97,19 @@ defmodule Orac.JsonSocketTest do
     end
   end
 
-  # The token of a person goes through this process.
+  # The token of a person goes through this process. The log also has the lines of the tests that run at the same moment, so no
+  # other test has this word.
   test "invariant: the report of its crash has nothing of a message" do
     socket = connect(fn server, yes -> say(server, yes) end)
 
     log =
       capture_log(fn ->
-        JsonSocket.send_message(socket, %{access_token: "my password", no_json: self()})
+        JsonSocket.send_message(socket, %{access_token: "my hyacinths", no_json: self()})
         assert_receive {:EXIT, ^socket, {%Protocol.UndefinedError{}, _where}}
       end)
 
     assert log =~ "Orac.JsonSocket crashed: Protocol.UndefinedError"
-    refute log =~ "password"
+    refute log =~ "hyacinths"
   end
 
   defp connect(talk) do
