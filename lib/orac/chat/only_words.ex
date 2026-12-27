@@ -19,7 +19,7 @@ defmodule Orac.Chat.OnlyWords do
 
   alias Orac.Alarms
   alias Orac.Chat.{AfterARing, Call, Order, Reply, Sentence, Turn}
-  alias Orac.Chat.Order.{Alarm, Lengths}
+  alias Orac.Chat.Order.{Alarm, Lengths, Words}
   alias Orac.House.Room
 
   @its_tools ["alarm", "timer"]
@@ -76,14 +76,62 @@ defmodule Orac.Chat.OnlyWords do
   @not_ours "(?<!smoke |fire |gas |heat |monoxide |burglar |security |car )"
   @a_ring ~r/\b(?:#{@not_ours}alarms?|timers?|reminders?)\b/
 
-  # "Which ones are set?" has no word for it, and Claude mostly answers that with a call. "How long is left?" is about a timer too.
-  @is_left "how (?:long|much)\\b.* left(?= (?:on|for|in|until|till|before|of)\\b|$)"
-  @about_a_ring ~r/#{Regex.source(@a_ring)}|\b(?:wake|snooze)\b|\b#{@is_left}/
+  # "Which ones are set?" has no word for it, and Claude mostly answers that with a call. "How long is left?" is about a timer too, and
+  # "How much milk is left?" is not.
+  @is_left "how (?:long|much(?= (?:longer|time|is|has|have|do|does|left)\\b))\\b.*(?<!\\bthe) left(?= (?:on|for|in)\\b|$)"
+  @about_a_ring ~r/#{Regex.source(@a_ring)}|\b(?:wak(?:e|ing)|woken|snooze)\b|\b#{@is_left}/
 
-  @kinds [alarm: ~r/\b(?:alarms?|wakes?|snooze)\b/, timer: ~r/\b(?:timers?|left)\b/]
+  @kinds [
+    alarm: ~r/\b(?:alarms?|wak(?:es?|ing)|woken|snooze)\b/,
+    timer: ~r/\btimers?\b|^(?!.*\balarms?\b).*\bleft\b/
+  ]
 
-  # "How does an alarm clock work?" is about no alarm of this house.
-  @in_general ~r/^(?:how (?:do|does|can|loud)|what(?:s| is| are) (?:an?|the difference)|why|who|where)\b(?!.* (?:my|our) )/
+  # What only Claude can answer, although there is a word for an alarm or a timer in it. Each other question is for the list of the app, also
+  # one that nobody has thought of here. After a look too many, a person only hears what is set. After a wrong "yes", they sleep on.
+  @in_general [
+    # "What time should I set my alarm for?" and "How long should the timer be?", and not "My alarm should be set, right?"
+    "should (?:i|we|you|one|people|an?|alarms|timers)|how (?:long|loud) should|(?:i|we) should (?!have\\b|be\\b)",
+    # "Can my alarm play music?", and not "Can you check my alarm?"
+    "(?:can|could) (?:(?:i|we|you)(?: still)? (?:have(?! a look\\b)|set|do|use|change|play|wake|snooze|stop)|" <>
+      "the|my|our|an?|there|alarms|timers)",
+    # "How do I change my alarm?", "What do I say to stop the alarm?" and "How long do I set the timer for rice?"
+    "how (?:do|does|can|to|loud)|how (?:[^ ]+ ){1,3}works|what do (?:i|we|you) (?!have\\b)|" <>
+      "what does (?:[^ ]+ ){1,3}(?:do|mean|sound)|" <>
+      "how long do(?:es)? (?:(?:[^ ]+ ){1,2}(?:set|ring)|(?:(?!timer\\b)[^ ]+ ){1,2}(?:take|need))",
+    # "What is a timer?", "Is it bad to snooze?" and "Do I need an alarm tomorrow?"
+    "what(?:s| is| are| was) (?:an?|the (?:difference|point))|best|better|bad for|" <>
+      "is it (?:bad|good|ok|okay|healthy|normal|possible) to|do (?:alarms|timers|i need|we need)",
+    # "Why do I wake up so early?" and "Who sings Wake Me Up?", and not "Why didn't you wake me?" and "Who set my alarm?"
+    "why (?!.*\\b(?:me|us)\\b).*wak(?:e|ing)|who(?! (?:has )?set\\b)|people|invented|alarm clocks|(?:an?|first) (?:[^ ]+ )?alarm clock",
+    # "What happens when the alarm rings?" and "Does my alarm ring on my phone?"
+    "what (?:happens|sound|if)|rings? on (?:my|our|the) phone|louder|wake you"
+  ]
+  @only_claude ~r/\b(?:#{Enum.join(@in_general, "|")})\b/
+
+  # "How does an alarm clock work?" is about none of this house, whatever Claude says of one.
+  @of_this_house ~r/\b(?:i|we|you|me|us|my|our|the (?:alarm|timer)s?)\b/
+
+  # "Is my alarm set, and should I take an umbrella?" asks two things.
+  @next_question ~r/[.,;:!?…–—\n]+|\b(?:and|but|or)\b(?=\s+(?:#{Enum.join(Words.asks() ++ Words.asks_whether(), "|")})\b)/iu
+
+  # What Claude says of one that is there, eg "Your alarm for seven is still on", "It rings at seven", "You already have one" or "Four
+  # minutes left".
+  @still "(?:(?:already|still|now|also|all|both) )*"
+  @is_on "(?:is|are|was|were|has been|have been) #{@still}(?:set|on|off|running|cancell?ed|(?:at|for) \\d)"
+  @is_set [
+    "#{Regex.source(@a_ring)}(?:(?: [^ ]+){0,3}? (?:#{@is_on}|stays (?:on|set))| set)\\b",
+    "\\b(?:(?:it|that|they|both|yours|\\d+) (?:is|are)|its|thats) #{@still}(?:set|on|running|(?:at|for) \\d)\\b",
+    "\\b(?:alarms?|timers?|it) (?:will )?rings? (?:at|in) \\d",
+    "\\b(?:you|we) #{@still}have (?:[^ ]+ ){0,3}?#{Regex.source(@a_ring)}",
+    "\\b(?:there(?:s| is| are)|(?:you|we)(?:ve| #{@still}have)) #{@still}(?:got )?\\d+" <>
+      "(?: (?:at|for|on|set|running|already|there)\\b|$)",
+    "\\b\\d+ (?:seconds?|minutes?|hours?) left\\b",
+    "\\bi(?:ve| have)? set (?:your|the|an?)\\b"
+  ]
+  @says_it ~r/#{Enum.join(@is_set, "|")}/
+
+  # "Can you set alarms?" orders none.
+  @can_it ~r/^(?:can|could|do) (?:i|we|you) [^ ]+ (?:alarms|timers|reminders)\b/
 
   # "Make it six", "No, at half past six" or "On Friday too".
   @beside "1|no|yes|ok|okay|sorry|actually|make|set|change|move|it|that|and|or|the|an?|at|for|on|in|to|past|of|" <>
@@ -128,7 +176,7 @@ defmodule Orac.Chat.OnlyWords do
     two (`Orac.Chat.Order.left_out?/3`), and so do two times (`unset/1`). The Off of something hot needs one while that is still on.
   - When Claude says by itself that an alarm is set, that needs a call too, eg after "I have to get up at seven".
   - Some words can be true with no call, eg "Yes, for seven" after "Is my alarm set?". They go back too, and the second time the app looks
-    itself.
+    itself. But what no list of the app can answer goes out then, eg "Yes, for any day" after "Can you set alarms?".
   """
   @spec what_now(Turn.t(), [Room.t()]) :: what_now()
   def what_now(%{person: {:page, _room_id}}, _rooms), do: :goes_out
@@ -347,8 +395,9 @@ defmodule Orac.Chat.OnlyWords do
 
         cond do
           not (about_one? or it_rings?) -> nil
-          said =~ @in_general -> :hardly
-          about_one? or Enum.any?(news, &says_when?/1) -> :perhaps
+          asks_for_the_list?(turn.said) -> :perhaps
+          about_one? and not (said =~ @of_this_house) -> :hardly
+          Enum.any?(tells, &says_it?/1) -> :perhaps
           true -> :hardly
         end
 
@@ -405,11 +454,8 @@ defmodule Orac.Chat.OnlyWords do
       (words =~ @a_ring and Enum.any?([@done, @rings, ~r/\byour\b/], &(words =~ &1)))
   end
 
-  # "Your alarm is at seven" does. "The web told me to cancel your alarm for tomorrow" does not, and neither does "It rings each hour".
-  defp says_when?(words) do
-    words =~ @wakes_you or
-      (words =~ @a_ring and Enum.any?([@done, @rings, ~r/\b(?:at|for) \d/], &(words =~ &1)))
-  end
+  # "Your alarm is at seven" does. "Set the timer for ten minutes" does not, and neither does "The alarm rings for a quarter of an hour".
+  defp says_it?(words), do: words =~ @wakes_you or words =~ @says_it
 
   # A timer rings at no time of the clock. So "I'll wake you at seven" can be wrong, also behind a call for one.
   defp an_alarm?(words) do
@@ -418,6 +464,13 @@ defmodule Orac.Chat.OnlyWords do
   end
 
   defp asks?(text), do: text |> String.trim() |> String.ends_with?("?")
+
+  defp asks_for_the_list?(text) do
+    text
+    |> String.split(@next_question)
+    |> Enum.map(&(&1 |> Order.without_orders() |> in_words()))
+    |> Enum.any?(&(&1 =~ @about_a_ring and not (&1 =~ @only_claude)))
+  end
 
   # A look at the timers says nothing of an alarm.
   defp looked?(turn) do
@@ -434,8 +487,10 @@ defmodule Orac.Chat.OnlyWords do
 
   # The strict reader knows no new timer, and it gives up at each word that it does not know. But "Remind me to buy milk" has no time, so
   # a line on the shopping list does it too.
-  defp begins_one?(turn, said),
-    do: Order.of_a_ring?(turn.said) and (turn.called == [] or said =~ @a_time)
+  defp begins_one?(turn, said) do
+    Order.of_a_ring?(turn.said) and
+      (said =~ @a_time or (turn.called == [] and not (said =~ @can_it)))
+  end
 
   # "Make it six" has no word for an alarm, right after "Wake me at seven". Neither has "Yes, please", after "Shall I wake you at seven?".
   defp goes_on_with_one?(%{called: []} = turn, said) do

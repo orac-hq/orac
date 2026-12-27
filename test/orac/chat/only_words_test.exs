@@ -253,23 +253,157 @@ defmodule Orac.Chat.OnlyWordsTest do
       for {said, text, what_now} <- [
             {"Is my alarm set for tomorrow?", "Yes, for seven.", @looks},
             {"Tell me when my alarm rings", "At seven.", @looks},
-            {"When do I have to get up?", "Your alarm rings at seven.", @looks},
-            {"When do I have to get up?", "Your alarm is at seven.", @looks},
+            {"When are you waking me?", "At seven.", @looks},
+            {"What time am I waking up?", "At seven.", @looks},
+            {"What time did I set my alarm for?", "For seven.", @looks},
+            {"Did my alarm ring this morning?", "Yes, at seven.", @looks},
+            {"Do I still have an alarm?", "Yes, for seven.", @looks},
+            {"Any alarms for tomorrow?", "One, for seven.", @looks},
+            {"How many minutes until my alarm rings?", "About 40.", @looks},
+            {"How long is left until my alarm?", "About 40 minutes.", @looks},
             {"How long is left?", "Four minutes.", @looks_for_a_timer},
-            {"How much time is left on the oven?", "Four minutes.", @looks_for_a_timer}
+            {"How much time is left on the oven?", "Four minutes.", @looks_for_a_timer},
+            {"How much is left on the eggs?", "Four minutes.", @looks_for_a_timer},
+            {"How much longer does the pasta timer have?", "Four minutes.", @looks_for_a_timer}
           ],
           do: assert({said, text, both(said, text)} == {said, text, what_now})
     end
 
-    # Only Claude can answer that, and no list of the app can.
-    test "success: a question about all alarm clocks gets the words of Claude in the end" do
+    # After a wrong "yes", somebody sleeps on. After a look too many, they only hear what is set.
+    test "failure: in doubt the app looks too, when it is about one of their own" do
+      for {said, text, what_now} <- [
+            {"My alarm is set for seven, right?", "Yes, for seven.", @looks},
+            {"What time's the alarm?", "Seven.", @looks},
+            {"What about my alarm?", "It's set for seven.", @looks},
+            {"What about the timer?", "Four minutes.", @looks_for_a_timer},
+            {"Could you check that my alarm is on?", "Yes, it's on.", @looks},
+            {"Can you have a look at my alarm?", "Yes, it's on.", @looks},
+            {"When do you wake me?", "At seven.", @looks},
+            {"You'll wake me at seven, right?", "Yes, at seven.", @looks},
+            {"Is it set to wake me at seven?", "Yes, at seven.", @looks},
+            {"Why didn't you wake me?", "It is set for seven.", @looks},
+            {"Who set my alarm?", "You did, for seven.", @looks},
+            {"How long on the timer?", "Four minutes.", @looks_for_a_timer},
+            {"How's the timer?", "Four minutes.", @looks_for_a_timer},
+            {"What does the timer say?", "Four minutes.", @looks_for_a_timer},
+            {"How long does my timer take?", "Four more minutes.", @looks_for_a_timer},
+            {"My alarm should be set for seven, right?", "Yes, for seven.", @looks},
+            {"It should wake me at seven, shouldn't it?", "Yes, at seven.", @looks},
+            {"I should have an alarm for seven, right?", "Yes, for seven.", @looks},
+            # An order for another thing stands beside these, or they begin as an order does.
+            {"Can you turn off the light and tell me my alarms?", "One, at seven.", @looks},
+            {"Can you dim the lights and tell me when my alarm is?", "At seven.", @looks},
+            {"Can you turn on the light and check the timer?", "Four minutes.",
+             @looks_for_a_timer},
+            {"Can you turn on the light and let me know when my alarm is?", "At seven.", @looks},
+            {"Can you remind me when my alarm is?", "At seven.", @looks},
+            {"Wake-up time tomorrow?", "At seven.", @looks},
+            # These begin with no word of a question.
+            {"I have an alarm, don't I?", "Yes, for seven.", @looks},
+            {"So the alarm is still on, yes?", "Yes, for seven.", @looks},
+            {"No alarm tomorrow, right?", "Right, there is none.", @looks},
+            {"Alarm for tomorrow?", "Yes, at seven.", @looks},
+            {"Timer done?", "Not yet.", @looks_for_a_timer},
+            {"List my alarms", "One, for seven.", @looks},
+            {"I want to know when my alarm rings", "At seven.", @looks},
+            # Only one part of these is about it.
+            {"Should I take an umbrella, and is my alarm set?", "Yes, for seven.", @looks},
+            {"Is my alarm set and should I take an umbrella", "Yes, for seven.", @looks}
+          ],
+          do: assert({said, text, both(said, text)} == {said, text, what_now})
+    end
+
+    test "failure: so it is when only Claude speaks of one that is there" do
+      said = "When do I have to get up?"
+
+      for {text, what_now} <- [
+            {"Your alarm rings at seven.", @looks},
+            {"Your alarm is at seven.", @looks},
+            {"Your alarm for seven is on.", @looks},
+            {"You have two alarms, at seven and at eight.", @looks},
+            {"I set your alarm for seven.", @looks},
+            {"I'll wake you at seven.", @looks},
+            {"Your pasta timer is running.", @looks_for_a_timer}
+          ],
+          do: assert({text, both(said, text)} == {text, what_now})
+    end
+
+    # Somebody who hears that does not set one.
+    test "failure: so it does when Claude says that one is set, whatever they have asked about one" do
       for {said, text} <- [
-            {"How does an alarm clock work?", "It rings at the time that you set."},
-            {"What's the difference between a timer and an alarm?",
-             "A timer runs for ten minutes, and an alarm rings at seven."},
-            {"Who made the first alarm clock?", "Levi Hutchins did, and it rang at four."}
+            {"Do I need to set my alarm again?", "No, it is set for seven."},
+            {"Do I still need to set an alarm?", "No, it's already set."},
+            {"Do I need an alarm tomorrow?", "No, one is set for seven."},
+            {"Do we need to set an alarm for tomorrow?", "No, there is one for seven."},
+            {"Do we need to set an alarm for tomorrow?", "No, there's already one set."},
+            {"Should I set an alarm?", "You've got two already."},
+            {"What happens to my alarm when the power goes?", "Your alarm for seven stays on."},
+            {"Should I set an alarm for tomorrow?", "You already have one at seven."},
+            {"Should we set an alarm?", "No, both are set."},
+            {"Could my alarm be off?", "No, it is still on."},
+            {"Who turned my alarm off?", "Nobody, that's on."},
+            {"How do I know that my alarm is set?", "Your alarm is set for seven."}
+          ],
+          do: assert({said, text, both(said, text)} == {said, text, @looks})
+
+      again = "Should I start the timer again?"
+      assert both(again, "No, it has four minutes left.") == @looks_for_a_timer
+    end
+
+    test "success: how one of their own works, they hear from Claude in the end" do
+      for {said, text} <- [
+            {"How do I change my alarm?", "Say it with the new time."},
+            {"Tell me how to change my alarm", "Say it with the new time."},
+            {"Explain how the alarm works", "It rings at the time that you set."},
+            {"What if my alarm doesn't wake me?", "It rings for a quarter of an hour."},
+            {"How loud should my alarm be?", "About half as loud as music."},
+            {"Do you think we should set two alarms?", "Two are safer than one."},
+            {"What do I say to stop the alarm?", "Say stop, or snooze for nine minutes more."},
+            {"Can my alarm play music?", "No, it is always the same bell for now."},
+            {"Can you turn on the light when my alarm rings?", "That's not something I can do."},
+            {"Can you turn up the light so I can see my alarm clock?",
+             "That's not something I can do."},
+            {"What time should I set my alarm for?", "At six, for eight hours of sleep."},
+            {"Do I need an alarm tomorrow?", "Tomorrow is Sunday, so you can sleep."},
+            {"What does my alarm sound like?", "It is a soft bell, 3 times."},
+            {"What happens if I don't stop my alarm?", "It stops after 15 minutes."},
+            {"Does my alarm ring on my phone?", "On a phone it is a message."}
           ],
           do: assert({said, text, both(said, text)} == {said, text, @later})
+    end
+
+    test "success: what no list of the app can answer gets the words of Claude in the end" do
+      for {said, text} <- [
+            {"So how does an alarm clock work?",
+             "At that time, it makes a loud sound to wake you."},
+            {"What's the difference between a timer and an alarm?",
+             "A timer runs for ten minutes, and an alarm rings at seven."},
+            {"What's the best alarm sound?", "An alarm that starts softly is the best."},
+            {"Who made the first alarm clock?", "Levi Hutchins did, and it rang at four."},
+            {"Who sings Wake Me Up?", "Avicii did, in 2013."},
+            {"Is it normal to wake up at three?", "Yes, many people do that each night."},
+            {"When was the alarm clock invented?", "The first alarm clock is from 1787."},
+            {"How long do I set the timer for rice?", "Set the timer for 12 minutes."},
+            {"How long does rice take on the timer?", "Set the timer for 12 minutes."},
+            {"How long should the timer be for pasta?", "About ten minutes."},
+            {"What time should I wake up?", "With an alarm at six, you get eight hours."},
+            {"What happens when the alarm rings?", "The alarm rings until you say stop."},
+            {"Does the timer ring on my phone?", "On a phone, the timer ends with a message."},
+            {"How many timers can I have?", "You can have two timers, or more."},
+            {"Can you set alarms?", "Yes, I can set alarms for any day."}
+          ],
+          do: assert({said, text, both(said, text)} == {said, text, @later})
+    end
+
+    test "success: what is left of other things goes out at once" do
+      for {said, text} <- [
+            {"How much milk is left?", "There are two litres left."},
+            {"How much of the film is left?", "About 40 minutes."},
+            {"How much time is left until Christmas?", "There are 318 days left."},
+            {"How long is the queue on the left?", "It takes 20 minutes."},
+            {"How long do I boil an egg? My train left at nine.", "About six minutes."}
+          ],
+          do: assert({said, text, both(said, text)} == {said, text, @at_once})
     end
 
     test "success: a question about something else does too, also when an alarm comes up in the answer" do
@@ -279,8 +413,7 @@ defmodule Orac.Chat.OnlyWordsTest do
             {"What is playing here?", "A film. Its title is \"All alarms are set for seven\".",
              @at_once},
             {"How big is it?", "It is 55\" wide, and your alarm is set. The other one is 42\".",
-             @looks},
-            {"How long do I boil an egg? My train left at nine.", "About six minutes.", @at_once}
+             @looks}
           ],
           do: assert({said, text, both(said, text)} == {said, text, what_now})
     end

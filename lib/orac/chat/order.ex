@@ -164,7 +164,7 @@ defmodule Orac.Chat.Order do
            "empty|cancel|activate|enable|disable|wake|remind|snooze|get rid"
 
   # These order an answer, and never a thing, eg "Tell me how long the heater can stay on".
-  @answers "tell|look|search|google|find|explain|say|show|read|write|check|see|ask"
+  @answers "tell|look|search|google|find|explain|say|show|read|list|write|check|see|hear|know|ask"
 
   # They can stand before the verb, and they change nothing. With "*+", the pattern never goes back over them. Else a message that has
   # "and" some hundred times takes too long.
@@ -330,6 +330,19 @@ defmodule Orac.Chat.Order do
     (said =~ @a_question or said =~ @for_an_answer) and
       not Enum.any?(clauses, &(&1 =~ @an_order))
   end
+
+  # Such an order goes on until the person asks for an answer, eg at "and tell me". "Can you remind me when my alarm is?" asks for one
+  # too, and so does "Wake-up time tomorrow?".
+  @and_an_answer " (?=(?:and|but|so|then|also|please) #{@before_a_verb}(?:#{@answers}|let me)\\b)"
+  @for_a_thing ~r/^#{@before_a_verb}(?!(?:wake|remind)\b)(?:#{@verbs})\b.*?(?:#{@and_an_answer}|$)/
+
+  @doc """
+  What a question asks beside its orders for a thing, eg "tell me my alarms" in "Can you turn off the light and tell me my alarms?", and
+  nothing in "Can you turn on the light when my alarm rings?".
+  """
+  @spec without_orders(String.t()) :: String.t()
+  def without_orders(text),
+    do: text |> clauses() |> Enum.map_join(" ", &String.replace(&1, @for_a_thing, ""))
 
   # "Turn on the light when my alarm rings" is for the light, and "Remind me what the film was called" is for no alarm.
   @remind "remind (?:me|us)(?! (?:again )?(?:what|who|how|why|when|where|which|of)\\b)"

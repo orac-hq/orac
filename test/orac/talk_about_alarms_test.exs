@@ -285,6 +285,13 @@ defmodule Orac.TalkAboutAlarmsTest do
       came = speaks(context, ten <> ", and wake me at seven.", [runs, runs])
       assert came.hears == {:says, "No timer is running. No alarm is set for seven."}
     end
+
+    test "success: what no list of the app can answer, they hear from Claude", context do
+      words = "Set the timer for twelve minutes."
+      came = speaks(context, "How long do I set the timer for rice?", [words, words])
+      assert came.hears == {:says, words}
+      assert [_first, _second] = came.requests
+    end
   end
 
   @tag home: %{"home/The Shed/lamp.device" => "type: light\nentity: light.lamp"}
