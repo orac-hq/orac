@@ -48,6 +48,7 @@ defmodule OracWeb.PhonesInHomeAssistantTest do
     for {host, there?} <- [{"homeassistant.local", true}, {"my-house.example.org", false}] do
       page = open(conn, "system-admin", host)
       write_name(page)
+      assert {host, has_element?(page, "#this-one[href*='code=']")} == {host, true}
       assert {host, has_element?(page, "#this-one[href*='#{at}']")} == {host, there?}
       assert {host, has_element?(page, "#this-one[href*='at=']")} == {host, there?}
     end
