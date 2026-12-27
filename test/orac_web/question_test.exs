@@ -127,6 +127,13 @@ defmodule OracWeb.QuestionTest do
       assert Question.keep(question, [den([])]) == nil
     end
 
+    # A push on this heater asks both ways. So the same place still has a question then, but one with other words.
+    test "invariant: it goes when a yes would do something else than its words say" do
+      on = thing(state: :on, turns: :off, push: :asks, asks: [:power, :power_off])
+      off = %{on | state: :off, off?: true, turns: :on, asks: [:power, :power_on]}
+      assert Question.keep(push(on), [den([off])]) == nil
+    end
+
     # Both rooms and keys look the same then, and Record would go to another box.
     test "invariant: a question about a key goes when something else runs in the room" do
       question = Question.new({:key, "den", :record}, [watching("tv")])
