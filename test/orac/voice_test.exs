@@ -734,6 +734,24 @@ defmodule Orac.VoiceTest do
       assert heard() == {:says, "Pasta timer stopped."}
     end
 
+    # Somebody sleeps in the Barn, and the person in the Den cannot know that it is about their alarm.
+    @tag voice_devices: [@voice_device, TestPuck.device(%{device: "another puck", room: @barn})]
+    test "invariant: a yes to a question with no room takes no alarm away in another room",
+         context do
+      hear(context, "Wake me at seven in the barn")
+      calls(asked(), [alarm_call("set", %{"time" => "07:00", "room" => @barn})])
+      heard()
+      reads_the_list(context, "Milk.")
+
+      hear(context, "Is there a good film on tonight?")
+      calls(asked(), [alarm_call("cancel", %{"time" => "07:00"})])
+      assert heard() == {:asks, "Cancel the alarm for seven in the morning?"}
+
+      hear(context, "Yes")
+      assert heard() == {:asks, "Cancel the alarm for seven tomorrow morning in The Barn?"}
+      assert [%{device: "another puck"}] = Alarms.Server.book(context.alarms).alarms
+    end
+
     # Who has just woken up can sleep on, and never answer.
     test "invariant: a little more time needs none, and it is as long as the person has said",
          context do
