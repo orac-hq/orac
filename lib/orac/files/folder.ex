@@ -6,13 +6,14 @@ defmodule Orac.Files.Folder do
   keeps its place in the answer, with the reason, so `Orac.Files` has a message for it.
 
   It also writes there, and only files of its own. A new text is there as a whole, or the old one stays, also when the
-  power goes. Orac writes over no text that a person has not seen: `change/4` and `delete/3` take the mark of the text that
-  the person has read.
+  power goes. When `keep_names/2` is done, it is the new one. Orac writes over no text that a person has not seen: `change/4`
+  and `delete/3` take the mark of the text that the person has read.
   """
 
   import Bitwise
 
   alias Orac.Files.Source
+  alias Orac.NamesOnDisk
 
   # No file of Orac lies so deep. So a link that leads back to its own folder has an end.
   @levels 6
@@ -163,6 +164,23 @@ defmodule Orac.Files.Folder do
            :ok <- make(Path.dirname(new)),
            do: put(old, new)
     )
+  end
+
+  @doc """
+  Waits until the names of these files are on the disk, as `Orac.NamesOnDisk` says. After many changes, one call for all of them is
+  enough. The files are right also when the disk refuses this.
+  """
+  @spec keep_names(Path.t(), [path :: String.t()]) :: :ok | {:error, File.posix()}
+  def keep_names(folder, paths) do
+    places = for path <- paths, place <- places(folder, path), uniq: true, do: place
+    places |> Enum.map(&NamesOnDisk.keep/1) |> Enum.find(:ok, &(&1 != :ok))
+  end
+
+  # The name of a new folder stands in the one around it. And a file that is a link has its text in another folder.
+  defp places(folder, path) do
+    inside = path |> Path.dirname() |> Path.split() |> Enum.scan(&Path.join(&2, &1))
+    file = folder |> Path.join(path) |> behind_links()
+    [folder | Enum.map(inside, &Path.join(folder, &1))] ++ [Path.dirname(file)]
   end
 
   # A page or a name can hold anything, so each path comes by here.

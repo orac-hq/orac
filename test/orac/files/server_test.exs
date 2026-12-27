@@ -189,6 +189,26 @@ defmodule Orac.Files.ServerTest do
       refute_received {:files, _houses}
     end
 
+    test "invariant: when the answer comes, the names of all files are on the disk too", %{
+      files: files,
+      tmp_dir: folder
+    } do
+      steps = [
+        {:create, "home/den/fan.device", "type: light\nentity: switch.fan\n"},
+        {:create, "home/den/tree.device", "type: light\nentity: switch.tree\n"},
+        {:delete, "home/loft/lamp.device", Folder.mark("type: light\nentity: light.loft\n")}
+      ]
+
+      names = names(files, fn -> assert Server.write(files, steps) == :ok end)
+      new = for one <- ["home/den/fan", "home/den/tree"], do: Path.join(folder, one <> ".device")
+      places = for one <- ["", "home", "home/den", "home/loft"], do: Path.join(folder, one)
+
+      # Each folder only once, after the last step.
+      {named, kept} = Enum.split(names, length(new))
+      assert named == for(file <- new, do: {:named, file})
+      assert Enum.sort(kept) == for(place <- places, do: {:kept, place})
+    end
+
     test "failure: a step that does not work says why, and nothing comes after it", %{
       files: files,
       tmp_dir: folder

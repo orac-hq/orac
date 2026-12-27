@@ -19,6 +19,37 @@ defmodule Orac.TestFolder do
   """
   def stat(folder, path), do: %{File.stat!(Path.join(folder, path)) | atime: nil}
 
+  @doc """
+  What `process` does with the names of files while `work` runs, in its order: `{:named, file}` for a file that gets its name, and
+  `{:kept, folder}` for a folder whose names go to the disk. No test can take the power away, so this shows what is safe then.
+  """
+  def names(process, work) do
+    session = :trace.session_create(:orac_test_folder, self(), [])
+    calls = [make_link: 2, rename: 2, open: 2, sync: 1]
+    for {name, arity} <- calls, do: :trace.function(session, {:file, name, arity}, true, [])
+    :trace.process(session, process, true, [:call])
+    work.()
+    names = names(process, :trace.delivered(session, process), nil)
+    :trace.session_destroy(session)
+    names
+  end
+
+  defp names(process, all, opened) do
+    receive do
+      {:trace, ^process, :call, {:file, :open, [opened, _modes]}} ->
+        names(process, all, opened)
+
+      {:trace, ^process, :call, {:file, :sync, [_opened]}} ->
+        [{:kept, opened} | names(process, all, nil)]
+
+      {:trace, ^process, :call, {:file, _new_name, [_file, name]}} ->
+        [{:named, name} | names(process, all, nil)]
+
+      {:trace_delivered, ^process, ^all} ->
+        []
+    end
+  end
+
   @doc "Nobody can write into this folder until the test is over."
   def read_only(folder) do
     File.chmod!(folder, 0o500)

@@ -17,31 +17,14 @@ defmodule Orac.PrivateFileTest do
     assert File.ls!(Path.dirname(file)) == ["alarms.json"]
   end
 
-  # No test can take the power away. So this one looks at the order: after its new name, the folder goes to the disk. Without
-  # that, a power cut right after "Alarm set" takes the alarm away.
+  # Without that, a power cut right after "Alarm set" takes the alarm away.
   test "invariant: when it is done, the name of the file is on the disk too", %{tmp_dir: folder} do
     file = Path.join(folder, "alarms.json")
+    writer = start_supervised!({Agent, fn -> :ok end})
+    write = fn _nothing -> PrivateFile.write!(file, "seven") end
 
-    writer =
-      Task.async(fn ->
-        receive do
-          :write -> PrivateFile.write!(file, "seven")
-        end
-      end)
-
-    session = :trace.session_create(:orac_private_file, self(), [])
-
-    for {name, arity} <- [rename: 2, sync: 1],
-        do: :trace.function(session, {:file, name, arity}, true, [])
-
-    :trace.process(session, writer.pid, true, [:call])
-    send(writer.pid, :write)
-    assert Task.await(writer) == :ok
-
-    assert_receive {:trace, _writer, :call, {:file, first, _files}}
-    assert_receive {:trace, _writer, :call, {:file, second, _folder}}
-    assert [first, second] == [:rename, :sync]
-    :trace.session_destroy(session)
+    assert TestFolder.names(writer, fn -> assert Agent.get(writer, write) == :ok end) ==
+             [{:named, file}, {:kept, folder}]
   end
 
   test "failure: a folder that takes no file is an error with the reason", %{tmp_dir: folder} do

@@ -261,16 +261,17 @@ defmodule Orac.Files.Server do
   end
 
   def handle_call({:write, steps}, _from, state) do
-    {answer, files} =
-      Enum.reduce_while(steps, {:ok, state.files}, fn step, {:ok, files} ->
+    {answer, files, done} =
+      Enum.reduce_while(steps, {:ok, state.files, []}, fn step, {:ok, files, done} ->
         answer = if away?(state), do: {:error, :enoent}, else: Step.take(step, state.folder)
         log(step, answer)
 
         if answer == :ok,
-          do: {:cont, {:ok, Step.files(step, files)}},
-          else: {:halt, {answer, files}}
+          do: {:cont, {:ok, Step.files(step, files), [step | done]}},
+          else: {:halt, {answer, files, done}}
       end)
 
+    keep_names(done, state)
     {:reply, answer, if(files == state.files, do: state, else: state |> take(files) |> follow())}
   end
 
@@ -330,12 +331,25 @@ defmodule Orac.Files.Server do
   # Each step with its answer, and the files after them. What a person saves at the same moment is not in these files yet, so
   # it still needs its two looks.
   defp carry_out(steps, state) do
-    Enum.map_reduce(steps, state.files, fn step, files ->
-      case Step.take(step, state.folder) do
-        :ok -> {{step, :ok}, Step.files(step, files)}
-        error -> {{step, error}, files}
-      end
-    end)
+    {done, files} =
+      Enum.map_reduce(steps, state.files, fn step, files ->
+        case Step.take(step, state.folder) do
+          :ok -> {{step, :ok}, Step.files(step, files)}
+          error -> {{step, error}, files}
+        end
+      end)
+
+    keep_names(for({step, :ok} <- done, do: step), state)
+    {done, files}
+  end
+
+  # The files are there and count. So a person hears of no trouble, and only the log has it.
+  defp keep_names(steps, %{folder: folder}) do
+    with {:error, reason} <- Folder.keep_names(folder, Enum.flat_map(steps, &Step.paths/1)) do
+      Logger.warning(
+        "The last change in #{folder} is not safe from a power cut yet: #{:file.format_error(reason)}"
+      )
+    end
   end
 
   defp log(step, :ok), do: Logger.info(Step.words(step, :ok))

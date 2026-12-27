@@ -229,6 +229,28 @@ defmodule Orac.Files.FolderTest do
     assert Folder.read(folder) == {:ok, %{"home/attic/lamp.device" => @light}}
   end
 
+  test "success: the names of files go to the disk with each folder on the way, also behind a link",
+       %{tmp_dir: tmp} do
+    folder = Path.join(tmp, "config")
+    write(tmp, "elsewhere/fan.device", @light)
+    write(folder, "home/loft/lamp.device", @light)
+    write(folder, "home/den/tv.device", @light)
+    File.ln_s!(Path.join(tmp, "elsewhere/fan.device"), Path.join(folder, "home/den/fan.device"))
+
+    paths = ["home/loft/lamp.device", "home/den/tv.device", "home/den/fan.device"]
+    keeper = start_supervised!({Agent, fn -> :ok end})
+    keep = fn _nothing -> Folder.keep_names(folder, paths) end
+    kept = names(keeper, fn -> assert Agent.get(keeper, keep) == :ok end)
+
+    places = for one <- ["", "home", "home/loft", "home/den"], do: Path.join(folder, one)
+    elsewhere = Path.join(tmp, "elsewhere")
+    assert Enum.sort(kept) == Enum.sort(for one <- [elsewhere | places], do: {:kept, one})
+  end
+
+  test "failure: the names in a folder that is gone cannot go to the disk", %{tmp_dir: folder} do
+    assert Folder.keep_names(folder, ["home/loft/lamp.device"]) == {:error, :enoent}
+  end
+
   test "failure: a file that moves writes over no other one", %{tmp_dir: folder} do
     files = %{@lamp => @light, "home/attic/lamp.device" => "type: switch\n"}
     write(folder, files)

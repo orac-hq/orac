@@ -3,6 +3,8 @@ defmodule Orac.PrivateFile do
 
   require Logger
 
+  alias Orac.NamesOnDisk
+
   @doc """
   What this file says, as `read` understands its text. When there is no file yet, it says `nothing`.
 
@@ -72,7 +74,9 @@ defmodule Orac.PrivateFile do
     File.chmod!(draft, 0o600)
     File.write!(draft, secret, [:sync])
     File.rename!(draft, file)
-    keep_names!(folder)
+
+    with {:error, reason} <- NamesOnDisk.keep(folder),
+         do: raise(File.Error, reason: reason, action: "write to", path: folder)
   end
 
   @doc """
@@ -86,17 +90,5 @@ defmodule Orac.PrivateFile do
     error in [File.Error, File.RenameError] ->
       Logger.error("#{sentence} #{Exception.message(error)}")
       :error
-  end
-
-  # The names of files stand in their folder. By itself, the computer can write them down half a minute later.
-  defp keep_names!(folder) do
-    with {:ok, written} <- File.open(folder, [:read, :raw, :directory], &:file.sync/1),
-         :ok <- written do
-      :ok
-    else
-      # Some network drives do not know this.
-      {:error, reason} when reason in [:einval, :enotsup] -> :ok
-      {:error, reason} -> raise File.Error, reason: reason, action: "write to", path: folder
-    end
   end
 end

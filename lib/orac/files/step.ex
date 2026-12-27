@@ -23,6 +23,11 @@ defmodule Orac.Files.Step do
   def take({:delete, path, mark}, folder), do: Folder.delete(folder, path, mark)
   def take({:move, from, to}, folder), do: Folder.move(folder, from, to)
 
+  @doc "The files that the change is about. One that moves has two paths."
+  @spec paths(t()) :: [path :: String.t()]
+  def paths({:move, from, to}), do: [from, to]
+  def paths(step), do: [elem(step, 1)]
+
   @doc "The files when the change is made."
   @spec files(t(), Files.files()) :: Files.files()
   def files({:create, path, text}, files), do: Map.put(files, path, text)
