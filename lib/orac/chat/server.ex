@@ -537,15 +537,11 @@ defmodule Orac.Chat.Server do
     end
   end
 
-  # The call that Claude would make. It stays in the conversation as one, so Claude hears of it with the next message.
+  # It stays in the conversation as a call of Claude, so Claude hears of it with the next message.
   defp snooze(nil, _state), do: nil
 
-  defp snooze({minutes, _timer?}, %{turn: turn}) do
-    input = %{"do" => "snooze", "more_to_answer" => false}
-    input = if minutes == :usual, do: input, else: Map.put(input, "minutes", minutes)
-    id = "snooze_#{length(turn.messages)}"
-    %{"type" => "tool_use", "id" => id, "name" => "alarm", "input" => input}
-  end
+  defp snooze({minutes, _timer?}, %{turn: turn}),
+    do: AfterARing.call("snooze_#{length(turn.messages)}", :snooze, minutes)
 
   # When nobody can say it, an answer goes out as after a ring. Then a person who wants more sleep at least hears that it did not work.
   defp after_the_look(%{step: {:ring, look}, turn: turn} = state, ring) do
@@ -617,7 +613,7 @@ defmodule Orac.Chat.Server do
        do: trouble(state, :too_much)
 
   # Claude can decline a message. It then declines each later one too, as long as that message is in the conversation. What it
-  # wrote until then is no answer.
+  # wrote until then is no answer. A person who swears at an alarm can want more sleep all the same.
   defp hear(%{step: {:claude, %{line: line}}} = state, {:ok, %{stop_reason: "refusal"}}) do
     Logger.warning("Claude declined a message")
     lines = Enum.reject(state.lines, &(&1.id == line))
@@ -713,26 +709,26 @@ defmodule Orac.Chat.Server do
         })
   end
 
-  defp trouble(state, reason) do
+  defp trouble(state, reason), do: trouble(state, reason, Turn.break_off(state.turn))
+
+  # `history` is the conversation after it.
+  defp trouble(state, reason, history) do
     case after_a_ring(state, AfterARing.wish(state.turn.said, state.turn.place)) do
-      nil -> trouble(state, reason, Turn.break_off(state.turn))
-      call -> ask_for_the_ring(state, call, {:trouble, reason})
+      nil -> say_trouble(state, reason, history)
+      call -> ask_for_the_ring(state, call, {:trouble, reason, history})
     end
   end
 
-  defp trouble(state, reason, history) do
+  defp say_trouble(state, reason, history) do
     state
     |> add_line(%{kind: :trouble, reason: reason})
     |> speak({:end, {:trouble, Words.trouble(reason)}, history})
   end
 
-  # What the person can want of an alarm that has just rung, as Claude would have asked for it. Claude can have done it already, before
-  # it failed.
+  # What the person can want of an alarm that has just rung. Claude can have done it already, before it failed.
   defp after_a_ring(%{medium: :voice, turn: turn, rooms: rooms}, wish) when wish != nil do
-    input = %{"do" => Atom.to_string(wish)}
-
-    if not Turn.called_for?(turn, wish),
-      do: Call.read(%{"id" => "after_a_ring", "name" => "alarm", "input" => input}, rooms)
+    call = AfterARing.call("after_a_ring", wish, Order.minutes_of_a_snooze(turn.orders))
+    if not Turn.called_for?(turn, wish), do: Call.read(call, rooms)
   end
 
   defp after_a_ring(_state, _wish), do: nil
@@ -997,7 +993,7 @@ defmodule Orac.Chat.Server do
       %{state | turn: %{turn | did: did}} |> stop_time(:home_assistant) |> show_change(outcome)
 
     case instead do
-      {:trouble, reason} -> trouble(state, reason, Turn.break_off(turn))
+      {:trouble, reason, history} -> say_trouble(state, reason, history)
       :silence when rung? -> end_aloud(state, turn.before)
       :silence -> say_nothing(state)
     end

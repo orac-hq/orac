@@ -474,12 +474,12 @@ defmodule Orac.Chat.Order.Alarm do
     [minutes, minutes + @half_a_day]
   end
 
-  # Claude can give no seconds.
+  # Claude can give no seconds, and no more than a day.
   defp whole_minutes(nothing) when nothing in [nil, ""], do: {:ok, nil}
 
   defp whole_minutes(seconds) do
     seconds = String.to_integer(seconds)
-    if rem(seconds, 60) == 0, do: {:ok, div(seconds, 60)}, else: :error
+    if rem(seconds, 60) == 0 and seconds <= @a_day * 60, do: {:ok, div(seconds, 60)}, else: :error
   end
 
   # ---- The signs

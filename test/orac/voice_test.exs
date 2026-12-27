@@ -1771,6 +1771,8 @@ defmodule Orac.VoiceTest do
 
       for {text, words} <- [
             {"I need a little more sleep", "It rings again in nine minutes."},
+            {"Turn off the lamp, and snooze for half an hour", "It rings again in 30 minutes."},
+            {"Turn off the lamp, and snooze for thirty hours", "It rings again in nine minutes."},
             {"Stop", "It does not ring again."}
           ] do
         hear(context, text)
@@ -1780,6 +1782,24 @@ defmodule Orac.VoiceTest do
       end
 
       # Claude never hears of a sentence that it has not answered.
+      hear(context, "Good morning")
+      assert [%{content: [_house, %{text: "Good morning"}]}] = asked().request.messages
+    end
+
+    @tag :capture_log
+    test "failure: when Claude declines such words, it rings again too", context do
+      rings(context)
+
+      for {text, minutes} <- [
+            {"Turn off the lamp, and let me sleep for ten more minutes", "ten"},
+            {"Shut up, and let me sleep", "nine"}
+          ] do
+        hear(context, text)
+        ends(asked(), {:ok, %{content: [], stop_reason: "refusal"}})
+        again = "It rings again in #{minutes} minutes."
+        assert heard() == {:trouble, again <> " Orac could not answer that."}
+      end
+
       hear(context, "Good morning")
       assert [%{content: [_house, %{text: "Good morning"}]}] = asked().request.messages
     end

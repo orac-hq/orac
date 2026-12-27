@@ -1172,6 +1172,7 @@ defmodule Orac.Chat.OrderTest do
             "Snooze, and what's the time?",
             "Snooze the alarm in the loft",
             "Snooze until eight",
+            "Snooze for thirty hours",
             "Don't snooze",
             "Stop the alarm",
             "Wake me in ten minutes",

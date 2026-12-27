@@ -191,7 +191,9 @@ defmodule Orac.Chat.Order.AlarmTest do
       assert {text, wanted, goes.alarm.minutes} == {text, wanted, minutes}
     end
 
-    refute goes?("Snooze for ninety seconds", %{"do" => "snooze"}, rooms)
+    # Claude can give no seconds, and no more than a day.
+    for text <- ["Snooze for ninety seconds", "Snooze for thirty hours"],
+        do: refute(goes?(text, %{"do" => "snooze"}, rooms), text)
   end
 
   # With both of them set, the app asks which one it is.

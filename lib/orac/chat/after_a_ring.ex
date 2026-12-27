@@ -307,6 +307,21 @@ defmodule Orac.Chat.AfterARing do
     end
   end
 
+  @doc """
+  The call that Claude would make for this wish. `minutes` is how long the person wants to sleep, or `:usual` when they have not said it.
+  """
+  @spec call(id :: String.t(), :snooze | :stop, minutes :: pos_integer() | :usual) :: map()
+  def call(id, wish, minutes) do
+    input = %{"do" => Atom.to_string(wish), "more_to_answer" => false}
+
+    input =
+      if wish == :snooze and minutes != :usual,
+        do: Map.put(input, "minutes", minutes),
+        else: input
+
+    %{"type" => "tool_use", "id" => id, "name" => "alarm", "input" => input}
+  end
+
   defp wants_none?(text), do: text |> parts() |> Enum.any?(&(kind(&1) == :wants_none))
 
   # Which kinds are a wish for more sleep. "Set a timer. Ten minutes." is for the timer, and "Set a timer and let me sleep" is for both.
