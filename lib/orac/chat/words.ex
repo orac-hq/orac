@@ -36,9 +36,11 @@ defmodule Orac.Chat.Words do
 
   defp clock(minutes), do: Time.from_seconds_after_midnight(minutes * 60)
 
-  @doc "What a person hears beside all that Orac has done, when a part of the sentence is missing."
-  @spec not_all() :: String.t()
-  def not_all, do: "Orac could not do all of that."
+  @doc """
+  What a person hears beside all that Orac has done, when a part of the sentence is missing. `question` is what Claude asks then, or `""`.
+  """
+  @spec not_all(question :: String.t()) :: String.t()
+  def not_all(question), do: String.trim_trailing("Orac could not do all of that. " <> question)
 
   @doc "The question before Orac searches the web for a person who speaks."
   @spec offer() :: String.t()

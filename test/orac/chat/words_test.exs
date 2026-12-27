@@ -168,6 +168,11 @@ defmodule Orac.Chat.WordsTest do
         do: assert({reason, Words.no_search(reason)} == {reason, words})
   end
 
+  test "success: a question of Claude comes behind the sentence for what is missing" do
+    assert Words.not_all("") == "Orac could not do all of that."
+    assert Words.not_all("Which one?") == "Orac could not do all of that. Which one?"
+  end
+
   # "Seven" can be in the morning or in the evening, and Orac says it as the person did.
   test "success: a time of the clock has the half of the day only when that is known" do
     for {times, words} <- [

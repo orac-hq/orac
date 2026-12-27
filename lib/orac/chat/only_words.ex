@@ -57,6 +57,7 @@ defmodule Orac.Chat.OnlyWords do
   @done ~r/\b(?:done|set|runs?|running|starts?|started|changed|moved|added|#{@gone})\b/
   @as_it_was ~r/\b(?:stays?|still|unchanged|as (?:it|they) (?:is|was|are|were))\b/
   @is_so ~r/\b(?:is|its|are|has|have|ive|already|still)\b/
+  @is_off ~r/\b(?:off|done|(?:not|isnt|no longer) on)\b/
 
   # "The small one" has no number.
   @day_or_time "(?!1\\b)\\d+|(?:at|for|to|in) 1|1 (?:hour|minute|oclock)|half|quarter|noon|midday|midnight|hours?|minutes?|" <>
@@ -105,7 +106,7 @@ defmodule Orac.Chat.OnlyWords do
   - `:goes_back`: Claude gets it back.
   - `{:looks, kinds}`: Claude had it back already, and the person would still count on an alarm or a timer that perhaps nobody has set. So
     the app looks itself what is set, and it says that. What Claude asks still goes out behind it (`questions/1`).
-  - `:not_done`: the same for something hot that is still on.
+  - `:not_done`: the same for something hot that is still on. What Claude asks goes out here too.
   - `:ring_again`: the same for more sleep, right after a ring. The app can do that itself.
   - `:did_it_ring?`: that depends on whether an alarm has just rung beside the person (`rang?`), and nobody has looked yet.
   """
@@ -171,10 +172,18 @@ defmodule Orac.Chat.OnlyWords do
     leaves_it_open? = :asks in says(pieces) or at_once?(turn, pieces)
 
     cond do
-      missing == :hardly or (leaves_it_open? and not tells_of_a_ring?(turn, pieces)) -> :goes_out
-      still_hot?(turn, rooms) -> :not_done
+      missing == :hardly -> :goes_out
+      still_hot?(turn, rooms) and (not leaves_it_open? or says_off?(pieces)) -> :not_done
+      leaves_it_open? and not tells_of_a_ring?(turn, pieces) -> :goes_out
       true -> {:looks, kinds(turn, said, pieces)}
     end
+  end
+
+  # "The heater is off. Which room are you in?" does. "I can turn it off. Which one is it?" does not.
+  defp says_off?(pieces) do
+    Enum.any?(pieces, fn {says, words} ->
+      says in [:tells, :small] and words =~ @is_off and not (words =~ @offers)
+    end)
   end
 
   # "Your alarm is set. Do you want music, too?" does. After a look, Claude knows that. And behind "What does the roast weigh?", an "I'll

@@ -653,8 +653,16 @@ defmodule Orac.Chat.Server do
       :did_it_ring? -> look_for_a_ring(state, nil, content)
       :ring_again -> ring_again(state, content)
       {:looks, _kinds} -> next(%{state | turn: %{turn | looks?: true}})
-      :not_done -> next(%{state | turn: %{turn | text: Words.not_all()}})
+      :not_done -> next(%{state | turn: not_all(turn)})
     end
+  end
+
+  # What is not true does not stay in the conversation either. The thinking of Claude stays in front, because the API checks that.
+  defp not_all(turn) do
+    words = turn.text |> OnlyWords.questions() |> Words.not_all()
+    others = without_words(turn.content)
+    {before, calls} = Enum.split_while(others, &(&1["type"] != "tool_use"))
+    %{turn | text: words, content: before ++ [text(words) | calls]}
   end
 
   # "Sleep well!" lets nothing ring again. So the app makes that call itself, behind those in this answer, and nobody hears the words.
@@ -663,6 +671,7 @@ defmodule Orac.Chat.Server do
     take(state, without_words(content) ++ [snooze({minutes, false}, state)])
   end
 
+  defp text(words), do: %{"type" => "text", "text" => words}
   defp without_words(content), do: Enum.reject(content, &(&1["type"] == "text"))
 
   # A voice assistant also hears a film. Claude then says nothing, and it does not hear that sentence again.
@@ -679,7 +688,7 @@ defmodule Orac.Chat.Server do
           :ring_again -> ring_again(%{state | turn: before}, content)
           # These words can be wrong, so they do not stay in the conversation.
           {:looks, kinds} -> look(%{state | turn: before}, kinds, turn.text)
-          :not_done -> not_done(%{state | turn: %{before | text: ""}})
+          :not_done -> not_done(%{state | turn: before}, turn.text)
         end
 
       call = after_a_ring(state, AfterARing.perhaps(turn.said, turn.place)) ->
@@ -713,11 +722,17 @@ defmodule Orac.Chat.Server do
     next(%{state | turn: Turn.look(turn, kinds, times, question, rooms)})
   end
 
-  # For "Look up how to clean an iron, and turn it off", what the web says still comes.
-  defp not_done(%{turn: %{questions: []}} = state), do: trouble(state, :other)
+  # For "Look up how to clean an iron, and turn it off", what the web says still comes. And a question of Claude still goes out.
+  defp not_done(%{turn: turn} = state, words) do
+    question = OnlyWords.questions(words)
 
-  defp not_done(%{turn: turn} = state),
-    do: end_aloud(put_in(state.turn.text, Words.not_all()), turn.messages)
+    if turn.questions == [] and question == "" do
+      trouble(%{state | turn: %{turn | text: ""}}, :other)
+    else
+      turn = Turn.finish(turn, [text(Words.not_all(question))])
+      end_aloud(%{state | turn: turn}, turn.messages)
+    end
+  end
 
   defp only_words(turn) do
     Logger.warning("Claude said that something was done, and called nothing")

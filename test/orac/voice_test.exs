@@ -1268,6 +1268,32 @@ defmodule Orac.VoiceTest do
     end
 
     @tag :capture_log
+    @tag in_house: [rooms: @heater]
+    test "failure: when it says beside the timer that the heater is off, the conversation has the words of the app",
+         context do
+      say(context.house, {:state, @loft_heater, switched(@loft_heater, "on")})
+      hear(context, "Turn off the heater, and set a timer for ten minutes")
+      answers(asked(), "Both are done.")
+
+      thinking = %{"type" => "thinking", "thinking" => "", "signature" => "EqQBCg=="}
+      [timer] = blocks([timer_call("start", @ten_minutes)])
+      says = &[thinking, %{"type" => "text", "text" => &1}, timer]
+      false_words = says.("The heater is off, too.")
+      ends(asked(), {:ok, %{content: false_words, stop_reason: "tool_use"}})
+      takes_intent()
+      hears = "Orac could not do all of that."
+      assert heard() == {:says, "Timer set for ten minutes. " <> hears}
+
+      hear(context, "Then turn off the heater")
+      claude = asked()
+      assert %{role: "assistant", content: says.(hears)} in claude.request.messages
+      calls(claude, [@heater_off])
+      assert_receive {:action, %{service: "switch.turn_off", entity: @loft_heater}}
+      say(context.house, {:state, @loft_heater, switched(@loft_heater, "off")})
+      assert heard() == {:says, "Heater off."}
+    end
+
+    @tag :capture_log
     test "failure: what the web says comes all the same, when only words come for the rest",
          context do
       hear(context, "Look up how long an egg takes, and set the timer")

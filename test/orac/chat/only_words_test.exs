@@ -579,6 +579,19 @@ defmodule Orac.Chat.OnlyWordsTest do
           do: assert({said, both(said, text)} == {said, @never})
     end
 
+    # The question still goes out, behind words of the app.
+    test "failure: so it is beside a question, when Claude says that it is off" do
+      for {text, what_now} <- [
+            {"The heater is off. Which room are you in?", @never},
+            {"Which room are you in? I've turned the heater off.", @never},
+            {"Turned it off. Do you want the lamp off, too?", @never},
+            {"Sure! Which heater do you mean?", @later},
+            {"I can turn it off for you. Which one is it?", @later},
+            {"Which heater do you mean?", @at_once}
+          ],
+          do: assert({text, both("Turn off the heater", text)} == {text, what_now})
+    end
+
     # Orac does nothing later by itself. So it is still on at that time too.
     test "failure: behind an alarm or a timer it is the same" do
       alarm = {"alarm", %{"do" => "set", "time" => "07:00"}}

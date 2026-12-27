@@ -337,6 +337,36 @@ defmodule Orac.TalkTest do
       end
     end
 
+    # A person who hears that it is off can leave the house.
+    test "failure: a question beside such words still goes out, and Claude knows of it later",
+         context do
+      say(context.house, {:state, "switch.throw", switched("switch.throw", "on")})
+      off = "The heated throw is off."
+      rounds = [off, off <> " Do you want the lamp off, too?"]
+      came = speaks(context, "Turn off the heated throw.", rounds)
+      hears = "Orac could not do all of that. Do you want the lamp off, too?"
+      assert {came.hears, came.went_out} == {{:says, hears}, []}
+
+      came = speaks(context, "No, the throw.", [[@throw_off]])
+      assert [%{messages: messages}] = came.requests
+      assert inspect(messages, limit: :infinity) =~ hears
+
+      assert {came.hears, came.went_out} ==
+               {{:says, "Heated Throw off."}, [{"switch.throw", "turn_off"}]}
+    end
+
+    test "failure: so it is beside a lamp that Claude has turned off by then", context do
+      say(context.house, {:state, "switch.throw", switched("switch.throw", "on")})
+      rounds = ["Both are off.", {"The throw is off, too. Anything else?", [@lamp_off]}]
+      came = speaks(context, "Turn off the reading lamp and the heated throw.", rounds)
+      assert came.hears == {:says, "Reading Lamp off. Orac could not do all of that."}
+
+      came = speaks(context, "Turn off the throw, then.", [[@throw_off]])
+      assert [%{messages: messages}] = came.requests
+      assert inspect(messages, limit: :infinity) =~ "Orac could not do all of that."
+      refute inspect(messages, limit: :infinity) =~ "The throw is off, too."
+    end
+
     for {rounds, hears, there} <- [
           {["Alarm set for seven in the morning.", [@seven]],
            {:says, "Alarm set for seven tomorrow morning."}, ["Wed 07:00"]},
