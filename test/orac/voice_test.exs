@@ -14,6 +14,10 @@ defmodule Orac.VoiceTest do
   @snug snug([:samsung_tv, :apple_tv])
   @barn_rooms barn()
 
+  @loft_heater "switch.loft_heater"
+  @heater plans(%{"home/The Loft/heater.device" => "type: heater\nentity: #{@loft_heater}"})
+  @heater_off press("home/the-loft", "home/the-loft/heater", ["power_off"])
+
   @moduletag :tmp_dir
 
   # What an alarm needs to know of the puck.
@@ -2571,6 +2575,53 @@ defmodule Orac.VoiceTest do
       assert sent() == []
     end
 
+    # Nobody hears any more of what comes behind it, and a new sentence would take that away.
+    @tag in_house: [rooms: @heater]
+    test "success: the Off of a heater goes out before it", context do
+      say(context.house, {:state, @loft_heater, switched(@loft_heater, "on")})
+      _rooms = House.rooms(context.house)
+      hear(context, "Watch TV, go up, and turn off the heater")
+      calls(asked(), [push(@den, @den <> "/watch-tv"), press(@den, ["up"]), @heater_off])
+      assert_receive {:action, %{service: "switch.turn_off", entity: @loft_heater}}
+      say(context.house, {:state, @loft_heater, switched(@loft_heater, "off")})
+      assert heard() == {:says, "Watch TV is starting. Heater off."}
+    end
+
+    # As before each other answer, Orac waits a moment for the word of the lamp.
+    @tag in_house: [rooms: @barn_rooms]
+    test "success: the early answer knows whether a lamp beside it is on", context do
+      wants_a_lamp_and_a_key(context)
+      goes_on(context, "light.barn_ceiling")
+      assert heard() == {:says, "Ceiling on. Watch TV is starting."}
+    end
+
+    @tag in_house: [rooms: @barn_rooms]
+    test "failure: after four seconds with no word of the lamp, the answer comes, and the key goes out later",
+         context do
+      wants_a_lamp_and_a_key(context)
+      let_pass(context.chat, 3_999)
+      refute_received {:answer, _too_early}
+      let_pass(context.chat, 1)
+      assert heard() == {:says, "No answer from Ceiling yet. Watch TV is starting."}
+
+      say(context.house, {:state, remote(), hub_report("Watch TV")})
+      assert_receive {:action, %{data: %{command: "DirectionUp"}}}
+      let_pass(context.chat, 0)
+      assert Chat.open(context.chat).state == :ready
+    end
+
+    defp wants_a_lamp_and_a_key(context) do
+      for {entity, report} <- barn_reports(), do: say(context.house, {:state, entity, report})
+      _rooms = House.rooms(context.house)
+      hear(context, "Turn on the ceiling light, watch TV, and go up")
+
+      calls(asked(), [
+        turns("ceiling", "power_on"),
+        push(@den, @den <> "/watch-tv"),
+        press(@den, ["up"])
+      ])
+    end
+
     # Only somebody who still listens can say yes.
     test "success: with a question behind it, the key does not wait, and Claude hears so",
          context do
@@ -3229,10 +3280,6 @@ defmodule Orac.VoiceTest do
                {:says, "Orac did not put Milk on the shopping list. It is nine o'clock."}
     end
 
-    @heater plans(%{
-              "home/The Loft/heater.device" => "type: heater\nentity: switch.loft_heater"
-            })
-
     @tag in_house: [rooms: @heater]
     test "success: it says so too when something that gets hot is still on", context do
       on = switched("switch.loft_heater", "on")
@@ -3251,8 +3298,6 @@ defmodule Orac.VoiceTest do
       assert sent() == []
     end
 
-    @loft_heater "switch.loft_heater"
-    @heater_off press("home/the-loft", "home/the-loft/heater", ["power_off"])
     @still_on "Orac did not turn off Heater in The Loft. It is eight o'clock."
 
     @tag :capture_log

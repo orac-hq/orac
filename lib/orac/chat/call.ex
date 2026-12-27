@@ -396,8 +396,12 @@ defmodule Orac.Chat.Call do
   freezer in its room, or for the TV, and only what Claude wants of the same thing waits behind it. What waits, and needs no yes
   itself, goes right behind what it waits for. So after a yes to a room, its lamp goes off at once.
 
-  A timer and an alarm come first, and then a change of the shopping list. Each takes a moment, and a key for a TV that starts can take
-  half a minute. Home Assistant can take a while for the weather, and the web takes some seconds. So a lamp goes on before that.
+  A key for what runs, eg the arrows of a TV, can wait for half a minute until that has started, and a new sentence of the person ends
+  that. So each push and each press that does not belong to it goes before it, eg the Off of a heater. Else nobody would hear that the
+  heater is still on.
+
+  A timer and an alarm come first, and then a change of the shopping list, because each takes only a moment. Home Assistant can take a
+  while for the weather, and the web takes some seconds. So a lamp goes on before that.
 
   Of the timers and the alarms, a new one comes after the others. Else "Cancel all alarms, and wake me at eight" could take the new one
   away too. But after an alarm for some days of the week, a wish for one day can be about that one, eg "Each weekday at seven, but not
@@ -436,8 +440,28 @@ defmodule Orac.Chat.Call do
       end)
 
     {ask, later} = later |> Enum.reverse() |> Enum.split_with(&(&1.act in [:timer, :alarm]))
-    in_turn(timers) ++ changes ++ Enum.reverse(at_once) ++ slow ++ in_turn(ask) ++ later ++ plugs
+    at_once = at_once |> Enum.reverse() |> keys_last()
+    in_turn(timers) ++ changes ++ at_once ++ slow ++ in_turn(ask) ++ later ++ plugs
   end
+
+  defp keys_last(calls) do
+    {done, keys} =
+      Enum.reduce(calls, {[], []}, fn call, {done, keys} ->
+        if call.act == :press and not by_itself?(call) do
+          {done, [call | keys]}
+        else
+          {behind, before} = Enum.split_while(keys, &overtakes?(call, &1))
+          {[call | before ++ done], behind}
+        end
+      end)
+
+    Enum.reverse(keys ++ done)
+  end
+
+  # What turns another room off can also be for what these keys are for.
+  defp overtakes?(%{act: :push, room: %{house?: true}}, _key), do: false
+  defp overtakes?(%{act: :push, tile: %{goes_off: [_ | _]}}, _key), do: false
+  defp overtakes?(%{act: act} = call, key), do: act in [:push, :press] and not before?(key, call)
 
   defp behind_their_rooms(calls, person) do
     for room <- calls, asks?(room, person), reduce: calls do

@@ -1294,9 +1294,20 @@ defmodule Orac.Chat.Server do
   # Who speaks does not listen for half a minute. So the answer comes now, and the key later.
   defp wait_for_key(state, press) do
     {state, _press} = show_press(state, press)
-    state = if state.listener, do: reply(state, {:says, ""}), else: state
+    state = if state.listener, do: answer_early(state), else: state
     if is_map_key(state.times, :key_comes), do: state, else: set_time(state, :key_comes)
   end
+
+  # A lamp that they have asked for beside it says in a moment that it is on. As before each other answer, that has its time.
+  defp answer_early(%{times: times} = state) do
+    cond do
+      not Aloud.waits?(state.turn.did, state.rooms) -> say_early(state)
+      is_map_key(times, :settle) -> state
+      true -> set_time(state, :settle)
+    end
+  end
+
+  defp say_early(state), do: state |> stop_time(:settle) |> reply({:says, ""})
 
   defp tapped(state, press, ref, :taken) do
     case %{press | taken: press.taken + 1, out: List.delete(press.out, ref)} do
@@ -1318,7 +1329,7 @@ defmodule Orac.Chat.Server do
     result = if ending == :all, do: :ok, else: :failed
 
     state =
-      [:next_key, :key_comes, :taken]
+      [:next_key, :key_comes, :taken, :settle]
       |> Enum.reduce(state, &stop_time(&2, &1))
       |> change_line(press.line, result: result)
 
@@ -1497,6 +1508,7 @@ defmodule Orac.Chat.Server do
 
   defp over(:question, state), do: drop_question(state, :no_answer)
   defp over(:settle, %{step: {:settle, next}} = state), do: say_aloud(state, next)
+  defp over(:settle, %{step: {:press, _press}} = state), do: say_early(state)
   defp over(:next_key, %{step: {:press, press}} = state), do: press(state, press)
 
   defp over(:key_comes, %{step: {:press, press}} = state),

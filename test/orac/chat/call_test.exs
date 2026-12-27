@@ -1117,6 +1117,37 @@ defmodule Orac.Chat.CallTest do
     defp activity(id, rooms),
       do: %{act: :push} = read("push_tile", %{"tile" => id}, rooms)
 
+    # It can wait for half a minute, until the TV is there. A new sentence ends that, and nobody hears of what waits behind it.
+    test "success: a key for what runs goes behind each push and press that does not belong to it",
+         %{rooms: rooms} do
+      [film, loft_off, attic_off, good_night] =
+        for id <- ~w(loft/film loft/off attic/off good-night),
+            do: %{activity("home/" <> id, rooms) | yes?: true}
+
+      [up, louder, lamp, attic_up] =
+        for {device, key} <- [
+              {"loft/tv", "up"},
+              {"loft/tv", "volume_up"},
+              {"loft/lamp", "power_off"},
+              {"attic/tv", "up"}
+            ],
+            do: read("press_keys", %{"device" => "home/" <> device, "keys" => [key]}, rooms)
+
+      look = read("look", %{}, rooms)
+
+      for {calls, in_order} <- [
+            {[film, up, louder, lamp], [film, lamp, up, louder]},
+            {[film, up, attic_off], [film, attic_off, up]},
+            {[louder, loft_off], [louder, loft_off]},
+            {[attic_up, louder, loft_off, lamp], [attic_up, louder, loft_off, lamp]},
+            {[louder, attic_up, loft_off], [louder, loft_off, attic_up]},
+            {[louder, look, lamp], [louder, look, lamp]},
+            {[louder, good_night], [louder, good_night]}
+          ],
+          person <- [{:voice, "home/loft"}, {:page, nil}],
+          do: assert({calls, Call.in_order(calls, person)} == {calls, in_order})
+    end
+
     test "success: one that turns a whole room off asks everybody, also in that room", %{
       rooms: rooms
     } do
