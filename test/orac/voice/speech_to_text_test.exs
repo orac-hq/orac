@@ -3,18 +3,16 @@ defmodule Orac.Voice.SpeechToTextTest do
 
   import ExUnit.CaptureLog
   import Orac.HouseCase, only: [log_from: 2]
+  import Orac.TestEngines
 
   alias Orac.Voice.SpeechToText
 
-  # As Home Assistant 2026.12 gives them.
-  @orac %{
-    "entity_id" => "stt.orac",
-    "platform" => "wyoming",
-    "original_name" => "Orac",
-    "config_entry_id" => "its card"
-  }
-  @whisper %{"entity_id" => "stt.faster_whisper", "platform" => "wyoming"}
-  @cloud %{"entity_id" => "stt.a_cloud", "platform" => "cloud"}
+  @orac entry("stt.orac", "wyoming", %{
+          "original_name" => "Orac",
+          "config_entry_id" => "its card"
+        })
+  @whisper entry("stt.faster_whisper", "wyoming")
+  @cloud entry("stt.a_cloud", "cloud")
 
   @whispers {:ok, {"stt.faster_whisper", "en"}}
   @clouds {:ok, {"stt.a_cloud", "en"}}
@@ -29,7 +27,7 @@ defmodule Orac.Voice.SpeechToTextTest do
       loads: {:ok, nil}
     }
 
-    home = Map.put(home, :assistants, [assistant("stt.faster_whisper")])
+    home = Map.put(home, :assistants, [assistant("den", "stt.faster_whisper")])
     home = start_supervised!({Agent, fn -> home end}, id: :home)
     clock = start_supervised!({Agent, fn -> 0 end}, id: :clock)
     %{home: home, clock: clock, kept: Path.join(folder, "speech_to_text.json")}
@@ -70,13 +68,13 @@ defmodule Orac.Voice.SpeechToTextTest do
   # It was asked before the person changed something, and its answer comes after that.
   @tag :capture_log
   test "invariant: an old answer of Home Assistant does not count", context do
-    become(context, assistants: [assistant("stt.a_cloud")])
+    become(context, assistants: [assistant("den", "stt.a_cloud")])
     server = start(context, begin: later())
     assert_receive {:begin, first}
     first.()
 
     for entity <- ["stt.faster_whisper", "stt.orac"] do
-      send(server, {:assistants, [{"updated", assistant(entity)}]})
+      send(server, {:assistants, [{"updated", assistant("den", entity)}]})
       first.()
     end
 
@@ -94,7 +92,7 @@ defmodule Orac.Voice.SpeechToTextTest do
       server = start(context)
       assert {early, SpeechToText.languages(server)} == {early, ["en"]}
       assert {early, SpeechToText.find(server, "en")} == {early, @clouds}
-      become(context, assistants: [assistant("stt.orac")])
+      become(context, assistants: [assistant("den", "stt.orac")])
     end
   end
 
@@ -219,8 +217,11 @@ defmodule Orac.Voice.SpeechToTextTest do
 
   # Home Assistant has all changes at once, and tells of each one.
   defp choose(context, server, entities) do
-    become(context, assistants: [assistant(List.last(entities))])
-    for entity <- entities, do: send(server, {:assistants, [{"updated", assistant(entity)}]})
+    become(context, assistants: [assistant("den", List.last(entities))])
+
+    for entity <- entities,
+        do: send(server, {:assistants, [{"updated", assistant("den", entity)}]})
+
     # It answers after it has taken them.
     SpeechToText.languages(server)
   end
@@ -242,10 +243,6 @@ defmodule Orac.Voice.SpeechToTextTest do
     end
   end
 
-  defp assistant(entity) do
-    %{"id" => "den", "language" => "en", "stt_engine" => entity, "stt_language" => "en"}
-  end
-
   defp become(context, :down), do: Agent.update(context.home, &Map.put(&1, :down?, true))
 
   defp become(context, changes),
@@ -263,7 +260,7 @@ defmodule Orac.Voice.SpeechToTextTest do
         Agent.get(home, & &1.loads)
 
       type, %{} ->
-        home |> Agent.get(& &1) |> says(type)
+        home |> Agent.get(& &1) |> answer_of(type)
     end
 
     times = [now: fn -> Agent.get(clock, & &1) end, clock: &send(test, {:timer, &1, &2})]
@@ -277,17 +274,4 @@ defmodule Orac.Voice.SpeechToTextTest do
     test = self()
     &send(test, {:begin, &1})
   end
-
-  defp says(%{down?: true}, _type), do: {:error, :down}
-  defp says(%{trouble: trouble}, "stt/engine/list"), do: trouble
-  defp says(home, "config_entries/get"), do: {:ok, home.cards}
-  defp says(home, "config/entity_registry/list"), do: {:ok, home.entries}
-
-  defp says(home, "stt/engine/list") do
-    providers = for one <- home.loaded, do: %{"engine_id" => one, "supported_languages" => ["en"]}
-    {:ok, %{"providers" => providers}}
-  end
-
-  defp says(home, "assist_pipeline/pipeline/list"),
-    do: {:ok, %{"pipelines" => home.assistants, "preferred_pipeline" => "den"}}
 end

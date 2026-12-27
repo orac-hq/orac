@@ -3,6 +3,7 @@ defmodule Orac.Voice.DoorTest do
   use Orac.ChatCase, async: false
 
   import ExUnit.CaptureLog
+  import Orac.TestEngines
   import Orac.TestInventory
   import Orac.TestSound
 
@@ -461,18 +462,10 @@ defmodule Orac.Voice.DoorTest do
 
   # A home in which one finds words, or with the tag `finds_words: false` nobody.
   defp start_speech_to_text(%{tmp_dir: folder} = context) do
-    name = "stt.a_name"
-    entry = %{"entity_id" => name, "platform" => "wyoming", "original_name" => "a name"}
-    one = %{"engine_id" => name, "supported_languages" => ["en"]}
-    {entries, loaded} = if context[:finds_words] == false, do: {[], []}, else: {[entry], [one]}
-
-    ask = fn
-      "config_entries/get", %{} -> {:ok, []}
-      "config/entity_registry/list", %{} -> {:ok, entries}
-      "stt/engine/list", %{} -> {:ok, %{"providers" => loaded}}
-      "assist_pipeline/pipeline/list", %{} -> {:ok, %{"pipelines" => []}}
-    end
-
+    loaded = if context[:finds_words] == false, do: [], else: ["stt.a_name"]
+    entries = for entity <- loaded, do: entry(entity, "wyoming")
+    home = %{entries: entries, loaded: loaded, cards: [], assistants: []}
+    ask = fn question, %{} -> answer_of(home, question) end
     file = Path.join(folder, "speech_to_text.json")
     options = [file: file, name: nil, ask: ask, follow: fn -> :ok end, begin: & &1.()]
     start_supervised!({SpeechToText, options})

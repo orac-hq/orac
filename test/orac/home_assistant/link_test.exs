@@ -2,6 +2,7 @@ defmodule Orac.HomeAssistant.LinkTest do
   use Orac.HouseCase, async: true
 
   import ExUnit.CaptureLog
+  import Orac.TestEngines, only: [assistant: 2]
 
   alias Orac.HomeAssistant
   alias Orac.HomeAssistant.{Inventory, Link}
@@ -435,7 +436,7 @@ defmodule Orac.HomeAssistant.LinkTest do
 
   describe "the voice assistants" do
     @describetag :capture_log
-    @assistant %{"id" => "den", "language" => "en", "stt_engine" => "stt.whisper"}
+    @assistant assistant("den", "stt.whisper")
 
     test "success: who follows them hears of all that are there, and of each change" do
       follow_assistants()

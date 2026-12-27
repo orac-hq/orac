@@ -1,15 +1,16 @@
 defmodule Orac.Voice.ChoiceTest do
   use ExUnit.Case, async: true
 
+  import Orac.TestEngines
+
   alias Orac.Voice.Choice
 
-  # As Home Assistant 2026.12 gives them.
-  @orac %{"entity_id" => "stt.orac", "platform" => "wyoming", "original_name" => "Orac"}
-  @whisper %{"entity_id" => "stt.faster_whisper", "platform" => "wyoming"}
-  @old_whisper %{"entity_id" => "stt.an_old_whisper", "platform" => "wyoming"}
-  @cloud %{"entity_id" => "stt.a_cloud", "platform" => "cloud"}
-  @company %{"entity_id" => "stt.a_company", "platform" => "a_company"}
-  @lamp %{"entity_id" => "light.den", "platform" => "hue"}
+  @orac entry("stt.orac", "wyoming", %{"original_name" => "Orac"})
+  @whisper entry("stt.faster_whisper", "wyoming")
+  @old_whisper entry("stt.an_old_whisper", "wyoming")
+  @cloud entry("stt.a_cloud", "cloud")
+  @company entry("stt.a_company", "a_company")
+  @lamp entry("light.den", "hue")
 
   @languages %{
     "stt.orac" => ["en"],
@@ -129,7 +130,7 @@ defmodule Orac.Voice.ChoiceTest do
 
     test "invariant: it is never Orac itself, whatever a person calls it" do
       renamed = %{@orac | "entity_id" => "stt.a_name"}
-      loaded = [%{"engine_id" => "stt.a_name", "supported_languages" => ["en"]}]
+      loaded = [engine("stt.a_name")]
       choice = %Choice{} |> Choice.services([@lamp, renamed], loaded) |> now("den", "stt.a_name")
       assert {:error, _why} = Choice.for_command(choice, "en")
       assert Choice.languages(choice) == []
@@ -170,7 +171,7 @@ defmodule Orac.Voice.ChoiceTest do
   describe "the language of a command" do
     test "success: it is the one with this name, or else one of the same family" do
       languages = ["de-DE", "en-US", "en-GB"]
-      loaded = [%{"engine_id" => "stt.faster_whisper", "supported_languages" => languages}]
+      loaded = [engine("stt.faster_whisper", languages)]
       choice = Choice.services(%Choice{}, [@whisper], loaded)
 
       for {wanted, language} <- [{"en-GB", "en-GB"}, {"en", "en-US"}, {"de_AT", "de-DE"}],
@@ -293,7 +294,7 @@ defmodule Orac.Voice.ChoiceTest do
 
       loaded =
         for {name, languages} when languages != nil <- known,
-            do: %{"engine_id" => "stt.#{name}", "supported_languages" => languages}
+            do: engine("stt.#{name}", languages)
 
       Choice.old_cards(choice, entries, loaded, cards)
     end
@@ -334,7 +335,7 @@ defmodule Orac.Voice.ChoiceTest do
 
   defp loaded(entries) do
     for %{"entity_id" => "stt." <> _name = entity} <- entries,
-        do: %{"engine_id" => entity, "supported_languages" => @languages[entity]}
+        do: engine(entity, @languages[entity])
   end
 
   # A person chooses this for a voice assistant, and Orac sees it.
@@ -343,16 +344,4 @@ defmodule Orac.Voice.ChoiceTest do
 
   defp then_orac(choice, id, entity, language \\ "en"),
     do: choice |> now(id, entity, language) |> now(id, "stt.orac", language)
-
-  defp assistant(id, entity, language \\ "en") do
-    language = if entity, do: language
-
-    %{
-      "id" => id,
-      "name" => id,
-      "language" => "en",
-      "stt_engine" => entity,
-      "stt_language" => language
-    }
-  end
 end
