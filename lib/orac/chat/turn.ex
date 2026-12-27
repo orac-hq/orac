@@ -404,7 +404,7 @@ defmodule Orac.Chat.Turn do
   too many for one message.
   """
   @spec count(t(), Call.t()) :: {:ok, t()} | {:error, Prompt.outcome()}
-  # They were counted before the question.
+  # It was counted before the question. What comes along with that one (`together/2`) only turns something off, so nobody counts it.
   def count(turn, %{yes?: yes?, elsewhere: elsewhere}) when yes? or elsewhere != nil,
     do: {:ok, turn}
 
