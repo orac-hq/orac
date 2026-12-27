@@ -1327,9 +1327,12 @@ defmodule Orac.Chat.Prompt do
   defp words({:pushed, nil}),
     do: "Pushed. Nothing in it says whether it is on, so the app does not know that."
 
+  # An activity can also have no TV, eg only lights, and then nothing goes out. The house does not say which one it is. After
+  # an Off, the TV gets its key for off once more.
   defp words({:pushed, :on}),
     do:
-      "Pushed. It was like that already, so the app only sent the TV its key once more, in case it was not."
+      "Pushed. It was like that already. If a TV belongs to it, the app can have sent that one its key once more, in case " <>
+        "it was not."
 
   defp words({:pressed, %{taken: taken, of: of} = pressed}),
     do: "Taken: #{taken} of #{of}.#{ending(pressed.end)}#{level(pressed.level)}"

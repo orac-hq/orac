@@ -1014,8 +1014,15 @@ defmodule Orac.Chat.PromptTest do
     for medium <- [:page, :voice] do
       assert result({:pushed, nil}, medium).content ==
                "Pushed. Nothing in it says whether it is on, so the app does not know that."
+    end
+  end
 
-      assert result({:pushed, :on}, medium).content =~ "Pushed. It was like that already"
+  # A room can have an activity with no TV, eg one with only lights. And an Off counts as on while its room is off.
+  test "success: after a push on what is on already, it hears that a TV can have got its key once more" do
+    for medium <- [:page, :voice] do
+      assert result({:pushed, :on}, medium).content ==
+               "Pushed. It was like that already. If a TV belongs to it, the app can have sent that one its key once more, " <>
+                 "in case it was not."
     end
   end
 
