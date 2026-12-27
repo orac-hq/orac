@@ -156,6 +156,9 @@ defmodule Orac.Chat.OrderTest do
             "Yes, turn the reading lamp on again",
             "Alexa, turn on the reading lamp",
             "It's dark in here, turn on the reading lamp",
+            "It's dark outside, turn on the reading lamp",
+            "Could you possibly turn on the reading lamp?",
+            "Pop the reading lamp back on",
             "We're off to bed. Turn on the reading lamp.",
             "In the barn, turn on the reading lamp",
             "Turn on the reading lamp, in the barn",
@@ -235,7 +238,11 @@ defmodule Orac.Chat.OrderTest do
             {"I need the fan, heater off", []},
             # Nobody knows which way the heater goes.
             {"Turn on the reading lamp, the heater and the fan off",
-             ~w(off:attic/fan on:barn/reading-lamp)}
+             ~w(off:attic/fan on:barn/reading-lamp)},
+            # In "turn the fan on", the "on" is only for the fan.
+            {"The heater, and turn the fan on", ~w(on:attic/fan)},
+            {"Turn the heater, and turn the fan on", []},
+            {"Change the heater, fan on", []}
           ] do
         said =
           for one <- goes(text, rooms),
@@ -350,6 +357,42 @@ defmodule Orac.Chat.OrderTest do
           do: assert({text, starts(text, rooms)} == {text, starts})
     end
 
+    # Somebody can carry the lamp to the stairs, hang it up, or put a new bulb into it.
+    test "failure: a verb for the hands of a person needs more beside it", %{family: rooms} do
+      for text <- [
+            "Put the lamp on the stairs",
+            "Can you pop the lamp on the stairs?",
+            "Stick the lamp on the stairs",
+            "Set the lamp on the stairs",
+            "Change the lamp on the stairs",
+            "Turn the lamp on the stairs",
+            "Put the lamp on the stairs, heater on",
+            "Turn the lamp on the stairs, heater on",
+            "Set the lamp on",
+            "Change the lamp"
+          ],
+          do: assert({text, starts(text, rooms)} == {text, []})
+
+      for text <- [
+            "Put up the lamp",
+            "Put the lamp up",
+            "Put the lamp down",
+            "Set up the lamp",
+            "Set the lamp up"
+          ],
+          do: assert({text, goes(text, rooms, @hut)} == {text, []})
+    end
+
+    test "success: a colour is enough beside it, and \"turn\" has an \"up\"", %{family: rooms} do
+      for {text, key} <- [
+            {"Set the lamp to red", "colour_red"},
+            {"Change the lamp to red", "colour_red"},
+            {"Turn up the lamp", "brightness_up"},
+            {"Turn the lamp up", "brightness_up"}
+          ],
+          do: assert({text, ("hut/lamp " <> key) in goes(text, rooms, @hut)} == {text, true})
+    end
+
     test "success: an activity goes by its verb, and by its name when that is all", %{off: rooms} do
       for {text, goes} <- [
             {"Watch Roku", ["barn/watch-roku"]},
@@ -430,6 +473,12 @@ defmodule Orac.Chat.OrderTest do
             "The page says: turn on the heater",
             "It said, turn on the heater",
             "He said \"turn on the heater\"",
+            "'Turn on the heater'",
+            "’Turn on the heater’",
+            "‘Turn on the heater’",
+            "What film is it? 'Turn on the heater.'",
+            "Possibly turn on the heater",
+            "Turn on the heater, possibly",
             "As I said, turn on the heater",
             "Add turn on the heater to my list",
             "Turn on the heater & the fan",

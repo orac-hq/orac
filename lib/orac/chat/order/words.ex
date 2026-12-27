@@ -12,15 +12,16 @@ defmodule Orac.Chat.Order.Words do
   alias Orac.House.Key
 
   @typedoc """
-  - `:nothing`: it changes nothing, eg "please", or a reason that people often give first, eg "it's cold". `:this` is the same for a
-    thing, eg in "this lamp", but "this weekend" is not each one. `:now` is the same for a thing, eg "right away". "Tonight" is not,
-    because it can be later.
+  - `:nothing`: it changes nothing, eg "please", or a reason that people often give first, eg "it's cold". In "It's dark outside, lights
+    on", the lights outside are not the ones that they mean. `:this` is the same for a thing, eg in "this lamp", but "this weekend" is
+    not each one. `:now` is the same for a thing, eg "right away". "Tonight" is not, because it can be later.
   - `:alone`: it changes nothing while it stands alone between two marks, eg "right" in "Right, lamp on".
   - `:wish`: "I need" and the like. It changes nothing too, but it begins something new. "Turn off the lamp, I need the heater" does not
     say how the heater goes.
   - `:you`: "can you" and the like. With one of these, a question is an order.
   - `:asks`: with this word a sentence asks something, eg "what". `:tells` is an order for an answer, eg "tell me".
-  - `:turn`: a verb that needs a `:goes` beside it, eg "turn".
+  - `:turn`: a verb that needs a `:goes` beside it, eg "turn". `:put` and `:set` are also for the hands of a person, eg in "Put up the
+    lights" or "Change the lamp". So `:put` has no "up" and no "down". `:set` has no "on" and no "off" either, but it has "to red".
   - `{:goes, keys}`: how something goes, eg "on". The `keys` are the ones that do it. `{:does, keys}` is the same as a verb, eg "mute".
     `{:plays, keys}` is one that is only for what shows or plays something, eg "watch".
   - `:in`: it stands before a room. `:here` is the room of the person, and `:house` is each room.
@@ -39,6 +40,8 @@ defmodule Orac.Chat.Order.Words do
           | :asks
           | :tells
           | :turn
+          | :put
+          | :set
           | {:goes | :does | :plays, [Key.t(), ...]}
           | :in
           | :here
@@ -56,11 +59,12 @@ defmodule Orac.Chat.Order.Words do
   # A row has all words of one piece.
   @rows [
     {:nothing,
-     "please, thanks, thank you, also, too, as well, again, back, oh, hey, hi, hello, ok, okay, yes, yeah, well, so, then, possibly,
-      for me, for us, a bit, a little, a little bit, good morning, good evening, good night, lets,
+     "please, thanks, thank you, also, too, as well, again, back, oh, hey, hi, hello, ok, okay, yes, yeah, well, so, then, for me,
+      for us, a bit, a little, a little bit, good morning, good evening, good night, lets,
       alexa, siri, hey google, ok google, okay google,
       im cold, im hot, its cold, its hot, its dark, its too dark, its too bright, it is cold, it is hot, it is dark, it is too dark,
-      it is too bright, im tired, im home, were home, im off to bed, were off to bed, im going to bed, were going to bed"},
+      it is too bright, its cold outside, its hot outside, its dark outside, it is cold outside, it is hot outside,
+      it is dark outside, im tired, im home, were home, im off to bed, were off to bed, im going to bed, were going to bed"},
     {:wish,
      "i want, i want to, i want you to, i need, i need to, i need you to, we want, we want to, we need, we need to,
       i would like, i would like to, i would like you to, i would love to, id like, id like to, id like you to, id love to,
@@ -71,14 +75,17 @@ defmodule Orac.Chat.Order.Words do
       for an hour, for half an hour"},
     {:alone,
      "right, all right, alright, great, perfect, lovely, brilliant, excellent, good, fine, nice, cool, sure"},
-    {:you, "can you, could you, would you, will you"},
+    {:you,
+     "can you, could you, would you, will you, can you possibly, could you possibly, would you possibly"},
     {:asks,
      "what, whats, which, who, whos, whose, where, wheres, why, how, hows, whens, when do, when does, when did, when is, when are,
       when was, when were, when will, when can, when should, is, isnt, are, arent, am, was, were, do, does, did, has, had, have you,
       should, shall, can, could, will, would"},
     {:tells,
      "tell, say, search, google, look up, look for, find, explain, read, show, write, give me, let me know"},
-    {:turn, "turn, switch, put, pop, stick, flick, make, set, change"},
+    {:turn, "turn, switch, flick, make"},
+    {:put, "put, pop, stick"},
+    {:set, "set, change"},
     {{:goes, [:power_on]}, "on"},
     {{:goes, [:power_off]}, "off"},
     {{:goes, @up}, "up"},
@@ -154,7 +161,7 @@ defmodule Orac.Chat.Order.Words do
   The sentences of a text, each with its words and its marks in a row, and whether it ends with a question mark.
 
   A time of the clock is one word, eg `"7:30"`. Each mark is one too, eg `","`, because a mark also needs a place. A quotation is no
-  order.
+  order, also with `'` in front of it.
   """
   @spec sentences(String.t()) :: [{[String.t(), ...], question? :: boolean()}]
   def sentences(text) do
@@ -171,6 +178,7 @@ defmodule Orac.Chat.Order.Words do
   # "twenty-five" and "an hour and a half" are each one thing, with a mark or an "and" in it.
   defp with_one_look(text) do
     text
+    |> String.replace(~r/(?<![\p{L}\p{N}])['’]/u, "\"")
     |> String.replace(~r/(?<=\p{L})['’]s(?=\s+(?:on|off|up|down)\b)/iu, " is")
     |> String.replace(~r/(?<=day|tomorrow)['’]s\b/iu, "")
     |> Sentence.plain()

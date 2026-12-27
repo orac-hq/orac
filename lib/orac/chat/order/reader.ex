@@ -59,11 +59,12 @@ defmodule Orac.Chat.Order.Reader do
            wish?: boolean()
          }
 
-  # What a part says of a thing, with the keys of its way.
+  # What a part says of a thing, with the keys of its way. The way stands `:first` or `:last` there, or it has a verb and its thing beside
+  # it (`:whole`), eg in "turn the heater on".
   @typep thing :: %{
            join: :and | :mark,
            wish?: boolean(),
-           way: nil | :turn | {[atom(), ...], :first | :last | :plays},
+           way: nil | :turn | {[atom(), ...], :first | :last | :whole | :plays},
            what: Names.what() | :it | :one | nil,
            many: :all | :both | :some | nil,
            place: String.t() | :here | :house | nil
@@ -365,8 +366,10 @@ defmodule Orac.Chat.Order.Reader do
   defp at_the_start(pieces), do: pieces
 
   # "Put the heater on the balcony" has only one "on", and it can be for somebody who carries the heater.
-  defp its_only_way?(pieces),
-    do: match?([:turn | _others], pieces) and Enum.count(pieces, &match?({:goes, _keys}, &1)) == 1
+  defp its_only_way?(pieces) do
+    match?([verb | _others] when verb in [:turn, :put], pieces) and
+      Enum.count(pieces, &match?({:goes, _keys}, &1)) == 1
+  end
 
   defp with_places([:in, {:room, id, _sure?} | pieces], way?),
     do: [{:at, id} | with_places(pieces, way?)]
@@ -392,8 +395,25 @@ defmodule Orac.Chat.Order.Reader do
 
   defp way([:turn | pieces]) do
     case List.pop_at(pieces, -1) do
-      {{:goes, keys}, pieces} -> {:ok, {keys, :last}, pieces}
+      {{:goes, keys}, pieces} -> {:ok, {keys, :whole}, pieces}
       _no_way -> {:ok, :turn, pieces}
+    end
+  end
+
+  # What somebody puts up or changes can be in their hands. "Up" and "down" have a key for each kind of thing, and "on" has only one.
+  defp way([:put | pieces]) do
+    if Enum.any?(pieces, &match?({:goes, [_key, _another | _keys]}, &1)),
+      do: :error,
+      else: way([:turn | pieces])
+  end
+
+  defp way([:set | pieces]) do
+    case List.pop_at(pieces, -1) do
+      {{:goes, [key]}, pieces} when key not in [:power_on, :power_off] ->
+        {:ok, {[key], :whole}, pieces}
+
+      _nobody_knows ->
+        :error
     end
   end
 
