@@ -395,6 +395,7 @@ defmodule OracWeb.HouseLive do
   @impl true
   def render(assigns) do
     assigns = assign(assigns, shown: shown(assigns), card?: card?(assigns))
+    assigns = assign(assigns, values: values(assigns))
 
     ~H"""
     <div id="hands" phx-hook="Hands" data-codes={Buttons.taken(screen(assigns))} hidden></div>
@@ -417,31 +418,31 @@ defmodule OracWeb.HouseLive do
         wrong?={@wrong?}
       />
       <.home
-        :if={@shown == :home}
+        :for={{:home, ring, buttons} <- @values}
         rooms={@rooms}
         room={@room}
-        ring={ring(assigns)}
+        ring={ring}
         refused={@refused}
-        buttons={buttons(assigns)}
+        buttons={buttons}
         not_taken={@not_taken}
         sent={@sent}
         texts_kept?={@texts_kept?}
         talk?={@talk?}
       />
       <.rooms
-        :if={@shown == :rooms}
+        :for={{:rooms, ring} <- @values}
         house={@house_name}
         rooms={@rooms}
         shown={HiddenRooms.shown(@rooms, @hidden)}
         room={@room}
         silent={@silent}
-        ring={ring(assigns)}
+        ring={ring}
         refused={@refused}
         wrong?={@wrong?}
         talk?={@talk?}
       >
         <:not_yet :if={not_yet?(assigns)}>
-          <.not_yet waiting={@waiting} ring?={ring(assigns) == NewDevices.place()} />
+          <.not_yet waiting={@waiting} ring?={ring == NewDevices.place()} />
         </:not_yet>
       </.rooms>
       <SetUpScreens.lamps
@@ -450,12 +451,12 @@ defmodule OracWeb.HouseLive do
         language={Language.of_home(@rooms)}
       />
       <.settings
-        :if={@page == :settings}
+        :for={{:settings, ring} <- @values}
         rooms={@rooms}
         hidden={@hidden}
         order={@order}
         moving={@moving}
-        ring={ring(assigns)}
+        ring={ring}
         files?={@person.administrator?}
         phones?={@phones?}
         sign_out?={@person.administrator? and SignIn.possible?()}
@@ -467,24 +468,24 @@ defmodule OracWeb.HouseLive do
         </:let_in>
       </.settings>
       <.devices
-        :if={@shown == :devices}
+        :for={{:devices, ring, buttons} <- @values}
         rooms={@rooms}
         room={@here}
         silent={@silent}
-        ring={ring(assigns)}
+        ring={ring}
         refused={@refused}
-        buttons={buttons(assigns)}
+        buttons={buttons}
         not_taken={@not_taken}
         talk?={@talk?}
       />
       <.device
-        :if={@page == :device}
+        :for={{:device, device, ring, buttons} <- @values}
         rooms={@rooms}
         room={@here}
-        device={open_device(assigns)}
-        ring={ring(assigns)}
+        device={device}
+        ring={ring}
         refused={@refused}
-        buttons={buttons(assigns)}
+        buttons={buttons}
         not_taken={@not_taken}
         talk?={@talk?}
       />
@@ -536,6 +537,20 @@ defmodule OracWeb.HouseLive do
 
   defp shown(%{page: :set_up}), do: :rooms
   defp shown(%{page: page}), do: page
+
+  # What the functions of this module give to the screen of a page. LiveView takes such a value as new each time, and then the
+  # page sends each of its tiles again when one lamp changes. But it compares an entry of a list with the one before. So this
+  # is a list, with one entry at most.
+  defp values(%{shown: shown} = assigns) when shown in [:home, :devices],
+    do: [{shown, ring(assigns), buttons(assigns)}]
+
+  defp values(%{shown: shown} = assigns) when shown in [:rooms, :settings],
+    do: [{shown, ring(assigns)}]
+
+  defp values(%{shown: :device} = assigns),
+    do: [{:device, open_device(assigns), ring(assigns), buttons(assigns)}]
+
+  defp values(_assigns), do: []
 
   # While Home Assistant is away, no answer can count. The card comes back with it. A question about a push comes first.
   defp card?(%{set_up: nil}), do: false
