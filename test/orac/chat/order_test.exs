@@ -1137,6 +1137,11 @@ defmodule Orac.Chat.OrderTest do
       for {text, call} <- [
             {"Set a timer for ten minutes, and wake me at seven", @ten},
             {"Set a timer for ten minutes, and wake me at seven", @seven},
+            {"Set an alarm for seven and a timer for ten minutes", @seven},
+            {"Set an alarm for seven and a timer for ten minutes", @ten},
+            {"Set an alarm for 7:00 a.m. and a timer for ten minutes", @seven},
+            {"Could you set a timer for ten minutes and an alarm for seven?", @ten},
+            {"Timer for ten minutes, alarm for seven please", @ten},
             {"Wake me at seven, and start a ten minute timer", @seven},
             {"Stop the timer, and wake me at seven", @stop_it},
             {"Stop the timer, and wake me in ten minutes", @stop_it},
@@ -1180,6 +1185,14 @@ defmodule Orac.Chat.OrderTest do
             {"Make sure my alarm goes off at nine", %{"do" => "cancel"}},
             {"Wake me at nine, and make sure no alarm rings at seven", %{"do" => "cancel"}},
             {"Put my alarm off until nine", %{"do" => "cancel"}},
+            {"Cancel my alarm for seven, new alarm for nine", %{"do" => "cancel"}},
+            {"Cancel my alarm for seven, and a new one for nine", %{"do" => "cancel"}},
+            {"Cancel my alarm for seven, can I have one for nine instead?", %{"do" => "cancel"}},
+            {"Cancel my alarm for seven wake me at nine", %{"do" => "cancel"}},
+            {"Turn my alarm off set one for nine", %{"do" => "cancel"}},
+            {"Don't wake me at 7 a.m. but at 9:30", %{"do" => "cancel"}},
+            {"Turn off the alarm for seven and turn on the one for nine", %{"do" => "cancel"}},
+            {"Cancel my alarm for seven, and switch my alarm for nine on", %{"do" => "cancel"}},
             {"Wake me at nine instead", %{"do" => "stop"}}
           ],
           do: assert({text, left_out?(text, [{"alarm", input}])} == {text, true})
@@ -1228,7 +1241,14 @@ defmodule Orac.Chat.OrderTest do
             "Make sure my alarm for tomorrow is not on",
             "Set my alarm for tomorrow to off",
             "Set no alarm for tomorrow",
-            "Change of plans cancel my alarm for seven"
+            "Change of plans cancel my alarm for seven",
+            "Cancel my alarm for seven, another one for nine is set",
+            "Cancel it. Is the alarm for six or a timer for ten minutes still on?",
+            "Cancel the reminder to wake me at seven",
+            "Cancel my alarm, but for Friday only",
+            "Turn my alarm on Friday off",
+            "Turn off my alarm on Friday",
+            "Make my alarm for tomorrow stop"
           ],
           do: assert({text, left_out?(text, [{"alarm", %{"do" => "cancel"}}])} == {text, false})
     end
@@ -1267,6 +1287,11 @@ defmodule Orac.Chat.OrderTest do
       for {text, calls} <- [
             {"Set a timer for ten minutes, and wake me at seven", [@ten, @seven]},
             {"Set a timer for ten minutes", [@ten]},
+            {"Timer for ten minutes", [@ten]},
+            {"Set an alarm for seven and a timer for ten minutes", [@seven, @ten]},
+            {"Did you set a timer for ten minutes and an alarm for seven?", []},
+            {"I already set a timer for ten minutes and an alarm for seven", []},
+            {"Which one is it, an alarm for six or a timer for ten minutes?", []},
             {"Wake me at seven", [@seven]},
             {"Wake me at seven. Wake me at seven!", [@seven]},
             {"Cancel all alarms", for(time <- ["07:00", "08:00"], do: cancel(time))},

@@ -49,6 +49,17 @@ defmodule Orac.TalkAboutAlarmsTest do
     assert alarms(context) == ["Wed 07:00", "Fri 09:00"]
   end
 
+  test "failure: when Claude forgets the timer beside an alarm, it is still set", context do
+    ten = timer_call("start", %{"minutes" => 10})
+    said = "Set an alarm for seven and a timer for ten minutes."
+    came = speaks(context, said, [[@seven], [ten]])
+    assert {:says, answer} = came.hears
+    assert answer =~ "Timer set for ten minutes."
+
+    assert {came.went_out, alarms(context)} ==
+             {[{"Ten minutes", "HassStartTimer"}], ["Wed 07:00"]}
+  end
+
   @tag home: %{"home/The Shed/lamp.device" => "type: light\nentity: light.lamp"}
   test "success: an alarm that is only the reason for an order needs no call", context do
     speaks(context, "Wake me at seven.", [[@seven]])

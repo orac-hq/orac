@@ -187,7 +187,7 @@ defmodule Orac.Chat.Order do
 
   # In "Turn off the lamp, my alarm is at six", the alarm is only the reason. So words that tell something of one are a clause too. "7:30"
   # and "a.m." are each one word there.
-  @its_state "(?:(?:is|was|are|were|has|had|did|does)(?:nt)?(?! to\\b)|rang|rings|goes|went|will|wont)"
+  @its_state "(?:(?:is|was|are|were|has|had|did|does)(?:n['’]?t)?(?! to\\b)|rang|rings|goes|went|will|won['’]?t)"
   @word "(?:[ap]\\.m\\.|(?:[^ .,:;!?…–—\\n]|[.:](?=\\d))+) "
   @its_time "(?:(?:for|at|on|of) (?:#{@word}){1,3}?)?"
   @tells_of_one "(?=\\s*(?:(?:(?:my|the|our|this|that) (?:#{@word}){0,3}?)?(?:alarm|timer)s? #{@its_time}#{@its_state}\\b|" <>
@@ -385,19 +385,39 @@ defmodule Orac.Chat.Order do
   @in_front ~r/\b(?:#{@sure_to} (?=(?:#{@verbs}|get)\b)|(?:#{@have_to}) (?=(?:wake|remind|get) (?:me|us)\b))/iu
   @then_a_new ~r/ then (?=(?:wake|remind) (?:me|us)\b|set\b)/i
 
+  # By voice, a mark can be missing, eg in "Cancel my alarm for seven wake me at nine".
+  @a_cancel "(?:cancel|delete|remove|clear|scrap|skip|forget|stop|(?:turn|switch) (?:#{@word}){0,5}?off)"
+  @its_words "(?:(?!(?:to|you|not|never|and|or|that|if|when)\\b)#{@word}){0,8}?"
+  @no_mark ~r/\b#{@a_cancel} #{@its_words}\K((?:wake|remind) (?:me|us)|set (?:it|one|an?|the|my))\b/iu
+
   # Other ways to say "wake me at nine" and "set an alarm for nine". "One" is what the person has named last.
-  @i_want "(?:(?:i|we) (?:need|want|would like)|(?:i|we)['’]?d like)"
+  @i_want "(?:(?:i|we) (?:need|want|would like)|(?:i|we)['’]?d like|(?:can|could|may) (?:i|we) (?:have|get))"
   @i_want_an_alarm ~r/\b#{@i_want} (?=an? (?:new )?(?:alarm|timer)\b)/iu
-  @set_one "(?:(?:set|make|add|start|put|give (?:me|us)|#{@i_want}) |(?<=but ))(?:an?(?:other| new)? )?one"
-  @a_new_one ~r/\b(alarm|timer)s?\b(?:(?!\b(?:alarm|timer)).)*\K\b#{@set_one} (?=(?:on )?(?:for|at)\b)/isu
+  @not_a_ring "(?:no|not|never|do not|don['’]?t) (?:#{@word}){0,6}?(?:wake|remind|alarms?) "
+  @not_this_one ~r/(?:\A|#{@mark}|\band\b)\s*#{@not_a_ring}(?:#{@word}){0,6}?\Kbut (?=(?:at|by|for|on)\b)/iu
+  @set_one "(?:(?:set|make|add|start|put|(?:turn|switch) on|give (?:me|us)|#{@i_want}) (?:(?:an?(?:other| new)?|the) )?|" <>
+             "(?<=but )(?:an?(?:other| new)? )?|(?:(?<=[.,:;!?…–—] )|(?<=and ))(?:a new|new|another) )one"
+
+  # A new one can stand there with no verb, eg "New alarm for nine", or "a timer for ten minutes" in "Set an alarm for six and a timer for
+  # ten minutes". But "Alarm for six?" asks, and "Another one for six rang" only tells something.
+  @tells_nothing "(?!(?:for|at|on|in) (?:(?!(?:and|but|then)\\b)#{@word}){1,4}?(?:#{@its_state}|off)\\b)"
+  @a_new_ring "(?:an? )?(?:new |another |second )?(?:alarm|timer) (?=(?:for|at|on|in) )#{@tells_nothing}"
+  @no_verb ~r/(?:\A|#{@mark})\s*(?:(?:and|but|then|please) )*\K(#{@a_new_ring})(?![^.!\n]*\?)/iu
+  @begins_an_order "(?:\\A|#{@mark}|\\b(?:and|but|so|then|please|(?:can|could|will|would) you)\\b)\\s*(?:#{@verbs}) "
+  @one_more ~r/#{@begins_an_order}(?:#{@word}){1,12}?and \K(?=an? |new |another )(#{@a_new_ring})/iu
+  @a_new_one ~r/\b(alarm|timer)s?\b(?:(?!\b(?:alarm|timer)).)*\K\b#{@set_one} (?=(?:on )?(?:for|at)\b)#{@tells_nothing}/isu
 
   defp in_plain_words(text) do
     text
+    |> String.replace(@no_mark, ", \\1")
     |> String.replace(@then_a_new, ", ")
     |> String.replace(@in_front, "")
     |> String.replace(~r/\bget (me|us) up\b/i, "wake \\1 up")
     |> String.replace(~r/\blet (me|us) sleep (?:in )?(?:until|till)\b/i, "wake \\1 at")
+    |> String.replace(@not_this_one, ", set the alarm ")
     |> String.replace(@i_want_an_alarm, "set ")
+    |> String.replace(@no_verb, "set \\1")
+    |> String.replace(@one_more, "set \\1")
     |> String.replace(@a_new_one, "set the \\1 ")
   end
 
@@ -427,9 +447,10 @@ defmodule Orac.Chat.Order do
   # With these verbs, a time is for something that has to ring. But "Make sure no alarm rings at nine" and "Set my alarm for nine to off"
   # want nothing to ring.
   @wakes ~r/^#{@before_a_verb}(?:wake|remind)\b/
-  @sets ~r/^#{@before_a_verb}(?:set|put|make|add|start|change(?! of plan)|move|push)\b(?! no\b)/
+  @turns_on "(?:turn|switch)(?=.* on\\b)(?!.* (?:off|down|up)\\b)"
+  @sets ~r/^#{@before_a_verb}(?:set|put|make|add|start|change(?! of plan)|move|push|#{@turns_on})\b(?! no\b)/
   @not_ring "(?:dont|doesnt|didnt|wont|not|never) (?:ring|go off|sound|wake (?:me|us))"
-  @to_off "alarms? (?:for [^ ]+ |(?:(?!and\\b)[^ ]+ ){0,4}to )?off\\b(?! (?:until|till|to)\\b)"
+  @to_off "alarms? (?:for [^ ]+ |(?:(?!and\\b)[^ ]+ ){0,4}to )?(?:off|stop)\\b(?! (?:until|till|to)\\b)"
   @no_alarm "no alarms?|(?:dont|doesnt|isnt|arent|not|never) (?:[^ ]+ ){0,3}alarms?|(?:not|isnt) on$"
   @sure_of_none "make sure .*\\b(?:#{@no_alarm}|(?<!go |goes |going )off|cancell?ed|deleted|gone)"
   @no_ring ~r/\b(?:#{@not_ring}|#{@to_off}|#{@sure_of_none})\b/
