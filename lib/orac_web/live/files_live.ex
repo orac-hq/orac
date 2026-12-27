@@ -77,14 +77,16 @@ defmodule OracWeb.FilesLive do
   @impl true
   def handle_params(%{"path" => [_ | _] = parts} = params, _uri, socket) do
     path = Enum.join(parts, "/")
-    socket = assign(socket, path: path, new: params["new"], line: params["line"])
+    # A strange link can have lists there, and only words count.
+    words = Map.filter(params, fn {_name, word} -> is_binary(word) end)
+    socket = assign(socket, path: path, new: words["new"], line: words["line"])
     socket = assign(socket, trouble: nil, question: nil)
 
     # A new file is open already when a person has just saved it, and so is one that `Show it` changes itself.
     socket =
       case socket.assigns do
-        %{new: nil, open: %{what: ^path}} -> show(socket, params["show"], &fill/1)
-        _another_one -> socket |> assign(open: nil) |> arrive(params["show"])
+        %{new: nil, open: %{what: ^path}} -> show(socket, words["show"], &fill/1)
+        _another_one -> socket |> assign(open: nil) |> arrive(words["show"])
       end
 
     {:noreply, socket |> title() |> offer() |> check()}

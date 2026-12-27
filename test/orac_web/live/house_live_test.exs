@@ -739,6 +739,19 @@ defmodule OracWeb.HouseLiveTest do
       end
     end
 
+    test "failure: what a strange link has behind an address counts for nothing", %{
+      conn: conn,
+      test: test
+    } do
+      house = TestHouse.start(test)
+
+      for {path, title} <- [{"/rooms", "Rooms"}, {"/settings", "Settings"}],
+          strange <- ["id[][a]=b", "id[]=home&id[]=the-attic"] do
+        page = open(conn, house, "#{path}?#{strange}")
+        assert page_title(page) == "Made-up house: #{title}"
+      end
+    end
+
     test "success: an address with no room gives those of the room of the remote", %{
       conn: conn,
       test: test

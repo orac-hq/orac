@@ -110,9 +110,10 @@ defmodule OracWeb.HouseLive do
     end
   end
 
+  # Only this page has an `id` in its path. Behind the `?` of any page, a strange link can have one too.
   @impl true
-  def handle_params(%{"id" => [_ | _] = path}, _uri, socket) do
-    rooms = socket.assigns.rooms
+  def handle_params(%{"id" => [_ | _] = path}, _uri, %{assigns: %{rooms: rooms} = now} = socket)
+      when now.live_action == :devices do
     id = Enum.join(path, "/")
 
     case {find_room(rooms, id), Enum.find(rooms, &page?(&1, id))} do

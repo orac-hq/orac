@@ -267,6 +267,13 @@ defmodule OracWeb.FilesLiveTest do
           do: assert({:error, {:live_redirect, %{to: "/files"}}} = live(conn, "/files/" <> path))
     end
 
+    test "failure: what a strange link has behind an address counts for nothing", %{conn: conn} do
+      for name <- ["new", "line", "show"] do
+        page = open(conn, "#{@lamp}?#{name}[a]=b")
+        assert text(page, ".file-text textarea") == @text
+      end
+    end
+
     @tag more: %{"home/loft/broken.device" => <<"name: F", 0xFC>>}
     test "failure: a file that nobody can read has a message and no field", %{conn: conn} do
       page = open(conn, "home/loft/broken.device")
