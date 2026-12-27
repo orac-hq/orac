@@ -52,16 +52,12 @@ defmodule Orac.Files.Overview do
   @typedoc "A type that a person has made or changed."
   @type type :: %{id: String.t(), files: [path :: String.t()]}
 
-  @typedoc """
-  What is wrong. `fix` is the whole right line, where Orac knows it. `about` is the id of the thing, the room or the house that
-  has this file, or `nil`.
-  """
+  @typedoc "What is wrong. `fix` is the whole right line, where Orac knows it."
   @type mistake :: %{
           path: String.t(),
           line: pos_integer() | nil,
           text: String.t(),
-          fix: String.t() | nil,
-          about: String.t() | nil
+          fix: String.t() | nil
         }
 
   @type t :: %{places: [place()], types: [type()], mistakes: [mistake()]}
@@ -80,18 +76,21 @@ defmodule Orac.Files.Overview do
   """
   @spec new(Files.files(), [Place.t()], [Mistake.t()], Entities.names()) :: t()
   def new(files, houses, mistakes, names) do
-    {sources, lost, _mistakes} = Source.all(files)
+    {sources, _lost, _mistakes} = Source.all(files)
 
     %{
       places: houses |> Enum.take(1) |> Enum.flat_map(&places(&1, sources, names)),
       types: types(sources),
-      mistakes: mistakes(mistakes, sources ++ lost)
+      mistakes: mistakes(mistakes)
     }
   end
 
-  @doc "These mistakes with what each one is about. `sources` has the files, also those in a wrong folder."
-  @spec mistakes([Mistake.t()], [Source.t()]) :: [mistake()]
-  def mistakes(mistakes, sources), do: for(mistake <- mistakes, do: mistake(mistake, sources))
+  @doc "These mistakes, each with the path of its file."
+  @spec mistakes([Mistake.t()]) :: [mistake()]
+  def mistakes(mistakes) do
+    for mistake <- mistakes,
+        do: mistake |> Map.take([:line, :text, :fix]) |> Map.put(:path, Mistake.path(mistake))
+  end
 
   defp types(sources) do
     ids = for %{kind: kind, id: id} <- sources, kind in @kinds.type, uniq: true, do: id
@@ -102,14 +101,6 @@ defmodule Orac.Files.Overview do
     for wanted <- @kinds[whose],
         %{kind: ^wanted, id: ^id} = source <- sources,
         do: Source.path(source)
-  end
-
-  # A type belongs to no room.
-  defp mistake(mistake, sources) do
-    path = Mistake.path(mistake)
-    source = Enum.find(sources, &(Source.path(&1) == path and &1.folder != ""))
-    said = Map.take(mistake, [:line, :text, :fix])
-    Map.merge(said, %{path: path, about: source && source.id})
   end
 
   defp places(house, sources, names) do

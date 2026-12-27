@@ -95,25 +95,17 @@ defmodule Orac.Files.OverviewTest do
            ]
   end
 
-  test "success: each mistake says which thing it is about, and one in a wrong folder says none" do
-    files = %{
-      "home/loft/lamp.device" => @lamp <> "colour: red\n",
-      "home/loft/lamp.orac" => "On, Of\n",
-      "home/loft/loft.orac" => "Lamb\n",
-      "home/loft/new/tv.device" => @tv,
-      "meta/types/lava-lamp.device" => "type: lihgt\n",
-      "home/shed.device" => @tv
-    }
+  test "success: each mistake has the path of its file, and the right line where Orac knows it" do
+    files = %{"home/loft/lamp.device" => "typ: light\nentity: light.loft\n"}
 
-    assert [
-             {"home/loft/lamp.device", 3, "home/loft/lamp"},
-             {"home/loft/lamp.orac", 1, "home/loft/lamp"},
-             {"home/loft/loft.orac", 1, "home/loft"},
-             {"home/loft/new/tv.device", nil, nil},
-             {"home/shed.device", nil, "home/shed"},
-             {"meta/types/lava-lamp.device", 1, nil}
-           ] ==
-             Enum.sort(for one <- overview(files).mistakes, do: {one.path, one.line, one.about})
+    assert overview(files).mistakes == [
+             %{
+               path: "home/loft/lamp.device",
+               line: 1,
+               text: "a device has no line typ. Is it type?",
+               fix: "type: light"
+             }
+           ]
   end
 
   describe "where a thing is" do

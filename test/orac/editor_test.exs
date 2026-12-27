@@ -137,7 +137,7 @@ defmodule Orac.EditorTest do
       :ok = Editor.subscribe(files)
       path = "home/Loft/lamp.device"
       assert {:ok, _file} = Editor.save(@admin, path, @lamp <> "colour: red\n", mark(path), files)
-      assert [%{path: ^path, line: 3, about: "home/loft/lamp"}] = Editor.all(files).mistakes
+      assert [%{path: ^path, line: 3}] = Editor.all(files).mistakes
     end
 
     test "success: the lines end as they did before", %{files: files, folder: folder} do

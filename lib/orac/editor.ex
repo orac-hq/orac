@@ -304,12 +304,12 @@ defmodule Orac.Editor do
     files = follow(files, now)
     {houses, mistakes} = Server.read(files, now)
     {own, others} = Enum.split_with(mistakes, &(Mistake.path(&1) == path))
-    {sources, lost, _mistakes} = Source.all(files)
+    {sources, _lost, _mistakes} = Source.all(files)
     preview = Preview.new(houses, now.names, house, ask)
 
     %{
-      mistakes: Overview.mistakes(own, sources ++ lost),
-      others: Overview.mistakes(others -- now.mistakes, sources ++ lost),
+      mistakes: Overview.mistakes(own),
+      others: Overview.mistakes(others -- now.mistakes),
       rooms: preview.rooms,
       shows: sources |> about(path, houses) |> Enum.find_value(&Preview.fullest(preview, &1))
     }
@@ -317,9 +317,7 @@ defmodule Orac.Editor do
 
   defp own_mistakes(files, path, now) do
     {_houses, mistakes} = Server.read(files, now)
-    {sources, lost, _mistakes} = Source.all(files)
-    own = for mistake <- mistakes, Mistake.path(mistake) == path, do: mistake
-    Overview.mistakes(own, sources ++ lost)
+    Overview.mistakes(for mistake <- mistakes, Mistake.path(mistake) == path, do: mistake)
   end
 
   # Orac writes a file by itself for what Home Assistant has and no file names, eg after a delete.
