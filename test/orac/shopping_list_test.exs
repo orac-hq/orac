@@ -2,6 +2,7 @@ defmodule Orac.ShoppingListTest do
   use ExUnit.Case, async: true
 
   import ExUnit.CaptureLog
+  import Orac.HouseCase, only: [log_from: 2]
 
   alias Orac.House.TypedText
   alias Orac.ShoppingList
@@ -48,11 +49,19 @@ defmodule Orac.ShoppingListTest do
 
   # The detailed log shows each question with `inspect/1`, and that one does not show such a text.
   test "success: each thing goes on the list by itself, and stays out of the log" do
-    assert ShoppingList.change(["coffee", "washing powder"], [], house()) ==
-             change(added: ["coffee", "washing powder"])
+    log_from(ShoppingList, :info)
 
-    assert_received {"add_item", %TypedText{text: "coffee"} = text}
-    refute inspect(text) =~ "coffee"
+    log =
+      capture_log([level: :info], fn ->
+        assert ShoppingList.change(["cardamom", "washing powder"], ["6 eggs"], house()) ==
+                 change(added: ["cardamom", "washing powder"], taken_off: ["6 eggs"])
+      end)
+
+    assert log =~ "The shopping list: 2 put on, 1 taken off"
+    for name <- ["cardamom", "powder", "eggs"], do: refute(log =~ name)
+
+    assert_received {"add_item", %TypedText{text: "cardamom"} = text}
+    refute inspect(text) =~ "cardamom"
     assert_received {"add_item", %TypedText{text: "washing powder"}}
   end
 
@@ -142,18 +151,20 @@ defmodule Orac.ShoppingListTest do
 
   # The words of Home Assistant can name the thing.
   test "failure: what Home Assistant refuses has its name there, and not in the log" do
-    refused = {:error, "Unable to add tea"}
+    log_from(ShoppingList, :info)
+    refused = {:error, "Unable to add cardamom"}
+    new = ["cardamom"]
 
     log =
-      capture_log(fn ->
-        assert ShoppingList.change(["tea"], ["6 eggs"], house(add_item: refused)) ==
-                 change(taken_off: ["6 eggs"], failed: ["tea"])
+      capture_log([level: :info], fn ->
+        assert ShoppingList.change(new, ["6 eggs"], house(add_item: refused)) ==
+                 change(taken_off: ["6 eggs"], failed: new)
 
-        assert ShoppingList.change(["tea"], ["eggs", "6 eggs"], house(remove_item: refused)) ==
+        assert ShoppingList.change(new, ["eggs", "6 eggs"], house(remove_item: refused)) ==
                  change(
-                   added: ["tea"],
+                   added: new,
                    not_there: ["eggs"],
-                   still_on: ["Oat Milk", "6 eggs", "tea"],
+                   still_on: ["Oat Milk", "6 eggs", "cardamom"],
                    failed: ["6 eggs"]
                  )
       end)
@@ -161,7 +172,7 @@ defmodule Orac.ShoppingListTest do
     assert log =~
              "The shopping list did not change, because Home Assistant refused it. Its own log says why"
 
-    refute log =~ "tea"
+    refute log =~ "cardamom"
     refute log =~ "eggs"
   end
 end
