@@ -45,11 +45,6 @@ final class Camera {
   /// Each try has one of its own.
   private(set) var picture: LivePicture? { didSet { oldValue?.end() } }
   private(set) var isLive = false
-  /// Whether somebody hears of it when something moves there. It is `nil` as long as
-  /// the house has not said it, and some cameras have no such alert.
-  private(set) var alert: Key.State? {
-    didSet { if alert == .on || alert == .off { wasOn = alert == .on } }
-  }
   /// Something else is in front of the app, eg the list of the open apps. It shall
   /// not show the picture.
   var isCovered = false
@@ -66,9 +61,6 @@ final class Camera {
   @ObservationIgnored private let makePicture: @MainActor () -> LivePicture
   /// One look at the face is enough as long as the page is there.
   @ObservationIgnored private var key: PhoneKey?
-  /// What the house has said last about the alert. When a push comes to nothing, the
-  /// next one wants the same again.
-  @ObservationIgnored private var wasOn = false
   @ObservationIgnored private var looking: Task<Void, any Error>?
   @ObservationIgnored private var waiting: Task<Void, any Error>?
 
@@ -111,7 +103,6 @@ final class Camera {
         throw no
       case Trouble.notTrusted:
         show(.notTrusted)
-        alert = nil
         throw error
       case is TooLate: break
       case Trouble.noAnswer: show(.noAnswer)
@@ -124,7 +115,7 @@ final class Camera {
   }
 
   private func see() async throws {
-    let order = try await order("look")
+    let order = try await order()
     let picture = makePicture()
     picture.moves = { [weak self] in self?.moves() }
     self.picture = picture
@@ -145,7 +136,6 @@ final class Camera {
 
   /// What the app itself reads in a line of the house. The rest is for the picture.
   private struct Line: Decodable {
-    let alert: String?
     let answer: String?
     let error: String?
 
@@ -165,7 +155,6 @@ final class Camera {
 
   private func hear(_ line: String, for picture: LivePicture) throws {
     guard let said = try Line(line) else { return }
-    if let alert = said.alert.flatMap(Key.State.init) { self.alert = alert }
     if said.answer != nil { expect(.noPicture) }
     picture.hear(line)
   }
@@ -192,11 +181,11 @@ final class Camera {
 
   /// Orac writes the order down, and the app takes only the one that the person
   /// wants.
-  private func order(_ verb: String, _ turn: Key.Turn? = nil) async throws -> Order {
-    let said = await Door.order(for: id, turn, by: trust?.phone, in: house)
+  private func order() async throws -> Order {
+    let said = await Door.order(for: id, by: trust?.phone, in: house)
     try Task.checkCancellation()
     switch said {
-    case .order(let order) where order.order == "\(verb) \(id)":
+    case .order(let order) where order.order == "look \(id)":
       (name, room) = (order.name, order.room)
       return order
     case .stranger(let name, let room):
@@ -222,27 +211,5 @@ final class Camera {
     try Task.checkCancellation()
     (self.key, isLocked) = (key, false)
     return key
-  }
-
-  /// The person has pushed the key of the alert.
-  func pushAlert() {
-    guard let key, alert != nil, alert != .changing else { return }
-    alert = .changing
-    Task {
-      do { alert = try await turnAlert(wasOn ? .off : .on, with: key) } catch {
-        Logger().error("The alert of a camera: \(error.forTheLog, privacy: .public)")
-        // The house can have said in the meantime how it is.
-        if alert == .changing { alert = .failed }
-      }
-    }
-  }
-
-  private func turnAlert(_ turn: Key.Turn, with key: PhoneKey) async throws -> Key.State {
-    let order = try await order("alert-\(turn.rawValue)", turn)
-    let signed = try SignedOrder(order, in: house.id, key: key)
-    for try await line in try await Door.lines(after: signed, in: house) {
-      if let now = try Line(line)?.alert.flatMap(Key.State.init) { return now }
-    }
-    throw Trouble.noAnswer
   }
 }

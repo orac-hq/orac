@@ -222,7 +222,7 @@ final class SameTests: XCTestCase {
     let (from, bar) = (wide[0], CGFloat(20))
     func rem(_ width: CGFloat, _ height: CGFloat, bar: CGFloat = 0) -> CGFloat {
       let edges = EdgeInsets(top: 0, leading: 0, bottom: bar, trailing: 0)
-      return CameraPlan(CGSize(width: width, height: height), edges: edges, hasKey: true).rem
+      return CameraPlan(CGSize(width: width, height: height), edges: edges).rem
     }
     func same(_ rem: CGFloat, _ css: CGFloat) { XCTAssertEqual(rem, css, accuracy: 0.001) }
     // One size of the window for each number of the two rules.
@@ -240,22 +240,6 @@ final class SameTests: XCTestCase {
   func testThePageOfACameraIsLikeThatOfADevice() throws {
     let pages = try text("lib/orac_web/components/screens.ex")
     XCTAssertTrue(pages.contains(#", \#(LikeThePages.wayBack)"}"#))
-    let css = try text("assets/css/app.css").filter { !$0.isWhitespace }
-    let faint = try numbers(
-      in: css,
-      #"\.dim,\.dim\+\.more\{background:color-mix\(insrgb,var\(--key\)(\d+)%,var\(--ground\)\)"#)
-    let words = try numbers(
-      in: css,
-      #"\.dim\[data-state="no_answer"\]\{color:color-mix\(insrgb,var\(--color-quiet\)(\d+)%,"#
-        + #"var\(--color-ink\)\)"#)
-    XCTAssertEqual(faint, [100 * LikeThePages.faint.key])
-    XCTAssertEqual(words, [100 * LikeThePages.faint.words])
-    let turn = try numbers(in: css, #"\.lamps>\*\{animation:lamp([\d.]+)s"#)[0]
-    let lit = try numbers(
-      in: css,
-      #"@keyframeslamp\{0%\{background-color:var\(--color-yellow\);\}([\d.]+)%"#)[0]
-    XCTAssertEqual(turn, 3 * LikeThePages.lamp, accuracy: 0.001)
-    XCTAssertEqual(turn * lit / 100, LikeThePages.lamp, accuracy: 0.01)
   }
 
   private func numbers(in text: String, _ pattern: String) throws -> [CGFloat] {
@@ -267,7 +251,7 @@ final class SameTests: XCTestCase {
 
   func testTheAppHasTheSignsOfThePages() throws {
     let parts = try text("lib/orac_web/components/parts.ex").split(separator: /\s+/).joined()
-    for name in ["back", "tick", "cross", "camera"] {
+    for name in ["back", "camera"] {
       let folder = "native/apple/Orac/App/Signs.xcassets/\(name.capitalized).imageset"
       let sign = try text("\(folder)/\(name).svg")
       let shapes = try XCTUnwrap(sign.firstMatch(of: /<svg[^>]*>(.+)<\/svg>/)).1
@@ -280,7 +264,7 @@ final class SameTests: XCTestCase {
     let css = try text("assets/css/app.css")
     let colours = [
       "ink": NSColor.ink, "paper": .paper, "brick": .brick, "edge": .edge, "quiet": .quiet,
-      "yellow": .lit, "activity": .activity, "red": .wrong,
+      "yellow": .lit, "activity": .activity,
     ]
     for (name, colour) in colours {
       let parts = try XCTUnwrap(colour.usingColorSpace(.sRGB))

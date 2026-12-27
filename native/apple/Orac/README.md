@@ -151,7 +151,6 @@ It runs the same tests, and looks at the code and at the app as TestFlight would
 | The colours in `assets/css/app.css`           | `Shared/Colours.xcassets`                          |
 | The size of the text in `assets/css/app.css`  | `App/CameraPlan.swift`                             |
 | The way back in `OracWeb.Screens`             | `App/CameraPlan.swift`                             |
-| Faint keys and lamps in `assets/css/app.css`  | `App/CameraPlan.swift`                             |
 | The signs in `OracWeb.Parts`                  | `App/Signs.xcassets`                               |
 | `priv/static/images/icon.svg`                 | `App/AppIcon.icon`                                 |
 | `priv/static/fonts`                           | Nothing to change. The build takes them from there |

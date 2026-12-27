@@ -37,7 +37,6 @@ defmodule OracWeb.AppCamerasTest do
       phones: phones,
       channel: fn @camera, _house -> {:ok, nil} end,
       look: look,
-      alert: fn @camera, turn, _house -> {:ok, turn} end,
       beat: :timer.minutes(1)
     }
 
@@ -65,11 +64,9 @@ defmodule OracWeb.AppCamerasTest do
                context |> wants(phone: context.id) |> json_response(200)
     end
 
-    test "success: with a turn, it is for the alert on motion", context do
-      for turn <- ["on", "off"] do
-        answer = context |> wants(phone: context.id, turn: turn) |> json_response(200)
-        assert answer["signs"]["order"] == "alert-#{turn} #{@camera}"
-      end
+    test "failure: a camera has no on and off", context do
+      for turn <- ["on", "off"],
+          do: assert(context |> wants(phone: context.id, turn: turn) |> response(404))
     end
 
     test "failure: any other phone hears that the house does not trust it, and still the name",
@@ -98,24 +95,13 @@ defmodule OracWeb.AppCamerasTest do
 
       address = %{"candidate" => "candidate:1 1 udp", "sdpMid" => "0", "sdpMLineIndex" => 0}
 
-      for said <- [
-            {:alert, :on},
-            {:answer, "v=0\r\n"},
-            {:candidate, address},
-            {:alert, :off},
-            :over
-          ],
+      for said <- [{:answer, "v=0\r\n"}, {:candidate, address}, :over],
           do: send(camera, {:camera, context.picture, said})
 
       answer = Task.await(answer)
       assert get_resp_header(answer, "content-type") == ["application/x-ndjson; charset=utf-8"]
 
-      assert lines(answer) == [
-               %{"alert" => "on"},
-               %{"answer" => "v=0\r\n"},
-               %{"candidate" => address},
-               %{"alert" => "off"}
-             ]
+      assert lines(answer) == [%{"answer" => "v=0\r\n"}, %{"candidate" => address}]
     end
 
     test "success: the made-up house has a picture that the app draws", context do
@@ -139,7 +125,7 @@ defmodule OracWeb.AppCamerasTest do
 
     test "invariant: it is over when the app has gone", context do
       context = put_in(context.home.beat, 1)
-      signed = signed(context, [], @offer)
+      signed = signed(context)
 
       request =
         Task.async(fn ->
@@ -176,7 +162,7 @@ defmodule OracWeb.AppCamerasTest do
       {:ok, lines} = open(context)
       assert_received {:look, camera, _id, _offer}
       :ok = Phones.remove(@administrator, other, phones)
-      send(camera, {:camera, context.picture, {:alert, :on}})
+      send(camera, {:camera, context.picture, {:answer, "v=0\r\n"}})
 
       read =
         for line <- lines do
@@ -184,7 +170,7 @@ defmodule OracWeb.AppCamerasTest do
           Jason.decode!(line)
         end
 
-      assert read == [%{"alert" => "on"}]
+      assert read == [%{"answer" => "v=0\r\n"}]
     end
 
     test "invariant: it is over when an administrator takes the file of the camera away",
@@ -193,7 +179,7 @@ defmodule OracWeb.AppCamerasTest do
       assert_received {:look, camera, _id, _offer}
       # A change of something else in the house does not end it.
       TestHouse.runs(house, "home/the-attic", "Watch TV")
-      send(camera, {:camera, context.picture, {:alert, :on}})
+      send(camera, {:camera, context.picture, {:answer, "v=0\r\n"}})
 
       read =
         for line <- lines do
@@ -201,7 +187,7 @@ defmodule OracWeb.AppCamerasTest do
           Jason.decode!(line)
         end
 
-      assert read == [%{"alert" => "on"}]
+      assert read == [%{"answer" => "v=0\r\n"}]
     end
 
     test "invariant: a phone with too many of them loses the oldest, and no other phone loses one",
@@ -257,48 +243,30 @@ defmodule OracWeb.AppCamerasTest do
     end
   end
 
-  describe "the alert on motion" do
-    test "success: it goes on and off, and the answer says how it is then", context do
-      for turn <- ["on", "off"] do
-        answer = context |> signed(turn: turn) |> send_answer(context)
-        assert lines(answer) == [%{"alert" => turn}]
-      end
-    end
-
-    test "failure: when the camera does not take it, the answer says so", context do
-      context = says(context, :alert, fn @camera, :off, _house -> {:ok, :failed} end)
-
-      assert context |> signed(turn: "off") |> send_answer(context) |> lines() == [
-               %{"alert" => "failed"}
-             ]
-    end
-
-    test "failure: a camera without one has no such order", context do
-      context = says(context, :alert, fn @camera, _turn, _house -> {:error, :gone} end)
-      assert context |> signed(turn: "on") |> send_answer(context) |> response(404)
-    end
-  end
-
   describe "an order that Orac does not take" do
     test "failure: a number works once", context do
-      answer = signed(context, turn: "on")
-      assert answer |> send_answer(context) |> response(200)
+      answer = signed(context)
+      picture = Task.async(fn -> send_answer(answer, context) end)
+      assert_receive {:look, camera, _id, _offer}
+      send(camera, {:camera, context.picture, :over})
+      assert picture |> Task.await() |> response(200)
       assert answer |> send_answer(context) |> json_response(403) == %{"error" => "number"}
     end
 
     test "failure: with another offer, the signature does not fit", context do
-      answer = context |> signed([], @offer) |> Map.put("with", @offer <> "a=mid:0\r\n")
+      answer = context |> signed() |> Map.put("with", @offer <> "a=mid:0\r\n")
       assert answer |> send_answer(context) |> json_response(403) == %{"error" => "signature"}
       refute_received {:look, _camera, _id, _offer}
     end
 
     test "failure: one for another house does nothing in this one", context do
-      answer = context |> signed(turn: "on") |> Map.put("house", "another-house")
+      answer = context |> signed() |> Map.put("house", "another-house")
       assert answer |> send_answer(context) |> response(404)
+      refute_received {:look, _camera, _id, _offer}
     end
 
     test "failure: a web site gets no answer", context do
-      answer = signed(context, turn: "on")
+      answer = signed(context)
       assert context.conn |> post(~p"/app/answer", answer) |> response(403)
     end
   end
@@ -318,8 +286,8 @@ defmodule OracWeb.AppCamerasTest do
   end
 
   # What the phone sends after a push, with its signature.
-  defp signed(context, push, offer \\ nil) do
-    %{"signs" => signs} = context |> wants([phone: context.id] ++ push) |> json_response(200)
+  defp signed(context, offer \\ @offer) do
+    %{"signs" => signs} = context |> wants(phone: context.id) |> json_response(200)
     order = Map.new(["number", "order", "name"], &{String.to_existing_atom(&1), signs[&1]})
     TestPhone.answer(context.phone, Map.put(order, :house, ThisHouse.about().id), offer)
   end
@@ -327,7 +295,7 @@ defmodule OracWeb.AppCamerasTest do
   defp send_answer(answer, context), do: send_to(answer, ~p"/app/answer", context)
 
   defp look(context, offer \\ @offer),
-    do: context |> signed([], offer) |> send_answer(context)
+    do: context |> signed(offer) |> send_answer(context)
 
   defp look_later(context), do: Task.async(fn -> look(context) end)
 

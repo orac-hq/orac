@@ -11,22 +11,12 @@ struct CameraView: View {
       let size = CGSize(
         width: window.size.width + edges.leading + edges.trailing,
         height: window.size.height + edges.top + edges.bottom)
-      let plan = CameraPlan(size, edges: edges, hasKey: camera.alert != nil)
+      let plan = CameraPlan(size, edges: edges)
       ZStack(alignment: .topLeading) {
         plan.shape == .low ? Color.black : .brick
         // It stays the same one when somebody turns the phone. So the picture goes on.
         Screen(camera: camera, plan: plan).placed(in: plan.picture)
-        HStack(spacing: 0.5 * plan.rem) {
-          WayBack(camera: camera, plan: plan)
-          if plan.shape == .lying, let alert = camera.alert {
-            AlertKey(alert: alert, plan: plan, push: camera.pushAlert)
-              .fixedSize(horizontal: true, vertical: false)
-          }
-        }
-        .placed(in: plan.top)
-        if let place = plan.key, let alert = camera.alert {
-          AlertKey(alert: alert, plan: plan, push: camera.pushAlert).placed(in: place)
-        }
+        WayBack(camera: camera, plan: plan).placed(in: plan.top)
         if camera.isLocked && camera.trouble == nil {
           Locked(camera: camera, height: size.height)
         }
@@ -141,62 +131,6 @@ private struct WayBack: View {
     }
     .lineLimit(1)
     .minimumScaleFactor(0.7)
-  }
-}
-
-private struct AlertKey: View {
-  let alert: Key.State
-  let plan: CameraPlan
-  let push: () -> Void
-
-  private var rem: CGFloat { plan.rem }
-  private var isLying: Bool { plan.shape == .lying }
-
-  var body: some View {
-    Button(action: push) {
-      HStack(spacing: (isLying ? 0.6 : 0.75) * rem) {
-        sign.frame(width: 1.5 * rem, height: 1.5 * rem)
-        Text("Alert on motion").font(.title((isLying ? 1.25 : 1.375) * rem)).lineLimit(1)
-      }
-      .padding(.horizontal, 1.25 * rem)
-    }
-    .buttonStyle(Tile(fill: look.fill, ink: look.ink, corner: (isLying ? 0.875 : 1.25) * rem))
-    .disabled(alert == .noAnswer)
-    .accessibilityValue(alert.words)
-  }
-
-  /// As a tile on the pages. One that does not answer is faint there.
-  private var look: (fill: Color, ink: Color) {
-    switch alert {
-    case .on: (.lit, .ink)
-    case .off, .changing, .failed: (.ink, .paper)
-    case .noAnswer:
-      (
-        .brick.mix(with: .ink, by: LikeThePages.faint.key, in: .device),
-        .ink.mix(with: .quiet, by: LikeThePages.faint.words, in: .device)
-      )
-    }
-  }
-
-  @ViewBuilder private var sign: some View {
-    switch alert {
-    case .on: Image(.tick).resizable()
-    case .failed:
-      Image(.cross).resizable().background(Color.wrong, in: .rect(cornerRadius: 0.375 * rem))
-    case .changing: Lamp().clipShape(.rect(cornerRadius: 0.375 * rem))
-    case .off, .noAnswer: EmptyView()
-    }
-  }
-}
-
-/// It says that something is on its way.
-private struct Lamp: View {
-  var body: some View {
-    let time = LikeThePages.lamp
-    TimelineView(.periodic(from: .now, by: time)) { now in
-      let step = Int(now.date.timeIntervalSinceReferenceDate / time) % 3
-      step == 0 ? Color.lit : .edge
-    }
   }
 }
 

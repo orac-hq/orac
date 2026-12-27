@@ -80,11 +80,9 @@ enum Door {
 
   /// `phone` is the id that this phone has on the list of the house. `nil` says that
   /// no answer came.
-  static func order(
-    for thing: String, _ turn: Key.Turn?, by phone: String?, in house: House
-  ) async -> Signs? {
+  static func order(for thing: String, by phone: String?, in house: House) async -> Signs? {
     let hand = ["by": "hand", "phone": phone]
-    let said: Said.Signs? = try? await push(thing, of: house.id, turn, hand, at: house.address)
+    let said: Said.Signs? = try? await push(thing, of: house.id, nil, hand, at: house.address)
     guard let said else { return nil }
     if said.error == "phone" { return .stranger(name: said.name, room: said.room) }
     return said.signs.map(Signs.order)

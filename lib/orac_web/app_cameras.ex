@@ -2,10 +2,8 @@ defmodule OracWeb.AppCameras do
   @moduledoc """
   What a person does with a camera in the native app (native/apple).
 
-  Each push there is an order, and only a phone that the house trusts can sign it (`Orac.Phones`):
-
-  - `look <id>` shows the picture until the person leaves the page of the camera.
-  - `alert-on <id>` and `alert-off <id>` turn the alert on motion on and off.
+  A push on one is the order `look <id>`, and only a phone that the house trusts can sign it (`Orac.Phones`). Then the
+  picture is there until the person leaves the page of the camera.
 
   The picture itself does not come through Orac. Only what the phone and the other end say to find each other passes here. It
   has addresses of the home in it, so nothing of it goes into the log.
@@ -15,7 +13,7 @@ defmodule OracWeb.AppCameras do
 
   alias Orac.{House, Phones}
   alias Orac.House.{Device, Room}
-  alias OracWeb.{AppKeys, Offer, ThisHouse}
+  alias OracWeb.{Offer, ThisHouse}
 
   @typedoc """
   The processes of this house, and what `Orac.Cameras` does. An empty line comes when nothing else has come for the time
@@ -28,8 +26,6 @@ defmodule OracWeb.AppCameras do
                       {:ok, String.t() | nil} | {:error, :gone}),
           look: (id :: String.t(), offer :: String.t(), GenServer.name() ->
                    {:ok, reference()} | {:error, :gone | :no_answer}),
-          alert: (id :: String.t(), :on | :off, GenServer.name() ->
-                    {:ok, Device.state()} | {:error, :gone}),
           beat: pos_integer()
         }
 
@@ -74,26 +70,21 @@ defmodule OracWeb.AppCameras do
   end
 
   @doc """
-  What the phone signs for a push on this camera, with the number that makes it work once. With a turn, the push is for the
-  alert.
+  What the phone signs for a push on this camera, with the number that makes it work once.
 
   To a phone that the house does not trust, it still says what the camera is called. The name is on the tile too.
   """
-  @spec order(id :: String.t(), AppKeys.turn(), phone :: term(), home()) ::
+  @spec order(id :: String.t(), phone :: term(), home()) ::
           {:signs, map()} | {:error, :gone | {:phone, %{name: String.t(), room: String.t()}}}
-  def order(id, turn, phone, %{house: house} = home) do
+  def order(id, phone, %{house: house} = home) do
     with {:ok, about} <- find(id, House.rooms_with_cameras(house)),
-         order = verb(turn) <> " " <> id,
+         order = "look " <> id,
          {:ok, number} <- number(phone, order, about, home),
-         {:ok, channel} <- channel(turn, id, home) do
+         {:ok, channel} <- home.channel.(id, house) do
       signs = Map.merge(about, %{number: number, order: order})
       {:signs, if(channel, do: Map.put(signs, :channel, channel), else: signs)}
     end
   end
-
-  defp verb(nil), do: "look"
-  defp verb(:power_on), do: "alert-on"
-  defp verb(:power_off), do: "alert-off"
 
   defp find(id, rooms),
     do: with(:error <- rooms |> cameras() |> Map.fetch(id), do: {:error, :gone})
@@ -103,10 +94,6 @@ defmodule OracWeb.AppCameras do
            Phones.number(ThisHouse.about().id, phone, order, about.name, phones),
          do: {:error, {:phone, about}}
   end
-
-  # Only the offer for a picture needs it, and not for each camera.
-  defp channel(nil, id, %{channel: channel, house: house}), do: channel.(id, house)
-  defp channel(_turn, _id, _home), do: {:ok, nil}
 
   @doc """
   Does what the phone with this id has signed. `offer` is the text with which it asks for a picture (`OracWeb.Offer`).
@@ -125,12 +112,6 @@ defmodule OracWeb.AppCameras do
       do: look(id, offer, phone, home),
       else: {:error, :no_offer}
   end
-
-  def carry_out("alert-on " <> id, _nothing, _phone, home), do: turn(id, :on, home)
-  def carry_out("alert-off " <> id, _nothing, _phone, home), do: turn(id, :off, home)
-
-  defp turn(id, turn, %{alert: alert, house: house}),
-    do: with({:ok, state} <- alert.(id, turn, house), do: {:ok, [line({:alert, state})]})
 
   # The web server keeps the process of a request for the next one of the same phone. So each picture has a process of its own,
   # and ends together with it.
@@ -221,7 +202,6 @@ defmodule OracWeb.AppCameras do
 
   defp line(said), do: [said |> words() |> Jason.encode_to_iodata!(), ?\n]
 
-  defp words({:alert, state}), do: %{alert: state}
   defp words({:answer, answer}), do: %{answer: answer}
   defp words({:candidate, candidate}), do: %{candidate: candidate}
   defp words(:made_up), do: %{"made-up": true}

@@ -39,8 +39,8 @@ defmodule OracWeb.AppController do
   `by` is who does it: the `hand` of a person, or `siri` (`OracWeb.Siri`). For Siri, the answer also has what it `says`. When
   that is a question, the answer has `asks`. After a yes of the person, the push comes once more, with the question as `yes`.
 
-  A camera is no key, and Siri has none. For the hand of a person, the answer `signs` has what their `phone` has to sign
-  (`OracWeb.AppCameras`), and `carry_out/2` does it.
+  A camera is no key, and Siri has none. For the hand of a person, and with no `turn`, the answer `signs` has what their `phone`
+  has to sign (`OracWeb.AppCameras`), and `carry_out/2` does it.
   """
   def push_key(conn, %{"turn" => "on"} = push), do: push_key(conn, push, :power_on)
   def push_key(conn, %{"turn" => "off"} = push), do: push_key(conn, push, :power_off)
@@ -48,8 +48,8 @@ defmodule OracWeb.AppController do
 
   defp push_key(conn, %{"house" => house, "id" => id, "by" => "hand"} = push, turn) do
     answer(conn, house, fn its_house, waits ->
-      with {:error, :gone} <- AppKeys.push(id, turn, its_house, waits),
-           do: AppCameras.order(id, turn, push["phone"], home(conn))
+      with {:error, :gone} when turn == nil <- AppKeys.push(id, turn, its_house, waits),
+           do: AppCameras.order(id, push["phone"], home(conn))
     end)
   end
 
@@ -145,11 +145,9 @@ defmodule OracWeb.AppController do
         phones: Phones.Server,
         channel: &Cameras.channel/2,
         look: &Cameras.look/3,
-        # Orac knows no camera yet whose alert it can turn, so the app shows no key for it.
-        alert: fn _id, _turn, _house -> {:error, :gone} end,
         beat: @beat
       },
-      Map.take(conn.assigns, [:phones, :channel, :look, :alert, :beat])
+      Map.take(conn.assigns, [:phones, :channel, :look, :beat])
     )
   end
 

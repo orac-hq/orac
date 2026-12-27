@@ -64,7 +64,6 @@ final class CameraTests: XCTestCase {
 
   private static let stranger = MadeUpOrac.Answer.json(
     #"{"error": "phone", "name": "Front Door", "room": "Porch"}"#, status: 403)
-  private static let alertIsOn = #"{"alert": "on"}"#
   private static let answer = #"{"answer": "an answer"}"#
 
   private static func no(_ why: String, _ status: Int = 403) -> MadeUpOrac.Answer {
@@ -100,7 +99,7 @@ final class CameraTests: XCTestCase {
   // MARK: The order
 
   func testAPersonSeesThePictureAfterALookAtTheirFace() async throws {
-    let home = try await home(Self.alertIsOn, Self.answer)
+    let home = try await home(Self.answer)
     let camera = look(in: home)
     XCTAssertTrue(camera.isLocked)
     try await untilAnswered(camera)
@@ -108,7 +107,6 @@ final class CameraTests: XCTestCase {
     XCTAssertFalse(camera.isLocked)
     XCTAssertFalse(camera.isLive)
     XCTAssertEqual([camera.name, camera.room], ["Front Door", "Porch"])
-    XCTAssertEqual(camera.alert, .on)
     try await untilLive(camera)
     XCTAssertNil(camera.trouble)
     XCTAssertEqual(
@@ -257,11 +255,10 @@ final class CameraTests: XCTestCase {
 
   /// Eg when the Wi-Fi for guests keeps the phone and the camera apart.
   func testACameraThatSendsNothingIsAskedAgain() async throws {
-    let home = try await home(Self.alertIsOn, Self.answer)
+    let home = try await home(Self.answer)
     let camera = look(in: home, forPicture: .milliseconds(200))
     try await until("the person reads it") { camera.trouble == .noPicture }
     XCTAssertEqual(camera.trouble?.words, "No picture.")
-    XCTAssertEqual(camera.alert, .on)
     try await until("the app asks again") { asked("/app/answer", of: home) > 1 }
     try await until("the old line has gone") { home.orac.open == 1 }
     XCTAssertEqual(faces.asked.count, 1)
@@ -289,14 +286,13 @@ final class CameraTests: XCTestCase {
   }
 
   func testAPhoneThatSomebodyTakesOffTheListLosesThePicture() async throws {
-    let home = try await home(Self.alertIsOn, Self.answer)
+    let home = try await home(Self.answer)
     let camera = look(in: home)
     try await untilLive(camera)
     home.orac.answer("/app/push", Self.stranger)
     home.orac.hangUp()
     try await until("the person reads it") { camera.trouble == .notTrusted }
     XCTAssertFalse(camera.isLive)
-    XCTAssertNil(camera.alert)
   }
 
   func testThePictureEndsWhenThePersonLeaves() async throws {
@@ -313,22 +309,18 @@ final class CameraTests: XCTestCase {
   func testVoiceOverReadsThePage() async throws {
     setVoiceOver(true)
     defer { setVoiceOver(false) }
-    let home = try await home(Self.alertIsOn, Self.answer)
+    let home = try await home(Self.answer)
     let camera = look(in: home)
     let window = NSHostingView(rootView: CameraView(camera: camera))
     window.frame = NSRect(x: 0, y: 0, width: 402, height: 874)
     let page = "Front Door, Porch, back to the devices"
     try await untilAnswered(camera)
-    try await until("it has no picture yet") { words(on: window) == [page, "Alert on motion: On"] }
+    try await until("it has no picture yet") { words(on: window) == [page] }
     try await untilLive(camera)
-    try await until("it has one") {
-      words(on: window) == [page, "Front Door camera", "Alert on motion: On"]
-    }
+    try await until("it has one") { words(on: window) == [page, "Front Door camera"] }
     home.orac.answer("/app/answer", Self.no("camera", 503))
     home.orac.hangUp()
-    try await until("the picture has gone") {
-      words(on: window) == [page, "Not answering.", "Alert on motion: On"]
-    }
+    try await until("the picture has gone") { words(on: window) == [page, "Not answering."] }
   }
 
   private func words(on window: NSView) -> [String] {
@@ -338,77 +330,6 @@ final class CameraTests: XCTestCase {
         .compactMap(\.self).filter { !$0.isEmpty }
       return words.isEmpty ? nil : words.joined(separator: ": ")
     }
-  }
-
-  // MARK: The alert
-
-  func testAPersonTurnsTheAlertOffWithNoSecondLook() async throws {
-    let home = try await home(Self.alertIsOn, Self.answer)
-    let camera = look(in: home)
-    try await untilAnswered(camera)
-    home.orac.answer("/app/push", Self.signs("alert-off", number: "two"))
-    home.orac.answer("/app/answer", .json(#"{"alert": "off"}"#))
-    camera.pushAlert()
-    XCTAssertEqual(camera.alert, .changing)
-    // A second push does nothing before the first one has an answer.
-    camera.pushAlert()
-    try await until("the alert is off") { camera.alert == .off }
-    let (push, order) = (try home.orac.pushes[2], try home.orac.pushes[3])
-    XCTAssertEqual(
-      push, ["house": "home", "id": Self.id, "by": "hand", "phone": "anna", "turn": "off"])
-    XCTAssertEqual(Set(order.keys), ["house", "number", "signature"])
-    XCTAssertEqual(order["number"], "two")
-    XCTAssertEqual(faces.asked.count, 1)
-  }
-
-  func testAnAlertThatDoesNotGoOnSaysSo() async throws {
-    let home = try await home(#"{"alert": "off"}"#, Self.answer)
-    let camera = look(in: home)
-    try await untilAnswered(camera)
-    home.orac.answer("/app/push", Self.signs("alert-off"), Self.signs("alert-on"))
-    home.orac.answer("/app/answer", .status(500))
-    // The house has written down the opposite. The phone does not sign that.
-    camera.pushAlert()
-    try await until("the person sees it") { camera.alert == .failed }
-    XCTAssertEqual(asked("/app/answer", of: home), 1)
-    camera.pushAlert()
-    try await until("the person sees it again") { camera.alert == .failed }
-    XCTAssertEqual(asked("/app/answer", of: home), 2)
-    home.orac.say(Self.alertIsOn)
-    try await until("the alert is on") { camera.alert == .on }
-  }
-
-  func testANoToThePushOfTheAlertCountsAtOnce() async throws {
-    let home = try await home(Self.alertIsOn, Self.answer)
-    let camera = look(in: home)
-    try await untilAnswered(camera)
-    home.orac.answer("/app/push", Self.signs("alert-off"))
-    // The line stays open.
-    home.orac.answer("/app/answer", .lines([#"{"error": "signature"}"#]))
-    camera.pushAlert()
-    try await until("the person sees it") { camera.alert == .failed }
-  }
-
-  func testThePushAfterAFailureWantsTheSameAgain() async throws {
-    let home = try await home(Self.alertIsOn, Self.answer)
-    let camera = look(in: home)
-    try await untilAnswered(camera)
-    home.orac.answer("/app/push", Self.signs("alert-off"))
-    home.orac.answer("/app/answer", .status(500), .json(#"{"alert": "off"}"#))
-    camera.pushAlert()
-    try await until("the person sees it") { camera.alert == .failed }
-    camera.pushAlert()
-    try await until("the alert is off") { camera.alert == .off }
-    XCTAssertEqual(try home.orac.pushes.compactMap { $0["turn"] }, ["off", "off"])
-  }
-
-  func testACameraWithNoAlertHasNoKeyForIt() async throws {
-    let home = try await home(Self.answer)
-    let camera = look(in: home)
-    try await untilAnswered(camera)
-    XCTAssertNil(camera.alert)
-    camera.pushAlert()
-    XCTAssertNil(camera.alert)
   }
 }
 
@@ -447,26 +368,18 @@ final class LivePictureTests: XCTestCase {
 /// The sizes of the pictures that the page was drawn after.
 final class CameraPlanTests: XCTestCase {
   private func plan(
-    _ width: CGFloat, _ height: CGFloat, top: CGFloat = 0, bottom: CGFloat, sides: CGFloat = 0,
-    hasKey: Bool = true
+    _ width: CGFloat, _ height: CGFloat, top: CGFloat = 0, bottom: CGFloat, sides: CGFloat = 0
   ) -> [[Int]] {
     let edges = EdgeInsets(top: top, leading: sides, bottom: bottom, trailing: sides)
-    let plan = CameraPlan(CGSize(width: width, height: height), edges: edges, hasKey: hasKey)
-    return [plan.top, plan.picture, plan.key].compactMap(\.self).map { place in
+    let plan = CameraPlan(CGSize(width: width, height: height), edges: edges)
+    return [plan.top, plan.picture].map { place in
       [place.minX, place.minY, place.width, place.height].map { Int($0.rounded()) }
     }
   }
 
   func testAPhone() {
     XCTAssertEqual(
-      plan(402, 874, top: 62, bottom: 34),
-      [[10, 62, 381, 54], [10, 124, 381, 615], [10, 749, 381, 91]])
-  }
-
-  func testAPhoneWithNoKeyForTheAlert() {
-    XCTAssertEqual(
-      plan(402, 874, top: 62, bottom: 34, hasKey: false),
-      [[10, 62, 381, 54], [10, 124, 381, 716]])
+      plan(402, 874, top: 62, bottom: 34), [[10, 62, 381, 54], [10, 124, 381, 716]])
   }
 
   func testAPhoneOnItsSide() {
@@ -481,7 +394,6 @@ final class CameraPlanTests: XCTestCase {
 
   func testATabletThatStands() {
     XCTAssertEqual(
-      plan(820, 1180, top: 24, bottom: 20),
-      [[13, 24, 794, 82], [13, 116, 794, 918], [13, 1047, 794, 113]])
+      plan(820, 1180, top: 24, bottom: 20), [[13, 24, 794, 82], [13, 116, 794, 1044]])
   }
 }
