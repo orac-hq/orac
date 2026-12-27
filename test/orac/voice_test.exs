@@ -2692,6 +2692,8 @@ defmodule Orac.VoiceTest do
     @tag in_house: [rooms: @barn_rooms]
     test "success: the early answer knows whether a lamp beside it is on", context do
       wants_a_lamp_and_a_key(context)
+      let_pass(context.chat, 1_000)
+      refute_received {:answer, _too_early}
       goes_on(context, "light.barn_ceiling")
       assert heard() == {:says, "Ceiling on. Watch TV is starting."}
     end
