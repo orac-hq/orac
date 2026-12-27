@@ -1106,6 +1106,80 @@ defmodule Orac.Chat.OrderTest do
           do: assert({text, left_out?(text, [@ten])} == {text, true})
     end
 
+    # The app cannot read most of these words whole.
+    test "failure: no cancel and no stop is enough for words that want something to ring" do
+      for {text, input} <- [
+            {"No alarm on Friday, but wake me at nine that day",
+             %{"do" => "cancel", "day" => "friday"}},
+            {"I'm off tomorrow, so cancel the alarm, and wake me at ten",
+             %{"do" => "cancel", "day" => "tomorrow"}},
+            {"Cancel my alarm, it's a holiday, and set a new one for ten", %{"do" => "cancel"}},
+            {"Cancel my alarm tomorrow morning, and let me sleep until nine",
+             %{"do" => "cancel", "day" => "tomorrow"}},
+            {"Cancel my alarm tomorrow, but make sure you wake me at nine",
+             %{"do" => "cancel", "day" => "tomorrow"}},
+            {"Cancel my alarm tomorrow, but get me up at nine", %{"do" => "cancel"}},
+            {"Cancel the alarm for seven and put one on for nine", %{"do" => "cancel"}},
+            {"Cancel my alarm for seven then wake me at nine", %{"do" => "cancel"}},
+            {"Cancel my alarm for seven, you have to wake me at nine", %{"do" => "cancel"}},
+            {"Cancel my alarm for seven, I want an alarm for nine", %{"do" => "cancel"}},
+            {"No alarm this morning, but one at seven tomorrow", %{"do" => "cancel"}},
+            {"Make sure my alarm goes off at nine", %{"do" => "cancel"}},
+            {"Wake me at nine, and make sure no alarm rings at seven", %{"do" => "cancel"}},
+            {"Put my alarm off until nine", %{"do" => "cancel"}},
+            {"Wake me at nine instead", %{"do" => "stop"}}
+          ],
+          do: assert({text, left_out?(text, [{"alarm", input}])} == {text, true})
+    end
+
+    test "failure: so it is for a new timer" do
+      text = "Stop the timer and set a new one for ten minutes"
+      assert left_out?(text, [@stop_it])
+      refute left_out?(text, [@stop_it, @ten])
+    end
+
+    test "failure: a timer does not count for the alarm beside it" do
+      text = "Cancel my alarm, I'm off, set a timer for ten minutes, and wake me at nine"
+      cancel = {"alarm", %{"do" => "cancel"}}
+      nine = {"alarm", %{"do" => "set", "time" => "09:00"}}
+      assert left_out?(text, [cancel, @ten])
+      assert left_out?(text, [cancel, nine])
+      refute left_out?(text, [cancel, @ten, nine])
+    end
+
+    test "failure: words that take another alarm away take back no wish" do
+      for text <- [
+            "Wake me at nine, and cancel that",
+            "Wake me at nine, and cancel that other alarm",
+            "Wake me at nine, and actually cancel the alarm for seven",
+            "Wake me at nine, never mind the alarm for seven",
+            "Cancel my alarm for seven and wake me at nine, don't forget it",
+            "Wake me at seven. No, cancel that, wake me at eight"
+          ],
+          do: assert({text, left_out?(text, [{"alarm", %{"do" => "cancel"}}])} == {text, true})
+    end
+
+    test "success: a cancel is enough when nothing has to ring in the end" do
+      for text <- [
+            "Cancel my alarm tomorrow, Ada wakes me at nine",
+            "I'm on holiday, so don't wake me at seven, and cancel my alarm",
+            "Cancel my alarm for seven, I set one for eight already",
+            "Cancel my alarm, and let me sleep until Ada is up",
+            "Wake me at seven. No, cancel that, I'm on holiday",
+            "Wake me at seven. No, cancel my alarm, I'm on holiday",
+            "Wake me at seven. Never mind",
+            "Make sure to cancel my alarm for seven",
+            "Make sure my alarm doesn't ring tomorrow",
+            "Make sure there is no alarm on Saturday",
+            "Make sure you don't set an alarm for tomorrow",
+            "Make sure my alarm for tomorrow is not on",
+            "Set my alarm for tomorrow to off",
+            "Set no alarm for tomorrow",
+            "Change of plans cancel my alarm for seven"
+          ],
+          do: assert({text, left_out?(text, [{"alarm", %{"do" => "cancel"}}])} == {text, false})
+    end
+
     test "success: with a call for each order, nothing is missing" do
       for {text, calls} <- [
             {"Set a timer for ten minutes, and wake me at seven", [@ten, @seven]},

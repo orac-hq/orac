@@ -284,20 +284,51 @@ defmodule Orac.Chat.Order do
 
   "Set a timer for ten minutes, and wake me at seven" needs two calls, and Claude can forget one. But a call that is none of these orders
   can be for each one that it can do, because nobody knows how Claude has understood the person.
+
+  A cancel or a stop alone is never enough for words that want something to ring, eg "No alarm on Friday, but wake me at nine that day".
+  That counts also where the app cannot read the words whole.
   """
   @spec left_out?([t()], said :: String.t(), called :: [Call.t()]) :: boolean()
   def left_out?(orders, said, called) do
     changes = Enum.filter(called, &(&1.act in [:alarm, :timer] and Call.out_of_sight?(&1)))
+    {wanted, can_ring} = {wanted(said), Enum.filter(changes, &can_ring?/1)}
     open = for {_act, _order, nil} = order <- orders, for_a_ring?(order), do: order
 
-    length(changes) < length(rings(said)) or
-      (at_a_time?(orders, said) and not Enum.any?(changes, &(&1.act == :alarm))) or
+    length(changes) < length(rings(said)) or length(can_ring) < length(wanted) or
+      (at_a_time?(orders, said) and not an_alarm?(changes)) or
+      (:alarm in wanted and not an_alarm?(can_ring)) or
       Enum.any?(open, fn order -> not Enum.any?(changes, &can_be?(&1, order, orders)) end)
   end
 
+  defp an_alarm?(calls), do: Enum.any?(calls, &(&1.act == :alarm))
+
   # What the words need in any case: an `:alarm` for a time, and a `:timer` for so long. "Wake me in ten minutes" can be for each of the
   # two.
-  defp rings(text), do: for(clause <- clauses(text), ring = ring(clause), uniq: true, do: ring)
+  defp rings(text), do: text |> in_plain_words() |> clauses() |> kinds()
+
+  defp kinds(clauses), do: for(clause <- clauses, ring = ring(clause), uniq: true, do: ring)
+
+  # These can stand in front of an order, eg "Make sure to cancel my alarm" and "You have to wake me at nine".
+  @sure_to "(?:make sure|be sure|don['’]?t forget|remember)(?: that)?(?: you| to)*"
+  @have_to "do|you (?:(?:have|need) to|must|should)"
+  @in_front ~r/\b(?:#{@sure_to} (?=(?:#{@verbs}|get)\b)|(?:#{@have_to}) (?=(?:wake|remind|get) (?:me|us)\b))/iu
+  @then_a_new ~r/ then (?=(?:wake|remind) (?:me|us)\b|set\b)/i
+
+  # Other ways to say "wake me at nine" and "set an alarm for nine". "One" is what the person has named last.
+  @i_want "(?:(?:i|we) (?:need|want|would like)|(?:i|we)['’]?d like)"
+  @i_want_an_alarm ~r/\b#{@i_want} (?=an? (?:new )?(?:alarm|timer)\b)/iu
+  @set_one "(?:(?:set|make|add|start|put|give (?:me|us)|#{@i_want}) |(?<=but ))(?:an?(?:other| new)? )?one"
+  @a_new_one ~r/\b(alarm|timer)s?\b(?:(?!\b(?:alarm|timer)).)*\K\b#{@set_one} (?=(?:on )?(?:for|at)\b)/isu
+
+  defp in_plain_words(text) do
+    text
+    |> String.replace(@then_a_new, ", ")
+    |> String.replace(@in_front, "")
+    |> String.replace(~r/\bget (me|us) up\b/i, "wake \\1 up")
+    |> String.replace(~r/\blet (me|us) sleep (?:in )?(?:until|till)\b/i, "wake \\1 at")
+    |> String.replace(@i_want_an_alarm, "set ")
+    |> String.replace(@a_new_one, "set the \\1 ")
+  end
 
   defp ring(clause) do
     words = String.split(clause)
@@ -311,6 +342,38 @@ defmodule Orac.Chat.Order do
 
   defp so_long?(words),
     do: words |> Lengths.digits() |> Enum.join(" ") |> Lengths.signs() =~ ~r/\bL\d/
+
+  # "Wake me at nine. No, cancel that" wants nothing in the end, and only what stands behind it counts. But "Wake me at nine, and cancel
+  # that", "Cancel that other alarm" and "Actually, cancel the one for seven" are for another one.
+  @not_another "(?! (?:[^ ]+ ){0,3}(?:alarm|timer|reminder|one)s?\\b)"
+  @not_beside "(?<!n['’]t |nt |not |and |and then |and please )"
+  @not_at_a_time "(?! (?:[^ ]+ ){0,3}one\\b| (?:[^ ]+ ){1,3}(?:for|at)\\b)"
+  @takes_it_back "#{@not_beside}(?:cancel|delete|forget|scrap|skip) (?:it\\b|that\\b#{@not_another})|" <>
+                   "never ?mind\\b#{@not_another}|" <>
+                   "(?<!and )(?:no|wait|actually|sorry)\\W+#{@before_a_verb}(?:cancel|delete|scrap|skip)\\b#{@not_at_a_time}"
+  @taken_back ~r/^.*\b(?:#{@takes_it_back})/isu
+
+  # With these verbs, a time is for something that has to ring. But "Make sure no alarm rings at nine" and "Set my alarm for nine to off"
+  # want nothing to ring.
+  @wakes ~r/^#{@before_a_verb}(?:wake|remind)\b/
+  @sets ~r/^#{@before_a_verb}(?:set|put|make|add|start|change(?! of plan)|move|push)\b(?! no\b)/
+  @not_ring "(?:dont|doesnt|didnt|wont|not|never) (?:ring|go off|sound|wake (?:me|us))"
+  @to_off "alarms? (?:for [^ ]+ |(?:(?!and\\b)[^ ]+ ){0,4}to )?off\\b(?! (?:until|till|to)\\b)"
+  @no_alarm "no alarms?|(?:dont|doesnt|isnt|arent|not|never) (?:[^ ]+ ){0,3}alarms?|(?:not|isnt) on$"
+  @sure_of_none "make sure .*\\b(?:#{@no_alarm}|(?<!go |goes |going )off|cancell?ed|deleted|gone)"
+  @no_ring ~r/\b(?:#{@not_ring}|#{@to_off}|#{@sure_of_none})\b/
+
+  # The kinds of `rings/1` that have to ring in the end.
+  defp wanted(text) do
+    clauses = text |> in_plain_words() |> String.replace(@taken_back, "") |> clauses()
+    kinds(for clause <- clauses, lets_ring?(clause), do: clause)
+  end
+
+  defp lets_ring?(clause),
+    do: clause =~ @wakes or (clause =~ @sets and not (clause =~ @no_ring))
+
+  defp can_ring?(%{act: act} = call),
+    do: Map.fetch!(call, act).do not in [:cancel, :cancel_all, :stop, :stop_all]
 
   # A call that is another one of these orders is not this one too, except for a change.
   defp can_be?(%{act: act} = call, {its_act, order, _wish} = one, orders) do

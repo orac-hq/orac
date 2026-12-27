@@ -37,6 +37,18 @@ defmodule Orac.TalkAboutAlarmsTest do
     end
   end
 
+  test "failure: when Claude only cancels, and the person wants to be woken too, the new alarm is still set",
+       context do
+    each = alarm_call("set", %{"time" => "07:00", "every" => @weekdays})
+    speaks(context, "Wake me at seven on weekdays.", [[each]])
+    cancel = alarm_call("cancel", %{"day" => "friday"})
+    nine = alarm_call("set", %{"time" => "09:00", "day" => "friday"})
+    said = "No alarm on Friday, but wake me at nine that day."
+    assert %{hears: {:says, answer}} = speaks(context, said, [[cancel], [nine]])
+    assert answer =~ "Alarm set for nine on Friday morning."
+    assert alarms(context) == ["Wed 07:00", "Fri 09:00"]
+  end
+
   describe "an alarm that has just rung, with somebody in another room" do
     @describetag pucks: %{"bedside" => "The Den", "loft" => "The Barn"}
     @two_hours alarm_call("snooze", %{"minutes" => 120})
