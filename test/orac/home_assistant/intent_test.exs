@@ -84,14 +84,23 @@ defmodule Orac.HomeAssistant.IntentTest do
     end
   end
 
-  test "failure: with nobody there, or with no token, Home Assistant is down" do
+  test "failure: with nobody there, or with no token, Home Assistant is down, and the log says why" do
     options = home(200, Jason.encode!(@done))
     no_token = Keyword.put(options, :token, fn -> {:error, :no_token} end)
-    assert Link.intent(no_token, "HassStartTimer", pasta(), "phone") == {:error, :down}
-    refute_received {:request, _method, _path, _token, _body}
-
     nobody = Keyword.put(options, :api, "http://localhost:1/api")
-    assert Link.intent(nobody, "HassStartTimer", pasta(), "phone") == {:error, :down}
+
+    for {options, why} <- [{no_token, "nobody has signed in there"}, {nobody, "econnrefused"}] do
+      log =
+        capture_log(fn ->
+          assert Link.intent(options, "HassStartTimer", pasta(), "phone") == {:error, :down}
+        end)
+
+      assert log =~ "HassStartTimer did not get there: "
+      assert log =~ why
+      refute log =~ "Pasta"
+    end
+
+    refute_received {:request, _method, _path, _token, _body}
   end
 
   # Its address takes each intent, and this one opens a lock.

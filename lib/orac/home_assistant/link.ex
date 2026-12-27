@@ -108,7 +108,9 @@ defmodule Orac.HomeAssistant.Link do
          {:ok, answer} <- JsonRequest.post(url, body, [{"authorization", "Bearer #{token}"}]) do
       came_of_it(answer)
     else
-      {:error, _no_token_or_no_connection} -> {:error, :down}
+      {:error, no_token_or_no_connection} ->
+        Logger.warning("#{name} did not get there: #{describe(no_token_or_no_connection)}")
+        {:error, :down}
     end
   end
 
@@ -298,7 +300,7 @@ defmodule Orac.HomeAssistant.Link do
   defp hear(:sign_in_first, state) do
     case state.token.() do
       {:ok, token} -> JsonSocket.send_message(state.socket, Wire.sign_in(token))
-      {:error, _reason} -> Process.exit(state.socket, :kill)
+      {:error, reason} -> Process.exit(state.socket, {:shutdown, {:no_token, reason}})
     end
 
     state
@@ -536,6 +538,9 @@ defmodule Orac.HomeAssistant.Link do
     Logger.debug("Home Assistant did: #{action.service} #{action.entity} #{inspect(action.data)}")
     tell(state, {:done, action})
   end
+
+  # The next try finds no login either, and that is the same trouble.
+  defp lose(state, {:shutdown, {:no_token, reason}}), do: lose(state, reason)
 
   defp lose(%{phase: :refused} = state, _reason),
     do: retry(state, state.timing.retry_after_refusal)

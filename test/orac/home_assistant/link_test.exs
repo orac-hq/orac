@@ -937,6 +937,27 @@ defmodule Orac.HomeAssistant.LinkTest do
       end)
     end
 
+    # The link asks for one before it knocks, and again when Home Assistant wants it.
+    test "failure: when somebody takes the login away between the two, the log says so once" do
+      test = self()
+      tokens = :counters.new(1, [])
+
+      token = fn ->
+        send(test, :read_the_token)
+        :counters.add(tokens, 1, 1)
+        if :counters.get(tokens, 1) == 1, do: {:ok, Server.token()}, else: {:error, :no_token}
+      end
+
+      log =
+        capture_log(fn ->
+          connect(token: token)
+          for _try <- 1..4, do: assert_receive(:read_the_token)
+        end)
+
+      assert [_before, _after] = String.split(log, "nobody has signed in there")
+      refute log =~ "it stopped answering"
+    end
+
     test "invariant: it says once why there is no link, however often it tries" do
       log =
         capture_log(fn ->
