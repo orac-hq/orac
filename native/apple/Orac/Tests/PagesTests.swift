@@ -9,6 +9,11 @@ import XCTest
 final class PagesTests: XCTestCase {
   private var opened: [URL] = []
   private let stores = MadeUpStores()
+  private var memory = UserDefaults()
+  /// Nobody talks in these tests. So no page asks for the microphone of this Mac.
+  private lazy var talk = Talk(ear: MadeUpEar(), memory: memory)
+
+  override func setUp() async throws { memory = try aMemory() }
 
   /// Pages with little patience, so that no test waits long.
   private func pages(
@@ -17,7 +22,9 @@ final class PagesTests: XCTestCase {
     let patience = Pages.Patience(
       beforeWords: beforeWords, beforeDown: .milliseconds(200), forAnswer: forAnswer,
       afterNo: .milliseconds(50))
-    return Pages(patience: patience, store: stores.of) { [weak self] in self?.opened.append($0) }
+    return Pages(patience: patience, talk: talk, store: stores.of) { [weak self] in
+      self?.opened.append($0)
+    }
   }
 
   private func start(_ orac: MadeUpOrac) async throws -> String {
@@ -44,7 +51,7 @@ final class PagesTests: XCTestCase {
     let line = URLSessionConfiguration.ephemeral
     line.proxyConfigurations = [proxy]
     stores.of("made-up").proxyConfigurations = [proxy]
-    let pages = Pages(line: URLSession(configuration: line), store: stores.of) { _ in }
+    let pages = Pages(talk: talk, line: URLSession(configuration: line), store: stores.of) { _ in }
     pages.open(Address(typed: "orac.house.example"))
     try await until("the page is there") { pages.stage == .open }
     XCTAssertEqual(pages.view.url?.absoluteString, "http://orac.house.example:4650/")
