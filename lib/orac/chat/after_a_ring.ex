@@ -15,7 +15,7 @@ defmodule Orac.Chat.AfterARing do
   import Orac.Chat.Sentence, only: [in_one_form: 1, without_name: 1, words: 1, yes: 0]
 
   alias Orac.Alarms
-  alias Orac.Chat.Order.{Lengths, Words}
+  alias Orac.Chat.Order.{Alarm, Lengths, Words}
   alias Orac.Chat.Reply
 
   @typedoc "To sleep a little longer, or to hear the alarm no more. It is `nil` when the words are about something else."
@@ -192,28 +192,9 @@ defmodule Orac.Chat.AfterARing do
   @but ~r/\b(?:i|im|its)\b(?:(?!\b(?:minutes|hour)\b)[^.!?\n])*\bbut /
 
   # Somebody wants to hear the alarm no more.
-  @stops [
-    "stop",
-    "stop it",
-    "stop that",
-    "stop the alarm",
-    "stop my alarm",
-    "cancel",
-    "cancel it",
-    "cancel that",
-    "cancel the alarm",
-    "cancel my alarm",
-    "cancel the snooze",
-    "no snooze",
-    "no more alarm",
-    "alarm off",
-    "turn it off",
-    "turn the alarm off",
-    "turn off the alarm",
-    "switch it off",
-    "switch the alarm off",
-    "switch off the alarm"
-  ]
+  @stops ["no snooze", "no more alarm", "cancel the snooze", "turn it off", "switch it off"] ++
+           for(stop <- ["stop", "cancel"], it <- ["", " it", " that"], do: stop <> it) ++
+           Alarm.stops()
 
   @wakes ~w(stop off cancel)
   @can_mean_sleep ~w(snooze sleep longer later minute minutes)

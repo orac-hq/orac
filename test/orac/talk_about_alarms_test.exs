@@ -128,6 +128,12 @@ defmodule Orac.TalkAboutAlarmsTest do
       assert alarms(context) == ["Tue 23:00"]
     end
 
+    test "failure: with no Claude, somebody beside it can still turn it off", context do
+      came = speaks(context, "Turn off my alarm.", [{:error, :no_internet}], "bedside")
+      assert came.hears == {:trouble, "It does not ring again. Claude cannot be reached."}
+      assert alarms(context) == []
+    end
+
     # What they say, what Claude does then, and when it rings.
     for {words, input, there} <- [
           {"Snooze the alarm in the Den for two hours.",

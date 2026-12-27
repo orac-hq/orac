@@ -1202,7 +1202,10 @@ defmodule Orac.Chat.AfterARingTest do
             "Turn off the alarm",
             "Switch it off",
             "Switch the alarm off",
-            "Switch off the alarm"
+            "Switch off the alarm",
+            "Turn off my alarm",
+            "Oh stop it, turn my alarm off",
+            "Turn that alarm off, please"
           ],
           do: assert({text, wish(text)} == {text, :stop})
     end
@@ -1211,6 +1214,7 @@ defmodule Orac.Chat.AfterARingTest do
     test "invariant: a stop of something else is none for the alarm" do
       for text <- [
             "Stop the music",
+            "Turn off my alarm for tomorrow",
             "Turn the TV off",
             "Cancel the timer",
             "Turn it off, I can't sleep any longer",

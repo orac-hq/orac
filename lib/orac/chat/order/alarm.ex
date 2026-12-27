@@ -56,6 +56,18 @@ defmodule Orac.Chat.Order.Alarm do
   # A word of a free text, eg of what a reminder says. With one of these, the text can mean the opposite.
   @free "(?!(?:#{Enum.join(Words.changes(), "|")})\\b)[^ ]+"
 
+  # Each of these takes an alarm away, and one that has just rung stops.
+  @cancels ["cancel", "delete", "remove", "clear"] ++
+             ["turn off", "switch off", "get rid of", "take away"]
+  @stops for alarm <- ["alarm" | Enum.map(Words.its(), &(&1 <> " alarm"))],
+             stop <-
+               Enum.map(["stop" | @cancels], &"#{&1} #{alarm}") ++
+                 Enum.map(["", "turn ", "switch "], &"#{&1}#{alarm} off"),
+             do: stop
+
+  # With one of these, it is mostly for one day only.
+  @skip "(?<only_a_day>skip|drop)"
+
   # What stands for more than one word in `@sentences`.
   @short %{
     "TIME" => "(?<time>#{@time})",
@@ -65,8 +77,7 @@ defmodule Orac.Chat.Order.Alarm do
     "REMIND" => "remind (?:me|us)",
     "SET" => "(?:set|make|create|add)",
     "CHANGE" => "(?:change|move|push|shift|put|make)",
-    "CANCEL" =>
-      "(?:cancel|delete|remove|clear|(?<only_a_day>skip|drop)|turn off|switch off|get rid of|take away)",
+    "CANCEL" => "(?:#{Enum.join(@cancels, "|")}|#{@skip})",
     "AN" => "(?:an?|another|a new)",
     "MY" => "(?:#{Enum.join(Words.its(), "|")})",
     "WHAT" => "(?:to|that|about) #{@free}(?: #{@free})*"
@@ -91,8 +102,8 @@ defmodule Orac.Chat.Order.Alarm do
     {[:change], "CHANGE (?:MY )?alarm to TIME(?: instead)?"},
     {[:change], "CHANGE MY OLD alarm to TIME"},
     {[:change], "CHANGE (?:MY )?alarm (?:from|for|at) OLD to TIME"},
-    {[:cancel, :stop], "(?:stop|CANCEL) (?:MY )?alarm"},
-    {[:cancel, :stop], "(?:(?:turn|switch) )?(?:MY )?alarm off"},
+    {[:cancel, :stop], "(?:#{Enum.join(@stops, "|")})"},
+    {[:cancel, :stop], "#{@skip} (?:MY )?alarm"},
     {[:cancel], "CANCEL (?:MY )?alarm (?:for|at) TIME"},
     {[:cancel], "CANCEL MY TIME alarm"},
     {[:cancel], "(?:turn|switch) (?:MY )?alarm (?:for|at) TIME off"},
@@ -107,6 +118,10 @@ defmodule Orac.Chat.Order.Alarm do
   ]
 
   @patterns Words.patterns(@sentences, @short)
+
+  @doc "The orders that take an alarm away with no word on its time or its day, eg `\"turn off my alarm\"`. One that rings stops then."
+  @spec stops() :: [String.t(), ...]
+  def stops, do: @stops
 
   @doc """
   The alarms in the words of a part, or `:error`. "Wake me at seven on weekdays and at nine at the weekend" has two. But an "and" behind a
