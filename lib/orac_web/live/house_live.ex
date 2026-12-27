@@ -76,6 +76,7 @@ defmodule OracWeb.HouseLive do
        here: room,
        device: nil,
        held: %{},
+       tapped: %{},
        page: nil,
        question: nil,
        too_long?: false,
@@ -185,12 +186,8 @@ defmodule OracWeb.HouseLive do
 
   def handle_info({:settled, _an_older_one}, socket), do: {:noreply, socket}
 
-  # The keys on the page can belong to something else by now.
-  def handle_info({:not_taken, target, _key, name}, socket) do
-    if target == target(socket.assigns),
-      do: {:noreply, not_taken(socket, name)},
-      else: {:noreply, socket}
-  end
+  def handle_info({:not_taken, target, _key, name}, socket),
+    do: {:noreply, not_taken(socket, target, name)}
 
   # Else the card would stand there for hours, and then one tap would do what needs two.
   def handle_info({:nobody_answered, asked}, %{assigns: %{asked: asked}} = socket),
@@ -199,10 +196,15 @@ defmodule OracWeb.HouseLive do
   def handle_info({:nobody_answered, _an_older_question}, socket), do: {:noreply, socket}
 
   # A key that went out after a yes.
-  def handle_info({:tapped, _ref, {:not_taken, name}}, socket),
-    do: {:noreply, not_taken(socket, name)}
+  def handle_info({:tapped, ref, result}, %{assigns: %{tapped: tapped}} = socket) do
+    {target, tapped} = Map.pop!(tapped, ref)
+    socket = assign(socket, tapped: tapped)
 
-  def handle_info({:tapped, _ref, :taken}, socket), do: {:noreply, socket}
+    case result do
+      :taken -> {:noreply, socket}
+      {:not_taken, name} -> {:noreply, not_taken(socket, target, name)}
+    end
+  end
 
   @impl true
   def handle_async({:set_up, ref}, result, socket),
@@ -380,9 +382,10 @@ defmodule OracWeb.HouseLive do
     do_push(socket, place, of, &House.confirm_push/3)
   end
 
-  defp confirm(socket, {:key, target, key}) do
-    case House.confirm_tap(target, key, socket.assigns.house) do
-      {:ok, _ref} -> socket
+  defp confirm(%{assigns: assigns} = socket, {:key, target, key}) do
+    case House.confirm_tap(target, key, assigns.house) do
+      # After a push on the Lock Screen, `target` is one device on the page of its room. So it does not say which page this is.
+      {:ok, ref} -> assign(socket, tapped: Map.put(assigns.tapped, ref, target(assigns)))
       {:error, reason} -> log_refusal(socket, Key.for_log(key), reason)
     end
   end
@@ -966,13 +969,18 @@ defmodule OracWeb.HouseLive do
     assign(socket, held: held)
   end
 
-  defp not_taken(%{assigns: %{not_taken: before}} = socket, name) do
-    now = System.monotonic_time(:millisecond)
-    again? = match?(%{device: ^name, at: at} when now - at < @in_a_row, before)
+  # `target` is what the keys on the page belonged to at the push. They can belong to something else by now.
+  defp not_taken(%{assigns: %{not_taken: before} = assigns} = socket, target, name) do
+    if target == target(assigns) do
+      now = System.monotonic_time(:millisecond)
+      again? = match?(%{device: ^name, at: at} when now - at < @in_a_row, before)
 
-    socket
-    |> assign(not_taken: %{device: name, at: now, again?: again?})
-    |> push_event("card", %{id: "not-taken"})
+      socket
+      |> assign(not_taken: %{device: name, at: now, again?: again?})
+      |> push_event("card", %{id: "not-taken"})
+    else
+      socket
+    end
   end
 
   defp log_refusal(socket, what, reason) do

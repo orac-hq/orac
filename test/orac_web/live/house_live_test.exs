@@ -1291,6 +1291,21 @@ defmodule OracWeb.HouseLiveTest do
       assert_push_event(page, "card", %{id: "not-taken"})
     end
 
+    # The answer of a device can take many seconds.
+    @tag :capture_log
+    test "failure: that card does not come on the page of another room", %{conn: conn, test: test} do
+      {house, page} = watch_with(conn, test, "/", "box", "ask: Record", by_hand: true)
+      TestHouse.runs(house, "home/the-attic", "Watch TV")
+      finger(page, "record")
+      page |> element("#ask-yes") |> render_click()
+      assert_received {:action, action}
+      button(page, "Tab")
+      button(page, "Digit2")
+      assert room(page) == "The Attic"
+      TestHouse.refuse(house, action)
+      refute has_element?(page, "#not-taken")
+    end
+
     # The freezer is on, and a push asks.
     defp asked(conn, test, opts \\ []) do
       house = TestHouse.start_with_the_barn(test, opts)
@@ -1331,6 +1346,18 @@ defmodule OracWeb.HouseLiveTest do
       page |> element("#ask-yes") |> render_click()
       assert turned("turn_off") == ["switch.barn_freezer"]
       assert has_element?(page, tile(@freezer, "[data-state=changing]"))
+    end
+
+    @tag :capture_log
+    test "failure: the page with the thing says so when it does not take the key", context do
+      house = TestHouse.start_with_the_barn(context.test, by_hand: true)
+      TestHouse.switched(house, "switch.barn_freezer", "on")
+      page = open(context.conn, house, "/")
+      render_hook(page, "ask", %{"id" => @freezer, "turn" => "off"})
+      page |> element("#ask-yes") |> render_click()
+      assert_received {:action, action}
+      TestHouse.refuse(house, action)
+      assert has_element?(page, "#not-taken", "Freezer did not take that key.")
     end
 
     test "success: a key that says no turn asks what a push on the tile asks", context do
