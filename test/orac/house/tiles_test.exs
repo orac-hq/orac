@@ -328,6 +328,18 @@ defmodule Orac.House.TilesTest do
              ]
     end
 
+    # A type of a person's own can make such a TV. A second Off can turn it on again.
+    test "invariant: a TV that is a player too gets its Off once" do
+      [kitchen] =
+        plans(%{
+          "meta/types/tv.device" => "type: player\n",
+          "home/kitchen/tv.device" => "type: samsung-tv\nentity: media_player.tv\n"
+        })
+
+      assert [%{action: %{service: "media_player.turn_off"}}] =
+               tile(kitchen, "home/kitchen/off").steps
+    end
+
     test "success: a TV says whether the room is off, and with no TV each player does" do
       players = %{
         "apple-tv.device" => "type: apple-tv\nentity: media_player.apple_tv",

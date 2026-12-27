@@ -57,12 +57,18 @@ defmodule Orac.Files.Place do
   @last ~w(tv player speaker)
 
   @doc """
-  What the Off of a room turns off, among these devices that have such a key: its TVs, and then its players. A speaker or a
-  receiver goes on to play. But where the room has none of these and no hub, it is each one that an activity there names.
+  What the Off of a room turns off, among these devices that have such a key: its TVs, and then its players, and each one once. A
+  speaker or a receiver goes on to play. But where the room has none of these and no hub, it is each one that an activity there
+  names.
   """
   @spec turned_off([Device.t()], [Activity.t()]) :: [Device.t()]
   def turned_off(devices, activities) do
-    seen = for kind <- ["tv", "player"], one <- devices, Device.is?(one, kind), do: one
+    seen =
+      for kind <- ["tv", "player"],
+          one <- devices,
+          Device.is?(one, kind),
+          uniq: true,
+          do: one
 
     if seen != [] or Enum.any?(activities, & &1.hub) do
       seen
