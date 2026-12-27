@@ -262,8 +262,8 @@ defmodule Orac.House.Plan do
   def in_sight(plans), do: Enum.filter(plans, & &1.place.show?)
 
   @doc """
-  The plan as everybody at home sees it, with no camera. When its panel names only cameras in a row, that row goes, and only the first
-  one stays, as `Orac.House.Panel.room/3` says.
+  The plan with no camera, eg for Claude. When its panel names only cameras in a row, that row goes, and only the first one stays, as
+  `Orac.House.Panel.room/3` says.
   """
   @spec without_cameras(t()) :: t()
   def without_cameras(plan),

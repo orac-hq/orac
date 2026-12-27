@@ -241,6 +241,22 @@ defmodule OracWeb.TilesTest do
     end
   end
 
+  # `OracWeb.AppCameras.rooms/2` puts it there, in the place of its tile.
+  describe "the name of a camera, on a page that cannot show its picture" do
+    test "success: it stands among the devices, with the language of the home" do
+      rows = [[], [{:tile, "hall/tv", nil}, {:camera, "Tür"}]]
+      hall = with_rows(%{@hall | language: "de", lights: nil}, rows)
+
+      assert [{nil, [%Tiles{name: "TV"}, {:camera, "Tür", "de"}]}] =
+               Tiles.parts([hall], hall, [])
+    end
+
+    test "invariant: it is not on the remote, also when it stands beside an activity" do
+      hall = with_rows(@hall, [[{:tile, "hall/watch-tv", nil}, {:camera, "Door"}]])
+      assert [hall] |> Tiles.of_remote(hall) |> names() == ["Watch TV"]
+    end
+  end
+
   describe "what is away" do
     # What Orac.House says of an activity while its Apple TV is away.
     @no_apple_tv %Tile{
@@ -484,6 +500,7 @@ defmodule OracWeb.TilesTest do
   defp names(items), do: Enum.map(items, &name/1)
   defp name(%Tiles{name: name}), do: name
   defp name({:unknown, word}), do: word
+  defp name({:camera, name, _lang}), do: name
 
   test "success: a push on a light acts, and an arrow opens its page. A television opens its own" do
     for {id, path, more} <- [

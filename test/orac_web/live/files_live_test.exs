@@ -300,7 +300,7 @@ defmodule OracWeb.FilesLiveTest do
       assert has_element?(page, "#preview #panel .rocker[aria-label='Brightness']")
     end
 
-    # Also in a browser, where the house has no camera. So the person sees that the file is right.
+    # Also in a browser, where the other pages have only the name of a camera. So the person sees that the file is right.
     @tag more: %{"home/loft/door.device" => "type: camera\nentity: camera.door\n"}
     test "success: the file of a camera shows its tile", %{conn: conn} do
       camera = %{"camera.door" => %{state: "idle", attributes: %{}}}
@@ -914,6 +914,16 @@ defmodule OracWeb.FilesLiveTest do
       assert has_element?(page, "#file-owner", "Lamp")
       assert has_element?(page, "#save:not([disabled])")
     end
+  end
+
+  # As on the page of the rooms.
+  test "success: a house with only a camera has no way to a remote", %{conn: conn, house: house} do
+    camera = %{"home/The Attic/door.device" => "type: camera\nentity: camera.door"}
+    TestHouse.change_files(house, fn _files -> camera end)
+    TestHouse.report(house, {:state, "camera.door", %{state: "idle", attributes: %{}}})
+    page = open(conn)
+    assert has_element?(page, "#page-rooms")
+    refute has_element?(page, "#page-home")
   end
 
   test "success: with nothing to save, nothing asks", %{conn: conn} do

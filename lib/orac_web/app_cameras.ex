@@ -8,11 +8,11 @@ defmodule OracWeb.AppCameras do
   The picture itself does not come through Orac. Only what the phone and the other end say to find each other passes here. It
   has addresses of the home in it, so nothing of it goes into the log.
 
-  A page in any other browser looks as if the house had no cameras (`shows?/1`).
+  On a page in any other browser, a camera is a quiet tile with its name, and nobody can push it (`rooms/2`).
   """
 
   alias Orac.{House, Phones}
-  alias Orac.House.{Device, Room}
+  alias Orac.House.{Device, Panel, Room}
   alias OracWeb.{Offer, ThisHouse}
 
   @typedoc """
@@ -45,7 +45,7 @@ defmodule OracWeb.AppCameras do
   Whether this page is in an app that has a page for a camera. The app says so at the end of the name of its browser, eg
   `Orac (camera)`, because Orac has to know it before it draws the first tile.
 
-  Everybody can say that. It gives them a tile, and the picture still needs a phone that the house trusts.
+  Everybody can say that. It gives them a tile with a push, and the picture still needs a phone that the house trusts.
   """
   @spec shows?(Plug.Conn.t()) :: boolean()
   def shows?(conn) do
@@ -56,6 +56,32 @@ defmodule OracWeb.AppCameras do
       _not_the_app -> false
     end
   end
+
+  @doc "The rooms of the house for a page. `shows?` says whether that is in an app with a page for a camera (`shows?/1`)."
+  @spec rooms(GenServer.server(), shows? :: boolean()) :: [Room.t()]
+  def rooms(house, shows?), do: house |> House.rooms_with_cameras() |> for_a_page(shows?)
+
+  @doc """
+  The same from the rooms that a page hears of (`Orac.House.subscribe_with_cameras/1`).
+
+  A page that is not in such an app gets the name of a camera, in its place in the panel, and nothing else of it. So no id of a camera
+  can get into that page, nor what it is in Home Assistant, nor whether it answers.
+  """
+  @spec for_a_page([Room.t()], shows? :: boolean()) :: [Room.t()]
+  def for_a_page(rooms, true), do: rooms
+  def for_a_page(rooms, false), do: Enum.map(rooms, &with_names/1)
+
+  defp with_names(%Room{devices: devices, panel: %Panel{rows: rows}} = room) do
+    {cameras, devices} = Enum.split_with(devices, &(&1.push == :looks))
+    names = Map.new(cameras, &{&1.id, &1.name})
+    rows = for row <- rows, do: Enum.map(row, &with_name(&1, names))
+    %{room | devices: devices, panel: %Panel{rows: rows}}
+  end
+
+  defp with_name({:tile, id, word}, names) when is_map_key(names, id),
+    do: {:camera, word || names[id]}
+
+  defp with_name(part, _names), do: part
 
   @doc "Whether the house has a camera."
   @spec any?(GenServer.name()) :: boolean()

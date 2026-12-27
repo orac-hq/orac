@@ -71,7 +71,7 @@ export default {
     this.handleEvent("show", ({id}) => document.getElementById(id)?.scrollIntoView({block: "nearest"}))
     this.handleEvent("card", ({id}) => this.showCard(id))
     this.handleEvent("point", () => this.point())
-    // Only the native app has a page for a camera, and only there Orac draws a tile for it (OracWeb.AppCameras).
+    // Only the native app has a page for a camera, and only there its tile has a push (OracWeb.AppCameras).
     this.handleEvent("camera", ({id}) => tell("camera", {id}))
     this.ask()
   },

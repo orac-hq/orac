@@ -142,7 +142,7 @@ defmodule Orac.House.Server do
   # The keys that change the level of a light.
   @levels Key.level()
 
-  # `rooms` is what each screen gets, and `with_cameras` the same rooms with their cameras.
+  # `rooms` has no camera, and `with_cameras` the same rooms with their cameras.
   #
   # `lights` has each light and each plug with an action that has gone out and has no answer yet: `id` tells it from an
   # older one, and `next` is what goes out after it, with those who asked for it.

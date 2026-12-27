@@ -3,8 +3,8 @@ defmodule Orac.House.Camera do
   A camera of the house.
 
   It goes neither on nor off, and it has no key and no panel. A push on its tile shows its picture, and only Orac's app can do that, on
-  a phone that the house trusts (`Orac.Phones`). So a page in a browser, Claude and Siri know of no camera, as
-  `Orac.House.rooms_with_cameras/1` says.
+  a phone that the house trusts (`Orac.Phones`). So a page in a browser has only the name of a camera, and Claude and Siri know of
+  none, as `Orac.House.rooms_with_cameras/1` says.
   """
 
   alias Orac.{Files, House}

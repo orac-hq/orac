@@ -51,7 +51,7 @@ defmodule OracWeb.HouseLive do
     cameras? = Map.get(session, "cameras?", false)
 
     if connected?(socket) do
-      :ok = if cameras?, do: House.subscribe_with_cameras(house), else: House.subscribe(house)
+      :ok = House.subscribe_with_cameras(house)
       :ok = SetUp.subscribe(files)
       :ok = Phones.subscribe(phones)
     end
@@ -59,7 +59,7 @@ defmodule OracWeb.HouseLive do
     kept = if connected?(socket), do: get_connect_params(socket), else: session
     hidden = HiddenRooms.read(kept["hidden"])
     order = HiddenRooms.read(kept["room_order"])
-    rooms = house |> rooms(cameras?) |> RoomOrder.sort(order)
+    rooms = house |> AppCameras.rooms(cameras?) |> RoomOrder.sort(order)
     room = first_room(rooms, hidden, kept["last_room"])
 
     {:ok,
@@ -143,7 +143,8 @@ defmodule OracWeb.HouseLive do
     do: assign(socket, here: room, room: if(Tiles.remote?(rooms, room), do: room, else: before))
 
   @impl true
-  def handle_info({:rooms, rooms}, socket), do: {:noreply, show(socket, rooms)}
+  def handle_info({:rooms, rooms}, %{assigns: %{cameras?: cameras?}} = socket),
+    do: {:noreply, show(socket, AppCameras.for_a_page(rooms, cameras?))}
 
   def handle_info(:files_changed, %{assigns: %{files: files, person: person}} = socket) do
     socket = assign(socket, wrong?: wrong?(person, files))
@@ -639,11 +640,8 @@ defmodule OracWeb.HouseLive do
   defp started?(%Room{remote: nil}), do: false
   defp started?(%Room{tiles: tiles}), do: Enum.any?(tiles, & &1.room_off?)
 
-  # Only the native app can show the picture of a camera (`OracWeb.AppCameras`). For each other browser, the house has none.
-  defp rooms(house, true), do: House.rooms_with_cameras(house)
-  defp rooms(house, false), do: House.rooms(house)
-
-  defp rooms_now(%{assigns: %{house: house, cameras?: cameras?}}), do: rooms(house, cameras?)
+  defp rooms_now(%{assigns: %{house: house, cameras?: cameras?}}),
+    do: AppCameras.rooms(house, cameras?)
 
   defp show_now(socket), do: show(socket, rooms_now(socket))
 

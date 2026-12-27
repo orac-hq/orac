@@ -195,6 +195,23 @@ defmodule OracWeb.RingTest do
       assert Ring.place(home(den), wanted(den)) == {"den", "b"}
     end
 
+    # The rows of the ring are those that a person sees.
+    test "invariant: it does not stop at the name of a camera either, and that name takes its place in the line" do
+      row = [{:tile, "a", nil}, {:camera, "Door"}, {:tile, "b", nil}, {:tile, "c", nil}]
+      den = %{room("den", ~w(a b c)) | panel: %Panel{rows: [row]}}
+      assert rows([den]) == [[{"den", "a"}, {"den", "b"}], [{"den", "c"}]]
+
+      den = with_devices(%{den | tiles: [], panel: %Panel{rows: [[], row]}}, ~w(a b c))
+      assert Ring.devices([den], den, []) == [[{"den", "a"}, {"den", "b"}], [{"den", "c"}]]
+    end
+
+    test "success: a line with nothing to push is no row for the ring" do
+      doors = for name <- ~w(Door Gate Garden), do: {:camera, name}
+      den = with_devices(room("den", []), ~w(a))
+      den = %{den | panel: %Panel{rows: [[], doors ++ [{:tile, "a", nil}]]}}
+      assert Ring.devices([den], den, []) == [[{"den", "a"}]]
+    end
+
     test "success: a tile can stand for something in another room, and keeps its place here" do
       den = room("den", ~w(a), [~w(a lamp)])
       attic = with_devices(room("attic", []), ~w(lamp))

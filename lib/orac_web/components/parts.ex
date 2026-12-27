@@ -122,8 +122,11 @@ defmodule OracWeb.Parts do
     """
   end
 
-  @doc "One push: something that a person can do in a room, or the way to a device or a camera."
-  attr :id, :string, required: true
+  @doc """
+  One push: something that a person can do in a room, or the way to a device or a camera. One that is `disabled` has no push, and
+  needs no `id`.
+  """
+  attr :id, :string, default: nil
   attr :name, :string, required: true
 
   attr :lang, :string,
@@ -140,7 +143,7 @@ defmodule OracWeb.Parts do
 
   attr :ring?, :boolean, required: true, doc: "whether the button A pushes this tile"
   attr :class, :any, default: nil
-  attr :rest, :global, doc: "what a push does"
+  attr :rest, :global, include: ~w(disabled), doc: "what a push does"
 
   def tile(assigns) do
     ~H"""

@@ -13,6 +13,7 @@ defmodule Orac.House.Panel do
   - `{:tile, id, word}`: a device, an activity or a group, by the id of its tile. `word` is `nil` when the tile has its
     own name.
   - `{:unknown, word}`: a word in the file of the panel that nobody knows. It keeps its place, as a dim key.
+  - `{:camera, name}`: a camera, in a room for a page that cannot show its picture (`OracWeb.AppCameras.rooms/2`).
   """
 
   alias Orac.House.{Key, Light}
@@ -27,6 +28,7 @@ defmodule Orac.House.Panel do
           | {:key, Key.t() | String.t(), word :: String.t()}
           | {:tile, id :: String.t(), word :: String.t() | nil}
           | {:unknown, word :: String.t()}
+          | {:camera, name :: String.t()}
 
   @type t :: %__MODULE__{rows: [[part()]]}
 

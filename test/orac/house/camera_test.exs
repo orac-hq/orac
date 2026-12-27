@@ -82,7 +82,7 @@ defmodule Orac.House.CameraTest do
     assert door(known(Map.delete(@says, "camera.hut"))) == nil
   end
 
-  test "invariant: the rooms for each screen are those of a house that has no camera" do
+  test "invariant: the rooms for Claude and Siri are those of a house that has no camera" do
     none = Map.reject(@files, fn {_file, text} -> text =~ "camera" end)
     rooms = rooms(known(@says), plans(@files))
     assert rooms == rooms(known(@says), plans(none))

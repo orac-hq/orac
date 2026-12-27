@@ -1416,13 +1416,76 @@ defmodule OracWeb.HouseLiveTest do
       assert has_element?(page, tile(@camera), "Not answering")
     end
 
-    test "invariant: a page in any other browser does not have it", %{conn: conn, house: house} do
+    # A tile that nobody can push there. The one of the app is a push too.
+    @quiet "#devices .tile[disabled]"
+
+    test "success: in any other browser, a quiet tile has its name", %{conn: conn, house: house} do
       for browser <- ["Version/18.0 Safari/605.1.15", "Orac (chat)", "Orac", "Orac(camera)"] do
         page = conn |> in_browser(browser) |> open(house, @its_room)
-        refute render(page) =~ "Front Door"
+        assert has_element?(page, @quiet, "Front Door")
+        assert has_element?(page, @quiet <> " .says", "Only in the iPhone app")
+        assert has_element?(page, @quiet <> " [role=img][aria-label=Camera]")
+      end
+    end
 
-        TestHouse.set_up_the_cellar(house)
-        refute render(page) =~ "Front Door"
+    test "success: there, it stays quiet when something in the house changes",
+         %{conn: conn, house: house} do
+      page = open(conn, house, @its_room)
+      TestHouse.set_up_the_cellar(house)
+      assert has_element?(page, @quiet, "Front Door")
+    end
+
+    # That page has no room for the picture of a camera at the right.
+    test "success: there, it is among the rooms where the file of its room names it first",
+         %{conn: conn, house: house} do
+      page = house |> name_it_first() |> then(&open(conn, &1, "/rooms"))
+      its_tile = row("home/the-attic", ".tiles > .tile[disabled]")
+      assert has_element?(page, its_tile, "Front Door")
+      assert has_element?(page, its_tile <> " .says", "Only in the iPhone app")
+      refute has_element?(page, its_tile <> " [aria-label=Camera]")
+    end
+
+    test "success: there, a room with only a camera stands among the others, and its page has the name",
+         %{conn: conn, house: house} do
+      with_another_one(house, "home/The Cellar/stairs.device")
+      page = open(conn, house, "/rooms")
+      page |> element(row("home/the-cellar", room_key("home/the-cellar"))) |> render_click()
+      assert_patched(page, "/devices/home/the-cellar")
+      assert has_element?(page, @quiet, "Stairs")
+      refute has_element?(page, "#nothing")
+    end
+
+    test "failure: in such a room, the buttons of a handheld have nothing to push",
+         %{conn: conn, house: house} do
+      with_another_one(house, "home/The Cellar/stairs.device")
+      page = open(conn, house, "/devices/home/the-cellar")
+      for code <- ~w(ArrowRight KeyA), do: button(page, code)
+      assert ring(page) == []
+      assert has_element?(page, @quiet, "Stairs")
+    end
+
+    # The other camera has the same name and nothing else of the first one, and it does not answer.
+    test "invariant: there, no page has more of it than its name", %{conn: conn, house: house} do
+      pages = fn ->
+        for path <- ["/", "/rooms", @its_room, "/settings"],
+            do: conn |> open(house, path) |> render()
+      end
+
+      before = pages.()
+      with_another_one(house, "home/The Attic/side.device", "name: Front Door\n")
+      assert pages.() == before
+    end
+
+    test "invariant: there, the source of a page has neither its file nor what it is in Home Assistant",
+         %{conn: conn, house: house} do
+      conn = init_test_session(conn, %{"house" => name_it_first(house)})
+
+      for report <- [%{state: "idle", attributes: %{}}, %{state: "unavailable", attributes: %{}}],
+          path <- ["/rooms", @its_room] do
+        TestHouse.report(house, {:state, "camera.front_door", report})
+        source = conn |> get(path) |> html_response(200)
+        assert source =~ "Front Door"
+        refute source =~ ~r/front.door/
       end
     end
 
@@ -1435,6 +1498,23 @@ defmodule OracWeb.HouseLiveTest do
 
     defp in_browser(conn, name),
       do: put_req_header(conn, "user-agent", "Mozilla/5.0 (KHTML, like Gecko) " <> name)
+
+    defp name_it_first(house) do
+      in_the_attic = %{
+        "home/The Attic/front-door.device" => "type: camera\nentity: camera.front_door",
+        "home/The Attic/The Attic.orac" => "Watch TV, Front Door\n..."
+      }
+
+      TestHouse.change_files(house, &Map.merge(&1, in_the_attic))
+      house
+    end
+
+    # A house that has this camera in the place of that one.
+    defp with_another_one(house, file, more \\ "") do
+      text = "type: camera\nentity: camera.side\n" <> more
+      TestHouse.change_files(house, &Map.put(&1, file, text))
+      TestHouse.report(house, silent("camera.side"))
+    end
   end
 
   # It passes the volume on to a television that the house does not know. It cannot mute that one.

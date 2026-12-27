@@ -44,17 +44,16 @@ defmodule OracWeb.Ring do
   end
 
   defp of_a_room(rooms, room, silent) do
-    tiles = rooms |> Tiles.among_rooms(room, silent) |> Tiles.places()
+    tiles = Tiles.among_rooms(rooms, room, silent)
     switches = rooms |> Tiles.switches(room, silent) |> Tiles.places()
-    if room.house?, do: [tiles ++ switches], else: beside(tiles, switches)
+    if room.house?, do: [Tiles.places(tiles) ++ switches], else: beside(in_lines(tiles), switches)
   end
 
-  defp beside(tiles, switches) do
-    tiles = Enum.chunk_every(tiles, @columns)
-    count = max(length(tiles), length(switches))
+  defp beside(lines, switches) do
+    count = max(length(lines), length(switches))
 
     for at <- Enum.take(0..count, count),
-        do: Enum.at(tiles, at, []) ++ Enum.slice(switches, at, 1)
+        do: Enum.at(lines, at, []) ++ Enum.slice(switches, at, 1)
   end
 
   @doc "The places on the page of the devices of a room: each group, and below it what is in it."
@@ -65,7 +64,10 @@ defmodule OracWeb.Ring do
         do: row
   end
 
-  defp lines(items), do: items |> Tiles.places() |> Enum.chunk_every(@columns)
+  defp lines(items), do: for([_ | _] = line <- in_lines(items), do: line)
+
+  # The ring goes past what nobody can push, eg the name of a camera. But that takes its room in the line too.
+  defp in_lines(items), do: items |> Enum.chunk_every(@columns) |> Enum.map(&Tiles.places/1)
 
   @doc "The places of the keys on a card about a new device."
   @spec on_a_card(NewDevices.t()) :: rows()

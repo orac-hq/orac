@@ -3,7 +3,7 @@ defmodule OracWeb.Tiles do
   The tiles of a room, in the rows of its panel, and what stands behind each one.
 
   The pages draw their tiles from here, and the ring takes its places from here (`OracWeb.Ring`). So the ring goes to each
-  tile that a person sees, and to no other one.
+  tile that a person can push, and to no other one.
 
   - `place`: where the tile is: the id of the room whose panel has it, and the id of what it stands for.
   - `of`: what it stands for: the id of the room of that, and its id. A panel can name something of another room.
@@ -37,8 +37,14 @@ defmodule OracWeb.Tiles do
           thing: Tile.t() | Device.t()
         }
 
-  @typedoc "A tile, or a word in the file of the panel that nobody knows."
-  @type item :: t() | {:unknown, word :: String.t()}
+  @typedoc """
+  A tile, or something that nobody can push: a word in the file of the panel that nobody knows, or the name of a camera on a page
+  that cannot show its picture (`OracWeb.AppCameras.rooms/2`), with the language of that name.
+  """
+  @type item ::
+          t()
+          | {:unknown, word :: String.t()}
+          | {:camera, name :: String.t(), lang :: String.t() | nil}
 
   @typedoc "Some tiles, below the group that they are in, or below nothing."
   @type part :: {group :: t() | nil, [item()]}
@@ -103,7 +109,7 @@ defmodule OracWeb.Tiles do
   @doc "Whether a push turns this on and off, so that it has a switch."
   @spec switch?(item()) :: boolean()
   def switch?(%__MODULE__{thing: thing}), do: acts?(thing)
-  def switch?({:unknown, _word}), do: false
+  def switch?(_no_push), do: false
 
   defp acts?(%Device{} = device), do: Device.switch?(device)
   defp acts?(%Tile{}), do: false
@@ -169,11 +175,11 @@ defmodule OracWeb.Tiles do
   @doc "Whether this is the tile with all lights of the room together. In the picture of a file, the room can have another id."
   @spec all_lights?(item(), Room.t()) :: boolean()
   def all_lights?(%__MODULE__{of: {_room_id, id}}, room), do: id == room.lights
-  def all_lights?({:unknown, _word}, _room), do: false
+  def all_lights?(_no_push, _room), do: false
 
-  # Nobody knows where a word is that nobody knows.
+  # Nobody knows where a word is that nobody knows, or a camera of which the page has only the name.
   defp of(%__MODULE__{of: of}), do: of
-  defp of({:unknown, _word} = item), do: item
+  defp of(no_push), do: no_push
 
   defp first(rooms, %Room{panel: %Panel{rows: rows}} = room),
     do: items(rooms, room, List.first(rows, []))
@@ -189,6 +195,7 @@ defmodule OracWeb.Tiles do
   end
 
   defp activity?(item), do: match?(%__MODULE__{thing: %Tile{}}, item)
+  defp device?({:camera, _name, _lang}), do: true
   defp device?(item), do: match?(%__MODULE__{thing: %Device{}}, item)
 
   @doc "Whether Home Assistant answers. While it is away, nobody can know what a room has."
@@ -236,6 +243,7 @@ defmodule OracWeb.Tiles do
     Enum.flat_map(parts, fn
       {:tile, id, word} -> rooms |> find({room.id, id}, word) |> List.wrap()
       {:unknown, word} -> [{:unknown, word}]
+      {:camera, name} -> [{:camera, name, Language.of_name(name, room.language)}]
     end)
   end
 

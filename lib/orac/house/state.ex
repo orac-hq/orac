@@ -860,8 +860,8 @@ defmodule Orac.House.State do
   def rooms_with_cameras(state, plans), do: state |> both_ways(plans) |> elem(1)
 
   @doc """
-  Every room as each screen can show it, so with no camera, and the same rooms with their cameras. A house needs both after each change,
-  and most of its rooms have no camera. So it works out only the others twice.
+  Every room with no camera, as `Orac.House.rooms/1` gives them, and the same rooms with their cameras. A house needs both after each
+  change, and most of its rooms have no camera. So it works out only the others twice.
 
   The whole house is there only while it has a tile or a device. A room with nothing in it comes after all others, also when a file
   names it first.

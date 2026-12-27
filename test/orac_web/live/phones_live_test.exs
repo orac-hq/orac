@@ -11,6 +11,7 @@ defmodule OracWeb.PhonesLiveTest do
   @moduletag :capture_log
 
   @name "Anna's iPhone"
+  @camera "type: camera\nentity: camera.door"
 
   # In the made-up house, everybody may do what an administrator does.
   setup %{conn: conn, test: test, tmp_dir: tmp} = context do
@@ -224,6 +225,15 @@ defmodule OracWeb.PhonesLiveTest do
       page |> element(part) |> render_click()
       assert_redirect(page, to)
     end
+  end
+
+  # As on the page of the rooms.
+  test "success: a house with only a camera has no way to a remote", %{conn: conn, test: house} do
+    TestHouse.change_files(house, fn _files -> %{"home/The Attic/door.device" => @camera} end)
+    TestHouse.report(house, {:state, "camera.door", %{state: "idle", attributes: %{}}})
+    page = open(conn)
+    assert has_element?(page, "#page-rooms")
+    refute has_element?(page, "#page-home")
   end
 
   test "success: on a computer, Escape leads back to the settings", %{conn: conn} do

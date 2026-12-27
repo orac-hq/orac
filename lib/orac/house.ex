@@ -21,12 +21,13 @@ defmodule Orac.House do
   ## A camera
 
   Everybody at home can open a page, and ask Claude or Siri. The picture of a camera is only for a person whose phone the house trusts
-  (`Orac.Phones`), and only Orac's app can show it. So `rooms/0` and `subscribe/0` have no camera. Claude, Siri and the pages of the
-  house in a browser do not know that there is one. Only the page Files names it, because an administrator reads its file there.
+  (`Orac.Phones`), and only Orac's app can show it. So `rooms/0` and `subscribe/0` have no camera, and Claude and Siri do not know that
+  there is one.
 
-  Two more calls are for the app alone. `rooms_with_cameras/0` gives the same rooms with their cameras, each a `Orac.House.Device`
+  Two more calls are for the pages alone. `rooms_with_cameras/0` gives the same rooms with their cameras, each a `Orac.House.Device`
   whose `push` is `:looks`. After `subscribe_with_cameras/0`, the calling process gets `{:rooms, rooms}` with these rooms each time one
-  of them changes. A camera has no key, and `push/2` gives `{:error, :unknown_tile}` for its tile. `Orac.Cameras` has its picture.
+  of them changes. In a browser, a page shows only the name of a camera (`OracWeb.AppCameras.rooms/2`). A camera has no key, and
+  `push/2` gives `{:error, :unknown_tile}` for its tile. `Orac.Cameras` has its picture.
 
   ## Push a tile
 
@@ -294,7 +295,7 @@ defmodule Orac.House do
   @spec rooms(GenServer.server()) :: [Room.t()]
   def rooms(server \\ Server), do: Orac.call(server, :rooms)
 
-  @doc "The rooms as they are now, with their cameras. Only Orac's app shows these."
+  @doc "The rooms as they are now, with their cameras. Only a page of the house asks for these."
   @spec rooms_with_cameras(GenServer.server()) :: [Room.t()]
   def rooms_with_cameras(server \\ Server), do: Orac.call(server, :rooms_with_cameras)
 

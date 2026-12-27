@@ -3,7 +3,7 @@ defmodule OracWeb.AppCamerasTest do
 
   import ExUnit.CaptureLog
 
-  alias Orac.{Phones, TestPhone}
+  alias Orac.{House, Phones, TestPhone}
   alias OracWeb.{AppCameras, AppController, TestHouse, TestPhones, ThisHouse}
 
   @moduletag :tmp_dir
@@ -41,6 +41,41 @@ defmodule OracWeb.AppCamerasTest do
     }
 
     %{conn: conn, home: home, picture: picture, phone: phone, id: trusted(phones, phone)}
+  end
+
+  describe "the rooms for a page" do
+    test "success: in an app with a page for a camera, they are as the house has them", %{
+      home: %{house: house}
+    } do
+      assert AppCameras.rooms(house, true) == House.rooms_with_cameras(house)
+    end
+
+    # `Orac.House.rooms/1` has no camera at all.
+    test "invariant: each other page gets its name, and beside that what a house with no camera has",
+         %{home: %{house: house}} do
+      rooms = AppCameras.rooms(house, false)
+      assert names(rooms) == [camera: "Front Door"]
+      assert Enum.map(rooms, &without_names/1) == House.rooms(house)
+    end
+
+    test "success: the word that a file has for it comes before its name",
+         %{home: %{house: house}} do
+      files = %{
+        "home/The Attic/front-door.device" => "type: camera\nentity: camera.front_door",
+        "home/The Attic/The Attic.orac" => "Watch TV\n[Street](Front Door), ..."
+      }
+
+      TestHouse.change_files(house, &Map.merge(&1, files))
+      assert house |> AppCameras.rooms(false) |> names() == [camera: "Street"]
+    end
+
+    defp names(rooms),
+      do: for(%{panel: %{rows: rows}} <- rooms, row <- rows, {:camera, _} = name <- row, do: name)
+
+    defp without_names(%{panel: panel} = room) do
+      rows = for row <- panel.rows, do: Enum.reject(row, &match?({:camera, _name}, &1))
+      %{room | panel: %{panel | rows: rows}}
+    end
   end
 
   describe "a push on a camera" do

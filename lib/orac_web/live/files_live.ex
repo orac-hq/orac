@@ -25,6 +25,7 @@ defmodule OracWeb.FilesLive do
   alias Orac.Files.Source
 
   alias OracWeb.{
+    AppCameras,
     Buttons,
     FileOwner,
     FileQuestion,
@@ -71,7 +72,7 @@ defmodule OracWeb.FilesLive do
     all = %{all | places: whole ++ Enum.sort_by(rooms, &RoomOrder.rank(&1.id, order))}
 
     socket
-    |> assign(all: all, rooms: House.rooms(house), kept?: kept?, settled: %{})
+    |> assign(all: all, rooms: AppCameras.rooms(house, false), kept?: kept?, settled: %{})
     |> assign(first_day?: SettingUp.first_day?(files))
   end
 

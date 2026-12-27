@@ -327,8 +327,8 @@ final class Pages: NSObject {
     page.add(Listener { [weak self] in self?.heard($0) }, name: "orac")
     page.add(Listener { [weak self] _ in self?.sawPush() }, contentWorld: .ofTheApp, name: "pushed")
     page.addUserScript(.tellsOfEachPush)
-    // Orac draws the tile of a camera only for an app that has a page for it. It has to
-    // know that before the page is there.
+    // Orac draws a tile with a push for a camera only for an app that has a page for it.
+    // It has to know that before the page is there.
     if Self.hasCameras {
       let usual = settings.applicationNameForUserAgent.map { $0 + " " } ?? ""
       settings.applicationNameForUserAgent = usual + Self.nameWithCameras

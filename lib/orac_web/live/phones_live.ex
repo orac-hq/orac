@@ -19,7 +19,7 @@ defmodule OracWeb.PhonesLive do
 
   alias Orac.{Clock, Files, House, Phones}
   alias Orac.HomeAssistant.SignIn
-  alias OracWeb.{Doors, Person, QrCode, Question, SettingUp, TrustLink}
+  alias OracWeb.{AppCameras, Doors, Person, QrCode, Question, SettingUp, TrustLink}
 
   on_mount {OracWeb.OnlyAdministrators, :phones}
 
@@ -34,7 +34,7 @@ defmodule OracWeb.PhonesLive do
     {:ok,
      socket
      |> assign(page_title: "Trusted phones")
-     |> assign(rooms: House.rooms(house), first_day?: SettingUp.first_day?(files))
+     |> assign(rooms: AppCameras.rooms(house, false), first_day?: SettingUp.first_day?(files))
      |> assign(server: phones, address: Doors.address(socket.host_uri.host))
      |> assign(new: nil, question: nil, trouble: nil)
      |> sign_in_first(session["person"])

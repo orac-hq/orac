@@ -2439,7 +2439,7 @@ body {
   }
 
   /* No page of the house shows it. On a page of the house, it is a switch that does nothing yet, and a person can say what it
-     is. */
+     is. Or it is a camera, and only the native app shows its picture. */
   .on-no-page {
     --key: color-mix(in srgb, var(--color-brick) 40%, var(--ground));
     --color-paper: color-mix(in srgb, var(--color-quiet) 75%, var(--color-ink));
@@ -2451,6 +2451,7 @@ body {
     & > .says {
       color: var(--color-quiet);
       font-weight: 600;
+      text-wrap: balance;
     }
   }
 

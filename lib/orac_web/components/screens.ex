@@ -822,6 +822,24 @@ defmodule OracWeb.Screens do
     """
   end
 
+  # Only the native app can show its picture (`OracWeb.AppCameras`).
+  defp item(%{item: {:camera, name, lang}} = assigns) do
+    assigns = assign(assigns, name: name, lang: lang)
+
+    ~H"""
+    <.tile
+      name={@name}
+      lang={@lang}
+      state={nil}
+      says="Only in the iPhone app"
+      opens={if @arrow?, do: :camera}
+      ring?={false}
+      class="on-no-page"
+      disabled
+    />
+    """
+  end
+
   # A switch that nobody has named asks what it is, and a push on it opens that question.
   defp item(%{item: %Tiles{} = item, refused: refused, arrow?: arrow?} = assigns) do
     refused? = item.of == refused
