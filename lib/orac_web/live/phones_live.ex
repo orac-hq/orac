@@ -176,7 +176,7 @@ defmodule OracWeb.PhonesLive do
         <ul :if={@phones != []} role="list" class="things">
           <li :for={phone <- @phones} id={"phone-#{phone.id}"} class="phone">
             <span class="its-phone">
-              {phone.name} <span :if={twice?(phone, @phones)}>{day(phone)}</span>
+              {phone.name} <span :if={came = came(phone, @phones)}>{came}</span>
             </span>
             <button
               type="button"
@@ -233,12 +233,23 @@ defmodule OracWeb.PhonesLive do
     """
   end
 
-  # Two phones can have the same name, eg an old one and the new one. Then the day says which one is which.
   defp which(%{name: name} = phone, phones),
-    do: if(twice?(phone, phones), do: "#{name}, #{day(phone)}", else: name)
+    do: if(came = came(phone, phones), do: "#{name}, #{came}", else: name)
 
-  defp twice?(%{name: name}, phones), do: Enum.count(phones, &(&1.name == name)) > 1
+  # Two phones can have the same name, eg an old one and the new one. Then the day says which one is which. For two that came on
+  # one day, it needs the time too. It is `nil` for a phone with a name of its own.
+  defp came(%{id: id, name: name} = phone, phones) do
+    days = for %{id: other, name: ^name} = one <- phones, other != id, do: day(one)
+
+    cond do
+      days == [] -> nil
+      day(phone) in days -> "#{day(phone)}, #{time(phone)}"
+      true -> day(phone)
+    end
+  end
+
   defp day(%{came: came}), do: came |> Clock.at() |> Calendar.strftime("%-d %B %Y")
+  defp time(%{came: came}), do: came |> Clock.at() |> Calendar.strftime("%H:%M")
 
   attr :new, :map, required: true
 

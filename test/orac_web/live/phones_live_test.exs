@@ -4,7 +4,7 @@ defmodule OracWeb.PhonesLiveTest do
   import Orac.TestFolder, only: [read_only: 1]
   import Phoenix.LiveViewTest
 
-  alias Orac.Phones
+  alias Orac.{Clock, Phones, TestClock}
   alias OracWeb.{Doors, QrCode, TestHouse, TestPhones, TrustLink}
 
   @moduletag :tmp_dir
@@ -13,9 +13,10 @@ defmodule OracWeb.PhonesLiveTest do
   @name "Anna's iPhone"
   @camera "type: camera\nentity: camera.door"
 
-  # In the made-up house, everybody may do what an administrator does.
+  # In the made-up house, everybody may do what an administrator does. `from` is what the clock of the house shows first.
   setup %{conn: conn, test: test, tmp_dir: tmp} = context do
-    phones = TestPhones.start(test, tmp, for({:day, day} <- context, do: {:now, fn -> day end}))
+    clock = for {:from, time} <- context, do: {:now, TestClock.now(:phones, Clock.moment(time))}
+    phones = TestPhones.start(test, tmp, clock)
     session = %{"house" => TestHouse.start(test), "phones" => phones}
     %{conn: init_test_session(conn, session), phones: phones}
   end
@@ -36,6 +37,12 @@ defmodule OracWeb.PhonesLiveTest do
   defp code(page) do
     %URI{query: query} = page |> link() |> URI.parse()
     query |> URI.decode_query() |> Map.fetch!("code")
+  end
+
+  # What each phone on the list says.
+  defp list(page) do
+    for phone <- page |> render() |> select(".its-phone"),
+        do: phone |> LazyHTML.text() |> String.split() |> Enum.join(" ")
   end
 
   defp select(html, selector), do: html |> LazyHTML.from_fragment() |> LazyHTML.query(selector)
@@ -166,32 +173,44 @@ defmodule OracWeb.PhonesLiveTest do
       assert has_element?(page, "[id='phone-#{id}']")
     end
 
-    # An iPhone that has the app anew comes as another phone.
-    @tag day: ~U[2026-02-03 12:00:00Z]
-    test "success: only phones with the same name say since when they are there", context do
-      [first, second, ben] =
-        for name <- [@name, @name, "Ben's iPhone"], do: TestPhones.trusted(context.phones, name)
-
-      page = open(context.conn)
-
-      for id <- [first, second],
-          do: assert(has_element?(page, "[id='phone-#{id}']", "3 February 2026"))
-
-      refute has_element?(page, "[id='phone-#{ben}']", "2026")
+    # An iPhone that has the app anew comes as another phone. This one did so after a few minutes, and once more on the next day.
+    defp four_phones(phones) do
+      for {name, later} <- [
+            {@name, 0},
+            {@name, :timer.minutes(9)},
+            {@name, :timer.hours(24)},
+            {"Ben's iPhone", 0}
+          ] do
+        TestClock.sleep(:phones, later)
+        TestPhones.trusted(phones, name)
+      end
     end
 
-    @tag day: ~U[2026-02-03 12:00:00Z]
-    test "success: with two phones of one name, the key and its question say which one goes",
+    @tag from: ~N[2026-02-03 14:05:00]
+    test "success: phones with the same name say the day, and the time where the day is the same",
          context do
-      [first, second, ben] =
-        for name <- [@name, @name, "Ben's iPhone"], do: TestPhones.trusted(context.phones, name)
+      four_phones(context.phones)
 
+      assert context.conn |> open() |> list() == [
+               "#{@name} 3 February 2026, 14:05",
+               "#{@name} 3 February 2026, 14:14",
+               "#{@name} 4 February 2026",
+               "Ben's iPhone"
+             ]
+    end
+
+    # What a phone says can get shorter when another one goes.
+    @tag from: ~N[2026-02-03 14:05:00]
+    test "success: with phones of one name, the key and its question say which one goes",
+         context do
+      [first, second, third, ben] = four_phones(context.phones)
       page = open(context.conn)
 
       for {id, which} <- [
+            {second, "#{@name}, 3 February 2026, 14:14"},
             {first, "#{@name}, 3 February 2026"},
             {ben, "Ben's iPhone"},
-            {second, @name}
+            {third, @name}
           ] do
         page |> element(~s([id="remove-#{id}"][aria-label="Remove #{which}"])) |> render_click()
         assert has_element?(page, "#ask-what", "Remove #{which}?")
@@ -201,7 +220,7 @@ defmodule OracWeb.PhonesLiveTest do
     end
 
     # The person who answers has to know which one goes, also when the other one has just come.
-    @tag day: ~U[2026-02-03 12:00:00Z]
+    @tag from: ~N[2026-02-03 14:05:00]
     test "success: a question gets the day when another phone comes with the same name",
          context do
       id = TestPhones.trusted(context.phones, @name)
@@ -209,6 +228,7 @@ defmodule OracWeb.PhonesLiveTest do
       page |> element("[id='remove-#{id}']") |> render_click()
       assert has_element?(page, "#ask-what", "Remove #{@name}?")
 
+      TestClock.sleep(:phones, :timer.hours(24))
       TestPhones.trusted(context.phones, @name)
       assert has_element?(page, "#ask-what", "Remove #{@name}, 3 February 2026?")
     end
