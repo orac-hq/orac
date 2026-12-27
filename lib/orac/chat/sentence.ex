@@ -18,6 +18,56 @@ defmodule Orac.Chat.Sentence do
                     ", "
                   )
 
+  # Each of these words has only one form in `in_one_form/1`. "Couldn't" is not here: with "I couldn't sleep at all", nobody knows what a
+  # person wants.
+  @one_form %{
+    "do not" => "dont",
+    "did not" => "didnt",
+    "have not" => "havent",
+    "will not" => "wont",
+    "i will not" => "i wont",
+    "we will not" => "we wont",
+    "cannot" => "cant",
+    "can not" => "cant",
+    "isnt" => "is not",
+    "it is" => "its",
+    "it isnt" => "its not",
+    "wasnt" => "was not",
+    "we arent" => "were not",
+    "wouldnt" => "would not",
+    "shouldnt" => "should not",
+    "mustnt" => "must not",
+    "neednt" => "need not",
+    "i am" => "im",
+    "i will" => "ill",
+    "id" => "i would",
+    "we are" => "were",
+    "we will" => "well",
+    "wed" => "we would",
+    "itll" => "it will",
+    "itd" => "it would",
+    "thatll" => "that will",
+    "thatd" => "that would",
+    "youll" => "you will",
+    "there is" => "theres",
+    "there isnt" => "theres not",
+    "whats" => "what is",
+    "whens" => "when is",
+    "wheres" => "where is",
+    "whos" => "who is",
+    "hows" => "how is",
+    "gimme" => "give me",
+    "lemme" => "let me",
+    "gonna" => "going to",
+    "gotta" => "got to",
+    "wanna" => "want to",
+    "till" => "until"
+  }
+
+  # The longest ones come first, so that "I will not" is no "I'll not".
+  @other_forms @one_form |> Map.keys() |> Enum.sort_by(&(-String.length(&1))) |> Enum.join("|")
+  @other_form ~r/\b(?:#{@other_forms})\b/
+
   # They say nothing of a thing on a list, eg in "A can of beans" or "One more lemon".
   @small_words ~w(the and for can with from some one more new)
 
@@ -47,6 +97,13 @@ defmodule Orac.Chat.Sentence do
   @doc "The same in small letters. `\"don't\"` is one word there, with each kind of apostrophe."
   @spec plain(String.t()) :: String.t()
   def plain(text), do: text |> String.downcase() |> String.replace(["'", "’"], "")
+
+  @doc """
+  The same as `plain/1`, with one form of each word that has several: `"I do not"` and `"I don't"` are both `"i dont"`, and `"till"` is
+  `"until"`. So a pattern for such a text needs only that form.
+  """
+  @spec in_one_form(String.t()) :: String.t()
+  def in_one_form(text), do: text |> plain() |> String.replace(@other_form, &@one_form[&1])
 
   @doc "The words of a text, eg `[\"dont\", \"wake\", \"me\"]`."
   @spec words(String.t()) :: [String.t()]

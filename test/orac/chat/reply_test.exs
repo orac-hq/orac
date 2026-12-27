@@ -1,6 +1,8 @@
 defmodule Orac.Chat.ReplyTest do
   use ExUnit.Case, async: true
 
+  import Orac.TestForms
+
   alias Orac.Chat.Reply
 
   test "success: a yes is a yes in each way that people say it" do
@@ -18,7 +20,7 @@ defmodule Orac.Chat.ReplyTest do
           "Yes, turn it off.",
           "Turn them off, please."
         ],
-        do: assert({text, Reply.read(text, :off)} == {text, :yes})
+        do: assert({text, read(text, :off)} == {text, :yes})
   end
 
   test "success: so is a no, with each kind of apostrophe" do
@@ -35,12 +37,12 @@ defmodule Orac.Chat.ReplyTest do
           "Never mind.",
           "Stop."
         ],
-        do: assert({text, Reply.read(text, :off)} == {text, :no})
+        do: assert({text, read(text, :off)} == {text, :no})
   end
 
   test "success: with a yes and a no together, it is a no" do
     for text <- ["Yes... no, leave it on.", "OK, no.", "No, yes, no."],
-        do: assert({text, Reply.read(text, :off)} == {text, :no})
+        do: assert({text, read(text, :off)} == {text, :no})
   end
 
   # A speech-to-text writes the name of Orac as another word. Beside an answer, such a word changes nothing.
@@ -60,7 +62,7 @@ defmodule Orac.Chat.ReplyTest do
           {"Hey Orac, yes.", :yes},
           {"Hey, alright. No.", :no}
         ],
-        do: assert({text, Reply.read(text, :off)} == {text, answer})
+        do: assert({text, read(text, :off)} == {text, answer})
   end
 
   # Then nothing goes off, and Claude gets the words.
@@ -78,13 +80,13 @@ defmodule Orac.Chat.ReplyTest do
           "Turn off the kitchen.",
           "He said yes, and she laughed."
         ],
-        do: assert({text, Reply.read(text, :off)} == {text, :other})
+        do: assert({text, read(text, :off)} == {text, :other})
   end
 
   # The question can be "Turn off Rack and Router in Loft?". The word can be the name of Orac too, but a wrong yes turns the router off.
   test "failure: a rack is a thing, and not the name of Orac" do
     for text <- ["Yes, rack.", "Yes. A rack."],
-        do: assert({text, Reply.read(text, :off)} == {text, :other})
+        do: assert({text, read(text, :off)} == {text, :other})
   end
 
   test "invariant: \"turn it off\" is a yes only when the question was about that" do
@@ -97,7 +99,7 @@ defmodule Orac.Chat.ReplyTest do
         ],
         do:
           assert(
-            {text, for(way <- [:off, :on, nil], do: Reply.read(text, way))} ==
+            {text, for(way <- [:off, :on, nil], do: read(text, way))} ==
               {text, [off, on, neither]}
           )
   end
@@ -120,7 +122,7 @@ defmodule Orac.Chat.ReplyTest do
           {:cancel, "Do not cancel it!", :no},
           {:off, "Stop.", :no}
         ],
-        do: assert({way, text, Reply.read(text, way)} == {way, text, answer})
+        do: assert({way, text, read(text, way)} == {way, text, answer})
   end
 
   test "success: before a search, a yes and a no can have its words" do
@@ -136,7 +138,7 @@ defmodule Orac.Chat.ReplyTest do
           {"Turn off the lights.", :other},
           {"Leave it on.", :other}
         ],
-        do: assert({text, Reply.read(text, :search)} == {text, answer})
+        do: assert({text, read(text, :search)} == {text, answer})
 
     assert Reply.read("Search for it.", :off) == :other
   end
@@ -157,7 +159,7 @@ defmodule Orac.Chat.ReplyTest do
           "Look up which shops are not open on Sunday.",
           "Can you google why the bread does not rise?"
         ],
-        do: assert({text, Reply.wants_a_search?(text)} == {text, true})
+        do: assert({text, wants_a_search?(text)} == {text, true})
   end
 
   test "invariant: any other words are none, also with the same words in them" do
@@ -175,7 +177,7 @@ defmodule Orac.Chat.ReplyTest do
           "What's on the web about us?",
           ""
         ],
-        do: assert({text, Reply.wants_a_search?(text)} == {text, false})
+        do: assert({text, wants_a_search?(text)} == {text, false})
   end
 
   test "success: a person can want to hear an answer once more" do
@@ -186,24 +188,32 @@ defmodule Orac.Chat.ReplyTest do
           "I didn't catch that.",
           "Alright, say that again."
         ],
-        do: assert({text, Reply.again?(text)} == {text, true})
+        do: assert({text, again?(text)} == {text, true})
 
     for text <- ["Say that you are sorry", "What time is it?", "Turn it on again", "Please", ""],
-        do: assert({text, Reply.again?(text)} == {text, false})
+        do: assert({text, again?(text)} == {text, false})
   end
 
   test "success: who wants nothing says so, or says nothing at all of it" do
     for text <- ["Never mind.", "No, thanks", "Thank you, Orac", "Thanks a lot!", "Cheers."],
-        do: assert({text, Reply.wants_nothing?(text)} == {text, true})
+        do: assert({text, wants_nothing?(text)} == {text, true})
 
     for text <- ["Smooth.", "A lot.", "No, the lamp", "Stop the music", "Yes"],
-        do: assert({text, Reply.wants_nothing?(text)} == {text, false})
+        do: assert({text, wants_nothing?(text)} == {text, false})
   end
 
   test "success: after a question about several rooms, \"both\" is a yes too" do
     for text <- ["Both.", "Yes, all of them."] do
-      assert {text, Reply.read(text, :off, true)} == {text, :yes}
-      assert {text, Reply.read(text, :off)} == {text, :other}
+      assert {text, read(text, :off, true)} == {text, :yes}
+      assert {text, read(text, :off)} == {text, :other}
     end
   end
+
+  # Each of them reads a sentence in all its forms.
+  defp read(text, way, several? \\ false),
+    do: in_each_form(text, &Reply.read(&1, way, several?))
+
+  defp wants_a_search?(text), do: in_each_form(text, &Reply.wants_a_search?/1)
+  defp wants_nothing?(text), do: in_each_form(text, &Reply.wants_nothing?/1)
+  defp again?(text), do: in_each_form(text, &Reply.again?/1)
 end

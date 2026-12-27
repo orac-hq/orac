@@ -1,7 +1,19 @@
 defmodule Orac.Chat.SentenceTest do
   use ExUnit.Case, async: true
 
+  import Orac.TestForms
+
   alias Orac.Chat.Sentence
+
+  test "success: a text has one form, with the short words and with the long ones" do
+    for {text, form} <- [
+          {"There isn't any need to get up.", "theres not any need to get up."},
+          {"It isn't morning till then.", "its not morning until then."},
+          {"We aren't up, and I won't be.", "were not up, and i wont be."},
+          {"I'd like that, and it'll be good.", "i would like that, and it will be good."}
+        ],
+        do: assert({text, in_each_form(text, &Sentence.in_one_form/1)} == {text, form})
+  end
 
   describe "word_from?/3" do
     test "success: one word of a thing is enough, with another ending too" do

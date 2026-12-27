@@ -1,6 +1,8 @@
 defmodule Orac.Chat.AfterARingTest do
   use ExUnit.Case, async: true
 
+  import Orac.TestForms
+
   alias Orac.Chat.AfterARing
 
   # In each place of a conversation.
@@ -1008,7 +1010,7 @@ defmodule Orac.Chat.AfterARingTest do
     test "success: a word for sleep counts in each place of a conversation" do
       for text <- lines(@sleep),
           place <- [:first, :later, :answer],
-          do: assert({text, place, AfterARing.wish(text, place)} == {text, place, :snooze})
+          do: assert({text, place, wish(text, place)} == {text, place, :snooze})
     end
 
     test "success: a noise or a name beside it changes nothing" do
@@ -1021,7 +1023,7 @@ defmodule Orac.Chat.AfterARingTest do
     test "invariant: one for another day is none" do
       for day <- ~w(Monday Tuesday Wednesday Thursday Friday Saturday Sunday weekend),
           text <- ["Let me sleep longer on the #{day}", "Let me sleep until #{day}"],
-          do: assert({text, AfterARing.wish(text)} == {text, nil})
+          do: assert({text, wish(text)} == {text, nil})
     end
 
     # Each speech-to-text writes these in its own way.
@@ -1062,7 +1064,7 @@ defmodule Orac.Chat.AfterARingTest do
     test "success: so do some more minutes, but not as an answer to a question about something else" do
       for text <- lines(@a_while),
           {place, wish} <- [first: :snooze, later: :snooze, answer: nil],
-          do: assert({text, place, AfterARing.wish(text, place)} == {text, place, wish})
+          do: assert({text, place, wish(text, place)} == {text, place, wish})
     end
 
     # A speech-to-text can leave out each mark.
@@ -1095,11 +1097,11 @@ defmodule Orac.Chat.AfterARingTest do
     test "success: right after the ring, a sleepy person can say less" do
       for text <- lines(@put_off),
           {place, wish} <- [first: :snooze, later: nil, answer: nil],
-          do: assert({text, place, AfterARing.wish(text, place)} == {text, place, wish})
+          do: assert({text, place, wish(text, place)} == {text, place, wish})
     end
 
     test "invariant: an order for a timer is none" do
-      for text <- lines(@for_a_timer), do: assert({text, AfterARing.wish(text)} == {text, nil})
+      for text <- lines(@for_a_timer), do: assert({text, wish(text)} == {text, nil})
     end
 
     test "success: beside a timer, only a word for sleep is one" do
@@ -1107,19 +1109,19 @@ defmodule Orac.Chat.AfterARingTest do
             "Set a snooze timer for ten minutes",
             "Set a timer for ten minutes, I need more sleep"
           ],
-          do: assert({text, AfterARing.wish(text)} == {text, :snooze})
+          do: assert({text, wish(text)} == {text, :snooze})
     end
 
     test "invariant: an order for a lamp, a heater or a player is none, also one with minutes" do
-      for text <- lines(@for_a_thing), do: assert({text, AfterARing.wish(text)} == {text, nil})
+      for text <- lines(@for_a_thing), do: assert({text, wish(text)} == {text, nil})
     end
 
     test "invariant: a question about sleep, and somebody who cannot sleep, ask for none" do
-      for text <- lines(@of_sleep), do: assert({text, AfterARing.wish(text)} == {text, nil})
+      for text <- lines(@of_sleep), do: assert({text, wish(text)} == {text, nil})
     end
 
     test "invariant: other words are none, also with \"later\" or with minutes" do
-      for text <- lines(@something_else), do: assert({text, AfterARing.wish(text)} == {text, nil})
+      for text <- lines(@something_else), do: assert({text, wish(text)} == {text, nil})
     end
   end
 
@@ -1131,7 +1133,7 @@ defmodule Orac.Chat.AfterARingTest do
             {"Get lost, just give me three minutes", 3},
             {"Turn on the lamp for an hour, I need five more minutes", 5}
           ],
-          do: assert({text, AfterARing.minutes(text)} == {text, minutes})
+          do: assert({text, minutes(text)} == {text, minutes})
     end
 
     # A ring too early harms nobody.
@@ -1144,7 +1146,7 @@ defmodule Orac.Chat.AfterARingTest do
             "Let me sleep",
             "Shut up"
           ],
-          do: assert({text, AfterARing.minutes(text)} == {text, :usual})
+          do: assert({text, minutes(text)} == {text, :usual})
     end
   end
 
@@ -1202,7 +1204,7 @@ defmodule Orac.Chat.AfterARingTest do
             "Switch the alarm off",
             "Switch off the alarm"
           ],
-          do: assert({text, AfterARing.wish(text)} == {text, :stop})
+          do: assert({text, wish(text)} == {text, :stop})
     end
 
     # Else the second ring does not come, and the person oversleeps.
@@ -1215,7 +1217,7 @@ defmodule Orac.Chat.AfterARingTest do
             "Good morning",
             ""
           ],
-          do: assert({text, AfterARing.likely(text)} == {text, nil})
+          do: assert({text, likely(text)} == {text, nil})
     end
   end
 
@@ -1226,8 +1228,8 @@ defmodule Orac.Chat.AfterARingTest do
           "The dog can come in later",
           "Let the dog sleep"
         ] do
-      assert {text, AfterARing.wish(text)} == {text, nil}
-      assert {text, AfterARing.likely(text)} == {text, :snooze}
+      assert {text, wish(text)} == {text, nil}
+      assert {text, likely(text)} == {text, :snooze}
     end
   end
 
@@ -1272,6 +1274,11 @@ defmodule Orac.Chat.AfterARingTest do
           do: assert({text, place, AfterARing.perhaps(text, place)} == {text, place, nil})
     end
   end
+
+  # Each of them reads a sentence in all its forms.
+  defp wish(text, place \\ :first), do: in_each_form(text, &AfterARing.wish(&1, place))
+  defp likely(text), do: in_each_form(text, &AfterARing.likely/1)
+  defp minutes(text), do: in_each_form(text, &AfterARing.minutes/1)
 
   defp lines(text), do: String.split(text, "\n", trim: true)
 

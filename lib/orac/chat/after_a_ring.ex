@@ -12,7 +12,7 @@ defmodule Orac.Chat.AfterARing do
   The words are English here, as those of the app are.
   """
 
-  import Orac.Chat.Sentence, only: [plain: 1, without_name: 1, words: 1]
+  import Orac.Chat.Sentence, only: [in_one_form: 1, without_name: 1, words: 1]
 
   alias Orac.Alarms
   alias Orac.Chat.Order.Lengths
@@ -51,7 +51,8 @@ defmodule Orac.Chat.AfterARing do
            | :something_else
            | nil
 
-  # Each of these patterns is for one part, in small letters, with one space between its words and with each number in digits.
+  # Each of these patterns is for one part, in small letters, with one space between its words, with each number in digits, and with one
+  # form of each word (`Orac.Chat.Sentence.in_one_form/1`).
 
   # ---- Sleep
 
@@ -76,15 +77,15 @@ defmodule Orac.Chat.AfterARing do
   @a_length "hours?|minutes|mins|seconds|(?:more|(?!1 )\\d+) minute"
 
   # What stands behind an "until" or a "before" can be anything, eg "until Ada is up".
-  @until ~r/\b(?:until|till|before)\b.*/
+  @until ~r/\b(?:until|before)\b.*/
   @for_so_long "(?:wait|hold|leave|give|not|no|put|push)\\b.* until|(?:have|got) until"
 
   # "I don't need ten more minutes" asks for none, and "It's ten minutes to seven" only says what time it is.
   @no_while ~r/\bdont (?:\S+ )?(?:need|want|give)(?: (?!to\b)\S+)* (?:minutes|hour|more)\b/
-  @a_time ~r/\b(?:minutes|hours?) (?:(?:to|after) \d|before|until|till)\b/
+  @a_time ~r/\b(?:minutes|hours?) (?:(?:to|after) \d|before|until)\b/
 
   # "Ten more minutes before I have to get up" is a wish, and "Ten more minutes until I have to leave" is none.
-  @before_i_get_up ~r/\b(?:minutes|hours?|sleep)\K (?:before|until|till)\b[^.!?,;]*\b(?:get up|wake|ring)\b/
+  @before_i_get_up ~r/\b(?:minutes|hours?|sleep)\K (?:before|until)\b[^.!?,;]*\b(?:get up|wake|ring)\b/
 
   # "Blimey ten more minutes" and "Ten more minutes Ada": beside these, one word that is not known here says nothing of a thing.
   @more_minutes ~r/\b(?:(?:\d+|few|couple(?: of)?) more|another(?: (?:\d+|few|half an?))?) (?:min(?:ute)?|hour)s?\b/
@@ -135,7 +136,7 @@ defmodule Orac.Chat.AfterARing do
   @need_not ["dont", "never", "must not", "should not", "need not", "no need to"] ++
               ["dont need to", "dont have to", "wont need to", "wont have to"] ++
               ["dont need you to", "dont want you to"]
-  @later_then "for|until|till|before|yet|now|so|too|early|soon|unless|if"
+  @later_then "for|until|before|yet|now|so|too|early|soon|unless|if"
   @no_ring ~r/\b(?:#{Enum.join(@need_not, "|")}) (?:wake|ring|remind|ask|come|try|bother)\b(?=.* (?:again|back)\b)(?!.* (?:#{@later_then})\b)/
 
   @day "(?:weekend|(?:mon|tues|wednes|thurs|fri|satur|sun)day)"
@@ -147,7 +148,7 @@ defmodule Orac.Chat.AfterARing do
   @small_words ~w(a an the my some another few couple of or little tiny too far just only about maybe at least all half quarter extra
                   whole max here both for in by after to with if how what why now then again still already either moment sec second
                   minute really very way much up alarm eyes until nice lovely possible perhaps quite)
-  @of_people ~w(i id im ill ive me us lets we weve were you it its that thats this theres)
+  @of_people ~w(i im ill ive me us lets we weve were you it its that thats this theres)
   @doing ~w(need want would should shall like love could can cant may must will do dont done have having get getting got give let try
             trying said say feel feeling rather mind think is be stay staying stayed put move shift make set add hold keep extend
             repeat wake ring remind wait waiting)
@@ -177,7 +178,7 @@ defmodule Orac.Chat.AfterARing do
   # A speech-to-text can leave out the mark between two of them. "Turn on the lamp, for ten minutes" is one, and so is "7:30".
   @marks "[!?…\\n]|[.,:;–—](?!\\d)(?!\\s*(?:for|in|after)\\b)"
   @joins "and|but|so(?! (?:early|quiet)\\b)|because|while(?= i)"
-  @begins "i (?:need|want|just|get|would|could)|id|im|ill|lets|(?:let|give|wake|leave|try) (?:me|us)|try again|come back"
+  @begins "i (?:need|want|just|get|would|could)|im|ill|lets|(?:let|give|wake|leave|try) (?:me|us)|try again|come back"
 
   # Behind one of these, it goes on, eg "No need to | wake me again" or "How can | I get more sleep?"
   @goes_on @need_not ++
@@ -187,44 +188,7 @@ defmodule Orac.Chat.AfterARing do
   @parts ~r/#{@marks}|\b(?:#{@joins})\b|(?<!#{@no_begin})(?=\b(?:#{@begins})\b)/u
 
   # "I'd love to stay in bed, but I have to go" asks for nothing. "I need ten more minutes, but I'm awake" does.
-  @but ~r/\b(?:i|im|id|its)\b(?:(?!\b(?:minutes|hour)\b)[^.!?\n])*\bbut /
-
-  # The patterns have only one form of each of these. "Couldn't" is not here: with "I couldn't sleep at all", nobody knows what a person wants.
-  @one_form %{
-    "do not" => "dont",
-    "did not" => "didnt",
-    "have not" => "havent",
-    "will not" => "wont",
-    "i will not" => "i wont",
-    "we will not" => "we wont",
-    "cannot" => "cant",
-    "can not" => "cant",
-    "isnt" => "is not",
-    "wasnt" => "was not",
-    "we arent" => "were not",
-    "wouldnt" => "would not",
-    "shouldnt" => "should not",
-    "mustnt" => "must not",
-    "neednt" => "need not",
-    "i am" => "im",
-    "i will" => "ill",
-    "we are" => "were",
-    "we will" => "well",
-    "wed" => "we would",
-    "itll" => "it will",
-    "thatll" => "that will",
-    "youll" => "you will",
-    "there is" => "theres",
-    "gimme" => "give me",
-    "lemme" => "let me",
-    "gonna" => "going to",
-    "gotta" => "got to",
-    "wanna" => "want to"
-  }
-
-  # The longest ones come first, so that "I will not" is no "I'll not".
-  @other_forms @one_form |> Map.keys() |> Enum.sort_by(&(-String.length(&1))) |> Enum.join("|")
-  @other_form ~r/\b(?:#{@other_forms})\b/
+  @but ~r/\b(?:i|im|its)\b(?:(?!\b(?:minutes|hour)\b)[^.!?\n])*\bbut /
 
   # Somebody wants to hear the alarm no more.
   @stops [
@@ -261,7 +225,7 @@ defmodule Orac.Chat.AfterARing do
   @for_a_time ~r/\b(?:what time|when|#{@how_much}|later|while|minutes?|hours?|alarms?|remind|wake|(?!1\b)\d+)\b/
 
   # "How can I help?" and "What was that?" are about nothing yet.
-  @open ~w(yes hello good morning sorry pardon me what whats how can i do help you for is was it that did say said please repeat again
+  @open ~w(yes hello good morning sorry pardon me what how can i do help you for is was it that did say said please repeat again
            anything else would like need want are today)
 
   @doc """
@@ -435,8 +399,12 @@ defmodule Orac.Chat.AfterARing do
   end
 
   defp parts(text) do
-    said = text |> without_name() |> plain() |> String.replace(@other_form, &@one_form[&1])
-    said = said |> String.replace(@before_i_get_up, "") |> String.replace(@but, "")
+    said =
+      text
+      |> without_name()
+      |> in_one_form()
+      |> String.replace(@before_i_get_up, "")
+      |> String.replace(@but, "")
 
     for part <- String.split(said, @parts),
         part = in_words(part),
@@ -444,5 +412,5 @@ defmodule Orac.Chat.AfterARing do
         do: part
   end
 
-  defp in_words(text), do: text |> words() |> Lengths.digits() |> Enum.join(" ")
+  defp in_words(text), do: text |> in_one_form() |> words() |> Lengths.digits() |> Enum.join(" ")
 end

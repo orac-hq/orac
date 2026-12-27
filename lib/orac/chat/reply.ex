@@ -8,7 +8,10 @@ defmodule Orac.Chat.Reply do
   With a yes and a no together, eg "Yes... no, leave it on", it is a no. The words are English, as the question is.
   """
 
-  import Orac.Chat.Sentence, only: [names: 0, with_name: 1, without_name: 1, words: 1]
+  import Orac.Chat.Sentence,
+    only: [in_one_form: 1, names: 0, with_name: 1, without_name: 1, words: 1]
+
+  # A phrase stands here in one form of its words. Both sides go through `Orac.Chat.Sentence.in_one_form/1`.
 
   @yes [
     "yes",
@@ -39,9 +42,6 @@ defmodule Orac.Chat.Reply do
     "dont",
     "dont do it",
     "dont do that",
-    "do not",
-    "do not do it",
-    "do not do that",
     "leave it",
     "leave them",
     "not now",
@@ -130,7 +130,7 @@ defmodule Orac.Chat.Reply do
         ) ::
           :yes | :no | :other
   def read(text, way, several? \\ false) do
-    parts = text |> with_name() |> words() |> parts(answers(way, several?))
+    parts = text |> with_name() |> said() |> parts(answers(way, several?))
 
     cond do
       :other in parts -> :other
@@ -156,7 +156,7 @@ defmodule Orac.Chat.Reply do
   @spec only?(String.t(), these :: [String.t()]) :: boolean()
   def only?(text, these) do
     parts =
-      text |> with_name() |> words() |> parts(phrases(these: these, beside: ["please" | @beside]))
+      text |> with_name() |> said() |> parts(phrases(these: these, beside: ["please" | @beside]))
 
     :these in parts and :other not in parts
   end
@@ -190,6 +190,8 @@ defmodule Orac.Chat.Reply do
       "(check|look|find) (\\w+ ){0,8}(online|on the (web|internet))"
   end
 
+  defp said(text), do: text |> in_one_form() |> words()
+
   # What each part of the words is. The rest of them is `:other` as soon as no phrase fits.
   defp parts([], _phrases), do: []
 
@@ -208,7 +210,7 @@ defmodule Orac.Chat.Reply do
   # The longest ones come first, so that "do not turn it off" is no yes.
   defp phrases(kinds) do
     kinds
-    |> Enum.flat_map(fn {is, texts} -> for text <- texts, do: {words(text), is} end)
+    |> Enum.flat_map(fn {is, texts} -> for text <- texts, do: {said(text), is} end)
     |> Enum.sort_by(fn {phrase, _is} -> -length(phrase) end)
   end
 
@@ -227,8 +229,7 @@ defmodule Orac.Chat.Reply do
 
   defp leaves(way) do
     stays = for leave <- @leaves, on_or_off = other(way), do: "#{leave} #{on_or_off}"
-    not_so = for no <- ["dont", "do not"], turn <- turns(way), do: "#{no} #{turn}"
-    stays ++ not_so
+    stays ++ for(turn <- turns(way), do: "dont #{turn}")
   end
 
   defp other(way) when way in [:off, :stop, :cancel], do: :on
