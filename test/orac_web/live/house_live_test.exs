@@ -990,8 +990,10 @@ defmodule OracWeb.HouseLiveTest do
       for id <- ["home/the-barn/lights" | @just_on_and_off] do
         push_tile(page, id)
         assert ring(page) == [dom_id(id)]
+        assert [_ | _] = turned("turn_on")
         button(page, "KeyX")
         assert has_element?(page, "#devices")
+        assert HouseCase.sent() == []
       end
     end
 
@@ -1146,7 +1148,6 @@ defmodule OracWeb.HouseLiveTest do
       {_house, page} = asked(conn, test)
       push_tile(page, "home/the-barn/stairs")
       assert turned("turn_on") == ["light.barn_stairs"]
-      assert turned("turn_off") == []
       refute has_element?(page, "#ask")
     end
 
@@ -2760,14 +2761,11 @@ defmodule OracWeb.HouseLiveTest do
     up(page, code)
   end
 
-  # The entities that went on, or off, since the last time that the test asked.
+  # The entities that went on, or off, since the last time that the test asked. Nothing else may have gone out in that time.
   defp turned(on_or_off) do
-    entities =
-      for %{service: service, entity: entity} <- HouseCase.sent(),
-          String.ends_with?(service, "." <> on_or_off),
-          do: entity
-
-    Enum.sort(entities)
+    sent = HouseCase.sent()
+    assert Enum.reject(sent, &String.ends_with?(&1.service, "." <> on_or_off)) == []
+    sent |> Enum.map(& &1.entity) |> Enum.sort()
   end
 
   defp press_and_refuse(page, house, key) do
