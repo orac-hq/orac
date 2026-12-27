@@ -7,9 +7,6 @@
 # General application configuration
 import Config
 
-config :orac,
-  generators: [timestamp_type: :utc_datetime]
-
 # With nothing set, the app runs the made-up house in priv/made-up-house, and a stand-in for Home Assistant plays all its
 # devices. So anybody can try the app with no device and no key. config/runtime.exs says how it reaches a real one.
 config :orac, :home_assistant, {Orac.HomeAssistant.StandIn, []}
