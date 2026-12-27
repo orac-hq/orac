@@ -349,6 +349,20 @@ defmodule Orac.AlarmsTest do
       assert_received {:intent, "HassCancelTimer", "puck"}
     end
 
+    # They would trust it, and nothing would ring.
+    test "failure: on one that takes no timer, no alarm is set, and the person hears so", %{
+      server: server
+    } do
+      home = [devices: [TestPuck.device(%{device: "puck without timers", timers: nil})]]
+      seven = [time: ~T[07:00:00]]
+
+      assert wish(server, :set, seven, %{@loft | device: "puck without timers"}, home) ==
+               {:error, {:cannot, nil}}
+
+      assert wish(server, :set, seven, @phone, home) == {:error, {:cannot, "Loft"}}
+      assert Server.book(server).alarms == []
+    end
+
     # On Docker, a person writes the zone down for Orac.
     test "failure: a home with another time zone than Orac", %{server: server} do
       home = [zone: "Pacific/Apia"]
