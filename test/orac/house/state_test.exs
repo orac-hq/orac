@@ -1291,7 +1291,6 @@ defmodule Orac.House.StateTest do
     end
   end
 
-  # A speaker goes to 0 by itself when its television starts, and it comes back to its level in steps.
   describe "a typed text" do
     test "success: it goes to a device that has a remote of its own, also while its activity starts" do
       for state <- [running("Watch Films"), starting("Watch Films")] do
@@ -1331,6 +1330,7 @@ defmodule Orac.House.StateTest do
     end
   end
 
+  # A speaker goes to 0 by itself when its television starts, and it comes back to its level in steps.
   describe "a volume key while the speaker starts to play its television" do
     test "success: it counts from the level before the start, at each moment of it" do
       for said <- [[], [0], [0, 1], [0, 1, 10], [0, 1, 10, 19, 29]] do

@@ -830,7 +830,6 @@ defmodule Orac.ChatTest do
     end
   end
 
-  # Two speakers with no remote. Each of them says which keys it takes now.
   describe "the weather" do
     test "success: Claude gets it when it asks, and the page shows no line for that", %{
       chat: chat
@@ -1681,6 +1680,7 @@ defmodule Orac.ChatTest do
     end
   end
 
+  # Two speakers with no remote. Each of them says which keys it takes now.
   describe "the music in a room" do
     @describetag in_house: [
                    rooms:
@@ -2012,7 +2012,6 @@ defmodule Orac.ChatTest do
     end
   end
 
-  # A file can name any key after ask, also one of what runs in the room.
   describe "an activity that turns rooms off" do
     @two_rooms plans(%{
                  "home/The Loft/tv.device" => "type: samsung-tv\nentity: media_player.loft_tv",
@@ -2095,6 +2094,7 @@ defmodule Orac.ChatTest do
     end
   end
 
+  # A file can name any key after ask, also one of what runs in the room.
   describe "a key that is no Off, and that asks first" do
     @describetag in_house: [activity: "Watch Films", den: [player: "ask: Play"]]
 

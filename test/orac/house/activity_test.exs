@@ -531,7 +531,6 @@ defmodule Orac.House.ActivityTest do
       assert runs(hear(off, "media_player.loft_tv", "on"), loft) == [@watch]
     end
 
-    # A short word of a television that is not there says nothing about a person.
     test "invariant: a lamp of the other one does not go on at the end", %{loft: loft} do
       {_actions, state} = push(heard(), loft, @film_night)
       {_actions, state} = state |> hear(@loft_on) |> push(loft, @watch)

@@ -2299,7 +2299,6 @@ defmodule Orac.VoiceTest do
     end
   end
 
-  # Some keys of a TV work only half a minute after its start.
   describe "a search of the web" do
     @describetag in_house: [rooms: @barn_rooms]
 
@@ -2645,6 +2644,7 @@ defmodule Orac.VoiceTest do
     end
   end
 
+  # Some keys of a TV work only half a minute after its start.
   describe "a key that comes late" do
     @describetag in_house: [rooms: [@snug]]
 
@@ -2993,7 +2993,6 @@ defmodule Orac.VoiceTest do
     end
   end
 
-  # The wake word again, or the button of the puck: then Home Assistant hangs up.
   describe "an activity that turns rooms off" do
     @good_night plans(%{
                   "home/The Loft/tv.device" => "type: samsung-tv\nentity: media_player.loft_tv",
@@ -3280,6 +3279,7 @@ defmodule Orac.VoiceTest do
     end
   end
 
+  # The wake word again, or the button of the puck: then Home Assistant hangs up.
   describe "a sentence that the person takes back" do
     test "success: the app does nothing of it, and Claude does not hear of it later", context do
       speaker = speak(context, "Watch TV")
