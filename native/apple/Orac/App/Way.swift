@@ -63,7 +63,7 @@ final class Way {
     pages.hasMoreHouses = { houses.all.count > 1 }
     pages.follow = { [trust = self.trust] in trust.follow($0) }
     pages.showCamera = { [weak self] in self?.show(camera: $0, in: $1) }
-    houses.whenForgotten.append { [weak self] in self?.leave($0) }
+    houses.whenChanged.append { [weak self] in self?.leave($0) }
     self.trust.found = { [weak self] in self?.found ?? [] }
     self.trust.changed = { [weak self] in self?.look() }
     self.trust.open = { [weak self] in self?.choose($0) }
@@ -155,16 +155,21 @@ final class Way {
     pages.tell(.ask, push) { [questions] in questions.forget(question) }
   }
 
-  /// A person has taken a house off the list, maybe in another window. An open page
-  /// of it would bring it back.
-  private func leave(_ forgotten: House.ID) {
-    if forgotten == house?.id {
-      (house, isChoosing) = (nil, true)
+  /// These houses are not on the list any more, maybe because of another window. A person
+  /// has forgotten one, or a new Orac has taken its place, and then this window goes on
+  /// with that. An open page of the old one would bring it back.
+  private func leave(_ gone: Set<House.ID>) {
+    if let house, gone.contains(house.id) {
       leaveCamera()
-      pages.close()
+      if let new = houses.all.first(where: { $0.takesPlace(of: house) }) {
+        open(new)
+      } else {
+        (self.house, isChoosing) = (nil, true)
+        pages.close()
+      }
     }
     pages.tellWhatItTakes()
-    pages.forget(forgotten)
+    gone.forEach(pages.forget)
   }
 
   private func open(_ house: House) {

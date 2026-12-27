@@ -76,10 +76,9 @@ final class MadeUpOrac: Sendable {
     listener = try NWListener(using: local)
   }
 
-  /// An Orac that says which house it is of, on its page and to the app. `rooms`
-  /// has the keys, as Orac says them.
-  convenience init(house id: String, name: String = "Home", rooms: String = "[]") throws {
-    let page = Answer.page(
+  /// A page that also says which house it is of, and notes what the app says to it.
+  static func page(of id: String, name: String = "Home") -> Answer {
+    .page(
       """
       <script>
         const say = (word, more) => webkit.messageHandlers.orac.postMessage({word, ...more})
@@ -91,7 +90,13 @@ final class MadeUpOrac: Sendable {
         ready()
       </script>
       """)
-    try self.init(page, ["/app/house": .house(id, name: name, rooms: rooms)])
+  }
+
+  /// An Orac that says which house it is of, on its page and to the app. `rooms`
+  /// has the keys, as Orac says them.
+  convenience init(house id: String, name: String = "Home", rooms: String = "[]") throws {
+    let house = Answer.house(id, name: name, rooms: rooms)
+    try self.init(Self.page(of: id, name: name), ["/app/house": house])
   }
 
   /// Its address, as a person types it.

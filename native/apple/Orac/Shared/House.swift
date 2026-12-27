@@ -15,6 +15,10 @@ struct House: Codable, Hashable, Identifiable {
 
   var id: String { about.id }
   var name: String { about.name }
+
+  /// Somebody has installed Orac anew at the same place. A house with the same address and
+  /// another name is a second one, in another network.
+  func takesPlace(of old: House) -> Bool { (address, name) == (old.address, old.name) }
 }
 
 extension House.About {
@@ -33,8 +37,9 @@ final class Houses {
   static let shared = Houses()
 
   private(set) var all: [House]
-  /// What each window does when a person forgets a house.
-  @ObservationIgnored var whenForgotten: [(House.ID) -> Void] = []
+  /// What each window does when a house comes onto the list or leaves it. It gets those
+  /// that have left it.
+  @ObservationIgnored var whenChanged: [(Set<House.ID>) -> Void] = []
   @ObservationIgnored private let memory: UserDefaults
 
   init(memory: UserDefaults = .common) {
@@ -44,12 +49,8 @@ final class Houses {
 
   static func kept(in memory: UserDefaults) -> [House] { memory.recall("houses") ?? [] }
 
-  /// When somebody installs Orac anew, the new house takes the place of the old one.
-  /// A house with the same address and another name is a second one, in another
-  /// network.
   func opened(_ house: House) {
-    let others = all.filter { $0.id != house.id }
-    keep([house] + others.filter { ($0.address, $0.name) != (house.address, house.name) })
+    keep([house] + all.filter { $0.id != house.id && !house.takesPlace(of: $0) })
   }
 
   /// What a phone keeps that a house trusts.
@@ -69,20 +70,19 @@ final class Houses {
 
   private static func trust(_ house: House.ID) -> String { "trust.\(house)" }
 
-  func forget(_ house: House) {
-    keep(all.filter { $0.id != house.id })
-    for tell in whenForgotten { tell(house.id) }
-  }
+  func forget(_ house: House) { keep(all.filter { $0.id != house.id }) }
 
   private func keep(_ houses: [House]) {
     guard houses != all else { return }
-    let gone = Set(all.map(\.id)).subtracting(houses.map(\.id))
+    let (before, now) = (Set(all.map(\.id)), Set(houses.map(\.id)))
+    let gone = before.subtracting(now)
     all = houses
     memory.keep(houses, as: "houses")
     for house in gone {
       memory.removeObject(forKey: Self.trust(house))
       Keyring(memory: memory).forget(house)
     }
+    if before != now { for tell in whenChanged { tell(gone) } }
     Keyring.showAgain()
   }
 }

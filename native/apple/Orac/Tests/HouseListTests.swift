@@ -220,18 +220,22 @@ final class HouseListTests: MadeUpWayTests {
   }
 
   /// The pages keep the order of the rooms, the sign-in and the chat.
+  private func keepSomething(in pages: Pages) async throws {
+    try await pages.view.evaluateJavaScript(
+      """
+      document.cookie = "room=loft; path=/; max-age=60"
+      for (const kept of [localStorage, sessionStorage]) kept.setItem("room", "loft")
+      null
+      """)
+  }
+
   func testAHouseThatAPersonForgetsFindsNothingWhenItOpensAgain() async throws {
     let home = try await place("home")
     houses.opened(home.house)
     let way = way()
     way.wake()
     try await untilOpen(home.house, in: way)
-    try await way.pages.view.evaluateJavaScript(
-      """
-      document.cookie = "room=loft; path=/; max-age=60"
-      for (const kept of [localStorage, sessionStorage]) kept.setItem("room", "loft")
-      null
-      """)
+    try await keepSomething(in: way.pages)
     houses.forget(home.house)
     let (store, all) = (stores.of("home"), WKWebsiteDataStore.allWebsiteDataTypes())
     try await until("nothing is left") { await store.dataRecords(ofTypes: all).isEmpty }
@@ -240,6 +244,29 @@ final class HouseListTests: MadeUpWayTests {
     let found = try await way.pages.view.evaluateJavaScript(
       "[document.cookie, localStorage.length, sessionStorage.length].join()")
     XCTAssertEqual(found as? String, ",0,0")
+  }
+
+  /// Somebody has installed Orac anew. In one window, the person says that it is theirs.
+  func testANewOracTakesThePlaceOfTheOldOneInEachWindow() async throws {
+    let home = try await place("home")
+    houses.opened(home.house)
+    let (one, other) = (way(), way())
+    for window in [one, other] {
+      window.wake()
+      try await untilOpen(home.house, in: window)
+    }
+    try await keepSomething(in: one.pages)
+    let (store, all) = (stores.of("home"), WKWebsiteDataStore.allWebsiteDataTypes())
+    try await until("the page has kept it") { await !store.dataRecords(ofTypes: all).isEmpty }
+    home.orac.answer(MadeUpOrac.page(of: "new"))
+    home.orac.answer("/app/house", .house("new"))
+    let new = House(about: .init(id: "new", name: "Home"), address: home.house.address)
+    one.choose(new)
+    for window in [one, other] { try await untilOpen(new, in: window) }
+    XCTAssertEqual(houses.all, [new])
+    try await until("nothing of the old one is left") {
+      await store.dataRecords(ofTypes: all).isEmpty
+    }
   }
 
   func testAPageHasTheKeyForTheHousesOnlyWhenThereAreTwo() async throws {
@@ -256,6 +283,17 @@ final class HouseListTests: MadeUpWayTests {
     XCTAssertTrue(two.contains("houses"))
     houses.forget(home.house)
     try await until("the key has gone") { try await !takes(way.pages).contains("houses") }
+  }
+
+  func testEachWindowGetsTheKeyForTheHousesWithTheSecondOne() async throws {
+    let (home, office) = (try await place("home"), try await place("office"))
+    houses.opened(home.house)
+    let (one, other) = (way(), way())
+    one.wake()
+    try await untilOpen(home.house, in: one)
+    other.open(typed: office.house.address.url.absoluteString)
+    try await untilOpen(office.house, in: other)
+    try await until("the key is there") { try await takes(one.pages).contains("houses") }
   }
 
   /// What the page has heard last about the words that the app takes.
