@@ -17,6 +17,16 @@ defmodule Orac.PrivateFileTest do
     assert File.ls!(Path.dirname(file)) == ["alarms.json"]
   end
 
+  test "invariant: the file belongs to its user alone before the secret is in it", %{
+    tmp_dir: folder
+  } do
+    file = Path.join(folder, "alarms.json")
+    draft = file <> ".new"
+
+    assert TestFolder.on_disk([:text, :rights], fn -> PrivateFile.write!(file, "seven") end) ==
+             [{:text, draft, ""}, {:rights, draft, 0o600}, {:text, draft, "seven"}]
+  end
+
   # Without that, a power cut right after "Alarm set" takes the alarm away, or it leaves an empty file.
   test "invariant: the text is on the disk before the file gets its name, and then the name is too",
        %{tmp_dir: folder} do
