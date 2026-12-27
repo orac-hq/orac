@@ -256,6 +256,25 @@ defmodule Orac.HomeAssistant.InventoryTest do
            ]
   end
 
+  test "success: a thing that was removed twice and is there again is not a removed one" do
+    lists = %{areas: [], devices: [], entities: [%{"id" => "1", "entity_id" => "light.lamp"}]}
+    assert Inventory.new(lists, ["light.lamp", "light.lamp"]).removed == []
+  end
+
+  test "success: what somebody has removed before counts too, until it is there again" do
+    now = %Inventory{areas: [%{id: "loft", name: "Loft"}], removed: ["stairs"]}
+
+    assert Inventory.with_removed(now, ["light.fan", "loft", "stairs"]).removed ==
+             ["light.fan", "stairs"]
+  end
+
+  test "success: the same lists once more are nothing new, also when Orac asked for them later" do
+    before = %Inventory{areas: [%{id: "loft", name: "Loft"}], asked: 6}
+    assert Inventory.same?(%{before | asked: 7}, before)
+    refute Inventory.same?(%{before | areas: []}, before)
+    refute Inventory.same?(before, nil)
+  end
+
   test "success: what changed after Orac asked for the lists can be missing, and what changed before is there" do
     assert Inventory.older?(%Inventory{asked: 6}, 7)
     refute Inventory.older?(%Inventory{asked: 7}, 7)

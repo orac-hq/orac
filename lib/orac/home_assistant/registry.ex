@@ -16,6 +16,14 @@ defmodule Orac.HomeAssistant.Registry do
   @typedoc "Where things go. An area with no `id` is not there yet, and Home Assistant makes it first."
   @type to :: %{id: String.t() | nil, name: String.t()}
 
+  @typedoc "What `move/4` has done, with the area that it gave. `at` is the time after that, by `System.monotonic_time/0`."
+  @type done :: %{
+          things: [Inventory.thing()],
+          others: [Inventory.thing()],
+          area: Inventory.area(),
+          at: integer()
+        }
+
   @doc """
   Puts these things into this area, and gives the area. It stops at the first one that Home Assistant does not take.
 
@@ -55,10 +63,17 @@ defmodule Orac.HomeAssistant.Registry do
 
   defp log(_the_person_hears_why, _things), do: :ok
 
-  @doc "What Home Assistant has after `move/4`. It tells of that itself, but only about a second later."
-  @spec moved(Inventory.t(), [Inventory.thing()], Inventory.area(), others :: [Inventory.thing()]) ::
-          Inventory.t()
-  def moved(inventory, things, area, others) do
+  @doc """
+  The inventory with those of these moves that it cannot have yet, and these moves. Home Assistant tells of a move itself,
+  but only about a second later. So lists that are older than a move do not undo it.
+  """
+  @spec with_moves(Inventory.t(), [done()]) :: {Inventory.t(), [done()]}
+  def with_moves(inventory, moves) do
+    moves = Enum.filter(moves, &Inventory.older?(inventory, &1.at))
+    {Enum.reduce(moves, inventory, &with_move/2), moves}
+  end
+
+  defp with_move(%{things: things, area: area, others: others}, inventory) do
     changes = changes(things, area, others)
     things = for thing <- inventory.things, do: Enum.reduce(changes, thing, &change/2)
     %{inventory | areas: Enum.uniq_by(inventory.areas ++ [area], & &1.id), things: things}

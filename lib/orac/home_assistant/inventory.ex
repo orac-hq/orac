@@ -159,8 +159,7 @@ defmodule Orac.HomeAssistant.Inventory do
         }
       end
 
-    there = ids ++ Enum.map(things, & &1.entity)
-    %__MODULE__{areas: areas, things: things, removed: removed -- there}
+    with_removed(%__MODULE__{areas: areas, things: things}, removed)
   end
 
   # The name that a person has given it comes first.
@@ -201,6 +200,18 @@ defmodule Orac.HomeAssistant.Inventory do
         into: MapSet.new(),
         do: {device, kind_of(entity)}
   end
+
+  @doc "The same with what somebody has removed before. That counts until it is there again."
+  @spec with_removed(t(), removed :: [String.t()]) :: t()
+  def with_removed(%{areas: areas, things: things} = inventory, removed) do
+    there = Enum.map(areas, & &1.id) ++ Enum.map(things, & &1.entity)
+    %{inventory | removed: Enum.uniq(removed ++ inventory.removed) -- there}
+  end
+
+  @doc "Whether it is the same as the one before it. When Orac asked for the lists makes no difference."
+  @spec same?(t(), before :: t() | nil) :: boolean()
+  def same?(_inventory, nil), do: false
+  def same?(inventory, before), do: %{inventory | asked: before.asked} == before
 
   @doc "Whether something that changed in Home Assistant before this time can still be missing here."
   @spec older?(t(), time :: integer()) :: boolean()

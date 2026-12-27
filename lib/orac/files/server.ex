@@ -306,27 +306,18 @@ defmodule Orac.Files.Server do
   # What Orac has changed in Home Assistant counts on top of lists that can be older than that. What somebody has removed
   # there counts until the files have followed.
   defp take_in(%{inventory: before} = state, inventory) do
-    moves = Enum.filter(state.moves, &Inventory.older?(inventory, &1.at))
-    inventory = Enum.reduce(moves, inventory, &moved/2)
-    there = Enum.map(inventory.areas, & &1.id) ++ Enum.map(inventory.things, & &1.entity)
-    removed = if(before, do: before.removed, else: []) ++ inventory.removed
-    inventory = %{inventory | removed: Enum.uniq(removed) -- there}
+    {inventory, moves} = Registry.with_moves(inventory, state.moves)
+    inventory = if before, do: Inventory.with_removed(inventory, before.removed), else: inventory
     now = %{state | moves: moves, inventory: inventory}
 
     cond do
-      nothing_new?(inventory, before) -> now
+      # Home Assistant changes its lists all day, eg when a speaker begins to play. Orac needs little of that.
+      Inventory.same?(inventory, before) -> now
       # Most news are about a thing that no file has a word of.
       there(now) == there(state) -> now |> say() |> follow()
       true -> now |> read() |> follow()
     end
   end
-
-  defp moved(%{things: things, area: area, others: others}, inventory),
-    do: Registry.moved(inventory, things, area, others)
-
-  # Home Assistant changes its lists all day, eg when a speaker begins to play. Orac needs little of that.
-  defp nothing_new?(_inventory, nil), do: false
-  defp nothing_new?(inventory, before), do: %{inventory | asked: before.asked} == before
 
   # Each step with its answer, and the files after them. What a person saves at the same moment is not in these files yet, so
   # it still needs its two looks.

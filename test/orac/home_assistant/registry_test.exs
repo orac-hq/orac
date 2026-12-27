@@ -130,9 +130,12 @@ defmodule Orac.HomeAssistant.RegistryTest do
   end
 
   describe "what Home Assistant has after that" do
+    defp done(things, others, at \\ 1),
+      do: %{things: things, others: others, area: @loft, at: at}
+
     defp areas_after(things, moved, others \\ []) do
       before = inventory([{"den", "Den"}], things)
-      now = Registry.moved(before, moved, @loft, others)
+      {now, _moves} = Registry.with_moves(before, [done(moved, others)])
       assert now.areas == [%{id: "den", name: "Den"}, @loft]
       for thing <- now.things, do: {thing.entity, thing.area, thing.own_area?}
     end
@@ -177,8 +180,19 @@ defmodule Orac.HomeAssistant.RegistryTest do
 
     test "success: an area that was there before is there once" do
       lamp = thing("light.lamp", "Lamp", nil)
-      now = Registry.moved(inventory([{"loft", "Loft"}], [lamp]), [lamp], @loft, [])
+      before = inventory([{"loft", "Loft"}], [lamp])
+      {now, _moves} = Registry.with_moves(before, [done([lamp], [])])
       assert now == inventory([{"loft", "Loft"}], [%{lamp | area: "loft", own_area?: true}])
+    end
+
+    # The person can have put the lamp somewhere else since then.
+    test "invariant: a move counts only on top of lists that are older" do
+      [lamp, fan] = for name <- ["lamp", "fan"], do: thing("switch.#{name}", name, nil)
+      before = %{inventory([{"loft", "Loft"}], [lamp, fan]) | asked: 5}
+      [older, newer] = for {one, at} <- [{lamp, 4}, {fan, 6}], do: done([one], [], at)
+
+      assert {now, [^newer]} = Registry.with_moves(before, [older, newer])
+      assert for(thing <- now.things, do: thing.area) == [nil, "loft"]
     end
   end
 end
