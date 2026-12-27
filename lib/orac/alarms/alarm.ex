@@ -15,7 +15,6 @@ defmodule Orac.Alarms.Alarm do
   """
 
   alias Orac.Alarms.Day
-  alias Orac.Clock
   alias Orac.HomeAssistant.Inventory
 
   @enforce_keys [:rings, :device, :since]
@@ -41,12 +40,11 @@ defmodule Orac.Alarms.Alarm do
           since: DateTime.t()
         }
 
-  @typedoc "The moment at which a clock shows this time, as `Orac.Clock.moment/1` gives it."
+  @typedoc "The moment at which the clock of the house shows this time, as `Orac.Clock.moment/1` gives it."
   @type moment :: (NaiveDateTime.t() -> DateTime.t())
 
   @doc "When it rings next, or `nil` when it has rung and does not repeat."
   @spec next(t(), moment()) :: DateTime.t() | nil
-  def next(alarm, moment \\ &Clock.moment/1)
   def next(%{rings: {:at, at}} = alarm, _moment), do: if(still_comes?(at, alarm), do: at)
 
   def next(%{rings: {:once, time}} = alarm, moment) do
@@ -86,7 +84,7 @@ defmodule Orac.Alarms.Alarm do
 
   @doc "Whether it is still to ring at exactly this moment."
   @spec rings_at?(t(), DateTime.t(), moment()) :: boolean()
-  def rings_at?(%{since: since} = alarm, at, moment \\ &Clock.moment/1) do
+  def rings_at?(%{since: since} = alarm, at, moment) do
     next = next(%{alarm | since: DateTime.add(at, -1)}, moment)
     DateTime.before?(since, at) and next != nil and DateTime.compare(next, at) == :eq
   end
@@ -96,8 +94,7 @@ defmodule Orac.Alarms.Alarm do
   that does not repeat.
   """
   @spec until(t(), now :: DateTime.t(), moment()) :: {t() | nil, ring :: DateTime.t() | nil}
-  def until(alarm, now, moment \\ &Clock.moment/1),
-    do: alarm |> back_to(now) |> until(now, moment, nil)
+  def until(alarm, now, moment), do: alarm |> back_to(now) |> until(now, moment, nil)
 
   # The clock of the computer was a day ahead for a while, for example. Else one that repeats would stay silent until that day.
   defp back_to(%{since: since} = alarm, now),

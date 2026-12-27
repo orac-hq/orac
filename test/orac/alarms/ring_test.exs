@@ -271,7 +271,7 @@ defmodule Orac.Alarms.RingTest do
 
     alarm = Ring.as_alarm(new())
     assert {alarm.id, alarm.device, alarm.room} == {"a", "puck", "loft"}
-    assert Alarm.next(alarm) == @seven
+    assert Alarm.next(alarm, TestPuck.clock()[:moment]) == @seven
   end
 
   defp new, do: %Ring{id: "a", device: "puck", room: "loft", due: @seven}
