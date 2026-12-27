@@ -199,7 +199,7 @@ Orac asks before it turns off a plug whose file has no `type`. If the file of yo
 
 A push on a group with the freezer in it leaves the freezer alone. The question comes only when a push does something, so nobody has to answer for a freezer that is off already.
 
-`ask` can also name another key, eg `ask: On` for a kettle, or `ask: Record` for a TV box. The card then says `Turn on Kettle?` or `TV Box: Record?`. With `ask: Power`, both `On` and `Off` ask. The card comes for these two as well:
+`ask` can also name another key, eg `ask: On` for a kettle, or `ask: Record` for a TV box. The card then says `Turn on Kettle?` or `TV Box: Record?`. With `ask: Power`, both `On` and `Off` ask. With `ask: On`, a light asks before `Brighter` and each colour too, when that key turns it on. The card comes for these two as well:
 
 - **The `Off` of a room,** when it turns off a thing with `ask: Off`.
 - **An activity,** when one of its steps is such a key. Orac does not see the steps that are in a hub, so it does not ask for those.

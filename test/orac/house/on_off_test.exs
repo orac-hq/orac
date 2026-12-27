@@ -600,6 +600,28 @@ defmodule Orac.House.OnOffTest do
       assert "light.barn_reading_lamp" in gets.(:power_off)
     end
 
+    # A push turns the coffee machine off then. The lamp comes on with Brighter and with a colour.
+    test "invariant: a group that asks before its On turns nothing in it on by another key without a yes" do
+      group = "type: group\ndevices: reading-lamp, coffee-machine\nask: On"
+      [barn] = barn(%{"home/The Barn/evening.device" => group})
+      coffee = %{"switch.barn_coffee_machine" => %{}}
+      wake = [:power_on, :brightness_up, :colour_red]
+
+      off = barn_with(coffee)
+      assert wake -- device(off, @evening, barn).asks == []
+
+      for key <- wake,
+          do: assert({key, State.key(off, barn, @evening, key)} == {key, {:error, :asks}})
+
+      assert State.key(off, barn, @evening, :brightness_down) == {:error, :no_answer}
+
+      on = barn_with(Map.put(coffee, "light.barn_reading_lamp", %{"brightness" => 153}))
+      assert device(on, @evening, barn).asks == []
+
+      assert [{"light.barn_reading_lamp", "turn_on", _brighter}] =
+               sent(on, @evening, barn, :brightness_up)
+    end
+
     test "invariant: with Power after ask, the group leaves the thing alone both ways" do
       [barn] = barn(%{"home/The Barn/reading-lamp.device" => lamp("ask: Power")})
       on = barn_with(%{"light.barn_reading_lamp" => %{}})

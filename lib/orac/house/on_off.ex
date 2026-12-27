@@ -337,11 +337,11 @@ defmodule Orac.House.OnOff do
       Type.asks_first?(thing.type, key) and
         last_push(thing, known) != {:changing, key == :power_on}
 
-  # Any other key turns a light on that is off.
+  # Any other key can turn a light on too.
   defp file_asks?(thing, key, known),
     do:
       Type.asks_first?(thing.type, key) or
-        (not any_on?(thing, known) and file_asks?(thing, :power_on, known))
+        (Type.asks_first?(thing.type, :power_on) and lights_up?(key, thing, known))
 
   # A heater is a switch too, but its type says what it is.
   defp plain?(%{is: is, never_asks?: never_asks?}),
@@ -571,25 +571,38 @@ defmodule Orac.House.OnOff do
     do: if(opens?(thing, known), do: {:error, :no_such_key}, else: toggle(thing, known))
 
   defp press(key, thing, known) when key in @levels do
-    with {:ok, parts} <- answering(key, thing, known) do
-      case {Enum.filter(parts, &lit?(&1, known)), key} do
-        {[], :brightness_down} ->
+    with {:ok, lights} <- lights(key, thing, known) do
+      case {Enum.any?(lights, &lit?(&1, known)), key} do
+        {false, :brightness_down} ->
           {:error, :no_answer}
 
-        {[], :brightness_up} ->
-          change(Enum.map(parts, &{&1, Light.lowest()}), :level, thing, known)
+        {false, :brightness_up} ->
+          change(Enum.map(lights, &{&1, Light.lowest()}), :level, thing, known)
 
-        {lit, key} ->
-          change(steps(lit, key, known), :level, thing, known)
+        {true, key} ->
+          change(steps(lights, key, known), :level, thing, known)
       end
     end
   end
 
   defp press(colour, thing, known) do
-    with {:ok, parts} <- answering(colour, thing, known) do
-      parts = with [] <- Enum.filter(parts, &lit?(&1, known)), do: parts
-      others = Enum.reject(parts, &(colour(&1, known) == colour))
+    with {:ok, lights} <- lights(colour, thing, known) do
+      others = Enum.reject(lights, &(colour(&1, known) == colour))
       change(Enum.map(others, &{&1, colour}), :colour, thing, known)
+    end
+  end
+
+  # The lights that get a key for a level or a colour: those that are on, or each one while none is.
+  defp lights(key, thing, known) do
+    with {:ok, parts} <- answering(key, thing, known),
+         do: {:ok, with([] <- Enum.filter(parts, &lit?(&1, known)), do: parts)}
+  end
+
+  # Whether such a key turns a light on. While Home Assistant only guesses that one is on, it can.
+  defp lights_up?(key, thing, known) do
+    case lights(key, thing, known) do
+      {:ok, lights} -> not Enum.all?(lights, &surely_lit?(&1, known))
+      {:error, _no_light_gets_it} -> false
     end
   end
 
@@ -621,6 +634,13 @@ defmodule Orac.House.OnOff do
     case Wanted.on_its_way(known.wanted, part.entity) do
       nil -> report(part, known).state == "on"
       %{on?: on?} -> on? != false
+    end
+  end
+
+  defp surely_lit?(part, known) do
+    case Wanted.on_its_way(known.wanted, part.entity) do
+      %{on?: on?} when on? != nil -> on?
+      _none_or_a_level -> says(part, known) == :on
     end
   end
 
