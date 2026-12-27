@@ -22,6 +22,8 @@ defmodule Orac.Chat.Order.AlarmTest do
   @friday %{"day" => "friday"}
   @each_friday %{"every" => ["friday"]}
   @each_weekday %{"every" => @weekdays}
+  @from_monday_on Map.put(@each_weekday, "first_day", "monday")
+  @only_on_fridays Map.put(@each_friday, "only", true)
 
   # What Claude can want of an alarm, for a few times, days and rooms.
   @wishes for {what, times} <- %{
@@ -38,7 +40,15 @@ defmodule Orac.Chat.Order.AlarmTest do
                 "snooze" => [%{}]
               },
               time <- times,
-              day <- [@no_day, @tomorrow, @friday, @each_friday, @each_weekday],
+              day <- [
+                @no_day,
+                @tomorrow,
+                @friday,
+                @each_friday,
+                @each_weekday,
+                @from_monday_on,
+                @only_on_fridays
+              ],
               room <- [nil, @barn, "home/the-loft"],
               do: %{"do" => what, "room" => room} |> Map.merge(time) |> Map.merge(day)
 
@@ -77,6 +87,7 @@ defmodule Orac.Chat.Order.AlarmTest do
           {"Change my alarm to eight", here.(["change to 08:00"])},
           {"Change my alarm to eight in the evening", here.(["change to 20:00"])},
           {"Change my alarm to 8 am tomorrow", here.(["change to 08:00 tomorrow"])},
+          {"Change my alarm to 8 am on Fridays", here.(["change to 08:00 each friday"])},
           {"Change my alarm from 7 am to 8 am", here.(["change 07:00 to 08:00"])},
           {"Change my alarm from 7 am to 8 pm", here.(["change 07:00 to 20:00"])},
           {"Move my seven o'clock alarm to eight in the loft",
@@ -621,6 +632,8 @@ defmodule Orac.Chat.Order.AlarmTest do
   defp clock(time), do: Calendar.strftime(time, "%H:%M")
   defp room("home/the-" <> name), do: name
 
+  defp day(%{from: 1} = wish), do: day(%{wish | from: nil}) <> " from monday on"
+  defp day(%{only: true} = wish), do: day(%{wish | only: nil}) <> " only"
   defp day(%{day: nil, each: []}), do: nil
   defp day(%{day: :tomorrow}), do: "tomorrow"
   defp day(%{day: 5}), do: "friday"
