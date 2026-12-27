@@ -175,6 +175,34 @@ defmodule Orac.House.LightsTest do
       assert [%{service: "light.turn_on"}] = sent()
     end
 
+    # Orac counts the next step from the level that a person wants, and not from the one that the light had.
+    test "success: a wish that waited has the whole time from the moment at which it goes out", %{
+      test: test
+    } do
+      house = barn_house(test, answers: :by_hand)
+      switches(house, "light.barn_ceiling", "on", %{"brightness" => 128})
+      tap(house, @ceiling, :brightness_up)
+      pass(house, 500)
+      tap(house, @ceiling, :brightness_up)
+      pass(house, @light_answer - 500)
+      assert levels(sent()) == [60, 70]
+      pass(house, @light_answer - 1)
+      assert device(house, @ceiling).levels == %{brightness: 70}
+      tap(house, @ceiling, :brightness_up)
+      pass(house, 1)
+      assert levels(sent()) == [80]
+    end
+
+    test "failure: a wish with no answer ends, and the light shows what it says", %{test: test} do
+      house = barn_house(test, answers: :by_hand)
+      switches(house, "light.barn_ceiling", "on", %{"brightness" => 128})
+      for _step <- 1..2, do: tap(house, @ceiling, :brightness_up)
+      pass(house, 2 * @light_answer - 1)
+      assert device(house, @ceiling).levels == %{brightness: 70}
+      pass(house, 1)
+      assert device(house, @ceiling).levels == %{brightness: 50}
+    end
+
     @tag :capture_log
     test "failure: when a light refuses an older action, its tile waits for the newer one", %{
       test: test

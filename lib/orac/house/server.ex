@@ -673,11 +673,14 @@ defmodule Orac.House.Server do
     end
   end
 
-  # What waited goes out now, if anything did.
+  # What waited goes out now, if anything did. Only now can the light begin to answer it.
   defp next_for_light(state, entity) do
     case Map.pop!(state.lights, entity) do
-      {%{next: nil}, lights} -> %{state | lights: lights}
-      {%{next: {action, askers}}, _lights} -> goes_to_light(state, action, askers)
+      {%{next: nil}, lights} ->
+        %{state | lights: lights}
+
+      {%{next: {action, askers}}, _lights} ->
+        state |> wait_anew({:wanted, entity}) |> goes_to_light(action, askers)
     end
   end
 
@@ -813,11 +816,24 @@ defmodule Orac.House.Server do
   defp deadlines(state, house) do
     before = State.waits(state.house)
 
-    for {entity, wait} <- State.waits(house), wait != before[entity], into: state.deadlines do
-      deadline = make_ref()
-      state.clock.({:deadline, entity, deadline}, patience(wait, state.timing))
-      {entity, deadline}
+    for {about, wait} <- State.waits(house),
+        wait != before[about],
+        into: state.deadlines,
+        do: {about, new_deadline(state, about, wait)}
+  end
+
+  # The time of a wait that goes on begins again.
+  defp wait_anew(state, about) do
+    case State.waits(state.house) do
+      %{^about => wait} -> put_in(state.deadlines[about], new_deadline(state, about, wait))
+      _it_ended -> state
     end
+  end
+
+  defp new_deadline(state, about, wait) do
+    deadline = make_ref()
+    state.clock.({:deadline, about, deadline}, patience(wait, state.timing))
+    deadline
   end
 
   defp patience({:off, _times}, timing), do: timing.long_off
