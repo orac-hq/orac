@@ -109,4 +109,8 @@ defmodule Orac.House.Device do
           chosen: [Key.t()],
           off_at: NaiveDateTime.t() | nil
         }
+
+  @doc "Whether a push on its tile turns it on and off, also when that asks a person first."
+  @spec switch?(t()) :: boolean()
+  def switch?(%__MODULE__{push: push}), do: push in [:acts, :asks]
 end

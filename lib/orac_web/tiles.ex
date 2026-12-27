@@ -105,7 +105,7 @@ defmodule OracWeb.Tiles do
   def switch?(%__MODULE__{thing: thing}), do: acts?(thing)
   def switch?({:unknown, _word}), do: false
 
-  defp acts?(%Device{push: push}), do: push in [:acts, :asks]
+  defp acts?(%Device{} = device), do: Device.switch?(device)
   defp acts?(%Tile{}), do: false
 
   @doc """

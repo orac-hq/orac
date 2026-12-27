@@ -42,7 +42,7 @@ defmodule OracWeb.AppKeys do
   end
 
   defp pushes?(%Tile{}), do: true
-  defp pushes?(%Device{push: push}), do: push in [:acts, :asks]
+  defp pushes?(%Device{} = device), do: Device.switch?(device)
 
   @doc """
   A push on the key with this id.
