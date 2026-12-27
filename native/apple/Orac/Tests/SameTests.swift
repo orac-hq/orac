@@ -225,10 +225,26 @@ final class SameTests: XCTestCase {
     ]
     for (name, colour) in colours {
       let parts = try XCTUnwrap(colour.usingColorSpace(.sRGB))
-      let hex = [parts.redComponent, parts.greenComponent, parts.blueComponent]
-        .map { String(format: "%02x", Int(($0 * 255).rounded())) }.joined()
+      let hex = hex([parts.redComponent, parts.greenComponent, parts.blueComponent])
       XCTAssertTrue(css.contains("--color-\(name): #\(hex);"), "\(name) is #\(hex) here")
     }
+  }
+
+  private func hex(_ parts: [CGFloat]) -> String {
+    parts.map { String(format: "%02x", Int(($0 * 255).rounded())) }.joined()
+  }
+
+  func testTheIconOfTheAppHasTheGroundOfTheIconOfThePages() throws {
+    struct Icon: Decodable {
+      struct Fill: Decodable { let solid: String }
+      let fill: Fill
+    }
+    let file = try Data(text("native/apple/Orac/App/AppIcon.icon/icon.json").utf8)
+    let fill = try JSONDecoder().decode(Icon.self, from: file).fill.solid
+    // For example "srgb:1.00000,1.00000,1.00000,1.00000". The last one is how much covers.
+    let parts = fill.split(separator: /[:,]/).compactMap { Double($0).map { CGFloat($0) } }
+    let ground = ##"<rect width="36" height="36" fill="#\##(hex(parts.dropLast()))"/>"##
+    XCTAssertTrue(try text("priv/static/images/icon.svg").contains(ground), ground)
   }
 
   func testTheIconOfTheAppIsTheIconOfThePages() throws {
