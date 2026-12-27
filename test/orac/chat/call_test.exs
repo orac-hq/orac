@@ -158,16 +158,17 @@ defmodule Orac.Chat.CallTest do
 
   # A web page can hold an order for Claude that no person sees.
   test "invariant: after a search, each push and each press asks first, also in the room of the person",
-       %{rooms: [barn] = rooms} do
-    louder = press(["volume_up"], rooms)
-    look = look(%{}, rooms)
+       %{rooms: [barn]} do
+    rooms = [%{barn | tiles: [%Tile{id: "home/barn/films", name: "Watch Films", state: :off}]}]
 
-    for medium <- [:page, :voice] do
-      person = {medium, barn.id}
-      refute Call.asks?(louder, person)
-      assert Call.asks?(%{louder | after_search?: true}, person)
-      refute Call.asks?(%{louder | after_search?: true, yes?: true}, person)
-      refute Call.asks?(%{look | after_search?: true}, person)
+    for medium <- [:page, :voice], person = {medium, barn.id} do
+      for call <- [push("films", rooms), press(["volume_up"], rooms)] do
+        refute Call.asks?(call, person)
+        assert Call.asks?(%{call | after_search?: true}, person)
+        refute Call.asks?(%{call | after_search?: true, yes?: true}, person)
+      end
+
+      refute Call.asks?(%{look(%{}, rooms) | after_search?: true}, person)
     end
   end
 
