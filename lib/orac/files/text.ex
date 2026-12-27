@@ -34,6 +34,7 @@ defmodule Orac.Files.Text do
 
   @ends ["\r\n", "\n", "\r"]
   @no_colon "a colon is missing. A line is a word, a colon, a space and a value"
+  @take_out "take this line out"
 
   @doc "The lines of a text, and the wrong ones."
   @spec read(String.t()) :: {[line()], [wrong()]}
@@ -178,7 +179,7 @@ defmodule Orac.Files.Text do
           {:ok, word :: String.t() | nil, value :: String.t() | nil} | {:error, Fix.said()}
   def parts(line), do: line |> String.trim() |> trimmed()
 
-  defp trimmed("---"), do: {:error, "take this line out"}
+  defp trimmed("---"), do: {:error, @take_out}
   defp trimmed("-"), do: {:error, "write a value after the dash"}
 
   defp trimmed("- " <> item) do
@@ -293,7 +294,7 @@ defmodule Orac.Files.Text do
       under?(look, state.lost) ->
         state
 
-      look[:error] == "take this line out" and state == %{lines: [], wrong: [], lost: nil} ->
+      look[:error] == @take_out and state == %{lines: [], wrong: [], lost: nil} ->
         state
 
       look.indent == 0 and not look.item? ->
