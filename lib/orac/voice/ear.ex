@@ -44,10 +44,9 @@ defmodule Orac.Voice.Ear do
   # All times are in steps. The end of the wake word can be in the first ones, and it is no word of the command.
   @wake_word 30
 
-  # For so long it has to be quiet before the ear asks for the words early. That helps when they come in at most so many
-  # milliseconds, because then they are there before it has been quiet for long enough.
+  # For so long it has to be quiet before the ear asks for the words early. That only helps when they are there before it has been
+  # quiet for long enough (`Orac.Voice.Loudness.quiet/0`).
   @early 30
-  @soon 600
 
   # So much quiet goes behind the sound of a request: 1.5 seconds. With it, Whisper hears softer words, and beside a television
   # these are the wrong ones.
@@ -282,7 +281,9 @@ defmodule Orac.Voice.Ear do
   defp whole?(%{question: %{at: at}} = ear),
     do: Loudness.still_for(ear.loudness) >= ear.steps - at
 
-  defp quick?(%{takes: time}), do: is_integer(time) and time <= @soon
+  # The time is in milliseconds, and one step is 10 of them.
+  defp quick?(%{takes: time}),
+    do: is_integer(time) and time <= (Loudness.quiet() - @early) * 10
 
   defp quiet(ear) do
     cond do

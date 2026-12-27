@@ -38,6 +38,14 @@ defmodule Orac.Voice.EarTest do
       end
     end
 
+    test "invariant: one that is not done before it has been quiet for long enough gets no early request" do
+      sound = quiet(0.5) <> speech(1) <> quiet(3)
+      asked_at = fn takes -> [takes: takes] |> quick() |> asks_after(sound) |> elem(1) end
+      {early, late} = {asked_at.(0), asked_at.(8_000)}
+      between = round((late - early) * 1_000)
+      assert {asked_at.(between), asked_at.(between + 1)} == {early, late}
+    end
+
     test "success: a quick one gets no early request while it still works on the one before" do
       pauses = String.duplicate(speech(0.5) <> quiet(0.5), 4)
       {ear, [{1, _at, _sound}]} = until_asked(quick(), quiet(0.5) <> pauses)
