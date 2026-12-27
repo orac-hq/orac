@@ -305,6 +305,10 @@ extension Way {
     }
   }
 
+  /// The person has opened something of the app itself over the page. While the house is
+  /// silent, the page keeps the keyboard, so a person who writes there can go on.
+  var coversPage: Bool { isChoosing || camera != nil }
+
   /// After a No to Apple's question, the app cannot look. It says that a bit later,
   /// with the field.
   private var start: Silence { needsWords && isAllowed ? .looking : .starting }

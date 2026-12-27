@@ -36,7 +36,7 @@ struct HouseView: View {
     .onChange(of: way.silence == nil && way.camera == nil, initial: true) {
       if $1 { way.pages.takeKeyboard() }
     }
-    .onChange(of: way.camera == nil) { if !$1 { way.pages.giveKeyboardBack() } }
+    .onChange(of: way.coversPage) { if $1 { way.pages.giveKeyboardBack() } }
     .onChange(of: way.silence?.alert) { if let words = $1 { VoiceOver.say(words) } }
     // The Action button works also while the app is in front.
     .onChange(of: way.questions.waiting) { way.askPage() }

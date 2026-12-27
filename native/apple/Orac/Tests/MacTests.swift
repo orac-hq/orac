@@ -6,26 +6,15 @@ import XCTest
 /// The app's window on a Mac, with a made-up Orac. The person at this Mac never
 /// sees it, and it never takes their keyboard.
 @MainActor
-final class MacTests: XCTestCase {
-  /// A page that hears what a person does.
-  private static let page = MadeUpOrac.Answer.page(
-    """
-    <script>
-      window.heard = []
-      addEventListener("keydown", ({code}) => heard.push(code))
-      addEventListener("click", () => heard.push("click"))
-      webkit.messageHandlers.orac.postMessage({word: "ready"})
-    </script>
-    """)
-
+final class MacTests: MadeUpWayTests {
   private var window = NSWindow()
-  private let pages = Pages()
+  private lazy var wayHome = way()
+  private var pages: Pages { wayHome.pages }
 
   override func setUp() async throws {
-    let orac = try MadeUpOrac(Self.page)
-    addTeardownBlock { orac.stop() }
-    let memory = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
-    let way = Way(pages: pages, houses: Houses(memory: memory), nearby: MadeUpNearby())
+    try await super.setUp()
+    let home = try await place("home")
+    houses.opened(home.house)
     window = NSWindow(
       contentRect: .init(x: 0, y: 0, width: 800, height: 526),
       styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -34,9 +23,16 @@ final class MacTests: XCTestCase {
     (window.alphaValue, window.ignoresMouseEvents) = (0, true)
     window.orderBack(nil)
     addTeardownBlock { @MainActor [window] in window.close() }
-    window.contentView = NSHostingView(rootView: HouseView(way: way))
-    way.open(typed: try await orac.start())
-    try await until("the page is there") { pages.stage == .open }
+    window.contentView = NSHostingView(rootView: HouseView(way: wayHome))
+    wayHome.wake()
+    try await untilOpen(home.house, in: wayHome)
+    try await pages.view.evaluateJavaScript(
+      """
+      window.heard = []
+      addEventListener("keydown", ({code}) => heard.push(code))
+      addEventListener("click", () => heard.push("click"))
+      null
+      """)
   }
 
   private func heard(_ words: [String]) async throws {
@@ -63,6 +59,16 @@ final class MacTests: XCTestCase {
     ]
     for (code, letter) in keys { try await push(code, letter) }
     try await heard(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Escape"])
+  }
+
+  /// Else the letters of an address push the keys of the remote behind the list.
+  func testThePageHearsNoKeyWhileTheListOfTheHousesIsOverIt() async throws {
+    try await until("the page has the keyboard") { window.firstResponder === pages.view }
+    wayHome.showList()
+    try await until("the page has given it back") { window.firstResponder !== pages.view }
+    wayHome.choose(try XCTUnwrap(wayHome.house))
+    try await push(36, NSCarriageReturnCharacter)
+    try await heard(["Enter"])
   }
 
   func testTabLeadsToEachKeyOfThePage() async throws {
