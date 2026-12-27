@@ -22,6 +22,14 @@ defmodule Orac.TestServer do
     SocketFile.address(scheme, file)
   end
 
+  @doc "A port of this computer that another program has, until the end of the test."
+  @spec taken_port() :: :inet.port_number()
+  def taken_port do
+    {:ok, other_program} = :gen_tcp.listen(0, ip: :loopback)
+    {:ok, port} = :inet.port(other_program)
+    port
+  end
+
   defp listen(plug, address) do
     options = [plug: plug, port: 0, ip: address, startup_log: false]
     ExUnit.Callbacks.start_supervised!({Bandit, options})

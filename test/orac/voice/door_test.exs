@@ -6,7 +6,7 @@ defmodule Orac.Voice.DoorTest do
   import Orac.TestInventory
   import Orac.TestSound
 
-  alias Orac.{Alarms, Files, SupervisorServer, TestPuck, Wyoming}
+  alias Orac.{Alarms, Files, SupervisorServer, TestPuck, TestServer, Wyoming}
   alias Orac.Voice.{Connection, Door, SpeechToText}
   alias ThousandIsland.Socket
 
@@ -418,9 +418,7 @@ defmodule Orac.Voice.DoorTest do
   end
 
   test "failure: when another program has the port, Orac runs without a voice, and says so" do
-    {:ok, socket} = :gen_tcp.listen(0, ip: {127, 0, 0, 1})
-    on_exit(fn -> :gen_tcp.close(socket) end)
-    {:ok, taken} = :inet.port(socket)
+    taken = TestServer.taken_port()
 
     log =
       capture_log(fn ->

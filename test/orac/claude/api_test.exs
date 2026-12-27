@@ -588,10 +588,7 @@ defmodule Orac.Claude.ApiTest do
     end
 
     test "failure: where nobody answers, there is no internet", %{claude: claude} do
-      {:ok, socket} = :gen_tcp.listen(0, ip: :loopback)
-      {:ok, port} = :inet.port(socket)
-      :ok = :gen_tcp.close(socket)
-      ask(claude, url: "http://127.0.0.1:#{port}/v1/messages")
+      ask(claude, url: "http://127.0.0.1:1/v1/messages")
       assert_receive {:answer, {:error, :no_internet}}
       assert today(claude) == 0
     end

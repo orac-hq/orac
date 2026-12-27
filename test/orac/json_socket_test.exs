@@ -87,11 +87,8 @@ defmodule Orac.JsonSocketTest do
     end
 
     test "failure: is not there gives the reason" do
-      {:ok, door} = :gen_tcp.listen(0, ip: :loopback)
-      {:ok, port} = :inet.port(door)
-      :gen_tcp.close(door)
       closed = %Mint.TransportError{reason: :econnrefused}
-      assert JsonSocket.start_link("ws://127.0.0.1:#{port}/", @patience) == {:error, closed}
+      assert JsonSocket.start_link("ws://127.0.0.1:1/", @patience) == {:error, closed}
     end
 
     test "failure: says nothing holds the caller only for a while" do
