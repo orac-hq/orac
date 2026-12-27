@@ -1,6 +1,8 @@
 defmodule OracWeb.PersonTest do
   use ExUnit.Case, async: true
 
+  import Orac.HomeAssistantServer, only: [anna: 1]
+
   alias OracWeb.Person
 
   @anna %{id: "anna", administrator?: true}
@@ -52,16 +54,14 @@ defmodule OracWeb.PersonTest do
   end
 
   describe "at a change" do
-    # What Home Assistant says of Anna.
-    defp now(person, words) do
-      anna = Map.merge(%{"id" => "anna", "is_owner" => false, "is_active" => true}, words)
-      Person.now(person, fn "config/auth/list", %{} -> {:ok, [anna]} end)
-    end
+    # Home Assistant has Anna in this group.
+    defp now(person, group),
+      do: Person.now(person, fn "config/auth/list", %{} -> {:ok, [anna(group)]} end)
 
     test "success: the right is the one that Home Assistant knows now" do
       nobody = %{@anna | administrator?: false}
-      assert now(@anna, %{"group_ids" => ["system-users"]}) == {:ok, nobody}
-      assert now(nobody, %{"group_ids" => ["system-admin"]}) == {:ok, @anna}
+      assert now(@anna, "system-users") == {:ok, nobody}
+      assert now(nobody, "system-admin") == {:ok, @anna}
     end
 
     test "failure: without its answer, nobody has the right" do

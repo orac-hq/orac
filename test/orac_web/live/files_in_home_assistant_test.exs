@@ -2,6 +2,7 @@ defmodule OracWeb.FilesInHomeAssistantTest do
   # Only one test module at a time can start the door inside Home Assistant.
   use OracWeb.ConnCase, async: false
 
+  import Orac.HomeAssistantServer, only: [anna: 1]
   import Orac.TestFolder
   import Orac.TestInventory, only: [thing: 3]
   import OracWeb.TestSidebar, only: [through_home_assistant: 2]
@@ -38,10 +39,6 @@ defmodule OracWeb.FilesInHomeAssistantTest do
     page
   end
 
-  defp anna(group),
-    do:
-      {:ok, [%{"id" => "anna", "is_owner" => false, "is_active" => true, "group_ids" => [group]}]}
-
   defp save(page, text) do
     page |> element(".file-text") |> render_hook("type", %{path: @lamp, text: text})
     page |> element("#save") |> render_click()
@@ -53,7 +50,7 @@ defmodule OracWeb.FilesInHomeAssistantTest do
   end
 
   test "success: an administrator changes a file", %{conn: conn, folder: folder} do
-    page = open(conn, anna("system-admin"))
+    page = open(conn, {:ok, [anna("system-admin")]})
     save(page, "type: light\n")
     assert TestFiles.on_the_disk(folder) == %{@lamp => "type: light\n"}
     delete(page)
@@ -62,7 +59,7 @@ defmodule OracWeb.FilesInHomeAssistantTest do
   end
 
   test "failure: a right that somebody has taken away is gone at the next change", context do
-    page = open(context.conn, anna("system-users"))
+    page = open(context.conn, {:ok, [anna("system-users")]})
 
     for change <- [&save(&1, "type: light\n"), &delete/1] do
       change.(page)
@@ -75,7 +72,7 @@ defmodule OracWeb.FilesInHomeAssistantTest do
   test "failure: without the right of now, nobody moves a thing to its other room", context do
     areas = [{"loft", "Loft"}, {"attic", "Attic"}]
     TestFiles.hear(context.files, areas, [thing("light.loft", "Lamp", "attic")])
-    page = open(context.conn, anna("system-users"), "")
+    page = open(context.conn, {:ok, [anna("system-users")]}, "")
     question = ~s([id="difference-#{@lamp}"])
     page |> element(question <> " button", "Home Assistant") |> render_click()
     assert has_element?(page, question, "You are no longer an administrator of Home Assistant.")
@@ -86,7 +83,8 @@ defmodule OracWeb.FilesInHomeAssistantTest do
        context do
     %{conn: conn, tmp_dir: texts, house: house} = context
     TestHouse.set_up_the_cellar(house)
-    page = conn |> init_test_session(%{"texts" => texts}) |> open(anna("system-users"), "")
+    conn = init_test_session(conn, %{"texts" => texts})
+    page = open(conn, {:ok, [anna("system-users")]}, "")
     page |> element("#kept-texts button", "Done") |> render_click()
     words = "You are no longer an administrator of Home Assistant."
     assert has_element?(page, "#kept-texts", words)
