@@ -1233,7 +1233,7 @@ defmodule Orac.Chat.Server do
       taken: 0,
       out: [],
       line: nil,
-      level: level(state, call)
+      level: Call.level(call, state.rooms)
     })
   end
 
@@ -1251,7 +1251,7 @@ defmodule Orac.Chat.Server do
         ask_person(state, call)
 
       {:error, reason} ->
-        if comes?(state, call, reason) and can_wait?(state),
+        if Call.comes?(call, reason, state.rooms) and can_wait?(state),
           do: wait_for_key(state, press),
           else: end_press(state, press, {:refused, reason})
     end
@@ -1264,20 +1264,6 @@ defmodule Orac.Chat.Server do
   end
 
   defp show_press(state, press), do: {%{state | step: {:press, press}}, press}
-
-  # A key that does not work yet, but that comes when what starts in the room is there. A light that does not answer has
-  # nothing to do with that. An activity whose player is away does not start.
-  defp comes?(_state, _call, :changing), do: true
-  defp comes?(_state, %{device: %{state: now}}, _reason) when now != nil, do: false
-
-  defp comes?(state, call, :no_answer) do
-    %{remote: remote, tiles: tiles} = room = room(state, call.room.id)
-
-    room.answering? and remote != nil and
-      Enum.any?(tiles, &(&1.id == remote.id and &1.answering?))
-  end
-
-  defp comes?(_state, _call, _reason), do: false
 
   # What comes behind this key can need somebody who listens.
   defp can_wait?(%{medium: :page}), do: true
@@ -1362,15 +1348,6 @@ defmodule Orac.Chat.Server do
     case Enum.find(room(state, room_id).tiles, &(&1.id == tile_id)) do
       nil -> :failed
       tile -> tile.state
-    end
-  end
-
-  # The level before the keys, for a call that changes the sound.
-  defp level(state, %{keys: keys, room: %{id: id}}) do
-    case {Enum.any?(keys, &(&1 in House.Key.sound())), room(state, id).volume} do
-      {false, _volume} -> nil
-      {true, nil} -> :unknown
-      {true, %{level: level}} -> level
     end
   end
 

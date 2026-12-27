@@ -1371,6 +1371,45 @@ defmodule Orac.Chat.CallTest do
     assert Call.in_order([off, lamp], {:page, nil}) == [off, lamp]
   end
 
+  describe "the keys of a call in its room" do
+    setup do
+      film = %{id: "home/den/film", answering?: true}
+      den = %{id: "home/den", answering?: true, remote: film, tiles: [film], volume: %{level: 30}}
+      %{den: den, up: %Call{id: "call", act: :press, room: den, keys: [:up]}}
+    end
+
+    test "success: one that does not work yet still comes when what starts there answers", context do
+      %{den: den, up: up} = context
+      away = %{den.remote | answering?: false}
+
+      for {why, now, comes?} <- [
+            {:changing, [den], true},
+            {:changing, [], true},
+            {:no_answer, [den], true},
+            {:no_answer, [%{den | answering?: false}], false},
+            {:no_answer, [%{den | remote: nil}], false},
+            {:no_answer, [%{den | tiles: [away]}], false},
+            {:no_answer, [], false},
+            {:nothing_runs, [den], false}
+          ],
+          do: assert({why, now, Call.comes?(up, why, now)} == {why, now, comes?})
+    end
+
+    test "success: a TV can still start, and a light that does not answer cannot", context do
+      %{den: den, up: up} = context
+      of = &%{up | device: %{state: &1}}
+      assert Call.comes?(of.(nil), :no_answer, [den])
+      refute Call.comes?(of.(:no_answer), :no_answer, [den])
+    end
+
+    test "success: the level counts only for the keys of the sound", %{den: den, up: up} do
+      louder = %{up | keys: [:up, :volume_up]}
+      silent = %{den | volume: nil}
+      assert {Call.level(up, [den]), Call.level(louder, [den])} == {nil, 30}
+      assert {Call.level(louder, [silent]), Call.level(louder, [])} == {:unknown, :unknown}
+    end
+  end
+
   describe "a light, a plug and a group" do
     # A push on their tiles asks nobody either. A file can say something else, eg for a freezer.
     test "success: they go off with no question, unless their file says so" do

@@ -10,7 +10,7 @@ defmodule Orac.Chat.Call do
   the person is. Nothing else in the chat decides that.
   """
 
-  alias Orac.{Alarms, Timers}
+  alias Orac.{Alarms, House, Timers}
   alias Orac.Chat.{AlarmCall, Tomorrow}
   alias Orac.House.{Device, Key, Room, State, Tile, TypedText}
 
@@ -390,6 +390,39 @@ defmodule Orac.Chat.Call do
 
   defp in_room(rooms, id, what),
     do: Enum.find_value(rooms, [], &if(&1.id == id, do: Map.fetch!(&1, what)))
+
+  @doc """
+  Whether a key of the call that does not work yet still comes, because what starts in the room needs a moment. `why` is what the house
+  says of the key.
+
+  A light that does not answer has nothing to do with that. An activity whose player is away does not start.
+  """
+  @spec comes?(t(), why :: House.refusal(), [Room.t()]) :: boolean()
+  def comes?(_call, :changing, _rooms), do: true
+  def comes?(%{device: %{state: now}}, _why, _rooms) when now != nil, do: false
+
+  def comes?(%{room: %{id: id}}, :no_answer, rooms) do
+    case Enum.find(rooms, &(&1.id == id)) do
+      %{answering?: true, remote: %{id: runs}, tiles: tiles} ->
+        Enum.any?(tiles, &(&1.id == runs and &1.answering?))
+
+      _nothing_starts_there ->
+        false
+    end
+  end
+
+  def comes?(_call, _why, _rooms), do: false
+
+  @doc "The level of the sound before the keys of this call, or `:unknown`. It is `nil` when none of them changes it."
+  @spec level(t(), [Room.t()]) :: 0..100 | :unknown | nil
+  def level(%{keys: keys, room: %{id: id}}, rooms) do
+    if Enum.any?(keys, &(&1 in Key.sound())) do
+      case Enum.find(rooms, &(&1.id == id)) do
+        %{volume: %{level: level}} -> level
+        _nobody_knows_it -> :unknown
+      end
+    end
+  end
 
   @doc """
   The calls of this person in the order in which to do them.
