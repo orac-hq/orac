@@ -170,10 +170,40 @@ final class SameTests: XCTestCase {
   /// The page of a camera is the app's own, and it looks as those of the house do.
   func testTheAppHasTheSizesOfThePages() throws {
     let css = try text("assets/css/app.css").filter { !$0.isWhitespace }
-    for rule in [
-      "clamp(11px,min(100vw/24.375,100dvh/40.5),19px)",
-      "clamp(10px,min(100vw/40,100dvh/30,(100dvh-var(--inset-bottom))/29.375),24px)",
-    ] { XCTAssertTrue(css.contains("font-size:\(rule);"), rule) }
+    let number = #"([\d.]+)"#
+    let narrow = try numbers(
+      in: css,
+      #"html\{[^}]*font-size:clamp\(\#(number)px,min\(100vw/\#(number),"#
+        + #"100dvh/\#(number)\),\#(number)px\);"#)
+    let wide = try numbers(
+      in: css,
+      #"@media\(width>=\#(number)px\)\{html\{font-size:clamp\(\#(number)px,"#
+        + #"min\(100vw/\#(number),100dvh/\#(number),\(100dvh-var\(--inset-bottom\)\)/"#
+        + #"\#(number)\),\#(number)px\);"#)
+
+    let (from, bar) = (wide[0], CGFloat(20))
+    func rem(_ width: CGFloat, _ height: CGFloat, bar: CGFloat = 0) -> CGFloat {
+      let edges = EdgeInsets(top: 0, leading: 0, bottom: bar, trailing: 0)
+      return CameraPlan(CGSize(width: width, height: height), edges: edges, hasKey: true).rem
+    }
+    func same(_ rem: CGFloat, _ css: CGFloat) { XCTAssertEqual(rem, css, accuracy: 0.001) }
+    // One size of the window for each number of the two rules.
+    same(rem(100, 5000), narrow[0])
+    same(rem(16 * narrow[1], 5000), 16)
+    same(rem(from - 1, 16 * narrow[2]), 16)
+    same(rem(from - 1, 5000), narrow[3])
+    same(rem(from, 100), wide[1])
+    same(rem(16 * wide[2], 5000), 16)
+    same(rem(5000, 11 * wide[3]), 11)
+    same(rem(5000, 16 * wide[4] + bar, bar: bar), 16)
+    same(rem(5000, 5000), wide[5])
+  }
+
+  private func numbers(in text: String, _ pattern: String) throws -> [CGFloat] {
+    let found = try XCTUnwrap(text.firstMatch(of: Regex(pattern)), pattern)
+    return try found.output.dropFirst().map {
+      CGFloat(try XCTUnwrap(Double(try XCTUnwrap($0.substring))))
+    }
   }
 
   func testTheAppHasTheSignsOfThePages() throws {
