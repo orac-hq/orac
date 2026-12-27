@@ -51,6 +51,10 @@ defmodule Orac.Voice.DoorTest do
       assert %{"name" => "Orac", "installed" => true, "requires_external_vad" => false} = ear
       assert [%{"name" => "Orac", "installed" => true, "languages" => ["en"]}] = ear["models"]
 
+      # Home Assistant makes nothing louder before Orac hears it, and takes no noise away.
+      assert %{"prefers_auto_gain_enabled" => false, "prefers_noise_reduction_enabled" => false} =
+               ear
+
       for part <- [orac, ear] ++ orac["models"] ++ ear["models"],
           do: assert(%{"attribution" => %{"name" => _, "url" => "https://" <> _}} = part)
     end
