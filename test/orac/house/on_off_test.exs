@@ -305,7 +305,7 @@ defmodule Orac.House.OnOffTest do
 
     test "success: its tile says until when it stays on, by the clock of the house" do
       state = with_time(["switch.barn_blanket"])
-      assert device(state, @blanket, timed()).off_at == by_the_clock({20, 30, 0})
+      assert device(state, @blanket, timed()).off_at == by_the_clock(after_minutes(90))
       assert device(state, @heater, timed()).off_at == nil
       off = hear(state, "switch.barn_blanket", since("off", 45))
       assert device(off, @blanket, timed()).off_at == nil
@@ -313,8 +313,8 @@ defmodule Orac.House.OnOffTest do
 
     test "success: the shorter time counts, of the thing and of a group with it" do
       state = with_time(["switch.barn_heater", "switch.barn_blanket"])
-      assert device(state, @heater, timed()).off_at == by_the_clock({19, 30, 0})
-      assert device(state, @warm, timed()).off_at == by_the_clock({19, 30, 0})
+      assert device(state, @heater, timed()).off_at == by_the_clock(after_minutes(30))
+      assert device(state, @warm, timed()).off_at == by_the_clock(after_minutes(30))
     end
 
     test "success: a group says when its last thing goes off, if each one that is on has a time" do
@@ -322,7 +322,7 @@ defmodule Orac.House.OnOffTest do
       [barn] = barn(Map.put(@with_time, "home/The Barn/heat.device", heat))
       heat = "home/the-barn/heat"
       state = with_time(["switch.barn_heater", "switch.barn_blanket"])
-      assert device(state, heat, barn).off_at == by_the_clock({20, 30, 0})
+      assert device(state, heat, barn).off_at == by_the_clock(after_minutes(90))
       with_coffee = turns(state, "switch.barn_coffee_machine")
       assert device(with_coffee, heat, barn).off_at == nil
     end
@@ -338,7 +338,7 @@ defmodule Orac.House.OnOffTest do
       heater = "type: heater\nentity: switch.barn_heater\nask: On"
       [barn] = barn(Map.put(@with_time, "home/The Barn/heater.device", heater))
       state = with_time(["switch.barn_heater"])
-      assert device(state, @heater, barn).off_at == by_the_clock({19, 30, 0})
+      assert device(state, @heater, barn).off_at == by_the_clock(after_minutes(30))
     end
 
     test "success: at the end of its time, each thing goes off once, whoever turned it on" do
@@ -415,7 +415,7 @@ defmodule Orac.House.OnOffTest do
             state |> miss("switch.barn_blanket") |> says([since("on", 40)])
           ] do
         assert State.next_off(back, [timed()]) == after_minutes(90)
-        assert device(back, @blanket, timed()).off_at == by_the_clock({20, 30, 0})
+        assert device(back, @blanket, timed()).off_at == by_the_clock(after_minutes(90))
       end
     end
 
@@ -488,13 +488,6 @@ defmodule Orac.House.OnOffTest do
       do: %{state: state, attributes: %{}, since: after_minutes(minutes)}
 
     defp after_minutes(minutes), do: DateTime.add(@on_since, minutes, :minute)
-
-    # The computer of a test can have any time zone.
-    defp by_the_clock(time) do
-      {{2026, 2, 3}, time}
-      |> :calendar.universal_time_to_local_time()
-      |> NaiveDateTime.from_erl!()
-    end
   end
 
   describe "a group" do

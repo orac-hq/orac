@@ -20,7 +20,7 @@ defmodule Orac.HouseCase do
   use ExUnit.CaseTemplate
 
   alias Orac.{Files, House, TestClock}
-  alias Orac.House.{Plan, Server, TypedText}
+  alias Orac.House.{Plan, Server, Since, TypedText}
 
   @remote "remote.den"
   @speaker "media_player.den"
@@ -306,6 +306,26 @@ defmodule Orac.HouseCase do
     name
   end
 
+  @doc """
+  Orac ends, and it starts again with what it wrote down: since when each thing is on, and what is muted. It gives the name of that book,
+  for the option `:since` of the next house. The test needs a folder of its own.
+  """
+  def since_again(%{module: module, tmp_dir: folder}) do
+    for process <- [Server, Since], do: stop_supervised(process)
+    name = Module.concat(module, Since)
+    start_supervised!({Since, name: name, file: Path.join(folder, "on_since.json")})
+    name
+  end
+
+  @doc "What the clock of the house shows at this moment. The computer of a test can have any time zone."
+  def by_the_clock(moment) do
+    moment
+    |> DateTime.to_naive()
+    |> NaiveDateTime.to_erl()
+    |> :calendar.universal_time_to_local_time()
+    |> NaiveDateTime.from_erl!()
+  end
+
   @doc "Tells the house what Home Assistant says."
   def say(house, event), do: send(house, {:home_assistant, event})
 
@@ -346,6 +366,10 @@ defmodule Orac.HouseCase do
       0 -> []
     end
   end
+
+  @doc "Each action as its entity, and what this one gets: the command of a remote, or else the service."
+  def what_each_gets(actions),
+    do: for(action <- actions, do: {action.entity, action.data[:command] || action.service})
 
   @doc """
   What the house told this test that a device did not take, since the last time that the test asked: the target

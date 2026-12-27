@@ -4,7 +4,7 @@ defmodule Orac.House.SilenceTest do
   import Orac.TestInventory, only: [thing: 4]
 
   alias Orac.{Files, TestPuck}
-  alias Orac.House.{Plan, Server, Since}
+  alias Orac.House.{Plan, Server}
   alias OracWeb.TestHouse
 
   @longest_talk 180_000
@@ -529,38 +529,33 @@ defmodule Orac.House.SilenceTest do
     @describetag :tmp_dir
 
     test "success: Orac gives back what it has muted before it", context do
-      house = start_with_file(context)
+      house = start_again(context)
       :ok = silent(%{house: house})
-      house = start_with_file(context, plays(30, true))
+      house = start_again(context, plays(30, true))
       assert sound(house) == %{level: 30, muted?: false}
       assert after_a_while(house, @sound_again) == [sound: @speaker]
       assert says(house, @speaker, plays(30)) == []
 
-      house = start_with_file(context, plays(30, true))
+      house = start_again(context, plays(30, true))
       assert after_a_while(house, @longest_talk) == []
     end
 
     test "success: a speaker that has its sound by then hears nothing more", context do
-      house = start_with_file(context)
+      house = start_again(context)
       :ok = silent(%{house: house})
-      house = start_with_file(context)
+      house = start_again(context)
       assert after_a_while(house, @longest_talk) == []
     end
 
     test "invariant: a speaker that a person has muted stays muted", context do
-      house = start_with_file(context, plays(30, true))
+      house = start_again(context, plays(30, true))
       assert puck(house, "listening") == []
-      house = start_with_file(context, plays(30, true))
+      house = start_again(context, plays(30, true))
       assert after_a_while(house, @longest_talk) == []
     end
 
-    # Orac ends, and it starts again with what it wrote down.
-    defp start_with_file(%{test: test, tmp_dir: folder}, speaker \\ plays(30)) do
-      for process <- [Server, Since], do: stop_supervised(process)
-      name = Module.concat(__MODULE__, Since)
-      start_supervised!({Since, name: name, file: Path.join(folder, "on_since.json")})
-      start(test, since: name, speaker: speaker)
-    end
+    defp start_again(context, speaker \\ plays(30)),
+      do: start(context.test, since: since_again(context), speaker: speaker)
   end
 
   describe "the players that are silent for a voice device" do

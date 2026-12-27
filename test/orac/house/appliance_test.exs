@@ -318,7 +318,7 @@ defmodule Orac.House.ApplianceTest do
       off = heard(samsung_tv: "off", apple_tv: "off")
 
       assert {:ok, actions, asked} = State.push(off, snug(), "home/the-snug/watch-apple-tv")
-      assert short(actions) == [{"remote.snug_apple_tv", "wakeup"}]
+      assert what_each_gets(actions) == [{"remote.snug_apple_tv", "wakeup"}]
 
       awake = hear(asked, :apple_tv, "idle")
       on = hear(awake, :samsung_tv, "on")
@@ -332,7 +332,7 @@ defmodule Orac.House.ApplianceTest do
       {:ok, actions, asked} =
         State.push(heard(samsung_tv: "off", roku: "idle"), snug(), "home/the-snug/watch-roku")
 
-      assert short(actions) == [{"remote.snug_roku", "home"}]
+      assert what_each_gets(actions) == [{"remote.snug_roku", "home"}]
 
       assert tiles(room(hear(asked, :samsung_tv, "on"))) == %{"watch-roku" => :on, "off" => :off}
     end
@@ -357,9 +357,9 @@ defmodule Orac.House.ApplianceTest do
 
       on = hear(asked, :samsung_tv, "on", @can_be_turned_on)
       {:ok, off, _asked} = State.push(on, room, "home/the-snug/off")
-      assert short(start) == [{"remote.snug_apple_tv", "top_menu"}]
+      assert what_each_gets(start) == [{"remote.snug_apple_tv", "top_menu"}]
       assert tiles(State.room(on, room)) == %{"watch-apple-tv" => :on, "off" => :off}
-      assert short(off) == [{"media_player.snug_samsung_tv", "media_player.turn_off"}]
+      assert what_each_gets(off) == [{"media_player.snug_samsung_tv", "media_player.turn_off"}]
     end
 
     test "success: Home Assistant first connects to an Apple TV that it left alone at its start" do
@@ -369,15 +369,15 @@ defmodule Orac.House.ApplianceTest do
 
       {:ok, first, asked} = State.push(alone, snug(), "home/the-snug/watch-apple-tv")
       {second, _asked} = State.hear(asked, "remote.snug_apple_tv", %{off | state: "on"})
-      assert short(first) == [{"remote.snug_apple_tv", "remote.turn_on"}]
-      assert short(second) == [{"remote.snug_apple_tv", "wakeup"}]
+      assert what_each_gets(first) == [{"remote.snug_apple_tv", "remote.turn_on"}]
+      assert what_each_gets(second) == [{"remote.snug_apple_tv", "wakeup"}]
     end
 
     test "success: a Roku in standby takes that key too" do
       state = heard(samsung_tv: "off", roku: "off")
       {:ok, actions, asked} = State.push(state, snug(), "home/the-snug/watch-roku")
       awake = hear(asked, :samsung_tv, "on")
-      assert short(actions) == [{"remote.snug_roku", "home"}]
+      assert what_each_gets(actions) == [{"remote.snug_roku", "home"}]
       assert %{"watch-roku" => :changing} = tiles(room(awake))
       assert %{"watch-roku" => :on} = tiles(room(hear(awake, :roku, "idle")))
     end
@@ -393,7 +393,7 @@ defmodule Orac.House.ApplianceTest do
           ] do
         state = hear(heard(apple_tv: "off"), :samsung_tv, "off", attributes)
         assert {:ok, sent, _asked} = State.push(state, snug(), "home/the-snug/watch-apple-tv")
-        assert short(sent) == actions
+        assert what_each_gets(sent) == actions
       end
     end
 
@@ -408,7 +408,7 @@ defmodule Orac.House.ApplianceTest do
         awake = hear(asked, :chromecast, "idle")
         on = hear(awake, :samsung_tv, "on")
 
-        assert short(first) == [{"media_player.snug_chromecast", "media_player.turn_on"}]
+        assert what_each_gets(first) == [{"media_player.snug_chromecast", "media_player.turn_on"}]
         assert State.push(awake, snug, "home/the-snug/watch-chromecast") == {:ok, [], awake}
 
         assert for(state <- [awake, on], do: watch_chromecast(State.room(state, snug))) == [
@@ -431,7 +431,7 @@ defmodule Orac.House.ApplianceTest do
     test "invariant: it turns the television on at the push, and never against a person later" do
       state = hear(heard(apple_tv: "off"), :samsung_tv, "on", @can_be_turned_on)
       {:ok, actions, asked} = State.push(state, snug(), "home/the-snug/watch-apple-tv")
-      assert short(actions) == [{"remote.snug_apple_tv", "wakeup"}]
+      assert what_each_gets(actions) == [{"remote.snug_apple_tv", "wakeup"}]
       assert {[], _state} = tell(asked, :samsung_tv, "off", @can_be_turned_on)
     end
 
@@ -444,7 +444,7 @@ defmodule Orac.House.ApplianceTest do
       {second, on} = tell(awake, :samsung_tv, "on")
       {no_more, _still_on} = tell(on, :samsung_tv, "on")
 
-      assert Enum.map([first, none, second, no_more], &short/1) == [
+      assert Enum.map([first, none, second, no_more], &what_each_gets/1) == [
                [{"remote.snug_apple_tv", "wakeup"}],
                [],
                [{"remote.snug_samsung_tv", "KEY_HDMI"}],
@@ -458,7 +458,7 @@ defmodule Orac.House.ApplianceTest do
       {none, television_on} = tell(asked, :samsung_tv, "on")
       {second, done} = tell(television_on, :roku, "idle")
 
-      assert Enum.map([first, none, second], &short/1) == [
+      assert Enum.map([first, none, second], &what_each_gets/1) == [
                [{"media_player.snug_samsung_tv", "media_player.turn_on"}],
                [],
                [{"remote.snug_roku", "home"}]
@@ -482,7 +482,7 @@ defmodule Orac.House.ApplianceTest do
     test "success: while nothing plays, it goes out again, because the television can show a channel" do
       state = heard(samsung_tv: "on", roku: "idle")
       assert {:ok, actions, ^state} = State.push(state, snug(), "home/the-snug/watch-roku")
-      assert short(actions) == [{"remote.snug_roku", "home"}]
+      assert what_each_gets(actions) == [{"remote.snug_roku", "home"}]
     end
 
     test "success: it starts an old television that was on, and is away now" do
@@ -490,7 +490,7 @@ defmodule Orac.House.ApplianceTest do
       {:ok, actions, asked} = State.push(state, snug(), "home/the-snug/watch-apple-tv")
       on = asked |> hear(:apple_tv, "idle") |> hear(:samsung_tv, "on")
 
-      assert short(actions) == [{"remote.snug_apple_tv", "wakeup"}]
+      assert what_each_gets(actions) == [{"remote.snug_apple_tv", "wakeup"}]
 
       assert for(state <- [asked, on], do: tiles(room(state))["watch-apple-tv"]) == [
                :changing,
@@ -501,7 +501,7 @@ defmodule Orac.House.ApplianceTest do
     test "success: with no television to see, a push on what runs goes out again" do
       state = heard(roku: "playing")
       assert {:ok, actions, ^state} = State.push(state, snug(), "home/the-snug/watch-roku")
-      assert short(actions) == [{"remote.snug_roku", "home"}]
+      assert what_each_gets(actions) == [{"remote.snug_roku", "home"}]
     end
 
     test "failure: it is refused when nothing can go out" do
@@ -560,7 +560,7 @@ defmodule Orac.House.ApplianceTest do
       {[], unlinked} = State.link(asked, false)
       {none, on} = tell(unlinked, :samsung_tv, "on")
       {actions, _linked} = State.link(on, true)
-      assert {none, short(actions)} == {[], [{"remote.snug_samsung_tv", "KEY_HDMI"}]}
+      assert {none, what_each_gets(actions)} == {[], [{"remote.snug_samsung_tv", "KEY_HDMI"}]}
     end
   end
 
@@ -746,7 +746,7 @@ defmodule Orac.House.ApplianceTest do
     test "success: it goes out once more when the Apple TV wakes, and the tile is on its way until then",
          %{off: off, woken: woken} do
       assert {suspend, again} = State.give_up(woken, snug().id)
-      assert short(suspend) == [{"remote.snug_apple_tv", "suspend"}]
+      assert what_each_gets(suspend) == [{"remote.snug_apple_tv", "suspend"}]
 
       for {state, shown} <- [
             {off, :changing},
@@ -816,7 +816,7 @@ defmodule Orac.House.ApplianceTest do
     } do
       away = hear(off, :apple_tv, "unavailable")
       assert {suspend, _state} = away |> hear(:apple_tv, "idle") |> State.give_up(snug().id)
-      assert short(suspend) == [{"remote.snug_apple_tv", "suspend"}]
+      assert what_each_gets(suspend) == [{"remote.snug_apple_tv", "suspend"}]
     end
 
     test "invariant: a second one leaves it as it is, by the tile and by the key", %{
@@ -829,7 +829,7 @@ defmodule Orac.House.ApplianceTest do
         assert {:ok, suspend, ^state} =
                  State.key(state, snug(), "home/the-snug/apple-tv", :power_off)
 
-        assert short(suspend) == [{"remote.snug_apple_tv", "suspend"}]
+        assert what_each_gets(suspend) == [{"remote.snug_apple_tv", "suspend"}]
       end
     end
 
@@ -863,14 +863,17 @@ defmodule Orac.House.ApplianceTest do
 
     test "success: a television that is on goes off at once, and again with the Apple TV that turned it on" do
       %{turn_off: turn_off, off: off} = television_on()
-      assert short(turn_off) == [{"media_player.snug_samsung_tv", "media_player.turn_off"}]
+
+      assert what_each_gets(turn_off) == [
+               {"media_player.snug_samsung_tv", "media_player.turn_off"}
+             ]
 
       woken =
         off |> hear(:samsung_tv, "off") |> hear(:apple_tv, "idle") |> hear(:samsung_tv, "on")
 
       {both, again} = State.give_up(woken, snug().id)
 
-      assert short(both) == [
+      assert what_each_gets(both) == [
                {"media_player.snug_samsung_tv", "media_player.turn_off"},
                {"remote.snug_apple_tv", "suspend"}
              ]
@@ -895,7 +898,7 @@ defmodule Orac.House.ApplianceTest do
       state = heard(samsung_tv: "on", apple_tv: "playing")
       {:ok, actions, asked} = State.push(state, snug(), "home/the-snug/off")
 
-      assert short(actions) == [
+      assert what_each_gets(actions) == [
                {"media_player.snug_samsung_tv", "media_player.turn_off"},
                {"remote.snug_apple_tv", "suspend"}
              ]
@@ -933,7 +936,7 @@ defmodule Orac.House.ApplianceTest do
           ] do
         state = heard(samsung_tv: "off", apple_tv: player)
         assert {:ok, actions, ^state} = State.push(state, snug(), "home/the-snug/off")
-        assert short(actions) == sent
+        assert what_each_gets(actions) == sent
       end
     end
 
@@ -942,7 +945,11 @@ defmodule Orac.House.ApplianceTest do
       off = fn state -> tiles(State.room(state, snug))["off"] end
       plays = heard(apple_tv: "off", chromecast: "playing")
       {:ok, actions, asked} = State.push(plays, snug, "home/the-snug/off")
-      assert short(actions) == [{"media_player.snug_chromecast", "media_player.turn_off"}]
+
+      assert what_each_gets(actions) == [
+               {"media_player.snug_chromecast", "media_player.turn_off"}
+             ]
+
       assert {off.(plays), off.(asked)} == {:off, :changing}
       assert off.(hear(asked, :chromecast, "off")) == :on
       assert off.(hear(asked, :chromecast, "unavailable")) == :on
@@ -952,7 +959,7 @@ defmodule Orac.House.ApplianceTest do
       television_off = heard(samsung_tv: "off", apple_tv: "playing")
       {:ok, _wake, asked} = State.push(television_off, snug(), "home/the-snug/watch-apple-tv")
       {:ok, actions, off} = State.push(asked, snug(), "home/the-snug/off")
-      assert short(actions) == [{"remote.snug_apple_tv", "suspend"}]
+      assert what_each_gets(actions) == [{"remote.snug_apple_tv", "suspend"}]
       assert {[], _state} = tell(off, :samsung_tv, "on")
     end
 
@@ -967,7 +974,9 @@ defmodule Orac.House.ApplianceTest do
       {:ok, actions, _asked} =
         State.push(heard(samsung_tv: "on", roku: "playing"), snug(), "home/the-snug/off")
 
-      assert short(actions) == [{"media_player.snug_samsung_tv", "media_player.turn_off"}]
+      assert what_each_gets(actions) == [
+               {"media_player.snug_samsung_tv", "media_player.turn_off"}
+             ]
     end
   end
 
@@ -1002,7 +1011,7 @@ defmodule Orac.House.ApplianceTest do
             mute: "KEY_MUTE"
           ] do
         assert {:ok, [action], ^state} = State.key(state, plan, of, key)
-        assert {of, short([action])} == {of, [{"remote.snug_old_samsung_tv", command}]}
+        assert {of, what_each_gets([action])} == {of, [{"remote.snug_old_samsung_tv", command}]}
       end
     end
 
@@ -1020,7 +1029,7 @@ defmodule Orac.House.ApplianceTest do
         assert {:ok, [action], ^state} =
                  State.key(state, plan, "home/the-snug/old-television", key)
 
-        assert short([action]) == [{"remote.snug_old_samsung_tv", command}]
+        assert what_each_gets([action]) == [{"remote.snug_old_samsung_tv", command}]
       end
     end
 
@@ -1064,7 +1073,7 @@ defmodule Orac.House.ApplianceTest do
           ] do
         state = heard(old_samsung_tv: television, apple_tv: player)
         {:ok, actions, _asked} = State.push(state, plan, tile)
-        assert short(actions) == [{"remote.snug_apple_tv", command}]
+        assert what_each_gets(actions) == [{"remote.snug_apple_tv", command}]
       end
     end
 
@@ -1153,7 +1162,7 @@ defmodule Orac.House.ApplianceTest do
       {barn, house} = barn_with(["tv: Off", "apple-tv: Off"])
       {:ok, actions, asked} = State.push(house, barn, "home/barn/evening")
 
-      assert short(actions) == [
+      assert what_each_gets(actions) == [
                {"media_player.barn_tv", "media_player.turn_off"},
                {"remote.barn_apple_tv", "suspend"}
              ]
@@ -1183,7 +1192,7 @@ defmodule Orac.House.ApplianceTest do
       {:ok, [], off} = State.push(woken, barn, "home/barn/evening")
       awake = report(off, "media_player.barn_apple_tv", "idle")
       assert {[suspend], _state} = State.give_up(awake, "home/barn")
-      assert short([suspend]) == [{"remote.barn_apple_tv", "suspend"}]
+      assert what_each_gets([suspend]) == [{"remote.barn_apple_tv", "suspend"}]
     end
 
     test "invariant: the key Off of a player that still wakes turns the room off, and not such an activity" do
@@ -1194,7 +1203,7 @@ defmodule Orac.House.ApplianceTest do
       awake = report(off, "media_player.barn_apple_tv", "idle")
       assert {both, _state} = State.give_up(awake, "home/barn")
 
-      assert short(both) == [
+      assert what_each_gets(both) == [
                {"media_player.barn_tv", "media_player.turn_off"},
                {"remote.barn_apple_tv", "suspend"}
              ]
@@ -1216,7 +1225,7 @@ defmodule Orac.House.ApplianceTest do
 
       {:ok, actions, asked} = State.push(house, barn, "home/barn/off")
 
-      assert short(actions) == [
+      assert what_each_gets(actions) == [
                {"media_player.barn_tv", "media_player.turn_off"},
                {"remote.barn", "remote.turn_off"}
              ]
@@ -1259,7 +1268,7 @@ defmodule Orac.House.ApplianceTest do
             {"home/the-snug/television", :back, {"remote.snug_samsung_tv", "KEY_RETURN"}}
           ] do
         assert {:ok, [sent], ^state} = State.key(state, snug(), of, key)
-        assert short([sent]) == [action]
+        assert what_each_gets([sent]) == [action]
         # Without this, Home Assistant waits after each command.
         assert sent.data.delay_secs == 0
       end
@@ -1275,7 +1284,7 @@ defmodule Orac.House.ApplianceTest do
             mute: "KEY_MUTE"
           ] do
         assert {:ok, [action], ^state} = State.key(state, snug(), of, key)
-        assert {of, short([action])} == {of, [{"remote.snug_samsung_tv", command}]}
+        assert {of, what_each_gets([action])} == {of, [{"remote.snug_samsung_tv", command}]}
       end
     end
 
@@ -1284,7 +1293,9 @@ defmodule Orac.House.ApplianceTest do
 
       for of <- [:activity, "home/the-snug/apple-tv"], key <- [:volume_up, :volume_down] do
         assert {:ok, [action], ^state} = State.key(state, snug(), of, key)
-        assert {of, short([action])} == {of, [{"remote.snug_apple_tv", Atom.to_string(key)}]}
+
+        assert {of, what_each_gets([action])} ==
+                 {of, [{"remote.snug_apple_tv", Atom.to_string(key)}]}
       end
     end
 
@@ -1312,7 +1323,7 @@ defmodule Orac.House.ApplianceTest do
 
       for of <- [:activity, "home/the-snug/apple-tv"] do
         assert {:ok, [action], ^state} = State.key(state, plan, of, :volume_up)
-        assert {of, short([action])} == {of, [{"remote.snug_samsung_tv", "KEY_VOLUP"}]}
+        assert {of, what_each_gets([action])} == {of, [{"remote.snug_samsung_tv", "KEY_VOLUP"}]}
       end
     end
 
@@ -1335,7 +1346,7 @@ defmodule Orac.House.ApplianceTest do
       {:ok, [third], _paused} =
         State.key(playing, snug(), "home/the-snug/television", :play_pause)
 
-      assert short([first, second, third]) |> Enum.map(&elem(&1, 1)) ==
+      assert what_each_gets([first, second, third]) |> Enum.map(&elem(&1, 1)) ==
                ~w(KEY_PAUSE KEY_PLAY KEY_PAUSE)
 
       again = paused |> hear(:samsung_tv, "off") |> hear(:samsung_tv, "on")
@@ -1401,7 +1412,7 @@ defmodule Orac.House.ApplianceTest do
         assert {:ok, actions, _state} =
                  pushed = State.push(state, snug(), "home/the-snug/watch-apple-tv")
 
-        assert short(actions) == sent
+        assert what_each_gets(actions) == sent
         assert State.key(state, snug(), "home/the-snug/apple-tv", :power_on) == pushed
       end
     end
@@ -1416,7 +1427,7 @@ defmodule Orac.House.ApplianceTest do
         {:ok, actions, _state} =
           State.key(heard(apple_tv: player), snug(), "home/the-snug/apple-tv", :power_off)
 
-        assert short(actions) == [{"remote.snug_apple_tv", "suspend"}]
+        assert what_each_gets(actions) == [{"remote.snug_apple_tv", "suspend"}]
       end
     end
   end
@@ -1624,8 +1635,4 @@ defmodule Orac.House.ApplianceTest do
   end
 
   defp commands(actions), do: for(%{data: %{command: command}} <- actions, do: command)
-
-  # Each action as its entity and its command, or its service.
-  defp short(actions),
-    do: for(action <- actions, do: {action.entity, action.data[:command] || action.service})
 end

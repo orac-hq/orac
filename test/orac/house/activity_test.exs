@@ -88,13 +88,9 @@ defmodule Orac.House.ActivityTest do
     state
   end
 
-  # Each action as its entity, and what it gets.
-  defp short(actions),
-    do: for(one <- actions, do: {one.entity, one.data[:command] || one.service})
-
   defp push(state, plan, id) do
     {:ok, actions, state} = State.push(state, plan, id)
-    {short(actions), state}
+    {what_each_gets(actions), state}
   end
 
   defp tile(state, plan, id), do: state |> State.room(plan) |> tile(id)
@@ -185,8 +181,8 @@ defmodule Orac.House.ActivityTest do
       loft = plan(film_night(), @loft)
       state = heard(@lamps_on)
       {:ok, actions, _state} = State.key(state, loft, @loft <> "/apple-tv", :power_on)
-      assert {"remote.loft_apple_tv", "wakeup"} in short(actions)
-      refute {"light.loft", "light.turn_off"} in short(actions)
+      assert {"remote.loft_apple_tv", "wakeup"} in what_each_gets(actions)
+      refute {"light.loft", "light.turn_off"} in what_each_gets(actions)
     end
   end
 
@@ -475,7 +471,7 @@ defmodule Orac.House.ActivityTest do
       assert sent() == []
       assert House.confirm_push("home", @good_night, house) == :ok
 
-      assert short(sent()) == [
+      assert what_each_gets(sent()) == [
                {"light.shed", "light.turn_off"},
                {"switch.freezer", "switch.turn_off"}
              ]
@@ -564,7 +560,7 @@ defmodule Orac.House.ActivityTest do
       assert [[{:tile, @good_night, nil}] | _below] = home.panel.rows
 
       assert House.push("home", @good_night, house) == :ok
-      assert short(sent()) == [{"light.shed", "light.turn_off"}]
+      assert what_each_gets(sent()) == [{"light.shed", "light.turn_off"}]
       say(house, {:state, "light.shed", switched("light.shed", "off")})
       assert [_den, %{tiles: [%{state: :on}]}, _shed] = House.rooms(house)
     end
