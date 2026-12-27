@@ -139,26 +139,28 @@ defmodule Orac.HomeAssistant.AllowedTest do
           do: assert({type, question?(type)} == {type, true})
     end
 
+    @changes [
+      {"config/entity_registry/update", %{entity_id: "light.den", area_id: "den"}},
+      {"config/device_registry/update", %{device_id: "a lamp", area_id: "den"}},
+      {"config/area_registry/create", %{name: "Den"}}
+    ]
+
     test "success: it can have the fields that Orac gives" do
       for {type, fields} <- [
             {"todo/item/list", %{entity_id: "todo.shopping_list"}},
             {"config_entries/get", %{domain: "wyoming"}},
-            {"config/entity_registry/update", %{entity_id: "light.den", area_id: "den"}},
-            {"config/entity_registry/update", %{entity_id: "light.den", area_id: nil}},
-            {"config/device_registry/update", %{device_id: "a lamp", area_id: "den"}},
-            {"config/area_registry/create", %{name: "Den"}}
+            {"config/entity_registry/update", %{entity_id: "light.den", area_id: nil}}
+            | @changes
           ],
           do: assert({type, Allowed.question?(type, fields)} == {type, true})
     end
 
     # With one of these, a change can turn off or hide a thing there, eg a smoke alarm, or give it another name.
     test "failure: a change there says in which area a thing is, and nothing more" do
-      changes = ~w(config/entity_registry/update config/device_registry/update
-                   config/area_registry/create)
-
-      for type <- changes,
-          field <- [:disabled_by, :hidden_by, :new_entity_id, :name_by_user, :labels, "area_id"] do
-        assert {type, field, Allowed.question?(type, %{field => "user"})} == {type, field, false}
+      for {type, right} <- @changes,
+          field <- [:disabled_by, :hidden_by, :new_entity_id, :name_by_user, :labels, "area_id"],
+          fields <- [%{field => "user"}, Map.put(right, field, "user")] do
+        assert {type, fields, Allowed.question?(type, fields)} == {type, fields, false}
       end
     end
 
