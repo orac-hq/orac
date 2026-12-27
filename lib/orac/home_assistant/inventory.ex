@@ -45,6 +45,8 @@ defmodule Orac.HomeAssistant.Inventory do
   - `part?`: whether it very probably is only a part of something else, and Home Assistant does not say so. That is a switch
     of a service, and one in a thing of another kind, eg `Do not disturb` in a speaker. It is also the player with which a
     voice assistant speaks.
+  - `lesser?`: whether it is a lesser picture of a camera, as far as its word says so: a small one, a still one, or one of another
+    time, eg the last recording.
   """
   @type thing :: %{
           id: String.t(),
@@ -63,7 +65,8 @@ defmodule Orac.HomeAssistant.Inventory do
           integration: String.t() | nil,
           used?: boolean(),
           service?: boolean(),
-          part?: boolean()
+          part?: boolean(),
+          lesser?: boolean()
         }
 
   @type t :: %__MODULE__{
@@ -101,6 +104,9 @@ defmodule Orac.HomeAssistant.Inventory do
 
   # What a firmware for ESPHome calls that switch.
   @ringing "Timer ringing"
+
+  # The words of the integrations for such a picture.
+  @lesser ~w(sub substream ext medium low small sd snapshot snapshots last)
 
   @typedoc "One of the three lists, as Home Assistant sends it."
   @type entries :: [map()]
@@ -157,7 +163,8 @@ defmodule Orac.HomeAssistant.Inventory do
           integration: entry["platform"],
           used?: Enum.all?(~w(hidden_by disabled_by entity_category), &(entry[&1] == nil)),
           service?: service?(device),
-          part?: part?(entry, device, kinds)
+          part?: part?(entry, device, kinds),
+          lesser?: lesser?(entry)
         }
       end
 
@@ -194,6 +201,14 @@ defmodule Orac.HomeAssistant.Inventory do
     do: {id, "assist_satellite"} in kinds
 
   defp part?(_a_thing, _device, _kinds), do: false
+
+  # The key of an integration for it is the same in each language, eg `snapshots_sub`. Without one, its name says it.
+  defp lesser?(%{"entity_id" => "camera." <> _name} = entry) do
+    word = entry["translation_key"] || entry["original_name"] || ""
+    word |> String.downcase() |> String.split(~r/[^a-z]+/) |> Enum.any?(&(&1 in @lesser))
+  end
+
+  defp lesser?(_no_picture), do: false
 
   # Each device with each kind of thing that a person has in it.
   defp kinds(entities) do

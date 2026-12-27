@@ -30,7 +30,8 @@ defmodule Orac.TestInventory do
         integration: nil,
         used?: true,
         service?: false,
-        part?: false
+        part?: false,
+        lesser?: false
       },
       Map.new(more)
     )

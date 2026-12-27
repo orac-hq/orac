@@ -106,6 +106,23 @@ defmodule Orac.HomeAssistant.InventoryTest do
       end
     end
 
+    # The key is the same in each language of Home Assistant, and the name is not.
+    test "success: a picture of a camera is a lesser one when its word says that it is small, still or old" do
+      for {word, lesser?} <- [
+            {%{"translation_key" => "sub", "original_name" => "Klein"}, true},
+            {%{"translation_key" => "main", "original_name" => "Gross"}, false},
+            {%{"translation_key" => "snapshots_main"}, true},
+            {%{"translation_key" => "last_recording"}, true},
+            {%{"translation_key" => "live_view"}, false},
+            {%{"translation_key" => nil, "original_name" => "Low resolution"}, true},
+            {%{"original_name" => "High resolution"}, false},
+            {%{}, false}
+          ] do
+        assert {word, thing(Map.put(word, "entity_id", "camera.one")).lesser?} == {word, lesser?}
+        refute thing(word).lesser?
+      end
+    end
+
     test "success: it has the maker and the model of its device, or none" do
       assert %{maker: "Sony", model: "BRAVIA 4K VH2"} = thing(%{"device_id" => "lamp"})
       assert %{maker: "Samsung", model: "UN49MU8000"} = thing(%{"device_id" => "tv"})

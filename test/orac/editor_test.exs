@@ -297,6 +297,13 @@ defmodule Orac.EditorTest do
       assert offers(context.files, things) == {"Loft Door", text}
     end
 
+    test "success: the sharp one comes before a small one, whatever Home Assistant has first",
+         context do
+      text = "type: camera\nentity: camera.door_sharp\n# entity: camera.door_small\n"
+      things = [%{@small | lesser?: true}, @sharp]
+      assert offers(context.files, things) == {"Loft Door", text}
+    end
+
     for {what, device, name} <- [
           {"that a person has given it", nil, "Loft Door Small"},
           {"with nothing but the name of the room", "Loft", "Camera"},

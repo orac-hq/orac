@@ -351,7 +351,8 @@ defmodule Orac.HomeAssistant.StandIn do
       integration: nil,
       used?: true,
       service?: false,
-      part?: false
+      part?: false,
+      lesser?: false
     }
   end
 

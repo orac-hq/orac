@@ -217,7 +217,7 @@ defmodule Orac.Files.Follow do
   app shows.
 
   A camera belongs to the room of its area. One in no area can go into each room. Many cameras have an entity for each of their streams,
-  eg a small and a sharp one. A file with one of them is enough for the whole camera.
+  eg a small and a sharp one. A file with one of them is enough for the whole camera, and the sharp one comes first.
 
   Its name is the whole one of the device, eg `Loft Door`. Those of the entities say the stream, eg `Low resolution`.
   """
@@ -238,7 +238,7 @@ defmodule Orac.Files.Follow do
     with true <- readable?(files), [first | _others] <- new do
       # One with no name of its own is the whole camera, and not a stream of it.
       streams = Enum.filter(new, &(device(&1) == device(first)))
-      entities = for one <- Enum.sort_by(streams, &(not &1.main?)), do: one.entity
+      entities = for one <- Enum.sort_by(streams, &{not &1.main?, &1.lesser?}), do: one.entity
       names = [room.name | for({area, %{id: id}} <- about.rooms, id == room.id, do: area.name)]
       %{name: first |> name_of_a_camera(names) |> next_free(room.id, files), entities: entities}
     else
