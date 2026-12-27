@@ -281,6 +281,21 @@ defmodule Orac.Files.FolderTest do
     assert Folder.read(folder) == {:ok, files}
   end
 
+  # Some network drives give a file no second name, and then Orac has another way to move it. No disk gives a folder a second name, so
+  # a folder with the name of a file goes that way here. The disk itself would put it in the place of the empty one.
+  test "failure: on a disk that gives no second names, a move writes over nothing either", %{
+    tmp_dir: folder
+  } do
+    [old, taken, free] = for room <- ~w(loft attic den), do: "home/#{room}/lamp.device"
+    for path <- [old, taken], do: File.mkdir_p!(Path.join(folder, path))
+    there? = &File.dir?(Path.join(folder, &1))
+
+    assert Folder.move(folder, old, taken) == {:error, :exists}
+    assert Enum.map([old, taken], there?) == [true, true]
+    assert Folder.move(folder, old, free) == :ok
+    assert Enum.map([old, free], there?) == [false, true]
+  end
+
   # A name can come from a page, and a page can be somebody who tries things.
   test "invariant: nothing outside the folder changes, and no file that is not Orac's", %{
     tmp_dir: folder
