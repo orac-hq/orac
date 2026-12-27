@@ -52,8 +52,7 @@ final class Siri {
   /// cannot know which ones Siri still has, eg on a new phone. So it gives them all
   /// after each start, and again when they have changed.
   func learn() async {
-    var now: [[Name]] = []
-    for kind in Name.Kind.allCases { now.append(await ring.names(kind)) }
+    let now = await ring.names(Name.Kind.allCases)
     if now != names { tell() }
     names = now
   }

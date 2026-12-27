@@ -102,10 +102,14 @@ extension String {
 // MARK: The names of a house
 
 extension Keyring {
-  /// What a person can say in the house that they opened last.
-  func names(_ kind: Name.Kind) async -> [Name] {
-    Name.all(kind, of: await keysOfTheLastHouse(), most: Phrases.mostNames)
+  /// What a person can say in the house that they opened last. The house gets one
+  /// question for all these kinds.
+  func names(_ kinds: [Name.Kind]) async -> [[Name]] {
+    let keys = await keysOfTheLastHouse()
+    return kinds.map { Name.all($0, of: keys, most: Phrases.mostNames) }
   }
+
+  func names(_ kind: Name.Kind) async -> [Name] { await names([kind])[0] }
 
   /// The names in a shortcut that a person has made. The system asks for them also
   /// far from home, so this asks no house. Keys that had one name then can have two

@@ -234,6 +234,7 @@ final class SiriTests: MadeUpHouseTests {
       told.append(ring.names(.things, with: ["home/home/den/lamp"]).map(\.words))
     }
     await siri.learn()
+    XCTAssertEqual(orac.asked, ["/app/house"])
     await siri.learn()
     XCTAssertEqual(told, [["Lamp"]])
     let renamed = Self.den.replacing(#""name": "Lamp""#, with: #""name": "Lantern""#)
