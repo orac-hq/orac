@@ -21,6 +21,7 @@ defmodule Orac.TimersTest do
             {"the rice timer", 600, "Rice", "Rice"},
             {"A", 600, "A", "A"},
             {"10 minutes", 600, "Ten minutes", nil},
+            {"half an hour", 1_800, "30 minutes", nil},
             {"timer", 90, "One minute and 30 seconds", nil}
           ] do
         assert {:started, timer, :rings, []} = carry_out(:start, name, seconds, @puck, home([]))
@@ -211,6 +212,35 @@ defmodule Orac.TimersTest do
                carry_out(:stop, "10 minutes", 0, @puck, only)
     end
 
+    test "success: a length is the same in each way in which people say it" do
+      home =
+        home([timer("", 900, 95), timer("30 minutes", 1_800, 700), timer("Roast", 5_400, 900)])
+
+      for {said, length} <- [
+            {"fifteen minutes", 900},
+            {"the fifteen-minute timer", 900},
+            {"half an hour", 1_800},
+            {"the half-hour timer", 1_800},
+            {"ninety minutes", 5_400},
+            {"an hour and thirty minutes", 5_400}
+          ] do
+        assert {^said, {:left, [%{length: ^length}]}} =
+                 {said, carry_out(:time_left, said, 0, @puck, home)}
+      end
+    end
+
+    # The name of the second one says no more than its length.
+    test "failure: when two began with this length, and none has a name of its own, nothing changes" do
+      home = home([timer("", 600, 95), timer("Ten minutes", 600, 200)])
+
+      for said <- ["ten minutes", "10 minutes", "the ten-minute timer"] do
+        assert {^said, {:alike, [_one, _another]}} =
+                 {said, carry_out(:stop, said, 0, @puck, home)}
+      end
+
+      refute_received {_intent, _fields, _device}
+    end
+
     test "invariant: Orac understands each length that it says" do
       for seconds <- [1, 59, 60, 61, 600, 780, 3_600, 3_661, 5_400, 86_400] do
         home = home([timer("Pasta", seconds, 50), timer("Rice", seconds + 1, 50)])
@@ -343,6 +373,7 @@ defmodule Orac.TimersTest do
           {"a timer", nil},
           {"10 minutes", {:length, 600}},
           {"the ten-minute timer", {:length, 600}},
+          {"the half-hour timer", {:length, 1_800}},
           {"0 minutes", {:name, "0 minutes"}},
           {"Pasta", {:name, "Pasta"}},
           {"the pasta timer", {:name, "pasta"}}

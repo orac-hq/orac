@@ -103,15 +103,6 @@ defmodule Orac.Timers do
   # But "a" is a name itself at the end, and behind one of these, eg in "timer A" and "the A timer".
   @before_a_name ~w(the my our timer timers)
 
-  @units %{
-    "hour" => 3_600,
-    "hours" => 3_600,
-    "minute" => 60,
-    "minutes" => 60,
-    "second" => 1,
-    "seconds" => 1
-  }
-
   @doc "Does what the person wants."
   @spec carry_out(wish(), heard_by(), intent()) :: result()
   def carry_out(wish, heard_by, intent \\ &HomeAssistant.intent/3)
@@ -200,11 +191,7 @@ defmodule Orac.Timers do
   @spec named(name :: String.t() | nil) :: {:length, pos_integer()} | {:name, String.t()} | nil
   def named(name) do
     with "" <> name <- name(name) do
-      seconds = length_in(name)
-
-      if seconds in [nil, 0],
-        do: {:name, bare(name)},
-        else: {:length, seconds}
+      if seconds = length_in(name), do: {:length, seconds}, else: {:name, bare(name)}
     end
   end
 
@@ -383,38 +370,20 @@ defmodule Orac.Timers do
   # "The ten minute timer" is the one that has no other name. With none, it is each one that began with ten minutes.
   defp fitting(name, timers) do
     length = length_in(name)
-    by_name = Enum.filter(timers, &same_name?(&1.name, name))
+    by_name = Enum.filter(timers, &(&1.called != nil and same_name?(&1.called, name)))
     by_length = Enum.filter(timers, &(&1.length == length))
     Enum.find([by_name, Enum.filter(by_length, &(&1.called == nil)), by_length], [], &(&1 != []))
   end
 
   defp same_name?(name, another), do: telling_words(name) == telling_words(another)
 
-  defp words(name), do: name |> String.downcase() |> String.split(~r/[\s,-]+/u, trim: true)
-
-  # The length that a name says, eg 600 for "10 minutes" or "the ten-minute timer". It is `nil` when the name has other words.
+  # The length that a name says, eg 600 for "10 minutes" or "the ten-minute timer". It is `nil` when the name has other words. "One hour,
+  # one minute, and one second" has two signs.
   defp length_in(name) do
-    name
-    |> words()
-    |> Enum.reject(&(&1 in ["the", "timer", "for", "and"]))
-    |> Enum.chunk_every(2)
-    |> Enum.reduce_while(nil, fn part, sum ->
-      case part_of_a_length(part) do
-        nil -> {:halt, nil}
-        seconds -> {:cont, (sum || 0) + seconds}
-      end
-    end)
+    words = Enum.reject(telling_words(name), &(&1 == "and"))
+    lengths = for "L" <> seconds <- words, do: String.to_integer(seconds)
+    if words != [] and length(lengths) == length(words), do: Enum.sum(lengths)
   end
-
-  defp part_of_a_length([count, unit]) when is_map_key(@units, unit) do
-    case {Enum.find_index(@numbers, &(&1 == count)), Integer.parse(count)} do
-      {nil, {count, ""}} -> count * @units[unit]
-      {index, _no_digits} when index != nil -> (index + 1) * @units[unit]
-      _another_word -> nil
-    end
-  end
-
-  defp part_of_a_length(_something_else), do: nil
 
   # ---- One change
 
