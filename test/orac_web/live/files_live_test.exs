@@ -1013,6 +1013,18 @@ defmodule OracWeb.FilesLiveTest do
       assert_patch(page, "/files")
     end
 
+    test "failure: when Orac cannot read it, a typed text stays, also after it is right again",
+         context do
+      page = open(context.conn, @lamp)
+      type(page, "type: light\n")
+      somebody_writes(context, @lamp, <<"name: F", 0xFC>>)
+      assert has_element?(page, "#trouble", "Orac cannot read this file. Save it as UTF-8.")
+      somebody_writes(context, @lamp, "type: tv\n")
+      click(page, "#save")
+      page |> element("#ask-yes", "Write over it") |> render_click()
+      assert on_the_disk(context.folder)[@lamp] == "type: light\n"
+    end
+
     test "failure: a save into a file that is gone says so at once", context do
       page = open(context.conn, @lamp)
       type(page, "type: light\n")

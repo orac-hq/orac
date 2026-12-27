@@ -224,6 +224,7 @@ defmodule OracWeb.FilesLive do
     typed? = open != nil and OpenFile.unsaved?(open)
 
     case at(assigns) do
+      {:error, sentence} when typed? -> no_text(socket, sentence)
       {:error, sentence} -> assign(socket, open: nil, trouble: sentence, question: nil)
       {:elsewhere, _to} when typed? -> if OpenFile.new?(open), do: socket, else: gone(socket)
       {:elsewhere, to} -> push_patch(socket, to: to, replace: true)
