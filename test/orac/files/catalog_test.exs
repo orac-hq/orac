@@ -128,6 +128,20 @@ defmodule Orac.Files.CatalogTest do
            )
   end
 
+  # The block has no place for each of these keys, eg for the Skip back of a Roku or the Last channel of a Samsung TV.
+  test "invariant: without its remote, a TV or a player of a make has no key that comes with one" do
+    of_a_remote = Type.keys_of(~w(keys channels))
+    assert :skip_back in of_a_remote and :last_channel in of_a_remote
+
+    left =
+      for type <- makes(),
+          key <- keys(thing(type, "without: Remote\n")),
+          key in of_a_remote,
+          do: {type, key}
+
+    assert left == []
+  end
+
   test "success: a type can leave out what such a thing has no key for yet" do
     files = %{
       "meta/types/robot.device" => "can: power, modes\n",

@@ -387,8 +387,8 @@ defmodule Orac.Files.Type do
     end
   end
 
-  # A thing without its remote can still have the volume.
-  defp keys_of_block(_type, :remote), do: House.Panel.keys(:remote) -- Key.sound()
+  # A remote has the keys for the channels too. A thing without one can still have the volume.
+  defp keys_of_block(_type, :remote), do: keys_of(~w(keys channels))
   defp keys_of_block(type, :inputs), do: inputs(type)
   defp keys_of_block(_type, :modes), do: []
   defp keys_of_block(_type, block), do: House.Panel.keys(block)
