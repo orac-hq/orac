@@ -10,11 +10,7 @@ class MadeUpHouseTests: XCTestCase {
   private(set) lazy var houses = Houses(memory: memory)
   var ring: Keyring { Keyring(memory: memory) }
 
-  override func setUp() async throws {
-    let name = UUID().uuidString
-    memory = try XCTUnwrap(UserDefaults(suiteName: name))
-    addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
-  }
+  override func setUp() async throws { memory = try aMemory() }
 
   static let kitchen = """
     {"id": "home/kitchen", "name": "Kitchen", "keys": [

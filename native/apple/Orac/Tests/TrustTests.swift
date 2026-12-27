@@ -14,11 +14,7 @@ final class TrustTests: XCTestCase {
   private lazy var houses = Houses(memory: memory)
   private var opened: [House] = []
 
-  override func setUp() async throws {
-    let name = UUID().uuidString
-    memory = try XCTUnwrap(UserDefaults(suiteName: name))
-    addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
-  }
+  override func setUp() async throws { memory = try aMemory() }
 
   /// `no` is what the phone says instead of a key.
   private func trust(forHouse: Duration = .seconds(60), no: LAError.Code? = nil) -> Trust {

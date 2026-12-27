@@ -9,11 +9,7 @@ final class TalkTests: XCTestCase {
   private let stores = MadeUpStores()
   private var memory = UserDefaults()
 
-  override func setUp() async throws {
-    let name = UUID().uuidString
-    memory = try XCTUnwrap(UserDefaults(suiteName: name))
-    addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
-  }
+  override func setUp() async throws { memory = try aMemory() }
 
   /// A page that keeps each word of the app, and what came with it.
   private static let page = MadeUpOrac.Answer.page(
