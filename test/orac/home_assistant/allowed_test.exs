@@ -3,7 +3,7 @@ defmodule Orac.HomeAssistant.AllowedTest do
 
   import ExUnit.CaptureLog
 
-  alias Orac.Files
+  alias Orac.{Files, HomeAssistant}
   alias Orac.HomeAssistant.Allowed
   alias Orac.House.TypedText
 
@@ -113,6 +113,99 @@ defmodule Orac.HomeAssistant.AllowedTest do
     for name <- @timers,
         field <- [:conversation_command, "conversation_command", :area, "name"],
         do: refute(Allowed.intent?(name, %{field => "Open the front door", name: "Pasta"}))
+  end
+
+  describe "a question" do
+    test "success: each one that the code of Orac has is on the list" do
+      asked =
+        for file <- Path.wildcard("lib/**/*.ex"),
+            text = File.read!(file),
+            [_all, type] <- Regex.scan(~r/(?|\bask\.\(\s*"([^"]+)"|\{"(config\/[^"]+)")/, text),
+            uniq: true,
+            do: type
+
+      for type <- ["config/entity_registry/list", "config/entity_registry/update"],
+          do: assert(type in asked)
+
+      for type <- asked -- ["call_service"], do: assert({type, question?(type)} == {type, true})
+    end
+
+    test "success: it can have the fields that Orac gives" do
+      for {type, fields} <- [
+            {"todo/item/list", %{entity_id: "todo.shopping_list"}},
+            {"config_entries/get", %{domain: "wyoming"}},
+            {"config/entity_registry/update", %{entity_id: "light.den", area_id: "den"}},
+            {"config/entity_registry/update", %{entity_id: "light.den", area_id: nil}},
+            {"config/device_registry/update", %{device_id: "a lamp", area_id: "den"}},
+            {"config/area_registry/create", %{name: "Den"}}
+          ],
+          do: assert({type, Allowed.question?(type, fields)} == {type, true})
+    end
+
+    # With one of these, a change can turn off or hide a thing there, eg a smoke alarm, or give it another name.
+    test "failure: a change there says in which area a thing is, and nothing more" do
+      changes = ~w(config/entity_registry/update config/device_registry/update
+                   config/area_registry/create)
+
+      for type <- changes,
+          field <- [:disabled_by, :hidden_by, :new_entity_id, :name_by_user, :labels, "area_id"] do
+        assert {type, field, Allowed.question?(type, %{field => "user"})} == {type, field, false}
+      end
+    end
+
+    test "success: it can call the services that need an answer" do
+      for {service, entity} <- [
+            {"todo.add_item", "todo.shopping_list"},
+            {"todo.remove_item", "todo.shopping_list"},
+            {"weather.get_forecasts", "weather.home"},
+            {"media_player.volume_set", "media_player.puck"},
+            {"media_player.volume_mute", "media_player.puck"},
+            {"tts.clear_cache", nil},
+            {"homeassistant.reload_config_entry", nil}
+          ],
+          do: assert({service, calls?(service, entity)} == {service, true})
+    end
+
+    test "failure: no other one goes out, by its own service or with another entity" do
+      others = ~w(light.turn_on switch.turn_off remote.send_command media_player.play_media)
+
+      for service <- @opens ++ others,
+          entity <- ["lock.front", "light.den", "todo.shopping_list", nil],
+          do: assert({service, entity, calls?(service, entity)} == {service, entity, false})
+
+      several = ["todo.a,lock.front", "todo.a, lock.front", "all"]
+
+      for entity <- ["lock.front", "media_player.puck", nil | several],
+          do: assert({entity, calls?("todo.add_item", entity)} == {entity, false})
+
+      types =
+        ~w(execute_script fire_event assist_pipeline/run conversation/process intent/handle
+           auth/long_lived_access_token config/auth/create config/auth/delete config/area_registry/delete
+           config/device_registry/remove_config_entry lovelace/config/save backup/restore supervisor/api)
+
+      for type <- types, do: assert({type, question?(type)} == {type, false})
+    end
+
+    test "failure: Orac asks for none of them, and its log says so" do
+      log =
+        capture_log(fn ->
+          fields = %{domain: "lock", service: "unlock", target: %{entity_id: "lock.front"}}
+          assert HomeAssistant.ask("call_service", fields) == {:error, :not_allowed}
+          assert HomeAssistant.ask("execute_script", %{sequence: []}) == {:error, :not_allowed}
+        end)
+
+      assert log =~ "Orac does not ask Home Assistant for call_service lock unlock"
+      assert log =~ "Orac does not ask Home Assistant for execute_script with [:sequence]"
+      refute log =~ "lock.front"
+    end
+
+    defp question?(type), do: Allowed.question?(type, %{})
+
+    defp calls?(service, entity) do
+      [domain, name] = String.split(service, ".")
+      target = if entity, do: %{target: %{entity_id: entity}}, else: %{}
+      Allowed.question?("call_service", Map.merge(%{domain: domain, service: name}, target))
+    end
   end
 
   describe "a house whose files name such a thing" do

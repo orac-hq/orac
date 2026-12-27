@@ -1,7 +1,7 @@
 defmodule Orac.HomeAssistant.Allowed do
   @moduledoc """
-  What Orac may ask of Home Assistant. The house looks at this list just before each action goes out, and
-  `Orac.HomeAssistant.intent/3` does the same for an intent.
+  What Orac may ask of Home Assistant. The house looks at this list just before each action goes out. `Orac.HomeAssistant.intent/3`
+  does the same for an intent, and `Orac.HomeAssistant.ask/2` for a question.
 
   Everybody on the home network can open the page, with no sign-in, and Claude presses the same keys. So nothing on this
   list opens the house or changes who can get in. There is no lock, no door, no garage, no gate and no valve on it, no
@@ -14,6 +14,10 @@ defmodule Orac.HomeAssistant.Allowed do
 
   An intent is what a person can say to Home Assistant's own assistant. Its address takes every one of them, also
   `HassTurnOff`, and that one opens a lock. So only the ones for timers are here.
+
+  A question can do each of these things too, because one of them calls a service and another one runs a script. So the list has the
+  few that Orac needs, each with the fields that it gives. With another field, a change of an entry there could turn off a smoke alarm.
+  So Orac can only change in which area a thing is.
 
   No file can add to the list. A thing whose file says `type: tv` and names a lock is still a lock here.
   """
@@ -32,6 +36,32 @@ defmodule Orac.HomeAssistant.Allowed do
     "remote" => ~w(remote.turn_on remote.turn_off remote.send_command apple_tv.set_keyboard_text)
   }
 
+  # What a question can call: the shopping list, the weather, the old sounds of the voice, the card of Orac there, and the sound of a
+  # speaker before an alarm. Each one has the first word of the ID of what it goes to, or `nil` when it names no entity.
+  @calls %{
+    "media_player.volume_mute" => "media_player",
+    "media_player.volume_set" => "media_player",
+    "todo.add_item" => "todo",
+    "todo.remove_item" => "todo",
+    "weather.get_forecasts" => "weather",
+    "tts.clear_cache" => nil,
+    "homeassistant.reload_config_entry" => nil
+  }
+
+  # Each other question, with the fields that it can have.
+  @questions %{
+    "get_states" => [],
+    "todo/item/list" => [:entity_id],
+    "stt/engine/list" => [],
+    "assist_pipeline/pipeline/list" => [],
+    "config_entries/get" => [:domain],
+    "config/auth/list" => [],
+    "config/entity_registry/list" => [],
+    "config/entity_registry/update" => [:entity_id, :area_id],
+    "config/device_registry/update" => [:device_id, :area_id],
+    "config/area_registry/create" => [:name]
+  }
+
   @intents ~w(HassStartTimer HassTimerStatus HassIncreaseTimer HassDecreaseTimer HassPauseTimer HassUnpauseTimer
               HassCancelTimer HassCancelAllTimers)
 
@@ -43,10 +73,27 @@ defmodule Orac.HomeAssistant.Allowed do
 
   @doc "Whether this action is on the list."
   @spec allowed?(HomeAssistant.action()) :: boolean()
-  def allowed?(%{service: service, entity: entity}) do
+  def allowed?(%{service: service, entity: entity}),
+    do: service in Map.get(@allowed, kind(entity), [])
+
+  defp kind(entity) do
     case Regex.run(@one_id, entity) do
-      [_id, kind] -> service in Map.get(@allowed, kind, [])
-      nil -> false
+      [_id, kind] -> kind
+      nil -> :none
+    end
+  end
+
+  @doc "Whether this question is on the list, with its type and its fields as `Orac.HomeAssistant.ask/2` takes them."
+  @spec question?(type :: String.t(), fields :: map()) :: boolean()
+  def question?("call_service", %{domain: domain, service: name} = fields) do
+    kind = with %{target: %{entity_id: entity}} <- fields, do: kind(entity), else: (_none -> nil)
+    Map.fetch(@calls, "#{domain}.#{name}") == {:ok, kind}
+  end
+
+  def question?(type, fields) do
+    case @questions do
+      %{^type => allowed} -> Map.keys(fields) -- allowed == []
+      _not_on_the_list -> false
     end
   end
 

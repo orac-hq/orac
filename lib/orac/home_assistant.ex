@@ -63,8 +63,11 @@ defmodule Orac.HomeAssistant do
           | {:inventory, Orac.HomeAssistant.Inventory.t()}
           | {:region, region()}
 
-  @typedoc "Why there is no answer. `:down`: Home Assistant does not answer. The others are as those of `:refused`."
-  @type trouble :: :down | String.t() | {:unexpected, String.t()}
+  @typedoc """
+  Why there is no answer. `:down`: Home Assistant does not answer. `:not_allowed`: `Orac.HomeAssistant.Allowed` does not have it, so
+  it did not go out. The others are as those of `:refused`.
+  """
+  @type trouble :: :down | :not_allowed | String.t() | {:unexpected, String.t()}
 
   @type answer :: {:ok, term()} | {:error, trouble()}
 
@@ -92,12 +95,19 @@ defmodule Orac.HomeAssistant do
 
   @doc """
   Asks the Home Assistant of this house, eg to put a device into another area. `type` and `fields` are those of its WebSocket
-  API.
+  API. Only what `Orac.HomeAssistant.Allowed` has goes out.
   """
   @spec ask(type :: String.t(), fields :: map()) :: answer()
   def ask(type, fields) do
-    {link, _options} = Application.fetch_env!(:orac, :home_assistant)
-    link.ask(link, type, fields)
+    if Allowed.question?(type, fields) do
+      {link, _options} = Application.fetch_env!(:orac, :home_assistant)
+      link.ask(link, type, fields)
+    else
+      what = [type, fields[:domain], fields[:service]] |> Enum.reject(&is_nil/1) |> Enum.join(" ")
+      names = Map.keys(fields)
+      Logger.error("Orac does not ask Home Assistant for #{what} with #{inspect(names)}")
+      {:error, :not_allowed}
+    end
   end
 
   @doc """
@@ -118,7 +128,7 @@ defmodule Orac.HomeAssistant do
   Only what `Orac.HomeAssistant.Allowed` has goes out.
   """
   @spec intent(name :: String.t(), fields :: map(), device :: String.t() | nil) ::
-          {:ok, map()} | {:error, :not_allowed | trouble()}
+          {:ok, map()} | {:error, trouble()}
   def intent(name, fields, device) do
     if Allowed.intent?(name, fields) do
       {link, options} = Application.fetch_env!(:orac, :home_assistant)
@@ -181,6 +191,7 @@ defmodule Orac.HomeAssistant do
   @doc "Why there is no answer, as a sentence for a person."
   @spec why(trouble()) :: String.t()
   def why(:down), do: "Home Assistant does not answer."
+  def why(:not_allowed), do: "Orac may not ask Home Assistant for that."
 
   # Orac asks everything with its own login, so this is never about the person at the page.
   def why("Unauthorized"),
