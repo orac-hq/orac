@@ -202,7 +202,6 @@ defmodule Orac.EditorTest do
           {{:group, "home", "Lamps"}, "home/anywhere/lamps.device"},
           {{:activity, "home/loft", "Watch TV"}, "home/Loft/activities/watch-tv.activity"},
           {{:activity, "home", "Off"}, "home/activities/off.activity"},
-          {{:camera, "home/loft", "Front Door"}, "home/Loft/front-door.device"},
           {{:panel, "home/loft/lamp"}, "home/Loft/lamp.orac"},
           {{:panel, "home/loft"}, "home/Loft/Loft.orac"},
           {{:panel, "home"}, "home/home.orac"},
@@ -232,11 +231,11 @@ defmodule Orac.EditorTest do
       assert Editor.all(context.files).mistakes == []
     end
 
-    test "success: so does the file of a camera", %{files: files} do
+    test "success: the file of a camera says each name", %{files: files} do
       text = "type: camera\nentity: camera.loft_door\n"
 
-      assert {:ok, %{path: "home/Loft/door-left.device", text: "name: Door (left)\n" <> ^text}} =
-               Editor.save(@admin, {:camera, "home/loft", "Door (left)"}, text, nil, files)
+      assert {:ok, %{path: "home/Loft/front-door.device", text: "name: Front Door\n" <> ^text}} =
+               Editor.save(@admin, {:camera, "home/loft", "Front Door"}, text, nil, files)
     end
 
     test "success: a name that the person wrote into the text stays", %{files: files} do

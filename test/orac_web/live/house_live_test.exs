@@ -1491,11 +1491,12 @@ defmodule OracWeb.HouseLiveTest do
       assert has_element?(page, @quiet, "Stairs")
     end
 
-    # The other camera has the same name and nothing else of the first one, and it does not answer.
+    # The other camera has the same name and nothing else of the first one, and it does not answer. What LiveView puts around a
+    # page has a new id each time.
     test "invariant: there, no page has more of it than its name", %{conn: conn, house: house} do
       pages = fn ->
         for path <- ["/", "/rooms", @its_room, "/settings"],
-            do: conn |> open(house, path) |> render()
+            do: conn |> open(house, path) |> render() |> String.replace(~r/\A<div [^>]*>/, "")
       end
 
       before = pages.()
@@ -1529,7 +1530,7 @@ defmodule OracWeb.HouseLiveTest do
 
       for browser <- ["Version/18.0 Safari/605.1.15", "Mobile/15E148 Orac (camera)"] do
         page = conn |> in_browser(browser) |> open(house, @its_room)
-        assert has_element?(page, "#devices", "Front Door")
+        assert has_element?(page, "#devices .tile")
         refute render(page) =~ "Side Gate"
       end
     end

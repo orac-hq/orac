@@ -113,9 +113,7 @@ defmodule Orac.EditorCheckTest do
       text = "type: light\nentity: light.loft\nnam: Lantern\nshow: yes\n"
       assert {:ok, check} = check(context, @lamp, text)
 
-      assert [%{path: @lamp, line: 3, fix: "name: Lantern", about: "home/loft/lamp"}] =
-               check.mistakes
-
+      assert [%{path: @lamp, line: 3, fix: "name: Lantern"}] = check.mistakes
       assert %{name: "Lamp"} = shown(check)
     end
 
@@ -206,7 +204,7 @@ defmodule Orac.EditorCheckTest do
       new = {:group, "home/loft", "Film: 1 & 2"}
       text = "type: group\ndevices: lamp, radio\nshow: yes\nshow: no\n"
       assert {:ok, %{mistakes: mistakes} = check} = check(context, new, text)
-      assert [%{line: 2, about: "home/loft/film-1-2"}, %{line: 4, text: twice}] = mistakes
+      assert [%{path: "home/loft/film-1-2.device", line: 2}, %{line: 4, text: twice}] = mistakes
       assert twice =~ "show is in line 3 already"
       assert shown(check).name == "Film: 1 & 2"
     end
