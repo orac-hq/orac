@@ -438,6 +438,21 @@ defmodule Orac.House.ActivityTest do
                tile(heard(%{"switch.freezer" => "off"}), home, @good_night)
     end
 
+    test "success: the end of an activity asks too, when it turns such a thing off" do
+      loft = plan(film_night(@plays <> @ends <> "  - freezer: Off\n"), @loft)
+      {_actions, state} = push(heard(), loft, @film_night)
+      state = hear(state, @loft_on)
+      assert %{asks?: true} = tile(state, loft, @loft <> "/off")
+      assert State.push(state, loft, @loft <> "/off") == {:error, :asks}
+    end
+
+    test "success: a step that turns a whole room off asks too, when that room has such a thing" do
+      tv = %{"home/The Loft/tv.device" => @files["home/The Loft/tv.device"] <> "\nask: Off"}
+      home = ["The Loft: Off"] |> good_night() |> Map.merge(tv) |> plan("home")
+      assert %{asks?: true} = tile(heard(@loft_on), home, @good_night)
+      assert State.push(heard(@loft_on), home, @good_night) == {:error, :asks}
+    end
+
     test "success: so nothing goes out before a person has said yes", %{test: test} do
       home = plan(good_night(["the-shed/lamp: Off", "freezer: Off"]), "home")
       house = start_house(test, rooms: [home])
