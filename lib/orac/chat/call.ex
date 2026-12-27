@@ -514,10 +514,7 @@ defmodule Orac.Chat.Call do
       else: match?(%{room: %{house?: true}}, call) or room_id(call) == room_id(later)
   end
 
-  # A light, a plug or a group. A heater is a plug too.
-  defp by_itself?(%{act: :press, device: %{is: is}}),
-    do: Enum.any?(is, &(&1 in ["light", "switch", "group"]))
-
+  defp by_itself?(%{act: :press, device: %{by_itself?: by_itself?}}), do: by_itself?
   defp by_itself?(_call), do: false
 
   @doc "What a press belongs to, as `Orac.House.tap/3` takes it."

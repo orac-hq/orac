@@ -876,6 +876,35 @@ defmodule Orac.Chat.CallTest do
     assert Call.in_order([search, louder, off], {:page, nil}) == [louder, search, off]
   end
 
+  # A type of one's own can say only what the thing can do, eg `can: power` for a pump. It goes on and off as a plug does.
+  test "success: what goes on and off by itself never waits for the question about a TV of its room" do
+    [den] =
+      plans(%{
+        "meta/types/pump.device" => "can: power",
+        "home/den/pump.device" => "type: pump\nentity: switch.pump",
+        "home/den/fan.device" => "type: switch\nentity: switch.fan",
+        "home/den/lamp.device" => "type: light\nentity: light.lamp",
+        "home/den/tv.device" => "type: samsung-tv\nentity: media_player.snug_samsung_tv"
+      })
+
+    on =
+      for entity <- ~w(switch.pump switch.fan light.lamp),
+          do: {entity, %{state: "on", attributes: %{}}}
+
+    room = room(on ++ snug_reports(:samsung_tv, "on"), den)
+
+    turn_off = fn name ->
+      input = %{"room" => room.id, "device" => "home/den/" <> name, "keys" => ["power_off"]}
+      read("press_keys", input, [room])
+    end
+
+    tv = turn_off.("tv")
+
+    for name <- ["lamp", "fan", "pump"], one = turn_off.(name) do
+      assert {name, Call.in_order([tv, one], {:page, room.id})} == {name, [one, tv]}
+    end
+  end
+
   describe "a call that can turn a room, a TV or a player off" do
     setup do
       [barn] =

@@ -31,6 +31,8 @@ defmodule Orac.House.Device do
   - `starts`: the ones of `keys` that can turn a TV, a player or a speaker on. A player hears each key in its sleep, and its TV
     comes on with it. While nobody knows whether that TV is on, they are here too, but not the ones that pause what plays. For a
     thing that goes on and off, `Orac.House.Key.starts?/2` says it.
+  - `by_itself?`: whether it is a light, a plug, a group or another thing of `Orac.House.OnOff`. Such a thing goes on and off with
+    no look at the others in its room.
   - `off?`: whether the app knows that it is off. It never knows that of a device that only a hub reaches,
     so there this is always `false`.
   - `turns`: what the one key for on and off does to it now, `:on` or `:off`. It is `nil` when nobody knows, eg for a TV that does
@@ -66,6 +68,7 @@ defmodule Orac.House.Device do
     :plays,
     :playing,
     :off_at,
+    by_itself?: false,
     is: [],
     push: :opens,
     members: [],
@@ -93,6 +96,7 @@ defmodule Orac.House.Device do
           claude_asks: [Key.t() | String.t()],
           voice_asks: [Key.t() | String.t()],
           starts: [Key.t() | String.t()],
+          by_itself?: boolean(),
           off?: boolean(),
           turns: :on | :off | nil,
           volume: Room.volume() | nil,
