@@ -39,7 +39,7 @@ struct DeviceEar: Ear {
     }
   }
 
-  private var language: Locale? {
+  var language: Locale? {
     get async {
       for name in languages {
         let locale = Locale(identifier: name)

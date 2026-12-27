@@ -154,8 +154,10 @@ final class EarTests: XCTestCase {
   func testADeviceListensInTheFirstLanguageThatItKnows() async {
     let unknown = await DeviceEar(languages: ["tlh"]).canListen
     XCTAssertFalse(unknown)
-    let known = await DeviceEar(languages: ["tlh", "en-GB"]).canListen
-    XCTAssertTrue(known)
+    let known = DeviceEar(languages: ["tlh", "en-GB", "en-US"])
+    let (language, canListen) = (await known.language, await known.canListen)
+    XCTAssertEqual(language?.identifier(.bcp47), "en-GB")
+    XCTAssertTrue(canListen)
   }
 }
 
