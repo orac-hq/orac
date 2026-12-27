@@ -11,7 +11,7 @@ defmodule Orac.Chat.Order.Reader do
   A sentence that asks something orders nothing. An alarm (`Orac.Chat.Order.Alarm`), a timer (`Orac.Chat.Order.Timer`) and the shopping
   list have words of their own.
 
-  An order for a thing is for now. In "Wake me at seven and turn on the heater", the heater is for seven, so it has no order there.
+  An order for a thing is for now. In "Wake me at seven and turn on the heater", the heater is for seven, so it is a `:later` one.
   """
 
   alias Orac.Chat.Order
@@ -52,10 +52,13 @@ defmodule Orac.Chat.Order.Reader do
 
   @marks [",", "-", "–", "—"]
 
-  # These need no later time, eg "Cancel my alarm".
+  # These name no time that comes, eg "Cancel my alarm".
   @at_once [:cancel, :cancel_all, :stop, :stop_all, :pause, :none]
 
-  # `sets?` is for an alarm or a timer with a time that comes, and `later?` for what a person wants at that time.
+  # When a person wants it: now, or at the time of an alarm or a timer. A wish beside one is `:never` an order.
+  @typep at :: :now | :later | :never
+
+  # `sets?` is for an alarm or a timer with a time that comes.
   @typep part :: %{
            join: :and | :mark,
            words: [String.t()],
@@ -64,7 +67,7 @@ defmodule Orac.Chat.Order.Reader do
            you?: boolean(),
            wish?: boolean(),
            sets?: boolean(),
-           later?: boolean()
+           at: at()
          }
 
   # What a part says of a thing, with the keys of its way. The way stands `:first` or `:last` there, or it has a verb and its thing beside
@@ -72,7 +75,7 @@ defmodule Orac.Chat.Order.Reader do
   @typep thing :: %{
            join: :and | :mark,
            wish?: boolean(),
-           later?: boolean(),
+           at: at(),
            way: nil | :turn | {[atom(), ...], :first | :last | :whole | :plays},
            what: Names.what() | :it | :one | nil,
            many: :all | :both | :some | nil,
@@ -101,7 +104,7 @@ defmodule Orac.Chat.Order.Reader do
           do: read
 
     case read do
-      [[%{way: nil, what: {name, nil}, place: nil}]] when name != nil ->
+      [[%{way: nil, what: {name, nil}, place: nil, at: :now}]] when name != nil ->
         activity(name, names)
 
       sentences ->
@@ -209,7 +212,7 @@ defmodule Orac.Chat.Order.Reader do
       you?: :you in pieces,
       wish?: :wish in pieces,
       sets?: false,
-      later?: false
+      at: :now
     }
 
     %{part | sets?: sets?(part, names, now)}
@@ -245,7 +248,7 @@ defmodule Orac.Chat.Order.Reader do
          {:ok, things} <- things(parts),
          # In "Stop the timer and the lamp", the lamp has the way of the timer.
          true <- timers == [] or Enum.all?(things, &(&1.way != nil)) do
-      Enum.flat_map(lists, & &1.lists) ++ alarms ++ timers ++ Enum.reject(things, & &1.later?)
+      Enum.flat_map(lists, & &1.lists) ++ alarms ++ timers ++ things
     else
       _it_cannot_be_read -> :error
     end
@@ -254,7 +257,8 @@ defmodule Orac.Chat.Order.Reader do
   # ---- For now or for later
 
   # What comes behind an alarm or a timer is for that time, eg in "Wake me at seven and turn on the heater". A new sentence is for now,
-  # but not one with a "then", or with an "and" in front. In "I need the heater on, remind me at six", the heater is for six too.
+  # but not one with a "then", or with an "and" in front. In "I need to turn off the heater, remind me at six", they only want to hear
+  # of it.
   @spec with_later([{[part()], boolean()}]) :: [{[part()], boolean()}]
   defp with_later(sentences) do
     set? = fn {parts, _question?} -> Enum.any?(parts, & &1.sets?) end
@@ -263,19 +267,21 @@ defmodule Orac.Chat.Order.Reader do
     {sentences, _before?} =
       Enum.map_reduce(sentences, false, fn {parts, question?} = sentence, before? ->
         wish? = ever? and Enum.any?(parts, & &1.wish?)
-        now = if wish?, do: [], else: for_now(parts, before?)
-        later = for part <- Enum.drop(parts, length(now)), do: %{part | later?: true}
-        {{now ++ later, question?}, before? or set?.(sentence)}
+        {count, at} = if wish?, do: {0, :never}, else: {for_now(parts, before?), :later}
+        {now, others} = Enum.split(parts, count)
+        {{now ++ Enum.map(others, &%{&1 | at: at}), question?}, before? or set?.(sentence)}
       end)
 
     sentences
   end
 
-  # `before?` says whether a sentence before this one sets an alarm or a timer.
-  defp for_now([%{join: :and} | _others], true), do: []
+  # How many parts are for now. `before?` says whether a sentence before this one sets an alarm or a timer.
+  defp for_now([%{join: :and} | _others], true), do: 0
 
-  defp for_now(parts, before?),
-    do: Enum.take_while(parts, &(not (&1.sets? or (before? and "then" in &1.words))))
+  defp for_now(parts, before?) do
+    later? = &(&1.sets? or (before? and "then" in &1.words))
+    Enum.find_index(parts, later?) || length(parts)
+  end
 
   # Whether a part has a time that comes. An alarm that nobody can read has one too.
   defp sets?(part, names, now) do
@@ -288,7 +294,11 @@ defmodule Orac.Chat.Order.Reader do
   end
 
   defp for_later?(:error), do: true
-  defp for_later?(read), do: Enum.any?(read, &(&1.do -- @at_once != []))
+  defp for_later?(read), do: Enum.any?(read, &comes?/1)
+
+  # "Snooze" names none either, and "Snooze for ten minutes" does.
+  defp comes?(%{do: [:snooze], minutes: nil}), do: false
+  defp comes?(%{do: what}), do: what -- @at_once != []
 
   # ---- The timers
 
@@ -401,7 +411,7 @@ defmodule Orac.Chat.Order.Reader do
          {:ok, way, pieces} <- way(pieces),
          {:ok, what, many} <- what(pieces) do
       part
-      |> Map.take([:join, :wish?, :later?])
+      |> Map.take([:join, :wish?, :at])
       |> Map.merge(%{way: way, what: what, many: many, place: place})
     end
   end
@@ -580,6 +590,14 @@ defmodule Orac.Chat.Order.Reader do
   defp orders(:asks, _names), do: []
 
   defp orders(sentence, names) do
+    now = Enum.reject(sentence, &match?(%{at: at} when at != :now, &1))
+    later = for %{at: :later} = thing <- sentence, do: thing
+
+    for_things(now, names) ++
+      for {:thing, keys, [_ | _] = ids} <- for_things(later, names), do: {:later, keys, ids}
+  end
+
+  defp for_things(sentence, names) do
     said = for %{place: place} when place != nil <- sentence, do: place
 
     Enum.flat_map(sentence, fn

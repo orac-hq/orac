@@ -372,6 +372,27 @@ defmodule Orac.Chat.OnlyWordsTest do
           do: assert({said, both(said, text)} == {said, @never})
     end
 
+    # Orac does nothing later by itself. So it is still on at that time too.
+    test "failure: behind an alarm or a timer it is the same" do
+      alarm = {"alarm", %{"do" => "set", "time" => "07:00"}}
+      timer = {"timer", %{"do" => "start", "minutes" => 60}}
+
+      for {said, call} <- [
+            {"Wake me at seven and turn off the heater", alarm},
+            {"Wake me at seven. And turn off the heater.", alarm},
+            {"Set a timer for an hour, then turn off the heater", timer}
+          ] do
+        both = both(said, "That is set, and the heater is off.", called: [call])
+        assert {said, both} == {said, @never}
+      end
+    end
+
+    test "success: beside a reminder, a wish is no order" do
+      alarm = {"alarm", %{"do" => "set", "time" => "18:00"}}
+      said = "I need to turn off the heater, remind me at six"
+      assert both(said, "I will remind you at six.", called: [alarm]) == @at_once
+    end
+
     test "success: a call that turns it off is enough, also one for a group with it" do
       for call <- [
             press(@loft, @loft <> "/heater", ["power_off"]),

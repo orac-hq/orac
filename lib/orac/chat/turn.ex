@@ -201,13 +201,14 @@ defmodule Orac.Chat.Turn do
     # Who can give a timer its name can also stop it, so that name holds back no change of a timer. The answer to "Which one: the Pasta
     # timer, or the Rice timer?" gets no second question.
     has_read? = turn.has_read? or (turn.has_read_a_name? and call.act != :timer)
+    named? = if orders == [], do: named?(call, turn.said), else: Order.for_later?(orders, call)
     call = if ordered? and (turn.after_search? or has_read?), do: order, else: call
 
     call = %{
       call
       | after_search?: turn.searched? or (turn.after_search? and not ordered?),
         after_reading?: has_read? and not ordered?,
-        unnamed?: speaks? and not (ordered? or (orders == [] and named?(call, turn.said))),
+        unnamed?: speaks? and not (ordered? or named?),
         from_the_list?: call.act == :search and from_the_list?(call.question, turn)
     }
 

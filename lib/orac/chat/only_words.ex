@@ -351,9 +351,14 @@ defmodule Orac.Chat.OnlyWords do
 
   # ---- What is still hot
 
-  # Everybody sees a lamp. But a person who has left the house does not see the heater.
+  # Everybody sees a lamp. But a person who has left the house does not see the heater. Orac does nothing later by itself, so an Off for
+  # later counts too.
   defp still_hot?(turn, rooms) do
-    ids = for {:thing, keys, ids} <- turn.orders, :power_off in keys, id <- ids, do: id
+    ids =
+      for {kind, keys, ids} when kind in [:thing, :later] <- turn.orders,
+          :power_off in keys,
+          id <- ids,
+          do: id
 
     Enum.any?(
       for(room <- rooms, device <- room.devices, device.id in ids, do: device),

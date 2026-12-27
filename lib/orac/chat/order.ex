@@ -23,11 +23,12 @@ defmodule Orac.Chat.Order do
 
   @typedoc """
   - `:thing`: each of these devices and tiles gets one of these keys. A push of a tile is its `:power_on`.
+  - `:later`: the same for another time, eg the heater in "Wake me at seven and turn off the heater". No call now is this order.
   - `:add` and `:take_off`: what the person has said for the shopping list, in their words. `:all` is each line of it.
   - `:alarm` and `:timer`: an alarm or a timer, with the wish of Claude that was this order. It is `nil` until then.
   """
   @type t ::
-          {:thing, keys :: [Key.t(), ...], ids :: [String.t(), ...]}
+          {:thing | :later, keys :: [Key.t(), ...], ids :: [String.t(), ...]}
           | {:add | :take_off, text :: String.t() | :all}
           | {:alarm, Alarm.t(), Alarms.wish() | nil}
           | {:timer, Timer.t(), Timers.wish() | nil}
@@ -71,6 +72,13 @@ defmodule Orac.Chat.Order do
   end
 
   def take(orders, call), do: {if(ordered?(orders, call), do: call), orders}
+
+  @doc """
+  Whether the person wants this too, but later. That is less than an order. It shows that they have named the thing.
+  """
+  @spec for_later?([t()], Call.t()) :: boolean()
+  def for_later?(orders, call),
+    do: ordered?(for({:later, keys, ids} <- orders, do: {:thing, keys, ids}), call)
 
   @doc """
   The same for a little more time, in any words of a person who speaks, or `nil`. A question can find them asleep, and then nothing wakes

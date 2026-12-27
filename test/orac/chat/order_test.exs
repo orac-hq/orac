@@ -395,23 +395,37 @@ defmodule Orac.Chat.OrderTest do
     end
 
     # A heater that goes on now is on until seven, and nobody is awake.
+    # No call is such an order. But the person has named the thing, and Orac does nothing later by itself.
     test "failure: what stands behind an alarm or a timer is for later", %{family: rooms} do
       for text <- [
             "Wake me at seven and turn on the heater",
             "Wake me at seven, then turn on the heater",
-            "Wake me at seven and turn on the heater and the lamp",
             "Wake me at seven. Turn the heater on then.",
             "Wake me at seven. Thanks. And turn on the heater.",
             "Change my alarm to eight and turn on the heater",
             "Set a timer for ten minutes and then turn on the heater",
             "Set a timer for ten minutes. Then, heater on.",
             "Give the timer ten more minutes and turn on the heater",
+            "Snooze for ten minutes and then turn on the heater",
             # The first part alone has no time.
-            "Wake me on Friday, at eight, and turn on the heater",
-            "I need the heater on, remind me at six",
-            "I'd like the lamp and the heater on. Remind me at six."
+            "Wake me on Friday, at eight, and turn on the heater"
           ],
-          do: assert({text, starts(text, rooms)} == {text, []})
+          do:
+            assert({text, starts(text, rooms), later(text, rooms)} == {text, [], ["hut/heater"]})
+
+      text = "Turn on the heater, wake me at seven, and turn on the lamp"
+      assert {starts(text, rooms), later(text, rooms)} == {["hut/heater"], ["hut/lamp"]}
+    end
+
+    # They only want to hear of it at that time.
+    test "failure: a wish beside a reminder is no order at all", %{family: rooms} do
+      for text <- [
+            "I need the heater on, remind me at six",
+            "I need to turn on the heater, remind me at six",
+            "I'd like the lamp and the heater on. Remind me at six.",
+            "Remind me at six to turn on the heater"
+          ],
+          do: assert({text, starts(text, rooms), later(text, rooms)} == {text, [], []})
     end
 
     test "success: what stands before it is for now, and so is each new sentence", %{
@@ -420,7 +434,6 @@ defmodule Orac.Chat.OrderTest do
       for text <- [
             "Turn on the heater and wake me at seven",
             "Turn on the heater, then set a timer for ten minutes",
-            "Turn on the heater, wake me at seven, and turn on the lamp",
             "Wake me at seven. Turn on the heater.",
             "Set a timer for ten minutes. Heater on, then the lamp.",
             "Cancel my alarm and turn on the heater",
@@ -429,6 +442,7 @@ defmodule Orac.Chat.OrderTest do
             "Stop the timer and turn on the heater",
             "Stop all timers and turn on the heater",
             "Pause the timer and turn on the heater",
+            "Snooze and turn on the heater",
             "When does my alarm ring? And turn on the heater.",
             "OK then, turn on the heater",
             "I need the heater on"
@@ -446,7 +460,9 @@ defmodule Orac.Chat.OrderTest do
             {"Turn off the Roku", []},
             {"Watch the heater", []},
             {"Good night, turn on the heater", ["barn/fan-heater power_on"]},
-            {"The Roku", []}
+            {"The Roku", []},
+            # The first part is no order, because nobody can read it.
+            {"Set a timer for the pasta, and good night", []}
           ],
           do: assert({text, tiles_and_switches(goes(text, rooms))} == {text, goes})
 
@@ -955,21 +971,25 @@ defmodule Orac.Chat.OrderTest do
   end
 
   # What goes on after these words of a person in the Hut. All lights of a room are a group too, `lights`, and that one goes with them.
-  defp starts(text, rooms) do
-    for one <- goes(text, rooms, @hut),
+  defp starts(text, rooms), do: text |> goes(rooms, @hut) |> only_on()
+
+  # The same for what they want later.
+  defp later(text, rooms), do: text |> of_the_house(rooms, @hut, &Order.for_later?/2) |> only_on()
+
+  defp only_on(names) do
+    for one <- names,
         [thing, "power_on"] <- [String.split(one)],
         Path.basename(thing) != "lights",
         do: thing
   end
 
   # Of each key and each tile in the house, those that go after these words, eg `"barn/reading-lamp power_on"`.
-  defp goes(text, rooms, here \\ @barn) do
+  defp goes(text, rooms, here \\ @barn),
+    do: of_the_house(text, rooms, here, &match?({%Call{}, _orders}, Order.take(&1, &2)))
+
+  defp of_the_house(text, rooms, here, which?) do
     orders = Order.read(text, rooms, here, @now)
-
-    goes =
-      for {name, call} <- calls(rooms), {%Call{}, _orders} <- [Order.take(orders, call)], do: name
-
-    Enum.sort(goes)
+    Enum.sort(for {name, call} <- calls(rooms), which?.(orders, call), do: name)
   end
 
   defp calls(rooms) do

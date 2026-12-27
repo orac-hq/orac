@@ -2944,6 +2944,14 @@ defmodule Orac.VoiceTest do
       end
     end
 
+    # Nobody can say whether that one is for now. But the person has named it.
+    test "success: so does one that stands behind an alarm", context do
+      hear(context, "Wake me at seven and turn off the router")
+      calls(asked(), [{"alarm", %{"do" => "set", "time" => "07:00"}}, off("router")])
+      goes_off(context, "switch.loft_router")
+      assert heard() == {:says, "Router off. Alarm set for seven tomorrow morning."}
+    end
+
     test "invariant: what has to stay on, and what each home has, are no names of a plug",
          context do
       for words <- [
