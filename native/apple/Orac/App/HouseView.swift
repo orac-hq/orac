@@ -81,9 +81,7 @@ private struct Lost: View {
       Keys(way: way, houses: silence == .down ? way.strangers : [])
       Button("Another address", action: way.showList)
         .buttonStyle(KeyStyle())
-        .opacity(silence == .down ? 1 : 0)
-        .disabled(silence != .down)
-        .accessibilityHidden(silence != .down)
+        .shown(silence == .down)
     }
     .frame(maxWidth: 400)
     .padding(24)
@@ -111,10 +109,7 @@ private struct Which: View {
         if silence == .which(.notAllowed), let settings = SystemSettings.localNetwork.url {
           Button("Settings") { openURL(settings) }.buttonStyle(KeyStyle())
         }
-        field
-          .opacity(silence == .looking ? 0 : 1)
-          .disabled(silence == .looking)
-          .accessibilityHidden(silence == .looking)
+        field.shown(silence != .looking)
       }
       .frame(maxWidth: 400)
       .padding(24)

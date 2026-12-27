@@ -114,9 +114,7 @@
             ScrollView { list(room) }
               .scrollBounceBehavior(.basedOnSize)
               .frame(height: RoomKey.height(of: room.keys.count))
-              .opacity(keys.silence == nil ? 1 : 0)
-              .disabled(keys.silence != nil)
-              .accessibilityHidden(keys.silence != nil)
+              .shown(keys.silence == nil)
               .overlay { Text(keys.silence?.words ?? "").foregroundStyle(Color.quiet) }
           }
         } else {

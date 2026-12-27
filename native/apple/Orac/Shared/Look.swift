@@ -39,3 +39,11 @@ struct KeyStyle: ButtonStyle {
       .opacity(configuration.isPressed ? 0.6 : 1)
   }
 }
+
+extension View {
+  /// It keeps its place while it is not there. Nobody sees it then, and nobody can push it
+  /// or hear it.
+  func shown(_ isThere: Bool) -> some View {
+    opacity(isThere ? 1 : 0).disabled(!isThere).accessibilityHidden(!isThere)
+  }
+}
