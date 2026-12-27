@@ -199,10 +199,10 @@ defmodule Orac.Files.Follow do
   @spec new_things(Files.files(), Inventory.t(), Memory.t()) :: [new_thing()]
   def new_things(files, inventory, memory) do
     about = about(files, inventory, memory)
-    new? = &(FirstFile.one?(&1) or FirstFile.no_room?(&1))
 
     # Most of the time there is none, and then nobody has to read the types.
-    with true <- readable?(files), [_ | _] = things <- with_no_file(files, about, new?) do
+    with true <- readable?(files),
+         [_ | _] = things <- with_no_file(files, about, &FirstFile.sometime?/1) do
       types = types(files)
       for thing <- one_of_each_box(things, types), do: new_thing(thing, types, about)
     else
@@ -757,7 +757,7 @@ defmodule Orac.Files.Follow do
     things = about.inventory.things
 
     # One with a file can still be on its way after a start of Home Assistant.
-    there? = &(FirstFile.one?(&1) or FirstFile.no_room?(&1) or &1.entity in named)
+    there? = &(FirstFile.sometime?(&1) or &1.entity in named)
     there = Enum.filter(things, there?)
 
     things

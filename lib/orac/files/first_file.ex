@@ -36,6 +36,10 @@ defmodule Orac.Files.FirstFile do
   @typedoc "The room of a thing: the name of its area, and the name of its folder as a part of an id."
   @type room :: %{area: String.t(), folder: String.t()}
 
+  @doc "Whether such a thing gets a file by itself, now or as soon as it is in an area."
+  @spec sometime?(Inventory.thing()) :: boolean()
+  def sometime?(thing), do: one?(thing) or no_room?(thing)
+
   @doc "Whether such a thing gets a file by itself. It has to be there for a person, and in an area."
   @spec one?(Inventory.thing()) :: boolean()
   def one?(%{area: area} = thing), do: area != nil and for_a_person?(thing)
