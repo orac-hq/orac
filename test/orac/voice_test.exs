@@ -3009,14 +3009,25 @@ defmodule Orac.VoiceTest do
                before_last(asked())
     end
 
-    # A page opens its chat by a text. Not even the name of the conversation gives it this one.
+    # A page opens its chat by a text. Not even the name of the conversation gives it this one, or what comes there later.
     test "invariant: no page can show the question", context do
+      {:voice, name} = context.chat
+      test = self()
+
+      opens = fn ->
+        send(test, {:shows, Chat.open(name)})
+        Process.sleep(:infinity)
+      end
+
+      page = start_supervised!({Task, opens})
+      assert_receive {:shows, %Chat{state: :ready, lines: []}}
+
       hear(context, "Turn off the snug")
       calls(asked(), [push("home/the-snug", "home/the-snug/off")])
-      heard()
-      {:voice, name} = context.chat
-      assert Chat.open(name) == %Chat{state: :ready, lines: []}
+      assert {:asks, _question} = heard()
+      # After this answer, nothing can be on its way to the page any more.
       assert %Chat{state: :asking} = Chat.open(context.chat)
+      assert Process.info(page, :messages) == {:messages, []}
     end
   end
 
