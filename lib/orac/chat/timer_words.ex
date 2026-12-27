@@ -68,7 +68,7 @@ defmodule Orac.Chat.TimerWords do
     {[first | others], more} = Enum.split(timers, @most)
     first = "#{capital(left(first))} left on #{the(first, timers)}"
     others = for timer <- others, do: "#{left(timer)} on #{the(timer, timers)}"
-    more = if more == [], do: [], else: ["#{Timers.number(length(more))} more run"]
+    more = if more == [], do: [], else: [more_run(length(more))]
     in_a_row([first | others] ++ more, "and") <> "."
   end
 
@@ -135,8 +135,11 @@ defmodule Orac.Chat.TimerWords do
   defp did_not(failed), do: "#{capital(Timers.number(failed))} did not stop."
 
   defp more(0), do: ""
-  defp more(1), do: "One more runs on another device."
-  defp more(others), do: "#{capital(Timers.number(others))} more run on other devices."
+  defp more(1), do: "#{capital(more_run(1))} on another device."
+  defp more(others), do: "#{capital(more_run(others))} on other devices."
+
+  defp more_run(1), do: "one more runs"
+  defp more_run(several), do: "#{Timers.number(several)} more run"
 
   # ---- A timer, and the time that it still has
 

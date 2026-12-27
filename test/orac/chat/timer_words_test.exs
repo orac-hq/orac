@@ -86,9 +86,11 @@ defmodule Orac.Chat.TimerWordsTest do
   test "success: of more than five, it only says how many more there are" do
     timers = for number <- 1..7, do: timer("T#{number}", 600, number * 60)
 
-    assert says({:left, timers}) ==
-             "One minute left on the T1 timer, two minutes on the T2 timer, three minutes on the T3 timer, " <>
-               "four minutes on the T4 timer, five minutes on the T5 timer, and two more run."
+    for {several, more} <- [{Enum.take(timers, 6), "one more runs"}, {timers, "two more run"}] do
+      assert says({:left, several}) ==
+               "One minute left on the T1 timer, two minutes on the T2 timer, three minutes on the T3 timer, " <>
+                 "four minutes on the T4 timer, five minutes on the T5 timer, and #{more}."
+    end
 
     assert says({:which, timers}) == "There are seven timers. Which one?"
   end
