@@ -38,7 +38,7 @@ defmodule Orac.House.OnOff do
 
   alias Orac.{Clock, Files, House}
   alias Orac.Files.Type
-  alias Orac.House.{Appliance, Key, Light, Panel, Wanted}
+  alias Orac.House.{Appliance, Heard, Key, Light, Panel, Wanted}
 
   @enforce_keys [:id, :folder, :name, :is, :type, :parts]
   defstruct [
@@ -405,10 +405,10 @@ defmodule Orac.House.OnOff do
 
   # Nobody knows it of a part that Home Assistant only guesses at, or that has not said yet whether it is on.
   defp says(%{entity: entity}, known) do
-    report = Map.fetch!(known.heard, entity)
+    report = Heard.now(known, entity)
 
     cond do
-      not known.linked? or report.away? -> :no_answer
+      report == nil -> :no_answer
       not sure?(report) -> :unknown
       report.state == "on" -> :on
       true -> :off
@@ -560,8 +560,7 @@ defmodule Orac.House.OnOff do
   end
 
   # What Home Assistant says, also when it only guesses at that.
-  defp on?(part, known),
-    do: known.linked? and match?(%{state: "on", away?: false}, report(part, known))
+  defp on?(%{entity: entity}, known), do: match?(%{state: "on"}, Heard.now(known, entity))
 
   # ---- The keys
 

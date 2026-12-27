@@ -96,6 +96,7 @@ defmodule Orac.House.State do
     House.Camera,
     House.Controls,
     House.Device,
+    House.Heard,
     House.Key,
     House.Keyboard,
     House.OnOff,
@@ -1578,14 +1579,12 @@ defmodule Orac.House.State do
   defp holds?(state, {:takes, {player, _states} = on, numbers}),
     do: holds?(state, on) and PlayKeys.takes?(state.heard[player].attributes, numbers)
 
-  defp holds?(%{linked?: true, heard: heard}, {entity, states}) do
-    case heard[entity] do
-      %{away?: false, state: state} -> state in states
-      _away_or_never_heard -> "unavailable" in states
+  defp holds?(state, {entity, states}) do
+    case Heard.now(state, entity) do
+      %{state: does} -> does in states
+      nil -> state.linked? and "unavailable" in states
     end
   end
-
-  defp holds?(_no_link, _condition), do: false
 
   # What an entity said last, also when it is away now.
   defp said?(state, {entity, states}), do: state.heard[entity].state in states
@@ -1597,14 +1596,8 @@ defmodule Orac.House.State do
     not Appliance.is?(one, "tv") and said?(state, condition) and answers(state, entity) != :ok
   end
 
-  defp answers(%{linked?: true, heard: heard}, entity) do
-    case heard[entity] do
-      %{away?: false} -> :ok
-      _away_or_never_heard -> {:error, :no_answer}
-    end
-  end
-
-  defp answers(_state, _entity), do: {:error, :no_answer}
+  defp answers(state, entity),
+    do: if(Heard.now(state, entity), do: :ok, else: {:error, :no_answer})
 
   defp tile(state, plan, %{id: id} = tile) do
     asks? = tile_asks?(state, plan, id)

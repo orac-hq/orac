@@ -21,7 +21,7 @@ defmodule Orac.House.Silence do
   import Bitwise
 
   alias Orac.HomeAssistant
-  alias Orac.House.Plan
+  alias Orac.House.{Heard, Plan}
 
   defstruct rooms: %{}, talks: %{}, muted: %{}
 
@@ -308,15 +308,10 @@ defmodule Orac.House.Silence do
   defp can_mute?(features), do: is_integer(features) and (features &&& @can_mute) != 0
 
   # Whether a player says that it is muted. It is `nil` while nobody knows, eg because the player is off.
-  defp muted?(%{linked?: true, heard: heard}, player) do
-    case heard[player] do
-      %{away?: false, attributes: %{"is_volume_muted" => muted?}} when is_boolean(muted?) ->
-        muted?
-
-      _off_or_away_or_never_heard ->
-        nil
+  defp muted?(house, player) do
+    case Heard.now(house, player) do
+      %{attributes: %{"is_volume_muted" => muted?}} when is_boolean(muted?) -> muted?
+      _off_or_no_answer -> nil
     end
   end
-
-  defp muted?(_no_link, _player), do: nil
 end
