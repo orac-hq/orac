@@ -1185,6 +1185,14 @@ defmodule OracWeb.HouseLiveTest do
       refute_received {:action, _action}
     end
 
+    # On a slow network, a finger can still find the yes of a card that is over.
+    test "invariant: a late yes to another question does not answer this one", context do
+      {_house, page} = asked(context.conn, context.test)
+      render_hook(page, "answer", %{"to" => "Turn off Heater?", "answer" => "yes"})
+      refute_received {:action, _action}
+      assert has_element?(page, "#ask-what", @question)
+    end
+
     test "success: the time of an older question takes no new one away", %{conn: conn, test: test} do
       {_house, page} = asked(conn, test)
       %{socket: %{assigns: %{asked: older}}} = Orac.TestClock.settle(page.pid)
