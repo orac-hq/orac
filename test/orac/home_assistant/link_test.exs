@@ -231,6 +231,20 @@ defmodule Orac.HomeAssistant.LinkTest do
       refute_received {:timer, :lists}
     end
 
+    # A thing with no area of its own is where its device is, and then only the list of the devices changes.
+    test "success: it hears that somebody gives a device another room" do
+      device = %{"id" => "lamp", "area_id" => "loft"}
+      lamp = Map.merge(@lamp, %{"area_id" => nil, "device_id" => "lamp"})
+      lists = Map.put(lists([@loft, @stairs], [lamp]), "device", [device])
+      session = connect_and_wait(lists: lists, clock: clock())
+      assert %{things: [%{area: "loft"}]} = inventory()
+
+      told = %{action: "update", device_id: "lamp"}
+      Server.change_list(session, "device", [%{device | "area_id" => "stairs"}], told)
+      let_time_pass(:lists)
+      assert %{things: [%{area: "stairs"}]} = inventory()
+    end
+
     test "success: it hears of another name" do
       states = [state("light.lamp", lamp("Lamp"))]
       session = connect_and_wait(states: states, lists: lists([], [@lamp]), clock: clock())
