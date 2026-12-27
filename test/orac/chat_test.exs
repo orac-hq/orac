@@ -1586,6 +1586,34 @@ defmodule Orac.ChatTest do
       assert_receive {:action, %{entity: "light.barn_reading_lamp"}}
     end
 
+    test "invariant: a Play waits for a touch too, until the person says it themselves", %{
+      chat: chat,
+      house: house
+    } do
+      :ok = Chat.say(chat, "What is playing?", "home/the-snug")
+      calls(asked(), [{"look", %{"room" => "home/the-snug"}}])
+      answers(asked(), "A film.")
+      until(:ready)
+
+      for {entity, report} <- snug_reports(:apple_tv, "paused"),
+          do: say(house, {:state, entity, report})
+
+      _rooms = House.rooms(house)
+      play = press("home/the-snug", "home/the-snug/apple-tv", ["play_pause"])
+
+      :ok = Chat.say(chat, "Who is in it?", "home/the-snug")
+      calls(asked(), [play])
+      assert %{kind: :ask, device: "Apple TV", id: line} = List.last(until(:asking).lines)
+      assert sent() == []
+      :ok = Chat.answer(chat, line, :no)
+      answers(asked(), "Nobody that I know.")
+      until(:ready)
+
+      :ok = Chat.say(chat, "Go on.", "home/the-snug")
+      calls(asked(), [play])
+      assert_receive {:action, %{entity: "remote.snug_apple_tv"}}
+    end
+
     test "success: an order of the person counts, also in the message that asks for the list",
          %{chat: chat} do
       :ok = Chat.say(chat, "What is on the list? And turn on the reading lamp.", nil)

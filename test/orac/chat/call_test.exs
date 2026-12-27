@@ -221,16 +221,19 @@ defmodule Orac.Chat.CallTest do
     assert Call.asks?(off, {:voice, "home/the-den"})
   end
 
-  # A player hears each key in its sleep, and its TV comes on with it.
-  test "invariant: there, each key that can turn on a player or its TV needs a yes, and the sound and a pause need none" do
+  # A player hears each key in its sleep, and its TV comes on with it. On a TV that is on, a Play can begin with anything.
+  test "invariant: there, each key that can wake a player or its TV, or make it play, needs a yes, and the sound and a pause do not" do
     for {reports, asks, goes_on} <- [
           {[samsung_tv: "off", roku: "playing"], ~w(home ok play_pause), []},
           {[samsung_tv: "on", roku: "playing"], [], ~w(home ok play_pause volume_up)},
+          {[samsung_tv: "on", roku: "paused"], ~w(play_pause), ~w(home ok volume_up)},
+          {[samsung_tv: "on", roku: "idle"], ~w(play_pause), ~w(home ok volume_up)},
           # A Roku is awake as long as it has power, so nobody knows whether its TV is on.
           {[roku: "idle"], ~w(home ok play_pause), []},
           {[roku: "playing"], ~w(home ok), ~w(play_pause)},
           {[apple_tv: "off"], ~w(home ok play_pause), ~w(volume_up)},
-          {[apple_tv: "playing"], [], ~w(home ok play_pause volume_up)}
+          {[apple_tv: "playing"], [], ~w(home ok play_pause volume_up)},
+          {[apple_tv: "paused"], ~w(play_pause), ~w(home ok volume_up)}
         ] do
       kinds = Keyword.keys(reports)
 
@@ -242,6 +245,21 @@ defmodule Orac.Chat.CallTest do
       player = %{"device" => "home/the-snug/#{String.replace("#{List.last(kinds)}", "_", "-")}"}
 
       assert {reports, after_words_of_others(asks ++ goes_on, player, room)} == {reports, asks}
+    end
+  end
+
+  # With a Skip, some of them begin with the next song.
+  test "invariant: there, a Play and a Skip of a speaker need a yes, but not while it plays" do
+    files = %{"home/The Loft/speaker.device" => "type: speaker\nentity: media_player.loft"}
+    [loft] = plans(files)
+    begins = ~w(play play_pause skip_back skip_forward)
+    takes_all = %{"supported_features" => 16_384 + 4_096 + 32 + 16 + 1, "volume_level" => 0.3}
+
+    for {state, asks} <- [{"idle", begins}, {"paused", begins}, {"playing", []}] do
+      room = room([{"media_player.loft", %{state: state, attributes: takes_all}}], loft)
+      speaker = %{"device" => "home/the-loft/speaker"}
+      keys = begins ++ ~w(volume_up mute)
+      assert {state, after_words_of_others(keys, speaker, room)} == {state, asks}
     end
   end
 
@@ -285,6 +303,18 @@ defmodule Orac.Chat.CallTest do
       room = room(reports ++ snug_reports(:roku, "playing"), plan)
       assert {reports, after_words_of_others(keys, %{}, room)} == {reports, asks}
     end
+  end
+
+  # A box behind a hub does not say whether it plays.
+  test "invariant: there, the Play of an activity asks when nobody knows whether something plays" do
+    files = %{
+      "home/den/box.device" => "type: apple-tv\nhub: remote.den\nhub name: Box",
+      "home/den/activities/watch.activity" => "hub: remote.den\nhub name: Watch\nremote: box"
+    }
+
+    [den] = plans(files)
+    runs = room([{"remote.den", hub_report("Watch")}], den)
+    assert after_words_of_others(~w(home ok play_pause), %{}, runs) == ["play_pause"]
   end
 
   # The volume keys of a TV go to its speaker. So the file of that one says whether they ask.

@@ -12,6 +12,10 @@ defmodule Orac.Chat.Order.Reader do
   list have words of their own.
 
   An order for a thing is for now. In "Wake me at seven and turn on the heater", the heater is for seven, so it is a `:later` one.
+
+  "Play" and "Go on" need no name. They are for what is paused in the room of the person. With nothing paused there, "Play" is for each
+  thing in the room that can play something. "Go on" is no order then, because it can mean that Claude should talk on. It means that too
+  beside a question, eg in "Go on, tell me more".
   """
 
   alias Orac.Chat.Order
@@ -76,7 +80,7 @@ defmodule Orac.Chat.Order.Reader do
            join: :and | :mark,
            wish?: boolean(),
            at: at(),
-           way: nil | :turn | {[atom(), ...], :first | :last | :whole | :plays},
+           way: nil | :turn | {[atom(), ...], :first | :last | :whole | :plays | :goes_on},
            what: Names.what() | :it | :one | nil,
            many: :all | :both | :some | nil,
            place: String.t() | :here | :house | nil
@@ -98,7 +102,7 @@ defmodule Orac.Chat.Order.Reader do
       end
 
     read =
-      for sentence <- with_later(sentences),
+      for sentence <- sentences |> without_go_on() |> with_later(),
           read = sentence(sentence, names, now),
           read != [],
           do: read
@@ -147,6 +151,18 @@ defmodule Orac.Chat.Order.Reader do
 
   defp asks?(%{pieces: [first | _others]}), do: first in [:asks, :tells]
   defp asks?(_nothing), do: false
+
+  # Who asks something in the same message says "Go on" to Claude.
+  defp without_go_on(sentences) do
+    asks? = Enum.any?(sentences, fn {parts, _question?} -> Enum.any?(parts, &asks?/1) end)
+
+    for {parts, question?} <- sentences do
+      {Enum.reject(parts, &(asks? and match?([{:goes_on, _keys}], without_now(&1)))), question?}
+    end
+  end
+
+  # An order for a thing is for now anyway.
+  defp without_now(part), do: part.pieces -- [:this, :this, :now]
 
   # What goes on the shopping list can be any words. So these come out before anything else is read, and each stands as one word then.
   defp with_lists(words) do
@@ -383,7 +399,7 @@ defmodule Orac.Chat.Order.Reader do
   defp things(parts) do
     parts =
       for part <- parts,
-          pieces = part.pieces -- [:this, :this, :now],
+          pieces = without_now(part),
           pieces != [],
           do: %{part | pieces: pieces}
 
@@ -413,8 +429,19 @@ defmodule Orac.Chat.Order.Reader do
       part
       |> Map.take([:join, :wish?, :at])
       |> Map.merge(%{way: way, what: what, many: many, place: place})
+      |> with_what_plays()
     end
   end
+
+  # "Play" and "Go on with the film" name nothing in the house, so they are for what plays there, or is paused, and no activity starts
+  # with them. "Watch it" says too little. At the time of an alarm, something else can be paused.
+  defp with_what_plays(%{at: :now, way: {keys, where}, what: what} = thing)
+       when where in [:plays, :goes_on] and what in [nil, :it] and keys != [:power_on] do
+    what = if where == :plays, do: :plays, else: :paused
+    %{thing | way: {keys -- [:power_on], where}, what: what}
+  end
+
+  defp with_what_plays(thing), do: thing
 
   defp place(pieces) do
     {places, pieces} =
@@ -487,7 +514,9 @@ defmodule Orac.Chat.Order.Reader do
   end
 
   defp way([{:does, keys} | pieces]), do: {:ok, {keys, :first}, without_plays(pieces)}
-  defp way([{:plays, keys} | pieces]), do: {:ok, {keys, :plays}, pieces}
+
+  defp way([{plays, keys} | pieces]) when plays in [:plays, :goes_on],
+    do: {:ok, {keys, plays}, pieces}
 
   defp way(pieces) do
     case List.pop_at(pieces, -1) do
@@ -601,7 +630,8 @@ defmodule Orac.Chat.Order.Reader do
     said = for %{place: place} when place != nil <- sentence, do: place
 
     Enum.flat_map(sentence, fn
-      %{way: {keys, where}, what: {_name, _kind}} = thing ->
+      %{way: {keys, where}, what: what} = thing
+      when is_tuple(what) or what in [:plays, :paused] ->
         case ids(thing, said, where, names) do
           [] -> []
           ids -> [{:thing, keys, ids}]
@@ -644,7 +674,8 @@ defmodule Orac.Chat.Order.Reader do
     found =
       for place <- places,
           things = Names.which(names, what, many, place),
-          things = if(where == :plays, do: Enum.filter(things, & &1.plays?), else: things),
+          things =
+            if(where in [:plays, :goes_on], do: Enum.filter(things, & &1.plays?), else: things),
           things != [],
           uniq: true,
           do: things |> Enum.flat_map(&[&1.id | &1.members]) |> Enum.uniq()

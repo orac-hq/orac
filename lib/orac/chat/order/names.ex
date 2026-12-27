@@ -48,7 +48,7 @@ defmodule Orac.Chat.Order.Names do
 
   - `name`: its name, and `kinds` says what it is, eg `["light", "group"]`. A light with that word in its name is also a `"lamp"`.
     `members` are the ids of the devices in a group.
-  - `plays?`: whether it shows or plays something.
+  - `plays?`: whether it shows or plays something, and `paused?` whether that is paused now.
   - `alone?`: whether its name alone is an order, eg `Good Night`. "Apple TV" is none for `Watch Apple TV`.
   """
   @type thing :: %{
@@ -58,6 +58,7 @@ defmodule Orac.Chat.Order.Names do
           members: [String.t()],
           tile?: boolean(),
           plays?: boolean(),
+          paused?: boolean(),
           alone?: boolean()
         }
 
@@ -73,8 +74,11 @@ defmodule Orac.Chat.Order.Names do
           | {:name | :alone, words()}
           | {:kind, String.t(), plural? :: boolean()}
 
-  @typedoc "What a person says of a thing: its name, what it is, or both, eg \"the ceiling light\"."
-  @type what :: {words() | nil, kind :: String.t() | nil}
+  @typedoc """
+  What a person says of a thing: its name, what it is, or both, eg "the ceiling light". With no name at all, `:paused` is each thing
+  that is paused, eg for "Go on". `:plays` is the same for "Play", and with nothing paused, it is each thing that can play something.
+  """
+  @type what :: {words() | nil, kind :: String.t() | nil} | :paused | :plays
 
   @typedoc "Where it is: in the room with this id, in the one of the person, in each one, or `nil` when they have not said it."
   @type place :: String.t() | :here | :house | nil
@@ -108,7 +112,7 @@ defmodule Orac.Chat.Order.Names do
 
   defp things(room) do
     devices =
-      for %{id: id, name: name, is: is, members: members} <- room.devices do
+      for %{id: id, name: name, is: is, members: members, plays: plays} <- room.devices do
         lamp = if "light" in is and name =~ ~r/\blamp/i, do: ["lamp"], else: []
 
         kinds =
@@ -124,6 +128,7 @@ defmodule Orac.Chat.Order.Names do
           members: members,
           tile?: false,
           plays?: plays?,
+          paused?: plays == :paused,
           alone?: false
         }
       end
@@ -133,19 +138,23 @@ defmodule Orac.Chat.Order.Names do
       for %{id: id, name: name} <- room.tiles,
           name != Key.label(:power_off),
           whole = words(name),
-          short = whole -- @left_out do
-        %{
-          id: id,
-          name: short,
-          kinds: [],
-          members: [],
-          tile?: true,
-          plays?: true,
-          alone?: short == whole
-        }
-      end
+          short = whole -- @left_out,
+          do: %{tile(id) | name: short, alone?: short == whole}
 
     devices ++ tiles
+  end
+
+  defp tile(id) do
+    %{
+      id: id,
+      name: [],
+      kinds: [],
+      members: [],
+      tile?: true,
+      plays?: true,
+      paused?: false,
+      alone?: false
+    }
   end
 
   defp phrases(rooms, things) do
@@ -253,6 +262,7 @@ defmodule Orac.Chat.Order.Names do
     case {place, many} do
       {:house, _many} -> all(there)
       {:here, _many} -> of_room(there, names.here)
+      {nil, _many} when what in [:paused, :plays] -> of_room(there, names.here)
       {nil, :all} -> all(there)
       {nil, :both} -> Enum.find([of_room(there, names.here), all(there)], [], &two?/1)
       {nil, _one_or_some} -> nearest(there, what, many, names.here)
@@ -283,6 +293,14 @@ defmodule Orac.Chat.Order.Names do
       {things, _there} ->
         things ++ for({%{house?: true}, others} <- there, one <- others, by_name?.(one), do: one)
     end
+  end
+
+  defp in_room(room, :paused, _many),
+    do: room.things |> Enum.filter(& &1.paused?) |> with_what_runs(room)
+
+  defp in_room(room, :plays, many) do
+    with [] <- in_room(room, :paused, many),
+         do: room.things |> Enum.filter(&(&1.plays? and not &1.tile?)) |> with_what_runs(room)
   end
 
   # "The lamp" is one with that word in its name, when there is any. Else it is a light.
@@ -328,9 +346,7 @@ defmodule Orac.Chat.Order.Names do
   # "The TV" is also what runs on it.
   defp with_what_runs(found, %{plays: id}) do
     if id != nil and Enum.any?(found, &(&1.plays? and not &1.tile?)),
-      do:
-        found ++
-          [%{id: id, name: [], kinds: [], members: [], tile?: true, plays?: true, alone?: false}],
+      do: found ++ [tile(id)],
       else: found
   end
 

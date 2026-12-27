@@ -23,7 +23,8 @@ defmodule Orac.Chat.Order.Words do
   - `:turn`: a verb that needs a `:goes` beside it, eg "turn". `:put` and `:set` are also for the hands of a person, eg in "Put up the
     lights" or "Change the lamp". So `:put` has no "up" and no "down". `:set` has no "on" and no "off" either, but it has "to red".
   - `{:goes, keys}`: how something goes, eg "on". The `keys` are the ones that do it. `{:does, keys}` is the same as a verb, eg "mute".
-    `{:plays, keys}` is one that is only for what shows or plays something, eg "watch".
+    `{:plays, keys}` is one that is only for what shows or plays something, eg "watch". `{:goes_on, keys}` is the same for what is
+    paused, eg "carry on". With no name, that one can also mean that Claude should talk on.
   - `:in`: it stands before a room. `:here` is the room of the person, and `:house` is each room.
   - `:it`: what is no thing in a room, eg "it", "everything" or "the film". `:one` is another thing of the kind that the person has just
     named.
@@ -42,7 +43,7 @@ defmodule Orac.Chat.Order.Words do
           | :turn
           | :put
           | :set
-          | {:goes | :does | :plays, [Key.t(), ...]}
+          | {:goes | :does | :plays | :goes_on, [Key.t(), ...]}
           | :in
           | :here
           | :house
@@ -112,7 +113,12 @@ defmodule Orac.Chat.Order.Words do
     {{:does, [:mute]}, "mute, unmute"},
     {{:does, [:pause, :play_pause]}, "pause"},
     {{:plays, [:power_on]}, "watch, watch a, listen to, switch to, change to"},
-    {{:plays, [:power_on | @play]}, "play, resume"},
+    {{:plays, [:power_on | @play]}, "play, play on, start playing, resume"},
+    {{:plays, @play}, "press play, press play on, hit play, hit play on, unpause"},
+    {{:goes_on, @play},
+     "go on, go on with, go on playing, carry on, carry on with, carry on playing, continue, continue with, continue playing,
+      you can go on, you can carry on, you can continue, keep going, keep playing, let it play,
+      back to film, back to movie, back to music, back to song"},
     {:in, "in"},
     {:here, "here, in here, in this room"},
     {:house, "everywhere, in the house, in the whole house, in every room, in all rooms"},

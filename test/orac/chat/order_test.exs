@@ -501,6 +501,150 @@ defmodule Orac.Chat.OrderTest do
     end
   end
 
+  # A person says "Go on" to Claude too, eg after a long answer.
+  describe "with no name, for what plays in a room" do
+    @plays [
+             "Play.",
+             "Play it",
+             "OK, play",
+             "Play the film",
+             "Play it again",
+             "Play on",
+             "Press play"
+           ] ++
+             [
+               "Resume.",
+               "Resume the music",
+               "Unpause it",
+               "Can you play it, please?",
+               "Start playing"
+             ]
+    @goes_on [
+               "Go on.",
+               "Carry on, please",
+               "Continue.",
+               "Keep going",
+               "Keep playing",
+               "Let it play"
+             ] ++
+               [
+                 "Continue the film",
+                 "Carry on with the music",
+                 "Back to the film",
+                 "Go on playing"
+               ]
+
+    setup do
+      in_the_barn = fn roku ->
+        rooms(@house, "on", %{
+          "media_player.barn_roku" => %{state: roku, attributes: %{}},
+          "media_player.barn_speaker" => %{
+            state: "idle",
+            attributes: %{"supported_features" => 16_384 + 1}
+          }
+        })
+      end
+
+      %{paused: in_the_barn.("paused"), idle: in_the_barn.("idle")}
+    end
+
+    test "success: each of these words is for what is paused there, and for nothing else", %{
+      paused: rooms
+    } do
+      for text <- @plays ++ @goes_on do
+        assert {text, goes(text, rooms)} == {text, ["barn/roku play_pause"]}
+
+        assert {text, goes("In the barn, #{text}", rooms, @loft)} ==
+                 {text, ["barn/roku play_pause"]}
+
+        assert {text, goes(text, rooms, nil)} == {text, []}
+      end
+    end
+
+    test "success: with nothing paused, a Play is for each thing there that can play something",
+         %{
+           idle: rooms
+         } do
+      for text <- @plays do
+        assert {text, goes(text, rooms)} ==
+                 {text,
+                  [
+                    "barn/roku play_pause",
+                    "barn/speaker play",
+                    "barn/speaker play_pause",
+                    "barn/tv play",
+                    "barn/tv play_pause"
+                  ]}
+
+        assert {text, goes(text, rooms, @hut)} == {text, []}
+      end
+    end
+
+    test "invariant: then the words that Claude can take for itself are no order", %{idle: rooms} do
+      for text <- @goes_on, do: assert({text, goes(text, rooms)} == {text, []})
+    end
+
+    test "invariant: beside a question they are for Claude, and only a name makes them an order",
+         %{
+           paused: rooms
+         } do
+      for {text, goes} <- [
+            {"Go on, tell me more.", []},
+            {"Go on now, and what else?", []},
+            {"Carry on. Who is in it?", []},
+            {"What is this film about? Continue.", []},
+            {"Turn off the heater, go on, and what is the weather like?",
+             ["barn/fan-heater power_off"]},
+            {"Go on with the film, and tell me who is in it.", ["barn/roku play_pause"]},
+            {"Play, and tell me who is in it.", ["barn/roku play_pause"]}
+          ],
+          do: assert({text, goes(text, rooms)} == {text, goes})
+    end
+
+    test "success: what runs in the room goes on with them too", %{paused: paused, idle: idle} do
+      %{act: :press, device: nil} =
+        play =
+        Call.read(
+          %{
+            "id" => "keys",
+            "name" => "press_keys",
+            "input" => %{"room" => @barn, "keys" => ["play_pause"]}
+          },
+          paused
+        )
+
+      for {text, rooms, ordered?} <- [
+            {"Go on", paused, true},
+            {"Play", idle, true},
+            {"Go on", idle, false}
+          ],
+          do: assert({text, ordered?(text, play, rooms)} == {text, ordered?})
+    end
+
+    test "success: the other orders beside them count as before", %{paused: rooms} do
+      for {text, goes} <- [
+            {"Turn off the heater and carry on with the film",
+             ["barn/fan-heater power_off", "barn/roku play_pause"]},
+            {"Turn off the heater. Go on.",
+             ["barn/fan-heater power_off", "barn/roku play_pause"]},
+            {"Play the speaker and the Roku",
+             [
+               "barn/roku play_pause",
+               "barn/speaker play",
+               "barn/speaker play_pause",
+               "barn/watch-roku"
+             ]},
+            {"Carry on with the speaker", ["barn/speaker play", "barn/speaker play_pause"]},
+            {"Turn the reading lamp back to red", ["barn/reading-lamp colour_red"]},
+            {"Don't play it", []},
+            {"Play it when I am back", []},
+            {"Shall we go on?", []},
+            {"Wake me at seven and play the music", []}
+          ],
+          do: assert({text, goes(text, rooms)} == {text, goes})
+    end
+  end
+
   describe "with other words around it" do
     test "success: a question beside an order takes nothing from it", %{off: rooms} do
       for text <- [
@@ -966,8 +1110,8 @@ defmodule Orac.Chat.OrderTest do
     assert Order.begins?("Please unlock the door", ["unlock"])
   end
 
-  # The rooms of a house, with everything in them on or off.
-  defp rooms(files, on_or_off) do
+  # The rooms of a house, with everything in them on or off. `reports` has what some of them say.
+  defp rooms(files, on_or_off, reports \\ %{}) do
     says = %{
       "supported_color_modes" => ["color_temp", "xy"],
       "brightness" => 153,
@@ -980,7 +1124,8 @@ defmodule Orac.Chat.OrderTest do
     house =
       for plan <- plans, entity <- plan.entities, reduce: %State{linked?: true} do
         house ->
-          {_actions, house} = State.hear(house, entity, %{state: on_or_off, attributes: says})
+          report = reports[entity] || %{state: on_or_off, attributes: says}
+          {_actions, house} = State.hear(house, entity, report)
           house
       end
 

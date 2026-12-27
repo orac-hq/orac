@@ -236,8 +236,9 @@ defmodule Orac.House.State do
   # The requests of an "off" that came while a wake was on its way.
   @after_a_wake [:can_wake, :off_again]
 
-  # The keys that pause or stop what plays.
+  # The keys that pause or stop what plays, and those that can begin or go on where nothing plays.
   @pauses [:pause, :play_pause, :stop]
+  @begins [:play, :play_pause, :skip_back, :skip_forward]
 
   # Points of the speaker's level, from 0 to 100.
   @volume_step 2
@@ -1868,15 +1869,20 @@ defmodule Orac.House.State do
   end
 
   # What is on already does not come on. When nobody knows whether it is, each key that can wake it counts, but not the ones that
-  # pause what plays. `keys` are those that work now.
+  # pause what plays. A Play starts something on what is on too, as long as nobody knows that something plays there. `keys` are those
+  # that work now.
   defp starts(state, %{wake_keys: wake_keys, on: on, player: player}, keys) do
-    can = Enum.filter(keys, &(&1 in wake_keys))
+    plays? = plays(state, player, keys) == :playing
 
-    cond do
-      on == nil and plays(state, player, keys) == :playing -> can -- @pauses
-      on != nil and Enum.all?(on, &holds?(state, &1)) -> []
-      true -> can
-    end
+    wakes =
+      cond do
+        on == nil and plays? -> wake_keys -- @pauses
+        on != nil and Enum.all?(on, &holds?(state, &1)) -> []
+        true -> wake_keys
+      end
+
+    begins = if plays?, do: [], else: @begins
+    Enum.filter(keys, &(&1 in wakes or &1 in begins))
   end
 
   # A player or a speaker is away when nothing of its own answers, also while its room does. A TV that is away can be off. A
