@@ -5,6 +5,7 @@ defmodule OracWeb.SetUpLiveTest do
   import Phoenix.LiveViewTest
 
   alias Orac.{House, TestFiles}
+  alias Orac.Chat.Prompt
   alias OracWeb.{NewDevices, TestHouse, Tiles}
 
   @moduletag :tmp_dir
@@ -490,6 +491,15 @@ defmodule OracWeb.SetUpLiveTest do
       page |> element(last_row(), "Not set up yet") |> render_click()
       assert_patch(page, ~p"/set-up")
       assert asks(page) == "Where is Lamp?"
+    end
+
+    # Claude tells people where this row is.
+    test "invariant: Claude and the page behind it call it by the words that stand on it", %{
+      conn: conn
+    } do
+      [words] = conn |> open(~p"/rooms") |> render() |> texts("#{last_row()} .room-key")
+      assert Prompt.system([], :page) =~ ~s("#{words}")
+      assert conn |> open(~p"/set-up") |> page_title() =~ words
     end
 
     test "success: the ring comes to it last, and A pushes it", %{conn: conn} do

@@ -6,6 +6,7 @@ defmodule OracWeb.FilesLiveTest do
   import Orac.TestInventory
   import Phoenix.LiveViewTest
 
+  alias Orac.Chat.Prompt
   alias Orac.{KeptTexts, TestFiles}
   alias OracWeb.TestHouse
 
@@ -792,6 +793,12 @@ defmodule OracWeb.FilesLiveTest do
       assert has_element?(page, "#file-owner", "Door")
       assert has_element?(page, "#save[disabled]")
       refute context.conn |> open(@panel) |> has_element?("#new-camera")
+    end
+
+    # Claude tells people where a new camera goes.
+    test "invariant: Claude calls its key by the words that stand on it", %{conn: conn} do
+      words = conn |> open(@panel) |> text("#new-camera") |> String.trim()
+      assert Prompt.system([], :page) =~ ~s("#{words}")
     end
 
     test "success: a person who has changed nothing can go at once", context do
