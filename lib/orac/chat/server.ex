@@ -655,7 +655,8 @@ defmodule Orac.Chat.Server do
   # "Sleep well!" lets nothing ring again. So the app makes that call itself, behind those in this answer, and nobody hears the words.
   defp ring_again(%{turn: turn} = state, content) do
     calls = Enum.reject(content, &(&1["type"] == "text"))
-    take(state, calls ++ [snooze({Order.minutes_of_a_snooze(turn.orders), false}, state)])
+    minutes = Order.minutes_of_a_snooze(turn.orders, turn.said)
+    take(state, calls ++ [snooze({minutes, false}, state)])
   end
 
   # A voice assistant also hears a film. Claude then says nothing, and it does not hear that sentence again.
@@ -726,7 +727,8 @@ defmodule Orac.Chat.Server do
 
   # What the person can want of an alarm that has just rung. Claude can have done it already, before it failed.
   defp after_a_ring(%{medium: :voice, turn: turn, rooms: rooms}, wish) when wish != nil do
-    call = AfterARing.call("after_a_ring", wish, Order.minutes_of_a_snooze(turn.orders))
+    minutes = Order.minutes_of_a_snooze(turn.orders, turn.said)
+    call = AfterARing.call("after_a_ring", wish, minutes)
     if not Turn.called_for?(turn, wish), do: Call.read(call, rooms)
   end
 

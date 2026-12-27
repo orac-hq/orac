@@ -196,6 +196,10 @@ defmodule Orac.Alarms do
 
   defguardp has_exceptions(wish) when wish.from != nil or wish.but != []
 
+  @doc "After how many minutes an alarm rings again when a person has not said it."
+  @spec usual_snooze() :: pos_integer()
+  def usual_snooze, do: @snooze
+
   @doc """
   Does what the person wants.
 

@@ -1119,6 +1119,31 @@ defmodule Orac.Chat.AfterARingTest do
     end
   end
 
+  describe "the minutes in words that are no order" do
+    test "success: fewer than the usual ones count, in the part that asks for more sleep" do
+      for {text, minutes} <- [
+            {"Shut up, one more minute", 1},
+            {"Go away! Five more minutes!", 5},
+            {"Get lost, just give me three minutes", 3},
+            {"Turn on the lamp for an hour, I need five more minutes", 5}
+          ],
+          do: assert({text, AfterARing.minutes(text)} == {text, minutes})
+    end
+
+    # A ring too early harms nobody.
+    test "invariant: more of them do not, and neither do those of something else" do
+      for text <- [
+            "Shut up, and let me sleep for ten more minutes",
+            "I have two hours",
+            "Turn on the lamp for two minutes, and let me sleep",
+            "Set a timer for three minutes, and let me sleep",
+            "Let me sleep",
+            "Shut up"
+          ],
+          do: assert({text, AfterARing.minutes(text)} == {text, :usual})
+    end
+  end
+
   describe "what Orac has said just before" do
     test "success: after a question for a time, a length or a number, that is what they say" do
       for {said, heard, answer} <- talks(@about_something_else) do

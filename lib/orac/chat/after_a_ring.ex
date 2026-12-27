@@ -14,6 +14,7 @@ defmodule Orac.Chat.AfterARing do
 
   import Orac.Chat.Sentence, only: [plain: 1, without_name: 1, words: 1]
 
+  alias Orac.Alarms
   alias Orac.Chat.Order.Lengths
   alias Orac.Chat.Reply
 
@@ -347,6 +348,19 @@ defmodule Orac.Chat.AfterARing do
   @spec no_ring?(String.t()) :: boolean()
   def no_ring?(text),
     do: text |> parts() |> Enum.any?(&(&1 =~ @no_ring and &1 =~ ~r/\b(?:wake|ring)\b/))
+
+  @doc """
+  The minutes of more sleep in words that the app cannot read as an order, eg one minute in "Shut up, one more minute", or `:usual`.
+
+  Only fewer minutes than the usual ones count, because nobody gets more sleep than they want. More of them can be for something else, eg in
+  "I have two hours", and a ring too early harms nobody.
+  """
+  @spec minutes(String.t()) :: pos_integer() | :usual
+  def minutes(text) do
+    parts = for part <- parts(text), kind(part) in wishes(:first), do: part
+    said? = fn minutes -> Enum.any?(parts, &Lengths.said?(&1, minutes)) end
+    Enum.find(1..(Alarms.usual_snooze() - 1), :usual, said?)
+  end
 
   @doc """
   The call that Claude would make for this wish. `minutes` is how long the person wants to sleep, or `:usual` when they have not said it.

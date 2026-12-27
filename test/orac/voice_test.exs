@@ -1849,6 +1849,7 @@ defmodule Orac.VoiceTest do
 
       for {text, words} <- [
             {"I need a little more sleep", "It rings again in nine minutes."},
+            {"Shut up, one more minute", "It rings again in one minute."},
             {"Turn off the lamp, and snooze for half an hour", "It rings again in 30 minutes."},
             {"Turn off the lamp, and snooze for thirty hours", "It rings again in nine minutes."},
             {"Stop", "It does not ring again."}

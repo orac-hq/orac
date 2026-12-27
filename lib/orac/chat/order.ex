@@ -354,11 +354,17 @@ defmodule Orac.Chat.Order do
 
   def snooze(_other_orders, _text), do: nil
 
-  @doc "The minutes of a snooze that can stand beside other orders, or `:usual`."
-  @spec minutes_of_a_snooze([t()]) :: pos_integer() | :usual
-  def minutes_of_a_snooze(orders) do
-    minutes = for {:alarm, %{do: [:snooze], minutes: minutes}, _wish} <- orders, do: minutes
-    List.first(minutes) || :usual
+  @doc """
+  The minutes of a snooze that can stand beside other orders, or `:usual`. `text` is what the person has said, for words that hold no such
+  order.
+  """
+  @spec minutes_of_a_snooze([t()], text :: String.t()) :: pos_integer() | :usual
+  def minutes_of_a_snooze(orders, text) do
+    case for({:alarm, %{do: [:snooze], minutes: minutes}, _wish} <- orders, do: minutes) do
+      [] -> AfterARing.minutes(text)
+      [nil | _others] -> :usual
+      [minutes | _others] -> minutes
+    end
   end
 
   defp plain_snooze(%{do: [:snooze], day: nil, rooms: [nil | _here]} = alarm, timer?, text) do
