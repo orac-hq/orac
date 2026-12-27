@@ -10,7 +10,7 @@ defmodule OracWeb.Siri do
   """
 
   alias Orac.Chat.{Aloud, Call, Words}
-  alias Orac.House
+  alias Orac.{Clock, House}
   alias Orac.House.{Device, Tile}
   alias OracWeb.AppKeys
 
@@ -65,7 +65,7 @@ defmodule OracWeb.Siri do
 
   defp sentence(call, key, rooms) do
     [{call, outcome(call, key, rooms)}]
-    |> Aloud.sentences(rooms, nil, NaiveDateTime.local_now())
+    |> Aloud.sentences(rooms, nil, Clock.now())
     |> Enum.join(" ")
   end
 
