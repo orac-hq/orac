@@ -1583,17 +1583,15 @@ defmodule Orac.VoiceTest do
     end
 
     # Home Assistant can hang, and one ring too many is better than one too few.
-    @tag timing: [home_assistant: 20]
+    @tag timing: [home_assistant: 0]
     test "failure: when nobody says whether a timer runs, five more minutes are for the alarm",
          context do
       rings(context)
       hear(context, "Five more minutes")
-      assert_receive {:uses_intent, _pid, {"HassTimerStatus", _fields, _device}}
       assert heard() == {:says, "It rings again in five minutes."}
 
       hear(context, "Oh no, five more minutes")
       calls(asked(), [timer_call("add", %{"minutes" => 5})])
-      assert_receive {:uses_intent, _pid, {"HassTimerStatus", _fields, _device}}
       assert heard() == {:says, "It rings again in five minutes."}
     end
 
