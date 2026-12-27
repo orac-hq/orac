@@ -37,7 +37,7 @@ final class Siri {
     let turn = key.isOff ? nil : turn
     var yes: String?
     while true {
-      switch await ring.ask(key, { await Door.push(key, turn, saidYesTo: yes, at: $0) }) {
+      switch await ring.ask(key, { try await Door.push(key, turn, saidYesTo: yes, at: $0) }) {
       case .done(let words): return words
       case .asks(let question):
         try await ask(question)

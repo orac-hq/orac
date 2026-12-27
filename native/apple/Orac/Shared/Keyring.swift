@@ -76,15 +76,21 @@ struct Keyring {
   }
 
   func push(_ key: Key, _ turn: Key.Turn?) async -> Door.Answer {
-    await ask(key) { await Door.push(key, turn, at: $0) } ?? .done(.noAnswer)
+    await ask(key) { try await Door.push(key, turn, at: $0) } ?? .done(.noAnswer)
   }
 
-  /// Asks the house of this key. There is no answer when nobody is there.
-  func ask<Answer>(_ key: Key, _ question: (Address) async -> Answer?) async -> Answer? {
+  /// Asks the house of this key. There is no answer when nobody is there, and also when
+  /// the house says No. But a house that says No is not silent.
+  func ask<Answer>(_ key: Key, _ question: (Address) async throws -> Answer?) async -> Answer? {
     guard let house = house(of: key) else { return nil }
-    let answer = await question(house.address)
-    memory.set(answer == nil ? Date.now : nil, forKey: Self.silence(house.id))
-    return answer
+    do {
+      let answer = try await question(house.address)
+      memory.removeObject(forKey: Self.silence(house.id))
+      return answer
+    } catch {
+      memory.set(Date.now, forKey: Self.silence(house.id))
+      return nil
+    }
   }
 
   /// The room that a person has chosen for the menu bar of their Mac.

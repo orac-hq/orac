@@ -26,7 +26,7 @@ enum Door {
   }
 
   static func look(at address: Address, by line: URLSession) async -> Sight? {
-    guard let said: Said = await answer(to: question(address, "app/house"), by: line) else {
+    guard let said: Said = try? await answer(to: question(address, "app/house"), by: line) else {
       return nil
     }
     let rooms = (said.rooms ?? []).map { room in
@@ -37,9 +37,12 @@ enum Door {
     return Sight(house: House(about: about, address: address), rooms: rooms)
   }
 
-  /// Without a turn, a push does what a push on the tile does.
-  static func push(_ key: Key, _ turn: Key.Turn?, at address: Address) async -> Answer? {
-    let said: Said.Thing? = await push(key.path, of: key.house, turn, ["by": "hand"], at: address)
+  /// Without a turn, a push does what a push on the tile does. `nil` says that Orac does
+  /// not take it, eg because the file of the thing is gone. It throws when nobody
+  /// answers.
+  static func push(_ key: Key, _ turn: Key.Turn?, at address: Address) async throws -> Answer? {
+    let hand = ["by": "hand"]
+    let said: Said.Thing? = try await push(key.path, of: key.house, turn, hand, at: address)
     return said.map { $0.asks == true ? .asks : .done($0.now) }
   }
 
@@ -47,9 +50,9 @@ enum Door {
   /// they have said yes.
   static func push(
     _ key: Key, _ turn: Key.Turn?, saidYesTo yes: String?, at address: Address
-  ) async -> Words? {
+  ) async throws -> Words? {
     let siri = ["by": "siri", "yes": yes]
-    let said: Said.Thing? = await push(key.path, of: key.house, turn, siri, at: address)
+    let said: Said.Thing? = try await push(key.path, of: key.house, turn, siri, at: address)
     guard let said, let words = said.says else { return nil }
     // With a question comes the state of the thing now. That can still be "failed", from
     // the push before.
@@ -71,7 +74,7 @@ enum Door {
     for thing: String, _ turn: Key.Turn?, by phone: String?, in house: House
   ) async -> Signs? {
     let hand = ["by": "hand", "phone": phone]
-    let said: Said.Signs? = await push(thing, of: house.id, turn, hand, at: house.address)
+    let said: Said.Signs? = try? await push(thing, of: house.id, turn, hand, at: house.address)
     guard let said else { return nil }
     if said.error == "phone" { return .stranger(name: said.name, room: said.room) }
     return said.signs.map(Signs.order)
@@ -80,11 +83,13 @@ enum Door {
   private static func push<Words: Decodable>(
     _ thing: String, of house: House.ID, _ turn: Key.Turn?, _ who: [String: String?],
     at address: Address
-  ) async -> Words? {
-    guard await isThere(house, at: address, by: patient) else { return nil }
+  ) async throws -> Words? {
+    guard await isThere(house, at: address, by: patient) else {
+      throw URLError(.cannotConnectToHost)
+    }
     var push = ["house": house, "id": thing].merging(who.compactMapValues { $0 }) { $1 }
     push["turn"] = turn?.rawValue
-    return await answer(to: post(push, address, "app/push"), by: patient)
+    return try await answer(to: post(push, address, "app/push"), by: patient)
   }
 
   /// What comes after an order with its signature, line by line. It stays open as
@@ -112,7 +117,8 @@ enum Door {
   /// `nil` says that no answer came.
   static func trust(_ request: some Encodable, in house: House) async -> Trust? {
     guard await isThere(house.id, at: house.address, by: patient) else { return nil }
-    let said: Said.Trust? = await answer(to: post(request, house.address, "app/trust"), by: patient)
+    let said: Said.Trust? = try? await answer(
+      to: post(request, house.address, "app/trust"), by: patient)
     return said?.phone.map(Trust.phone) ?? said?.error.map(Trust.no)
   }
 
@@ -160,13 +166,15 @@ enum Door {
     return question
   }
 
-  /// An answer that comes from another place does not count.
+  /// An answer that comes from another place does not count. `nil` says that Orac has
+  /// answered, but not with these words, eg with a No.
   private static func answer<Words: Decodable>(
     to question: URLRequest, by line: URLSession
-  ) async -> Words? {
-    guard let (said, answer) = try? await line.data(for: question),
-      let asked = question.url, let place = answer.url, Origin(place) == Origin(asked)
-    else { return nil }
+  ) async throws -> Words? {
+    let (said, answer) = try await line.data(for: question)
+    guard let asked = question.url, let place = answer.url, Origin(place) == Origin(asked) else {
+      throw URLError(.badServerResponse)
+    }
     return try? JSONDecoder().decode(Words.self, from: said)
   }
 }

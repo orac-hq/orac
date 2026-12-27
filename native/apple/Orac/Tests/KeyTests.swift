@@ -208,6 +208,16 @@ final class KeyTests: MadeUpHouseTests {
     XCTAssertEqual(orac.asked, asked)
   }
 
+  func testAfterAPushThatNobodyAnswersTheOtherKeysDoNotWait() async throws {
+    let orac = try await opened("home")
+    let (lights, lamp) = (try await key("Lights"), try await key("Lamp"))
+    orac.answer("/app/house", .status(500))
+    _ = await ring.push(lights, nil)
+    let asked = orac.asked
+    _ = await ring.now(lamp)
+    XCTAssertEqual(orac.asked, asked)
+  }
+
   func testAPushEndsTheSilence() async throws {
     let orac = try await opened("home")
     let lights = try await key("Lights")
@@ -319,6 +329,19 @@ final class KeyTests: MadeUpHouseTests {
     } catch is CancellationError {}
     XCTAssertNil(questions.waiting)
     XCTAssertEqual(Pushes(memory: memory).at(.now), [:])
+  }
+
+  /// Eg the file of a lamp is gone. The system asks for all keys after the push, and the
+  /// house is still there.
+  func testAfterANoOfOracTheOtherKeysShowWhatIsOn() async throws {
+    let orac = try await opened("home")
+    let (lamp, lights) = (try await key("Lamp"), try await key("Lights"))
+    for no in [404, 400] {
+      orac.answer("/app/push", .status(no))
+      _ = await ring.push(lamp, nil)
+      let now = await ring.now(lights)
+      XCTAssertEqual(now.state, .on, "\(no)")
+    }
   }
 
   // MARK: The Home Screen
