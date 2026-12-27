@@ -35,8 +35,9 @@ defmodule Orac.Chat.Order.Reader do
   @not_only_asks ~r/\b(?:#{@takes_back}|#{@copied})\b/
 
   # Free words, eg those for the shopping list, can mean the opposite with one of these, or have another order in them.
-  @changes ~w(no not dont never but leave keep wait forget off stop cancel instead nothing except without only if when unless once
-              until till before after while add put take remove delete cross clear empty turn switch set start play wake remind)
+  @changes Words.changes() ++
+             ~w(leave keep wait forget off stop cancel nothing except without only before after while add put take remove delete
+                cross clear empty turn switch set start play wake remind)
 
   @free "(?!(?:#{Enum.join(@changes, "|")})\\b)[\\p{L}\\p{N},-]+"
   @list "(?:(?:the|my|our) )?(?:(?:shopping|grocery) )?list"

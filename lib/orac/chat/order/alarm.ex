@@ -54,7 +54,7 @@ defmodule Orac.Chat.Order.Alarm do
   @time "[TX]\\d+"
 
   # A word of a free text, eg of what a reminder says. With one of these, the text can mean the opposite.
-  @free "(?!(?:not?|dont|never|but|if|when|unless|once|until|instead)\\b)[^ ]+"
+  @free "(?!(?:#{Enum.join(Words.changes(), "|")})\\b)[^ ]+"
 
   # What stands for more than one word in `@sentences`.
   @short %{
@@ -68,7 +68,7 @@ defmodule Orac.Chat.Order.Alarm do
     "CANCEL" =>
       "(?:cancel|delete|remove|clear|(?<only_a_day>skip|drop)|turn off|switch off|get rid of|take away)",
     "AN" => "(?:an?|another|a new)",
-    "MY" => "(?:my|the|our|that)",
+    "MY" => "(?:#{Enum.join(Words.its(), "|")})",
     "WHAT" => "(?:to|that|about) #{@free}(?: #{@free})*"
   }
 

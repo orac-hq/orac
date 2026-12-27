@@ -59,9 +59,10 @@ defmodule Orac.Chat.Order.Words do
 
   # A row has all words of one piece.
   @rows [
+    {:nothing, Enum.join(Sentence.yes(), ", ")},
     {:nothing,
-     "please, thanks, thank you, also, too, as well, again, back, oh, hey, hi, hello, ok, okay, yes, yeah, well, so, then, for me,
-      for us, a bit, a little, a little bit, good morning, good evening, good night, lets,
+     "please, thanks, thank you, also, too, as well, again, back, oh, hey, hi, hello, well, so, then, for me, for us,
+      a bit, a little, a little bit, good morning, good evening, good night, lets,
       alexa, siri, hey google, ok google, okay google,
       im cold, im hot, its cold, its hot, its dark, its too dark, its too bright, its cold outside, its hot outside, its dark outside,
       im tired, im home, were home, im off to bed, were off to bed, im going to bed, were going to bed"},
@@ -130,6 +131,12 @@ defmodule Orac.Chat.Order.Words do
   # People put these before a name or leave them out.
   @left_out ~w(the my our)
 
+  # Before a word for one thing, eg "alarm", they can also say one of these.
+  @its @left_out ++ ~w(this that)
+
+  # With one of these, free words can mean the opposite, eg what a reminder says.
+  @changes ~w(no not dont never but if when unless once until till instead)
+
   # A phrase in the rows can begin with one of these. Then the table has it in full too, eg "i am tired" beside "im tired".
   @in_full %{
     "im " => "i am ",
@@ -151,6 +158,14 @@ defmodule Orac.Chat.Order.Words do
   @doc "The words that people put before a name or leave out."
   @spec left_out() :: [String.t(), ...]
   def left_out, do: @left_out
+
+  @doc "The words that people put before \"alarm\" or \"timer\" when there can be only one, eg `\"this\"`."
+  @spec its() :: [String.t(), ...]
+  def its, do: @its
+
+  @doc "The words that can change what stands beside them into the opposite, eg `\"unless\"`. So free words may have none of them."
+  @spec changes() :: [String.t(), ...]
+  def changes, do: @changes
 
   @doc "The piece for exactly these words, or `nil`. They have none of `left_out/0`."
   @spec piece([String.t()]) :: piece() | nil

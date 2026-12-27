@@ -12,7 +12,7 @@ defmodule Orac.Chat.AfterARing do
   The words are English here, as those of the app are.
   """
 
-  import Orac.Chat.Sentence, only: [in_one_form: 1, without_name: 1, words: 1]
+  import Orac.Chat.Sentence, only: [in_one_form: 1, without_name: 1, words: 1, yes: 0]
 
   alias Orac.Alarms
   alias Orac.Chat.Order.Lengths
@@ -120,7 +120,7 @@ defmodule Orac.Chat.AfterARing do
            "(?:put|push|move|shift|set) (?:it|this|the alarm) (?:back|off|on)"
 
   # "Ten", "In ten" or "Give me a few". "At ten" and "Make it ten" are none.
-  @ten "(?:^|\\b(?:in|by|just|only|another|said|need|want|have|(?:give|get) (?:me|us)|oh|ugh|mm|no|ok|yes) )" <>
+  @ten "(?:^|\\b(?:in|by|just|only|another|said|need|want|have|(?:give|get) (?:me|us)|oh|ugh|mm|no|#{Enum.join(yes(), "|")}) )" <>
          "(?:(?!1\\b)\\d+|a few|a couple)(?: (?:please|then|max))*$"
 
   @wait "wait|(?:hold|hang) on|moment|sec(?:ond)?|minute"
@@ -152,7 +152,7 @@ defmodule Orac.Chat.AfterARing do
   @doing ~w(need want would should shall like love could can cant may must will do dont done have having get getting got give let try
             trying said say feel feeling rather mind think is be stay staying stayed put move shift make set add hold keep extend
             repeat wake ring remind wait waiting)
-  @noises ~w(no not nope nah yes yeah ok okay oh um uh ugh hmm mm ah god hey well sorry please thanks)
+  @noises ~w(no not nope nah oh um uh ugh hmm mm ah god hey well sorry please thanks) ++ yes()
   @names ~w(mum mummy dad daddy darling mate)
   @beside @small_words ++ @of_people ++ @doing ++ @noises ++ @names
 

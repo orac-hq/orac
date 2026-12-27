@@ -68,6 +68,8 @@ defmodule Orac.Chat.Sentence do
   @other_forms @one_form |> Map.keys() |> Enum.sort_by(&(-String.length(&1))) |> Enum.join("|")
   @other_form ~r/\b(?:#{@other_forms})\b/
 
+  @yes ~w(yes yeah yea yep yup aye ok okay)
+
   # With "you" behind it, each of these makes an order polite.
   @can ~w(can could will would)
 
@@ -107,6 +109,10 @@ defmodule Orac.Chat.Sentence do
   """
   @spec in_one_form(String.t()) :: String.t()
   def in_one_form(text), do: text |> plain() |> String.replace(@other_form, &@one_form[&1])
+
+  @doc "The words for a yes, eg `\"yep\"`. In front of an order, they say nothing."
+  @spec yes() :: [String.t(), ...]
+  def yes, do: @yes
 
   @doc "The words that make an order polite, eg `\"could you\"`."
   @spec can_you() :: [String.t(), ...]

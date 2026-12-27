@@ -9,30 +9,23 @@ defmodule Orac.Chat.Reply do
   """
 
   import Orac.Chat.Sentence,
-    only: [can_you: 0, in_one_form: 1, names: 0, with_name: 1, without_name: 1, words: 1]
+    only: [can_you: 0, in_one_form: 1, names: 0, with_name: 1, without_name: 1, words: 1, yes: 0]
 
   # A phrase stands here in one form of its words. Both sides go through `Orac.Chat.Sentence.in_one_form/1`.
 
-  @yes [
-    "yes",
-    "yeah",
-    "yea",
-    "yep",
-    "yup",
-    "aye",
-    "sure",
-    "ok",
-    "okay",
-    "please",
-    "please do",
-    "of course",
-    "do it",
-    "do that",
-    "go ahead",
-    "go for it",
-    "go on",
-    "go on then"
-  ]
+  @yes yes() ++
+         [
+           "sure",
+           "please",
+           "please do",
+           "of course",
+           "do it",
+           "do that",
+           "go ahead",
+           "go for it",
+           "go on",
+           "go on then"
+         ]
 
   @no [
     "no",
@@ -66,7 +59,8 @@ defmodule Orac.Chat.Reply do
   @leaves ["leave it", "leave them", "keep it", "keep them"]
 
   # The answer to a question about several rooms.
-  @several ["both", "both of them", "all of them", "everything"]
+  @several ["both", "all", "everything"] ++
+             for(all <- ["both", "all", "each", "every one"], do: all <> " of them")
 
   # A yes to a search of the web, and with a "don't" before it, a no.
   @searches [

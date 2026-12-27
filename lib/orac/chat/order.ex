@@ -168,8 +168,8 @@ defmodule Orac.Chat.Order do
 
   # They can stand before the verb, and they change nothing. With "*+", the pattern never goes back over them. Else a message that has
   # "and" some hundred times takes too long.
-  @beside "(?:(?:please|thanks|thank you|and|then|now|first|just|actually|lets|so|but|also|yes|yeah|ok|okay|oh|well|hey|too|again|" <>
-            "as well) )*+"
+  @beside "(?:(?:please|thanks|thank you|and|then|now|first|just|actually|lets|so|but|also|oh|well|hey|too|again|as well|" <>
+            "#{Enum.join(Sentence.yes(), "|")}) )*+"
   @wish "(?:(?:i|we) (?:want|need|would like|would love)|(?:id|wed) (?:like|love))(?: you)? to"
   @before_a_verb "#{@beside}(?:(?:#{Enum.join(Sentence.can_you(), "|")}|#{@wish}) )?#{@beside}"
   @an_order ~r/^#{@before_a_verb}(?:#{@verbs})\b/

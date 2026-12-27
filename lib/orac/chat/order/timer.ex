@@ -22,10 +22,10 @@ defmodule Orac.Chat.Order.Timer do
         }
 
   # A word of a name. Each of the others can change what the sentence means.
-  @free "(?!(?:timers?|an?|all|both|every|each|it|them|not?|dont|never|but|if|when|unless|once|until|till|after|before|instead|on|off|" <>
-          "to|from|for|with|by|or|more|less)\\b)[^ ]+"
+  @free "(?!(?:timers?|an?|all|both|every|each|it|them|after|before|on|off|to|from|for|with|by|or|more|less|" <>
+          "#{Enum.join(Words.changes(), "|")})\\b)[^ ]+"
   @name "#{@free}(?: #{@free}){0,3}"
-  @its "(?:the|my|our|that|this)"
+  @its "(?:#{Enum.join(Words.its(), "|")})"
   @timer "timer(?: (?:for|called|named) (?:#{@its} )?(?<for>#{@name}))?"
 
   # What stands for more than one word in `@sentences`. "The pasta" is a timer too, eg in "Give the pasta two more minutes".

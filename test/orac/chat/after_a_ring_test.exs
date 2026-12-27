@@ -1069,7 +1069,7 @@ defmodule Orac.Chat.AfterARingTest do
 
     # A speech-to-text can leave out each mark.
     test "success: it counts beside other words, with no mark between them" do
-      for before <- ["please", "oh no", "um", "uh", "well", "yes", "yeah", "OK", "okay", "sorry"],
+      for before <- ["please", "oh no", "um", "uh", "well", "yes", "yep", "OK", "okay", "sorry"],
           do:
             assert({before, AfterARing.wish(before <> " ten more minutes")} == {before, :snooze})
 

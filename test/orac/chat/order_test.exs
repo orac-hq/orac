@@ -211,6 +211,7 @@ defmodule Orac.Chat.OrderTest do
             "Right, reading lamp on",
             "OK, now turn on the reading lamp",
             "Yes, turn the reading lamp on again",
+            "Yep, turn on the reading lamp",
             "Alexa, turn on the reading lamp",
             "It's dark in here, turn on the reading lamp",
             "It's dark outside, turn on the reading lamp",

@@ -214,7 +214,7 @@ defmodule Orac.Chat.ReplyTest do
   end
 
   test "success: after a question about several rooms, \"both\" is a yes too" do
-    for text <- ["Both.", "Yes, all of them."] do
+    for text <- ["Both.", "Yes, all of them.", "All.", "Each of them, please."] do
       assert {text, read(text, :off, true)} == {text, :yes}
       assert {text, read(text, :off)} == {text, :other}
     end
