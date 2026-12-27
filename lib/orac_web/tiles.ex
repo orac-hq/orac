@@ -202,7 +202,7 @@ defmodule OracWeb.Tiles do
   """
   @spec remotes?([Room.t()]) :: boolean()
   def remotes?(rooms),
-    do: Enum.any?(rooms, &remote?(rooms, &1)) or Enum.all?(rooms, &(&1.panel.rows == []))
+    do: Enum.any?(rooms, &remote?(rooms, &1)) or Enum.all?(rooms, &Room.empty?/1)
 
   @doc "The page with the devices of a room."
   @spec path(Room.t()) :: String.t()

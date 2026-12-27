@@ -576,7 +576,7 @@ defmodule OracWeb.Screens do
 
     assigns =
       assign(assigns,
-        empty?: room.panel.rows == [],
+        empty?: Room.empty?(room),
         opens: if(Tiles.remote?(rooms, room), do: "the remote", else: "the devices")
       )
 
@@ -663,7 +663,7 @@ defmodule OracWeb.Screens do
             name={room.name}
             lang={Language.of_room(room)}
             state={if room.id in @hidden, do: :off, else: :on}
-            says={if room.panel.rows == [], do: "Empty"}
+            says={if Room.empty?(room), do: "Empty"}
             tile={:setting}
             ring?={HiddenRooms.place(room.id) == @ring}
             class="setting"
@@ -1114,7 +1114,7 @@ defmodule OracWeb.Screens do
   defp nothing(page, rooms, room) do
     cond do
       not Tiles.linked?(rooms) -> :no_answer
-      room.panel.rows == [] -> :not_set_up
+      Room.empty?(room) -> :not_set_up
       page != :devices and room.remote -> nil
       something?(page, rooms, room) -> nil
       true -> if(page == :devices, do: :no_devices, else: :no_tiles)

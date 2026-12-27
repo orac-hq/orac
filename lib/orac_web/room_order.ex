@@ -75,5 +75,5 @@ defmodule OracWeb.RoomOrder do
 
   defp ids(rooms), do: for(room <- rooms, do: room.id)
 
-  defp empty?(room), do: room.panel.rows == [] and not room.house?
+  defp empty?(room), do: Room.empty?(room) and not room.house?
 end

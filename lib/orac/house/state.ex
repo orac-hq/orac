@@ -863,7 +863,7 @@ defmodule Orac.House.State do
   defp for_a_screen(rooms) do
     rooms
     |> Enum.reject(&(&1.house? and &1.tiles == [] and &1.devices == []))
-    |> Enum.sort_by(&(&1.panel.rows == []))
+    |> Enum.sort_by(&Room.empty?/1)
   end
 
   @doc "The camera with this id, when it is in one of these rooms. An id of something else is none."

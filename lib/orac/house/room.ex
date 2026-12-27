@@ -62,4 +62,8 @@ defmodule Orac.House.Room do
           lights: String.t() | nil,
           house?: boolean()
         }
+
+  @doc "Whether the room has nothing to show, eg because nobody has set it up yet."
+  @spec empty?(t()) :: boolean()
+  def empty?(%__MODULE__{panel: %Panel{rows: rows}}), do: rows == []
 end
