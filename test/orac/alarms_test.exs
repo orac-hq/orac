@@ -2746,20 +2746,33 @@ defmodule Orac.AlarmsTest do
 
     test "success: tomorrow is only the morning that comes", %{server: server} do
       wish(server, :set, time: ~T[07:00:00], each: @weekdays)
-      this_morning = shown(~N[2026-02-04 07:00:00], 0, each: @weekdays, night?: true)
-      thursday = shown(~N[2026-02-05 07:00:00], 1, each: @weekdays, night?: true, except: [0])
+      this_morning = shown(~N[2026-02-04 07:00:00], 0, each: @weekdays, early?: true)
+      thursday = shown(~N[2026-02-05 07:00:00], 1, each: @weekdays, early?: true, except: [0])
 
       assert wish(server, :cancel, day: :tomorrow) == {:skipped, [this_morning], [], thursday}
       assert {:no_alarm, [%{days: 0}], [], ^thursday} = wish(server, :cancel, day: :tomorrow)
       assert [%{except: [~D[2026-02-04]]}] = Server.book(server).alarms
     end
 
+    # Somebody can still be awake then. So they hear which day it is.
+    test "success: at half past four, tomorrow is the next day, and it has its name until seven",
+         %{
+           server: server
+         } do
+      pass(server, 4 * @an_hour)
+      new = {:set, shown(~N[2026-02-05 09:00:00], 1, early?: true), []}
+      assert wish(server, :set, time: ~T[09:00:00], day: :tomorrow) == new
+
+      pass(server, div(5 * @an_hour, 2))
+      assert wish(server, :list) == {:alarms, [shown(~N[2026-02-05 09:00:00], 1)], []}
+    end
+
     test "invariant: with none then, the one of the day after it stays", %{server: server} do
       wish(server, :set, time: ~T[07:00:00], day: 4)
-      thursday = shown(~N[2026-02-05 07:00:00], 1, night?: true)
+      thursday = shown(~N[2026-02-05 07:00:00], 1, early?: true)
 
       assert wish(server, :cancel, day: :tomorrow) ==
-               {:no_alarm, [shown(~N[2026-02-04 09:00:00], 0, room: nil, night?: true)], [],
+               {:no_alarm, [shown(~N[2026-02-04 09:00:00], 0, room: nil, early?: true)], [],
                 thursday}
 
       assert wish(server, :list) == {:alarms, [thursday], []}
@@ -2877,7 +2890,7 @@ defmodule Orac.AlarmsTest do
       %{
         rings: rings,
         days: days,
-        night?: false,
+        early?: false,
         each: [],
         except: [],
         room: "Loft",

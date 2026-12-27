@@ -11,7 +11,7 @@ defmodule Orac.Chat.Call do
   """
 
   alias Orac.{Alarms, Timers}
-  alias Orac.Chat.AlarmCall
+  alias Orac.Chat.{AlarmCall, Tomorrow}
   alias Orac.House.{Device, Key, Room, Tile, TypedText}
 
   @enforce_keys [:id, :act]
@@ -130,6 +130,22 @@ defmodule Orac.Chat.Call do
       {:ok, fields} -> struct!(call, fields)
       {:error, why} -> %{call | why: why}
     end
+  end
+
+  @doc """
+  The calls of one answer with the days that the person means (`Orac.Chat.Tomorrow.days/3`). `called` are the calls for the same message
+  before them. `messages` are the words of the person in this conversation, the newest first. `now` is what the clock of the house
+  showed then.
+  """
+  @spec on_their_days([t()], called :: [t()], [String.t() | nil, ...], NaiveDateTime.t() | nil) ::
+          [t()]
+  def on_their_days(calls, _called, [said | _before], now) when said == nil or now == nil,
+    do: calls
+
+  def on_their_days(calls, called, messages, now) do
+    wishes = for %{alarm: %{} = wish} <- called ++ calls, do: wish
+    days = Tomorrow.days(wishes, messages, now)
+    for call <- calls, do: update_in(call.alarm, &(&1 && Tomorrow.on(&1, days)))
   end
 
   @doc """

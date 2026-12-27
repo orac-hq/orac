@@ -66,8 +66,8 @@ defmodule Orac.Alarms do
   @typedoc """
   An alarm as a person hears of it.
 
-  - `rings`: when it rings next, by the clock of the house. That is in so many `days`, and 0 is today. `night?` is whether it is still
-    night now, because nobody can be sure then which day is "tomorrow".
+  - `rings`: when it rings next, by the clock of the house. That is in so many `days`, and 0 is today. `early?` is whether nobody can be
+    sure now which day is "tomorrow" (`Orac.Alarms.Spoken.early?/1`).
   - `each`: the days of the week on which it repeats. `except` has the ones to come on which it does not ring, each as in so many days.
   - `room`: the name of its room, or `nil`. `here?` is whether the person can do without that name, because they speak to a voice device
     there. For one that is new or has changed, that is so only when the house has no voice device in another room.
@@ -75,7 +75,7 @@ defmodule Orac.Alarms do
   @type shown :: %{
           rings: NaiveDateTime.t(),
           days: integer(),
-          night?: boolean(),
+          early?: boolean(),
           each: [1..7],
           except: [integer() | {:each, 1..7}],
           room: String.t() | nil,

@@ -139,7 +139,7 @@ defmodule Orac.Chat.AlarmWordsTest do
 
   # At one in the night, nobody can be sure which morning is "tomorrow morning".
   test "success: after midnight, the morning that comes is \"this morning\", and the one after it has its name" do
-    [this, next] = for days <- [0, 1], do: alarm(days, ~T[07:00:00], night?: true)
+    [this, next] = for days <- [0, 1], do: alarm(days, ~T[07:00:00], early?: true)
     weekdays = %{this | each: @weekdays}
 
     for {result, words} <- [
@@ -1310,7 +1310,7 @@ defmodule Orac.Chat.AlarmWordsTest do
       %{
         rings: NaiveDateTime.new!(Date.add(@today, days), time),
         days: days,
-        night?: false,
+        early?: false,
         each: [],
         except: [],
         room: "Loft",

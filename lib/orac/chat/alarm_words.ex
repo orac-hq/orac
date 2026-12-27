@@ -848,15 +848,15 @@ defmodule Orac.Chat.AlarmWords do
     end
   end
 
-  # At night, a person calls the same day "today", "tomorrow" and "the morning". So they hear its name.
-  defp only_the_day(%{night?: true, days: 0} = alarm) do
+  # At night and early in the morning, a person calls the same day "today", "tomorrow" and "the morning". So they hear its name.
+  defp only_the_day(%{early?: true, days: 0} = alarm) do
     case part(alarm) do
       nil -> "today"
       part -> ClockWords.this(part)
     end
   end
 
-  defp only_the_day(%{night?: true, days: 1, rings: rings}), do: on_the_weekday(rings)
+  defp only_the_day(%{early?: true, days: 1, rings: rings}), do: on_the_weekday(rings)
   defp only_the_day(%{days: -1}), do: "yesterday"
   defp only_the_day(%{days: 0}), do: "today"
   defp only_the_day(%{days: 1}), do: "tomorrow"

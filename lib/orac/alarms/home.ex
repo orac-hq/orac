@@ -535,7 +535,7 @@ defmodule Orac.Alarms.Home do
     %{
       rings: rings,
       days: days_until(rings, home),
-      night?: Spoken.night?(home),
+      early?: home |> Spoken.here() |> Spoken.early?(),
       each: [],
       except: [],
       room: nil,

@@ -1,7 +1,7 @@
 defmodule Orac.Chat.PromptTest do
   use Orac.HouseCase, async: true
 
-  alias Orac.Chat.{Call, Prompt}
+  alias Orac.Chat.{Call, Prompt, Tomorrow}
   alias Orac.House.State
   alias Orac.Weather
 
@@ -314,6 +314,22 @@ defmodule Orac.Chat.PromptTest do
       end
     end
 
+    test "success: at night, a message with \"tomorrow\" also says which day that is" do
+      now = ~N[2026-02-04 01:10:00]
+      text = "Wake me at eight tomorrow."
+      moment = %{@moment | time: now}
+      [%{text: house}, _said] = Prompt.message(text, [], {:voice, nil}, moment)
+
+      assert ["<house>", "It is Wednesday, 4 February 2026, 01:10" <> _zone, line | _where] =
+               String.split(house, "\n")
+
+      assert line == Tomorrow.line(text, now)
+
+      # With no time zone, the clock can be hours away from the one of the house.
+      [%{text: house}, _said] = Prompt.message(text, [], {:voice, nil}, %{moment | zone: nil})
+      refute house =~ line
+    end
+
     test "success: by voice, Claude says each time to the minute, and works it out before it writes" do
       assert in_one_line(:voice) =~
                ~s(and to the minute: 17:50 is "ten to six", and 09:05 is "five past nine". Never round it.)
@@ -525,7 +541,7 @@ defmodule Orac.Chat.PromptTest do
     @seven %{
       rings: ~N[2026-02-04 07:00:00],
       days: 1,
-      night?: false,
+      early?: false,
       each: [],
       except: [],
       room: "Loft",

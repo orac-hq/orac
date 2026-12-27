@@ -17,7 +17,7 @@ defmodule Orac.Chat.Prompt do
 
   alias Orac.{Alarms, Chat, Claude, House, ShoppingList, Timers, Weather}
   alias Orac.Chat.{AlarmCall, AlarmWords, Aloud, Call, ClockWords, Forecast, Search}
-  alias Orac.Chat.{TimerWords, Words}
+  alias Orac.Chat.{TimerWords, Tomorrow, Words}
   alias Orac.HomeAssistant.SignIn
   alias Orac.House.{Key, Light, Playing, Room, State, Tile}
 
@@ -751,7 +751,8 @@ defmodule Orac.Chat.Prompt do
     stopped = if moment.stopped?, do: [@stopped], else: []
     before = stopped ++ taken_back(moment.untold)
     states = Enum.map(rooms, &now(&1, time)) ++ not_set_up(moment.not_set_up)
-    lines = [clock(moment, medium)] ++ before ++ [here | states]
+    tomorrow = if moment.zone, do: Tomorrow.line(text, time)
+    lines = [clock(moment, medium)] ++ List.wrap(tomorrow) ++ before ++ [here | states]
     [from_the_app(Enum.join(lines, "\n")), text(text)]
   end
 

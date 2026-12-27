@@ -133,15 +133,25 @@ defmodule Orac.Alarms.SpokenTest do
     # A person who is awake after midnight can mean both days. If Orac took the second one, they would lose a day that they did not name.
     test "invariant: after midnight, tomorrow is never the day after the coming morning" do
       clock = clock(@one_in_the_night)
-      assert Spoken.night?(clock)
-      refute Spoken.night?(clock())
-
       thursday = alarm({:once, ~N[2026-02-05 07:00:00]})
       assert Spoken.day_of(thursday, :tomorrow, clock) == nil
       assert Spoken.day_of(thursday, 4, clock) == ~D[2026-02-05]
 
       weekdays = alarm({:each, @weekdays, ~T[07:00:00]})
       assert Spoken.day_of(weekdays, :tomorrow, clock) == ~D[2026-02-04]
+    end
+
+    # At half past four, somebody can still be awake.
+    test "success: the night ends at four, and early in the morning is until seven" do
+      for {time, night?, early?} <- [
+            {~N[2026-02-03 23:59:59], false, false},
+            {~N[2026-02-04 00:00:00], true, true},
+            {~N[2026-02-04 03:59:59], true, true},
+            {~N[2026-02-04 04:00:00], false, true},
+            {~N[2026-02-04 06:59:59], false, true},
+            {~N[2026-02-04 07:00:00], false, false}
+          ],
+          do: assert({time, Spoken.night?(time), Spoken.early?(time)} == {time, night?, early?})
     end
 
     test "success: a day on which none rings has a date too" do

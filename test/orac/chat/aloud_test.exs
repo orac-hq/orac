@@ -319,7 +319,7 @@ defmodule Orac.Chat.AloudTest do
     @seven %{
       rings: ~N[2026-02-04 07:00:00],
       days: 1,
-      night?: false,
+      early?: false,
       each: [],
       except: [],
       room: "Loft",

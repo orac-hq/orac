@@ -26,8 +26,11 @@ defmodule Orac.VoiceTest do
     puck = thing(@puck, "Puck", "the_den")
     :ok = Files.Server.hear(files, {:inventory, inventory([{"the_den", "The Den"}], [puck])})
     alarms = TestPuck.start_alarms(folder, Map.get(context, :voice_devices, [@voice_device]))
-    timing = Map.get(context, :timing, [])
-    chat = start_chat({:voice, to_string(test)}, house: house, alarms: alarms, timing: timing)
+
+    of_chat =
+      for {name, tag} <- [timing: :timing, now: :now], value = context[tag], do: {name, value}
+
+    chat = start_chat({:voice, to_string(test)}, [house: house, alarms: alarms] ++ of_chat)
     %{house: house, files: files, chat: chat, alarms: alarms[:server], of_alarms: alarms}
   end
 
@@ -1061,6 +1064,36 @@ defmodule Orac.VoiceTest do
       assert heard() == {:says, cancelled}
       assert Alarms.Server.book(context.alarms).alarms == []
     end
+
+    # One is for this Wednesday, and one for Thursday, whether Claude calls for both at once or not.
+    @tag now: &__MODULE__.one_in_the_night/0
+    test "success: after midnight, \"seven today, and eight tomorrow\" is on two days", context do
+      TestPuck.pass_for_alarms(context.alarms, 5 * @an_hour)
+      today = alarm_call("set", Map.put(@seven, "day", "today"))
+      tomorrow = &alarm_call("set", Map.merge(%{"time" => &1, "day" => "tomorrow"}, &2))
+
+      hear(context, "Seven today, and eight tomorrow")
+      calls(asked(), [today, tomorrow.("08:00", %{})])
+      both = "Alarm set for seven this morning. Alarm set for eight on Thursday morning."
+      assert heard() == {:says, both}
+
+      hear(context, "And nine today, and ten tomorrow")
+
+      calls(asked(), [
+        alarm_call("set", %{"time" => "09:00", "day" => "today", "more_to_answer" => true})
+      ])
+
+      calls(asked(), [tomorrow.("10:00", %{})])
+      assert {:says, "Alarm set for nine this morning." <> then} = heard()
+      assert then =~ "Alarm set for ten on Thursday morning."
+
+      # They have spoken of today before, so it is not the app that says which day this is.
+      hear(context, "And eleven tomorrow")
+      calls(asked(), [tomorrow.("11:00", %{"day" => "thursday"})])
+      assert {:says, "Alarm set for eleven on Thursday morning." <> _the_others} = heard()
+    end
+
+    def one_in_the_night, do: ~N[2026-02-04 01:00:00]
 
     # After a call, the app says the same words. So the person hears no difference, and nothing wakes them.
     test "failure: when Claude only says that one is set, it gets its words back, and nobody hears them",

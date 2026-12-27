@@ -35,6 +35,9 @@ defmodule Orac.Alarms.Spoken do
 
   @end_of_the_night 4
 
+  # Until then, somebody can still be awake from the evening before.
+  @morning 7
+
   # The evening before it, for an alarm that somebody moves over midnight.
   @evening 20
 
@@ -107,9 +110,16 @@ defmodule Orac.Alarms.Spoken do
   @spec date(day(), clock()) :: Date.t()
   def date(day, clock), do: day |> dates_that_come(~T[12:00:00], here(clock)) |> hd()
 
-  @doc "Whether it is still night. Then nobody can be sure which day is \"tomorrow\"."
-  @spec night?(clock()) :: boolean()
-  def night?(clock), do: here(clock).hour < @end_of_the_night
+  @doc "Whether it is still night at this time of the clock. Then \"tomorrow\" alone is the morning that comes."
+  @spec night?(Time.t() | NaiveDateTime.t()) :: boolean()
+  def night?(time), do: time.hour < @end_of_the_night
+
+  @doc """
+  Whether it is so early that nobody can be sure which day a person calls "tomorrow". Somebody who is still awake at half past four can
+  mean the morning that comes. So the person hears the name of the day then.
+  """
+  @spec early?(NaiveDateTime.t()) :: boolean()
+  def early?(time), do: time.hour < @morning
 
   @doc "Whether the alarm rings at this time of the clock."
   @spec at?(Alarm.t(), Time.t(), clock()) :: boolean()
