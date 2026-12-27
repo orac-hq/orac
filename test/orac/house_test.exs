@@ -313,8 +313,10 @@ defmodule Orac.HouseTest do
   end
 
   describe "a key" do
-    setup %{test: test},
-      do: %{house: start_house(test, activity: "Watch Films", timing: @timing)}
+    setup %{test: test} = context do
+      rooms = Map.get(context, :rooms, [])
+      %{house: start_house(test, activity: "Watch Films", timing: @timing, rooms: rooms)}
+    end
 
     test "success: it goes out at once, and repeats while a person holds it", %{house: house} do
       assert House.press("home/the-den", :up, house) == :ok
@@ -349,6 +351,31 @@ defmodule Orac.HouseTest do
         pass(house, 1)
         assert [%{service: "media_player.volume_set"}] = sent()
         :ok = House.release("home/the-den", key, house)
+      end
+    end
+
+    # The file of a hub says how long it holds a key.
+    @tag rooms:
+           plans(%{
+             "meta/types/harmony.device" => "type: harmony\nhold: 0.1 seconds\n",
+             "home/The Loft/tv.device" => "type: tv\nhub: remote.loft\nhub name: TV\n"
+           })
+    test "invariant: where a hub has the keys of the sound, louder waits for it too", %{
+      house: house
+    } do
+      say(house, {:state, "remote.loft", hub_report("PowerOff")})
+      television = {"home/the-loft", "home/the-loft/tv"}
+
+      for key <- [:volume_up, :volume_down] do
+        :ok = House.press(television, key, house)
+        :ok = House.still_down(television, key, house)
+        pass(house, @first_repeat)
+        assert [up, up] = sent()
+        pass(house, after_the_hold(up) - 1)
+        assert {key, sent()} == {key, []}
+        pass(house, 1)
+        assert {key, sent()} == {key, [up]}
+        :ok = House.release(television, key, house)
       end
     end
 

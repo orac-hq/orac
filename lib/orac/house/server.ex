@@ -918,16 +918,18 @@ defmodule Orac.House.Server do
     state
   end
 
+  # The time between two repeats of a key.
+  defp pause(key, action, timing), do: max(pace(key, timing), held(action, timing))
+
   # The sound gets louder slowly, so that a person can stop where they want. So does a light, up and down.
-  defp pause(:volume_up, _action, timing), do: timing.louder
-  defp pause(key, _action, timing) when key in @levels, do: timing.brighter
+  defp pace(:volume_up, timing), do: timing.louder
+  defp pace(key, timing) when key in @levels, do: timing.brighter
+  defp pace(_key, timing), do: timing.repeat
 
   # A hub holds one key at a time. The next one waits for that. If it came sooner, the keys would pile
   # up in Home Assistant, and the screen would go on after the finger is up.
-  defp pause(_key, %{data: %{hold_secs: hold}}, timing),
-    do: max(timing.repeat, round(hold * 1_000) + timing.between_holds)
-
-  defp pause(_key, _action, timing), do: timing.repeat
+  defp held(%{data: %{hold_secs: hold}}, timing), do: round(hold * 1_000) + timing.between_holds
+  defp held(_action, _timing), do: 0
 
   defp one_less(:infinity), do: :infinity
   defp one_less(left), do: left - 1
