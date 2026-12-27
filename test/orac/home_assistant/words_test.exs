@@ -158,6 +158,14 @@ defmodule Orac.HomeAssistant.WordsTest do
     assert Link.words(nobody, "stt.a_name", "en", quiet(1)) == {:error, :down}
   end
 
+  # Home Assistant is there and has the sound, but its speech-to-text is slow.
+  test "failure: when the words do not come in time, nobody says that Home Assistant is down" do
+    {:ok, door} = :gen_tcp.listen(0, mode: :binary, active: false, ip: :loopback)
+    {:ok, port} = :inet.port(door)
+    options = [api: "http://127.0.0.1:#{port}/api", token: token(), timing: [words: 20]]
+    assert Link.words(options, "stt.a_name", "en", quiet(0.1)) == {:error, :no_answer_in_time}
+  end
+
   test "failure: in the made-up house, nobody finds words" do
     assert HomeAssistant.words("stt.a_name", "en", quiet(1)) ==
              {:error, {:unexpected, "status 404"}}

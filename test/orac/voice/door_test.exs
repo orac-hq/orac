@@ -189,6 +189,7 @@ defmodule Orac.Voice.DoorTest do
       for {what, why} <- [
             {{:error, {:unexpected, "status 404"}}, "Home Assistant says: status 404."},
             {{:error, :down}, "Home Assistant does not answer."},
+            {{:error, :no_answer_in_time}, "It did not answer in time."},
             {:crash, "Home Assistant does not answer."}
           ] do
         socket = say_to(port, {"transcribe", %{"language" => "en"}})

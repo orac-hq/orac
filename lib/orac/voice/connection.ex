@@ -39,7 +39,7 @@ defmodule Orac.Voice.Connection do
     :hears,
     :ear,
     :find_words,
-    trouble: :no_answer_in_time,
+    :trouble,
     rest: "",
     requests: %{}
   ]
@@ -196,15 +196,14 @@ defmodule Orac.Voice.Connection do
   end
 
   defp do_next({:over, _why, :no_answer}, socket, state) do
+    why = HomeAssistant.why(state.trouble)
+
     not_heard(
-      "The speech-to-text of Home Assistant did not find the words. #{why(state.trouble)}",
+      "The speech-to-text of Home Assistant did not find the words. #{why}",
       socket,
       state
     )
   end
-
-  defp why(:no_answer_in_time), do: "It did not answer in time."
-  defp why(trouble), do: HomeAssistant.why(trouble)
 
   defp found(reference, words, socket, state) do
     {{_task, number}, requests} = Map.pop!(state.requests, reference)
@@ -224,7 +223,7 @@ defmodule Orac.Voice.Connection do
   # Another request can still be there, for words that count no more.
   defp over(state) do
     for {_reference, {task, _number}} <- state.requests, do: Task.shutdown(task, :brutal_kill)
-    %{state | ear: nil, find_words: nil, requests: %{}, trouble: :no_answer_in_time}
+    %{state | ear: nil, find_words: nil, requests: %{}, trouble: nil}
   end
 
   defp say({:says, text}, socket, state),

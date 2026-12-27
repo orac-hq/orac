@@ -35,7 +35,8 @@ defmodule Orac.HomeAssistant.Link do
   # after the other, so the link waits a moment for more names. One push of a person there can change many entries of a list, so
   # it also waits before it asks for the lists again. Home Assistant can answer before it has loaded its voice assistants, and
   # refuses the question about them until then. `begin` is how long it may take from the connection to the states of all, and
-  # `picture` how long a camera may say nothing after an offer.
+  # `picture` how long a camera may say nothing after an offer. `words` is how long a speech-to-text may take. Whisper needs about 8
+  # seconds for a command on a Raspberry Pi 4, and it can have two sounds of the same person to do.
   @timing %{
     connect: 3_000,
     begin: 30_000,
@@ -46,7 +47,8 @@ defmodule Orac.HomeAssistant.Link do
     names: 1_000,
     lists: 1_000,
     assistants: 30_000,
-    picture: 30_000
+    picture: 30_000,
+    words: 20_000
   }
 
   defstruct [
@@ -114,10 +116,6 @@ defmodule Orac.HomeAssistant.Link do
     end
   end
 
-  # In milliseconds. Whisper needs about 8 seconds for a command on a Raspberry Pi 4, and it can have two sounds of the same
-  # person to do.
-  @finds_the_words 20_000
-
   # No log has a line for this, because it would say when somebody spoke.
   @impl Orac.HomeAssistant
   def words(opts, speech_to_text, language, sound) do
@@ -130,9 +128,10 @@ defmodule Orac.HomeAssistant.Link do
     with {:ok, token} <- token.(),
          # The Supervisor of Home Assistant OS passes the second one on only with exactly these letters.
          headers = [{"Authorization", "Bearer #{token}"}, {"X-Speech-Content", about}],
-         {:ok, answer} <- JsonRequest.post_bytes(url, sound, headers, @finds_the_words) do
+         {:ok, answer} <- JsonRequest.post_bytes(url, sound, headers, timing(opts).words) do
       found(answer)
     else
+      {:error, :no_answer_in_time} -> {:error, :no_answer_in_time}
       {:error, _no_token_or_no_connection} -> {:error, :down}
     end
   end
@@ -158,13 +157,14 @@ defmodule Orac.HomeAssistant.Link do
       url: Keyword.fetch!(opts, :url),
       token: Keyword.get(opts, :token, &SignIn.token/0),
       entities: entities(Keyword.fetch!(opts, :plans).()),
-      timing: Map.merge(@timing, Map.new(opts[:timing] || [])),
+      timing: timing(opts),
       clock: Keyword.get(opts, :clock, &Process.send_after(self(), &1, &2))
     }
 
     {:ok, state, {:continue, :connect}}
   end
 
+  defp timing(opts), do: Map.merge(@timing, Map.new(opts[:timing] || []))
   defp entities(plans), do: plans |> Enum.flat_map(&(&1.entities ++ &1.voice)) |> Enum.uniq()
 
   # The link before this one can have ended while it was up, and then the house still counts on it.

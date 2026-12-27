@@ -7,7 +7,7 @@ defmodule Orac.JsonRequest do
   A server on this computer can listen on a file in place of a port (Orac.SocketFile).
   """
 
-  alias Mint.HTTP
+  alias Mint.{HTTP, TransportError}
   alias Orac.{OwnConnection, SocketFile}
 
   @options [connect_timeout: 3_000, timeout: 10_000, autoretry: 0, autoredirect: false]
@@ -33,7 +33,8 @@ defmodule Orac.JsonRequest do
     do: send_out(:post, url, headers, [~c"application/json", Jason.encode!(json)])
 
   @doc """
-  Sends bytes that only the server understands, eg a sound. The whole of it can take so many milliseconds.
+  Sends bytes that only the server understands, eg a sound. The whole of it can take so many milliseconds. When the server has the
+  bytes and does not answer in that time, the error is `:no_answer_in_time`.
 
   Erlang's client puts one request behind the other, and some of its processes keep the last ones for a while. The sound of a
   home must not stay there, and nobody should have to wait behind it. So this one goes over a connection of its own.
@@ -55,6 +56,7 @@ defmodule Orac.JsonRequest do
     else
       {:error, reason} -> {:error, reason}
       {:error, conn, reason} -> gives_up(conn, reason)
+      {:error, conn, %TransportError{reason: :timeout}, _} -> gives_up(conn, :no_answer_in_time)
       {:error, conn, reason, _parts} -> gives_up(conn, reason)
     end
   end

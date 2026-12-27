@@ -64,10 +64,12 @@ defmodule Orac.HomeAssistant do
           | {:region, region()}
 
   @typedoc """
-  Why there is no answer. `:down`: Home Assistant does not answer. `:not_allowed`: `Orac.HomeAssistant.Allowed` does not have it, so
-  it did not go out. The others are as those of `:refused`.
+  Why there is no answer. `:down`: Home Assistant does not answer. `:no_answer_in_time`: a speech-to-text there needs too long for the
+  words in a sound. `:not_allowed`: `Orac.HomeAssistant.Allowed` does not have it, so it did not go out. The others are as those of
+  `:refused`.
   """
-  @type trouble :: :down | :not_allowed | String.t() | {:unexpected, String.t()}
+  @type trouble ::
+          :down | :no_answer_in_time | :not_allowed | String.t() | {:unexpected, String.t()}
 
   @type answer :: {:ok, term()} | {:error, trouble()}
 
@@ -191,6 +193,7 @@ defmodule Orac.HomeAssistant do
   @doc "Why there is no answer, as a sentence for a person."
   @spec why(trouble()) :: String.t()
   def why(:down), do: "Home Assistant does not answer."
+  def why(:no_answer_in_time), do: "It did not answer in time."
   def why(:not_allowed), do: "Orac may not ask Home Assistant for that."
 
   # Orac asks everything with its own login, so this is never about the person at the page.
