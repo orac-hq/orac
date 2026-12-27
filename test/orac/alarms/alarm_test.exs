@@ -25,7 +25,10 @@ defmodule Orac.Alarms.AlarmTest do
             {[3], ~T[07:00:00], ~U[2026-02-04 07:00:00Z]},
             {[2], ~T[22:00:00], ~U[2026-02-03 22:00:00Z]},
             {[2], ~T[20:00:00], ~U[2026-02-10 20:00:00Z]},
-            {[6, 7], ~T[09:00:00], ~U[2026-02-07 09:00:00Z]}
+            {[6, 7], ~T[09:00:00], ~U[2026-02-07 09:00:00Z]},
+            # At the end of that day.
+            {[2], ~T[00:00:00], ~U[2026-02-04 00:00:00Z]},
+            {[5], ~T[00:00:00], ~U[2026-02-07 00:00:00Z]}
           ],
           do: assert({days, time, next(alarm({:each, days, time}))} == {days, time, next})
     end
@@ -34,6 +37,7 @@ defmodule Orac.Alarms.AlarmTest do
       alarm = alarm({:each, [1, 2, 3, 4, 5], ~T[07:00:00]})
       without = %{alarm | except: [~D[2026-02-04], ~D[2026-02-05]]}
       assert next(without) == ~U[2026-02-06 07:00:00Z]
+      assert next(%{without | rings: {:each, [3, 5], ~T[00:00:00]}}) == ~U[2026-02-07 00:00:00Z]
     end
 
     defp next(alarm), do: Alarm.next(alarm, TestPuck.clock()[:moment])
@@ -62,6 +66,13 @@ defmodule Orac.Alarms.AlarmTest do
       without = %{alarm | except: [~D[2026-02-10], ~D[2026-02-04]]}
       assert {left, ~U[2026-02-06 07:00:00Z]} = until(without, ~U[2026-02-07 12:00:00Z])
       assert left.except == [~D[2026-02-10]]
+    end
+
+    test "success: so it is at midnight, and the exception of the next day stays" do
+      each_day = alarm({:each, [1, 2, 3, 4, 5, 6, 7], ~T[00:00:00]})
+      without = %{each_day | except: [~D[2026-02-03], ~D[2026-02-05]]}
+      assert {left, ~U[2026-02-05 00:00:00Z]} = until(without, ~U[2026-02-05 12:00:00Z])
+      assert next(left) == ~U[2026-02-07 00:00:00Z]
     end
 
     # The clock of the computer was a day ahead for a while, and the alarm of the next days has rung for that.

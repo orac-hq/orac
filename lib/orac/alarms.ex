@@ -15,7 +15,7 @@ defmodule Orac.Alarms do
   my alarm to nine at the weekend", and so does an alarm in another room. When Orac cannot tell what becomes of these, it asks.
   """
 
-  alias Orac.Alarms.{Alarm, Exceptions, Home, Ring, Server, Spoken}
+  alias Orac.Alarms.{Alarm, Day, Exceptions, Home, Ring, Server, Spoken}
 
   @typedoc """
   What the person wants.
@@ -66,8 +66,9 @@ defmodule Orac.Alarms do
   @typedoc """
   An alarm as a person hears of it.
 
-  - `rings`: when it rings next, by the clock of the house. That is in so many `days`, and 0 is today. `early?` is whether nobody can be
-    sure now which day is "tomorrow" (`Orac.Alarms.Spoken.early?/1`).
+  - `rings`: when it rings next, by the clock of the house. `days` is in how many days that is, and 0 is today. For midnight, it is the
+    day that ends then (`Orac.Alarms.Day`). `early?` is whether nobody can be sure now which day is "tomorrow"
+    (`Orac.Alarms.Spoken.early?/1`).
   - `each`: the days of the week on which it repeats. `except` has the ones to come on which it does not ring, each as in so many days.
   - `room`: the name of its room, or `nil`. `here?` is whether the person can do without that name, because they speak to a voice device
     there. For one that is new or has changed, that is so only when the house has no voice device in another room.
@@ -489,7 +490,7 @@ defmodule Orac.Alarms do
     Enum.sort(Enum.uniq(out ++ once), Date)
   end
 
-  defp first_date(alarm, home), do: alarm |> Spoken.next(home) |> NaiveDateTime.to_date()
+  defp first_date(alarm, home), do: alarm |> Spoken.next(home) |> Day.of()
 
   defp already(alarm, home), do: {:already, with_room(alarm, home), Home.notes(alarm, home)}
 
@@ -767,7 +768,7 @@ defmodule Orac.Alarms do
 
     day =
       if same_day? and date != nil,
-        do: date |> NaiveDateTime.new!(time) |> Spoken.day_at(new_time),
+        do: date |> Day.at(time) |> Spoken.day_at(new_time),
         else: new_day
 
     with {:ok, rings} <- rings(%{wish | time: new_time, day: day, each: []}, home) do
@@ -803,7 +804,7 @@ defmodule Orac.Alarms do
   # Whether the person names other days than the one on which this alarm rings. With no new time, "Change my alarm to Saturday" says that
   # it goes there.
   defp on_another_day?(alarm, %{each: [_ | _] = each} = wish, same_time?, home) do
-    day = alarm |> Spoken.next(home) |> Date.day_of_week()
+    day = alarm |> first_date(home) |> Date.day_of_week()
     day not in each and not (same_time? and wish.only == true)
   end
 
@@ -879,9 +880,15 @@ defmodule Orac.Alarms do
     new_time = &Spoken.later_that_day(time, Spoken.next(&1, home), home)
 
     case since |> meant_since(bell, which(wish), home) |> Enum.filter(new_time) do
-      [] -> nil
-      [alarm] -> {[alarm], %{wish | time: new_time.(alarm)}}
-      several -> {several, wish}
+      [] ->
+        nil
+
+      [alarm] ->
+        {_day, time} = new_time.(alarm)
+        {[alarm], %{wish | time: time}}
+
+      several ->
+        {several, wish}
     end
   end
 
@@ -903,7 +910,7 @@ defmodule Orac.Alarms do
   # The wish for a new alarm in the place of the one that has just rung, or `nil` when the person can mean another one.
   defp rings_anew(%{rang: %{due: due}} = bell, since, %{each: [], these: nil} = wish, home) do
     rang = home.at.(due)
-    date = NaiveDateTime.to_date(rang)
+    date = Day.of(rang)
     that_day? = &(&1 in [nil, :today, date, Date.day_of_week(date)])
     later = if wish.time, do: Spoken.later_that_day(wish.time, rang, home)
     room = if not Home.here?(bell, home), do: bell.room
@@ -914,7 +921,8 @@ defmodule Orac.Alarms do
         nil
 
       later != nil and that_day?.(wish.day) ->
-        %{new | time: later, day: Spoken.day_at(rang, later)}
+        {day, time} = later
+        %{new | time: time, day: day}
 
       # What is set since then can go to another day.
       since != [] ->

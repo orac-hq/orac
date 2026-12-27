@@ -4,7 +4,7 @@ defmodule Orac.AlarmsTest do
   import ExUnit.CaptureLog
 
   alias Orac.Alarms
-  alias Orac.Alarms.Server
+  alias Orac.Alarms.{Alarm, Server}
   alias Orac.{TestClock, TestPuck}
 
   @moduletag :tmp_dir
@@ -2772,6 +2772,86 @@ defmodule Orac.AlarmsTest do
 
     defp late, do: shown(~N[2026-02-03 21:00:00], 0)
     defp tomorrow, do: shown(~N[2026-02-04 21:00:00], 1, each: @weekdays)
+  end
+
+  # For people, midnight is the end of a day, and the clock shows the next date then (`Orac.Alarms.Day`).
+  describe "one at midnight" do
+    test "success: it rings in the night after the day that the person names", %{
+      server: server
+    } do
+      for {words, rings, days} <- [
+            {[], ~N[2026-02-04 00:00:00], 0},
+            {[day: :tomorrow], ~N[2026-02-05 00:00:00], 1},
+            {[day: 5], ~N[2026-02-07 00:00:00], 3},
+            {[each: [6]], ~N[2026-02-08 00:00:00], 4}
+          ] do
+        new = shown(rings, days, Keyword.take(words, [:each]))
+        assert {words, midnight(server, words)} == {words, {:set, new, []}}
+      end
+
+      %{alarms: alarms, moment: moment} = Server.book(server)
+      nexts = for alarm <- alarms, do: Alarm.next(alarm, moment)
+
+      assert Enum.sort(nexts, DateTime) == [
+               ~U[2026-02-04 00:00:00Z],
+               ~U[2026-02-05 00:00:00Z],
+               ~U[2026-02-07 00:00:00Z],
+               ~U[2026-02-08 00:00:00Z]
+             ]
+    end
+
+    test "success: \"No alarm tomorrow\" leaves the one of tonight, and \"No alarm tonight\" does not",
+         %{server: server} do
+      midnight(server, day: :today)
+      wish(server, :set, time: ~T[07:00:00], each: @weekdays)
+      tonight = shown(~N[2026-02-04 00:00:00], 0)
+
+      assert {:skipped, [%{rings: ~N[2026-02-04 07:00:00]}], [], ^tonight} =
+               wish(server, :cancel_all, day: :tomorrow)
+
+      assert {:skipped, [^tonight], [], %{days: 2}} = wish(server, :cancel_all, day: :today)
+    end
+
+    test "success: one of each week keeps its day when it goes there from the evening, and back",
+         %{server: server} do
+      wish(server, :set, time: ~T[23:00:00], each: [5])
+      at_midnight = shown(~N[2026-02-07 00:00:00], 3, each: [5])
+
+      assert {:changed, ^at_midnight, _at_eleven, []} =
+               wish(server, :change, time: ~T[00:00:00], each: :all)
+
+      assert {:changed, %{rings: ~N[2026-02-06 23:00:00], days: 3}, ^at_midnight, []} =
+               wish(server, :change, time: ~T[23:00:00], each: :all)
+    end
+
+    test "success: a single day of it, and another alarm on a single day, stay on that day", %{
+      server: server
+    } do
+      wish(server, :set, time: ~T[07:00:00], each: @weekdays)
+
+      assert {:moved, %{rings: ~N[2026-02-05 00:00:00], days: 1}, %{except: [1]}, 1, []} =
+               wish(server, :change, time: ~T[00:00:00], day: :tomorrow)
+
+      wish(server, :cancel_all)
+      midnight(server, each: @each_day)
+
+      assert {:moved, %{rings: ~N[2026-02-04 07:00:00], days: 1}, %{except: [1]}, 1, []} =
+               wish(server, :change, time: ~T[07:00:00], day: :tomorrow)
+    end
+
+    # Its day is over then, and the night goes on. Else Orac would change the one for six.
+    test "success: right after its ring, a new time is for the morning that comes", %{
+      server: server
+    } do
+      midnight(server, [])
+      wish(server, :set, time: ~T[06:00:00])
+      for time <- [4 * @an_hour, 5_000], do: pass(server, time)
+      [six, seven] = for hour <- [6, 7], do: shown(at(hour), 0, early?: true)
+      assert wish(server, :change, time: ~T[07:00:00]) == {:set, seven, [others: [six]]}
+    end
+
+    defp midnight(server, words), do: wish(server, :set, [time: ~T[00:00:00]] ++ words)
+    defp at(hour), do: NaiveDateTime.new!(~D[2026-02-04], Time.new!(hour, 0, 0))
   end
 
   # Nobody can be sure then which day is "tomorrow". Orac takes the morning that comes, and never one that the person did not name.

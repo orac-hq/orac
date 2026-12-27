@@ -51,7 +51,7 @@ Timers are new too, and nobody has tried one with a real phone or voice device y
 
 ## Alarms
 
-With a voice device, Orac also sets alarms, and the device rings at that time. Say or write it in your own words, eg "Wake me at seven.", "Wake me at half past six every weekday, but not tomorrow.", "No alarm on Friday." or "What alarms are set?" Orac answers eg "Alarm set for seven tomorrow morning." If you hear no answer, ask "What alarms are set?" Between midnight and four, "tomorrow" is the morning that comes. When you also say something for today, eg "Seven today, and eight tomorrow.", it is the day after. Orac names the day then, eg "Alarm set for eight on Thursday morning."
+With a voice device, Orac also sets alarms, and the device rings at that time. Say or write it in your own words, eg "Wake me at seven.", "Wake me at half past six every weekday, but not tomorrow.", "No alarm on Friday." or "What alarms are set?" Orac answers eg "Alarm set for seven tomorrow morning." If you hear no answer, ask "What alarms are set?" Between midnight and four, "tomorrow" is the morning that comes. When you also say something for today, eg "Seven today, and eight tomorrow.", it is the day after. Orac names the day then, eg "Alarm set for eight on Thursday morning." Midnight is the end of its day, so "midnight on Friday" is in the night from Friday to Saturday.
 
 An alarm rings on the voice device that hears you. If you sleep in another room, name that one, eg "Wake me at seven in the bedroom." With voice devices in several rooms, Orac also says in which one it rings, or it asks you. "Stop" ends the ring, as for a timer. An alarm says no words, also not for "Remind me at six to feed the cat."
 

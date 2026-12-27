@@ -16,7 +16,7 @@ defmodule Orac.Alarms.Home do
   """
 
   alias Orac.Alarms
-  alias Orac.Alarms.{Alarm, Ring, Server, Spoken}
+  alias Orac.Alarms.{Alarm, Day, Ring, Server, Spoken}
   alias Orac.{Clock, Files, HomeAssistant, House}
   alias Orac.HomeAssistant.Inventory
 
@@ -534,7 +534,7 @@ defmodule Orac.Alarms.Home do
   def shown(%NaiveDateTime{} = rings, home) do
     %{
       rings: rings,
-      days: days_until(rings, home),
+      days: rings |> Day.of() |> days_until(home),
       early?: home |> Spoken.here() |> Spoken.early?(),
       each: [],
       except: [],
@@ -546,7 +546,7 @@ defmodule Orac.Alarms.Home do
   @doc "The same for an alarm on one of its days."
   @spec shown_on(Alarm.t(), Date.t(), t()) :: Alarms.shown()
   def shown_on(alarm, date, home),
-    do: shown_at(alarm, NaiveDateTime.new!(date, Spoken.time(alarm, home)), home)
+    do: shown_at(alarm, Day.at(date, Spoken.time(alarm, home)), home)
 
   defp shown_at(%{rings: rings, room: room} = alarm, time, home) do
     each = with {:each, days, _time} <- rings, do: days, else: (_once -> [])
@@ -575,6 +575,6 @@ defmodule Orac.Alarms.Home do
   end
 
   @doc "In how many days that is. 0 is today."
-  @spec days_until(Date.t() | NaiveDateTime.t(), t()) :: integer()
+  @spec days_until(Date.t(), t()) :: integer()
   def days_until(date, home), do: Date.diff(date, Spoken.here(home))
 end

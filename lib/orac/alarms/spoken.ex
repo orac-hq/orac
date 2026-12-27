@@ -4,9 +4,11 @@ defmodule Orac.Alarms.Spoken do
 
   Somebody who is still awake after midnight calls the next morning "tomorrow". And "tonight at one" is after midnight. So the night
   ends at four here. Orac says the day back, so the person hears which one it took.
+
+  Each day here is the one of the person, also for an alarm at midnight (`Orac.Alarms.Day`).
   """
 
-  alias Orac.Alarms.Alarm
+  alias Orac.Alarms.{Alarm, Day}
 
   @typedoc "A number is a day of the week, from 1 for Monday to 7 for Sunday."
   @type day :: :today | :tomorrow | 1..7 | Date.t()
@@ -52,7 +54,7 @@ defmodule Orac.Alarms.Spoken do
   def rings(%{each: [_ | _] = days, time: time}, _clock), do: {:ok, {:each, days, time}}
 
   def rings(%{time: time, day: day}, clock) do
-    times = for date <- dates(day, time, here(clock)), do: NaiveDateTime.new!(date, time)
+    times = for date <- dates(day, time, here(clock)), do: Day.at(date, time)
 
     case Enum.find(times, &DateTime.after?(clock.moment.(&1), clock.now)) do
       nil -> {:over, hd(times)}
@@ -116,13 +118,13 @@ defmodule Orac.Alarms.Spoken do
   end
 
   defp rings_on?(%{rings: {:each, days, time}, since: since}, date, clock) do
-    at = clock.moment.(NaiveDateTime.new!(date, time))
+    at = clock.moment.(Day.at(date, time))
 
     Date.day_of_week(date) in days and DateTime.after?(at, since) and
       DateTime.after?(at, clock.now)
   end
 
-  defp rings_on?(alarm, date, clock), do: NaiveDateTime.to_date(next(alarm, clock)) == date
+  defp rings_on?(alarm, date, clock), do: alarm |> next(clock) |> Day.of() == date
 
   @doc "The day that the person means, when no alarm rings on it."
   @spec date(day(), clock()) :: Date.t()
@@ -164,24 +166,37 @@ defmodule Orac.Alarms.Spoken do
   @spec day_at(before :: NaiveDateTime.t(), Time.t()) :: Date.t()
   def day_at(before, time) do
     days =
-      cond do
-        before.hour >= @evening and time.hour < @end_of_the_night -> 1
-        before.hour < @end_of_the_night and time.hour >= @evening -> -1
-        true -> 0
+      case {part(before), part(time)} do
+        {:evening, :night} -> 1
+        {:night, :evening} -> -1
+        _the_same_day -> 0
       end
 
-    before |> NaiveDateTime.to_date() |> Date.add(days)
+    before |> Day.of() |> Date.add(days)
+  end
+
+  # Midnight ends the evening.
+  defp part(time) do
+    cond do
+      time.hour >= @evening or Day.midnight?(time) -> :evening
+      night?(time) -> :night
+      true -> :day
+    end
   end
 
   @doc """
-  The new time of an alarm that rings at `at`, or has just rung then, when it is still to come on the same day. Else it is `nil`. After
-  a ring at eight in the evening, half past eight is in the evening too, so it can be 12 hours later than `time`.
+  The new time of an alarm that rings at `at`, or has just rung then, with its day, when it is still to come on the same day. Else it is
+  `nil`. After a ring at eight in the evening, half past eight is in the evening too, so it can be 12 hours later than `time`. After one
+  at midnight, the next day has begun.
   """
-  @spec later_that_day(Time.t(), at :: NaiveDateTime.t(), clock()) :: Time.t() | nil
+  @spec later_that_day(Time.t(), at :: NaiveDateTime.t(), clock()) :: {Date.t(), Time.t()} | nil
   def later_that_day(time, at, clock) do
-    Enum.find([time, nearer(time, NaiveDateTime.to_time(at))], fn time ->
-      words = %{minutes: nil, each: [], time: time, day: day_at(at, time)}
-      match?({:ok, _rings}, rings(words, clock))
+    at = if Day.midnight?(at), do: NaiveDateTime.add(at, 1, :minute), else: at
+
+    Enum.find_value([time, nearer(time, NaiveDateTime.to_time(at))], fn time ->
+      day = day_at(at, time)
+      words = %{minutes: nil, each: [], time: time, day: day}
+      if match?({:ok, _rings}, rings(words, clock)), do: {day, time}
     end)
   end
 
@@ -206,8 +221,9 @@ defmodule Orac.Alarms.Spoken do
   defp dates(nil, _time, here), do: [day(here, 0), day(here, 1)]
   defp dates(%Date{} = date, _time, _here), do: [date]
 
-  defp dates(:today, %{hour: hour}, here) when hour < @end_of_the_night,
-    do: [day(here, 0), day(here, 1)]
+  # The night of today, so the clock can show the next date then.
+  defp dates(:today, %{hour: hour} = time, here) when hour < @end_of_the_night,
+    do: for(days <- 0..1, do: here |> day(days) |> NaiveDateTime.new!(time) |> Day.of())
 
   defp dates(:today, _time, here), do: [day(here, 0)]
 

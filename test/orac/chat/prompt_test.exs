@@ -653,6 +653,19 @@ defmodule Orac.Chat.PromptTest do
                  "If not, say that there is no such alarm, because the app does not say that."
     end
 
+    # Claude gives this day back in its next call, and there it is the day of the person (`Orac.Alarms.Day`).
+    test "success: for one at midnight, it reads the day that ends then" do
+      midnight = %{@seven | rings: ~N[2026-02-07 00:00:00], days: 3}
+
+      assert result({:alarm, {:not_there, [midnight]}}, :voice).content =~
+               ~s([{"time":"00:00","day":"2026-02-06","every":[],"room":"Loft"}])
+
+      each_friday = %{midnight | each: [5]}
+
+      assert result({:alarm, {:which_days, each_friday}}, :voice).content =~
+               ~s(make the same call once more with day "2026-02-06")
+    end
+
     test "failure: it hears what did not work" do
       assert result({:alarm, {:error, {:none_in, "Loft"}}}, :voice) == %{
                type: "tool_result",

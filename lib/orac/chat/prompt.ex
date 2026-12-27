@@ -16,6 +16,7 @@ defmodule Orac.Chat.Prompt do
   """
 
   alias Orac.{Alarms, Chat, Claude, House, ShoppingList, Timers, Weather}
+  alias Orac.Alarms.Day
   alias Orac.Chat.{AlarmCall, AlarmWords, Aloud, Call, ClockWords, Forecast, Search}
   alias Orac.Chat.{TimerWords, Tomorrow, Words}
   alias Orac.HomeAssistant.SignIn
@@ -590,8 +591,9 @@ defmodule Orac.Chat.Prompt do
                 type: "string",
                 description:
                   "The time, as a clock with 24 hours shows it, eg \"07:00\". People wake up in the morning. For anything else, " <>
-                    "take the next time of the day that they can mean. For change, it is the new time. For cancel, it is the " <>
-                    "time of the alarm, when they say it."
+                    "take the next time of the day that they can mean. \"00:00\" is midnight at the end of the day: for \"midnight " <>
+                    "on Friday\" the day is friday, and for \"midnight tonight\" it is today. For change, it is the new time. For " <>
+                    "cancel, it is the time of the alarm, when they say it."
               },
               old_time: %{
                 type: "string",
@@ -1228,7 +1230,7 @@ defmodule Orac.Chat.Prompt do
 
   # The next day of an alarm, and the days on which it repeats, as a call of the tool takes them.
   defp in_values(%{rings: rings, each: each}) do
-    day = rings |> NaiveDateTime.to_date() |> Date.to_iso8601()
+    day = rings |> Day.of() |> Date.to_iso8601()
     %{day: day, every: for(number <- each, do: Enum.at(AlarmCall.days(), number - 1))}
   end
 

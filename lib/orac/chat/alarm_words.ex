@@ -9,7 +9,7 @@ defmodule Orac.Chat.AlarmWords do
   import Orac.Chat.Sentence
 
   alias Orac.{Alarms, Timers}
-  alias Orac.Alarms.Ring
+  alias Orac.Alarms.{Day, Ring}
   alias Orac.Chat.{ClockWords, Words}
 
   # Nobody wants to hear more alarms than that.
@@ -743,8 +743,8 @@ defmodule Orac.Chat.AlarmWords do
 
   # Whether one that repeats rings then too.
   defp rings_then?(%{each: each, except: out} = alarm, once) do
-    time_and_part(alarm) == time_and_part(once) and Date.day_of_week(once.rings) in each and
-      once.days not in out
+    time_and_part(alarm) == time_and_part(once) and
+      Date.day_of_week(Day.of(once.rings)) in each and once.days not in out
   end
 
   # What only some days of an alarm have left of it, with these days: so it rang before.
@@ -833,20 +833,12 @@ defmodule Orac.Chat.AlarmWords do
       part when days == 0 -> ClockWords.this(part)
       "night" when days == -1 -> "last night"
       part when days in -1..6 -> "#{only_the_day(alarm)} #{part}"
-      part -> "#{ClockWords.in_the(part)} #{on(rings)}"
+      part -> "#{ClockWords.in_the(part)} #{on(Day.of(rings))}"
     end
   end
 
-  # Midnight belongs to the evening before it.
-  defp only_the_day(%{rings: %{hour: 0, minute: 0} = rings, days: days} = alarm) do
-    case days - 1 do
-      0 ->
-        "tonight"
-
-      before ->
-        only_the_day(%{alarm | rings: NaiveDateTime.add(rings, -1, :minute), days: before})
-    end
-  end
+  # Midnight is at the end of this day.
+  defp only_the_day(%{rings: %{hour: 0, minute: 0}, days: 0}), do: "tonight"
 
   # At night and early in the morning, a person calls the same day "today", "tomorrow" and "the morning". So they hear its name.
   defp only_the_day(%{early?: true, days: 0} = alarm) do
@@ -861,12 +853,13 @@ defmodule Orac.Chat.AlarmWords do
   defp only_the_day(%{days: 0}), do: "today"
   defp only_the_day(%{days: 1}), do: "tomorrow"
   defp only_the_day(%{rings: rings, days: days}) when days in 2..6, do: on_the_weekday(rings)
-  defp only_the_day(%{rings: rings}), do: on(rings)
+  defp only_the_day(%{rings: rings}), do: on(Day.of(rings))
 
   # As in "from Thursday".
   defp name_of_day(alarm), do: alarm |> only_the_day() |> String.replace_prefix("on ", "")
 
-  defp on_the_weekday(date), do: "on #{weekday_name(Date.day_of_week(date))}"
+  defp on_the_weekday(rings),
+    do: "on #{rings |> Day.of() |> Date.day_of_week() |> weekday_name()}"
 
   # A day of another week.
   defp on(date), do: "on #{weekday(date)}"

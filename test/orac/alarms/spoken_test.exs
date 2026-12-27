@@ -27,6 +27,27 @@ defmodule Orac.Alarms.SpokenTest do
           do: assert({day, rings(%{time: ~T[21:00:00], day: day})} == {day, {:once, rings}})
     end
 
+    # The clock shows the next date then (`Orac.Alarms.Day`).
+    test "success: midnight is the end of the day that the person names" do
+      for {day, rings} <- [
+            {nil, ~N[2026-02-04 00:00:00]},
+            {:today, ~N[2026-02-04 00:00:00]},
+            {:tomorrow, ~N[2026-02-05 00:00:00]},
+            {2, ~N[2026-02-04 00:00:00]},
+            {5, ~N[2026-02-07 00:00:00]},
+            {~D[2026-02-28], ~N[2026-03-01 00:00:00]}
+          ],
+          do: assert({day, rings(%{time: ~T[00:00:00], day: day})} == {day, {:once, rings}})
+
+      # In the night, that is the coming one, whatever they call it.
+      for day <- [nil, :today, :tomorrow, 3],
+          words = %{time: ~T[00:00:00], day: day},
+          do:
+            assert(
+              {day, rings(words, @one_in_the_night)} == {day, {:once, ~N[2026-02-05 00:00:00]}}
+            )
+    end
+
     test "success: today's day of the week is the one of next week, when the time is over" do
       assert rings(%{time: ~T[07:00:00], day: 2}) == {:once, ~N[2026-02-10 07:00:00]}
     end
@@ -94,7 +115,14 @@ defmodule Orac.Alarms.SpokenTest do
             {~N[2026-02-07 19:59:00], ~T[03:59:00], ~D[2026-02-07]},
             {~N[2026-02-07 23:30:00], ~T[04:00:00], ~D[2026-02-07]},
             {~N[2026-02-08 00:30:00], ~T[23:30:00], ~D[2026-02-07]},
-            {~N[2026-02-08 00:30:00], ~T[07:00:00], ~D[2026-02-08]}
+            {~N[2026-02-08 00:30:00], ~T[07:00:00], ~D[2026-02-08]},
+            # Midnight is the end of an evening.
+            {~N[2026-02-07 07:00:00], ~T[00:00:00], ~D[2026-02-07]},
+            {~N[2026-02-07 23:00:00], ~T[00:00:00], ~D[2026-02-07]},
+            {~N[2026-02-08 00:30:00], ~T[00:00:00], ~D[2026-02-07]},
+            {~N[2026-02-08 00:00:00], ~T[00:30:00], ~D[2026-02-08]},
+            {~N[2026-02-08 00:00:00], ~T[23:30:00], ~D[2026-02-07]},
+            {~N[2026-02-08 00:00:00], ~T[07:00:00], ~D[2026-02-07]}
           ],
           do: assert({before, time, Spoken.day_at(before, time)} == {before, time, day})
     end
@@ -128,6 +156,28 @@ defmodule Orac.Alarms.SpokenTest do
             {weekdays, :today, nil}
           ],
           do: assert({day, Spoken.day_of(alarm, day, clock())} == {day, date})
+    end
+
+    test "success: one at midnight is on the day that ends then" do
+      each_day = {:each, [1, 2, 3, 4, 5, 6, 7], ~T[00:00:00]}
+
+      for {rings, day, date} <- [
+            {{:once, ~N[2026-02-07 00:00:00]}, 5, ~D[2026-02-06]},
+            {{:once, ~N[2026-02-07 00:00:00]}, 6, nil},
+            {{:once, ~N[2026-02-04 00:00:00]}, :today, ~D[2026-02-03]},
+            {{:once, ~N[2026-02-04 00:00:00]}, :tomorrow, nil},
+            {{:once, ~N[2026-02-05 00:00:00]}, :today, nil},
+            {{:once, ~N[2026-02-05 00:00:00]}, :tomorrow, ~D[2026-02-04]},
+            {each_day, :today, ~D[2026-02-03]},
+            {each_day, :tomorrow, ~D[2026-02-04]},
+            {each_day, 5, ~D[2026-02-06]}
+          ],
+          do:
+            assert({rings, day, Spoken.day_of(alarm(rings), day, clock())} == {rings, day, date})
+
+      # An hour later, one that still waits for its voice device is still the one of tonight.
+      waits = alarm({:once, ~N[2026-02-04 00:00:00]})
+      assert Spoken.day_of(waits, :today, clock(@one_in_the_night)) == ~D[2026-02-03]
     end
 
     test "success: a day that a person has taken out is none of them, and Orac knows which one it is" do

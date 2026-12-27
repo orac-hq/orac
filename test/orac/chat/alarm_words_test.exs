@@ -1,6 +1,7 @@
 defmodule Orac.Chat.AlarmWordsTest do
   use ExUnit.Case, async: true
 
+  alias Orac.Alarms.Day
   alias Orac.Chat.AlarmWords
 
   # A Tuesday.
@@ -49,12 +50,12 @@ defmodule Orac.Chat.AlarmWordsTest do
           assert({days, says({:set, alarm(days, time), []})} == {days, "Alarm set for #{words}."})
   end
 
-  test "success: midnight belongs to the evening before it" do
+  test "success: midnight is the end of its day" do
     for {days, words} <- [
-          {1, "midnight tonight"},
-          {2, "midnight tomorrow"},
-          {3, "midnight on Thursday"},
-          {29, "midnight on Tuesday the 3rd of March"}
+          {0, "midnight tonight"},
+          {1, "midnight tomorrow"},
+          {2, "midnight on Thursday"},
+          {28, "midnight on Tuesday the 3rd of March"}
         ],
         do:
           assert(
@@ -369,7 +370,7 @@ defmodule Orac.Chat.AlarmWordsTest do
     assert says({:alarms, [single, %{seven | except: [1]}], []}) ==
              "Two alarms are set in Loft: eight tomorrow morning, and seven in the morning, each weekday, but not tomorrow."
 
-    midnight = alarm(1, ~T[00:00:00], each: [1, 2, 3, 4, 5, 6, 7], except: [2])
+    midnight = alarm(0, ~T[00:00:00], each: [1, 2, 3, 4, 5, 6, 7], except: [1])
 
     assert says({:alarms, [midnight], []}) ==
              "One alarm is set, for midnight, each day, in Loft, but not tomorrow."
@@ -1308,7 +1309,7 @@ defmodule Orac.Chat.AlarmWordsTest do
   defp alarm(days, time, more \\ []) do
     Map.merge(
       %{
-        rings: NaiveDateTime.new!(Date.add(@today, days), time),
+        rings: Day.at(Date.add(@today, days), time),
         days: days,
         early?: false,
         each: [],

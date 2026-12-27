@@ -7,13 +7,14 @@ defmodule Orac.Alarms.Alarm do
 
   - `id`: what no other alarm has. A new one gets it when it is in the file.
   - `rings`: when it rings.
-  - `except`: the days on which one that repeats does not ring.
+  - `except`: the days on which one that repeats does not ring, as people call them (`Orac.Alarms.Day`).
   - `device`: the voice device that rings, by its ID in Home Assistant.
   - `room`: the id of its room, or `nil` when nobody knows it.
   - `snooze?`: whether it is the second ring of another one, because the person wanted some more minutes.
   - `since`: all that was before this moment is over.
   """
 
+  alias Orac.Alarms.Day
   alias Orac.Clock
   alias Orac.HomeAssistant.Inventory
 
@@ -22,7 +23,8 @@ defmodule Orac.Alarms.Alarm do
 
   @typedoc """
   `{:once, time}` is what the clock of the house shows then. The days of `{:each, days, time}` are days of the week, from 1 for
-  Monday to 7 for Sunday. `{:at, moment}` is so long from the wish.
+  Monday to 7 for Sunday, and one at midnight rings at the end of each of them (`Orac.Alarms.Day`). `{:at, moment}` is so long from the
+  wish.
   """
   @type rings ::
           {:once, NaiveDateTime.t()}
@@ -59,7 +61,7 @@ defmodule Orac.Alarms.Alarm do
     |> Date.add(-1)
     |> Stream.iterate(&Date.add(&1, 1))
     |> Stream.filter(&(Date.day_of_week(&1) in days and &1 not in alarm.except))
-    |> Stream.map(&moment.(NaiveDateTime.new!(&1, time)))
+    |> Stream.map(&moment.(Day.at(&1, time)))
     |> Enum.find(&still_comes?(&1, alarm))
   end
 

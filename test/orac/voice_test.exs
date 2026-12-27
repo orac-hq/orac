@@ -1069,6 +1069,32 @@ defmodule Orac.VoiceTest do
       assert Alarms.Server.book(context.alarms).alarms == []
     end
 
+    # For people, midnight is the end of a day, and the clock shows the next date then.
+    test "success: one at midnight rings in the night that the person names, and that Orac says",
+         context do
+      for {said, input, words} <- [
+            {"Wake me at midnight tonight", %{"day" => "today"}, "midnight tonight"},
+            {"Wake me at midnight tomorrow", %{"day" => "tomorrow"}, "midnight tomorrow"},
+            {"Set an alarm for midnight on Friday", %{"day" => "friday"}, "midnight on Friday"},
+            {"Wake me at midnight each Saturday", %{"every" => ["saturday"]},
+             "midnight, each Saturday, starting this Saturday"}
+          ] do
+        hear(context, said)
+        calls(asked(), [alarm_call("set", Map.put(input, "time", "00:00"))])
+        assert {said, heard()} == {said, {:says, "Alarm set for #{words}."}}
+      end
+
+      %{alarms: alarms, moment: moment} = Alarms.Server.book(context.alarms)
+      nexts = for alarm <- alarms, do: Alarms.Alarm.next(alarm, moment)
+
+      assert Enum.sort(nexts, DateTime) == [
+               ~U[2026-02-04 00:00:00Z],
+               ~U[2026-02-05 00:00:00Z],
+               ~U[2026-02-07 00:00:00Z],
+               ~U[2026-02-08 00:00:00Z]
+             ]
+    end
+
     # One is for this Wednesday, and one for Thursday, whether Claude calls for both at once or not.
     @tag now: &__MODULE__.one_in_the_night/0
     test "success: after midnight, \"seven today, and eight tomorrow\" is on two days", context do

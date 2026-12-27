@@ -11,7 +11,7 @@ defmodule Orac.Alarms.Exceptions do
   """
 
   alias Orac.Alarms
-  alias Orac.Alarms.{Alarm, Spoken}
+  alias Orac.Alarms.{Alarm, Day, Spoken}
 
   @typedoc "One day, or a day of each week, with the time at which it rings then, or `nil` when the person names none."
   @type but :: {Spoken.day() | {:each, 1..7}, Time.t() | nil}
@@ -134,7 +134,7 @@ defmodule Orac.Alarms.Exceptions do
     rings =
       for alarm <- alarms, {_ok_or_over, at} = at(day, Spoken.time(alarm, clock), clock), do: at
 
-    first = rings |> Enum.min(NaiveDateTime) |> NaiveDateTime.to_date()
+    first = rings |> Enum.min(NaiveDateTime) |> Day.of()
 
     if Date.diff(first, Spoken.here(clock)) > most,
       do: {:error, {:too_far, most}},
@@ -180,13 +180,13 @@ defmodule Orac.Alarms.Exceptions do
         nil
 
       {usual, none} when none in [nil, :none] ->
-        {NaiveDateTime.to_date(usual), none}
+        {Day.of(usual), none}
 
       {nil, time} ->
-        with {:ok, at} <- at(day, time, clock), do: {NaiveDateTime.to_date(at), at}
+        with {:ok, at} <- at(day, time, clock), do: {Day.of(at), at}
 
       {usual, time} ->
-        date = NaiveDateTime.to_date(usual)
+        date = Day.of(usual)
         then = Enum.max([date, Spoken.day_at(usual, time)], Date)
         with {:ok, at} <- at(then, time, clock), do: {date, at}
     end
@@ -214,7 +214,7 @@ defmodule Orac.Alarms.Exceptions do
 
   defp ring(alarm, date, clock) do
     if Spoken.day_of(alarm, date, clock) != nil,
-      do: NaiveDateTime.new!(date, Spoken.time(alarm, clock))
+      do: Day.at(date, Spoken.time(alarm, clock))
   end
 
   # One that rings only once goes, except when it is on a day that stays as it was.
@@ -222,7 +222,7 @@ defmodule Orac.Alarms.Exceptions do
 
   defp stays?(once, then, weekly, clock) do
     ring = Spoken.next(once, clock)
-    date = NaiveDateTime.to_date(ring)
+    date = Day.of(ring)
 
     case List.keyfind(then, date, 0) do
       {_date, rings} -> ring in rings
