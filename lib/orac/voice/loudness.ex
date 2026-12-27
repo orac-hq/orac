@@ -38,6 +38,11 @@ defmodule Orac.Voice.Loudness do
   @long 600
   @half_a_second 50
 
+  # Over so many steps goes the level of this moment, each one that can be the quietest, and each one that can be the loudest.
+  @of_now 5
+  @of_the_quietest 10
+  @of_the_loudest 15
+
   # What was there before the command: for how long it sounded, and how much louder it can be now. A person begins a little
   # before their first loud step.
   @before_the_first_word 30
@@ -142,16 +147,16 @@ defmodule Orac.Voice.Loudness do
 
   def hear(%__MODULE__{} = loudness, power) do
     loudness = %{loudness | count: loudness.count + 1, powers: [power | loudness.powers]}
-    now = last(loudness, 5, @silence)
+    now = last(loudness, @of_now, @silence)
     half = last(loudness, @half_a_second, @silence)
 
     spoken(%{
       loudness
       | levels: [now | loudness.levels],
-        loudest: max(loudness.loudest, last(loudness, 15, @silence)),
+        loudest: max(loudness.loudest, last(loudness, @of_the_loudest, @silence)),
         loudest_halves: with_the_louder(loudness.loudest_halves, half),
         halves_since_quiet: with_the_louder(loudness.halves_since_quiet, half),
-        quietest: min(loudness.quietest, last(loudness, 10, @no_quiet_yet))
+        quietest: min(loudness.quietest, last(loudness, @of_the_quietest, @no_quiet_yet))
     })
   end
 
@@ -298,10 +303,7 @@ defmodule Orac.Voice.Loudness do
     do: elem(before_the_first_word(loudness), 1) > @silence
 
   defp quietest_moment(powers) do
-    powers
-    |> Enum.chunk_every(10, 1, :discard)
-    |> Enum.map(&level/1)
-    |> Enum.min(fn -> @no_quiet_yet end)
+    powers |> levels_over(@of_the_quietest) |> Enum.min(fn -> @no_quiet_yet end)
   end
 
   @doc """
@@ -361,14 +363,13 @@ defmodule Orac.Voice.Loudness do
   end
 
   defp louder_than_what_goes_on(loudness) do
-    levels =
-      loudness.powers |> Enum.reverse() |> Enum.chunk_every(15, 1, :discard) |> Enum.map(&level/1)
+    levels = loudness.powers |> Enum.reverse() |> levels_over(@of_the_loudest)
 
-    # Each level is the one of 15 steps, so the last 2.5 seconds have 14 fewer of them than steps.
-    goes_on = levels |> Enum.take(-(@while - 14)) |> Enum.max()
+    # Each level goes over some steps, so the last 2.5 seconds have fewer levels than steps.
+    goes_on = levels |> Enum.take(-(@while - @of_the_loudest + 1)) |> Enum.max()
     limit = min(Enum.max(levels) - @near_the_loudest, goes_on + @louder_than_what_goes_on)
     louder = for {level, step} <- Enum.with_index(levels), level > limit, do: step
-    {hd(louder), List.last(louder) + 15}
+    {hd(louder), List.last(louder) + @of_the_loudest}
   end
 
   @doc """
@@ -389,7 +390,7 @@ defmodule Orac.Voice.Loudness do
 
     # A level is that of the last 0.05 seconds, so the voice ended a little before the last loud one.
     first = hd(loud)
-    last = max(List.last(loud) - 4, first)
+    last = max(List.last(loud) - @of_now + 1, first)
 
     quiet = for {level, step} <- levels, step in first..last, do: quiet?(loudness, level)
 
@@ -414,10 +415,12 @@ defmodule Orac.Voice.Loudness do
     }
   end
 
-  defp loudest_part(powers) when length(powers) < 15, do: level(powers)
+  defp loudest_part(powers) when length(powers) < @of_the_loudest, do: level(powers)
+  defp loudest_part(powers), do: powers |> levels_over(@of_the_loudest) |> Enum.max()
 
-  defp loudest_part(powers),
-    do: powers |> Enum.chunk_every(15, 1, :discard) |> Enum.map(&level/1) |> Enum.max()
+  # The level of each so many steps in a row.
+  defp levels_over(powers, steps),
+    do: powers |> Enum.chunk_every(steps, 1, :discard) |> Enum.map(&level/1)
 
   # The level of the last so many steps, or `else_it_is` while there are fewer.
   defp last(%{count: count}, steps, else_it_is) when count < steps, do: else_it_is
