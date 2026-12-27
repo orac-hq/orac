@@ -18,7 +18,7 @@ defmodule Orac.Alarms.ServerTest do
   @seven {:once, ~N[2026-02-04 07:00:00]}
 
   setup %{tmp_dir: folder} do
-    home = start_supervised!({Agent, &TestPuck.states/0})
+    home = start_supervised!({Agent, fn -> {:ok, TestPuck.states()} end})
     %{kept: Path.join(folder, "alarms.json"), home: home}
   end
 
@@ -97,6 +97,22 @@ defmodule Orac.Alarms.ServerTest do
       assert [_one, _after_it] = String.split(log, "An alarm cannot ring yet")
 
       says(context, TestPuck.states(here: "2026-02-04T07:20:00+00:00"))
+      pass(server, 10_000)
+      assert_received {:intent, "HassStartTimer", _fields, "puck"}
+    end
+
+    # Eg when it starts again in that minute.
+    test "failure: while Home Assistant itself is away, the alarm waits, and it rings when that is back",
+         context do
+      server = start(context)
+      set(server, @seven)
+      is_away(context)
+
+      log = TestPuck.log_of([server], fn -> pass(server, @until_seven + @a_minute) end)
+      refute_received {:intent, _name, _fields, _device}
+      assert [_one, _after_it] = String.split(log, "An alarm cannot ring yet")
+
+      says(context, TestPuck.states(here: "2026-02-04T07:01:00+00:00"))
       pass(server, 10_000)
       assert_received {:intent, "HassStartTimer", _fields, "puck"}
     end
@@ -781,7 +797,7 @@ defmodule Orac.Alarms.ServerTest do
     end
   end
 
-  # The test is Home Assistant here, and the clock too. `home` has what it says of the device.
+  # The test is Home Assistant here, and the clock too. `home` has its answer to the question for all states.
   defp start(%{kept: file, home: home}, opts \\ []) do
     test = self()
     {start, opts} = Keyword.pop(opts, :start, @evening)
@@ -790,7 +806,7 @@ defmodule Orac.Alarms.ServerTest do
 
     ask = fn
       "get_states", %{} ->
-        {:ok, Agent.get(home, & &1)}
+        Agent.get(home, & &1)
 
       "call_service",
       %{domain: domain, service: service, target: %{entity_id: entity}} = fields ->
@@ -823,7 +839,8 @@ defmodule Orac.Alarms.ServerTest do
     start(context, start: now)
   end
 
-  defp says(%{home: home}, states), do: Agent.update(home, fn _before -> states end)
+  defp says(%{home: home}, states), do: Agent.update(home, fn _before -> {:ok, states} end)
+  defp is_away(%{home: home}), do: Agent.update(home, fn _before -> {:error, :down} end)
 
   defp set(server, rings),
     do: :ok = Server.change(server, [], [%{alarm(rings) | since: Server.book(server).now}])

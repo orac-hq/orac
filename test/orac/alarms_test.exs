@@ -278,8 +278,10 @@ defmodule Orac.AlarmsTest do
   end
 
   describe "what the person hears before they trust it" do
-    test "failure: a device that does not answer now", %{server: server} do
-      for states <- [TestPuck.away(), []] do
+    test "failure: a device that does not answer now, or a Home Assistant that does not", %{
+      server: server
+    } do
+      for states <- [TestPuck.away(), [], :not_known] do
         assert {:set, _alarm, [:away]} =
                  wish(server, :set, [time: ~T[07:00:00]], @loft, states: states)
 
@@ -3158,17 +3160,20 @@ defmodule Orac.AlarmsTest do
     do: Alarms.carry_out(wish, person, options(server, home))
 
   defp options(server, home) do
-    states = Keyword.get(home, :states, TestPuck.states())
+    states = home |> Keyword.get(:states, TestPuck.states()) |> states()
     devices = Keyword.get(home, :devices, [TestPuck.device()])
 
     [
       server: server,
       devices: devices(devices),
-      ask: fn "get_states", %{} -> {:ok, states} end,
+      ask: fn "get_states", %{} -> states end,
       zone: fn -> home[:zone] end,
       clock?: Keyword.get(home, :clock?, true)
     ]
   end
+
+  defp states(:not_known), do: {:error, :down}
+  defp states(states), do: {:ok, states}
 
   defp devices(:not_known), do: fn -> {:error, :not_known} end
   defp devices(devices), do: fn -> {:ok, devices} end
