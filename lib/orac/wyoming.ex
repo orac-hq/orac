@@ -15,6 +15,10 @@ defmodule Orac.Wyoming do
   # In bytes, for one event. Nobody says so much in one go.
   @longest 65_536
 
+  @doc "What Home Assistant calls its integration for the services with this protocol."
+  @spec integration() :: String.t()
+  def integration, do: "wyoming"
+
   @doc """
   Reads the events in these bytes. `rest` is the beginning of the next one. It goes in front of the bytes that come later.
 

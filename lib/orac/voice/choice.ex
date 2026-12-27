@@ -22,14 +22,16 @@ defmodule Orac.Voice.Choice do
   For Home Assistant, Orac is such a service as well. So it is on these lists itself, and it never takes itself.
   """
 
+  alias Orac.Wyoming
+
   @none "Nobody finds the words for Orac, because the voice assistant had no speech-to-text for its language before Orac. " <>
           "Choose one there first, eg Whisper, and then Orac again"
 
   @several "Nobody finds the words for Orac. Several voice assistants with the same language have it, and before that they had " <>
              "different speech-to-texts. Choose the same one in all of them first, and then Orac again"
 
-  # The integration of Home Assistant for the services with the protocol of `Orac.Wyoming`.
-  @in_house "wyoming"
+  # What comes from this integration runs in the house, as a rule.
+  @in_house Wyoming.integration()
 
   defstruct services: %{}, orac: [], assistants: %{}
 
@@ -44,6 +46,10 @@ defmodule Orac.Voice.Choice do
 
   @typedoc "A change of a voice assistant, as `Orac.HomeAssistant.follow_assistants/0` tells it."
   @type change :: {how :: String.t(), assistant :: map()}
+
+  @doc "What Orac is called as such a service. By this name, it knows itself on the lists of Home Assistant."
+  @spec name() :: String.t()
+  def name, do: "Orac"
 
   @doc "Takes what Home Assistant has now: all its entities, and each speech-to-text that finds words at this moment."
   @spec services(t(), entries :: [map()], loaded :: [map()]) :: t()
@@ -86,7 +92,7 @@ defmodule Orac.Voice.Choice do
   end
 
   # A person can give an entity another name, but this one stays.
-  defp orac?(entry), do: entry["platform"] == @in_house and entry["original_name"] == "Orac"
+  defp orac?(entry), do: entry["platform"] == @in_house and entry["original_name"] == name()
 
   defp languages_of(%{services: services}, entity) do
     case services do

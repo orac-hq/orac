@@ -21,7 +21,7 @@ defmodule Orac.Voice.SpeechToText do
 
   require Logger
 
-  alias Orac.{Chat, HomeAssistant, PrivateFile}
+  alias Orac.{Chat, HomeAssistant, PrivateFile, Wyoming}
   alias Orac.Voice.Choice
 
   # In milliseconds. When Home Assistant starts, it loads one thing after the other, so Orac waits a moment before it looks.
@@ -149,7 +149,7 @@ defmodule Orac.Voice.SpeechToText do
   end
 
   defp see(ask) do
-    with {:ok, cards} <- ask.("config_entries/get", %{domain: "wyoming"}),
+    with {:ok, cards} <- ask.("config_entries/get", %{domain: Wyoming.integration()}),
          {:ok, entries} <- ask.("config/entity_registry/list", %{}),
          {:ok, %{"providers" => loaded}} <- ask.("stt/engine/list", %{}),
          {:ok, %{"pipelines" => assistants}} <- ask.("assist_pipeline/pipeline/list", %{}) do

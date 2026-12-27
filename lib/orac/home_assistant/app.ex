@@ -16,7 +16,7 @@ defmodule Orac.HomeAssistant.App do
 
   require Logger
 
-  alias Orac.JsonRequest
+  alias Orac.{JsonRequest, Wyoming}
 
   # In the settings of the app, the port has this name.
   @port "4650/tcp"
@@ -89,7 +89,7 @@ defmodule Orac.HomeAssistant.App do
   @spec announce_voice(:inet.port_number()) :: :ok | {:error, term()}
   def announce_voice(port) do
     {:ok, name} = :inet.gethostname()
-    message = %{service: "wyoming", config: %{uri: "tcp://#{name}:#{port}"}}
+    message = %{service: Wyoming.integration(), config: %{uri: "tcp://#{name}:#{port}"}}
     with {:ok, _its_id} <- ask(:post, "/discovery", message), do: :ok
   end
 

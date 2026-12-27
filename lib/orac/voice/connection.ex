@@ -18,7 +18,7 @@ defmodule Orac.Voice.Connection do
   require Logger
 
   alias Orac.{Files, HomeAssistant, House, Voice, Wyoming}
-  alias Orac.Voice.{Door, Ear, SpeechToText, Trial, WakeWords}
+  alias Orac.Voice.{Choice, Door, Ear, SpeechToText, Trial, WakeWords}
   alias ThousandIsland.Socket
 
   # - `heard_by`: what heard the sentence that this connection brought
@@ -268,7 +268,7 @@ defmodule Orac.Voice.Connection do
   # Home Assistant wants each of these fields, for each service and for its one model.
   defp orac do
     %{
-      name: "Orac",
+      name: Choice.name(),
       description: "One remote control for the whole house",
       attribution: %{name: "Orac", url: "https://github.com/builtwith-orac/orac"},
       installed: true,
