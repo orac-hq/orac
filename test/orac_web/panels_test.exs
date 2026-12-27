@@ -521,6 +521,16 @@ defmodule OracWeb.PanelsTest do
       assert texts(page, ~s([id="tile-attic-attic/lamp"] .says)) == []
     end
 
+    test "success: when that is more than a day away, it says the day too" do
+      time = NaiveDateTime.add(Orac.Clock.now(), 2, :day)
+      blanket = &if(&1.id == "attic/blanket", do: %{&1 | off_at: time}, else: &1)
+      attic = attic()
+      page = devices(%{attic | devices: Enum.map(attic.devices, blanket)})
+
+      assert texts(page, ~s([id="tile-attic-attic/blanket"] .says)) ==
+               [Calendar.strftime(time, "On until %a %H:%M")]
+    end
+
     test "success: they are among the rooms too, and the remote has only what there is to watch" do
       page = rooms(attic())
       assert ids(page, ".tile") == ["attic/watch-tv"]

@@ -17,7 +17,8 @@ defmodule OracWeb.Screens do
   import OracWeb.Parts
   import OracWeb.Type
 
-  alias Orac.HomeAssistant
+  alias Orac.Chat.Words
+  alias Orac.{Clock, HomeAssistant}
   alias Orac.House.{Device, Room, Tile}
   alias OracWeb.{HiddenRooms, Language, Question, RoomOrder, SentText, Tiles}
 
@@ -880,7 +881,7 @@ defmodule OracWeb.Screens do
   defp says(%Tiles{state: :no_answer}, _form), do: "Not answering"
 
   defp says(%Tiles{state: :on, thing: %Device{off_at: %{} = time}}, "tile"),
-    do: Calendar.strftime(time, "On until %H:%M")
+    do: "On " <> Words.until(time, Clock.now())
 
   defp says(_item, _form), do: nil
 
