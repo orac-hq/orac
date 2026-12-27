@@ -126,6 +126,10 @@ defmodule Orac.Files.Fields do
   @spec lines(kind()) :: [{atom(), String.t(), atom(), String.t()}]
   def lines(kind), do: Map.fetch!(@lines, kind)
 
+  @doc "Whether a person sees the thing or the room with these lines. Only `show: no` hides it."
+  @spec show?(t()) :: boolean()
+  def show?(fields), do: not match?(%{show: {false, _line}}, fields)
+
   @doc """
   The fields of a file, and what is wrong in it.
 

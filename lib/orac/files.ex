@@ -188,7 +188,6 @@ defmodule Orac.Files do
     {address, _line} = fields[:home_assistant] || {nil, nil}
     there = Areas.find(area || name, areas) || %{name: area || Word.title(name)}
     {name, _line} = fields[:name] || {there.name, nil}
-    show? = not match?(%{show: {false, _line}}, fields)
 
     %Place{
       id: id,
@@ -196,7 +195,7 @@ defmodule Orac.Files do
       name: name,
       prefixes: [name, there.name],
       area: area,
-      show?: show?,
+      show?: Fields.show?(fields),
       home_assistant: address
     }
   end

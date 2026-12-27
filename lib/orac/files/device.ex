@@ -103,7 +103,7 @@ defmodule Orac.Files.Device do
         named?: named?,
         entities: entities,
         hub: hub,
-        show?: not match?(%{show: {false, _line}}, fields)
+        show?: Fields.show?(fields)
       }
 
       no_time = Type.no_time(type, fields[:off_after])
