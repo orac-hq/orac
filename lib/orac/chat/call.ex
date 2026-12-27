@@ -247,8 +247,10 @@ defmodule Orac.Chat.Call do
 
   def asks?(_call, _person), do: false
 
-  # A new timer changes nothing that is there.
-  defp changes?(%{act: :timer, timer: %{do: what}}), do: what not in [:start, :time_left]
+  # A new timer changes nothing that is there, and neither does a look at them.
+  defp changes?(%{act: :timer, timer: %{do: what}}),
+    do: what not in [:start, :time_left, :list]
+
   defp changes?(%{act: :alarm, alarm: %{do: what}}), do: what != :list
   defp changes?(_call), do: false
 

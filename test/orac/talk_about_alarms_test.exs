@@ -60,6 +60,15 @@ defmodule Orac.TalkAboutAlarmsTest do
              {[{"Ten minutes", "HassStartTimer"}], ["Wed 07:00"]}
   end
 
+  # Orac then looks at the timers itself. That changes nothing, so nobody has to say yes to it, also after words of somebody else.
+  test "failure: when Claude only says that a timer is set, the person hears that none runs, also after the shopping list",
+       context do
+    reads_the_list(context)
+    it_is_set = "The timer is set."
+    came = speaks(context, "Set a timer for ten minutes.", [it_is_set, it_is_set])
+    assert came.hears == {:says, "No timer is running."}
+  end
+
   describe "two alarms in one sentence, of which Claude sets only one" do
     @said "Wake me at seven and Ada at eight."
     @missing "No alarm is set for eight."
