@@ -163,7 +163,7 @@ final class FirstStartTests: MadeUpWayTests {
   func testASearchGoesOnWhenTheAppComesToTheFront() async throws {
     let (home, computer) = (try await place("home"), MadeUpComputer(after: .milliseconds(800)))
     nearby.show(computer)
-    let way = way(to: home, betweenRounds: .seconds(60))
+    let way = way(to: home, betweenRounds: .seconds(60), forPage: .seconds(60))
     way.wake()
     try await until("the app asks for the number") { computer.asked > 0 }
     way.wake()

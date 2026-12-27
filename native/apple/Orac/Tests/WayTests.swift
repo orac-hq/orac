@@ -8,7 +8,7 @@ final class WayTests: MadeUpWayTests {
   func testTheLastHouseOpensAtOnceAndNobodyLooksForOne() async throws {
     let (home, office) = (try await place("home"), try await place("office"))
     for house in [office.house, home.house] { houses.opened(house) }
-    let way = way(to: home, office)
+    let way = way(to: home, office, forPage: .seconds(60))
     way.wake()
     XCTAssertEqual(way.silence, .nothing)
     try await untilOpen(home.house, in: way)

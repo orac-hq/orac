@@ -143,7 +143,7 @@ final class OverPagesTests: MadeUpWayTests {
     let here = House(about: home.house.about, address: name)
     for house in [office.house, here] { houses.opened(house) }
     nearby.show(MadeUpComputer())
-    let way = way(to: home)
+    let way = way(to: home, forPage: .seconds(60))
     way.wake()
     try await untilOpen(here, in: way)
 
