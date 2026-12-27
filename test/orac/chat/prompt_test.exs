@@ -28,6 +28,17 @@ defmodule Orac.Chat.PromptTest do
     :perhaps_not_changed
   ]
 
+  # An alarm as a person hears of it.
+  @seven %{
+    rings: ~N[2026-02-04 07:00:00],
+    days: 1,
+    early?: false,
+    each: [],
+    except: [],
+    room: "Loft",
+    here?: true
+  }
+
   # All that can go wrong with an alarm, but for `:no_rooms`. There a person has to do something in Home Assistant, so it has its name.
   @no_alarm [
     :no_clock,
@@ -35,6 +46,9 @@ defmodule Orac.Chat.PromptTest do
     {:none_in, "Loft"},
     {:cannot, nil},
     {:cannot, "Loft"},
+    {:over, @seven},
+    {:too_far, 14},
+    {:only_once, @seven},
     :nothing_rang,
     :not_kept,
     :not_known,
@@ -571,15 +585,6 @@ defmodule Orac.Chat.PromptTest do
   end
 
   describe "an alarm" do
-    @seven %{
-      rings: ~N[2026-02-04 07:00:00],
-      days: 1,
-      early?: false,
-      each: [],
-      except: [],
-      room: "Loft",
-      here?: true
-    }
     @weekdays %{@seven | rings: ~N[2026-02-04 06:30:00], each: [1, 2, 3, 4, 5], room: "Attic"}
 
     test "success: by voice, Claude reads what the app says, and at a page what it has to say itself" do
