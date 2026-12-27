@@ -328,7 +328,7 @@ defmodule Orac.House.Tiles do
   # A second push is what a person does when nothing happens, so it goes out while the activity is on its way. But a second
   # key for off can turn a TV on.
   defp on_its_way(keys) do
-    if Enum.any?(keys, fn {_one, key} -> Key.turns_off?(key) end), do: %{}, else: %{changing: []}
+    if Enum.any?(keys, &turns_off?/1), do: %{}, else: %{changing: []}
   end
 
   defp steps(keys), do: Enum.flat_map(keys, fn {one, key} -> Appliance.steps(one, key) end)
@@ -347,7 +347,7 @@ defmodule Orac.House.Tiles do
   defp condition(one, key) do
     on? = Appliance.turns_on?(one, key)
 
-    if on? or (Appliance.is?(one, "tv") and not Key.turns_off?(key)),
+    if on? or (Appliance.is?(one, "tv") and not turns_off?({one, key})),
       do: Appliance.awake(one)
   end
 

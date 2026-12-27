@@ -363,9 +363,9 @@ defmodule Orac.House.Appliance do
   speaker that is off can take a Play.
   """
   @spec wake_keys(t(), [Key.t() | String.t()]) :: [Key.t() | String.t()]
-  def wake_keys(appliance, keys) do
+  def wake_keys(%{device: %{type: type}} = appliance, keys) do
     cond do
-      is?(appliance, "player") -> Enum.reject(keys, &(&1 in @sound or Key.turns_off?(&1)))
+      is?(appliance, "player") -> Enum.reject(keys, &(&1 in @sound or Type.turns_off?(type, &1)))
       is?(appliance, "tv") -> Enum.filter(keys, &(turns_on?(appliance, &1) or &1 in @wake_a_tv))
       true -> Enum.filter(keys, &(turns_on?(appliance, &1) or &1 in [:play, :play_pause]))
     end

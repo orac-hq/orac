@@ -815,7 +815,8 @@ defmodule Orac.House.StateTest do
         for {of, key} <- [
               {"home/the-den/television", :power_off},
               {"home/the-den/television", :sleep},
-              {"home/the-den/box", :power}
+              {"home/the-den/box", :power},
+              {"home/the-den/box", "Good night"}
             ] do
           {:ok, [_action], state} = State.key(long_off(), toggles(), of, key)
           state
@@ -1453,8 +1454,13 @@ defmodule Orac.House.StateTest do
   # In this room, the speaker shows that the television came on.
   defp follows, do: den(television: "seen by: speaker")
 
-  # In this room, its television can also sleep through its key for on.
-  defp toggles, do: den(television: "seen by: speaker\nwakes by: Power")
+  # In this room, its television can also sleep through its key for on. The box has a key for off that only its file has.
+  defp toggles do
+    den(
+      television: "seen by: speaker\nwakes by: Power",
+      box: "keys:\n  Good night: Standby"
+    )
+  end
 
   # A person pushed an activity there, and the hub is done with it. Before that, the room was as `state` says.
   defp started(state \\ running("PowerOff"), id \\ "home/the-den/watch-films", plan \\ follows()) do

@@ -206,6 +206,24 @@ defmodule Orac.House.SilenceTest do
     assert after_a_while(house, @after_answer) == [sound: @speaker]
   end
 
+  test "success: a key for off that only the file has brings the sound back before that", %{
+    test: test
+  } do
+    files = %{
+      "home/The Snug/television.device" =>
+        "type: samsung-tv\nentity: #{@television}\nkeys:\n  Good night: KEY_POWEROFF"
+    }
+
+    house = start(test, rooms: plans(files))
+    say(house, {:state, "remote.snug_samsung_tv", %{state: "on", attributes: %{}}})
+    says(house, @television, television("on"))
+    assert puck(house, "listening", @in_the_snug.satellite) == [mute: @television]
+    {:ok, _ref} = House.tap({@snug, @snug <> "/television"}, "Good night", house)
+
+    assert went_out(house) ==
+             [{:sound, @television}, {"remote.send_command", "remote.snug_samsung_tv"}]
+  end
+
   describe "a person" do
     setup :in_the_den
 

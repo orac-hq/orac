@@ -283,6 +283,14 @@ defmodule Orac.House.TilesTest do
       assert evening(["tv: HDMI 1"]).on == {:all, [{"media_player.tv", @awake}]}
     end
 
+    # The command of such a key says it.
+    test "success: a key that only the file has can turn a TV off, and then the tile is not on while the TV is" do
+      own = &evening(["tv: Good night"], "keys:\n  Good night: " <> &1)
+      assert %{on: nil, again: again, claude_asks?: true} = own.("Standby")
+      refute is_map_key(again, :changing)
+      assert %{on: {:all, [{"media_player.tv", @awake}]}, claude_asks?: false} = own.("NightMode")
+    end
+
     # The tile of an activity with these steps. The TV also has a key of the hub that is for on and off.
     defp evening(steps, more \\ "") do
       tv = "type: tv\nhub: remote.kitchen\nhub name: TV\nentity: media_player.tv\n"

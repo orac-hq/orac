@@ -547,28 +547,37 @@ defmodule Orac.House.State do
   end
 
   defp key_of_room(state, plan, of, key) do
+    off? = turns_off?(state, plan, of, key)
+
     with {:ok, actions, state} <- do_key(state, plan, of, key) do
       state = use_room(state, plan, key)
-      off = if Key.turns_off?(key), do: plan.hubs, else: []
+      off = if off?, do: plan.hubs, else: []
       state = Enum.reduce(off, state, &off_again(&2, &1))
-      {actions, silence} = end_silence(state, plan, of, key, actions)
+      {actions, silence} = end_silence(state, plan, of, key, off?, actions)
       {:ok, actions, %{state | silence: silence}}
+    end
+  end
+
+  defp turns_off?(state, plan, of, key) do
+    case controls(state, plan, of) do
+      {:ok, %{off_keys: off_keys}} -> key in off_keys
+      {:error, _it_has_no_keys} -> false
     end
   end
 
   # A key for the sound, or an Off, in a room that Orac itself has muted. The Mute of a person stays after the silence. Before each
   # other one, the sound comes back.
-  defp end_silence(%{silence: silence} = state, plan, of, :mute, actions) do
+  defp end_silence(%{silence: silence} = state, plan, of, :mute, _off?, actions) do
     case Silence.by_a_person(silence, sound(state, plan, of)) do
       {:already, silence} -> {[], silence}
       {:not_yet, silence} -> {actions, silence}
     end
   end
 
-  defp end_silence(%{silence: silence} = state, plan, of, key, actions) do
+  defp end_silence(%{silence: silence} = state, plan, of, key, off?, actions) do
     cond do
       key in Key.sound() -> {actions, Silence.give_back(silence, [sound(state, plan, of)])}
-      Key.turns_off?(key) -> {actions, Silence.give_back(silence, plan.entities)}
+      off? -> {actions, Silence.give_back(silence, plan.entities)}
       true -> {actions, silence}
     end
   end
