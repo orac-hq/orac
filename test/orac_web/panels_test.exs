@@ -5,7 +5,7 @@ defmodule OracWeb.PanelsTest do
 
   alias Orac.Files
   alias Orac.House.{Device, Key, Panel, Remote, Room, Tile}
-  alias OracWeb.{Buttons, Panels, Screens}
+  alias OracWeb.{Buttons, Panels, Parts, Screens}
 
   @lamp Panel.keys(:brightness)
   @whites [:colour_warm, :colour_white, :colour_cold]
@@ -163,6 +163,75 @@ defmodule OracWeb.PanelsTest do
       assert labels(page, "[data-key=mute]") == ["Mute", "Quiet", "Mute"]
       assert page |> attributes("[data-key=mute]", "id") |> repeated() == []
       assert page |> attributes("[data-key=mute]", "data-codes") |> Enum.uniq() == ["KeyM"]
+    end
+  end
+
+  # A person who looks at such a key sees nothing else. Its name is for a screen reader.
+  describe "a key with no word on it" do
+    @levels [:brightness, :speed, :temperature, :position]
+
+    @pictures %{
+      "up" => ~w(up position_up),
+      "down" => ~w(down position_down),
+      "left" => ~w(left),
+      "right" => ~w(right),
+      "plus" => ~w(volume_up channel_up brightness_up speed_up temperature_up),
+      "minus" => ~w(volume_down channel_down brightness_down speed_down temperature_down),
+      "play_pause" => ~w(play_pause),
+      "play" => ~w(play),
+      "pause" => ~w(pause),
+      "rewind" => ~w(rewind),
+      "fast_forward" => ~w(fast_forward),
+      "skip_back" => ~w(skip_back),
+      "skip_forward" => ~w(skip_forward),
+      "stop" => ~w(stop),
+      "record" => ~w(record)
+    }
+
+    test "success: it has the picture of what it does" do
+      levels = Enum.map_join(@levels, ", ", &@blocks[&1])
+      keys = @remote ++ Enum.flat_map(@levels, &Panel.keys/1)
+      remote = page("Remote\n" <> levels, blocks: @levels, keys: keys)
+
+      plays = [:skip_back, :play, :pause, :skip_forward | Key.sound()]
+      speaker = page("Volume, Skip back, Play, Pause, Skip forward", keys: plays)
+
+      wanted = for {picture, keys} <- @pictures, key <- keys, do: {key, picture(picture)}
+      assert Map.merge(pictures(remote), pictures(speaker)) == Map.new(wanted)
+    end
+
+    test "success: one with a colour for a name has a bar of that colour" do
+      page = page("Remote", keys: @remote)
+
+      for colour <- ~w(red green yellow blue),
+          do: assert([_one] = attributes(page, "[data-key=#{colour}] > .bg-#{colour}", "class"))
+    end
+
+    # The style sheet has three columns for them, and fills one row after the other.
+    test "success: each arrow stands on its side of OK" do
+      arrows = "Remote" |> page(keys: @remote) |> attributes(".arrows > .key", "data-key")
+
+      assert Enum.chunk_every(arrows, 3) == [
+               ~w(back up home),
+               ~w(left ok right),
+               ~w(menu down info)
+             ]
+    end
+
+    # The picture on each key that has one.
+    defp pictures(page) do
+      for key <- LazyHTML.query(page, "[data-key]"),
+          [_one] = drawn <- [key |> LazyHTML.query(".key-icon") |> LazyHTML.to_tree()],
+          [name] = LazyHTML.attribute(key, "data-key"),
+          into: %{},
+          do: {name, drawn}
+    end
+
+    defp picture(name) do
+      (&Parts.icon/1)
+      |> render_component(name: name, class: "key-icon")
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.to_tree()
     end
   end
 
