@@ -436,6 +436,18 @@ defmodule Orac.Files.ServerTest do
       assert is_map_key(on_the_disk(context), "home/den/lamp.device")
     end
 
+    test "invariant: a new name of an area is no mistake, also the second one", context do
+      files = follow(context, :renamed)
+
+      log =
+        capture_log(fn ->
+          for name <- ~w(Loft Studio Atelier), do: hear(files, [@lamp], [{"loft", name}])
+        end)
+
+      assert on_the_disk(context)["home/loft/loft.room"] == "area: Atelier\n"
+      refute log =~ "no area"
+    end
+
     # Home Assistant can have just started, or somebody has connected another one.
     test "invariant: an empty list of areas, or a shorter one, takes no file away", context do
       files = follow(context, :areas)

@@ -317,7 +317,8 @@ defmodule Orac.Files.Server do
       Inventory.same?(inventory, before) -> now
       # Most news are about a thing that no file has a word of.
       there(now) == there(state) -> now |> say() |> follow()
-      true -> now |> read() |> follow()
+      # An area with a new name first gets it in the file that Orac has for it. Else that line would be a mistake for a moment.
+      true -> now |> follow() |> read()
     end
   end
 
