@@ -497,8 +497,10 @@ defmodule OracWeb.SetUpLiveTest do
     test "invariant: Claude and the page behind it call it by the words that stand on it", %{
       conn: conn
     } do
-      [words] = conn |> open(~p"/rooms") |> render() |> texts("#{last_row()} .room-key")
-      assert Prompt.system([], :page) =~ ~s("#{words}")
+      page = open(conn, ~p"/rooms")
+      [words] = page |> render() |> texts("#{last_row()} .room-key")
+      "Made-up house: " <> name = page_title(page)
+      assert Prompt.system([], :page) =~ ~s(at the end of the page #{name}. There, "#{words}")
       assert conn |> open(~p"/set-up") |> page_title() =~ words
     end
 

@@ -798,7 +798,13 @@ defmodule OracWeb.FilesLiveTest do
     # Claude tells people where a new camera goes.
     test "invariant: Claude calls its key by the words that stand on it", %{conn: conn} do
       words = conn |> open(@panel) |> text("#new-camera") |> String.trim()
-      assert Prompt.system([], :page) =~ ~s("#{words}")
+      "Made-up house: " <> name = conn |> open() |> page_title()
+      assert Prompt.system([], :page) =~ ~s(the page #{name}, with "#{words}")
+    end
+
+    # In a browser with no sidebar, Claude tells people the address.
+    test "invariant: Claude knows the address of the page" do
+      assert Prompt.system([], :page, true) =~ "with #{~p"/files"} at its end"
     end
 
     test "success: a person who has changed nothing can go at once", context do
