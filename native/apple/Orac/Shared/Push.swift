@@ -88,11 +88,12 @@ final class Questions {
     return question
   }
 
-  /// A person can see two windows, and only the first one that wants to ask does
-  /// it.
-  func isFor(_ window: AnyObject) -> Bool {
+  /// A person can see two windows, and only the first one that wants to ask gets the
+  /// question.
+  func give(to window: AnyObject) -> Question? {
+    guard let waiting else { return nil }
     asker = asker ?? window
-    return asker === window
+    return asker === window ? waiting : nil
   }
 
   func forget(_ question: Question) { if question == waiting { waiting = nil } }

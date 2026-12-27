@@ -142,8 +142,7 @@ final class Way {
   /// A push outside the pages needs a yes first, eg on the Lock Screen. So its
   /// house opens, and the page asks.
   func askPage() {
-    guard isAwake, pages.isInFront, let question = questions.waiting, questions.isFor(self)
-    else { return }
+    guard isAwake, pages.isInFront, let question = questions.give(to: self) else { return }
     guard question.until > .now,
       let house = houses.all.first(where: { $0.id == question.key.house })
     else { return questions.forget(question) }
