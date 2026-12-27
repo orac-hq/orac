@@ -992,6 +992,7 @@ defmodule Orac.Chat.OrderTest do
             "Which ones are set",
             "Why did my alarm not ring this morning?",
             "Is my alarm on for tomorrow?",
+            "Were my alarms on this morning?",
             "Orac, is there an alarm for tomorrow?",
             "Tell me when my alarm rings",
             "Check my alarm for tomorrow, please"
@@ -1014,7 +1015,9 @@ defmodule Orac.Chat.OrderTest do
             "I want my alarm at weekends also",
             "My alarm should ring on Saturday and Sunday too",
             "Both of them",
-            "Alarm off tomorrow"
+            "Alarm off tomorrow",
+            "We're getting up at seven",
+            "We are getting up at seven"
           ],
           do: assert({text, Order.only_asks?(text)} == {text, false})
     end

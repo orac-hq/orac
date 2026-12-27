@@ -967,6 +967,7 @@ defmodule Orac.Chat.AfterARingTest do
   Orac? | Good morning, how can I help you today? | Ten more.
   Orac? | What can I do for you? | Later.
   Orac? | How are you? | Not yet.
+  Orac? | What's that? | Ten more.
   Snows. | Sorry, what was that? | Ten more.
   Snows. | Pardon me? | Ten more.
   Snows. | What did you say? | Ten more.
@@ -995,6 +996,41 @@ defmodule Orac.Chat.AfterARingTest do
       for day <- ~w(Monday Tuesday Wednesday Thursday Friday Saturday Sunday weekend),
           text <- ["Let me sleep longer on the #{day}", "Let me sleep until #{day}"],
           do: assert({text, AfterARing.wish(text)} == {text, nil})
+    end
+
+    # Each speech-to-text writes these in its own way.
+    test "invariant: the short form and the long form of the same words are one wish" do
+      for {wish, pairs} <- [
+            snooze: [
+              {"I'll get up at eight.", "I will get up at eight."},
+              {"We'll get up at half past eight", "We will get up at half past eight"},
+              {"We're getting up at eight", "We are getting up at eight"},
+              {"We're tired", "We are tired"},
+              {"We aren't awake yet", "We are not awake yet"},
+              {"We'd like to sleep longer", "We would like to sleep longer"},
+              {"I can't keep my eyes open", "I can not keep my eyes open"},
+              {"I shouldn't get up yet", "I should not get up yet"},
+              {"I shouldn't have to be up until eight", "I should not have to be up until eight"},
+              {"I needn't be up until eight", "I need not be up until eight"},
+              {"I wouldn't mind ten more minutes", "I would not mind ten more minutes"},
+              {"That isn't enough sleep", "That is not enough sleep"},
+              {"That wasn't enough sleep", "That was not enough sleep"},
+              {"It'll wait ten minutes", "It will wait ten minutes"},
+              {"There's no need to get up until nine", "There is no need to get up until nine"},
+              {"Lamp off let's sleep a bit longer", "Lamp off let us sleep a bit longer"},
+              {"Lamp off I'll get up in ten minutes", "Lamp off I will get up in ten minutes"}
+            ],
+            none: [
+              {"I'll get up, hang on", "I will get up, hang on"},
+              {"I won't need another hour", "I will not need another hour"},
+              {"I shouldn't sleep any longer", "I should not sleep any longer"},
+              {"We're up, just a second", "We are up, just a second"}
+            ]
+          ],
+          {short, long} <- pairs,
+          text <- [short, long] do
+        assert {text, AfterARing.wish(text) || :none} == {text, wish}
+      end
     end
 
     test "success: so do some more minutes, but not as an answer to a question about something else" do

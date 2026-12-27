@@ -1509,7 +1509,8 @@ defmodule Orac.VoiceTest do
       for {text, answer} <- [
             {"I need a little more sleep", "Sleep well!"},
             {"I don't have to be up until eight today.",
-             "Shall I set an alarm for a time before then?"}
+             "Shall I set an alarm for a time before then?"},
+            {"I will get up at eight.", "See you at eight."}
           ] do
         hear(context, text)
         for _twice <- 1..2, do: answers(asked(), answer)

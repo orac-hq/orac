@@ -322,8 +322,14 @@ defmodule Orac.Chat.Order do
 
   defp is?(_call, _another_order), do: false
 
+  # Without its apostrophe, "We're getting up at seven" would begin as "Were my alarms on?" does.
   defp clauses(text) do
-    text = text |> Sentence.without_name() |> Sentence.plain()
+    text =
+      text
+      |> Sentence.without_name()
+      |> String.replace(~r/\bwe['’]re\b/iu, "we are")
+      |> Sentence.plain()
+
     for clause <- String.split(text, @clauses), do: in_words(clause)
   end
 

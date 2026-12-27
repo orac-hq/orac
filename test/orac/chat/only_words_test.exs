@@ -197,6 +197,8 @@ defmodule Orac.Chat.OnlyWordsTest do
       for {said, text} <- [
             {"I have to get up at seven", "I'll wake you at seven."},
             {"I have to get up at seven", "Sleep well. Your alarm is at seven."},
+            {"We're getting up at seven", "I'll wake you at seven."},
+            {"We are getting up at seven", "I'll wake you at seven."},
             {"My alarm clock is broken", "No worries, an alarm is set."}
           ],
           do: assert({said, text, both(said, text)} == {said, text, @never})
