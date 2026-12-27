@@ -19,16 +19,17 @@ defmodule Orac.HomeAssistant.RegistryTest do
     end
   end
 
+  # The log is one for all tests, so no other one has a room with this name.
   test "success: the log says what has changed in Home Assistant, and nothing when it refuses" do
     log_from(Registry, :info)
-    things = for name <- ["lantern", "heater"], do: thing("switch.boathouse_#{name}", name, nil)
-    move = &Registry.move(things, %{id: nil, name: "Boathouse"}, [], ask(&1))
+    things = for name <- ["lantern", "heater"], do: thing("switch.orangery_#{name}", name, nil)
+    move = &Registry.move(things, %{id: nil, name: "Orangery"}, [], ask(&1))
 
-    log = capture_log(fn -> move.({:ok, %{"area_id" => "boathouse"}}) end)
-    assert log =~ "Home Assistant has a new area: Boathouse"
-    assert log =~ "of Home Assistant: switch.boathouse_lantern, switch.boathouse_heater"
+    log = capture_log(fn -> move.({:ok, %{"area_id" => "orangery"}}) end)
+    assert log =~ "Home Assistant has a new area: Orangery"
+    assert log =~ "of Home Assistant: switch.orangery_lantern, switch.orangery_heater"
 
-    refute capture_log(fn -> move.({:error, "Unauthorized"}) end) =~ "oathouse"
+    refute capture_log(fn -> move.({:error, "Unauthorized"}) end) =~ "rangery"
   end
 
   describe "another area" do
