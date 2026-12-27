@@ -142,6 +142,15 @@ final class EarTests: XCTestCase {
     XCTAssertEqual(OwnName.clean("A cake for Orac"), "A cake for Orac")
   }
 
+  /// Else the music that played before would stay quiet.
+  func testASoundThatDoesNotStartEndsWhatItHasBegun() {
+    let stopped = expectation(description: "it ends once")
+    XCTAssertThrowsError(
+      try Sound(
+        pieces: Sound.nothing.pieces, start: { throw Trouble.other }, stop: { stopped.fulfill() }))
+    wait(for: [stopped], timeout: 0)
+  }
+
   func testADeviceListensInTheFirstLanguageThatItKnows() async {
     let unknown = await DeviceEar(languages: ["tlh"]).canListen
     XCTAssertFalse(unknown)

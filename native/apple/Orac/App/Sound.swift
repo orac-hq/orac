@@ -17,8 +17,21 @@ struct Sound: Sendable {
     try Task.checkCancellation()
     let (pieces, out) = AsyncStream.makeStream(of: Piece.self)
     let microphone = Microphone(out)
-    try microphone.start()
-    return Sound(pieces: pieces, stop: microphone.stop)
+    return try Sound(pieces: pieces, start: microphone.start, stop: microphone.stop)
+  }
+}
+
+extension Sound {
+  /// A start that fails can have made the music of another app quiet already. So what has
+  /// begun ends then too.
+  init(
+    pieces: AsyncStream<Piece>, start: () throws -> Void, stop: @escaping @Sendable () -> Void
+  ) throws {
+    do { try start() } catch {
+      stop()
+      throw error
+    }
+    self.init(pieces: pieces, stop: stop)
   }
 }
 
