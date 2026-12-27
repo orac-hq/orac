@@ -492,7 +492,7 @@ defmodule Orac.Chat.Order do
   defp kinds(clauses), do: for(clause <- clauses, ring = ring(clause), uniq: true, do: ring)
 
   # These can stand in front of an order, eg "Make sure to cancel my alarm" and "You have to wake me at nine".
-  @sure_to "(?:make sure|be sure|don['’]?t forget|remember)(?: that)?(?: you| to)*"
+  @sure_to "(?:make sure|be sure|(?:do not|don['’]?t) forget|remember)(?: that)?(?: you| to)*"
   @have_to "do|you (?:(?:have|need) to|must|should)"
   @in_front ~r/\b(?:#{@sure_to} (?=(?:#{@verbs}|get)\b)|(?:#{@have_to}) (?=(?:wake|remind|get) (?:me|us)\b))/iu
   @then_a_new ~r/ then (?=(?:wake|remind) (?:me|us)\b|set\b)/i
@@ -603,7 +603,7 @@ defmodule Orac.Chat.Order do
   defp is?(_call, _another_order), do: false
 
   # Without its apostrophe, "We're getting up at seven" would begin as "Were my alarms on?" does, and "My alarm's at six" would be for more
-  # than one alarm.
+  # than one alarm. "Do not" and "don't" are the same here.
   defp clauses(text), do: for({_and?, clause} <- cut(text), do: in_words(clause))
 
   # Each one with whether an "and" is in front of it.
@@ -613,6 +613,7 @@ defmodule Orac.Chat.Order do
       |> Sentence.without_name()
       |> String.replace(~r/\bwe['’]re\b/iu, "we are")
       |> String.replace(~r/\b(alarm|timer)['’]s\b/iu, "\\1 is")
+      |> String.replace(~r/\bdo not\b/iu, "don't")
       |> Words.with_one_look()
 
     [first | others] = Regex.split(@clauses, text, include_captures: true)

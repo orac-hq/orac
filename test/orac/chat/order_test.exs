@@ -1426,8 +1426,10 @@ defmodule Orac.Chat.OrderTest do
             "Set an alarm, I have a train at six",
             "Change it so my alarm is at six",
             "Make sure my alarm is set for six",
+            "Don't forget to set my alarm for six",
             "Wake me at 6am",
             "Set an alarm for 06:00",
+            "Make sure I don't have an alarm on Saturday",
             "Turn the lamp off, my alarm has to ring at six"
           ],
           do: assert({text, left_out?(text, [])} == {text, true})
@@ -1492,12 +1494,12 @@ defmodule Orac.Chat.OrderTest do
     # The calls take their orders first, as in a turn.
     defp left_out?(text, calls) do
       calls = for call <- calls, do: ring_call(call)
+      in_each_form(text, &(&1 |> orders_after(calls) |> Order.left_out?(&1, calls)))
+    end
+
+    defp orders_after(text, calls) do
       orders = Order.read(text, [], @barn, @now)
-
-      orders =
-        for call <- calls, reduce: orders, do: (orders -> orders |> Order.take(call) |> elem(1))
-
-      Order.left_out?(orders, text, calls)
+      for call <- calls, reduce: orders, do: (orders -> orders |> Order.take(call) |> elem(1))
     end
 
     defp ring_call({name, input}) do
@@ -1711,7 +1713,8 @@ defmodule Orac.Chat.OrderTest do
         for call <- calls,
             do: ring_call(if is_binary(call), do: {"alarm", set(call)}, else: call)
 
-      for [minutes | _the_other_half] <- Order.unset(text, calls, sleeps_until),
+      for [minutes | _the_other_half] <-
+            in_each_form(text, &Order.unset(&1, calls, sleeps_until)),
           do: Calendar.strftime(Time.from_seconds_after_midnight(minutes * 60), "%H:%M")
     end
 
