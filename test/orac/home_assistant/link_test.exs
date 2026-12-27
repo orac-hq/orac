@@ -814,6 +814,16 @@ defmodule Orac.HomeAssistant.LinkTest do
       end)
     end
 
+    # Only the link knows that it is not up any more, and after a crash it cannot say so.
+    test "failure: a new one after a crash says first that there is no link" do
+      capture_log(fn ->
+        connect_and_wait()
+        link() |> GenServer.whereis() |> Process.exit(:kill)
+        assert_receive {:home_assistant, :down}
+        assert_receive {:home_assistant, :up}
+      end)
+    end
+
     test "success: it notices a Home Assistant that hangs, and connects again" do
       capture_log(fn ->
         session = connect_and_wait(clock: clock())
@@ -999,6 +1009,7 @@ defmodule Orac.HomeAssistant.LinkTest do
     link = [name: link(), owner: owner, plans: fn -> plans end]
     link = link ++ [url: url, token: token, timing: timing]
     start_supervised!({Link, link ++ Keyword.take(opts, [:clock])})
+    if owner == self(), do: assert_receive({:home_assistant, :down})
   end
 
   # With this clock, time passes only when the test says so.

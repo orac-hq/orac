@@ -165,8 +165,12 @@ defmodule Orac.HomeAssistant.Link do
 
   defp entities(plans), do: plans |> Enum.flat_map(&(&1.entities ++ &1.voice)) |> Enum.uniq()
 
+  # The link before this one can have ended while it was up, and then the house still counts on it.
   @impl GenServer
-  def handle_continue(:connect, state), do: {:noreply, connect(state)}
+  def handle_continue(:connect, state) do
+    tell(state, :down)
+    {:noreply, connect(state)}
+  end
 
   @impl GenServer
   def handle_cast({:action, action}, %{phase: phase, there: there} = state) do

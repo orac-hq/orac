@@ -452,6 +452,9 @@ defmodule Orac.House.Server do
       when time in [:key_waits, :key_answer, :key_lost, :text_counts],
       do: {:noreply, in_line(state, remote, &Line.time_over(&1, time, id))}
 
+  # Each new link says this first.
+  defp hear(%{house: %{linked?: false}} = state, :down), do: state
+
   # When the link ends, it does not say what became of the keys that were on their way. A tap counts as not taken then.
   defp hear(state, link) when link in [:up, :down] do
     Logger.info("The link to Home Assistant is #{link}")
