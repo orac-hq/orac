@@ -18,6 +18,12 @@ When Orac asks a question, the app listens by itself, and you only answer.
 
 A voice device begins to listen when it hears its wake word, eg "Okay Nabu". Give it an area in Home Assistant. "Turn the lights off" then means the lights of that room.
 
+While you speak and while it answers, Orac mutes the TV or the speaker in that room, so that the device understands you. "Turn it up." and "Mute the TV." still work then. What does not say if it is muted stays as it is, eg a Roku. So does a speaker that comes only from Music Assistant.
+
+The sound comes back after the answer. If a film wakes the device by mistake, the TV is silent for some seconds too: 17 in our tests, or 9 with [`Orac` under `Speech-to-text`](#get-your-answer-sooner). If the device hangs, it takes up to three minutes.
+
+**Does the voice device speak through that speaker,** eg over a cable? Then write `without: Mute` into [the file of the speaker](files.md#a-device-device). Otherwise you do not hear the answers. The speaker has no key `Mute` then.
+
 If you say the wake word again before Orac has answered, it forgets what you said first. When that was for an alarm, a timer or the shopping list, its next answer says what Orac has not done. The same is true for the Off of something that gets hot, eg a heater. Some devices, eg the Voice Preview Edition, do not listen after that wake word. So say it once more, and then your new sentence.
 
 If Home Assistant answers in place of Orac, eg "Sorry, I couldn't understand that", the device has another assistant. Open `Settings`, `Devices & services`, `Devices` and then the voice device, and choose yours under `Assistant`.
@@ -45,13 +51,13 @@ Timers are new too, and nobody has tried one with a real phone or voice device y
 
 ## Alarms
 
-With a voice device, Orac also sets alarms, and the device rings at that time. Say or write it in your own words, eg "Wake me at seven.", "Wake me at half past six every weekday, but not tomorrow.", "No alarm on Friday." or "What alarms are set?" Orac answers eg "Alarm set for seven tomorrow morning." If you hear no answer, ask "What alarms are set?"
+With a voice device, Orac also sets alarms, and the device rings at that time. Say or write it in your own words, eg "Wake me at seven.", "Wake me at half past six every weekday, but not tomorrow.", "No alarm on Friday." or "What alarms are set?" Orac answers eg "Alarm set for seven tomorrow morning." If you hear no answer, ask "What alarms are set?" Between midnight and four, "tomorrow" is the morning that comes. When you also say something for today, eg "Seven today, and eight tomorrow.", it is the day after. Orac names the day then, eg "Alarm set for eight on Thursday morning."
 
 An alarm rings on the voice device that hears you. If you sleep in another room, name that one, eg "Wake me at seven in the bedroom." With voice devices in several rooms, Orac also says in which one it rings, or it asks you. "Stop" ends the ring, as for a timer. An alarm says no words, also not for "Remind me at six to feed the cat."
 
 A change counts only for the days that you name. After "Change my alarm to nine at the weekend.", the other days stay as they are. After "From Monday on, wake me at eight.", the days before Monday stay as they are. If you name no day for an alarm that repeats, Orac asks eg "The alarm for seven in the morning: only tomorrow, or each weekday?" With voice devices in several rooms, it also asks before it changes an alarm in another room that you have not named. Without a clear answer, nothing changes. With only one voice device, everybody at home can change its alarms from each room.
 
-**Do you want to sleep a little longer?** The wake word ends the ring, but the device does not listen then. So say the wake word once more, and then "Snooze." or "Ten more minutes." Right after a ring, "Not yet." or "I'm so tired." work too. Orac answers eg "It rings again in nine minutes." With no such answer, it does not ring again.
+**Do you want to sleep a little longer?** The wake word ends the ring, but the device does not listen then. So say the wake word once more, and then "Snooze." or "Ten more minutes." Right after a ring, "Not yet." or "I'm so tired." work too, and so does a new time, eg "Make it half past seven." or "I don't have to be up until eight." That time is only for the same day, so an alarm that repeats stays as it is. Orac answers eg "It rings again in nine minutes." or "Alarm set for half past seven this morning." With no such answer, it does not ring again.
 
 **An alarm rings without the internet too,** and with Whisper, "Snooze." also works then. An alarm stays when Home Assistant starts again. But at its time, Orac, Home Assistant and the voice device have to run. If one of them is away then, the alarm rings as soon as all are back, up to an hour late. Until then, you can still cancel it. After that hour, it does not ring any more. Orac then tells you why, once, before its next answer in that room.
 
