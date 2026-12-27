@@ -30,6 +30,22 @@ defmodule Orac.HomeAssistant.CodesTest do
     assert Codes.bring(there, "four", first_too_old) == {:error, :too_many_codes}
   end
 
+  # The page asks that before a person types a password. After two wrong ones it says "Try again in 10 minutes."
+  test "success: a person can begin again as soon as the first of two codes is too old", %{
+    there: there
+  } do
+    too_old = System.monotonic_time(:second) - Codes.lasts()
+
+    for {home_assistant, first, says} <- [
+          {there, too_old, :ok},
+          {"#{there}/a-minute-later", too_old + 60, {:error, :too_many_codes}}
+        ] do
+      assert Codes.bring(home_assistant, "one", first) == :ok
+      assert Codes.bring(home_assistant, "two", first + 1) == :ok
+      assert Codes.takes_another(home_assistant) == says
+    end
+  end
+
   test "success: a code that has brought a login keeps nobody waiting", %{there: there} do
     for secret <- ~w(one two three four) do
       assert Codes.bring(there, secret) == :ok
