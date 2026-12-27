@@ -90,7 +90,6 @@ defmodule Orac.House.Appliance do
           awake: condition()
         }
 
-  @kinds ~w(tv player speaker)
   @power [:power, :power_on, :power_off]
   @awake ~w(on idle playing paused buffering)
   @reached ~w(on off)
@@ -98,7 +97,7 @@ defmodule Orac.House.Appliance do
 
   @doc "Whether a device of the files is one of these."
   @spec one?(Device.t()) :: boolean()
-  def one?(device), do: Enum.any?(@kinds, &Device.is?(device, &1))
+  def one?(%{type: %{is: is}}), do: Type.plays?(is)
 
   @doc "Whether it is of this type, eg `\"tv\"`."
   @spec is?(t(), String.t()) :: boolean()

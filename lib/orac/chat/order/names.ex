@@ -9,6 +9,7 @@ defmodule Orac.Chat.Order.Names do
 
   alias Orac.Chat.Order.Words
   alias Orac.Chat.Sentence
+  alias Orac.Files.Type
   alias Orac.House.{Key, Room}
 
   # These say where on their own, eg in "Turn the lights on outside". Each other room needs an "in" there.
@@ -27,9 +28,6 @@ defmodule Orac.Chat.Order.Names do
     "television" => "tv",
     "heating" => "heater"
   }
-
-  # These show or play something.
-  @players ~w(tv player speaker)
 
   # People leave these words out of the name of an activity, eg "the Apple TV" for "Watch Apple TV".
   @articles ~w(the a an my our)
@@ -117,7 +115,7 @@ defmodule Orac.Chat.Order.Names do
           Enum.take(Enum.filter(is, &(&1 in @kinds)), 1) ++
             Enum.filter(is, &(&1 == "group")) ++ lamp
 
-        plays? = Enum.any?(is, &(&1 in @players))
+        plays? = Type.plays?(is)
 
         %{
           id: id,

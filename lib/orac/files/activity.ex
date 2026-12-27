@@ -225,9 +225,7 @@ defmodule Orac.Files.Activity do
 
   defp reached(_thing, _hub), do: :ok
 
-  defp thing_plays?(%Device{} = device),
-    do: Enum.any?(~w(tv player speaker), &Device.is?(device, &1))
-
+  defp thing_plays?(%Device{type: %{is: is}}), do: Type.plays?(is)
   defp thing_plays?(_room), do: false
 
   # A step with a mistake can be the one that something plays with.

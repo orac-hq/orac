@@ -69,6 +69,13 @@ defmodule Orac.Files.Type do
           hold: float() | nil
         }
 
+  # The kinds of a thing that shows or plays something. On a screen, they come last (`Orac.Files.Place`).
+  @plays ~w(tv player speaker)
+
+  @doc "Whether a thing with these types in its `is` shows or plays something."
+  @spec plays?(is :: [String.t()]) :: boolean()
+  def plays?(is), do: Enum.any?(@plays, &(&1 in is))
+
   @doc "Whether the things of this integration of Home Assistant get the type by themselves."
   @spec fits?(t(), integration :: String.t() | nil) :: boolean()
   def fits?(_type, nil), do: false
@@ -249,7 +256,7 @@ defmodule Orac.Files.Type do
   def no_time(_type, nil), do: []
 
   def no_time(%{is: is, can: can}, {_time, line}) do
-    if Enum.any?(~w(tv player speaker), &(&1 in is)) or "picture" in can,
+    if plays?(is) or "picture" in can,
       do: [
         {line, "only a light, a plug or a group can go off after a time, so take this line out"}
       ],

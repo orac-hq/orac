@@ -17,6 +17,7 @@ defmodule OracWeb.Tiles do
 
   use OracWeb, :verified_routes
 
+  alias Orac.Files.Type
   alias Orac.House.{Device, Panel, Remote, Room, Tile}
   alias OracWeb.Language
 
@@ -277,7 +278,7 @@ defmodule OracWeb.Tiles do
   # When nothing that plays in the room answers, its activities name only the room.
   defp not_answering(%Room{answering?: false, devices: devices}, _activities) do
     for %Device{state: :no_answer, is: is, name: name} <- devices,
-        Enum.any?(is, &(&1 in ["tv", "player", "speaker"])),
+        Type.plays?(is),
         do: name
   end
 
