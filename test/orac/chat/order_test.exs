@@ -915,6 +915,7 @@ defmodule Orac.Chat.OrderTest do
             "No, the heater",
             "I'm done with the heater",
             "I don't need the heater any more",
+            "I do not need the heater any more",
             "We're not using the heater, turn it off",
             "The heater shouldn't be on",
             "Did I leave the heater on? Turn it off",
@@ -933,6 +934,11 @@ defmodule Orac.Chat.OrderTest do
             "Everything off, heater off",
             "Turn off the lamp, the heater and everything else",
             "Is everything off? The heater is still on, turn it off",
+            "Turn the lamp off, and the heater too",
+            "Turn everything off, the heater too, but leave the lamp on",
+            "No, not the lamp, the heater",
+            "I don't need the lamp any more, and the heater",
+            "Turn off the, what's it called, the heater",
             "Schalte den Heater aus",
             "Éteins le heater"
           ],
@@ -996,6 +1002,9 @@ defmodule Orac.Chat.OrderTest do
             "Heater off, but not yet",
             "Turn the heater off but not yet",
             "Don't turn off the heater",
+            "You don't need to turn off the heater",
+            "You do not need to turn the heater off",
+            "There's no need to turn off the heater",
             "Not the heater"
           ],
           do: assert({text, Order.names?(text, @heater)} == {text, false})
@@ -1014,7 +1023,27 @@ defmodule Orac.Chat.OrderTest do
             "Turn everything off. The heater? No",
             "Turn it all off, the heater is needed",
             "Turn off all the plugs, the heater is important",
-            "Switch the whole house off, hands off the heater"
+            "Switch the whole house off, hands off the heater",
+            "Turn everything off, even though the heater has to run"
+          ],
+          do: assert({text, Order.names?(text, @heater)} == {text, false})
+    end
+
+    # "The heater too" says nothing of its own.
+    test "invariant: a name alone goes on with what stands before it" do
+      for text <- [
+            "Turn everything off, but leave the lamp on, and the heater too",
+            "Turn everything off except the lamp, and the heater as well",
+            "Turn everything off, leave the lamp on, the radio, and the heater too",
+            "Leave everything on, even the heater",
+            "Don't touch anything, especially the heater",
+            "Turn nothing off, the heater too",
+            "Don't turn off the lamp and the heater",
+            "Don't turn off the lamp, the radio and the heater",
+            "I still need the lamp and the heater tonight",
+            "The lamp stays on, and the heater",
+            "Turn on the lamp and the heater",
+            "Is the lamp on? And the heater?"
           ],
           do: assert({text, Order.names?(text, @heater)} == {text, false})
     end

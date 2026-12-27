@@ -175,8 +175,9 @@ defmodule Orac.Chat.Order do
   @an_order ~r/^#{@before_a_verb}(?:#{@verbs})\b/
 
   # With one of these, a person asks something. "Do it later", "Have it ring later" and "How about half an hour later?" are wishes.
-  @asks "when (?:do|does|did|is|are|was|were|will|can|should)|what|whats|whens|where|wheres|who|whos|whose|which|why|how|hows|is|" <>
-          "isnt|are|arent|am|was|were|did|does|has|had|should|shall"
+  @asks_whether "is|isnt|are|arent|am|was|were|did|does|has|had|should|shall"
+  @asks "#{@asks_whether}|when (?:do|does|did|is|are|was|were|will|can|should)|what|whats|whens|where|wheres|who|whos|whose|" <>
+          "which|why|how|hows"
   @a_question ~r/^#{@beside}(?:#{@asks})\b(?! about\b)/
 
   # A new one begins only where an order begins. So "Turn everything on except the lamp, the heater and the TV" is one.
@@ -186,11 +187,13 @@ defmodule Orac.Chat.Order do
   @parts ~r/#{@mark}|\b(?:and|so)\b|\bbut\b#{@new}/u
 
   # What comes after one of these stays as it is, eg "Turn everything on except the heater" or "Turn it all off and leave the lamp on".
-  # "Did I leave the heater on?", "I don't need the heater any more" and "We're not using the heater" are something else.
-  @a_verb_and_not "dont(?! need\\b)|(?<=that |which |it |they )(?:is|are)nt(?! using\\b)|(?:must|need)nt|" <>
+  # "Did I leave the heater on?", "I don't need the heater any more" and "We're not using the heater" are something else. But "You don't need
+  # to turn off the heater" lets it stay.
+  @a_verb_and_not "dont(?! need (?!to\\b))|no need to|(?<=that |which |it |they )(?:is|are)nt(?! using\\b)|(?:must|need)nt|" <>
                     "(?<=you |we |i )shouldnt|didnt mean|(?:cant|cannot|wouldnt) (?:touch|lose)"
-  @except "but|not(?! using\\b)|never|without|except|excluding|besides|keep|ignore|skip|while|when|until|till|once|after|before|" <>
-            "apart from|aside from|other than|instead of|in place of|rather than|with the exception|(?<!did i |did we )leave|" <>
+  @except "but|not(?! using\\b| need (?!to\\b))|never|without|except|excluding|besides|keep|ignore|skip|while|when|until|till|once|" <>
+            "after|before|apart from|aside from|other than|instead of|in place of|rather than|with the exception|" <>
+            "(?<!did i |did we )leave|" <>
             "#{@a_verb_and_not}|(?<=all |thing |off )bar (?=the |my |our )"
   @a_not ~r/\b(?:#{@except})\b/
 
@@ -210,45 +213,84 @@ defmodule Orac.Chat.Order do
   @all_things "all (?:(?:the|my|our) )?(?:plugs|devices|things|switches|sockets|rest)|the lot|whole (?:house|room|flat|place|lot)"
   @all_of_it ~r/\b(?:(?:every ?thing|anything)(?!#{@and_the_rest})|it all|all (?:of (?:it|them|that|this)|off)|#{@all_things})\b/
   @an_off ~r/\b(?:off|shut|stop|kill|disable)\b/
-  @counts_in ~r/\b(?:including|even|especially|plus)\b/
-  @too ~r/\b(?:too|also|as well|included|off)\b/
+  @counts_in ~r/\b(?:including|even(?! (?:though|if|when|more|less)\b)|especially|plus)\b/
+  @too ~r/\b(?:too|also|as well|included)\b/
+  @too_or_off ~r/#{@too.source}|\boff\b/
+
+  # These say nothing of a thing.
+  @for_now "yet|today|tonight|though|at all|this time|for now|right now|of course"
+  @no_more_than_a_name ~r/#{@too.source}|\b(?:#{@for_now}|please|thanks|thank you|then|now|just|either|again)\b/
+
+  # In "Not the lamp, the heater", a person means the heater. After "Turn nothing off" and "Is the lamp on?", a name alone is for no Off.
+  @not_that_one ~r/^#{@beside}(?:no )?not (?:the|my|our|this|that) /
+  @no_off ~r/\bnothing\b|^#{@beside}(?:#{@asks_whether})\b/
 
   @doc """
   Whether the words have the name of one of these things, or what it is, eg "the lamp" for the `"Reading Lamp"`, and nothing that lets it
   stay as it is, eg "but" or "leave". That is less than an order. It shows that the person has thought of the thing.
 
   It needs no verb, so it holds for an order in each language. But a word like "but" counts only in English. With a word for all things,
-  eg "everything", a name counts only in an order for an Off of its own, or in words like "the heater too".
+  eg "everything", a name counts only in an order for an Off of its own, or in words like "the heater too". And a name alone goes on with
+  what stands before it. So it does not count in "Leave the lamp on, and the heater too".
   """
   @spec names?(String.t(), names :: [String.t()]) :: boolean()
   def names?(text, names) do
     said = text |> Sentence.without_name() |> Sentence.plain()
     parts = for part <- String.split(said, @parts), part = in_words(part), part != "", do: part
     all? = in_words(said) =~ @all_of_it
-    "not yet" not in parts and "but not yet" not in parts and named?(parts, names, all?)
+    "not yet" not in parts and "but not yet" not in parts and named?(parts, names, all?, :off)
   end
 
-  # "Is the heater on? Turn it off" names the heater, and "Is the heater on?" does not.
-  defp named?([], _names, _all?), do: false
+  # "Is the heater on? Turn it off" names the heater, and "Is the heater on?" does not. The last argument is what the parts before say of
+  # their things: they go `:off`, each of them `:stays`, or it is `:not_that_one`.
+  defp named?([], _names, _all?, _before), do: false
 
-  defp named?([part | others], names, all?) do
-    stays? = part =~ @stays_on or part =~ @a_question or (all? and not goes_too?(part, names))
+  defp named?([part | others], names, all?, before) do
+    stays? =
+      part =~ @stays_on or part =~ @a_question or stays_too?(part, names, before) or
+        (all? and not goes_too?(part, names))
+
     goes_off? = not stays? or Enum.any?(others, &(&1 =~ @it_off and not (&1 =~ @a_question)))
 
     said = part |> up_to_a_not() |> Names.words()
-    (goes_off? and Enum.any?(names, &Names.said?(&1, said))) or named?(others, names, all?)
+
+    (goes_off? and Enum.any?(names, &Names.said?(&1, said))) or
+      named?(others, names, all?, says(part, before))
   end
 
-  # Beside a word for all things: "including the heater", "then turn off the heater", or "the heater too" with nothing else.
+  # Beside a word for all things: "including the heater", "then turn off the heater", "heater off", or "the heater too" with nothing else.
   defp goes_too?(part, names) do
     part =~ @counts_in or (part =~ @an_order and part =~ @an_off and not (part =~ @all_of_it)) or
-      (part =~ @too and Enum.any?(names, &only_the_name?(String.replace(part, @too, ""), &1)))
+      (part =~ @too_or_off and only_a_name?(part, @too_or_off, names))
   end
 
-  defp only_the_name?(part, name), do: Names.words(part) -- Names.words(name) == []
+  # "Leave the lamp on, and the heater too" and "Don't turn off the lamp and the heater" let the heater stay too.
+  defp stays_too?(_part, _names, :off), do: false
+
+  defp stays_too?(part, names, before) do
+    adds? = part =~ @counts_in or part =~ @too
+    alone? = part =~ @counts_in or only_a_name?(part, @no_more_than_a_name, names)
+    alone? and (adds? or before == :stays)
+  end
+
+  # What says nothing of its things goes on with the part before it, eg "the radio" in "Leave the lamp on, the radio, and the heater".
+  defp says(part, before) do
+    cond do
+      part =~ @not_that_one -> :not_that_one
+      part =~ @stays_on or part =~ @no_off or up_to_a_not(part) != part -> :stays
+      part =~ @an_order or part =~ @an_off -> :off
+      true -> before
+    end
+  end
+
+  # Whether a part has only the name of one of these things, but for words like these.
+  defp only_a_name?(part, words, names) do
+    rest = part |> String.replace(words, "") |> Names.words()
+    Enum.any?(names, &(rest -- Names.words(&1) == []))
+  end
 
   # Behind a "not", these say nothing of another thing. So the "not" is for the thing in front of it.
-  @at_the_end "(?:(?:yet|today|tonight|though|at all|this time|for now|right now|of course) |#{@beside})*"
+  @at_the_end "(?:(?:#{@for_now}) |#{@beside})*"
   @the_thing_not ~r/^ ?(?:not )?#{@at_the_end}(?:(?:before|until|till|unless|because|while|when) .*)?$/
 
   # "Turn off the heater without the lamp" names the heater. "Turn everything off, the heater not yet" names nothing.
