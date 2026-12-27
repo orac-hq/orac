@@ -565,22 +565,20 @@ defmodule Orac.Files.FollowTest do
     test "success: a chandelier goes when the last one of its lamps has gone" do
       bulbs = for id <- 1..2, do: thing("light.bulb_#{id}", "Bulb #{id}", "loft")
 
-      own = %{
-        "home/loft/chandelier.device" => "type: light\nentity: light.bulb_1, light.bulb_2\n"
-      }
-
+      chandelier = "type: light\nentity: light.bulb_1, light.bulb_2\n"
+      own = %{"home/loft/chandelier.device" => chandelier}
       [first, second] = bulbs
       half = [in_area(first, "attic"), second]
 
       files = files_after(own, [inventory(@both, bulbs), inventory(@both, half)])
-      assert is_map_key(files, "home/loft/chandelier.device")
+      assert files["home/loft/chandelier.device"] == chandelier
 
       all = Enum.map(bulbs, &in_area(&1, "attic"))
 
       files =
         files_after(own, [inventory(@both, bulbs), inventory(@both, half), inventory(@both, all)])
 
-      assert is_map_key(files, "home/attic/chandelier.device")
+      assert files["home/attic/chandelier.device"] == chandelier
     end
 
     test "success: a name that is taken there gets a number" do
@@ -1089,12 +1087,14 @@ defmodule Orac.Files.FollowTest do
       assert Map.keys(files_after([inventory, in_loft, inventory])) ==
                ["home/loft/chandelier.device", "home/loft/lamp.device"]
 
-      # Orac cannot use this one, so the lamps need their own files.
+      # Orac cannot use the first one, so the lamps need their own files. The second one is in another room.
       wrong = &Map.put(&1, "home/loft/chandelier.device", "tipe: light\n" <> chandelier)
-      assert is_map_key(files_after([inventory, wrong, inventory]), "home/loft/bulb-1.device")
-
       copy = &Map.put(&1, "home/copy/chandelier.device", chandelier)
-      assert is_map_key(files_after([inventory, copy, inventory]), "home/loft/bulb-1.device")
+
+      for change <- [wrong, copy] do
+        files = files_after([inventory, change, inventory])
+        assert files["home/loft/bulb-1.device"] == "type: light\nentity: light.bulb_1\n"
+      end
     end
 
     test "success: one that a person has deleted comes back, and it is of Orac again" do

@@ -395,7 +395,7 @@ defmodule Orac.Files.ServerTest do
       assert Server.write(files, [delete]) == :ok
       refute is_map_key(on_the_disk(context), "home/loft/lamp.device")
       pass(files, @quiet, :both)
-      assert is_map_key(on_the_disk(context), "home/loft/lamp.device")
+      assert on_the_disk(context)["home/loft/lamp.device"] == @lamp_file
     end
 
     test "success: a new plug works as soon as Home Assistant says that it is an outlet",
@@ -441,7 +441,7 @@ defmodule Orac.Files.ServerTest do
       assert %{inventory: %{things: [%{area: "attic"}]}, memory: %{things: %{}}} =
                Server.now(files)
 
-      assert is_map_key(on_the_disk(context), "home/den/lamp.device")
+      assert on_the_disk(context)["home/den/lamp.device"] == @lamp_file
     end
 
     test "invariant: a new name of an area is no mistake, also the second one", context do
@@ -475,7 +475,7 @@ defmodule Orac.Files.ServerTest do
 
       hear(files, [%{@lamp | area: nil}], [], ["loft"])
       hear(files, [%{@lamp | area: nil}], [], ["attic"])
-      assert is_map_key(on_the_disk(context), "home/loft/lamp.device")
+      assert on_the_disk(context)["home/loft/lamp.device"] == @lamp_file
       pass(files, @quiet, :removed)
       assert on_the_disk(context) == %{"home/attic/attic.room" => "area: Attic\nname: Up There\n"}
     end
@@ -488,7 +488,7 @@ defmodule Orac.Files.ServerTest do
       write(context.config, "home/attic/notes.device", <<255>>)
       pass(files, @look + @look_again + @quiet, :unreadable)
       hear(files, [], @areas, [@lamp.entity])
-      assert is_map_key(on_the_disk(context), "home/loft/lamp.device")
+      assert on_the_disk(context)["home/loft/lamp.device"] == @lamp_file
 
       File.rm!(Path.join(context.config, "home/attic/notes.device"))
       pass(files, @look + @look_again + @quiet, :unreadable)
@@ -501,7 +501,7 @@ defmodule Orac.Files.ServerTest do
       loft = Path.join(context.config, "home/loft")
       read_only(loft)
       hear(files, [], @areas, [@lamp.entity])
-      assert is_map_key(on_the_disk(context), "home/loft/lamp.device")
+      assert on_the_disk(context)["home/loft/lamp.device"] == @lamp_file
 
       File.chmod!(loft, 0o700)
       hear(files, [thing("sensor.loft", "Loft", "loft")])
@@ -653,7 +653,7 @@ defmodule Orac.Files.ServerTest do
       assert for(one <- [@lamp, fan], do: Server.room_of(files, one.entity)) ==
                ["home/loft", "home/den"]
 
-      assert is_map_key(on_the_disk(context), "home/loft/lamp.device")
+      assert on_the_disk(context)["home/loft/lamp.device"] == @lamp_file
     end
 
     test "success: a plug has the name of its device, also on the page", context do
