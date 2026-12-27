@@ -229,22 +229,13 @@ defmodule Orac.Chat.Call do
 
   defp starts?(%{act: :push} = call), do: not room_off?(call)
 
-  defp starts?(%{act: :press, keys: keys, device: device, room: room}) do
-    thing = device || room.remote
-    state = state(thing, room)
-    Enum.any?(keys, &(Key.starts?(&1, state) or (thing != nil and &1 in thing.starts)))
-  end
+  defp starts?(%{act: :press, keys: keys, device: device, room: room}),
+    do: Enum.any?(keys, &starts?(&1, device || room.remote))
 
   defp starts?(_call), do: false
 
-  # A group is on while anything in it is. Then a key for brighter turns on the others too.
-  defp state(%{members: [_ | _] = members}, room) do
-    on = for %{id: id, state: :on} <- room.devices, do: id
-    if members -- on == [], do: :on
-  end
-
-  defp state(%{state: state}, _room), do: state
-  defp state(nil, _room), do: nil
+  defp starts?(key, nil), do: Key.starts?(key, nil)
+  defp starts?(key, thing), do: Key.starts?(key, thing.state) or key in thing.starts
 
   # While nothing runs, a call can have only the keys of a classic remote.
   defp asks(nil, _medium), do: Enum.filter(Key.remote(), &Key.turns_off?/1)

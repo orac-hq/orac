@@ -266,6 +266,7 @@ defmodule Orac.House.OnOff do
     words = Type.own_words(thing.type, has)
     state = state(thing, known)
     asks = Enum.filter(has, &asks?(thing, &1, known))
+    keys = Enum.filter(has, &match?({:ok, _actions, _wanted}, press(&1, thing, known)))
 
     %House.Device{
       id: thing.id,
@@ -275,7 +276,8 @@ defmodule Orac.House.OnOff do
       state: state,
       members: tiles(thing),
       has: has,
-      keys: Enum.filter(has, &match?({:ok, _actions, _wanted}, press(&1, thing, known))),
+      keys: keys,
+      starts: Enum.filter(keys -- @power, &lights_up?(&1, thing, known)),
       asks: asks,
       voice_asks: Enum.filter(has -- asks, &voice_asks?(thing, &1, known)),
       off?: state == :off,

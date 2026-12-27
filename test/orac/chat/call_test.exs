@@ -357,12 +357,12 @@ defmodule Orac.Chat.CallTest do
     end
   end
 
-  # A key for brighter turns on the others too.
-  test "invariant: there, a group counts as on only when all of it is" do
-    lamps =
-      ~w(light.barn_ceiling light.barn_reading_lamp light.barn_stairs switch.barn_christmas_tree)
+  # A key for brighter goes to the lights that are on. While none is, it turns all of them on.
+  test "invariant: there, Brighter at a group needs a yes only when it turns a light on" do
+    [lamp | _others] = lamps = ~w(light.barn_ceiling light.barn_reading_lamp light.barn_stairs)
+    tree = "switch.barn_christmas_tree"
 
-    for {on, asks?} <- [{Enum.take(lamps, 1), true}, {lamps, false}] do
+    for {on, asks?} <- [{[lamp], false}, {[tree], true}, {[tree | lamps], false}] do
       {rooms, _state} = barn_with(Map.new(on, &{&1, %{}}))
       brighter = press_device("lights", "brightness_up", rooms)
       assert {brighter.act, brighter.device.state} == {:press, :on}
