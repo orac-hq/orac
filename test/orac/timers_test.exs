@@ -18,6 +18,7 @@ defmodule Orac.TimersTest do
             {nil, 5_400, "One hour and 30 minutes", nil},
             {"pasta", 480, "Pasta", "Pasta"},
             {"BBQ timer", 480, "BBQ", "BBQ"},
+            {"the rice timer", 600, "Rice", "Rice"},
             {"10 minutes", 600, "Ten minutes", nil},
             {"timer", 90, "One minute and 30 seconds", nil}
           ] do

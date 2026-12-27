@@ -195,7 +195,7 @@ defmodule Orac.Timers do
       seconds = length_in(name)
 
       if seconds in [nil, 0],
-        do: {:name, name |> without_timer() |> String.replace(~r/\Athe\s+/iu, "")},
+        do: {:name, bare(name)},
         else: {:length, seconds}
     end
   end
@@ -252,7 +252,7 @@ defmodule Orac.Timers do
   # The name that a person gave a timer. One that only says its length is none.
   defp called(name, length) do
     name = name(name)
-    if name && length_in(name) != length, do: name |> without_timer() |> capital()
+    if name && length_in(name) != length, do: name |> bare() |> capital()
   end
 
   # "The timer" is no name.
@@ -288,8 +288,8 @@ defmodule Orac.Timers do
     end
   end
 
-  # Orac says "Pasta timer", so the word is no part of the name.
-  defp without_timer(name), do: String.replace(name, ~r/\s+timer\z/iu, "")
+  # Orac says "The Pasta timer", so the two other words are no part of the name.
+  defp bare(name), do: String.replace(name, ~r/\Athe\s+|\s+timer\z/iu, "")
 
   defp capital(name) do
     {first, rest} = String.split_at(name, 1)
