@@ -186,17 +186,20 @@ defmodule Orac.Chat.Order do
   @parts ~r/#{@mark}|\b(?:and|so)\b|\bbut\b#{@new}/u
 
   # What comes after one of these stays as it is, eg "Turn everything on except the heater" or "Turn it all off and leave the lamp on".
-  # "Did I leave the heater on?" and "I don't need the heater any more" are something else.
-  @except "but|not|never|without|except|excluding|besides|keep|ignore|skip|while|when|until|till|once|after|before|apart from|" <>
-            "aside from|other than|instead of|in place of|rather than|with the exception|(?<!did i |did we )leave|" <>
-            "dont(?! need\\b)|(?<=all |thing |off )bar (?=the |my |our )"
+  # "Did I leave the heater on?", "I don't need the heater any more" and "We're not using the heater" are something else.
+  @a_verb_and_not "dont(?! need\\b)|(?<=that |which |it |they )(?:is|are)nt(?! using\\b)|(?:must|need)nt|" <>
+                    "(?<=you |we |i )shouldnt|didnt mean|(?:cant|cannot|wouldnt) (?:touch|lose)"
+  @except "but|not(?! using\\b)|never|without|except|excluding|besides|keep|ignore|skip|while|when|until|till|once|after|before|" <>
+            "apart from|aside from|other than|instead of|in place of|rather than|with the exception|(?<!did i |did we )leave|" <>
+            "#{@a_verb_and_not}|(?<=all |thing |off )bar (?=the |my |our )"
   @a_not ~r/\b(?:#{@except})\b/
 
-  # A part with one of these says that its thing goes on or stays on, eg "I need the heater" or "heater on". "The heater is still on" does
-  # not say that a person wants it so.
+  # A part with one of these says that its thing goes on or stays on, eg "I need the heater", "heater on" or "the heater must not go off".
+  # "The heater is still on" does not say that a person wants it so.
+  @may_not "(?:(?:must|should|can|need)(?:nt| ?not)|cant|(?:is|are)(?:nt| not) to|do(?:es)?(?:nt| not) (?:have|need) to)"
   @stays "else|stays?|remains?|excepted|excluded|(?<!dont |not )needs? (?:the|my|our|it|this|that)(?!.* off\\b)|" <>
-           "with (?:the|my|our) .*\\bon$"
-  @goes_on "still (?!on\\b|running\\b)|(?<!is |are |still )on$|(?:turn|switch|put) on\\b"
+           "with (?:the|my|our) .*\\bon$|#{@may_not} (?:go|(?:be|get)(?: turned| switched)?) off"
+  @goes_on "still (?!on\\b|running\\b)|(?<!is |are |still |nt be |not be )on$|(?:turn|switch|put) on\\b"
   @stays_on ~r/\b(?:#{@stays})\b|^(?!.*\boff\b).*\b(?:#{@goes_on})/
   @it_off ~r/\b(?:it|them|that) off\b/
 
