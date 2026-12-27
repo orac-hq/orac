@@ -62,8 +62,9 @@ final class SearchTests: MadeUpWayTests {
     let way = way()
     way.wake()
     try await untilOpen(home.house, in: way)
+    let asked = home.orac.asked.count
     way.showList()
-    try await until("the app asks") { home.orac.asked.contains("/app/house") }
+    try await until("the app asks") { home.orac.asked.count > asked }
     way.choose(home.house)
     try await aWhile()
     XCTAssertEqual(way.found, [])
