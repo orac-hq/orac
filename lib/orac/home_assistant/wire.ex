@@ -7,6 +7,7 @@ defmodule Orac.HomeAssistant.Wire do
   """
 
   alias Orac.HomeAssistant
+  alias Orac.OneLine
 
   # The three lists of what Home Assistant has, each with its name there.
   @lists %{areas: "area_registry", devices: "device_registry", entities: "entity_registry"}
@@ -241,7 +242,7 @@ defmodule Orac.HomeAssistant.Wire do
   def in_one_line(text) do
     text
     |> String.slice(0, @longest)
-    |> String.replace(~r/[\p{Cc}\x{2028}\x{2029}]/u, " ")
+    |> OneLine.of()
     |> String.split()
     |> Enum.join(" ")
   end

@@ -6,6 +6,8 @@ defmodule Orac.House.TypedText do
   does. It does not show how long the text is either. Only the message to Home Assistant has the text itself.
   """
 
+  alias Orac.OneLine
+
   @longest 100
 
   @enforce_keys [:text]
@@ -26,7 +28,7 @@ defmodule Orac.House.TypedText do
   """
   @spec new(String.t()) :: {:ok, t()} | {:error, :empty | :too_long}
   def new(text) do
-    text = text |> String.split(~r/[\p{Cc}\x{2028}\x{2029}]+/u, trim: true) |> Enum.join(" ")
+    text = OneLine.of(text)
 
     cond do
       String.trim(text) == "" -> {:error, :empty}

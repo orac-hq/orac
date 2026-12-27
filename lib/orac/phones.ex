@@ -23,6 +23,7 @@ defmodule Orac.Phones do
   """
 
   alias Orac.Editor
+  alias Orac.OneLine
   alias Orac.Phones.{Server, Signed}
 
   @typedoc "A phone on the list. An administrator has given it the name. `came` says since when Orac trusts it."
@@ -50,7 +51,7 @@ defmodule Orac.Phones do
   def code(%{administrator?: true}, name, server) do
     name = String.trim(name)
 
-    if String.length(name) in 1..50 and not (name =~ ~r/[\p{Cc}\x{2028}\x{2029}]/u),
+    if String.length(name) in 1..50 and OneLine.one?(name),
       do: {:ok, Server.code(server, name)},
       else: {:error, :name}
   end
