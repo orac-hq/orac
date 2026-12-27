@@ -357,24 +357,42 @@ defmodule Orac.Alarms.Home do
           {:ok, %{home: t(), rings: Alarm.t() | nil, two: [Alarm.t()]}}
           | {:error, :elsewhere | :not_kept}
   def put(new, gone, left, home) do
-    new = one_for_each_time(new, home)
-    first = List.first(new)
-    covers = fn alarms, other -> Enum.find(alarms, &covers?(&1, other, home)) end
-    {covered, others} = Enum.split_with(home.alarms -- gone, &covers.(new, &1))
-    there = for alarm <- new, other = covers.(others, alarm), into: %{}, do: {alarm, other}
-
-    two =
-      for alarm <- new,
-          is_map_key(there, alarm) or Enum.any?(covered, &covers?(alarm, &1, home)),
-          do: alarm
+    beside = beside(new, home.alarms -- gone, home)
 
     with true <- theirs?(gone, home),
-         {:ok, now} <- write(gone ++ covered, left ++ (new -- Map.keys(there)), home) do
-      {:ok, %{home: now, rings: Map.get(there, first, first), two: two}}
+         {:ok, now} <- write(gone ++ beside.goes, left ++ beside.comes, home) do
+      {:ok, %{home: now, rings: beside.rings, two: beside.two}}
     else
       false -> {:error, :elsewhere}
       not_kept -> not_kept
     end
+  end
+
+  @doc """
+  What becomes of new alarms beside `others` that are there. Of two in one place that ring at the same time, only one stays.
+
+  `goes` are the others that a new one covers (`covers?/3`), and `comes` are the new ones that no other one covers. `rings` and `two` are
+  those of `put/4`.
+  """
+  @spec beside(new :: [Alarm.t()], others :: [Alarm.t()], t()) :: %{
+          goes: [Alarm.t()],
+          comes: [Alarm.t()],
+          rings: Alarm.t() | nil,
+          two: [Alarm.t()]
+        }
+  def beside(new, others, home) do
+    new = one_for_each_time(new, home)
+    first = List.first(new)
+    covers = fn alarms, other -> Enum.find(alarms, &covers?(&1, other, home)) end
+    {goes, stay} = Enum.split_with(others, &covers.(new, &1))
+    there = for alarm <- new, other = covers.(stay, alarm), into: %{}, do: {alarm, other}
+
+    two =
+      for alarm <- new,
+          is_map_key(there, alarm) or Enum.any?(goes, &covers?(alarm, &1, home)),
+          do: alarm
+
+    %{goes: goes, comes: new -- Map.keys(there), rings: Map.get(there, first, first), two: two}
   end
 
   defp one_for_each_time(alarms, home) do
