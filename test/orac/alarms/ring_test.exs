@@ -264,6 +264,24 @@ defmodule Orac.Alarms.RingTest do
     refute Ring.early?(%{new() | rang: @seven}, minutes(-1))
   end
 
+  test "success: of two on one device, the one that can still ring counts, then the one that is not over, then the later one" do
+    rang = %{new() | id: "b", rang: @seven, due: minutes(5)}
+    over = %{rang | id: "c", over?: true, due: minutes(10)}
+    later = %{new() | id: "d", due: minutes(1)}
+
+    for {one, another, counts} <- [{new(), rang, new()}, {rang, over, rang}, {new(), later, later}],
+        two <- [[one, another], [another, one]] do
+      rings = Enum.reduce(two, %{}, &Ring.put(&2, &1, minutes(20)))
+      assert {two, rings} == {two, %{"puck" => counts}}
+    end
+
+    # One that never rang does not take the place of the next one.
+    missed = Ring.missed(new(), :away)
+
+    assert %{"puck" => later} |> Ring.put(missed, minutes(70)) ==
+             %{"puck" => later, {:missed, "puck"} => missed}
+  end
+
   test "success: one that still waits for its device is an alarm that a person can take away" do
     assert Ring.late?(new())
     refute Ring.late?(%{new() | rang: @seven})

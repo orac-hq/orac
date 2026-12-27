@@ -69,6 +69,19 @@ defmodule Orac.Alarms.Ring do
   def key(%{missed: nil, device: device}), do: device
   def key(%{device: device}), do: {:missed, device}
 
+  @doc """
+  Puts a ring to the others. Two alarms of one device can come at the same time, and it rings once. One that can still ring goes before one
+  that has rung, and one that is over comes last. Of two such, the later one counts, because it can still ring for longer.
+  """
+  @spec put(%{key() => t()}, t(), now :: DateTime.t()) :: %{key() => t()}
+  def put(rings, ring, now) do
+    later = &Enum.max_by([ring, &1], fn one -> order(one, now) end)
+    Map.update(rings, key(ring), ring, later)
+  end
+
+  defp order(%{due: due, over?: over?} = ring, now),
+    do: {late?(ring) and can_still?(due, now), not over?, DateTime.to_unix(due, :microsecond)}
+
   @doc "The states as Home Assistant gives them, by entity ID."
   @spec states([map()]) :: states()
   def states(list), do: Map.new(list, &{&1["entity_id"], &1})
