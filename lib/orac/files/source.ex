@@ -172,13 +172,15 @@ defmodule Orac.Files.Source do
     with :ok <- readable(parts, text),
          {:ok, path} <- slugs(folders ++ [name]),
          {folder, place} = folder(Enum.drop(path, -1)),
-         {kind, id, wrong} <- about(kind, folder, place, List.last(path)) do
+         {kind, id, wrong} <- about(kind, folder, place, List.last(path)),
+         {id, place_id} = {Enum.join(id, "/"), Enum.join(place, "/")},
+         :ok <- allowed(id, place_id) do
       {location, file} = in_location(parts)
 
       source = %__MODULE__{
         kind: kind,
-        id: Enum.join(id, "/"),
-        folder: Enum.join(place, "/"),
+        id: id,
+        folder: place_id,
         folders: Enum.take(folders, length(place)),
         name: name,
         location: location,
@@ -238,9 +240,6 @@ defmodule Orac.Files.Source do
   defp about(kind, :room, [_house, room] = place, room) when kind in [:room, :panel],
     do: {kind, place, nil}
 
-  defp about(kind, _folder, [_house, _room], "off") when kind in [:device, :activity, :panel],
-    do: {:error, "Off is the tile that turns the room off, so give this file another name"}
-
   defp about(kind, folder, place, name)
        when kind in [:device, :panel] and folder in [:room, :anywhere],
        do: {kind, place ++ [name], nil}
@@ -252,6 +251,12 @@ defmodule Orac.Files.Source do
     do: {kind, place ++ [name], goes(kind, folder, place, name)}
 
   defp about(kind, folder, place, name), do: {:error, goes(kind, folder, place, name)}
+
+  defp allowed(id, place) do
+    if id == Word.off(place),
+      do: {:error, "Off is the tile that turns the room off, so give this file another name"},
+      else: :ok
+  end
 
   # Where a file goes that Orac does not look for in this folder.
   defp goes(_kind, folder, _place, _name) when folder in [:meta, :types],

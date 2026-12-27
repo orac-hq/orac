@@ -276,7 +276,6 @@ defmodule Orac.House.Plan do
     activities = activities(place, tiles, sound, things)
     devices = devices(place, here, things, on_off ++ cameras)
     panel = Panel.room(place.rows, place.standard, ids(tiles) ++ ids(devices))
-    lights = place.id <> "/lights"
     hubs = hubs(place, here)
 
     %__MODULE__{
@@ -308,7 +307,7 @@ defmodule Orac.House.Plan do
       tiles: in_order(tiles, panel),
       activities: activities,
       devices: in_order(devices, panel),
-      lights: if(lights in ids(devices), do: lights),
+      lights: if(place.lights in ids(devices), do: place.lights),
       level: sound && sound.player,
       panel: panel
     }

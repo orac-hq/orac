@@ -102,6 +102,8 @@ defmodule Orac.Files.SourceTest do
          "anywhere/activities/watch.activity: " <> @no_activity},
         {"home/loft/activities/off.activity",
          "loft/activities/off.activity: Off is the tile that turns the room off, so give this file another name"},
+        {"home/loft/activities/off.device",
+         "loft/activities/off.device: Off is the tile that turns the room off, so give this file another name"},
         {"home/blankets.orac",
          "blankets.orac: put this file beside its device or its activity, or into the folder of its room"},
         {"home/loft/attic.room", "loft/attic.room: call this file loft.room, as its folder"},

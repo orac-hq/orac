@@ -318,7 +318,7 @@ defmodule Orac.Files.Activity do
   defp key(%{lost?: true}, _word, _text), do: :lost
 
   defp key(_room, word, text) do
-    if Word.plain(word) == "off",
+    if Word.off?(word),
       do: {:ok, :power_off},
       else: {:error, "#{text} is a room, and a room only goes off, like this: - #{text}: Off"}
   end

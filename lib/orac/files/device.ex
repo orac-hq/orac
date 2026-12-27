@@ -384,7 +384,7 @@ defmodule Orac.Files.Device do
 
     for {folder, devices} <- Enum.group_by(devices, & &1.folder),
         folder =~ "/",
-        id = folder <> "/lights",
+        id = Word.lights(folder),
         id not in taken,
         lights = for(%{show?: true} = one <- devices, is?(one, "light"), do: one.id),
         lights != [] or Enum.any?(devices, &match?(%{lost?: true}, &1)) do

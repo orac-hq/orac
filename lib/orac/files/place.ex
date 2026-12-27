@@ -9,7 +9,8 @@ defmodule Orac.Files.Place do
   - `show?`: whether a person sees the room and the things in it. A group can still have one of them, if it names it.
   - `home_assistant`: the address of the Home Assistant of a house, or `nil` when no file says it.
   - `devices` and `activities`: what is in the room, or what is for the whole house. The devices are in the order of a
-    standard panel. All the lights of a room are a group with the id `lights`.
+    standard panel.
+  - `lights`: the id of the group `Lights`, or `nil` where there is none. In a room, it has all the lights there.
   - `off`: the id of the tile that turns the room off, or `nil` where there is nothing to turn off.
   - `rows` and `standard`: the rows of its panel, and the standard ones, for `Orac.House.Panel.new/3`.
   """
@@ -23,6 +24,7 @@ defmodule Orac.Files.Place do
     :name,
     :area,
     :home_assistant,
+    :lights,
     :off,
     show?: true,
     prefixes: [],
@@ -41,6 +43,7 @@ defmodule Orac.Files.Place do
           prefixes: [String.t()],
           show?: boolean(),
           home_assistant: String.t() | nil,
+          lights: String.t() | nil,
           off: String.t() | nil,
           rooms: [t()],
           devices: [Device.t()],
@@ -73,9 +76,8 @@ defmodule Orac.Files.Place do
   @spec furnish(t(), [Device.t()], [Activity.t()]) :: t()
   def furnish(room, devices, activities) do
     room = fill(room, devices, activities)
-    off = if goes_off?(room), do: room.id <> "/off"
-    lights = for %{id: id} <- room.devices, id == room.id <> "/lights", do: id
-    first = ids(room.activities) ++ List.wrap(off) ++ lights
+    off = if goes_off?(room), do: Word.off(room.id)
+    first = ids(room.activities) ++ List.wrap(off) ++ List.wrap(room.lights)
     %{room | off: off, standard: [tiles(first), [:rest]]}
   end
 
@@ -89,7 +91,9 @@ defmodule Orac.Files.Place do
 
   defp fill(place, devices, activities) do
     devices = Enum.sort_by(devices, &{order(&1), Word.plain(&1.name)})
-    %{place | devices: devices, activities: Enum.sort_by(activities, &Word.plain(&1.name))}
+    activities = Enum.sort_by(activities, &Word.plain(&1.name))
+    lights = Enum.find(ids(devices), &(&1 == Word.lights(place.id)))
+    %{place | devices: devices, activities: activities, lights: lights}
   end
 
   defp order(device) do
@@ -135,7 +139,7 @@ defmodule Orac.Files.Place do
 
     off =
       if place.off || could_go_off?(place, here),
-        do: [{"Off", {:tile, place.id <> "/off", nil}}],
+        do: [{"Off", {:tile, Word.off(place.id), nil}}],
         else: []
 
     of_others =

@@ -245,13 +245,11 @@ defmodule Orac.Files do
 
   defp rooms_with_no_off(steps, whole, things, folder) do
     for {{text, word}, line} <- steps || [],
-        Word.plain(word) == "off",
+        Word.off?(word),
         {:ok, %Place{off: nil} = room} <- [Index.find(things, text, folder)],
         room in whole do
-      lights = room.id <> "/lights"
-
-      if Enum.any?(room.devices, &(&1.id == lights)) do
-        path = Index.path(lights, folder)
+      if room.lights do
+        path = Index.path(room.lights, folder)
         said = "#{text} has no Off, so name its lights, like this: - #{path}: Off"
         {line, {said, {:word, text, path}}}
       else

@@ -10,7 +10,9 @@ defmodule Orac.Files.Word do
   @capitals ~w(tv dvd pc)
 
   # In each room, the tile that turns it off and the group with its lights have these names.
-  @kept ["off", "lights"]
+  @off "off"
+  @lights "lights"
+  @kept [@off, @lights]
 
   @doc "The word as Orac compares it, eg `\"hdmi 1\"` for `\"HDMI  1\"`."
   @spec plain(String.t()) :: String.t()
@@ -117,6 +119,18 @@ defmodule Orac.Files.Word do
   @doc "The names that Orac keeps for itself in each room, as parts of an id."
   @spec kept() :: [String.t()]
   def kept, do: @kept
+
+  @doc "The id of the tile that turns this room off. A house has no such tile, so it is `nil` there."
+  @spec off(place :: String.t()) :: String.t() | nil
+  def off(place), do: if(place =~ "/", do: "#{place}/#{@off}")
+
+  @doc "Whether a person means the Off of a room with this word."
+  @spec off?(String.t()) :: boolean()
+  def off?(word), do: plain(word) == @off
+
+  @doc "The id of the group with all the lights of this room."
+  @spec lights(place :: String.t()) :: String.t()
+  def lights(place), do: "#{place}/#{@lights}"
 
   @doc """
   Whether Orac makes such a name itself, and so in English: `Off`, `Lights`, the `Home` of a house that nobody has named, or eg

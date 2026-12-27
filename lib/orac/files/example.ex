@@ -87,7 +87,7 @@ defmodule Orac.Files.Example do
   defp new({:activity, id}, _sources, %{id: id, rooms: rooms}) do
     steps =
       for %{show?: true} = room <- rooms,
-          off <- [room.off && room.id, lights(room)],
+          off <- [room.off && room.id, room.lights],
           off != nil do
         "  - " <> Text.line(String.replace_prefix(off, id <> "/", ""), "Off")
       end
@@ -191,9 +191,6 @@ defmodule Orac.Files.Example do
   end
 
   # ---- An activity
-
-  defp lights(%{id: room, devices: devices}),
-    do: Enum.find_value(devices, &if(&1.id == room <> "/lights", do: &1.id))
 
   defp activity(room, devices) do
     player = Enum.find(devices, &(Device.is?(&1, "player") and :remote in &1.type.blocks))
