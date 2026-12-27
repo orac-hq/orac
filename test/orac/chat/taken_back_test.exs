@@ -42,6 +42,7 @@ defmodule Orac.Chat.TakenBackTest do
             {timer_call("stop"), {:timer, {:alike, [@timer, @timer]}}},
             {@milk, {:listed, change(added: ["Milk"])}},
             {@milk, {:listed, change(failed: ["Milk"])}},
+            {@milk, {:list, {:error, :perhaps_not_changed}}},
             {list(%{"take_off" => ["Milk"]}), {:listed, change(not_there: ["Milk"])}}
           ] do
         did = [{call(call), outcome}]

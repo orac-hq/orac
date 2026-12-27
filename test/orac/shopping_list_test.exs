@@ -132,6 +132,13 @@ defmodule Orac.ShoppingListTest do
     refute_received {"add_item", _nothing}
   end
 
+  # A change can be on the list by the time at which nobody waits for its answer any more.
+  test "failure: when Home Assistant hangs, nobody knows what came of a change" do
+    assert ShoppingList.no_answer(["tea"], []) == {:error, :perhaps_not_changed}
+    assert ShoppingList.no_answer([], ["bread"]) == {:error, :perhaps_not_changed}
+    assert ShoppingList.no_answer([], []) == {:error, :no_answer}
+  end
+
   # The words of Home Assistant can name the thing.
   test "failure: what Home Assistant refuses has its name there, and not in the log" do
     refused = {:error, "Unable to add tea"}

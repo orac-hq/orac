@@ -273,6 +273,16 @@ defmodule Orac.Chat.AloudTest do
                ["Ceiling on.", "Took Milk and 6 eggs off the list."]
     end
 
+    test "failure: when nobody knows what came of several changes, it says so once", %{
+      rooms: rooms
+    } do
+      {call, _outcome} = list([])
+      not_known = {call, {:list, {:error, :perhaps_not_changed}}}
+
+      assert says([list(added: ["milk"]), not_known, not_known], rooms) ==
+               ["Added milk to the list.", "The shopping list may not have changed."]
+    end
+
     # The person said it in other words, or it is not there. Only Claude can tell.
     test "failure: with a name that is not on the list, Claude goes on", %{rooms: rooms} do
       list = list(taken_off: ["Milk"], not_there: ["eggs"], still_on: ["6 eggs"])
@@ -419,6 +429,7 @@ defmodule Orac.Chat.AloudTest do
           @done,
           {:pushed, :changing},
           {:refused, :no_answer},
+          {:list, {:error, :perhaps_not_changed}},
           not_taken("Ceiling"),
           :said_no,
           :no_answer

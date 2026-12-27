@@ -1010,9 +1010,8 @@ defmodule Orac.ChatTest do
     end
 
     # It can be on the list by then.
-    test "failure: after ten seconds with no answer, or a stop, nobody knows what is on it", %{
-      chat: chat
-    } do
+    test "failure: after ten seconds with no answer, or a stop, nobody knows whether it has changed",
+         %{chat: chat} do
       :ok = Chat.say(chat, "Put milk on the shopping list", nil)
       calls(asked(), [list(%{"add" => ["milk"]})])
       gives_list([])
@@ -1023,8 +1022,7 @@ defmodule Orac.ChatTest do
       claude = asked()
       assert [%{is_error: true, content: unknown}] = results(claude)
 
-      assert unknown =~
-               "The shopping list does not answer now, so the app does not know what is on it."
+      assert unknown =~ "The shopping list may not have changed."
 
       calls(claude, [list(%{"add" => ["milk"]})])
       gives_list([])

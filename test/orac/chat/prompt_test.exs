@@ -15,6 +15,9 @@ defmodule Orac.Chat.PromptTest do
     not_set_up: 0
   }
 
+  # All that can go wrong with the shopping list.
+  @no_list [:none, :no_answer, :perhaps_not_changed]
+
   # All that can go wrong with a timer.
   @no_timer [
     :cannot,
@@ -124,7 +127,7 @@ defmodule Orac.Chat.PromptTest do
         look = result({:rooms, rooms}, medium)
         no_weather = for why <- [:none, :no_answer], do: result({:weather, {:error, why}}, medium)
         no_search = result({:searched, {:error, :other}}, medium)
-        no_list = for why <- [:none, :no_answer], do: result({:list, {:error, why}}, medium)
+        no_list = for why <- @no_list, do: result({:list, {:error, why}}, medium)
         no_timer = for why <- @no_timer, do: result({:timer, {:error, why}}, medium)
         no_alarm = for why <- @no_alarm, do: result({:alarm, {:error, why}}, medium)
         [%{text: house}, _hello] = Prompt.message("Hello", rooms, {medium, nil}, @moment)
@@ -452,6 +455,8 @@ defmodule Orac.Chat.PromptTest do
       for {outcome, words} <- [
             {{:list, {:error, :none}}, "This home has no shopping list yet."},
             {{:list, {:error, :no_answer}}, "The shopping list does not answer now"},
+            {{:list, {:error, :perhaps_not_changed}},
+             ~s(Tell the person this in your own words: "The shopping list may not have changed.")},
             {{:listed, change(failed: ["tea"])}, ~s(This did not work for: ["tea"].)},
             {{:limit, :things, 100},
              "The list did not change. One message of the person can change 100 things at most."}

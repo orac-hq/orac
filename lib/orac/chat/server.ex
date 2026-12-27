@@ -979,7 +979,10 @@ defmodule Orac.Chat.Server do
   end
 
   defp no_answer(%{act: :weather}), do: {:weather, {:error, :no_answer}}
-  defp no_answer(%{act: :list}), do: {:list, {:error, :no_answer}}
+
+  defp no_answer(%{act: :list, add: add, take_off: take_off}),
+    do: {:list, ShoppingList.no_answer(add, take_off)}
+
   defp no_answer(%{act: :timer, timer: wish}), do: {:timer, Timers.no_answer(wish)}
   defp no_answer(%{act: :alarm, alarm: wish}), do: {:alarm, Alarms.no_answer(wish)}
 

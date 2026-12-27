@@ -581,10 +581,21 @@ defmodule Orac.VoiceTest do
       refute_received {:asked, _claude, _request}
     end
 
+    # The milk can be on it by then.
     @tag :capture_log
-    test "failure: with no answer in four seconds, Claude says so", context do
+    test "failure: with no answer in four seconds, nobody knows whether it has changed", context do
       hear(context, "Put milk on the shopping list")
       calls(asked(), [list(%{"add" => ["milk"]})])
+      asked_home_assistant()
+      let_pass(context.chat, 4_000)
+      assert heard() == {:says, "The shopping list may not have changed."}
+      refute_received {:asked, _claude, _request}
+    end
+
+    @tag :capture_log
+    test "failure: with no answer about what is on it, Claude says so", context do
+      hear(context, "What is on the shopping list?")
+      calls(asked(), [list()])
       asked_home_assistant()
       let_pass(context.chat, 4_000)
       claude = asked()
@@ -3590,6 +3601,18 @@ defmodule Orac.VoiceTest do
       answers(asked(), "How much?")
 
       assert heard() == {:says, @not_set <> " The timer may not have started. How much?"}
+    end
+
+    # The milk can be on it by then too.
+    test "success: nobody knows of a change of the shopping list that was on its way", context do
+      speaker = speak(context, "Put milk on the shopping list")
+      calls(asked(), [list(%{"add" => ["milk"]})])
+      asked_home_assistant()
+      hang_up(speaker)
+
+      hear(context, "Louder")
+      answers(asked(), "How much?")
+      assert heard() == {:says, "The shopping list may not have changed. How much?"}
     end
 
     @tag voice_devices: [@voice_device, %{@another | room: "home/the-barn"}],

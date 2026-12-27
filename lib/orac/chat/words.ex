@@ -170,6 +170,10 @@ defmodule Orac.Chat.Words do
   def place(%{room: room, device: nil}), do: room
   def place(%{room: room, device: device}), do: "#{room}, #{device}"
 
+  @doc "What the app says when nobody knows what came of a change of the shopping list."
+  @spec perhaps_not_listed() :: String.t()
+  def perhaps_not_listed, do: "The shopping list may not have changed."
+
   @doc "What became of the shopping list, eg `\"Added milk and eggs\"`, and whether that worked. A page has a line for each."
   @spec listed(ShoppingList.change()) :: [{String.t(), :ok | :failed}]
   def listed(%{added: added, taken_off: taken_off, failed: failed}) do

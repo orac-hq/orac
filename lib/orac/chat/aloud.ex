@@ -27,6 +27,9 @@ defmodule Orac.Chat.Aloud do
   another way, or it says why this does not work.
   """
   @spec knows?(Prompt.outcome()) :: boolean()
+  # It says that nobody knows.
+  def knows?({:list, {:error, :perhaps_not_changed}}), do: true
+
   def knows?({kind, _what_claude_asked_for})
       when kind in [:rooms, :room, :weather, :list, :wrong],
       do: false
@@ -111,13 +114,21 @@ defmodule Orac.Chat.Aloud do
   defp on_the_list(did) do
     all = fn what -> for {_call, {:listed, change}} <- did, name <- change[what], do: name end
 
-    for {[_ | _] = names, before, behind} <- [
-          {all.(:added), "Added", " to the list"},
-          {all.(:taken_off), "Took", " off the list"},
-          {all.(:there) -- all.(:added), "On the list already:", ""},
-          {all.(:failed), "The list did not take", ""}
-        ],
-        do: "#{before} #{Words.names(names)}#{behind}."
+    listed =
+      for {[_ | _] = names, before, behind} <- [
+            {all.(:added), "Added", " to the list"},
+            {all.(:taken_off), "Took", " off the list"},
+            {all.(:there) -- all.(:added), "On the list already:", ""},
+            {all.(:failed), "The list did not take", ""}
+          ],
+          do: "#{before} #{Words.names(names)}#{behind}."
+
+    not_known =
+      for {_call, {:list, {:error, :perhaps_not_changed}}} <- did,
+          uniq: true,
+          do: Words.perhaps_not_listed()
+
+    listed ++ not_known
   end
 
   # One question brought them all.

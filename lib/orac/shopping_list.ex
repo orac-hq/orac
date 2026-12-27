@@ -35,8 +35,11 @@ defmodule Orac.ShoppingList do
           failed: [String.t()]
         }
 
-  @typedoc "`:none` is a house with no shopping list, and `:no_answer` is one that does not answer now."
-  @type trouble :: :none | :no_answer
+  @typedoc """
+  `:none` is a house with no shopping list, and `:no_answer` is one that does not answer now, so nothing has changed. With
+  `:perhaps_not_changed`, nobody knows what came of a change (`no_answer/2`).
+  """
+  @type trouble :: :none | :no_answer | :perhaps_not_changed
 
   @doc "The things on the list. `ask` sends one question, as `Orac.HomeAssistant.ask/2` does."
   @spec read(HomeAssistant.Registry.ask()) :: {:ok, [String.t()]} | {:error, trouble()}
@@ -73,6 +76,11 @@ defmodule Orac.ShoppingList do
        }}
     end
   end
+
+  @doc "What to say of these calls when nobody knows what came of them, because Home Assistant hangs."
+  @spec no_answer(add :: [String.t()], take_off :: [String.t()]) :: {:error, trouble()}
+  def no_answer([], []), do: {:error, :no_answer}
+  def no_answer(_add, _take_off), do: {:error, :perhaps_not_changed}
 
   defp log(0, 0), do: :ok
 

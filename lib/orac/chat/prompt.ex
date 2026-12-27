@@ -31,7 +31,7 @@ defmodule Orac.Chat.Prompt do
   - `{:searched, found}`: it asked the web, and this is what `Orac.Chat.Search.ask/5` gave.
   - `:search_comes`: it asked the web by voice. The app does that when Claude is done.
   - `{:list, list}`: it asked what is on the shopping list, and this is what `Orac.ShoppingList.read/1` gave. It is also the
-    trouble when a change of the list did not work at all.
+    trouble when a change of the list did not work at all, or when nobody knows what came of it.
   - `{:listed, change}`: it changed the shopping list, and this is what `Orac.ShoppingList.change/3` gave.
   - `{:timer, result}`: it did something with a timer, and this is what `Orac.Timers.carry_out/3` gave.
   - `{:alarm, result}`: it did something with an alarm, and this is what `Orac.Alarms.carry_out/3` gave.
@@ -1129,6 +1129,11 @@ defmodule Orac.Chat.Prompt do
     pages = for %{site: site, title: title} <- sources, do: in_order(site: site, title: title)
     Jason.encode!(in_order(answer: answer, sources: pages))
   end
+
+  defp words({:list, {:error, :perhaps_not_changed}}, words, _time),
+    do:
+      "#{words.told}: #{in_quotes([Words.perhaps_not_listed()])} They can say it again later, because nothing comes on the " <>
+        "list twice."
 
   defp words({:list, {:ok, []}}, _words, _time), do: "The shopping list is empty now."
 
