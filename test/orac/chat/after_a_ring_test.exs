@@ -1350,8 +1350,11 @@ defmodule Orac.Chat.AfterARingTest do
   test "success: where Claude would end the alarm, each word counts that can mean more sleep" do
     for text <- [
           "Breakfast can wait ten minutes",
+          "The tea needs a minute",
           "The dog can come in later",
-          "Let the dog sleep"
+          "The post can wait a little longer",
+          "Let the dog sleep",
+          "The snooze was a great idea"
         ] do
       assert {text, wish(text)} == {text, nil}
       assert {text, likely(text)} == {text, :snooze}

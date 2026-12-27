@@ -84,7 +84,7 @@ defmodule Orac.Chat.Order.TimerTest do
   end
 
   # With the name of a stranger, the wrong timer would stop.
-  test "invariant: with no name of the person, the one of Claude goes out" do
+  test "invariant: the timer has the name that the person says, and none that only Claude has" do
     assert {%Call{timer: %{do: :stop, name: nil}}, _orders} =
              take("Stop the timer", stop("Pasta"))
 

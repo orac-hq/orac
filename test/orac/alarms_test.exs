@@ -2190,7 +2190,7 @@ defmodule Orac.AlarmsTest do
       assert {:alarms, [%{each: @weekdays, days: 1}], []} = wish(server, :list)
     end
 
-    test "success: it stops with each word for that", %{server: server} do
+    test "success: a stop takes it away too, and a second one finds nothing", %{server: server} do
       wish(server, :snooze)
       assert wish(server, :stop) == {:stopped, true, nil}
       assert {:nothing_rings, [%{each: @weekdays}]} = wish(server, :stop)
@@ -2872,7 +2872,7 @@ defmodule Orac.AlarmsTest do
       assert wish(server, :list) == {:alarms, [tomorrow()], []}
     end
 
-    test "success: at its device, each word for that takes it away", %{server: server} do
+    test "success: at its device, a stop takes it away too", %{server: server} do
       assert wish(server, :stop) == {:cancelled, [late()], tomorrow(), 0}
     end
 
