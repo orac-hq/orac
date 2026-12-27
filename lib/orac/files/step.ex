@@ -23,6 +23,12 @@ defmodule Orac.Files.Step do
   def take({:delete, path, mark}, folder), do: Folder.delete(folder, path, mark)
   def take({:move, from, to}, folder), do: Folder.move(folder, from, to)
 
+  @doc "Looks whether the file still has the text that the change is for. A new file and a new place are for no text."
+  @spec unchanged(t(), folder :: Path.t()) :: answer()
+  def unchanged({:change, path, _text, mark}, folder), do: Folder.unchanged(folder, path, mark)
+  def unchanged({:delete, path, mark}, folder), do: Folder.unchanged(folder, path, mark)
+  def unchanged(_for_no_text, _folder), do: :ok
+
   @doc "The files that the change is about. One that moves has two paths."
   @spec paths(t()) :: [path :: String.t()]
   def paths({:move, from, to}), do: [from, to]

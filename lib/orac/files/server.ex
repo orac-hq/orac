@@ -168,8 +168,9 @@ defmodule Orac.Files.Server do
     do: GenServer.cast(server, event)
 
   @doc """
-  Changes the folder for a person, one step after the other, up to the first one that does not work. The houses and the
-  mistakes are the new ones when the answer comes. The trouble is one for that person, as `Orac.Files.Step.trouble/1` says it.
+  Changes the folder for a person, one step after the other, up to the first one that does not work. When one of the files has
+  another text by now, Orac takes no step at all. The houses and the mistakes are the new ones when the answer comes. The trouble
+  is one for that person, as `Orac.Files.Step.trouble/1` says it.
   """
   @spec write(GenServer.server(), [Step.t()]) :: :ok | {:error, Step.trouble()}
   def write(server \\ __MODULE__, steps) do
@@ -262,19 +263,21 @@ defmodule Orac.Files.Server do
     {:reply, if(devices, do: {:ok, devices}, else: {:error, :not_known}), state}
   end
 
+  # First a look at all of them. Else an activity could go while its panel stays, because somebody has just changed that one.
   def handle_call({:write, steps}, _from, state) do
-    {answer, files, done} =
-      Enum.reduce_while(steps, {:ok, state.files, []}, fn step, {:ok, files, done} ->
-        answer = if away?(state), do: {:error, :enoent}, else: Step.take(step, state.folder)
-        log(step, answer)
+    looks = for step <- steps, do: {step, unless_away(state, &Step.unchanged(step, &1))}
 
-        if answer == :ok,
-          do: {:cont, {:ok, Step.files(step, files), [step | done]}},
-          else: {:halt, {answer, files, done}}
-      end)
+    case Enum.find(looks, fn {_step, answer} -> answer != :ok end) do
+      nil ->
+        {answer, files, done} = take_steps(steps, state)
+        keep_names(done, state)
+        now = if files == state.files, do: state, else: state |> take(files) |> follow()
+        {:reply, answer, now}
 
-    keep_names(done, state)
-    {:reply, answer, if(files == state.files, do: state, else: state |> take(files) |> follow())}
+      {step, error} ->
+        log(step, error)
+        {:reply, error, state}
+    end
   end
 
   def handle_call({:moved, %{things: [thing | _others]} = move}, _from, state) do
@@ -321,6 +324,21 @@ defmodule Orac.Files.Server do
       true -> now |> follow() |> read()
     end
   end
+
+  # The answer, the files after it, and what is done.
+  defp take_steps(steps, state) do
+    Enum.reduce_while(steps, {:ok, state.files, []}, fn step, {:ok, files, done} ->
+      answer = unless_away(state, &Step.take(step, &1))
+      log(step, answer)
+
+      if answer == :ok,
+        do: {:cont, {:ok, Step.files(step, files), [step | done]}},
+        else: {:halt, {answer, files, done}}
+    end)
+  end
+
+  defp unless_away(state, work),
+    do: if(away?(state), do: {:error, :enoent}, else: work.(state.folder))
 
   # Each step with its answer, and the files after them. What a person saves at the same moment is not in these files yet, so
   # it still needs its two looks.

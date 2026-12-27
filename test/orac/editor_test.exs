@@ -412,6 +412,16 @@ defmodule Orac.EditorTest do
       assert on_the_disk(folder) == @files
     end
 
+    # Orac has not seen that change twice, so the text that it knows is still the old one.
+    test "failure: when somebody has just changed its panel, the activity stays too", context do
+      %{files: files, folder: folder} = context
+      changed = Map.put(@files, "home/Loft/activities/watch.orac", "Up\nOff\n")
+      write(folder, changed)
+      path = "home/Loft/activities/watch.activity"
+      assert Editor.delete(@admin, path, mark(path), files) == {:error, :changed}
+      assert on_the_disk(folder) == changed
+    end
+
     @tag :follows
     test "success: a thing that Home Assistant has gets a new file at once", context do
       %{files: files, folder: folder} = context

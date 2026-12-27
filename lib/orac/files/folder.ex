@@ -125,6 +125,11 @@ defmodule Orac.Files.Folder do
     )
   end
 
+  @doc "Looks whether a file still has the text of this mark."
+  @spec unchanged(Path.t(), path :: String.t(), mark()) :: :ok | {:error, trouble()}
+  def unchanged(folder, path, mark),
+    do: answer(with :ok <- allowed(path), do: folder |> Path.join(path) |> unchanged(mark))
+
   @doc "Writes another text into a file, if the old one still has this mark. The file keeps its owner and its rights."
   @spec change(Path.t(), path :: String.t(), text :: String.t(), mark()) ::
           :ok | {:error, trouble()}

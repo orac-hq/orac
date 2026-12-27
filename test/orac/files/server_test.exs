@@ -228,16 +228,25 @@ defmodule Orac.Files.ServerTest do
           end
 
           assert [%{name: "Lamp"}] = lamps(files)
-
-          assert Server.write(files, [named, {:delete, lamp, "an old mark"}]) ==
-                   {:error, :changed}
-
+          assert Server.write(files, [named, {:create, lamp, text}]) == {:error, :exists}
           assert [%{name: "Big Lamp"}] = lamps(files)
         end)
 
       assert log =~ "Orac left #{lamp} as it is: there is a file with this name already"
       assert log =~ "Orac left #{lamp} as it is: somebody has changed it meanwhile"
       assert log =~ "Orac left ../lamp.device as it is: this is no place for a file of Orac"
+    end
+
+    test "failure: when one of the files has another text by now, Orac takes no step", context do
+      %{files: files, tmp_dir: folder} = context
+      new = {:create, "home/loft/fan.device", "type: light\nentity: switch.fan\n"}
+      lamp = "home/loft/lamp.device"
+
+      for old <- [{:delete, lamp, "an old mark"}, {:change, lamp, "type: tv\n", "an old mark"}] do
+        log = capture_log(fn -> assert Server.write(files, [new, old]) == {:error, :changed} end)
+        assert log =~ "Orac left #{lamp} as it is: somebody has changed it meanwhile"
+        assert File.ls!(Path.join(folder, "home/loft")) == ["lamp.device"]
+      end
     end
 
     # A program of a person can be in the middle of a file while Orac writes another one.
