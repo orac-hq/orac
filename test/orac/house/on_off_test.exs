@@ -1,6 +1,8 @@
 defmodule Orac.House.OnOffTest do
   use Orac.HouseCase, async: true
 
+  import Orac.TestState
+
   alias Orac.House.{Key, Panel, State}
 
   @lamp "home/the-barn/reading-lamp"
@@ -1217,23 +1219,11 @@ defmodule Orac.House.OnOffTest do
     end
   end
 
-  defp hear(state, entity, report) do
-    {[], state} = State.hear(state, entity, report)
-    state
-  end
-
-  defp miss(state, entity) do
-    {[], state} = State.miss(state, entity)
-    state
-  end
-
   # Somebody or something turned it on or off, and it says so.
   defp turns(state, entity, on_or_off \\ "on"),
     do: hear(state, entity, switched(entity, on_or_off))
 
   defp off(entities), do: Map.new(entities, &{&1, switched(&1, "off")})
-
-  defp away, do: %{state: "unavailable", attributes: %{}}
 
   defp give_up(state, entity) do
     {[], state} = State.give_up(state, {:wanted, entity})

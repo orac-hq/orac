@@ -3,6 +3,8 @@ defmodule Orac.House.ApplianceTest do
 
   use Orac.HouseCase, async: true
 
+  import Orac.TestState, only: [miss: 2]
+
   alias Orac.House.{Key, Playing, Room, State, TypedText}
 
   @sound %{"volume_level" => 0.2, "is_volume_muted" => false}
@@ -1564,11 +1566,6 @@ defmodule Orac.House.ApplianceTest do
   # Most reports set nothing off.
   defp hear(house, kind, state, attributes \\ %{}) do
     {[], house} = tell(house, kind, state, attributes)
-    house
-  end
-
-  defp miss(house, entity) do
-    {[], house} = State.miss(house, entity)
     house
   end
 

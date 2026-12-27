@@ -3779,8 +3779,6 @@ defmodule Orac.VoiceTest do
     :ok
   end
 
-  defp away, do: %{state: "unavailable", attributes: %{}}
-
   # Says this in a process of its own, as a connection does, and that one waits then.
   defp speak(context, text, satellite \\ @puck) do
     spawn(fn ->

@@ -1,6 +1,8 @@
 defmodule Orac.House.StateTest do
   use Orac.HouseCase, async: true
 
+  import Orac.TestState
+
   alias Orac.House.{Device, Key, Panel, Plan, Room, State, TypedText}
 
   describe "the room" do
@@ -1576,17 +1578,6 @@ defmodule Orac.House.StateTest do
     |> hear(remote(), hub_report("PowerOff"))
   end
 
-  # Most reports set nothing off.
-  defp hear(state, entity, report) do
-    {[], state} = State.hear(state, entity, report)
-    state
-  end
-
-  defp miss(state, entity) do
-    {[], state} = State.miss(state, entity)
-    state
-  end
-
   # A push that waits, so nothing goes out yet.
   defp pushed(state, tile) do
     {:ok, [], state} = State.push(state, den(), tile)
@@ -1598,8 +1589,6 @@ defmodule Orac.House.StateTest do
     {[], state} = State.give_up(state, remote())
     state
   end
-
-  defp away, do: %{state: "unavailable", attributes: %{}}
 
   defp room(state), do: State.room(state, den())
   defp device(room, id), do: Enum.find(room.devices, &(&1.id == id))

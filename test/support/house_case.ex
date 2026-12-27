@@ -216,6 +216,9 @@ defmodule Orac.HouseCase do
     %{state: on_or_off, attributes: Map.merge(can, says)}
   end
 
+  @doc "What Home Assistant says of a thing while it does not reach it."
+  def away, do: %{state: "unavailable", attributes: %{}}
+
   defp lines(nil), do: ""
   defp lines(text), do: text
 
