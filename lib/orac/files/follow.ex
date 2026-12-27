@@ -155,7 +155,9 @@ defmodule Orac.Files.Follow do
     end
   end
 
-  defp readable?(files),
+  @doc "Whether somebody can read each of these files. If not, `steps/3` and `remember/4` do nothing."
+  @spec readable?(Files.files()) :: boolean()
+  def readable?(files),
     do: Enum.all?(files, fn {_path, text} -> is_binary(text) and String.valid?(text) end)
 
   @doc "Each file in a room whose things are in one other room in Home Assistant."

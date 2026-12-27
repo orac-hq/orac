@@ -440,6 +440,34 @@ defmodule Orac.Files.ServerTest do
       assert on_the_disk(context) == %{"home/attic/attic.room" => "area: Attic\nname: Up There\n"}
     end
 
+    # Home Assistant says only once that somebody has removed a thing.
+    test "success: the file of a removed thing goes as soon as Orac can read all files again",
+         context do
+      files = follow(context, :unreadable)
+      hear(files, [@lamp])
+      write(context.config, "home/attic/notes.device", <<255>>)
+      pass(files, @look + @look_again + @quiet, :unreadable)
+      hear(files, [], @areas, [@lamp.entity])
+      assert is_map_key(on_the_disk(context), "home/loft/lamp.device")
+
+      File.rm!(Path.join(context.config, "home/attic/notes.device"))
+      pass(files, @look + @look_again + @quiet, :unreadable)
+      refute is_map_key(on_the_disk(context), "home/loft/lamp.device")
+    end
+
+    test "success: the file of a removed thing goes as soon as Orac may delete it", context do
+      files = follow(context, :not_deleted)
+      hear(files, [@lamp])
+      loft = Path.join(context.config, "home/loft")
+      read_only(loft)
+      hear(files, [], @areas, [@lamp.entity])
+      assert is_map_key(on_the_disk(context), "home/loft/lamp.device")
+
+      File.chmod!(loft, 0o700)
+      hear(files, [thing("sensor.loft", "Loft", "loft")])
+      refute is_map_key(on_the_disk(context), "home/loft/lamp.device")
+    end
+
     test "success: an area that is there again before Orac is ready keeps its files", context do
       files = follow(context, :again)
       hear(files, [@lamp])
@@ -476,6 +504,22 @@ defmodule Orac.Files.ServerTest do
       hear(files, [lantern])
       assert on_the_disk(context) == first
       assert Server.missing(files) == %{}
+    end
+
+    # A person can write there from another computer.
+    test "invariant: what Orac could not write is there also while nobody can read one of the files",
+         context do
+      File.mkdir_p!(context.config)
+      read_only(context.config)
+      files = follow(context, :still_missing)
+      hear(files, [@lamp])
+      assert Server.missing(files) == @first
+
+      File.chmod!(context.config, 0o700)
+      write(context.config, "notes.device", <<255>>)
+      File.chmod!(context.config, 0o500)
+      pass(files, @look + @look_again + @quiet, :still_missing)
+      assert Server.missing(files) == @first
     end
 
     test "success: who shows what waits for a person hears of each change", context do

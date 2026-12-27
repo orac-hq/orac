@@ -378,10 +378,11 @@ defmodule Orac.Files.Server do
        when memory == nil or inventory == nil or quiet != nil,
        do: state
 
-  # What a person has saved since the last look is not in `files` yet.
+  # What a person has saved since the last look is not in `files` yet. And while nobody can read one of the files, there is no
+  # step. So `missing` and what somebody has removed then stay as they are for the next time.
   defp follow(%{files: files} = state) do
     case Folder.read(state.folder) do
-      {:ok, ^files} -> follow_now(state)
+      {:ok, ^files} -> if Follow.readable?(files), do: follow_now(state), else: state
       {:error, :enoent} when files == %{} -> follow_now(state)
       _another_look_first -> wait(state)
     end
@@ -405,7 +406,10 @@ defmodule Orac.Files.Server do
     if remembered != memory, do: Memory.write(remembered, state.memory_file)
 
     changed? = {files, missing} != {before, state.missing}
-    inventory = %{inventory | removed: []}
+
+    # Home Assistant says only once that somebody has removed a thing. So Orac keeps that until its file is gone.
+    undone? = Enum.any?(failed, &match?({{:delete, _path, _mark}, _error}, &1))
+    inventory = if undone?, do: inventory, else: %{inventory | removed: []}
     state = %{state | inventory: inventory, memory: remembered, missing: missing, failed: failed}
     if changed?, do: take(state, files), else: state
   end
