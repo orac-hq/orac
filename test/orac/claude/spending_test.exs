@@ -5,6 +5,7 @@ defmodule Orac.Claude.SpendingTest do
   import Orac.HouseCase, only: [log_from: 2]
 
   alias Orac.Claude.Spending
+  alias Orac.TestZone
 
   @moduletag :tmp_dir
 
@@ -222,13 +223,8 @@ defmodule Orac.Claude.SpendingTest do
     assert Date.after?(first, last)
   end
 
-  # Erlang reads the time zone when it starts.
-  defp day_in(zone) do
-    ebin = Application.app_dir(:orac, "ebin")
-    code = "IO.write(Orac.Claude.Spending.date())"
-    {day, 0} = System.cmd("elixir", ["-pa", ebin, "-e", code], env: [{"TZ", zone}])
-    Date.from_iso8601!(day)
-  end
+  defp day_in(zone),
+    do: zone |> TestZone.writes("IO.write(Orac.Claude.Spending.date())") |> Date.from_iso8601!()
 
   # A process that asks Claude and waits for the answer, and what the count has said to it.
   defp begins(name) do

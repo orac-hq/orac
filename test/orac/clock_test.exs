@@ -3,13 +3,22 @@ defmodule Orac.ClockTest do
 
   import ExUnit.CaptureLog
 
-  alias Orac.{Clock, TestFolder}
+  alias Orac.{Clock, TestFolder, TestZone}
 
   @noon ~N[2026-02-03 12:00:00]
 
-  test "success: a moment is by the same clock as the time of now" do
-    before = Clock.at(DateTime.utc_now())
-    assert NaiveDateTime.diff(Clock.now(), before) in 0..1
+  # In Nepal, it is five hours and three quarters later than in Greenwich, all year. So a computer that shows the time of Greenwich
+  # cannot be right by chance.
+  test "success: the time of now, and the one of a moment, are by the clock of the house" do
+    code = """
+    ahead = NaiveDateTime.diff(Orac.Clock.now(), NaiveDateTime.utc_now())
+    noon = Orac.Clock.at(~U[2026-02-03 12:00:00Z])
+    moment = Orac.Clock.moment(~N[2026-02-03 17:45:00])
+    IO.write(inspect({round(ahead / 60), noon, moment}))
+    """
+
+    assert TestZone.writes("Asia/Kathmandu", code) ==
+             inspect({345, ~N[2026-02-03 17:45:00], ~U[2026-02-03 12:00:00Z]})
   end
 
   describe "the moment at which the clock shows a time" do
