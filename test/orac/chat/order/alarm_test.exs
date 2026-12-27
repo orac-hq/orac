@@ -478,7 +478,7 @@ defmodule Orac.Chat.Order.AlarmTest do
   end
 
   # What a person puts into a reminder can be the name of a thing.
-  test "invariant: a reminder turns nothing on, and an order beside an alarm does", %{
+  test "invariant: a reminder turns nothing on, and an order in front of an alarm does", %{
     rooms: rooms
   } do
     heater = %{"device" => "home/the-barn/heater", "keys" => ["power_on"]}
@@ -487,13 +487,13 @@ defmodule Orac.Chat.Order.AlarmTest do
     goes? =
       &match?({%Call{}, _orders}, &1 |> Order.read(rooms, @barn, @now) |> Order.take(heater))
 
-    assert goes?.("Wake me at seven and turn on the heater")
     assert goes?.("Turn on the heater, and wake me at seven")
 
     for text <- [
           "Remind me at seven to turn on the heater",
           "Remind me to turn on the heater at seven",
           "Remind me at seven to feed the cat and turn on the heater",
+          "Wake me at seven and turn on the heater",
           "Wake me at seven and remind me to turn on the heater",
           "Turn on the heater and don't wake me"
         ],

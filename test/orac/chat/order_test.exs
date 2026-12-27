@@ -165,7 +165,8 @@ defmodule Orac.Chat.OrderTest do
             "Barn reading lamp on",
             "Barn, reading lamp on",
             "Stop the timer and turn on the reading lamp",
-            "Set a timer for ten minutes and turn on the reading lamp"
+            "Turn on the reading lamp and set a timer for ten minutes",
+            "Set a timer for ten minutes. Turn on the reading lamp."
           ],
           do:
             assert(
@@ -391,6 +392,48 @@ defmodule Orac.Chat.OrderTest do
             {"Turn the lamp up", "brightness_up"}
           ],
           do: assert({text, ("hut/lamp " <> key) in goes(text, rooms, @hut)} == {text, true})
+    end
+
+    # A heater that goes on now is on until seven, and nobody is awake.
+    test "failure: what stands behind an alarm or a timer is for later", %{family: rooms} do
+      for text <- [
+            "Wake me at seven and turn on the heater",
+            "Wake me at seven, then turn on the heater",
+            "Wake me at seven and turn on the heater and the lamp",
+            "Wake me at seven. Turn the heater on then.",
+            "Wake me at seven. Thanks. And turn on the heater.",
+            "Change my alarm to eight and turn on the heater",
+            "Set a timer for ten minutes and then turn on the heater",
+            "Set a timer for ten minutes. Then, heater on.",
+            "Give the timer ten more minutes and turn on the heater",
+            # The first part alone has no time.
+            "Wake me on Friday, at eight, and turn on the heater",
+            "I need the heater on, remind me at six",
+            "I'd like the lamp and the heater on. Remind me at six."
+          ],
+          do: assert({text, starts(text, rooms)} == {text, []})
+    end
+
+    test "success: what stands before it is for now, and so is each new sentence", %{
+      family: rooms
+    } do
+      for text <- [
+            "Turn on the heater and wake me at seven",
+            "Turn on the heater, then set a timer for ten minutes",
+            "Turn on the heater, wake me at seven, and turn on the lamp",
+            "Wake me at seven. Turn on the heater.",
+            "Set a timer for ten minutes. Heater on, then the lamp.",
+            "Cancel my alarm and turn on the heater",
+            "Cancel all alarms and turn on the heater",
+            "No alarm tomorrow, and turn on the heater",
+            "Stop the timer and turn on the heater",
+            "Stop all timers and turn on the heater",
+            "Pause the timer and turn on the heater",
+            "When does my alarm ring? And turn on the heater.",
+            "OK then, turn on the heater",
+            "I need the heater on"
+          ],
+          do: assert({text, starts(text, rooms)} == {text, ["hut/heater"]})
     end
 
     test "success: an activity goes by its verb, and by its name when that is all", %{off: rooms} do
