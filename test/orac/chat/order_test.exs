@@ -302,11 +302,13 @@ defmodule Orac.Chat.OrderTest do
             {"Turn on Tom's heater", ["tom/heater"]},
             {"Turn on the heater in the hut and the kids one",
              ["hut/heater", "hut/heaters", "kids-room/heater"]},
+            {"Turn on the heater in here and mute the kids' music", ["hut/heater"]},
             # A group goes when each thing in it does.
             {"Turn on the heater in the kids room and in the hut",
              ["hut/heater", "hut/heaters", "kids-room/heater"]},
             {"The stairs, lamp on", ["stairs/lamp"]},
             {"Turn the lamp on the stairs on", ["stairs/lamp"]},
+            {"Turn on the heater and the lamp on the stairs", ["hut/heater", "stairs/lamp"]},
             {"Stairs, lamp on", ["stairs/lamp"]},
             # These words say where, with no "in".
             {"Turn the lamp on outside", ["outside/lamp"]},
@@ -326,6 +328,26 @@ defmodule Orac.Chat.OrderTest do
             "Turn on the heater and in the kids room"
           ],
           do: assert({text, starts(text, rooms)} == {text, []})
+    end
+
+    test "success: a group with a lamp in another room is meant by its name only", %{
+      family: rooms
+    } do
+      evening = ["hut/evening-lamps", "hut/lamp", "kids-room/lamp"]
+
+      for {text, starts} <- [
+            {"Turn on the light", ["hut/lamp"]},
+            {"Turn on the lamp", ["hut/lamp"]},
+            {"Turn on the lights in here", ["hut/lamp"]},
+            {"Turn on the evening lamps", evening},
+            {"Turn on all lights", evening ++ ["outside/lamp", "stairs/lamp"]},
+            # The group there has the name `Lights`.
+            {"Turn on the lights on the stairs", ["outside/lamp", "stairs/lamp"]},
+            {"Turn on the light on the stairs", ["stairs/lamp"]},
+            {"Turn on the heater", ["hut/heater"]},
+            {"Turn on the heaters", ["hut/heater", "hut/heaters", "kids-room/heater"]}
+          ],
+          do: assert({text, starts(text, rooms)} == {text, starts})
     end
 
     test "success: an activity goes by its verb, and by its name when that is all", %{off: rooms} do

@@ -288,12 +288,22 @@ defmodule Orac.Chat.Order.Names do
   end
 
   # "The lamp" is one with that word in its name, when there is any. Else it is a light.
-  defp in_room(%{things: things} = room, {name, "lamp"}, many) do
-    lamps = for thing <- things, name == nil and "lamp" in thing.kinds, do: thing
+  defp in_room(room, {name, "lamp"}, many) do
+    lamps =
+      for thing <- room.things,
+          name == nil and "lamp" in thing.kinds and all_there?(thing, room),
+          do: thing
+
     if lamps == [], do: in_room(room, {name, "light"}, many), else: lamps
   end
 
-  defp in_room(%{things: things} = room, {nil, kind} = what, many) do
+  # "The light" is no group with a lamp in another room. Its name is for that lamp too, eg "the lights" for a group `Lights`.
+  defp in_room(room, {nil, kind} = what, many) do
+    things =
+      for thing <- room.things,
+          all_there?(thing, room) or (many != nil and named?(thing, what)),
+          do: thing
+
     {named, others} = Enum.split_with(things, &named?(&1, what))
     alike = Enum.filter(others, &(kind in &1.kinds))
 
@@ -313,6 +323,9 @@ defmodule Orac.Chat.Order.Names do
     found = Enum.filter(things, &(named?(&1, what) and (kind == nil or kind in &1.kinds)))
     with_what_runs(found, room)
   end
+
+  defp all_there?(%{members: members}, room),
+    do: members -- Enum.map(room.things, & &1.id) == []
 
   # "The TV" is also what runs on it.
   defp with_what_runs(found, %{plays: id}) do
