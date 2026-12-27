@@ -83,6 +83,8 @@ defmodule Orac.Cameras.Picture do
     {:noreply, %{look | offer: nil}}
   end
 
+  defp hear({:sign_in_refused, _its_words}, look), do: over(look, "it refused the sign-in")
+
   defp hear({:answer, _sdp} = answer, look) do
     House.Server.looked(look.house, look.entity, :ok)
     tell(look, answer)

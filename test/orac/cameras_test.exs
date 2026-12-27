@@ -169,18 +169,23 @@ defmodule Orac.CamerasTest do
       assert log =~ "no picture of camera.hut_door: the connection for it ended\n"
     end
 
-    test "failure: it is over at once when Orac gets no token for one more connection, and the log says so",
-         context do
-      house = home(context, only_the_link?: true)
+    for {what, token, why} <- [
+          {"Orac gets no token for one more connection", {:error, :no_token},
+           "no connection for it"},
+          {"Home Assistant refuses the sign-in", {:ok, "an old one"}, "it refused the sign-in"}
+        ] do
+      test "failure: it is over at once when #{what}, and the log says so", context do
+        house = home(context, for_a_picture: unquote(token))
 
-      log =
-        capture_log(fn ->
-          {:ok, look} = Cameras.look(@door, @offer, house)
-          assert_receive {:camera, ^look, :over}
-          _rooms = House.rooms(house)
-        end)
+        log =
+          capture_log(fn ->
+            {:ok, look} = Cameras.look(@door, @offer, house)
+            assert_receive {:camera, ^look, :over}
+            _rooms = House.rooms(house)
+          end)
 
-      assert log =~ "no picture of camera.hut_door: no connection for it\n"
+        assert log =~ "no picture of camera.hut_door: #{unquote(why)}\n"
+      end
     end
 
     test "invariant: words that Orac does not know end nothing", context do
@@ -313,9 +318,9 @@ defmodule Orac.CamerasTest do
       plans: fn -> House.Server.plans(test) end,
       url: Server.start(states, :port, Keyword.get(opts, :lists, %{})),
       token: fn ->
-        if opts[:only_the_link?] && self() != Process.whereis(link),
-          do: {:error, :no_token},
-          else: {:ok, Server.token()}
+        if self() == Process.whereis(link),
+          do: {:ok, Server.token()},
+          else: Keyword.get(opts, :for_a_picture, {:ok, Server.token()})
       end,
       clock: fn message, time -> send(tester, {:timer, self(), message, time}) end,
       timing: [connect: 30_000, picture: @silence]

@@ -188,12 +188,12 @@ defmodule Orac.HomeAssistant.Wire do
   @spec of_a_picture(map()) ::
           :sign_in_first
           | :signed_in
+          | {:sign_in_refused, String.t()}
           | {:answer, sdp :: String.t()}
           | {:candidate, map()}
           | {:error, code :: String.t()}
           | :of_no_use
-  def of_a_picture(%{"type" => type} = message) when type in ["auth_required", "auth_ok"],
-    do: read(message)
+  def of_a_picture(%{"type" => "auth_" <> _sign_in} = message), do: read(message)
 
   def of_a_picture(%{"type" => "result", "success" => false} = message),
     do: {:error, code(message["error"])}
