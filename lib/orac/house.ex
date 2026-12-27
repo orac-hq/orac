@@ -12,6 +12,9 @@ defmodule Orac.House do
   calling process gets `{:rooms, rooms}` with every room each time one of them changes. Every
   screen gets the same message, so all the open pages stay in step.
 
+  One word of a person can change a hundred things, eg `Good Night`. For all changes that Home Assistant says at the same moment, a
+  screen gets one message. A message about a key or a push, eg `{:tapped, ref, :taken}`, comes after the rooms with what it has changed.
+
   The rooms come from the files of the house, and a person can change a file while the app runs. So a room, a tile or a
   device can come and go, also while a screen shows it. Its id is the path of its file, eg `"home/kitchen/samsung-tv"`. A
   call with an id that is gone gives `{:error, :unknown_room}`, `{:error, :unknown_tile}` or `{:error, :unknown_device}`.

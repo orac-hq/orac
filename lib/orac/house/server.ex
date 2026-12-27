@@ -25,6 +25,10 @@ defmodule Orac.House.Server do
   While a voice device listens, its room is silent, as `Orac.House.Silence` says. What that needs goes out before anything
   else, eg the sound of a room before its Off.
 
+  To draw all rooms is slow in a house with some hundred things, and one word of a person can bring a hundred messages of Home
+  Assistant. So the rooms are drawn again when all messages that wait here already have come in. What a person does at a screen shows at
+  once.
+
   Nothing goes out that is not on the list of `Orac.HomeAssistant.Allowed`.
   """
 
@@ -142,7 +146,8 @@ defmodule Orac.House.Server do
   # The keys that change the level of a light.
   @levels Key.level()
 
-  # `rooms` has no camera, and `with_cameras` the same rooms with their cameras.
+  # `rooms` has no camera, and `with_cameras` the same rooms with their cameras. While they are `old?`, something has changed since, and
+  # a message to draw them is on its way.
   #
   # `lights` has each light and each plug with an action that has gone out and has no answer yet: `id` tells it from an
   # older one, and `next` is what goes out after it, with those who asked for it.
@@ -170,6 +175,7 @@ defmodule Orac.House.Server do
     house: %State{},
     rooms: [],
     with_cameras: [],
+    old?: false,
     lines: %{},
     lights: %{},
     no_picture: %{},
@@ -303,8 +309,16 @@ defmodule Orac.House.Server do
   end
 
   @impl true
-  def handle_call(:rooms, _from, state), do: {:reply, state.rooms, state}
-  def handle_call(:rooms_with_cameras, _from, state), do: {:reply, state.with_cameras, state}
+  def handle_call(:rooms, _from, state) do
+    state = publish(state)
+    {:reply, state.rooms, state}
+  end
+
+  def handle_call(:rooms_with_cameras, _from, state) do
+    state = publish(state)
+    {:reply, state.with_cameras, state}
+  end
+
   def handle_call(:plans, _from, state), do: {:reply, state.plans, state}
   def handle_call(:known, _from, state), do: {:reply, state.house, state}
 
@@ -330,7 +344,8 @@ defmodule Orac.House.Server do
   def handle_call({:push, room_id, tile_id, said_yes?}, {caller, _tag}, state) do
     with {:ok, plan} <- plan(state, room_id),
          {:ok, actions, house} <- State.push(state.house, plan, tile_id, said_yes?) do
-      {:reply, :ok, perform(state, actions, house, asker(caller, house, plan, tile_id))}
+      state = perform(state, actions, house, asker(caller, house, plan, tile_id))
+      {:reply, :ok, publish(state)}
     else
       {:error, reason} -> {:reply, {:error, reason}, state}
     end
@@ -342,7 +357,7 @@ defmodule Orac.House.Server do
     with nil <- find_hold(state, id),
          {:ok, actions, house} <- find_actions(state, target, key, false) do
       hold_ref = Process.monitor(caller)
-      state = press(state, actions, house, {hold_ref, id})
+      state = state |> press(actions, house, {hold_ref, id}) |> publish()
       {:reply, :ok, take_hold(state, hold_ref, id, List.first(actions))}
     else
       {:error, reason} -> {:reply, {:error, reason}, state}
@@ -355,7 +370,8 @@ defmodule Orac.House.Server do
     case find_actions(state, target, key, said_yes?) do
       {:ok, actions, house} ->
         ref = make_ref()
-        {:reply, {:ok, ref}, press(state, actions, house, {{:tap, ref}, {caller, target, key}})}
+        state = press(state, actions, house, {{:tap, ref}, {caller, target, key}})
+        {:reply, {:ok, ref}, publish(state)}
 
       {:error, reason} ->
         {:reply, {:error, reason}, state}
@@ -395,6 +411,7 @@ defmodule Orac.House.Server do
 
   @impl true
   def handle_info({:home_assistant, event}, state), do: {:noreply, hear(state, event)}
+  def handle_info(:draw, state), do: {:noreply, publish(state)}
 
   def handle_info({:files, houses}, state),
     do: {:noreply, state |> take_house(houses) |> new_plans()}
@@ -467,11 +484,12 @@ defmodule Orac.House.Server do
       Enum.reduce(Map.keys(state.lines), state, &in_line(&2, &1, fn line -> Line.clear(line) end))
 
     # Several actions can have the same asker. The first word is the one that counts.
-    for {asker, action} <- askers(state), match?({{:tap, _ref}, _who}, asker), reduce: [] do
-      told ->
-        if asker not in told, do: say_not_taken(state, asker, action)
-        [asker | told]
-    end
+    taps = for {{{:tap, _ref}, _who}, _action} = tap <- askers(state), do: tap
+
+    state =
+      for {asker, action} <- Enum.uniq_by(taps, &elem(&1, 0)),
+          reduce: state,
+          do: (state -> say_not_taken(state, asker, action))
 
     go_on(%{state | out: [], lights: %{}}, State.link(state.house, link == :up))
   end
@@ -617,7 +635,7 @@ defmodule Orac.House.Server do
     write_down(state, State.since(state.house), State.since(house))
     deadlines = deadlines(state, house)
     state = %{state | house: house, deadlines: deadlines, lines: lines(state, house)}
-    state |> send_all(actions, :nobody) |> look_at_clock() |> publish()
+    state |> send_all(actions, :nobody) |> look_at_clock() |> draw_later()
   end
 
   defp write_down(%{since: nil}, _before, _now), do: :ok
@@ -768,15 +786,11 @@ defmodule Orac.House.Server do
     do: state.clock.({time, remote, id}, lasts)
 
   # Only who tapped a key or sent a text hears that it was taken. A page shows what changes in the room.
-  defp say_taken(state, {{:tap, ref}, {caller, _target, _key}}) do
-    send(caller, {:tapped, ref, :taken})
-    state
-  end
+  defp say_taken(state, {{:tap, ref}, {caller, _target, _key}}),
+    do: say_to(state, caller, {:tapped, ref, :taken})
 
-  defp say_taken(state, {{:text, _ref}, {caller, room_id, :text}}) do
-    send(caller, {:text, room_id, :ok})
-    state
-  end
+  defp say_taken(state, {{:text, _ref}, {caller, room_id, :text}}),
+    do: say_to(state, caller, {:text, room_id, :ok})
 
   defp say_taken(state, _asker), do: state
 
@@ -800,8 +814,15 @@ defmodule Orac.House.Server do
     name = Enum.find_value(state.plans, &Plan.name_of(&1, action))
     key = Key.for_log(what)
     Logger.warning("Not taken: #{key} for #{inspect(target)}, by #{name || "no device"}")
-    send(caller, not_taken(press, target, what, name))
+    state = say_to(state, caller, not_taken(press, target, what, name))
     state |> forget(asker) |> stop(press)
+  end
+
+  # Who hears what became of a key says next how that thing is now. So the rooms come before that word.
+  defp say_to(state, caller, message) do
+    state = publish(state)
+    send(caller, message)
+    state
   end
 
   defp not_taken({:tap, ref}, _target, _key, name), do: {:tapped, ref, {:not_taken, name}}
@@ -929,8 +950,18 @@ defmodule Orac.House.Server do
     %{state | holds: Map.delete(state.holds, hold_ref)}
   end
 
+  # The message comes behind all that wait here already.
+  defp draw_later(%{old?: true} = state), do: state
+
+  defp draw_later(state) do
+    send(self(), :draw)
+    %{state | old?: true}
+  end
+
+  defp publish(%{old?: false} = state), do: state
+
   defp publish(last) do
-    state = look_at_rooms(last)
+    state = look_at_rooms(%{last | old?: false})
     if state.rooms != last.rooms, do: tell(state.topic, state.rooms)
 
     if state.with_cameras != last.with_cameras,

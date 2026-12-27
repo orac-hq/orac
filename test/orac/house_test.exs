@@ -124,6 +124,72 @@ defmodule Orac.HouseTest do
     end
   end
 
+  # One word of a person can change a hundred things.
+  describe "changes that come in together" do
+    @hut "home/the-hut"
+    @lamps for n <- 1..9, do: "light.hut_#{n}"
+
+    setup %{test: test} do
+      files =
+        for "light.hut_" <> n = lamp <- @lamps,
+            into: %{},
+            do: {"home/The Hut/lamp #{n}.device", "type: light\nentity: #{lamp}"}
+
+      house = start_house(test, rooms: plans(files), answers: :by_hand)
+      for lamp <- @lamps, do: say(house, {:state, lamp, switched(lamp, "off")})
+      _rooms = House.rooms(house)
+      :ok = House.subscribe(house)
+      %{house: house}
+    end
+
+    test "success: each screen hears of all of them at once", %{house: house} do
+      together(house, for(lamp <- @lamps, do: {:state, lamp, switched(lamp, "on")}))
+      assert heard() == [for(_lamp <- @lamps, do: :on)]
+    end
+
+    test "invariant: who taps a key hears what it has changed, and then that it was taken", %{
+      house: house
+    } do
+      {:ok, ref} = House.tap({@hut, @hut <> "/lamp-1"}, :power_on, house)
+      [action] = sent()
+      heard()
+      first = {:state, "light.hut_1", switched("light.hut_1", "on")}
+      second = {:state, "light.hut_2", switched("light.hut_2", "on")}
+      together(house, [first, {:done, action}, second])
+      assert [[:on, :off | _others], {^ref, :taken}, [:on, :on | _same]] = heard()
+    end
+
+    test "invariant: what a person does is on each screen when the call is over", %{house: house} do
+      :ok = House.push(@hut, @hut <> "/lamp-1", house)
+      assert [[:changing, :off | _others]] = heard()
+      {:ok, _ref} = House.tap({@hut, @hut <> "/lamp-2"}, :power_on, house)
+      assert [[:changing, :changing, :off | _others]] = heard()
+      :ok = House.press({@hut, @hut <> "/lamp-3"}, :power_on, house)
+      assert [[:changing, :changing, :changing | _others]] = heard()
+    end
+
+    # The house finds all of them at once, because it stood still.
+    defp together(house, events) do
+      :ok = :sys.suspend(house)
+      for event <- events, do: say(house, event)
+      :ok = :sys.resume(house)
+      House.rooms(house)
+    end
+
+    # Everything that this screen has heard, in order. Of the rooms, it is the state of each lamp.
+    defp heard do
+      receive do
+        {:rooms, [_den, %{devices: devices}]} -> [lamps(devices) | heard()]
+        {:tapped, ref, result} -> [{ref, result} | heard()]
+      after
+        0 -> []
+      end
+    end
+
+    defp lamps(devices),
+      do: for(%{id: @hut <> "/lamp-" <> _n, state: state} <- devices, do: state)
+  end
+
   describe "a push" do
     test "success: it starts the activity, and every screen shows it on its way", %{test: test} do
       house = start_house(test)
