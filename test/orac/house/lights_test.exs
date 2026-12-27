@@ -342,7 +342,13 @@ defmodule Orac.House.LightsTest do
       group = tap(house, @evening, :power_on)
       first = tap(house, @ceiling, :brightness_up)
       waits = tap(house, @ceiling, :brightness_up)
-      assert length(sent()) == 3
+
+      assert Enum.map(sent(), & &1.entity) == [
+               "light.barn_reading_lamp",
+               "switch.barn_coffee_machine",
+               "light.barn_ceiling"
+             ]
+
       say(house, :down)
       pass(house, 0)
 
