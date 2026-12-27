@@ -958,6 +958,10 @@ defmodule Orac.Chat.OrderTest do
             "Can you turn everything off and leave the heater on?",
             "Turn everything off, the heater stays on",
             "Turn everything off, the heater not",
+            "Turn everything off, the heater not please",
+            "Turn everything off, but the heater not yet",
+            "Turn everything off, the heater not today, thanks",
+            "Turn everything off, the heater not before ten",
             "Turn everything off, the heater excluded",
             "Turn everything off and ignore the heater",
             "Turn everything off with the heater on",
@@ -968,6 +972,7 @@ defmodule Orac.Chat.OrderTest do
             "Turn on the heater",
             "Is the heater off?",
             "Heater off, but not yet",
+            "Turn the heater off but not yet",
             "Don't turn off the heater",
             "Not the heater"
           ],

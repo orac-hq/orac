@@ -225,11 +225,15 @@ defmodule Orac.Chat.Order do
     (goes_off? and Enum.any?(names, &Names.said?(&1, said))) or named?(others, names)
   end
 
-  # "Turn off the heater without the lamp" names the heater. "Turn everything off, the heater not" names nothing.
+  # Behind a "not", these say nothing of another thing. So the "not" is for the thing in front of it.
+  @at_the_end "(?:(?:yet|today|tonight|though|at all|this time|for now|right now|of course) |#{@beside})*"
+  @the_thing_not ~r/^ ?(?:not )?#{@at_the_end}(?:(?:before|until|till|unless|because|while|when) .*)?$/
+
+  # "Turn off the heater without the lamp" names the heater. "Turn everything off, the heater not yet" names nothing.
   defp up_to_a_not(part) do
     case String.split(part, @a_not, parts: 2) do
       [_all_of_it] -> part
-      [said, behind] -> if behind =~ ~r/^ ?#{@beside}$/, do: "", else: said
+      [said, behind] -> if "#{behind} " =~ @the_thing_not, do: "", else: said
     end
   end
 
