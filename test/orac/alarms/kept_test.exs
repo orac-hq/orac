@@ -32,8 +32,10 @@ defmodule Orac.Alarms.KeptTest do
   end
 
   test "success: one that never rang comes back with the reason" do
+    ring = %Ring{id: "a", device: "puck", due: @since}
+
     for why <- [:away, :cannot, :off, :clock] do
-      rings = %{"puck" => Ring.missed(%Ring{id: "a", device: "puck", due: @since}, why)}
+      rings = %{"puck" => ring, {:missed, "puck"} => Ring.missed(ring, why)}
       assert {[], rings} |> Kept.text() |> Kept.read() == {:ok, {[], rings}, 0}
     end
   end

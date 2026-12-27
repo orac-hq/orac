@@ -7,7 +7,7 @@ defmodule Orac.Alarms.Server do
 
   At the time of an alarm, Home Assistant starts a timer of one second on the voice device. At its end, the device rings as after each
   other timer. `Orac.Alarms.Ring` says what to do when it is away, or when it loses its power. One that never rang stays here until a
-  person has heard of it.
+  person has heard of it. When several on one device never rang, only the last one stays.
 
   When the sound of the device is off, Orac turns it on just before that. It stays on, because the person can want some more minutes.
 
@@ -62,7 +62,7 @@ defmodule Orac.Alarms.Server do
   """
   @type book :: %{
           alarms: [Alarm.t()],
-          rings: %{(device :: String.t()) => Ring.t()},
+          rings: %{Ring.key() => Ring.t()},
           now: DateTime.t(),
           moment: Alarm.moment(),
           at: (DateTime.t() -> NaiveDateTime.t())
@@ -161,7 +161,7 @@ defmodule Orac.Alarms.Server do
 
   def handle_call({:change, gone, new}, _from, state) do
     ids = for %{id: id} <- gone, do: id
-    rings = Map.reject(state.rings, fn {_device, ring} -> ring.id in ids end)
+    rings = Map.reject(state.rings, fn {_key, ring} -> ring.id in ids end)
     if rings != state.rings, do: Logger.info("Somebody has stopped an alarm")
     keep(state, Enum.reject(state.alarms, &(&1.id in ids)) ++ new, rings)
   end
@@ -169,20 +169,20 @@ defmodule Orac.Alarms.Server do
   def handle_call({:stop_ring, device, ids, again}, _from, state) do
     ends? = &(&1.device == device or &1.id in ids)
     left = Enum.reject(state.alarms, &(&1.snooze? and ends?.(&1)))
-    {ending, others} = Map.split_with(state.rings, fn {_device, ring} -> ends?.(ring) end)
+    {ending, others} = Map.split_with(state.rings, fn {_key, ring} -> ends?.(ring) end)
 
     # The wake word can have done it already.
-    if Enum.any?(ending, fn {_device, ring} -> not ring.over? end),
+    if Enum.any?(ending, fn {_key, ring} -> not ring.over? end),
       do: Logger.info("Somebody has stopped an alarm")
 
-    over = Map.new(ending, fn {device, ring} -> {device, %{ring | over?: true}} end)
+    over = Map.new(ending, fn {key, ring} -> {key, %{ring | over?: true}} end)
     keep(state, left ++ List.wrap(again), Map.merge(others, over))
   end
 
   # When it cannot be written down, a new start says it once more.
   @impl true
   def handle_cast({:told, ids}, state) do
-    left = Map.reject(state.rings, fn {_device, ring} -> ring.id in ids end)
+    left = Map.reject(state.rings, fn {_key, ring} -> ring.id in ids end)
     write(%{state | rings: left})
     {:noreply, %{state | rings: left}}
   end
@@ -231,11 +231,11 @@ defmodule Orac.Alarms.Server do
 
     # One that is over stays for a while, because a person can want some more minutes.
     rings =
-      Map.filter(state.rings, fn {_device, ring} ->
+      Map.filter(state.rings, fn {_key, ring} ->
         not ring.over? or ring.missed != nil or Ring.just_now?(ring, now)
       end)
 
-    {early, rings} = Map.split_with(rings, fn {_device, ring} -> early?(ring, now) end)
+    {early, rings} = Map.split_with(rings, fn {_key, ring} -> early?(ring, now) end)
 
     {alarms, rings} =
       Enum.flat_map_reduce(state.alarms, rings, fn alarm, rings ->
@@ -247,7 +247,7 @@ defmodule Orac.Alarms.Server do
       end)
 
     again =
-      for {_device, ring} <- early,
+      for {_key, ring} <- early,
           not Enum.any?(alarms, &rings_then?(&1, ring, state.moment)),
           do: Ring.as_alarm(ring)
 
@@ -289,13 +289,17 @@ defmodule Orac.Alarms.Server do
   defp new_ring(%{device: device, room: room}, due),
     do: %Ring{id: new_id(), device: device, room: room, due: due}
 
-  # Two alarms of one device can come at the same time, and it rings once. One that can still ring goes before one that has rung or that
-  # never will. Of two such, the later one counts, because it can still ring for longer.
-  defp put_ring(rings, %{device: device} = ring, now),
-    do: Map.update(rings, device, ring, &Enum.max_by([ring, &1], fn one -> order(one, now) end))
+  # Two alarms of one device can come at the same time, and it rings once. One that can still ring goes before one that has rung, and one
+  # that is over comes last. Of two such, the later one counts, because it can still ring for longer.
+  defp put_ring(rings, ring, now) do
+    later = &Enum.max_by([ring, &1], fn one -> order(one, now) end)
+    Map.update(rings, Ring.key(ring), ring, later)
+  end
 
-  defp order(%{due: due} = ring, now),
-    do: {Ring.late?(ring) and Ring.can_still?(due, now), DateTime.to_unix(due, :microsecond)}
+  defp order(%{due: due, over?: over?} = ring, now) do
+    can_ring? = Ring.late?(ring) and Ring.can_still?(due, now)
+    {can_ring?, not over?, DateTime.to_unix(due, :microsecond)}
+  end
 
   defp let_ring(state) do
     {over, open} = state.rings |> Map.values() |> Enum.split_with(& &1.over?)
@@ -305,7 +309,8 @@ defmodule Orac.Alarms.Server do
     else
       {devices, states} = there(state)
       rings = over ++ for ring <- open, do: look_at(ring, devices, states, state)
-      %{state | rings: Map.new(rings, &{&1.device, &1})}
+      # One that rings on another device of the room, or that never rang, has another key now.
+      %{state | rings: Enum.reduce(rings, %{}, &put_ring(&2, &1, state.now.()))}
     end
   end
 
@@ -457,7 +462,7 @@ defmodule Orac.Alarms.Server do
     alarms =
       for alarm <- state.alarms, do: alarm |> Alarm.next(state.moment) |> time_until(now)
 
-    rings = for {_device, ring} <- state.rings, do: time_until_next_look(ring)
+    rings = for {_key, ring} <- state.rings, do: time_until_next_look(ring)
 
     case alarms ++ rings do
       [] ->

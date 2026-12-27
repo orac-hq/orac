@@ -219,7 +219,7 @@ defmodule Orac.Alarms do
   def missed(who, opts \\ []) do
     server = Keyword.get(opts, :server, Server)
 
-    if Enum.any?(Server.book(server).rings, fn {_device, ring} -> ring.missed != nil end) do
+    if Enum.any?(Server.book(server).rings, fn {_key, ring} -> ring.missed != nil end) do
       home = Home.new(who.(), opts)
       missed = Home.missed(home)
       shown = for {alarm, why} <- missed, do: {Home.shown(alarm, home), why}

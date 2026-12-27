@@ -515,13 +515,21 @@ defmodule Orac.Alarms.ServerTest do
       server = start(context)
       set(server, {:once, ~N[2026-02-04 07:30:00]})
       set(server, @seven)
-      set(server, {:once, ~N[2026-02-04 15:00:00]})
       server = start_again(context, ~U[2026-02-04 12:00:00Z])
       assert [%{due: ~U[2026-02-04 07:30:00Z]}] = never_rang(server)
+    end
 
-      pass(server, 3 * @an_hour)
+    # Somebody who has overslept can find out why, also on the next day.
+    test "success: a later ring on that device does not hide it", context do
+      server = start(context)
+      set(server, {:each, @weekdays, ~T[07:00:00]})
+      says(context, TestPuck.away())
+      pass(server, @until_seven + @an_hour)
+
+      says(context, TestPuck.states())
+      pass(server, 23 * @an_hour)
       assert_received {:intent, "HassStartTimer", _fields, "puck"}
-      assert never_rang(server) == []
+      assert [%{due: ~U[2026-02-04 07:00:00Z], missed: :away}] = never_rang(server)
     end
 
     test "success: when only the clock was ahead, the alarm is still to ring", context do

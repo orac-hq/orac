@@ -86,7 +86,7 @@ defmodule Orac.Alarms.Home do
     server = Keyword.get(opts, :server, Server)
     devices = Keyword.get(opts, :devices, &Files.Server.voice_devices/0).()
     %{now: now, moment: moment, at: at} = book = Server.book(server)
-    rings = for {_device, ring} <- book.rings, do: now_in(ring, devices)
+    rings = for {_key, ring} <- book.rings, do: now_in(ring, devices)
     late = for ring <- rings, Ring.late?(ring), do: Ring.as_alarm(ring)
     alarms = for alarm <- book.alarms, do: now_in(alarm, devices)
     alarms = in_order(late ++ alarms, moment)

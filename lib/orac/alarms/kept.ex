@@ -3,14 +3,14 @@ defmodule Orac.Alarms.Kept do
 
   alias Orac.Alarms.{Alarm, Ring}
 
-  @typedoc "The alarms, and what rings, by the device that rings."
-  @type kept :: {[Alarm.t()], %{(device :: String.t()) => Ring.t()}}
+  @typedoc "The alarms, and what rings or never rang."
+  @type kept :: {[Alarm.t()], %{Ring.key() => Ring.t()}}
 
   @doc "The text for the file."
   @spec text(kept()) :: String.t()
   def text({alarms, rings}) do
     alarms = for alarm <- alarms, do: %{Map.from_struct(alarm) | rings: words(alarm.rings)}
-    rings = for {_device, ring} <- rings, do: Map.from_struct(ring)
+    rings = for {_key, ring} <- rings, do: Map.from_struct(ring)
     Jason.encode!(%{alarms: alarms, rings: rings})
   end
 
@@ -30,7 +30,7 @@ defmodule Orac.Alarms.Kept do
           Enum.map(alarms, &alarm/1) ++ Enum.map(List.wrap(kept["rings"]), &ring/1)
 
         read = for {:ok, entry} <- entries, do: entry
-        rings = for %Ring{device: device} = ring <- read, into: %{}, do: {device, ring}
+        rings = for %Ring{} = ring <- read, into: %{}, do: {Ring.key(ring), ring}
         {:ok, {for(%Alarm{} = alarm <- read, do: alarm), rings}, length(entries) - length(read)}
 
       _another_text ->

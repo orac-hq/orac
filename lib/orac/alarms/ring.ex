@@ -17,7 +17,7 @@ defmodule Orac.Alarms.Ring do
     that, and its clock can be another one. An entity that it did not reach then is not here.
   - `over?`: whether nothing more is to do, eg because somebody has stopped it.
   - `tried?`: whether it could not ring at the first try. So the log says that only once.
-  - `missed`: why it never rang. A person has to hear of that, and until then the ring stays. For any other one it is `nil`.
+  - `missed`: why it never rang. A person has to hear of that, and until then the ring stays (`key/1`). For any other one it is `nil`.
   """
 
   alias Orac.Alarms.Alarm
@@ -50,10 +50,21 @@ defmodule Orac.Alarms.Ring do
   @typedoc "What Home Assistant says of each entity now, by its entity ID."
   @type states :: %{(entity :: String.t()) => map()}
 
+  @typedoc "What Orac keeps a ring by (`key/1`)."
+  @type key :: (device :: String.t()) | {:missed, device :: String.t()}
+
   # In seconds. While a ring waits, `Orac.Alarms.Server` looks at it much more often than the last one says.
   @waits 3_600
   @rings 900
   @between_two_looks 120
+
+  @doc """
+  What Orac keeps it by. Each device has one ring, and beside it the last one there that never rang. So the next ring does not hide that
+  one from a person who has not heard of it yet.
+  """
+  @spec key(t()) :: key()
+  def key(%{missed: nil, device: device}), do: device
+  def key(%{device: device}), do: {:missed, device}
 
   @doc "The states as Home Assistant gives them, by entity ID."
   @spec states([map()]) :: states()
