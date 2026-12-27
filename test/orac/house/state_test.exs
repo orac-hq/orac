@@ -753,9 +753,7 @@ defmodule Orac.House.StateTest do
 
     test "invariant: during the first push, it is the next key for on, and never one less" do
       for {before, then_come} <- [{0, 1}, {1, 0}, {2, 0}] do
-        {["PowerOn", "InputHdmi1"], state} =
-          push(if(before == 0, do: started(), else: turned_on(before)))
-
+        {["PowerOn", "InputHdmi1"], state} = before |> turned_on() |> push()
         {sent, _last} = all_that_follows(state)
         assert {before, sent} == {before, List.duplicate("PowerOn", then_come)}
       end
@@ -1479,7 +1477,7 @@ defmodule Orac.House.StateTest do
 
   # The same, and then its television got its key for on so many times.
   defp turned_on(times) do
-    for _time <- 1..times, reduce: started() do
+    for _time <- 1..times//1, reduce: started() do
       state ->
         {["PowerOn"], state} = time_over(state)
         state
