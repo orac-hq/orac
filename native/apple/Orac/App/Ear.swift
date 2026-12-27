@@ -102,6 +102,7 @@ struct DeviceEar: Ear {
     } catch let why as CancellationError {
       throw why
     } catch {
+      Logger().error("The language did not load: \(error, privacy: .public)")
       throw Trouble.noLanguage
     }
   }
