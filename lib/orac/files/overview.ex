@@ -204,23 +204,32 @@ defmodule Orac.Files.Overview do
     words = Place.words(place, about.all)
     word = Panel.word({:tile, id, nil}, words)
     panel = Enum.find(about.sources, &(&1.kind == :panel and &1.id == place.id))
-    if panel && word, do: change(panel, with_word(place, panel.text, word, words))
+
+    with true <- panel != nil and word != nil,
+         "" <> text <- with_word(place, panel.text, word, words) do
+      change(panel, text)
+    else
+      _no_change_brings_it_back -> nil
+    end
   end
 
   defp show_it(_where, _source, _place, _about), do: nil
 
-  # A person looks on the page Rooms for what is for the whole house. Its row there is the first one that names a thing.
+  # A person looks on the page Rooms for what is for the whole house. Its row there is the first one that names a thing. With no
+  # such row, everything that has a tile is on that page already. So no word brings back what is not there.
   defp with_word(%{folder: ""}, text, word, words) do
     rows = Panel.read(text)
     {parts, _wrong} = Panel.parts(rows, words, "a panel")
 
-    {[%{line: line} | _more], _parts} =
+    row_of_things =
       rows
       |> Enum.zip(parts)
       |> Enum.find(fn {_row, parts} -> Enum.any?(parts, &(not match?({:room, _id}, &1))) end)
 
-    row = text |> Text.at(line) |> String.replace(~r/[\s,]*\z/, "")
-    Text.with_line(text, line, "#{row}, #{word}")
+    with {[%{line: line} | _more], _parts} <- row_of_things do
+      row = text |> Text.at(line) |> String.replace(~r/[\s,]*\z/, "")
+      Text.with_line(text, line, "#{row}, #{word}")
+    end
   end
 
   defp with_word(_room, text, word, _words), do: Text.add_line(text, word)

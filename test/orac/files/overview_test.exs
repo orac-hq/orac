@@ -287,6 +287,17 @@ defmodule Orac.Files.OverviewTest do
       assert show(files, "home/lamp") == {"home/home.orac", "Tree, Lamp\n", []}
     end
 
+    # Nobody has said what is in this plug. So the activity has no step that Orac can do, and no tile.
+    test "failure: no word brings back an activity that can do nothing, beside a panel with only rooms" do
+      files = %{
+        "home/loft/plug.device" => "entity: switch.plug\n",
+        "home/activities/evening.activity" => "start:\n  - loft/plug: On\n",
+        "home/home.orac" => "Loft\n"
+      }
+
+      assert %{"home/evening" => %{place: :no_page, show_it: nil}} = things(files)
+    end
+
     test "invariant: a thing on a page has nothing to show" do
       assert %{"home/loft/lamp" => %{place: :on_page, show_it: nil}} =
                things(%{"home/loft/lamp.device" => @lamp})
