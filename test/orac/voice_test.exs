@@ -80,14 +80,14 @@ defmodule Orac.VoiceTest do
                asked().request.messages
     end
 
-    # The stand-in for Claude answers here. It is the one of the app.
+    # The stand-in for Claude answers here. It is the one of the app. In one conversation for both, the yes would turn something off.
     test "success: a sentence with no conversation begins one of its own", context do
       nameless = %{context | chat: {:voice, nil}}
+      hear(nameless, "Off", nil)
+      assert {:asks, _question} = heard()
 
-      for _twice <- 1..2 do
-        hear(nameless, "What is on?")
-        assert {:says, "The Den: off" <> _} = heard()
-      end
+      hear(nameless, "Yes", nil)
+      assert {:says, "I am only a stand-in for Claude." <> _} = heard()
     end
 
     test "success: a sentence with no words needs no answer", context do
