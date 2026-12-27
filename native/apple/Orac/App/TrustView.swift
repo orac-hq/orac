@@ -14,16 +14,12 @@ private struct TrustView: ViewModifier {
         Button("Don’t Trust", role: .cancel) { trust.answer(false) }
         Button("Trust") { trust.answer(true) }
       }
-      .alert(trust.trouble?.words ?? "", isPresented: hasTrouble) {
+      .alert(trust.trouble?.words ?? "", isPresented: $trust.trouble.isThere()) {
         Button("OK", role: .cancel) {}
       }
   }
 
   private var question: String {
     "Trust this \(Trust.device) in “\(trust.house?.name ?? "")”?"
-  }
-
-  private var hasTrouble: Binding<Bool> {
-    Binding(get: { trust.trouble != nil }, set: { if !$0 { trust.trouble = nil } })
   }
 }

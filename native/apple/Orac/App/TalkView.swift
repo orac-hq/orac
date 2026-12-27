@@ -19,15 +19,11 @@ private struct TalkView: ViewModifier {
           "What you say goes to Claude, the AI from Anthropic. So do the names in your house, what is on, and what plays."
         )
       }
-      .alert(talk.trouble?.words ?? "", isPresented: hasTrouble) {
+      .alert(talk.trouble?.words ?? "", isPresented: $talk.trouble.isThere()) {
         if talk.trouble == .notAllowed, let settings = SystemSettings.microphone.url {
           Button("Settings") { openURL(settings) }
         }
         Button("OK", role: .cancel) {}
       }
-  }
-
-  private var hasTrouble: Binding<Bool> {
-    Binding(get: { talk.trouble != nil }, set: { if !$0 { talk.trouble = nil } })
   }
 }
