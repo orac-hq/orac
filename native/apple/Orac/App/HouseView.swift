@@ -58,11 +58,7 @@ private struct Starting: View {
   var body: some View {
     VStack {
       Color.clear.containerRelativeFrame(.vertical) { height, _ in height * 0.18 }
-      Image(.orac)
-        .resizable()
-        .frame(width: 88, height: 88)
-        .clipShape(.rect(cornerRadius: 21))
-        .accessibilityLabel("Orac")
+      OracIcon(size: 88)
       Spacer()
     }
     .ignoresSafeArea()
@@ -129,8 +125,8 @@ private struct Which: View {
     .font(.text)
     .foregroundStyle(Color.ink)
     .padding(.horizontal, 16)
-    .frame(height: 56)
-    .background(Color.paper, in: .rect(cornerRadius: 14))
+    .frame(height: KeyStyle.height)
+    .background(Color.paper, in: .key)
     .autocorrectionDisabled()
     #if os(iOS)
       .textInputAutocapitalization(.never)

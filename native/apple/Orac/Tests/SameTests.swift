@@ -298,8 +298,7 @@ final class SameTests: XCTestCase {
 
   @MainActor func testTheAppWritesWithTheFontsOfThePages() {
     Font.takeFromThePages()
-    let display = NSFont(name: "SpaceGroteskLight-Bold", size: 28)
-    XCTAssertEqual(display?.familyName, "Space Grotesk Light")
-    XCTAssertEqual(NSFont(name: "Inter", size: 18)?.familyName, "Inter")
+    XCTAssertEqual(NSFont(name: Font.titles, size: 28)?.familyName, "Space Grotesk Light")
+    XCTAssertEqual(NSFont(name: Font.lines, size: 18)?.familyName, "Inter")
   }
 }

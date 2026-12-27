@@ -52,20 +52,19 @@ private struct FourKeysView: View {
 
   var body: some View {
     if entry.keys.isEmpty {
-      Image(.orac).resizable().frame(width: 64, height: 64).clipShape(.rect(cornerRadius: 15))
-        .accessibilityLabel("Orac")
+      OracIcon(size: 64)
     } else {
-      VStack(alignment: .leading, spacing: 10) {
+      VStack(alignment: .leading, spacing: SmallKeys.belowRoom) {
         if let room {
-          Text(room).font(.title(17)).foregroundStyle(Color.paper).lineLimit(1)
+          Text(room).font(SmallKeys.room).foregroundStyle(Color.paper).lineLimit(1)
         }
-        Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+        Grid(horizontalSpacing: SmallKeys.gap, verticalSpacing: SmallKeys.gap) {
           ForEach(rows, id: \.self) { row in
             GridRow { ForEach(row, id: \.self) { key(entry.keys[$0]) } }
           }
         }
       }
-      .padding(14)
+      .padding(SmallKeys.edge)
     }
   }
 
@@ -104,15 +103,15 @@ private struct Pushed: ToggleStyle {
 
   func makeBody(configuration: Configuration) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      configuration.label.font(.title(16)).foregroundStyle(Color.paper)
+      configuration.label.font(SmallKeys.name).foregroundStyle(Color.paper)
       if let more = configuration.isOn ? Key.State.changing.words : more {
-        Text(more).font(.line(13)).foregroundStyle(Color.quiet)
+        Text(more).font(SmallKeys.more).foregroundStyle(Color.quiet)
       }
     }
     .lineLimit(1)
     .minimumScaleFactor(0.8)
-    .padding(.horizontal, 14)
+    .padding(.horizontal, SmallKeys.edge)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    .background(fill, in: .rect(cornerRadius: 14))
+    .background(fill, in: .key)
   }
 }

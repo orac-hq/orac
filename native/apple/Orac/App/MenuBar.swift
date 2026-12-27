@@ -109,7 +109,7 @@
     var body: some View {
       Group {
         if let room = keys.room {
-          VStack(alignment: .leading, spacing: 10) {
+          VStack(alignment: .leading, spacing: SmallKeys.belowRoom) {
             RoomName(keys: keys, room: room)
             ScrollView { list(room) }
               .scrollBounceBehavior(.basedOnSize)
@@ -118,16 +118,11 @@
               .overlay { Text(keys.silence?.words ?? "").foregroundStyle(Color.quiet) }
           }
         } else {
-          Button(action: open) {
-            Image(.orac).resizable().frame(width: 64, height: 64)
-              .clipShape(.rect(cornerRadius: 15))
-          }
-          .buttonStyle(.plain)
-          .accessibilityLabel("Orac")
+          Button(action: open) { OracIcon(size: 64) }.buttonStyle(.plain)
         }
       }
-      .font(.title(17))
-      .padding(14)
+      .font(SmallKeys.room)
+      .padding(SmallKeys.edge)
       .frame(width: 292)
       .background(Color.ink)
       .preferredColorScheme(.dark)
@@ -135,7 +130,7 @@
     }
 
     private func list(_ room: Key.Room) -> some View {
-      VStack(spacing: RoomKey.gap) {
+      VStack(spacing: SmallKeys.gap) {
         ForEach(room.keys, id: \.key.id) { key in
           let now = keys.now(key)
           Button {
@@ -194,20 +189,20 @@
   private struct RoomKey: View {
     let now: Key.Now
 
-    static let (height, gap) = (44.0, 6.0)
+    private static let height = 44.0
 
     /// So many keys below each other. Where they do not all fit, half a key at the
     /// edge says that there are more.
     static func height(of count: Int) -> Double {
-      min(Double(count) * (height + gap) - gap, 11.5 * (height + gap) - gap)
+      min(Double(count), 11.5) * (height + SmallKeys.gap) - SmallKeys.gap
     }
 
     var body: some View {
       HStack(spacing: 8) {
-        Text(now.key.name).font(.title(16))
+        Text(now.key.name).font(SmallKeys.name)
         Spacer(minLength: 0)
         if let words = now.inPlaceOfSwitch {
-          Text(words).font(.line(13)).layoutPriority(1)
+          Text(words).font(SmallKeys.more).layoutPriority(1)
         } else if now.key.hasSwitch {
           Capsule()
             .fill(isOn ? Color.ink : .edge)
@@ -221,9 +216,9 @@
       }
       .lineLimit(1)
       .foregroundStyle(now.isLit ? Color.ink : now.state == .noAnswer ? .quiet : .paper)
-      .padding(.horizontal, 14)
+      .padding(.horizontal, SmallKeys.edge)
       .frame(height: Self.height)
-      .background(ground, in: .rect(cornerRadius: 14))
+      .background(ground, in: .key)
       .contentShape(.rect)
       .accessibilityElement(children: .combine)
       .accessibilityAddTraits(isOn ? .isSelected : [])
