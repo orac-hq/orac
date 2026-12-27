@@ -64,11 +64,9 @@ defmodule Orac.TalkCase do
 
     start_chat(to_string(test), house: house, alarms: alarms)
 
-    # The test hears only the page of a chat, and the answers.
-    for puck <- [nil | Map.keys(pucks)], id = conversation(test, puck) do
-      start_chat(id, house: house, alarms: alarms)
-      :ok = Phoenix.PubSub.unsubscribe(Orac.PubSub, Chat.Server.topic(id))
-    end
+    for puck <- [nil | Map.keys(pucks)],
+        id = conversation(test, puck),
+        do: id |> start_chat(house: house, alarms: alarms) |> look()
 
     %{house: house, files: files, alarms: alarms[:server], of_alarms: alarms}
   end
@@ -192,18 +190,32 @@ defmodule Orac.TalkCase do
     end
   end
 
-  # The chat and the house are done with all of it then. So when nothing went out, nothing will.
+  # The chat waits for the person then, or it has nothing to do. So it has no call on its way, and when nothing went out, nothing will.
   defp over(context, came, hears) do
-    :sys.get_state(Chat.Server.find(context.chat))
+    %{state: state} = look(context.chat)
+    if state == :thinking, do: raise("The chat goes on behind the answer")
     House.rooms(context.house)
     late(context, %{came | hears: hears})
   end
 
+  # The test hears only the page of a chat, and the answers.
+  defp look({:voice, _conversation} = chat) do
+    now = Chat.open(chat)
+    :ok = Phoenix.PubSub.unsubscribe(Orac.PubSub, Chat.Server.topic(chat))
+    now
+  end
+
+  defp look(page), do: Chat.open(page)
+
+  # An action can come a moment behind the answer, because the house sends it. The chat itself waits for everything else.
   defp late(context, came) do
     receive do
       {:action, action} ->
         reports(context.house, action)
         late(context, went_out(came, action.entity, action.service))
+
+      late when elem(late, 0) in [:asked, :uses_intent, :asks_home_assistant] ->
+        raise "This came behind the answer: #{inspect(late)}"
     after
       0 -> came
     end

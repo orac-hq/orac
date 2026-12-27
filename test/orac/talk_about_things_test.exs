@@ -35,6 +35,10 @@ defmodule Orac.TalkAboutThingsTest do
     @here {"Turn everything off here", "puck"}
     @from_a_phone {"Turn everything off in the shed", nil}
 
+    # One question for both plugs, and none for the lamp and the heater.
+    @asks {:asks, "Reading Lamp and Heated Throw off. Turn off Aquarium and Router in The Shed?"}
+    @gone_off [{"light.lamp", "turn_off"}, {"switch.throw", "turn_off"}]
+
     # What the person says to the one question of Orac, what they hear then, and what goes out.
     for {words, puck} <- [@here, @from_a_phone],
         {answer, hears, went_out} <- [
@@ -47,9 +51,7 @@ defmodule Orac.TalkAboutThingsTest do
       test "success: they wait for one yes, and the lamp and the heater do not: #{words} / #{answer}",
            context do
         came = speaks(context, context.words, [@everything], context.puck)
-        assert {:asks, question} = came.hears
-        assert question =~ "Turn off Aquarium and Router in The Shed?"
-        assert came.went_out == [{"light.lamp", "turn_off"}, {"switch.throw", "turn_off"}]
+        assert {came.hears, came.went_out} == {@asks, @gone_off}
 
         came = speaks(context, context.answer, [], context.puck)
         assert {came.hears, came.went_out} == {{:says, context.hears}, context.went_out}
@@ -63,9 +65,7 @@ defmodule Orac.TalkAboutThingsTest do
       test "invariant: one that the person leaves out is no name for its Off: #{words <> behind}",
            context do
         came = speaks(context, context.words, [@everything], context.puck)
-        assert {:asks, question} = came.hears
-        assert question =~ "Turn off Aquarium and Router in The Shed?"
-        assert came.went_out == [{"light.lamp", "turn_off"}, {"switch.throw", "turn_off"}]
+        assert {came.hears, came.went_out} == {@asks, @gone_off}
       end
     end
 

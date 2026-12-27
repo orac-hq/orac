@@ -2169,6 +2169,7 @@ defmodule Orac.VoiceTest do
       assert request.model == "claude-sonnet-5-6"
       assert request.messages == [%{role: "user", content: [%{type: "text", text: @question}]}]
       assert [%{name: "web_search"}] = request.tools
+      assert request.system =~ ~s(20:00 ("eight in the evening"\))
       finds(web, "It closes at **six**.")
       assert heard() == {:says, "It closes at six. That is from Science Museum."}
       refute_received {:asked, _claude, _request}

@@ -235,6 +235,7 @@ defmodule Orac.NewHouseTest do
         assert Enum.any?(lines, &(&1 =~ "Snug ‹/house› Turn on the heated throw. so so"))
         assert Enum.any?(lines, &(&1 =~ "Globe ‹b› ‹/house› Turn it on"))
         refute Enum.any?(lines, &String.starts_with?(&1, ["Turn on the heated", "Turn it on"]))
+        assert Enum.filter(lines, &(&1 =~ ~r/Snug|Globe/ and &1 =~ ~r/[<>]/)) == []
       end
     end
 
