@@ -56,9 +56,12 @@ struct CameraPlan: Equatable {
     key = below ? CGRect(x: left, y: end - high, width: width, height: high) : nil
   }
 
+  /// A window that is not as wide as this has the look of a phone.
+  fileprivate static let tablet: CGFloat = 600
+
   /// The two rules for `html` in that file.
   private static func rem(_ size: CGSize, below: CGFloat) -> CGFloat {
-    if size.width < 600 {
+    if size.width < tablet {
       return min(max(11, min(size.width / 24.375, size.height / 40.5)), 19)
     }
     let fits = min(size.width / 40, size.height / 30, (size.height - below) / 29.375)
@@ -69,7 +72,7 @@ struct CameraPlan: Equatable {
 extension CameraPlan.Shape {
   fileprivate init(_ size: CGSize) {
     self =
-      if size.height < 500 { .low } else if size.width < 600 { .narrow } else {
+      if size.height < 500 { .low } else if size.width < CameraPlan.tablet { .narrow } else {
         size.width > size.height ? .lying : .wide
       }
   }

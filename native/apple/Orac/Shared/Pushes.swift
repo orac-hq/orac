@@ -38,6 +38,6 @@ struct Pushes {
   }
 
   func forget(_ house: House.ID) {
-    memory.keep(at(.now).filter { !$0.key.hasPrefix("\(house)/") }, as: Self.place)
+    memory.keep(at(.now).filter { !$0.key.hasPrefix(Key.start(of: house)) }, as: Self.place)
   }
 }

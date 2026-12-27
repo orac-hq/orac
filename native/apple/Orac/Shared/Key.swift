@@ -53,8 +53,10 @@ struct Key: AppEntity, Codable, Hashable {
   /// What the thing is, eg `["group", "light"]`.
   let types: [String]
 
-  /// The id of a house has no `/` in it.
-  var id: String { "\(house)/\(path)" }
+  var id: String { Self.start(of: house) + path }
+
+  /// The start of the id of each key in a house. The id of the house has no `/` in it.
+  static func start(of house: House.ID) -> String { "\(house)/" }
 
   /// The `Off` of a room. An activity that only turns things off, eg `Good Night`,
   /// is an Off too.
