@@ -1,6 +1,8 @@
 defmodule Orac.Chat.TakenBackTest do
   use Orac.ChatCase, async: true
 
+  import Orac.TestCalls, only: [list_change: 1]
+
   alias Orac.Chat.{Call, TakenBack}
 
   @now ~N[2026-02-03 20:00:00]
@@ -39,10 +41,10 @@ defmodule Orac.Chat.TakenBackTest do
             {@ten_minutes, {:timer, {:started, @timer, :rings, []}}},
             {@ten_minutes, {:timer, {:error, :cannot}}},
             {timer_call("stop"), {:timer, {:alike, [@timer, @timer]}}},
-            {@milk, {:listed, change(added: ["Milk"])}},
-            {@milk, {:listed, change(failed: ["Milk"])}},
+            {@milk, {:listed, list_change(added: ["Milk"])}},
+            {@milk, {:listed, list_change(failed: ["Milk"])}},
             {@milk, {:list, {:error, :perhaps_not_changed}}},
-            {list(%{"take_off" => ["Milk"]}), {:listed, change(not_there: ["Milk"])}}
+            {list(%{"take_off" => ["Milk"]}), {:listed, list_change(not_there: ["Milk"])}}
           ] do
         did = [{call(call), outcome}]
         assert {outcome, left(did, [])} == {outcome, did}
@@ -82,7 +84,7 @@ defmodule Orac.Chat.TakenBackTest do
     end
 
     test "success: a call that is not over comes behind the others, and it is not done" do
-      done = {call(@milk), {:listed, change(added: ["Milk"])}}
+      done = {call(@milk), {:listed, list_change(added: ["Milk"])}}
       calls = for call <- [@wake_me, @ten_minutes, @milk], do: call(call)
       assert left([done], calls) == [done | for(call <- calls, do: {call, :not_done})]
     end
@@ -445,11 +447,4 @@ defmodule Orac.Chat.TakenBackTest do
         room <- [@loft, %{id: "home/attic", name: "Attic"}],
         do: Map.merge(%{tiles: [], devices: [], remote: nil}, room)
       )
-
-  defp change(changes) do
-    Map.merge(
-      %{added: [], there: [], taken_off: [], not_there: [], still_on: [], failed: []},
-      Map.new(changes)
-    )
-  end
 end

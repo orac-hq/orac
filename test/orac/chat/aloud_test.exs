@@ -1,7 +1,7 @@
 defmodule Orac.Chat.AloudTest do
   use Orac.HouseCase, async: true
 
-  import Orac.TestCalls, only: [read: 3]
+  import Orac.TestCalls, only: [list_change: 1, read: 3]
 
   alias Orac.Chat.{Aloud, Call, Words}
 
@@ -478,9 +478,8 @@ defmodule Orac.Chat.AloudTest do
 
   # A change of the shopping list, and what became of it.
   defp list(changes) do
-    unchanged = [added: [], there: [], taken_off: [], not_there: [], still_on: [], failed: []]
     call = %Call{id: "call_1", act: :list, add: ["it does not count here"]}
-    {call, {:listed, unchanged |> Keyword.merge(changes) |> Map.new()}}
+    {call, {:listed, list_change(changes)}}
   end
 
   # A call for a timer, and what became of it.

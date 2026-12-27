@@ -1,7 +1,7 @@
 defmodule Orac.Chat.PromptTest do
   use Orac.HouseCase, async: true
 
-  import Orac.TestCalls, only: [read: 3]
+  import Orac.TestCalls, only: [list_change: 1, read: 3]
 
   alias Orac.Chat.{Call, Prompt, Tomorrow}
   alias Orac.House.State
@@ -476,7 +476,7 @@ defmodule Orac.Chat.PromptTest do
             {[there: ["milk"], taken_off: ["Bread"]],
              ~s(On it already: ["milk"]. Taken off: ["Bread"].)}
           ] do
-        assert result({:listed, change(changes)}, :page) == %{
+        assert result({:listed, list_change(changes)}, :page) == %{
                  type: "tool_result",
                  tool_use_id: "call_1",
                  content: words
@@ -486,7 +486,8 @@ defmodule Orac.Chat.PromptTest do
 
     # A person says a thing in other words than those on the list.
     test "failure: when a name is not on the list, it reads what is, and looks for what the person meant" do
-      change = change(taken_off: ["Bread"], not_there: ["tomatoes"], still_on: ["Tomato", "Tea"])
+      change =
+        list_change(taken_off: ["Bread"], not_there: ["tomatoes"], still_on: ["Tomato", "Tea"])
 
       for medium <- [:page, :voice] do
         words = result({:listed, change}, medium).content
@@ -501,18 +502,13 @@ defmodule Orac.Chat.PromptTest do
             {{:list, {:error, :no_answer}}, "The shopping list does not answer now"},
             {{:list, {:error, :perhaps_not_changed}},
              ~s(Tell the person this in your own words: "The shopping list may not have changed.")},
-            {{:listed, change(failed: ["tea"])}, ~s(This did not work for: ["tea"].)},
+            {{:listed, list_change(failed: ["tea"])}, ~s(This did not work for: ["tea"].)},
             {{:limit, :things, 100},
              "The list did not change. One message of the person can change 100 things at most."}
           ] do
         assert %{is_error: true, content: content} = result(outcome, :page)
         assert String.starts_with?(content, words)
       end
-    end
-
-    defp change(changes) do
-      unchanged = [added: [], there: [], taken_off: [], not_there: [], still_on: [], failed: []]
-      unchanged |> Keyword.merge(changes) |> Map.new()
     end
   end
 
