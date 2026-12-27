@@ -1496,6 +1496,17 @@ defmodule OracWeb.HouseLiveTest do
       refute_received {:action, _action}
     end
 
+    test "invariant: one that its file hides is on no page, also not in the app",
+         %{conn: conn, house: house} do
+      with_another_one(house, "home/The Attic/side.device", "name: Side Gate\nshow: no\n")
+
+      for browser <- ["Version/18.0 Safari/605.1.15", "Mobile/15E148 Orac (camera)"] do
+        page = conn |> in_browser(browser) |> open(house, @its_room)
+        assert has_element?(page, "#devices", "Front Door")
+        refute render(page) =~ "Side Gate"
+      end
+    end
+
     defp in_browser(conn, name),
       do: put_req_header(conn, "user-agent", "Mozilla/5.0 (KHTML, like Gecko) " <> name)
 

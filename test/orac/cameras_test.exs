@@ -14,6 +14,7 @@ defmodule Orac.CamerasTest do
     "home/The Hut/door.device" => "type: camera\nentity: camera.hut_door",
     "home/The Hut/garden.device" => "type: camera\nentity: camera.hut_garden",
     "home/The Hut/asleep.device" => "type: camera\nentity: camera.hut_asleep",
+    "home/The Hut/kennel.device" => "type: camera\nentity: camera.hut_kennel\nshow: no",
     "home/The Attic/The Attic.room" => "show: no",
     "home/The Attic/roof.device" => "type: camera\nentity: camera.attic"
   }
@@ -239,8 +240,14 @@ defmodule Orac.CamerasTest do
       refute_received {:offer, _session, _message}
     end
 
-    test "failure: one in a room that nobody sees is gone too", context do
-      assert Cameras.look("home/the-attic/roof", @offer, home(context)) == {:error, :gone}
+    test "failure: one that nobody sees is gone too, by its own file or by that of its room",
+         context do
+      house = home(context)
+
+      for id <- ["home/the-hut/kennel", "home/the-attic/roof"] do
+        assert Cameras.look(id, @offer, house) == {:error, :gone}
+        assert Cameras.channel(id, house) == {:error, :gone}
+      end
     end
 
     test "failure: one that is away does not answer", context do
@@ -306,6 +313,7 @@ defmodule Orac.CamerasTest do
             {"camera.hut_door", "idle"},
             {"camera.hut_garden", "idle"},
             {"camera.hut_asleep", "unavailable"},
+            {"camera.hut_kennel", "idle"},
             {"camera.attic", "idle"}
           ],
           do: %{entity_id: entity, state: state, attributes: %{}}
