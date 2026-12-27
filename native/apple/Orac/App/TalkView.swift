@@ -20,7 +20,7 @@ private struct TalkView: ViewModifier {
         )
       }
       .alert(talk.trouble?.words ?? "", isPresented: hasTrouble) {
-        if talk.trouble == .notAllowed, let settings = Self.settings {
+        if talk.trouble == .notAllowed, let settings = SystemSettings.microphone.url {
           Button("Settings") { openURL(settings) }
         }
         Button("OK", role: .cancel) {}
@@ -30,13 +30,4 @@ private struct TalkView: ViewModifier {
   private var hasTrouble: Binding<Bool> {
     Binding(get: { talk.trouble != nil }, set: { if !$0 { talk.trouble = nil } })
   }
-
-  /// Where a person lets the app use the microphone.
-  private static let settings = {
-    #if os(iOS)
-      URL(string: UIApplication.openSettingsURLString)
-    #else
-      URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
-    #endif
-  }()
 }

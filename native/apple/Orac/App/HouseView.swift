@@ -108,7 +108,7 @@ private struct Which: View {
           }
         }
         Keys(way: way, houses: silence == .looking ? [] : way.houses.all + way.strangers)
-        if silence == .which(.notAllowed), let settings = Self.settings {
+        if silence == .which(.notAllowed), let settings = SystemSettings.localNetwork.url {
           Button("Settings") { openURL(settings) }.buttonStyle(KeyStyle())
         }
         field
@@ -144,15 +144,6 @@ private struct Which: View {
     #endif
     .onSubmit { way.open(typed: typed) }
   }
-
-  /// Where a person lets the app use the home network.
-  private static let settings = {
-    #if os(iOS)
-      URL(string: UIApplication.openSettingsURLString)
-    #else
-      URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork")
-    #endif
-  }()
 }
 
 private struct Words: View {
