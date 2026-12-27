@@ -86,7 +86,7 @@ On a computer, the keyboard works too. On a remote, the arrows, Enter (`OK`), Es
 
 ## Cameras
 
-[Orac's app for the iPhone and the iPad](https://github.com/builtwith-orac/orac/blob/main/native/apple/Orac/README.md) also shows your cameras. It is not in the App Store yet. A camera opens only on a phone or a tablet that an administrator has trusted, and only after a look at your face. A browser never shows the picture, and neither does the app on a Mac. This part is new, and nobody has tried it with a real camera yet.
+[Orac's app for the iPhone and the iPad](https://github.com/builtwith-orac/orac/blob/main/native/apple/Orac/README.md) also shows your cameras. It is not in the App Store yet. A camera opens only on a phone or a tablet that an administrator has trusted, and only after a look at your face. A browser never shows the picture, and neither does the app on a Mac. This part is new, and we have tried it with only one kind of camera so far.
 
 1. Add the camera to Home Assistant, give it the area of its room, and look there if its picture comes.
 2. Put it into Orac, which takes no camera by itself. Open the page `Files`, as above, push the name of the room, then `New camera`, and then `Save`. You can change its name before you save.
