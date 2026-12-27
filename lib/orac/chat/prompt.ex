@@ -155,8 +155,7 @@ defmodule Orac.Chat.Prompt do
     write no "#", no table and no code. Never write an id.\
     """,
     tile_off:
-      "The tile Off turns the whole room off. For that one, and for some others, eg one that turns another room off, the " <>
-        "app asks the person first.",
+      "For that one, and for some others, eg one that turns another room off, the app asks the person first.",
     device_off:
       "For a key that can turn a TV, a player or a speaker off, eg power, power_off or sleep, the app asks the person " <>
         "first. A light, a plug and a group go off at once, unless their files say something else.",
@@ -227,11 +226,7 @@ defmodule Orac.Chat.Prompt do
     - When they want something off, call the tool for it straight away, and do not ask them. The app knows
       when a yes is needed, eg before another room goes off. Then it asks them aloud, and it hears the
       answer itself. If they say no, or do not answer, leave it on. You have no other way to turn it off,
-      so do not look for one.
-    - "Turn off the living room" is the tile Off of that room. It turns off what plays there, and it leaves
-      the lights on. When they want the lights off, press power_off on Lights, and do not push Off. When
-      they want everything off, do both. When they want the whole house off, do both in each room where
-      something runs or a light is on. In a room with no tile Off, turn off the lights.\
+      so do not look for one.\
     """,
     volume: "",
     after_calls: """
@@ -254,9 +249,7 @@ defmodule Orac.Chat.Prompt do
 
     #{@for_the_ear}\
     """,
-    tile_off:
-      "The tile Off turns off what plays in the room, and it leaves the lights on. When that needs a yes, the app " <>
-        "asks the person first.",
+    tile_off: "When that needs a yes, the app asks the person first.",
     device_off:
       "A device goes off at once, except when its file says something else, eg for a freezer, or when it is a plug that " <>
         "the person has not named. Then the app asks the person first.",
@@ -383,6 +376,10 @@ defmodule Orac.Chat.Prompt do
       you press a group, do not press its things as well. What belongs to no one room is in the room of
       the whole house.
     #{words.off}
+    - "Turn off the living room" is the tile Off of that room. It turns off what plays there, and it leaves
+      the lights on. When they want the lights off, press power_off on Lights, and do not push Off. When
+      they want everything off, do both. When they want the whole house off, do both in each room where
+      something runs or a light is on. In a room with no tile Off, turn off the lights.
     - Some things go off by themselves after a time, eg a heater. The state of the rooms then says until
       when, eg "Heater until 22:15". You cannot change that time.
     - One press of a volume key changes the level by #{State.volume_step()} points of 100. "A bit louder" is 3 presses.#{words.volume}
@@ -447,8 +444,8 @@ defmodule Orac.Chat.Prompt do
         name: "push_tile",
         description:
           "Pushes one tile of a room, as the person does on the page. The tile of an activity, eg Watch Apple TV, " <>
-            "turns on what it needs and switches to it. #{words.tile_off} The result comes as soon as the push is out, " <>
-            "and the room can need 20 seconds more.",
+            "turns on what it needs and switches to it. The tile Off turns off what plays in the room, and it leaves the " <>
+            "lights on. #{words.tile_off} The result comes as soon as the push is out, and the room can need 20 seconds more.",
         input_schema:
           with_more(words, %{
             type: "object",

@@ -96,6 +96,17 @@ defmodule Orac.Chat.PromptTest do
           do: assert(in_one_line(medium) =~ words)
     end
 
+    test "invariant: at a page and by voice, Claude hears that the tile Off leaves the lights on" do
+      for medium <- [:page, :voice] do
+        assert in_one_line(medium) =~
+                 "It turns off what plays there, and it leaves the lights on. When they want the lights off, press " <>
+                   "power_off on Lights, and do not push Off. When they want everything off, do both."
+
+        [push] = for %{name: "push_tile", description: words} <- Prompt.tools(medium), do: words
+        assert push =~ "Off turns off what plays in the room, and it leaves the lights on."
+      end
+    end
+
     # In Docker, Orac is in no sidebar.
     test "success: Claude names the way to the questions that this installation has" do
       docker = "with /files at its end, and sign in there."
