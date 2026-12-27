@@ -1273,6 +1273,8 @@ defmodule Orac.Chat.OrderTest do
     @ten {"timer", %{"do" => "start", "minutes" => 10}}
     @stop_it {"timer", %{"do" => "stop"}}
     @seven {"alarm", %{"do" => "set", "time" => "07:00"}}
+    @eight {"alarm", %{"do" => "set", "time" => "08:00"}}
+    @from_nine_to_eight {"alarm", %{"do" => "change", "old_time" => "09:00", "time" => "08:00"}}
 
     test "failure: one call is not enough for two orders" do
       for {text, call} <- [
@@ -1289,6 +1291,9 @@ defmodule Orac.Chat.OrderTest do
             {"Stop the timer, and cancel my alarm", @stop_it},
             {"Stop the timer, and no alarm tomorrow", @stop_it},
             {"Wake me at seven and at eight", @seven},
+            {"Wake me at seven, and tomorrow at eight", @seven},
+            {"Cancel my alarm for seven. Wake me at eight instead", @eight},
+            {"Wake me at seven. Wake me at eight instead of nine", @from_nine_to_eight},
             {"Cancel all alarms, and set one for seven", {"alarm", %{"do" => "cancel_all"}}}
           ],
           do: assert({text, left_out?(text, [call])} == {text, true})
@@ -1443,6 +1448,17 @@ defmodule Orac.Chat.OrderTest do
             {"Turn on the lamp", []}
           ],
           do: assert({text, left_out?(text, calls)} == {text, false})
+    end
+
+    test "success: one alarm can take the place of the one before it" do
+      for text <- [
+            "Wake me at seven. Wake me at eight instead",
+            "Wake me at seven. Wake me at eight instead, please",
+            "Wake me at seven. Wake me at eight instead of seven",
+            "Set an alarm for seven. Set an alarm for eight instead",
+            "Wake me at six. Wake me at seven instead. Wake me at eight instead"
+          ],
+          do: assert({text, left_out?(text, [@eight])} == {text, false})
     end
 
     test "success: one of the two tools can do what the other one is for" do

@@ -368,7 +368,9 @@ defmodule Orac.Chat.Order do
   def left_out?(orders, said, called) do
     changes = changes(called)
     {wanted, can_ring} = {wanted(said), Enum.filter(changes, &can_ring?/1)}
-    open = for {_act, _order, nil} = order <- orders, for_a_ring?(order), do: order
+
+    open =
+      for {_act, _order, nil} = order <- without_replaced(orders), for_a_ring?(order), do: order
 
     length(changes) < length(rings(said)) or length(can_ring) < length(wanted) or
       (at_a_time?(orders, said) and not an_alarm?(changes)) or
@@ -377,6 +379,25 @@ defmodule Orac.Chat.Order do
   end
 
   defp an_alarm?(calls), do: Enum.any?(calls, &(&1.act == :alarm))
+
+  # "Wake me at seven. Wake me at eight instead." has two orders, and only the second one still counts. But "instead of nine" is about
+  # another alarm.
+  defp without_replaced([
+         {:alarm, %{do: [:set | _]} = first, nil} = one,
+         {:alarm, %{instead?: true} = new, _} = other | orders
+       ]) do
+    orders = without_replaced([other | orders])
+
+    if new.old_time == nil or same_time?(new.old_time, first.time),
+      do: orders,
+      else: [one | orders]
+  end
+
+  defp without_replaced([order | orders]), do: [order | without_replaced(orders)]
+  defp without_replaced([]), do: []
+
+  defp same_time?([_ | _] = one, [_ | _] = other), do: half_a_day(one) == half_a_day(other)
+  defp same_time?(_one, _other), do: false
 
   @doc """
   The times at which something has to ring by these words, and for which Claude has called nothing. Eg half past seven after "Wake Ada at

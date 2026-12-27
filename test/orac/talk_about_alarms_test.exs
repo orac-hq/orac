@@ -149,6 +149,12 @@ defmodule Orac.TalkAboutAlarmsTest do
       assert alarms(context) == ["Wed 07:00", "Wed 09:00"]
     end
 
+    test "success: one that takes the place of the other is enough", context do
+      came = speaks(context, "Wake me at seven. Wake me at eight instead, please.", [[@eight]])
+      assert came.hears == {:says, "Alarm set for eight tomorrow morning."}
+      assert length(came.requests) == 1
+    end
+
     # That one is not the one that the person means.
     for {there, said, call, missing} <- [
           {%{"time" => "19:00"}, "Wake Ada at seven and me at nine.", @nine, @seven},

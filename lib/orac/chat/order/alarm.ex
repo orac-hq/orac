@@ -26,6 +26,7 @@ defmodule Orac.Chat.Order.Alarm do
     until a new alarm, or until one that has just rung rings again. They are `nil` when the person has not said them.
   - `day` is one day, and `each` has the days on which it repeats. It is `:all` for "for good".
   - `but`: a day that is different, with its time, or with `nil` when it does not ring then.
+  - `instead?`: whether it takes the place of the one before it, eg in "Wake me at seven. Wake me at eight instead.".
   - `rooms`: the room that the person has said, or `nil` and their own one.
   """
   @type t :: %{
@@ -37,6 +38,7 @@ defmodule Orac.Chat.Order.Alarm do
           day: :today | :tomorrow | 1..7 | nil,
           each: [1..7, ...] | :all | nil,
           but: {:today | :tomorrow | 1..7 | {:each, 1..7}, time() | nil} | nil,
+          instead?: boolean(),
           rooms: [String.t() | nil, ...]
         }
 
@@ -99,7 +101,8 @@ defmodule Orac.Chat.Order.Alarm do
     {[:snooze], "let (?:me|us) sleep (?:longer|more|(?:for )?LENGTH)"},
     {[:snooze], "L(?<length>\\d+) more"},
     {[:set, :change], "set MY alarm (?:for|at|to) TIME"},
-    {[:set, :change], "(?:WAKE at|set (?:MY|AN) alarm (?:for|at|to)) TIME instead(?: of OLD)?"},
+    {[:set, :change],
+     "(?:WAKE at|set (?:MY|AN) alarm (?:for|at|to)) TIME (?<instead>instead)(?: of OLD)?"},
     {[:change], "CHANGE (?:MY )?alarm to TIME(?: instead)?"},
     {[:change], "CHANGE MY OLD alarm to TIME"},
     {[:change], "CHANGE (?:MY )?alarm (?:from|for|at) OLD to TIME"},
@@ -517,7 +520,8 @@ defmodule Orac.Chat.Order.Alarm do
          do: what,
          time: minutes_of(said["time"]),
          old_time: minutes_of(said["old"]),
-         minutes: minutes
+         minutes: minutes,
+         instead?: said["instead"] not in [nil, ""]
        })}
     else
       _no_such_sentence -> :error
