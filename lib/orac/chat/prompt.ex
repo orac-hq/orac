@@ -1225,6 +1225,16 @@ defmodule Orac.Chat.Prompt do
       "that room."
   end
 
+  # Claude would only take the right one away then, and nothing would ring in the place of this one.
+  defp words({:alarm, {what, [_ | _] = gone, _others, _next} = result}, words, _time)
+       when what in [:cancelled, :skipped] do
+    again = for alarm <- gone, do: again(alarm, what)
+
+    "#{words.told}: #{aloud(:alarm, result)} If their next message says that they meant another one, eg " <>
+      "\"No, Thursday's\" or \"Sorry, I meant on Friday\", this one has to ring after all. Then make two calls: the call " <>
+      "for the one that they meant, and alarm with set for #{Jason.encode!(again)}.#{their_rooms(gone)}"
+  end
+
   defp words({kind, result}, words, _time) when kind in [:timer, :alarm],
     do: "#{words.told}: #{aloud(kind, result)}"
 
@@ -1239,6 +1249,22 @@ defmodule Orac.Chat.Prompt do
     do: " Give that call the id of the room #{Jason.encode!(room)} too."
 
   defp its_room(_the_person_is_there), do: ""
+
+  # An alarm that is gone, as a call of the tool sets it again. One that repeats can have lost only this day.
+  defp again(%{rings: rings, each: each} = alarm, what) do
+    %{day: day, every: days} = in_values(alarm)
+    its_days = if what == :cancelled and each != [], do: [every: days], else: [day: day]
+    in_order([time: Calendar.strftime(rings, "%H:%M")] ++ its_days ++ elsewhere(alarm))
+  end
+
+  defp elsewhere(%{here?: false, room: "" <> room}), do: [room: room]
+  defp elsewhere(_the_person_is_there), do: []
+
+  defp their_rooms(alarms) do
+    if Enum.all?(alarms, &(elsewhere(&1) == [])),
+      do: "",
+      else: " In that call, a room goes by its id."
+  end
 
   # The next day of an alarm, and the days on which it repeats, as a call of the tool takes them.
   defp in_values(%{rings: rings, each: each}) do

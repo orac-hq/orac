@@ -675,6 +675,26 @@ defmodule Orac.Chat.PromptTest do
                  ~s(When their answer does not say which, eg "never mind", call nothing, and say that the alarm stays as it is.)
     end
 
+    # Claude can take the wrong one. Else it would only take the right one away too, and nobody would wake the person.
+    test "success: with an alarm that is gone, it reads how that one rings again when they meant another one" do
+      for {gone, call} <- [
+            {{:cancelled, [@seven], nil, 0}, ~s([{"time":"07:00","day":"2026-02-04"}].)},
+            {{:skipped, [@weekdays], [], nil}, ~s([{"time":"06:30","day":"2026-02-04"}].)},
+            {{:cancelled, [@weekdays], nil, 0},
+             ~s([{"time":"06:30","every":["monday","tuesday","wednesday","thursday","friday"]}].)},
+            {{:cancelled, [@seven, %{@seven | here?: false}], nil, 0},
+             ~s([{"time":"07:00","day":"2026-02-04"},{"time":"07:00","day":"2026-02-04","room":"Loft"}]. ) <>
+               "In that call, a room goes by its id."}
+          ] do
+        assert String.ends_with?(
+                 result({:alarm, gone}, :voice).content,
+                 ~s( If their next message says that they meant another one, eg "No, Thursday's" or "Sorry, I meant on Friday", ) <>
+                   "this one has to ring after all. Then make two calls: the call for the one that they meant, and alarm with " <>
+                   "set for #{call}"
+               )
+      end
+    end
+
     test "failure: when none goes by their words, it reads which ones are set" do
       assert result({:alarm, {:not_there, [@weekdays, @seven]}}, :voice).content ==
                "There is no such alarm. These are set: " <>
