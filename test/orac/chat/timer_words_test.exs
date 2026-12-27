@@ -110,6 +110,8 @@ defmodule Orac.Chat.TimerWordsTest do
           {{:already, [%{ten | runs?: false}]},
            "The timer for ten minutes is paused already, with four minutes left."},
           {{:already, [pasta, ten]}, "The timers run already."},
+          {{:already, [%{pasta | runs?: false}, %{ten | runs?: false}]},
+           "The timers are paused already."},
           {:none, "No timer is running."}
         ],
         do: assert({result, says(result)} == {result, words})
