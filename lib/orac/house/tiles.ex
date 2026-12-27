@@ -374,6 +374,13 @@ defmodule Orac.House.Tiles do
     [hub | other_hubs] = for {activity, _tile} <- by_hub, uniq: true, do: activity.hub.entity
     tvs = for {activity, _tile} <- by_hub, tv = tv(activity, here, things), uniq: true, do: tv
     off = Enum.flat_map(tvs, &power(&1, :power_off))
+    stops = stops(by_hub, things, others)
+
+    # The hub turns off each device that is behind it, except what plays the sound.
+    goes_off_too =
+      for %{device: %{hub: hub}} = one <- here -- goes_off,
+          hub != nil and not Appliance.is?(one, "speaker"),
+          do: one
 
     beside =
       steps(for %{device: %{hub: nil}} = one <- goes_off, do: {one, :power_off}) ++
@@ -391,13 +398,7 @@ defmodule Orac.House.Tiles do
       entity: hub,
       runs?: false,
       turns_off?: true,
-      # The hub turns off each device that is behind it, except what plays the sound.
-      asks?:
-        asks?(
-          for %{device: device} = one <- here,
-              one in goes_off or (device.hub != nil and not Appliance.is?(one, "speaker")),
-              do: {one, :power_off}
-        ),
+      asks?: asks?(keys_for_off(goes_off ++ goes_off_too, stops)),
       claude_asks?: true,
       on: {:activity, Harmony.power_off()},
       action: action("remote.turn_off", hub, %{}),
@@ -408,11 +409,22 @@ defmodule Orac.House.Tiles do
       beside: beside,
       parts: [:own],
       stops:
-        for {%{stop: [_ | _] = stop, id: id}, _tile} <- by_hub, into: %{} do
-          steps = stop |> of_steps(things) |> steps()
-          {id, %{beside: Enum.uniq(beside ++ steps), parts: [:own | others.(stop)]}}
-        end
+        Map.new(stops, fn {id, keys, others} ->
+          {id, %{beside: Enum.uniq(beside ++ steps(keys)), parts: [:own | others]}}
+        end)
     }
+  end
+
+  # What a file says after `stop`, by the activity: the keys, and what else goes on or off then.
+  defp stops(activities, things, others) do
+    for {%{stop: [_ | _] = stop, id: id}, _tile} <- activities,
+        do: {id, of_steps(stop, things), others.(stop)}
+  end
+
+  # Each key that the tile for off can send, whatever runs.
+  defp keys_for_off(goes_off, stops) do
+    for(one <- goes_off, do: {one, :power_off}) ++
+      Enum.flat_map(stops, fn {_id, keys, _others} -> keys end)
   end
 
   # The key goes through the hub, also for a device with a way of its own.
@@ -428,11 +440,7 @@ defmodule Orac.House.Tiles do
   # A player can still be awake while its TV is off, and one more push sends it to sleep. A push that is on its way never
   # goes out twice: the second one could turn a TV on.
   defp step_off(place, by_steps, goes_off, things, others) do
-    off = for one <- goes_off, do: {one, :power_off}
-
-    stops =
-      for {%{stop: [_ | _] = stop, id: id}, _tile} <- by_steps,
-          do: {id, of_steps(stop, things), others.(stop)}
+    stops = stops(by_steps, things, others)
 
     %{
       id: place.off,
@@ -440,10 +448,10 @@ defmodule Orac.House.Tiles do
       entity: place.id,
       runs?: false,
       turns_off?: true,
-      asks?: asks?(off ++ Enum.flat_map(stops, fn {_id, keys, _others} -> keys end)),
+      asks?: asks?(keys_for_off(goes_off, stops)),
       claude_asks?: true,
       on: on_while_off(goes_off),
-      steps: steps(off),
+      steps: steps(for one <- goes_off, do: {one, :power_off}),
       again: %{on: []},
       wakes: nil,
       parts: [:own],

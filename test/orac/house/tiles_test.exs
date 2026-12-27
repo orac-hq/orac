@@ -278,6 +278,25 @@ defmodule Orac.House.TilesTest do
       end
     end
 
+    # The steps for the end of an activity can turn off what else stays on, eg what plays the sound.
+    test "success: it asks for the end of an activity too, with a hub and with none" do
+      for {tv, hub} <- [
+            {"type: samsung-tv\nentity: media_player.tv", ""},
+            {"type: tv\nhub: remote.kitchen\nhub name: TV",
+             "hub: remote.kitchen\nhub name: Watch\n"}
+          ],
+          {ask, asks?} <- [{"", false}, {"ask: Off", true}] do
+        files = %{
+          "tv.device" => tv,
+          "radio.device" => "type: receiver\nentity: media_player.radio\n" <> ask,
+          "activities/watch.activity" => hub <> "remote: tv\nstop:\n  - radio: Off"
+        }
+
+        off = tile(kitchen(files, ["apple-tv"]), "home/kitchen/off")
+        assert {hub, ask, off.asks?} == {hub, ask, asks?}
+      end
+    end
+
     test "failure: after the one key for on and off, nobody knows whether a TV is on" do
       assert evening(["tv: Power"]).on == nil
       assert evening(["tv: HDMI 1"]).on == {:all, [{"media_player.tv", @awake}]}
