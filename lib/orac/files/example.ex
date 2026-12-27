@@ -14,7 +14,7 @@ defmodule Orac.Files.Example do
   """
 
   alias Orac.Files
-  alias Orac.Files.{Activity, Catalog, Device, Panel, Place, Source, Standard, Text}
+  alias Orac.Files.{Activity, Catalog, Device, Panel, Place, Source, Standard, Text, Type}
   alias Orac.House
   alias Orac.House.{Camera, Controls, OnOff, Plan}
 
@@ -160,7 +160,7 @@ defmodule Orac.Files.Example do
       for id <- OnOff.on_its_page(shown), do: {:tile, id, nil}
   end
 
-  defp inputs(%Device{type: %{keys: keys}}), do: for(%{key: key, input?: true} <- keys, do: key)
+  defp inputs(%Device{type: type}), do: Type.inputs(type)
   defp inputs(%Activity{}), do: []
 
   defp only(rows, there, inputs) do

@@ -185,12 +185,10 @@ defmodule Orac.House.Controls do
   defp named(rows, type) do
     Enum.flat_map(List.flatten(rows), fn
       {:key, key, _word} -> [key]
-      {:block, :inputs} -> inputs(type)
+      {:block, :inputs} -> Type.inputs(type)
       _another_part -> []
     end)
   end
-
-  defp inputs(type), do: for(%{key: key, input?: true} <- type.keys, do: key)
 
   defp controls(%{id: id, name: name}, uses, type, sound, %{rows: rows, standard: standard}) do
     own = for %{key: key} <- type.keys, is_binary(key), do: key
@@ -201,7 +199,7 @@ defmodule Orac.House.Controls do
       Panel.new(rows, standard, %{
         blocks: type.blocks -- @by_keys,
         keys: for(key <- has, do: {key, words[key] || Key.label(key)}),
-        inputs: Enum.filter(inputs(type), &(&1 in has))
+        inputs: Enum.filter(Type.inputs(type), &(&1 in has))
       })
 
     ask = ask(type, sound)

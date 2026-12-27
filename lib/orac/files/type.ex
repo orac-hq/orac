@@ -382,7 +382,7 @@ defmodule Orac.Files.Type do
 
   # A thing without its remote can still have the volume.
   defp keys_of_block(_type, :remote), do: Orac.House.Panel.keys(:remote) -- Key.sound()
-  defp keys_of_block(type, :inputs), do: for(%{key: key, input?: true} <- type.keys, do: key)
+  defp keys_of_block(type, :inputs), do: inputs(type)
   defp keys_of_block(_type, :modes), do: []
   defp keys_of_block(_type, block), do: Orac.House.Panel.keys(block)
 
@@ -425,6 +425,10 @@ defmodule Orac.Files.Type do
       :error -> {:error, has_no(type, word)}
     end
   end
+
+  @doc "The keys of the thing that choose what it shows, eg `HDMI 1`."
+  @spec inputs(t()) :: [Key.t() | String.t()]
+  def inputs(%{keys: keys}), do: for(%{key: key, input?: true} <- keys, do: key)
 
   @doc "The input of the thing with this word, or what is wrong with the word."
   @spec input(t(), String.t()) :: {:ok, Key.t() | String.t()} | {:error, Fix.said()}
