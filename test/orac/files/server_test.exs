@@ -590,7 +590,7 @@ defmodule Orac.Files.ServerTest do
       change = %{things: [@lamp], others: [], area: %{id: "attic", name: "Attic"}}
 
       assert Server.move(files, change, fn _type, _fields -> {:error, :down} end) ==
-               {:error, :down}
+               {:error, "Home Assistant does not answer."}
 
       assert on_the_disk(context) == @first
 

@@ -116,11 +116,8 @@ defmodule Orac.SetUp do
   defp in_a_room(room, area, entities, now, files, ask) do
     change = Follow.to_room(Server.all_files(now), now.inventory, now.memory, entities, room)
 
-    case Server.move(files, %{change | area: change.area || area}, ask) do
-      {:ok, nil} -> {:error, :changed}
-      {:ok, room} -> {:ok, room}
-      {:error, reason} -> {:error, HomeAssistant.why(reason)}
-    end
+    with {:ok, nil} <- Server.move(files, %{change | area: change.area || area}, ask),
+         do: {:error, :changed}
   end
 
   # Home Assistant has no area for these, so only their files say it.

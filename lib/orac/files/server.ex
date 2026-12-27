@@ -181,10 +181,10 @@ defmodule Orac.Files.Server do
   `ask` is as for `Orac.HomeAssistant.Registry.move/4`, and it runs in the calling process.
 
   Home Assistant tells of the change only about a second later. This process takes it in at once, and older news do not undo
-  it. The id is `nil` when a person has taken the first thing out again in that moment.
+  it. The id is `nil` when a person has taken the first thing out again in that moment. The error is a sentence for that person.
   """
   @spec move(GenServer.server(), change, Registry.ask()) ::
-          {:ok, room_id :: String.t() | nil} | {:error, HomeAssistant.trouble()}
+          {:ok, room_id :: String.t() | nil} | {:error, String.t()}
         when change: %{
                things: [Inventory.thing()],
                others: [Inventory.thing()],
@@ -194,6 +194,8 @@ defmodule Orac.Files.Server do
     with {:ok, area} <- Registry.move(things, area, others, ask) do
       done = %{things: things, others: others, area: area, at: System.monotonic_time()}
       ask(server, {:moved, done})
+    else
+      {:error, trouble} -> {:error, HomeAssistant.why(trouble)}
     end
   end
 

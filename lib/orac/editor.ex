@@ -508,9 +508,6 @@ defmodule Orac.Editor do
     change = Follow.to_its_file(Server.all_files(now), now.inventory, now.memory, path)
     area = change.area || Areas.new(Enum.find(house.rooms, &(&1.id == room)))
 
-    case Server.move(files, %{change | area: area}, ask) do
-      {:ok, _room} -> {:ok, path}
-      {:error, reason} -> {:error, HomeAssistant.why(reason)}
-    end
+    with {:ok, _room} <- Server.move(files, %{change | area: area}, ask), do: {:ok, path}
   end
 end
