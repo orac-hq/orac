@@ -18,7 +18,7 @@ defmodule Orac.Voice.Connection do
   require Logger
 
   alias Orac.{Files, HomeAssistant, House, Voice, Wyoming}
-  alias Orac.Voice.{Choice, Door, Ear, SpeechToText, Trial, WakeWords}
+  alias Orac.Voice.{Door, Ear, Events, SpeechToText, Trial, WakeWords}
   alias ThousandIsland.Socket
 
   # - `heard_by`: what heard the sentence that this connection brought
@@ -78,7 +78,8 @@ defmodule Orac.Voice.Connection do
   def handle_data(bytes, socket, state) do
     case Wyoming.read(state.rest <> bytes) do
       {:ok, events, rest} ->
-        {:continue, Enum.reduce(events, %{state | rest: rest}, &take(&1, socket, &2))}
+        wishes = Enum.map(events, &Events.read/1)
+        {:continue, Enum.reduce(wishes, %{state | rest: rest}, &take(&1, socket, &2))}
 
       :error ->
         Logger.warning("Something else than a voice assistant is at the port of Orac's voice")
@@ -108,24 +109,14 @@ defmodule Orac.Voice.Connection do
   # Each request is a process of its own, and it has ended. The two clauses above have what came of it.
   def handle_info({:EXIT, _pid, _why}, {socket, state}), do: {:noreply, {socket, state}}
 
-  defp take({"describe", _nothing}, socket, state) do
-    hears = state.speech_to_text |> SpeechToText.languages() |> hears(state.hears)
-    send_out({"info", Map.put(hears, :handle, [service()])}, socket, state)
+  defp take(:what_are_you, socket, state) do
+    languages = SpeechToText.languages(state.speech_to_text)
+    send_out(Events.info(languages, state.hears != Trial), socket, state)
   end
 
-  defp take({"ping", data}, socket, state),
-    do: send_out({"pong", Map.take(data, ["text"])}, socket, state)
+  defp take({:back, event}, socket, state), do: send_out(event, socket, state)
 
-  defp take({"transcript", %{"text" => "" <> text} = data}, socket, state) do
-    context = data["context"] || %{}
-
-    sentence = %{
-      text: text,
-      conversation: context["conversation_id"],
-      satellite: context["satellite_id"],
-      device: context["device_id"]
-    }
-
+  defp take({:sentence, sentence}, socket, state) do
     state = %{state | heard_by: Map.take(sentence, [:satellite, :device])}
 
     case Voice.hear(sentence, state.house, state.files) do
@@ -134,9 +125,8 @@ defmodule Orac.Voice.Connection do
     end
   end
 
-  # A command begins. Its sound comes next, in pieces, until Orac says which words were in it.
-  defp take({"transcribe", data}, socket, state) do
-    case SpeechToText.find(state.speech_to_text, data["language"] || "en") do
+  defp take({:command, language}, socket, state) do
+    case SpeechToText.find(state.speech_to_text, language) do
       {:ok, {entity, language} = service} ->
         answer? = SpeechToText.answer?(state.speech_to_text)
         takes = SpeechToText.takes(state.speech_to_text, entity)
@@ -149,24 +139,19 @@ defmodule Orac.Voice.Connection do
     end
   end
 
-  # Home Assistant brings each sound like this.
-  defp take(
-         {"audio-chunk", %{"rate" => 16_000, "width" => 2, "channels" => 1}, sound},
-         socket,
-         state
-       )
-       when state.ear != nil,
-       do: state.ear |> state.hears.hear(sound) |> heard(socket, state)
+  defp take({:sound, sound}, socket, state) when state.ear != nil,
+    do: state.ear |> state.hears.hear(sound) |> heard(socket, state)
 
-  defp take({"audio-stop", _nothing}, socket, state) when state.ear != nil,
+  defp take(:sound_ends, socket, state) when state.ear != nil,
     do: state.ear |> state.hears.ended() |> heard(socket, state)
 
-  # Each service leaves out what it does not know.
-  defp take(_another_event, _socket, state), do: state
+  # Some more of the sound can come after the command is over.
+  defp take(_that_or_an_unknown_one, _socket, state), do: state
 
   defp give(answer, socket, state) do
     {kind, words} = Voice.after_missed_alarms(answer, state.heard_by, state)
-    say({kind, WakeWords.take_out(words)}, socket, state)
+    if kind == :asks, do: SpeechToText.asked(state.speech_to_text)
+    send_out(Events.answer({kind, WakeWords.take_out(words)}), socket, state)
   end
 
   # This runs in a process of its own.
@@ -192,7 +177,7 @@ defmodule Orac.Voice.Connection do
 
   defp do_next({:over, why, {:ok, text}}, socket, state) do
     Logger.debug("Orac has heard a command, and it was over: #{why}")
-    send_out({"transcript", %{text: text}}, socket, over(state))
+    send_out(Events.words(text), socket, over(state))
   end
 
   defp do_next({:over, _why, :no_answer}, socket, state) do
@@ -214,10 +199,9 @@ defmodule Orac.Voice.Connection do
   defp known({:error, trouble}, state), do: {:no_answer, %{state | trouble: trouble}}
   defp known(words, state), do: {words, state}
 
-  # The log of Home Assistant has these words too.
   defp not_heard(why, socket, state) do
     Logger.warning("Orac did not hear a command. #{why}")
-    send_out({"error", %{text: why, code: "not-heard"}}, socket, over(state))
+    send_out(Events.not_heard(why), socket, over(state))
   end
 
   # Another request can still be there, for words that count no more.
@@ -226,53 +210,9 @@ defmodule Orac.Voice.Connection do
     %{state | ear: nil, find_words: nil, requests: %{}, trouble: nil}
   end
 
-  defp say({:says, text}, socket, state),
-    do: send_out({"handled", %{text: text}}, socket, state)
-
-  # The puck then listens again, with no wake word.
-  defp say({:asks, text}, socket, state) do
-    SpeechToText.asked(state.speech_to_text)
-    send_out({"handled", %{text: text, continue_conversation: true}}, socket, state)
-  end
-
-  # Home Assistant also says the text of `not-handled`.
-  defp say({:trouble, text}, socket, state),
-    do: send_out({"not-handled", %{text: text}}, socket, state)
-
   # When Home Assistant has hung up in this moment, this process hears of it next.
   defp send_out(event, socket, state) do
     _sent_or_gone = Socket.send(socket, Wyoming.write(event))
     state
-  end
-
-  # With no languages, Home Assistant takes each one.
-  defp service, do: Map.merge(orac(), %{models: [model([])], supports_home_control: true})
-
-  defp hears([], _ear_or_trial), do: %{}
-
-  # As a rule, Orac says when a command is over, so Home Assistant does not have to find that out. It also does nothing to the
-  # sound then.
-  defp hears(languages, ear_or_trial) do
-    ear = %{
-      models: [model(languages)],
-      requires_external_vad: ear_or_trial == Trial,
-      prefers_auto_gain_enabled: false,
-      prefers_noise_reduction_enabled: false
-    }
-
-    %{asr: [Map.merge(orac(), ear)]}
-  end
-
-  defp model(languages), do: Map.put(orac(), :languages, languages)
-
-  # Home Assistant wants each of these fields, for each service and for its one model.
-  defp orac do
-    %{
-      name: Choice.name(),
-      description: "One remote control for the whole house",
-      attribution: %{name: "Orac", url: "https://github.com/builtwith-orac/orac"},
-      installed: true,
-      version: to_string(Application.spec(:orac, :vsn))
-    }
   end
 end
