@@ -137,20 +137,32 @@ defmodule Orac.Files.Fields do
   """
   @spec read(kind(), String.t()) :: {t() | :lost, [wrong()]}
   def read(kind, text) do
-    {lines, unreadable} = Text.read(text)
-    unreadable = for one <- unreadable, do: {one.number, one.said, needed?(kind, one.about)}
-
-    {fields, wrong} =
-      Enum.reduce(lines, {%{}, unreadable}, fn line, {fields, wrong} ->
-        {field, more} =
-          if of_a_house?(line, kind), do: not_in_a_type(line), else: field(line, kind)
-
-        {Map.merge(fields, field), more ++ wrong}
-      end)
-
+    {fields, wrong} = every_line(kind, text)
     lost? = Enum.any?(wrong, fn {_number, _said, needed?} -> needed? end)
     wrong = for {number, said, _needed?} <- List.keysort(wrong, 0), do: {number, said}
     {if(lost?, do: :lost, else: fields), wrong}
+  end
+
+  @doc """
+  The fields that somebody can read, also when `read/2` says `:lost`. Nothing may work with them. They only say what a person
+  calls a lost thing.
+  """
+  @spec readable(kind(), String.t()) :: t()
+  def readable(kind, text) do
+    {fields, _wrong} = every_line(kind, text)
+    fields
+  end
+
+  defp every_line(kind, text) do
+    {lines, unreadable} = Text.read(text)
+    unreadable = for one <- unreadable, do: {one.number, one.said, needed?(kind, one.about)}
+
+    Enum.reduce(lines, {%{}, unreadable}, fn line, {fields, wrong} ->
+      {field, more} =
+        if of_a_house?(line, kind), do: not_in_a_type(line), else: field(line, kind)
+
+      {Map.merge(fields, field), more ++ wrong}
+    end)
   end
 
   # Whether a type has a line that names a thing, a hub, a service or an address, also deep in the line. Then nothing of the

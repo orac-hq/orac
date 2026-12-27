@@ -1067,6 +1067,157 @@ defmodule Orac.FilesTest do
              ]
     end
 
+    # Orac makes the lights of a room, and the activity of a player. With the only lamp or the player lost, there is neither. The
+    # lines that name them are right all the same.
+    test "failure: a person reads about a lost lamp once, also when other files name the lights of its room" do
+      files = %{
+        "home/tv-room/lamp.device" => "type: lihgt\nentity: light.living_room_lamp\n",
+        "home/tv-room/lights.orac" => "On, Off\n",
+        "home/activities/good-night.activity" => "start:\n  - tv-room/lights: Off\n"
+      }
+
+      %{messages: messages, things: things} = read(change(files))
+      assert messages == ["tv-room/lamp.device, line 1: there is no type lihgt. Is it light?"]
+      refute is_map_key(things, "home/tv-room/lights")
+    end
+
+    test "failure: with a mistake in a person's own type for a group, nobody reads about the lights of a room" do
+      files = %{
+        "meta/types/group.device" => "type: grop\n",
+        "home/tv-room/tv-room.orac" => "Lights\n",
+        "home/activities/good-night.activity" => "start:\n  - tv-room/lights: Off\n"
+      }
+
+      %{messages: messages, things: things} = read(change(files))
+
+      assert Enum.reject(messages, &(&1 =~ "the type group has a mistake in its own file")) ==
+               ["meta/types/group.device, line 1: there is no type grop. Is it group?"]
+
+      refute is_map_key(things, "home/tv-room/lights")
+    end
+
+    test "failure: a person reads about a lost player once, also when other files name the activity that it brings" do
+      files = %{
+        "home/bedroom/roku.device" => "type: rokku\nentity: media_player.bedroom_roku\n",
+        "home/bedroom/bedroom.orac" => "Watch Roku, Blanket\n",
+        "home/bedroom/activities/watch-roku.orac" => "Netflix, Remote\n",
+        "home/home.orac" => "bedroom/watch-roku, Blankets\n"
+      }
+
+      %{messages: messages, things: things} = read(change(files))
+      assert messages == ["bedroom/roku.device, line 1: there is no type rokku. Is it roku?"]
+      refute is_map_key(things, "home/bedroom/watch-roku")
+    end
+
+    test "invariant: only a device brings an activity, so the lost lights of a room bring none" do
+      files = %{
+        "home/tv-room/lamp.device" => "type: lihgt\nentity: light.living_room_lamp\n",
+        "home/tv-room/tv-room.orac" => "Watch Lights\n"
+      }
+
+      assert [_the_lamp, "tv-room/tv-room.orac, line 1: this room has no Watch Lights" <> _more] =
+               read(change(files)).messages
+    end
+
+    test "failure: a person reads about a lost device once, also when an activity sends its keys there" do
+      files = %{
+        "home/tv-room/apple-tv.device" => "type: aple-tv\nentity: media_player.a\n",
+        "home/tv-room/activities/watch-apple-tv.orac" => "Prime Video, Remote\n",
+        "home/tv-room/samsung-tv.device" => "type: tvv\nentity: media_player.b\n",
+        "home/garden/activities/film.activity" =>
+          "hub: remote.garden\nhub name: Film\nremote: tv-room/samsung-tv\ninput: TV Box\n"
+      }
+
+      %{messages: messages, things: things} = read(change(files))
+
+      assert messages == [
+               "tv-room/apple-tv.device, line 1: there is no type aple-tv. Is it apple-tv?",
+               "tv-room/samsung-tv.device, line 1: there is no type tvv. Is it tv?"
+             ]
+
+      for id <- ~w(home/tv-room/watch-apple-tv home/garden/film),
+          do: assert(%Activity{remote: nil, remote_lost?: true} = things[id])
+    end
+
+    test "failure: a person reads about a wrong line for a remote once, also when more counts on that device" do
+      files = %{
+        "home/garden/activities/party.activity" =>
+          "hub: remote.a\nhub name: Party\nremote: rokku\ninput: HDMI 1\nbefore off: Backk\n",
+        "home/garden/activities/party.orac" => "Prime Video\n"
+      }
+
+      assert read(change(files)).messages == [
+               "garden/activities/party.activity, line 3: there is no rokku here. Is it bedroom/roku?"
+             ]
+    end
+
+    # The TV of the room is not the lost device, and the hub can still switch it.
+    test "failure: with a lost remote, an activity keeps the input of the TV of its room" do
+      files = %{
+        "home/tv-room/apple-tv.device" => "type: aple-tv\nentity: media_player.a\n",
+        "home/tv-room/activities/watch-apple-tv.activity" =>
+          "hub: remote.living_room\nhub name: Watch Apple TV\nremote: apple-tv\ninput: HDMI 2\n"
+      }
+
+      %{messages: [_the_player], things: things} = read(change(files))
+      assert things["home/tv-room/watch-apple-tv"].input == :input_hdmi_2
+    end
+
+    test "failure: a person reads about a lost lamp once, also when the panel of a group names it" do
+      files = %{
+        "home/front-door/lamp.device" => "typ: light\nentity: light.front_door\n",
+        "home/anywhere/outside-lights.orac" => "front-door/lamp, Fairy Lights\n"
+      }
+
+      assert read(change(files)).messages == [
+               "front-door/lamp.device, line 1: a device has no line typ. Is it type?"
+             ]
+    end
+
+    test "invariant: in a group, a lost lamp takes no word from another one" do
+      files = %{
+        "home/attic/lamp.device" => "typ: light\nentity: light.attic\n",
+        "home/anywhere/outside-lights.orac" => "Lamp\n"
+      }
+
+      assert %{messages: [_the_lost_lamp], things: things} = read(change(files))
+      assert things["home/outside-lights"].rows == [[{:tile, "home/front-door/lamp", nil}]]
+    end
+
+    # The type is wrong in the first one, and in the second nobody can read a line that the lamp needs.
+    for {lines, says} <- [
+          {"type: lihgt\nentity: light.living_room_lamp",
+           "line 1: there is no type lihgt. Is it light?"},
+          {"typ: light\nentity: light.living_room_lamp",
+           "line 1: a device has no line typ. Is it type?"}
+        ] do
+      test "failure: a lost lamp keeps the name in its file, or the one in Home Assistant: #{inspect(says)}" do
+        names = %{"light.living_room_lamp" => "Living Room Reading Lamp"}
+        room = %{"home/living-room/living-room.orac" => "Reading Lamp\n"}
+        path = "home/living-room/a.device"
+
+        for {text, names} <- [
+              {unquote(lines) <> "\nname: Reading Lamp\n", nil},
+              {unquote(lines) <> "\n", names}
+            ] do
+          assert read(Map.put(room, path, text), names).messages ==
+                   ["living-room/a.device, " <> unquote(says)]
+        end
+      end
+    end
+
+    test "failure: a lost activity keeps the name in its file, or the one that the hub has for it" do
+      for line <- ["name: Movies", "hub name: Movies"] do
+        files = %{
+          "home/kitchen/activities/film.activity" => "hub: living room\n#{line}\n",
+          "home/kitchen/kitchen.orac" => "Movies\n"
+        }
+
+        assert ["kitchen/activities/film.activity, line 1: " <> _a_hub_is_a_remote] =
+                 read(change(files)).messages
+      end
+    end
+
     test "failure: a person reads about a thing in the wrong folder once, also when other files name it" do
       files = %{
         "home/loft/lamp.device" => "type: light\nentity: light.loft\n",

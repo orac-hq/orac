@@ -3,7 +3,8 @@ defmodule Orac.Files.Activity do
   An activity as its file describes it, or the one that a player or a TV brings by itself, eg Watch Roku.
 
   - `hub`: the entity of the hub that knows the steps for the devices behind it, and the hub's name for the activity.
-  - `remote`: the device that gets the keys of the remote.
+  - `remote`: the device that gets the keys of the remote. With `remote_lost?`, there is a line for it that gives no device yet,
+    eg because the file of that device has a mistake.
   - `input`: the key that switches the TV to an activity of a hub.
   - `start` and `stop`: its steps, in their order. Beside a hub, they are for what that hub does not reach, eg a lamp. With no
     hub, and with no step for a TV, a player or a speaker, Orac starts the device in `remote` in the way that it knows.
@@ -28,6 +29,7 @@ defmodule Orac.Files.Activity do
     :name,
     hub: nil,
     remote: nil,
+    remote_lost?: false,
     input: nil,
     start: [],
     stop: [],
@@ -48,6 +50,7 @@ defmodule Orac.Files.Activity do
           name: String.t(),
           hub: Entities.hub() | nil,
           remote: String.t() | nil,
+          remote_lost?: boolean(),
           input: Key.t() | String.t() | nil,
           start: [step()],
           stop: [step()],
@@ -59,10 +62,12 @@ defmodule Orac.Files.Activity do
   @doc """
   The activity of a file, and what is wrong in it. `things` are the devices and the rooms of all houses.
 
-  In place of the activity comes `:lost` when a line is wrong that it needs.
+  In place of the activity comes the one of `Orac.Files.Index.lost/2` when a line is wrong that it needs.
   """
-  @spec new(Source.t(), Fields.t(), [Index.thing()], Entities.known()) ::
-          {t() | :lost, [Fields.wrong()]}
+  @spec new(Source.t(), Fields.t() | :lost, [Index.thing()], Entities.known()) ::
+          {t() | Index.thing(), [Fields.wrong()]}
+  def new(source, :lost, _things, _known), do: {lost(source), []}
+
   def new(source, fields, things, known) do
     {fields, not_here} = for_the_place(fields, source.folder)
 
@@ -82,9 +87,10 @@ defmodule Orac.Files.Activity do
       activity = %__MODULE__{
         id: source.id,
         folder: source.folder,
-        name: name(source, fields, hub),
+        name: name(source, fields),
         hub: hub,
-        remote: remote && remote.id,
+        remote: if(is_struct(remote), do: remote.id),
+        remote_lost?: remote == :lost,
         input: input,
         start: start,
         stop: stop,
@@ -94,19 +100,26 @@ defmodule Orac.Files.Activity do
       wrong = wrong_remote ++ wrong_input ++ wrong_start ++ wrong_stop ++ wrong_key
       {activity, not_here ++ no_hub ++ wrong}
     else
-      {:error, wrong} -> {:lost, not_here ++ [wrong]}
+      {:error, wrong} -> {lost(source), not_here ++ [wrong]}
     end
   end
 
-  @doc "The activity that a player or a TV brings by itself."
-  @spec watch(Device.t()) :: t()
-  def watch(device) do
-    %__MODULE__{
-      id: device.folder <> "/watch-" <> Path.basename(device.id),
-      folder: device.folder,
-      name: "Watch " <> device.name,
-      remote: device.id
-    }
+  defp lost(source),
+    do: Index.lost(source, name(source, Fields.readable(:activity, source.text)))
+
+  @doc """
+  The activity that a player or a TV brings by itself. Nobody knows what a lost device is, so it can bring one too, and that one
+  is lost as well.
+  """
+  @spec watch(Index.thing()) :: t() | Index.thing()
+  def watch(%{id: device, folder: folder, name: name} = thing) do
+    id = folder <> "/watch-" <> Path.basename(device)
+    name = "Watch " <> name
+
+    case thing do
+      %Device{} -> %__MODULE__{id: id, folder: folder, name: name, remote: device}
+      %{lost?: true} -> Index.lost(%{kind: :activity, id: id, folder: folder}, name)
+    end
   end
 
   @doc "Whether something plays in the activity. Without that it never runs, and it only turns things on or off."
@@ -153,10 +166,12 @@ defmodule Orac.Files.Activity do
     end
   end
 
-  defp name(_source, %{name: {name, _line}}, _hub), do: name
-  defp name(_source, _fields, %{name: name}), do: name
-  defp name(source, _fields, nil), do: Word.title(source.name)
+  defp name(_source, %{name: {name, _line}}), do: name
+  defp name(_source, %{hub_name: {name, _line}}), do: name
+  defp name(source, _fields), do: Word.title(source.name)
 
+  # The line can be there and give no device, because it has a mistake itself, or because the file of the device has one. A person
+  # then reads about that one, and not about the lines that count on the device too.
   defp remote(nil, _things, _folder, _starts?), do: {nil, []}
 
   defp remote({text, line}, things, folder, starts?) do
@@ -164,17 +179,17 @@ defmodule Orac.Files.Activity do
       {:ok, %Device{type: type} = device} ->
         case no_remote(type, starts?) do
           nil -> {device, []}
-          why -> {nil, [{line, "#{text} has #{why}"}]}
+          why -> {:lost, [{line, "#{text} has #{why}"}]}
         end
 
       {:ok, %{lost?: true}} ->
-        {nil, []}
+        {:lost, []}
 
       {:ok, _room} ->
-        {nil, [{line, "#{text} is a room. Name a device of it, eg #{text}/tv"}]}
+        {:lost, [{line, "#{text} is a room. Name a device of it, eg #{text}/tv"}]}
 
       {:error, text} ->
-        {nil, [{line, text}]}
+        {:lost, [{line, text}]}
     end
   end
 
@@ -196,7 +211,12 @@ defmodule Orac.Files.Activity do
     do:
       {nil, [{line, "with no hub, this input is a step under start:, like this: - tv: #{word}"}]}
 
-  # The keys of an activity can go to a TV itself. Then it is that one.
+  # The keys of an activity can go to a TV itself. Then it is that one, and with a lost device nobody knows that.
+  defp input(input, _hub, :lost, things, folder) do
+    {input, _perhaps_wrong} = Device.input(input, Device.tv(things, folder))
+    {input, []}
+  end
+
   defp input(input, _hub, remote, things, folder) do
     if remote && Device.is?(remote, "tv"),
       do: Device.input(input, remote),
@@ -310,6 +330,8 @@ defmodule Orac.Files.Activity do
 
   defp before_off({_word, line}, _hub, nil),
     do: {nil, [{line, "write the line remote: too, because this key goes to that device"}]}
+
+  defp before_off(_line, _hub, :lost), do: {nil, []}
 
   defp before_off({word, line}, _hub, remote) do
     case Type.key(remote.type, word) do

@@ -11,7 +11,7 @@ defmodule Orac.Files.Index do
 
   @typedoc """
   A thing. `folder` is the id of its room, or of its house. `name` is the one that a person sees. With `lost?`, its own
-  file has a mistake, so it is there only for the lines that name it. It then has the `kind` of that file.
+  file has a mistake, or the file of the thing that brings it. So it is there only for the lines that name it, and it has a `kind` too.
   """
   @type thing :: %{
           :id => String.t(),
@@ -19,6 +19,22 @@ defmodule Orac.Files.Index do
           :name => String.t(),
           optional(atom()) => term()
         }
+
+  @doc """
+  What stands in the place of a thing whose own file has a mistake, and of what Orac would make from that thing. So a line that
+  names it is not wrong too, and a person reads about each mistake once. `name` is the one that the thing would have.
+  """
+  @spec lost(
+          %{
+            :kind => Source.kind(),
+            :id => String.t(),
+            :folder => String.t(),
+            optional(atom()) => term()
+          },
+          name :: String.t()
+        ) :: thing()
+  def lost(%{kind: kind, id: id, folder: folder}, name),
+    do: %{kind: kind, id: id, folder: folder, name: name, lost?: true}
 
   @doc "The thing with this name for a file in this folder, or what is wrong with the name."
   @spec find([thing()], String.t(), folder :: String.t()) :: {:ok, thing()} | {:error, Fix.said()}

@@ -78,10 +78,18 @@ defmodule Orac.Files.Device do
   The device of one file, with no look at the other files, and what is wrong in it. `prefixes` are
   those of its room, as `Orac.Files.Place` has them, and none for a thing of the whole house.
 
-  In place of the device comes `:lost` when a line is wrong that it needs.
+  In place of the device comes the one of `Orac.Files.Index.lost/2` when a line is wrong that it needs.
   """
-  @spec new(Source.t(), Fields.t(), prefixes :: [String.t()], Catalog.t(), Entities.known()) ::
-          {t() | :lost, [Fields.wrong()]}
+  @spec new(
+          Source.t(),
+          Fields.t() | :lost,
+          prefixes :: [String.t()],
+          Catalog.t(),
+          Entities.known()
+        ) :: {t() | Index.thing(), [Fields.wrong()]}
+  def new(source, :lost, prefixes, _catalog, {names, _named}),
+    do: {lost(source, prefixes, names), []}
+
   def new(source, fields, prefixes, catalog, {names, _named} = known) do
     entities = for {entity, _line} <- fields[:entity] || [], do: entity
     gone = Enum.flat_map(fields[:entity] || [], &Entities.check(&1, known))
@@ -92,7 +100,7 @@ defmodule Orac.Files.Device do
          {:ok, type} <- through(type, hub, entities, fields, catalog),
          way = if(hub, do: :by_hub, else: :command),
          {%Type{} = type, wrong} <- Type.extend(type, fields, way) do
-      {name, full_name} = names(source, fields, prefixes, hub, names)
+      {name, full_name} = names(source, fields, prefixes, names)
 
       device = %__MODULE__{
         id: source.id,
@@ -109,9 +117,15 @@ defmodule Orac.Files.Device do
       no_time = Type.no_time(type, fields[:off_after])
       {device, gone ++ no_hub ++ wrong ++ no_time ++ no_type(fields[:all], catalog)}
     else
-      {:error, wrong} -> {:lost, List.wrap(wrong)}
-      {:lost, wrong} -> {:lost, wrong}
+      {:error, wrong} -> {lost(source, prefixes, names), List.wrap(wrong)}
+      {:lost, wrong} -> {lost(source, prefixes, names), wrong}
     end
+  end
+
+  defp lost(source, prefixes, names) do
+    fields = Fields.readable(:device, source.text)
+    {name, _full_name} = names(source, fields, prefixes, names)
+    Index.lost(source, name)
   end
 
   defp type(%{type: name}, catalog), do: type(name, true, catalog)
@@ -138,13 +152,21 @@ defmodule Orac.Files.Device do
   @doc """
   The words that the panel of the device can have. That of a group also has its things, which go by their names or, as in the
   file of the group, by their paths. `devices` are those of the whole house.
+
+  Nobody knows what a lost device is, so it can be in each group. Its words come last, and take none from another thing.
   """
-  @spec words(t(), devices :: [t()]) :: Orac.Files.Panel.parts()
+  @spec words(t(), devices :: [Index.thing()]) :: Orac.Files.Panel.parts()
   def words(device, devices) do
     things = Enum.filter(devices, &(&1.id in device.members))
-    paths = for %{id: id} <- things, do: {Index.path(id, device.folder), {:tile, id, nil}}
-    Place.names(things) ++ Type.words(device.type) ++ paths
+    lost = for %{lost?: true} = one <- devices, is?(device, "group"), do: one
+
+    Place.names(things) ++
+      Type.words(device.type) ++
+      paths(things, device) ++ Place.names(lost) ++ paths(lost, device)
   end
+
+  defp paths(things, %{folder: folder}),
+    do: for(%{id: id} <- things, do: {Index.path(id, folder), {:tile, id, nil}})
 
   @doc "A device that waits for its type works as an outlet when each entity of it is one of these."
   @spec outlet(t(), outlets :: [String.t()]) :: t()
@@ -212,10 +234,10 @@ defmodule Orac.Files.Device do
 
   # Its name in its room, and all of its name. What a person wrote stays as it is. Home Assistant and a hub often put the
   # name of the room first, and in that room nobody needs it. A thing can also have the name of its room alone.
-  defp names(_source, %{name: {name, _line}}, _prefixes, _hub, _names), do: {name, name}
+  defp names(_source, %{name: {name, _line}}, _prefixes, _names), do: {name, name}
 
-  defp names(source, fields, prefixes, hub, names) do
-    known = known_name(fields, hub, names)
+  defp names(source, fields, prefixes, names) do
+    known = known_name(fields, names)
 
     name =
       case Word.in_room(known, prefixes) do
@@ -228,14 +250,14 @@ defmodule Orac.Files.Device do
 
   # Each bulb of a chandelier has a name of its own, so the name of its file is the better one. The file of a player can name
   # its remote too, and both are one thing.
-  defp known_name(fields, hub, names) do
+  defp known_name(fields, names) do
     entities = for {entity, _line} <- fields[:entity] || [], do: entity
     players = Enum.filter(entities, &String.starts_with?(&1, "media_player."))
 
-    case {if(players == [], do: entities, else: players), hub} do
-      {[entity], _hub} when is_map_key(names, entity) -> names[entity]
-      {_several_or_unknown, %{name: name}} -> name
-      {_several_or_unknown, nil} -> ""
+    case {if(players == [], do: entities, else: players), fields} do
+      {[entity], _fields} when is_map_key(names, entity) -> names[entity]
+      {_several_or_unknown, %{hub_name: {name, _line}}} -> name
+      {_several_or_unknown, _no_hub} -> ""
     end
   end
 
@@ -352,26 +374,27 @@ defmodule Orac.Files.Device do
   @doc """
   The group with all the lights of each room. `taken` has the ids that files have, because a person can have a group of
   their own with this name. Then that one counts.
-  """
-  @spec lights([t()], taken :: [String.t()], Catalog.t()) :: [t()]
-  def lights(devices, taken, catalog) do
-    lights = for %{show?: true} = one <- devices, is?(one, "light"), do: one
 
-    with {:ok, group} <- Catalog.type(catalog, "group") do
-      for {folder, lights} <- Enum.group_by(lights, & &1.folder),
-          folder =~ "/",
-          id = folder <> "/lights",
-          id not in taken do
-        %__MODULE__{
-          id: id,
-          folder: folder,
-          name: "Lights",
-          type: group,
-          members: Enum.map(lights, & &1.id)
-        }
+  A lost device can be the only light of its room. So the group of that room is lost too, and so is each one when a person's
+  own type for a group has a mistake.
+  """
+  @spec lights([Index.thing()], taken :: [String.t()], Catalog.t()) :: [t() | Index.thing()]
+  def lights(devices, taken, catalog) do
+    type = Catalog.type(catalog, "group")
+
+    for {folder, devices} <- Enum.group_by(devices, & &1.folder),
+        folder =~ "/",
+        id = folder <> "/lights",
+        id not in taken,
+        lights = for(%{show?: true} = one <- devices, is?(one, "light"), do: one.id),
+        lights != [] or Enum.any?(devices, &match?(%{lost?: true}, &1)) do
+      case {lights, type} do
+        {[_ | _], {:ok, type}} ->
+          %__MODULE__{id: id, folder: folder, name: "Lights", type: type, members: lights}
+
+        _no_light_or_no_type ->
+          Index.lost(%{kind: :device, id: id, folder: folder}, "Lights")
       end
-    else
-      {:error, _own_mistake} -> []
     end
   end
 end

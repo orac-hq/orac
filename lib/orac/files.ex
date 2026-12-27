@@ -116,18 +116,11 @@ defmodule Orac.Files do
     prefixes = Map.new(rooms, &{&1.id, &1.prefixes})
 
     {found, wrong} =
-      each(for({%{kind: :device}, _read} = one <- read, do: one), fn
-        {source, {:lost, _wrong}} ->
-          {{source, %{}, lost(source)}, []}
-
-        {source, {fields, _wrong}} ->
-          of_the_room = Map.get(prefixes, source.folder, [])
-          {device, wrong} = Device.new(source, fields, of_the_room, catalog, known)
-
-          device =
-            device |> or_lost(source) |> Device.outlet(outlets) |> hide(source.folder in hidden)
-
-          {{source, fields, device}, for(one <- wrong, do: {source, one})}
+      each(for({%{kind: :device}, _read} = one <- read, do: one), fn {source, {fields, _wrong}} ->
+        of_the_room = Map.get(prefixes, source.folder, [])
+        {device, wrong} = Device.new(source, fields, of_the_room, catalog, known)
+        device = device |> Device.outlet(outlets) |> hide(source.folder in hidden)
+        {{source, fields, device}, for(one <- wrong, do: {source, one})}
       end)
 
     things = for {_source, _fields, thing} <- found, do: thing
@@ -143,20 +136,11 @@ defmodule Orac.Files do
       end)
 
     taken = for {source, _read} <- read, do: source.id
-    lights = Device.lights(for(%Device{} = one <- devices, do: one), taken, catalog)
-    {devices ++ lights, wrong ++ wrong_names}
+    {devices ++ Device.lights(devices, taken, catalog), wrong ++ wrong_names}
   end
 
   defp hide(%Device{} = device, true), do: %{device | show?: false}
   defp hide(device, _in_a_hidden_room?), do: device
-
-  # A thing whose own file has a mistake stays here with this mark. So a line that names it is not wrong too, and a person
-  # reads about each mistake once.
-  defp lost(%{kind: kind, id: id, folder: folder, name: name}),
-    do: %{kind: kind, id: id, folder: folder, name: Word.title(name), lost?: true}
-
-  defp or_lost(:lost, source), do: lost(source)
-  defp or_lost(thing, _source), do: thing
 
   # The rooms and the houses, with nothing in them. Each folder is one.
   defp places(sources, read, areas) do
@@ -202,30 +186,27 @@ defmodule Orac.Files do
 
   # The activities of the files, then one for each player that needs no file for it. A thing behind a hub does need one,
   # because the hub has the steps. A TV brings one too, but not beside a player or a hub, because it is there for those.
-  # Without a key for on, it could never start.
+  # Without a key for on, it could never start. A lost device can be a player or a TV, so it brings a lost one.
   defp activities(read, devices, rooms, known) do
     {found, wrong} =
-      each(for({%{kind: :activity}, _read} = one <- read, do: one), fn
-        {source, {:lost, _wrong}} ->
-          {lost(source), []}
-
-        {source, {fields, _wrong}} ->
-          {activity, wrong} = Activity.new(source, fields, devices ++ rooms, known)
-          {or_lost(activity, source), for(one <- wrong, do: {source, one})}
+      each(for({%{kind: :activity}, _read} = one <- read, do: one), fn {source, {fields, _wrong}} ->
+        {activity, wrong} = Activity.new(source, fields, devices ++ rooms, known)
+        {activity, for(one <- wrong, do: {source, one})}
       end)
 
     with_a_hub = for %Activity{hub: %{}, folder: folder} <- found, uniq: true, do: folder
     taken = for {source, _read} <- read, do: source.id
 
     in_a_room =
-      for %Device{hub: nil, show?: true, folder: folder} = device <- devices,
-          Enum.any?(rooms, &(&1.id == folder)),
-          do: device
+      for %{folder: folder} = one <- devices, Enum.any?(rooms, &(&1.id == folder)), do: one
 
-    players = Enum.filter(in_a_room, &Device.is?(&1, "player"))
+    # The lights of a room can be lost too, and they have no file.
+    lost = for %{lost?: true, id: id} = one <- in_a_room, id in taken, do: one
+    without_a_hub = for %Device{hub: nil, show?: true} = one <- in_a_room, do: one
+    players = Enum.filter(without_a_hub, &Device.is?(&1, "player"))
 
     tvs =
-      for device <- in_a_room,
+      for device <- without_a_hub,
           Device.is?(device, "tv"),
           Enum.any?(device.type.keys, &(&1.key == :power_on)),
           device.folder not in with_a_hub,
@@ -233,7 +214,7 @@ defmodule Orac.Files do
           do: device
 
     by_themselves =
-      for device <- players ++ tvs,
+      for device <- players ++ tvs ++ lost,
           activity = Activity.watch(device),
           activity.id not in taken,
           do: activity
@@ -296,7 +277,7 @@ defmodule Orac.Files do
     do: for(%{kind: ^kind} = source <- sources, into: %{}, do: {source.id, source})
 
   defp device_panel(%Device{} = device, panels, devices, catalog) do
-    words = Device.words(device, for(%Device{} = one <- devices, do: one))
+    words = Device.words(device, devices)
     device = %{device | standard: Catalog.standard(catalog, device.type)}
     rows(device, panels, words, Type.a(device.type))
   end
@@ -305,7 +286,9 @@ defmodule Orac.Files do
 
   defp activity_panel(%Activity{} = activity, panels, devices) do
     words = Activity.words(activity, for(%Device{} = one <- devices, do: one))
-    rows(activity, panels, words, "this activity")
+    {activity, wrong} = rows(activity, panels, words, "this activity")
+    # Nobody knows the keys of a lost device.
+    {activity, if(activity.remote_lost?, do: [], else: wrong)}
   end
 
   defp activity_panel(lost, _panels, _devices), do: {lost, []}
