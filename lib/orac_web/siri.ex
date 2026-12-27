@@ -69,11 +69,11 @@ defmodule OracWeb.Siri do
     |> Enum.join(" ")
   end
 
-  # An activity that still starts, or a tile with no state to show, is all that Orac knows then.
+  # The tile is gone when somebody has changed the files of the house in this moment.
   defp outcome(%{act: :push} = call, _key, rooms) do
     case Call.tile_now(call, rooms) do
-      %{state: state} when state in [nil, :on, :changing] -> {:pushed, state}
-      _it_failed_or_is_gone -> {:refused, :no_answer}
+      %{state: state} -> {:pushed, state}
+      nil -> {:refused, :no_answer}
     end
   end
 
