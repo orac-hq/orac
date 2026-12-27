@@ -49,6 +49,7 @@ defmodule Orac.TalkCase do
       import Orac.TestTimers
 
       @moduletag :tmp_dir
+      @moduletag :capture_log
     end
   end
 
