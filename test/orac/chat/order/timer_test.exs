@@ -1,6 +1,7 @@
 defmodule Orac.Chat.Order.TimerTest do
   use Orac.HouseCase, async: true
 
+  import Orac.TestCalls, only: [read: 2]
   import Orac.TestForms
 
   alias Orac.Chat.{Call, Order}
@@ -188,7 +189,7 @@ defmodule Orac.Chat.Order.TimerTest do
 
   defp call(tool, input) do
     input = Map.reject(input, fn {_field, value} -> value == nil end)
-    Call.read(%{"id" => tool, "name" => tool, "input" => input}, [])
+    read(tool, input)
   end
 
   # A wish in a few words, eg "add 300 pasta". The timer for ten minutes is "600s", whatever Claude calls it.

@@ -1,6 +1,7 @@
 defmodule Orac.Chat.Order.AlarmTest do
   use Orac.HouseCase, async: true
 
+  import Orac.TestCalls, only: [read: 3]
   import Orac.TestForms
 
   alias Orac.Chat.{Call, Order}
@@ -496,7 +497,7 @@ defmodule Orac.Chat.Order.AlarmTest do
     rooms: rooms
   } do
     heater = %{"device" => "home/the-barn/heater", "keys" => ["power_on"]}
-    heater = Call.read(%{"id" => "heater", "name" => "press_keys", "input" => heater}, rooms)
+    heater = read("press_keys", heater, rooms)
 
     goes? =
       &match?({%Call{}, _orders}, &1 |> Order.read(rooms, @barn, @now) |> Order.take(heater))
@@ -597,8 +598,7 @@ defmodule Orac.Chat.Order.AlarmTest do
         do: time
   end
 
-  defp call(input, rooms),
-    do: Call.read(%{"id" => "alarm", "name" => "alarm", "input" => input}, rooms)
+  defp call(input, rooms), do: read("alarm", input, rooms)
 
   defp evening(day), do: Map.merge(%{"do" => "set", "time" => "19:00"}, day)
   defp with_exceptions(wish, []), do: wish

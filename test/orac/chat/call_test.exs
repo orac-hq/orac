@@ -1,6 +1,8 @@
 defmodule Orac.Chat.CallTest do
   use Orac.HouseCase, async: true
 
+  import Orac.TestCalls
+
   alias Orac.Alarms.Day
   alias Orac.Chat.{AlarmCall, Call}
   alias Orac.House.{Remote, State, Tile}
@@ -914,9 +916,6 @@ defmodule Orac.Chat.CallTest do
           do: assert(Call.in_order(calls, {:voice, nil}) == in_order)
     end
 
-    defp alarm(input),
-      do: read("alarm", Map.new(input, fn {name, value} -> {to_string(name), value} end), [])
-
     test "success: it asks nobody and comes first, but after a search a change of one asks", %{
       rooms: rooms
     } do
@@ -1634,7 +1633,4 @@ defmodule Orac.Chat.CallTest do
     input = %{"room" => "home/barn", "device" => "home/barn/box", "keys" => keys}
     read("press_keys", input, rooms)
   end
-
-  defp read(name, input, rooms),
-    do: Call.read(%{"id" => "call_1", "name" => name, "input" => input}, rooms)
 end

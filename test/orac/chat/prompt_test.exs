@@ -1,6 +1,8 @@
 defmodule Orac.Chat.PromptTest do
   use Orac.HouseCase, async: true
 
+  import Orac.TestCalls, only: [read: 3]
+
   alias Orac.Chat.{Call, Prompt, Tomorrow}
   alias Orac.House.State
   alias Orac.Weather
@@ -1302,9 +1304,6 @@ defmodule Orac.Chat.PromptTest do
       Enum.map(plans, &State.room(state, &1))
     end
   end
-
-  defp read(name, input, rooms),
-    do: Call.read(%{"id" => "call_1", "name" => name, "input" => input}, rooms)
 
   defp result(outcome, medium),
     do: Prompt.result(%Call{id: "call_1", act: :press}, outcome, medium, @moment.time)

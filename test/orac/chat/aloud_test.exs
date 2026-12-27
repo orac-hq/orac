@@ -1,6 +1,8 @@
 defmodule Orac.Chat.AloudTest do
   use Orac.HouseCase, async: true
 
+  import Orac.TestCalls, only: [read: 3]
+
   alias Orac.Chat.{Aloud, Call, Words}
 
   @living "home/living-room"
@@ -505,9 +507,6 @@ defmodule Orac.Chat.AloudTest do
     input = %{"room" => Path.dirname(tile), "tile" => tile}
     %{act: :push} = read("push_tile", input, rooms)
   end
-
-  defp read(name, input, rooms),
-    do: Call.read(%{"id" => "call_1", "name" => name, "input" => input}, rooms)
 
   # The rooms with these things on, and all others off.
   defp rooms(on \\ %{}), do: @files |> plans() |> rooms_that_say(&report(&1, on))

@@ -1,6 +1,8 @@
 defmodule Orac.Chat.TomorrowTest do
   use ExUnit.Case, async: true
 
+  import Orac.TestCalls, only: [alarm: 1]
+
   alias Orac.Alarms.Day
   alias Orac.Chat.{Call, Tomorrow}
 
@@ -153,12 +155,6 @@ defmodule Orac.Chat.TomorrowTest do
       do: Call.on_their_days(calls, called, said, @ten_past_one)
 
     defp set(time, words), do: alarm([do: "set", time: time] ++ words)
-
-    defp alarm(words),
-      do: read("alarm", Map.new(words, fn {name, value} -> {to_string(name), value} end))
-
-    defp read(tool, input),
-      do: Call.read(%{"id" => "call_1", "name" => tool, "input" => input}, [])
 
     defp but(day, time \\ nil), do: %{"day" => day, "each_week" => false, "time" => time}
   end
