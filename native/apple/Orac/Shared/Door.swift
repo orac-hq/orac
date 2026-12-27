@@ -16,13 +16,29 @@ enum Door {
     case asks
   }
 
-  /// What Siri says of a push.
+  /// What Siri says of a push, or of a whole sentence.
   enum Words: Equatable {
     case done(String)
-    /// A person has to say yes first. Nothing has happened yet.
+    /// A person has to say yes first. Nothing of the question has happened yet.
     case asks(String)
-    /// The thing did not do it.
+    /// Orac, or the thing, did not do it.
     case failed(String)
+  }
+
+  /// What a person asks of Orac through Siri. A yes and a no are their own answer to a
+  /// question. With it goes all that Orac has said, word for word.
+  enum Speech {
+    case words(String)
+    case yes(to: String)
+    case no(to: String)
+
+    fileprivate var parts: [String: String] {
+      switch self {
+      case .words(let words): ["words": words]
+      case .yes(let question): ["yes": question]
+      case .no(let question): ["no": question]
+      }
+    }
   }
 
   /// What this house says of itself. In another network, another computer can have its
@@ -68,6 +84,18 @@ enum Door {
     // the push before.
     if said.asks == true { return .asks(words) }
     return said.now == .failed || said.now == .noAnswer ? .failed(words) : .done(words)
+  }
+
+  /// Takes this to a chat of Orac, as a voice assistant does. `talk` is the name of the
+  /// conversation. `nil` says that Orac has no answer to it, eg because it is older than
+  /// this app. It throws when nobody answers.
+  static func ask(_ speech: Speech, in talk: String, of house: House) async throws -> Words? {
+    let asked = ["house": house.id, "talk": talk].merging(speech.parts) { $1 }
+    let said: Said.Speech? = try await tell(
+      asked, to: house.id, at: house.address, "app/ask", by: thoughtful)
+    guard let said else { return nil }
+    if said.asks == true { return .asks(said.says) }
+    return said.failed == true ? .failed(said.says) : .done(said.says)
   }
 
   /// What a house says when a person wants something for which their phone has to
@@ -129,12 +157,13 @@ enum Door {
   /// The app asks which house is there right before it sends something. So another
   /// computer hears nothing of it.
   private static func tell<Words: Decodable>(
-    _ words: some Encodable, to house: House.ID, at address: Address, _ path: String
+    _ words: some Encodable, to house: House.ID, at address: Address, _ path: String,
+    by line: URLSession = patient
   ) async throws -> Words? {
     guard await look(for: house, at: address, by: patient) != nil else {
       throw URLError(.cannotConnectToHost)
     }
-    return try await answer(to: post(words, address, path), by: patient)
+    return try await answer(to: post(words, address, path), by: line)
   }
 
   /// An Orac at home answers in a few milliseconds. So who looks for one waits for
@@ -145,6 +174,10 @@ enum Door {
   /// Orac waits for up to two seconds until a thing has done it, and only then it
   /// answers.
   private static let patient = line(5)
+  /// Claude thinks about a sentence, and can search the web for it. Orac answers after 25
+  /// seconds in any case, and iOS gives the app 30 for all of it.
+  static let thought: TimeInterval = 28
+  private static let thoughtful = line(thought)
   /// In an answer that stays open, an empty line comes every two seconds. So a
   /// house that says nothing for this long has gone.
   private static let open = line(12, staysOpen: true)
@@ -225,6 +258,12 @@ private struct Said: Decodable {
         house: house, path: id, name: name, room: room.name, roomPath: room.id, types: self.is)
       return .init(key: key, state: now)
     }
+  }
+
+  struct Speech: Decodable {
+    let says: String
+    let asks: Bool?
+    let failed: Bool?
   }
 
   struct Trust: Decodable {

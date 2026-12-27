@@ -79,8 +79,12 @@ final class Talk {
 
   /// The question says all that goes to Anthropic, and the switch has only a
   /// name. So the switch counts only after a first yes to the question.
+  nonisolated static func isAllowed(in memory: UserDefaults) -> Bool {
+    memory.claude && memory.bool(forKey: hasAllowed)
+  }
+
   private var isAllowed: Bool {
-    get { memory.claude && memory.bool(forKey: Self.hasAllowed) }
+    get { Self.isAllowed(in: memory) }
     set {
       memory.set(newValue, forKey: Self.yes)
       if newValue { memory.set(true, forKey: Self.hasAllowed) }

@@ -309,7 +309,7 @@ final class HouseListTests: MadeUpWayTests {
   func testNobodyHearsAPersonWhoIsNotInTheApp() async throws {
     let home = try await place("home")
     houses.opened(home.house)
-    for key in [Talk.yes, Talk.hasAllowed] { memory.set(true, forKey: key) }
+    memory.allowClaude()
     let way = way()
     way.wake()
     try await untilOpen(home.house, in: way)

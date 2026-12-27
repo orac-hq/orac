@@ -30,7 +30,7 @@ final class TalkTests: XCTestCase {
   ) async throws -> Pages {
     let orac = try MadeUpOrac(Self.page)
     addTeardownBlock { orac.stop() }
-    if isAllowed { for key in [Talk.yes, Talk.hasAllowed] { memory.set(true, forKey: key) } }
+    if isAllowed { memory.allowClaude() }
     let pages = Pages(
       patience: .init(afterPush: afterPush),
       talk: Talk(ear: ear ?? self.ear, patience: patience, memory: memory), store: stores.of)

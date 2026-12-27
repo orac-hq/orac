@@ -65,7 +65,7 @@ Anthropic [deletes each message within 30 days](https://privacy.claude.com/en/ar
 
 ## How you stop that
 
-**In the app,** turn off `Send what I say to Claude`. On an iPhone and an iPad, it is in the Settings, under `Apps` and `Orac`. On a Mac, it is in the menu `Orac`. The chat closes, and the app asks you again before the next word goes out.
+**In the app,** turn off `Send what I say to Claude`. On an iPhone and an iPad, it is in the Settings, under `Apps` and `Orac`. On a Mac, it is in the menu `Orac`. The chat closes, and the app asks you again before the next word goes out. Until then, no sentence goes to Claude through Siri or a shortcut either.
 
 **For the whole home,** take the key for Claude out of Orac's settings. Then nothing goes to Anthropic any more, and all buttons still work. With Docker, take it out of `compose.yaml`, and run `docker compose up --detach orac` again.
 
@@ -78,6 +78,7 @@ What Anthropic has already goes within 30 days, as above. It says that it [delet
 - **The maker of your phone's keyboard,** if you push the microphone on it. It can get the sound.
 - **Apple, when you use the app.** For its microphone, your device can load your language from there once. No word of yours goes there for that.
 - **Apple, through Siri.** On an iPhone and an iPad, the app gives the names of your rooms, activities and devices to Siri on your device each time that you open it, also when you never use Siri. That is for sentences such as "Watch TV with Orac", and for the search of your device. The page `Siri` in the Settings says what goes to Apple when you talk to Siri: the sound, only the words, or neither. Your device can send names from your apps with it, so that Siri understands you better. And Apple [may take such names out of apps](https://developer.apple.com/documentation/appintents/app-shortcuts) to train its models, with nothing that says whose they are. It does not say if the names from your home are among them. If you do not want Siri to use them, open `Excluded Apps` on the same page, and add Orac. Then the search of your device leaves Orac out too. [Apple says more](https://www.apple.com/legal/privacy/data/en/ask-siri-dictation/).
+- **Siri, when you give it a whole sentence for Orac.** That is the action `Ask Orac`, in [a shortcut of your own](native/apple/Orac/README.md#a-shortcut-for-whole-sentences). Your sentence then goes to Claude, as from the chat. Siri says the answer, so it gets its words. They can have names from your home, what plays, your timers, your alarms and your shopping list. This can work on the locked phone too, and then each person who asks your phone can hear them. `Allow Siri When Locked` in the settings of Siri turns that off.
 - **The service that brings messages to your phone,** when a timer ends there. Home Assistant sends it eg "Pasta finished".
 - **The maker of a device,** if Home Assistant reaches that device through a service of its maker. The maker then learns what you switch. A camera can also send its picture through such a service. Then the maker learns when you look.
 - **A server of the people who make Home Assistant,** `stun.home-assistant.io`. With most cameras, your Home Assistant asks it for the internet address of your home each time that you look. It gets no picture and no name of a camera.

@@ -54,8 +54,11 @@ struct Keyring {
     await roomsOfTheLastHouse().flatMap(\.keys).map(\.key)
   }
 
+  /// The house that a person has opened last.
+  var last: House? { Houses.kept(in: memory).first }
+
   private func roomsOfTheLastHouse() async -> [Key.Room] {
-    guard let house = Houses.kept(in: memory).first else { return [] }
+    guard let house = last else { return [] }
     return await rooms { $0.id == house.id }.filter { $0.id.house == house.id }
   }
 
@@ -79,13 +82,18 @@ struct Keyring {
     await ask(key) { try await Door.push(key, turn, at: $0) } ?? .done(.noAnswer)
   }
 
-  /// Asks the house of this key. There is no answer when nobody is there, and also when
-  /// the house says No. But a house that says No is not silent. And who stops the question
-  /// does not know if the house is there.
+  /// Asks the house of this key.
   func ask<Answer>(_ key: Key, _ question: (Address) async throws -> Answer?) async -> Answer? {
     guard let house = house(of: key) else { return nil }
+    return await ask(house) { try await question(house.address) }
+  }
+
+  /// There is no answer when nobody is there, and also when the house says No. But a house
+  /// that says No is not silent. And who stops the question does not know if the house is
+  /// there.
+  func ask<Answer>(_ house: House, _ question: () async throws -> Answer?) async -> Answer? {
     do {
-      let answer = try await question(house.address)
+      let answer = try await question()
       memory.removeObject(forKey: Self.silence(house.id))
       return answer
     } catch {

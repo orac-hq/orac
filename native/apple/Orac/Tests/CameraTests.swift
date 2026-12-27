@@ -134,10 +134,10 @@ final class CameraTests: XCTestCase {
     home.orac.answer(
       "/app/push",
       .json(
-        #"{"signs": {"number": "one", "order": "look \#(Self.id)", "name": "Study Camera"}}"#))
+        #"{"signs": {"number": "one", "order": "look \#(Self.id)", "name": "Snug Camera"}}"#))
     let camera = look(in: home)
     try await untilAnswered(camera)
-    XCTAssertEqual(faces.asked, ["Study Camera"])
+    XCTAssertEqual(faces.asked, ["Snug Camera"])
     XCTAssertNil(camera.room)
   }
 
@@ -159,7 +159,7 @@ final class CameraTests: XCTestCase {
 
   /// Else a person would open the front door, and think that they look at it.
   func testThePhoneSignsNoOtherOrder() async throws {
-    for order in [Self.signs("unlock"), Self.signs("look", "home/study/camera")] {
+    for order in [Self.signs("unlock"), Self.signs("look", "home/snug/camera")] {
       let home = try await home(Self.answer)
       home.orac.answer("/app/push", order)
       let camera = look(in: home)

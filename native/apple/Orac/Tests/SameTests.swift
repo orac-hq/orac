@@ -105,6 +105,18 @@ final class SameTests: XCTestCase {
     XCTAssertEqual(waits, Questions.patience / .milliseconds(1))
   }
 
+  /// Else a person would hear that nobody answers, while Orac still thinks.
+  func testTheAppWaitsLongerForASentenceThanOracNeeds() throws {
+    let orac = try text("lib/orac_web/controllers/app_controller.ex")
+    let time = try XCTUnwrap(orac.firstMatch(of: /@answers_within :timer\.seconds\((\d+)\)/)).1
+    XCTAssertGreaterThan(Door.thought, try XCTUnwrap(Double(time)))
+  }
+
+  func testTheAppSaysWhatOracSaysWhenItHasNoAnswer() throws {
+    let words = "\"\(Siri.Trouble.noAnswer.words)\""
+    XCTAssertTrue(try text("lib/orac/chat/words.ex").contains(words), words)
+  }
+
   @MainActor func testOracSeesThatTheAppHasAPageForACamera() throws {
     let orac = try text("lib/orac_web/app_cameras.ex")
     let form = try XCTUnwrap(orac.firstMatch(of: /Regex\.run\(~r\/(.+)\/, browser\)/)).1

@@ -10,19 +10,27 @@ final class Siri {
   struct Trouble: Error, Equatable, CustomLocalizedStringResourceConvertible {
     let words: String
     var localizedStringResource: LocalizedStringResource { "\(words)" }
+
+    /// The app asks that where a person can read all that goes to Claude (`TalkView`).
+    static let notAllowed = Self(
+      words: "First open Orac, and talk to it once. It asks if your words may go to Claude.")
+    static let noHouse = Self(words: "Open Orac at home first.")
+    /// Orac says the same when it does not know why (`Orac.Chat.Words`).
+    static let noAnswer = Self(words: "Orac could not answer that.")
   }
 
   static let shared = Siri()
 
   private let ring: Keyring
+  private let memory: UserDefaults
   private let tell: () -> Void
   private var names: [[Name]]?
 
   init(
-    ring: Keyring = Keyring(),
+    ring: Keyring = Keyring(), memory: UserDefaults = .standard,
     tell: @escaping () -> Void = { Phrases.updateAppShortcutParameters() }
   ) {
-    (self.ring, self.tell) = (ring, tell)
+    (self.ring, self.memory, self.tell) = (ring, memory, tell)
   }
 
   /// Does what the person wants, and gives what Siri says then. `ask` puts a
@@ -47,6 +55,57 @@ final class Siri {
       }
     }
   }
+
+  /// Takes a whole sentence to Orac, and gives what Orac says then. `ask` puts a
+  /// question of Orac to the person, and it throws when they have not said yes.
+  ///
+  /// Siri is a model too, and it can write these words. So Orac never takes a yes from
+  /// them, and only the answer to `ask` is one.
+  func ask(_ words: String, ask: (String) async throws -> Void) async throws -> String {
+    guard Talk.isAllowed(in: memory) else { throw Trouble.notAllowed }
+    guard let house = ring.last else { throw Trouble.noHouse }
+    var speech = Door.Speech.words(words)
+    while true {
+      switch await answer(to: speech, in: house) {
+      case .done(let words): return words
+      case .asks(let question):
+        do {
+          try await ask(question)
+          speech = .yes(to: question)
+        } catch let end where Self.isNo(end) {
+          // The rest of the sentence still goes on, so Orac has to hear it.
+          speech = .no(to: question)
+        }
+      case .failed(let words): throw Trouble(words: words)
+      case nil: throw Trouble(words: Silence.down.words)
+      }
+    }
+  }
+
+  /// iOS puts the app to sleep while a question waits for the person. Who stops Siri then
+  /// has not said no. The app hears of it only when it wakes again, eg for their next
+  /// sentence, and a no would come in between. In Orac, such a question ends by itself.
+  static func isNo(_ end: any Error) -> Bool {
+    let why = (end as? CocoaError)?.code
+    return why != .xpcConnectionInvalid && why != .xpcConnectionInterrupted
+  }
+
+  private func answer(to speech: Door.Speech, in house: House) async -> Door.Words? {
+    await ring.ask(house) {
+      try await Door.ask(speech, in: talk, of: house) ?? .failed(Trouble.noAnswer.words)
+    }
+  }
+
+  /// The name of the conversation. Orac has a chat for it, and forgets that one some quiet
+  /// minutes after the last sentence. So "And the lamp too" works, also when iOS has ended
+  /// the app meanwhile. And Orac still knows what Siri has heard in it.
+  private var talk: String {
+    if let name = memory.string(forKey: Self.talk) { return name }
+    let name = UUID().uuidString
+    memory.set(name, forKey: Self.talk)
+    return name
+  }
+  private static let talk = "siri"
 
   /// Siri understands only the names that the app has given to it, and the app
   /// cannot know which ones Siri still has, eg on a new phone. So it gives them all
@@ -132,6 +191,39 @@ struct TurnOff: AppIntent {
 
   func perform() async throws -> some IntentResult & ProvidesDialog {
     .result(dialog: try await push(thing, $thing, .off))
+  }
+}
+
+/// All that a person wants of Orac, in one sentence. The three actions above know only
+/// names, and this one takes any words to Orac's chat.
+struct AskOrac: AppIntent {
+  static let title: LocalizedStringResource = "Ask Orac"
+  static let description = IntentDescription(
+    """
+    Takes a whole sentence to Orac, the assistant of your home. Orac turns on lights, TVs and \
+    other devices, and it knows your alarms and your shopping list. It asks before it turns a \
+    room off, and it says what it has done.
+    """, resultValueName: "Answer")
+  static let supportedModes: IntentModes = .background
+  static var parameterSummary: some ParameterSummary { Summary("Ask Orac \(\.$words)") }
+
+  @Parameter(
+    title: "Sentence",
+    description: """
+      All that the person wants of Orac, word for word as they said it, with the names of \
+      rooms and devices that they used.
+      """,
+    requestValueDialog: "What do you want to ask?")
+  var words: String
+
+  @MainActor
+  func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> {
+    // A part of the sentence can be done also when the rest did not work.
+    defer { Keyring.showAgain() }
+    let words = try await Siri.shared.ask(words) { question in
+      try await requestConfirmation(actionName: .yesOrNo, dialog: "\(question)")
+    }
+    return .result(value: words, dialog: "\(words)")
   }
 }
 
