@@ -66,7 +66,7 @@ if config_env() != :test do
       do: raise("HOME_ASSISTANT has to be an address like http://homeassistant.local:8123")
 
     link = [
-      url: String.replace_prefix(address, "http", "ws") <> "/api/websocket",
+      url: Orac.HomeAssistant.Wire.address(address),
       api: address <> "/api"
     ]
 

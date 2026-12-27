@@ -34,6 +34,11 @@ defmodule Orac.HomeAssistant.Wire do
           | {:pong, pos_integer()}
           | :of_no_use
 
+  @doc "Where this API is, for a Home Assistant whose pages are at this address, eg `http://homeassistant.local:8123`."
+  @spec address(home_assistant :: String.t()) :: String.t()
+  def address(home_assistant),
+    do: String.replace_prefix(home_assistant, "http", "ws") <> "/api/websocket"
+
   @spec sign_in(String.t()) :: map()
   def sign_in(token), do: %{type: "auth", access_token: token}
 

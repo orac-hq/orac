@@ -17,7 +17,7 @@ defmodule Orac.HomeAssistant.SignIn do
 
   require Logger
 
-  alias Orac.HomeAssistant.{Codes, OneQuestion}
+  alias Orac.HomeAssistant.{Codes, OneQuestion, Wire}
   alias Orac.{JsonRequest, PrivateFile}
 
   @topic "sign_in"
@@ -158,11 +158,8 @@ defmodule Orac.HomeAssistant.SignIn do
          do: {:ok, %{id: id, administrator?: says["is_admin"] == true}}
   end
 
-  # The same address as the one of the link (config/runtime.exs).
-  defp ask_who(token) do
-    api = String.replace_prefix(home_assistant(), "http", "ws") <> "/api/websocket"
-    OneQuestion.ask(api, token, "auth/current_user")
-  end
+  defp ask_who(token),
+    do: OneQuestion.ask(Wire.address(home_assistant()), token, "auth/current_user")
 
   # Home Assistant itself takes a login away that nobody has used for 90 days.
   defp give_back(%{refresh_token: login}) do
