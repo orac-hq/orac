@@ -1,9 +1,10 @@
 defmodule OracWeb.HouseLiveTest do
   use OracWeb.ConnCase, async: true
 
+  import OracWeb.TestPageClock
   import Phoenix.LiveViewTest
 
-  alias Orac.{House, HouseCase, TestFiles}
+  alias Orac.{Chat, House, HouseCase, TestFiles}
   alias Orac.House.Key
   alias OracWeb.{HiddenRooms, Ring, TestHouse, ThisHouse, Tiles}
 
@@ -1176,9 +1177,11 @@ defmodule OracWeb.HouseLiveTest do
       conn: conn,
       test: test
     } do
-      {_house, page} = asked(conn, test)
-      %{socket: %{assigns: %{asked: asked}}} = Orac.TestClock.settle(page.pid)
-      send(page.pid, {:nobody_answered, asked})
+      {_house, page} = conn |> with_a_clock() |> asked(test)
+      time = Chat.time_to_answer(:page)
+      pass(page, time - 1)
+      assert has_element?(page, "#ask-what", @question)
+      pass(page, 1)
       refute has_element?(page, "#ask")
 
       render_hook(page, "answer", %{"to" => @question, "answer" => "yes"})
@@ -1194,10 +1197,11 @@ defmodule OracWeb.HouseLiveTest do
     end
 
     test "success: the time of an older question takes no new one away", %{conn: conn, test: test} do
-      {_house, page} = asked(conn, test)
-      %{socket: %{assigns: %{asked: older}}} = Orac.TestClock.settle(page.pid)
+      {_house, page} = conn |> with_a_clock() |> asked(test)
+      half = div(Chat.time_to_answer(:page), 2)
+      pass(page, half)
       push_tile(page, @freezer)
-      send(page.pid, {:nobody_answered, older})
+      pass(page, half)
       assert has_element?(page, "#ask-what", @question)
     end
 

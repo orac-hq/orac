@@ -41,7 +41,7 @@ defmodule OracWeb.HouseLive do
 
   @impl true
   def mount(_params, session, %{assigns: %{person: person}} = socket) do
-    # A test gives its own house, its own files, phones and folder, and it answers for Home Assistant.
+    # A test gives its own house, its own files, phones, folder and clock, and it answers for Home Assistant.
     house = Map.get(session, "house", House.Server)
     files = Map.get(session, "files", Files.Server)
     phones = Map.get(session, "phones", Phones.Server)
@@ -49,6 +49,7 @@ defmodule OracWeb.HouseLive do
     texts = Map.get_lazy(session, "texts", &KeptTexts.folder/0)
     talk? = Map.get_lazy(session, "talk?", &Chat.possible?/0)
     cameras? = Map.get(session, "cameras?", false)
+    clock = Map.get(session, "clock", &Process.send_after(self(), &1, &2))
 
     if connected?(socket) do
       :ok = House.subscribe_with_cameras(house)
@@ -87,6 +88,7 @@ defmodule OracWeb.HouseLive do
        talk?: talk?,
        files: files,
        ask: ask,
+       clock: clock,
        set_up: nil,
        sign_in?: false,
        wrong?: wrong?(person, files),
@@ -170,7 +172,7 @@ defmodule OracWeb.HouseLive do
         %{assigns: %{sent: %SentText{room_id: room_id, word: :doing} = sent}} = socket
       ) do
     sent = %{sent | word: word}
-    Process.send_after(self(), {:settled, sent}, @settles)
+    socket.assigns.clock.({:settled, sent}, @settles)
     socket = assign(socket, sent: sent)
 
     case word do
@@ -362,7 +364,7 @@ defmodule OracWeb.HouseLive do
     socket = show_now(socket)
     asked = make_ref()
     # As long as a question of Claude.
-    Process.send_after(self(), {:nobody_answered, asked}, Chat.time_to_answer(:page))
+    socket.assigns.clock.({:nobody_answered, asked}, Chat.time_to_answer(:page))
     assign(socket, question: Question.new(about, socket.assigns.rooms), asked: asked)
   end
 

@@ -36,11 +36,14 @@ defmodule Orac.TestClock do
   """
   def settle(process), do: :sys.get_state(process, 30_000)
 
-  @doc """
-  Lets this many milliseconds pass for a process.
+  @doc "Lets this many milliseconds pass for a process that has all its work from the test itself."
+  def pass(name, process, time), do: pass(name, process, time, fn -> settle(process) end)
 
-  `settle` is a call that the process answers after everything that came before, eg `settle/1`. So all timers that it has set are in
-  the mailbox of the test then.
+  @doc """
+  The same for a process that also gets work from others.
+
+  `settle` is a call that the process answers after everything that came before. So all timers that it has set are in the mailbox of
+  the test then.
   """
   def pass(name, process, time, settle) do
     settle.()

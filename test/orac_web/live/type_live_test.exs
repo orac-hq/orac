@@ -3,6 +3,7 @@ defmodule OracWeb.TypeLiveTest do
 
   use OracWeb.ConnCase, async: true
 
+  import OracWeb.TestPageClock
   import Phoenix.LiveViewTest
 
   alias OracWeb.TestHouse
@@ -152,6 +153,20 @@ defmodule OracWeb.TypeLiveTest do
     type(page, "the news")
     TestHouse.text_field_in_the_loft(house, :closed)
     assert has_element?(page, ~s(.type[data-field="open"]))
+  end
+
+  test "success: a second after a text is in, the field is again as the Apple TV says", %{
+    conn: conn,
+    house: house
+  } do
+    page = conn |> with_a_clock() |> open(house, "home/the-loft")
+    type(page, "the news")
+    assert_receive {:action, action}
+    TestHouse.report(house, {:done, action})
+    TestHouse.text_field_in_the_loft(house, :closed)
+    assert has_element?(page, ~s(.type[data-field="open"]))
+    pass(page, :timer.seconds(1))
+    assert has_element?(page, ~s(.type[data-field="closed"]))
   end
 
   test "success: the Roku takes a text too", %{conn: conn, house: house} do

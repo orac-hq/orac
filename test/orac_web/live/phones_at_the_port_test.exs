@@ -5,6 +5,7 @@ defmodule OracWeb.PhonesAtThePortTest do
   use OracWeb.ConnCase, async: false
 
   import Orac.HomeAssistantServer, only: [anna: 1]
+  import OracWeb.TestPageClock
   import OracWeb.TestSidebar, only: [says_to_be_anna: 1]
   import OracWeb.TestSignIn, only: [orac_signs_in: 1, sign_in: 2]
   import Phoenix.LiveViewTest
@@ -99,9 +100,10 @@ defmodule OracWeb.PhonesAtThePortTest do
     end
 
     test "failure: a page that stays open asks for it too, when the sign-in gets old", context do
-      page = context.conn |> signed_in(@ten_minutes - 1) |> open()
+      page = context.conn |> signed_in(60) |> with_a_clock() |> open()
+      pass(page, :timer.minutes(8))
       assert has_element?(page, "#new-phone")
-      send(page.pid, :old_sign_in)
+      pass(page, :timer.minutes(1))
       assert has_element?(page, @sign_in)
       refute has_element?(page, "#new-phone")
     end

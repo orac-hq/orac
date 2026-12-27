@@ -2,6 +2,7 @@ defmodule OracWeb.PhonesLiveTest do
   use OracWeb.ConnCase, async: true
 
   import Orac.TestFolder, only: [read_only: 1]
+  import OracWeb.TestPageClock
   import Phoenix.LiveViewTest
 
   alias Orac.{Clock, Phones, TestClock}
@@ -112,18 +113,26 @@ defmodule OracWeb.PhonesLiveTest do
       assert {:ok, _id} = TestPhones.read(code, context.phones)
     end
 
-    test "success: the card goes when its code is too old", %{conn: conn} do
-      page = open(conn)
+    test "success: the card stays for the ten minutes of its code, and then it goes", %{
+      conn: conn
+    } do
+      page = conn |> with_a_clock() |> open()
       write_name(page, @name)
-
-      [<<"code-", id::binary>>] =
-        page |> render() |> select("[id^=code-]") |> LazyHTML.attribute("id")
-
-      send(page.pid, {:over, "of an older card"})
+      pass(page, :timer.minutes(9))
       assert has_element?(page, "[role=dialog]")
-      send(page.pid, {:over, id})
+      pass(page, :timer.minutes(1))
       refute has_element?(page, "[role=dialog]")
       assert has_element?(page, "#new-phone")
+    end
+
+    test "success: the time of an older card takes no new one away", %{conn: conn} do
+      page = conn |> with_a_clock() |> open()
+      write_name(page, @name)
+      pass(page, :timer.minutes(5))
+      render_hook(page, "close", %{})
+      write_name(page, "Ben's iPhone")
+      pass(page, :timer.minutes(5))
+      assert has_element?(page, "[role=dialog] #whose-code", "Ben's iPhone")
     end
   end
 

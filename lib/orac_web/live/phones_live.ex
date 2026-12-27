@@ -29,13 +29,14 @@ defmodule OracWeb.PhonesLive do
     phones = Map.get(session, "phones", Phones.Server)
     files = Map.get(session, "files", Files.Server)
     house = Map.get(session, "house", House.Server)
+    clock = Map.get(session, "clock", &Process.send_after(self(), &1, &2))
     if connected?(socket), do: :ok = Phones.subscribe(phones)
 
     {:ok,
      socket
      |> assign(page_title: "Trusted phones")
      |> assign(rooms: AppCameras.rooms(house, false), first_day?: SettingUp.first_day?(files))
-     |> assign(server: phones, address: Doors.address(socket.host_uri.host))
+     |> assign(server: phones, address: Doors.address(socket.host_uri.host), clock: clock)
      |> assign(new: nil, question: nil, trouble: nil)
      |> sign_in_first(session["person"])
      |> look()}
@@ -43,12 +44,9 @@ defmodule OracWeb.PhonesLive do
 
   # The page stays open, so it hears when the sign-in is not new any more. Without a way to sign in, Home Assistant itself has
   # said who the person is.
-  defp sign_in_first(socket, kept) do
+  defp sign_in_first(%{assigns: %{clock: clock}} = socket, kept) do
     seconds = if SignIn.possible?(), do: Person.new_for(kept)
-
-    if connected?(socket) && seconds,
-      do: Process.send_after(self(), :old_sign_in, :timer.seconds(seconds))
-
+    if connected?(socket) && seconds, do: clock.(:old_sign_in, :timer.seconds(seconds))
     assign(socket, sign_in_first?: seconds == 0)
   end
 
@@ -83,7 +81,7 @@ defmodule OracWeb.PhonesLive do
          {:ok, %{phone: id, code: code, until: until}} <-
            Phones.code(person, name, assigns.server) do
       seconds = max(until - System.os_time(:second), 0)
-      Process.send_after(self(), {:over, id}, :timer.seconds(seconds))
+      assigns.clock.({:over, id}, :timer.seconds(seconds))
       new = %{id: id, name: String.trim(name), link: TrustLink.new(code, assigns.address)}
       {:noreply, assign(socket, new: new, question: nil, trouble: nil)}
     else

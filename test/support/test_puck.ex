@@ -50,8 +50,7 @@ defmodule Orac.TestPuck do
   end
 
   @doc "Lets this many milliseconds pass for the alarms."
-  def pass_for_alarms(server, time),
-    do: TestClock.pass(:alarms, server, time, fn -> TestClock.settle(server) end)
+  def pass_for_alarms(server, time), do: TestClock.pass(:alarms, server, time)
 
   @doc "Orac does not run from the evening until nine in the next morning. So an alarm in between never rings."
   def sleep_until_nine(server) do

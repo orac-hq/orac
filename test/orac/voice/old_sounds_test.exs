@@ -150,6 +150,5 @@ defmodule Orac.Voice.OldSoundsTest do
     start_supervised!({OldSounds, Keyword.merge([{:ask, ask} | of_a_test], opts)})
   end
 
-  defp pass(sounds, time),
-    do: TestClock.pass(:sounds, sounds, time, fn -> TestClock.settle(sounds) end)
+  defp pass(sounds, time), do: TestClock.pass(:sounds, sounds, time)
 end

@@ -847,6 +847,5 @@ defmodule Orac.Alarms.ServerTest do
 
   defp to_the_second(moment), do: DateTime.truncate(moment, :second)
 
-  defp pass(server, time),
-    do: TestClock.pass(:alarms, server, time, fn -> TestClock.settle(server) end)
+  defp pass(server, time), do: TestClock.pass(:alarms, server, time)
 end
