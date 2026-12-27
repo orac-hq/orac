@@ -68,7 +68,7 @@ defmodule Orac.Files.Source do
       for {path, text} <- Enum.sort(files),
           parts = String.split(path, "/", trim: true),
           not Enum.any?(parts, &hidden?/1),
-          do: source(kind(path), parts, text)
+          do: source(by_ending(path), parts, text)
 
     {sources, twice} = once(for {%__MODULE__{} = source, nil} <- read, do: source)
     there = for source <- sources, do: source.id
@@ -86,7 +86,18 @@ defmodule Orac.Files.Source do
 
   @doc "Whether the name of a file has an ending that Orac knows."
   @spec ours?(path :: String.t()) :: boolean()
-  def ours?(path), do: kind(path) != nil
+  def ours?(path), do: by_ending(path) != nil
+
+  @doc """
+  What a file is by the ending of its name, eg `:panel` for `"home/loft/lamp.orac"`, or `nil` when it is none of ours. Capitals
+  make no difference there. `all/1` says more, because it looks at the folder too.
+  """
+  @spec by_ending(path :: String.t()) :: :device | :activity | :panel | :room | :location | nil
+  def by_ending(path), do: @kinds[path |> Path.extname() |> String.downcase()]
+
+  @doc "Whether this is the file of a panel, by its ending."
+  @spec panel?(path :: String.t()) :: boolean()
+  def panel?(path), do: by_ending(path) == :panel
 
   @doc """
   The id of what a path names, eg `"home/blankets"` for `"home/anywhere/blankets"`. The path of a thing can also be its id.
@@ -147,8 +158,6 @@ defmodule Orac.Files.Source do
   @doc "Whether nobody looks at a file or a folder with this name, and at what is in it."
   @spec hidden?(name :: String.t()) :: boolean()
   def hidden?(name), do: String.starts_with?(name, ".")
-
-  defp kind(path), do: @kinds[path |> Path.extname() |> String.downcase()]
 
   # The source of a file, and what is wrong with its place.
   defp source(_kind, parts, {:error, reason}),

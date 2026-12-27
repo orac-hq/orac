@@ -466,6 +466,16 @@ defmodule OracWeb.FilesLiveTest do
       refute Map.has_key?(on_the_disk(folder), "home/attic/heater.orac")
     end
 
+    # Orac reads such a file too.
+    @tag more: %{"home/loft/lamp.ORAC" => "On, Off\n"}
+    test "success: an ending in capitals makes no difference", %{conn: conn} do
+      page = open(conn, "home/loft/lamp.ORAC")
+      click(page, "#delete")
+      assert asked(page) == "Delete lamp.ORAC? The standard panel then comes back."
+      click(page, "#ask-yes")
+      assert_patch(page, "/files/home/loft/lamp.device")
+    end
+
     @tag more: %{"home/loft/lamp.orac" => "On, Off\n", "meta/types/light.orac" => "Brightness\n"}
     test "success: after the panel of one lamp, the one for every light counts", %{conn: conn} do
       page = open(conn, "home/loft/lamp.orac")

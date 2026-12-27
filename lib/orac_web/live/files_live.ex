@@ -22,6 +22,7 @@ defmodule OracWeb.FilesLive do
   import OracWeb.Screens, only: [address: 1, lost: 1, made_up: 1, pages: 1, question_card: 1]
 
   alias Orac.{Editor, Files, HomeAssistant, House, KeptTexts}
+  alias Orac.Files.Source
 
   alias OracWeb.{
     Buttons,
@@ -493,9 +494,9 @@ defmodule OracWeb.FilesLive do
 
   # After a panel, its thing or its room is still there, with the standard panel.
   defp after_delete(path, %{kind: kind, id: id, files: files}) do
-    case {Path.extname(path), files -- [path]} do
-      {".orac", [own | _others]} -> file(own)
-      {".orac", []} when kind == :room -> file(id)
+    case {Source.panel?(path), files -- [path]} do
+      {true, [own | _others]} -> file(own)
+      {true, []} when kind == :room -> file(id)
       _nothing_left -> way("files")
     end
   end

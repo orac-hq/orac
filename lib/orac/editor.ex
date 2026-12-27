@@ -466,7 +466,7 @@ defmodule Orac.Editor do
 
   defp new_devices(files, now) do
     for {:create, path, _text} <- Follow.steps(files, now.inventory, now.memory),
-        Path.extname(path) == ".device",
+        Source.by_ending(path) == :device,
         do: path
   end
 

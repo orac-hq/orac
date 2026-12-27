@@ -13,6 +13,7 @@ defmodule OracWeb.FileScreens do
   import OracWeb.Preview
   import OracWeb.Screens, only: [name_key: 1]
 
+  alias Orac.Files.Source
   alias Orac.KeptTexts
   alias OracWeb.{FileOwner, Language, OpenFile}
 
@@ -152,7 +153,7 @@ defmodule OracWeb.FileScreens do
       name={@name}
       lang={@lang}
       ring?={false}
-      class={[Path.extname(@path) == ".activity" && "activity", not @shows? && "on-no-page"]}
+      class={[Source.by_ending(@path) == :activity && "activity", not @shows? && "on-no-page"]}
       aria-label={if not @shows?, do: "#{@name}, on no page"}
       {open(@path, @id)}
     />

@@ -1,6 +1,7 @@
 defmodule OracWeb.FileQuestion do
   @moduledoc "The questions of the page Files. Nothing changes before the answer."
 
+  alias Orac.Files.Source
   alias OracWeb.{FileOwner, OpenFile, Question}
 
   @typedoc "Where a person goes after an answer, as `OracWeb.FilesLive` has it."
@@ -27,21 +28,19 @@ defmodule OracWeb.FileQuestion do
     %Question{
       about: :delete,
       text: "Delete #{Enum.join(names, " and ")}?",
-      says: if(panel?(path), do: panel_after_it(type), else: file_after_it(comes_back?)),
+      says: if(Source.panel?(path), do: panel_after_it(type), else: file_after_it(comes_back?)),
       answers: {"No, keep it", "Yes, delete it"}
     }
   end
 
   defp panel_after_it(%{name: type, files: files}) do
-    if Enum.any?(files, &panel?/1),
+    if Enum.any?(files, &Source.panel?/1),
       do: "The panel for every #{type} then comes back.",
       else: "The standard panel then comes back."
   end
 
   defp file_after_it(true), do: "Orac then makes a new one."
   defp file_after_it(false), do: nil
-
-  defp panel?(path), do: Path.extname(path) == ".orac"
 
   @doc "The question to a person who leaves a text that nobody has saved."
   @spec leave(OpenFile.t(), way()) :: Question.t()

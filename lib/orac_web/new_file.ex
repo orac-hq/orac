@@ -12,6 +12,7 @@ defmodule OracWeb.NewFile do
   """
 
   alias Orac.Editor
+  alias Orac.Files.Source
   alias OracWeb.{FileOwner, OpenFile}
 
   @doc """
@@ -37,7 +38,7 @@ defmodule OracWeb.NewFile do
   @spec type_panel(FileOwner.t(), Editor.t(), GenServer.server()) ::
           {:there, path :: String.t()} | :new | nil
   def type_panel(%{type: type} = owner, %{types: types}, files) do
-    there = for %{id: ^type, files: own} <- types, path <- own, panel?(path), do: path
+    there = for %{id: ^type, files: own} <- types, path <- own, Source.panel?(path), do: path
 
     cond do
       there != [] -> {:there, hd(there)}
@@ -94,6 +95,4 @@ defmodule OracWeb.NewFile do
     {:ok, path} = Editor.path(panel, files)
     path
   end
-
-  defp panel?(path), do: Path.extname(path) == ".orac"
 end
