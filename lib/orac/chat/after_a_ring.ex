@@ -107,9 +107,9 @@ defmodule Orac.Chat.AfterARing do
 
   @early "(?:too|so|very|really|still|bit|little|this) early(?: in the morning)?|middle of the night"
 
-  # "I'm up in ten minutes" is a wish, and "I'll get up at the next one" can be one.
+  # "I'm up in ten minutes" and "I'll get up by eight" are wishes, and "I'll get up at the next one" can be one.
   @im_up "(?:im|were) (?:(?:already|wide) )?(?:up|awake|off|getting up)|(?:ill|(?<!do )i (?:have|need|want) to) get up"
-  @is_up ~r/\b(?:#{@im_up})\b(?! (?:in|at|later|soon)\b)/
+  @is_up ~r/\b(?:#{@im_up})\b(?! (?:in|at|by(?! now)|later|soon)\b)/
 
   # ---- Not now
 

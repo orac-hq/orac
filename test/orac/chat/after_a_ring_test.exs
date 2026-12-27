@@ -235,6 +235,8 @@ defmodule Orac.Chat.AfterARingTest do
   I'll be up at eight
   I'll get up at the next one
   I'm getting up at half past eight
+  I'll get up by eight
+  I'm getting up by eight
   """
 
   # Also some minutes after the ring, when the person and Orac have spoken of something else. But "Ten minutes" can answer a question.
@@ -567,6 +569,7 @@ defmodule Orac.Chat.AfterARingTest do
   I know, in a minute
   I heard you, in a minute
   Orac not yet
+  I have to get up by eight
   """
 
   @for_a_timer """
@@ -843,6 +846,7 @@ defmodule Orac.Chat.AfterARingTest do
   I'm wide awake
   I'm getting up
   I'm getting up now
+  I'm up by now
   I'll get up now
   I have to get up
   I need to get up
