@@ -300,9 +300,13 @@ defmodule OracWeb.AppCamerasTest do
       refute_received {:look, _camera, _id, _offer}
     end
 
+    # It has all that the app sends, and only the header is missing.
     test "failure: a web site gets no answer", context do
-      answer = signed(context)
-      assert context.conn |> post(~p"/app/answer", answer) |> response(403)
+      context = says(context, :look, fn _id, _offer, _house -> {:error, :no_answer} end)
+      signed = context |> signed() |> Jason.encode!()
+      asks = context |> request() |> delete_req_header("x-orac-app")
+      answer = post(asks, ~p"/app/answer", signed)
+      assert response(answer, 403) == "Only the app of Orac asks here.\n"
     end
   end
 

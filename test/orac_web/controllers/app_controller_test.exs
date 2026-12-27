@@ -459,22 +459,22 @@ defmodule OracWeb.AppControllerTest do
       assert context |> send_trust(request) |> json_response(200) == %{"phone" => context.id}
     end
 
+    # It has the right code, and only the header is missing.
     test "failure: a web site gets no trust", context do
       request = TestPhones.request(context.code)
-      assert context.conn |> post(~p"/app/trust", request) |> response(403)
+      answer = context |> with_phones() |> post(~p"/app/trust", Jason.encode!(request))
+      assert response(answer, 403) == "Only the app of Orac asks here.\n"
       assert Phones.all(context.phones) == []
     end
   end
 
   defp from_the_app(conn), do: put_req_header(conn, "x-orac-app", "1.0")
 
-  defp send_trust(%{conn: conn, phones: phones}, request) do
-    conn
-    |> from_the_app()
-    |> put_req_header("content-type", "application/json")
-    |> assign(:phones, phones)
-    |> post(~p"/app/trust", Jason.encode!(request))
-  end
+  defp send_trust(context, request),
+    do: context |> with_phones() |> from_the_app() |> post(~p"/app/trust", Jason.encode!(request))
+
+  defp with_phones(%{conn: conn, phones: phones}),
+    do: conn |> put_req_header("content-type", "application/json") |> assign(:phones, phones)
 
   # The keys of each room, by its name.
   defp keys(conn, house) do
