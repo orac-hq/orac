@@ -159,6 +159,8 @@ defmodule Orac.Chat.WordsTest do
     for {reason, words} <- [
           other: "The search did not work.",
           too_much: "The search did not work.",
+          no_key: "Claude is not set up yet.",
+          no_money: "Claude has no credit left.",
           no_internet: "Claude cannot be reached.",
           limit: "Orac has done enough for today. All buttons still work."
         ],
