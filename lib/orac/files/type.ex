@@ -348,7 +348,8 @@ defmodule Orac.Files.Type do
 
   defp rename(type, {word, new}) do
     with {:ok, {:key, key}} <- find(type, word),
-         :error <- find(%{type | keys: List.delete(type.keys, key)}, new) do
+         others = %{type | keys: List.delete(type.keys, key)},
+         {:new, :error} <- {:new, find(others, new)} do
       renamed = %{key | words: [new | key.words]}
       {:ok, %{type | keys: Enum.map(type.keys, &if(&1 == key, do: renamed, else: &1))}}
     else
@@ -358,7 +359,7 @@ defmodule Orac.Files.Type do
       {:ok, {:block, _block}} ->
         {:error, "#{word} keeps its own words. Rename only a key or an input"}
 
-      {:ok, _another} ->
+      {:new, {:ok, _key_or_block}} ->
         {:error, "#{new} is there already. Take another word"}
     end
   end
