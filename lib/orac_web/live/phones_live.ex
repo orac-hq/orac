@@ -114,11 +114,13 @@ defmodule OracWeb.PhonesLive do
   def handle_event("leave", %{"to" => page}, socket),
     do: {:noreply, push_navigate(socket, to: address(page))}
 
-  # On a computer, Escape leads back.
-  def handle_event("button_down", %{"code" => "Escape"}, %{assigns: assigns} = socket) do
+  # On a computer, Escape leads back, and from a card or a question to the page itself.
+  def handle_event("button_down", %{"code" => code}, %{assigns: assigns} = socket) do
+    {:go, page} = Buttons.action(:phones, code)
+
     if assigns.new || assigns.question,
       do: {:noreply, socket |> close() |> assign(question: nil)},
-      else: {:noreply, push_navigate(socket, to: address("settings"))}
+      else: {:noreply, push_navigate(socket, to: address(to_string(page)))}
   end
 
   def handle_event("button_up", _nothing, socket), do: {:noreply, socket}
