@@ -290,7 +290,7 @@ defmodule OracWeb.ChatTest do
   end
 
   defp chat(lines, opts \\ []) do
-    chat = %{state: opts[:state] || :ready, lines: lines}
+    chat = %Orac.Chat{state: opts[:state] || :ready, lines: lines}
 
     (&OracWeb.Chat.chat/1)
     |> render_component(

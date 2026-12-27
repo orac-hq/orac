@@ -15,6 +15,7 @@ defmodule OracWeb.Chat do
   import OracWeb.Parts
   import OracWeb.Screens, only: [name_key: 1]
 
+  alias Orac.Chat
   alias Orac.Chat.{Search, Words}
   alias Orac.House.Room
   alias OracWeb.{Answer, Language, Question}
@@ -27,7 +28,7 @@ defmodule OracWeb.Chat do
   attr :too_long?, :boolean, required: true, doc: "whether the last words were too many for Orac"
 
   def chat(assigns) do
-    assigns = assign(assigns, ask: Enum.find(assigns.chat.lines, &open?/1))
+    assigns = assign(assigns, ask: Chat.question(assigns.chat))
 
     ~H"""
     <header class="top-chat">
@@ -110,8 +111,6 @@ defmodule OracWeb.Chat do
 
   defp answers(%{way: way, on?: on?, goes_off: names}),
     do: Question.answers(way, not on?, match?([_, _ | _], names))
-
-  defp open?(line), do: match?(%{kind: :ask, answer: nil}, line)
 
   # The card has an open question. After a yes, the line of what Orac did says it all.
   defp shown?(%{kind: :ask, answer: answer}), do: answer in [:no, :dropped]

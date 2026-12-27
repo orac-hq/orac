@@ -153,6 +153,11 @@ defmodule Orac.Chat do
     :exit, {gone, _call} when gone in @gone -> say_it(id, message, house)
   end
 
+  @doc "The line with the question that waits for an answer of the person, or `nil`."
+  @spec question(t()) :: line() | nil
+  def question(%__MODULE__{lines: lines}),
+    do: Enum.find(lines, &match?(%{kind: :ask, answer: nil}, &1))
+
   @doc "The person answers the question in this line. It does nothing for a question that is no longer open."
   @spec answer(id(), integer(), :yes | :no) :: :ok
   def answer(id, line_id, answer) when answer in [:yes, :no],

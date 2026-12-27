@@ -33,9 +33,6 @@ defmodule OracWeb.HouseLive do
   # How long after its text an Apple TV can still say that its field is closed.
   @settles :timer.seconds(1)
 
-  # How long a question waits for its answer. One of Claude waits as long (Orac.Chat).
-  @question_waits :timer.minutes(1)
-
   # Two keys that a device did not take in this time count as two in a row, also when it took one between them.
   @in_a_row :timer.seconds(10)
 
@@ -352,15 +349,15 @@ defmodule OracWeb.HouseLive do
     socket
   end
 
-  defp question(chat),
-    do: Enum.find_value(chat.lines, &(match?(%{kind: :ask, answer: nil}, &1) && &1.id))
+  defp question(chat), do: with(%{id: id} <- Chat.question(chat), do: id)
 
   # The page can hear of a change a moment late. So it asks for what is so now, before the question and again before the
   # push.
   defp ask(socket, about) do
     socket = show_now(socket)
     asked = make_ref()
-    Process.send_after(self(), {:nobody_answered, asked}, @question_waits)
+    # As long as a question of Claude.
+    Process.send_after(self(), {:nobody_answered, asked}, Chat.time_to_answer(:page))
     assign(socket, question: Question.new(about, socket.assigns.rooms), asked: asked)
   end
 
