@@ -152,7 +152,10 @@ defmodule Orac.Chat.ReplyTest do
           "Please search the web: who won?",
           "It is late. Look it up.",
           "Could you do a quick search for that?",
-          "Check online whether it is open."
+          "Check online whether it is open.",
+          "Search for a cake recipe without eggs.",
+          "Look up which shops are not open on Sunday.",
+          "Can you google why the bread does not rise?"
         ],
         do: assert({text, Reply.wants_a_search?(text)} == {text, true})
   end
@@ -165,6 +168,9 @@ defmodule Orac.Chat.ReplyTest do
           "Is the printer online?",
           "Don't search for it, just turn it off.",
           "I do not want you to google that.",
+          "You don't need to look it up.",
+          "Google is not working.",
+          "Google doesn't work, and the lamp is off.",
           "Turn it up.",
           "What's on the web about us?",
           ""

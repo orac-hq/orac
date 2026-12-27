@@ -173,14 +173,21 @@ defmodule Orac.Chat.Reply do
     |> Enum.any?(&(&1 |> words() |> Enum.join(" ") |> orders_a_search?()))
   end
 
-  # The words stand where an order has its verb. So "Is Google down?" is no such order, and "a search engine" is none.
+  # The words stand where an order has its verb. So "Is Google down?" is no such order, and "a search engine" is none. A "not" in front of
+  # the verb takes it back. One behind it says what they look for, eg in "Look up which shops are not open on Sunday".
   defp orders_a_search?(part) do
     order = ~r/(^|\b(please|you|to|and|then|just|now|lets) )(#{search_words()})\b/
-    part =~ order and not (part =~ ~r/\b(dont|not|never|without)\b/)
+
+    case String.split(part, order, parts: 2) do
+      [before, _what_they_look_for] -> not (before =~ ~r/\b(dont|not|never|without)\b/)
+      [_no_order] -> false
+    end
   end
 
+  # "Google is not working" says something of Google.
   defp search_words do
-    "search|google|look (\\w+ ){0,8}up|do an? (\\w+ )?search|(check|look|find) (\\w+ ){0,8}(online|on the (web|internet))"
+    "search|google(?! (is|isnt|was|has|does|doesnt|wont|cant|says)\\b)|look (\\w+ ){0,8}up|do an? (\\w+ )?search|" <>
+      "(check|look|find) (\\w+ ){0,8}(online|on the (web|internet))"
   end
 
   # What each part of the words is. The rest of them is `:other` as soon as no phrase fits.
