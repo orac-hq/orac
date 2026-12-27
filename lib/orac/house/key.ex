@@ -160,7 +160,7 @@ defmodule Orac.House.Key do
   How a press of this key turns a device, or what runs in a room: `:on` or `:off`. It is `:either` for the one key for on and off
   while nobody knows what it does, and `nil` for a key that does something else.
   """
-  @spec way(t() | String.t(), House.Device.t() | House.Remote.t() | nil) ::
+  @spec way(t() | String.t(), Orac.House.Device.t() | Orac.House.Remote.t() | nil) ::
           :on | :off | :either | nil
   def way(:power_on, _thing), do: :on
   def way(:power, %{turns: way}) when way != nil, do: way
