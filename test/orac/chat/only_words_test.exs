@@ -326,6 +326,7 @@ defmodule Orac.Chat.OnlyWordsTest do
             {"Turn on the lamp", [@lamp], "It is on. Sleep well!"},
             {"Good morning", [], "Good morning! Did you sleep well?"},
             {"Thanks", [], "You're welcome. Sleep well!"},
+            {"Great, thanks a lot", [], "You're welcome. Sleep well!"},
             {"Did I sleep well?", [], "I hope that you had a good sleep."},
             {"No need to wake me again", [], "All right, sleep well!"},
             {"You don't have to wake me again.", [], "OK, sleep as long as you like."},

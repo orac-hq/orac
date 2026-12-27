@@ -52,11 +52,14 @@ defmodule Orac.Chat.Reply do
     "stop"
   ]
 
+  @thanks for thanks <- ["thanks", "thank you", "cheers"],
+              much <- ["", " a lot", " so much", " very much"],
+              do: thanks <> much
+
   # They change nothing, and alone they are no answer. "Alright" can be a yes, but it can also be the name of Orac. A rack can be a
   # thing in the question, so with that word the app does not go by the answer.
   @names names() -- ["rack", "a rack", "all rack", "oh rack"]
-  @beside ["thanks", "thank you", "oh", "um", "uh"] ++
-            @names ++ for(name <- @names, do: "hey " <> name)
+  @beside @thanks ++ ["oh", "um", "uh"] ++ @names ++ for(name <- @names, do: "hey " <> name)
 
   # "Turn it off" is a yes only when the question was about that, and "leave it on" is a no only then.
   @turns ["turn it", "turn them", "switch it", "switch them"]
@@ -140,6 +143,10 @@ defmodule Orac.Chat.Reply do
   @doc "Whether a person wants to hear the last answer once more, eg \"What did you say?\"."
   @spec again?(String.t()) :: boolean()
   def again?(text), do: text |> without_name() |> only?(@again)
+
+  @doc "What a person says for thanks, in small letters, eg `\"thanks a lot\"`."
+  @spec thanks() :: [String.t(), ...]
+  def thanks, do: @thanks
 
   @doc "Whether a person says that they want nothing, eg \"Never mind\", or nothing at all, eg \"Thanks\"."
   @spec wants_nothing?(String.t()) :: boolean()

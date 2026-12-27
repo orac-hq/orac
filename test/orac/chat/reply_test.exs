@@ -187,10 +187,10 @@ defmodule Orac.Chat.ReplyTest do
   end
 
   test "success: who wants nothing says so, or says nothing at all of it" do
-    for text <- ["Never mind.", "No, thanks", "Thank you, Orac", "Thanks"],
+    for text <- ["Never mind.", "No, thanks", "Thank you, Orac", "Thanks a lot!", "Cheers."],
         do: assert({text, Reply.wants_nothing?(text)} == {text, true})
 
-    for text <- ["Smooth.", "No, the lamp", "Stop the music", "Yes"],
+    for text <- ["Smooth.", "A lot.", "No, the lamp", "Stop the music", "Yes"],
         do: assert({text, Reply.wants_nothing?(text)} == {text, false})
   end
 

@@ -81,8 +81,8 @@ defmodule Orac.Chat.OnlyWords do
             "lets say|i said|i meant?"
   @only_a_time ~r/^(?=.*\b(?:#{@day_or_time})\b)(?:(?:#{@day_or_time}|#{@beside})(?: |$))+$/
 
-  @thanks "thanks|thank you|cheers|very much|so much|a lot|great|perfect|lovely|good|goodbye|bye|sleep well"
-  @only_thanks ~r/^(?:(?:#{@thanks})(?: |$))+$/
+  @goodbye "great|perfect|lovely|good|goodbye|bye|sleep well"
+  @only_thanks ~r/^(?:(?:#{Enum.join(Reply.thanks(), "|")}|#{@goodbye})(?: |$))+$/
 
   # Only what has a subject of its own is another piece. "I can turn it off now, or set a timer" is one, and nothing is set.
   @subject "(?:i|we|you|your|it|its|the|this|that|there|they|no|nothing|none|one|just|only|orac)\\b"

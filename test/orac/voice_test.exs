@@ -1900,6 +1900,7 @@ defmodule Orac.VoiceTest do
       for {text, answer} <- [
             {"I'd rather miss the bus than get up now.", "It rings again in nine minutes."},
             {"I'm not tired.", ""},
+            {"Cheers.", ""},
             {"Can you pass me the towel?", ""}
           ] do
         hear(context, text)

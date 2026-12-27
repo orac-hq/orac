@@ -1230,6 +1230,8 @@ defmodule Orac.Chat.AfterARingTest do
             "No, thanks",
             "Thank you, Orac",
             "Thank you, Orak",
+            "Cheers.",
+            "Thank you very much",
             "Radio off",
             "Can you pass me the towel?",
             "I'm not tired",
