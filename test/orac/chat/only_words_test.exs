@@ -367,13 +367,21 @@ defmodule Orac.Chat.OnlyWordsTest do
     end
 
     test "success: a call that lets it ring again is enough" do
-      for call <- [alarm_call("snooze"), timer_call("add", %{"minutes" => 5})] do
+      for call <- [
+            alarm_call("snooze"),
+            alarm_call("set", %{"time" => "21:30"}),
+            alarm_call("set", %{"time" => "02:00"}),
+            alarm_call("set", %{"minutes" => 20}),
+            alarm_call("change", %{"time" => "20:30"}),
+            timer_call("add", %{"minutes" => 5}),
+            timer_call("start", %{"minutes" => 20, "name" => "Nap"})
+          ] do
         both = both("I need a little more sleep", "Sleep well!", rang?: true, called: [call])
         assert {call, both} == {call, @at_once}
       end
     end
 
-    # A timer that ends wakes nobody, and neither does the alarm of another day.
+    # A timer that ends wakes nobody, and neither does an alarm for tomorrow. Claude can leave the day out. It is eight in the evening here.
     test "failure: a call that lets nothing ring soon is not enough" do
       for {said, call} <- [
             {"Stop the timer, and let me sleep a bit longer", timer_call("stop")},
@@ -381,7 +389,15 @@ defmodule Orac.Chat.OnlyWordsTest do
             {"Cancel my alarm for eight, and let me sleep a bit longer",
              alarm_call("cancel", %{"time" => "08:00"})},
             {"Set an alarm for six tomorrow, and let me sleep a bit longer",
-             alarm_call("set", %{"time" => "06:00", "day" => "tomorrow"})}
+             alarm_call("set", %{"time" => "06:00", "day" => "tomorrow"})},
+            {"Set an alarm for six tomorrow, and let me sleep a bit longer",
+             alarm_call("set", %{"time" => "06:00"})},
+            {"Wake me at eight each day, and let me sleep a bit longer",
+             alarm_call("set", %{"time" => "20:00", "every" => ["tuesday", "wednesday"]})},
+            {"Set a timer for three hours for the roast, and let me sleep a bit longer",
+             timer_call("start", %{"minutes" => 180, "name" => "Roast"})},
+            {"Set a timer for ten hours, and let me sleep a bit longer",
+             timer_call("start", %{"minutes" => 600})}
           ] do
         both = both(said, "Sleep well!", rang?: true, called: [call])
         assert {said, both} == {said, @rings}

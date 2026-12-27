@@ -60,6 +60,24 @@ defmodule Orac.Alarms.Spoken do
     end
   end
 
+  @doc """
+  Whether an alarm with these words rings once, and within so many seconds. `here` is what the clock of the house shows now. In a night in
+  which the clocks change, it can be an hour wrong.
+  """
+  @spec within?(words(), seconds :: pos_integer(), here :: NaiveDateTime.t()) :: boolean()
+  def within?(%{time: nil, minutes: nil}, _seconds, _here), do: false
+
+  def within?(words, seconds, here) do
+    moment = &DateTime.from_naive!(&1, "Etc/UTC")
+    clock = %{now: moment.(here), moment: moment, at: &DateTime.to_naive/1}
+
+    case rings(words, clock) do
+      {:ok, {:at, at}} -> DateTime.diff(at, clock.now) <= seconds
+      {:ok, {:once, time}} -> NaiveDateTime.diff(time, here) <= seconds
+      _each_week_or_over -> false
+    end
+  end
+
   @doc "What the clock of the house shows now."
   @spec here(clock()) :: NaiveDateTime.t()
   def here(clock), do: clock.at.(clock.now)

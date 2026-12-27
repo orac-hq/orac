@@ -56,6 +56,26 @@ defmodule Orac.Alarms.SpokenTest do
                {:over, ~N[2026-02-01 07:00:00]}
     end
 
+    test "success: whether it rings within some hours goes by its next time" do
+      for {words, within?} <- [
+            {%{time: ~T[02:00:00]}, true},
+            {%{time: ~T[02:01:00]}, false},
+            {%{time: ~T[01:00:00], day: :tomorrow}, true},
+            {%{time: ~T[21:00:00], day: 2}, true},
+            {%{time: ~T[21:00:00], day: 3}, false},
+            # Just over, so it is the one of tomorrow.
+            {%{time: ~T[20:00:00]}, false},
+            {%{time: ~T[19:00:00], day: :today}, false},
+            {%{time: ~T[21:00:00], each: [2]}, false},
+            {%{minutes: 360}, true},
+            {%{minutes: 361}, false},
+            {%{}, false}
+          ] do
+        here = DateTime.to_naive(@evening)
+        assert {words, Spoken.within?(words(words), 6 * 3_600, here)} == {words, within?}
+      end
+    end
+
     defp rings(words, now \\ @evening) do
       {:ok, rings} = Spoken.rings(words(words), clock(now))
       rings

@@ -13,6 +13,7 @@ defmodule Orac.Chat.Turn do
   A person who speaks hears what was done, in one answer or with a question of the app. Until then, this module keeps it.
   """
 
+  alias Orac.Alarms.Spoken
   alias Orac.Chat.{AfterARing, Aloud, Call, Order, Prompt, Search, Sentence}
   alias Orac.House.{Room, State}
   alias Orac.Timers
@@ -22,6 +23,9 @@ defmodule Orac.Chat.Turn do
   @most_searches 2
   @most_things 100
   @most_timers 10
+
+  # In seconds. Who sleeps on after a ring does not sleep for another night.
+  @sleeps_on 6 * 3_600
 
   # As many as one long press on the page gives.
   @most_louder State.repeats(:volume_up) + 1
@@ -254,22 +258,29 @@ defmodule Orac.Chat.Turn do
   @doc """
   Whether Claude has called for something that can be this wish of a person who has just heard an alarm (`Orac.Chat.AfterARing`).
 
-  Who wants to sleep on needs something that rings soon. A timer that stops does not, and neither does an alarm for another day. But an
-  alarm that Claude turns off can be the one that has just rung, and the person hears that.
+  Who wants to sleep on needs something that rings within some hours. "Set an alarm for eight tonight, and let me sleep a bit longer" is
+  for two things, and so is a timer for the roast beside such a wish. But an alarm that Claude turns off can be the one that has just rung,
+  and the person hears that.
   """
   @spec called_for?(t(), wish :: :snooze | :stop) :: boolean()
   def called_for?(turn, :stop), do: changed_a_ring?(turn)
-  def called_for?(turn, :snooze), do: Enum.any?(turn.called, &lets_sleep?/1)
+  def called_for?(turn, :snooze), do: Enum.any?(turn.called, &lets_sleep?(&1, turn.said_at))
 
-  defp lets_sleep?(%{act: :timer, timer: %{do: what}}),
-    do: what not in [:time_left, :pause, :stop, :stop_all]
-
-  defp lets_sleep?(%{act: :alarm, alarm: %{day: day, each: []} = wish}) when day in [nil, :today],
+  # What has a name is for something else, except eg a "Nap".
+  defp lets_sleep?(%{act: :timer, timer: %{do: what, name: name, seconds: seconds}}, _now),
     do:
-      wish.do in [:snooze, :stop, :set, :change] or
-        (wish.do in [:cancel, :cancel_all] and wish.time == nil)
+      what in [:start, :add, :change_to] and seconds <= @sleeps_on and
+        (name == nil or AfterARing.wish(name) == :snooze)
 
-  defp lets_sleep?(_another_call), do: false
+  defp lets_sleep?(%{act: :alarm, alarm: %{do: what, each: []} = wish}, now)
+       when what in [:set, :change],
+       do: Spoken.within?(wish, @sleeps_on, now)
+
+  defp lets_sleep?(%{act: :alarm, alarm: %{do: what, day: day, each: []} = wish}, _now)
+       when day in [nil, :today],
+       do: what in [:snooze, :stop] or (what in [:cancel, :cancel_all] and wish.time == nil)
+
+  defp lets_sleep?(_another_call, _now), do: false
 
   @doc "Puts a note of the app in front of the words of the person."
   @spec tell(t(), note :: [map()]) :: t()
