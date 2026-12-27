@@ -251,6 +251,26 @@ defmodule Orac.Chat.Turn do
   def changed_a_ring?(turn),
     do: Enum.any?(turn.called, &(&1.act in [:alarm, :timer] and Call.out_of_sight?(&1)))
 
+  @doc """
+  Whether Claude has called for something that can be this wish of a person who has just heard an alarm (`Orac.Chat.AfterARing`).
+
+  Who wants to sleep on needs something that rings soon. A timer that stops does not, and neither does an alarm for another day. But an
+  alarm that Claude turns off can be the one that has just rung, and the person hears that.
+  """
+  @spec called_for?(t(), wish :: :snooze | :stop) :: boolean()
+  def called_for?(turn, :stop), do: changed_a_ring?(turn)
+  def called_for?(turn, :snooze), do: Enum.any?(turn.called, &lets_sleep?/1)
+
+  defp lets_sleep?(%{act: :timer, timer: %{do: what}}),
+    do: what not in [:time_left, :pause, :stop, :stop_all]
+
+  defp lets_sleep?(%{act: :alarm, alarm: %{day: day, each: []} = wish}) when day in [nil, :today],
+    do:
+      wish.do in [:snooze, :stop, :set, :change] or
+        (wish.do in [:cancel, :cancel_all] and wish.time == nil)
+
+  defp lets_sleep?(_another_call), do: false
+
   @doc "Puts a note of the app in front of the words of the person."
   @spec tell(t(), note :: [map()]) :: t()
   def tell(turn, note) do

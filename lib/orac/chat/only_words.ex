@@ -17,7 +17,7 @@ defmodule Orac.Chat.OnlyWords do
   """
 
   alias Orac.Chat.{AfterARing, Call, Order, Reply, Sentence, Turn}
-  alias Orac.Chat.Order.Lengths
+  alias Orac.Chat.Order.{Alarm, Lengths}
   alias Orac.House.Room
 
   @its_tools ["alarm", "timer"]
@@ -103,7 +103,8 @@ defmodule Orac.Chat.OnlyWords do
   @doc """
   What becomes of Claude's last words (`text`), after all that it has called for this message by now (`called`).
 
-  - What a person orders of an alarm or a timer needs a call that changes one. The Off of something hot needs one while that is still on.
+  - What a person orders of an alarm or a timer needs a call that changes one. "Set a timer for ten minutes, and wake me at seven" needs
+    two (`Orac.Chat.Order.left_out?/3`). The Off of something hot needs one while that is still on.
   - When Claude says by itself that an alarm is set, that needs a call too, eg after "I have to get up at seven".
   - Some words can be true with no call, eg "Yes, for seven" after "Is my alarm set?". They go back too, and the second time they go out.
   """
@@ -213,7 +214,7 @@ defmodule Orac.Chat.OnlyWords do
   # Right after a ring, eg "I need a little more sleep". Nobody can know all words for that. So when Claude has called nothing, its own
   # words count too, eg "Sleep well!" after "My head hurts".
   defp sleeps_on?(%{rang?: true, called: called} = turn, said, pieces) do
-    not Turn.changed_a_ring?(turn) and
+    not Turn.called_for?(turn, :snooze) and
       (wants_more_sleep?(turn) or
          (called == [] and Enum.any?(pieces, &lets_sleep?/1) and
             not about_something_else?(turn, said)))
@@ -247,11 +248,12 @@ defmodule Orac.Chat.OnlyWords do
     it_rings? = Enum.any?(news, &(&1 =~ @wakes_you or &1 =~ @rings or &1 =~ @a_ring))
 
     cond do
-      (ordered?(turn, said) and not Turn.changed_a_ring?(turn)) or still_hot?(turn, rooms) ->
+      (ordered?(turn, said) and not Turn.changed_a_ring?(turn)) or
+        Order.left_out?(turn.orders, turn.said, turn.called) or still_hot?(turn, rooms) ->
         :sure
 
       looked?(turn) ->
-        nil
+        if not called?(turn, [:alarm]) and Enum.any?(news, &an_alarm?/1), do: :perhaps
 
       asks?(turn.said) or Order.only_asks?(turn.said) ->
         if it_rings? or said =~ @about_a_ring, do: :perhaps
@@ -276,18 +278,26 @@ defmodule Orac.Chat.OnlyWords do
       (words =~ @a_ring and Enum.any?([@done, @rings, ~r/\byour\b/], &(words =~ &1)))
   end
 
-  defp asks?(text), do: text |> String.trim() |> String.ends_with?("?")
-
-  defp looked?(turn), do: Enum.any?(turn.called, &(&1.act in [:alarm, :timer]))
-
-  defp ordered?(turn, said) do
-    Enum.any?(turn.orders, &for_a_ring?/1) or begins_one?(turn, said) or
-      goes_on_with_one?(turn, said)
+  # A timer rings at no time of the clock. So "I'll wake you at seven" can be wrong, also behind a call for one.
+  defp an_alarm?(words) do
+    (words =~ @wakes_you or words =~ ~r/\balarms?\b/) and
+      words |> String.split() |> Alarm.says_a_time?()
   end
 
-  # With no ring, there is nothing to snooze.
-  defp for_a_ring?({:alarm, %{do: [:snooze]}, _wish}), do: false
-  defp for_a_ring?(order), do: elem(order, 0) in [:alarm, :timer]
+  defp asks?(text), do: text |> String.trim() |> String.ends_with?("?")
+
+  # A look at the timers says nothing of an alarm.
+  defp looked?(turn) do
+    alarm? = Order.at_a_time?(turn.orders, turn.said)
+    called?(turn, if(alarm?, do: [:alarm], else: [:alarm, :timer]))
+  end
+
+  defp called?(turn, acts), do: Enum.any?(turn.called, &(&1.act in acts))
+
+  defp ordered?(turn, said) do
+    Enum.any?(turn.orders, &Order.for_a_ring?/1) or begins_one?(turn, said) or
+      goes_on_with_one?(turn, said)
+  end
 
   # The strict reader knows no new timer, and it gives up at each word that it does not know. But "Remind me to buy milk" has no time, so
   # a line on the shopping list does it too.

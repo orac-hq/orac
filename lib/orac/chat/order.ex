@@ -247,7 +247,7 @@ defmodule Orac.Chat.Order do
 
   # "Turn on the light when my alarm rings" is for the light, and "Remind me what the film was called" is for no alarm.
   @remind "remind (?:me|us)(?! (?:again )?(?:what|who|how|why|when|where|which|of)\\b)"
-  @its_ring "(?:#{@verbs}) (?:(?!(?:when|while|if|until|till|once|after|before|as)\\b)[^ ]+ ){0,5}(?:alarm|timer)s?"
+  @its_ring "(?:#{@verbs}) (?:(?!(?:when|while|if|until|till|once|after|before|as)\\b)[^ ]+ ){0,5}?(?<its>alarm|timer)s?"
   @of_a_ring ~r/^#{@before_a_verb}(?:wake (?!up\b)|#{@remind}\b|#{@its_ring}\b)/
 
   @doc """
@@ -256,6 +256,70 @@ defmodule Orac.Chat.Order do
   """
   @spec of_a_ring?(String.t()) :: boolean()
   def of_a_ring?(text), do: Enum.any?(clauses(text), &(&1 =~ @of_a_ring))
+
+  @doc "Whether it is for an alarm or a timer. With no ring, there is nothing to snooze."
+  @spec for_a_ring?(t()) :: boolean()
+  def for_a_ring?({:alarm, %{do: [:snooze]}, _wish}), do: false
+  def for_a_ring?(order), do: elem(order, 0) in [:alarm, :timer]
+
+  @doc """
+  Whether a person orders an alarm for a time of the clock or for a day. `orders` are the ones that the app can read in their words
+  (`said`). No timer can do that.
+  """
+  @spec at_a_time?([t()], said :: String.t()) :: boolean()
+  def at_a_time?(orders, said),
+    do:
+      :alarm in rings(said) or
+        Enum.any?(for({:alarm, alarm, _} <- orders, do: alarm), &Alarm.at_a_time?/1)
+
+  @doc """
+  Whether Claude has left something out that these words order of an alarm or a timer. `called` are its calls for this message.
+
+  "Set a timer for ten minutes, and wake me at seven" needs two calls, and Claude can forget one. But a call that is none of these orders
+  can be for each one that it can do, because nobody knows how Claude has understood the person.
+  """
+  @spec left_out?([t()], said :: String.t(), called :: [Call.t()]) :: boolean()
+  def left_out?(orders, said, called) do
+    changes = Enum.filter(called, &(&1.act in [:alarm, :timer] and Call.out_of_sight?(&1)))
+    open = for {_act, _order, nil} = order <- orders, for_a_ring?(order), do: order
+
+    length(changes) < length(rings(said)) or
+      (at_a_time?(orders, said) and not Enum.any?(changes, &(&1.act == :alarm))) or
+      Enum.any?(open, fn order -> not Enum.any?(changes, &can_be?(&1, order, orders)) end)
+  end
+
+  # What the words need in any case: an `:alarm` for a time, and a `:timer` for so long. "Wake me in ten minutes" can be for each of the
+  # two.
+  defp rings(text), do: for(clause <- clauses(text), ring = ring(clause), uniq: true, do: ring)
+
+  defp ring(clause) do
+    words = String.split(clause)
+
+    case Regex.named_captures(@of_a_ring, clause) do
+      nil -> nil
+      %{"its" => "timer"} -> if so_long?(words), do: :timer
+      _an_alarm -> if Alarm.says_a_time?(words), do: :alarm
+    end
+  end
+
+  defp so_long?(words),
+    do: words |> Lengths.digits() |> Enum.join(" ") |> Lengths.signs() =~ ~r/\bL\d/
+
+  # A call that is another one of these orders is not this one too.
+  defp can_be?(%{act: act} = call, {its_act, order, _wish} = one, orders) do
+    is?(call, one) or
+      (not Enum.any?(orders, &is?(call, &1)) and
+         (act in [:alarm, its_act] or not Alarm.at_a_time?(order)))
+  end
+
+  # "Ten more minutes" is an order for a timer and for the alarm that has just rung, because nobody knows which one they mean.
+  defp is?(%{act: :alarm, alarm: %{do: :snooze}}, {:timer, %{do: [:add], name: nil}, _wish}),
+    do: true
+
+  defp is?(%{act: act} = call, {act, order, _wish}),
+    do: @one_by_one[act].fits?(order, Map.fetch!(call, act))
+
+  defp is?(_call, _another_order), do: false
 
   defp clauses(text) do
     text = text |> Sentence.without_name() |> Sentence.plain()

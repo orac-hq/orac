@@ -1051,6 +1051,93 @@ defmodule Orac.Chat.OrderTest do
     end
   end
 
+  describe "left_out?/3" do
+    @ten {"timer", %{"do" => "start", "minutes" => 10}}
+    @stop_it {"timer", %{"do" => "stop"}}
+    @seven {"alarm", %{"do" => "set", "time" => "07:00"}}
+
+    test "failure: one call is not enough for two orders" do
+      for {text, call} <- [
+            {"Set a timer for ten minutes, and wake me at seven", @ten},
+            {"Set a timer for ten minutes, and wake me at seven", @seven},
+            {"Wake me at seven, and start a ten minute timer", @seven},
+            {"Stop the timer, and wake me at seven", @stop_it},
+            {"Stop the timer, and wake me in ten minutes", @stop_it},
+            {"Stop the timer, and cancel my alarm", @stop_it},
+            {"Stop the timer, and no alarm tomorrow", @stop_it},
+            {"Wake me at seven and at eight", @seven},
+            {"Cancel all alarms, and set one for seven", {"alarm", %{"do" => "cancel_all"}}}
+          ],
+          do: assert({text, left_out?(text, [call])} == {text, true})
+    end
+
+    # The app cannot read all of these words, but it finds the one that no timer can do.
+    test "failure: so it is with other words around them" do
+      for text <- [
+            "Set a timer for ten minutes and wake me at seven, I have to catch a train",
+            "Ten minutes for the eggs please, and could you wake me tomorrow at half past six?",
+            "Set a timer for ten minutes, and remind me on Friday to call Ada about her party",
+            "Can you set a timer for ten minutes and an alarm? Set the alarm for around seven"
+          ],
+          do: assert({text, left_out?(text, [@ten])} == {text, true})
+    end
+
+    test "success: with a call for each order, nothing is missing" do
+      for {text, calls} <- [
+            {"Set a timer for ten minutes, and wake me at seven", [@ten, @seven]},
+            {"Set a timer for ten minutes", [@ten]},
+            {"Wake me at seven", [@seven]},
+            {"Wake me at seven. Wake me at seven!", [@seven]},
+            {"Cancel all alarms", for(time <- ["07:00", "08:00"], do: cancel(time))},
+            {"Turn on the lamp", []}
+          ],
+          do: assert({text, left_out?(text, calls)} == {text, false})
+    end
+
+    test "success: one of the two tools can do what the other one is for" do
+      for {text, call} <- [
+            {"Wake me in ten minutes", @ten},
+            {"Remind me in ten minutes to take two pills at the table", @ten},
+            {"Set a timer for ten minutes, and remind me to buy milk", @ten},
+            {"Stop the alarm", @stop_it},
+            {"Ten more minutes", {"alarm", %{"do" => "snooze", "minutes" => 10}}},
+            {"Set a timer for ten minutes", {"alarm", %{"do" => "set", "minutes" => 10}}}
+          ],
+          do: assert({text, left_out?(text, [call])} == {text, false})
+    end
+
+    # Nobody knows how Claude has understood the person.
+    test "success: a call that is none of the orders can be for each of them" do
+      for {text, call} <- [
+            {"Wake me at seven", {"alarm", %{"do" => "set", "time" => "19:00"}}},
+            {"Cancel my alarm, and set one for seven",
+             {"alarm", %{"do" => "change", "time" => "07:00"}}},
+            {"Wake me at seven on Friday and on Saturday",
+             {"alarm", %{"do" => "set", "time" => "07:00", "every" => ["friday", "saturday"]}}}
+          ],
+          do: assert({text, left_out?(text, [call])} == {text, false})
+    end
+
+    defp cancel(time), do: {"alarm", %{"do" => "cancel", "time" => time}}
+
+    # The calls take their orders first, as in a turn.
+    defp left_out?(text, calls) do
+      calls =
+        for {name, input} <- calls do
+          %{act: act} = call = Call.read(%{"id" => "one", "name" => name, "input" => input}, [])
+          true = act in [:alarm, :timer]
+          call
+        end
+
+      orders = Order.read(text, [], @barn, @now)
+
+      orders =
+        for call <- calls, reduce: orders, do: (orders -> orders |> Order.take(call) |> elem(1))
+
+      Order.left_out?(orders, text, calls)
+    end
+  end
+
   describe "snooze/2" do
     test "success: nothing else is in a plain one, and it has its minutes" do
       for {text, snooze} <- [

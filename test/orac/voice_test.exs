@@ -1159,6 +1159,32 @@ defmodule Orac.VoiceTest do
       assert heard() == {:says, "Ceiling on. Orac could not do all of that."}
     end
 
+    # A call for one of the two says nothing of the other one.
+    @tag :capture_log
+    test "failure: when it forgets the alarm beside a timer, it hears so too", context do
+      hear(context, "Set a timer for ten minutes, and wake me at seven")
+      calls(asked(), [timer_call("start", @ten_minutes)])
+      takes_intent()
+      claude = asked()
+      assert [%{type: "tool_result"}, %{type: "text", text: note}] = last_message(claude).content
+      assert note =~ "make the call that is missing now"
+      calls(claude, [alarm_call("set", @seven)])
+
+      assert heard() ==
+               {:says, "Timer set for ten minutes. Alarm set for seven tomorrow morning."}
+    end
+
+    @tag :capture_log
+    test "failure: when it forgets that one again, the person hears that something is missing",
+         context do
+      hear(context, "Set a timer for ten minutes, and wake me at seven")
+      calls(asked(), [timer_call("start", @ten_minutes)])
+      takes_intent()
+      answers(asked(), "Your alarm is set for seven too.")
+      assert heard() == {:trouble, "Timer set for ten minutes. Orac could not answer that."}
+      assert Alarms.Server.book(context.alarms).alarms == []
+    end
+
     @tag :capture_log
     test "failure: what the web says comes all the same, when only words come for the rest",
          context do
@@ -1658,6 +1684,23 @@ defmodule Orac.VoiceTest do
         goes_on(context, "light.barn_ceiling")
         forgets_it_again.(asked())
         assert {said, heard()} == {said, {:says, "Ceiling on. " <> words}}
+        assert [%{snooze?: true}] = Alarms.Server.book(context.alarms).alarms
+      end
+    end
+
+    # A timer that ends wakes nobody.
+    @tag :capture_log
+    test "failure: when Claude only stops a timer for a sleepy person, it rings again too",
+         context do
+      rings(context)
+
+      for goes_on <- [&answers(&1, "Sleep well!"), &ends(&1, {:error, :no_internet})] do
+        hear(context, "Stop the timer, and let me sleep a bit longer")
+        calls(asked(), [timer_call("stop")])
+        gives_timers([@pasta])
+        assert {"HassCancelTimer", _fields, _device} = takes_intent()
+        goes_on.(asked())
+        assert {_kind, "Pasta timer stopped. It rings again in nine minutes." <> _why} = heard()
         assert [%{snooze?: true}] = Alarms.Server.book(context.alarms).alarms
       end
     end

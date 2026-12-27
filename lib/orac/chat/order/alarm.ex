@@ -183,6 +183,20 @@ defmodule Orac.Chat.Order.Alarm do
       else: text =~ ~r/^#{@one}(?:(?:at |for |in )?[TXLDEP]\w+(?: more)?(?: |$))+$/
   end
 
+  @doc "Whether it is for a time of the clock or for a day. No timer can do that."
+  @spec at_a_time?(t()) :: boolean()
+  def at_a_time?(alarm),
+    do: Enum.any?([alarm.time, alarm.old_time, alarm.day, alarm.each], &(&1 != nil))
+
+  # In a reminder, a number can be for anything, eg in "Remind me to take two pills". So a time needs one of these words beside it. And
+  # "Remind me in ten minutes to look at two recipes" is for no time of the clock.
+  @a_time "(?:at|by|before|around) [TX]\\d+|[DEP]\\w+|alarms?(?: (?!L\\d)[^ ]+){0,4}? [TX]\\d+|[TX]\\d+ alarms?"
+  @says_a_time ~r/^(?!.*\bin L\d)(?:(?!L\d)[^ ]+ )*?(?:#{@a_time})\b/
+
+  @doc "The same for words that nobody has to read whole, eg \"wake me at seven, I have to catch a train\"."
+  @spec says_a_time?([String.t()]) :: boolean()
+  def says_a_time?(words), do: in_signs(words) =~ @says_a_time
+
   @doc """
   Whether this wish of Claude is what the person has ordered.
 
@@ -452,15 +466,21 @@ defmodule Orac.Chat.Order.Alarm do
     {words, rooms} =
       words |> Words.without([:nothing, :wish, :you]) |> without_rooms(names, "remind" in words)
 
-    text =
-      words
-      |> Enum.join(" ")
-      |> String.replace(
-        ~r/(?<!at |for |to |past )\b(?:(?:the|another) )?one (?=(?:for|at) )/,
-        "N "
-      )
+    {in_signs(words), rooms}
+  end
 
-    {text |> String.split() |> Lengths.digits() |> Enum.join(" ") |> times() |> days(), rooms}
+  defp in_signs(words) do
+    words
+    |> Enum.join(" ")
+    |> String.replace(
+      ~r/(?<!at |for |to |past )\b(?:(?:the|another) )?one (?=(?:for|at) )/,
+      "N "
+    )
+    |> String.split()
+    |> Lengths.digits()
+    |> Enum.join(" ")
+    |> times()
+    |> days()
   end
 
   # What a reminder says can have a room too, eg in "Remind me at six to turn on the heater in the loft".

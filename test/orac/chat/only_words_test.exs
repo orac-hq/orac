@@ -113,6 +113,39 @@ defmodule Orac.Chat.OnlyWordsTest do
           do: assert({said, both(said, text, called: [call])} == {said, @never})
     end
 
+    # Claude knows only what it has called for, and that was the timer.
+    test "failure: so it is with an alarm beside a timer, and Claude cannot know that it is there" do
+      ten = timer_call("start", %{"minutes" => 10})
+
+      for said <- [
+            "Set a timer for ten minutes, and wake me at seven",
+            "Set a timer for ten minutes and wake me at seven, I have to catch a train"
+          ],
+          text <- ["", "Sleep well!", "Your alarm is already set for seven."] do
+        assert {said, text, both(said, text, called: [ten])} == {said, text, @never}
+        assert {said, text, both(said, text, called: [ten, @wake_me])} == {said, text, @at_once}
+      end
+
+      said = "Set a timer for ten minutes, and wake me at seven"
+      assert both(said, "In the morning or in the evening?", called: [ten]) == @at_once
+      assert both(said, "There is no alarm.", called: [ten]) == @later
+    end
+
+    test "failure: when only Claude speaks of an alarm beside a timer, that goes back once" do
+      for {said, text, what_now} <- [
+            {"I have to get up at seven, and set a timer for ten minutes",
+             "Your alarm is set for seven.", @later},
+            {"I have to get up at seven, and set a timer for ten minutes",
+             "I'll wake you at seven.", @later},
+            {"Set a timer for ten minutes, I need a nap", "I'll wake you in ten minutes.",
+             @at_once},
+            {"Set a timer for ten minutes", "It rings at ten past eight.", @at_once}
+          ] do
+        both = both(said, text, called: [timer_call("start", %{"minutes" => 10})])
+        assert {said, text, both} == {said, text, what_now}
+      end
+    end
+
     test "success: after a look, Claude can say at once what it has seen" do
       for {said, text} <- [
             {"Cancel my alarm", @which},
@@ -336,6 +369,28 @@ defmodule Orac.Chat.OnlyWordsTest do
     test "success: a call that lets it ring again is enough" do
       for call <- [alarm_call("snooze"), timer_call("add", %{"minutes" => 5})] do
         both = both("I need a little more sleep", "Sleep well!", rang?: true, called: [call])
+        assert {call, both} == {call, @at_once}
+      end
+    end
+
+    # A timer that ends wakes nobody, and neither does the alarm of another day.
+    test "failure: a call that lets nothing ring soon is not enough" do
+      for {said, call} <- [
+            {"Stop the timer, and let me sleep a bit longer", timer_call("stop")},
+            {"Pause the timer, I need a little more sleep", timer_call("pause")},
+            {"Cancel my alarm for eight, and let me sleep a bit longer",
+             alarm_call("cancel", %{"time" => "08:00"})},
+            {"Set an alarm for six tomorrow, and let me sleep a bit longer",
+             alarm_call("set", %{"time" => "06:00", "day" => "tomorrow"})}
+          ] do
+        both = both(said, "Sleep well!", rang?: true, called: [call])
+        assert {said, both} == {said, @rings}
+      end
+    end
+
+    test "success: an alarm that Claude turns off can be the one that has rung" do
+      for call <- [alarm_call("stop"), alarm_call("cancel")] do
+        both = both("Stop the alarm, I want to sleep", "", rang?: true, called: [call])
         assert {call, both} == {call, @at_once}
       end
     end

@@ -731,7 +731,7 @@ defmodule Orac.Chat.Server do
   defp after_a_ring(%{medium: :voice, turn: turn, rooms: rooms}, wish) when wish != nil do
     input = %{"do" => Atom.to_string(wish)}
 
-    if not Turn.changed_a_ring?(turn),
+    if not Turn.called_for?(turn, wish),
       do: Call.read(%{"id" => "after_a_ring", "name" => "alarm", "input" => input}, rooms)
   end
 
