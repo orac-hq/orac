@@ -11,6 +11,8 @@ defmodule OracWeb.EndpointTest do
   } do
     first = conn |> init_test_session(%{"house" => TestHouse.start(test)}) |> get(~p"/")
     assert %{max_age: a_long_time} = first.resp_cookies["_orac_key"]
+    # This cookie also says who has signed in, and that lasts 30 days (`OracWeb.Person`).
+    assert a_long_time > 30 * 24 * 60 * 60
 
     next = first |> recycle() |> get(~p"/rooms")
     assert %{max_age: ^a_long_time} = next.resp_cookies["_orac_key"]
