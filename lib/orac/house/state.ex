@@ -376,9 +376,16 @@ defmodule Orac.House.State do
     end
   end
 
-  # What is on its way already has had its yes.
-  defp part_asks?(:own, state, plan, tile),
-    do: tile.asks? and own_state(state, plan, tile) != :changing
+  # What is on its way already has had its yes, and nobody has to say yes to an Off that finds all of it off. But an Off that sends
+  # nothing now can still wait, eg for a player that wakes up at this moment.
+  defp part_asks?(:own, state, plan, tile) do
+    tile.asks? and own_state(state, plan, tile) != :changing and
+      case push_part(:own, [], state, plan, tile) do
+        {:ok, [], pushed} -> own_state(pushed, plan, tile) == :changing
+        {:ok, _actions, _pushed} -> true
+        {:error, _nothing_goes_out} -> false
+      end
+  end
 
   defp part_asks?({:room, room}, state, _plan, _tile), do: tile_asks?(state, room, room.place.off)
   defp part_asks?({thing, key}, state, _plan, _tile), do: OnOff.asks?(thing, key, state)

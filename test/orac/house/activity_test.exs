@@ -65,6 +65,11 @@ defmodule Orac.House.ActivityTest do
     %{"home/activities/good-night.activity" => text}
   end
 
+  # The television of this room asks before its Off.
+  defp asks(@loft), do: asks_first("home/The Loft/tv.device")
+  defp asks(@attic), do: asks_first("home/The Attic/tv.device")
+  defp asks_first(file), do: %{file => @files[file] <> "\nask: Off"}
+
   # The plan of the house or of a room, with these files beside the others.
   defp plan(files, id), do: @files |> Map.merge(files) |> plans() |> Enum.find(&(&1.id == id))
 
@@ -450,10 +455,48 @@ defmodule Orac.House.ActivityTest do
     end
 
     test "success: a step that turns a whole room off asks too, when that room has such a thing" do
-      tv = %{"home/The Loft/tv.device" => @files["home/The Loft/tv.device"] <> "\nask: Off"}
-      home = ["The Loft: Off"] |> good_night() |> Map.merge(tv) |> plan("home")
+      home = ["The Loft: Off"] |> good_night() |> Map.merge(asks(@loft)) |> plan("home")
       assert %{asks?: true} = tile(heard(@loft_on), home, @good_night)
       assert State.push(heard(@loft_on), home, @good_night) == {:error, :asks}
+    end
+
+    test "success: nobody has to say yes to the Off of a room in which all is off, or nothing answers" do
+      files = Map.merge(good_night(["The Loft: Off", "the-shed/lamp: Off"]), asks(@loft))
+      home = plan(files, "home")
+      away = for {entity, _says} <- @off, entity =~ "loft", into: %{}, do: {entity, "unavailable"}
+
+      for says <- [%{}, away] do
+        state = @lamps_on |> Map.merge(says) |> heard()
+        assert {^says, %{asks?: false}} = {says, tile(state, home, @good_night)}
+        assert {[{"light.shed", "light.turn_off"}], _state} = push(state, home, @good_night)
+      end
+    end
+
+    test "invariant: somebody has to say yes to an Off that sends nothing now and waits" do
+      for {room, activity} <- [{@loft, @watch}, {@attic, "home/the-attic/films"}] do
+        plan = plan(asks(room), room)
+        {_actions, state} = push(heard(), plan, activity)
+
+        assert {room, State.push(state, plan, room <> "/off")} == {room, {:error, :asks}}
+        assert {:ok, [], _state} = State.push(state, plan, room <> "/off", true)
+      end
+    end
+
+    # While it does not answer, nobody knows whether it is on.
+    test "invariant: somebody has to say yes for a television that is off or does not answer, when its player goes off" do
+      loft = plan(asks(@loft), @loft)
+
+      for says <- ["off", "unavailable"] do
+        state = @loft_on |> Map.put("media_player.loft_tv", says) |> heard()
+        assert {says, State.push(state, loft, @loft <> "/off")} == {says, {:error, :asks}}
+      end
+    end
+
+    test "success: after a yes, the same push once more needs no other one" do
+      loft = plan(asks(@loft), @loft)
+      {:ok, _actions, state} = State.push(heard(@loft_on), loft, @loft <> "/off", true)
+      assert %{asks?: false} = tile(state, loft, @loft <> "/off")
+      assert {:ok, [], _state} = State.push(state, loft, @loft <> "/off")
     end
 
     test "success: so nothing goes out before a person has said yes", %{test: test} do
