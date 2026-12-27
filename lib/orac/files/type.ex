@@ -11,6 +11,7 @@ defmodule Orac.Files.Type do
   """
 
   alias Orac.Files.{Fields, Fix, Panel, Word}
+  alias Orac.House
   alias Orac.House.Key
 
   @enforce_keys [:id, :is, :can, :blocks, :keys]
@@ -76,7 +77,7 @@ defmodule Orac.Files.Type do
     do: Enum.any?(type.fits, &(Word.slug(&1) == Word.slug(integration)))
 
   # What each word after `can` stands for: a block of the panel, the keys that Home Assistant has an action for, and the keys
-  # that need a command. The middle of a block for a level is one key for on and off. A picture has no key.
+  # that need a command. A block for a level says itself which keys it has. A picture has no key.
   @can %{
     "power" => {nil, [:power_on, :power_off], [:power, :sleep]},
     "keys" =>
@@ -91,16 +92,16 @@ defmodule Orac.Files.Type do
     "play" => {nil, Key.playing(), []},
     "volume" => {:volume, [:volume_up, :volume_down], []},
     "mute" => {nil, [:mute], []},
-    "brightness" => {:brightness, [:brightness_up, :power, :brightness_down], []},
+    "brightness" => {:brightness, House.Panel.keys(:brightness), []},
     "warmth" => {:colours, [:colour_warm, :colour_white, :colour_cold], []},
     "colour" =>
       {:colours,
        ~w(colour_red colour_orange colour_yellow colour_green colour_blue colour_purple)a, []},
-    "speed" => {:speed, [:speed_up, :power, :speed_down], []},
-    "temperature" => {:temperature, [:temperature_up, :temperature_down], []},
+    "speed" => {:speed, House.Panel.keys(:speed), []},
+    "temperature" => {:temperature, House.Panel.keys(:temperature), []},
     "modes" => {:modes, [], []},
     "picture" => {nil, [], []},
-    "position" => {:position, [:position_up, :position_stop, :position_down], []}
+    "position" => {:position, House.Panel.keys(:position), []}
   }
 
   # The lines with one value that a type takes as it is.
@@ -381,10 +382,10 @@ defmodule Orac.Files.Type do
   end
 
   # A thing without its remote can still have the volume.
-  defp keys_of_block(_type, :remote), do: Orac.House.Panel.keys(:remote) -- Key.sound()
+  defp keys_of_block(_type, :remote), do: House.Panel.keys(:remote) -- Key.sound()
   defp keys_of_block(type, :inputs), do: inputs(type)
   defp keys_of_block(_type, :modes), do: []
-  defp keys_of_block(_type, block), do: Orac.House.Panel.keys(block)
+  defp keys_of_block(_type, block), do: House.Panel.keys(block)
 
   defp ask_first(type, word) do
     with {:ok, key} <- key(type, word), do: {:ok, %{type | ask: type.ask ++ [key]}}

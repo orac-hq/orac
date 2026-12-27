@@ -55,7 +55,8 @@ defmodule Orac.House.Panel do
 
   @nothing %{blocks: [], keys: [], inputs: [], modes: [], tiles: []}
 
-  # The keys that have a place in a block. With that block on the panel, they need no other place.
+  # The keys that have a place in a block. With that block on the panel, they need no other place. The middle of a block for a
+  # level is one key for on and off.
   @places %{
     remote: Key.remote(),
     volume: Key.sound(),
