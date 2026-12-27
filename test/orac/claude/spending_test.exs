@@ -2,6 +2,7 @@ defmodule Orac.Claude.SpendingTest do
   use ExUnit.Case, async: true
 
   import ExUnit.CaptureLog
+  import Orac.HouseCase, only: [log_from: 2]
 
   alias Orac.Claude.Spending
 
@@ -256,10 +257,8 @@ defmodule Orac.Claude.SpendingTest do
     start_supervised!({Spending, count})
   end
 
-  # The tests keep the log to warnings.
   defp info_log(run) do
-    Logger.put_module_level(Spending, :info)
-    on_exit(fn -> Logger.delete_module_level(Spending) end)
+    log_from(Spending, :info)
     capture_log([level: :info], run)
   end
 end

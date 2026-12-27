@@ -5,6 +5,7 @@ defmodule OracWeb.LogTest do
   use OracWeb.ConnCase, async: false
 
   import Orac.ChatCase, only: [answers: 2, asked: 0, start_chat: 2, until: 1]
+  import Orac.HouseCase, only: [log_from: 2]
   import ExUnit.CaptureLog
   import Phoenix.LiveViewTest
 
@@ -13,9 +14,7 @@ defmodule OracWeb.LogTest do
   @moduletag :capture_log
 
   setup %{conn: conn, test: test} do
-    Logger.put_module_level(Phoenix.LiveView.Logger, :debug)
-    on_exit(fn -> Logger.delete_module_level(Phoenix.LiveView.Logger) end)
-
+    log_from(Phoenix.LiveView.Logger, :debug)
     house = TestHouse.start(test)
 
     id =
@@ -130,8 +129,7 @@ defmodule OracWeb.LogTest do
     @describetag :tmp_dir
 
     setup %{conn: conn, test: test, tmp_dir: tmp} do
-      Logger.put_module_level(Phoenix.Logger, :debug)
-      on_exit(fn -> Logger.delete_module_level(Phoenix.Logger) end)
+      log_from(Phoenix.Logger, :debug)
       phones = TestPhones.start(test, tmp)
       {:ok, page, _html} = conn |> init_test_session(%{"phones" => phones}) |> live("/phones")
       %{phones: phones, page: page}

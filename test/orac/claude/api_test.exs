@@ -2,6 +2,7 @@ defmodule Orac.Claude.ApiTest do
   use ExUnit.Case, async: true
 
   import ExUnit.CaptureLog
+  import Orac.HouseCase, only: [log_from: 2]
 
   alias Orac.Claude.{Api, Prices, Spending, Stream}
   alias Orac.ClaudeServer, as: Server
@@ -641,10 +642,9 @@ defmodule Orac.Claude.ApiTest do
     [start, block, piece, put_in(delta.usage.output_tokens, @longest_answer), stop]
   end
 
-  # What the link writes into the log. The tests keep that to warnings.
+  # What the link writes into the log.
   defp info(work) do
-    Logger.put_module_level(Api, :info)
-    on_exit(fn -> Logger.delete_module_level(Api) end)
+    log_from(Api, :info)
     capture_log([level: :info], work)
   end
 
