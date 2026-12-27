@@ -288,6 +288,53 @@ defmodule OracWeb.Tiles do
   defp not_answering(_room, activities),
     do: activities |> Enum.flat_map(& &1.silent) |> Enum.uniq()
 
+  @typedoc """
+  What a push on a tile does.
+
+  - `{:open, path}`: it opens the page of the thing.
+  - `{:look, camera}`: the native app opens the picture of the camera, also of one that does not answer.
+  - `{:push, of}`: what the tile stands for does its job.
+  - `{:name, of}`: nobody has named this thing, so the page asks what it is.
+  - `{:go_to, room}`: the activity can do nothing now. The remote of its room says what is away.
+  - `:point`: this remote is on the page already, and the page points to what it says.
+  - `:nothing`: the tile says already that the thing does not answer.
+  """
+  @type push ::
+          {:open, path :: String.t()}
+          | {:look, Device.t()}
+          | {:push | :name, of :: place()}
+          | {:go_to, Room.t()}
+          | :point
+          | :nothing
+
+  @doc """
+  What a push on the tile at this place does. `remote` is the id of the room whose remote is on the page, or `nil` on another page.
+
+  A tile can be gone by now. The push goes out too, and the house says so.
+  """
+  @spec push([Room.t()], place(), remote :: String.t() | nil) :: push()
+  def push(rooms, place, remote) do
+    case at(rooms, place) do
+      %__MODULE__{path: path} when path != nil -> {:open, path}
+      %__MODULE__{thing: %Device{push: :looks} = camera} -> {:look, camera}
+      %__MODULE__{state: :no_answer, thing: %Tile{}, of: of} -> silent_push(rooms, of, remote)
+      %__MODULE__{state: :no_answer} -> :nothing
+      %__MODULE__{thing: %Device{push: :names}, of: of} -> {:name, of}
+      %__MODULE__{of: of} -> {:push, of}
+      nil -> {:push, place}
+    end
+  end
+
+  defp silent_push(rooms, {room_id, _id} = of, remote) do
+    room = Enum.find(rooms, &(&1.id == room_id))
+
+    cond do
+      away(rooms, room) == nil -> {:push, of}
+      room_id == remote -> :point
+      true -> {:go_to, room}
+    end
+  end
+
   @doc "The places of these tiles, in their order."
   @spec places([item()]) :: [place()]
   def places(items), do: for(%__MODULE__{place: place} <- items, do: place)

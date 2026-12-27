@@ -309,6 +309,61 @@ defmodule OracWeb.TilesTest do
       do: add(%{hall | tiles: hall.tiles ++ [tile]}, 0, id)
   end
 
+  describe "what a push does" do
+    test "success: each kind of thing has a push of its own" do
+      camera = plug("hall/camera", "Camera", push: :looks)
+      gate = plug("hall/gate", "Gate", push: :names)
+      heater = plug("hall/heater", "Heater", push: :asks)
+      rooms = [@den, with_devices(@hall, [camera, gate, heater])]
+
+      for {id, push} <- [
+            {"hall/tv", {:open, "/devices/hall/tv"}},
+            {"hall/lamp", {:push, {"hall", "hall/lamp"}}},
+            {"hall/heater", {:push, {"hall", "hall/heater"}}},
+            {"hall/watch-tv", {:push, {"hall", "hall/watch-tv"}}},
+            {"hall/camera", {:look, camera}},
+            {"hall/gate", {:name, {"hall", "hall/gate"}}}
+          ],
+          do: assert({id, Tiles.push(rooms, {"den", id}, nil)} == {id, push})
+    end
+
+    test "failure: a thing that does not answer does nothing. Its page and the picture of a camera still open" do
+      camera = plug("hall/camera", "Camera", push: :looks, state: :no_answer)
+      heater = plug("hall/heater", "Heater", push: :asks, state: :no_answer)
+      gate = plug("hall/gate", "Gate", push: :names, state: :no_answer)
+      silent = @hall |> with_state("hall/tv", :no_answer) |> with_devices([camera, heater, gate])
+
+      for {id, push} <- [
+            {"hall/heater", :nothing},
+            {"hall/gate", :nothing},
+            {"hall/camera", {:look, camera}},
+            {"hall/tv", {:open, "/devices/hall/tv"}}
+          ],
+          do: assert({id, Tiles.push([silent], {"hall", id}, nil)} == {id, push})
+    end
+
+    test "failure: an activity that can do nothing now leads to the remote that says what is away" do
+      hall = silent_hall()
+      push = &Tiles.push([hall, @den], {"hall", "hall/watch-tv"}, &1)
+      assert push.(nil) == {:go_to, hall}
+      assert push.("den") == {:go_to, hall}
+      assert push.("hall") == :point
+    end
+
+    test "failure: where another activity can start, no remote says what is away, so the house does" do
+      hall = with_activity(@hall, @no_apple_tv)
+      of = {"hall", "hall/watch-apple-tv"}
+
+      for remote <- [nil, "hall"],
+          do: assert({remote, Tiles.push([hall], of, remote)} == {remote, {:push, of}})
+    end
+
+    test "failure: for a tile that is gone, the house says so" do
+      gone = {"hall", "hall/gone"}
+      assert Tiles.push([@hall], gone, nil) == {:push, gone}
+    end
+  end
+
   describe "the page of the devices of a room" do
     test "success: it has the lights with each lamp, and then the other rows of the panel" do
       assert parts(@hall) == [{"Lights", ["Lamp"]}, {nil, ["Telly"]}]

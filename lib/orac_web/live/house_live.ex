@@ -26,7 +26,7 @@ defmodule OracWeb.HouseLive do
 
   alias Orac.{Chat, Editor, Files, HomeAssistant, House, KeptTexts, Phones, SetUp}
   alias Orac.HomeAssistant.SignIn
-  alias Orac.House.{Device, Key, Panel, Room, Tile}
+  alias Orac.House.{Device, Key, Panel, Room}
   alias OracWeb.{AppCameras, AppKeys, Buttons, Doors, HiddenRooms, Language, NewDevices}
   alias OracWeb.{Question, Ring, RoomOrder, SentText, SettingUp, SetUpScreens, Tiles}
 
@@ -886,20 +886,17 @@ defmodule OracWeb.HouseLive do
     end
   end
 
-  # The tile of a device with a panel opens its page, and the native app opens the one of a camera, also of one that does not
-  # answer. Any other tile does something in its room, unless it says already that it does not answer. One that nobody has
-  # named asks what it is.
-  defp push_tile(%{assigns: %{rooms: rooms}} = socket, place) do
+  defp push_tile(%{assigns: %{page: page, rooms: rooms, room: room}} = socket, place) do
     socket = assign(socket, question: nil, set_up: nil)
 
-    case Tiles.at(rooms, place) do
-      %Tiles{path: path} when path != nil -> push_patch(socket, to: path)
-      %Tiles{thing: %Device{push: :looks} = camera} -> look(socket, place, camera)
-      %Tiles{state: :no_answer, thing: %Tile{}, of: of} -> push_silent(socket, place, of)
-      %Tiles{state: :no_answer} -> assign(socket, ring: place)
-      %Tiles{thing: %Device{push: :names}, of: of} -> ask_about(socket, place, of)
-      %Tiles{of: of} -> do_push(socket, place, of)
-      nil -> do_push(socket, place, place)
+    case Tiles.push(rooms, place, if(page == :home, do: room.id)) do
+      {:open, path} -> push_patch(socket, to: path)
+      {:look, camera} -> look(socket, place, camera)
+      {:push, of} -> do_push(socket, place, of)
+      {:name, of} -> ask_about(socket, place, of)
+      {:go_to, silent} -> open_room(socket, silent)
+      :point -> socket |> assign(ring: place) |> point()
+      :nothing -> assign(socket, ring: place)
     end
   end
 
@@ -909,22 +906,6 @@ defmodule OracWeb.HouseLive do
 
   defp ask_about(socket, place, of),
     do: socket |> assign(ring: place, refused: nil) |> SettingUp.ask_about(of)
-
-  # An activity that can do nothing now. The remote of its room says what is away.
-  defp push_silent(%{assigns: %{page: page, rooms: rooms}} = socket, place, {room_id, _id} = of) do
-    room = find_room(rooms, room_id)
-
-    cond do
-      Tiles.away(rooms, room) == nil ->
-        do_push(socket, place, of)
-
-      page == :home and room.id == socket.assigns.room.id ->
-        socket |> assign(ring: place) |> point()
-
-      true ->
-        open_room(socket, room)
-    end
-  end
 
   # The page then says why that does nothing, if it has a card for it (assets/js/hands.js).
   defp point(socket), do: push_event(socket, "point", %{})
