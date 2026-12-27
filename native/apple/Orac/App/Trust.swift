@@ -138,8 +138,8 @@ final class Trust {
       let request = try TrustRequest(
         house: house.id, code: code, was: houses.trust(of: house.id)?.phone, key: key)
       // The answer can get lost on the Wi-Fi. The same phone gets it once more.
-      var answer = await Door.trust(request, at: house.address)
-      if answer == nil { answer = await Door.trust(request, at: house.address) }
+      var answer = await Door.trust(request, in: house)
+      if answer == nil { answer = await Door.trust(request, in: house) }
       switch answer {
       case .phone(let id):
         houses.keep(.init(phone: id, key: key.sealed), of: house)

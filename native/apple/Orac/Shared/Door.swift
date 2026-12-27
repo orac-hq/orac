@@ -75,13 +75,11 @@ enum Door {
     return said.signs.map(Signs.order)
   }
 
-  /// In another network, another computer can have this address, and it hears
-  /// nothing of the thing.
   private static func push<Words: Decodable>(
     _ thing: String, of house: House.ID, _ turn: Key.Turn?, _ who: [String: String?],
     at address: Address
   ) async -> Words? {
-    guard await look(at: address, by: patient)?.house.id == house else { return nil }
+    guard await isThere(house, at: address, by: patient) else { return nil }
     var push = ["house": house, "id": thing].merging(who.compactMapValues { $0 }) { $1 }
     push["turn"] = turn?.rawValue
     return await answer(to: post(push, address, "app/push"), by: patient)
@@ -90,10 +88,13 @@ enum Door {
   /// What comes after an order with its signature, line by line. It stays open as
   /// long as somebody reads it, eg while a person looks through a camera.
   static func lines(
-    after order: some Encodable, at address: Address
+    after order: some Encodable, in house: House
   ) async throws -> AsyncLineSequence<URLSession.AsyncBytes> {
-    let (bytes, answer) = try await open.bytes(for: post(order, address, "app/answer"))
-    guard let place = answer.url, Origin(place) == address.origin else {
+    guard await isThere(house.id, at: house.address, by: open) else {
+      throw URLError(.cannotConnectToHost)
+    }
+    let (bytes, answer) = try await open.bytes(for: post(order, house.address, "app/answer"))
+    guard let place = answer.url, Origin(place) == house.address.origin else {
       throw URLError(.badServerResponse)
     }
     return bytes.lines
@@ -107,9 +108,18 @@ enum Door {
   }
 
   /// `nil` says that no answer came.
-  static func trust(_ request: some Encodable, at address: Address) async -> Trust? {
-    let said: Said.Trust? = await answer(to: post(request, address, "app/trust"), by: patient)
+  static func trust(_ request: some Encodable, in house: House) async -> Trust? {
+    guard await isThere(house.id, at: house.address, by: patient) else { return nil }
+    let said: Said.Trust? = await answer(to: post(request, house.address, "app/trust"), by: patient)
     return said?.phone.map(Trust.phone) ?? said?.error.map(Trust.no)
+  }
+
+  /// In another network, another computer can have the address of a house. So the app
+  /// asks right before it sends something, and another computer hears nothing of it.
+  private static func isThere(
+    _ house: House.ID, at address: Address, by line: URLSession
+  ) async -> Bool {
+    await look(at: address, by: line)?.house.id == house
   }
 
   /// An Orac at home answers in a few milliseconds. So who looks for one waits for

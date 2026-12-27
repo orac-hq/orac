@@ -167,6 +167,16 @@ final class CameraTests: XCTestCase {
     XCTAssertEqual(faces.asked, [])
   }
 
+  /// The person can take their time before they show their face.
+  func testAnotherHouseThatIsThereByNowGetsNoSignature() async throws {
+    let home = try await home(Self.answer)
+    home.orac.answer("/app/house", .house("home"), .house("beach"))
+    let camera = look(in: home)
+    try await until("the person reads it") { camera.trouble == .noAnswer }
+    XCTAssertEqual(faces.asked, ["Front Door camera"])
+    XCTAssertEqual(asked("/app/answer", of: home), 0)
+  }
+
   func testAPhoneThatIsNotTrustedAsksNobodyForTheirFace() async throws {
     let home = try await home(Self.answer)
     home.orac.answer("/app/push", Self.stranger)

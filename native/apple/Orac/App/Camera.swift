@@ -129,7 +129,7 @@ final class Camera {
     let key = try await openKey()
     let signed = try SignedOrder(order, in: house.id, with: try await offer.value, key: key)
     expect(.noAnswer)
-    for try await line in try await Door.lines(after: signed, at: house.address) {
+    for try await line in try await Door.lines(after: signed, in: house) {
       try hear(line, for: picture)
     }
     throw Trouble.noAnswer
@@ -236,7 +236,7 @@ final class Camera {
   private func turnAlert(_ turn: Key.Turn, with key: PhoneKey) async throws -> Key.State {
     let order = try await order("alert-\(turn.rawValue)", turn)
     let signed = try SignedOrder(order, in: house.id, key: key)
-    for try await line in try await Door.lines(after: signed, at: house.address) {
+    for try await line in try await Door.lines(after: signed, in: house) {
       if let now = Line(line)?.alert.flatMap(Key.State.init) { return now }
     }
     throw Trouble.noAnswer

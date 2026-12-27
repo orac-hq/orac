@@ -157,7 +157,7 @@ It runs the same tests, and looks at the code and at the app as TestFlight would
 ## What the app never does
 
 - It opens only the pages of the house. Every other link opens in the browser.
-- It does not take another Orac for yours by mistake. In another network, another Orac can have the same address. So the app asks which house answers before it opens a page or sends a push. A computer that pretends to be your Orac can still deceive the app, because Orac has no https at home. What the pages of one house keep, eg the order of its rooms, goes to no other house.
+- It does not take another Orac for yours by mistake. In another network, another Orac can have the same address. So the app asks which house answers, right before it opens a page or sends something, eg a push. A computer that pretends to be your Orac can still deceive the app, because Orac has no https at home. What the pages of one house keep, eg the order of its rooms, goes to no other house.
 - It has no address of a house in it. It finds your house or asks for the address, and keeps the houses that you have opened.
 - It sends no sound anywhere. The device itself writes down what it hears, with Apple's part for that. A device gets each language from Apple once. In some kinds of English, eg British and Australian, it also learns how the name Orac sounds. It does that by itself, and nothing comes from outside for it. Siri is no part of the app: see above.
 - It keeps no picture of a camera. It shows one only while its page is in front, and gives it to no TV and to no small window over another app.
