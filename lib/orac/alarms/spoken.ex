@@ -70,8 +70,7 @@ defmodule Orac.Alarms.Spoken do
   def within?(%{time: nil, minutes: nil}, _seconds, _here), do: false
 
   def within?(words, seconds, here) do
-    moment = &DateTime.from_naive!(&1, "Etc/UTC")
-    clock = %{now: moment.(here), moment: moment, at: &DateTime.to_naive/1}
+    clock = clock_at(here)
 
     case rings(words, clock) do
       {:ok, {:at, at}} -> DateTime.diff(at, clock.now) <= seconds
@@ -79,6 +78,34 @@ defmodule Orac.Alarms.Spoken do
       _each_week_or_over -> false
     end
   end
+
+  @doc """
+  What the clock of the house shows when an alarm with this time and this day rings, also when that is over. `here` is as in `within?/3`.
+  """
+  @spec once(Time.t(), day(), here :: NaiveDateTime.t()) :: NaiveDateTime.t()
+  def once(time, day, here) do
+    case rings(%{minutes: nil, each: [], time: time, day: day}, clock_at(here)) do
+      {:ok, {:once, rings}} -> rings
+      {:over, rings} -> rings
+    end
+  end
+
+  defp clock_at(here) do
+    moment = &DateTime.from_naive!(&1, "Etc/UTC")
+    %{now: moment.(here), moment: moment, at: &DateTime.to_naive/1}
+  end
+
+  @doc """
+  What a person has to know of a time at which an alarm rings: in how many `days` that is, and whether the day needs its name now
+  (`early?/1`).
+  """
+  @spec heard(rings :: NaiveDateTime.t(), here :: NaiveDateTime.t()) :: %{
+          rings: NaiveDateTime.t(),
+          days: integer(),
+          early?: boolean()
+        }
+  def heard(rings, here),
+    do: %{rings: rings, days: rings |> Day.of() |> Date.diff(here), early?: early?(here)}
 
   @doc "What the clock of the house shows now."
   @spec here(clock()) :: NaiveDateTime.t()

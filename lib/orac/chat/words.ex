@@ -38,17 +38,21 @@ defmodule Orac.Chat.Words do
   def no_search(reason) when reason in [:other, :too_much], do: "The search did not work."
   def no_search(reason), do: trouble(reason)
 
-  @doc "The line that asks a person about this call. `question/1` has its words."
-  @spec ask(Call.t(), [Room.t()]) :: Chat.line()
-  def ask(%{act: :list} = call, rooms), do: ask_about(nil, wish(call, rooms))
-  def ask(%{act: :alarm} = call, rooms), do: ask_about(AlarmWords.name(), wish(call, rooms))
-  def ask(%{act: :timer} = call, rooms), do: ask_about(TimerWords.name(), wish(call, rooms))
+  @doc "The line that asks a person about this call. `question/1` has its words. `now` is what the clock of the house shows."
+  @spec ask(Call.t(), [Room.t()], now :: NaiveDateTime.t()) :: Chat.line()
+  def ask(%{act: :list} = call, rooms, now), do: ask_about(nil, wish(call, rooms, nil, now))
+
+  def ask(%{act: :alarm} = call, rooms, now),
+    do: ask_about(AlarmWords.name(), wish(call, rooms, nil, now))
+
+  def ask(%{act: :timer} = call, rooms, now),
+    do: ask_about(TimerWords.name(), wish(call, rooms, nil, now))
 
   # A person sees each word that goes out.
-  def ask(%{act: :search, question: question}, _rooms),
+  def ask(%{act: :search, question: question}, _rooms, _now),
     do: ask_about("Web", "Search the web: " <> String.trim_trailing(question, "?"))
 
-  def ask(%{room: room, device: device} = call, rooms) do
+  def ask(%{room: room, device: device} = call, rooms, _now) do
     %{
       kind: :ask,
       room: room.name,
@@ -76,31 +80,30 @@ defmodule Orac.Chat.Words do
 
   @doc """
   What a call is for that changes the shopping list, an alarm or a timer, or that turns one thing on or off, eg `"Put milk on the
-  shopping list"`. The room `here` needs no name.
+  shopping list"`. The room `here` needs no name. `now` is what the clock of the house shows.
   """
-  @spec wish(Call.t(), [Room.t()], here :: String.t() | nil) :: String.t()
-  def wish(call, rooms, here \\ nil)
-
-  def wish(%{act: :list, add: add, take_off: []}, _rooms, _here),
+  @spec wish(Call.t(), [Room.t()], here :: String.t() | nil, now :: NaiveDateTime.t()) ::
+          String.t()
+  def wish(%{act: :list, add: add, take_off: []}, _rooms, _here, _now),
     do: "Put #{join(add)} on the shopping list"
 
-  def wish(%{act: :list, add: [], take_off: names}, _rooms, _here),
+  def wish(%{act: :list, add: [], take_off: names}, _rooms, _here, _now),
     do: "Take #{join(names)} off the shopping list"
 
-  def wish(%{act: :list, add: add, take_off: names}, _rooms, _here),
+  def wish(%{act: :list, add: add, take_off: names}, _rooms, _here, _now),
     do: "Put #{join(add)} on the shopping list, and take #{join(names)} off"
 
-  def wish(%{act: :alarm, alarm: wish, elsewhere: [_ | _] = alarms}, _rooms, _here),
-    do: AlarmWords.wish_for(wish, alarms)
+  def wish(%{act: :alarm, alarm: wish, elsewhere: [_ | _] = alarms}, _rooms, _here, now),
+    do: AlarmWords.wish_for(wish, alarms, now)
 
-  def wish(%{act: :alarm, alarm: %{room: id} = wish}, rooms, here) do
+  def wish(%{act: :alarm, alarm: %{room: id} = wish}, rooms, here, now) do
     named = if id != here, do: Enum.find(rooms, &(&1.id == id))
-    AlarmWords.wish(wish, named && named.name)
+    AlarmWords.wish(wish, named && named.name, now)
   end
 
-  def wish(%{act: :timer, timer: wish}, _rooms, _here), do: TimerWords.wish(wish)
+  def wish(%{act: :timer, timer: wish}, _rooms, _here, _now), do: TimerWords.wish(wish)
 
-  def wish(%{act: :press, device: %{name: name}, room: room} = call, _rooms, here) do
+  def wish(%{act: :press, device: %{name: name}, room: room} = call, _rooms, here, _now) do
     where = unless room.house? or room.id == here, do: " in #{room.name}"
     "Turn #{Call.way(call)} #{name}#{where}"
   end

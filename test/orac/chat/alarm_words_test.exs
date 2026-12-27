@@ -1,11 +1,12 @@
 defmodule Orac.Chat.AlarmWordsTest do
   use ExUnit.Case, async: true
 
-  alias Orac.Alarms.Day
+  alias Orac.Alarms.{Day, Spoken}
   alias Orac.Chat.AlarmWords
 
   # A Tuesday.
   @today ~D[2026-02-03]
+  @evening ~N[2026-02-03 20:00:00]
   @weekdays [1, 2, 3, 4, 5]
 
   test "success: a time goes as people say it" do
@@ -1239,7 +1240,27 @@ defmodule Orac.Chat.AlarmWordsTest do
           {[do: :snooze, minutes: 5], "Loft",
            "Set the alarm in Loft to ring again in five minutes"}
         ] do
-      assert {wish, AlarmWords.wish(Map.merge(@no_words, Map.new(wish)), room)} == {wish, words}
+      asks = AlarmWords.wish(Map.merge(@no_words, Map.new(wish)), room, @evening)
+      assert {wish, asks} == {wish, words}
+    end
+  end
+
+  # Else somebody says no to an alarm that is right.
+  test "invariant: with a time and a day, the question has the words of the answer" do
+    for {now, time, day, days, words} <- [
+          {~N[2026-02-03 22:00:00], ~T[03:00:00], :today, 1, "three tomorrow morning"},
+          {~N[2026-02-03 22:00:00], ~T[00:00:00], :today, 0, "midnight tonight"},
+          {~N[2026-02-03 22:00:00], ~T[00:00:00], 5, 3, "midnight on Friday"},
+          {~N[2026-02-03 01:00:00], ~T[07:00:00], :tomorrow, 0, "seven this morning"},
+          {~N[2026-02-03 05:00:00], ~T[07:00:00], :tomorrow, 1, "seven on Wednesday morning"},
+          {~N[2026-02-03 20:00:00], ~T[07:00:00], ~D[2026-02-04], 1, "seven tomorrow morning"},
+          {~N[2026-02-03 20:00:00], ~T[07:00:00], 2, 7,
+           "seven in the morning on Tuesday the 10th of February"}
+        ] do
+      wish = Map.merge(@no_words, %{do: :set, time: time, day: day})
+      rings = alarm(days, time, early?: Spoken.early?(now))
+      assert {now, AlarmWords.wish(wish, nil, now)} == {now, "Set an alarm for #{words}"}
+      assert {now, says({:set, rings, []})} == {now, "Alarm set for #{words}."}
     end
   end
 
@@ -1297,7 +1318,7 @@ defmodule Orac.Chat.AlarmWordsTest do
            "Change the alarm for seven in the morning, each weekday, in Loft to eight in the morning, but tomorrow at nine"}
         ] do
       wish = Map.merge(@no_words, Map.new(wish))
-      assert {alarms, AlarmWords.wish_for(wish, alarms)} == {alarms, words}
+      assert {alarms, AlarmWords.wish_for(wish, alarms, @evening)} == {alarms, words}
     end
   end
 

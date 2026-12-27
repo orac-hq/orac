@@ -532,15 +532,9 @@ defmodule Orac.Alarms.Home do
   def shown(%Alarm{} = alarm, home), do: shown_at(alarm, Spoken.next(alarm, home), home)
 
   def shown(%NaiveDateTime{} = rings, home) do
-    %{
-      rings: rings,
-      days: rings |> Day.of() |> days_until(home),
-      early?: home |> Spoken.here() |> Spoken.early?(),
-      each: [],
-      except: [],
-      room: nil,
-      here?: true
-    }
+    rings
+    |> Spoken.heard(Spoken.here(home))
+    |> Map.merge(%{each: [], except: [], room: nil, here?: true})
   end
 
   @doc "The same for an alarm on one of its days."

@@ -1125,6 +1125,19 @@ defmodule Orac.VoiceTest do
 
     def one_in_the_night, do: ~N[2026-02-04 01:00:00]
 
+    # Else they say no to an alarm that is right.
+    @tag now: &__MODULE__.one_in_the_night/0
+    test "invariant: after midnight, the question names the same morning as the answer",
+         context do
+      TestPuck.pass_for_alarms(context.alarms, 5 * @an_hour)
+      reads_the_list(context, "Milk.")
+      hear(context, "My train goes at nine tomorrow, and I need two hours before that")
+      calls(asked(), [alarm_call("set", Map.put(@seven, "day", "tomorrow"))])
+      assert heard() == {:asks, "Set an alarm for seven this morning?"}
+      hear(context, "Yes")
+      assert heard() == {:says, "Alarm set for seven this morning."}
+    end
+
     # After a call, the app says the same words. So the person hears no difference, and nothing wakes them.
     test "failure: when Claude only says that one is set, it gets its words back, and nobody hears them",
          context do

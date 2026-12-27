@@ -4,6 +4,7 @@ defmodule Orac.Chat.TakenBackTest do
   alias Orac.Chat.{Call, TakenBack}
   alias Orac.House.State
 
+  @now ~N[2026-02-03 20:00:00]
   @loft %{id: "home/loft", name: "Loft"}
   @wake_me alarm_call("set", %{"time" => "07:00"})
   @ten_minutes timer_call("start", %{"minutes" => 10})
@@ -146,7 +147,8 @@ defmodule Orac.Chat.TakenBackTest do
           ],
           do:
             assert(
-              {here, TakenBack.sentences([{call, :not_done}], rooms(), here)} == {here, [words]}
+              {here, TakenBack.sentences([{call, :not_done}], rooms(), here, @now)} ==
+                {here, [words]}
             )
     end
 
@@ -303,7 +305,8 @@ defmodule Orac.Chat.TakenBackTest do
     end
 
     test "success: with nothing that Orac did not do, there is none" do
-      assert TakenBack.sentences([{call(@wake_me), {:alarm, {:set, @alarm, []}}}], [], nil) == []
+      did = [{call(@wake_me), {:alarm, {:set, @alarm, []}}}]
+      assert TakenBack.sentences(did, [], nil, @now) == []
     end
   end
 
@@ -338,7 +341,7 @@ defmodule Orac.Chat.TakenBackTest do
       rooms = hot_rooms("on")
       call = turns(rooms, "Heater", "off")
 
-      assert TakenBack.sentences([{call, :not_done}], rooms, "home/the-loft") ==
+      assert TakenBack.sentences([{call, :not_done}], rooms, "home/the-loft", @now) ==
                ["Orac did not turn off Heater."]
     end
 
@@ -387,7 +390,7 @@ defmodule Orac.Chat.TakenBackTest do
             # It was only slow.
             {"off", []}
           ] do
-        said = TakenBack.sentences(left, hot_rooms(now), nil)
+        said = TakenBack.sentences(left, hot_rooms(now), nil, @now)
         assert {outcome, now, said} == {outcome, now, words}
       end
     end
@@ -406,7 +409,7 @@ defmodule Orac.Chat.TakenBackTest do
 
     defp still_on(calls, later, rooms) do
       did = left([], calls, rooms) ++ for call <- later, do: {call, {:alarm, :none}}
-      TakenBack.sentences(did, rooms, nil)
+      TakenBack.sentences(did, rooms, nil, @now)
     end
 
     defp pressed(ending), do: {:pressed, %{taken: 1, of: 1, end: ending, level: nil}}
@@ -435,7 +438,7 @@ defmodule Orac.Chat.TakenBackTest do
     did =
       left([], Enum.map(calls, &call/1)) ++ for(call <- later, do: {call(call), {:alarm, :none}})
 
-    TakenBack.sentences(did, rooms(), nil)
+    TakenBack.sentences(did, rooms(), nil, @now)
   end
 
   # The person has ordered something.

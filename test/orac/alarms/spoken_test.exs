@@ -97,6 +97,23 @@ defmodule Orac.Alarms.SpokenTest do
       end
     end
 
+    test "success: a person hears in how many days it rings, also when that is over" do
+      evening = DateTime.to_naive(@evening)
+      night = DateTime.to_naive(@one_in_the_night)
+
+      for {time, day, here, rings, days, early?} <- [
+            {~T[07:00:00], :tomorrow, evening, ~N[2026-02-04 07:00:00], 1, false},
+            {~T[07:00:00], :tomorrow, night, ~N[2026-02-04 07:00:00], 0, true},
+            {~T[03:00:00], :today, evening, ~N[2026-02-04 03:00:00], 1, false},
+            {~T[00:00:00], :today, evening, ~N[2026-02-04 00:00:00], 0, false},
+            {~T[07:00:00], :today, evening, ~N[2026-02-03 07:00:00], 0, false},
+            {~T[07:00:00], ~D[2026-02-01], evening, ~N[2026-02-01 07:00:00], -2, false}
+          ] do
+        heard = time |> Spoken.once(day, here) |> Spoken.heard(here)
+        assert {time, day, heard} == {time, day, %{rings: rings, days: days, early?: early?}}
+      end
+    end
+
     defp rings(words, now \\ @evening) do
       {:ok, rings} = Spoken.rings(words(words), clock(now))
       rings

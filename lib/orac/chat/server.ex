@@ -835,8 +835,10 @@ defmodule Orac.Chat.Server do
     tell_listener(%{state | turn: Turn.told(turn)}, {kind, text})
   end
 
-  defp said_by_the_app(%{rooms: rooms, now: now}, did, here),
-    do: TakenBack.sentences(did, rooms, here) ++ Aloud.sentences(did, rooms, here, now.())
+  defp said_by_the_app(%{rooms: rooms} = state, did, here) do
+    now = state.now.()
+    TakenBack.sentences(did, rooms, here, now) ++ Aloud.sentences(did, rooms, here, now)
+  end
 
   # The person can have said the same again, and Orac has done it. After that, nobody must hear that it did not.
   defp forget_what_is_late(state) do
@@ -1105,7 +1107,7 @@ defmodule Orac.Chat.Server do
   defp open_question(state, calls) do
     {lines, state} =
       Enum.map_reduce(calls, state, fn call, state ->
-        state = add_line(state, Words.ask(call, state.rooms))
+        state = add_line(state, Words.ask(call, state.rooms, state.now.()))
         {newest(state), state}
       end)
 

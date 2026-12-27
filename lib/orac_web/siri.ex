@@ -40,7 +40,7 @@ defmodule OracWeb.Siri do
 
     with {:ok, room, thing} <- AppKeys.find(rooms, id, turn) do
       call = call(room, thing, turn)
-      question = call |> Words.ask(rooms) |> Words.question()
+      question = call |> Words.ask(rooms, Clock.now()) |> Words.question()
       asks? = Call.asks?(call, @person)
 
       if asks? and yes != question,

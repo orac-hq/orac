@@ -59,14 +59,15 @@ defmodule Orac.Chat.TakenBack do
 
   @doc """
   The sentence about what Orac did not do, or none. When the person has said something again since, the later call says what became of it.
-  `here` is the room of the person, or `nil`. That one needs no name.
+  `here` is the room of the person, or `nil`. That one needs no name. `now` is what the clock of the house shows.
   """
-  @spec sentences(Aloud.did(), [Room.t()], here :: String.t() | nil) :: [String.t()]
-  def sentences(did, rooms, here) do
+  @spec sentences(Aloud.did(), [Room.t()], here :: String.t() | nil, now :: NaiveDateTime.t()) ::
+          [String.t()]
+  def sentences(did, rooms, here, now) do
     wishes =
       for {{call, :not_done}, number} <- Enum.with_index(did, 1),
           later = for({later, _outcome} <- Enum.drop(did, number), do: later),
-          wish <- wishes(call, later, rooms, here),
+          wish <- wishes(call, later, rooms, here, now),
           uniq: true,
           do: after_not(wish)
 
@@ -74,22 +75,22 @@ defmodule Orac.Chat.TakenBack do
   end
 
   # Of the shopping list, it can be only some of the names.
-  defp wishes(%{act: :list} = call, later, rooms, here) do
+  defp wishes(%{act: :list} = call, later, rooms, here, now) do
     again = for %{act: :list} = one <- later, name <- one.add ++ one.take_off, do: plain(name)
     [add, take_off] = for names <- [call.add, call.take_off], do: names |> not_in(again) |> few()
 
     for part <- [%{call | add: add, take_off: []}, %{call | add: [], take_off: take_off}],
         Call.out_of_sight?(part),
-        do: Words.wish(part, rooms, here)
+        do: Words.wish(part, rooms, here, now)
   end
 
-  defp wishes(call, later, rooms, here) do
+  defp wishes(call, later, rooms, here, now) do
     cond do
       Enum.any?(later, &again?(call, &1)) -> []
       # Its Off was only slow, or somebody has pushed its button.
       call.act == :press and Call.off?(call, rooms) -> []
       first_half?(call) -> ["Change any alarm"]
-      true -> [call |> in_short() |> Words.wish(rooms, here)]
+      true -> [call |> in_short() |> Words.wish(rooms, here, now)]
     end
   end
 

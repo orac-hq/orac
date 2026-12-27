@@ -9,7 +9,7 @@ defmodule Orac.Chat.AlarmWords do
   import Orac.Chat.Sentence
 
   alias Orac.{Alarms, Timers}
-  alias Orac.Alarms.{Day, Ring}
+  alias Orac.Alarms.{Day, Ring, Spoken}
   alias Orac.Chat.{ClockWords, Words}
 
   # Nobody wants to hear more alarms than that.
@@ -75,59 +75,61 @@ defmodule Orac.Chat.AlarmWords do
 
   @doc """
   What a page asks before Orac changes an alarm, eg `"Set an alarm for seven in the morning, each weekday"`. `room` is the name of the
-  room that the wish names, or `nil`.
+  room that the wish names, or `nil`. `now` is what the clock of the house shows: a time with a day has the same words as in the answer
+  after a yes.
   """
-  @spec wish(Alarms.wish(), room :: String.t() | nil) :: String.t()
-  def wish(%{do: :set, minutes: nil, each: days} = wish, room),
+  @spec wish(Alarms.wish(), room :: String.t() | nil, now :: NaiveDateTime.t()) :: String.t()
+  def wish(%{do: :set, minutes: nil, each: days} = wish, room, now),
     do:
-      "Set an alarm for #{wished(wish)}#{in_its_room(%{each: days, room: room})}#{different(wish)}"
+      "Set an alarm for #{wished(wish, now)}#{in_its_room(%{each: days, room: room})}#{different(wish)}"
 
-  def wish(%{do: :set, minutes: minutes}, room),
+  def wish(%{do: :set, minutes: minutes}, room, _now),
     do: "Set an alarm#{in_room(room)} that rings#{after_that(minutes)}"
 
-  def wish(%{do: :change, old_time: time, old_day: day} = wish, room) do
-    which = if time || day, do: " for #{wished(%{time: time, day: day, each: []})}", else: ""
-    "Change the alarm#{which}#{in_room(room)} to #{new(wish)}"
+  def wish(%{do: :change, old_time: time, old_day: day} = wish, room, now) do
+    old = %{time: time, day: day, each: []}
+    which = if time || day, do: " for #{wished(old, now)}", else: ""
+    "Change the alarm#{which}#{in_room(room)} to #{new(wish, now)}"
   end
 
-  def wish(%{do: :cancel, time: nil, day: nil, each: []}, room),
+  def wish(%{do: :cancel, time: nil, day: nil, each: []}, room, _now),
     do: "Cancel the alarm#{in_room(room)}"
 
-  def wish(%{do: :cancel, each: days} = wish, room),
+  def wish(%{do: :cancel, each: days} = wish, room, now),
     do:
-      "Cancel the alarm for #{wished(wish)}#{in_its_room(%{each: days, room: room})}#{different(wish)}"
+      "Cancel the alarm for #{wished(wish, now)}#{in_its_room(%{each: days, room: room})}#{different(wish)}"
 
-  def wish(%{do: :cancel_all, time: nil, day: nil, each: []} = wish, room),
+  def wish(%{do: :cancel_all, time: nil, day: nil, each: []} = wish, room, _now),
     do: "Cancel all alarms#{in_room(room)}#{different(wish)}"
 
-  def wish(%{do: :cancel_all, each: days} = wish, room),
+  def wish(%{do: :cancel_all, each: days} = wish, room, now),
     do:
-      "Cancel all alarms for #{wished(wish)}#{in_its_room(%{each: days, room: room})}#{different(wish)}"
+      "Cancel all alarms for #{wished(wish, now)}#{in_its_room(%{each: days, room: room})}#{different(wish)}"
 
-  def wish(%{do: :stop}, room), do: "Stop the alarm#{in_room(room)}"
+  def wish(%{do: :stop}, room, _now), do: "Stop the alarm#{in_room(room)}"
 
-  def wish(%{do: :snooze, minutes: minutes}, room),
+  def wish(%{do: :snooze, minutes: minutes}, room, _now),
     do: "Set the alarm#{in_room(room)} to ring again#{after_that(minutes)}"
 
   @doc """
   The same for alarms in another room, which Orac has found, eg `"Cancel the alarm for seven tomorrow morning in Barn"`. So the person
   hears which ones these are.
   """
-  @spec wish_for(Alarms.wish(), [Alarms.shown(), ...]) :: String.t()
-  def wish_for(%{do: :cancel_all} = wish, alarms) do
+  @spec wish_for(Alarms.wish(), [Alarms.shown(), ...], now :: NaiveDateTime.t()) :: String.t()
+  def wish_for(%{do: :cancel_all} = wish, alarms, now) do
     rooms = for alarm <- alarms, uniq: true, do: alarm.room
     # A voice device can also be in no room.
-    wish(wish, if(nil not in rooms, do: Words.join(rooms)))
+    wish(wish, if(nil not in rooms, do: Words.join(rooms)), now)
   end
 
-  def wish_for(%{do: :cancel} = wish, [alarm]),
+  def wish_for(%{do: :cancel} = wish, [alarm], _now),
     do: "Cancel the alarm for #{rings(alarm)}#{in_its_room(alarm)}#{different(wish)}"
 
   # One can ring again after a snooze, while another one waits for its voice device.
-  def wish_for(%{do: :cancel}, [%{room: room} | _others] = alarms),
+  def wish_for(%{do: :cancel}, [%{room: room} | _others] = alarms, _now),
     do: "Cancel the alarms for #{alarms |> each_of(alarms) |> in_a_row("and")}#{in_room(room)}"
 
-  def wish_for(%{do: :snooze, minutes: minutes}, [%{room: room} = alarm | others] = alarms) do
+  def wish_for(%{do: :snooze, minutes: minutes}, [%{room: room} = alarm | others] = alarms, _now) do
     set =
       if others == [],
         do: "alarm for #{rings(alarm)}",
@@ -136,13 +138,14 @@ defmodule Orac.Chat.AlarmWords do
     "Change the #{set}#{in_room(room)} to ring#{after_that(minutes)}"
   end
 
-  def wish_for(%{do: :change} = wish, [alarm]) do
+  def wish_for(%{do: :change} = wish, [alarm], now) do
     each = if wish.each != alarm.each, do: wish.each, else: []
-    "Change the alarm for #{rings(alarm)}#{in_its_room(alarm)} to #{new(%{wish | each: each})}"
+    new = new(%{wish | each: each}, now)
+    "Change the alarm for #{rings(alarm)}#{in_its_room(alarm)} to #{new}"
   end
 
-  defp new(%{only: only} = wish),
-    do: wished(wish) <> if(only == false, do: " too", else: "") <> different(wish)
+  defp new(%{only: only} = wish, now),
+    do: wished(wish, now) <> if(only == false, do: " too", else: "") <> different(wish)
 
   # What the person says of single days, eg ", starting this Monday, but not tomorrow".
   defp different(%{do: what, from: :today} = wish) when what in [:cancel, :cancel_all],
@@ -169,22 +172,20 @@ defmodule Orac.Chat.AlarmWords do
   defp after_that(nil), do: ""
   defp after_that(minutes), do: " in #{Timers.in_words(minutes * 60)}"
 
-  defp wished(%{time: nil, day: nil, each: days}), do: each_of_them(days)
-  defp wished(%{time: nil, day: day}), do: wished_day(day)
+  defp wished(%{time: nil, day: nil, each: days}, _now), do: each_of_them(days)
+  defp wished(%{time: nil, day: day}, _now), do: wished_day(day)
 
-  defp wished(%{time: time, day: day, each: days}) do
+  defp wished(%{time: time, day: day, each: days}, now) do
     each = if days == [], do: "", else: ", #{each_of_them(days)}"
-    wished_time(%{rings: time}, part(%{rings: time}), day) <> each
+    wished_time(time, day, now) <> each
   end
 
-  # As people say it, eg "seven tomorrow morning".
-  defp wished_time(at, _part, nil), do: time_and_part(at)
-  defp wished_time(at, _part, %Date{} = date), do: "#{time_and_part(at)} on #{weekday(date)}"
-  defp wished_time(at, nil, day) when is_atom(day), do: "#{time(at)} #{day}"
-  defp wished_time(at, part, :today), do: "#{time(at)} #{ClockWords.this(part)}"
-  defp wished_time(at, part, :tomorrow), do: "#{time(at)} tomorrow #{part}"
-  defp wished_time(at, nil, day), do: "#{time(at)} on #{weekday_name(day)}"
-  defp wished_time(at, part, day), do: "#{time(at)} on #{weekday_name(day)} #{part}"
+  # At one in the morning, "seven tomorrow" is "seven this morning", and at ten in the evening, "three tonight" is "three tomorrow
+  # morning".
+  defp wished_time(time, nil, _now), do: time_and_part(%{rings: time})
+
+  defp wished_time(time, day, now),
+    do: time |> Spoken.once(day, now) |> Spoken.heard(now) |> moment()
 
   defp each_of_them(:all), do: "each of its days"
   defp each_of_them(days), do: "each #{days(days)}"

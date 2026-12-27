@@ -12,12 +12,13 @@ defmodule Orac.Chat.Order.Alarm do
   """
 
   alias Orac.Alarms
+  alias Orac.Alarms.Spoken
   alias Orac.Chat.Order.{Lengths, Names, Words}
 
   @typedoc "A time as people say it: one minute of the day, or two that are half a day apart."
   @type time :: [0..1439]
 
-  @type part :: :morning | :afternoon | :evening | :night
+  @type part :: :morning | :afternoon | :evening | :night | :tonight
 
   @typedoc """
   - `do`: what Claude can want with it. `:none` is for "No alarm tomorrow", which is also all alarms of that day.
@@ -296,7 +297,7 @@ defmodule Orac.Chat.Order.Alarm do
   # "No alarms tomorrow evening" is not for the one in the morning.
   defp times?(%{time: nil, part: part}, %{do: what, time: time})
        when part != nil and what in [:cancel, :cancel_all],
-       do: time != nil and part?(part, time.hour)
+       do: time != nil and part?(part, time)
 
   # Of all alarms, each one has to go.
   defp times?(%{time: nil}, %{do: :cancel}), do: true
@@ -315,13 +316,15 @@ defmodule Orac.Chat.Order.Alarm do
   defp time?(_time, nil, _part), do: false
 
   defp time?(time, said, part),
-    do: (time.hour * 60 + time.minute) in said and part?(part, time.hour)
+    do: (time.hour * 60 + time.minute) in said and part?(part, time)
 
-  defp part?(nil, _hour), do: true
-  defp part?(:morning, hour), do: hour < 12
-  defp part?(:afternoon, hour), do: hour in 12..18
-  defp part?(:evening, hour), do: hour >= 16
-  defp part?(:night, hour), do: hour >= 18 or hour < 6
+  defp part?(nil, _time), do: true
+  defp part?(:morning, %{hour: hour}), do: hour < 12
+  defp part?(:afternoon, %{hour: hour}), do: hour in 12..18
+  defp part?(:evening, %{hour: hour}), do: hour >= 16
+  defp part?(:night, %{hour: hour}), do: hour >= 18 or hour < 6
+  # "Seven tonight" is in the evening, and "three tonight" is after midnight.
+  defp part?(:tonight, time), do: part?(:evening, time) or Spoken.night?(time)
 
   defp days?(%{day: nil, each: nil, do: [:cancel, :cancel_all]}, %{do: :cancel}), do: true
 
@@ -418,7 +421,7 @@ defmodule Orac.Chat.Order.Alarm do
   defp part([]), do: nil
 
   defp part([part]),
-    do: Enum.find([:morning, :afternoon, :evening, :night], &(to_string(&1) == part))
+    do: Enum.find([:morning, :afternoon, :evening, :night, :tonight], &(to_string(&1) == part))
 
   # The same again for another time, or for another day at the same time.
   defp another(text, alarm) do
@@ -571,7 +574,7 @@ defmodule Orac.Chat.Order.Alarm do
 
     text
     |> String.replace(~r/\b(?:every|each) (#{part})\b/, "E1234567 P\\1")
-    |> String.replace(~r/\btonight\b/, "today Pevening")
+    |> String.replace(~r/\btonight\b/, "today Ptonight")
     |> String.replace(~r/\bthis (#{part})\b/, "today P\\1")
     |> String.replace(~r/\b(today|tomorrow|#{day}) (#{part})\b/, "\\1 P\\2")
     |> String.replace(~r/\b(?:in the|at) (#{part})\b/, "P\\1")

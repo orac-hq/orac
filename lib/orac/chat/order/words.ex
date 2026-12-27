@@ -200,7 +200,7 @@ defmodule Orac.Chat.Order.Words do
     text
     |> String.replace(~r/(?<![\p{L}\p{N}])['’]/u, "\"")
     |> String.replace(~r/(?<=\p{L})['’]s(?=\s+(?:on|off|up|down)\b)/iu, " is")
-    |> String.replace(~r/(?<=day|tomorrow)['’]s\b/iu, "")
+    |> String.replace(~r/(?<=day|tomorrow|tonight)['’]s\b/iu, "")
     |> Sentence.plain()
     |> String.replace(~r/(?<=\d)\s*([ap])(?:\.m\b\.?|m\b)/, " \\1m")
     |> String.replace(~r/\b0?(\d{1,2})[.:](\d\d)\b/, "\\1:\\2")

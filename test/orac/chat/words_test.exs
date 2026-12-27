@@ -70,7 +70,7 @@ defmodule Orac.Chat.WordsTest do
           {[], ["Bread"], "Take Bread off the shopping list?"},
           {["rice milk"], ["Milk"], "Put rice milk on the shopping list, and take Milk off?"}
         ] do
-      ask = Words.ask(%Call{id: "call_1", act: :list, add: add, take_off: take_off}, [])
+      ask = Words.ask(%Call{id: "call_1", act: :list, add: add, take_off: take_off}, [], @tuesday)
       assert Words.question(ask) == question
       assert Words.place(ask) == "Shopping list"
       assert Words.after_no(ask.way, not ask.on?) == "Not done"
@@ -79,7 +79,7 @@ defmodule Orac.Chat.WordsTest do
 
   test "success: a question about a timer says which one it is" do
     call = %Call{id: "call_1", act: :timer, timer: %{do: :stop, seconds: 0, name: "Pasta"}}
-    ask = Words.ask(call, [])
+    ask = Words.ask(call, [], @tuesday)
     assert Words.question(ask) == "Stop the Pasta timer?"
     assert Words.place(ask) == "Timer"
     assert Words.after_no(ask.way, not ask.on?) == "Not done"
@@ -90,7 +90,7 @@ defmodule Orac.Chat.WordsTest do
           {"How long do eggs keep?", "Search the web: How long do eggs keep?"},
           {"Recipe with eggs and bread", "Search the web: Recipe with eggs and bread?"}
         ] do
-      ask = Words.ask(%Call{id: "call_1", act: :search, question: question}, [])
+      ask = Words.ask(%Call{id: "call_1", act: :search, question: question}, [], @tuesday)
       assert Words.question(ask) == asks
       assert Words.place(ask) == "Web"
       assert Words.after_no(ask.way, not ask.on?) == "Not done"
@@ -115,7 +115,7 @@ defmodule Orac.Chat.WordsTest do
 
     rooms = [%{id: "home/kitchen", name: "Kitchen"}, %{id: "home/loft", name: "Loft"}]
     call = %Call{id: "call_1", act: :alarm, alarm: wish}
-    ask = Words.ask(call, rooms)
+    ask = Words.ask(call, rooms, @tuesday)
     assert Words.question(ask) == "Set an alarm for seven tomorrow morning in Loft?"
     assert Words.place(ask) == "Alarm"
     assert Words.after_no(ask.way, not ask.on?) == "Not done"
@@ -131,7 +131,7 @@ defmodule Orac.Chat.WordsTest do
       here?: false
     }
 
-    ask = Words.ask(%{call | alarm: %{wish | do: :cancel}, elsewhere: [seven]}, rooms)
+    ask = Words.ask(%{call | alarm: %{wish | do: :cancel}, elsewhere: [seven]}, rooms, @tuesday)
     assert Words.question(ask) == "Cancel the alarm for seven tomorrow morning in Kitchen?"
   end
 

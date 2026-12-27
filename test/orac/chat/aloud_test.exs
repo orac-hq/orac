@@ -41,14 +41,14 @@ defmodule Orac.Chat.AloudTest do
     test "success: it names the thing and its room, and the line says whether the thing is on" do
       for {on, on?} <- [{%{"light.living_lamp" => %{}}, true}, {%{}, false}] do
         rooms = rooms(on)
-        line = rooms |> press(@living <> "/reading-lamp", ["power_off"]) |> Words.ask(rooms)
+        line = rooms |> press(@living <> "/reading-lamp", ["power_off"]) |> ask(rooms)
         assert %{kind: :ask, room: "Living Room", device: "Reading Lamp", on?: ^on?} = line
         assert Words.question(line) == "Turn off Reading Lamp in Living Room?"
       end
     end
 
     test "success: for a whole room, it has only the name of the room", %{rooms: rooms} do
-      assert %{device: nil} = line = rooms |> push(@living <> "/off") |> Words.ask(rooms)
+      assert %{device: nil} = line = rooms |> push(@living <> "/off") |> ask(rooms)
       assert Words.question(line) == "Turn off Living Room?"
     end
 
@@ -56,9 +56,11 @@ defmodule Orac.Chat.AloudTest do
     test "success: for an activity that turns rooms off, it has the names of all of them", %{
       rooms: rooms
     } do
-      assert %{device: nil} = line = rooms |> push("home/good-night") |> Words.ask(rooms)
+      assert %{device: nil} = line = rooms |> push("home/good-night") |> ask(rooms)
       assert Words.question(line) == "Turn off Living Room and Kitchen?"
     end
+
+    defp ask(call, rooms), do: Words.ask(call, rooms, ~N[2026-02-03 20:00:00])
   end
 
   describe "what went on or off" do

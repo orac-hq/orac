@@ -148,6 +148,8 @@ defmodule Orac.Chat.Order.AlarmTest do
           {"No alarms tomorrow evening", @tomorrow, "19:00", "07:00"},
           {"No alarm tomorrow evening", @tomorrow, "19:00", "07:00"},
           {"No alarms tomorrow morning", @tomorrow, "07:00", "19:00"},
+          {"No alarms tonight", %{"day" => "today"}, "19:00", "07:00"},
+          {"Cancel tonight's alarms", %{"day" => "today"}, "03:00", "07:00"},
           {"Cancel all alarms on Friday evening", @friday, "19:00", "07:00"},
           {"Cancel all alarms in the evening", @no_day, "19:00", "07:00"},
           {"Turn all alarms off in the morning", @no_day, "07:00", "19:00"}
@@ -301,6 +303,9 @@ defmodule Orac.Chat.Order.AlarmTest do
           {"Wake me at seven", ["07:00"], ["07:00"]},
           {"Set an alarm for seven", ["07:00"], ["07:00"]},
           {"Wake me at seven tonight", ["19:00"], ["19:00"]},
+          {"Wake me at three tonight", ["03:00"], ["03:00"]},
+          {"Wake me at midnight tonight", ["00:00"], ["00:00"]},
+          {"Wake me at twelve tonight", ["00:00"], ["00:00"]},
           {"Wake me at seven today", ["19:00"], ["07:00"]},
           {"Wake me at four", ["16:00"], ["04:00"]},
           {"Wake me at twelve", ["12:00"], ["00:00"]},
