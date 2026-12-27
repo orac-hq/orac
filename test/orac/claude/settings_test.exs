@@ -131,6 +131,20 @@ defmodule Orac.Claude.SettingsTest do
     end
   end
 
+  # One with no price counts as the dearest one, and nothing says so. The limit of a day would then be there much too soon.
+  test "invariant: each Claude that Orac asks has a price of its own" do
+    of_the_voice =
+      for name <- Model.names_for_the_voice() do
+        System.put_env("ORAC_VOICE_MODEL", name)
+        Model.of_the_voice()
+      end
+
+    cost = &Prices.of(&1, %{"input_tokens" => 1, "output_tokens" => 1})
+
+    for model <- [Model.of_the_page(), Model.of_the_search() | of_the_voice],
+        do: assert(cost.(model) < cost.("a Claude with no price"))
+  end
+
   describe "on Docker" do
     test "success: the key and the limit are variables of the system" do
       System.put_env("ORAC_CLAUDE_KEY", "sk-ant-made-up")

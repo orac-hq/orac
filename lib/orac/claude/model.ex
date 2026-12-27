@@ -11,20 +11,25 @@ defmodule Orac.Claude.Model do
 
   alias Orac.Claude.Settings
 
-  @page "claude-opus-5-6"
+  # Each of them has its price in `Orac.Claude.Prices`.
+  @opus "claude-opus-5-6"
+  @sonnet "claude-sonnet-5-6"
+  @haiku "claude-haiku-5-5"
+
+  @page @opus
 
   # It is as fast as the one of the page, it names its sources, and it costs half as much. The smallest one is slower at this, and
   # it often names no source.
-  @search "claude-sonnet-5-6"
+  @search @sonnet
 
   # The page of the app in Home Assistant offers the same names (packaging/app/app.yaml).
-  @voice %{"haiku" => "claude-haiku-5-5", "sonnet" => "claude-sonnet-5-6"}
+  @voice %{"haiku" => @haiku, "sonnet" => @sonnet}
 
   # What each new house starts with.
   @new_house "haiku"
 
   # The API has no second Claude for the smallest one.
-  @with_a_second ~w(claude-opus-5-6 claude-sonnet-5-6)
+  @with_a_second [@opus, @sonnet]
 
   @spec of_the_page() :: String.t()
   def of_the_page, do: @page
