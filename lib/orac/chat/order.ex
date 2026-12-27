@@ -198,35 +198,54 @@ defmodule Orac.Chat.Order do
   # "The heater is still on" does not say that a person wants it so.
   @may_not "(?:(?:must|should|can|need)(?:nt| ?not)|cant|(?:is|are)(?:nt| not) to|do(?:es)?(?:nt| not) (?:have|need) to)"
   @stays "else|stays?|remains?|excepted|excluded|(?<!dont |not )needs? (?:the|my|our|it|this|that)(?!.* off\\b)|" <>
-           "with (?:the|my|our) .*\\bon$|#{@may_not} (?:go|(?:be|get)(?: turned| switched)?) off"
+           "with (?:the|my|our) .*\\bon$|#{@may_not} (?:go|(?:be|get)(?: turned| switched)?) off|" <>
+           "stop (?:[^ ]+ ){0,4}(?:(?:going|turning|switching|shutting) (?:[^ ]+ ){0,3}off|touching)"
   @goes_on "still (?!on\\b|running\\b)|(?<!is |are |still |nt be |not be )on$|(?:turn|switch|put) on\\b"
   @stays_on ~r/\b(?:#{@stays})\b|^(?!.*\boff\b).*\b(?:#{@goes_on})/
   @it_off ~r/\b(?:it|them|that) off\b/
+
+  # "Everything" has each thing in it already. So a thing with a name beside it is most often the one that stays, in whatever words, eg in
+  # "Turn everything off, the heater has to run". But "The lamp, the heater and everything else" names what goes off.
+  @and_the_rest "(?<=and everything) else(?: please| too| as well| thanks)*$"
+  @all_things "all (?:(?:the|my|our) )?(?:plugs|devices|things|switches|sockets|rest)|the lot|whole (?:house|room|flat|place|lot)"
+  @all_of_it ~r/\b(?:(?:every ?thing|anything)(?!#{@and_the_rest})|it all|all (?:of (?:it|them|that|this)|off)|#{@all_things})\b/
+  @an_off ~r/\b(?:off|shut|stop|kill|disable)\b/
+  @counts_in ~r/\b(?:including|even|especially|plus)\b/
+  @too ~r/\b(?:too|also|as well|included|off)\b/
 
   @doc """
   Whether the words have the name of one of these things, or what it is, eg "the lamp" for the `"Reading Lamp"`, and nothing that lets it
   stay as it is, eg "but" or "leave". That is less than an order. It shows that the person has thought of the thing.
 
-  It needs no verb, so it holds for an order in each language. But a word like "but" counts only in English.
+  It needs no verb, so it holds for an order in each language. But a word like "but" counts only in English. With a word for all things,
+  eg "everything", a name counts only in an order for an Off of its own, or in words like "the heater too".
   """
   @spec names?(String.t(), names :: [String.t()]) :: boolean()
   def names?(text, names) do
-    parts = text |> Sentence.without_name() |> Sentence.plain() |> String.split(@parts)
-    parts = for part <- parts, said = in_words(part), said != "", do: said
-    "not yet" not in parts and "but not yet" not in parts and named?(parts, names)
+    said = text |> Sentence.without_name() |> Sentence.plain()
+    parts = for part <- String.split(said, @parts), part = in_words(part), part != "", do: part
+    all? = in_words(said) =~ @all_of_it
+    "not yet" not in parts and "but not yet" not in parts and named?(parts, names, all?)
   end
 
   # "Is the heater on? Turn it off" names the heater, and "Is the heater on?" does not.
-  defp named?([], _names), do: false
+  defp named?([], _names, _all?), do: false
 
-  defp named?([part | others], names) do
-    goes_off? =
-      not (part =~ @stays_on or part =~ @a_question) or
-        Enum.any?(others, &(&1 =~ @it_off and not (&1 =~ @a_question)))
+  defp named?([part | others], names, all?) do
+    stays? = part =~ @stays_on or part =~ @a_question or (all? and not goes_too?(part, names))
+    goes_off? = not stays? or Enum.any?(others, &(&1 =~ @it_off and not (&1 =~ @a_question)))
 
     said = part |> up_to_a_not() |> Names.words()
-    (goes_off? and Enum.any?(names, &Names.said?(&1, said))) or named?(others, names)
+    (goes_off? and Enum.any?(names, &Names.said?(&1, said))) or named?(others, names, all?)
   end
+
+  # Beside a word for all things: "including the heater", "then turn off the heater", or "the heater too" with nothing else.
+  defp goes_too?(part, names) do
+    part =~ @counts_in or (part =~ @an_order and part =~ @an_off and not (part =~ @all_of_it)) or
+      (part =~ @too and Enum.any?(names, &only_the_name?(String.replace(part, @too, ""), &1)))
+  end
+
+  defp only_the_name?(part, name), do: Names.words(part) -- Names.words(name) == []
 
   # Behind a "not", these say nothing of another thing. So the "not" is for the thing in front of it.
   @at_the_end "(?:(?:yet|today|tonight|though|at all|this time|for now|right now|of course) |#{@beside})*"

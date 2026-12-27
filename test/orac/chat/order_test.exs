@@ -927,6 +927,12 @@ defmodule Orac.Chat.OrderTest do
             "Turn off the heater, not the lamp",
             "Turn off the heater but leave the lamp on",
             "Leave the lamp on and turn the heater off",
+            "Turn everything off, the heater too",
+            "Turn everything off, including the heater",
+            "Turn everything off, then stop the heater",
+            "Everything off, heater off",
+            "Turn off the lamp, the heater and everything else",
+            "Is everything off? The heater is still on, turn it off",
             "Schalte den Heater aus",
             "Éteins le heater"
           ],
@@ -991,6 +997,24 @@ defmodule Orac.Chat.OrderTest do
             "Turn the heater off but not yet",
             "Don't turn off the heater",
             "Not the heater"
+          ],
+          do: assert({text, Order.names?(text, @heater)} == {text, false})
+    end
+
+    test "invariant: beside a word for all things, only an order for an Off names one of them" do
+      for text <- [
+            "Turn everything off, the heater has to run",
+            "Turn everything off, the heater has to run too",
+            "Turn everything off and let the heater run",
+            "Turn everything off and set the heater to ten",
+            "Turn everything off, I'm using the heater",
+            "Turn everything off, I'll turn off the heater myself",
+            "Turn everything off, stop the heater from going off",
+            "Turn everything off, with one exception: the heater",
+            "Turn everything off. The heater? No",
+            "Turn it all off, the heater is needed",
+            "Turn off all the plugs, the heater is important",
+            "Switch the whole house off, hands off the heater"
           ],
           do: assert({text, Order.names?(text, @heater)} == {text, false})
     end
