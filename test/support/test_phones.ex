@@ -19,10 +19,10 @@ defmodule OracWeb.TestPhones do
     name
   end
 
-  @doc "A phone with this name that the house trusts. It gives its id."
-  def trusted(phones, name) do
+  @doc "Makes the house trust a phone with this name. It gives the id of the phone."
+  def trusted(phones, name, phone \\ TestPhone.new()) do
     {:ok, %{phone: id, code: code}} = Phones.code(@administrator, name, phones)
-    {:ok, ^id} = read(code, phones)
+    {:ok, ^id} = read(code, phones, phone)
     id
   end
 

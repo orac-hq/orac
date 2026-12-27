@@ -40,7 +40,8 @@ defmodule OracWeb.AppCamerasTest do
       beat: :timer.minutes(1)
     }
 
-    %{conn: conn, home: home, picture: picture, phone: phone, id: trusted(phones, phone)}
+    id = TestPhones.trusted(phones, "Anna's iPhone", phone)
+    %{conn: conn, home: home, picture: picture, phone: phone, id: id}
   end
 
   describe "the rooms for a page" do
@@ -193,7 +194,7 @@ defmodule OracWeb.AppCamerasTest do
 
     test "invariant: it is over when an administrator removes the phone, and no other one is",
          %{home: %{phones: phones}} = context do
-      other = trusted(phones, TestPhone.new())
+      other = TestPhones.trusted(phones, "Ben's iPhone")
       {:ok, lines} = open(context)
       assert_received {:look, camera, _id, _offer}
       :ok = Phones.remove(@administrator, other, phones)
@@ -228,7 +229,7 @@ defmodule OracWeb.AppCamerasTest do
     test "invariant: a phone with too many of them loses the oldest, and no other phone loses one",
          %{home: %{phones: phones}} = context do
       context = put_in(context.home.beat, 1)
-      other = %{context | id: trusted(phones, TestPhone.new())}
+      other = %{context | id: TestPhones.trusted(phones, "Ben's iPhone")}
       as_many_as_it_can = List.duplicate(context, AppCameras.most_pictures())
 
       [oldest | the_others] =
@@ -308,12 +309,6 @@ defmodule OracWeb.AppCamerasTest do
       answer = post(asks, ~p"/app/answer", signed)
       assert response(answer, 403) == "Only the app of Orac asks here.\n"
     end
-  end
-
-  defp trusted(phones, phone) do
-    {:ok, %{code: code}} = Phones.code(@administrator, "Anna's iPhone", phones)
-    {:ok, id} = TestPhones.read(code, phones, phone)
-    id
   end
 
   defp says(context, what, answer), do: put_in(context.home[what], answer)
