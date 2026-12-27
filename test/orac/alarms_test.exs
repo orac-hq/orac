@@ -27,11 +27,12 @@ defmodule Orac.AlarmsTest do
   # What a person can mean by ten when they say "I don't have to be up until ten".
   @until_ten [until: [~T[10:00:00], ~T[22:00:00]]]
 
-  # `there` has the voice devices that Orac can reach when an alarm has to ring.
+  # `there` has the voice devices that Orac can reach when an alarm has to ring, and `ahead` how many hours the house is ahead of UTC.
   setup %{tmp_dir: folder} = context do
     devices = Map.get(context, :there, [TestPuck.device()])
     there = start_supervised!({Agent, fn -> devices end})
-    alarms = TestPuck.start_alarms(folder, fn -> Agent.get(there, & &1) end)
+    clock = TestPuck.clock(Map.get(context, :ahead, 0))
+    alarms = TestPuck.start_alarms(folder, fn -> Agent.get(there, & &1) end, clock)
     %{server: alarms[:server], there: there}
   end
 
@@ -158,6 +159,47 @@ defmodule Orac.AlarmsTest do
                {:error, {:over, shown(~N[2026-02-03 07:00:00], 0, room: nil)}}
 
       assert wish(server, :list) == :none
+    end
+  end
+
+  # On Tuesday at 20:00 in Los Angeles, it is Wednesday at UTC. On Wednesday at 08:00 in Auckland, it is still Tuesday there. With the day
+  # at UTC, nobody would wake up in time.
+  describe "in a house far from UTC" do
+    # So many hours after the evening of Tuesday, the person sets it.
+    setup %{server: server, later: hours} do
+      pass(server, hours * @an_hour)
+      :ok
+    end
+
+    for {city, tags} <- [
+          {"Los Angeles", [ahead: -8, later: 0, seven: ~N[2026-02-04 07:00:00]]},
+          {"Auckland", [ahead: 13, later: 12, seven: ~N[2026-02-05 07:00:00]]}
+        ] do
+      @tag tags
+      test "success: one for tomorrow rings in the next morning of #{city}", %{
+        server: server,
+        seven: seven
+      } do
+        assert wish(server, :set, time: ~T[07:00:00], day: :tomorrow) ==
+                 {:set, shown(seven, 1), []}
+
+        assert rings(server, 2 * 24) == [seven]
+      end
+
+      @tag tags
+      test "success: one that repeats leaves out only the next morning of #{city}", %{
+        server: server,
+        seven: seven
+      } do
+        wish(server, :set, time: ~T[07:00:00], each: @each_day)
+        a_day_later = NaiveDateTime.add(seven, 1, :day)
+        next = shown(a_day_later, 2, each: @each_day, except: [1])
+
+        assert wish(server, :cancel, day: :tomorrow) ==
+                 {:skipped, [shown(seven, 1, each: @each_day)], [], next}
+
+        assert rings(server, 2 * 24) == [a_day_later]
+      end
     end
   end
 
@@ -1691,21 +1733,6 @@ defmodule Orac.AlarmsTest do
       assert {:elsewhere, [%{each: @weekdays}], %{these: [_only_this_one]}} =
                wish(server, :cancel_all, [but: [{{:each, 5}, nil}]], @loft, @two_rooms)
     end
-
-    # What the clock shows each time that the voice device rings, in so many hours from now.
-    defp rings(server, hours) do
-      for hour <- 1..hours, reduce: [] do
-        rings ->
-          pass(server, @an_hour)
-
-          receive do
-            {:intent, "HassStartTimer", "puck"} ->
-              rings ++ [NaiveDateTime.add(~N[2026-02-03 20:00:00], hour, :hour)]
-          after
-            0 -> rings
-          end
-      end
-    end
   end
 
   # Somebody who sleeps in the other room could trust it.
@@ -3148,4 +3175,23 @@ defmodule Orac.AlarmsTest do
   end
 
   defp pass(server, time), do: TestPuck.pass_for_alarms(server, time)
+
+  # What the clock of the house shows each time that the voice device rings, in so many hours from now.
+  defp rings(server, hours) do
+    for _hour <- 1..hours, reduce: [] do
+      rings ->
+        pass(server, @an_hour)
+
+        receive do
+          {:intent, "HassStartTimer", "puck"} -> rings ++ [clock_shows(server)]
+        after
+          0 -> rings
+        end
+    end
+  end
+
+  defp clock_shows(server) do
+    %{now: now, at: at} = Server.book(server)
+    now |> at.() |> NaiveDateTime.truncate(:second)
+  end
 end

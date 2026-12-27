@@ -27,6 +27,24 @@ defmodule Orac.Alarms.SpokenTest do
           do: assert({day, rings(%{time: ~T[21:00:00], day: day})} == {day, {:once, rings}})
     end
 
+    # On Tuesday at 20:00 in Los Angeles, it is Wednesday at UTC. On Wednesday at 09:00 in Auckland, it is still Tuesday there.
+    test "success: far from UTC, that is the day of the house" do
+      for {ahead, now, day, date} <- [
+            {-8, ~U[2026-02-04 04:00:00Z], :today, ~D[2026-02-03]},
+            {-8, ~U[2026-02-04 04:00:00Z], :tomorrow, ~D[2026-02-04]},
+            {-8, ~U[2026-02-04 04:00:00Z], 2, ~D[2026-02-03]},
+            {13, ~U[2026-02-03 20:00:00Z], :today, ~D[2026-02-04]},
+            {13, ~U[2026-02-03 20:00:00Z], :tomorrow, ~D[2026-02-05]},
+            {13, ~U[2026-02-03 20:00:00Z], 3, ~D[2026-02-04]}
+          ] do
+        clock = Map.new([now: now] ++ TestPuck.clock(ahead))
+        nine = NaiveDateTime.new!(date, ~T[21:00:00])
+
+        assert {ahead, day, Spoken.rings(words(%{time: ~T[21:00:00], day: day}), clock)} ==
+                 {ahead, day, {:ok, {:once, nine}}}
+      end
+    end
+
     # The clock shows the next date then (`Orac.Alarms.Day`).
     test "success: midnight is the end of the day that the person names" do
       for {day, rings} <- [

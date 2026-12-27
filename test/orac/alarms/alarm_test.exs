@@ -33,6 +33,17 @@ defmodule Orac.Alarms.AlarmTest do
           do: assert({days, time, next(alarm({:each, days, time}))} == {days, time, next})
     end
 
+    # Tuesday at 20:00 in Los Angeles is Wednesday at UTC, and Wednesday at 09:00 in Auckland is still Tuesday there.
+    test "success: far from UTC, that is a day of the house" do
+      for {ahead, since, time, next} <- [
+            {-8, ~U[2026-02-04 04:00:00Z], ~T[22:00:00], ~U[2026-02-04 06:00:00Z]},
+            {13, ~U[2026-02-03 20:00:00Z], ~T[10:00:00], ~U[2026-02-03 21:00:00Z]}
+          ] do
+        alarm = %{alarm({:each, [1, 2, 3, 4, 5, 6, 7], time}) | since: since}
+        assert {ahead, Alarm.next(alarm, TestPuck.clock(ahead)[:moment])} == {ahead, next}
+      end
+    end
+
     test "success: it leaves out the days that a person has taken out" do
       alarm = alarm({:each, [1, 2, 3, 4, 5], ~T[07:00:00]})
       without = %{alarm | except: [~D[2026-02-04], ~D[2026-02-05]]}

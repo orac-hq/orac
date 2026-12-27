@@ -2,29 +2,29 @@ defmodule Orac.TestPuck do
   @moduledoc """
   A made-up voice device in the Loft, and what Home Assistant says of it. It has the parts of a Home Assistant Voice.
 
-  `start_alarms/2` starts the process that keeps the alarms of a house with it, on 2026-02-03 at 20:00, a Tuesday. Time stands still
+  `start_alarms/3` starts the process that keeps the alarms of a house with it, on 2026-02-03 at 20:00, a Tuesday. Time stands still
   there until `pass_for_alarms/2` lets it pass.
 
-  `clock/0` is the clock of a house that is always at UTC, and `summer_time/0` is the one of a house where it changes in the night to
-  2026-03-29.
+  `clock/1` is the clock of a house that is always so many hours ahead of UTC, or at UTC. `summer_time/0` is the one of a house where it
+  changes in the night to 2026-03-29.
   """
 
   alias Orac.Alarms.Server
   alias Orac.TestClock
 
-  @evening ~U[2026-02-03 20:00:00Z]
+  @evening ~N[2026-02-03 20:00:00]
 
   @doc """
   Starts it with these voice devices, and gives the options for `Orac.Alarms.carry_out/3`. The alarms are in a file in this folder. The
   test gets each intent as `{:intent, name, device}`, and each one works. Only the device "deaf puck" never answers. For devices that
   come and go, `devices` is a function that gives them.
   """
-  def start_alarms(folder, devices \\ [device()])
+  def start_alarms(folder, devices \\ [device()], clock \\ clock())
 
-  def start_alarms(folder, devices) when is_list(devices),
-    do: start_alarms(folder, fn -> devices end)
+  def start_alarms(folder, devices, clock) when is_list(devices),
+    do: start_alarms(folder, fn -> devices end, clock)
 
-  def start_alarms(folder, devices) do
+  def start_alarms(folder, devices, clock) do
     test = self()
 
     intent = fn name, _fields, device ->
@@ -41,11 +41,11 @@ defmodule Orac.TestPuck do
       name: nil,
       file: Path.join(folder, "alarms.json"),
       intent: intent,
-      now: TestClock.now(:alarms, @evening),
+      now: TestClock.now(:alarms, clock[:moment].(@evening)),
       clock: TestClock.new(:alarms)
     ]
 
-    server = ExUnit.Callbacks.start_supervised!({Server, opts ++ here ++ clock()})
+    server = ExUnit.Callbacks.start_supervised!({Server, opts ++ here ++ clock})
     [server: server, zone: fn -> nil end] ++ here
   end
 
@@ -121,7 +121,13 @@ defmodule Orac.TestPuck do
     }
   end
 
-  def clock, do: [moment: &DateTime.from_naive!(&1, "Etc/UTC"), at: &DateTime.to_naive/1]
+  # Eight hours behind UTC is -8.
+  def clock(ahead \\ 0) do
+    [
+      moment: &(&1 |> DateTime.from_naive!("Etc/UTC") |> DateTime.add(-ahead, :hour)),
+      at: &(&1 |> DateTime.add(ahead, :hour) |> DateTime.to_naive())
+    ]
+  end
 
   # At 01:00, this clock goes to 02:00.
   def summer_time do
