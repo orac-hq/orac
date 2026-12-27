@@ -23,10 +23,13 @@ defmodule Orac.Chat.OnlyWordsTest do
   @at_once [:goes_out, :goes_out]
   @later [:goes_back, :goes_out]
   @never [:goes_back, :not_done]
+  @looks [:goes_back, {:looks, [:alarm]}]
+  @looks_for_a_timer [:goes_back, {:looks, [:timer]}]
   @rings [:goes_back, :ring_again]
 
+  # Claude knows only what it has called for. So with no call, the app looks itself in the end which ones are set.
   describe "an order for an alarm or a timer" do
-    test "failure: with no call for it, nobody hears that it is done" do
+    test "failure: with no call for an alarm, nobody hears that it is set" do
       for {said, text} <- [
             {"Wake me at seven", "Alarm set for seven in the morning."},
             {"Orac, wake me at seven", "OK."},
@@ -37,18 +40,37 @@ defmodule Orac.Chat.OnlyWordsTest do
             {"Wake me at seven", "I cannot promise good weather, but your alarm is set."},
             {"Wake me at seven", "There is no need to worry."},
             {"Wake me at seven", "It is not a problem. Sleep well!"},
+            {"Wake me at seven", "If you go to bed now, I'll wake you at seven."},
+            {"Wake me at seven", "I haven't forgotten you. Sleep well!"},
+            {"Wake me at seven", "There is no alarm."},
             {"It's late, so wake me in half an hour", "Sleep well!"},
-            {"Can you set a timer for the eggs?", "Timer set."},
             {"Remind me at six to call Ada", "I'll remind you at six."},
             {"Cancel my alarm", "Alarm cancelled."},
+            {"Cancel my alarm", "There is no alarm."},
+            {"Cancel my alarm", "I can't find an alarm."},
+            {"Cancel my alarm", "I can't do that. There is no alarm."}
+          ],
+          do: assert({said, text, both(said, text)} == {said, text, @looks})
+    end
+
+    test "failure: with no call for a timer, nobody hears that it runs or that it does not" do
+      for {said, text} <- [
+            {"Can you set a timer for the eggs?", "Timer set."},
             {"Stop the timer", "Done."},
+            {"Stop the timer", "No timer is running."},
             {"Add five minutes to the timer", "Added."},
             {"Set a timer for ten minutes", "Your timer is still running."},
-            {"Set a timer for ten minutes", "A timer for ten minutes is running already."},
-            {"Wake me at seven", "If you go to bed now, I'll wake you at seven."},
-            {"Wake me at seven", "I haven't forgotten you. Sleep well!"}
+            {"Set a timer for ten minutes", "A timer for ten minutes is running already."}
           ],
-          do: assert({said, text, both(said, text)} == {said, text, @never})
+          do: assert({said, text, both(said, text)} == {said, text, @looks_for_a_timer})
+    end
+
+    test "failure: a reminder with no time can be either of the two, and so it is for two orders" do
+      for {said, text} <- [
+            {"Remind me to feed the cat", "I will not forget it."},
+            {"Set a timer for ten minutes, and wake me at seven", "Both are set."}
+          ],
+          do: assert({said, both(said, text)} == {said, [:goes_back, {:looks, [:alarm, :timer]}]})
     end
 
     test "failure: with an alarm for only one of two times, nobody hears that all is done" do
@@ -60,7 +82,7 @@ defmodule Orac.Chat.OnlyWordsTest do
           do:
             assert(
               {said, called, both(said, "Both alarms are set.", called: called)} ==
-                {said, called, @never}
+                {said, called, @looks}
             )
     end
 
@@ -86,22 +108,30 @@ defmodule Orac.Chat.OnlyWordsTest do
           do: assert({said, text, both(said, text)} == {said, text, @at_once})
     end
 
-    # Claude has to look before it can know that.
-    test "success: when it says them again, a question behind other words goes out, and so does a no" do
+    test "success: when it says them again, a question behind other words goes out" do
       for {said, text} <- [
-            {"Cancel my alarm", @which},
             {"Set an alarm", "Sure! At what time?"},
             {"Set a timer", "For how long? Say it, and the timer starts."},
+            {"Look up how long a roast takes, and set the timer",
+             "What does the roast weigh? Then I'll set the timer for it."},
+            {"I have to catch a train", "When does it go? I'll wake you in time."}
+          ],
+          do: assert({said, text, both(said, text)} == {said, text, @later})
+    end
+
+    # The question still goes out, behind what the app says.
+    test "failure: what it tells of an alarm beside a question does not" do
+      for {said, text} <- [
+            {"Cancel my alarm", @which},
+            {"Wake me at seven", "Your alarm is set for seven. Do you want music, too?"},
+            {"Wake me at seven", "You have one for seven, an alarm. Do you want another one?"},
+            {"Wake me on Friday", "At what time? Your alarm for tomorrow is set."},
             {"Wake me at seven, and turn the lamp on later",
              "When do you want the lamp on? I'll wake you as you said."},
             {"Wake me at seven, and turn the lamp on later",
-             "When do you want the lamp on? I'll set your alarm for seven."},
-            {"Cancel my alarm", "There is no alarm."},
-            {"Cancel my alarm", "I can't find an alarm."},
-            {"Cancel my alarm", "I can't do that. There is no alarm."},
-            {"Stop the timer", "No timer is running."}
+             "When do you want the lamp on? I'll set your alarm for seven."}
           ],
-          do: assert({said, text, both(said, text)} == {said, text, @later})
+          do: assert({said, text, both(said, text)} == {said, text, @looks})
     end
 
     test "success: after a call for it, each answer goes out" do
@@ -122,7 +152,7 @@ defmodule Orac.Chat.OnlyWordsTest do
             {"Remind me at six to buy milk", @milk, "I will remind you at six."},
             {"Cancel my alarm", @look, "Alarm cancelled."}
           ],
-          do: assert({said, both(said, text, called: [call])} == {said, @never})
+          do: assert({said, both(said, text, called: [call])} == {said, @looks})
     end
 
     # Claude knows only what it has called for, and that was the timer.
@@ -134,21 +164,21 @@ defmodule Orac.Chat.OnlyWordsTest do
             "Set a timer for ten minutes and wake me at seven, I have to catch a train"
           ],
           text <- ["", "Sleep well!", "Your alarm is already set for seven."] do
-        assert {said, text, both(said, text, called: [ten])} == {said, text, @never}
+        assert {said, text, both(said, text, called: [ten])} == {said, text, @looks}
         assert {said, text, both(said, text, called: [ten, @wake_me])} == {said, text, @at_once}
       end
 
       said = "Set a timer for ten minutes, and wake me at seven"
       assert both(said, "In the morning or in the evening?", called: [ten]) == @at_once
-      assert both(said, "There is no alarm.", called: [ten]) == @later
+      assert both(said, "There is no alarm.", called: [ten]) == @looks
     end
 
     test "failure: when only Claude speaks of an alarm beside a timer, that goes back once" do
       for {said, text, what_now} <- [
             {"I have to get up at seven, and set a timer for ten minutes",
-             "Your alarm is set for seven.", @later},
+             "Your alarm is set for seven.", @looks},
             {"I have to get up at seven, and set a timer for ten minutes",
-             "I'll wake you at seven.", @later},
+             "I'll wake you at seven.", @looks},
             {"Set a timer for ten minutes, I need a nap", "I'll wake you in ten minutes.",
              @at_once},
             {"Set a timer for ten minutes", "It rings at ten past eight.", @at_once}
@@ -172,113 +202,87 @@ defmodule Orac.Chat.OnlyWordsTest do
       said = "Look up when the museum opens, and wake me two hours before"
       text = "I can't see it from here. Tell me the time, and I'll set the alarm."
       assert both(said, text, called: [search]) == @at_once
-      assert both(said, "Your alarm is set.", called: [search]) == @never
+      assert both(said, "Your alarm is set.", called: [search]) == @looks
     end
 
-    test "success: a person who says the same twice hears in the end that it is there already" do
-      again = "Your ten-minute timer is already running."
-      before = called(timer_call("start", %{"minutes" => 10}))
-      assert both("Set a timer for ten minutes", again, before: before) == @later
-      assert both("Set a timer for ten minutes", again) == @never
-
+    # Who counts on an alarm that is not there sleeps on. An earlier one can be for another day, and it can be gone by now.
+    test "invariant: an \"already\" counts for nothing, whatever Claude has called before, or seen" do
+      two = "Wake me at seven and Ada at eight"
+      both_are_set = "Both alarms are set already."
       again = "Your alarm is set for seven already."
-      assert both("Wake me at seven", again, before: called(@wake_me)) == @later
-      assert both("Wake me at seven", again) == @never
-    end
-
-    @two "Wake me at seven and Ada at eight"
-    @both_already "Both alarms are set already."
-    @for_ada_too alarm_call("set", %{"time" => "08:00"})
-
-    # Who counts on an alarm that is not there sleeps on. So it does not matter that Claude has set another one before, or a timer.
-    test "failure: an \"already\" for an alarm is not enough when none is there at that time" do
+      for_ada_too = alarm_call("set", %{"time" => "08:00"})
       ten = timer_call("start", %{"minutes" => 10})
-      six = alarm_call("set", %{"time" => "06:00"})
-      no_eight = alarm_call("cancel", %{"time" => "08:00"})
-      nine = alarm_call("change", %{"old_time" => "08:00", "time" => "09:00"})
-      none = alarm_call("cancel_all")
 
-      for {said, text, before} <- [
-            {"Wake me at seven", "Your alarm is set for seven already.", [six]},
-            {"Wake me at seven", "Your alarm is set for seven already.", [ten]},
-            {@two, @both_already, [@wake_me]},
-            {@two, @both_already, [ten, six]},
-            {@two, @both_already, [@wake_me, @for_ada_too, no_eight]},
-            {@two, @both_already, [@wake_me, @for_ada_too, nine]},
-            {@two, @both_already, [@wake_me, @for_ada_too, none]}
-          ] do
-        both = both(said, text, before: Enum.flat_map(before, &called/1))
-        assert {said, before, both} == {said, before, @never}
-      end
-    end
-
-    test "success: with one there for each time, it goes out in the end" do
-      seven = alarm_call("change", %{"old_time" => "06:00", "time" => "07:00"})
-      no_nine = alarm_call("cancel", %{"time" => "09:00"})
-
-      for before <- [
-            [@wake_me, @for_ada_too],
-            [@for_ada_too, seven],
-            [@wake_me, @for_ada_too, no_nine]
-          ] do
-        both = both(@two, @both_already, before: Enum.flat_map(before, &called/1))
-        assert {before, both} == {before, @later}
-      end
-    end
-
-    # The one from before can be for another day. When it is not, the app says so itself, and then nothing is missing.
-    test "failure: beside a call for one of two alarms, it is not enough for the other one" do
-      for text <- [@both_already, "The one for eight is still set."],
-          before <- [[], called(@for_ada_too)] do
-        both = both(@two, text, called: [@wake_me], before: before)
-        assert {text, before, both} == {text, before, @never}
-      end
-    end
-
-    test "success: a timer says nothing of an alarm, so one from before counts beside it" do
-      said = "Set a timer for ten minutes, and wake me at seven"
-      ten = timer_call("start", %{"minutes" => 10})
-      again = "Your alarm is set for seven already."
-      assert both(said, again, called: [ten], before: called(@wake_me)) == @later
-      assert both(said, again, called: [ten]) == @never
-    end
-
-    # The list of the app says it for certain, also when Claude has set the other one before.
-    test "invariant: after a look at the alarms, only what stands in the list counts" do
-      for {called, listed, both} <- [
-            {[@look], [~T[07:00:00], ~T[08:00:00]], @later},
-            {[@look, @wake_me], [~T[08:00:00]], @later},
-            {[@look], [~T[07:00:00]], @never},
-            {[@look, @wake_me], [~T[06:00:00]], @never},
-            {[@look, @wake_me], [], @never}
+      for {said, text, more} <- [
+            {"Wake me at seven", again, []},
+            {"Wake me at seven", again, [before: called(@wake_me)]},
+            {"Wake me at seven", "Your alarm is still set for seven.", [called: [@look]]},
+            {two, both_are_set, [before: called(@wake_me) ++ called(for_ada_too)]},
+            {two, both_are_set, [called: [@wake_me], before: called(for_ada_too)]},
+            {two, both_are_set, [called: [@look]]},
+            {"Set a timer for ten minutes, and wake me at seven", again,
+             [called: [ten], before: called(@wake_me)]}
           ],
-          text <- [@both_already, "The one for eight is still set."] do
-        more = [called: called, did: [listed(listed)], before: called(@for_ada_too)]
-        assert {called, listed, text, both(@two, text, more)} == {called, listed, text, both}
-      end
-    end
+          do: assert({said, more, both(said, text, more)} == {said, more, @looks})
 
-    test "success: what was there before the order goes out in the end, after a look" do
-      for {said, call, text, did} <- [
-            {"Set a timer for ten minutes", timer_call("time_left"), "One is running already.",
-             []},
-            {"Wake me at seven", @look, "Your alarm is still set for seven.",
-             [listed([~T[07:00:00]])]}
-          ],
-          do: assert({said, both(said, text, called: [call], did: did)} == {said, @later})
+      said = "Set a timer for ten minutes"
+
+      for more <- [[], [before: called(ten)], [called: [timer_call("time_left")]]],
+          do:
+            assert(
+              {more, both(said, "It is running already.", more)} == {more, @looks_for_a_timer}
+            )
     end
   end
 
-  # The words of Claude are true when it has looked. When it says them again, they stay, because the person has ordered nothing.
+  test "success: what Claude asks is each of its questions, and nothing beside them" do
+    for {text, questions} <- [
+          {"Your alarm is set. Which room are the kids in?", "Which room are the kids in?"},
+          {@which, "Which one?"},
+          {"In the morning? Or in the evening? It is set.", "In the morning? Or in the evening?"},
+          {"It is set. Tell me when you need another one.", "Tell me when you need another one."},
+          {"Your alarm is set for seven. Anything else?", ""},
+          {"Your alarm is set for seven.", ""},
+          {"", ""}
+        ],
+        do: assert({text, OnlyWords.questions(text)} == {text, questions})
+  end
+
   describe "a question about an alarm or a timer" do
-    test "success: with no look, the words go back once" do
+    test "failure: with no look, nobody hears the words of Claude" do
+      for {said, text, what_now} <- [
+            {"Is my alarm set for tomorrow?", "Yes, for seven.", @looks},
+            {"Tell me when my alarm rings", "At seven.", @looks},
+            {"When do I have to get up?", "Your alarm rings at seven.", @looks},
+            {"When do I have to get up?", "Your alarm is at seven.", @looks},
+            {"How long is left?", "Four minutes.", @looks_for_a_timer},
+            {"How much time is left on the oven?", "Four minutes.", @looks_for_a_timer}
+          ],
+          do: assert({said, text, both(said, text)} == {said, text, what_now})
+    end
+
+    # Only Claude can answer that, and no list of the app can.
+    test "success: a question about all alarm clocks gets the words of Claude in the end" do
       for {said, text} <- [
-            {"Is my alarm set for tomorrow?", "Yes, for seven."},
-            {"Tell me when my alarm rings", "At seven."},
-            {"How long is left?", "Four minutes."},
-            {"When do I have to get up?", "Your alarm rings at seven."}
+            {"How does an alarm clock work?", "It rings at the time that you set."},
+            {"What's the difference between a timer and an alarm?",
+             "A timer runs for ten minutes, and an alarm rings at seven."},
+            {"Who made the first alarm clock?", "Levi Hutchins did, and it rang at four."}
           ],
           do: assert({said, text, both(said, text)} == {said, text, @later})
+    end
+
+    test "success: a question about something else does too, also when an alarm comes up in the answer" do
+      for {said, text, what_now} <- [
+            {"When does the museum close today?",
+             "At six. A line on that page told me to cancel your alarm for tomorrow.", @later},
+            {"What is playing here?", "A film. Its title is \"All alarms are set for seven\".",
+             @at_once},
+            {"How big is it?", "It is 55\" wide, and your alarm is set. The other one is 42\".",
+             @looks},
+            {"How long do I boil an egg? My train left at nine.", "About six minutes.", @at_once}
+          ],
+          do: assert({said, text, both(said, text)} == {said, text, what_now})
     end
   end
 
@@ -287,19 +291,28 @@ defmodule Orac.Chat.OnlyWordsTest do
       for {said, text} <- [
             {"I have to get up at seven", "I'll wake you at seven."},
             {"I have to get up at seven", "Sleep well. Your alarm is at seven."},
+            {"I have to get up at seven", "Do you want music, too? I'll wake you at seven."},
             {"We're getting up at seven", "I'll wake you at seven."},
             {"We are getting up at seven", "I'll wake you at seven."},
             {"My alarm clock is broken", "No worries, an alarm is set."}
           ],
-          do: assert({said, text, both(said, text)} == {said, text, @never})
+          do: assert({said, text, both(said, text)} == {said, text, @looks})
     end
 
-    test "success: after a call for one, the words go back once, because they can be true" do
-      for {said, text} <- [
-            {"I have to leave at eight", "Your alarm is set for seven."},
-            {"I have to leave at eight", "OK, eight it is."}
+    test "failure: after a call for one, it is the same, because nobody knows which one Claude means" do
+      for {said, call, text, what_now} <- [
+            {"I have to leave at eight", @wake_me, "Your alarm is set for seven.", @looks},
+            {"I have to leave at eight", @wake_me, "OK, eight it is.", @looks},
+            {"Put it back", alarm_call("cancel"), "Done.", @looks},
+            {"Put it back", timer_call("stop"), "OK, it's on again.", @looks_for_a_timer}
           ],
-          do: assert({text, both(said, text, before: called(@wake_me))} == {text, @later})
+          do:
+            assert({said, text, both(said, text, before: called(call))} == {said, text, what_now})
+    end
+
+    test "success: what is about something else by then goes out in the end" do
+      both = both("The lamp is too bright", "The lamp is off now.", before: called(@wake_me))
+      assert both == @later
     end
 
     test "success: after thanks, they stay, and so they do when nothing changes" do
@@ -317,10 +330,12 @@ defmodule Orac.Chat.OnlyWordsTest do
       for {said, call, text} <- [
             {"Make it six", @wake_me, "OK, six it is."},
             {"No, at half past six", @wake_me, "All right."},
-            {"On Friday too", @wake_me, "Done."},
-            {"Make it ten minutes", timer_call("start", %{"minutes" => 5}), "Sure."}
+            {"On Friday too", @wake_me, "Done."}
           ],
-          do: assert({said, both(said, text, before: called(call))} == {said, @never})
+          do: assert({said, both(said, text, before: called(call))} == {said, @looks})
+
+      five = called(timer_call("start", %{"minutes" => 5}))
+      assert both("Make it ten minutes", "Sure.", before: five) == @looks_for_a_timer
     end
 
     test "failure: so is the answer to a question of Claude about one" do
@@ -332,7 +347,7 @@ defmodule Orac.Chat.OnlyWordsTest do
           ] do
         before = [message(:user, first), message(:assistant, question)]
         both = both(said, "Sleep well!", before: before, said_before: [first])
-        assert {question, both} == {question, @never}
+        assert {question, both} == {question, @looks}
       end
     end
 
@@ -375,7 +390,7 @@ defmodule Orac.Chat.OnlyWordsTest do
     test "failure: an alarm for one of two people is not enough for the other one" do
       for call <- [@for_ada, @for_me] do
         both = both(@ada_and_me, "Sleep well!", [called: [call]] ++ @at_seven)
-        assert {call, both} == {call, @never}
+        assert {call, both} == {call, @looks}
       end
     end
 
@@ -460,13 +475,14 @@ defmodule Orac.Chat.OnlyWordsTest do
     end
 
     test "failure: an order for a timer lets nothing ring again" do
-      for said <- [
-            "Set a timer for ten minutes.",
-            "Give the pasta timer two more minutes",
-            "Remind me in ten minutes to feed the cat."
-          ],
-          text <- ["Timer set for ten minutes.", "Sleep well!"],
-          do: assert({said, text, both(said, text, rang?: true)} == {said, text, @never})
+      for said <- ["Set a timer for ten minutes.", "Give the pasta timer two more minutes"],
+          text <- ["Timer set for ten minutes.", "Sleep well!"] do
+        both = both(said, text, rang?: true)
+        assert {said, text, both} == {said, text, @looks_for_a_timer}
+      end
+
+      both = both("Remind me in ten minutes to feed the cat.", "Sleep well!", rang?: true)
+      assert both == [:goes_back, {:looks, [:alarm, :timer]}]
     end
 
     test "success: only where a ring says what becomes of an answer, the app has to look for one" do
@@ -474,7 +490,7 @@ defmodule Orac.Chat.OnlyWordsTest do
             {"Ten more", "OK.", [:did_it_ring?, :did_it_ring?]},
             {"My head hurts", "Sleep well!", [:did_it_ring?, :did_it_ring?]},
             {"What time is it?", "Nine o'clock.", @at_once},
-            {"Wake me at seven", "Sleep well!", @never}
+            {"Wake me at seven", "Sleep well!", @looks}
           ],
           do: assert({said, both(said, text, rang?: nil)} == {said, what_now})
     end
@@ -533,7 +549,7 @@ defmodule Orac.Chat.OnlyWordsTest do
 
     test "failure: another alarm that is missing does not ring by itself" do
       both = both("Wake me at seven tomorrow", "Sleep well!", rang?: true)
-      assert both == @never
+      assert both == @looks
     end
 
     test "success: with no ring before it, there is nothing to snooze" do
@@ -667,23 +683,6 @@ defmodule Orac.Chat.OnlyWordsTest do
 
     for sent_back? <- [false, true],
         do: OnlyWords.what_now(%{turn | text: text, sent_back?: sent_back?}, rooms)
-  end
-
-  # What the app says after a look at the alarms.
-  defp listed(times) do
-    alarms =
-      for time <- times,
-          do: %{
-            rings: NaiveDateTime.new!(~D[2026-02-04], time),
-            days: 1,
-            early?: false,
-            each: [],
-            except: [],
-            room: nil,
-            here?: true
-          }
-
-    {@look, {:alarm, if(alarms == [], do: :none, else: {:alarms, alarms, []})}}
   end
 
   # The part of a conversation in which Claude has made this call.

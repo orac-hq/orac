@@ -536,6 +536,7 @@ defmodule Orac.Chat.CallTest do
       room: nil,
       either_half?: false,
       until: [],
+      times: [],
       these: nil
     }
 

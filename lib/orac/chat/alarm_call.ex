@@ -49,6 +49,7 @@ defmodule Orac.Chat.AlarmCall do
         room: room,
         either_half?: false,
         until: [],
+        times: [],
         these: nil
       }
       |> with_nothing_new()

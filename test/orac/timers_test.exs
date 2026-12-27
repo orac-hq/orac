@@ -101,6 +101,13 @@ defmodule Orac.TimersTest do
              ]
     end
 
+    test "success: for somebody who can think of another one, they come in the same order" do
+      home = home([timer("Oven", 3_600, 30, device: "phone"), timer("Pasta", 480, 95)])
+      assert {:there, timers} = carry_out(:list, nil, 0, @puck, home)
+      assert for(timer <- timers, do: {timer.called, timer.left}) == [{"Pasta", 95}, {"Oven", 30}]
+      assert carry_out(:list, nil, 0, @puck, home([])) == :none
+    end
+
     test "success: with a name, it is that one alone" do
       home = home([timer("Rice", 1_200, 700), timer("pasta ", 480, 95, device: "phone")])
 
@@ -422,6 +429,7 @@ defmodule Orac.TimersTest do
     for {what, name, home, called} <- [
           {:start, "rice", both, ["Rice", "Rice"]},
           {:time_left, nil, both, ["Pasta", "Rice"]},
+          {:list, nil, both, ["Pasta", "Rice"]},
           {:add, "pasta", both, ["Pasta"]},
           {:stop, "pasta", both, ["Pasta"]},
           {:stop, nil, both, ["Pasta", "Rice"]},
@@ -470,7 +478,7 @@ defmodule Orac.TimersTest do
     test "failure: when it does not give its timers, nothing changes" do
       away = home([], HassTimerStatus: {:error, :down})
 
-      for what <- [:time_left, :stop, :stop_all, :add],
+      for what <- [:time_left, :list, :stop, :stop_all, :add],
           do: assert(carry_out(what, nil, 60, @puck, away) == {:error, :no_answer})
 
       refute_received {_intent, _fields, _device}
@@ -519,7 +527,9 @@ defmodule Orac.TimersTest do
     test "failure: when it hangs, nobody knows what came of it" do
       assert Timers.no_answer(wish(:start, nil, 600)) == {:error, :perhaps_not_started}
       assert Timers.no_answer(wish(:stop, nil, 0)) == {:error, :perhaps_not_changed}
-      assert Timers.no_answer(wish(:time_left, nil, 0)) == {:error, :no_answer}
+
+      for what <- [:time_left, :list],
+          do: assert(Timers.no_answer(wish(what, nil, 0)) == {:error, :no_answer})
     end
   end
 

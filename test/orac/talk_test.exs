@@ -319,7 +319,8 @@ defmodule Orac.TalkTest do
           {"Set a timer for ten minutes.", ["Timer set for ten minutes.", [@ten_minutes]],
            {:says, "Timer set for ten minutes."}, [{"Ten minutes", "HassStartTimer"}]},
           {"Set a timer for ten minutes.",
-           ["Timer set for ten minutes.", "Timer set for ten minutes."], @could_not, []},
+           ["Timer set for ten minutes.", "Timer set for ten minutes."],
+           {:says, "No timer is running."}, []},
           {"Turn off the heated throw.", ["The heated throw is off.", [@throw_off]],
            {:says, "Heated Throw off."}, [{"switch.throw", "turn_off"}]},
           {"Turn off the heated throw.", ["The heated throw is off.", "The heated throw is off."],
@@ -340,7 +341,7 @@ defmodule Orac.TalkTest do
           {["Alarm set for seven in the morning.", [@seven]],
            {:says, "Alarm set for seven tomorrow morning."}, ["Wed 07:00"]},
           {["Alarm set for seven in the morning.", "Alarm set for seven in the morning."],
-           {:trouble, "Orac has set no alarm for seven."}, []}
+           {:says, "No alarm is set for seven."}, []}
         ] do
       @tag rounds: rounds, hears: hears, there: there
       last = if there == [], do: "twice", else: "it does it then"
@@ -357,7 +358,7 @@ defmodule Orac.TalkTest do
       words = "Turn off the reading lamp, and wake me at seven in the morning."
       rounds = [{"All done, sleep well!", [@lamp_off]}, "The alarm is set too."]
       came = speaks(context, words, rounds)
-      assert came.hears == {:trouble, "Reading Lamp off. Orac has set no alarm for seven."}
+      assert came.hears == {:says, "Reading Lamp off. No alarm is set for seven."}
       assert {came.went_out, alarms(context)} == {[{"light.lamp", "turn_off"}], []}
     end
 

@@ -56,8 +56,7 @@ defmodule Orac.Chat do
     `device` is `"Alarm"`. For a search, `room` is `nil`, `device` is `"Web"`, and `text` has the whole question. `answer` is `nil`
     while the app waits. Then it is `:yes`, `:no`, or `:dropped` when nobody answered in one minute, the person stopped Claude or wrote
     something new, or it went off meanwhile.
-  - `:trouble`: Claude could not answer, or not to the end. `reason` is one of `t:Orac.Claude.trouble/0`. By voice, it can also be
-    `{:no_alarm, times}`, when the person has named these times, and Claude has called nothing for them.
+  - `:trouble`: Claude could not answer, or not to the end. `reason` is one of `t:Orac.Claude.trouble/0`.
 
   Only one question is open at a time. The next one comes when the person has answered it.
   """
@@ -98,9 +97,7 @@ defmodule Orac.Chat do
               on?: boolean(),
               answer: nil | :yes | :no | :dropped
             }
-          | %{id: integer(), kind: :trouble, reason: trouble()}
-
-  @type trouble :: Orac.Claude.trouble() | {:no_alarm, [Orac.Chat.Order.Alarm.time()]}
+          | %{id: integer(), kind: :trouble, reason: Orac.Claude.trouble()}
 
   @type t :: %__MODULE__{state: :ready | :thinking | :asking, lines: [line()]}
 

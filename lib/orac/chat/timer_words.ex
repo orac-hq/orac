@@ -64,7 +64,7 @@ defmodule Orac.Chat.TimerWords do
   defp sentence({:left, [timer]}),
     do: "#{capital(left(timer))} left#{if not timer.runs?, do: ", and the timer is paused"}."
 
-  defp sentence({:left, timers}) do
+  defp sentence({kind, timers}) when kind in [:left, :there] do
     {[first | others], more} = Enum.split(timers, @most)
     first = "#{capital(left(first))} left on #{the(first, timers)}"
     others = for timer <- others, do: "#{left(timer)} on #{the(timer, timers)}"

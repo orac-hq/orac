@@ -24,7 +24,8 @@ defmodule Orac.Timers do
 
   - `do`: `:start` one, `:add` time or `:take_off` some, `:change_to` so long from now, and so on. When there is no timer to
     change, that one starts. `:stop_all` is for each timer of their own device. Only when that one has none, it is for those of
-    the whole house.
+    the whole house. `:time_left` is for somebody who asks for it, and `:list` for somebody who can think of another timer than the
+    one that is there.
   - `seconds`: how long, or how much. It is 0 where that means nothing.
   - `name`: of a new timer, what it is for, eg `"pasta"`. Of another one, its name or its length, eg `"10 minutes"`.
   """
@@ -32,6 +33,7 @@ defmodule Orac.Timers do
           do:
             :start
             | :time_left
+            | :list
             | :add
             | :take_off
             | :change_to
@@ -64,7 +66,7 @@ defmodule Orac.Timers do
 
   - `{:started, timer, ending, beside}`: `ending` is `:rings`, or `:message` on a phone. `beside` are the others that this device
     has under the same name.
-  - `{:left, timers}`: how long they still have is what the person asked for.
+  - `{:left, timers}`: how long they still have is what the person asked for. `{:there, timers}`: these are there.
   - `{:stopped, stopped}`: `failed` says how many did not stop, and `others` how many go on, on another device.
   - `{:already, timers}`: they were paused already, or they went on already.
   - `{:too_much, timer}`: the person wants to take off all that is left, or more. So nothing changed.
@@ -74,7 +76,7 @@ defmodule Orac.Timers do
   """
   @type result ::
           {:started, timer(), :rings | :message, beside :: [timer()]}
-          | {:left, [timer(), ...]}
+          | {:left | :there, [timer(), ...]}
           | {:changed | :paused | :goes_on | :too_much, timer()}
           | {:stopped, %{timers: [timer()], failed: non_neg_integer(), others: non_neg_integer()}}
           | {:already | :which | :alike | :not_there, [timer(), ...]}
@@ -153,7 +155,7 @@ defmodule Orac.Timers do
   @doc "What to say when nobody knows what came of it, because Home Assistant hangs."
   @spec no_answer(wish()) :: {:error, trouble()}
   def no_answer(%{do: :start}), do: {:error, :perhaps_not_started}
-  def no_answer(%{do: :time_left}), do: {:error, :no_answer}
+  def no_answer(%{do: what}) when what in [:time_left, :list], do: {:error, :no_answer}
   def no_answer(_a_change), do: {:error, :perhaps_not_changed}
 
   @doc "A length of time in words, eg `\"ten minutes\"` or `\"one hour and 30 minutes\"`."
@@ -325,6 +327,7 @@ defmodule Orac.Timers do
   # ---- The others
 
   # Somebody who asks for no single one hears of each timer in the house.
+  defp carry_out(%{do: :list}, own, others, _intent), do: {:there, own ++ others}
   defp carry_out(%{do: :time_left, name: nil}, own, others, _intent), do: {:left, own ++ others}
 
   defp carry_out(%{do: :time_left, name: name}, own, others, _intent) do

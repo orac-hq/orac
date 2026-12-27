@@ -59,6 +59,7 @@ defmodule Orac.Chat.Turn do
     only_for_the_rest?: false,
     owes?: false,
     sent_back?: false,
+    looks?: false,
     may_search?: false,
     sources: [],
     questions: [],
@@ -94,6 +95,8 @@ defmodule Orac.Chat.Turn do
     Claude has not said that there is more to answer, but something of the sentence can be missing.
   - `owes?`: whether Claude has read the forecast and has said nothing since. Only Claude can say what it means for the person.
   - `sent_back?`: whether an answer went back to Claude, because it had a call as words, or only words where it needed a call.
+  - `looks?`: whether the app looks after these calls which alarms or timers are set (`look/5`), when the words of Claude can still be
+    wrong then.
   - `may_search?`: whether the person's own words ask for a search of the web (`Orac.Chat.Reply.wants_a_search?/1`).
   - `searched?`: whether Claude has got words of the web for this message. `sources` are their pages, until a line of Claude has
     them.
@@ -129,6 +132,7 @@ defmodule Orac.Chat.Turn do
           only_for_the_rest?: boolean(),
           owes?: boolean(),
           sent_back?: boolean(),
+          looks?: boolean(),
           may_search?: boolean(),
           sources: [Search.source()],
           questions: [String.t()],
@@ -184,6 +188,7 @@ defmodule Orac.Chat.Turn do
         text: text,
         goes_on?: written? or more? or all? or sees?,
         only_for_the_rest?: all? and not (written? or more?),
+        looks?: false,
         owes?: owes?,
         answers: turn.answers + 1
     }
@@ -345,6 +350,45 @@ defmodule Orac.Chat.Turn do
     sees? = Enum.any?(turn.did, fn {_call, outcome} -> not Aloud.knows?(outcome) end)
     %{turn | text: text, note: [], sent_back?: false, goes_on?: sees?}
   end
+
+  @doc """
+  The turn in which the app looks itself which alarms or timers are set, because the last words of Claude can be wrong. Nobody hears
+  these, except what Claude asks (`question`). The look stands in the conversation like a call of Claude, so Claude knows what the person
+  has heard. With it, the turn ends.
+
+  `times` are the ones at which something has to ring for the person (`t:Orac.Alarms.wish/0`).
+  """
+  @spec look(t(), [:alarm | :timer, ...], [Order.Alarm.time()], question :: String.t(), [Room.t()]) ::
+          t()
+  def look(turn, kinds, times, question, rooms) do
+    asks = if question == "", do: [], else: [%{"type" => "text", "text" => question}]
+    looks = for {kind, number} <- Enum.with_index(kinds), do: look(kind, turn, number)
+    # Nobody waits for more words of Claude, also when it has read the forecast.
+    turn = take(%{turn | owes?: false}, asks ++ looks, rooms)
+
+    %{
+      turn
+      | calls: Enum.map(turn.calls, &for_these_times(&1, times)),
+        goes_on?: false,
+        only_for_the_rest?: false,
+        # The most calls for one message are for Claude.
+        timers: 0
+    }
+  end
+
+  defp look(kind, turn, number) do
+    what = if kind == :alarm, do: "list", else: "time_left"
+
+    %{
+      "type" => "tool_use",
+      "id" => "look_#{length(turn.messages)}_#{number}",
+      "name" => to_string(kind),
+      "input" => %{"do" => what, "more_to_answer" => false}
+    }
+  end
+
+  defp for_these_times(%{act: :alarm} = call, times), do: put_in(call.alarm.times, times)
+  defp for_these_times(%{act: :timer} = call, _times), do: put_in(call.timer.do, :list)
 
   # A dash alone is no word. With that, Claude says that nobody spoke to it. The smaller Claude, which answers a voice, sometimes
   # writes the reason beside the dash. Nobody must hear that one.

@@ -17,7 +17,7 @@ defmodule Orac.Chat.Words do
   @most_names 5
 
   @doc "Why no answer of Claude came, or not all of it."
-  @spec trouble(Chat.trouble()) :: String.t()
+  @spec trouble(Claude.trouble()) :: String.t()
   def trouble(:no_key), do: "Claude is not set up yet."
   def trouble(:no_money), do: "Claude has no credit left."
   def trouble(:limit), do: "Orac has done enough for today. All buttons still work."
@@ -25,9 +25,6 @@ defmodule Orac.Chat.Words do
   def trouble(:too_much), do: "Ask for one thing at a time."
   def trouble(:busy), do: "Orac is busy. Try again in a moment."
   def trouble(:other), do: "Orac could not answer that."
-
-  def trouble({:no_alarm, times}),
-    do: "Orac has set no alarm for #{times(times, "or")}."
 
   @doc "These times of the clock, eg \"seven and half past eight\". `word` stands in front of the last one."
   @spec times([Alarm.time()], word :: String.t()) :: String.t()
@@ -39,13 +36,9 @@ defmodule Orac.Chat.Words do
 
   defp clock(minutes), do: Time.from_seconds_after_midnight(minutes * 60)
 
-  @doc """
-  What a person hears beside all that Orac has done, when a part of the sentence is missing. `unset` has the times that have no alarm
-  (`Orac.Chat.OnlyWords.unset/1`).
-  """
-  @spec not_all(unset :: [Alarm.time()]) :: String.t()
-  def not_all([]), do: "Orac could not do all of that."
-  def not_all(unset), do: trouble({:no_alarm, unset})
+  @doc "What a person hears beside all that Orac has done, when a part of the sentence is missing."
+  @spec not_all() :: String.t()
+  def not_all, do: "Orac could not do all of that."
 
   @doc "The question before Orac searches the web for a person who speaks."
   @spec offer() :: String.t()

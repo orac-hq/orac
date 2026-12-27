@@ -652,16 +652,18 @@ defmodule Orac.Chat.Server do
       :goes_back -> next(%{state | turn: only_words(turn)})
       :did_it_ring? -> look_for_a_ring(state, nil, content)
       :ring_again -> ring_again(state, content)
-      :not_done -> next(%{state | turn: %{turn | text: not_all(turn)}})
+      {:looks, _kinds} -> next(%{state | turn: %{turn | looks?: true}})
+      :not_done -> next(%{state | turn: %{turn | text: Words.not_all()}})
     end
   end
 
   # "Sleep well!" lets nothing ring again. So the app makes that call itself, behind those in this answer, and nobody hears the words.
   defp ring_again(%{turn: turn} = state, content) do
-    calls = Enum.reject(content, &(&1["type"] == "text"))
     minutes = Order.minutes_of_a_snooze(turn.orders, turn.said)
-    take(state, calls ++ [snooze({minutes, false}, state)])
+    take(state, without_words(content) ++ [snooze({minutes, false}, state)])
   end
+
+  defp without_words(content), do: Enum.reject(content, &(&1["type"] == "text"))
 
   # A voice assistant also hears a film. Claude then says nothing, and it does not hear that sentence again.
   defp finish(%{turn: before} = state, content) do
@@ -675,7 +677,8 @@ defmodule Orac.Chat.Server do
           :goes_back -> ask_claude(%{state | turn: only_words(turn)})
           :did_it_ring? -> look_for_a_ring(%{state | turn: before}, nil, content)
           :ring_again -> ring_again(%{state | turn: before}, content)
-          # These words are not true, so they do not stay in the conversation.
+          # These words can be wrong, so they do not stay in the conversation.
+          {:looks, kinds} -> look(%{state | turn: before}, kinds, turn.text)
           :not_done -> not_done(%{state | turn: %{before | text: ""}})
         end
 
@@ -691,18 +694,30 @@ defmodule Orac.Chat.Server do
   defp say_nothing(%{turn: turn} = state),
     do: end_aloud(%{state | untold: turn.did, turn: %{turn | did: []}}, turn.before)
 
-  # For "Look up how long an egg takes, and set a timer", what the web says still comes.
-  defp not_done(%{turn: %{questions: []} = turn} = state) do
-    case OnlyWords.unset(turn) do
-      [] -> trouble(state, :other)
-      times -> trouble(state, {:no_alarm, times})
+  # Claude has said twice that something is set, and called nothing. Only the app knows whether that is so. When the alarm has just rung,
+  # the person can also mean that one, eg with "Turn off the alarm".
+  defp look(state, kinds, words) do
+    Logger.warning("Claude said it again, so the app looks itself what is set")
+    look = {:looks, kinds, OnlyWords.questions(words)}
+    turn = %{state.turn | text: ""}
+    state = %{state | turn: turn}
+
+    case after_a_ring(state, AfterARing.wish(turn.said, turn.place)) do
+      nil -> look_now(state, look)
+      call -> ask_for_the_ring(state, call, look)
     end
   end
 
-  defp not_done(%{turn: turn} = state),
-    do: end_aloud(put_in(state.turn.text, not_all(turn)), turn.messages)
+  defp look_now(%{turn: turn, rooms: rooms} = state, {:looks, kinds, question}) do
+    times = OnlyWords.unset(turn)
+    next(%{state | turn: Turn.look(turn, kinds, times, question, rooms)})
+  end
 
-  defp not_all(turn), do: turn |> OnlyWords.unset() |> Words.not_all()
+  # For "Look up how to clean an iron, and turn it off", what the web says still comes.
+  defp not_done(%{turn: %{questions: []}} = state), do: trouble(state, :other)
+
+  defp not_done(%{turn: turn} = state),
+    do: end_aloud(put_in(state.turn.text, Words.not_all()), turn.messages)
 
   defp only_words(turn) do
     Logger.warning("Claude said that something was done, and called nothing")
@@ -868,17 +883,31 @@ defmodule Orac.Chat.Server do
   defp next(state) do
     case Turn.next(state.turn) do
       {call, turn} -> check(%{state | turn: turn}, call)
-      :none -> go_on(%{state | turn: state |> is_it_there() |> Turn.close()})
+      :none -> after_its_calls(state)
     end
   end
 
   # An alarm that was missing can be there from before. The app knows that only after its call for the other one, and it says so itself.
-  defp is_it_there(%{turn: %{note: [_ | _]} = turn} = state) do
+  defp after_its_calls(%{turn: %{note: [_ | _]} = turn} = state) do
     not_back = Turn.not_sent_back(turn)
-    if OnlyWords.what_now(not_back, state.rooms) == :goes_out, do: not_back, else: turn
+    there? = OnlyWords.what_now(not_back, state.rooms) == :goes_out
+    close(state, if(there?, do: not_back, else: turn))
   end
 
-  defp is_it_there(%{turn: turn}), do: turn
+  defp after_its_calls(%{turn: %{looks?: true, goes_on?: false} = turn} = state) do
+    case OnlyWords.what_now(turn, state.rooms) do
+      {:looks, kinds} ->
+        closed = Turn.close(%{turn | content: without_words(turn.content)})
+        look(%{state | turn: closed}, kinds, turn.text)
+
+      _it_is_there ->
+        close(state, turn)
+    end
+  end
+
+  defp after_its_calls(%{turn: turn} = state), do: close(state, turn)
+
+  defp close(state, turn), do: go_on(%{state | turn: Turn.close(turn)})
 
   # By voice, Claude goes on only when it has to see what came of a call, and when somebody still listens.
   defp go_on(%{medium: :voice, turn: turn, listener: listener} = state)
@@ -1010,6 +1039,8 @@ defmodule Orac.Chat.Server do
 
     case instead do
       {:trouble, reason, history} -> say_trouble(state, reason, history)
+      {:looks, _kinds, _question} when rung? -> end_aloud(state, Turn.break_off(turn))
+      {:looks, _kinds, _question} -> look_now(state, instead)
       :silence when rung? -> end_aloud(state, turn.before)
       :silence -> say_nothing(state)
     end

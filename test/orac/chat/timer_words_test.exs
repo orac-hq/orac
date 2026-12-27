@@ -83,6 +83,19 @@ defmodule Orac.Chat.TimerWordsTest do
                "and nine minutes on the Pasta timer for ten minutes."
   end
 
+  # Somebody who thinks of another timer has to hear which one it is.
+  test "success: one that is there has its name or its length, also when it is the only one" do
+    for {timers, words} <- [
+          {[timer("Pasta", 480)], "Four minutes left on the Pasta timer."},
+          {[timer(nil, 300)], "Four minutes left on the timer for five minutes."},
+          {[%{timer(nil, 300) | runs?: false}],
+           "Four minutes left on the paused timer for five minutes."},
+          {[timer("Pasta", 480), timer(nil, 600, 540)],
+           "Four minutes left on the Pasta timer, and nine minutes on the timer for ten minutes."}
+        ],
+        do: assert({timers, says({:there, timers})} == {timers, words})
+  end
+
   test "success: of more than five, it only says how many more there are" do
     timers = for number <- 1..7, do: timer("T#{number}", 600, number * 60)
 

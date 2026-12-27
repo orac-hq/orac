@@ -485,11 +485,33 @@ defmodule Orac.AlarmsTest do
       assert {:alarms, [_attic, %{except: [3]}], []} = list_of_two(server)
     end
 
+    # The app asks for that itself, when Claude says that something is set and has called nothing. A person can mean each half of the day.
+    test "success: with times to look for, the person hears at which of them nothing rings", %{
+      server: server
+    } do
+      {seven, half_past_ten} = {[420, 1140], [630, 1350]}
+      both = {:alarms, [own(), attic()], []}
+      here = [own()]
+
+      for {times, result} <- [
+            {[seven], both},
+            {[half_past_ten, seven], both},
+            {[[1140]], {:none_for, [[1140]], here}},
+            {[[480, 1200]], {:none_for, [[480, 1200]], here}},
+            {[seven, [480, 1200], [1140]], {:none_for, [[480, 1200], [1140]], here}}
+          ],
+          do: assert({times, list_of_two(server, times: times)} == {times, result})
+
+      wish(server, :cancel_all)
+      times = [half_past_ten, seven]
+      assert list_of_two(server, times: times) == {:none_for, times, []}
+    end
+
     defp own, do: shown(~N[2026-02-03 22:30:00], 0, each: @weekdays)
     defp attic, do: shown(~N[2026-02-04 07:00:00], 1, room: "Attic", here?: false)
 
-    defp list_of_two(server),
-      do: wish(server, :list, [], @loft, devices: [TestPuck.device(), @attic])
+    defp list_of_two(server, words \\ []),
+      do: wish(server, :list, words, @loft, devices: [TestPuck.device(), @attic])
   end
 
   describe "to take one away" do
@@ -3174,6 +3196,7 @@ defmodule Orac.AlarmsTest do
       room: nil,
       either_half?: false,
       until: [],
+      times: [],
       these: nil
     }
 

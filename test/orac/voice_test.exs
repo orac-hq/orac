@@ -1199,17 +1199,16 @@ defmodule Orac.VoiceTest do
     end
 
     @tag :capture_log
-    test "failure: when it only says that again, the person hears that Orac could not do it",
+    test "failure: when it only says that again, the app looks, and the person hears what is set",
          context do
-      for {said, words, hears} <- [
-            {"Wake me at seven", "Done, I'll wake you at seven.",
-             "Orac has set no alarm for seven."},
-            {"Set a timer for ten minutes", "Timer set.", "Orac could not answer that."}
-          ] do
-        hear(context, said)
-        for _twice <- 1..2, do: answers(asked(), words)
-        assert {said, heard()} == {said, {:trouble, hears}}
-      end
+      hear(context, "Wake me at seven")
+      for _twice <- 1..2, do: answers(asked(), "Done, I'll wake you at seven.")
+      assert heard() == {:says, "No alarm is set for seven."}
+
+      hear(context, "Set a timer for ten minutes")
+      for _twice <- 1..2, do: answers(asked(), "Timer set.")
+      gives_timers([])
+      assert heard() == {:says, "No timer is running."}
     end
 
     @tag :capture_log
@@ -1239,7 +1238,7 @@ defmodule Orac.VoiceTest do
       says_and_calls(asked(), "All done, sleep well!", [turns("ceiling", "power_on")])
       goes_on(context, "light.barn_ceiling")
       says_and_calls(asked(), "The alarm is set too.", [turns("ceiling", "power_on")])
-      assert heard() == {:says, "Ceiling on. Orac has set no alarm for seven."}
+      assert heard() == {:says, "Ceiling on. No alarm is set for seven."}
     end
 
     # A call for one of the two says nothing of the other one.
@@ -1264,7 +1263,7 @@ defmodule Orac.VoiceTest do
       calls(asked(), [timer_call("start", @ten_minutes)])
       takes_intent()
       answers(asked(), "Your alarm is set for seven too.")
-      assert heard() == {:trouble, "Timer set for ten minutes. Orac has set no alarm for seven."}
+      assert heard() == {:says, "Timer set for ten minutes. No alarm is set for seven."}
       assert Alarms.Server.book(context.alarms).alarms == []
     end
 
@@ -1275,8 +1274,9 @@ defmodule Orac.VoiceTest do
       {name, question} = search("How long does an egg take?")
       calls(asked(), [{name, Map.put(question, "more_to_answer", true)}])
       for _twice <- 1..2, do: answers(asked(), "Timer set.")
+      gives_timers([])
       finds(asked(), "Eight minutes.")
-      assert {:says, "Orac could not do all of that. Eight minutes." <> _source} = heard()
+      assert {:says, "No timer is running. Eight minutes." <> _source} = heard()
     end
 
     # Claude sees the forecast first, and it can make the call for the alarm after that.
@@ -1295,6 +1295,17 @@ defmodule Orac.VoiceTest do
       assert note =~ "make the call that is missing now"
       says_and_calls(claude, "It will rain.", [alarm_call("set", @seven)])
       assert heard() == {:says, "Alarm set for seven tomorrow morning. It will rain."}
+    end
+
+    # After the forecast, Claude mostly goes on until it has said something of that. Here, nobody asks it a third time.
+    @tag :capture_log
+    test "failure: when it only says it again after the forecast, the look at the alarms is the end",
+         context do
+      hear(context, "Will it rain tomorrow, and wake me at seven?")
+      calls(asked(), [{"weather", %{}}])
+      gives_weather()
+      for _twice <- 1..2, do: answers(asked(), "It will rain. I'll wake you at seven.")
+      assert heard() == {:says, "No alarm is set for seven."}
     end
 
     # Its reason is there already, and it says what Claude can ask the person.
@@ -1687,6 +1698,7 @@ defmodule Orac.VoiceTest do
       end
     end
 
+    @tag :capture_log
     test "failure: a timer that Claude only speaks of lets nothing ring again, with no Claude too",
          context do
       rings(context)
@@ -1694,7 +1706,8 @@ defmodule Orac.VoiceTest do
       for text <- ["Set a timer for ten minutes.", "Remind me in ten minutes to feed the cat."] do
         hear(context, text)
         for _twice <- 1..2, do: answers(asked(), "Timer set for ten minutes.")
-        assert {text, heard()} == {text, {:trouble, "Orac could not answer that."}}
+        gives_timers([])
+        assert {text, heard()} == {text, {:says, "No timer is running."}}
 
         hear(context, text)
         ends(asked(), {:error, :no_internet})
@@ -1769,6 +1782,41 @@ defmodule Orac.VoiceTest do
       hear(context, "Ten more")
       for _twice <- 1..2, do: answers(asked(), "Sleep well!")
       assert heard() == {:says, "The alarm may not be set."}
+    end
+
+    @tag :capture_log
+    test "failure: when they are away, nobody hears from Claude alone that one is set", context do
+      stop_supervised!(Alarms.Server)
+      hear(context, "Wake me at seven")
+      for _twice <- 1..2, do: answers(asked(), "Done, I'll wake you at seven.")
+      assert heard() == {:says, "The alarms do not answer now."}
+    end
+
+    # The person means the one that rings again, and the list has no word for a snooze that has gone.
+    @tag :capture_log
+    test "failure: when Claude only says that it is off, it does not ring again all the same",
+         context do
+      rings(context)
+      hear(context, "Snooze")
+      assert heard() == {:says, "It rings again in nine minutes."}
+      hear(context, "Turn off the alarm")
+      for _twice <- 1..2, do: answers(asked(), "The alarm is off now.")
+      assert heard() == {:says, "It does not ring again."}
+      assert Alarms.Server.book(context.alarms).alarms == []
+    end
+
+    @tag :capture_log
+    test "failure: with a look at the alarms beside these words, nobody hears them either",
+         context do
+      rings(context)
+      hear(context, "Snooze")
+      assert heard() == {:says, "It rings again in nine minutes."}
+      hear(context, "Turn off the alarm")
+      answers(asked(), "The alarm is off now.")
+      says_and_calls(asked(), "The alarm is off now.", [alarm_call("list")])
+      assert {:says, words} = heard()
+      assert words =~ ~r/ It does not ring again\.$/
+      refute words =~ "off now"
     end
 
     # The lamp shows by itself, and a ring that is missing does not.
@@ -2323,6 +2371,7 @@ defmodule Orac.VoiceTest do
         room: nil,
         either_half?: false,
         until: [],
+        times: [],
         these: nil
       }
 

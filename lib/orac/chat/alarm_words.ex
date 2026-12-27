@@ -197,7 +197,7 @@ defmodule Orac.Chat.AlarmWords do
   @spec sentences([Alarms.result()]) :: [String.t()]
   def sentences(results) do
     new = for {:set, alarm, _notes} <- results, do: alarm
-    runs = in_runs(results)
+    runs = results |> Enum.map(&without_the_others(&1, results)) |> in_runs()
 
     # "Wake me at seven every day this week" finds the one of each weekday on each of these days.
     for {run, number} <- Enum.with_index(runs, 1),
@@ -206,6 +206,12 @@ defmodule Orac.Chat.AlarmWords do
         uniq: true,
         do: sentence
   end
+
+  # Beside another sentence about alarms, nobody needs to hear which others are set.
+  defp without_the_others({:none_for, times, _alarms}, [_one, _another | _more]),
+    do: {:none_for, times, []}
+
+  defp without_the_others(result, _results), do: result
 
   # "No alarms this week" comes as one wish for each day, and the person wants to hear one sentence.
   defp in_runs(results) do
@@ -360,6 +366,9 @@ defmodule Orac.Chat.AlarmWords do
     words = "#{count(alarms)} alarms are set#{place}: #{in_a_row(each ++ more, "and")}."
     Enum.join([words | notes |> Enum.map(&of_one_device/1) |> Enum.uniq()], " ")
   end
+
+  defp sentence({:none_for, times, alarms}, _new),
+    do: "No alarm is set for #{Words.times(times, "or")}.#{others_are_set(alarms)}"
 
   defp sentence({kind, alarms, [], next}, _new) when kind in [:skipped, :no_alarm],
     do: no_alarm(alarms) <> next(next)
@@ -571,6 +580,12 @@ defmodule Orac.Chat.AlarmWords do
   defp are_set([]), do: ""
   defp are_set([alarm]), do: " The one for #{in_full(alarm)} is still set#{but(alarm)}."
   defp are_set(alarms), do: " #{count(alarms)} are still set."
+
+  # Behind "No alarm is set for seven", "Two are still set" could mean two for seven.
+  defp others_are_set([_one, _another | _more] = alarms),
+    do: " #{count(alarms)} others are still set."
+
+  defp others_are_set(alarms), do: are_set(alarms)
 
   defp still_set(others, alarm) do
     case Enum.map(others, &time_beside(&1, alarm)) do

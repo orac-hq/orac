@@ -37,6 +37,9 @@ defmodule Orac.Alarms do
   - `until`: for a new one, when its time is the one until which the person wants to sleep. It has each time of the day that they can
     mean, eg eight in the morning and in the evening for "I don't have to be up until eight". Right after a ring, that is about the
     alarm that has rung. For each other wish, it is empty.
+  - `times`: for a `:list`, the times of the clock at which something has to ring for this person, and for which nobody has set anything.
+    Each one is in minutes since midnight, and it has one number for each half of the day that they can mean. With none, or when an alarm
+    rings at each of them, they want to hear of all alarms.
   - `these`: the ids of alarms in other rooms, after a yes to a change of exactly these. Only the result `:elsewhere` gives them. Before
     that, it is `nil`.
   """
@@ -54,6 +57,7 @@ defmodule Orac.Alarms do
           room: String.t() | nil,
           either_half?: boolean(),
           until: [Time.t()],
+          times: [[minute :: 0..1439, ...]],
           these: [id :: String.t(), ...] | nil
         }
 
@@ -98,6 +102,7 @@ defmodule Orac.Alarms do
     day. The `other` one is what is left of it. The day that it has lost is in so many `days`. With `nil`, it rings on all the days that
     it still has. The other one can also be one that rings once, on a day that the person did not name.
   - `{:alarms, alarms, notes}`: these are set. Where a voice device has a note, it comes with the first alarm there.
+  - `{:none_for, times, alarms}`: no alarm of the house rings at any of these `times` of the wish. These are set where the person is.
   - `{:skipped, alarms, others, next}`: these do not ring on one day. Each one is here as it would have been on that day. The `others` still
     ring then. `{:no_alarm, alarms, others, next}` is the same, and nothing has changed, because it was so already.
   - `{:cancelled, alarms, next, elsewhere}`: `next` is the one that rings next there, else the next one of the person. With none of these,
@@ -124,6 +129,7 @@ defmodule Orac.Alarms do
           | {:changed, shown(), before :: shown(), [note()]}
           | {:moved, shown(), other :: shown(), days :: integer() | nil, [note()]}
           | {:alarms, [shown(), ...], [{note(), shown()}]}
+          | {:none_for, times :: [[0..1439, ...], ...], [shown()]}
           | {:skipped | :no_alarm, [shown(), ...], others :: [shown()], next :: shown() | nil}
           | {:cancelled, [shown(), ...], next :: shown() | nil, elsewhere :: non_neg_integer()}
           | {:snoozed, seconds :: pos_integer(), room :: String.t() | nil, [note()]}
@@ -366,6 +372,19 @@ defmodule Orac.Alarms do
     end
   end
 
+  defp do_it(%{do: :list, times: [_ | _] = times} = wish, home) do
+    rings_then? = fn time -> Enum.any?(home.alarms, &(minute(&1, home) in time)) end
+
+    case Enum.reject(times, rings_then?) do
+      [] ->
+        do_it(%{wish | times: []}, home)
+
+      none_then ->
+        here = Enum.filter(home.alarms, &Home.here?(&1, home))
+        {:none_for, none_then, Home.shown(here, home)}
+    end
+  end
+
   defp do_it(_the_others_need_one, %{alarms: []}), do: :none
 
   # One alarm says it for each other one on its device.
@@ -396,6 +415,11 @@ defmodule Orac.Alarms do
 
   # "All my alarms for seven" can still be only one.
   defp do_it(%{do: :cancel_all} = wish, home), do: cancel(wish, home)
+
+  defp minute(alarm, home) do
+    time = Spoken.time(alarm, home)
+    time.hour * 60 + time.minute
+  end
 
   # One that does not repeat has no days to name.
   defp on_its_days(%{each: :all} = wish, %{rings: {:each, days, _time}}), do: %{wish | each: days}

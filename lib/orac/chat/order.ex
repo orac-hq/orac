@@ -495,17 +495,13 @@ defmodule Orac.Chat.Order do
 
   defp minutes(times), do: for(time <- times, do: time.hour * 60 + time.minute)
 
-  @doc """
-  The minutes of the day that this call gives an alarm. With "at nine on Friday" as an exception, one call is for two of them. A snooze or
-  a timer has no time of the clock.
-  """
-  @spec rings_at(Call.t()) :: [0..1439]
-  def rings_at(%{act: :alarm, alarm: %{time: time, but: but}}) do
+  # With "at nine on Friday" as an exception, one call is for two times.
+  defp rings_at(%{act: :alarm, alarm: %{time: time, but: but}}) do
     times = [time | for({_day, time} <- but, do: time)]
     minutes(for %Time{} = time <- times, do: time)
   end
 
-  def rings_at(_timer), do: []
+  defp rings_at(_timer), do: []
 
   defp changes(called),
     do: Enum.filter(called, &(&1.act in [:alarm, :timer] and Call.out_of_sight?(&1)))

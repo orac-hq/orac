@@ -302,6 +302,25 @@ defmodule Orac.Chat.AlarmWordsTest do
         do: assert({result, says(result)} == {result, words})
   end
 
+  # Behind another sentence about alarms, nobody needs to hear which other ones are set.
+  test "failure: a time at which nothing rings comes with what is set there, unless the person hears more" do
+    [eight, nine] = [alarm(1, ~T[08:00:00]), alarm(1, ~T[09:00:00])]
+    {seven, half_past_eight} = {[420, 1140], [510]}
+
+    for {results, words} <- [
+          {[{:none_for, [seven], []}], "No alarm is set for seven."},
+          {[{:none_for, [seven, half_past_eight], []}],
+           "No alarm is set for seven or half past eight in the morning."},
+          {[{:none_for, [seven], [eight]}],
+           "No alarm is set for seven. The one for eight tomorrow morning is still set."},
+          {[{:none_for, [seven], [eight, nine]}],
+           "No alarm is set for seven. Two others are still set."},
+          {[{:set, eight, []}, {:none_for, [seven], [eight]}],
+           "Alarm set for eight tomorrow morning. No alarm is set for seven."}
+        ],
+        do: assert({results, Enum.join(AlarmWords.sentences(results), " ")} == {results, words})
+  end
+
   # "Change tomorrow's alarm to eight" can get the one of Saturday, when there is no other one.
   test "success: one that gets another day has both, so a person hears which one is gone" do
     [eight, nine] = [alarm(1, ~T[08:00:00]), alarm(4, ~T[09:00:00])]
@@ -1198,6 +1217,7 @@ defmodule Orac.Chat.AlarmWordsTest do
     room: nil,
     either_half?: false,
     until: [],
+    times: [],
     these: nil
   }
 
