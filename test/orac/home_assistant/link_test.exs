@@ -958,6 +958,9 @@ defmodule Orac.HomeAssistant.LinkTest do
       end)
     end
 
+    # The log is one for all tests, and others write into it that nobody has signed in. So these two have a trouble of their own.
+    @no_login {:error, "no login in the test of the link"}
+
     # The link asks for one before it knocks, and again when Home Assistant wants it.
     test "failure: when somebody takes the login away between the two, the log says so once" do
       test = self()
@@ -966,7 +969,7 @@ defmodule Orac.HomeAssistant.LinkTest do
       token = fn ->
         send(test, :read_the_token)
         :counters.add(tokens, 1, 1)
-        if :counters.get(tokens, 1) == 1, do: {:ok, Server.token()}, else: {:error, :no_token}
+        if :counters.get(tokens, 1) == 1, do: {:ok, Server.token()}, else: @no_login
       end
 
       log =
@@ -975,7 +978,7 @@ defmodule Orac.HomeAssistant.LinkTest do
           for _try <- 1..4, do: assert_receive(:read_the_token)
         end)
 
-      assert [_before, _after] = String.split(log, "nobody has signed in there")
+      assert [_before, _after] = String.split(log, "no login in the test of the link")
       refute log =~ "it stopped answering"
     end
 
@@ -987,14 +990,14 @@ defmodule Orac.HomeAssistant.LinkTest do
           connect(
             token: fn ->
               send(test, :read_the_token)
-              {:error, :no_token}
+              @no_login
             end
           )
 
           for _try <- 1..3, do: assert_receive(:read_the_token)
         end)
 
-      assert [_before, _after] = String.split(log, "nobody has signed in there")
+      assert [_before, _after] = String.split(log, "no login in the test of the link")
     end
   end
 
