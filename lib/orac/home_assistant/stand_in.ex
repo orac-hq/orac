@@ -584,7 +584,7 @@ defmodule Orac.HomeAssistant.StandIn do
       activity != nil and starts?(state, entity, activity) -> {:at_its_end, activity}
       no_field?(state, action) -> {0, {:refused, action, "No text input field is focused"}}
       one_at_a_time?(state, action) -> {state.key_time * keys_in(action), {:done, action}}
-      light?(action) -> {:lit_after, state.light_time}
+      OnOff.of_light?(action.service) -> {:lit_after, state.light_time}
       String.ends_with?(service, @services) -> {0, {:done, action}}
       true -> {0, {:refused, action, :unknown_service}}
     end
@@ -609,8 +609,6 @@ defmodule Orac.HomeAssistant.StandIn do
     do: state.reports[sensor(state, remote)].state != "on"
 
   defp no_field?(_state, _another_action), do: false
-
-  defp light?(%{service: service}), do: String.starts_with?(service, ["light.", "switch."])
 
   # A Roku takes a text one letter at a time, and each key before it.
   defp keys_in(%{data: %{command: %TypedText{text: "Lit_" <> letters, deletes: deletes}}}),

@@ -104,12 +104,16 @@ defmodule Orac.House.OnOff do
   @type result ::
           {:ok, [Orac.HomeAssistant.action()], Wanted.t()} | {:error, House.refusal()}
 
-  # The first words of the entities that only go on and off, and that open nothing.
+  # The first words of the entities that only go on and off, and that open nothing. Their actions begin with the same ones.
   @kinds ~w(light. switch.)
 
   @power Key.power()
   @levels Key.level()
   @blocks [:brightness, :colours]
+
+  @doc "Whether this entity or this action is one of a light or a plug, eg `\"light.porch\"` or `\"switch.turn_on\"`."
+  @spec of_light?(String.t()) :: boolean()
+  def of_light?(name), do: String.starts_with?(name, @kinds)
 
   @doc """
   Everything among these devices that goes on and off. The devices are those of the whole house, because a group can have
@@ -137,7 +141,7 @@ defmodule Orac.House.OnOff do
 
   defp single?(%{entities: entities, type: type} = device) do
     entities != [] and "power" in type.can and not Appliance.one?(device) and
-      Enum.all?(entities, &String.starts_with?(&1, @kinds))
+      Enum.all?(entities, &of_light?/1)
   end
 
   defp single(device) do
@@ -529,9 +533,7 @@ defmodule Orac.House.OnOff do
   def on_since(moments, entity, %{state: "off"}), do: Map.delete(moments, entity)
 
   def on_since(moments, entity, %{state: "on", since: %DateTime{} = since}) do
-    if String.starts_with?(entity, @kinds),
-      do: Map.put_new(moments, entity, since),
-      else: moments
+    if of_light?(entity), do: Map.put_new(moments, entity, since), else: moments
   end
 
   def on_since(moments, _entity, _report), do: moments

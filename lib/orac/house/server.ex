@@ -34,7 +34,7 @@ defmodule Orac.House.Server do
 
   alias Orac.{Clock, Files}
   alias Orac.HomeAssistant.Allowed
-  alias Orac.House.{Camera, Key, Keyboard, Light, Line, Plan, Since, State}
+  alias Orac.House.{Camera, Key, Keyboard, Light, Line, OnOff, Plan, Since, State}
 
   # In milliseconds. Most of these times come from measurements on real devices, with some room for slower ones.
   #
@@ -511,7 +511,7 @@ defmodule Orac.House.Server do
 
   # Most devices get their keys at once. So the same action can be out more than once.
   defp answer(state, action, result) do
-    if light?(action) do
+    if OnOff.of_light?(action.service) do
       answer_of_light(state, action, result)
     else
       case {List.keytake(state.out, action, 0), one_at_a_time?(state, action)} do
@@ -595,7 +595,7 @@ defmodule Orac.House.Server do
   defp press(state, [], house, asker), do: state |> settle(house) |> say_taken(asker)
 
   defp press(state, [action | others] = actions, house, asker) do
-    if light?(action),
+    if OnOff.of_light?(action.service),
       do: perform(state, actions, house, asker),
       else: state |> perform([action], house, asker) |> send_all(others, :nobody)
   end
@@ -648,7 +648,7 @@ defmodule Orac.House.Server do
 
   defp send_out(state, action, asker) do
     cond do
-      light?(action) ->
+      OnOff.of_light?(action.service) ->
         send_to_light(state, action, asker)
 
       one_at_a_time?(state, action) and not wakes?(state, action, asker) ->
@@ -659,8 +659,6 @@ defmodule Orac.House.Server do
         send_action(%{state | out: state.out ++ [{action, asker}]}, action)
     end
   end
-
-  defp light?(%{service: service}), do: String.starts_with?(service, ["light.", "switch."])
 
   defp send_to_light(state, %{entity: entity} = action, asker) do
     case state.lights do
