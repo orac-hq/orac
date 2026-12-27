@@ -21,7 +21,7 @@ In a new Home Assistant, most things have no area yet. Orac lists them at the en
 
 The arrow beside the question leaves a thing for later. A push beside the card ends the questions, and `Not set up yet` brings back the rest. Was a room wrong? Give the thing another area in Home Assistant, and Orac follows.
 
-A room with nothing to push says "Garage is not set up yet.", eg when it has only a gate.
+A room with nothing for Orac says "Garage is not set up yet.", eg when it has only a gate.
 
 Do you have very many things with no area? On a computer, Home Assistant gives an area to many at once:
 
@@ -86,7 +86,7 @@ On a computer, the keyboard works too. On a remote, the arrows, Enter (`OK`), Es
 
 ## Cameras
 
-[Orac's app for the iPhone and the iPad](https://github.com/builtwith-orac/orac/blob/main/native/apple/Orac/README.md) also shows your cameras. It is not in the App Store yet. A camera opens only on a phone or a tablet that an administrator has trusted, and only after a look at your face. A browser never shows the picture, and neither does the app on a Mac. This part is new, and we have tried it with only one kind of camera so far.
+[Orac's app for the iPhone and the iPad](https://github.com/builtwith-orac/orac/blob/main/native/apple/Orac/README.md) also shows your cameras. It is not in the App Store yet. A camera opens only on a phone or a tablet that an administrator has trusted, and only after a look at your face. In a browser, and in the app on a Mac, everybody at home sees only its name, and never its picture. This part is new, and we have tried it with only one kind of camera so far.
 
 1. Add the camera to Home Assistant, give it the area of its room, and look there if its picture comes.
 2. Put it into Orac, which takes no camera by itself. Open the page `Files`, as above, push the name of the room, then `New camera`, and then `Save`. A room with nothing in it yet is at the bottom of that page. You can change the name of the camera before you save.

@@ -254,7 +254,7 @@ type: camera
 entity: camera.front_door
 ```
 
-Only Orac's app shows the picture, and only on a phone that this house trusts. In a browser, the room has no tile for the camera. Claude, Siri and a voice device do not know that it is there.
+Only Orac's app shows the picture, and only on a phone that this house trusts. In a browser, the tile of the camera says `Only in the iPhone app`, and nobody can push it. Claude, Siri and a voice device do not know that it is there.
 
 One camera can have several entities in Home Assistant, eg one for a sharp picture and one for a small one. Write a file only for the one that you want to see. After `New camera`, the text names one of them, usually the sharp one, and the others stand below it behind a `#`. To see another one, write that one into the line `entity`. One that is disabled in Home Assistant does not stand there.
 
