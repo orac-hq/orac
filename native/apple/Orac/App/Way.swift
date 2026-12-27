@@ -258,24 +258,20 @@ extension Way {
     guard !Task.isCancelled else { return }
 
     (found, isClosed) = round
-    openByItself()
+    if let house = opensByItself { open(house) }
   }
 
-  /// A person who has chosen a house or an address stays there. And nobody gets
-  /// another house while they use this one, eg while Orac starts again, or while the
-  /// app looks for the house of a link.
-  private func openByItself() {
-    if isChoosing || !needsPage { return }
-    if let house {
-      if let same = found.first(where: { $0.id == house.id }) {
-        // At its old address, the page comes by itself.
-        if same.address != house.address { open(same) }
-      } else if isArriving, let other = mine.first {
-        open(other)
-      }
-    } else if pages.stage == .nowhere, found.count == 1 {
-      open(found[0])
+  /// The house that has answered and that opens with no push. A person who has chosen a
+  /// house or an address stays there. And nobody gets another house while they use this
+  /// one, eg while Orac starts again, or while the app looks for the house of a link.
+  private var opensByItself: House? {
+    if isChoosing || !needsPage { return nil }
+    guard let house else { return pages.stage == .nowhere && found.count == 1 ? found[0] : nil }
+    guard let same = found.first(where: { $0.id == house.id }) else {
+      return isArriving ? mine.first : nil
     }
+    // At its old address, the page comes by itself.
+    return same.address == house.address ? nil : same
   }
 }
 
