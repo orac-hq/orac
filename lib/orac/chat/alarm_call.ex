@@ -38,7 +38,7 @@ defmodule Orac.Chat.AlarmCall do
          {:ok, from} <- one_day(input["first_day"]),
          {:ok, but} <- but(input["except"]),
          {:ok, only} <- only(input["only"]) do
-      with_exceptions(%{
+      %{
         do: what,
         time: time,
         old_time: old_time,
@@ -52,7 +52,9 @@ defmodule Orac.Chat.AlarmCall do
         room: room,
         either_half?: false,
         these: nil
-      })
+      }
+      |> with_nothing_new()
+      |> with_exceptions()
     end
   end
 
@@ -218,6 +220,20 @@ defmodule Orac.Chat.AlarmCall do
 
   # ---- Whether it is enough, and whether all of it means something
 
+  # What goes away gets no new time and no new day. So the old ones say which one it is, also for "all my alarms for seven". If they got
+  # lost, each alarm would go.
+  defp with_nothing_new(%{do: what} = wish) when what in [:cancel, :cancel_all] do
+    %{
+      wish
+      | time: wish.time || wish.old_time,
+        old_time: nil,
+        day: wish.day || wish.old_day,
+        old_day: nil
+    }
+  end
+
+  defp with_nothing_new(wish), do: wish
+
   defp with_exceptions(%{from: nil, but: []} = wish), do: whole(wish)
 
   # Only one that repeats has days that can be different.
@@ -265,9 +281,8 @@ defmodule Orac.Chat.AlarmCall do
   defp only_days(_one_with_a_new_time), do: :ok
 
   # "For good" says that it goes on with no end, and so does a first day.
-  defp with_no_end(%{do: what, from: nil} = wish)
-       when what in [:cancel, :cancel_all] and (wish.day == :all or wish.old_day == :all),
-       do: %{wish | from: :today}
+  defp with_no_end(%{do: what, from: nil, day: :all} = wish) when what in [:cancel, :cancel_all],
+    do: %{wish | from: :today}
 
   defp with_no_end(wish), do: wish
 
@@ -341,10 +356,6 @@ defmodule Orac.Chat.AlarmCall do
        do:
          {:error,
           "You gave the same time twice. `time` is the new one, and `old_time` is the one that the alarm has now."}
-
-  # The one that a person wants to lose has only one time and one day.
-  defp whole(%{do: :cancel} = wish),
-    do: {:ok, %{wish | time: wish.time || wish.old_time, day: wish.day || wish.old_day}}
 
   defp whole(wish), do: {:ok, wish}
 end

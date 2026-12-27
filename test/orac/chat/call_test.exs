@@ -524,16 +524,32 @@ defmodule Orac.Chat.CallTest do
              %{do: :set, time: ~T[08:00:00], each: [5]}},
             {%{"do" => "cancel", "day" => "tomorrow", "every" => ["monday", "friday"]},
              %{do: :cancel, day: :tomorrow, each: [1, 5]}},
-            {%{"do" => "cancel", "old_time" => "07:00"},
-             %{do: :cancel, time: ~T[07:00:00], old_time: ~T[07:00:00]}},
-            {%{"do" => "cancel", "old_day" => "today"},
-             %{do: :cancel, day: :today, old_day: :today}},
             {%{"do" => "snooze", "minutes" => 5}, %{do: :snooze, minutes: 5}},
             {%{"do" => "cancel_all"}, %{do: :cancel_all}},
             {%{"do" => "list"}, %{do: :list}}
           ] do
         assert %{act: :alarm, room: nil, alarm: alarm} = read("alarm", input, rooms)
         assert {input, alarm} == {input, Map.merge(@nothing, wish)}
+      end
+    end
+
+    # "Cancel all my alarms for seven." When its time gets lost, each other alarm goes too.
+    test "success: for what goes, the old time and the old day say which one it is" do
+      tomorrow = %{"day" => "tomorrow", "each_week" => false}
+
+      for {what, wish} <- [{"cancel", :cancel}, {"cancel_all", :cancel_all}],
+          {input, words} <- [
+            {%{"old_time" => "07:00"}, %{time: ~T[07:00:00]}},
+            {%{"old_day" => "friday"}, %{day: 5}},
+            {%{"old_time" => "07:00", "old_day" => "today"}, %{time: ~T[07:00:00], day: :today}},
+            {%{"time" => "07:00", "old_time" => "08:00"}, %{time: ~T[07:00:00]}},
+            {%{"old_time" => "07:00", "except" => [tomorrow]},
+             %{time: ~T[07:00:00], each: :all, but: [tomorrow: nil]}}
+          ] do
+        assert %{act: :alarm, alarm: alarm} = read("alarm", Map.put(input, "do", what), [])
+
+        assert {what, input, alarm} ==
+                 {what, input, @nothing |> Map.merge(words) |> Map.put(:do, wish)}
       end
     end
 
