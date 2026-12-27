@@ -1087,8 +1087,10 @@ body {
     gap: 0.375rem;
   }
 
-  /* With a long name and a word below it, a tile is a little higher than the others. */
-  .things .tile {
+  /* With a long name and a word below it, a tile is a little higher than the others. Among the rooms, only one with such a word can
+     be higher. */
+  .things .tile,
+  .tiles > .tile:has(> .says) {
     padding-block: 0.25rem;
   }
 
