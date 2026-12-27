@@ -1045,11 +1045,20 @@ defmodule Orac.House.OnOffTest do
       assert device(give_up(on, "light.barn_reading_lamp"), @lamp).chosen == [:colour_warm]
     end
 
+    # At night, a lamp that is off stays off beside one that is on.
     test "success: in a group, it goes to the lights that are on and have it, or else to all that have it" do
-      ceiling_on = barn_with(%{"light.barn_ceiling" => %{}})
+      {ceiling, lamp} = {"light.barn_ceiling", "light.barn_reading_lamp"}
+      has_it = %{"supported_color_modes" => ["xy"]}
+      all_off = barn_with(%{}, %{ceiling => switched(ceiling, "off", has_it)})
 
-      assert sent(ceiling_on, @lights, :colour_green) ==
-               [{"light.barn_reading_lamp", "turn_on", %{hs_color: [120, 100]}}]
+      for {state, lights} <- [
+            {barn_with(%{ceiling => has_it}), [ceiling]},
+            {barn_with(%{ceiling => %{}}), [lamp]},
+            {all_off, [ceiling, lamp]}
+          ] do
+        green = for light <- lights, do: {light, "turn_on", %{hs_color: [120, 100]}}
+        assert sent(state, @lights, :colour_green) == green
+      end
     end
 
     test "success: a group has a colour while all its lights that are on have the same one" do
