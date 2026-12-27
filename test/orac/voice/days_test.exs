@@ -3,15 +3,12 @@ defmodule Orac.Voice.DaysTest do
   use ExUnit.Case, async: false
 
   import ExUnit.CaptureLog
+  import Orac.TestVariables
 
   alias Orac.SupervisorServer
   alias Orac.Voice.OldSounds
 
-  setup do
-    before = System.get_env("ORAC_VOICE_DAYS")
-    on_exit(fn -> System.put_env(%{"ORAC_VOICE_DAYS" => before}) end)
-    System.delete_env("ORAC_VOICE_DAYS")
-  end
+  setup do: set_variables(%{"ORAC_VOICE_DAYS" => nil})
 
   test "success: it is the number on the page of the app in Home Assistant" do
     SupervisorServer.use_for_test(%{settings: %{voice_days: 7}})

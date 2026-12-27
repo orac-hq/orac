@@ -2,6 +2,8 @@ defmodule OracWeb.SettingsTest do
   # Some settings come from variables of the whole system.
   use ExUnit.Case, async: false
 
+  import Orac.TestVariables
+
   # A person at home can run the app with the settings for development, so they have to be as safe as the others. No other
   # test sees them.
   for env <- [:dev, :test, :prod], door <- [OracWeb.Endpoint, OracWeb.Sidebar] do
@@ -26,7 +28,7 @@ defmodule OracWeb.SettingsTest do
          "https://house.example.org/api"}
       ] do
     test "success: with #{address}, Orac signs in there and talks to its API" do
-      settings = with_variable("HOME_ASSISTANT", unquote(address), fn -> settings(:prod) end)
+      settings = settings(:prod, %{"HOME_ASSISTANT" => unquote(address)})
 
       assert settings[:sign_in] == String.trim_trailing(unquote(address), "/")
 
@@ -41,13 +43,13 @@ defmodule OracWeb.SettingsTest do
   for address <- ["homeassistant.local:8123", "ws://homeassistant.local/api/websocket", ""] do
     test "failure: #{inspect(address)} is no address of Home Assistant, and Orac says so" do
       assert_raise RuntimeError, ~r"like http://homeassistant.local:8123", fn ->
-        with_variable("HOME_ASSISTANT", unquote(address), fn -> settings(:prod) end)
+        settings(:prod, %{"HOME_ASSISTANT" => unquote(address)})
       end
     end
   end
 
   test "success: as an app of Home Assistant, Orac needs no address and no sign-in" do
-    settings = with_variable("SUPERVISOR_TOKEN", "a-token", fn -> settings(:prod) end)
+    settings = settings(:prod, %{"SUPERVISOR_TOKEN" => "a-token"})
 
     assert {Orac.HomeAssistant.Link, options} = settings[:home_assistant]
     assert options[:url] == "ws://supervisor/core/websocket"
@@ -60,23 +62,24 @@ defmodule OracWeb.SettingsTest do
   end
 
   test "success: the files of the house are where ORAC_CONFIG says, also with no Home Assistant" do
-    settings = with_variable("ORAC_CONFIG", "/some/place", fn -> settings(:prod) end)
+    settings = settings(:prod, %{"ORAC_CONFIG" => "/some/place"})
 
     assert settings[:files] == "/some/place"
     assert settings[:home_assistant] == {Orac.HomeAssistant.StandIn, []}
   end
 
   test "success: ORAC_CONFIG can start with the sign for a person's own folder" do
-    settings = with_variable("ORAC_CONFIG", "~/my-house", fn -> settings(:prod) end)
+    settings = settings(:prod, %{"ORAC_CONFIG" => "~/my-house"})
 
     assert settings[:files] == Path.join(System.user_home!(), "my-house")
   end
 
   test "success: with a real Home Assistant, the files are in the folder of Orac's own data" do
     settings =
-      with_variable("ORAC_DATA", "/some/data", fn ->
-        with_variable("HOME_ASSISTANT", "http://homeassistant.local", fn -> settings(:prod) end)
-      end)
+      settings(:prod, %{
+        "ORAC_DATA" => "/some/data",
+        "HOME_ASSISTANT" => "http://homeassistant.local"
+      })
 
     assert settings[:data] == "/some/data"
     assert settings[:files] == "/some/data/config"
@@ -91,14 +94,9 @@ defmodule OracWeb.SettingsTest do
     refute Keyword.has_key?(settings, :voice)
   end
 
-  defp with_variable(name, value, function) do
-    System.put_env(name, value)
-    function.()
-  after
-    System.delete_env(name)
-  end
+  defp settings(env, variables \\ %{}) do
+    set_variables(variables)
 
-  defp settings(env) do
     ["config/config.exs", "config/runtime.exs"]
     |> Enum.map(&Config.Reader.read!(&1, env: env))
     |> Enum.reduce(&Config.Reader.merge(&2, &1))

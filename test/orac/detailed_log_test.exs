@@ -3,22 +3,17 @@ defmodule Orac.DetailedLogTest do
   use ExUnit.Case, async: false
 
   import ExUnit.CaptureLog
+  import Orac.TestVariables
 
   alias Orac.{DetailedLog, SupervisorServer}
 
   @variable "ORAC_DETAILED_LOG"
 
   setup do
-    before = {Logger.level(), System.get_env(@variable)}
-    System.delete_env(@variable)
-
-    on_exit(fn ->
-      {level, value} = before
-      Logger.configure(level: level)
-      System.put_env(%{@variable => value})
-    end)
-
+    level = Logger.level()
+    on_exit(fn -> Logger.configure(level: level) end)
     Logger.configure(level: :info)
+    set_variables(%{@variable => nil})
   end
 
   describe "inside Home Assistant OS" do

@@ -2,6 +2,8 @@ defmodule Orac.Claude.ModelTest do
   # The link to Claude is a setting of the whole app, and so is the Claude for the voice.
   use ExUnit.Case, async: false
 
+  import Orac.TestVariables
+
   alias Orac.Chat
 
   @behaviour Orac.Claude
@@ -18,15 +20,9 @@ defmodule Orac.Claude.ModelTest do
 
   setup do
     link = Application.fetch_env!(:orac, :claude)
-    voice = System.get_env("ORAC_VOICE_MODEL")
-
-    on_exit(fn ->
-      Application.put_env(:orac, :claude, link)
-      System.put_env(%{"ORAC_VOICE_MODEL" => voice})
-    end)
-
+    on_exit(fn -> Application.put_env(:orac, :claude, link) end)
     Application.put_env(:orac, :claude, {__MODULE__, test: self()})
-    System.put_env("ORAC_VOICE_MODEL", "sonnet")
+    set_variables(%{"ORAC_VOICE_MODEL" => "sonnet"})
   end
 
   test "success: the choice for the voice counts there, and changes nothing for a page",

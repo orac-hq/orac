@@ -7,6 +7,7 @@ defmodule Orac.SupervisorServer do
   """
   @behaviour Plug
 
+  import Orac.TestVariables
   import Plug.Conn
 
   @token "a-token-of-the-supervisor"
@@ -28,13 +29,8 @@ defmodule Orac.SupervisorServer do
       numbers: Map.get(about, :numbers, [free])
     )
 
-    System.put_env("SUPERVISOR_TOKEN", token)
-
-    ExUnit.Callbacks.on_exit(fn ->
-      Application.delete_env(:orac, :supervisor)
-      System.delete_env("SUPERVISOR_TOKEN")
-    end)
-
+    ExUnit.Callbacks.on_exit(fn -> Application.delete_env(:orac, :supervisor) end)
+    set_variables(%{"SUPERVISOR_TOKEN" => token})
     free
   end
 

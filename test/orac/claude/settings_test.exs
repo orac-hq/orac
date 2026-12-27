@@ -3,16 +3,17 @@ defmodule Orac.Claude.SettingsTest do
   use ExUnit.Case, async: false
 
   import ExUnit.CaptureLog
+  import Orac.TestVariables
 
   alias Orac.Claude.{Api, Key, Limit, Model, Prices, Spending}
   alias Orac.{ClaudeServer, SupervisorServer}
 
-  @variables ~w(ORAC_CLAUDE_KEY ORAC_CLAUDE_LIMIT ORAC_VOICE_MODEL)
-
   setup do
-    before = Map.new(@variables, &{&1, System.get_env(&1)})
-    on_exit(fn -> System.put_env(before) end)
-    Enum.each(@variables, &System.delete_env/1)
+    set_variables(%{
+      "ORAC_CLAUDE_KEY" => nil,
+      "ORAC_CLAUDE_LIMIT" => nil,
+      "ORAC_VOICE_MODEL" => nil
+    })
   end
 
   describe "inside Home Assistant OS" do
