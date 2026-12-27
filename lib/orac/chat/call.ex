@@ -12,7 +12,7 @@ defmodule Orac.Chat.Call do
 
   alias Orac.{Alarms, Timers}
   alias Orac.Chat.{AlarmCall, Tomorrow}
-  alias Orac.House.{Device, Key, Room, Tile, TypedText}
+  alias Orac.House.{Device, Key, Room, State, Tile, TypedText}
 
   @enforce_keys [:id, :act]
   defstruct [
@@ -91,7 +91,7 @@ defmodule Orac.Chat.Call do
   @type person :: {medium(), room_id :: String.t() | nil}
 
   # One call has so many keys at most. A person who holds a key for louder gets as far with it.
-  @most_keys 10
+  @most_keys State.repeats(:volume_up) + 1
 
   # In characters. A whole question has some hundred of them.
   @longest_question 1_000
