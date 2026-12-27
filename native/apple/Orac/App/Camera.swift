@@ -149,22 +149,22 @@ final class Camera {
     let answer: String?
     let error: String?
 
-    init?(_ line: String) {
+    /// It is `nil` for an empty line, and it throws when Orac says no.
+    init?(_ line: String) throws {
       guard let said = try? JSONDecoder().decode(Self.self, from: Data(line.utf8)) else {
         return nil
       }
-      self = said
+      switch said.error {
+      case nil: self = said
+      case "number": throw TooLate()
+      case "phone", "signature": throw Trouble.notTrusted
+      case _: throw Trouble.noAnswer
+      }
     }
   }
 
   private func hear(_ line: String, for picture: LivePicture) throws {
-    guard let said = Line(line) else { return }
-    switch said.error {
-    case nil: break
-    case "number": throw TooLate()
-    case "phone", "signature": throw Trouble.notTrusted
-    case _: throw Trouble.noAnswer
-    }
+    guard let said = try Line(line) else { return }
     if let alert = said.alert.flatMap(Key.State.init) { self.alert = alert }
     if said.answer != nil { expect(.noPicture) }
     picture.hear(line)
@@ -241,7 +241,7 @@ final class Camera {
     let order = try await order("alert-\(turn.rawValue)", turn)
     let signed = try SignedOrder(order, in: house.id, key: key)
     for try await line in try await Door.lines(after: signed, in: house) {
-      if let now = Line(line)?.alert.flatMap(Key.State.init) { return now }
+      if let now = try Line(line)?.alert.flatMap(Key.State.init) { return now }
     }
     throw Trouble.noAnswer
   }

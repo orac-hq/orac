@@ -378,6 +378,17 @@ final class CameraTests: XCTestCase {
     try await until("the alert is on") { camera.alert == .on }
   }
 
+  func testANoToThePushOfTheAlertCountsAtOnce() async throws {
+    let home = try await home(Self.alertIsOn, Self.answer)
+    let camera = look(in: home)
+    try await untilAnswered(camera)
+    home.orac.answer("/app/push", Self.signs("alert-off"))
+    // The line stays open.
+    home.orac.answer("/app/answer", .lines([#"{"error": "signature"}"#]))
+    camera.pushAlert()
+    try await until("the person sees it") { camera.alert == .failed }
+  }
+
   func testThePushAfterAFailureWantsTheSameAgain() async throws {
     let home = try await home(Self.alertIsOn, Self.answer)
     let camera = look(in: home)
