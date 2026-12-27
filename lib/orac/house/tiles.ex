@@ -123,7 +123,7 @@ defmodule Orac.House.Tiles do
   there, and not only a lamp.
   """
   @spec all(Place.t(), [Appliance.t()], [OnOff.t()], rooms :: [Plan.t()]) :: [t()]
-  def all(place, things, on_off \\ [], rooms \\ []) do
+  def all(place, things, on_off, rooms) do
     here = Enum.filter(things, &(&1.device.folder == place.id))
     others = &others(&1, on_off, rooms)
     {by_hub, by_steps} = Enum.split_with(place.activities, & &1.hub)

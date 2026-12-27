@@ -188,14 +188,6 @@ defmodule Orac.House.Key do
   @spec repeats?(t()) :: boolean()
   def repeats?(key), do: key in @repeating
 
-  @doc "The key with this name, eg from the parameters of an event."
-  @spec parse(String.t()) :: {:ok, t()} | {:error, :no_such_key}
-  for key <- Keyword.keys(@keys) do
-    def parse(unquote(Atom.to_string(key))), do: {:ok, unquote(key)}
-  end
-
-  def parse(_name), do: {:error, :no_such_key}
-
   @doc """
   A key as the log has it, eg `":volume_up"`. The log does not say which number it was, because a person can type a PIN.
 
