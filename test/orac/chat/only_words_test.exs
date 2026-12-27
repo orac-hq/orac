@@ -236,6 +236,7 @@ defmodule Orac.Chat.OnlyWordsTest do
     test "failure: so is the answer to a question of Claude about one" do
       for {first, question, said} <- [
             {"Wake me", "At what time?", "At seven"},
+            {"Wake me", "At what time?", "At midday"},
             {"Good night", "Good night. Shall I wake you tomorrow?", "At seven"},
             {"I am tired", "Shall I wake you at seven?", "Yes, please"}
           ] do

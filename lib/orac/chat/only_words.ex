@@ -56,8 +56,8 @@ defmodule Orac.Chat.OnlyWords do
   @as_it_was ~r/\b(?:stays?|still|unchanged|as (?:it|they) (?:is|was|are|were))\b/
 
   # "The small one" has no number.
-  @day_or_time "(?!1\\b)\\d+|(?:at|for|to|in) 1|1 (?:hour|minute|oclock)|half|quarter|noon|midnight|hours?|minutes?|seconds?|" <>
-                 "today|tonight|tomorrow|mornings?|afternoons?|evenings?|nights?|weekdays?|weekends?|" <>
+  @day_or_time "(?!1\\b)\\d+|(?:at|for|to|in) 1|1 (?:hour|minute|oclock)|half|quarter|noon|midday|midnight|hours?|minutes?|" <>
+                 "seconds?|today|tonight|tomorrow|mornings?|afternoons?|evenings?|nights?|weekdays?|weekends?|" <>
                  "(?:mon|tues|wednes|thurs|fri|satur|sun)days?"
   @a_time ~r/\b(?:#{@day_or_time})\b/
 
