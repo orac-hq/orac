@@ -226,7 +226,7 @@ final class Camera {
     alert = .changing
     Task {
       do { alert = try await turnAlert(wasOn ? .off : .on, with: key) } catch {
-        Logger().error("The alert of a camera: \(error)")
+        Logger().error("The alert of a camera: \(error.forTheLog, privacy: .public)")
         // The house can have said in the meantime how it is.
         if alert == .changing { alert = .failed }
       }

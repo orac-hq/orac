@@ -65,7 +65,9 @@ final class LivePicture: NSObject {
     view.callAsyncJavaScript(
       "await hear(JSON.parse(line))", arguments: ["line": line], in: nil, in: .page
     ) {
-      if case .failure(let why) = $0 { Logger().error("The picture of a camera: \(why)") }
+      if case .failure(let why) = $0 {
+        Logger().error("The picture of a camera: \(why.forTheLog, privacy: .public)")
+      }
     }
   }
 
