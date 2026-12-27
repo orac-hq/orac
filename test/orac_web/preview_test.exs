@@ -69,6 +69,17 @@ defmodule OracWeb.PreviewTest do
     assert ids == Enum.uniq(ids)
   end
 
+  test "success: in the line of a room, the key for its lights is the last one, as on the page of the rooms",
+       %{
+         rooms: rooms
+       } do
+    row = for name <- ~w(evening freezer), do: {:tile, "home/the-barn/#{name}", nil}
+    barn = Enum.find(rooms, &(&1.id == "home/the-barn"))
+    barn = %{barn | lights: "home/the-barn/evening", panel: %House.Panel{rows: [row]}}
+    page = preview([barn], {:room, "home/the-barn"})
+    assert labels(page, ".row .switches [role=switch]") == ["Freezer", "Evening"]
+  end
+
   test "invariant: nobody can push a part of it", %{rooms: rooms} do
     for shows <- [
           {:room, "home/the-barn"},

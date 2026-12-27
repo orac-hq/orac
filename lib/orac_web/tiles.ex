@@ -85,7 +85,7 @@ defmodule OracWeb.Tiles do
     rooms
     |> first(room)
     |> Enum.filter(&(switch?(&1) and not last?(room, &1, silent)))
-    |> Enum.sort_by(&(&1.of == {room.id, room.lights}))
+    |> Enum.sort_by(&all_lights?(&1, room))
   end
 
   @doc """
@@ -163,8 +163,13 @@ defmodule OracWeb.Tiles do
     {first, others} = rooms |> all(room, rows) |> Enum.split(1)
     below = others |> Enum.concat() |> Enum.map(&of/1)
     first = for row <- first, do: Enum.filter(row, &(device?(&1) and of(&1) not in below))
-    for row <- first ++ others, do: Enum.reject(row, &(of(&1) == {room.id, room.lights}))
+    for row <- first ++ others, do: Enum.reject(row, &all_lights?(&1, room))
   end
+
+  @doc "Whether this is the tile with all lights of the room together. In the picture of a file, the room can have another id."
+  @spec all_lights?(item(), Room.t()) :: boolean()
+  def all_lights?(%__MODULE__{of: {_room_id, id}}, room), do: id == room.lights
+  def all_lights?({:unknown, _word}, _room), do: false
 
   # Nobody knows where a word is that nobody knows.
   defp of(%__MODULE__{of: of}), do: of

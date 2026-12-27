@@ -951,13 +951,13 @@ defmodule OracWeb.Screens do
       <div class="parts">
         <section :for={{group, items} <- @parts} class="part">
           <.lights
-            :if={group && all_lights?(group, @room)}
+            :if={group && Tiles.all_lights?(group, @room)}
             thing={of_lights(group.thing)}
             buttons={@buttons}
           >
             <.item item={group} form="wide" ring={@ring} refused={@refused} />
           </.lights>
-          <div :if={group && not all_lights?(group, @room)} class="together">
+          <div :if={group && not Tiles.all_lights?(group, @room)} class="together">
             <.item item={group} form="wide" ring={@ring} refused={@refused} />
             <.more :if={group.more} item={group} ring={@ring} />
           </div>
@@ -970,8 +970,6 @@ defmodule OracWeb.Screens do
     </section>
     """
   end
-
-  defp all_lights?(%Tiles{of: of}, room), do: of == {room.id, room.lights}
 
   @doc "One device: its panel, with the first row beside its name if there is room for it."
   attr :rooms, :list, required: true
