@@ -86,7 +86,7 @@ defmodule Orac.LoginServer do
     %{web_socket?: web_socket?, lists: lists} = Agent.get(kept, & &1)
 
     if web_socket?,
-      do: HomeAssistantServer.call(conn, %{test: test, states: [], lists: lists, held: nil}),
+      do: HomeAssistantServer.call(conn, %{test: test, states: [], lists: lists}),
       else: send_resp(conn, 400, "400: Bad Request")
   end
 

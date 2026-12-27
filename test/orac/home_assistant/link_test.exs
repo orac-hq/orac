@@ -23,8 +23,8 @@ defmodule Orac.HomeAssistant.LinkTest do
 
     test "success: the house hears a change, and only of its own kit" do
       session = connect_and_wait()
-      Server.push(session, Server.changed("sun.sun", %{state: "below_horizon", attributes: %{}}))
-      Server.push(session, Server.changed("remote.den", hub_report("Watch TV", "Watch TV")))
+      Server.change(session, "sun.sun", %{state: "below_horizon", attributes: %{}})
+      Server.change(session, "remote.den", hub_report("Watch TV", "Watch TV"))
       heard = heard(hub_report("Watch TV", "Watch TV"))
       assert_receive {:home_assistant, {:state, "remote.den", ^heard}}
       refute_received {:home_assistant, {:state, "sun.sun", _report}}
@@ -43,7 +43,7 @@ defmodule Orac.HomeAssistant.LinkTest do
             {nil, nil}
           ] do
         report = Map.put(hub_report("PowerOff"), :last_changed, changed)
-        Server.push(session, Server.changed("remote.den", report))
+        Server.change(session, "remote.den", report)
         assert_receive {:home_assistant, {:state, "remote.den", %{since: ^since}}}
       end
     end
@@ -61,7 +61,7 @@ defmodule Orac.HomeAssistant.LinkTest do
           for source <- ["TV", "Radio"] do
             more = %{"source" => source, "entity_picture" => picture}
             attributes = Map.merge(report.attributes, more)
-            Server.push(session, Server.changed(speaker(), %{report | attributes: attributes}))
+            Server.change(session, speaker(), %{report | attributes: attributes})
             assert_receive {:home_assistant, {:state, _speaker, %{attributes: ^attributes}}}
           end
         end)
@@ -359,8 +359,7 @@ defmodule Orac.HomeAssistant.LinkTest do
           session = connect_and_wait(lists: lists([@loft], [@lamp]), timing: [lists: 0] ++ @quick)
           assert %{areas: [_loft]} = inventory()
           Server.refuse_lists(session)
-          event = %{event_type: "area_registry_updated", data: %{}}
-          Server.push(session, %{id: 1, type: "event", event: event})
+          Server.tell(session, "area_registry_updated", %{})
           for _twice <- 1..2, do: assert_receive({:asked_for, "entity"})
           # The link hears these answers before the one for this action.
           action = %{service: "light.turn_on", entity: "light.den", data: %{}}
@@ -443,7 +442,7 @@ defmodule Orac.HomeAssistant.LinkTest do
       session = connect_and_wait(lists: %{"assistants" => [@assistant]})
       assert_receive {:assistants, [{"added", @assistant}]}
       other = %{@assistant | "stt_engine" => "stt.orac"}
-      Server.push(session, Server.changed_assistant("updated", other))
+      Server.change_assistant(session, "updated", other)
       assert_receive {:assistants, [{"updated", ^other}]}
     end
 
@@ -492,7 +491,7 @@ defmodule Orac.HomeAssistant.LinkTest do
 
     # All that came until now.
     defp heard_of(session) do
-      Server.push(session, Server.changed_assistant("updated", @assistant))
+      Server.change_assistant(session, "updated", @assistant)
       heard_until([{"updated", @assistant}])
     end
 
@@ -801,7 +800,7 @@ defmodule Orac.HomeAssistant.LinkTest do
       session = connect_and_wait(on: :file)
       Link.send_action(link(), %{service: "remote.turn_off", entity: "remote.den", data: %{}})
       assert_receive {:asked, %{"service" => "turn_off"}}
-      Server.push(session, Server.changed("remote.den", hub_report("Watch TV", "Watch TV")))
+      Server.change(session, "remote.den", hub_report("Watch TV", "Watch TV"))
       assert_receive {:home_assistant, {:state, "remote.den", %{state: "on"}}}
     end
 
@@ -877,7 +876,7 @@ defmodule Orac.HomeAssistant.LinkTest do
         let_time_pass(:ping)
         assert_receive :pinged
         # The server says this after its answer, so the link has the answer by then.
-        Server.push(session, Server.changed(speaker(), speaker_report(level)))
+        Server.change(session, speaker(), speaker_report(level))
         heard = heard(speaker_report(level))
         assert_receive {:home_assistant, {:state, _speaker, ^heard}}
       end
@@ -992,7 +991,7 @@ defmodule Orac.HomeAssistant.LinkTest do
     assert_receive {:asked,
                     %{"service" => "turn_on", "service_data" => %{"activity" => "Watch Films"}}}
 
-    Server.push(session, Server.changed(remote(), hub_report("Watch Films")))
+    Server.change(session, remote(), hub_report("Watch Films"))
     assert_receive {:rooms, [%{remote: %{name: "Watch Films", state: :on}}]}
 
     assert House.press("home/the-den", :volume_up, house) == :ok
@@ -1000,7 +999,7 @@ defmodule Orac.HomeAssistant.LinkTest do
     assert_receive {:asked,
                     %{"service" => "volume_set", "service_data" => %{"volume_level" => 0.32}}}
 
-    Server.push(session, Server.changed(speaker(), speaker_report(32)))
+    Server.change(session, speaker(), speaker_report(32))
     assert_receive {:rooms, [%{volume: %{level: 32}}]}
   end
 

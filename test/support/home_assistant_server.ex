@@ -8,6 +8,8 @@ defmodule Orac.HomeAssistantServer do
   and `close/1`. With `ping/2` it asks as the
   web socket itself does, and the test gets `{:pong, words}`.
 
+  A session hears of a change only when it has asked for changes of this kind, and with the number of that question.
+
   An entity whose state has an `:entry` is in the registry, with that entry of the config or with `nil`.
 
   An area with the name `Taken` is there already, and each other change of these lists only tells the test `{:asked, message}`.
@@ -51,7 +53,7 @@ defmodule Orac.HomeAssistantServer do
 
   @doc "Starts the server for a test, on a port or on a file, and gives its address."
   def start(states, on \\ :port, lists \\ %{}) do
-    plug = {__MODULE__, %{test: self(), states: states, lists: lists, held: nil}}
+    plug = {__MODULE__, %{test: self(), states: states, lists: lists}}
     Orac.TestServer.start("ws", plug, on) <> "/api/websocket"
   end
 
@@ -60,15 +62,11 @@ defmodule Orac.HomeAssistantServer do
   @doc "Says something of the picture whose offer had this id."
   def say(session, id, event), do: push(session, %{id: id, type: "event", event: event})
 
+  @doc "Says that this has happened, eg `\"area_registry_updated\"`."
+  def tell(session, kind, data), do: send(session, {:tell, kind, data})
+
   @doc "Changes the state of an entity, or takes it away with `nil`. The session hears of it."
   def change(session, id, report), do: send(session, {:change, id, report})
-
-  @doc "The message that says so. `before` is what the entity said until then."
-  def changed(id, report, before \\ nil) do
-    [old, new] = for one <- [before, report], do: one && Map.put(one, :entity_id, id)
-    data = %{entity_id: id, old_state: old, new_state: new}
-    %{id: 1, type: "event", event: %{event_type: "state_changed", data: data}}
-  end
 
   @doc "From now on, this session has an error for each question about the states."
   def refuse_states(session), do: send(session, :refuse_states)
@@ -83,11 +81,9 @@ defmodule Orac.HomeAssistantServer do
   @doc "From now on, Home Assistant has these voice assistants. Nobody hears of it before the next question."
   def load_assistants(session, assistants), do: send(session, {:load_assistants, assistants})
 
-  @doc "The message about a change of a voice assistant."
-  def changed_assistant(how, %{"id" => id} = assistant) do
-    change = %{change_type: how, pipeline_id: id, item: assistant}
-    %{id: 1, type: "event", event: [change]}
-  end
+  @doc "Says that a voice assistant has changed."
+  def change_assistant(session, how, assistant),
+    do: send(session, {:change_assistant, how, assistant})
 
   @doc "From now on, this session has an error for each question about the lists."
   def refuse_lists(session), do: send(session, :refuse_lists)
@@ -116,9 +112,14 @@ defmodule Orac.HomeAssistantServer do
 
     alias Orac.HomeAssistantServer
 
+    # What only this connection knows. `follows` has each kind of change that it has asked for, by the number of that question.
+    @new %{hangs?: false, held: nil, follows: %{}}
+
     @impl true
-    def init(%{lists: %{"hangs" => :sign_in}} = state), do: {:ok, Map.put(state, :hangs?, true)}
-    def init(state), do: {:push, text(%{type: "auth_required"}), Map.put(state, :hangs?, false)}
+    def init(%{lists: %{"hangs" => :sign_in}} = state),
+      do: {:ok, Map.merge(state, %{@new | hangs?: true})}
+
+    def init(state), do: {:push, text(%{type: "auth_required"}), Map.merge(state, @new)}
 
     @impl true
     def handle_in({text, opcode: :text}, %{hangs?: true} = state) do
@@ -138,23 +139,29 @@ defmodule Orac.HomeAssistantServer do
     def handle_info({:push, message}, state), do: {:push, text(message), state}
     def handle_info({:ping, words}, state), do: {:push, {:ping, words}, state}
 
+    def handle_info({:tell, kind, data}, state), do: {:push, news(kind, data, state), state}
+
     def handle_info({:change, id, report}, state) do
       {before, others} = Enum.split_with(state.states, &(&1.entity_id == id))
-      states = if report, do: [Map.put(report, :entity_id, id) | others], else: others
-      change = HomeAssistantServer.changed(id, report, List.first(before))
-      {:push, text(change), %{state | states: states}}
+      now = report && Map.put(report, :entity_id, id)
+      change = %{entity_id: id, old_state: List.first(before), new_state: now}
+      state = %{state | states: List.wrap(now) ++ others}
+      {:push, news("state_changed", change, state), state}
     end
 
     def handle_info({:change_list, list, entries, what}, state) do
-      event = %{event_type: "#{list}_registry_updated", data: what}
-      lists = Map.put(state.lists, list, entries)
-      {:push, text(%{id: 1, type: "event", event: event}), %{state | lists: lists}}
+      state = put_in(state.lists[list], entries)
+      {:push, news("#{list}_registry_updated", what, state), state}
     end
 
     def handle_info({:change_settings, settings}, state) do
-      event = %{event_type: "core_config_updated", data: settings}
-      lists = Map.put(state.lists, "settings", settings)
-      {:push, text(%{id: 1, type: "event", event: event}), %{state | lists: lists}}
+      state = put_in(state.lists["settings"], settings)
+      {:push, news("core_config_updated", settings, state), state}
+    end
+
+    def handle_info({:change_assistant, how, %{"id" => id} = assistant}, state) do
+      change = %{change_type: how, pipeline_id: id, item: assistant}
+      {:push, to_followers(:assistants, [change], state), state}
     end
 
     def handle_info({:load_assistants, assistants}, state),
@@ -204,8 +211,8 @@ defmodule Orac.HomeAssistantServer do
     defp answer(%{"type" => "get_config", "id" => id}, state),
       do: {:push, result(id, HomeAssistantServer.settings(state.lists)), state}
 
-    defp answer(%{"type" => "subscribe_events", "id" => id}, state),
-      do: {:push, result(id, nil), state}
+    defp answer(%{"type" => "subscribe_events", "id" => id, "event_type" => kind}, state),
+      do: {:push, result(id, nil), put_in(state.follows[id], kind)}
 
     defp answer(
            %{"type" => "assist_pipeline/pipeline/subscribe", "id" => id},
@@ -217,6 +224,7 @@ defmodule Orac.HomeAssistantServer do
     defp answer(%{"type" => "assist_pipeline/pipeline/subscribe", "id" => id}, state) do
       all = Map.get(state.lists, "assistants", [])
       changes = for one <- all, do: %{change_type: "added", pipeline_id: one["id"], item: one}
+      state = put_in(state.follows[id], :assistants)
       {:push, [result(id, nil), text(%{id: id, type: "event", event: changes})], state}
     end
 
@@ -318,6 +326,11 @@ defmodule Orac.HomeAssistantServer do
         do: {:ok, %{state | held: [answer | state.held]}},
         else: {:push, answer, state}
     end
+
+    defp news(kind, data, state), do: to_followers(kind, %{event_type: kind, data: data}, state)
+
+    defp to_followers(kind, event, state),
+      do: for({id, ^kind} <- state.follows, do: text(%{id: id, type: "event", event: event}))
 
     defp result(id, result), do: text(%{id: id, type: "result", success: true, result: result})
 
