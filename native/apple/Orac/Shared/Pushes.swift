@@ -27,6 +27,16 @@ struct Pushes {
     return pushes.filter { $0.value.until > now }
   }
 
+  /// What these keys say from now on, and when that changes. A key says for a while what a
+  /// push on it has done, and then it is only a name again.
+  func timeline(of keys: [Key], from now: Date) -> [(date: Date, keys: [Key.Now])] {
+    let ends = at(now).values.map(\.until)
+    return Set([now] + ends).sorted().map { date in
+      let pushes = at(date)
+      return (date, keys.map { .init(key: $0, state: pushes[$0.id]?.state, isAnswer: true) })
+    }
+  }
+
   func forget(_ house: House.ID) {
     memory.keep(at(.now).filter { !$0.key.hasPrefix("\(house)/") }, as: Self.place)
   }

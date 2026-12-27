@@ -361,6 +361,19 @@ final class KeyTests: MadeUpHouseTests {
     XCTAssertEqual(pushes.at(now + 61), [:])
   }
 
+  func testAKeyOfTheHomeScreenIsOnlyANameAgainAfterItsOwnTime() async throws {
+    try await opened("home")
+    let keys = [try await key("Lights"), try await key("Watch TV")]
+    let (pushes, now) = (Pushes(memory: memory), Date.now)
+    pushes.keep(keys[0], .on, at: now)
+    pushes.keep(keys[1], .changing, at: now)
+    let times = pushes.timeline(of: keys, from: now)
+    XCTAssertEqual(times.map(\.date), [now, now + 10, now + 60])
+    XCTAssertEqual(
+      times.map { $0.keys.map(\.outcome) }, [["On", "One moment"], ["On", nil], [nil, nil]])
+    XCTAssertEqual(pushes.timeline(of: keys, from: now + 60).map(\.date), [now + 60])
+  }
+
   // MARK: The menu bar of a Mac
 
   /// The panel with the keys of this room. It asks the house again only when a

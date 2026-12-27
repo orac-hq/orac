@@ -33,21 +33,10 @@ struct FourKeys: Widget {
       Entry(date: .now, keys: await keys(choice).map { .init(key: $0, state: nil) })
     }
 
-    /// A key says for a while what a push on it has done. Then it is only a name
-    /// again.
     func timeline(for choice: ChooseKeys, in _: Context) async -> Timeline<Entry> {
-      let keys = await keys(choice)
-      let now = Date.now
-      let ends = await Pushes().at(now).values.map(\.until)
-      var entries: [Entry] = []
-      for date in Set([now] + ends).sorted() {
-        let pushes = await Pushes().at(date)
-        entries.append(
-          Entry(
-            date: date,
-            keys: keys.map { .init(key: $0, state: pushes[$0.id]?.state, isAnswer: true) }))
-      }
-      return Timeline(entries: entries, policy: .never)
+      let times = await Pushes().timeline(of: await keys(choice), from: .now)
+      return Timeline(
+        entries: times.map { Entry(date: $0.date, keys: $0.keys) }, policy: .never)
     }
 
     private func keys(_ choice: ChooseKeys) async -> [Key] {
