@@ -2,15 +2,18 @@ defmodule Orac.HomeAssistant.MadeUpWeather do
   @moduledoc """
   The weather of the made-up house, in the words of Home Assistant. `Orac.HomeAssistant.StandIn` answers with it.
 
-  Every day is the same: clouds in the morning, some rain at noon, sun in the afternoon, and a clear night.
+  Every day is the same: clouds in the morning, some rain at noon, sun in the afternoon, and a clear night. It goes by the clock of the
+  house (`Orac.Clock`).
   """
+
+  alias Orac.Clock
 
   @entity "weather.forecast_home"
 
   @doc "The state of its forecast, as the only entity of a house."
   @spec states(DateTime.t()) :: [map()]
   def states(now) do
-    {sky, temperature, _rain} = by_the_hour(now.hour)
+    {sky, temperature, _rain} = at(now)
 
     attributes = %{
       "friendly_name" => "Forecast Home",
@@ -36,17 +39,18 @@ defmodule Orac.HomeAssistant.MadeUpWeather do
 
     for hours <- 1..48 do
       time = DateTime.add(this_hour, hours, :hour)
-      {sky, temperature, rain} = by_the_hour(time.hour)
+      {sky, temperature, rain} = at(time)
       entry(time, sky, %{"temperature" => temperature, "precipitation" => rain})
     end
   end
 
   defp entries("daily", now) do
-    noon = %{now | hour: 12, minute: 0, second: 0, microsecond: {0, 0}}
+    today = now |> Clock.at() |> NaiveDateTime.to_date()
 
     for days <- 0..5 do
+      noon = today |> Date.add(days) |> NaiveDateTime.new!(~T[12:00:00]) |> Clock.moment()
       numbers = %{"temperature" => 9.2, "templow" => 2.8, "precipitation" => 2.4}
-      entry(DateTime.add(noon, days, :day), "rainy", numbers)
+      entry(noon, "rainy", numbers)
     end
   end
 
@@ -58,6 +62,8 @@ defmodule Orac.HomeAssistant.MadeUpWeather do
       "wind_bearing" => 228.4
     })
   end
+
+  defp at(moment), do: by_the_hour(Clock.at(moment).hour)
 
   defp by_the_hour(hour) when hour in 7..10, do: {"cloudy", 5.1, 0.0}
   defp by_the_hour(hour) when hour in 11..12, do: {"rainy", 7.4, 1.2}
