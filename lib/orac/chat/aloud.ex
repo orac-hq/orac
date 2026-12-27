@@ -62,7 +62,7 @@ defmodule Orac.Chat.Aloud do
   `words`, so that one is the last of all. The others are still open then, and the person hears them once more at the end.
   """
   @spec answer(said, by_the_app :: [String.t()], Turn.t()) :: said
-        when said: {:says | :asks, words :: String.t()}
+        when said: {:says | :asks | :trouble, words :: String.t()}
   def answer({kind, words}, by_the_app, turn) do
     {kind, words} = with_questions(kind, words, turn)
     {kind, (by_the_app ++ [turn.text | words]) |> Enum.reject(&(&1 == "")) |> Enum.join(" ")}
