@@ -125,7 +125,10 @@ defmodule Orac.Voice.Connection do
     end
   end
 
+  # Nothing of an earlier command counts for this one.
   defp take({:command, language}, socket, state) do
+    state = over(state)
+
     case SpeechToText.find(state.speech_to_text, language) do
       {:ok, {entity, language} = service} ->
         answer? = SpeechToText.answer?(state.speech_to_text)

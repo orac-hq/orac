@@ -118,6 +118,30 @@ defmodule Orac.Voice.DoorTest do
       assert_receive {:DOWN, ^gone, :process, ^too_early, :killed}
     end
 
+    # Home Assistant opens another connection for each command, but the protocol does not need that.
+    test "success: when a second command begins, only its own words count", %{
+      port: port,
+      speech_to_text: speech_to_text
+    } do
+      SpeechToText.took(speech_to_text, "stt.a_name", 200)
+      command = {"transcribe", %{"language" => "en"}}
+      said = quiet(0.5) <> speech(1) <> quiet(0.5)
+      socket = say_to(port, command)
+      send_sound(socket, said)
+      assert_receive {:find_words, first, _speech_to_text, _language, _sound}
+
+      :ok = :gen_tcp.send(socket, Wyoming.write(command))
+      send_sound(socket, said)
+      assert_receive {:find_words, second, _speech_to_text, _language, _sound}
+
+      gone = Process.monitor(first)
+      send(first, {:words, {:ok, "Quieter."}})
+      assert_receive {:DOWN, ^gone, :process, ^first, _why}
+      send(second, {:words, {:ok, "Louder."}})
+      send_sound(socket, quiet(0.5))
+      assert hears(1) == [{"transcript", %{"text" => "Louder."}}]
+    end
+
     # A person pushes the button of the puck again.
     test "success: when the sound ends, its words are the command", %{port: port} do
       socket = say_to(port, {"transcribe", %{"language" => "en-GB"}})
