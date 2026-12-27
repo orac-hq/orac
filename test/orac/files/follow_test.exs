@@ -123,11 +123,13 @@ defmodule Orac.Files.FollowTest do
     end
 
     test "success: a note about a thing is no file for it" do
-      files = %{
-        "home/loft/plug.device" => "# Not light.loft_lamp\nentity: switch.loft # light.loft_lamp"
-      }
-
-      assert Map.keys(new(files, inventory(@loft, [@lamp]))) == ["home/loft/lamp.device"]
+      for text <- [
+            "# Not light.loft_lamp\nentity: switch.loft # light.loft_lamp",
+            "entity: switch.loft\n\t# Not light.loft_lamp\n"
+          ] do
+        files = %{"home/loft/plug.device" => text}
+        assert Map.keys(new(files, inventory(@loft, [@lamp]))) == ["home/loft/lamp.device"]
+      end
     end
 
     test "success: a device and an activity of a person keep their names" do

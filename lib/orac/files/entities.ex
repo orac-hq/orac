@@ -49,7 +49,7 @@ defmodule Orac.Files.Entities do
 
   def named(text) do
     for {line, _number} <- Text.lines(text),
-        [line | _note] = String.split(line, ~r/(^| )#/, parts: 2),
+        [line | _note] = String.split(line, ~r/(^|\s)#/, parts: 2),
         entity <- Regex.scan(~r/[a-z][a-z0-9_]*\.[a-z0-9_]+/, String.downcase(line)),
         do: hd(entity)
   end
