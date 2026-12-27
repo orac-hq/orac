@@ -237,6 +237,27 @@ final class SameTests: XCTestCase {
     same(rem(5000, 5000), wide[5])
   }
 
+  func testThePageOfACameraIsLikeThatOfADevice() throws {
+    let pages = try text("lib/orac_web/components/screens.ex")
+    XCTAssertTrue(pages.contains(#", \#(LikeThePages.wayBack)"}"#))
+    let css = try text("assets/css/app.css").filter { !$0.isWhitespace }
+    let faint = try numbers(
+      in: css,
+      #"\.dim,\.dim\+\.more\{background:color-mix\(insrgb,var\(--key\)(\d+)%,var\(--ground\)\)"#)
+    let words = try numbers(
+      in: css,
+      #"\.dim\[data-state="no_answer"\]\{color:color-mix\(insrgb,var\(--color-quiet\)(\d+)%,"#
+        + #"var\(--color-ink\)\)"#)
+    XCTAssertEqual(faint, [100 * LikeThePages.faint.key])
+    XCTAssertEqual(words, [100 * LikeThePages.faint.words])
+    let turn = try numbers(in: css, #"\.lamps>\*\{animation:lamp([\d.]+)s"#)[0]
+    let lit = try numbers(
+      in: css,
+      #"@keyframeslamp\{0%\{background-color:var\(--color-yellow\);\}([\d.]+)%"#)[0]
+    XCTAssertEqual(turn, 3 * LikeThePages.lamp, accuracy: 0.001)
+    XCTAssertEqual(turn * lit / 100, LikeThePages.lamp, accuracy: 0.01)
+  }
+
   private func numbers(in text: String, _ pattern: String) throws -> [CGFloat] {
     let found = try XCTUnwrap(text.firstMatch(of: Regex(pattern)), pattern)
     return try found.output.dropFirst().map {

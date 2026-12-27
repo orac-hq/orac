@@ -122,7 +122,7 @@ private struct WayBack: View {
     .buttonStyle(Tile(fill: .paper, ink: .ink, corner: 0.875 * rem))
     .keyboardShortcut(.cancelAction)
     .accessibilityLabel(
-      [camera.name, camera.room, "back to the devices"].compactMap(\.self).joined(separator: ", "))
+      [camera.name, camera.room, LikeThePages.wayBack].compactMap(\.self).joined(separator: ", "))
   }
 
   @ViewBuilder private var words: some View {
@@ -135,7 +135,7 @@ private struct WayBack: View {
       }
       if let room = camera.room {
         Text(room)
-          .font(.custom("Inter", fixedSize: (isNarrow ? 1 : 1.0625) * rem).weight(.semibold))
+          .font(.custom(Font.lines, fixedSize: (isNarrow ? 1 : 1.0625) * rem).weight(.semibold))
           .frame(height: (isNarrow ? 1.125 : 1.25) * rem)
       }
     }
@@ -171,7 +171,10 @@ private struct AlertKey: View {
     case .on: (.lit, .ink)
     case .off, .changing, .failed: (.ink, .paper)
     case .noAnswer:
-      (.brick.mix(with: .ink, by: 0.4, in: .device), .ink.mix(with: .quiet, by: 0.62, in: .device))
+      (
+        .brick.mix(with: .ink, by: LikeThePages.faint.key, in: .device),
+        .ink.mix(with: .quiet, by: LikeThePages.faint.words, in: .device)
+      )
     }
   }
 
@@ -186,14 +189,12 @@ private struct AlertKey: View {
   }
 }
 
-/// It says that something is on its way, as on the pages: one third of the time it is
-/// lit.
+/// It says that something is on its way.
 private struct Lamp: View {
-  private static let step = 0.4
-
   var body: some View {
-    TimelineView(.periodic(from: .now, by: Self.step)) { now in
-      let step = Int(now.date.timeIntervalSinceReferenceDate / Self.step) % 3
+    let time = LikeThePages.lamp
+    TimelineView(.periodic(from: .now, by: time)) { now in
+      let step = Int(now.date.timeIntervalSinceReferenceDate / time) % 3
       step == 0 ? Color.lit : .edge
     }
   }

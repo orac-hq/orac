@@ -1,5 +1,16 @@
 import SwiftUI
 
+/// What the page of a camera has from the page of a device, besides the sizes.
+enum LikeThePages {
+  static let wayBack = "back to the devices"
+  /// A key that does not answer is faint. So much is left of its own colour, and so much
+  /// of the grey is in its words.
+  static let faint = (key: 0.4, words: 0.62)
+  /// A lamp that says that something is on its way is lit for so many seconds, and dark
+  /// for twice as long.
+  static let lamp = 0.4
+}
+
 /// Where each part of the page of a camera stands. All sizes are in `rem`, as in
 /// `assets/css/app.css`. So this page looks as those of the house do.
 struct CameraPlan: Equatable {
