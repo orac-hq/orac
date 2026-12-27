@@ -88,7 +88,7 @@ defmodule OracWeb.HouseLive do
        ask: ask,
        set_up: nil,
        sign_in?: false,
-       wrong?: person.administrator? and Editor.wrong?(files),
+       wrong?: wrong?(person, files),
        let_in?: person.administrator? and Doors.inside?(),
        phones: phones,
        phones?: false
@@ -96,6 +96,9 @@ defmodule OracWeb.HouseLive do
      |> SettingUp.hear()
      |> open_chat()}
   end
+
+  # Only an administrator hears that a file has a mistake.
+  defp wrong?(person, files), do: person.administrator? and Editor.wrong?(files)
 
   # The chat belongs to the tab of the browser, and only the connected page knows which one that is.
   defp open_chat(socket) do
@@ -142,10 +145,9 @@ defmodule OracWeb.HouseLive do
   @impl true
   def handle_info({:rooms, rooms}, socket), do: {:noreply, show(socket, rooms)}
 
-  # Only an administrator hears that a file has a mistake.
   def handle_info(:files_changed, %{assigns: %{files: files, person: person}} = socket) do
-    wrong? = person.administrator? and Editor.wrong?(files)
-    {:noreply, socket |> assign(wrong?: wrong?) |> SettingUp.hear() |> SettingUp.look()}
+    socket = assign(socket, wrong?: wrong?(person, files))
+    {:noreply, socket |> SettingUp.hear() |> SettingUp.look()}
   end
 
   def handle_info(:phones_changed, socket), do: {:noreply, lead_to_phones(socket)}
