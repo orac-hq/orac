@@ -225,7 +225,7 @@ defmodule Orac.HomeAssistant.InventoryTest do
 
     test "failure: an entry that Orac cannot read costs only itself" do
       lists = %{
-        areas: [%{"area_id" => "loft"} | @areas],
+        areas: [%{"area_id" => "loft"}, %{"area_id" => "attic", "name" => nil} | @areas],
         devices: [%{"area_id" => "loft"} | @devices],
         entities: [%{"entity_id" => "light.no_id"}, entry("light.one", %{"device_id" => "lamp"})]
       }

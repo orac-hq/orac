@@ -118,7 +118,8 @@ defmodule Orac.HomeAssistant.Inventory do
   What these three lists say. They have no names that a person sees, and no classes. `removed` has what
   Home Assistant has removed before them.
 
-  An entry with no id is left out. So a later version of Home Assistant with other words costs a thing, and not the link.
+  An entry with no id is left out, and so is an area with no name. So a later version of Home Assistant with other words costs a thing,
+  and not the link.
   """
   @spec new(
           %{areas: entries(), devices: entries(), entities: entries()},
@@ -126,7 +127,8 @@ defmodule Orac.HomeAssistant.Inventory do
         ) :: t()
   def new(%{areas: areas, devices: devices, entities: entities}, removed \\ []) do
     areas =
-      for %{"area_id" => id, "name" => name} <- areas, do: %{id: id, name: Wire.in_one_line(name)}
+      for %{"area_id" => id, "name" => "" <> name} <- areas,
+          do: %{id: id, name: Wire.in_one_line(name)}
 
     devices = for %{"id" => id} = device <- devices, into: %{}, do: {id, device}
     ids = Enum.map(areas, & &1.id)
