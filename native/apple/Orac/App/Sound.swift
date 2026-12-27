@@ -1,4 +1,5 @@
 import AVFAudio
+import OSLog
 
 /// Sound as it comes in, until somebody stops it.
 struct Sound: Sendable {
@@ -58,7 +59,10 @@ private final class Microphone: @unchecked Sendable {
     try queue.sync(execute: open)
     // The engine stops when another microphone takes over, eg that of a headset.
     watch(.AVAudioEngineConfigurationChange, of: engine) { microphone in
-      do { try microphone.open() } catch { microphone.out.finish() }
+      do { try microphone.open() } catch {
+        Logger().error("Another microphone did not start: \(error, privacy: .public)")
+        microphone.out.finish()
+      }
     }
   }
 
