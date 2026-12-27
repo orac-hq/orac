@@ -19,7 +19,6 @@ defmodule Orac.Application do
 
     children =
       [
-        OracWeb.Telemetry,
         {Phoenix.PubSub, name: Orac.PubSub},
         Codes,
         {Orac.Files.Server, files},
