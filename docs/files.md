@@ -230,7 +230,7 @@ type: group
 devices: reading-lamp, christmas-tree
 ```
 
-`devices` has the name of each file, without `.device`. The group stands with the devices of the living room, and its name is `Evening Lights`, as in the name of its own file. For another one, write `name`. While one of its things is on, a push turns all of them off. If not, it turns all of them on. A thing with `ask: Off` stays on, and one with `ask: On` does not come on.
+`devices` has the name of each file, without `.device`. The group stands with the devices of the living room, and its name is `Evening Lights`, as in the name of its own file. For another one, write `name`. While one of its things is on, a push turns all of them off. If not, it turns all of them on. A thing with `ask: Off` stays on, and one with `ask: On` does not come on. In the same way, a lamp with `ask: Red` keeps its colour when the group turns red.
 
 With `all: light` in place of `devices`, a group has each light of its room, also one that comes later. You need no such file for a room, because Orac makes that group by itself. Its name is `Lights`.
 

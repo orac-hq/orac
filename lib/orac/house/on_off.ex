@@ -179,7 +179,7 @@ defmodule Orac.House.OnOff do
     cond do
       Type.asks_first?(type, :power_off) -> []
       Type.asks_first?(type, :power_on) -> Enum.filter(keys, &(&1 == :power_off))
-      true -> keys
+      true -> Enum.reject(keys, &Type.asks_first?(type, &1))
     end
   end
 

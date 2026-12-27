@@ -588,6 +588,18 @@ defmodule Orac.House.OnOffTest do
       assert {"light.barn_reading_lamp", "turn_off", %{}} in sent(on, @lights, barn, :power_off)
     end
 
+    test "invariant: a group with a lamp that asks before one colour leaves that colour of the lamp alone" do
+      [barn] = barn(%{"home/The Barn/reading-lamp.device" => lamp("ask: Red")})
+      colours = %{"supported_color_modes" => ["xy"], "brightness" => 153}
+      on = barn_with(%{"light.barn_reading_lamp" => colours, "light.barn_ceiling" => colours})
+      gets = fn key -> for {entity, _turn, _data} <- sent(on, @lights, barn, key), do: entity end
+
+      assert State.key(on, barn, @lamp, :colour_red) == {:error, :asks}
+      assert gets.(:colour_red) == ["light.barn_ceiling"]
+      assert Enum.sort(gets.(:colour_green)) == ["light.barn_ceiling", "light.barn_reading_lamp"]
+      assert "light.barn_reading_lamp" in gets.(:power_off)
+    end
+
     test "invariant: with Power after ask, the group leaves the thing alone both ways" do
       [barn] = barn(%{"home/The Barn/reading-lamp.device" => lamp("ask: Power")})
       on = barn_with(%{"light.barn_reading_lamp" => %{}})
