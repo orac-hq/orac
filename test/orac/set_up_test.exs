@@ -27,18 +27,8 @@ defmodule Orac.SetUpTest do
     %{files: files, folder: folder, before: on_the_disk(folder)}
   end
 
-  # Home Assistant, as far as Orac asks it here. The test hears each question.
-  defp ask(answer) do
-    test = self()
-
-    fn type, fields ->
-      send(test, {type, fields})
-      answer
-    end
-  end
-
   defp put(things, place, files, answer \\ {:ok, %{}}),
-    do: SetUp.put(@admin, things, place, files, ask(answer))
+    do: SetUp.put(@admin, things, place, files, home_assistant(answer))
 
   # What waits: the entity and the room of each thing.
   defp waiting(files), do: for(one <- SetUp.all(files), do: {one.entity, one.room})
@@ -360,7 +350,7 @@ defmodule Orac.SetUpTest do
       person = unquote(Macro.escape(person))
 
       for place <- ["home/loft", "home", {:new, "Attic"}, :hidden] do
-        assert SetUp.put(person, "light.lamp", place, context.files, ask({:ok, %{}})) ==
+        assert SetUp.put(person, "light.lamp", place, context.files, home_assistant({:ok, %{}})) ==
                  {:error, :not_allowed}
       end
 

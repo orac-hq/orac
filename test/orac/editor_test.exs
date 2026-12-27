@@ -507,18 +507,8 @@ defmodule Orac.EditorTest do
     @both [{"loft", "Loft"}, {"den", "Dad's Den"}]
     @in_the_den thing("light.loft", "Lamp", "den", device: "lamp")
 
-    # Home Assistant, as far as Orac asks it here. The test hears each question.
-    defp answer(answer) do
-      test = self()
-
-      fn type, fields ->
-        send(test, {type, fields})
-        answer
-      end
-    end
-
     defp settle(room, files, answer \\ {:error, :down}),
-      do: Editor.settle(@admin, "home/Loft/lamp.device", room, files, answer(answer))
+      do: Editor.settle(@admin, "home/Loft/lamp.device", room, files, home_assistant(answer))
 
     test "success: it is a difference, with the name of the thing and of both rooms", context do
       %{files: files, folder: folder} = context

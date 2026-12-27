@@ -9,21 +9,11 @@ defmodule Orac.HomeAssistant.RegistryTest do
 
   @loft %{id: "loft", name: "Loft"}
 
-  # Tells the test of each question, and gives this answer.
-  defp ask(answer) do
-    test = self()
-
-    fn type, fields ->
-      send(test, {type, fields})
-      answer
-    end
-  end
-
   # The log is one for all tests, so no other one has a room with this name.
   test "success: the log says what has changed in Home Assistant, and nothing when it refuses" do
     log_from(Registry, :info)
     things = for name <- ["lantern", "heater"], do: thing("switch.orangery_#{name}", name, nil)
-    move = &Registry.move(things, %{id: nil, name: "Orangery"}, [], ask(&1))
+    move = &Registry.move(things, %{id: nil, name: "Orangery"}, [], home_assistant(&1))
 
     log = capture_log(fn -> move.({:ok, %{"area_id" => "orangery"}}) end)
     assert log =~ "Home Assistant has a new area: Orangery"
@@ -37,7 +27,7 @@ defmodule Orac.HomeAssistant.RegistryTest do
       things =
         for kind <- ["media_player", "remote"], do: thing("#{kind}.tv", "TV", "den", device: "tv")
 
-      assert Registry.move(things, @loft, [], ask({:ok, %{}})) == {:ok, @loft}
+      assert Registry.move(things, @loft, [], home_assistant({:ok, %{}})) == {:ok, @loft}
       assert_received {"config/device_registry/update", %{device_id: "tv", area_id: "loft"}}
       refute_received {_type, _fields}
     end
@@ -53,7 +43,7 @@ defmodule Orac.HomeAssistant.RegistryTest do
                  [thing("switch.one", "One", "den", more)],
                  @loft,
                  others,
-                 ask({:ok, %{}})
+                 home_assistant({:ok, %{}})
                ) == {:ok, @loft}
 
         assert_received {"config/entity_registry/update",
@@ -70,7 +60,8 @@ defmodule Orac.HomeAssistant.RegistryTest do
       own = thing("switch.strip_3", "Strip 3", "attic", device: "strip", own_area?: true)
       other = thing("switch.other", "Other", "den", device: "other")
 
-      assert Registry.move([one], @loft, [two, own, other], ask({:ok, %{}})) == {:ok, @loft}
+      assert Registry.move([one], @loft, [two, own, other], home_assistant({:ok, %{}})) ==
+               {:ok, @loft}
 
       assert received() == [
                {"config/entity_registry/update", %{entity_id: "switch.strip_2", area_id: "den"}},
@@ -81,7 +72,7 @@ defmodule Orac.HomeAssistant.RegistryTest do
     # An older version of Home Assistant takes such an area.
     test "success: one with no name of its own first loses an area that it has all the same" do
       one = thing("light.lamp", "Lamp", "den", device: "lamp", main?: true, own_area?: true)
-      assert Registry.move([one], @loft, [], ask({:ok, %{}})) == {:ok, @loft}
+      assert Registry.move([one], @loft, [], home_assistant({:ok, %{}})) == {:ok, @loft}
 
       assert received() == [
                {"config/entity_registry/update", %{entity_id: "light.lamp", area_id: nil}},
@@ -101,7 +92,7 @@ defmodule Orac.HomeAssistant.RegistryTest do
     test "failure: it stops at the first one that does not go" do
       things = for n <- 1..3, do: thing("light.bulb_#{n}", "Bulb", "den")
 
-      assert Registry.move(things, @loft, [], ask({:error, "Unauthorized"})) ==
+      assert Registry.move(things, @loft, [], home_assistant({:error, "Unauthorized"})) ==
                {:error, "Unauthorized"}
 
       assert_received {"config/entity_registry/update", %{entity_id: "light.bulb_1"}}
@@ -109,7 +100,7 @@ defmodule Orac.HomeAssistant.RegistryTest do
     end
 
     test "success: one that is not there yet comes first, and Home Assistant gives it its id" do
-      answer = ask({:ok, %{"area_id" => "loft_2", "name" => "Loft"}})
+      answer = home_assistant({:ok, %{"area_id" => "loft_2", "name" => "Loft"}})
       new = %{id: nil, name: "Loft"}
 
       assert Registry.move([thing("light.one", "One", nil)], new, [], answer) ==
@@ -122,7 +113,7 @@ defmodule Orac.HomeAssistant.RegistryTest do
     test "failure: without the new one, nothing goes anywhere" do
       things = [thing("light.one", "One", nil)]
 
-      assert Registry.move(things, %{id: nil, name: "Loft"}, [], ask({:error, :down})) ==
+      assert Registry.move(things, %{id: nil, name: "Loft"}, [], home_assistant({:error, :down})) ==
                {:error, :down}
 
       assert_received {"config/area_registry/create", %{name: "Loft"}}
