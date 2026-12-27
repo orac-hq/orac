@@ -3,7 +3,7 @@ defmodule OracWeb.AppControllerTest do
 
   alias Orac.{Files, HouseCase, Phones, TestFolder, TestPhone}
   alias Orac.House.Plan
-  alias OracWeb.{TestHouse, TestPhones, ThisHouse}
+  alias OracWeb.{Endpoint, TestHouse, TestPhones, ThisHouse}
 
   @lamp "home/the-barn/reading-lamp"
   @freezer "home/the-barn/freezer"
@@ -14,11 +14,17 @@ defmodule OracWeb.AppControllerTest do
                conn |> from_the_app() |> get(~p"/app/house") |> json_response(200)
 
       assert %{id: ^id, name: ^name} = ThisHouse.about()
-      assert byte_size(id) == 22
     end
 
-    test "invariant: the id does not give the key of the cookies away" do
-      refute OracWeb.Endpoint.config(:secret_key_base) =~ ThisHouse.about().id
+    # With another id, no widget and no trusted phone finds this house any more.
+    test "invariant: the id comes from the key of the cookies alone, and never changes" do
+      key = String.duplicate("a made-up key ", 5)
+      assert ThisHouse.id(key) == "LoPv1R70u01NnsmOXwc0FQ"
+      assert ThisHouse.about().id == ThisHouse.id(Endpoint.config(:secret_key_base))
+    end
+
+    test "invariant: the id does not give that key away" do
+      refute Endpoint.config(:secret_key_base) =~ ThisHouse.about().id
     end
   end
 
