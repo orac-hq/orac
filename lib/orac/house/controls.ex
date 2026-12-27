@@ -116,8 +116,7 @@ defmodule Orac.House.Controls do
   @spec of_activity(Activity.t(), Appliance.t() | nil, Appliance.t() | nil, [Appliance.t()]) ::
           t()
   def of_activity(activity, nil, sound, _things) do
-    uses = if sound, do: sound |> Appliance.uses() |> Map.take(Key.sound()), else: %{}
-    controls = controls(activity, uses, Type.new("activity"), sound, activity)
+    controls = controls(activity, volume(sound), Type.new("activity"), sound, activity)
     %{controls | level: sound && sound.player}
   end
 
@@ -171,15 +170,14 @@ defmodule Orac.House.Controls do
     if tv && (tv.device.sound != nil or own_sound?(tv)), do: tv
   end
 
-  defp own_sound?(appliance) do
-    uses = Appliance.uses(appliance)
-    Enum.any?(Key.sound(), &is_map_key(uses, &1))
-  end
+  defp own_sound?(appliance), do: volume(appliance) != %{}
 
-  defp uses(appliance, sound) do
-    volume = if sound, do: sound |> Appliance.uses() |> Map.take(Key.sound()), else: %{}
-    appliance |> Appliance.uses() |> Map.drop(Key.sound()) |> Map.merge(volume)
-  end
+  defp uses(appliance, sound),
+    do: appliance |> Appliance.uses() |> Map.drop(Key.sound()) |> Map.merge(volume(sound))
+
+  # The keys for the sound, as the device that the sound comes from takes them.
+  defp volume(nil), do: %{}
+  defp volume(appliance), do: appliance |> Appliance.uses() |> Map.take(Key.sound())
 
   # With a key for on and a key for off, a person knows what a press does. The third key, which does
   # one or the other, then only adds a doubt.
