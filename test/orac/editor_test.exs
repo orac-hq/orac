@@ -65,6 +65,9 @@ defmodule Orac.EditorTest do
 
     test "failure: a file that is gone, and one that nobody can read", context do
       assert Editor.read("home/Loft/fan.device", context.files) == {:error, :changed}
+
+      # It is there, but outside of the folder.
+      write(context.folder, "../secret.device", @lamp)
       assert Editor.read("../secret.device", context.files) == {:error, :changed}
 
       write(context.folder, "home/Loft/fan.device", <<"name: F", 0xFC>>)

@@ -263,7 +263,11 @@ defmodule OracWeb.FilesLiveTest do
       assert_patch(page, "/files/home/attic/heater.orac")
     end
 
-    test "failure: a file that is not there brings back the list", %{conn: conn} do
+    # The last one is there, but outside of the folder.
+    test "failure: a file that is not there brings back the list", context do
+      %{conn: conn, folder: folder} = context
+      write(folder, "../secret.device", @text)
+
       for path <- ["home/loft/desk.device", "home/cellar", "../secret.device"],
           do: assert({:error, {:live_redirect, %{to: "/files"}}} = live(conn, "/files/" <> path))
     end
@@ -875,7 +879,9 @@ defmodule OracWeb.FilesLiveTest do
     refute has_element?(page, "#kept-texts")
   end
 
-  test "success: in the made-up house, nobody keeps a text", %{conn: conn} do
+  # The TV in the Cellar takes one.
+  test "success: in the made-up house, nobody keeps a text", %{conn: conn, house: house} do
+    TestHouse.set_up_the_cellar(house)
     refute conn |> open() |> has_element?("#kept-texts")
   end
 
