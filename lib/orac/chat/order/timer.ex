@@ -58,9 +58,7 @@ defmodule Orac.Chat.Order.Timer do
     {[:change_to], "(?:set|change|make|put) THIS (?:(?:to|for|on) )?LENGTH"}
   ]
 
-  @patterns for {what, sentence} <- @sentences,
-                pattern = String.replace(sentence, Map.keys(@short), &Map.fetch!(@short, &1)),
-                do: {what, Regex.compile!("^#{pattern}$")}
+  @patterns Words.patterns(@sentences, @short)
 
   @doc "What these words order of a timer, or `nil`."
   @spec read([String.t()]) :: t() | nil

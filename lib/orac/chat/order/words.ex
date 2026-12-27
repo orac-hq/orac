@@ -153,6 +153,20 @@ defmodule Orac.Chat.Order.Words do
     end
   end
 
+  @doc """
+  The patterns for some sentences, each beside what Claude can want with it. `short` has what stands for more than one word in them, eg
+  `"TIME"`. A sentence is the whole text.
+  """
+  @spec patterns([{what, sentence :: String.t()}], short :: %{String.t() => String.t()}) :: [
+          {what, Regex.t()}
+        ]
+        when what: term()
+  def patterns(sentences, short) do
+    for {what, sentence} <- sentences,
+        pattern = String.replace(sentence, Map.keys(short), &Map.fetch!(short, &1)),
+        do: {what, Regex.compile!("^#{pattern}$")}
+  end
+
   @doc "How many words a piece has at most."
   @spec longest() :: pos_integer()
   def longest, do: @longest

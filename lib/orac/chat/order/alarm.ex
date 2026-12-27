@@ -106,9 +106,7 @@ defmodule Orac.Chat.Order.Alarm do
     {[:cancel, :cancel_all], "no (?:more )?alarms(?: at all)?"}
   ]
 
-  @patterns for {what, sentence} <- @sentences,
-                pattern = String.replace(sentence, Map.keys(@short), &Map.fetch!(@short, &1)),
-                do: {what, Regex.compile!("^#{pattern}$")}
+  @patterns Words.patterns(@sentences, @short)
 
   @doc """
   The alarms in the words of a part, or `:error`. "Wake me at seven on weekdays and at nine at the weekend" has two. But an "and" behind a
