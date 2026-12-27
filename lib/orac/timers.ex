@@ -195,12 +195,25 @@ defmodule Orac.Timers do
     end
   end
 
-  @doc """
-  The words that tell the timer with this name from the others, eg `["pasta"]` for "the pasta timer". Two names with the same words
-  mean the same timer, eg "Eggs" and "my egg timer", or "10 minutes" and "the ten-minute timer". A name that says nothing has none.
-  """
-  @spec telling_words(name :: String.t()) :: [String.t()]
-  def telling_words(name) do
+  @doc "Whether two names mean the same timer, eg \"Eggs\" and \"my egg timer\", or \"10 minutes\" and \"ten minutes\"."
+  @spec same_name?(String.t(), String.t()) :: boolean()
+  def same_name?(name, another), do: names?(name, another) and names?(another, name)
+
+  @doc "Whether these words have this name in them, eg \"pasta\" in \"Can the pasta have two more minutes?\""
+  @spec names?(said :: String.t(), name :: String.t()) :: boolean()
+  def names?(said, name) do
+    said = telling_words(said)
+    name |> telling_words() |> Enum.all?(fn word -> Enum.any?(said, &same_word?(&1, word)) end)
+  end
+
+  # "Eggs" is the same as "egg", and "Rosie's" is the one of Rosie. But "Jamie" is not "James", and "Kate" is not "Kat".
+  defp same_word?(word, another) do
+    [short, long] = Enum.sort_by([word, another], &String.length/1)
+    long == short or (String.length(short) > 2 and long in [short <> "s", short <> "es"])
+  end
+
+  # The words of a name that tell its timer from the others, eg ["pasta"] for "the pasta timer". A name can say nothing.
+  defp telling_words(name) do
     case Sentence.words(name) do
       # A name can be only a picture.
       [] -> String.split(name)
@@ -217,8 +230,7 @@ defmodule Orac.Timers do
   defp without_small_words([word | words]) when word in @small_words,
     do: without_small_words(words)
 
-  defp without_small_words([word | words]),
-    do: [Sentence.without_ending(word) | without_small_words(words)]
+  defp without_small_words([word | words]), do: [word | without_small_words(words)]
 
   @doc "A number as a person hears it, eg `\"two\"`. From 13 on, it stays in digits."
   @spec number(pos_integer()) :: String.t()
@@ -232,10 +244,8 @@ defmodule Orac.Timers do
   def same?(%{do: :stop}, %{do: :stop_all}), do: true
 
   def same?(wish, other) do
-    [name, another] = for %{name: name} <- [wish, other], do: name && telling_words(name)
-
     {wish.do, wish.seconds} == {other.do, other.seconds} and
-      (name == another or nil in [name, another])
+      (nil in [wish.name, other.name] or same_name?(wish.name, other.name))
   end
 
   # ---- The list of Home Assistant
@@ -367,15 +377,16 @@ defmodule Orac.Timers do
 
   defp fitting(nil, timers), do: timers
 
-  # "The ten minute timer" is the one that has no other name. With none, it is each one that began with ten minutes.
+  # "Egg" can run beside "Eggs". "The ten minute timer" is the one that has no other name. With none, it is each one that began
+  # with ten minutes.
   defp fitting(name, timers) do
     length = length_in(name)
     by_name = Enum.filter(timers, &(&1.called != nil and same_name?(&1.called, name)))
+    exactly = Enum.filter(by_name, &(telling_words(&1.called) == telling_words(name)))
     by_length = Enum.filter(timers, &(&1.length == length))
-    Enum.find([by_name, Enum.filter(by_length, &(&1.called == nil)), by_length], [], &(&1 != []))
+    no_name = Enum.filter(by_length, &(&1.called == nil))
+    Enum.find([exactly, by_name, no_name, by_length], [], &(&1 != []))
   end
-
-  defp same_name?(name, another), do: telling_words(name) == telling_words(another)
 
   # The length that a name says, eg 600 for "10 minutes" or "the ten-minute timer". It is `nil` when the name has other words. "One hour,
   # one minute, and one second" has two signs.

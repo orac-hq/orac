@@ -90,6 +90,7 @@ defmodule Orac.Chat.Order.TimerTest do
              take("Stop the pasta timer", stop(nil))
 
     assert {nil, _orders} = take("Stop the pasta timer", stop("Rice"))
+    assert {nil, _orders} = take("Stop Jamie's timer", stop("James"))
   end
 
   test "success: a name counts in each way in which people say it" do
@@ -98,6 +99,7 @@ defmodule Orac.Chat.Order.TimerTest do
           {"Stop the egg timer", "Eggs"},
           {"Stop the timer for the eggs", "the egg"},
           {"Stop the potato timer", "Potatoes"},
+          {"Stop James's timer", "James"},
           {"Stop the ten-minute timer", "ten minutes"},
           {"Stop the ten-minute timer", "10-minute timer"},
           {"Stop the timer for half an hour", "30 minutes"},

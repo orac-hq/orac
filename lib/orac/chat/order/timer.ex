@@ -86,7 +86,7 @@ defmodule Orac.Chat.Order.Timer do
   def fits?(timer, wish) do
     wish.do in timer.do and wish.seconds == timer.seconds and
       (all?(timer) or nil in [timer.name, wish.name] or
-         Timers.telling_words(in_words(timer.name)) == Timers.telling_words(wish.name))
+         Timers.same_name?(in_words(timer.name), wish.name))
   end
 
   @doc "The same wish with the name that the person has said, or with none. Then the app finds that one, or it asks which one."
@@ -106,7 +106,7 @@ defmodule Orac.Chat.Order.Timer do
   @doc "Whether a person has said this name, in any words, eg \"pasta\" in \"Can the pasta have two more minutes?\""
   @spec named?(name :: String.t() | nil, said :: String.t()) :: boolean()
   def named?(nil, _said), do: false
-  def named?(name, said), do: Timers.telling_words(name) -- Timers.telling_words(said) == []
+  def named?(name, said), do: Timers.names?(said, name)
 
   defp in_words(name) do
     Regex.replace(~r/\bL(\d+)\b/, name, fn _sign, seconds ->

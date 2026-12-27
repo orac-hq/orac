@@ -113,7 +113,8 @@ defmodule Orac.TimersTest do
         home([
           timer("Eggs", 480, 95),
           timer("Potatoes", 1_200, 700),
-          timer("Kids' bath", 900, 80)
+          timer("Kids' bath", 900, 80),
+          timer("James", 600, 300)
         ])
 
       for {said, called} <- [
@@ -122,8 +123,31 @@ defmodule Orac.TimersTest do
             {"the eggs", "Eggs"},
             {"potato", "Potatoes"},
             {"kids bath", "Kids' bath"},
-            {"the timer for the kids’ bath", "Kids' bath"}
+            {"the timer for the kids’ bath", "Kids' bath"},
+            {"James's timer", "James"}
           ] do
+        assert {^said, {:left, [%{called: ^called}]}} =
+                 {said, carry_out(:time_left, said, 0, @puck, home)}
+      end
+    end
+
+    # People name a timer after a child too.
+    test "failure: a name that only begins like that of a timer is not there" do
+      home = home([timer("James", 480, 95), timer("Kat", 1_200, 700), timer("Rosie", 900, 800)])
+
+      for said <- ["Jamie", "Jamie's timer", "Kate", "the timer for Rose"] do
+        assert {^said, {:not_there, [_james, _kat, _rosie]}} =
+                 {said, carry_out(:stop, said, 0, @puck, home)}
+      end
+
+      refute_received {_intent, _fields, _device}
+    end
+
+    test "success: of two names that are nearly the same, it is the one that the person says" do
+      home = home([timer("Egg", 480, 95), timer("Eggs", 480, 200)])
+      assert {:which, [_egg, _eggs]} = carry_out(:stop, nil, 0, @puck, home)
+
+      for {said, called} <- [{"the egg timer", "Egg"}, {"eggs", "Eggs"}] do
         assert {^said, {:left, [%{called: ^called}]}} =
                  {said, carry_out(:time_left, said, 0, @puck, home)}
       end

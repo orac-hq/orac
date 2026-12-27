@@ -62,16 +62,13 @@ defmodule Orac.Chat.Sentence do
     Enum.any?(telling_words(text), &(&1 in new))
   end
 
+  # With no ending, so "tomatoes" and "tomato" are the same.
   defp telling_words(text) do
     for word <- words(text),
         word =~ ~r/\A\p{L}{3,}\z/u and word not in @small_words,
         uniq: true,
-        do: without_ending(word)
+        do: String.replace(word, ~r/(?<=\p{L}{3})[eisy]+\z/u, "")
   end
-
-  @doc "One of these words with no ending, so `\"tomatoes\"` and `\"tomato\"` are the same."
-  @spec without_ending(String.t()) :: String.t()
-  def without_ending(word), do: String.replace(word, ~r/(?<=\p{L}{3})[eisy]+\z/u, "")
 
   @doc "The same with the name where a speech-to-text wrote a word that sounds like it: `\"Orac, stop.\"` for `\"Aurack, stop.\"`."
   @spec with_name(String.t()) :: String.t()
