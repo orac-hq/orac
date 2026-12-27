@@ -31,7 +31,8 @@ defmodule Orac.House.Device do
   - `starts`: the ones of `keys` that can turn a TV, a player or a speaker on, or make it play. A player hears each key in its
     sleep, and its TV comes on with it. While nobody knows whether that TV is on, they are here too, but not the ones that pause what
     plays. A Play and a Skip are here as long as nobody knows that something plays. For a light, or a group with some, they are the keys
-    for its level and its colour that turn a light on. For each other key, `Orac.House.Key.starts?/2` says it.
+    for its level and its colour that turn a light on, also one of which nobody knows whether it is on. For each other key,
+    `Orac.House.Key.starts?/2` says it.
   - `by_itself?`: whether it is a light, a plug, a group or another thing of `Orac.House.OnOff`. Such a thing goes on and off with
     no look at the others in its room.
   - `off?`: whether the app knows that it is off. It never knows that of a device that only a hub reaches,

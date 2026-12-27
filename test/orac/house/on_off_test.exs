@@ -1133,6 +1133,34 @@ defmodule Orac.House.OnOffTest do
     end
   end
 
+  # The chat asks before such a key when nobody has ordered it, and it goes by `starts`. So a press can turn on no light without that.
+  test "invariant: `starts` has each key that goes to a light that is not surely on" do
+    {ceiling, lamp} = {"light.barn_ceiling", "light.barn_reading_lamp"}
+    {level, guess} = {%{"brightness" => 51}, %{"assumed_state" => true}}
+
+    says = fn entity ->
+      %{
+        on: switched(entity, "on", level),
+        perhaps_on: switched(entity, "on", Map.merge(level, guess)),
+        off: switched(entity, "off"),
+        perhaps_off: switched(entity, "off", guess),
+        away: away()
+      }
+    end
+
+    # The light on the stairs is on, and so the group is too.
+    for {of_ceiling, first} <- says.(ceiling), {of_lamp, second} <- says.(lamp) do
+      state = barn_with(%{"light.barn_stairs" => %{}}, %{ceiling => first, lamp => second})
+      on = for {entity, :on} <- [{ceiling, of_ceiling}, {lamp, of_lamp}], do: entity
+      gets = fn key -> for {entity, "turn_on", _data} <- sent(state, @lights, key), do: entity end
+
+      group = device(state, @lights)
+      starts = for key <- group.keys -- Key.power(), gets.(key) -- on != [], do: key
+      assert group.state == :on
+      assert {of_ceiling, of_lamp, group.starts} == {of_ceiling, of_lamp, starts}
+    end
+  end
+
   # One push has to be enough for a screen: it waits, and then it says on, off or failed.
   test "invariant: each push comes to its end" do
     for before <- [barn_with(), barn_with(%{"light.barn_stairs" => %{}})],

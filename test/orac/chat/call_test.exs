@@ -359,11 +359,16 @@ defmodule Orac.Chat.CallTest do
 
   # A key for brighter goes to the lights that are on. While none is, it turns all of them on.
   test "invariant: there, Brighter at a group needs a yes only when it turns a light on" do
-    [lamp | _others] = lamps = ~w(light.barn_ceiling light.barn_reading_lamp light.barn_stairs)
-    tree = "switch.barn_christmas_tree"
+    {lamp, tree} = {"light.barn_ceiling", "switch.barn_christmas_tree"}
+    nobody_knows = %{"assumed_state" => true}
 
-    for {on, asks?} <- [{[lamp], false}, {[tree], true}, {[tree | lamps], false}] do
-      {rooms, _state} = barn_with(Map.new(on, &{&1, %{}}))
+    for {on, asks?} <- [
+          {%{lamp => %{}}, false},
+          {%{lamp => %{}, tree => %{}}, false},
+          {%{tree => %{}}, true},
+          {%{lamp => nobody_knows, tree => %{}}, true}
+        ] do
+      {rooms, _state} = barn_with(on)
       brighter = press_device("lights", "brightness_up", rooms)
       assert {brighter.act, brighter.device.state} == {:press, :on}
       assert {on, Call.asks?(%{brighter | after_reading?: true}, {:page, nil})} == {on, asks?}
