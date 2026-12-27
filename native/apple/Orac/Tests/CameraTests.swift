@@ -43,9 +43,7 @@ final class CameraTests: XCTestCase {
       takeKey: { [key, faces] sealed, reason in
         faces.ask(for: reason)
         if let no { throw no }
-        return PhoneKey(open: key.publicKey.x963Representation, sealed: sealed) {
-          try key.signature(for: $0).derRepresentation
-        }
+        return PhoneKey(key, sealed: sealed)
       }, makePicture: { LivePicture(page: Self.page) })
     camera.leave = { [weak self] in self?.hasLeft = true }
     addTeardownBlock { @MainActor in camera.end() }

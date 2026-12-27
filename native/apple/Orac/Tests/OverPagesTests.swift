@@ -113,11 +113,6 @@ final class OverPagesTests: MadeUpWayTests {
 
   // MARK: The link that makes a phone a trusted one
 
-  private func link(to house: House) throws -> TrustLink {
-    let link = "com.geodica.orac.test://trust?house=\(house.id)&code=secret"
-    return try XCTUnwrap(TrustLink(try XCTUnwrap(URL(string: link))))
-  }
-
   func testALinkFindsItsHouseWhileAnotherOneIsOpen() async throws {
     let (home, office) = (try await place("home"), try await place("office", name: "Office"))
     houses.opened(home.house)
@@ -126,7 +121,7 @@ final class OverPagesTests: MadeUpWayTests {
     way.wake()
     try await untilOpen(home.house, in: way)
 
-    way.trust.follow(try link(to: office.house))
+    way.trust.follow(try .to(office.house.id))
     try await until("the app asks") { way.trust.isAsking }
     XCTAssertEqual(way.trust.house, office.house)
     XCTAssertEqual(way.house, home.house)
@@ -147,7 +142,7 @@ final class OverPagesTests: MadeUpWayTests {
     way.wake()
     try await untilOpen(here, in: way)
 
-    way.trust.follow(try link(to: office.house))
+    way.trust.follow(try .to(office.house.id))
     try await until("the house has answered at its number") { way.found == [home.house] }
     try await aWhile()
     XCTAssertEqual(way.pages.address, name)
@@ -160,7 +155,7 @@ final class OverPagesTests: MadeUpWayTests {
     let way = way(to: home)
     way.wake()
     try await untilOpen(home.house, in: way)
-    way.pages.follow(try link(to: home.house))
+    way.pages.follow(try .to(home.house.id))
     try await until("the app asks") { way.trust.isAsking }
   }
 
@@ -169,7 +164,7 @@ final class OverPagesTests: MadeUpWayTests {
     houses.opened(home.house)
     let way = way(to: home)
     way.wake()
-    way.trust.follow(try link(to: home.house))
+    way.trust.follow(try .to(home.house.id))
     way.pause()
     try await until("the house is found") { way.found == [home.house] }
     try await aWhile()

@@ -8,7 +8,6 @@ import XCTest
 /// asks nobody for their face.
 @MainActor
 final class TrustTests: XCTestCase {
-  private static let code = "4_hLTSPPw4PsbJHCAmosiQ"
   private let key = P256.Signing.PrivateKey()
   private var memory = UserDefaults()
   private lazy var houses = Houses(memory: memory)
@@ -22,25 +21,11 @@ final class TrustTests: XCTestCase {
       houses: houses, patience: .init(forHouse: forHouse, betweenRounds: .milliseconds(20))
     ) { [key] _ in
       if let no { throw LAError(no) }
-      return PhoneKey(open: key.publicKey.x963Representation, sealed: Data("sealed".utf8)) {
-        try key.signature(for: $0).derRepresentation
-      }
+      return PhoneKey(key)
     }
     trust.open = { [weak self] in self?.opened.append($0) }
     addTeardownBlock { @MainActor in trust.pause() }
     return trust
-  }
-
-  /// The link of a house, as its QR code has it.
-  private func link(to house: String, at address: Address? = nil) throws -> TrustLink {
-    var link = URLComponents()
-    (link.scheme, link.host) = ("com.geodica.orac.test", "trust")
-    let place = address?.origin.map { "\($0.host):\($0.port)" }
-    link.queryItems = [
-      .init(name: "house", value: house), .init(name: "code", value: Self.code),
-    ]
-    if let place { link.queryItems?.append(.init(name: "at", value: place)) }
-    return try XCTUnwrap(TrustLink(try XCTUnwrap(link.url)))
   }
 
   private func follow(_ link: TrustLink, in trust: Trust) async throws {
@@ -54,7 +39,7 @@ final class TrustTests: XCTestCase {
     let home = try await place("home")
     home.orac.answer("/app/trust", Self.says("anna"))
     let trust = trust()
-    try await follow(try link(to: "home", at: home.house.address), in: trust)
+    try await follow(try .to("home", at: home.house.address), in: trust)
     XCTAssertEqual(trust.house, home.house)
     XCTAssertEqual(home.orac.asked, ["/app/house"])
 
@@ -69,14 +54,14 @@ final class TrustTests: XCTestCase {
     let home = try await place("home")
     home.orac.answer("/app/trust", Self.says("anna"))
     let trust = trust()
-    try await follow(try link(to: "home", at: home.house.address), in: trust)
+    try await follow(try .to("home", at: home.house.address), in: trust)
     await trust.answer(true)?.value
 
     let request = try XCTUnwrap(try home.orac.pushes.first)
     let open = key.publicKey.x963Representation.base64EncodedString()
     let words = Data("orac trust 1\nhome\n\(open)\n".utf8)
     let proof = HMAC<SHA256>.authenticationCode(
-      for: words, using: SymmetricKey(data: Data(Self.code.utf8)))
+      for: words, using: SymmetricKey(data: Data(TrustLink.madeUpCode.utf8)))
     XCTAssertEqual(Set(request.keys), ["house", "key", "proof", "signature"])
     XCTAssertEqual(request["house"], "home")
     XCTAssertEqual(request["key"], open)
@@ -89,7 +74,7 @@ final class TrustTests: XCTestCase {
   func testAPersonWhoSaysNoSendsNothing() async throws {
     let home = try await place("home")
     let trust = trust()
-    try await follow(try link(to: "home", at: home.house.address), in: trust)
+    try await follow(try .to("home", at: home.house.address), in: trust)
     XCTAssertNil(trust.answer(false))
     // The answer counts once.
     XCTAssertNil(trust.answer(true))
@@ -102,7 +87,7 @@ final class TrustTests: XCTestCase {
     let home = try await place("home")
     let trust = trust()
     trust.found = { [home.house] }
-    try await follow(try link(to: "home"), in: trust)
+    try await follow(try .to("home"), in: trust)
     XCTAssertEqual(trust.house, home.house)
   }
 
@@ -111,7 +96,7 @@ final class TrustTests: XCTestCase {
     let (home, stranger) = (try await place("home"), try await place("home"))
     houses.opened(home.house)
     let trust = trust()
-    try await follow(try link(to: "home", at: stranger.house.address), in: trust)
+    try await follow(try .to("home", at: stranger.house.address), in: trust)
     XCTAssertEqual(trust.house, home.house)
     XCTAssertEqual(stranger.orac.asked, [])
   }
@@ -126,7 +111,7 @@ final class TrustTests: XCTestCase {
     houses.opened(known)
     let trust = trust()
     trust.found = { [home.house] }
-    try await follow(try link(to: "home"), in: trust)
+    try await follow(try .to("home"), in: trust)
     await trust.answer(true)?.value
     XCTAssertEqual(houses.trust(of: "home")?.phone, "anna")
     XCTAssertEqual(houses.all, [known])
@@ -138,14 +123,14 @@ final class TrustTests: XCTestCase {
     houses.opened(before.house)
     let trust = trust()
     trust.found = { [home.house] }
-    try await follow(try link(to: "home"), in: trust)
+    try await follow(try .to("home"), in: trust)
     XCTAssertEqual(trust.house, home.house)
   }
 
   func testAnotherHouseAtTheAddressIsNoAnswer() async throws {
     let beach = try await place("beach")
     let trust = trust(forHouse: .milliseconds(100))
-    trust.follow(try link(to: "home", at: beach.house.address))
+    trust.follow(try .to("home", at: beach.house.address))
     try await until("the app gives up") { trust.trouble == .noAnswer }
     XCTAssertFalse(trust.isAsking)
     XCTAssertFalse(trust.isLooking)
@@ -156,7 +141,7 @@ final class TrustTests: XCTestCase {
     let home = try await place("home")
     home.orac.answer("/app/house", .status(500))
     let trust = trust(forHouse: .milliseconds(200))
-    trust.follow(try link(to: "home", at: home.house.address))
+    trust.follow(try .to("home", at: home.house.address))
     trust.pause()
     try await Task.sleep(for: .milliseconds(500))
     XCTAssertTrue(trust.isLooking)
@@ -172,7 +157,7 @@ final class TrustTests: XCTestCase {
     let home = try await place("home")
     home.orac.answer("/app/house", .house("home"), .house("beach"))
     let trust = trust()
-    try await follow(try link(to: "home", at: home.house.address), in: trust)
+    try await follow(try .to("home", at: home.house.address), in: trust)
     await trust.answer(true)?.value
     XCTAssertEqual(trust.trouble, .noAnswer)
     XCTAssertEqual(try home.orac.pushes, [])
@@ -191,7 +176,7 @@ final class TrustTests: XCTestCase {
     for (answer, trouble) in noes {
       home.orac.answer("/app/trust", answer)
       let trust = trust()
-      try await follow(try link(to: "home", at: home.house.address), in: trust)
+      try await follow(try .to("home", at: home.house.address), in: trust)
       await trust.answer(true)?.value
       XCTAssertEqual(trust.trouble, trouble)
     }
@@ -203,7 +188,7 @@ final class TrustTests: XCTestCase {
     let home = try await place("home")
     home.orac.answer("/app/trust", .status(500), Self.says("anna"))
     let trust = trust()
-    try await follow(try link(to: "home", at: home.house.address), in: trust)
+    try await follow(try .to("home", at: home.house.address), in: trust)
     await trust.answer(true)?.value
     XCTAssertEqual(houses.trust(of: "home")?.phone, "anna")
     let requests = try home.orac.pushes
@@ -213,7 +198,7 @@ final class TrustTests: XCTestCase {
   func testAPhoneWithoutAPasscodeCannotHaveAKey() async throws {
     let home = try await place("home")
     let trust = trust(no: .passcodeNotSet)
-    try await follow(try link(to: "home", at: home.house.address), in: trust)
+    try await follow(try .to("home", at: home.house.address), in: trust)
     await trust.answer(true)?.value
     XCTAssertEqual(trust.trouble, .noPasscode)
     XCTAssertEqual(home.orac.asked, ["/app/house"])
@@ -222,7 +207,7 @@ final class TrustTests: XCTestCase {
   func testAPersonWhoDoesNotShowTheirFaceReadsNothing() async throws {
     let home = try await place("home")
     let trust = trust(no: .userCancel)
-    try await follow(try link(to: "home", at: home.house.address), in: trust)
+    try await follow(try .to("home", at: home.house.address), in: trust)
     await trust.answer(true)?.value
     XCTAssertNil(trust.trouble)
     XCTAssertEqual(home.orac.asked, ["/app/house"])
@@ -233,7 +218,7 @@ final class TrustTests: XCTestCase {
     houses.keep(.init(phone: "anna", key: Data()), of: home.house)
     home.orac.answer("/app/trust", Self.says("anna 2"))
     let trust = trust()
-    try await follow(try link(to: "home"), in: trust)
+    try await follow(try .to("home"), in: trust)
     await trust.answer(true)?.value
     XCTAssertEqual(try home.orac.pushes.map { $0["was"] }, ["anna"])
     XCTAssertEqual(houses.trust(of: "home")?.phone, "anna 2")
@@ -242,14 +227,12 @@ final class TrustTests: XCTestCase {
   func testEachHouseGetsAKeyOfItsOwn() async throws {
     let trust = Trust(houses: houses) { _ in
       let key = P256.Signing.PrivateKey()
-      return PhoneKey(open: key.publicKey.x963Representation, sealed: key.rawRepresentation) {
-        try key.signature(for: $0).derRepresentation
-      }
+      return PhoneKey(key, sealed: key.rawRepresentation)
     }
     let places = [try await place("home"), try await place("barn")]
     for place in places {
       place.orac.answer("/app/trust", Self.says("anna"))
-      try await follow(try link(to: place.house.id, at: place.house.address), in: trust)
+      try await follow(try .to(place.house.id, at: place.house.address), in: trust)
       await trust.answer(true)?.value
     }
     // The half that the app keeps for a house belongs to the one that this house has.
