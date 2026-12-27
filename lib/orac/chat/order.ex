@@ -380,7 +380,8 @@ defmodule Orac.Chat.Order do
   can be for each one that it can do, because nobody knows how Claude has understood the person.
 
   A cancel or a stop alone is never enough for words that want something to ring, eg "No alarm on Friday, but wake me at nine that day".
-  That counts also where the app cannot read the words whole. For the times in them there is `unset/3`.
+  And a new alarm alone is not enough for these, because another one has to go. That counts also where the app cannot read the words
+  whole. For the times in them there is `unset/3`.
   """
   @spec left_out?([t()], said :: String.t(), called :: [Call.t()]) :: boolean()
   def left_out?(orders, said, called) do
@@ -393,6 +394,7 @@ defmodule Orac.Chat.Order do
     length(changes) < length(rings(said)) or length(can_ring) < length(wanted) or
       (at_a_time?(orders, said) and not an_alarm?(changes)) or
       (:alarm in wanted and not an_alarm?(can_ring)) or
+      (changes != [] and has_to_go?(said) and not Enum.any?(changes, &takes_away?/1)) or
       Enum.any?(open, fn order -> not Enum.any?(changes, &can_be?(&1, order, orders)) end)
   end
 
@@ -620,6 +622,33 @@ defmodule Orac.Chat.Order do
   defp can_ring?(%{act: act} = call),
     do: Map.fetch!(call, act).do not in [:cancel, :cancel_all, :stop, :stop_all]
 
+  # With one of these, an alarm or a timer has to go. "There is no alarm for Friday" and "No alarm rang" only tell something, and "Don't
+  # wake me before nine" is for a new one.
+  @its_alarm "(?:(?!(?:#{@not_its}|from|through|about)\\b)#{@word}){0,5}?(?:alarm|timer)s?\\b"
+  @its_day "at|on|today|tonight|tomorrow|this|next|in the|any ?more"
+  @has_to_go [
+    # "Cancel all my other alarms", "Turn my alarm for seven off" and "Take the alarm away"
+    "(?:#{@a_cancel}|forget about|end|drop|get rid of|take away) #{@its_alarm}",
+    "(?:turn|switch|take) #{@its_alarm}.* (?:off|away)$",
+    # "No alarm on Friday", "I need no alarm on Friday" and "I don't need an alarm on Friday". But "I don't want to miss my alarm" is for one
+    # that stays.
+    "(?:#{@i_want} )?no (?:#{@word})?(?:alarm|timer)s?\\b(?! (?:#{@word}){0,4}?(?:#{@its_state}|yet|set (?:for|at|on)|set$)\\b)",
+    "(?:i|we) dont (?:need|want) (?!to\\b)(?:#{@word}){0,3}?(?:alarm|timer)s?\\b(?! (?:to|thats?|which|with)\\b)",
+    # "Don't wake me today". In "Don't wake me late", it says only how.
+    "dont wake (?:me|us)(?: up)?(?: (?:#{@its_day})\\b(?!.* (?:#{@not_its}|with|by|too|so)\\b).*)?$"
+  ]
+  @one_has_to_go ~r/^#{@before_a_verb}(?:#{Enum.join(@has_to_go, "|")})/
+  @joint ~r/#{@mark}|\b(?:and|but|so|then)\b/iu
+
+  defp has_to_go?(text) do
+    text = text |> in_plain_words() |> String.replace(@taken_back, "") |> in_full()
+    text |> String.split(@joint) |> Enum.any?(&(in_words(&1) =~ @one_has_to_go))
+  end
+
+  # "Each weekday at nine, but no alarm this Friday" can be one call.
+  defp takes_away?(%{act: act} = call),
+    do: not new?(call) or Map.get(Map.fetch!(call, act), :but, []) != []
+
   # A call that is another one of these orders is not this one too, except for a change. And a new alarm or timer takes none away.
   defp can_be?(%{act: act} = call, {its_act, order, _wish} = one, orders) do
     is?(call, one) or
@@ -642,24 +671,25 @@ defmodule Orac.Chat.Order do
 
   defp is?(_call, _another_order), do: false
 
-  # Without its apostrophe, "We're getting up at seven" would begin as "Were my alarms on?" does, and "My alarm's at six" would be for more
-  # than one alarm. "Do not" and "don't" are the same here.
   defp clauses(text), do: for({_and?, clause} <- cut(text), do: in_words(clause))
 
   # Each one with whether an "and" is in front of it.
   defp cut(text) do
-    text =
-      text
-      |> Sentence.without_name()
-      |> String.replace(~r/\bwe['’]re\b/iu, "we are")
-      |> String.replace(~r/\b(alarm|timer)['’]s\b/iu, "\\1 is")
-      |> String.replace(~r/\bdo not\b/iu, "don't")
-      |> Words.with_one_look()
-
-    [first | others] = Regex.split(@clauses, text, include_captures: true)
+    [first | others] = Regex.split(@clauses, in_full(text), include_captures: true)
 
     others = for [join, clause] <- Enum.chunk_every(others, 2), do: {join == "and", clause}
     [{false, first} | others]
+  end
+
+  # Without its apostrophe, "We're getting up at seven" would begin as "Were my alarms on?" does, and "My alarm's at six" would be for more
+  # than one alarm. "Do not" and "don't" are the same here.
+  defp in_full(text) do
+    text
+    |> Sentence.without_name()
+    |> String.replace(~r/\bwe['’]re\b/iu, "we are")
+    |> String.replace(~r/\b(alarm|timer)['’]s\b/iu, "\\1 is")
+    |> String.replace(~r/\bdo not\b/iu, "don't")
+    |> Words.with_one_look()
   end
 
   @doc """

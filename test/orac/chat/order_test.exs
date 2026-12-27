@@ -1289,6 +1289,9 @@ defmodule Orac.Chat.OrderTest do
     @stop_it {"timer", %{"do" => "stop"}}
     @seven {"alarm", %{"do" => "set", "time" => "07:00"}}
     @eight {"alarm", %{"do" => "set", "time" => "08:00"}}
+    # Claude often adds a day that nobody has said.
+    @nine {"alarm", %{"do" => "set", "day" => "friday", "time" => "09:00"}}
+    @cancel {"alarm", %{"do" => "cancel"}}
     @from_nine_to_eight {"alarm", %{"do" => "change", "old_time" => "09:00", "time" => "08:00"}}
 
     test "failure: one call is not enough for two orders" do
@@ -1365,16 +1368,105 @@ defmodule Orac.Chat.OrderTest do
       refute left_out?(text, [@stop_it, @ten])
     end
 
-    # The app does not know each of these calls for what the person has ordered, because Claude adds a day, or the words are too many.
-    test "failure: a new alarm or timer takes none away" do
-      for {text, call} <- [
-            {"No alarm this morning. Wake me at eleven",
-             {"alarm", %{"do" => "set", "day" => "today", "time" => "11:00"}}},
-            {"Cancel my alarm for seven, and wake me at nine",
-             {"alarm", %{"do" => "set", "day" => "tomorrow", "time" => "09:00"}}},
-            {"Stop the timer and start a ten minute timer", @ten}
+    # The app cannot read most of these words whole.
+    test "failure: a new alarm takes no other one away" do
+      for text <- [
+            "No alarm this morning. Wake me at nine",
+            "No alarm on Friday, but wake me at nine that day",
+            "Each weekday at seven. No alarms this Friday, only one at nine",
+            "I'm working from home today, so no alarm. Tomorrow at nine, please",
+            "Wake me at nine, and no other alarms please",
+            "I need no alarm today. Wake me at nine tomorrow",
+            "I don't need an alarm today, but wake me at nine tomorrow",
+            "We don't want the alarm for seven. Wake us at nine",
+            "Don't wake me today, but wake me at nine tomorrow",
+            "Don't wake us up today. Wake us at nine tomorrow",
+            "Don't wake me at seven. Wake me at nine",
+            "Cancel my alarm for seven, and wake me at nine",
+            "Could you cancel my alarm for seven and wake me at nine?",
+            "Wake me at nine, and cancel all my other alarms",
+            "Wake me at nine, and turn my other alarm off",
+            "Wake me at nine, and turn off the alarm for seven",
+            "Take my alarm for seven away, then wake me at nine",
+            "Take away my alarm for seven and wake me at nine",
+            "Skip the alarm tomorrow, and wake me at nine on Friday",
+            "Drop the alarm for seven and wake me at nine",
+            "Forget about the alarm for seven, and wake me at nine",
+            "No alarm on Friday set one for nine that day",
+            "Alarm off, and wake me at nine",
+            "No seven o'clock alarm. Wake me at nine",
+            "Get rid of the alarm for seven, and wake me at nine",
+            "Make sure to cancel my alarm for seven, and wake me at nine",
+            "Stop the timer, and wake me at nine"
           ],
-          do: assert({text, left_out?(text, [call])} == {text, true})
+          do:
+            assert(
+              {text, left_out?(text, [@nine]), left_out?(text, [@nine, @cancel])} ==
+                {text, true, false}
+            )
+    end
+
+    test "failure: a new timer takes no other one away" do
+      for text <- [
+            "Stop the timer and start a ten minute timer",
+            "End the timer and start a ten minute timer",
+            "Pasta timer off. Start a ten minute timer"
+          ],
+          do:
+            assert(
+              {text, left_out?(text, [@ten]), left_out?(text, [@ten, @stop_it])} ==
+                {text, true, false}
+            )
+    end
+
+    test "success: words that only tell something of an alarm take none away" do
+      for text <- [
+            "There is no alarm for Friday. Wake me at nine",
+            "There's no alarm for Friday, so set one for nine",
+            "I have no alarm tomorrow. Wake me at nine",
+            "No alarm rang this morning. Wake me at nine tomorrow",
+            "No alarm has rung this morning, so wake me at nine tomorrow",
+            "No alarm yet, so set one for nine",
+            "No alarm set for Friday? Wake me at nine",
+            "No alarm set? Set one for nine",
+            "I cancelled my alarm by mistake. Wake me at nine",
+            "Did you cancel my alarm? Wake me at nine",
+            "Don't cancel my alarm for seven, and wake me at nine too",
+            "I don't need my alarm to be loud. Wake me at nine",
+            "I don't want to miss my alarm, so set another one for nine",
+            "I don't want to cancel my alarm, just wake me at nine too",
+            "I don't need to change my alarm. Just set one more for nine",
+            "Stop me from sleeping through my alarm. Set another one for nine",
+            "Forget what I said about my alarm. Wake me at nine",
+            "I don't want an alarm that is too loud. Wake me at nine",
+            "Turn off the lamp when my alarm rings, and wake me at nine",
+            "Turn off the heater, skip this song, and wake me at nine",
+            "Wake me at nine. No music, please",
+            "Don't wake me before nine",
+            "Don't wake me late, wake me at nine",
+            "Don't wake me with music, wake me at nine",
+            "Set an alarm for nine. No, cancel that"
+          ],
+          do: assert({text, left_out?(text, [@nine])} == {text, false})
+    end
+
+    test "success: one call can take an alarm away and let one ring" do
+      weekdays = ~w(monday tuesday wednesday thursday friday)
+
+      for {text, input} <- [
+            {"Each weekday at nine, but no alarm this Friday",
+             %{
+               "do" => "set",
+               "every" => weekdays,
+               "time" => "09:00",
+               "except" => [%{"day" => "friday", "each_week" => false}]
+             }},
+            {"Cancel my alarm for seven, I'm off, and wake me at nine",
+             %{"do" => "change", "old_time" => "07:00", "time" => "09:00"}},
+            {"Turn that alarm off, I'm so tired, just ten more minutes",
+             %{"do" => "snooze", "minutes" => 10}}
+          ],
+          do: assert({text, left_out?(text, [{"alarm", input}])} == {text, false})
     end
 
     test "failure: a timer does not count for the alarm beside it" do
