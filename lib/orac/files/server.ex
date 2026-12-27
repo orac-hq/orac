@@ -4,7 +4,8 @@ defmodule Orac.Files.Server do
 
   A program can save a file in two steps, and a copy of many files takes a moment. So a change counts only when two looks
   in a row see the same. When nobody can read the folder any more, eg because a network drive is away, the house stays as
-  it was.
+  it was. A drive can also leave its folder behind with nothing in it, and that is the same. At the start, an empty folder is
+  a new house.
 
   This process is also the only one that writes there, with `write/2`. What it writes counts at once.
 
@@ -262,7 +263,7 @@ defmodule Orac.Files.Server do
   def handle_call({:write, steps}, _from, state) do
     {answer, files} =
       Enum.reduce_while(steps, {:ok, state.files}, fn step, {:ok, files} ->
-        answer = Step.take(step, state.folder)
+        answer = if away?(state), do: {:error, :enoent}, else: Step.take(step, state.folder)
         log(step, answer)
 
         if answer == :ok,
@@ -284,7 +285,7 @@ defmodule Orac.Files.Server do
   def handle_cast({:inventory, inventory}, state), do: {:noreply, take_in(state, inventory)}
 
   @impl true
-  def handle_info(:look, state), do: {:noreply, look(state, Folder.read(state.folder))}
+  def handle_info(:look, state), do: {:noreply, look(state, on_the_disk(state))}
 
   def handle_info({:quiet, ref}, %{quiet: ref} = state),
     do: {:noreply, follow(%{state | quiet: nil})}
@@ -340,6 +341,17 @@ defmodule Orac.Files.Server do
   defp log(step, :ok), do: Logger.info(Step.words(step, :ok))
   defp log(step, error), do: Logger.warning(Step.words(step, error))
 
+  defp on_the_disk(state) do
+    case Folder.read(state.folder) do
+      {:ok, files} when files == %{} -> if away?(state), do: {:error, :empty}, else: {:ok, files}
+      answer -> answer
+    end
+  end
+
+  # A person who takes files out leaves folders there. So an empty folder is what a drive leaves behind, and one new file in it
+  # would be the whole house.
+  defp away?(%{files: files, folder: folder}), do: files != %{} and Folder.empty?(folder)
+
   defp look(%{files: files} = state, {:ok, files}),
     do: later(%{state | seen: files, trouble: nil}, :look)
 
@@ -353,12 +365,12 @@ defmodule Orac.Files.Server do
   defp look(%{trouble: reason} = state, {:error, reason}), do: later(state, :look)
 
   defp look(state, {:error, reason}) do
-    Logger.warning(
-      "Nobody can read the files of the house in #{state.folder}: #{:file.format_error(reason)}"
-    )
-
+    Logger.warning("Nobody can read the files of the house in #{state.folder}: #{why(reason)}")
     later(%{state | trouble: reason}, :look)
   end
+
+  defp why(:empty), do: "there is nothing in it now"
+  defp why(reason), do: :file.format_error(reason)
 
   defp later(state, time) do
     state.clock.(:look, Map.fetch!(state.timing, time))

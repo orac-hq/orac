@@ -97,6 +97,10 @@ defmodule Orac.Files.Folder do
     end
   end
 
+  @doc "Whether nothing is in this folder, or it is not there. A file whose name begins with a dot does not count."
+  @spec empty?(Path.t()) :: boolean()
+  def empty?(folder), do: names(folder) in [{:ok, []}, {:error, :enoent}]
+
   @doc "The mark of a text."
   @spec mark(String.t()) :: mark()
   def mark(text), do: :sha256 |> :crypto.hash(text) |> Base.url_encode64(padding: false)

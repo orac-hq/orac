@@ -271,9 +271,10 @@ defmodule Orac.EditorCheckTest do
     end
   end
 
+  # Who takes the files out leaves a folder. With none, it is a drive that is away, and then the rooms stay.
   test "success: with no file at all, there is no room", context do
     File.rm_rf!(context.folder)
-    File.mkdir_p!(context.folder)
+    File.mkdir_p!(Path.join(context.folder, "home"))
     TestFiles.pass(context.files)
     assert check(context, @lamp, nil) == {:ok, %{mistakes: [], others: [], rooms: [], shows: nil}}
   end

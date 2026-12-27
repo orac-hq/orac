@@ -506,6 +506,28 @@ defmodule Orac.Files.ServerTest do
       assert Server.missing(files) == %{}
     end
 
+    # On Linux, a network drive that is away leaves its folder there, with nothing in it.
+    test "failure: into the empty folder of a drive that is away, Orac writes no file", context do
+      files = follow(context, :drive)
+      hear(files, [@lamp])
+      away = context.config <> "-away"
+      File.rename!(context.config, away)
+      File.mkdir!(context.config)
+
+      desk = thing("light.desk", "Desk Lamp", "loft")
+      pass(files, @quiet + 3 * @look, :drive)
+      assert [%{rooms: [_attic, %{id: "home/loft"}]}] = hear(files, [@lamp, desk])
+      pass(files, @quiet + 3 * @look, :drive)
+      assert File.ls!(context.config) == []
+
+      File.rmdir!(context.config)
+      File.rename!(away, context.config)
+      pass(files, @quiet + 3 * @look, :drive)
+
+      assert on_the_disk(context) ==
+               Map.put(@first, "home/loft/desk-lamp.device", "type: light\nentity: light.desk\n")
+    end
+
     # A person can write there from another computer.
     test "invariant: what Orac could not write is there also while nobody can read one of the files",
          context do
@@ -728,5 +750,26 @@ defmodule Orac.Files.ServerTest do
     File.rm!(Path.join(folder, "home/loft/lamp.device"))
     pass(files, @look + @look_again)
     assert devices(files) == %{}
+  end
+
+  test "failure: when nothing is left in the folder, the house stays as it was, and takes no new file",
+       context do
+    %{files: files, tmp_dir: folder} = context
+    before = Server.houses(files)
+    File.rm_rf!(Path.join(folder, "home"))
+    write(folder, ".DS_Store", "")
+
+    log = capture_log(fn -> pass(files, 3 * @look) end)
+    reason = "the house in #{folder}: there is nothing in it now"
+    assert [_before, _after] = String.split(log, reason)
+
+    capture_log(fn ->
+      new = {:create, "home/den/tv.device", "type: tv\nentity: media_player.den\n"}
+      no_file = "Orac cannot write this file: no such file or directory."
+      assert Server.write(files, [new]) == {:error, no_file}
+    end)
+
+    assert File.ls!(folder) == [".DS_Store"]
+    assert Server.houses(files) == before
   end
 end

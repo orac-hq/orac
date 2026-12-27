@@ -141,8 +141,7 @@ defmodule Orac.House.ServerTest do
     assert House.name(context.house) == "Home"
     save(context, "home/home.location", "name: The Lighthouse\n")
     assert House.name(context.house) == "The Lighthouse"
-    File.rm_rf!(Path.join(context.tmp_dir, "home"))
-    settle(context)
+    remove(context, "home/home.location")
     assert House.name(context.house) == "Home"
   end
 

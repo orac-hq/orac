@@ -69,6 +69,14 @@ defmodule Orac.Files.FolderTest do
 
   test "success: an empty folder has no files", %{tmp_dir: folder} do
     assert Folder.read(folder) == {:ok, %{}}
+    assert Folder.empty?(folder)
+    assert Folder.empty?(Path.join(folder, "not-there"))
+
+    write(folder, ".DS_Store", "")
+    assert Folder.empty?(folder)
+
+    write(folder, "home/notes.txt", "Buy bulbs.")
+    refute Folder.empty?(folder)
   end
 
   test "success: a room can be a link to another place", %{tmp_dir: folder} do
