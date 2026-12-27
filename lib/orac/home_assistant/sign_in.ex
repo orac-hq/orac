@@ -43,7 +43,7 @@ defmodule Orac.HomeAssistant.SignIn do
 
   @doc "Must somebody sign in, before Orac can reach Home Assistant?"
   @spec needed?() :: boolean()
-  def needed?, do: possible?() and not File.exists?(file())
+  def needed?, do: possible?() and kept() == {:error, :no_token}
 
   @doc "From now on, this process hears `{:sign_in, needed?}` when that changes."
   @spec subscribe() :: :ok
@@ -176,26 +176,35 @@ defmodule Orac.HomeAssistant.SignIn do
 
   @doc "A new token for Home Assistant's API. It lasts for half an hour, so ask for one at the moment of use."
   @spec token() :: {:ok, String.t()} | {:error, term()}
-  def token do
-    with {:ok, text} <- File.read(file()),
-         {:ok, login} <- read(text),
+  def token, do: with({:ok, text} <- kept(), do: token(text))
+
+  defp token(text) do
+    with {:ok, login} <- read(text),
          {:ok, token} <- ask("refresh_token", login, "access_token") do
       {:ok, token}
     else
-      {:error, :enoent} ->
-        {:error, :no_token}
-
       {:error, :no_login} ->
         aside = PrivateFile.put_aside(file())
-        nobody_signed_in("Orac cannot read its login for Home Assistant. #{aside}")
+        nobody_signed_in(text, "Orac cannot read its login for Home Assistant. #{aside}")
 
       # Home Assistant counts each refusal as an attack. So Orac asks no second time with a login that has gone.
       {:error, {:refused, why}} ->
         remove()
-        nobody_signed_in("Home Assistant does not take Orac's login any more (#{why})")
+        nobody_signed_in(text, "Home Assistant does not take Orac's login any more (#{why})")
 
       {:error, reason} ->
         {:error, reason}
+    end
+  end
+
+  # What the file says. A text that has brought no token counts as none. Its file can still be there, eg on a disk that only reads.
+  defp kept do
+    with {:ok, text} <- File.read(file()), false <- Codes.of_no_use?(text) do
+      {:ok, text}
+    else
+      true -> {:error, :no_token}
+      {:error, :enoent} -> {:error, :no_token}
+      {:error, reason} -> {:error, reason}
     end
   end
 
@@ -212,7 +221,8 @@ defmodule Orac.HomeAssistant.SignIn do
          do: Logger.error("Orac cannot delete that login: #{:file.format_error(reason)}")
   end
 
-  defp nobody_signed_in(trouble) do
+  defp nobody_signed_in(text, trouble) do
+    Codes.of_no_use(text)
     Logger.warning("#{trouble}. Somebody has to sign in again")
     tell()
     {:error, :no_token}

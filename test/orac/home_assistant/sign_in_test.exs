@@ -6,7 +6,7 @@ defmodule Orac.HomeAssistant.SignInTest do
   import Orac.HomeAssistantServer, only: [anna: 1]
 
   alias Orac.HomeAssistant.{Link, SignIn}
-  alias Orac.{HomeAssistantServer, LoginServer}
+  alias Orac.{HomeAssistantServer, LoginServer, TestFolder}
 
   @moduletag :tmp_dir
 
@@ -140,6 +140,47 @@ defmodule Orac.HomeAssistant.SignInTest do
     end
 
     refute_received :refused_a_login
+  end
+
+  # Orac looks for its login every two seconds, and no page asks for a sign-in while it has one.
+  describe "a login that is of no use, on a disk that only reads," do
+    setup %{tmp_dir: folder} do
+      sign_in()
+      [name] = File.ls!(folder)
+      %{login: Path.join(folder, name)}
+    end
+
+    test "failure: goes to Home Assistant only once, and then somebody has to sign in", context do
+      LoginServer.take_away()
+      assert counts_as_none(context) =~ "Orac cannot delete that login"
+      assert_received :refused_a_login
+      refute_received :refused_a_login
+    end
+
+    test "failure: comes into the log only once when Orac cannot read it", context do
+      File.write!(context.login, "half of a log")
+      assert counts_as_none(context) =~ "It stays where it is"
+      refute_received :refused_a_login
+    end
+
+    # What the log says of it.
+    defp counts_as_none(%{tmp_dir: folder, login: login}) do
+      TestFolder.read_only(folder)
+      :ok = SignIn.subscribe()
+      log = capture_log(fn -> assert SignIn.token() == {:error, :no_token} end)
+      assert_received {:sign_in, true}
+      assert SignIn.needed?()
+      assert File.exists?(login)
+
+      again = capture_log(fn -> assert SignIn.token() == {:error, :no_token} end)
+      refute again =~ "sign in again"
+
+      # The next login counts.
+      File.chmod!(folder, 0o700)
+      sign_in()
+      assert {SignIn.needed?(), SignIn.token()} == {false, {:ok, HomeAssistantServer.token()}}
+      log
+    end
   end
 
   test "failure: when Home Assistant is away, Orac keeps its login" do
