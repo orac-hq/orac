@@ -984,6 +984,18 @@ defmodule OracWeb.FilesLiveTest do
       assert on_the_disk(context.folder)[@lamp] == "type: light\n"
     end
 
+    test "failure: when Orac cannot read it any more, a yes says so, and the typed text stays",
+         context do
+      page = open(context.conn, @lamp)
+      type(page, "type: light\n")
+      write(context.folder, @lamp, "type: tv\n")
+      click(page, "#save")
+      write(context.folder, @lamp, <<"name: F", 0xFC>>)
+      click(page, "#ask-yes")
+      assert has_element?(page, "#trouble", "Orac cannot read this file. Save it as UTF-8.")
+      assert has_element?(page, "#save:not([disabled])")
+    end
+
     test "success: when it is gone, the list comes back", context do
       page = open(context.conn, @lamp)
       somebody_deletes(context, @lamp)

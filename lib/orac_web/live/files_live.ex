@@ -244,6 +244,10 @@ defmodule OracWeb.FilesLive do
   defp gone(%{assigns: %{open: open}} = socket),
     do: assign(socket, open: %{open | mark: nil}, trouble: "This file is gone.", question: nil)
 
+  # Why Orac has no text of this file now. One that it cannot read is there, so a person can try again later.
+  defp no_text(socket, :changed), do: gone(socket)
+  defp no_text(socket, sentence), do: assign(socket, trouble: sentence, question: nil)
+
   @impl true
   def handle_event("open", %{"path" => path} = push, socket) do
     socket = if from = push["from"], do: assign(socket, from: from), else: socket
@@ -400,7 +404,7 @@ defmodule OracWeb.FilesLive do
   defp answer(%{assigns: %{open: %{path: path}, files: files}} = socket, :changed, "yes") do
     case Editor.read(path, files) do
       {:ok, %{mark: mark}} -> save_and_stay(socket, path, mark)
-      {:error, _gone} -> gone(socket)
+      {:error, trouble} -> no_text(socket, trouble)
     end
   end
 
@@ -460,7 +464,7 @@ defmodule OracWeb.FilesLive do
        when trouble in [:changed, :exists] and path != nil do
     case Editor.read(path, assigns.files) do
       {:ok, _file} -> assign(socket, question: FileQuestion.changed(), trouble: nil)
-      {:error, _gone} -> gone(socket)
+      {:error, trouble} -> no_text(socket, trouble)
     end
   end
 
