@@ -382,17 +382,15 @@ defmodule Orac.Editor do
     rooms = for %{folder: folder} <- sources, do: folder
     slug = Word.slug(name)
     id = place <> "/" <> slug
+    taken? = id in things or id in rooms or slug == Path.basename(place)
 
     with :ok <- check_name(slug),
          {:ok, folder} <- folder(place, sources),
-         false <- id in things or id in rooms or slug == Path.basename(place) do
+         :ok <- if(taken?, do: {:error, :exists}, else: :ok) do
       {of, ending} =
         if kind == :activity, do: {:activity, ".activity"}, else: {:device, ".device"}
 
       {:ok, String.replace_prefix(Source.path(of, id), place, folder) <> ending}
-    else
-      true -> {:error, :exists}
-      error -> error
     end
   end
 
