@@ -28,4 +28,11 @@ defmodule OracWeb.TestSidebar do
     |> Plug.Conn.put_req_header("x-remote-user-groups", groups)
     |> Plug.Conn.put_req_header("x-remote-user-id", "anna")
   end
+
+  @doc """
+  A request at Orac's own port from somebody who only says to be Anna, an administrator. Nobody takes these words out there, and
+  everybody with a login at Home Assistant can read her id.
+  """
+  def says_to_be_anna(conn),
+    do: %{through_home_assistant(conn, "system-users,system-admin") | host: "localhost"}
 end

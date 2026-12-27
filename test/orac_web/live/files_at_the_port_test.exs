@@ -4,6 +4,7 @@ defmodule OracWeb.FilesAtThePortTest do
 
   import Orac.HomeAssistantServer, only: [anna: 1]
   import Orac.TestFolder
+  import OracWeb.TestSidebar, only: [says_to_be_anna: 1]
   import OracWeb.TestSignIn, only: [orac_signs_in: 1]
   import Phoenix.LiveViewTest
 
@@ -66,6 +67,12 @@ defmodule OracWeb.FilesAtThePortTest do
       sign_in(conn)
       assert LoginServer.logins() == before
       assert SignIn.token() == token
+    end
+
+    test "failure: somebody who only says to be an administrator gets no files", %{conn: conn} do
+      orac_signs_in(%{"people" => [anna("system-admin")]})
+      files = conn |> says_to_be_anna() |> live(~p"/files")
+      assert {:error, {:redirect, %{to: "/sign-in/files"}}} = files
     end
 
     test "success: another browser of the house has no way to the files", %{conn: conn} do

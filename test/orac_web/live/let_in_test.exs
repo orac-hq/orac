@@ -4,7 +4,7 @@ defmodule OracWeb.LetInTest do
 
   import ExUnit.CaptureLog
   import Orac.HomeAssistantServer, only: [anna: 1]
-  import OracWeb.TestSidebar, only: [through_home_assistant: 2]
+  import OracWeb.TestSidebar, only: [says_to_be_anna: 1, through_home_assistant: 2]
   import Phoenix.LiveViewTest
 
   alias Orac.SupervisorServer
@@ -129,9 +129,10 @@ defmodule OracWeb.LetInTest do
     refute conn |> open(@administrator, "/rooms") |> has_element?("#let-in")
   end
 
-  test "invariant: at the port, a person who says to be an administrator is nobody", %{conn: conn} do
-    conn = conn |> through_home_assistant(@administrator) |> Map.put(:host, "localhost")
-    {:ok, page, html} = conn |> dispatch(Endpoint, :get, "/settings") |> live()
+  # In the made-up house, everybody is an administrator at the port.
+  test "invariant: at the port, nobody has this switch", %{conn: conn} do
+    {:ok, page, html} =
+      conn |> says_to_be_anna() |> dispatch(Endpoint, :get, "/settings") |> live()
 
     refute html =~ "Let phones"
     refute has_element?(page, "#let-in")

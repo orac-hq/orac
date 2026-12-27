@@ -5,6 +5,7 @@ defmodule OracWeb.PhonesAtThePortTest do
   use OracWeb.ConnCase, async: false
 
   import Orac.HomeAssistantServer, only: [anna: 1]
+  import OracWeb.TestSidebar, only: [says_to_be_anna: 1]
   import OracWeb.TestSignIn, only: [orac_signs_in: 1, sign_in: 2]
   import Phoenix.LiveViewTest
 
@@ -59,6 +60,11 @@ defmodule OracWeb.PhonesAtThePortTest do
       {:ok, page, _html} = live(conn, ~p"/sign-in/phones")
       assert has_element?(page, ".name-key", "Trusted phones")
       assert has_element?(page, "form#sign-in[action='/sign-in/phones'][method=post] button")
+    end
+
+    test "failure: somebody who only says to be an administrator is led there too", %{conn: conn} do
+      phones = conn |> says_to_be_anna() |> live(~p"/phones")
+      assert {:error, {:redirect, %{to: "/sign-in/phones"}}} = phones
     end
 
     test "failure: when somebody who has not signed in brings nothing back, the page says so",
