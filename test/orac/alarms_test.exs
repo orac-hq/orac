@@ -2075,6 +2075,7 @@ defmodule Orac.AlarmsTest do
 
       assert {:cancelled, [%{rings: rings}], _next, 0} = yes(server, wish, @page)
       assert NaiveDateTime.truncate(rings, :second) == ~N[2026-02-03 21:09:00]
+
       assert {:alarms, [%{days: 0}, %{days: 1}], [{{:late, _why}, _the_new_one}]} =
                wish(server, :list)
     end
