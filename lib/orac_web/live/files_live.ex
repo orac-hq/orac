@@ -311,10 +311,12 @@ defmodule OracWeb.FilesLive do
   def handle_event("save", _nothing, %{assigns: %{open: %{what: what, mark: mark}}} = socket),
     do: {:noreply, save_and_stay(socket, what, mark)}
 
-  def handle_event("delete", _nothing, %{assigns: %{all: all, path: path}} = socket) do
-    owner = FileOwner.of(all, path)
-    comes_back? = Editor.comes_back?(path, socket.assigns.files)
-    question = FileQuestion.delete(owner, FileOwner.of_type(all, owner.type), path, comes_back?)
+  def handle_event("delete", _nothing, %{assigns: %{all: all, path: path, files: files}} = socket) do
+    type = FileOwner.of_type(all, FileOwner.of(all, path).type)
+
+    question =
+      path |> Editor.goes(files) |> FileQuestion.delete(type, Editor.comes_back?(path, files))
+
     {:noreply, assign(socket, question: question, trouble: nil)}
   end
 

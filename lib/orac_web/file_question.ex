@@ -16,13 +16,13 @@ defmodule OracWeb.FileQuestion do
           :delete | {:leave, way()} | :changed | {:panel, this_one :: way(), every_one :: way()}
 
   @doc """
-  The question before a file goes away. The panel of a group or of an activity goes along, so the question names it too. `type`
-  is the type of the owner, as `OracWeb.FileOwner.of_type/2` gives it. `comes_back?` is as `Orac.Editor.comes_back?/1` says.
+  The question before a file goes away. It names each file of `paths`, which are those that `Orac.Editor.goes/2` gives. `type` is
+  the type of the owner, as `OracWeb.FileOwner.of_type/2` gives it. `comes_back?` is as `Orac.Editor.comes_back?/2` says.
   """
-  @spec delete(FileOwner.t(), type :: FileOwner.t(), path :: String.t(), comes_back? :: boolean()) ::
+  @spec delete(paths :: [String.t(), ...], type :: FileOwner.t(), comes_back? :: boolean()) ::
           Question.t()
-  def delete(owner, type, path, comes_back?) do
-    names = for file <- goes(owner, path), do: Path.basename(file)
+  def delete([path | _its_panel] = paths, type, comes_back?) do
+    names = for path <- paths, do: Path.basename(path)
 
     %Question{
       about: :delete,
@@ -31,11 +31,6 @@ defmodule OracWeb.FileQuestion do
       answers: {"No, keep it", "Yes, delete it"}
     }
   end
-
-  defp goes(%{kind: kind, files: [path | _panel] = files}, path) when kind in [:group, :activity],
-    do: files
-
-  defp goes(_owner, path), do: [path]
 
   defp panel_after_it(%{name: type, files: files}) do
     if Enum.any?(files, &panel?/1),

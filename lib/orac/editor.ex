@@ -419,7 +419,14 @@ defmodule Orac.Editor do
   defp with_name(_panel, text), do: text
 
   @doc """
-  Takes a file away. The panel of a group or of an activity goes along, because nothing else can use it.
+  The files that go when somebody deletes this one, and this one comes first. The panel of a group or of an activity goes along,
+  because nothing else can use it.
+  """
+  @spec goes(path :: String.t(), GenServer.server()) :: [path :: String.t(), ...]
+  def goes(path, files \\ Server), do: [path | its_panel(path, Server.now(files))]
+
+  @doc """
+  Takes a file away, with each one that goes along (`goes/2`).
 
   A thing that Home Assistant has gets a new file from Orac then, and for a panel the standard one comes back.
   """

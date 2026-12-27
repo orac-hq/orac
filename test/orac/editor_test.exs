@@ -366,6 +366,25 @@ defmodule Orac.EditorTest do
       assert Editor.all(files).mistakes == []
     end
 
+    test "success: the panel of a group or of an activity goes along, and that of a device stays",
+         context do
+      group = "home/Loft/lights.device"
+      write(context.folder, group, "type: group\ndevices: lamp\n")
+
+      for name <- ~w(lamp lights),
+          do: write(context.folder, "home/Loft/#{name}.orac", "On, Off\n")
+
+      pass(context.files)
+      goes = &Editor.goes(&1, context.files)
+
+      assert goes.(group) == [group, "home/Loft/lights.orac"]
+
+      assert goes.("home/Loft/activities/watch.activity") ==
+               ["home/Loft/activities/watch.activity", "home/Loft/activities/watch.orac"]
+
+      assert goes.("home/Loft/lamp.device") == ["home/Loft/lamp.device"]
+    end
+
     test "success: a panel goes alone", %{files: files, folder: folder} do
       path = "home/Loft/activities/watch.orac"
       assert Editor.delete(@admin, path, mark(path), files) == :ok
