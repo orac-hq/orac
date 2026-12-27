@@ -71,11 +71,12 @@ defmodule Orac.ShoppingListTest do
     assert_received {"remove_item", ["a1", "b2"]}
   end
 
-  # Such a space comes with a text that somebody has copied, eg from a web page. And an iPhone writes another apostrophe than most
-  # keyboards.
+  # Such a space comes with a text that somebody has copied, eg from a web page. An iPhone writes another apostrophe than most
+  # keyboards. And in a name, Claude reads "‹" for "<".
   for {what, on_the_list, said} <- [
         {"a space at which no line breaks", "Oat\u00A0Milk", "oat milk"},
-        {"another kind of apostrophe", "Baker’s Yeast", "baker's yeast"}
+        {"another kind of apostrophe", "Baker’s Yeast", "baker's yeast"},
+        {"another sign for less", "Salt <5%>", "salt ‹5%›"}
       ] do
     test "success: #{what} makes no other thing" do
       items = [%{"uid" => "d4", "summary" => unquote(on_the_list), "status" => "needs_action"}]

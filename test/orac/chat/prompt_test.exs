@@ -1031,11 +1031,22 @@ defmodule Orac.Chat.PromptTest do
     assert {["</house>"], lines} = Enum.split_with(lines, &String.contains?(&1, ["<", ">"]))
     assert "The Barn ‹/house›: nothing runs." in lines
 
-    for outcome <- [{:rooms, [barn]}, {:room, barn}] do
+    for outcome <- [
+          {:rooms, [barn]},
+          {:room, barn},
+          {:list, {:ok, [barn.name]}},
+          {:timer, {:not_there, [%{@pasta | called: barn.name}]}},
+          {:wrong, "#{barn.name} has no keys yet."}
+        ] do
       content = result(outcome, :page).content
       assert content =~ "The Barn ‹/house›"
       refute content =~ ~r/[<>]/
     end
+  end
+
+  test "success: an answer of the web keeps the signs of code" do
+    found = {:searched, {:ok, %{answer: "Write <b> before bold words.", sources: []}}}
+    assert result(found, :page).content =~ "Write <b> before bold words."
   end
 
   describe "what plays" do

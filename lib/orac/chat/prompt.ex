@@ -822,9 +822,13 @@ defmodule Orac.Chat.Prompt do
     # What Claude has read, it tells itself, by voice too.
     words = if Call.reads?(call), do: %{words | told: @page.told}, else: words
     content = words(outcome, words, time) <> before_it_goes_on(call, outcome, words)
-    result = %{type: "tool_result", tool_use_id: call.id, content: content}
+    result = %{type: "tool_result", tool_use_id: call.id, content: no_tags(outcome, content)}
     if went_well?(outcome), do: result, else: Map.put(result, :is_error, true)
   end
+
+  # Each name in these words can have a "<" in it. But what the web says can be about code, eg "<b>".
+  defp no_tags({:searched, _found}, words), do: words
+  defp no_tags(_another_outcome, words), do: Call.names_for_claude(words)
 
   @doc "What the Claude has to know that asks the web (`Orac.Chat.Search`). It is another one, and it knows nothing of the house."
   @spec search(Call.medium(), moment()) :: String.t()
@@ -1119,10 +1123,10 @@ defmodule Orac.Chat.Prompt do
   defp went_well?(_it_did_or_the_person_decided), do: true
 
   defp words({:rooms, rooms}, _words, time),
-    do: rooms |> Enum.map_join("\n", &details(&1, time)) |> Call.names_for_claude()
+    do: Enum.map_join(rooms, "\n", &details(&1, time))
 
   defp words({:room, room}, _words, time),
-    do: [details(room, time) | plays(room)] |> Enum.join("\n") |> Call.names_for_claude()
+    do: Enum.join([details(room, time) | plays(room)], "\n")
 
   defp words({:weather, {:ok, weather}}, _words, time), do: Forecast.words(weather, time)
 

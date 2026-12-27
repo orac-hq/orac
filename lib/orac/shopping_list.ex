@@ -55,9 +55,9 @@ defmodule Orac.ShoppingList do
           {:ok, change()} | {:error, trouble()}
   def change(add, take_off, ask \\ &HomeAssistant.ask/2) do
     with {:ok, list, things} <- open(ask) do
-      wanted = MapSet.new(take_off, &Word.plain/1)
-      {gone, stay} = Enum.split_with(things, &(Word.plain(&1.name) in wanted))
-      {there, new} = add |> Enum.uniq_by(&Word.plain/1) |> Enum.split_with(&on?(stay, &1))
+      wanted = MapSet.new(take_off, &plain/1)
+      {gone, stay} = Enum.split_with(things, &(plain(&1.name) in wanted))
+      {there, new} = add |> Enum.uniq_by(&plain/1) |> Enum.split_with(&on?(stay, &1))
 
       {taken_off, left_on} = if take_off(gone, list, ask), do: {gone, []}, else: {[], gone}
       {added, not_added} = Enum.split_with(new, &add(&1, list, ask))
@@ -153,6 +153,10 @@ defmodule Orac.ShoppingList do
   defp why(:down), do: "does not answer"
   defp why(_its_words), do: "refused it. Its own log says why"
 
-  defp on?(things, name), do: Enum.any?(things, &(Word.plain(&1.name) == Word.plain(name)))
+  defp on?(things, name), do: Enum.any?(things, &(plain(&1.name) == plain(name)))
   defp names(things), do: for(%{name: name} <- things, do: name)
+
+  # Claude reads each "<" and ">" in a name as "‹" and "›" (`Orac.Chat.Call.names_for_claude/1`), and it gives the name back like that.
+  defp plain(name),
+    do: name |> Word.plain() |> String.replace("‹", "<") |> String.replace("›", ">")
 end
