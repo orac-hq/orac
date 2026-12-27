@@ -161,7 +161,8 @@ defmodule Orac.Chat.Prompt do
       "For that one, and for some others, eg one that turns another room off, the app asks the person first.",
     device_off:
       "For a key that can turn a TV, a player or a speaker off, eg power, power_off or sleep, the app asks the person " <>
-        "first. A light, a plug and a group go off at once, unless their files say something else.",
+        "first. A light, a plug and a group go off at once, unless their files say something else, or nobody has said yet " <>
+        "what is in the plug.",
     pushed:
       "It is on its way, and the app shows the person when it is done. That can take #{@a_start}.",
     more: nil,
@@ -254,8 +255,8 @@ defmodule Orac.Chat.Prompt do
     """,
     tile_off: "When that needs a yes, the app asks the person first.",
     device_off:
-      "A device goes off at once, except when its file says something else, eg for a freezer, or when it is a plug that " <>
-        "the person has not named. Then the app asks the person first.",
+      "A device goes off at once, except when its file says something else, eg for a freezer, when nobody has said yet " <>
+        "what is in the plug, or when the person has not named the plug. Then the app asks the person first.",
     pushed: "It is on its way. That can take #{@a_start}.",
     more:
       "Whether the message also asks for something that this call does not do, eg \"what time is it?\" or \"tell me a " <>

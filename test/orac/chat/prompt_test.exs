@@ -107,6 +107,13 @@ defmodule Orac.Chat.PromptTest do
       end
     end
 
+    # It can be a freezer.
+    test "success: Claude hears that a plug asks first while nobody has said what is in it" do
+      for medium <- [:page, :voice],
+          %{name: "press_keys", description: words} <- Prompt.tools(medium),
+          do: assert(words =~ "nobody has said yet what is in the plug")
+    end
+
     # In Docker, Orac is in no sidebar.
     test "success: Claude names the way to the questions that this installation has" do
       docker = "with /files at its end, and sign in there."
