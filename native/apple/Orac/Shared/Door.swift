@@ -137,8 +137,8 @@ enum Door {
   static let calm = line(2)
   /// Orac waits for up to two seconds until a thing has done it, and only then it
   /// answers.
-  static let patient = line(5)
-  /// In an answer that stays open, an empty line comes every five seconds. So a
+  private static let patient = line(5)
+  /// In an answer that stays open, an empty line comes every two seconds. So a
   /// house that says nothing for this long has gone.
   private static let open = line(12, staysOpen: true)
 
