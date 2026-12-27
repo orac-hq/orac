@@ -140,7 +140,7 @@ defmodule Orac.House.Server do
   @repeats_for_a_word 2
 
   # The keys that change the level of a light.
-  @levels [:brightness_up, :brightness_down]
+  @levels Key.level()
 
   # `rooms` is what each screen gets, and `with_cameras` the same rooms with their cameras.
   #

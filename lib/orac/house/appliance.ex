@@ -90,10 +90,11 @@ defmodule Orac.House.Appliance do
           awake: condition()
         }
 
-  @power [:power, :power_on, :power_off]
+  @power Key.power()
   @awake ~w(on idle playing paused buffering)
   @reached ~w(on off)
   @playing Key.playing()
+  @sound Key.sound()
 
   @doc "Whether a device of the files is one of these."
   @spec one?(Device.t()) :: boolean()
@@ -265,9 +266,8 @@ defmodule Orac.House.Appliance do
   defp action(%{player: player} = appliance, :power_off),
     do: {:if, awake(appliance), call(player, "turn_off")}
 
-  defp action(%{player: "media_player." <> _ = player}, key)
-       when key in [:volume_up, :volume_down, :mute],
-       do: {:speaker, player}
+  defp action(%{player: "media_player." <> _ = player}, key) when key in @sound,
+    do: {:speaker, player}
 
   defp action(_appliance, _key), do: nil
 

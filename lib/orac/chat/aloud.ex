@@ -12,7 +12,7 @@ defmodule Orac.Chat.Aloud do
   """
 
   alias Orac.Chat.{AlarmWords, Call, Prompt, TimerWords, Words}
-  alias Orac.House.Room
+  alias Orac.House.{Key, Room}
 
   @typedoc """
   The calls that are over, each with what became of it. `:not_done` is one that the app never began, because the person took their
@@ -20,7 +20,7 @@ defmodule Orac.Chat.Aloud do
   """
   @type did :: [{Call.t(), Prompt.outcome() | :not_done}]
 
-  @power [:power, :power_on, :power_off]
+  @power Key.power()
 
   @doc """
   Whether Orac can say itself what came of a call. When it cannot, Claude has to go on. It asked for something, or it can try

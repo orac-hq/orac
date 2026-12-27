@@ -107,8 +107,8 @@ defmodule Orac.House.OnOff do
   # The first words of the entities that only go on and off, and that open nothing.
   @kinds ~w(light. switch.)
 
-  @power [:power, :power_on, :power_off]
-  @levels [:brightness_up, :brightness_down]
+  @power Key.power()
+  @levels Key.level()
   @blocks [:brightness, :colours]
 
   @doc """

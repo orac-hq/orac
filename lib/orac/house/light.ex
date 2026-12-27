@@ -52,8 +52,7 @@ defmodule Orac.House.Light do
   def can(%{attributes: %{"supported_color_modes" => [_ | _] = ways}}) do
     colours? = Enum.any?(ways, &(&1 in @with_colours))
 
-    level =
-      if Enum.all?(ways, &(&1 in @no_level)), do: [], else: [:brightness_up, :brightness_down]
+    level = if Enum.all?(ways, &(&1 in @no_level)), do: [], else: Key.level()
 
     whites = if colours? or "color_temp" in ways, do: Map.keys(@whites), else: []
     level ++ whites ++ if(colours?, do: Map.keys(@colours), else: [])
