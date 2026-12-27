@@ -162,33 +162,23 @@ defmodule Orac.Alarms.ServerTest do
       end
     end
 
+    # No answer has to come here within that millisecond.
     test "failure: when Home Assistant never answers, Orac does not wait for it", context do
-      never = fn ->
-        receive do
-          :never -> {:ok, %{}}
-        end
-      end
+      server = start(context, states: fn -> Process.sleep(:infinity) end, patience: 1)
+      set(server, @seven)
+      log = TestPuck.log_of([server], fn -> pass(server, @until_seven) end)
+      assert log =~ "An alarm cannot ring yet"
+      refute_received {:intent, _name, _fields, _device}
+    end
 
-      server = start(context, answer: never, patience: 10)
+    test "failure: when Home Assistant answers too late, the alarm does not ring twice",
+         context do
+      server = start(context, answer: &gets_none/0)
       set(server, @seven)
       log = TestPuck.log_of([server], fn -> pass(server, @until_seven) end)
       assert log =~ "An alarm cannot ring yet"
       assert_received {:intent, "HassStartTimer", _fields, "puck"}
       assert Server.book(server).rings["puck"].rang == nil
-    end
-
-    test "failure: when Home Assistant answers too late, the alarm does not ring twice",
-         context do
-      never = fn ->
-        receive do
-          :never -> {:ok, %{}}
-        end
-      end
-
-      server = start(context, answer: never, patience: 10)
-      set(server, @seven)
-      capture_log(fn -> pass(server, @until_seven) end)
-      assert_received {:intent, "HassStartTimer", _fields, "puck"}
 
       says(context, TestPuck.states(ringing: "on", rang: "2026-02-04T07:00:01+00:00"))
       pass(server, 10_000)
@@ -258,13 +248,7 @@ defmodule Orac.Alarms.ServerTest do
     # It can have the timer all the same. Then two would ring.
     test "failure: when Home Assistant does not say whether one device rings, no other one does",
          context do
-      never = fn ->
-        receive do
-          :never -> {:ok, %{}}
-        end
-      end
-
-      server = start_two(context, %{"puck" => never}, patience: 100)
+      server = start_two(context, %{"puck" => &gets_none/0})
       set(server, @seven)
       capture_log(fn -> pass(server, @until_seven) end)
       assert rung() == ["puck"]
@@ -288,7 +272,7 @@ defmodule Orac.Alarms.ServerTest do
     end
 
     # `answers` has a function for each device that does not simply ring.
-    defp start_two(context, answers, opts \\ []) do
+    defp start_two(context, answers) do
       test = self()
       second = TestPuck.device(%{device: "second puck", satellite: "assist_satellite.second"})
       says(context, second_there() ++ TestPuck.states())
@@ -299,7 +283,7 @@ defmodule Orac.Alarms.ServerTest do
       end
 
       devices = fn -> {:ok, [TestPuck.device(), second]} end
-      start(context, [devices: devices, intent: intent] ++ opts)
+      start(context, devices: devices, intent: intent)
     end
 
     defp refuses, do: {:error, "failed_to_handle"}
@@ -803,12 +787,13 @@ defmodule Orac.Alarms.ServerTest do
   defp start(%{kept: file, home: home}, opts \\ []) do
     test = self()
     {start, opts} = Keyword.pop(opts, :start, @evening)
+    {states, opts} = Keyword.pop(opts, :states, fn -> Agent.get(home, & &1) end)
     {answer, opts} = Keyword.pop(opts, :answer, fn -> {:ok, %{}} end)
     {sound, opts} = Keyword.pop(opts, :sound, fn _service -> {:ok, %{}} end)
 
     ask = fn
       "get_states", %{} ->
-        Agent.get(home, & &1)
+        states.()
 
       "call_service",
       %{domain: domain, service: service, target: %{entity_id: entity}} = fields ->
@@ -840,6 +825,9 @@ defmodule Orac.Alarms.ServerTest do
     Process.delete({TestClock, :alarms})
     start(context, start: now)
   end
+
+  # The question ends with no answer, as when its time is over. So nobody has to wait for that.
+  defp gets_none, do: exit(:normal)
 
   defp says(%{home: home}, states), do: Agent.update(home, fn _before -> {:ok, states} end)
   defp is_away(%{home: home}), do: Agent.update(home, fn _before -> {:error, :down} end)
