@@ -296,12 +296,8 @@ defmodule Orac.Files.ServerTest do
 
     defp follow(context, clock), do: start(context.config, clock, nil, memory: context.memory)
 
-    defp hear(files, things, areas \\ @areas, removed \\ []) do
-      names = for %{name: name} = thing <- things, into: %{}, do: {thing.entity, name}
-      :ok = Server.hear(files, {:names, names})
-      :ok = Server.hear(files, {:inventory, inventory(areas, things, removed)})
-      Server.houses(files)
-    end
+    defp hear(files, things, areas \\ @areas, removed \\ []),
+      do: TestFiles.hear(files, areas, things, removed)
 
     defp on_the_disk(context), do: TestFiles.on_the_disk(context.config)
 

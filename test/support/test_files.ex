@@ -5,7 +5,7 @@ defmodule Orac.TestFiles do
   """
 
   import ExUnit.Callbacks, only: [start_supervised!: 1]
-  import Orac.TestInventory, only: [inventory: 2]
+  import Orac.TestInventory, only: [inventory: 3]
 
   alias Orac.Files.{Folder, Server}
   alias Orac.TestClock
@@ -18,11 +18,14 @@ defmodule Orac.TestFiles do
     name
   end
 
-  @doc "Says what Home Assistant has: these areas, each with its id, and these things."
-  def hear(files, areas, things) do
+  @doc """
+  Says what Home Assistant has: these areas, each with its id, and these things. `removed` has the ids of the areas and the entity IDs
+  that somebody has removed there.
+  """
+  def hear(files, areas, things, removed \\ []) do
     names = for %{name: name} = thing <- things, into: %{}, do: {thing.entity, name}
     :ok = Server.hear(files, {:names, names})
-    :ok = Server.hear(files, {:inventory, inventory(areas, things)})
+    :ok = Server.hear(files, {:inventory, inventory(areas, things, removed)})
     Server.houses(files)
   end
 
