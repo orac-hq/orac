@@ -68,7 +68,7 @@ defmodule OracWeb.Preview do
     assigns = assign(assigns, items: tiles(assigns, [{:tile, id, nil}]))
 
     ~H"""
-    <div class="things"><.things items={@items} refused={nil} /></div>
+    <div class="things only-one"><.things items={@items} refused={nil} /></div>
     """
   end
 

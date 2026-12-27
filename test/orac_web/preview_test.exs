@@ -28,6 +28,19 @@ defmodule OracWeb.PreviewTest do
     assert labels(page, "#panel") == []
   end
 
+  # By this name the style sheet makes it as wide as on a page, so a long name has its room (assets/css/app.css).
+  test "success: the tile of a thing with no panel stands alone, and those of a group do not", %{
+    rooms: rooms
+  } do
+    alone =
+      for name <- ~w(coffee-machine evening) do
+        page = preview(rooms, {:device, "home/the-barn", "home/the-barn/#{name}"})
+        {name, texts(page, ".only-one .tile")}
+      end
+
+    assert alone == [{"coffee-machine", ["Coffee Machine"]}, {"evening", []}]
+  end
+
   test "success: a group shows the tile of each of its things", %{rooms: rooms} do
     page = preview(rooms, {:device, "home/the-barn", "home/the-barn/evening"})
     assert texts(page, "#panel .tile") == ["Reading Lamp", "Coffee Machine", "Freezer"]
