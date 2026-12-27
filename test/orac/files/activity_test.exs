@@ -140,6 +140,20 @@ defmodule Orac.Files.ActivityTest do
       assert [%{fix: nil}] = read("home/loft", "start:\n  - porch: Off\n").mistakes
     end
 
+    # A Roku has no Off, so this room has none either.
+    test "failure: a room with no Off has one message, also when the activity starts something there" do
+      roku = %{"home/shed/roku.device" => "type: roku\nentity: media_player.shed\n"}
+      says = "shed has no Off, so name its lights, like this: - shed/lights: Off"
+
+      for {place, text} <- [
+            {"home/shed", "remote: roku\nstart:\n  - shed: Off\n"},
+            {"home/loft", "start:\n  - shed/roku: Home\n  - shed: Off\n"}
+          ] do
+        assert [%{line: 3, text: ^says, fix: "  - shed/lights: Off"}] =
+                 read(place, text, roku).mistakes
+      end
+    end
+
     # The type of the TV is wrong, so nobody knows whether the shed has an Off.
     test "invariant: a person first reads about the mistake that is the reason for others" do
       tv = %{"home/shed/tv.device" => "type: samsun-tv\nentity: media_player.shed\n"}

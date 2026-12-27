@@ -70,14 +70,16 @@ defmodule Orac.Files do
       alone(panels, devices ++ rooms ++ houses, {:activity, activities}) ++
         alone(of_activities, activities, {:device, devices})
 
+    no_off = no_off(read, houses, devices ++ activities)
+
     wrong =
       Enum.concat([
         wrong_types,
         unreadable,
         wrong_areas,
         wrong_devices,
-        wrong_activities,
-        no_off(read, houses, devices ++ activities),
+        Enum.reject(wrong_activities, &same_line?(&1, no_off)),
+        no_off,
         InputNames.check(read, devices ++ rooms, inputs),
         wrong_device_panels,
         wrong_activity_panels,
@@ -236,6 +238,10 @@ defmodule Orac.Files do
             never_ends(fields[:stop], source, whole),
         do: {source, wrong}
   end
+
+  # What `no_off/3` says of a line is enough: for a step with a room, it also says how to turn the lights there off.
+  defp same_line?({source, {line, _said}}, others),
+    do: Enum.any?(others, &match?({^source, {^line, _its_said}}, &1))
 
   defp rooms_with_no_off(steps, whole, things, folder) do
     for {{text, word}, line} <- steps || [],
