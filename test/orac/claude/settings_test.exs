@@ -40,6 +40,17 @@ defmodule Orac.Claude.SettingsTest do
       assert Enum.sort(String.split(names, "|")) == Enum.sort(Model.names_for_the_voice())
     end
 
+    # On Docker, nobody has set anything in a new house.
+    test "invariant: a new house begins there with the same limit and the same voice as on Docker" do
+      app = File.read!("packaging/app/app.yaml")
+      assert [_line, limit] = Regex.run(~r/^  claude_limit: ([\d.]+)$/m, app)
+      assert [_line, voice] = Regex.run(~r/^  voice_model: (\w+)$/m, app)
+      on_docker = {Limit.of_a_day(), Model.of_the_voice()}
+
+      System.put_env(%{"ORAC_CLAUDE_LIMIT" => limit, "ORAC_VOICE_MODEL" => voice})
+      assert {Limit.of_a_day(), Model.of_the_voice()} == on_docker
+    end
+
     test "failure: a variable of the system does not count there" do
       SupervisorServer.use_for_test(%{settings: %{claude_key: "sk-ant-made-up"}})
       System.put_env("ORAC_CLAUDE_KEY", "sk-ant-made-up-too")
