@@ -28,7 +28,7 @@ final class LivePicture: NSObject {
     view = WKWebView(frame: .zero, configuration: settings)
     (loading, isThere) = AsyncStream.makeStream()
     super.init()
-    settings.userContentController.add(Ears(self), name: "moves")
+    settings.userContentController.add(Listener { [weak self] _ in self?.moves() }, name: "moves")
     view.navigationDelegate = self
     view.underPageBackgroundColor = .black
     #if DEBUG
@@ -82,15 +82,4 @@ extension LivePicture: WKNavigationDelegate {
   /// The system can end a page to save memory. Then nothing moves any more, and the
   /// next try has a new one.
   func webViewWebContentProcessDidTerminate(_: WKWebView) { isThere.finish() }
-}
-
-/// A web view keeps whoever hears its page.
-private final class Ears: NSObject, WKScriptMessageHandler {
-  private weak var picture: LivePicture?
-
-  init(_ picture: LivePicture) { self.picture = picture }
-
-  func userContentController(_: WKUserContentController, didReceive _: WKScriptMessage) {
-    picture?.moves()
-  }
 }

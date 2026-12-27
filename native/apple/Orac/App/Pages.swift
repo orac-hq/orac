@@ -323,9 +323,10 @@ final class Pages: NSObject {
   private func makeView() -> WebView {
     let settings = WKWebViewConfiguration()
     settings.websiteDataStore = id.map(store) ?? .nonPersistent()
-    settings.userContentController.add(Ears(self), name: "orac")
-    settings.userContentController.add(Eyes(self), contentWorld: .ofTheApp, name: "pushed")
-    settings.userContentController.addUserScript(Eyes.script)
+    let page = settings.userContentController
+    page.add(Listener { [weak self] in self?.heard($0) }, name: "orac")
+    page.add(Listener { [weak self] _ in self?.sawPush() }, contentWorld: .ofTheApp, name: "pushed")
+    page.addUserScript(.tellsOfEachPush)
     // Orac draws the tile of a camera only for an app that has a page for it. It has to
     // know that before the page is there.
     if Self.hasCameras {
@@ -444,23 +445,11 @@ extension Pages: WKNavigationDelegate {
   }
 }
 
-/// A web view keeps whoever hears its page. So it gets these ears, and a window
-/// that closes takes its page with it.
-private final class Ears: NSObject, WKScriptMessageHandler {
-  private weak var pages: Pages?
-
-  init(_ pages: Pages) { self.pages = pages }
-
-  func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
-    pages?.heard(message)
-  }
-}
-
-/// The app itself sees each push of a person: a finger, the mouse, a key of a
-/// keyboard, and what VoiceOver does. A page cannot make one up, and it does not
-/// reach this script.
-private final class Eyes: NSObject, WKScriptMessageHandler {
-  static let script = WKUserScript(
+extension WKUserScript {
+  /// The app itself sees each push of a person: a finger, the mouse, a key of a
+  /// keyboard, and what VoiceOver does. A page cannot make one up, and it does not
+  /// reach this script.
+  fileprivate static let tellsOfEachPush = WKUserScript(
     source: """
       for (const push of ["click", "keydown"])
         addEventListener(push, ({isTrusted}) => {
@@ -468,14 +457,6 @@ private final class Eyes: NSObject, WKScriptMessageHandler {
         }, {capture: true})
       """,
     injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .ofTheApp)
-
-  private weak var pages: Pages?
-
-  init(_ pages: Pages) { self.pages = pages }
-
-  func userContentController(_: WKUserContentController, didReceive _: WKScriptMessage) {
-    pages?.sawPush()
-  }
 }
 
 extension WKContentWorld {
