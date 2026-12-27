@@ -42,6 +42,12 @@ defmodule OracWeb.TilesTest do
              Tiles.at(@rooms, {"loft", "den/tv"})
   end
 
+  # In a house with some hundred devices, a look through all of them for each tile makes a page slow.
+  test "invariant: the look for something in its own room goes into no other room" do
+    nobody_looks_here = %{@den | tiles: :nobody_looks_here}
+    assert %Tiles{name: "Lamp"} = Tiles.at([nobody_looks_here, @loft], {"loft", "loft/lamp"})
+  end
+
   test "invariant: only a device with a panel has a page" do
     paths = for id <- ["den/tv", "den/tree", "den/lamp"], do: Tiles.at(@rooms, {"den", id}).path
     assert paths == ["/devices/den/tv", nil, nil]

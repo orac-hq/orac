@@ -351,8 +351,12 @@ defmodule OracWeb.Tiles do
   @spec dom_id(place()) :: String.t()
   def dom_id({room_id, id}), do: "tile-#{room_id}-#{id}"
 
-  defp find(rooms, {_room_id, id} = place, word) do
-    Enum.find_value(rooms, fn room ->
+  # Nearly each thing is in the room of the panel that has it, so the look begins there. A page looks for all its tiles after each
+  # change, and a house can have some hundred devices.
+  defp find(rooms, {room_id, id} = place, word) do
+    own = Enum.find(rooms, &(&1.id == room_id))
+
+    Enum.find_value(List.wrap(own) ++ rooms, fn room ->
       with %{name: name} = thing <- Enum.find(room.tiles ++ room.devices, &(&1.id == id)) do
         page = page(thing)
         acts? = acts?(thing)
