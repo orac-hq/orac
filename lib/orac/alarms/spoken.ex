@@ -239,7 +239,9 @@ defmodule Orac.Alarms.Spoken do
   def nearer(time, other),
     do: Enum.min_by([time, Time.add(time, 12, :hour)], &minutes_between(&1, other))
 
-  defp minutes_between(time, other) do
+  @doc "How far apart these times of the clock are, by the shorter way. From 23:50 to 00:10, it is 20 minutes."
+  @spec minutes_between(Time.t(), Time.t()) :: 0..720
+  def minutes_between(time, other) do
     minutes = abs(Time.diff(time, other, :minute))
     min(minutes, @a_day - minutes)
   end

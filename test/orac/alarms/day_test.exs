@@ -3,6 +3,17 @@ defmodule Orac.Alarms.DayTest do
 
   alias Orac.Alarms.Day
 
+  test "invariant: a name and its number stand for the same day, also in a calendar" do
+    monday = ~D[2026-02-02]
+    assert Enum.map(1..7, &Day.name/1) == Day.names()
+
+    for name <- Day.names() do
+      date = Date.add(monday, Day.number(name) - 1)
+      assert {name, Date.day_of_week(date)} == {name, Day.number(name)}
+      assert Calendar.strftime(date, "%A") == String.capitalize(name)
+    end
+  end
+
   test "invariant: midnight ends its day, and each other time of the clock is on it" do
     friday = ~D[2026-02-06]
 

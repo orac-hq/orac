@@ -1,11 +1,12 @@
 defmodule Orac.Chat.TomorrowTest do
   use ExUnit.Case, async: true
 
-  alias Orac.Chat.{AlarmCall, Call, Tomorrow}
+  alias Orac.Alarms.Day
+  alias Orac.Chat.{Call, Tomorrow}
 
   # A Wednesday.
   @ten_past_one ~N[2026-02-04 01:10:00]
-  @each_day AlarmCall.days()
+  @each_day Day.names()
 
   describe "the line for Claude" do
     @wake_me "Wake me at eight tomorrow."

@@ -15,7 +15,6 @@ defmodule Orac.Chat.AlarmWords do
   # Nobody wants to hear more alarms than that.
   @most 5
 
-  @days ~w(Monday Tuesday Wednesday Thursday Friday Saturday Sunday)
   @months ~w(January February March April May June July August September October November December)
 
   @doc "What a line of the chat calls an alarm, in the place of a device."
@@ -829,7 +828,7 @@ defmodule Orac.Chat.AlarmWords do
 
   defp next_day?([day, next]), do: rem(day, 7) + 1 == next
 
-  defp weekday_name(number), do: Enum.at(@days, number - 1)
+  defp weekday_name(number), do: number |> Day.name() |> String.capitalize()
 
   # The day with its part, eg "tomorrow morning".
   defp day(%{rings: rings, days: days} = alarm) do

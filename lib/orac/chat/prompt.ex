@@ -623,7 +623,7 @@ defmodule Orac.Chat.Prompt do
               },
               every: %{
                 type: "array",
-                items: %{type: "string", enum: AlarmCall.days()},
+                items: %{type: "string", enum: Day.names()},
                 description:
                   "Only for an alarm that repeats each week, with no end: each day of the week on which it rings. For \"every " <>
                     "day\", give all seven. For cancel, the days that go, eg [\"friday\"] for \"not on Fridays any more\". For " <>
@@ -1236,7 +1236,7 @@ defmodule Orac.Chat.Prompt do
   # The next day of an alarm, and the days on which it repeats, as a call of the tool takes them.
   defp in_values(%{rings: rings, each: each}) do
     day = rings |> Day.of() |> Date.to_iso8601()
-    %{day: day, every: for(number <- each, do: Enum.at(AlarmCall.days(), number - 1))}
+    %{day: day, every: Enum.map(each, &Day.name/1)}
   end
 
   defp aloud(:timer, result), do: in_quotes(TimerWords.sentences([result]))

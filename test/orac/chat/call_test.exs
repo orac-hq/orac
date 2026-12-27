@@ -1,6 +1,7 @@
 defmodule Orac.Chat.CallTest do
   use Orac.HouseCase, async: true
 
+  alias Orac.Alarms.Day
   alias Orac.Chat.{AlarmCall, Call}
   alias Orac.House.{Remote, State, Tile}
 
@@ -585,7 +586,7 @@ defmodule Orac.Chat.CallTest do
 
     # Claude does not know which days these are. When it guesses them, an alarm for each weekday rings on Saturday too.
     test "success: \"all\" is each day that the alarm has, and for a new one it is each day of the week" do
-      week = AlarmCall.days()
+      week = Day.names()
 
       for {input, wish} <- [
             {%{"do" => "set", "time" => "07:00"},
@@ -611,7 +612,7 @@ defmodule Orac.Chat.CallTest do
     # "Each weekday at seven, from Monday on, but not on Friday."
     test "success: one that repeats can have a first day, and days that are different" do
       tomorrow = %{"day" => "tomorrow", "each_week" => false}
-      weekdays = Enum.take(AlarmCall.days(), 5)
+      weekdays = Enum.take(Day.names(), 5)
       set = %{"do" => "set", "time" => "07:00", "every" => weekdays}
       new = %{do: :set, time: ~T[07:00:00], each: [1, 2, 3, 4, 5]}
 
@@ -656,9 +657,9 @@ defmodule Orac.Chat.CallTest do
             {%{"do" => "cancel_all", "time" => "07:00", "except" => [tomorrow]},
              %{do: :cancel_all, time: ~T[07:00:00], each: :all, but: [tomorrow: nil]}},
             # On all days, it is all of them.
-            {%{"do" => "cancel_all", "every" => AlarmCall.days(), "except" => [tomorrow]},
+            {%{"do" => "cancel_all", "every" => Day.names(), "except" => [tomorrow]},
              %{do: :cancel_all, but: [tomorrow: nil]}},
-            {%{"do" => "cancel_all", "every" => AlarmCall.days(), "time" => "07:00"},
+            {%{"do" => "cancel_all", "every" => Day.names(), "time" => "07:00"},
              %{do: :cancel_all, time: ~T[07:00:00], each: :all}}
           ] do
         assert %{act: :alarm, alarm: alarm} = read("alarm", input, [])

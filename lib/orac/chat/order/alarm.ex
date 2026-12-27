@@ -12,7 +12,7 @@ defmodule Orac.Chat.Order.Alarm do
   """
 
   alias Orac.Alarms
-  alias Orac.Alarms.Spoken
+  alias Orac.Alarms.{Day, Spoken}
   alias Orac.Chat.Order.{Lengths, Names, Words}
 
   @typedoc "A time as people say it: one minute of the day, or two that are half a day apart."
@@ -46,7 +46,6 @@ defmodule Orac.Chat.Order.Alarm do
   @five 300
   @one_in_the_night 60
 
-  @days ~w(monday tuesday wednesday thursday friday saturday sunday)
   @parts ~w(morning afternoon evening night)
 
   # The signs: `T` is a time that can be in the morning or in the evening, and `X` is one minute of the day. `L` is a length of time
@@ -306,10 +305,8 @@ defmodule Orac.Chat.Order.Alarm do
   # Of the two times that a person can mean, it is the one nearer to the other time.
   defp near?(%{time: [_new], old_time: [_old]}, _wish), do: true
 
-  defp near?(_one_of_two, %{time: time, old_time: old}) do
-    minutes = abs(Time.diff(time, old, :minute))
-    min(minutes, @a_day - minutes) < div(@half_a_day, 2)
-  end
+  defp near?(_one_of_two, %{time: time, old_time: old}),
+    do: Spoken.minutes_between(time, old) < div(@half_a_day, 2)
 
   defp time?(nil, nil, _part), do: true
   defp time?(nil, _said, _part), do: false
@@ -569,7 +566,7 @@ defmodule Orac.Chat.Order.Alarm do
   end
 
   defp days(text) do
-    day = Enum.join(@days, "|")
+    day = Enum.join(Day.names(), "|")
     part = Enum.join(@parts, "|")
 
     text
@@ -584,17 +581,15 @@ defmodule Orac.Chat.Order.Alarm do
     |> String.replace(~r/\b(?:on )?(?:(?:every|each) )?weekdays?\b/, "E12345")
     |> String.replace(~r/\b(?:(?:at|on|for) )?(?:(?:the|every|each) )?weekends?\b/, "E67")
     |> replace(~r/\b(?:on )?(?:(?:every|each) (#{day})|(#{day})s)\b/, fn days ->
-      "E#{number(List.last(days))}"
+      "E#{Day.number(List.last(days))}"
     end)
-    |> replace(~r/\b(?:(?:on|for) )?(?:this )?(#{day})\b/, fn [day] -> "D#{number(day)}" end)
+    |> replace(~r/\b(?:(?:on|for) )?(?:this )?(#{day})\b/, fn [day] -> "D#{Day.number(day)}" end)
     |> String.replace(~r/\b(?:for )?(today|tomorrow)s?\b/, "D\\1")
     # "On Saturdays and Sundays" are the days of one alarm.
     |> replace(~r/\b(E\d+(?: and E\d+)+)\b/, fn [days] ->
       "E#{~r/\d/ |> Regex.scan(days) |> List.flatten() |> Enum.uniq() |> Enum.sort() |> Enum.join()}"
     end)
   end
-
-  defp number(day), do: Enum.find_index(@days, &(&1 == day)) + 1
 
   # `String.replace/3` gives a function the whole match, and here it gets the pieces in it.
   defp replace(text, regex, new),

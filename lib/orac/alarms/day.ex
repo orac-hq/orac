@@ -7,6 +7,21 @@ defmodule Orac.Alarms.Day do
   clock and back.
   """
 
+  # The first one has the number 1, as `Date.day_of_week/1` gives it.
+  @names ~w(monday tuesday wednesday thursday friday saturday sunday)
+
+  @doc "The days of the week in small letters, from Monday on."
+  @spec names() :: [String.t(), ...]
+  def names, do: @names
+
+  @doc "The number of the day with this name, from 1 for \"monday\" to 7 for \"sunday\"."
+  @spec number(name :: String.t()) :: 1..7
+  def number(name), do: Enum.find_index(@names, &(&1 == name)) + 1
+
+  @doc "The name of the day with this number, in small letters."
+  @spec name(1..7) :: String.t()
+  def name(number), do: Enum.at(@names, number - 1)
+
   @doc "What the clock shows at this time of that day."
   @spec at(Date.t(), Time.t()) :: NaiveDateTime.t()
   def at(day, time) do

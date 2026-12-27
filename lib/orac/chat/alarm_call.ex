@@ -6,9 +6,10 @@ defmodule Orac.Chat.AlarmCall do
   """
 
   alias Orac.Alarms
+  alias Orac.Alarms.Day
 
   @wishes [:set, :list, :change, :cancel, :cancel_all, :stop, :snooze]
-  @days ~w(monday tuesday wednesday thursday friday saturday sunday)
+  @days Day.names()
   @each_day Enum.to_list(1..7)
 
   # In minutes. For a longer time, a person says the time of the clock.
@@ -20,10 +21,6 @@ defmodule Orac.Chat.AlarmCall do
   @doc "What Claude can want of an alarm."
   @spec wishes() :: [atom()]
   def wishes, do: @wishes
-
-  @doc "The days of the week, as Claude writes them."
-  @spec days() :: [String.t()]
-  def days, do: @days
 
   @doc "The wish in the input of a call. `room` is the id of the room that it names, or `nil`."
   @spec read(map(), room :: String.t() | nil) :: {:ok, Alarms.wish()} | {:error, String.t()}
@@ -147,7 +144,7 @@ defmodule Orac.Chat.AlarmCall do
   defp day("today"), do: {:ok, :today}
   defp day("tomorrow"), do: {:ok, :tomorrow}
   defp day("all"), do: {:ok, :all}
-  defp day(day) when day in @days, do: {:ok, number(day)}
+  defp day(day) when day in @days, do: {:ok, Day.number(day)}
 
   defp day(day) do
     with "" <> date <- day, {:ok, date} <- Date.from_iso8601(date) do
@@ -204,7 +201,7 @@ defmodule Orac.Chat.AlarmCall do
 
   defp each(days) when is_list(days) do
     if Enum.all?(days, &(&1 in @days)),
-      do: {:ok, days |> Enum.map(&number/1) |> Enum.uniq() |> Enum.sort()},
+      do: {:ok, days |> Enum.map(&Day.number/1) |> Enum.uniq() |> Enum.sort()},
       else: no_days()
   end
 
@@ -215,8 +212,6 @@ defmodule Orac.Chat.AlarmCall do
 
   defp only(only) when only in [nil, true, false], do: {:ok, only}
   defp only(_no_answer), do: {:error, "Give `only` as true or false."}
-
-  defp number(day), do: Enum.find_index(@days, &(&1 == day)) + 1
 
   # ---- Whether it is enough, and whether all of it means something
 
