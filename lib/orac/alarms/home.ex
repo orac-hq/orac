@@ -426,13 +426,8 @@ defmodule Orac.Alarms.Home do
   end
 
   # One that waits for its device had to ring already. So a new one for the same time does not ring with it.
-  defp rings_with?(alarm, other, home) do
-    at = Alarm.next(other, home.moment)
-    then = if DateTime.before?(alarm.since, at), do: ring_after(alarm, DateTime.add(at, -1), home)
-    then != nil and DateTime.compare(then, at) == :eq
-  end
-
-  defp ring_after(alarm, moment, home), do: Alarm.next(%{alarm | since: moment}, home.moment)
+  defp rings_with?(alarm, other, home),
+    do: Alarm.rings_at?(alarm, Alarm.next(other, home.moment), home.moment)
 
   # ---- What the person hears
 
