@@ -42,11 +42,21 @@ final class SiriTests: MadeUpHouseTests {
     XCTAssertEqual(try orac.pushes, [push])
   }
 
+  /// A shortcut that turns a thing off can have the id of an activity by now. Orac
+  /// refuses its turn then, and without one the activity would start.
+  func testAnOffKeepsItsTurnAlsoForAnActivity() async throws {
+    let orac = try await opened("home")
+    orac.answer("/app/push", .status(400))
+    _ = try await trouble("Watch TV", .off)
+    let push = ["house": "home", "id": "home/den/watch-tv", "turn": "off", "by": "siri"]
+    XCTAssertEqual(try orac.pushes, [push])
+  }
+
   func testBeforeARoomGoesOffSiriAsksInTheWordsOfOrac() async throws {
     let orac = try await opened("home")
     orac.answer("/app/push", asks("Turn off The Den?"))
     var questions: [String] = []
-    let words = try await siri.push(try await key("Off"), nil) { question in
+    let words = try await siri.push(try await key("Off"), .off) { question in
       questions.append(question)
       orac.answer("/app/push", said("The Den off."))
     }

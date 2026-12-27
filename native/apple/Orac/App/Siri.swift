@@ -33,6 +33,8 @@ final class Siri {
   func push(
     _ key: Key, _ turn: Key.Turn?, ask: (String) async throws -> Void
   ) async throws -> String {
+    // The Off of a room can do nothing else, so it has no turn.
+    let turn = key.isOff ? nil : turn
     var yes: String?
     while true {
       switch await ring.ask(key, { await Door.push(key, turn, saidYesTo: yes, at: $0) }) {
@@ -145,9 +147,7 @@ extension AppIntent {
         dialog: name.isOneInARoom ? "In which room?" : "Which one?")
       name = choice.name
     }
-    let key = name.keys[0]
-    // The Off of a room can do nothing else, so it has no turn.
-    let words = try await Siri.shared.push(key, key.isOff ? nil : turn) { question in
+    let words = try await Siri.shared.push(name.keys[0], turn) { question in
       try await requestConfirmation(actionName: .yesOrNo, dialog: "\(question)")
     }
     Keyring.showAgain()

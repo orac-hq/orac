@@ -67,7 +67,7 @@ extension Name.Kind {
   /// The first names count most, because Siri takes only so many. So a whole room
   /// comes before a group, and a group before a single thing.
   fileprivate func of(_ keys: [Key]) -> [Key] {
-    let things = keys.filter { !$0.isOff && !$0.isActivity }
+    let things = keys.filter(\.hasSwitch)
     let sorted = things.filter(\.isGroup) + things.filter { !$0.isGroup }
     return switch self {
     case .activities: keys.filter(\.isActivity)
@@ -89,7 +89,7 @@ extension Key {
   fileprivate var fullNames: [String] {
     let rooms = room.folded.hasPrefix("the ") ? [room] : [room, "the \(room)"]
     let there = rooms.map { "\(isWholeRoom ? "Everything" : name) in \($0)" }
-    if isOff || isActivity { return there }
+    guard hasSwitch else { return there }
     return [name.folded.hasPrefix(room.folded) ? name : "\(room) \(name)"] + there
   }
 }
