@@ -5,6 +5,7 @@ defmodule Orac.Chat.Forecast do
   It is the weather now, each hour up to the end of tomorrow, and each day. What is over is not in it.
   """
 
+  alias Orac.Alarms.Spoken
   alias Orac.Weather
 
   # The same for each hour would be a long text, and nobody asks for the humidity at 15:00.
@@ -23,8 +24,8 @@ defmodule Orac.Chat.Forecast do
     lines =
       ["The weather at this home#{units(weather.units)}."] ++
         at_once(weather.now) ++
-        by_the_hour("Today", today, hours) ++
-        by_the_hour("Tomorrow", Date.add(today, 1), hours) ++ by_the_day(days)
+        by_the_hour(today, now, hours) ++
+        by_the_hour(Date.add(today, 1), now, hours) ++ by_the_day(days)
 
     Enum.join(lines, "\n")
   end
@@ -41,14 +42,23 @@ defmodule Orac.Chat.Forecast do
     end
   end
 
-  defp by_the_hour(name, date, hours) do
+  defp by_the_hour(date, now, hours) do
     lines =
       for hour <- hours,
           day(hour) == date,
           do:
             "  #{Calendar.strftime(hour.time, "%H:%M")} #{hour |> Map.take(@of_an_hour) |> parts()}"
 
-    if lines == [], do: [], else: ["#{name}, #{name_of(date)}, by the hour:" | lines]
+    if lines == [], do: [], else: ["#{called(date, now)}, by the hour:" | lines]
+  end
+
+  # At one in the night, "tomorrow" is mostly the day that has just begun. So early, only its name is sure.
+  defp called(date, now) do
+    cond do
+      Spoken.early?(now) -> name_of(date)
+      date == NaiveDateTime.to_date(now) -> "Today, #{name_of(date)}"
+      true -> "Tomorrow, #{name_of(date)}"
+    end
   end
 
   defp by_the_day([]), do: []

@@ -49,6 +49,30 @@ defmodule Orac.Chat.ForecastTest do
            """
   end
 
+  # "Good night. Will it rain tomorrow?" is about the morning that comes, also at one in the night.
+  test "success: until seven in the morning, no day is called today or tomorrow" do
+    hours = for day <- [4, 5], do: %{time: NaiveDateTime.new!(2026, 2, day, 9, 0, 0), sky: "rain"}
+    words = &Forecast.words(%Weather{now: %{}, hours: hours}, &1)
+
+    for now <- [~N[2026-02-04 01:00:00], ~N[2026-02-04 06:59:00]] do
+      assert words.(now) == """
+             The weather at this home.
+             Wednesday 4 February, by the hour:
+               09:00 rain
+             Thursday 5 February, by the hour:
+               09:00 rain\
+             """
+    end
+
+    assert words.(~N[2026-02-04 07:00:00]) == """
+           The weather at this home.
+           Today, Wednesday 4 February, by the hour:
+             09:00 rain
+           Tomorrow, Thursday 5 February, by the hour:
+             09:00 rain\
+           """
+  end
+
   test "success: what the forecast does not have, the words leave out" do
     assert Forecast.words(%Weather{now: %{temperature: 7}}, @now) == """
            The weather at this home.
