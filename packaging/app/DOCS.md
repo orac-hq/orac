@@ -89,7 +89,7 @@ On a computer, the keyboard works too. On a remote, the arrows, Enter (`OK`), Es
 [Orac's app for the iPhone and the iPad](https://github.com/builtwith-orac/orac/blob/main/native/apple/Orac/README.md) also shows your cameras. It is not in the App Store yet. A camera opens only on a phone or a tablet that an administrator has trusted, and only after a look at your face. A browser never shows the picture, and neither does the app on a Mac. This part is new, and we have tried it with only one kind of camera so far.
 
 1. Add the camera to Home Assistant, give it the area of its room, and look there if its picture comes.
-2. Put it into Orac, which takes no camera by itself. Open the page `Files`, as above, push the name of the room, then `New camera`, and then `Save`. You can change its name before you save.
+2. Put it into Orac, which takes no camera by itself. Open the page `Files`, as above, push the name of the room, then `New camera`, and then `Save`. A room with nothing in it yet is at the bottom of that page. You can change the name of the camera before you save.
 3. Trust your phone, as the next part says.
 4. In the app, open `Devices` in the room of the camera, and push the camera. The phone looks at your face, or it asks for your finger or your code. Then the picture comes.
 
@@ -115,6 +115,8 @@ You need this only for a camera. All else in Orac works on each phone.
 4. On the phone, you need Orac's app for this. Read the code with the camera of the phone, and push the link. The app opens and asks. Push `Trust`. The phone then looks at your face, or it asks for your finger or your code. When it asks whether Orac may use Face ID, say yes.
 
 The code works once, for ten minutes. If you do all of this on the phone itself, push `This phone` in the place of step 4. On a tablet, that key is `This tablet`.
+
+**Does the camera say `No usable data found`?** Then Orac's app is not on that phone or tablet, or the app is too old.
 
 **Is a phone lost, or does it have a new owner?** Push `Remove` beside its name, and then `Yes, remove it`. From then on, it opens no camera any more.
 
