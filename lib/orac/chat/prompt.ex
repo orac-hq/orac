@@ -83,7 +83,7 @@ defmodule Orac.Chat.Prompt do
             | :never_came
             | :new_message
             | :stopped
-            | {:not_taken, String.t()}
+            | {:not_taken, String.t() | nil}
             | {:refused, House.refusal()},
           level: 0..100 | :unknown | nil
         }
@@ -1388,6 +1388,9 @@ defmodule Orac.Chat.Prompt do
   defp ending(:never_came), do: " The key did not work in the time that the app waits for it."
   defp ending(:new_message), do: " The person said something new, so the app stopped."
   defp ending(:stopped), do: " Then the person stopped it."
+
+  # The file of the device can have gone in the meantime, and its name with it.
+  defp ending({:not_taken, nil}), do: " It did not take the next one, so the app stopped."
 
   defp ending({:not_taken, device}),
     do: " The #{device} did not take the next one, so the app stopped."

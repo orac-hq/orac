@@ -1374,6 +1374,30 @@ defmodule OracWeb.HouseLiveTest do
       assert has_element?(page, "#not-taken", "Freezer did not take that key.")
     end
 
+    # Then nobody has its name any more, also not the second time in a row.
+    @tag :capture_log
+    test "failure: when its file has gone in the meantime, each page says so with no name",
+         context do
+      house = TestHouse.start(context.test, by_hand: true)
+      TestHouse.runs(house, "home/the-den", "Watch TV")
+      freezer = "type: switch\nentity: switch.den_freezer\nask: Off"
+
+      for path <- ["/", "/devices/home/the-den"],
+          page = open(context.conn, house, path),
+          time <- [:first, :second] do
+        TestHouse.change_files(house, &Map.put(&1, "home/The Den/freezer.device", freezer))
+        TestHouse.switched(house, "switch.den_freezer", "on")
+        render_hook(page, "ask", %{"id" => "home/the-den/freezer", "turn" => "off"})
+        page |> element("#ask-yes") |> render_click()
+        assert_received {:action, action}
+        TestHouse.change_files(house, & &1)
+        TestHouse.refuse(house, action)
+
+        assert {path, time, has_element?(page, "#not-taken", "That key did not work.")} ==
+                 {path, time, true}
+      end
+    end
+
     test "success: a key that says no turn asks what a push on the tile asks", context do
       page = freezer_on(context, "/")
       render_hook(page, "ask", %{"id" => @freezer})

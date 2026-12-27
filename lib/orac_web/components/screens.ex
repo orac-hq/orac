@@ -268,7 +268,8 @@ defmodule OracWeb.Screens do
 
   attr :not_taken, :map,
     default: nil,
-    doc: "the `device` that did not take the last key, and whether that was so `again?`"
+    doc:
+      "the `device` that did not take the last key (`nil` with no name), and whether that was so `again?`"
 
   attr :sent, :any, default: nil, doc: "as `OracWeb.SentText` has it"
   attr :texts_kept?, :boolean, default: false, doc: "as `Orac.KeptTexts` says"
@@ -406,9 +407,13 @@ defmodule OracWeb.Screens do
   end
 
   # The second time in a row says more about the device than about the key.
-  defp refusal(%{again?: true}, not_answering), do: not_answering
+  defp refusal(%{again?: true, device: device}, not_answering) when device != nil,
+    do: not_answering
+
   defp refusal(not_taken, _not_answering), do: refusal(not_taken)
 
+  # The file of the device can have gone in the meantime, and its name with it.
+  defp refusal(%{device: nil}), do: "That key did not work."
   defp refusal(%{device: device}), do: "#{device} did not take that key."
 
   defp cross(assigns) do

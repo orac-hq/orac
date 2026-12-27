@@ -582,6 +582,25 @@ defmodule Orac.ChatTest do
                until(:ready)
     end
 
+    @tag in_house: [activity: "Watch Films", answers: :by_hand]
+    test "failure: when the file of the device has gone in the meantime, Claude hears it with no name",
+         %{house: house, chat: chat} do
+      :ok = Chat.say(chat, "Up", "home/the-den")
+      calls(asked(), [press("home/the-den", "home/the-den/television", ["up"])])
+      assert_receive {:chat, %{lines: [_person, %{kind: :did}]}}
+      [up] = sent()
+      send(house, {:files, []})
+      refuse(house, up)
+
+      assert [
+               %{
+                 is_error: true,
+                 content: "Taken: 0 of 1. It did not take the next one, so the" <> _
+               }
+             ] =
+               results(asked())
+    end
+
     test "success: a key that does not work yet waits for the activity that starts", %{
       house: house,
       chat: chat

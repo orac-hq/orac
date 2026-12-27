@@ -180,7 +180,7 @@ defmodule Orac.House do
   - `{:tapped, ref, :taken}`: Home Assistant sent the key, and the device has no error. For a device behind a
     Harmony Hub it only says that the hub has it.
   - `{:tapped, ref, {:not_taken, device}}`: the device did not take it, or nobody can say that it did, eg because the
-    link to Home Assistant ended. `device` is its name.
+    link to Home Assistant ended. `device` is its name, or `nil` when its file has gone in the meantime.
 
   ## Send a text
 
@@ -213,7 +213,8 @@ defmodule Orac.House do
   Then the process that called gets `{:not_taken, target, key, device}`:
 
   - `target` and `key` are the ones of the press. `device` is the name of the device that did not take the
-    key, eg `"Roku"`. It is not always the one of the page: the volume of an Apple TV can go to the television.
+    key, eg `"Roku"`. It is not always the one of the page: the volume of an Apple TV can go to the television. It is
+    `nil` when its file has gone in the meantime.
   - One press brings one such message at most, also when the key repeats.
   - `keys` stays as it is, because the next press can work.
   - The tile of a push shows `:failed`, and no message comes. But a push on what runs already leaves its tile
