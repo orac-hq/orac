@@ -37,11 +37,18 @@ defmodule Orac.Phones do
   """
   @type request :: %{optional(String.t()) => term()}
 
+  # In letters.
+  @longest_name 50
+
+  @doc "How many letters the name of a phone can have."
+  @spec longest_name() :: pos_integer()
+  def longest_name, do: @longest_name
+
   @doc """
   A code for a new phone with this name, eg "Anna's iPhone".
 
   `phone` is the id that the phone will have, so a page can see when it has come. `until` is the time when the code ends, in seconds, as
-  `System.os_time/1` counts them. A name has 1 to 50 letters.
+  `System.os_time/1` counts them. A name has a letter at least, and at most as many as `longest_name/0` says.
   """
   @spec code(Editor.person(), name :: String.t(), GenServer.server()) ::
           {:ok, %{phone: String.t(), code: String.t(), until: integer()}}
@@ -51,7 +58,7 @@ defmodule Orac.Phones do
   def code(%{administrator?: true}, name, server) do
     name = String.trim(name)
 
-    if String.length(name) in 1..50 and OneLine.one?(name),
+    if String.length(name) in 1..@longest_name and OneLine.one?(name),
       do: {:ok, Server.code(server, name)},
       else: {:error, :name}
   end

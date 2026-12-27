@@ -21,9 +21,6 @@ defmodule OracWeb.PhonesLive do
   alias Orac.HomeAssistant.SignIn
   alias OracWeb.{Doors, Person, QrCode, Question, SettingUp, TrustLink}
 
-  # In letters.
-  @longest_name 50
-
   on_mount {OracWeb.OnlyAdministrators, :phones}
 
   @impl true
@@ -36,7 +33,7 @@ defmodule OracWeb.PhonesLive do
 
     {:ok,
      socket
-     |> assign(page_title: "Trusted phones", longest_name: @longest_name)
+     |> assign(page_title: "Trusted phones")
      |> assign(rooms: House.rooms(house), first_day?: SettingUp.first_day?(files))
      |> assign(server: phones, address: Doors.address(socket.host_uri.host))
      |> assign(new: nil, question: nil, trouble: nil)
@@ -215,7 +212,7 @@ defmodule OracWeb.PhonesLive do
             placeholder="Name"
             aria-label="Name"
             required
-            maxlength={@longest_name}
+            maxlength={Phones.longest_name()}
             enterkeyhint="done"
             autocapitalize="words"
             autocomplete="off"
