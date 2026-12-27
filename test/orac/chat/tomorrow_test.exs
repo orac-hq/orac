@@ -76,6 +76,11 @@ defmodule Orac.Chat.TomorrowTest do
              &[set("07:00", every: @each_day, except: [but("today"), but(&1, "08:00")])]},
             {"Every day at seven from today on, and tomorrow at eight.",
              &[set("07:00", every: @each_day, first_day: "today"), set("08:00", day: &1)]},
+            {"Each day at seven from today on, and tomorrow at eight.",
+             &[
+               alarm(do: "change", every: @each_day, first_day: "today", time: "07:00"),
+               set("08:00", day: &1)
+             ]},
             {"Nine today, and from tomorrow on every day at seven.",
              &[set("09:00", day: "today"), set("07:00", every: @each_day, first_day: &1)]}
           ],
@@ -100,6 +105,9 @@ defmodule Orac.Chat.TomorrowTest do
             {"At three today, and at eight tomorrow.", [set("03:00", day: "today"), tomorrow]},
             {"Each Wednesday at seven, and at eight tomorrow.",
              [set("07:00", every: ["wednesday"]), tomorrow]},
+            # Here only Claude says "today".
+            {"Wake me at seven, and once more at eight tomorrow.",
+             [set("07:00", day: "today"), tomorrow]},
             # A wish with no day says nothing of today.
             {"What a long day today. Wake me at five for the baby, and at eight tomorrow.",
              [set("05:00", []), tomorrow]},
