@@ -84,6 +84,12 @@ final class SearchTests: MadeUpWayTests {
     XCTAssertEqual(answers, [House(about: home.house.about, address: name)])
   }
 
+  /// Else the system finds nothing, and says nothing.
+  func testTheSystemLetsTheAppLookForHomeAssistant() {
+    let names = Bundle.main.object(forInfoDictionaryKey: "NSBonjourServices") as? [String]
+    XCTAssertEqual(names, [HomeNetwork.service])
+  }
+
   private func answers(at addresses: Address...) async -> [House] {
     await House.round(at: addresses, beside: [], ports: [], toSettle: .zero).houses
   }

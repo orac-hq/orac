@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import OSLog
 
 /// What the app sees on the home network.
 enum Sight: Sendable {
@@ -24,23 +25,36 @@ protocol Computer: Sendable {
 }
 
 struct HomeNetwork: Nearby {
+  /// The name that Home Assistant has on the network. The system finds only the names
+  /// that are in `Info.plist` too.
+  static let service = "_home-assistant._tcp"
+
   func look() -> AsyncStream<Sight> {
     AsyncStream { sights in
-      let browser = NetworkBrowser(for: .bonjour("_home-assistant._tcp"))
+      let browser = NetworkBrowser(for: .bonjour(Self.service))
       browser.onStateUpdate { _, state in
         switch state {
         case .ready: sights.yield(.isAllowed(true))
         case .waiting(.dns(DNSServiceErrorType(kDNSServiceErr_PolicyDenied))):
           sights.yield(.isAllowed(false))
+        case .waiting(let why): Self.log(why)
         default: break
         }
       }
       let looking = Task {
         defer { sights.finish() }
-        try await browser.run { sights.yield(.computers($0.map(\.nwEndpoint))) }
+        do {
+          try await browser.run { sights.yield(.computers($0.map(\.nwEndpoint))) }
+        } catch {
+          if !Task.isCancelled { Self.log(error) }
+        }
       }
       sights.onTermination = { _ in looking.cancel() }
     }
+  }
+
+  private static func log(_ why: any Error) {
+    Logger().error("The search for Home Assistant did not work: \(why, privacy: .public)")
   }
 }
 
