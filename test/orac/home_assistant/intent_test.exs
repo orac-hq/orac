@@ -2,8 +2,10 @@ defmodule Orac.HomeAssistant.IntentTest do
   use ExUnit.Case, async: true
 
   import ExUnit.CaptureLog
+  import Orac.OneAnswer, only: [home: 2, home: 3]
+  import Plug.Conn, only: [get_req_header: 2]
 
-  alias Orac.{HomeAssistant, TestServer}
+  alias Orac.HomeAssistant
   alias Orac.HomeAssistant.Link
   alias Orac.House.TypedText
 
@@ -23,32 +25,16 @@ defmodule Orac.HomeAssistant.IntentTest do
       data: %{code: "failed_to_handle"}
   }
 
-  defmodule Answer do
-    @moduledoc "Home Assistant, with one answer to every request. The test gets the request."
-    @behaviour Plug
-
-    import Plug.Conn
-
-    @impl Plug
-    def init(options), do: options
-
-    @impl Plug
-    def call(conn, {test, status, answer}) do
-      {:ok, body, conn} = read_body(conn)
-      token = get_req_header(conn, "authorization")
-      send(test, {:request, conn.method, conn.request_path, token, Jason.decode!(body)})
-      send_resp(conn, status, answer)
-    end
-  end
-
   test "success: Home Assistant gets the intent, its fields, the device and the token of Orac" do
     for on <- [:port, :file] do
       options = home(200, Jason.encode!(@done), on)
       assert Link.intent(options, "HassStartTimer", pasta(), "phone") == {:ok, %{}}
 
-      assert_received {:request, "POST", "/api/intent/handle", ["Bearer a-token"], request}
+      assert_received {:request, asked, body}
+      assert %{method: "POST", request_path: "/api/intent/handle"} = asked
+      assert get_req_header(asked, "authorization") == ["Bearer a-token"]
 
-      assert request == %{
+      assert Jason.decode!(body) == %{
                "name" => "HassStartTimer",
                "data" => %{"name" => "Pasta", "seconds" => 480},
                "device_id" => "phone"
@@ -109,7 +95,7 @@ defmodule Orac.HomeAssistant.IntentTest do
       refute log =~ "Pasta"
     end
 
-    refute_received {:request, _method, _path, _token, _body}
+    refute_received {:request, _asked, _body}
   end
 
   # Its address takes each intent, and this one opens a lock.
@@ -136,10 +122,4 @@ defmodule Orac.HomeAssistant.IntentTest do
   end
 
   defp pasta, do: %{name: %TypedText{text: "Pasta"}, seconds: 480}
-
-  # The options of a link to a Home Assistant that has this answer.
-  defp home(status, answer, on \\ :port) do
-    address = TestServer.start("http", {Answer, {self(), status, answer}}, on)
-    [api: address <> "/api", token: fn -> {:ok, "a-token"} end]
-  end
 end

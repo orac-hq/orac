@@ -1,29 +1,12 @@
 defmodule Orac.HomeAssistant.WordsTest do
   use ExUnit.Case, async: true
 
+  import Orac.OneAnswer, only: [home: 2, home: 3]
   import Orac.TestSound
+  import Plug.Conn, only: [get_req_header: 2]
 
   alias Orac.{HomeAssistant, TestServer}
   alias Orac.HomeAssistant.Link
-
-  defmodule Answer do
-    @moduledoc "Home Assistant, with one answer to every sound. The test gets the request."
-    @behaviour Plug
-
-    import Plug.Conn
-
-    @impl Plug
-    def init(options), do: options
-
-    @impl Plug
-    def call(conn, {test, status, answer}) do
-      {:ok, sound, conn} = read_body(conn)
-      token = get_req_header(conn, "authorization")
-      about = get_req_header(conn, "x-speech-content")
-      send(test, {:request, conn.method, conn.request_path, token, about, sound})
-      send_resp(conn, status, answer)
-    end
-  end
 
   defmodule Slow do
     @moduledoc "Home Assistant, with a speech-to-text that needs some time. The test gets the process of each request, and lets it go on."
@@ -53,8 +36,10 @@ defmodule Orac.HomeAssistant.WordsTest do
       options = home(200, ~s({"text": "Louder.", "result": "success"}), on)
       assert Link.words(options, "stt.a_name", "en", sound) == {:ok, "Louder."}
 
-      assert_received {:request, "POST", "/api/stt/stt.a_name", ["Bearer a-token"], [@about],
-                       ^sound}
+      assert_received {:request, asked, ^sound}
+      assert %{method: "POST", request_path: "/api/stt/stt.a_name"} = asked
+      assert get_req_header(asked, "authorization") == ["Bearer a-token"]
+      assert get_req_header(asked, "x-speech-content") == [@about]
     end
   end
 
@@ -152,7 +137,7 @@ defmodule Orac.HomeAssistant.WordsTest do
     options = home(200, ~s({"text": "Louder.", "result": "success"}))
     no_token = Keyword.put(options, :token, fn -> {:error, :no_token} end)
     assert Link.words(no_token, "stt.a_name", "en", quiet(1)) == {:error, :down}
-    refute_received {:request, _method, _path, _token, _about, _sound}
+    refute_received {:request, _asked, _sound}
 
     nobody = Keyword.put(options, :api, "http://localhost:1/api")
     assert Link.words(nobody, "stt.a_name", "en", quiet(1)) == {:error, :down}
@@ -179,11 +164,5 @@ defmodule Orac.HomeAssistant.WordsTest do
         {:binary, all} <- [Process.info(pid, :binary)],
         List.keymember?(all, size, 1),
         do: Process.info(pid, [:registered_name, :initial_call, :dictionary])
-  end
-
-  # The options of a link to a Home Assistant that has this answer.
-  defp home(status, answer, on \\ :port) do
-    address = TestServer.start("http", {Answer, {self(), status, answer}}, on)
-    [api: address <> "/api", token: token()]
   end
 end
