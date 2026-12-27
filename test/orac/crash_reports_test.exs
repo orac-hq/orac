@@ -75,16 +75,40 @@ defmodule Orac.CrashReportsTest do
   end
 
   test "success: Erlang writes the report of a process with no parent, so that one has no name" do
-    other = spawn(fn -> :ok end)
-    meta = %{pid: other, crash_reason: {%RuntimeError{message: @words}, []}}
-    event = %{level: :error, msg: {:string, "It raised my tulips"}, meta: meta}
+    event = of_another({:string, "It raised my tulips"}, {%RuntimeError{message: @words}, []})
+    %{pid: other} = event.meta
     assert %{msg: {:string, text}, meta: %{pid: ^other} = left} = CrashReports.filter(event, [])
     assert String.trim(text) == "A process crashed: RuntimeError"
     refute is_map_key(left, :crash_reason)
   end
 
+  # A function with no name stands there in a form of its own.
+  test "invariant: a call has the number of its arguments there, and none of the arguments" do
+    calls = [{fn words -> words end, [@words], []}, {Orac.Chat, :say, ["a chat", @words], []}]
+    event = of_another({:string, ""}, {:undef, calls})
+    assert %{msg: {:string, text}} = CrashReports.filter(event, [])
+    assert text =~ ~r"#Function<.+>/1\n.+ Orac.Chat.say/2"
+    refute text =~ "tulips"
+  end
+
+  # Elixir finds the reason in the reports of its own processes, and in most of those from Erlang.
+  test "invariant: of a report that Elixir does not know, the log only has that something crashed" do
+    for what <- [:terminate, :terminating, :crash] do
+      report = %{label: {:something_from_erlang, what}, reason: {:odd, @words}, state: @words}
+      event = of_another({:report, report})
+      assert CrashReports.filter(event, []) == %{event | msg: {:string, "A process crashed"}}
+    end
+  end
+
   test "success: another line of the log stays as it is" do
     assert capture_log(fn -> Logger.error("The hub is away") end) =~ "The hub is away"
+  end
+
+  # An event of the log that one process writes about another one.
+  defp of_another(msg, reason \\ nil) do
+    meta = %{pid: spawn(fn -> :ok end)}
+    meta = if reason, do: Map.put(meta, :crash_reason, reason), else: meta
+    %{level: :error, msg: msg, meta: meta}
   end
 
   defp ended({:ok, process}) do

@@ -26,6 +26,11 @@ defmodule Orac.SecretFreeFormatterTest do
     refute line =~ "made-up"
   end
 
+  test "invariant: a line ends at the first byte that is no text, and no key before that gets through" do
+    assert write("x-api-key: sk-ant-made-up" <> <<255>> <> ", then sk-ant-made-up_1") ==
+             "x-api-key: <key> (the rest is not text)\n"
+  end
+
   test "success: a line with no secret stays as it is" do
     assert write("Louder in the Küche, 21 °C") == "Louder in the Küche, 21 °C"
   end
