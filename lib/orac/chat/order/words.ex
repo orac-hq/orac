@@ -13,8 +13,9 @@ defmodule Orac.Chat.Order.Words do
 
   @typedoc """
   - `:nothing`: it changes nothing, eg "please", or a reason that people often give, eg "it's cold". In "It's dark outside, lights on",
-    the lights outside are not the ones that they mean. `:this` is the same for a thing, eg in "this lamp", but "this weekend" is not
-    each one. `:now` is the same for a thing, eg "right away". "Tonight" is not, because it can be later.
+    the lights outside are not the ones that they mean. But in "I'm cold outside, heater on", the word says where. `:this` is the same
+    for a thing, eg in "this lamp", but "this weekend" is not each one. `:now` is the same for a thing, eg "right away". "Tonight" is
+    not, because it can be later.
   - `:for`: whom or what it is for, eg "for the kids". That is a reason too, but a room or a timer can have such a name.
   - `:alone`: it changes nothing while it stands alone between two marks, eg "right" in "Right, lamp on".
   - `:wish`: "I need" and the like. It changes nothing too, but it begins something new. "Turn off the lamp, I need the heater" does not
@@ -70,9 +71,8 @@ defmodule Orac.Chat.Order.Words do
   # Reasons that people often give, eg "it's a bit dark" or "I'm freezing". None of them says how a thing goes.
   @how ~w(so too very really quite getting) ++ ["a bit", "a little", "getting a bit"]
   @states ~w(cold freezing chilly hot boiling warm dark bright loud quiet late tired)
-  @reasons for who <- ~w(im its were),
+  @reasons for {who, where} <- [{"im", ""}, {"were", ""}, {"its", ""}, {"its", " outside"}],
                state <- @states ++ for(how <- @how, state <- @states, do: "#{how} #{state}"),
-               where <- ["", " outside"],
                do: "#{who} #{state}#{where}"
 
   # A row has all words of one piece.

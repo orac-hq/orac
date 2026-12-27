@@ -426,7 +426,9 @@ defmodule Orac.Chat.OrderTest do
             {"Turn the lamp on outside", ["outside/lamp"]},
             {"Put the lamp on outside", ["outside/lamp"]},
             {"Turn on the lamp outside", ["outside/lamp"]},
-            {"Outside, lamp on", ["outside/lamp"]}
+            {"Outside, lamp on", ["outside/lamp"]},
+            {"We're cold outside, lamp on", ["outside/lamp"]},
+            {"It's cold outside, lamp on", ["hut/lamp"]}
           ],
           do: assert({text, starts(text, rooms)} == {text, starts})
     end
