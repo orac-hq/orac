@@ -261,7 +261,7 @@ defmodule Orac.Files.Follow do
   # The same name with a number when the room has it already, eg `Camera 2`.
   defp next_free(name, room, files) do
     slug = Word.slug(name)
-    free = FirstFile.free(slug, Path.basename(room), names_in(room, taken(files)))
+    free = FirstFile.free(slug, Path.basename(room), names_in(room, Source.taken(files)))
     name <> (free |> String.replace_prefix(slug, "") |> String.replace("-", " "))
   end
 
@@ -321,7 +321,7 @@ defmodule Orac.Files.Follow do
     rooms = for {_area, room} <- about.rooms, do: room.id
     folders = for {_path, source} <- sources(files), do: source.folder
     things = for thing <- inventory.things, thing.entity in entities, do: thing
-    taken = rooms ++ folders ++ taken(files)
+    taken = rooms ++ folders ++ Source.taken(files)
     first_files(things, types(files), taken, about, fn _thing -> {%{name: ""}, house} end)
   end
 
@@ -541,7 +541,7 @@ defmodule Orac.Files.Follow do
     panels = for {path, %{kind: :panel, id: id}} <- sources, do: {id, path}
 
     {moves, _taken} =
-      Enum.flat_map_reduce(sources, taken(files), fn {path, source} = file, taken ->
+      Enum.flat_map_reduce(sources, Source.taken(files), fn {path, source} = file, taken ->
         case where.(file) do
           nil ->
             {[], taken}
@@ -620,7 +620,7 @@ defmodule Orac.Files.Follow do
     found = Areas.folders(folders, inventory.areas)
 
     # A thing of the whole house and a room cannot have the same id.
-    names = names_in(house.id, Enum.map(folders, & &1.id) ++ taken(files))
+    names = names_in(house.id, Enum.map(folders, & &1.id) ++ Source.taken(files))
 
     {rooms, _names} =
       Enum.map_reduce(inventory.areas, names, fn area, names ->
@@ -718,7 +718,7 @@ defmodule Orac.Files.Follow do
 
         things
         |> one_of_each_box(types)
-        |> first_files(types, taken(files), about, &there[&1.area])
+        |> first_files(types, Source.taken(files), about, &there[&1.area])
     end
   end
 
@@ -800,12 +800,6 @@ defmodule Orac.Files.Follow do
     if device != nil and Inventory.kind(thing) in ["media_player", "remote"],
       do: {device, area},
       else: entity
-  end
-
-  # The ids that no new file can have. A file in a wrong folder keeps its id.
-  defp taken(files) do
-    {sources, misplaced, _mistakes} = Source.all(files)
-    for %{kind: kind, id: id} <- sources ++ misplaced, kind in [:device, :activity], do: id
   end
 
   # The names that are taken in this room or in this house.

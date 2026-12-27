@@ -77,6 +77,13 @@ defmodule Orac.Files.Source do
     {sources, misplaced, for({_source, %Mistake{} = wrong} <- read, do: wrong) ++ twice}
   end
 
+  @doc "The ids that no new device and no new activity can have. A file in a wrong folder keeps its id."
+  @spec taken(Orac.Files.files()) :: [String.t()]
+  def taken(files) do
+    {sources, misplaced, _mistakes} = all(files)
+    for %{kind: kind, id: id} <- sources ++ misplaced, kind in [:device, :activity], do: id
+  end
+
   @doc "Whether the name of a file has an ending that Orac knows."
   @spec ours?(path :: String.t()) :: boolean()
   def ours?(path), do: kind(path) != nil

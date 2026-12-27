@@ -374,15 +374,12 @@ defmodule Orac.Editor do
   end
 
   defp new_path({kind, place, name}, now) when kind in [:group, :activity, :camera] do
-    {sources, misplaced, _mistakes} = Source.all(Server.all_files(now))
-
-    things =
-      for %{kind: kind, id: id} <- sources ++ misplaced, kind in [:device, :activity], do: id
-
+    files = Server.all_files(now)
+    {sources, _misplaced, _mistakes} = Source.all(files)
     rooms = for %{folder: folder} <- sources, do: folder
     slug = Word.slug(name)
     id = place <> "/" <> slug
-    taken? = id in things or id in rooms or slug == Path.basename(place)
+    taken? = id in Source.taken(files) or id in rooms or slug == Path.basename(place)
 
     with :ok <- check_name(slug),
          {:ok, folder} <- folder(place, sources),
