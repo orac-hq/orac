@@ -51,7 +51,7 @@ An alarm rings on the voice device that hears you. If you sleep in another room,
 
 A change counts only for the days that you name. After "Change my alarm to nine at the weekend.", the other days stay as they are. After "From Monday on, wake me at eight.", the days before Monday stay as they are. If you name no day for an alarm that repeats, Orac asks eg "The alarm for seven in the morning: only tomorrow, or each weekday?" With voice devices in several rooms, it also asks before it changes an alarm in another room that you have not named. Without a clear answer, nothing changes. With only one voice device, everybody at home can change its alarms from each room.
 
-**Do you want to sleep a little longer?** The wake word ends the ring, but the device does not listen then. So say the wake word once more, and then "Snooze." or "Ten more minutes." Orac answers eg "It rings again in nine minutes." With no such answer, it does not ring again.
+**Do you want to sleep a little longer?** The wake word ends the ring, but the device does not listen then. So say the wake word once more, and then "Snooze." or "Ten more minutes." Right after a ring, "Not yet." or "I'm so tired." work too. Orac answers eg "It rings again in nine minutes." With no such answer, it does not ring again.
 
 **An alarm rings without the internet too,** and with Whisper, "Snooze." also works then. An alarm stays when Home Assistant starts again. But at its time, Orac, Home Assistant and the voice device have to run. If one of them is away then, the alarm rings as soon as all are back, up to an hour late. Until then, you can still cancel it. After that hour, it does not ring any more. Orac then tells you why, once, before its next answer in that room.
 
