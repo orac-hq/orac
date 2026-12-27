@@ -532,6 +532,7 @@ defmodule Orac.Chat.CallTest do
       minutes: nil,
       room: nil,
       either_half?: false,
+      until: [],
       these: nil
     }
 
@@ -567,6 +568,37 @@ defmodule Orac.Chat.CallTest do
         assert %{act: :alarm, room: nil, alarm: alarm} = read("alarm", input, rooms)
         assert {input, alarm} == {input, Map.merge(@nothing, wish)}
       end
+    end
+
+    # People wake up in the morning, so Claude can take ten for that.
+    test "success: a new one says so when the person wants to sleep until then" do
+      ten = [~T[10:00:00], ~T[22:00:00]]
+
+      for {input, until} <- [
+            {%{"do" => "set", "time" => "10:00"}, ten},
+            {%{"do" => "set", "time" => "22:00", "day" => "today"}, ten},
+            {%{"do" => "set", "time" => "09:00"}, []},
+            {%{"do" => "set", "time" => "10:00", "every" => ["friday"]}, []},
+            {%{"do" => "set", "minutes" => 59}, []},
+            {%{"do" => "change", "time" => "10:00"}, []},
+            {%{"do" => "list"}, []}
+          ] do
+        call = read("alarm", input, [])
+        assert [%{alarm: alarm}] = Call.until_then([call], ten)
+        assert {input, alarm} == {input, %{call.alarm | until: until}}
+      end
+    end
+
+    test "invariant: with no such time, or for something else, a call stays as it is", %{
+      rooms: rooms
+    } do
+      [alarm, key] = [
+        read("alarm", %{"do" => "set", "time" => "10:00"}, []),
+        press(["mute"], rooms)
+      ]
+
+      assert Call.until_then([alarm], []) == [alarm]
+      assert Call.until_then([key], [~T[10:00:00]]) == [key]
     end
 
     # "Cancel all my alarms for seven." When its time gets lost, each other alarm goes too.

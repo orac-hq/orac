@@ -140,8 +140,23 @@ defmodule Orac.Chat.AfterARing do
   @later_then "for|until|before|yet|now|so|too|early|soon|unless|if"
   @no_ring ~r/\b(?:#{Enum.join(@need_not, "|")}) (?:wake|ring|remind|ask|come|try|bother)\b(?=.* (?:again|back)\b)(?!.* (?:#{@later_then})\b)/
 
+  # Who goes to bed now wants to sleep until the next morning, whatever has just rung. "I'm going to sleep until ten" is none of these.
+  @good_night "^(?:night$|sleep (?:well|tight)\\b)|\\b(?:good ?night|nighty? night|(?:it a|for the|early) night)\\b"
+  @goes_to_bed ~r/#{@good_night}|\bbed ?time\b|(?<!back )(?<!went )\b(?:to|for) bed\b|\b(?:go|going|off) to sleep(?: now| soon)?$/
+
+  # "See you in the morning" says the same, but "It's too early in the morning" does not.
+  @in_the_morning ~r/(?<!\d )(?<!clock )(?<!early )\bin the morning\b/
+
   @day "(?:weekend|(?:mon|tues|wednes|thurs|fri|satur|sun)day)"
   @another_day ~r/\b(?:tomorrow|(?:on|until) (?:the )?#{@day}s?)\b/
+
+  # In the words before, the day alone is enough, eg in "Cancel my alarms for the weekend", and so is "seven in the morning".
+  @of_another_day ~r/\b(?:tomorrows?|#{@day}s?|(?<!good )(?<!this )mornings?)\b/
+
+  @a_ring ~r/\b(?:alarms?|wake|remind)\b/
+
+  # Who speaks of more than one means those to come, eg in "Cancel all my alarms".
+  @alarms ~r/\balarms\b/
 
   # ---- The words beside these
 
@@ -246,13 +261,59 @@ defmodule Orac.Chat.AfterARing do
   @doc "What these words want of the alarm. A \"stop\" counts only when they say nothing else."
   @spec wish(String.t(), place()) :: wish()
   def wish(text, place \\ :first) do
-    kinds = text |> parts() |> Enum.map(&kind/1)
-
     cond do
       Reply.only?(text, @stops) -> :stop
-      Enum.any?(wishes(text, place, kinds), &(&1 in kinds)) -> :snooze
+      for_more_sleep(text, place) != [] -> :snooze
       true -> nil
     end
+  end
+
+  @doc """
+  Until when they want to sleep, eg eight in "I don't have to be up until eight". It has each time of the day that this can be
+  (`Orac.Chat.Order.Alarm.one_time/1`), and it is empty when they do not say it plainly.
+
+  Only the words right behind a ring are about it for sure. And they can also mean the next morning. "Good night", "See you in the
+  morning", another day, an alarm for another time, or a word on all alarms says so. What this person and Orac have said `before` can say
+  it too, eg "Cancel my alarm for tomorrow".
+  """
+  @spec until(String.t(), place(), before :: [String.t()]) :: [Time.t()]
+  def until(text, :first, before) do
+    wishes = for_more_sleep(text, :first)
+    times = one_time(wishes)
+
+    next_morning? =
+      says?(text, [@goes_to_bed, @in_the_morning, @another_day, @alarms]) or
+        Enum.any?(all_parts(text) -- wishes, &another_ring?(&1, times)) or
+        Enum.any?(before, &says?(&1, [@goes_to_bed, @of_another_day, @alarms]))
+
+    if next_morning?, do: [], else: times
+  end
+
+  def until(_text, _later, _before), do: []
+
+  defp says?(text, patterns), do: text |> all_parts() |> Enum.any?(&any?(&1, patterns))
+
+  # Eg "Cancel my alarm for seven" beside "I don't have to be up until ten". But "Wake me at ten" is for the same one.
+  defp another_ring?(part, times) do
+    words = String.split(part)
+    part =~ @a_ring and Alarm.says_a_time?(words) and Alarm.one_time(words) != times
+  end
+
+  # "It's only nine, I don't have to be up until ten" has it in one part.
+  defp one_time(parts) do
+    times = for part <- parts, do: part |> String.split() |> Alarm.one_time()
+
+    case times |> Enum.uniq() |> List.delete([]) do
+      [times] -> times
+      _none_or_several -> []
+    end
+  end
+
+  # The parts of a message that are a wish for more sleep.
+  defp for_more_sleep(text, place) do
+    parts = for part <- parts(text), do: {kind(part), part}
+    wishes = wishes(text, place, for({kind, _part} <- parts, do: kind))
+    for {kind, part} <- parts, kind in wishes, do: part
   end
 
   @doc """
@@ -381,18 +442,19 @@ defmodule Orac.Chat.AfterARing do
   end
 
   defp parts(text) do
-    said =
-      text
-      |> without_name()
-      |> in_one_form()
-      |> String.replace(@before_i_get_up, "")
-      |> String.replace(@but, "")
-
-    for part <- String.split(said, @parts),
-        part = in_words(part),
-        part != "",
-        do: part
+    text
+    |> without_name()
+    |> in_one_form()
+    |> String.replace(@before_i_get_up, "")
+    |> String.replace(@but, "")
+    |> in_parts()
   end
+
+  # With what somebody says before a "but", eg in "I have no school tomorrow, but I can't sleep".
+  defp all_parts(text), do: text |> without_name() |> in_one_form() |> in_parts()
+
+  defp in_parts(said),
+    do: for(part <- String.split(said, @parts), part = in_words(part), part != "", do: part)
 
   defp in_words(text), do: text |> in_one_form() |> words() |> Lengths.digits() |> Enum.join(" ")
 end

@@ -387,6 +387,13 @@ defmodule Orac.Chat.OnlyWordsTest do
       end
     end
 
+    # It is eight in the evening here, and eight is over then.
+    test "success: the alarm until which they want to sleep is enough, however far away it is" do
+      said = "I don't have to be up until eight. Will it rain?"
+      eight = alarm_call("set", %{"time" => "08:00"})
+      assert both(said, "It stays dry.", rang?: true, called: [eight]) == @at_once
+    end
+
     # A timer that ends wakes nobody, and neither does an alarm for tomorrow. Claude can leave the day out. It is eight in the evening here.
     test "failure: a call that lets nothing ring soon is not enough" do
       for {said, call} <- [

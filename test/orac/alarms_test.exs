@@ -24,6 +24,9 @@ defmodule Orac.AlarmsTest do
   @two_rooms [devices: [TestPuck.device(), @attic]]
   @three_rooms [devices: [TestPuck.device(), @attic, @cellar]]
 
+  # What a person can mean by ten when they say "I don't have to be up until ten".
+  @until_ten [until: [~T[10:00:00], ~T[22:00:00]]]
+
   # `there` has the voice devices that Orac can reach when an alarm has to ring.
   setup %{tmp_dir: folder} = context do
     devices = Map.get(context, :there, [TestPuck.device()])
@@ -1900,6 +1903,11 @@ defmodule Orac.AlarmsTest do
       wish(server, :set, time: ~T[07:00:00])
       assert {:not_there, [%{room: "Loft"}]} = wish(server, :stop, room: "attic")
     end
+
+    test "success: to sleep until ten is a new one like any other", %{server: server} do
+      ten = shown(~N[2026-02-04 10:00:00], 1)
+      assert wish(server, :set, [time: ~T[10:00:00]] ++ @until_ten) == {:set, ten, []}
+    end
   end
 
   describe "right after a ring" do
@@ -2626,6 +2634,88 @@ defmodule Orac.AlarmsTest do
       assert wish(server, :change, time: ~T[21:30:00]) == :none
     end
 
+    # Somebody wants to sleep until ten, and Claude calls for a new one. People wake up in the morning, so it can take ten for that.
+    for {said, words} <- [
+          {"in the evening", [time: ~T[22:00:00]]},
+          {"in the morning", [time: ~T[10:00:00]]},
+          {"tomorrow morning", [time: ~T[10:00:00], day: :tomorrow]},
+          {"tomorrow evening", [time: ~T[22:00:00], day: :tomorrow]},
+          {"this morning, which is over", [time: ~T[10:00:00], day: :today]},
+          {"in the morning, with the name of the room", [time: ~T[10:00:00], room: "loft"]}
+        ] do
+      @tag words: words
+      test "success: to sleep until ten is for that evening, also with a new one #{said}", %{
+        server: server,
+        words: words
+      } do
+        assert wish(server, :set, @until_ten ++ words) == {:set, ten(), []}
+        assert wish(server, :list) == {:alarms, [ten(), weekdays()], []}
+      end
+    end
+
+    test "success: until one is in the night that comes", %{server: server} do
+      one = shown(~N[2026-02-04 01:00:00], 1)
+
+      for time <- [~T[13:00:00], ~T[01:00:00]] do
+        words = [time: time, until: [~T[01:00:00], ~T[13:00:00]]]
+        assert {:set, ^one, _notes} = wish(server, :set, words)
+        wish(server, :cancel, time: ~T[01:00:00])
+      end
+    end
+
+    # Two people can sleep there, and each of these can be for the other one.
+    for {said, others} <- [
+          {"a snooze", [snooze: []]},
+          {"one that somebody has set since the ring", [set: [time: ~T[21:30:00]]]},
+          {"one for a later time", [set: [time: ~T[23:00:00]]]},
+          {"two of them", [snooze: [], set: [time: ~T[21:30:00]]]}
+        ] do
+      @tag others: others
+      test "invariant: to sleep until ten takes no ring away, and the person hears of it: #{said}",
+           %{server: server, others: others} do
+        for {what, words} <- others, do: wish(server, what, words)
+        {:alarms, before, []} = wish(server, :list)
+        words = [time: ~T[10:00:00], day: :tomorrow] ++ @until_ten
+        assert wish(server, :set, words) == {:set, ten(), [others: before -- [weekdays()]]}
+        assert {:alarms, now, []} = wish(server, :list)
+        assert now -- [ten()] == before
+      end
+    end
+
+    test "success: with a long snooze, it is for the same evening also when the ring is long over",
+         %{server: server} do
+      wish(server, :snooze, minutes: 120)
+      pass(server, div(@an_hour, 2))
+      words = [time: ~T[10:00:00]] ++ @until_ten
+      assert {:set, new, [others: [%{days: 0}]]} = wish(server, :set, words)
+      assert new == ten()
+    end
+
+    for {said, words, rings, days} <- [
+          {"on Friday", [time: ~T[10:00:00], day: 5] ++ @until_ten, ~N[2026-02-06 10:00:00], 3},
+          {"until eight, which is over that evening",
+           [time: ~T[08:00:00], until: [~T[08:00:00], ~T[20:00:00]]], ~N[2026-02-04 08:00:00], 1},
+          {"until ten in the morning", [time: ~T[10:00:00], until: [~T[10:00:00]]],
+           ~N[2026-02-04 10:00:00], 1}
+        ] do
+      @tag words: words, new: {rings, days}
+      test "invariant: to sleep until a time of another day is a new one for that day: #{said}",
+           %{server: server, words: words, new: {rings, days}} do
+        assert {:set, new, _notes} = wish(server, :set, words)
+        assert new == shown(rings, days)
+      end
+    end
+
+    test "invariant: in another room, a wish to sleep until ten is about no ring", %{
+      server: server
+    } do
+      in_the_attic = %{device: "attic puck", room: "attic", rooms: @rooms}
+      words = [time: ~T[10:00:00]] ++ @until_ten
+
+      assert {:set, %{rings: ~N[2026-02-04 10:00:00], room: "Attic"}, []} =
+               wish(server, :set, words, in_the_attic, @two_rooms)
+    end
+
     # "Make it half past nine", and then "Cancel it".
     test "success: with no more words, a cancel takes the new one away", %{server: server} do
       wish(server, :change, time: ~T[21:30:00])
@@ -2663,6 +2753,7 @@ defmodule Orac.AlarmsTest do
     end
 
     defp half_past_nine, do: shown(~N[2026-02-03 21:30:00], 0)
+    defp ten, do: shown(~N[2026-02-03 22:00:00], 0)
     defp weekdays, do: shown(~N[2026-02-04 21:00:00], 1, each: @weekdays)
   end
 
@@ -3009,6 +3100,7 @@ defmodule Orac.AlarmsTest do
       minutes: nil,
       room: nil,
       either_half?: false,
+      until: [],
       these: nil
     }
 

@@ -1125,6 +1125,127 @@ defmodule Orac.Chat.AfterARingTest do
     end
   end
 
+  describe "until when somebody wants to sleep" do
+    @ten [~T[10:00:00], ~T[22:00:00]]
+
+    test "success: it is each time of the day that they can mean" do
+      for {text, times} <- [
+            {"I don't have to be up until ten", @ten},
+            {"I don't have to be up until ten today", @ten},
+            {"I only have to be up at ten", @ten},
+            {"I'll get up by ten", @ten},
+            {"Let me sleep until about ten, please", @ten},
+            {"I can sleep until ten", @ten},
+            {"I've got until ten", @ten},
+            {"Give me until ten", @ten},
+            {"There's no need to get up before ten", @ten},
+            {"Don't wake me again until ten", @ten},
+            {"Wake me again at ten", @ten},
+            {"My shift starts at eleven, so let me sleep until ten", @ten},
+            {"I went to bed at two, let me sleep until ten", @ten},
+            {"I'm going back to bed until ten", @ten},
+            {"I'm going to sleep until ten", @ten},
+            {"I'm going back to sleep, I don't have to be up until ten", @ten},
+            {"Let me sleep! I don't have to be up until ten.", @ten},
+            {"I'll get up at half nine", [~T[09:30:00], ~T[21:30:00]]},
+            {"Put it off until quarter to eight, please", [~T[07:45:00], ~T[19:45:00]]},
+            {"Let me sleep until noon", [~T[12:00:00]]},
+            {"Let me sleep until ten tonight", [~T[22:00:00]]},
+            {"I don't have to be up until ten in the morning", [~T[10:00:00]]},
+            {"It's too early in the morning, let me sleep until ten", @ten},
+            {"It's only nine, I don't have to be up until ten", @ten},
+            {"I didn't sleep well, let me sleep until ten", @ten},
+            {"Ten more minutes, I don't have to be up until eleven",
+             [~T[11:00:00], ~T[23:00:00]]},
+            {"Turn off the alarm, I don't have to be up until ten", @ten},
+            {"I don't have to be up until ten, so wake me at ten", @ten},
+            {"I don't have to be up until ten, so set an alarm for ten", @ten}
+          ],
+          do: in_each_form(text, &assert({&1, AfterARing.until(&1, :first, [])} == {&1, times}))
+    end
+
+    test "invariant: words that do not say one such time have none" do
+      for text <- [
+            "Snooze",
+            "Ten",
+            "Ten more minutes",
+            "I'll get up in ten minutes",
+            "Let me sleep until Ada is up",
+            "Let me sleep until nine or ten",
+            "Let me sleep until nine, I don't have to be up until ten",
+            "Wake me at ten",
+            "Leave the heater on until ten",
+            # These say when it is not.
+            "I don't have to be up at seven today",
+            "I can't get up at seven",
+            "I'm not getting up by seven"
+          ],
+          do: assert({text, AfterARing.until(text, :first, [])} == {text, []})
+    end
+
+    # Who goes to bed at nine in the evening can also have heard a ring just before, eg for a pill.
+    test "invariant: neither have those of somebody who means the next morning" do
+      for text <- [
+            "Good night. I don't have to be up until ten.",
+            "Goodnight, let me sleep until ten",
+            "I'm off to bed, let me sleep until ten",
+            "I'm going to sleep now, I don't have to be up until ten",
+            "I'll call it a night, I don't have to be up until ten",
+            "Night! I don't have to be up until ten.",
+            "I'm done for the night, I don't have to be up until ten",
+            "Nighty night! I don't have to be up until ten.",
+            "Sleep well! I don't have to be up until ten.",
+            "It's bedtime, I don't have to be up until ten",
+            "Time for bed. I don't have to be up until ten.",
+            "See you in the morning. I don't have to be up until ten.",
+            "I don't have to be up until ten tomorrow",
+            "I have to work tomorrow, but I don't have to be up until ten",
+            "Set an alarm for tomorrow, I don't have to be up until ten",
+            "Cancel my alarm for seven, I don't have to be up until ten",
+            "Cancel all my alarms, I don't have to be up until ten",
+            "The seven o'clock alarm can go, I don't have to be up until ten",
+            "Wake Ada at seven, I don't have to be up until ten"
+          ],
+          do: assert({text, AfterARing.until(text, :first, [])} == {text, []})
+    end
+
+    # The first ones are words of a person, and the others are words of Orac.
+    test "invariant: neither have those that come behind words on another day" do
+      for before <- [
+            "Cancel my alarm for tomorrow.",
+            "Cancel my alarms for the weekend.",
+            "Cancel all my alarms.",
+            "What's tomorrow's weather like?",
+            "Wake Ada at seven in the morning.",
+            "Time for bed!",
+            "Alarm for seven tomorrow morning cancelled.",
+            "The one for nine on Saturday morning is still set.",
+            "No alarms are set.",
+            "Good night, sleep well!"
+          ] do
+        until = AfterARing.until("I don't have to be up until ten", :first, [before, "Snooze."])
+        assert {before, until} == {before, []}
+      end
+    end
+
+    test "success: words on the same day change nothing" do
+      for before <- [
+            "Good morning!",
+            "How cold is it this morning?",
+            "Alarm set for nine this evening.",
+            "It rings again in nine minutes."
+          ] do
+        until = AfterARing.until("I don't have to be up until ten", :first, [before])
+        assert {before, until} == {before, @ten}
+      end
+    end
+
+    test "invariant: later in a conversation, a time can be for something else" do
+      for place <- [:later, :answer],
+          do: assert(AfterARing.until("I don't have to be up until ten", place, []) == [])
+    end
+  end
+
   describe "the minutes in words that are no order" do
     test "success: fewer than the usual ones count, in the part that asks for more sleep" do
       for {text, minutes} <- [

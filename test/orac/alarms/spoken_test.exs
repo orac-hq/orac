@@ -155,6 +155,27 @@ defmodule Orac.Alarms.SpokenTest do
           ],
           do: assert({time, other, Spoken.nearer(time, other)} == {time, other, nearer})
     end
+
+    # "Let me sleep until twelve", some minutes after the ring.
+    test "success: of the times that a person can mean, the one counts that the clock shows next" do
+      for {rang, time, next} <- [
+            {~N[2026-02-03 07:00:00], ~T[08:00:00], {~D[2026-02-03], ~T[08:00:00]}},
+            {~N[2026-02-03 07:00:00], ~T[00:00:00], {~D[2026-02-03], ~T[12:00:00]}},
+            {~N[2026-02-03 11:30:00], ~T[01:00:00], {~D[2026-02-03], ~T[13:00:00]}},
+            {~N[2026-02-03 21:00:00], ~T[10:00:00], {~D[2026-02-03], ~T[22:00:00]}},
+            # Midnight is the end of the day of the ring.
+            {~N[2026-02-03 21:00:00], ~T[00:00:00], {~D[2026-02-03], ~T[00:00:00]}},
+            {~N[2026-02-03 23:30:00], ~T[01:00:00], {~D[2026-02-04], ~T[01:00:00]}},
+            {~N[2026-02-04 00:00:00], ~T[01:00:00], {~D[2026-02-04], ~T[01:00:00]}},
+            {~N[2026-02-04 02:00:00], ~T[10:00:00], {~D[2026-02-04], ~T[10:00:00]}},
+            # That is only the next morning.
+            {~N[2026-02-03 21:00:00], ~T[08:00:00], nil}
+          ] do
+        times = [time, Time.add(time, 12, :hour)]
+        now = rang |> DateTime.from_naive!("Etc/UTC") |> DateTime.add(5, :minute)
+        assert {rang, time, Spoken.next_that_day(times, rang, clock(now))} == {rang, time, next}
+      end
+    end
   end
 
   describe "one that is set" do

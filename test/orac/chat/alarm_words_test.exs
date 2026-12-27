@@ -51,6 +51,23 @@ defmodule Orac.Chat.AlarmWordsTest do
           assert({days, says({:set, alarm(days, time), []})} == {days, "Alarm set for #{words}."})
   end
 
+  # After "I don't have to be up until ten", only these words show a person that Orac has taken the wrong half of the day.
+  test "invariant: a new alarm, one with a new time, and one that is there already all say the part of the day" do
+    before = alarm(0, ~T[21:09:00])
+
+    for {days, time, words} <- [
+          {0, ~T[08:00:00], "eight this morning"},
+          {0, ~T[13:00:00], "one this afternoon"},
+          {0, ~T[19:30:00], "half past seven this evening"},
+          {0, ~T[22:00:00], "ten tonight"},
+          {1, ~T[01:00:00], "one tomorrow morning"},
+          {1, ~T[10:00:00], "ten tomorrow morning"}
+        ],
+        alarm = alarm(days, time),
+        result <- [{:set, alarm, []}, {:changed, alarm, before, []}, {:already, alarm, []}],
+        do: assert({result, says(result) =~ " #{words}"} == {result, true})
+  end
+
   test "success: midnight is the end of its day" do
     for {days, words} <- [
           {0, "midnight tonight"},
@@ -1180,6 +1197,7 @@ defmodule Orac.Chat.AlarmWordsTest do
     minutes: nil,
     room: nil,
     either_half?: false,
+    until: [],
     these: nil
   }
 

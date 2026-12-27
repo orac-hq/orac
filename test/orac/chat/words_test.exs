@@ -110,6 +110,7 @@ defmodule Orac.Chat.WordsTest do
       minutes: nil,
       room: "home/loft",
       either_half?: false,
+      until: [],
       these: nil
     }
 

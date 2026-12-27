@@ -39,6 +39,7 @@ defmodule Orac.Chat.Turn do
     :said_at,
     :orders,
     :rang?,
+    :answer_before,
     place: :first,
     said_before: [],
     after_search?: false,
@@ -74,7 +75,7 @@ defmodule Orac.Chat.Turn do
   - `person`: who said it, and in which room.
   - `messages`: the conversation as it goes to Claude.
   - `said`: the words of the person, and `said_at` is when that was, by the clock of the house. `said_before` has their messages before
-    this one, in the same conversation.
+    this one, in the same conversation. `answer_before` is what they heard last in it, or `nil`.
   - `orders`: what these words order, and what Claude has done of it. It is `nil` until somebody has to know that.
   - `after_search?`: whether an answer before them was from the web.
   - `has_read?`: whether Claude has read words of other people in this conversation: the title of what plays, or the shopping list.
@@ -106,6 +107,7 @@ defmodule Orac.Chat.Turn do
           said_at: NaiveDateTime.t() | nil,
           orders: [Order.t()] | nil,
           said_before: [String.t()],
+          answer_before: String.t() | nil,
           after_search?: boolean(),
           has_read?: boolean(),
           has_read_a_name?: boolean(),
@@ -150,7 +152,11 @@ defmodule Orac.Chat.Turn do
     calls = for %{"type" => "tool_use"} = block <- content, do: Call.read(block, rooms)
     in_rooms = for room <- rooms, do: room.name
     {calls, orders} = Enum.map_reduce(calls, turn.orders, &led(&1, &2, turn, in_rooms))
-    calls = Call.on_their_days(calls, turn.called, turn.said, turn.said_at)
+
+    calls =
+      calls
+      |> Call.on_their_days(turn.called, turn.said, turn.said_at)
+      |> Call.until_then(until(turn))
 
     written? = written_call?(content)
     text = if written?, do: "", else: text(content, turn.person)
@@ -179,6 +185,13 @@ defmodule Orac.Chat.Turn do
         answers: turn.answers + 1
     }
   end
+
+  # Who writes on a page is awake, and sees for which half of the day Claude takes their words.
+  defp until(%{person: {:page, _room_id}}), do: []
+  defp until(%{said: nil}), do: []
+
+  defp until(turn),
+    do: AfterARing.until(turn.said, turn.place, List.wrap(turn.answer_before) ++ turn.said_before)
 
   # After the forecast, Claude goes on in any case. Then it tells of the alarms too, and the app does not.
   defp with_what_it_reads(calls) do
@@ -277,6 +290,9 @@ defmodule Orac.Chat.Turn do
     do:
       what in [:start, :add, :change_to] and seconds <= @sleeps_on and
         (name == nil or AfterARing.wish(name) == :snooze)
+
+  # They want to sleep until then, however far away that is.
+  defp lets_sleep?(%{act: :alarm, alarm: %{until: [_ | _]}}, _now), do: true
 
   defp lets_sleep?(%{act: :alarm, alarm: %{do: what, each: []} = wish}, now)
        when what in [:set, :change],

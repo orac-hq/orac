@@ -115,6 +115,46 @@ defmodule Orac.TalkAboutAlarmsTest do
       assert alarms(context) == ["Tue 21:09"]
     end
 
+    # Claude takes ten for the morning, because people wake up then. What rings before that can be for somebody else in the room.
+    for {words, answer, there} <- [
+          {"I don't have to be up until ten.",
+           "Alarm set for ten tonight in The Den. The one for nine minutes past nine in the evening is still set.",
+           ["Tue 21:09", "Tue 22:00"]},
+          {"Good night. I don't have to be up until ten.",
+           "Alarm set for ten tomorrow morning in The Den. It rings again in nine minutes.",
+           ["Tue 21:09", "Wed 10:00"]}
+        ] do
+      @tag words: words, answer: answer, there: there
+      test "success: beside it, they can say until when they want to sleep: #{words}", context do
+        ten = alarm_call("set", %{"time" => "10:00", "day" => "tomorrow"})
+        came = speaks(context, context.words, [[ten]], "bedside")
+        assert came.hears == {:says, context.answer}
+        assert alarms(context) == context.there
+      end
+    end
+
+    # "Tomorrow" can stand in their own words, or in the answer to these.
+    for {words, answer} <- [
+          {"What is the weather like tomorrow?", "It stays dry."},
+          {"When does the sun rise?", "At half past seven tomorrow."}
+        ] do
+      @tag words: words, answer: answer
+      test "invariant: right after words on tomorrow, that is about the next morning: #{words}",
+           context do
+        speaks(context, context.words, [context.answer], "bedside")
+        ten = alarm_call("set", %{"time" => "10:00"})
+        speaks(context, "I don't have to be up until ten.", [[ten]], "bedside")
+        assert alarms(context) == ["Tue 21:09", "Wed 10:00"]
+      end
+    end
+
+    # They are awake, and see for which half of the day Claude has taken it.
+    test "invariant: on a page in the same room, the time of Claude counts", context do
+      ten = alarm_call("set", %{"time" => "10:00"})
+      writes(context, "I don't have to be up until ten.", [[ten]], "home/the-den")
+      assert alarms(context) == ["Tue 21:09", "Wed 10:00"]
+    end
+
     # Nobody can hear the answer to a question then.
     test "failure: with no Claude, they cannot let it ring later", context do
       came = speaks(context, "Snooze for two hours.", [{:error, :no_internet}], "loft")

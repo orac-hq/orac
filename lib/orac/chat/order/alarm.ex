@@ -213,6 +213,29 @@ defmodule Orac.Chat.Order.Alarm do
   @spec says_a_time?([String.t()]) :: boolean()
   def says_a_time?(words), do: in_signs(words) =~ @says_a_time
 
+  # "At least" and the like can stand between the two, eg in "Let me sleep until about eight". And "I don't have to be up at seven" says
+  # when it is not.
+  @no_sign "(?![TXL]\\d)[^ ]+"
+  @no_not "(?!(?:no|not|never|dont|didnt|wont|cant|havent|refuse) )"
+  @until "(?:#{@no_sign} )*(?:until|before)|(?:#{@no_not}#{@no_sign} )*(?:at|by|to|for)"
+  @one_time ~r/^(?:#{@until}) (?:(?:its|about|around|at least|maybe) )?([TX]\d+)(?: #{@no_sign})*$/
+
+  @doc """
+  The time of the clock behind an "until", an "at" or the like, as each time of the day that it can be. "Let me sleep until eight" can be
+  in the morning and in the evening. It is empty when the words have no such time or several, a length of time, or another day than today.
+  """
+  @spec one_time([String.t()]) :: [Time.t()]
+  def one_time(words) do
+    with {:ok, %{day: day, each: nil, part: part}, text} when day in [nil, :today] <-
+           words |> in_signs() |> moment(),
+         [time] <- Regex.run(@one_time, text, capture: :all_but_first) do
+      times = for minutes <- minutes_of(time), do: Time.from_seconds_after_midnight(minutes * 60)
+      Enum.filter(times, &part?(part, &1))
+    else
+      _none_or_several -> []
+    end
+  end
+
   @doc """
   Whether this wish of Claude is what the person has ordered.
 

@@ -2282,6 +2282,7 @@ defmodule Orac.VoiceTest do
         minutes: nil,
         room: nil,
         either_half?: false,
+        until: [],
         these: nil
       }
 

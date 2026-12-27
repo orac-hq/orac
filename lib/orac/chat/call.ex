@@ -11,6 +11,7 @@ defmodule Orac.Chat.Call do
   """
 
   alias Orac.{Alarms, House, Timers}
+  alias Orac.Alarms.Spoken
   alias Orac.Chat.{AlarmCall, Tomorrow}
   alias Orac.House.{Device, Key, Room, State, Tile, TypedText}
 
@@ -148,6 +149,22 @@ defmodule Orac.Chat.Call do
     days = Tomorrow.days(wishes, said, now)
     for call <- calls, do: update_in(call.alarm, &(&1 && Tomorrow.on(&1, days)))
   end
+
+  @doc """
+  The calls of one answer, where a new alarm knows that the person wants to sleep until its time. `until` has each time of the day that they
+  can mean (`Orac.Chat.AfterARing.until/3`).
+  """
+  @spec until_then([t()], until :: [Time.t()]) :: [t()]
+  def until_then(calls, until) do
+    for call <- calls,
+        do: if(for_then?(call.alarm, until), do: put_in(call.alarm.until, until), else: call)
+  end
+
+  # Claude can take "until ten" for the wrong half of the day, because people wake up in the morning.
+  defp for_then?(%{do: :set, time: time, each: []}, until) when time != nil,
+    do: Enum.any?(Spoken.can_mean(time, true), &(&1 in until))
+
+  defp for_then?(_another_call, _until), do: false
 
   @doc """
   Whether Claude reads something with it. Then Claude has to go on, because only Claude knows what for. The list of the alarms is such

@@ -34,6 +34,9 @@ defmodule Orac.Alarms do
   - `room`: the id of the room that the person names.
   - `either_half?`: whether the one that is there can also ring in the other half of the day, because the person has only said "seven".
     Then its `time` or its `old_time` is one of two, and Orac asks when there is an alarm at both.
+  - `until`: for a new one, when its time is the one until which the person wants to sleep. It has each time of the day that they can
+    mean, eg eight in the morning and in the evening for "I don't have to be up until eight". Right after a ring, that is about the
+    alarm that has rung. For each other wish, it is empty.
   - `these`: the ids of alarms in other rooms, after a yes to a change of exactly these. Only the result `:elsewhere` gives them. Before
     that, it is `nil`.
   """
@@ -50,6 +53,7 @@ defmodule Orac.Alarms do
           minutes: pos_integer() | nil,
           room: String.t() | nil,
           either_half?: boolean(),
+          until: [Time.t()],
           these: [id :: String.t(), ...] | nil
         }
 
@@ -279,6 +283,21 @@ defmodule Orac.Alarms do
 
   # A clock that is hours away from the one on the wall wakes nobody at seven.
   defp do_it(%{do: what}, %{clock?: false}) when what in [:set, :change], do: {:error, :no_clock}
+
+  # "I don't have to be up until ten" is about the one that has just rung, also when Claude wants a new one. So it is for the same day:
+  # after a ring at nine in the evening, it is ten in the evening. What is to ring there before that time, eg a snooze, still does, because
+  # it can be for somebody else who sleeps there.
+  defp do_it(%{do: :set, until: [_ | _] = times} = wish, home) do
+    wish = %{wish | until: []}
+
+    with %{} = bell <- Home.bell(wish, home),
+         true <- Home.here?(bell, home) and on_no_other_day?(wish, home),
+         {day, time} <- Spoken.next_that_day(times, rang_at(bell, home), home) do
+      do_it(%{wish | time: time, day: day}, home)
+    else
+      _it_is_like_any_new_one -> do_it(wish, home)
+    end
+  end
 
   defp do_it(%{do: :set} = wish, home) do
     with {:ok, rings} <- rings(wish, home),
@@ -895,6 +914,15 @@ defmodule Orac.Alarms do
     since? = &(&1 in soon or (rang != nil and DateTime.after?(&1.since, rang.rang)))
     bell |> Home.in_place(home) |> Enum.filter(since?)
   end
+
+  # When the ring itself is long over, a long snooze can still be to come.
+  defp rang_at(%{rang: %{due: due}}, home), do: home.at.(due)
+  defp rang_at(%{soon: [alarm | _others]}, home), do: Spoken.next(alarm, home)
+
+  # The person has not said "tomorrow" (`Orac.Chat.AfterARing.until/3`), but Claude can add it by itself. If it counted, they could sleep
+  # on for a whole day. A day with a name can be a word of theirs, eg in "Friday is my day off".
+  defp on_no_other_day?(%{day: day}, _home) when day in [nil, :today, :tomorrow], do: true
+  defp on_no_other_day?(wish, home), do: rings(wish, home) == rings(%{wish | day: nil}, home)
 
   # "Make it half past seven" is about these first, when half past seven is still to come on their day. Else it is `nil`.
   defp new_time([_ | _] = since, bell, %{time: %Time{} = time, each: [], these: nil} = wish, home) do

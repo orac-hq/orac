@@ -483,6 +483,7 @@ defmodule Orac.Chat.Server do
       | said: text,
         said_at: state.now.(),
         said_before: said_before,
+        answer_before: with({words, _at} <- state.just_said, do: words),
         place: AfterARing.place(just_said(state), said_before),
         after_search?: after_search?(state.lines),
         has_read?: state.has_read?,

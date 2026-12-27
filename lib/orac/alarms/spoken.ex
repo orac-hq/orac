@@ -225,14 +225,32 @@ defmodule Orac.Alarms.Spoken do
   """
   @spec later_that_day(Time.t(), at :: NaiveDateTime.t(), clock()) :: {Date.t(), Time.t()} | nil
   def later_that_day(time, at, clock) do
-    at = if Day.midnight?(at), do: NaiveDateTime.add(at, 1, :minute), else: at
-
-    Enum.find_value([time, nearer(time, NaiveDateTime.to_time(at))], fn time ->
-      day = day_at(at, time)
-      words = %{minutes: nil, each: [], time: time, day: day}
-      if match?({:ok, _rings}, rings(words, clock)), do: {day, time}
-    end)
+    nearer = nearer(time, at |> after_midnight() |> NaiveDateTime.to_time())
+    [time, nearer] |> still_that_day(at, clock) |> List.first()
   end
+
+  @doc """
+  Of these times, the one that the clock shows next, when that is still on the day of such an alarm. It comes with its day. Else it is
+  `nil`. After a ring at seven in the morning, "twelve" is noon, and after one at nine in the evening, it is midnight.
+  """
+  @spec next_that_day([Time.t()], at :: NaiveDateTime.t(), clock()) ::
+          {Date.t(), Time.t()} | nil
+  def next_that_day(times, at, clock) do
+    times
+    |> still_that_day(at, clock)
+    |> Enum.min_by(fn {day, time} -> Day.at(day, time) end, NaiveDateTime, fn -> nil end)
+  end
+
+  defp still_that_day(times, at, clock) do
+    for time <- times,
+        day = at |> after_midnight() |> day_at(time),
+        words = %{minutes: nil, each: [], time: time, day: day},
+        match?({:ok, _rings}, rings(words, clock)),
+        do: {day, time}
+  end
+
+  defp after_midnight(at),
+    do: if(Day.midnight?(at), do: NaiveDateTime.add(at, 1, :minute), else: at)
 
   @doc "This time of the clock or the one 12 hours later: the one that is nearer to `other`."
   @spec nearer(Time.t(), other :: Time.t()) :: Time.t()
