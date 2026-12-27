@@ -273,6 +273,14 @@ defmodule Orac.SetUpTest do
                "type: switch\n# Mine\nask: Off\nentity: switch.fan\nshow: yes # for now\n"
     end
 
+    @tag files: %{@fan_file => "ask:\n  - On\n  - Off\nentity: switch.fan\n"}
+    test "success: a list below such a line goes with it", context do
+      %{files: files, folder: folder} = context
+      assert SetUp.say_what(@admin, "home/loft/fan", :stays_on, files) == :ok
+      assert on_the_disk(folder)[@fan_file] == "type: switch\nask: Off\nentity: switch.fan\n"
+      assert Files.Server.mistakes(files) == []
+    end
+
     @tag files: %{@fan_file => "entity: switch.fan\nshow: yes\n"}
     test "success: a door is hidden, whatever its file said before", context do
       assert SetUp.say_what(@admin, "home/loft/fan", :door, context.files) == :ok

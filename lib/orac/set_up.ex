@@ -222,13 +222,21 @@ defmodule Orac.SetUp do
   defp answer(text, :door),
     do: text |> Text.add_line("# It opens a door or a gate.") |> put_line("show", "no")
 
-  # In the place of such a line, or at the end.
+  # In the place of such a line and of the list below it, or at the end.
   defp put_line(text, word, value) do
     {lines, _wrong} = Text.read(text)
 
     case Enum.find(lines, &(Word.plain(&1.word) == word)) do
-      nil -> Text.add_line(text, "#{word}: #{value}")
-      %{number: number} -> Text.with_line(text, number, "#{word}: #{value}")
+      nil ->
+        Text.add_line(text, "#{word}: #{value}")
+
+      %{number: number, value: before} ->
+        # From the last one up, so that each number is still right.
+        below =
+          if is_list(before), do: for(line <- Enum.reverse(before), do: line.number), else: []
+
+        text = Enum.reduce(below, text, &Text.without_line(&2, &1))
+        Text.with_line(text, number, "#{word}: #{value}")
     end
   end
 end
