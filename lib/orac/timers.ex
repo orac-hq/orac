@@ -118,13 +118,14 @@ defmodule Orac.Timers do
         Logger.info("A timer began, for #{timer.length} seconds")
         {:started, timer, if(rings?, do: :rings, else: :message), beside}
 
-      {:error, "failed_to_handle"} ->
-        Logger.info("The device that heard the person cannot take a timer")
-        {:error, :cannot}
-
       {:error, trouble} ->
-        failed(trouble)
-        {:error, :not_started}
+        if HomeAssistant.takes_no_timer?(trouble) do
+          Logger.info("The device that heard the person cannot take a timer")
+          {:error, :cannot}
+        else
+          failed(trouble)
+          {:error, :not_started}
+        end
     end
   end
 

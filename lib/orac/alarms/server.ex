@@ -366,13 +366,18 @@ defmodule Orac.Alarms.Server do
     trial = %{name: "Orac", seconds: @trial}
 
     case ask(state, fn -> state.intent.("HassStartTimer", trial, device) end) do
-      {:error, "failed_to_handle"} ->
-        {:error, :cannot}
-
-      # It can run also when no answer came.
-      answer ->
+      {:ok, _it_runs} ->
         stop_trial(state, device, _tries = 2)
-        with {:ok, _it_ran} <- answer, do: :ok, else: (_trouble -> {:error, :no_answer})
+        :ok
+
+      {:error, trouble} ->
+        if HomeAssistant.takes_no_timer?(trouble) do
+          {:error, :cannot}
+        else
+          # It can run all the same.
+          stop_trial(state, device, _tries = 2)
+          {:error, :no_answer}
+        end
     end
   end
 

@@ -71,6 +71,15 @@ defmodule Orac.HomeAssistant.IntentTest do
              {:error, "failed_to_handle"}
   end
 
+  test "failure: a device that takes no timer is another trouble than a Home Assistant that does not answer" do
+    options = home(200, Jason.encode!(@cannot))
+    {:error, cannot} = Link.intent(options, "HassStartTimer", pasta(), "phone")
+    assert HomeAssistant.takes_no_timer?(cannot)
+
+    for trouble <- [:down, :no_answer, {:unexpected, "status 500"}, "timer_not_found"],
+        do: refute(HomeAssistant.takes_no_timer?(trouble))
+  end
+
   test "failure: an answer that is no JSON, or that says no, is one that Orac does not expect" do
     for {status, answer} <- [
           {500, "500 Internal Server Error\n\nServer got itself in trouble"},

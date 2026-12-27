@@ -141,6 +141,10 @@ defmodule Orac.HomeAssistant do
     end
   end
 
+  @doc "Whether `HassStartTimer` did not work because this device takes no timer (`intent/3`). With any other trouble, it can work later."
+  @spec takes_no_timer?(trouble :: term()) :: boolean()
+  def takes_no_timer?(trouble), do: trouble == "failed_to_handle"
+
   @doc """
   The words that a speech-to-text of Home Assistant finds in a sound, eg `"stt.faster_whisper"`. When there are none, the text
   is empty.
