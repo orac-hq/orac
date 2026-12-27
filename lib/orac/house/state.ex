@@ -1146,6 +1146,8 @@ defmodule Orac.House.State do
       shown == :on -> {:ok, actions, state}
       not tile.runs? and wakes?(state, room) -> {:ok, actions, look_out(state, tile, actions)}
       actions == [] and so?(state, tile) -> {:ok, [], end_push(state, room)}
+      # What is left of this push comes by itself, eg a TV that its player turns on over HDMI.
+      actions == [] and shown == :changing -> {:ok, [], state}
       actions == [] -> {:error, :no_answer}
       tile.on == nil and later == [] -> {:ok, actions, end_push(state, room)}
       true -> {:ok, actions, wait_for(state, tile, actions, later)}

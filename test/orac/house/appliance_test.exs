@@ -397,6 +397,37 @@ defmodule Orac.House.ApplianceTest do
       end
     end
 
+    # A Chromecast wakes such a television over HDMI. That takes some seconds, and nothing is left to send then.
+    test "success: while a television that only its player turns on wakes up, the tile waits for it" do
+      snug = snug([:samsung_tv, :chromecast])
+
+      for off <- ["off", "unavailable"] do
+        {:ok, first, asked} =
+          State.push(chromecast_and_tv(off), snug, "home/the-snug/watch-chromecast")
+
+        awake = hear(asked, :chromecast, "idle")
+        on = hear(awake, :samsung_tv, "on")
+
+        assert short(first) == [{"media_player.snug_chromecast", "media_player.turn_on"}]
+        assert State.push(awake, snug, "home/the-snug/watch-chromecast") == {:ok, [], awake}
+
+        assert for(state <- [awake, on], do: watch_chromecast(State.room(state, snug))) == [
+                 %{state: :changing, answering?: true},
+                 %{state: :on, answering?: true}
+               ]
+      end
+    end
+
+    test "failure: when that television never comes on, the tile says so in the end" do
+      snug = snug([:samsung_tv, :chromecast])
+
+      {:ok, _first, asked} =
+        State.push(chromecast_and_tv("off"), snug, "home/the-snug/watch-chromecast")
+
+      {[], failed} = asked |> hear(:chromecast, "idle") |> in_vain()
+      assert %{state: :failed} = watch_chromecast(State.room(failed, snug))
+    end
+
     test "invariant: it turns the television on at the push, and never against a person later" do
       state = hear(heard(apple_tv: "off"), :samsung_tv, "on", @can_be_turned_on)
       {:ok, actions, asked} = State.push(state, snug(), "home/the-snug/watch-apple-tv")
@@ -1482,6 +1513,18 @@ defmodule Orac.House.ApplianceTest do
   # The keys of what runs, if anything does.
   defp keys_of(nil), do: []
   defp keys_of(remote), do: remote.keys
+
+  defp chromecast_and_tv(tv) do
+    []
+    |> heard()
+    |> hear(:chromecast, "off", @can_be_turned_on)
+    |> hear(:samsung_tv, tv, @cannot_be_turned_on)
+  end
+
+  defp watch_chromecast(room) do
+    tile = Enum.find(room.tiles, &(&1.id == "home/the-snug/watch-chromecast"))
+    Map.take(tile, [:state, :answering?])
+  end
 
   # What the Apple TV says of its text field, by the sensor that it has for that in Home Assistant.
   defp text_field(house, says) do
