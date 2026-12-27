@@ -180,23 +180,43 @@ defmodule Orac.HomeAssistant.SignIn do
   @doc "A new token for Home Assistant's API. It lasts for half an hour, so ask for one at the moment of use."
   @spec token() :: {:ok, String.t()} | {:error, term()}
   def token do
-    with {:ok, login} <- File.read(file()),
-         {:ok, token} <- ask("refresh_token", Jason.decode!(login), "access_token") do
+    with {:ok, text} <- File.read(file()),
+         {:ok, login} <- read(text),
+         {:ok, token} <- ask("refresh_token", login, "access_token") do
       {:ok, token}
     else
-      {:error, :enoent} -> {:error, :no_token}
-      {:error, {:refused, why}} -> forget(why)
-      {:error, reason} -> {:error, reason}
+      {:error, :enoent} ->
+        {:error, :no_token}
+
+      {:error, :no_login} ->
+        aside = PrivateFile.put_aside(file())
+        nobody_signed_in("Orac cannot read its login for Home Assistant. #{aside}")
+
+      # Home Assistant counts each refusal as an attack. So Orac asks no second time with a login that has gone.
+      {:error, {:refused, why}} ->
+        remove()
+        nobody_signed_in("Home Assistant does not take Orac's login any more (#{why})")
+
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 
-  # Home Assistant counts each refusal as an attack. So Orac asks no second time with a login that has gone.
-  defp forget(why) do
-    Logger.warning(
-      "Home Assistant does not take Orac's login any more (#{why}). Somebody has to sign in again"
-    )
+  defp read(text) do
+    case Jason.decode(text) do
+      {:ok, %{"client_id" => _orac, "refresh_token" => _login} = login} -> {:ok, login}
+      _orac_did_not_write_it -> {:error, :no_login}
+    end
+  end
 
-    File.rm!(file())
+  # Two processes can hear of a refusal at the same moment, and then the second one finds no file.
+  defp remove do
+    with {:error, reason} when reason != :enoent <- File.rm(file()),
+         do: Logger.error("Orac cannot delete that login: #{:file.format_error(reason)}")
+  end
+
+  defp nobody_signed_in(trouble) do
+    Logger.warning("#{trouble}. Somebody has to sign in again")
     tell()
     {:error, :no_token}
   end

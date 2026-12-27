@@ -40,7 +40,9 @@ defmodule Orac.PrivateFile do
   defp why({:error, reason}), do: :file.format_error(reason)
   defp why(:error), do: "Orac did not write this text"
 
-  defp put_aside(file) do
+  @doc "Gives a file that Orac cannot read another name, so that the next one takes nothing away. The sentence is for the log."
+  @spec put_aside(Path.t()) :: String.t()
+  def put_aside(file) do
     case File.rename(file, file <> ".old") do
       :ok -> "The file is now #{file}.old"
       {:error, reason} -> "It stays where it is: #{:file.format_error(reason)}"

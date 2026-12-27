@@ -114,6 +114,34 @@ defmodule Orac.HomeAssistant.SignInTest do
     refute_received :refused_a_login
   end
 
+  # A disk can lose a part of a file, and a person can change it.
+  test "failure: a login that Orac cannot read counts as none, so somebody signs in again", %{
+    tmp_dir: folder
+  } do
+    :ok = SignIn.subscribe()
+    sign_in()
+    assert_received {:sign_in, false}
+    [name] = File.ls!(folder)
+    file = Path.join(folder, name)
+    whole = File.read!(file)
+
+    for text <- ["", String.slice(whole, 0, 20), "[]", "{}"] do
+      File.write!(file, text)
+      log = capture_log(fn -> assert {text, SignIn.token()} == {text, {:error, :no_token}} end)
+      assert log =~ "Orac cannot read its login for Home Assistant. The file is now #{file}.old."
+      assert log =~ "Somebody has to sign in again"
+      assert_received {:sign_in, true}
+      assert SignIn.needed?()
+      assert File.read!(file <> ".old") == text
+
+      # The log says it once.
+      again = capture_log(fn -> assert SignIn.token() == {:error, :no_token} end)
+      refute again =~ "sign in again"
+    end
+
+    refute_received :refused_a_login
+  end
+
   test "failure: when Home Assistant is away, Orac keeps its login" do
     sign_in()
     there = Application.fetch_env!(:orac, :sign_in)
