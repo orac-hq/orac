@@ -221,6 +221,54 @@ defmodule Orac.Chat.CallTest do
     assert Call.asks?(off, {:voice, "home/the-den"})
   end
 
+  # A player hears each key in its sleep, and its TV comes on with it.
+  test "invariant: there, each key that can turn on a player or its TV needs a yes, and the sound and a pause need none" do
+    for {reports, asks, goes_on} <- [
+          {[samsung_tv: "off", roku: "playing"], ~w(home ok play_pause), []},
+          {[samsung_tv: "on", roku: "playing"], [], ~w(home ok play_pause volume_up)},
+          # A Roku is awake as long as it has power, so nobody knows whether its TV is on.
+          {[roku: "idle"], ~w(home ok play_pause), []},
+          {[roku: "playing"], ~w(home ok), ~w(play_pause)},
+          {[apple_tv: "off"], ~w(home ok play_pause), ~w(volume_up)},
+          {[apple_tv: "playing"], [], ~w(home ok play_pause volume_up)}
+        ] do
+      kinds = Keyword.keys(reports)
+
+      room =
+        reports
+        |> Enum.flat_map(fn {kind, says} -> snug_reports(kind, says) end)
+        |> room(snug(kinds))
+
+      player = %{"device" => "home/the-snug/#{String.replace("#{List.last(kinds)}", "_", "-")}"}
+
+      assert {reports, after_words_of_others(asks ++ goes_on, player, room)} == {reports, asks}
+    end
+  end
+
+  # A hub does not hear when somebody turns the TV off with another remote.
+  test "invariant: there, the remote of what runs asks before the same keys" do
+    files = %{
+      "home/den/tv.device" => "type: samsung-tv\nentity: media_player.snug_samsung_tv",
+      "home/den/roku.device" => "type: roku\nentity: media_player.snug_roku",
+      "home/den/activities/watch.activity" => "hub: remote.den\nhub name: Watch\nremote: roku"
+    }
+
+    [of_a_hub] = plans(files)
+    runs = [{"remote.den", hub_report("Watch")}]
+    tv = &snug_reports(:samsung_tv, &1)
+    keys = ~w(home ok play_pause)
+
+    for {plan, reports, asks} <- [
+          {of_a_hub, runs ++ tv.("off"), keys},
+          {of_a_hub, runs ++ tv.("on"), []},
+          {of_a_hub, runs, []},
+          {snug([:roku]), [], ~w(home ok)}
+        ] do
+      room = room(reports ++ snug_reports(:roku, "playing"), plan)
+      assert {reports, after_words_of_others(keys, %{}, room)} == {reports, asks}
+    end
+  end
+
   test "invariant: after words of others, each change of a timer that is there needs a yes by voice, and there are none at a page" do
     how_long = &if(&1 in ~w(start add take_off change_to), do: %{"minutes" => 5}, else: %{})
 
@@ -1269,6 +1317,25 @@ defmodule Orac.Chat.CallTest do
       assert Call.device_now(ceiling, []) == nil
       refute Call.off?(ceiling, [])
     end
+  end
+
+  # The ones of these keys that need a yes after Claude has read words of others.
+  defp after_words_of_others(keys, input, room) do
+    for key <- keys,
+        input = Map.merge(input, %{"room" => room.id, "keys" => [key]}),
+        %{act: :press} = call = read("press_keys", input, [room]),
+        Call.asks?(%{call | after_reading?: true}, {:page, room.id}),
+        do: key
+  end
+
+  # A room of which Home Assistant has said this.
+  defp room(reports, plan) do
+    house =
+      for {entity, report} <- reports, reduce: %State{linked?: true} do
+        house -> house |> State.hear(entity, report) |> elem(1)
+      end
+
+    State.room(house, plan)
   end
 
   # The Barn, with these things on.

@@ -180,7 +180,8 @@ defmodule Orac.Chat.Call do
     page can also hold an offer, and "Yes" is an answer to that.
   - Who writes a title or a line of the shopping list can put such words there too. After Claude has read some, a call needs a yes when
     it starts something, or changes an alarm or a timer, and the person has not ordered that. The sound, a pause of what plays, and
-    each Off go on as before.
+    each Off go on as before. A player hears each key in its sleep, and its TV comes on with it. So while one of them can be off, each
+    other key of the player starts something too.
   - The question of a search leaves the home. So at a page, it needs a yes when it has a word from the shopping list that the person
     has not said (`from_the_list?`). A person who speaks hears the offer of a search before each one that they have not asked for.
   """
@@ -225,8 +226,9 @@ defmodule Orac.Chat.Call do
   defp starts?(%{act: :push} = call), do: not room_off?(call)
 
   defp starts?(%{act: :press, keys: keys, device: device, room: room}) do
-    state = state(device || room.remote, room)
-    Enum.any?(keys, &Key.starts?(&1, state))
+    thing = device || room.remote
+    state = state(thing, room)
+    Enum.any?(keys, &(Key.starts?(&1, state) or (thing != nil and &1 in thing.starts)))
   end
 
   defp starts?(_call), do: false

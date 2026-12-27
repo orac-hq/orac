@@ -236,6 +236,9 @@ defmodule Orac.House.State do
   # The requests of an "off" that came while a wake was on its way.
   @after_a_wake [:can_wake, :off_again]
 
+  # The keys that pause or stop what plays.
+  @pauses [:pause, :play_pause, :stop]
+
   # Points of the speaker's level, from 0 to 100.
   @volume_step 2
   @volume_lead 10
@@ -1805,6 +1808,7 @@ defmodule Orac.House.State do
       keys: keys,
       asks: asks,
       claude_asks: claude_asks,
+      starts: starts(state, controls, keys),
       text: text(state, controls),
       panel: controls.panel,
       words: controls.words
@@ -1856,6 +1860,7 @@ defmodule Orac.House.State do
       keys: keys,
       asks: asks,
       claude_asks: claude_asks,
+      starts: starts(state, controls, keys),
       off?: controls.asleep != [] and Enum.all?(controls.asleep, &holds?(state, &1)),
       volume: volume(state, plan, controls.level),
       plays: plays(state, controls.player, keys),
@@ -1863,6 +1868,18 @@ defmodule Orac.House.State do
       panel: controls.panel,
       words: controls.words
     }
+  end
+
+  # What is on already does not come on. When nobody knows whether it is, each key that can wake it counts, but not the ones that
+  # pause what plays. `keys` are those that work now.
+  defp starts(state, %{wake_keys: wake_keys, on: on, player: player}, keys) do
+    can = Enum.filter(keys, &(&1 in wake_keys))
+
+    cond do
+      on == nil and plays(state, player, keys) == :playing -> can -- @pauses
+      on != nil and Enum.all?(on, &holds?(state, &1)) -> []
+      true -> can
+    end
   end
 
   # A player or a speaker is away when nothing of its own answers, also while its room does. A TV that is away can be off. A
@@ -1882,7 +1899,7 @@ defmodule Orac.House.State do
     one_of? = &Enum.any?(&1, fn key -> key in keys end)
 
     cond do
-      says in ["playing", "buffering"] and one_of?.([:pause, :play_pause, :stop]) -> :playing
+      says in ["playing", "buffering"] and one_of?.(@pauses) -> :playing
       says == "paused" and one_of?.([:play, :play_pause]) -> :paused
       true -> nil
     end

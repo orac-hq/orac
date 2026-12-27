@@ -28,6 +28,9 @@ defmodule Orac.House.Device do
     turn a TV, a player or a speaker off.
   - `voice_asks`: the ones of `has` that also need a yes when a person speaks and has not named the thing: those that turn off a
     plug of which its file says only that it is a `switch`. Only `Orac.Chat.Call` asks for that yes, and no page needs it.
+  - `starts`: the ones of `keys` that can turn a TV, a player or a speaker on. A player hears each key in its sleep, and its TV
+    comes on with it. While nobody knows whether that TV is on, they are here too, but not the ones that pause what plays. For a
+    thing that goes on and off, `Orac.House.Key.starts?/2` says it.
   - `off?`: whether the app knows that it is off. It never knows that of a device that only a hub reaches,
     so there this is always `false`.
   - `volume`: the level that its volume keys change, as in `Orac.House.Room`.
@@ -68,6 +71,7 @@ defmodule Orac.House.Device do
     asks: [],
     claude_asks: [],
     voice_asks: [],
+    starts: [],
     panel: %Panel{rows: []},
     words: %{}
   ]
@@ -85,6 +89,7 @@ defmodule Orac.House.Device do
           asks: [Key.t() | String.t()],
           claude_asks: [Key.t() | String.t()],
           voice_asks: [Key.t() | String.t()],
+          starts: [Key.t() | String.t()],
           off?: boolean(),
           volume: Room.volume() | nil,
           plays: :playing | :paused | nil,

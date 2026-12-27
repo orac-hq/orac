@@ -354,6 +354,41 @@ defmodule Orac.House.Appliance do
   @spec turns_on?(t(), Key.t() | String.t()) :: boolean()
   def turns_on?(appliance, key), do: key in [:power_on, key_for_on(appliance)]
 
+  @doc """
+  Which of these keys can turn the device on. A player hears each key in its sleep, and its TV comes on with it. But the keys for
+  the sound go to that TV or to a speaker, and they wake nothing. A speaker that is off can take a Play.
+  """
+  @spec wake_keys(t(), [Key.t() | String.t()]) :: [Key.t() | String.t()]
+  def wake_keys(appliance, keys) do
+    cond do
+      is?(appliance, "player") -> Enum.reject(keys, &(&1 in @sound or Key.turns_off?(&1)))
+      is?(appliance, "tv") -> Enum.filter(keys, &turns_on?(appliance, &1))
+      true -> Enum.filter(keys, &(turns_on?(appliance, &1) or &1 in [:play, :play_pause]))
+    end
+  end
+
+  @doc """
+  What has to be so while the device is on, and the TV that it plays on too. It is `nil` when nobody knows that. A player with no
+  Off is awake as long as it has power, eg a Roku, so its own report says nothing of its TV.
+  """
+  @spec on(t(), things :: [t()]) :: [condition()] | nil
+  def on(appliance, things) do
+    own = awake(appliance)
+    tells? = not is?(appliance, "player") or is_map_key(uses(appliance), :power_off)
+
+    case tv_on(appliance, things) do
+      [] -> if own != nil and tells?, do: [own]
+      of_tv -> List.wrap(own) ++ of_tv
+    end
+  end
+
+  @doc "What has to be so while the TV of this player is on. It is empty when nobody knows that."
+  @spec tv_on(t(), things :: [t()]) :: [condition()]
+  def tv_on(player, things) do
+    tv = tv(player, things)
+    List.wrap(tv && awake(tv))
+  end
+
   @doc "Whether it has a key that turns it on, or one that turns it off."
   @spec goes_on_or_off?(t()) :: boolean()
   def goes_on_or_off?(appliance) do

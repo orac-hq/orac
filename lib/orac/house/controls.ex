@@ -27,7 +27,9 @@ defmodule Orac.House.Controls do
     :level,
     :player,
     :keyboard,
+    :on,
     is: [],
+    wake_keys: [],
     answers: [],
     asks: [],
     claude_asks: [],
@@ -40,8 +42,9 @@ defmodule Orac.House.Controls do
   `uses` says what each key does, and `has` has the keys in the order for a screen. `is`, `asks`, `claude_asks`, `words` and
   `panel` are those of `Orac.House.Device`. `level` is the entity that reports the level of the sound, and `player` is the one
   that says what the device plays. `answers` is what answers for a device, as `Orac.House.Appliance.answers/1` says. `asleep`
-  is what has to be so while a device is off. It is empty for a device with no report. `keyboard` is how a text goes to an
-  activity.
+  is what has to be so while a device is off. It is empty for a device with no report. `wake_keys` can turn a device on, or the one
+  that gets the keys of an activity, and `on` is what has to be so while it is on. `Orac.House.Appliance` says both. `keyboard` is
+  how a text goes to an activity.
   """
   @type t :: %__MODULE__{
           id: String.t(),
@@ -55,6 +58,8 @@ defmodule Orac.House.Controls do
           asks: [Key.t() | String.t()],
           claude_asks: [Key.t() | String.t()],
           asleep: [Appliance.condition()],
+          wake_keys: [Key.t() | String.t()],
+          on: [Appliance.condition()] | nil,
           keyboard: Keyboard.t() | nil,
           words: %{(Key.t() | String.t()) => String.t()},
           panel: Panel.t()
@@ -83,6 +88,8 @@ defmodule Orac.House.Controls do
       | is: device.type.is,
         answers: Appliance.answers(appliance),
         asleep: asleep(appliance),
+        wake_keys: Appliance.wake_keys(appliance, controls.has),
+        on: Appliance.on(appliance, things),
         level: level,
         player: appliance.player
     }
@@ -119,8 +126,20 @@ defmodule Orac.House.Controls do
     keys = Key.remote() ++ Appliance.player_keys(appliance) ++ named(activity.rows, type)
     uses = appliance |> uses(sound) |> Map.take(keys)
     controls = controls(activity, uses, type, sound, activity)
-    %{controls | keyboard: Keyboard.new(appliance), level: sound && sound.player}
+
+    %{
+      controls
+      | keyboard: Keyboard.new(appliance),
+        level: sound && sound.player,
+        player: appliance.player,
+        wake_keys: Appliance.wake_keys(appliance, controls.has),
+        on: on(activity, appliance, things)
+    }
   end
+
+  # A hub says itself that its activity runs. But it does not hear when somebody turns the TV off with another remote.
+  defp on(%{hub: nil}, appliance, things), do: Appliance.on(appliance, things)
+  defp on(_of_a_hub, appliance, things), do: Appliance.tv_on(appliance, things)
 
   @doc "The device that the sound of this one comes from, as far as Orac can change its volume, or `nil`."
   @spec sound(Appliance.t(), [Appliance.t()]) :: Appliance.t() | nil

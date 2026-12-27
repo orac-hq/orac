@@ -158,7 +158,7 @@ defmodule Orac.House.Key do
 
   @doc """
   Whether something can go on, get warmer or move with a press of this key. `state` is the one of its device. A key that only a file has
-  can do anything, so it counts.
+  can do anything, so it counts. Any other key can still wake a player, and `starts` in `Orac.House.Device` says that.
   """
   @spec starts?(t() | String.t(), state :: atom()) :: boolean()
   def starts?("" <> _name, _state), do: true
