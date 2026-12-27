@@ -112,6 +112,15 @@ extension Key.Now {
     guard isAnswer, let state else { return nil }
     return key.isOff && (state == .on || state == .off) ? nil : state.words
   }
+
+  /// Why the key cannot simply show if its thing is on. This is for a place that always
+  /// shows how the thing is now. So it is never old, also when nobody has pushed.
+  var inPlaceOfSwitch: String? {
+    switch state {
+    case .changing, .failed, .noAnswer: state?.words
+    case .on, .off, nil: nil
+    }
+  }
 }
 
 extension Key.State {

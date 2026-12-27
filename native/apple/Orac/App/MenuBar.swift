@@ -206,7 +206,7 @@
       HStack(spacing: 8) {
         Text(now.key.name).font(.title(16))
         Spacer(minLength: 0)
-        if let words {
+        if let words = now.inPlaceOfSwitch {
           Text(words).font(.line(13)).layoutPriority(1)
         } else if now.key.hasSwitch {
           Capsule()
@@ -231,12 +231,5 @@
 
     private var isOn: Bool { now.state == .on }
     private var ground: Color { now.isLit ? .lit : now.key.shade }
-
-    /// Why the key does not simply say if its thing is on. The panel shows how the
-    /// thing is now, so this is never old.
-    private var words: String? {
-      if now.state == .changing { return Key.State.changing.words }
-      return Key.Now(key: now.key, state: now.state, isAnswer: true).trouble?.words
-    }
   }
 #endif

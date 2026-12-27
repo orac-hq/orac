@@ -445,6 +445,18 @@ final class KeyTests: MadeUpHouseTests {
     try await until("the lights are off") { try key("Lights", in: panel).state == .off }
   }
 
+  func testAKeyOfThePanelSaysWhyItShowsNoSwitch() async throws {
+    try await opened("home")
+    let lights = try await key("Lights")
+    let words: [(Key.State?, String?)] = [
+      (.on, nil), (.off, nil), (nil, nil),
+      (.changing, "One moment"), (.failed, "Did not work"), (.noAnswer, "Not answering"),
+    ]
+    for (state, word) in words {
+      XCTAssertEqual(Key.Now(key: lights, state: state).inPlaceOfSwitch, word)
+    }
+  }
+
   func testAPushInThePanelShowsAtOnce() async throws {
     let orac = try await opened("home")
     orac.answer("/app/push", .nothing)
