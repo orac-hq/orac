@@ -232,6 +232,13 @@ defmodule Orac.EditorTest do
       assert Editor.all(context.files).mistakes == []
     end
 
+    test "success: so does the file of a camera", %{files: files} do
+      text = "type: camera\nentity: camera.loft_door\n"
+
+      assert {:ok, %{path: "home/Loft/door-left.device", text: "name: Door (left)\n" <> ^text}} =
+               Editor.save(@admin, {:camera, "home/loft", "Door (left)"}, text, nil, files)
+    end
+
     test "success: a name that the person wrote into the text stays", %{files: files} do
       text = "name: Films\ntype: group\ndevices: lamp\n"
 
