@@ -987,7 +987,9 @@ defmodule Orac.Chat.PromptTest do
         do: assert(medium =~ words)
 
     refute voice =~ "touch"
-    refute voice =~ "the app shows the person"
+    shows = "the app shows the person when it is done"
+    assert in_one_line(:page) =~ shows
+    refute in_one_line(:voice) =~ shows
   end
 
   test "success: it hears of a push and of a new message in the words that fit" do
