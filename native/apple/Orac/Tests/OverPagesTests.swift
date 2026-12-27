@@ -183,8 +183,8 @@ final class OverPagesTests: MadeUpWayTests {
     return try XCTUnwrap(way.camera)
   }
 
-  /// The camera of a test does nothing before a person shows their face, and here
-  /// nobody does.
+  /// Orac does not answer the order for the picture here. So the app never asks for
+  /// the face of a person.
   private func wayWithACamera(to home: Place) async throws -> Way {
     home.orac.answer("/app/push", .nothing)
     houses.opened(home.house)

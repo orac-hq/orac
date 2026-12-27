@@ -11,8 +11,8 @@ class MadeUpWayTests: MadeUpHouseTests {
   let questions = Questions()
 
   /// A house whose Orac is away.
-  func gone(_ id: String, name: String = "Home") async throws -> House {
-    let place = try await place(id, name: name)
+  func gone(_ id: String) async throws -> House {
+    let place = try await place(id)
     place.orac.stop()
     return place.house
   }

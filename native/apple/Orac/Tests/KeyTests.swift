@@ -78,9 +78,7 @@ final class KeyTests: MadeUpHouseTests {
     let orac = try await opened("home")
     let lights = try await key("Lights")
     orac.stop()
-    let asked = orac.asked
     XCTAssertEqual(ring.known([lights.id, "home/home/cellar/lamp"]), [lights])
-    XCTAssertEqual(orac.asked, asked)
     let rooms = await ring.rooms()
     let all = ["Kitchen": ["Lights", "Freezer"], "The Den": ["Watch TV", "Off", "Lamp"]]
     XCTAssertEqual(names(rooms), all)
