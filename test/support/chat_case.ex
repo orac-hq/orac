@@ -10,7 +10,8 @@ defmodule Orac.ChatCase do
   - `answers/2`, `calls/2` and `ends/2` end the answer: with a text, with calls of tools, or with anything else;
   - `finds/2` ends the answer of the Claude that searches the web (`Orac.Chat.Search`).
 
-  `until/1` waits until the chat is in a state, and gives it as a page gets it. `let_pass/2` lets time pass for the chat.
+  `until/1` waits until the chat is in a state, and gives it as a page gets it. `forget_the_chat/0` drops the changes before that.
+  `let_pass/2` lets time pass for the chat.
 
   It is always 20:00 on Tuesday, 3 February 2026. The test is Home Assistant too, for the questions of the chat about the
   weather and the shopping list: `asked_home_assistant/0` waits for the next one, `gives_weather/1` answers all of them, and
@@ -239,6 +240,15 @@ defmodule Orac.ChatCase do
   def until(state) do
     assert_receive {:chat, chat}
     if chat.state == state, do: chat, else: until(state)
+  end
+
+  @doc "Drops the changes of a chat that the test has got until now. So `until/1` waits for a new one."
+  def forget_the_chat do
+    receive do
+      {:chat, _chat} -> forget_the_chat()
+    after
+      0 -> :ok
+    end
   end
 
   @doc """

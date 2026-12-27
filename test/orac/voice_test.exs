@@ -3869,14 +3869,6 @@ defmodule Orac.VoiceTest do
     assert_receive {:DOWN, ^gone, _, ^pid, _reason}
   end
 
-  defp forget_the_chat do
-    receive do
-      {:chat, _chat} -> forget_the_chat()
-    after
-      0 -> :ok
-    end
-  end
-
   # The one with the buttons, and not the one that searches the web.
   defp request_of_the_house?(%{request: %{tools: tools}}),
     do: Enum.any?(tools, &(&1.name == "press_keys"))

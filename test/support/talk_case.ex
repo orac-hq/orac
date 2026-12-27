@@ -258,12 +258,4 @@ defmodule Orac.TalkCase do
 
   defp on_the_list(%House.TypedText{text: text}), do: text
   defp on_the_list(ids), do: Enum.map_join(ids, ", ", &Enum.at(@list, String.to_integer(&1)))
-
-  defp forget_the_chat do
-    receive do
-      {:chat, _chat} -> forget_the_chat()
-    after
-      0 -> :ok
-    end
-  end
 end
