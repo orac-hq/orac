@@ -8,7 +8,7 @@ defmodule OracWeb.HouseLiveTest do
   alias Orac.{Chat, House, HouseCase, TestFiles}
   alias Orac.House.Key
   alias OracWeb.{HiddenRooms, Ring, TestHouse, ThisHouse, Tiles}
-  alias Phoenix.Socket.Message
+  alias Phoenix.Socket.{Message, Reply}
 
   describe "the home page, by touch alone" do
     test "success: one push starts an activity, its keys light, and every page shows it", %{
@@ -2469,12 +2469,26 @@ defmodule OracWeb.HouseLiveTest do
       end
     end
 
-    # The tiles in what the page sends to the browser because of this change.
+    # On a screen with buttons, the ring goes on with each push.
+    for path <- ["/devices/home/the-barn", "/rooms"] do
+      test "invariant: when the ring goes to another tile, the page #{path} sends only these two",
+           %{conn: conn, test: test} do
+        page = open(conn, TestHouse.start_with_the_barn(test), unquote(path))
+        before = attributes(page, "[data-ring]", "id")
+        sent = sent_tiles(page, fn -> down(page, "ArrowDown") end)
+        assert Enum.sort(sent) == Enum.sort(before ++ attributes(page, "[data-ring]", "id"))
+      end
+    end
+
+    # The tiles in what the page sends to the browser because of this change, as news or as the answer to a push.
     defp sent_tiles(page, change) do
       {_ref, _topic, browser} = page.proxy
       :erlang.trace(browser, true, [:receive])
       change.()
-      assert_receive {:trace, ^browser, :receive, %Message{event: "diff", payload: sent}}
+
+      assert_receive {:trace, ^browser, :receive, %kind{payload: sent}}
+                     when kind in [Message, Reply]
+
       text = inspect(sent, limit: :infinity, printable_limit: :infinity)
       ~r/id=\\"(tile-[^"\\]+)/ |> Regex.scan(text, capture: :all_but_first) |> Enum.concat()
     end

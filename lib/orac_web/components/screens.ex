@@ -299,10 +299,10 @@ defmodule OracWeb.Screens do
       </.name_key>
       <div :if={!@nothing} id="tiles" class="tiles-row">
         <.item
-          :for={item <- Tiles.of_remote(@rooms, @room)}
+          :for={{item, ring?, refused?} <- marked(Tiles.of_remote(@rooms, @room), @ring, @refused)}
           item={item}
-          ring={@ring}
-          refused={@refused}
+          ring?={ring?}
+          refused?={refused?}
         />
       </div>
       <.talk_key :if={@talk?} />
@@ -501,11 +501,11 @@ defmodule OracWeb.Screens do
       </div>
       <div :if={@silent_ones != []} id="silent" class="silent">
         <.item
-          :for={item <- @silent_ones}
+          :for={{item, ring?, refused?} <- marked(@silent_ones, @ring, @refused)}
           item={item}
           form="small"
-          ring={@ring}
-          refused={@refused}
+          ring?={ring?}
+          refused?={refused?}
         />
       </div>
       {render_slot(@not_yet)}
@@ -559,10 +559,21 @@ defmodule OracWeb.Screens do
       />
       <p :if={@nothing == :no_tiles} class="sr-only">No activities yet</p>
       <div :if={@tiles != []} class="tiles">
-        <.item :for={item <- @tiles} item={item} ring={@ring} refused={@refused} />
+        <.item
+          :for={{item, ring?, refused?} <- marked(@tiles, @ring, @refused)}
+          item={item}
+          ring?={ring?}
+          refused?={refused?}
+        />
       </div>
       <div :if={@switches != []} class="switches">
-        <.item :for={item <- @switches} item={item} form="small" ring={@ring} refused={@refused} />
+        <.item
+          :for={{item, ring?, refused?} <- marked(@switches, @ring, @refused)}
+          item={item}
+          form="small"
+          ring?={ring?}
+          refused?={refused?}
+        />
       </div>
     </section>
     """
@@ -777,19 +788,24 @@ defmodule OracWeb.Screens do
 
   def things(assigns) do
     ~H"""
-    <div :for={item <- @items} class="thing">
-      <.item item={item} ring={@ring} refused={@refused} arrow?={true} />
-      <.more :if={match?(%Tiles{more: more} when more != nil, item)} item={item} ring={@ring} />
+    <div :for={{item, ring?, refused?} <- marked(@items, @ring, @refused)} class="thing">
+      <.item item={item} ring?={ring?} refused?={refused?} arrow?={true} />
+      <.more :if={match?(%Tiles{more: more} when more != nil, item)} item={item} ring?={ring?} />
     </div>
     """
   end
 
+  # Each tile, whether the ring is on it, and whether the house has refused the last push on it. LiveView compares each of the
+  # three with the one before. So a page sends a tile again only when something of this one is new, also while the ring moves.
+  defp marked(items, ring, refused), do: Enum.map(items, &mark(&1, ring, refused))
+
+  defp mark(item, ring, refused),
+    do: {item, match?(%Tiles{place: ^ring}, item), match?(%Tiles{of: ^refused}, item)}
+
   attr :item, Tiles, required: true
-  attr :ring, :any, required: true
+  attr :ring?, :boolean, required: true
 
   defp more(assigns) do
-    assigns = assign(assigns, ring?: assigns.item.place == assigns.ring)
-
     ~H"""
     <button
       type="button"
@@ -807,8 +823,8 @@ defmodule OracWeb.Screens do
   end
 
   attr :item, :any, required: true
-  attr :ring, :any, required: true
-  attr :refused, :any, required: true
+  attr :ring?, :boolean, required: true
+  attr :refused?, :boolean, required: true
   attr :arrow?, :boolean, default: false, doc: "whether a tile that opens something shows it"
 
   attr :form, :string,
@@ -846,13 +862,11 @@ defmodule OracWeb.Screens do
   end
 
   # A switch that nobody has named asks what it is, and a push on it opens that question.
-  defp item(%{item: %Tiles{} = item, refused: refused, arrow?: arrow?} = assigns) do
-    refused? = item.of == refused
+  defp item(%{item: %Tiles{} = item, refused?: refused?, arrow?: arrow?} = assigns) do
     asks? = match?(%Tiles{thing: %Device{push: :names}}, item)
 
     assigns =
       assign(assigns,
-        refused?: refused?,
         switch?: Tiles.switch?(item),
         asks?: asks?,
         says?: if(asks?, do: not refused?, else: arrow?)
@@ -868,7 +882,7 @@ defmodule OracWeb.Screens do
       refused?={@refused?}
       says={says(@item, @form)}
       shines?={@form != "small"}
-      ring?={@item.place == @ring}
+      ring?={@ring?}
       class={@form}
       {push(@item)}
     />
@@ -881,7 +895,7 @@ defmodule OracWeb.Screens do
       state={if @refused?, do: :failed, else: @item.state}
       says={if @says?, do: says(@item, @form)}
       opens={if @arrow?, do: opens(@item)}
-      ring?={@item.place == @ring}
+      ring?={@ring?}
       class={kind(@item.thing, @asks?)}
       {push(@item)}
     />
@@ -967,23 +981,25 @@ defmodule OracWeb.Screens do
   slot :inner_block, doc: "what stands over the tiles"
 
   def things_of_room(assigns) do
-    %{rooms: rooms, room: room, silent: silent} = assigns
-    assigns = assign(assigns, parts: Tiles.parts(rooms, room, silent))
+    %{rooms: rooms, room: room, silent: silent, ring: ring, refused: refused} = assigns
+    parts = Tiles.parts(rooms, room, silent)
+    parts = for {group, items} <- parts, do: {mark(group, ring, refused), items}
+    assigns = assign(assigns, parts: parts)
 
     ~H"""
     <section id="devices" class="room-things">
       <div class="parts">
-        <section :for={{group, items} <- @parts} class="part">
+        <section :for={{{group, ring?, refused?}, items} <- @parts} class="part">
           <.lights
             :if={group && Tiles.all_lights?(group, @room)}
             thing={of_lights(group.thing)}
             buttons={@buttons}
           >
-            <.item item={group} form="wide" ring={@ring} refused={@refused} />
+            <.item item={group} form="wide" ring?={ring?} refused?={refused?} />
           </.lights>
           <div :if={group && not Tiles.all_lights?(group, @room)} class="together">
-            <.item item={group} form="wide" ring={@ring} refused={@refused} />
-            <.more :if={group.more} item={group} ring={@ring} />
+            <.item item={group} form="wide" ring?={ring?} refused?={refused?} />
+            <.more :if={group.more} item={group} ring?={ring?} />
           </div>
           <div :if={items != []} class="things">
             <.things items={items} ring={@ring} refused={@refused} />
