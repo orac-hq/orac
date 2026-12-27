@@ -262,8 +262,10 @@ struct Place {
 }
 
 extension XCTestCase {
-  @MainActor func place(_ id: String, name: String = "Home") async throws -> Place {
-    let orac = try MadeUpOrac(house: id, name: name)
+  @MainActor func place(
+    _ id: String, name: String = "Home", rooms: String = "[]"
+  ) async throws -> Place {
+    let orac = try MadeUpOrac(house: id, name: name, rooms: rooms)
     addTeardownBlock { orac.stop() }
     let typed = try await orac.start()
     let address = try XCTUnwrap(Address(typed: typed))

@@ -29,12 +29,9 @@ class MadeUpHouseTests: XCTestCase {
   func opened(
     _ id: String, name: String = "Home", rooms: String = "[\(kitchen), \(den)]"
   ) async throws -> MadeUpOrac {
-    let orac = try MadeUpOrac(house: id, name: name, rooms: rooms)
-    addTeardownBlock { orac.stop() }
-    let typed = try await orac.start()
-    let address = try XCTUnwrap(Address(typed: typed))
-    houses.opened(House(about: .init(id: id, name: name), address: address))
-    return orac
+    let place = try await place(id, name: name, rooms: rooms)
+    houses.opened(place.house)
+    return place.orac
   }
 
   func key(_ name: String) async throws -> Key {
