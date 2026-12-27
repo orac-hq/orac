@@ -622,7 +622,7 @@ defmodule Orac.Chat.Call do
   end
 
   defp check("timer", input, _rooms) do
-    with {:ok, what} <- timer(input["do"]),
+    with {:ok, what} <- one_of(@timers, input["do"]),
          {:ok, seconds} <- seconds(input, what),
          {:ok, name} <- name(input["name"]),
          do: {:ok, act: :timer, timer: %{do: what, seconds: seconds, name: name}}
@@ -630,7 +630,8 @@ defmodule Orac.Chat.Call do
 
   defp check("alarm", input, rooms) do
     with {:ok, room} <- named_room(rooms, input["room"]),
-         {:ok, wish} <- AlarmCall.read(input, room),
+         {:ok, what} <- one_of(AlarmCall.wishes(), input["do"]),
+         {:ok, wish} <- AlarmCall.read(what, input, room),
          do: {:ok, act: :alarm, alarm: wish}
   end
 
@@ -669,9 +670,10 @@ defmodule Orac.Chat.Call do
      "Give a list of #{@most_things} things at most, each of them with 1 to #{TypedText.longest()} characters."}
   end
 
-  defp timer(word) do
-    case Enum.find(@timers, &(to_string(&1) == word)) do
-      nil -> {:error, "Give `do` as one of: #{Enum.join(@timers, ", ")}."}
+  # What Claude wants of a timer or an alarm.
+  defp one_of(wishes, word) do
+    case Enum.find(wishes, &(to_string(&1) == word)) do
+      nil -> {:error, "Give `do` as one of: #{Enum.join(wishes, ", ")}."}
       what -> {:ok, what}
     end
   end

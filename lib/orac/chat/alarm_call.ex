@@ -22,11 +22,11 @@ defmodule Orac.Chat.AlarmCall do
   @spec wishes() :: [atom()]
   def wishes, do: @wishes
 
-  @doc "The wish in the input of a call. `room` is the id of the room that it names, or `nil`."
-  @spec read(map(), room :: String.t() | nil) :: {:ok, Alarms.wish()} | {:error, String.t()}
-  def read(input, room) do
-    with {:ok, what} <- what(input["do"]),
-         {:ok, time} <- time(input["time"]),
+  @doc "The wish in the input of a call. `what` is one of `wishes/0`, and `room` is the id of the room that it names, or `nil`."
+  @spec read(what :: atom(), map(), room :: String.t() | nil) ::
+          {:ok, Alarms.wish()} | {:error, String.t()}
+  def read(what, input, room) do
+    with {:ok, time} <- time(input["time"]),
          {:ok, old_time} <- time(input["old_time"]),
          {:ok, minutes} <- minutes(input["minutes"]),
          {:ok, day} <- day(input["day"]),
@@ -113,13 +113,6 @@ defmodule Orac.Chat.AlarmCall do
   defp can_be_missing?(:cancel, word, _value), do: word in [:time, :day, :each]
   defp can_be_missing?(:snooze, :minutes, _minutes), do: true
   defp can_be_missing?(_what, _word, _value), do: false
-
-  defp what(word) do
-    case Enum.find(@wishes, &(to_string(&1) == word)) do
-      nil -> {:error, "Give `do` as one of: #{Enum.join(@wishes, ", ")}."}
-      what -> {:ok, what}
-    end
-  end
 
   defp time(nil), do: {:ok, nil}
 

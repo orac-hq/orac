@@ -62,7 +62,7 @@ defmodule Orac.Chat.Order.Timer do
   @doc "What these words order of a timer, or `nil`."
   @spec read([String.t()]) :: t() | nil
   def read(words) do
-    text = words |> Words.without([:nothing, :wish, :you]) |> Lengths.with_signs()
+    text = words |> Words.telling() |> Lengths.with_signs()
 
     Enum.find_value(@patterns, fn {what, pattern} ->
       if said = Regex.named_captures(pattern, text),

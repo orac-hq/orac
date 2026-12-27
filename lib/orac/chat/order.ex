@@ -526,7 +526,7 @@ defmodule Orac.Chat.Order do
 
   defp plain_snooze(%{do: [:snooze], day: nil, rooms: [nil | _here]} = alarm, timer?, text) do
     parts = text |> Sentence.without_name() |> Sentence.plain() |> String.split(@parts)
-    tells? = &(Words.without(Sentence.words(&1), [:nothing, :wish, :you, :now, :alone]) != [])
+    tells? = &(&1 |> Sentence.words() |> Words.telling() |> Words.without([:now, :alone]) != [])
     if Enum.count(parts, tells?) == 1, do: {alarm.minutes || :usual, timer?}
   end
 

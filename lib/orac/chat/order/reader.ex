@@ -343,10 +343,7 @@ defmodule Orac.Chat.Order.Reader do
          else: (:error -> [])
   end
 
-  defp timer?(%{words: words}) do
-    said = words |> Words.without([:nothing, :wish, :you]) |> Enum.join(" ")
-    said =~ @a_timer
-  end
+  defp timer?(%{words: words}), do: words |> Words.telling() |> Enum.join(" ") =~ @a_timer
 
   # ---- The alarms
 

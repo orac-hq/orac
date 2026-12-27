@@ -193,6 +193,10 @@ defmodule Orac.Chat.Order.Words do
     end
   end
 
+  @doc "The words that say something of an order: all but \"please\", \"I want you to\", \"can you\", and the like."
+  @spec telling([String.t()]) :: [String.t()]
+  def telling(words), do: without(words, [:nothing, :wish, :you])
+
   @doc """
   The patterns for some sentences, each beside what Claude can want with it. `short` has what stands for more than one word in them, eg
   `"TIME"`. A sentence is the whole text.

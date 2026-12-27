@@ -485,9 +485,7 @@ defmodule Orac.Chat.Order.Alarm do
   # ---- The signs
 
   defp signs(words, names) do
-    {words, rooms} =
-      words |> Words.without([:nothing, :wish, :you]) |> without_rooms(names, "remind" in words)
-
+    {words, rooms} = words |> Words.telling() |> without_rooms(names, "remind" in words)
     {in_signs(words), rooms}
   end
 
