@@ -1,10 +1,13 @@
 defmodule OracWeb.AppCamerasTest do
   use OracWeb.ConnCase, async: true
 
+  import ExUnit.CaptureLog
+
   alias Orac.{Phones, TestPhone}
   alias OracWeb.{AppCameras, AppController, TestHouse, TestPhones, ThisHouse}
 
   @moduletag :tmp_dir
+  @moduletag :capture_log
 
   @camera "home/the-attic/front-door"
   @administrator %{id: "anna", administrator?: true}
@@ -244,6 +247,13 @@ defmodule OracWeb.AppCamerasTest do
       offer = String.replace(@offer, "recvonly", "sendrecv")
       assert context |> look(offer) |> response(400)
       refute_received {:look, _camera, _id, _offer}
+    end
+
+    test "invariant: the log says that Orac has refused an offer, and nothing of what is in it",
+         context do
+      log = capture_log(fn -> look(context, "m=video 9 an-address-at-home") end)
+      assert log =~ "Orac has refused the offer of a phone for the picture of a camera."
+      refute log =~ "an-address-at-home"
     end
   end
 

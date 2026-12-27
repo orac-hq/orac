@@ -11,6 +11,8 @@ defmodule OracWeb.AppController do
   alias Orac.{Cameras, House, Phones}
   alias OracWeb.{AppCameras, AppKeys, Siri, ThisHouse}
 
+  require Logger
+
   plug :only_for_the_app
 
   # How long a push waits until the thing has done it, in milliseconds. A lamp needs a part of a second.
@@ -94,7 +96,7 @@ defmodule OracWeb.AppController do
       send_lines(conn, lines)
     else
       {:error, :gone} -> send_resp(conn, :not_found, "This house has no such thing.\n")
-      {:error, :no_offer} -> send_resp(conn, :bad_request, "A picture needs an offer.\n")
+      {:error, :no_offer} -> refuse_offer(conn)
       {:error, :no_answer} -> conn |> put_status(:service_unavailable) |> json(%{error: "camera"})
       {:error, why} -> refuse(conn, %{error: why})
     end
@@ -116,6 +118,16 @@ defmodule OracWeb.AppController do
   end
 
   defp refuse(conn, about), do: conn |> put_status(:forbidden) |> json(about)
+
+  # The app says only "Not answering." then, as for a camera with no power. An offer has addresses of the home in it, so the log
+  # has nothing of it.
+  defp refuse_offer(conn) do
+    Logger.warning(
+      "Orac has refused the offer of a phone for the picture of a camera. Its form is not the one that Orac knows."
+    )
+
+    send_resp(conn, :bad_request, "A picture needs an offer.\n")
+  end
 
   # On the network of a second house, its Orac can have the address that this one has here. What is for that house does nothing
   # in this one, also when both have a kitchen with a lamp.
