@@ -27,6 +27,9 @@ defmodule Orac.House.CameraTest do
     end)
   end
 
+  # As each screen gets them.
+  defp rooms(known, plans), do: known |> State.both_ways(plans) |> elem(0)
+
   defp room(rooms, name), do: Enum.find(rooms, &(&1.name == name))
 
   # The camera of the Hut, as the app gets it.
@@ -81,8 +84,8 @@ defmodule Orac.House.CameraTest do
 
   test "invariant: the rooms for each screen are those of a house that has no camera" do
     none = Map.reject(@files, fn {_file, text} -> text =~ "camera" end)
-    rooms = State.rooms(known(@says), plans(@files))
-    assert rooms == State.rooms(known(@says), plans(none))
+    rooms = rooms(known(@says), plans(@files))
+    assert rooms == rooms(known(@says), plans(none))
     assert Enum.map(rooms, & &1.name) == ["The Hut", "The Attic"]
   end
 
@@ -90,7 +93,7 @@ defmodule Orac.House.CameraTest do
     plans = plans(Map.put(@files, "home/The Hut/The Hut.orac", "Door\nLamp, Door\nDoor\nLights"))
     with_cameras = known(@says) |> State.rooms_with_cameras(plans) |> room("The Hut")
     assert with_cameras.panel.rows == [row([@door]), row([@lamp, @door]), row([@lights])]
-    without = known(@says) |> State.rooms(plans) |> room("The Hut")
+    without = known(@says) |> rooms(plans) |> room("The Hut")
     assert without.panel.rows == [[], row([@lamp]), row([@lights])]
   end
 
@@ -108,8 +111,7 @@ defmodule Orac.House.CameraTest do
   test "success: when nobody sees a thing of the whole house, it is not there, with and without cameras" do
     lamp = %{"home/anywhere/lamp.device" => "type: light\nentity: light.hut\nshow: no"}
 
-    for rooms <- [&State.rooms/2, &State.rooms_with_cameras/2],
-        do: assert(rooms.(known(@says), plans(lamp)) == [])
+    assert State.both_ways(known(@says), plans(lamp)) == {[], []}
   end
 
   test "success: one for the whole house stands there, and without it nothing does" do
@@ -119,6 +121,6 @@ defmodule Orac.House.CameraTest do
     assert [%{house?: true, devices: [%{id: "home/gate"}]}] =
              State.rooms_with_cameras(known, plans)
 
-    assert State.rooms(known, plans) == []
+    assert rooms(known, plans) == []
   end
 end

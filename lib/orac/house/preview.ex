@@ -69,9 +69,8 @@ defmodule Orac.House.Preview do
     ids |> Enum.sort_by(size, :desc) |> Enum.find_value(&find(preview, &1))
   end
 
-  @doc "What the pages show of the device, the activity or the room with this id. It is `nil` when no page has it."
-  @spec find(t(), id :: String.t()) :: shown() | nil
-  def find(%{rooms: rooms, remotes: remotes}, id) do
+  # The device, the activity or the room with this id. It is `nil` when no page has it.
+  defp find(%{rooms: rooms, remotes: remotes}, id) do
     here? = &Enum.any?(&1, fn thing -> thing.id == id end)
 
     Enum.find_value(rooms, fn room ->

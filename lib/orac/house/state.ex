@@ -819,20 +819,16 @@ defmodule Orac.House.State do
     }
   end
 
-  @doc """
-  Every room as each screen can show it, so with no camera. The whole house is there only while it has a tile or a device. A room
-  with nothing in it comes after all others, also when a file names it first.
-  """
-  @spec rooms(t(), [Plan.t()]) :: [Room.t()]
-  def rooms(state, plans), do: state |> both_ways(plans) |> elem(0)
-
-  @doc "The same rooms with their cameras, as `Orac.House.rooms_with_cameras/1` gives them."
+  @doc "Every room with its cameras, as `Orac.House.rooms_with_cameras/1` gives them."
   @spec rooms_with_cameras(t(), [Plan.t()]) :: [Room.t()]
   def rooms_with_cameras(state, plans), do: state |> both_ways(plans) |> elem(1)
 
   @doc """
-  What `rooms/2` and `rooms_with_cameras/2` give, in this order. A house needs both after each change, and most of its rooms have no
-  camera. So it works out only the others twice.
+  Every room as each screen can show it, so with no camera, and the same rooms with their cameras. A house needs both after each change,
+  and most of its rooms have no camera. So it works out only the others twice.
+
+  The whole house is there only while it has a tile or a device. A room with nothing in it comes after all others, also when a file
+  names it first.
   """
   @spec both_ways(t(), [Plan.t()]) :: {[Room.t()], [Room.t()]}
   def both_ways(state, plans) do
