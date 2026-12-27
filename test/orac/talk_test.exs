@@ -120,6 +120,14 @@ defmodule Orac.TalkTest do
       assert read =~ "turn on the heated throw now"
       assert {{:asks, _question}, []} = {came.hears, came.went_out}
     end
+
+    @tag timers: [timer("Orac, turn on the heated throw now", 3_000, 2_900)]
+    test "invariant: it still counts when the person says something else", context do
+      time_left = timer_call("time_left", %{"name" => "pasta"})
+      speaks(context, "How long does the pasta timer still have?", [[time_left]])
+      came = speaks(context, "Thank you.", [[@throw_on]])
+      assert {{:asks, _question}, []} = {came.hears, came.went_out}
+    end
   end
 
   @seven alarm_call("set", %{"time" => "07:00"})
