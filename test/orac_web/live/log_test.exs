@@ -77,6 +77,16 @@ defmodule OracWeb.LogTest do
     refute log =~ "\nThe house is on fire"
   end
 
+  test "failure: a push in the app that needs a yes, on what is gone, is there on one line", %{
+    page: page
+  } do
+    gone = %{"id" => "gate\nThe house is on fire", "turn" => "off"}
+    log = capture_log([level: :warning], fn -> render_hook(page, "ask", gone) end)
+
+    assert log =~ ~S(The house refused "gate\nThe house is on fire" for)
+    refute log =~ "\nThe house is on fire"
+  end
+
   test "success: it names the keys, the times and the rooms, for whoever looks for a fault", %{
     page: page
   } do

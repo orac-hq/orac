@@ -110,15 +110,14 @@ defmodule OracWeb.AppKeys do
   defp now, do: System.monotonic_time(:millisecond)
 
   @doc """
-  What a page asks before this push, for `OracWeb.Question.new/2`, and the room of the key. It is `:error` when this house has
-  no such push.
+  What a page asks before this push, for `OracWeb.Question.new/2`, and the room of the key. When this house has no such push, it
+  says why, as `find/3` does.
   """
-  @spec question(String.t(), turn(), [Room.t()]) :: {:ok, Room.t(), Question.about()} | :error
+  @spec question(String.t(), turn(), [Room.t()]) ::
+          {:ok, Room.t(), Question.about()} | {:error, :gone | :no_switch}
   def question(id, turn, rooms) do
-    case find(rooms, id, turn) do
-      {:ok, room, _thing} -> {:ok, room, about({room.id, id}, turn)}
-      {:error, _reason} -> :error
-    end
+    with {:ok, room, _thing} <- find(rooms, id, turn),
+         do: {:ok, room, about({room.id, id}, turn)}
   end
 
   # A yes does what the push wanted, and never the opposite.

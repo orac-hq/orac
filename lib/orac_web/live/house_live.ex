@@ -313,8 +313,8 @@ defmodule OracWeb.HouseLive do
       {:ok, room, about} ->
         {:noreply, socket |> assign(from_the_app: about) |> show_thing(room, id)}
 
-      :error ->
-        {:noreply, socket}
+      {:error, reason} ->
+        {:noreply, log_refusal(socket, inspect(id), reason)}
     end
   end
 

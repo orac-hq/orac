@@ -1358,6 +1358,7 @@ defmodule OracWeb.HouseLiveTest do
       assert room(page) == "The Den"
     end
 
+    @tag :capture_log
     test "failure: a key that this house does not have any more opens nothing", context do
       page = freezer_on(context, "/rooms")
       render_hook(page, "ask", %{"id" => "home/the-barn/gate", "turn" => "off"})
