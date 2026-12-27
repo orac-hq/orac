@@ -18,12 +18,28 @@ defmodule OracWeb.SidebarTest do
   end
 
   test "success: each path in the page starts as Home Assistant says", %{conn: conn} do
-    page = conn |> get("/") |> html_response(200)
-    paths = Regex.scan(~r/(?:href|src|content)="(\/[^"]*)"/, page, capture: :all_but_first)
+    paths = conn |> get("/") |> html_response(200) |> paths()
+    assert "#{@path}/live" in paths
+    assert "#{@path}/assets/js/app.js" in paths
+    assert Enum.reject(paths, &String.starts_with?(&1, @path <> "/")) == []
+  end
 
-    assert ["#{@path}/live"] in paths
-    assert ["#{@path}/assets/js/app.js"] in paths
-    assert Enum.reject(paths, fn [path] -> String.starts_with?(path, @path <> "/") end) == []
+  test "success: so does each one in the page that comes when the house gives no answer",
+       %{conn: conn} do
+    # No process has this name, as when that part of Orac has just ended.
+    conn = init_test_session(conn, %{"house" => :no_house})
+    {500, _headers, page} = assert_error_sent(500, fn -> get(conn, "/rooms") end)
+    paths = paths(page)
+
+    assert "#{@path}/" in paths
+    assert "#{@path}/assets/js/failed.js" in paths
+    assert Enum.reject(paths, &String.starts_with?(&1, @path <> "/")) == []
+  end
+
+  defp paths(page) do
+    ~r/(?:href|src|content)="(\/[^"]*)"/
+    |> Regex.scan(page, capture: :all_but_first)
+    |> List.flatten()
   end
 
   test "success: the page says that it is inside Home Assistant, which leaves room for the clock",

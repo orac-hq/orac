@@ -1,5 +1,6 @@
 // The websocket between a page and the app.
 import {goOn} from "./inside"
+import {sayFromTheStart} from "./lost"
 import {house, inApp} from "./native_app"
 
 // The last word of the app, or the moment after it when the page came into sight again. By the time of day,
@@ -10,13 +11,10 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) return
   if (since) since = Date.now()
 
-  // A phone that was asleep can find its link dead, and then it opens a new one. So the page says again from the start that
-  // it is coming back, and not at once that the connection is down (OracWeb.Screens.lost). The lines start when they show.
+  // A phone that was asleep can find its link dead, and then it opens a new one. So the page says first that it is coming
+  // back, and not at once that the connection is down (OracWeb.Screens.lost).
   const lost = document.getElementById("lost")
-  if (lost.hidden) return
-  lost.hidden = true
-  lost.getBoundingClientRect()
-  lost.hidden = false
+  if (!lost.hidden) sayFromTheStart(lost)
 })
 
 // For the log of the app: how long a person saw this page without the app before this link, in milliseconds.

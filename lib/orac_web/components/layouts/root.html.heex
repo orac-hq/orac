@@ -1,43 +1,21 @@
-<!DOCTYPE html>
-<html lang="en" class={OracWeb.Doors.inside?() && "in-home-assistant"}>
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0B0E0F" />
+<.page>
+  <:head>
     <meta name="csrf-token" content={get_csrf_token()} />
     <%!-- Where the live link is. Inside Home Assistant it has another path (OracWeb.Doors). --%>
-    <meta name="live" content={OracWeb.Doors.path("/live")} />
+    <meta name="live" content={Doors.path("/live")} />
     <meta name="house" content={Jason.encode!(OracWeb.ThisHouse.about())} />
     <meta name="by-hand" content={if @by_hand?, do: "yes", else: "no"} />
     <.live_title default="Orac" prefix={if made_up?(), do: "Made-up house: "}>
       {assigns[:page_title]}
     </.live_title>
-    <link rel="icon" type="image/svg+xml" href={~p"/images/icon.svg"} />
     <%!-- On the Home Screen of a phone, the page opens like an app. An iPhone also wants its own tags, and
           it asks for its icon at this path even when a page does not name it. --%>
     <link rel="manifest" href={~p"/app.webmanifest"} />
     <link rel="apple-touch-icon" href={~p"/apple-touch-icon.png"} />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
-    <link rel="preload" href={~p"/fonts/Inter.woff2"} as="font" type="font/woff2" crossorigin />
-    <link
-      rel="preload"
-      href={~p"/fonts/SpaceGrotesk.woff2"}
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
-    <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />
     <script defer phx-track-static type="text/javascript" src={~p"/assets/js/app.js"}>
     </script>
-  </head>
-  <%!-- An iPhone tells a page that a finger went down only if the page listened for one before its first
-        drawing. The script that listens (assets/js/hands.js) starts later. Without this empty listener the
-        page gets the click alone, and nobody can hold a key. --%>
-  <body
-    onpointerdown=""
-    class="touch-manipulation overscroll-none bg-(--ground) font-sans font-semibold text-paper select-none"
-  >
-    {@inner_content}
-  </body>
-</html>
+  </:head>
+  {@inner_content}
+</.page>
