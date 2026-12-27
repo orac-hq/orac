@@ -48,6 +48,11 @@ defmodule Orac.House.PanelTest do
       assert Panel.new(light, light, %{keys: [power_on: "On", power_off: "Off"]}).rows == []
     end
 
+    test "invariant: in place of the remote, each key for what plays has its place" do
+      keys = for {:key, key, _word} <- Panel.in_place_of_remote([[]]), do: key
+      assert Enum.sort(keys) == Enum.sort(Key.playing())
+    end
+
     test "invariant: without an arrow or OK, the volume and the keys for what plays stand in its place" do
       radio = [volume_up: "Volume up", mute: "Mute", play: "Play", power: "Power"]
 

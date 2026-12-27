@@ -19,25 +19,17 @@ defmodule Orac.House.PlayKeys do
 
   alias Orac.House.{Appliance, Key}
 
-  @numbers %{
-    play: 16_384,
-    pause: 1,
-    play_pause: 16_385,
-    stop: 4_096,
-    skip_back: 16,
-    skip_forward: 32
-  }
+  # Each key with its number and its action.
+  @keys [
+    play: {16_384, "media_player.media_play"},
+    pause: {1, "media_player.media_pause"},
+    play_pause: {16_385, "media_player.media_play_pause"},
+    stop: {4_096, "media_player.media_stop"},
+    skip_back: {16, "media_player.media_previous_track"},
+    skip_forward: {32, "media_player.media_next_track"}
+  ]
 
-  @services %{
-    play: "media_player.media_play",
-    pause: "media_player.media_pause",
-    play_pause: "media_player.media_play_pause",
-    stop: "media_player.media_stop",
-    skip_back: "media_player.media_previous_track",
-    skip_forward: "media_player.media_next_track"
-  }
-
-  @all Enum.reduce(Map.values(@numbers), &bor/2)
+  @each_number Enum.reduce(@keys, 0, fn {_key, {number, _service}}, sum -> number ||| sum end)
 
   # With the first of these, a player can begin to play something that somebody sends to it. With the other one, it has
   # sources, eg the sockets of a receiver.
@@ -46,6 +38,10 @@ defmodule Orac.House.PlayKeys do
 
   @typedoc "The numbers of some of these keys, in one."
   @type numbers :: non_neg_integer()
+
+  @doc "Each of these keys."
+  @spec all() :: [Key.t()]
+  def all, do: Keyword.keys(@keys)
 
   @doc """
   What this key does on a player. `on` has the states in which the player is on.
@@ -66,8 +62,8 @@ defmodule Orac.House.PlayKeys do
   def use_for(key, player, on, _off), do: take(player, on, key)
 
   defp take(player, states, key) do
-    action = %{service: @services[key], entity: player, data: %{}}
-    {:if, {:takes, {player, states}, @numbers[key]}, action}
+    {number, service} = Keyword.fetch!(@keys, key)
+    {:if, {:takes, {player, states}, number}, %{service: service, entity: player, data: %{}}}
   end
 
   @doc "Whether the player takes the keys with these numbers now, by the attributes of its report."
@@ -88,8 +84,8 @@ defmodule Orac.House.PlayKeys do
   """
   @spec can(attributes :: map()) :: numbers()
   def can(%{"supported_features" => features}) when is_integer(features) do
-    case features &&& @all do
-      0 when (features &&& (@play_media ||| @select_source)) == @play_media -> @all
+    case features &&& @each_number do
+      0 when (features &&& (@play_media ||| @select_source)) == @play_media -> @each_number
       numbers -> numbers
     end
   end
@@ -98,5 +94,8 @@ defmodule Orac.House.PlayKeys do
 
   @doc "Whether this key is one of those that `can/1` gave. The one key for both needs only one of the two."
   @spec one_of?(Key.t(), numbers()) :: boolean()
-  def one_of?(key, numbers), do: (@numbers[key] &&& numbers) != 0
+  def one_of?(key, numbers) do
+    {number, _service} = Keyword.fetch!(@keys, key)
+    (number &&& numbers) != 0
+  end
 end

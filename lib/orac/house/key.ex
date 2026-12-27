@@ -108,7 +108,6 @@ defmodule Orac.House.Key do
   @sound [:volume_up, :volume_down, :mute]
   @inputs ~w(input input_tv input_hdmi input_hdmi_1 input_hdmi_2 input_hdmi_3 input_hdmi_4 input_av_1 input_av_2
              input_component_1)a
-  @playing ~w(play pause play_pause stop skip_back skip_forward)a
   @turns_off [:power, :power_off, :sleep]
   @numbers ~w(digit_0 digit_1 digit_2 digit_3 digit_4 digit_5 digit_6 digit_7 digit_8 digit_9)a
 
@@ -144,9 +143,9 @@ defmodule Orac.House.Key do
   @spec inputs() :: [t()]
   def inputs, do: @inputs
 
-  @doc "The keys for what plays that Home Assistant has an action for, as `Orac.House.PlayKeys` says."
+  @doc "The keys for what plays that Home Assistant has an action for."
   @spec playing() :: [t()]
-  def playing, do: @playing
+  defdelegate playing, to: Orac.House.PlayKeys, as: :all
 
   @doc "The keys for the numbers. A person can type a PIN with them."
   @spec numbers() :: [t()]
