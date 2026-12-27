@@ -58,6 +58,13 @@ defmodule Orac.Chat.OrderTest do
     "home/Outside/lamp.device" => "type: light\nentity: light.outside_lamp"
   }
 
+  # A person can write a number in digits or in words, in a name too.
+  @numbers %{
+    "home/The Hut/plug.device" => "name: Plug 4\ntype: switch\nentity: switch.plug",
+    "home/The Hut/pump.device" => "name: Pump Twenty-Five\ntype: switch\nentity: switch.pump",
+    "home/The Hut/fan.device" => "name: Fan 1\ntype: switch\nentity: switch.fan"
+  }
+
   @heater ["Fan Heater", "heater", "switch"]
 
   setup_all do
@@ -115,6 +122,37 @@ defmodule Orac.Chat.OrderTest do
             {"Turn on the fan", nil, ["attic/fan power_on"]}
           ],
           do: assert({text, here, goes(text, rooms, here)} == {text, here, goes})
+    end
+
+    test "success: a number in a name is the same in digits and in words" do
+      rooms = rooms(@numbers, "off")
+
+      for {text, things} <- [
+            {"Turn on plug 4", ["hut/plug"]},
+            {"Turn on plug four", ["hut/plug"]},
+            {"Turn plug four on in the hut", ["hut/plug"]},
+            {"Turn on pump 25", ["hut/pump"]},
+            {"Turn on pump twenty-five", ["hut/pump"]},
+            {"Turn on pump twenty five and fan one", ["hut/fan", "hut/pump"]},
+            {"Turn on plug forty", []},
+            {"Turn on pump twenty", []}
+          ],
+          do: assert({text, starts(text, rooms)} == {text, things})
+
+      for {text, name, named?} <- [
+            {"Turn off plug four", "Plug 4", true},
+            {"Turn off plug 4", "Plug Four", true},
+            {"Turn off plug number four", "Plug 4", true},
+            {"Turn off number four", "Number 4", true},
+            {"Turn everything off, plug number four too", "Plug 4", true},
+            {"Leave the lamp on, and plug number four too", "Plug 4", false},
+            {"Don't turn off the lamp and plug number four", "Plug 4", false},
+            {"Turn off the plugs one and four", "Plug 1", true},
+            {"Turn off plug four", "Plug 40", false},
+            {"Turn off one of the plugs", "Plug 1", false},
+            {"Turn off plug four at one", "Plug 1", false}
+          ],
+          do: assert({text, name, Order.names?(text, [name, "switch"])} == {text, name, named?})
     end
 
     # One key turns a lamp on and off, and what it does hangs on the lamp.

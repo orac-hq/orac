@@ -7,7 +7,7 @@ defmodule Orac.Chat.Order.Names do
   none.
   """
 
-  alias Orac.Chat.Order.Words
+  alias Orac.Chat.Order.{Lengths, Words}
   alias Orac.Chat.Sentence
   alias Orac.Files.Type
   alias Orac.House.{Key, Room}
@@ -34,13 +34,16 @@ defmodule Orac.Chat.Order.Names do
   @left_out @articles ++ ~w(to watch listen play)
 
   # The whole name of a thing can be one of these, eg "Right" for a lamp beside a bed. Then only what it is names it.
-  @everyday ~w(afternoon all back both cool day down evening everything fine first good great it last left morning nice night off ok on
-               one other out please right second sure switch that two up week)
+  @everyday ~w(1 2 afternoon all back both cool day down evening everything fine first good great it last left morning nice night off ok
+               on other out please right second sure switch that up week)
 
   @enforce_keys [:rooms, :here, :phrases, :longest]
   defstruct [:rooms, :here, :phrases, :longest]
 
-  @typedoc "Words as this module compares them: in small letters, with no article and no ending, and with \"light\" for each lamp."
+  @typedoc """
+  Words as this module compares them: in small letters, with no article and no ending, and with "light" for each lamp. Each number is in
+  digits, so "plug four" is the `Plug 4`.
+  """
   @type words :: [String.t()]
 
   @typedoc """
@@ -106,9 +109,13 @@ defmodule Orac.Chat.Order.Names do
       end
 
     phrases = phrases(rooms, Enum.flat_map(in_rooms, & &1.things))
-    longest = phrases |> Map.keys() |> Enum.map(&length/1) |> Enum.max()
+    longest = phrases |> Map.keys() |> Enum.map(&longest/1) |> Enum.max()
     %__MODULE__{rooms: in_rooms, here: here, phrases: phrases, longest: longest}
   end
+
+  # "Plug 25" has two words, and "plug twenty-five" has three.
+  defp longest(name), do: length(name) + Enum.count(name, &number?/1)
+  defp number?(word), do: word =~ ~r/\A\d+\z/
 
   defp things(room) do
     devices =
@@ -164,7 +171,7 @@ defmodule Orac.Chat.Order.Names do
     # with its "s", because "Anna" is a person.
     in_short =
       for room <- rooms,
-          name = Sentence.words(room.name) -- @articles,
+          name = in_digits(room.name) -- @articles,
           List.last(name) == "room",
           short = name -- ["room"],
           not everyday?(short),
@@ -202,6 +209,8 @@ defmodule Orac.Chat.Order.Names do
   @doc "The piece for exactly these words of a sentence, or `nil`."
   @spec piece(t(), [String.t()]) :: piece() | nil
   def piece(names, said) do
+    said = Lengths.digits(said)
+
     case names.phrases[said] || names.phrases[Enum.map(said, &one_word/1)] do
       {:kind, _light, _plural?} when said == ["lamp"] -> {:kind, "lamp", false}
       {:kind, kind, _plural?} -> {:kind, kind, List.last(said) =~ ~r/s\z/}
@@ -224,8 +233,9 @@ defmodule Orac.Chat.Order.Names do
 
   @doc "The words of a name or of a text."
   @spec words(String.t()) :: words()
-  def words(text),
-    do: for(word <- Sentence.words(text), word not in @articles, do: one_word(word))
+  def words(text), do: for(word <- in_digits(text), word not in @articles, do: one_word(word))
+
+  defp in_digits(text), do: text |> Sentence.words() |> Lengths.digits()
 
   # "The lights" are each light.
   defp one_word(word) do
@@ -242,8 +252,28 @@ defmodule Orac.Chat.Order.Names do
     name = words(name) -- @left_out
 
     Enum.any?(Enum.take(name, -1), &(&1 in @kinds and &1 in said)) or
-      (Enum.all?(name, &(&1 in said)) and not Enum.all?(name, &(&1 in @everyday)))
+      (all_in?(name, said) and not Enum.all?(name, &(&1 in @everyday)))
   end
+
+  # "One of the plugs" and "plug 4 at 1" do not say the `Plug 1`. So a name with a number needs its words side by side.
+  defp all_in?(name, said) do
+    said = without_number(said, name)
+
+    if Enum.any?(name, &number?/1),
+      do: name in Enum.chunk_every(said, length(name), 1, :discard),
+      else: Enum.all?(name, &(&1 in said))
+  end
+
+  @doc "Whether these words are only this name or a part of it, eg \"the heater\" for a `Fan Heater`."
+  @spec only?(name :: String.t(), said :: words()) :: boolean()
+  def only?(name, said) do
+    name = words(name)
+    without_number(said, name) -- name == []
+  end
+
+  # "Plug number four" is the `Plug 4`. But a thing can also have the name `Number 4`.
+  defp without_number(said, name),
+    do: if("number" in name, do: said, else: Enum.reject(said, &(&1 == "number")))
 
   # ---- Which things a person means
 

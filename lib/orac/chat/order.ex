@@ -295,7 +295,7 @@ defmodule Orac.Chat.Order do
   # Whether a part has only the name of one of these things, but for words like these.
   defp only_a_name?(part, words, names) do
     rest = part |> String.replace(words, "") |> Names.words()
-    Enum.any?(names, &(rest -- Names.words(&1) == []))
+    Enum.any?(names, &Names.only?(&1, rest))
   end
 
   # Behind a "not", these say nothing of another thing. So the "not" is for the thing in front of it.
