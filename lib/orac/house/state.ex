@@ -304,19 +304,13 @@ defmodule Orac.House.State do
   @doc """
   Takes in that Home Assistant does not have an entity, or not yet, or no more.
 
-  One that it had before is away. One that it never had stays unknown.
+  One that it had before is away, as if it said so itself. One that it never had stays unknown.
   """
-  @spec miss(t(), String.t()) :: t()
-  def miss(%{heard: before} = state, entity) when is_map_key(before, entity) do
-    state =
-      state.heard[entity] |> update_in(&go_away/1) |> look_at(entity) |> look_for_off(entity)
+  @spec miss(t(), String.t()) :: {[HomeAssistant.action()], t()}
+  def miss(state, entity) when is_map_key(state.heard, entity),
+    do: hear(state, entity, %{state: "unavailable", attributes: %{}})
 
-    wanted = Wanted.forget(state.wanted, [entity])
-    state = %{state | wanted: wanted, over: Map.delete(state.over, entity)}
-    %{state | silence: Silence.hear(state, entity, before[entity])}
-  end
-
-  def miss(state, _entity), do: state
+  def miss(state, _entity), do: {[], state}
 
   @doc """
   Takes in that Home Assistant is done with an action.

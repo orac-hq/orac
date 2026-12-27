@@ -394,7 +394,7 @@ defmodule Orac.House.OnOffTest do
             up,
             says(state, [away(), since("on", 40)]),
             says(state, [away(), since("unknown", 39), since("on", 40), away(), since("on", 70)]),
-            state |> State.miss("switch.barn_blanket") |> says([since("on", 40)])
+            state |> miss("switch.barn_blanket") |> says([since("on", 40)])
           ] do
         assert State.next_off(back, [timed()]) == after_minutes(90)
         assert device(back, @blanket, timed()).off_at == by_the_clock({20, 30, 0})
@@ -419,7 +419,7 @@ defmodule Orac.House.OnOffTest do
       for back <- [
             up,
             says(failed, [away(), since("on", 100)]),
-            failed |> State.miss("switch.barn_blanket") |> says([since("on", 100)])
+            failed |> miss("switch.barn_blanket") |> says([since("on", 100)])
           ] do
         assert {[%{service: "switch.turn_off", entity: "switch.barn_blanket"}], after_it} =
                  State.time_over(back, [timed()], after_minutes(100))
@@ -1173,6 +1173,11 @@ defmodule Orac.House.OnOffTest do
 
   defp hear(state, entity, report) do
     {[], state} = State.hear(state, entity, report)
+    state
+  end
+
+  defp miss(state, entity) do
+    {[], state} = State.miss(state, entity)
     state
   end
 

@@ -165,10 +165,6 @@ defmodule Orac.House.Wanted do
     end
   end
 
-  @doc "Takes in that these entities went away, or that nobody can ask anything of them any more."
-  @spec forget(t(), [String.t()]) :: t()
-  def forget(wanted, entities), do: Map.drop(wanted, entities)
-
   @doc "Takes in that a person wants these entities as they are. So a wish of before that failed says nothing any more."
   @spec forget_failed(t(), [String.t()]) :: t()
   def forget_failed(wanted, entities),

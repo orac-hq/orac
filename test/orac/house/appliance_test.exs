@@ -698,7 +698,7 @@ defmodule Orac.House.ApplianceTest do
     } do
       away = fn state ->
         for entity <- snug([:apple_tv]).entities, reduce: state do
-          state -> State.miss(state, entity)
+          state -> miss(state, entity)
         end
       end
 
@@ -842,7 +842,7 @@ defmodule Orac.House.ApplianceTest do
     test "success: so it is when Home Assistant does not have the Apple TV any more", %{
       woken: woken
     } do
-      gone = State.miss(woken, "media_player.snug_apple_tv")
+      gone = miss(woken, "media_player.snug_apple_tv")
       assert {[], over} = State.give_up(gone, snug().id)
       assert in_vain(over) == {[], over}
     end
@@ -914,6 +914,16 @@ defmodule Orac.House.ApplianceTest do
         State.push(heard(samsung_tv: "on", apple_tv: "playing"), snug(), "home/the-snug/off")
 
       assert tiles(room(hear(asked, :samsung_tv, "unavailable")))["off"] == :on
+    end
+
+    # Somebody can take a television out of Home Assistant at any time.
+    test "success: so it is when Home Assistant does not have the television any more" do
+      {:ok, _actions, asked} =
+        State.push(heard(samsung_tv: "on", apple_tv: "playing"), snug(), "home/the-snug/off")
+
+      gone = miss(asked, "media_player.snug_samsung_tv")
+      assert tiles(room(gone))["off"] == :on
+      refute is_map_key(State.waits(gone), snug().id)
     end
 
     test "success: with the television off, one more push sends a player to sleep" do
@@ -1462,7 +1472,7 @@ defmodule Orac.House.ApplianceTest do
       for state <- [
             text_field(open, "off"),
             text_field(open, "unavailable"),
-            State.miss(open, "binary_sensor.snug_apple_tv_keyboard_focus")
+            miss(open, "binary_sensor.snug_apple_tv_keyboard_focus")
           ] do
         assert room(state).remote.text.field == :closed
         assert State.type(state, snug(), text) == {:error, :closed}
@@ -1543,6 +1553,11 @@ defmodule Orac.House.ApplianceTest do
   # Most reports set nothing off.
   defp hear(house, kind, state, attributes \\ %{}) do
     {[], house} = tell(house, kind, state, attributes)
+    house
+  end
+
+  defp miss(house, entity) do
+    {[], house} = State.miss(house, entity)
     house
   end
 

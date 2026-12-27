@@ -48,12 +48,12 @@ defmodule Orac.House.StateTest do
     end
 
     test "failure: a hub that Home Assistant has no more does the same" do
-      gone = State.miss(running("Watch Films"), remote())
+      gone = miss(running("Watch Films"), remote())
       assert %Room{answering?: false, remote: %{name: "Watch Films", state: :on}} = room(gone)
     end
 
     test "failure: a room whose hub never came does not answer, and nothing runs there" do
-      missing = State.miss(%State{linked?: true}, remote())
+      missing = miss(%State{linked?: true}, remote())
       assert %Room{answering?: false, remote: nil, volume: nil} = room(missing)
     end
 
@@ -100,7 +100,7 @@ defmodule Orac.House.StateTest do
     test "invariant: what a hub reaches answers as long as the hub does, and a speaker answers for itself" do
       away = %{state: "unavailable", attributes: %{}}
       answers = running("Watch Films")
-      gone = State.miss(answers, remote())
+      gone = miss(answers, remote())
       silent = hear(gone, speaker(), away)
 
       for {house, states} <- [
@@ -117,7 +117,7 @@ defmodule Orac.House.StateTest do
 
     # A page can then say which of the two is away.
     test "success: a room whose hub is away still says that Home Assistant answers" do
-      gone = State.miss(running("Watch Films"), remote())
+      gone = miss(running("Watch Films"), remote())
       assert %Room{answering?: false, linked?: true} = room(gone)
       assert %Room{answering?: false, linked?: false} = room(%{gone | linked?: false})
     end
@@ -847,7 +847,7 @@ defmodule Orac.House.StateTest do
       {[], no_link} = State.link(long_off(), false)
       {[], link_again} = no_link |> hear(remote(), off) |> State.link(true)
       hub_again = long_off() |> hear(remote(), away()) |> hear(remote(), off)
-      hub_found = long_off() |> State.miss(remote()) |> hear(remote(), off)
+      hub_found = long_off() |> miss(remote()) |> hear(remote(), off)
 
       for state <- [link_again, hub_again, hub_found],
           do: assert({[], _last} = time_over(asleep(state)))
@@ -1396,7 +1396,7 @@ defmodule Orac.House.StateTest do
       assert levels(running("Watch Films", television_report(0)), [:volume_up]) == [0.02]
       started = television_starts([0])
 
-      for gone <- [hear(started, speaker(), away()), State.miss(started, speaker())] do
+      for gone <- [hear(started, speaker(), away()), miss(started, speaker())] do
         assert room(gone).volume == nil
         assert State.waits(gone) == %{}
         assert levels(hear(gone, speaker(), television_report(0)), [:volume_up]) == [0.02]
@@ -1576,6 +1576,11 @@ defmodule Orac.House.StateTest do
   # Most reports set nothing off.
   defp hear(state, entity, report) do
     {[], state} = State.hear(state, entity, report)
+    state
+  end
+
+  defp miss(state, entity) do
+    {[], state} = State.miss(state, entity)
     state
   end
 

@@ -472,7 +472,7 @@ defmodule Orac.House.Server do
   defp hear(state, {:state, entity, report}),
     do: go_on(state, State.hear(state.house, entity, report))
 
-  defp hear(state, {:missing, entity}), do: go_on(state, {[], State.miss(state.house, entity)})
+  defp hear(state, {:missing, entity}), do: go_on(state, State.miss(state.house, entity))
 
   # These are for the files. A thing can have its name from there, and a room is an area.
   defp hear(%{files: files} = state, {about, what} = event) when about in [:names, :inventory] do
