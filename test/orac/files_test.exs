@@ -880,6 +880,22 @@ defmodule Orac.FilesTest do
       assert things["home/tv-room/lamp"].rows == [[{:block, :brightness}]]
     end
 
+    # Else one push would turn the freezer off with no question.
+    test "failure: with a wrong word in the file of a type, no device of that type is there" do
+      files = %{
+        "meta/types/cold.device" => "type: switch\naks: Off\n",
+        "home/kitchen/freezer.device" => "type: cold\nentity: switch.freezer\n"
+      }
+
+      %{messages: messages, things: things} = read(change(files))
+      refute is_map_key(things, "home/kitchen/freezer")
+
+      assert messages == [
+               "meta/types/cold.device, line 2: a type has no line aks. Is it ask?",
+               "kitchen/freezer.device, line 1: the type cold has a mistake in its own file"
+             ]
+    end
+
     for {what, line} <- [
           entity: "entity: light.living_room_lamp",
           hub: "hub: remote.living_room",
