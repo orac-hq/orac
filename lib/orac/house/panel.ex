@@ -15,7 +15,7 @@ defmodule Orac.House.Panel do
   - `{:unknown, word}`: a word in the file of the panel that nobody knows. It keeps its place, as a dim key.
   """
 
-  alias Orac.House.Key
+  alias Orac.House.{Key, Light}
 
   @enforce_keys [:rows]
   defstruct [:rows]
@@ -64,8 +64,7 @@ defmodule Orac.House.Panel do
     speed: ~w(speed_up power speed_down)a,
     temperature: ~w(temperature_up temperature_down)a,
     position: ~w(position_up position_stop position_down)a,
-    colours: ~w(colour_warm colour_white colour_cold colour_red colour_orange colour_yellow
-                colour_green colour_blue colour_purple)a
+    colours: Light.whites() ++ Light.colours()
   }
 
   # A thing with one of these has a remote.

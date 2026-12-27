@@ -16,24 +16,24 @@ defmodule Orac.House.Light do
   @highest 100
   @step 10
 
-  # The whites, in kelvin. Behind each one is the colour that Home Assistant makes of it for a light that has no
-  # temperatures.
-  @whites %{
+  # The whites, in kelvin and in the order for a screen. Behind each one is the colour that Home Assistant makes of it for a
+  # light that has no temperatures.
+  @whites [
     colour_warm: {2_700, {28, 66}},
     colour_white: {4_000, {27, 35}},
     colour_cold: {6_500, {49, 2}}
-  }
+  ]
 
-  # Each colour as Home Assistant takes it: a place on the colour circle, from 0 to 360, and how full the colour is, from 0
-  # to 100.
-  @colours %{
+  # Each colour as Home Assistant takes it, also in that order: a place on the colour circle, from 0 to 360, and how full the
+  # colour is, from 0 to 100.
+  @colours [
     colour_red: {0, 100},
     colour_orange: {30, 100},
     colour_yellow: {55, 100},
     colour_green: {120, 100},
     colour_blue: {240, 100},
     colour_purple: {280, 100}
-  }
+  ]
 
   # What Home Assistant calls the ways in which a light can shine.
   @no_level ~w(onoff unknown)
@@ -47,6 +47,14 @@ defmodule Orac.House.Light do
   @typedoc "What a person wants of a light that is on, or that comes on. `nil` leaves it as it is."
   @type wish :: %{level: 1..100 | nil, colour: Key.t() | nil}
 
+  @doc "The key for each white, in the order for a screen."
+  @spec whites() :: [Key.t()]
+  def whites, do: Keyword.keys(@whites)
+
+  @doc "The key for each colour, in the order for a screen."
+  @spec colours() :: [Key.t()]
+  def colours, do: Keyword.keys(@colours)
+
   @doc "The keys for the level and for the colours that this light has."
   @spec can(HomeAssistant.report()) :: [Key.t()]
   def can(%{attributes: %{"supported_color_modes" => [_ | _] = ways}}) do
@@ -54,8 +62,8 @@ defmodule Orac.House.Light do
 
     level = if Enum.all?(ways, &(&1 in @no_level)), do: [], else: Key.level()
 
-    whites = if colours? or "color_temp" in ways, do: Map.keys(@whites), else: []
-    level ++ whites ++ if(colours?, do: Map.keys(@colours), else: [])
+    whites = if colours? or "color_temp" in ways, do: whites(), else: []
+    level ++ whites ++ if(colours?, do: colours(), else: [])
   end
 
   def can(_report), do: []
@@ -94,12 +102,12 @@ defmodule Orac.House.Light do
     case attributes do
       %{"color_temp_kelvin" => now} when is_number(now) and now > 0 ->
         among
-        |> Enum.filter(&is_map_key(@whites, &1))
+        |> Enum.filter(&(&1 in whites()))
         |> nearest(&(abs(now - kelvin(&1, attributes)) / now), @near_white)
 
       %{"hs_color" => [place, full]} when is_number(place) and is_number(full) ->
         among
-        |> Enum.filter(&(is_map_key(@whites, &1) or is_map_key(@colours, &1)))
+        |> Enum.filter(&(&1 in whites() or &1 in colours()))
         |> nearest(&distance({place, full}, on_the_circle(&1)), @near_colour)
 
       _it_does_not_say ->
@@ -128,9 +136,9 @@ defmodule Orac.House.Light do
   defp number(_it_does_not_say, without), do: without
 
   defp on_the_circle(key) do
-    case @whites do
-      %{^key => {_kelvin, colour}} -> colour
-      _a_colour -> @colours[key]
+    case @whites[key] do
+      {_kelvin, colour} -> colour
+      nil -> @colours[key]
     end
   end
 
@@ -154,11 +162,12 @@ defmodule Orac.House.Light do
 
   defp data_of_colour(nil, _report), do: %{}
 
-  defp data_of_colour(key, _report) when is_map_key(@colours, key),
-    do: %{hs_color: Tuple.to_list(@colours[key])}
-
-  defp data_of_colour(key, %{attributes: attributes}),
-    do: %{color_temp_kelvin: kelvin(key, attributes)}
+  defp data_of_colour(key, report) do
+    case @colours[key] do
+      {place, full} -> %{hs_color: [place, full]}
+      nil -> %{color_temp_kelvin: kelvin(key, report.attributes)}
+    end
+  end
 
   @doc "Whether the light does all of this now. A level of its own can be one point beside it."
   @spec does?(HomeAssistant.report(), wish()) :: boolean()

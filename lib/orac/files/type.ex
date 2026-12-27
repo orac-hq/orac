@@ -93,17 +93,15 @@ defmodule Orac.Files.Type do
           skip_forward subtitles)a},
     "channels" =>
       {nil, [],
-       ~w(guide list channel_up channel_down last_channel record red green yellow blue digit_0 digit_1 digit_2
-          digit_3 digit_4 digit_5 digit_6 digit_7 digit_8 digit_9)a},
+       ~w(guide list channel_up channel_down last_channel record red green yellow blue)a ++
+         Key.numbers()},
     "inputs" => {:inputs, [], Key.inputs()},
     "play" => {nil, Key.playing(), []},
     "volume" => {:volume, [:volume_up, :volume_down], []},
     "mute" => {nil, [:mute], []},
     "brightness" => {:brightness, House.Panel.keys(:brightness), []},
-    "warmth" => {:colours, [:colour_warm, :colour_white, :colour_cold], []},
-    "colour" =>
-      {:colours,
-       ~w(colour_red colour_orange colour_yellow colour_green colour_blue colour_purple)a, []},
+    "warmth" => {:colours, House.Light.whites(), []},
+    "colour" => {:colours, House.Light.colours(), []},
     "speed" => {:speed, House.Panel.keys(:speed), []},
     "temperature" => {:temperature, House.Panel.keys(:temperature), []},
     "modes" => {:modes, [], []},

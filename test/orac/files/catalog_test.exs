@@ -103,6 +103,11 @@ defmodule Orac.Files.CatalogTest do
     assert Type.key(tree.type, "Red") == {:ok, :red}
   end
 
+  # Without such a word, no file could give a thing that key.
+  test "invariant: a thing can have each key of Orac by a word after can" do
+    assert Key.all() -- Type.keys_of(Type.abilities()) == []
+  end
+
   test "success: a file can leave out a block, and a key that is in it" do
     assert keys(thing("samsung-tv", "without: Volume, Mute\n")) ==
              keys(thing("samsung-tv", "without: Volume\n"))
