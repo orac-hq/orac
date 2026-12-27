@@ -1066,6 +1066,18 @@ defmodule Orac.Chat.OrderTest do
       refute Order.names?("Turn off the heater", ["Heater Fan", "switch"])
     end
 
+    test "failure: the light of the day names no lamp" do
+      for {text, named?} <- [
+            {"It's light outside, turn everything off", false},
+            {"It is still light, turn it off", false},
+            {"Turn it off, it's getting light already", false},
+            {"It's light outside, turn the light off", true},
+            {"It's the light, turn it off", true},
+            {"Is the light on? Turn it off", true}
+          ],
+          do: assert({text, Order.names?(text, ["Reading Lamp", "light"])} == {text, named?})
+    end
+
     test "invariant: what has to stay as it is has no name" do
       for text <- [
             "Turn everything off but the heater",

@@ -233,6 +233,10 @@ defmodule Orac.Chat.Order do
   @not_that_one ~r/^#{@beside}(?:no )?not (?:the|my|our|this|that) /
   @no_off ~r/\bnothing\b|^#{@beside}(?:#{@asks_whether})\b/
 
+  # "It's light outside" says nothing of a lamp.
+  @very "still|already|so|too|very|quite|really|getting|only"
+  @daylight ~r/\b(?:its|it (?:is|gets|was)|is it) (?:(?:#{@very}) )*light\b(?! (?:on|off)\b)/
+
   @doc """
   Whether the words have the name of one of these things, or what it is, eg "the lamp" for the `"Reading Lamp"`, and nothing that lets it
   stay as it is, eg "but" or "leave". That is less than an order. It shows that the person has thought of the thing.
@@ -266,7 +270,7 @@ defmodule Orac.Chat.Order do
 
     goes_off? = not stays? or Enum.any?(others, &(&1 =~ @it_off and not (&1 =~ @a_question)))
 
-    said = part |> up_to_a_not() |> Names.words()
+    said = part |> up_to_a_not() |> String.replace(@daylight, "") |> Names.words()
 
     (goes_off? and Enum.any?(names, &Names.said?(&1, said, rooms))) or
       named?(others, names, rooms, all?, says(part, before))
