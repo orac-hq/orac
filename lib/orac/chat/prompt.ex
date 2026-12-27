@@ -1028,14 +1028,11 @@ defmodule Orac.Chat.Prompt do
 
   # A group is on while anything in it is, so it says nothing new.
   defp on(room, time) do
-    case for(%{state: :on} = device <- room.devices, not group?(device), do: lit(device, time)) do
+    case for(%{state: :on, members: []} = device <- room.devices, do: lit(device, time)) do
       [] -> ""
       lit -> " On: #{Enum.join(lit, ", ")}."
     end
   end
-
-  defp group?(%{panel: %{rows: rows}}),
-    do: Enum.any?(List.flatten(rows), &match?({:tile, _id, _word}, &1))
 
   defp lit(device, time),
     do: "#{device.name}#{level_of(device.levels)}#{until(device.off_at, time)}"

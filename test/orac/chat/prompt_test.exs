@@ -1091,6 +1091,18 @@ defmodule Orac.Chat.PromptTest do
              ]
     end
 
+    # Its panel can leave out what is in it.
+    test "invariant: a group says nothing new, also with a panel of its own" do
+      on = %{"light.barn_reading_lamp" => %{"brightness" => 153}}
+
+      for more <- [%{}, %{"home/The Barn/evening.orac" => "On, Off\n"}] do
+        assert lines(lit(barn(more), on), nil) == [
+                 @no_page,
+                 "The Barn: nothing runs. On: Reading Lamp at 60."
+               ]
+      end
+    end
+
     test "success: what belongs to the whole house has a line of its own" do
       plans =
         barn(%{
