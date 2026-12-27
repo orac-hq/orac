@@ -125,10 +125,24 @@ defmodule Orac.Files.FolderTest do
       assert Folder.create(config, "home/loft/lamp.device", @light) == :ok
       assert Folder.read(config) == {:ok, %{"home/loft/lamp.device" => @light}}
       assert File.ls!(Path.join(config, "home/loft")) == ["lamp.device"]
-      assert owner(Path.join(config, "home/loft/lamp.device")) == owner(folder)
     end
 
-    defp owner(file), do: file |> File.stat!() |> Map.take([:uid, :gid])
+    # On Docker, Orac is root. In a test, one user makes everything, so this is what Orac asks the disk for.
+    test "invariant: the file and each new folder get the owner of the folder around them", %{
+      tmp_dir: folder
+    } do
+      %{uid: user, gid: group} = File.stat!(folder)
+      create = fn -> assert Folder.create(folder, @lamp, @light) == :ok end
+
+      new =
+        for one <- ["home", "home/loft", "home/loft/.lamp.device.new"],
+            file = Path.join(folder, one),
+            step <- [{:owner, file, user}, {:group, file, group}],
+            do: step
+
+      assert on_disk([:owner, :group, :named], create) ==
+               new ++ [{:named, Path.join(folder, @lamp)}]
+    end
 
     test "failure: it writes over no file", %{tmp_dir: folder} do
       write(folder, @lamp, @light)
@@ -206,6 +220,16 @@ defmodule Orac.Files.FolderTest do
       File.chmod!(file, 0o640)
       :ok = Folder.change(folder, @lamp, "type: switch\n", Folder.mark(@light))
       assert Bitwise.band(File.stat!(file).mode, 0o777) == 0o640
+    end
+
+    test "invariant: the file keeps its owner", %{tmp_dir: folder} do
+      write(folder, @lamp, @light)
+      %{uid: user, gid: group} = File.stat!(Path.join(folder, @lamp))
+      change = &Folder.change(folder, @lamp, "type: switch\n", &1)
+      draft = Path.join(folder, "home/loft/.lamp.device.new")
+
+      assert on_disk([:owner, :group], fn -> assert change.(Folder.mark(@light)) == :ok end) ==
+               [{:owner, draft, user}, {:group, draft, group}]
     end
 
     test "success: a file that is a link stays one", %{tmp_dir: folder} do
