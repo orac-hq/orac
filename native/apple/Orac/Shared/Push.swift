@@ -38,16 +38,30 @@ struct PushKey: AppIntent {
 
 extension AppIntent {
   @MainActor fileprivate func push(_ key: Key, _ turn: Key.Turn?) async throws {
-    switch await Keyring().push(key, turn) {
-    case .done(let state): Pushes().keep(key, state)
+    try await Keyring().push(key, turn, askingWith: .shared) {
+      try await continueInForeground(alwaysConfirm: false)
+    }
+    Keyring.showAgain()
+  }
+}
+
+extension Keyring {
+  /// A push while the app is not in front. `comeToTheFront` throws when the system does
+  /// not bring the app there. Then nobody asks, also not when the person opens the app
+  /// later.
+  func push(
+    _ key: Key, _ turn: Key.Turn?, askingWith questions: Questions,
+    comeToTheFront: () async throws -> Void
+  ) async throws {
+    switch await push(key, turn) {
+    case .done(let state): Pushes(memory: memory).keep(key, state)
     case .asks:
-      let question = Questions.shared.ask(key, turn)
-      do { try await continueInForeground(alwaysConfirm: false) } catch {
-        Questions.shared.forget(question)
+      let question = questions.ask(key, turn)
+      do { try await comeToTheFront() } catch {
+        questions.forget(question)
         throw error
       }
     }
-    Keyring.showAgain()
   }
 }
 

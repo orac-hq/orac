@@ -306,7 +306,35 @@ final class KeyTests: MadeUpHouseTests {
     XCTAssertEqual(answer, .done(.noAnswer))
   }
 
+  /// The system has not brought the app to the front, eg because the person did not
+  /// unlock the phone.
+  func testAQuestionGoesWhenTheAppDoesNotComeToTheFront() async throws {
+    let orac = try await opened("home")
+    orac.answer("/app/push", said("on", #", "asks": true"#))
+    let freezer = try await key("Freezer")
+    try await ring.push(freezer, .off, askingWith: questions) {
+      XCTAssertEqual(questions.waiting?.key, freezer)
+      XCTAssertEqual(questions.waiting?.turn, .off)
+    }
+    XCTAssertNotNil(questions.waiting)
+    do {
+      try await ring.push(freezer, .off, askingWith: questions) { throw CancellationError() }
+      XCTFail("Nobody hears that the app has not come")
+    } catch is CancellationError {}
+    XCTAssertNil(questions.waiting)
+    XCTAssertEqual(Pushes(memory: memory).at(.now), [:])
+  }
+
   // MARK: The Home Screen
+
+  func testAPushOnTheHomeScreenNeedsNoAppInFront() async throws {
+    let orac = try await opened("home")
+    orac.answer("/app/push", said("off"))
+    let lights = try await key("Lights")
+    try await ring.push(lights, nil, askingWith: questions) { XCTFail("The app came to the front") }
+    XCTAssertNil(questions.waiting)
+    XCTAssertEqual(Pushes(memory: memory).at(.now).mapValues(\.state), [lights.id: .off])
+  }
 
   func testAKeyOfTheHomeScreenSaysForAWhileWhatAPushHasDone() async throws {
     try await opened("home")
