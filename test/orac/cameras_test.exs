@@ -3,27 +3,18 @@ defmodule Orac.CamerasTest do
 
   import ExUnit.CaptureLog
 
-  alias Orac.Cameras
+  alias Orac.{Cameras, TestCameras}
   alias Orac.Cameras.Picture
   alias Orac.HomeAssistant.{Link, StandIn}
   alias Orac.HomeAssistantServer, as: Server
 
-  @door "home/the-hut/door"
-  @files %{
-    "home/The Hut/lamp.device" => "type: light\nentity: light.hut",
-    "home/The Hut/door.device" => "type: camera\nentity: camera.hut_door",
-    "home/The Hut/garden.device" => "type: camera\nentity: camera.hut_garden",
-    "home/The Hut/asleep.device" => "type: camera\nentity: camera.hut_asleep",
-    "home/The Hut/kennel.device" => "type: camera\nentity: camera.hut_kennel\nshow: no",
-    "home/The Attic/The Attic.room" => "show: no",
-    "home/The Attic/roof.device" => "type: camera\nentity: camera.attic"
-  }
+  @door TestCameras.door()
+  @silence TestCameras.silence()
 
   # Nobody but the phone and the camera needs these words, and no log has them.
   @offer "v=0 the offer from 198.51.100.21"
   @answer "v=0 the answer from 198.51.100.22"
   @way %{"candidate" => "candidate:1 1 udp 1 198.51.100.23 50000 typ host", "sdpMLineIndex" => 0}
-  @silence 7_000
   @address "rtsp://admin:hunter2@198.51.100.24/live"
 
   describe "a picture" do
@@ -264,7 +255,8 @@ defmodule Orac.CamerasTest do
 
     test "failure: the link can break a moment before the house hears of it", %{test: test} do
       link = :"link of #{test}"
-      start_supervised!({House.Server, name: test, plans: plans(@files), link: {Link, link}})
+      plans = TestCameras.plans()
+      start_supervised!({House.Server, name: test, plans: plans, link: {Link, link}})
       nowhere = [name: link, owner: self(), plans: fn -> [] end, url: "ws://127.0.0.1:1"]
       no_time = [token: fn -> {:error, :no_token} end, clock: fn _message, _time -> :ok end]
       capture_log(fn -> start_supervised!({Link, nowhere ++ no_time}) end)
@@ -293,66 +285,20 @@ defmodule Orac.CamerasTest do
   test "success: in the made-up house, a picture is made up", %{test: test} do
     house = :"house of #{test}"
     link = :"link of #{test}"
-    start_supervised!({House.Server, name: house, plans: plans(@files), link: {StandIn, link}})
+
+    start_supervised!(
+      {House.Server, name: house, plans: TestCameras.plans(), link: {StandIn, link}}
+    )
+
     plans = fn -> House.Server.plans(house) end
     start_supervised!({StandIn, name: link, owner: Process.whereis(house), plans: plans})
-    heard(house)
+    TestCameras.heard(house)
     assert Cameras.channel(@door, house) == {:ok, nil}
     {:ok, look} = Cameras.look(@door, @offer, house)
     assert_receive {:camera, ^look, :made_up}
   end
 
-  # A house with a real link to a server that speaks as Home Assistant does.
-  defp home(%{test: test}, opts \\ []) do
-    {link, tester} = {:"link of #{test}", self()}
-    start_supervised!({House.Server, name: test, plans: plans(@files), link: {Link, link}})
-
-    states =
-      for {entity, state} <- [
-            {"light.hut", "off"},
-            {"camera.hut_door", "idle"},
-            {"camera.hut_garden", "idle"},
-            {"camera.hut_asleep", "unavailable"},
-            {"camera.hut_kennel", "idle"},
-            {"camera.attic", "idle"}
-          ],
-          do: %{entity_id: entity, state: state, attributes: %{}}
-
-    start_supervised!({
-      Link,
-      # Time passes only when the test says so. Beside many other tests, the server can take some seconds.
-      name: link,
-      owner: Process.whereis(test),
-      plans: fn -> House.Server.plans(test) end,
-      url: Server.start(states, :port, Keyword.get(opts, :lists, %{})),
-      token: fn ->
-        if self() == Process.whereis(link),
-          do: {:ok, Server.token()},
-          else: Keyword.get(opts, :for_a_picture, {:ok, Server.token()})
-      end,
-      clock: fn message, time -> send(tester, {:timer, self(), message, time}) end,
-      timing: [connect: 30_000, picture: @silence]
-    })
-
-    heard(test)
-  end
-
-  # The house knows its cameras as soon as Home Assistant has said all its states.
-  defp heard(house) do
-    :ok = House.subscribe_with_cameras(house)
-    rooms = House.rooms_with_cameras(house)
-    if answers?(rooms), do: house, else: hears(house)
-  end
-
-  defp hears(house) do
-    assert_receive {:rooms, rooms}, 30_000
-    if answers?(rooms), do: house, else: hears(house)
-  end
-
-  defp answers?(rooms) do
-    devices = Enum.flat_map(rooms, & &1.devices)
-    Enum.any?(devices, &(&1.id == @door and &1.state == nil))
-  end
+  defp home(%{test: test}, opts \\ []), do: TestCameras.start(test, opts)
 
   # One look at the door until this answer of Home Assistant is here.
   defp looks(house, says) do

@@ -3,7 +3,8 @@ defmodule OracWeb.AppCamerasTest do
 
   import ExUnit.CaptureLog
 
-  alias Orac.{House, Phones, TestPhone}
+  alias Orac.{House, Phones, TestCameras, TestPhone}
+  alias Orac.HomeAssistantServer, as: HomeAssistant
   alias OracWeb.{AppCameras, AppController, TestHouse, TestPhones, ThisHouse}
 
   @moduletag :tmp_dir
@@ -41,7 +42,26 @@ defmodule OracWeb.AppCamerasTest do
     }
 
     id = TestPhones.trusted(phones, "Anna's iPhone", phone)
-    %{conn: conn, home: home, picture: picture, phone: phone, id: id}
+    %{conn: conn, home: home, camera: @camera, picture: picture, phone: phone, id: id}
+  end
+
+  # In each other test, the test is the camera. Here Orac asks Home Assistant for its picture, as it does at home.
+  test "success: a push goes all the way to Home Assistant, and the words of the camera come back",
+       context do
+    house =
+      TestCameras.start(:"the cameras of #{context.test}", lists: %{"channel" => "a-channel"})
+
+    home = context.home |> Map.drop([:channel, :look]) |> Map.put(:house, house)
+    context = %{context | home: home, camera: TestCameras.door()}
+    pushed = context |> wants(phone: context.id) |> json_response(200)
+    assert %{"signs" => %{"name" => "Door", "channel" => "a-channel"}} = pushed
+
+    answer = look_later(context)
+    assert_receive {:offer, session, %{"id" => id} = asked}
+    assert %{"entity_id" => "camera.hut_door", "offer" => @offer} = asked
+    HomeAssistant.say(session, id, %{type: "answer", answer: "v=0\r\n"})
+    HomeAssistant.close(session)
+    assert answer |> Task.await() |> lines() == [%{"answer" => "v=0\r\n"}]
   end
 
   describe "the rooms for a page" do
@@ -314,7 +334,7 @@ defmodule OracWeb.AppCamerasTest do
   defp says(context, what, answer), do: put_in(context.home[what], answer)
 
   defp wants(context, push) do
-    %{by: "hand", house: ThisHouse.about().id, id: @camera}
+    %{by: "hand", house: ThisHouse.about().id, id: context.camera}
     |> Map.merge(Map.new(push))
     |> send_to(~p"/app/push", context)
   end
