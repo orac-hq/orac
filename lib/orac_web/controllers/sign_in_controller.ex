@@ -22,25 +22,17 @@ defmodule OracWeb.SignInController do
     if SignIn.needed?(), do: go(conn, :orac), else: redirect(conn, to: ~p"/")
   end
 
-  # That page knows where a person has to go who cannot do this now.
-  def begin_for_files(conn, _nothing) do
-    if SignIn.possible?() and not SignIn.needed?(),
-      do: go(conn, :files),
-      else: redirect(conn, to: ~p"/sign-in/files")
-  end
-
-  # The key for it stands on the first page of the house, and that page can say why it did not work.
-  def begin_to_set_up(conn, _nothing) do
-    if SignIn.possible?() and not SignIn.needed?(),
-      do: go(conn, :set_up),
-      else: redirect(conn, to: ~p"/rooms")
-  end
+  def begin_for_files(conn, _nothing), do: begin_as_administrator(conn, :files)
+  def begin_to_set_up(conn, _nothing), do: begin_as_administrator(conn, :set_up)
 
   # A person who is on that page can have signed in before, and then this is a new sign-in (`Person.new_for/2`).
-  def begin_to_trust(conn, _nothing) do
+  def begin_to_trust(conn, _nothing), do: begin_as_administrator(conn, :phones)
+
+  # The page with the key knows where a person has to go who cannot do this now.
+  defp begin_as_administrator(conn, what_for) do
     if SignIn.possible?() and not SignIn.needed?(),
-      do: go(conn, :phones),
-      else: redirect(conn, to: ~p"/phones")
+      do: go(conn, what_for),
+      else: redirect(conn, to: with_the_key(what_for))
   end
 
   # The browser says under which address it has opened Orac. Orac cannot know that, because something can stand in front
@@ -145,12 +137,13 @@ defmodule OracWeb.SignInController do
     conn
   end
 
-  # That page has the key for the next try.
+  # The page with the key can say why it did not work.
   defp try_again(conn, what_for, reason) do
     Logger.warning("Nobody has signed in at Home Assistant: #{inspect(reason)}")
     conn |> put_flash(:error, in_words(reason)) |> redirect(to: with_the_key(what_for))
   end
 
+  # The page with the key for this sign-in. For what is not set up yet, that is the first page of the house.
   defp with_the_key(:orac), do: ~p"/sign-in"
   defp with_the_key(:files), do: ~p"/sign-in/files"
   defp with_the_key(:set_up), do: ~p"/rooms"
