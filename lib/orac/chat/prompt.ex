@@ -114,6 +114,9 @@ defmodule Orac.Chat.Prompt do
   one: "9 9 9" and not "999".\
   """
 
+  # How long the start of an activity can take. This is no limit: the house waits longer before it says that a push has failed.
+  @a_start "20 seconds"
+
   @page %{
     where: """
     The person talks to you on a page, on a phone or on a small screen in the house, often while they
@@ -138,7 +141,7 @@ defmodule Orac.Chat.Prompt do
       room shows no volume, the app does not know its level. Then say only that you turned it up or down.\
     """,
     after_calls: """
-    Be exact about what happened. After a push, a room needs up to 20 seconds, and the app shows the
+    Be exact about what happened. After a push, a room needs up to #{@a_start}, and the app shows the
     person when it is done. So say that it is on its way, and not that it is on. Say that a key went
     through only when the result says that the device took it. When something did not work, say what, in
     plain words, with one thing that they can try.\
@@ -160,7 +163,7 @@ defmodule Orac.Chat.Prompt do
       "For a key that can turn a TV, a player or a speaker off, eg power, power_off or sleep, the app asks the person " <>
         "first. A light, a plug and a group go off at once, unless their files say something else.",
     pushed:
-      "It is on its way, and the app shows the person when it is done. That can take 20 seconds.",
+      "It is on its way, and the app shows the person when it is done. That can take #{@a_start}.",
     more: nil,
     more_than_a_search: nil,
     unheard: "",
@@ -253,7 +256,7 @@ defmodule Orac.Chat.Prompt do
     device_off:
       "A device goes off at once, except when its file says something else, eg for a freezer, or when it is a plug that " <>
         "the person has not named. Then the app asks the person first.",
-    pushed: "It is on its way. That can take 20 seconds.",
+    pushed: "It is on its way. That can take #{@a_start}.",
     more:
       "Whether the message also asks for something that this call does not do, eg \"what time is it?\" or \"tell me a " <>
         "joke\". Then you get another turn, and you answer that there.",
@@ -445,7 +448,7 @@ defmodule Orac.Chat.Prompt do
         description:
           "Pushes one tile of a room, as the person does on the page. The tile of an activity, eg Watch Apple TV, " <>
             "turns on what it needs and switches to it. The tile Off turns off what plays in the room, and it leaves the " <>
-            "lights on. #{words.tile_off} The result comes as soon as the push is out, and the room can need 20 seconds more.",
+            "lights on. #{words.tile_off} The result comes as soon as the push is out, and the room can need #{@a_start} more.",
         input_schema:
           with_more(words, %{
             type: "object",
