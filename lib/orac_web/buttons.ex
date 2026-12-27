@@ -178,8 +178,6 @@ defmodule OracWeb.Buttons do
   # The other pages have no keys.
   @with_keys [:remote, :devices, :device, :group]
 
-  @no {:no, ["B", "Backspace", "Escape"]}
-
   # The two answers to a question. A person can push these without a look, because its ring starts on the no.
   @asking [
     {{:ring, :left}, ["Left"]},
