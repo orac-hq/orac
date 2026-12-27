@@ -308,6 +308,14 @@ defmodule Orac.FilesTest do
       assert things["home/tv-room/christmas-tree"].type.off_after == nil
     end
 
+    test "success: that time can also be one hour or one minute" do
+      for {time, seconds} <- [{"1 hour", 60 * 60}, {"1 minute", 60}] do
+        fan = "type: heater\nentity: switch.fan\noff after: #{time}\n"
+        %{messages: [], things: things} = read(%{"home/loft/fan.device" => fan})
+        assert {time, things["home/loft/fan"].type.off_after} == {time, seconds}
+      end
+    end
+
     test "success: a freezer asks before its Off", %{things: things} do
       assert things["home/kitchen/freezer"].type.ask == [:power_off]
     end
@@ -371,15 +379,63 @@ defmodule Orac.FilesTest do
     end
   end
 
-  # A person copies these. So each one is a file of the house above or of the made-up one, and neither has a mistake.
-  test "invariant: each example on the page for people works" do
-    page = File.read!("docs/files.md")
-    {:ok, made_up} = Folder.read("priv/made-up-house")
-    examples = Regex.scan(~r/^`config\/([^`]+)`:\n\n```\w+\n(.+?)^```$/ms, page)
-    assert [_ | _] = examples
+  # A person copies these. The house above and the made-up one have no mistake, and other tests look at what their files do.
+  describe "each example on the page for people" do
+    setup do
+      {:ok, made_up} = Folder.read("priv/made-up-house")
+      known? = fn {path, _text} -> is_map_key(@house, path) or is_map_key(made_up, path) end
+      {known, new} = Enum.split_with(examples(), known?)
+      %{made_up: made_up, known: known, new: new}
+    end
 
-    for [_all, path, text] <- examples,
-        do: assert(text in [@house[path], made_up[path]], "#{path} is another one in both houses")
+    test "invariant: a file of one of these houses is the same there", context do
+      assert [_ | _] = context.known
+
+      for {path, text} <- context.known do
+        theirs = [@house[path], context.made_up[path]]
+        assert text in theirs, "#{path} is another one in both houses"
+      end
+    end
+
+    test "invariant: another file gives no mistake in the made-up house", context do
+      assert [_ | _] = context.new
+      receiver = "type: receiver\nentity: media_player.receiver\n"
+      house = Map.put(context.made_up, "home/kitchen/receiver.device", receiver)
+
+      for {path, text} <- context.new,
+          do: assert({path, read(Map.put(house, path, text)).messages} == {path, []})
+    end
+
+    # Each one with the path of its file.
+    defp examples do
+      page = File.read!("docs/files.md")
+      blocks = Regex.scan(~r/^([^\n]+)\n\n```(\w+)\n(.+?)^```$/ms, page)
+      # Each fence on the page belongs to one of these.
+      assert length(Regex.scan(~r/^ *```/m, page)) == 2 * length(blocks)
+
+      Enum.flat_map(blocks, fn [_all, before, language, text] ->
+        example(path(before), language, text)
+      end)
+    end
+
+    defp path(before),
+      do: with([_all, path] <- Regex.run(~r/`config\/([^`]+)`:$/, before), do: path)
+
+    defp example(nil, "yaml", text), do: [with_no_path(text)]
+    # The folders, and two messages.
+    defp example(nil, _no_file, _text), do: []
+    defp example(path, _language, text), do: [{path, text}]
+
+    # The page says in words where these belong. When it has only some lines of a file, the others come from here.
+    defp with_no_path("type: light\n" <> _more = lamp),
+      do: {"home/living-room/lamp.device", lamp}
+
+    defp with_no_path("remote: samsung-tv\n" <> _more = activity),
+      do: {"home/kitchen/activities/watch-tv.activity", activity}
+
+    # No other thing in that room has a name for an input of this TV.
+    defp with_no_path("inputs:\n" <> _more = inputs),
+      do: {"home/porch/lg-tv.device", "type: lg-tv\nentity: media_player.lg_tv\n" <> inputs}
   end
 
   describe "a group" do
