@@ -59,7 +59,7 @@ defmodule Orac.Chat.TomorrowTest do
             {"Eight tomorrow and seven today.",
              &[set("08:00", day: &1), set("07:00", day: "today")]},
             {"Seven this morning, and eight tomorrow.",
-             &[set("07:00", []), set("08:00", day: &1)]},
+             &[set("07:00", day: "today"), set("08:00", day: &1)]},
             {"Three this afternoon, and eight tomorrow.",
              &[set("15:00", day: "2026-02-04"), set("08:00", day: &1)]},
             {"On Wednesday at seven, and tomorrow at eight.",
@@ -79,68 +79,55 @@ defmodule Orac.Chat.TomorrowTest do
             {"Nine today, and from tomorrow on every day at seven.",
              &[set("09:00", day: "today"), set("07:00", every: @each_day, first_day: &1)]}
           ],
-          do: assert({said, at_night([said], calls.("tomorrow"))} == {said, calls.("2026-02-05")})
+          do: assert({said, at_night(said, calls.("tomorrow"))} == {said, calls.("2026-02-05")})
     end
 
     test "success: it is so too when Claude calls for the second day in its next answer" do
-      said = ["Seven today, and eight tomorrow."]
+      said = "Seven today, and eight tomorrow."
       {seven, eight} = {set("07:00", day: "today"), &set("08:00", day: &1)}
       assert at_night(said, [eight.("tomorrow")], [seven]) == [eight.("2026-02-05")]
     end
 
-    # Claude gives Thursday for it now and then. Then nothing would ring on this Wednesday.
-    test "success: who names no day but tomorrow means the morning that comes" do
-      for {said, calls} <- [
-            {"Wake me at eight tomorrow.", &[set("08:00", day: &1)]},
-            {"Wake me at three tonight, and at eight tomorrow.",
-             &[set("03:00", []), set("08:00", day: &1)]},
-            {"No alarm tonight, and wake me at eight tomorrow.",
-             &[alarm(do: "cancel", day: "today"), set("08:00", day: &1)]},
-            {"No alarm tomorrow.", &[alarm(do: "cancel", day: &1)]},
-            {"Move tomorrow's alarm to nine.",
-             &[alarm(do: "change", old_day: &1, day: &1, time: "09:00")]},
-            {"Each day at seven, but tomorrow at eight.",
-             &[set("07:00", every: @each_day, except: [but(&1, "08:00")])]},
-            {"Each day at seven from tomorrow on.",
-             &[set("07:00", every: @each_day, first_day: &1)]}
-          ],
-          day <- ["tomorrow", "thursday", "2026-02-05"],
-          do: assert({said, at_night([said], calls.(day))} == {said, calls.("tomorrow")})
-    end
-
+    # On the wrong day, nothing wakes them, or the alarm goes that they want to keep.
     test "invariant: with any other words, it is the day that Claude gives" do
       thursday = set("08:00", day: "thursday")
       tomorrow = set("08:00", day: "tomorrow")
+      seven = &set("07:00", day: &1)
 
-      for {messages, calls} <- [
-            {["I'm staying in bed today. Wake me at eight tomorrow."], [thursday]},
-            {["I was up early today. Wake me at eight tomorrow."], [tomorrow]},
-            {["At three today, and at eight tomorrow."], [set("03:00", day: "today"), tomorrow]},
-            {["Each Wednesday at seven, and at eight tomorrow."],
+      for {said, calls} <- [
+            {"I'm staying in bed today. Wake me at eight tomorrow.", [thursday]},
+            {"I was up early today. Wake me at eight tomorrow.", [tomorrow]},
+            {"At three today, and at eight tomorrow.", [set("03:00", day: "today"), tomorrow]},
+            {"Each Wednesday at seven, and at eight tomorrow.",
              [set("07:00", every: ["wednesday"]), tomorrow]},
-            # Such a wish has today as its first day, and nobody has said so.
-            {[
-               "What a day today. Cancel all but Friday's for good, and wake me at eight tomorrow."
-             ], [alarm(do: "cancel_all", day: "all", except: [but("friday")]), tomorrow]},
-            {["What a day today. Cancel the one at seven, and wake me at eight tomorrow."],
+            # A wish with no day says nothing of today.
+            {"What a long day today. Wake me at five for the baby, and at eight tomorrow.",
+             [set("05:00", []), tomorrow]},
+            {"I was up at five today. Cancel tomorrow's alarm, and wake me at nine.",
+             [alarm(do: "cancel", day: "tomorrow"), set("09:00", [])]},
+            {"What a day today. Cancel the one at seven, and wake me at eight tomorrow.",
              [alarm(do: "cancel", time: "07:00"), tomorrow]},
-            {["I got up early today. Wake me in five hours, and at eight tomorrow."],
+            {"I got up early today. Wake me in five hours, and at eight tomorrow.",
              [alarm(do: "set", minutes: 300), tomorrow]},
-            {["Wake me at seven tomorrow, and at eight on Thursday."],
-             [set("07:00", day: "tomorrow"), thursday]},
-            {["Wake me at eight the day after tomorrow."], [thursday]},
-            {["Wake me at seven tomorrow, and at eight the next day."], [thursday]},
-            {["Wake me at seven tomorrow, and at eight the following day."], [thursday]},
-            {["Wake me at eight on the fifth."], [set("08:00", day: "2026-02-05")]},
-            {["Wake me at eight on Thursday."], [thursday]},
-            {["Move the alarm to tomorrow."],
-             [alarm(do: "change", old_day: "wednesday", day: "thursday")]},
-            {["No, tomorrow!", "Wake me at eight tomorrow."], [thursday]},
-            {["And at eight tomorrow.", "Wake me at seven today."], [thursday]},
-            {["Stop the timer, and wake me at eight tomorrow."],
-             [read("timer", %{"do" => "stop"}), tomorrow]}
+            # Claude writes "tonight" as today.
+            {"What a day today. Cancel tonight's alarm, and wake me at eight tomorrow.",
+             [alarm(do: "cancel", day: "today"), tomorrow]},
+            # Such a wish has today as its first day, and nobody has said so.
+            {"What a day today. Cancel all but Friday's for good, and wake me at eight tomorrow.",
+             [alarm(do: "cancel_all", day: "all", except: [but("friday")]), tomorrow]},
+            {"Wake me at three tonight, and at eight tomorrow.",
+             [set("03:00", day: "today"), tomorrow]},
+            {"Wake me at seven, and tomorrow at eight.", [set("07:00", []), thursday]},
+            {"Wake me at eight tomorrow.", [thursday]},
+            # For something with an end, Claude gives each day.
+            {"No alarms this week, except tomorrow.",
+             for(day <- ["thursday", "friday"], do: alarm(do: "cancel", day: day))},
+            {"Wake me at seven from tomorrow until Friday.",
+             Enum.map(["2026-02-04", "2026-02-05", "2026-02-06"], seven)},
+            {"Move tomorrow's alarm a day later.",
+             [alarm(do: "change", old_day: "tomorrow", day: "thursday")]}
           ],
-          do: assert({messages, at_night(messages, calls)} == {messages, calls})
+          do: assert({said, at_night(said, calls)} == {said, calls})
     end
 
     test "invariant: from four on, and when nobody knows the time, no day changes" do
@@ -150,11 +137,11 @@ defmodule Orac.Chat.TomorrowTest do
             {"Wake me at eight tomorrow.", [set("08:00", day: "thursday")]}
           ],
           now <- [~N[2026-02-04 04:00:00], ~N[2026-02-03 23:59:59], nil],
-          do: assert(Call.on_their_days(calls, [], [said], now) == calls)
+          do: assert(Call.on_their_days(calls, [], said, now) == calls)
     end
 
-    defp at_night(messages, calls, called \\ []),
-      do: Call.on_their_days(calls, called, messages, @ten_past_one)
+    defp at_night(said, calls, called \\ []),
+      do: Call.on_their_days(calls, called, said, @ten_past_one)
 
     defp set(time, words), do: alarm([do: "set", time: time] ++ words)
 

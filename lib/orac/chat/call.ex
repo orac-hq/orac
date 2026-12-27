@@ -134,17 +134,14 @@ defmodule Orac.Chat.Call do
 
   @doc """
   The calls of one answer with the days that the person means (`Orac.Chat.Tomorrow.days/3`). `called` are the calls for the same message
-  before them. `messages` are the words of the person in this conversation, the newest first. `now` is what the clock of the house
-  showed then.
+  before them. `said` are the words of the person, and `now` is what the clock of the house showed then.
   """
-  @spec on_their_days([t()], called :: [t()], [String.t() | nil, ...], NaiveDateTime.t() | nil) ::
-          [t()]
-  def on_their_days(calls, _called, [said | _before], now) when said == nil or now == nil,
-    do: calls
+  @spec on_their_days([t()], called :: [t()], String.t() | nil, NaiveDateTime.t() | nil) :: [t()]
+  def on_their_days(calls, _called, said, now) when said == nil or now == nil, do: calls
 
-  def on_their_days(calls, called, messages, now) do
+  def on_their_days(calls, called, said, now) do
     wishes = for %{alarm: %{} = wish} <- called ++ calls, do: wish
-    days = Tomorrow.days(wishes, messages, now)
+    days = Tomorrow.days(wishes, said, now)
     for call <- calls, do: update_in(call.alarm, &(&1 && Tomorrow.on(&1, days)))
   end
 

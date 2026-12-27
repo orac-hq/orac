@@ -1087,7 +1087,7 @@ defmodule Orac.VoiceTest do
       assert {:says, "Alarm set for nine this morning." <> then} = heard()
       assert then =~ "Alarm set for ten on Thursday morning."
 
-      # They have spoken of today before, so it is not the app that says which day this is.
+      # Here Claude gives the day itself, and the app keeps it.
       hear(context, "And eleven tomorrow")
       calls(asked(), [tomorrow.("11:00", %{"day" => "thursday"})])
       assert {:says, "Alarm set for eleven on Thursday morning." <> _the_others} = heard()

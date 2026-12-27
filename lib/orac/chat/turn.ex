@@ -145,7 +145,7 @@ defmodule Orac.Chat.Turn do
     turn = with_orders(turn, rooms)
     calls = for %{"type" => "tool_use"} = block <- content, do: Call.read(block, rooms)
     {calls, orders} = Enum.map_reduce(calls, turn.orders, &led(&1, &2, turn))
-    calls = Call.on_their_days(calls, turn.called, [turn.said | turn.said_before], turn.said_at)
+    calls = Call.on_their_days(calls, turn.called, turn.said, turn.said_at)
 
     written? = written_call?(content)
     text = if written?, do: "", else: text(content, turn.person)

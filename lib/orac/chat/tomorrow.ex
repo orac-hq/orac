@@ -50,27 +50,21 @@ defmodule Orac.Chat.Tomorrow do
   end
 
   @doc """
-  The days that the person means in place of those in these wishes, which are all for one message. `messages` are their words in this
-  conversation, the newest first.
+  The days that the person means in place of those in these wishes, which are all for one message. `said` are their words.
 
-  - "Seven today, and eight tomorrow" is for two days, so tomorrow is the second one. Claude writes "tonight" as today too, and that
-    says nothing of another day. So the person's own words have to name today.
-  - "Wake me at three tonight, and at eight tomorrow" names no day but tomorrow. So that is the morning that comes, also when Claude
-    gives the day after it.
+  "Seven today, and eight tomorrow" is for two days, so tomorrow is the second one. Claude writes "tonight" as today too, and that says
+  nothing of another day. So the person's own words have to name today, and Claude has to have a wish for that day.
   """
-  @spec days([Alarms.wish()], messages :: [String.t(), ...], now :: NaiveDateTime.t()) ::
+  @spec days([Alarms.wish()], said :: String.t(), now :: NaiveDateTime.t()) ::
           %{Spoken.day() => Spoken.day()}
-  def days(wishes, messages, now) do
-    [said | _before] = messages = Enum.map(messages, &Sentence.plain/1)
+  def days(wishes, said, now) do
+    said = Sentence.plain(said)
     today = NaiveDateTime.to_date(now)
-    next = Date.add(today, 1)
 
-    cond do
-      not Spoken.night?(now) -> %{}
-      today?(said, today) and Enum.any?(wishes, &for_today?(&1, today)) -> %{tomorrow: next}
-      only_tomorrow?(wishes, messages, today) -> Map.from_keys(ways(next, :tomorrow), :tomorrow)
-      true -> %{}
-    end
+    if Spoken.night?(now) and today?(said, today) and
+         Enum.any?(wishes, &for_today?(&1, said, today)),
+       do: %{tomorrow: Date.add(today, 1)},
+       else: %{}
   end
 
   @doc "The wish with these days (`days/3`)."
@@ -84,29 +78,19 @@ defmodule Orac.Chat.Tomorrow do
   defp today?(said, today),
     do: said =~ ~r/\b(?:today|this (?:morning|afternoon)|#{name(today)})s?\b/i
 
-  # "At three tonight" is in the night, and not for the day. For "nine this morning", Claude often gives no day. And "Cancel all but
-  # Friday's for good" says nothing of today, but it has today as its first day.
-  defp for_today?(wish, today) do
-    new? = wish.do == :set and wish.each == [] and wish.time != nil
-    day = if new?, do: wish.day || :today, else: wish.day
+  # "At three tonight" is in the night, and not for the day. So an alarm of tonight needs a time that says more. And a wish with no day
+  # says nothing: "What a long day today. Wake me at five for the baby, and at nine tomorrow."
+  defp for_today?(wish, said, today) do
     from = if wish.do in [:set, :change], do: wish.from
-    days = [{day, wish.time}, {wish.old_day, wish.old_time}, {from, wish.time} | wish.but]
+    days = [{wish.day, wish.time}, {wish.old_day, wish.old_time}, {from, wish.time} | wish.but]
 
     Enum.any?(days, fn {day, time} ->
-      day in ways(today, :today) and (time == nil or not Spoken.night?(time))
+      day in ways(today, :today) and in_the_day?(time, said)
     end)
   end
 
-  # "The day after" and "on Thursday" are other days. An alarm that goes from today to tomorrow does not stay on its day. And who says
-  # "tomorrow" once more can mean that Orac has taken the wrong one.
-  defp only_tomorrow?(wishes, [said | before] = messages, today) do
-    next = today |> Date.add(1) |> name()
-
-    said =~ "tomorrow" and not (said =~ ~r/\b(?:after|next|following|#{next}s?)\b/i) and
-      not Enum.any?(wishes, &(&1.old_day in ways(today, :today))) and
-      not Enum.any?(before, &(&1 =~ "tomorrow")) and
-      not Enum.any?(messages, &today?(&1, today))
-  end
+  defp in_the_day?(nil, said), do: not (said =~ "tonight")
+  defp in_the_day?(time, _said), do: not Spoken.night?(time)
 
   # All that a wish can have for this date.
   defp ways(date, word), do: [word, date, Date.day_of_week(date)]
