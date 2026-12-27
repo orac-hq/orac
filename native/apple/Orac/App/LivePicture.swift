@@ -57,7 +57,8 @@ final class LivePicture: NSObject {
     let offer = try await view.callAsyncJavaScript(
       "return await offer(channel)", arguments: ["channel": channel ?? NSNull()],
       contentWorld: .page)
-    return offer as? String ?? ""
+    guard let offer = offer as? String else { throw WKError(.javaScriptResultTypeIsUnsupported) }
+    return offer
   }
 
   /// One line of what Orac says, as JSON.

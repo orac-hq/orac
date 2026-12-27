@@ -114,7 +114,11 @@ final class Camera {
         alert = nil
         throw error
       case is TooLate: break
-      case _: show(.noAnswer)
+      case Trouble.noAnswer: show(.noAnswer)
+      case _:
+        // Nobody was there, or this phone could not make the offer or the signature.
+        Logger().error("No picture of a camera: \(error.forTheLog, privacy: .public)")
+        show(.noAnswer)
       }
     }
   }

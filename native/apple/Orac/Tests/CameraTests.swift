@@ -34,7 +34,7 @@ final class CameraTests: XCTestCase {
   /// The person has pushed the tile. `no` is what the phone says instead of the key.
   private func look(
     in home: Place, phone: String? = "anna", forPicture: Duration = .seconds(60),
-    no: (any Error)? = nil
+    no: (any Error)? = nil, page: String = CameraTests.page
   ) -> Camera {
     let trust = phone.map { Houses.Trust(phone: $0, key: Data("sealed".utf8)) }
     let camera = Camera(
@@ -44,7 +44,7 @@ final class CameraTests: XCTestCase {
         faces.ask(for: reason)
         if let no { throw no }
         return PhoneKey(key, sealed: sealed)
-      }, makePicture: { LivePicture(page: Self.page) })
+      }, makePicture: { LivePicture(page: page) })
     camera.leave = { [weak self] in self?.hasLeft = true }
     addTeardownBlock { @MainActor in camera.end() }
     camera.begin()
@@ -149,6 +149,14 @@ final class CameraTests: XCTestCase {
     let camera = look(in: home)
     try await untilAnswered(camera)
     XCTAssertEqual(try home.orac.pushes.last?["with"], "offer with data")
+  }
+
+  /// Else its signature would stand below nothing.
+  func testAPhoneThatMakesNoOfferSignsNoOrder() async throws {
+    let home = try await home(Self.answer)
+    let camera = look(in: home, page: "<script>const offer = async () => null</script>")
+    try await until("the person reads it") { camera.trouble == .noAnswer }
+    XCTAssertEqual(asked("/app/answer", of: home), 0)
   }
 
   /// Else a person would open the front door, and think that they look at it.
