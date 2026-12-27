@@ -269,7 +269,11 @@ defmodule Orac.Alarms.RingTest do
     over = %{rang | id: "c", over?: true, due: minutes(10)}
     later = %{new() | id: "d", due: minutes(1)}
 
-    for {one, another, counts} <- [{new(), rang, new()}, {rang, over, rang}, {new(), later, later}],
+    for {one, another, counts} <- [
+          {new(), rang, new()},
+          {rang, over, rang},
+          {new(), later, later}
+        ],
         two <- [[one, another], [another, one]] do
       rings = Enum.reduce(two, %{}, &Ring.put(&2, &1, minutes(20)))
       assert {two, rings} == {two, %{"puck" => counts}}

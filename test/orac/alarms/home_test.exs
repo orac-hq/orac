@@ -35,7 +35,8 @@ defmodule Orac.Alarms.HomeTest do
 
     test "invariant: of two at the same time, the one that repeats stays, whichever is new" do
       assert beside([@once], [@each]) == %{goes: [], comes: [], rings: @each, two: [@once]}
-      assert beside([@each], [@once]) == %{goes: [@once], comes: [@each], rings: @each, two: [@each]}
+      assert beside([@each], [@once]) ==
+               %{goes: [@once], comes: [@each], rings: @each, two: [@each]}
     end
 
     test "success: the one that stays can be on another voice device of the room" do

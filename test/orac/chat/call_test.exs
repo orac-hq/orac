@@ -1383,7 +1383,8 @@ defmodule Orac.Chat.CallTest do
       %{den: den, up: %Call{id: "call", act: :press, room: den, keys: [:up]}}
     end
 
-    test "success: one that does not work yet still comes when what starts there answers", context do
+    test "success: one that does not work yet still comes when what starts there answers",
+         context do
       %{den: den, up: up} = context
       away = %{den.remote | answering?: false}
 

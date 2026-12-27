@@ -583,7 +583,8 @@ defmodule Orac.VoiceTest do
 
     # The milk can be on it by then.
     @tag :capture_log
-    test "failure: with no answer in four seconds, nobody knows whether it has changed", context do
+    test "failure: with no answer in four seconds, nobody knows whether it has changed",
+         context do
       hear(context, "Put milk on the shopping list")
       calls(asked(), [list(%{"add" => ["milk"]})])
       asked_home_assistant()
