@@ -3,6 +3,7 @@ defmodule Orac.Files.ExampleTest do
 
   alias Orac.Files
   alias Orac.Files.Example
+  alias Orac.House.Plan
 
   @lamp "type: light\nentity: light.lamp\n"
   @desk "type: light\nentity: light.desk\n"
@@ -27,6 +28,15 @@ defmodule Orac.Files.ExampleTest do
 
   # The files of the loft, by their names.
   defp loft(files), do: Map.new(files, fn {name, text} -> {"home/loft/" <> name, text} end)
+
+  # What goes out for the Apple TV in the loft, and what goes out for the Off while it runs.
+  defp watch(files) do
+    {[house], []} = Files.read(files)
+    loft = house |> Plan.all() |> Enum.find(&(&1.id == "home/loft"))
+    {:ok, watch} = Plan.tile(loft, "home/loft/watch-apple-tv")
+    {:ok, off} = Plan.tile(loft, "home/loft/off")
+    %{start: watch.steps, on: watch.on, stop: Map.get(off.stops, watch.id, off).steps}
+  end
 
   describe "the panel of a thing" do
     for {what, file, text} <- [
@@ -276,13 +286,22 @@ defmodule Orac.Files.ExampleTest do
       assert example(files, {:activity, "home/loft"}) == """
              remote: apple-tv
              start:
+               - apple-tv: On
                - tv: On
                - tv: HDMI
-               - apple-tv: On
              stop:
-               - apple-tv: Off
                - tv: Off
+               - apple-tv: Off
              """
+    end
+
+    # A person starts with this text and changes a few words in it.
+    test "invariant: with this text, Orac does what it does with no file" do
+      files = loft(%{"tv.device" => @tv, "apple-tv.device" => @apple_tv <> "input: HDMI\n"})
+      text = example(files, {:activity, "home/loft"})
+      with_file = Map.put(files, "home/loft/activities/watch-apple-tv.activity", text)
+      assert [_connect, _wake, _on, _input] = watch(files).start
+      assert watch(with_file) == watch(files)
     end
 
     test "success: a TV can be alone, and so can a player" do

@@ -9,8 +9,8 @@ defmodule Orac.Files.Example do
   - The panel of a type has what its things have now, if they have no panel of their own.
   - A group has the lamps and the plugs of its room, and one for the whole house has those of all rooms. A push turns all of
     them on. So a thing that asks first is not there, eg a freezer. One that gets hot is there only if there is nothing else.
-  - An activity has the first player of the room and its TV, or the TV alone, and the steps that turn them on and off. One for
-    the whole house turns off what plays in each room, and the lights there.
+  - An activity has the first player of the room and its TV, or the TV alone, and the steps that turn them on and off, as Orac
+    does it by itself. One for the whole house turns off what plays in each room, and the lights there.
   """
 
   alias Orac.Files
@@ -193,31 +193,34 @@ defmodule Orac.Files.Example do
   # ---- An activity
 
   defp activity(room, devices) do
-    player = Enum.find(devices, &(Device.is?(&1, "player") and :remote in &1.type.blocks))
+    player? = &(Device.is?(&1, "player") and :remote in &1.type.blocks)
+    tv? = &(Device.is?(&1, "tv") and word(&1, :power_on) != nil)
 
-    tv =
-      if player,
-        do: Enum.find(devices, &(&1.id == player.tv)),
-        else: Enum.find(devices, &(Device.is?(&1, "tv") and word(&1, :power_on) != nil))
+    case Enum.find(devices, player?) || Enum.find(devices, tv?) do
+      nil -> ""
+      one -> activity(room, one, Enum.find(devices, &(&1.id == one.tv)))
+    end
+  end
 
-    start = steps([{tv, :power_on}, {tv, player && player.input}, {player, :power_on}])
+  # `one` gets the keys of the remote. `tv` is the one that a player plays on.
+  defp activity(room, one, tv) do
+    remote =
+      if :remote in one.type.blocks, do: Text.line("remote", names([one], room.id)), else: ""
 
     # The hub of a room does the Off.
     stop =
       if Enum.any?(room.activities, & &1.hub),
         do: [],
-        else: steps([{player, :power_off}, {tv, :power_off}])
+        else: for(off <- Place.turned_off([one | List.wrap(tv)], []), do: {off, :power_off})
 
-    remote = for %{type: %{blocks: blocks}} = one <- [player || tv], :remote in blocks, do: one
-
-    if(remote == [], do: "", else: Text.line("remote", names(remote, room.id))) <>
-      list("start", start) <> list("stop", stop)
+    start = Activity.known_way(one, tv, one.input)
+    remote <> list("start", steps(start)) <> list("stop", steps(stop))
   end
 
   defp steps(steps) do
-    for {%Device{id: id} = device, key} <- steps,
+    for {device, key} <- steps,
         word = word(device, key),
-        do: "  - " <> Text.line(Path.basename(id), word)
+        do: "  - " <> Text.line(Path.basename(device.id), word)
   end
 
   defp word(%{type: %{keys: keys}}, key),

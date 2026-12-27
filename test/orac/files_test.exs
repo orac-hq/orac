@@ -135,12 +135,12 @@ defmodule Orac.FilesTest do
     "home/kitchen/activities/watch-apple-tv.activity" => """
     remote: apple-tv
     start:
+      - apple-tv: On
       - samsung-tv: On
       - samsung-tv: HDMI
-      - apple-tv: On
     stop:
-      - apple-tv: Off
       - samsung-tv: Off
+      - apple-tv: Off
     """,
     "home/kitchen/freezer.device" => """
     type: switch
@@ -467,14 +467,14 @@ defmodule Orac.FilesTest do
       watch = things["home/kitchen/watch-apple-tv"]
 
       assert for(%{thing: thing, key: key} <- watch.start, do: {thing, key}) == [
+               {"home/kitchen/apple-tv", :power_on},
                {"home/kitchen/samsung-tv", :power_on},
-               {"home/kitchen/samsung-tv", :input_hdmi},
-               {"home/kitchen/apple-tv", :power_on}
+               {"home/kitchen/samsung-tv", :input_hdmi}
              ]
 
       assert for(%{thing: thing, key: key} <- watch.stop, do: {thing, key}) == [
-               {"home/kitchen/apple-tv", :power_off},
-               {"home/kitchen/samsung-tv", :power_off}
+               {"home/kitchen/samsung-tv", :power_off},
+               {"home/kitchen/apple-tv", :power_off}
              ]
     end
 

@@ -268,20 +268,14 @@ defmodule Orac.House.Tiles do
 
   defp known_way(nil, _things), do: []
 
-  defp known_way(remote, things),
-    do: [{remote, :power_on} | remote |> Appliance.tv(things) |> keys_for_tv(remote)]
+  # A TV that goes on and off with its player, over HDMI, can be late to say so. So it does not count.
+  defp known_way(%{device: %{input: input}} = remote, things) do
+    tv = Appliance.tv(remote, things)
+    Activity.known_way(remote, if(tv && Appliance.goes_on_or_off?(tv), do: tv), input)
+  end
 
   defp of_steps(steps, things),
     do: for(%{thing: id, key: key} <- steps, one = thing(things, id), do: {one, key})
-
-  # A TV that goes on and off with its player, over HDMI, can be late to say so. So it does not count.
-  defp keys_for_tv(nil, _player), do: []
-
-  defp keys_for_tv(tv, %{device: %{input: input}}) do
-    if Appliance.goes_on_or_off?(tv),
-      do: for(key <- [:power_on, input], key != nil, do: {tv, key}),
-      else: []
-  end
 
   # An activity that is on can still show something else: the app does not see which input the
   # TV has. So a push also goes out then, unless something plays that it would stop. With no

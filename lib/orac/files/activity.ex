@@ -122,6 +122,19 @@ defmodule Orac.Files.Activity do
     end
   end
 
+  @doc """
+  The way that Orac knows to start a player or a TV: which thing gets which key, in their order. `tv` is the one that the player
+  plays on, and `input` is the key that switches it to the player. An activity with no step for these goes this way, and the text
+  for a new one has it too.
+  """
+  @spec known_way(one, tv :: one | nil, input :: Key.t() | String.t() | nil) ::
+          [{one, Key.t() | String.t()}]
+        when one: term()
+  def known_way(one, nil, _input), do: [{one, :power_on}]
+
+  def known_way(player, tv, input),
+    do: [{player, :power_on}, {tv, :power_on} | for(key <- List.wrap(input), do: {tv, key})]
+
   @doc "Whether something plays in the activity. Without that it never runs, and it only turns things on or off."
   @spec plays?(t()) :: boolean()
   def plays?(%{hub: hub, remote: remote, start: start}),

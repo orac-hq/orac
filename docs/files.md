@@ -296,12 +296,12 @@ With no hub, the steps are in the file. `New activity` on the page `Files` start
 ```yaml
 remote: apple-tv
 start:
+  - apple-tv: On
   - samsung-tv: On
   - samsung-tv: HDMI
-  - apple-tv: On
 stop:
-  - apple-tv: Off
   - samsung-tv: Off
+  - apple-tv: Off
 ```
 
 With no line `name`, an activity has the name of its file, eg `Film Night` for `film-night.activity`. Its volume keys follow the line `sound` of the TV, also while a player has the other keys.
