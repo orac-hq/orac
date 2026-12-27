@@ -93,7 +93,7 @@ defmodule Orac.Chat.Order.Alarm do
     {[:change], "CHANGE (?:MY )?alarm (?:from|for|at) OLD to TIME"},
     {[:cancel, :stop], "(?:stop|CANCEL) (?:MY )?alarm"},
     {[:cancel, :stop], "(?:(?:turn|switch) )?(?:MY )?alarm off"},
-    {[:cancel], "CANCEL (?:MY )?alarm(?: (?:for|at) TIME)?"},
+    {[:cancel], "CANCEL (?:MY )?alarm (?:for|at) TIME"},
     {[:cancel], "CANCEL MY TIME alarm"},
     {[:cancel], "(?:turn|switch) (?:MY )?alarm (?:for|at) TIME off"},
     {[:cancel], "take (?:MY )?alarm away"},
