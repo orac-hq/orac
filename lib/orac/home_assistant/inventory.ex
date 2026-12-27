@@ -272,8 +272,8 @@ defmodule Orac.HomeAssistant.Inventory do
   @doc """
   The same with what each entity says of itself.
 
-  A plug has the name of its device. Home Assistant can add another word to it, eg `"Desk Lamp Socket"`. That word counts only
-  for a device with several outlets.
+  A plug and a camera have the name of their device. Home Assistant can add another word to it, eg `"Desk Lamp Socket"`, or the word for
+  a stream. That word counts only for a device with several outlets, or with several pictures.
   """
   @spec with_names(t(), said()) :: t()
   def with_names(inventory, said) do
@@ -283,17 +283,23 @@ defmodule Orac.HomeAssistant.Inventory do
         thing |> Map.merge(said) |> inputs_of_lg()
       end
 
-    outlets = Enum.frequencies(for %{class: "outlet", device: device} <- things, do: device)
-    %{inventory | things: Enum.map(things, &name_of_plug(&1, outlets))}
+    alike = Enum.frequencies_by(things, &{&1.device, a_whole_device(&1)})
+    %{inventory | things: Enum.map(things, &name_of_its_device(&1, alike))}
   end
 
   # Orac needs no such list of another player, and some change it all day, eg a speaker with its stations.
   defp inputs_of_lg(%{integration: "webostv"} = thing), do: thing
   defp inputs_of_lg(thing), do: %{thing | inputs: nil}
 
-  defp name_of_plug(%{class: "outlet", device: device, device_name: "" <> name} = thing, outlets)
-       when :erlang.map_get(device, outlets) == 1,
-       do: %{thing | name: name}
+  # What a person takes for the whole device. A picture that is hidden or turned off is not there for them.
+  defp a_whole_device(%{class: "outlet"}), do: :plug
+  defp a_whole_device(%{entity: "camera." <> _name, used?: true}), do: :camera
+  defp a_whole_device(_a_part_or_something_else), do: nil
 
-  defp name_of_plug(thing, _outlets), do: thing
+  defp name_of_its_device(%{name: "" <> _with_a_word, device_name: "" <> name} = thing, alike) do
+    what = a_whole_device(thing)
+    if what && alike[{thing.device, what}] == 1, do: %{thing | name: name}, else: thing
+  end
+
+  defp name_of_its_device(thing, _alike), do: thing
 end

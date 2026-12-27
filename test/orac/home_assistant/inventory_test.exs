@@ -358,7 +358,7 @@ defmodule Orac.HomeAssistant.InventoryTest do
     end
   end
 
-  describe "the name of a plug" do
+  describe "the name of a plug and of a camera" do
     @socket %{name: "Desk Lamp Socket", class: "outlet"}
 
     defp names(devices, entities, said \\ @socket) do
@@ -391,6 +391,19 @@ defmodule Orac.HomeAssistant.InventoryTest do
       assert names([@plug], [{"switch.a", @outlet}], siren) == ["Desk Lamp Siren"]
       assert names([], [{"switch.a", @outlet}]) == ["Desk Lamp Socket"]
       assert names([@plug], [{"switch.a", @outlet}], nil) == [nil]
+    end
+
+    # The words for its streams are for a person only where they see both.
+    test "success: a camera has that of its device, until a second picture of it is there" do
+      said = %{name: "Desk Lamp Small", class: nil}
+      off = Map.put(@outlet, "disabled_by", "user")
+
+      assert names([@plug], [{"camera.a", @outlet}, {"camera.b", off}], said) ==
+               ["Desk Lamp", "Desk Lamp Small"]
+
+      both = [{"camera.a", @outlet}, {"camera.b", @outlet}]
+      assert names([@plug], both, said) == ["Desk Lamp Small", "Desk Lamp Small"]
+      assert names([@plug], [{"camera.a", @outlet}], nil) == [nil]
     end
   end
 end
