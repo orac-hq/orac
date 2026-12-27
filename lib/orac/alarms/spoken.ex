@@ -129,6 +129,17 @@ defmodule Orac.Alarms.Spoken do
   end
 
   @doc """
+  The times that a person can mean with this one, when they speak of an alarm that is there. "Seven" can be the one in the evening too.
+  "19:00" is never the one in the morning, except when they have only said "seven" (`either_half?`).
+  """
+  @spec can_mean(Time.t(), either_half? :: boolean()) :: [Time.t(), ...]
+  def can_mean(time, either_half?) do
+    if either_half? or time.hour <= 12,
+      do: [time, Time.add(time, 12, :hour)],
+      else: [time]
+  end
+
+  @doc """
   The day of an alarm that rings at `before`, when it gets another time of the clock. It stays on its day. But an evening and the hours
   after midnight are one night, so half past eleven on Saturday can become half past midnight, and that is on Sunday.
   """

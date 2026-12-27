@@ -891,7 +891,7 @@ defmodule Orac.Alarms do
   defp meant_since(since, %{rang: rang, soon: soon}, %{time: old_time} = which, home) do
     case Home.meant(%{which | these: ids(since)}, home) do
       [] when old_time != nil and rang != nil and soon != [] ->
-        if that_time?(old_time, to_the_minute(home.at.(rang.due)), home),
+        if that_time?(which, to_the_minute(home.at.(rang.due)), home),
           do: Home.meant(%{which | time: nil, these: ids(soon)}, home),
           else: []
 
@@ -910,7 +910,7 @@ defmodule Orac.Alarms do
     new = %{wish | do: :set, old_time: nil, old_day: nil, room: room}
 
     cond do
-      not (that_day?.(wish.old_day) and that_time?(wish.old_time, to_the_minute(rang), home)) ->
+      not (that_day?.(wish.old_day) and that_time?(which(wish), to_the_minute(rang), home)) ->
         nil
 
       later != nil and that_day?.(wish.day) ->
@@ -935,11 +935,11 @@ defmodule Orac.Alarms do
 
   # "The seven o'clock alarm" can be the one that has rung at seven in the evening. But one that is set for seven in the morning comes
   # first.
-  defp that_time?(nil, _rang, _home), do: true
-  defp that_time?(rang, rang, _home), do: true
+  defp that_time?(%{time: nil}, _rang, _home), do: true
+  defp that_time?(%{time: rang}, rang, _home), do: true
 
-  defp that_time?(time, rang, home) do
-    Time.compare(Spoken.nearer(time, rang), rang) == :eq and
+  defp that_time?(%{time: time, either_half?: either_half?}, rang, home) do
+    Enum.any?(Spoken.can_mean(time, either_half?), &(Time.compare(&1, rang) == :eq)) and
       not Enum.any?(home.alarms, &Spoken.at?(&1, time, home))
   end
 

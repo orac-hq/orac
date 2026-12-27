@@ -188,18 +188,16 @@ defmodule Orac.Alarms.Home do
   defp at_this_time(alarms, %{time: nil}, _home), do: alarms
 
   defp at_this_time(alarms, %{time: time, either_half?: true}, home) do
-    times = [time, Time.add(time, 12, :hour)]
+    times = Spoken.can_mean(time, true)
     Enum.filter(alarms, fn alarm -> Enum.any?(times, &Spoken.at?(alarm, &1, home)) end)
   end
 
-  # "Seven" can be the one in the evening too. "19:00" is never the one in the morning.
+  # The one at the time that Claude gives comes first.
   defp at_this_time(alarms, %{time: time}, home) do
-    at? = fn time -> Enum.filter(alarms, &Spoken.at?(&1, time, home)) end
-
-    case at?.(time) do
-      [] when time.hour <= 12 -> at?.(Time.add(time, 12, :hour))
-      alarms -> alarms
-    end
+    time
+    |> Spoken.can_mean(false)
+    |> Enum.map(fn time -> Enum.filter(alarms, &Spoken.at?(&1, time, home)) end)
+    |> Enum.find([], &(&1 != []))
   end
 
   # "My weekend alarm" can also be the one for each day, when no other one has only these days. And "for good" is for one that repeats,

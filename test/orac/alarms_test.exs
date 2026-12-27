@@ -2347,6 +2347,24 @@ defmodule Orac.AlarmsTest do
       assert wish(server, :change, words) == {:not_there, [weekdays()]}
     end
 
+    # "Change my seven pm alarm to eight pm." If the second ring of the morning moved to eight, the person would sleep on.
+    @tag each: [], also: [[time: ~T[07:00:00]]]
+    test "failure: with a time in the evening, none is there that has rung in the morning", %{
+      server: server
+    } do
+      pass(server, 10 * @an_hour)
+      words = [old_time: ~T[19:00:00], time: ~T[20:00:00]]
+      assert wish(server, :change, words) == :none
+
+      wish(server, :snooze)
+      assert {:not_there, [%{days: 0} = second_ring]} = wish(server, :change, words)
+      assert wish(server, :list) == {:alarms, [second_ring], []}
+
+      # They have only said "seven", and Claude has taken it for the evening.
+      assert {:changed, %{rings: ~N[2026-02-04 08:00:00]}, ^second_ring, []} =
+               wish(server, :change, [either_half?: true] ++ words)
+    end
+
     # Nobody has said the seconds of a second ring.
     @tag each: []
     test "success: after a second ring, the same time tomorrow is a whole minute", %{
