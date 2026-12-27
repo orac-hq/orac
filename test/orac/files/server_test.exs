@@ -688,6 +688,20 @@ defmodule Orac.Files.ServerTest do
     assert Server.room_of(files, puck) == "home/loft"
   end
 
+  # The room has a name of its own, so only the lamp says which area it is.
+  test "success: a thing loses the name of its area as soon as it is there in Home Assistant",
+       %{files: files, tmp_dir: folder} do
+    write(folder, "home/loft/loft.room", "name: Den\n")
+    pass(files, @look + @look_again)
+    :ok = Server.hear(files, {:names, %{"light.loft" => "Studio Lamp"}})
+
+    for {area, name} <- [{nil, "Studio Lamp"}, {"studio", "Lamp"}] do
+      news = inventory([{"studio", "Studio"}], [thing("light.loft", "Studio Lamp", area)])
+      :ok = Server.hear(files, {:inventory, news})
+      assert {^area, [%{name: ^name}]} = {area, lamps(files)}
+    end
+  end
+
   test "success: it says whether Home Assistant has told what it has, also when that is nothing",
        %{files: files} do
     refute Server.heard?(files)

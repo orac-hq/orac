@@ -23,7 +23,7 @@ defmodule Orac.Files.FollowTest do
     names =
       for %{name: name} = thing <- inventory.things, name, into: %{}, do: {thing.entity, name}
 
-    Files.read(files, names, inventory.areas)
+    Files.read(files, names, Follow.rooms(files, inventory, %Memory{}))
   end
 
   # What Home Assistant would have for the made-up house: each thing in a room that has an entity.
@@ -397,6 +397,23 @@ defmodule Orac.Files.FollowTest do
                "home/hideout/hideout.room" => "area: Loft\n",
                "home/hideout/radio.device" => "type: speaker\nentity: media_player.radio\n"
              }
+    end
+
+    # A person can forget the line `area`.
+    test "invariant: the pages take a folder for the same area as this does" do
+      files = %{
+        "home/hideout/hideout.room" => "name: Hideout\n",
+        "home/hideout/lamp.device" => "type: light\nentity: light.loft_lamp\n",
+        "home/hut/hut.room" => "show: yes\n",
+        "home/hut/bulb.device" => "type: light\nentity: light.attic_bulb\n"
+      }
+
+      inventory = inventory(@both, [@lamp, thing("light.attic_bulb", "Attic Bulb", "attic")])
+      assert new(files, inventory) == %{}
+      assert {[%{rooms: rooms}], []} = read(files, inventory)
+
+      assert for(%{name: name, devices: [_lights, thing]} <- rooms, do: {name, thing.name}) ==
+               [{"Attic", "Bulb"}, {"Hideout", "Lamp"}]
     end
 
     test "success: a folder with things of two rooms is neither of them" do

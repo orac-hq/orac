@@ -1,15 +1,16 @@
 defmodule Orac.Files.Areas do
   @moduledoc """
-  The areas of Home Assistant that the rooms of a house are.
+  The areas of Home Assistant that the rooms of a house are, as `folders/2` says it.
 
-  A folder has the name of its area, or the line `area` in the file of the room says which one it is. `areas` has every area
-  that Home Assistant has. It is `nil` when nobody has asked for them, and then nobody checks such a line.
+  `areas` has every area that Home Assistant has, each with its room. It is `nil` when nobody has asked for them, and then nobody
+  checks the line `area` in the file of a room.
   """
 
-  alias Orac.Files.{Fields, Fix, Place, Source, Word}
+  alias Orac.Files.{Fields, Fix, Follow, Place, Source, Word}
   alias Orac.HomeAssistant.Inventory
 
-  @type areas :: [Inventory.area()] | nil
+  @typedoc "What `Orac.Files.Follow.rooms/3` gives."
+  @type areas :: [{Inventory.area(), Follow.room()}] | nil
 
   @typedoc """
   The folder of a room: its name, the area and the name that the file of the room says, or `nil`, the ids of the areas that
@@ -25,13 +26,22 @@ defmodule Orac.Files.Areas do
         }
 
   @doc """
-  The area that this word means, or `nil`. It is the one with this name, or else the one with this id, because an area
-  keeps its id when it gets another name.
+  The area whose room has this id. When there is none, it is the one that `word` means, or `nil`: a second room can have the
+  name of an area too, in its file or as its folder.
   """
-  @spec find(String.t(), areas()) :: Inventory.area() | nil
-  def find(_word, nil), do: nil
+  @spec of_room(room_id :: String.t(), word :: String.t(), areas()) :: Inventory.area() | nil
+  def of_room(_id, _word, nil), do: nil
 
-  def find(word, areas) do
+  def of_room(id, word, areas) do
+    its_own = Enum.find_value(areas, fn {area, room} -> if room.id == id, do: area end)
+    its_own || find(word, all(areas))
+  end
+
+  defp all(areas), do: for({area, _room} <- areas, do: area)
+
+  # The area that this word means, or `nil`. It is the one with this name, or else the one with this id, because an area keeps its
+  # id when it gets another name.
+  defp find(word, areas) do
     signs = Word.signs(word)
 
     # Two names can differ in a sign alone, eg `Den 1` and `Den-1`.
@@ -52,16 +62,16 @@ defmodule Orac.Files.Areas do
   defp letters(name), do: name |> Word.signs() |> String.replace(["-", " "], "")
 
   @doc """
-  What is wrong with the area of this line, when Home Assistant does not have it. `taken` are the areas that the rooms of the
-  house are. It never asks for one of these, because then two rooms would be the same one.
+  What is wrong with the area of this line, when Home Assistant does not have it. `others` has the ids of the other rooms of the
+  house. It never asks for the area of one of these, because then two rooms would be the same one.
   """
-  @spec check(Fields.value(), areas(), taken :: [Inventory.area()]) :: [Fields.wrong()]
-  def check(_value, nil, _taken), do: []
+  @spec check(Fields.value(), areas(), others :: [room_id :: String.t()]) :: [Fields.wrong()]
+  def check(_value, nil, _others), do: []
 
-  def check({word, line}, areas, taken) do
-    free = for area <- areas -- taken, do: area.name
+  def check({word, line}, areas, others) do
+    free = for {area, room} <- areas, room.id not in others, do: area.name
     said = Fix.near("Home Assistant has no area #{word}", word, free)
-    if find(word, areas), do: [], else: [{line, said}]
+    if find(word, all(areas)), do: [], else: [{line, said}]
   end
 
   @doc """
@@ -78,6 +88,7 @@ defmodule Orac.Files.Areas do
     ways = [
       {said, &(find(&1.area, areas) == &2)},
       {others, &(&2.id in &1.before)},
+      {others, &(&1.name == &2.name)},
       {others, &(Word.signs(&1.name) == Word.signs(&2.name))},
       {others, &(Word.signs(&1.name) == Word.signs(&2.id))},
       {others, &(&1.called != nil and Word.signs(&1.called) == Word.signs(&2.name))},

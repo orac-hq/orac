@@ -2,7 +2,8 @@ defmodule Orac.FilesTest do
   use ExUnit.Case, async: true
 
   alias Orac.Files
-  alias Orac.Files.{Activity, Device, Fields, Folder, Mistake, Place, Word}
+  alias Orac.Files.{Activity, Device, Fields, Folder, Follow, Memory, Mistake, Place, Word}
+  alias Orac.HomeAssistant.Inventory
   alias Orac.House.Panel
 
   # A house that has each line that a file can have.
@@ -173,8 +174,10 @@ defmodule Orac.FilesTest do
     """
   }
 
-  # What a read of these files gives, as a test can look at it: each thing by its id, and each message.
+  # What a read of these files gives, as a test can look at it: each thing by its id, and each message. In Home Assistant, there is
+  # nothing in these areas.
   defp read(files, names \\ nil, areas \\ nil, outlets \\ [], inputs \\ %{}) do
+    areas = areas && Follow.rooms(files, %Inventory{areas: areas}, %Memory{})
     {houses, mistakes} = Files.read(files, names, areas, outlets, inputs)
     places = Enum.flat_map(houses, &[&1 | &1.rooms])
     things = Enum.flat_map(places, &[&1 | &1.devices ++ &1.activities])
@@ -1491,6 +1494,15 @@ defmodule Orac.FilesTest do
       assert things["home/d"].name == "Attic"
     end
 
+    # Orac puts the things of that area into this folder, whatever the line says.
+    test "failure: with such a line, a room keeps the name of the area that its folder is" do
+      areas = [%{id: "loft", name: "Loft"}]
+      files = %{"home/loft/loft.room" => "area: Atic\n"}
+      %{messages: messages, things: things} = read(files, nil, areas)
+      assert messages == ["loft/loft.room, line 1: Home Assistant has no area Atic"]
+      assert things["home/loft"].name == "Loft"
+    end
+
     test "invariant: it never asks for an area that another room is" do
       areas = [%{id: "guest_1", name: "Guest Room 1"}, %{id: "guest_3", name: "Guest Room 3"}]
       gone = %{"home/a/a.room" => "area: Guest Room 2\n"}
@@ -1507,6 +1519,19 @@ defmodule Orac.FilesTest do
           ] do
         assert read(Map.merge(gone, files), nil, areas).messages == [says <> ending]
       end
+    end
+
+    # Home Assistant takes both names.
+    test "invariant: of two areas whose names differ in a sign alone, a folder is the one with exactly its name" do
+      areas = [%{id: "den_1", name: "Den 1"}, %{id: "den_2", name: "Den-1"}]
+
+      files = %{
+        "home/Den-1/lamp.device" => "type: light\nentity: light.a\n",
+        "home/a/a.room" => "area: Den 3\n"
+      }
+
+      assert read(files, nil, areas).messages ==
+               ["a/a.room, line 1: Home Assistant has no area Den 3. Is it Den 1?"]
     end
 
     test "success: only the letters and the digits of an area count, and its id is right too" do

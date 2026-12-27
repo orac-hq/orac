@@ -139,8 +139,8 @@ defmodule Orac.Files.Server do
   """
   @spec read(Files.files(), now()) :: {[Place.t()], [Mistake.t()]}
   def read(files, now) do
-    {names, areas, outlets, inputs} = there(now)
-    Files.read(files, names, areas, outlets, inputs)
+    {names, _places, outlets, inputs} = there(now)
+    Files.read(files, names, areas(files, now), outlets, inputs)
   end
 
   @doc "The text that a file has on the disk. After a person has changed it there, `now/1` has it a moment later."
@@ -456,7 +456,7 @@ defmodule Orac.Files.Server do
     state = %{state | waiting: Waiting.all(state.houses, new_things(state), names(state))}
 
     now =
-      {state.files, state.missing, state.houses, state.mistakes, rooms(state.inventory),
+      {state.files, state.missing, state.houses, state.mistakes, places(state.inventory),
        state.waiting}
 
     if now != state.told, do: tell(topic_of_files(state.topic), :files_changed)
@@ -478,20 +478,27 @@ defmodule Orac.Files.Server do
   defp new_things(state),
     do: Follow.new_things(all_files(state), state.inventory, state.memory)
 
-  defp rooms(nil), do: nil
-
-  defp rooms(%{areas: areas, things: things}),
+  # Each area of Home Assistant, and the one of each thing.
+  defp places(%{areas: areas, things: things}),
     do: {areas, for(thing <- things, do: {thing.entity, thing.area})}
 
+  defp places(nil), do: nil
+
   defp tell(topic, message), do: :ok = Phoenix.PubSub.broadcast(Orac.PubSub, topic, message)
+
+  # The things in a folder can say which area the room is, so this needs the files too.
+  defp areas(_files, %{inventory: nil}), do: nil
+
+  defp areas(files, %{inventory: inventory, memory: memory}),
+    do: Follow.rooms(files, inventory, memory || %Memory{})
 
   # What the files need from Home Assistant.
   defp there(%{inventory: nil} = state), do: {names(state), nil, [], %{}}
 
-  defp there(%{inventory: %{areas: areas, things: things}} = state) do
+  defp there(%{inventory: %{things: things} = inventory} = state) do
     outlets = for %{class: "outlet", entity: entity} <- things, do: entity
     inputs = for %{inputs: [_ | _] = names} = tv <- things, into: %{}, do: {tv.entity, names}
-    {names(state), areas, outlets, inputs}
+    {names(state), places(inventory), outlets, inputs}
   end
 
   # The inventory knows the better name for a plug.

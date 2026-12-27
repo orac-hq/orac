@@ -3,7 +3,7 @@ defmodule Orac.Files.Place do
   A room, or a whole house, as its files describe it.
 
   - `rooms`: the rooms of a house, in the order for a screen. A room has none.
-  - `area`: the area of a room in Home Assistant, by its name, or `nil` when the folder has that name.
+  - `area`: the area in Home Assistant that the file of a room names, or `nil` when it names none.
   - `prefixes`: what the names of its things can begin with in Home Assistant. That is the name of the room, and the one of
     its area.
   - `show?`: whether a person sees the room and the things in it. A group can still have one of them, if it names it.

@@ -20,9 +20,9 @@ defmodule Orac.Files do
   @doc """
   The houses that these files describe, and every mistake in them, in the order of the files.
 
-  `names` has the entities of Home Assistant, each with its name, and `areas` has its areas. With `nil`, nobody checks
-  whether an entity or an area is there. `outlets` has the entities that Home Assistant calls an outlet. `inputs` has the
-  inputs of the LG TVs, as far as Home Assistant knows them.
+  `names` has the entities of Home Assistant, each with its name, and `areas` has its areas, each with its room. With `nil`,
+  nobody checks whether an entity or an area is there. `outlets` has the entities that Home Assistant calls an outlet. `inputs`
+  has the inputs of the LG TVs, as far as Home Assistant knows them.
   """
   @spec read(
           files(),
@@ -43,14 +43,10 @@ defmodule Orac.Files do
 
     {rooms, houses} = places(sources, read, areas)
 
-    taken =
-      for room <- rooms,
-          area = Areas.find(room.area || Path.basename(room.id), areas),
-          do: area
-
     wrong_areas =
-      for {%{kind: :room} = source, {%{area: area}, _wrong}} <- read,
-          one <- Areas.check(area, areas, taken),
+      for {%{kind: :room, id: id} = source, {%{area: area}, _wrong}} <- read,
+          others = for(%{id: other} <- rooms, other != id, do: other),
+          one <- Areas.check(area, areas, others),
           do: {source, one}
 
     known = {names, for({_path, text} <- files, entity <- Entities.named(text), do: entity)}
@@ -172,7 +168,7 @@ defmodule Orac.Files do
     fields = fields[id] || %{}
     {area, _line} = fields[:area] || {nil, nil}
     {address, _line} = fields[:home_assistant] || {nil, nil}
-    there = Areas.find(area || name, areas) || %{name: area || Word.title(name)}
+    there = Areas.of_room(id, area || name, areas) || %{name: area || Word.title(name)}
     {name, _line} = fields[:name] || {there.name, nil}
 
     %Place{

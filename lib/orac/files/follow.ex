@@ -340,6 +340,30 @@ defmodule Orac.Files.Follow do
     %{id: Word.slug(path), path: path}
   end
 
+  @doc "The room of each area, in the order of Home Assistant. An area with no folder gets a new one."
+  @spec rooms(Files.files(), Inventory.t(), Memory.t()) :: [{Inventory.area(), room()}]
+  def rooms(files, inventory, memory) do
+    {sources, _misplaced, _mistakes} = Source.all(files)
+    house = house_of(sources)
+    folders = folders(house, files, sources, inventory.things, memory)
+    found = Areas.folders(folders, inventory.areas)
+
+    # A thing of the whole house and a room cannot have the same id.
+    names = names_in(house.id, Enum.map(folders, & &1.id) ++ Source.taken(files))
+
+    {rooms, _names} =
+      Enum.map_reduce(inventory.areas, names, fn area, names ->
+        if folder = found[area.id] do
+          {{area, Map.take(folder, [:id, :path])}, names}
+        else
+          name = Areas.new_folder(area, names)
+          {{area, %{id: "#{house.id}/#{name}", path: "#{house.path}/#{name}"}}, [name | names]}
+        end
+      end)
+
+    rooms
+  end
+
   @doc "The id of the room that a thing is in by its area, or `nil`. No file has to name it, eg for a puck."
   @spec room_of(Files.files(), Inventory.t(), Memory.t(), entity :: String.t()) ::
           String.t() | nil
@@ -612,30 +636,6 @@ defmodule Orac.Files.Follow do
   end
 
   # ---- The rooms
-
-  # Each area and its room. An area with no folder gets a new one.
-  @spec rooms(Files.files(), Inventory.t(), Memory.t()) :: [{Inventory.area(), room()}]
-  defp rooms(files, inventory, memory) do
-    {sources, _misplaced, _mistakes} = Source.all(files)
-    house = house_of(sources)
-    folders = folders(house, files, sources, inventory.things, memory)
-    found = Areas.folders(folders, inventory.areas)
-
-    # A thing of the whole house and a room cannot have the same id.
-    names = names_in(house.id, Enum.map(folders, & &1.id) ++ Source.taken(files))
-
-    {rooms, _names} =
-      Enum.map_reduce(inventory.areas, names, fn area, names ->
-        if folder = found[area.id] do
-          {{area, Map.take(folder, [:id, :path])}, names}
-        else
-          name = Areas.new_folder(area, names)
-          {{area, %{id: "#{house.id}/#{name}", path: "#{house.path}/#{name}"}}, [name | names]}
-        end
-      end)
-
-    rooms
-  end
 
   # The folder of each room that the house has. On some disks, `Loft` and `loft` are two folders, and they are one room.
   defp folders(house, files, sources, things, memory) do

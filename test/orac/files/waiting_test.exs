@@ -13,7 +13,8 @@ defmodule Orac.Files.WaitingTest do
     inventory = inventory(@areas, things)
     names = for %{name: name} = thing <- things, into: more, do: {thing.entity, name}
     outlets = for %{class: "outlet", entity: entity} <- things, do: entity
-    {houses, _mistakes} = Files.read(files, names, inventory.areas, outlets)
+    areas = Follow.rooms(files, inventory, %Memory{})
+    {houses, _mistakes} = Files.read(files, names, areas, outlets)
     Waiting.all(houses, Follow.new_things(files, inventory, %Memory{}), names)
   end
 
