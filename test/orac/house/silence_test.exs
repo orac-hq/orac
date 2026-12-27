@@ -175,10 +175,6 @@ defmodule Orac.House.SilenceTest do
       say(house, {:missing, @puck})
       assert after_a_while(house, @after_answer) == [sound: @speaker]
     end
-
-    test "invariant: another room keeps its sound", %{house: house} do
-      assert puck(house, "listening", @in_the_snug.satellite) == []
-    end
   end
 
   # A person speaks slowly, Claude searches the web, and then it tells a story.
@@ -319,6 +315,10 @@ defmodule Orac.House.SilenceTest do
 
   describe "a television with its own sound" do
     setup :in_the_snug
+
+    test "invariant: while somebody speaks in another room, it keeps its sound", %{house: house} do
+      assert puck(house, "listening") == [mute: @speaker]
+    end
 
     test "success: it is silent, also while it says that it does nothing", %{house: house} do
       assert says(house, @television, television("idle")) == []
