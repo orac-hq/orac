@@ -7,7 +7,7 @@ defmodule Orac.TestCameras do
   kennel. The Attic has one on its roof, and nobody sees that room.
   """
 
-  import ExUnit.Assertions, only: [assert_receive: 2]
+  import ExUnit.Assertions, only: [assert_receive: 1]
   import ExUnit.Callbacks, only: [start_supervised!: 1, start_supervised!: 2]
 
   alias Orac.{House, HouseCase}
@@ -81,7 +81,7 @@ defmodule Orac.TestCameras do
   end
 
   defp hears(house) do
-    assert_receive {:rooms, rooms}, 30_000
+    assert_receive {:rooms, rooms}
     if answers?(rooms), do: house, else: hears(house)
   end
 
