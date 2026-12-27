@@ -3,6 +3,7 @@ defmodule OracWeb.Layouts do
 
   use OracWeb, :html
 
+  alias Orac.HomeAssistant
   alias OracWeb.Doors
 
   embed_templates "layouts/*"
@@ -48,12 +49,4 @@ defmodule OracWeb.Layouts do
     </html>
     """
   end
-
-  @doc """
-  Whether this page shows the made-up house, with which the app runs while nothing is set. Such a page says so on each
-  screen, so that nobody takes it for the page of a real house.
-  """
-  @spec made_up?({module(), keyword()}) :: boolean()
-  def made_up?(link \\ Application.fetch_env!(:orac, :home_assistant)),
-    do: match?({Orac.HomeAssistant.StandIn, _opts}, link)
 end

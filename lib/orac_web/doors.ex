@@ -20,7 +20,8 @@ defmodule OracWeb.Doors do
   import Phoenix.Component, only: [assign: 3]
   import Phoenix.LiveView, only: [get_connect_info: 2]
 
-  alias OracWeb.{AtHome, Endpoint, Layouts, Person, Sidebar, SignedOut}
+  alias Orac.HomeAssistant
+  alias OracWeb.{AtHome, Endpoint, Person, Sidebar, SignedOut}
 
   defmacro __using__(guard: guard) do
     quote do
@@ -116,7 +117,7 @@ defmodule OracWeb.Doors do
 
   defp person(_at_the_port, session) do
     kept = if not SignedOut.has?(session["live_socket_id"]), do: session["person"]
-    if Layouts.made_up?(), do: Person.made_up(), else: Person.at_the_port(kept)
+    if HomeAssistant.made_up?(), do: Person.made_up(), else: Person.at_the_port(kept)
   end
 
   @doc "Whether this page is the one inside Home Assistant."

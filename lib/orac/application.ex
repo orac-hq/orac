@@ -5,7 +5,8 @@ defmodule Orac.Application do
 
   use Application
 
-  alias Orac.HomeAssistant.{App, Codes, StandIn}
+  alias Orac.HomeAssistant
+  alias Orac.HomeAssistant.{App, Codes}
   alias OracWeb.{Closing, Endpoint, Sidebar, SigningKey}
 
   @impl true
@@ -14,8 +15,7 @@ defmodule Orac.Application do
     Orac.CrashReports.install()
     Orac.DetailedLog.start()
 
-    files =
-      files(Application.fetch_env(:orac, :files), Application.fetch_env!(:orac, :home_assistant))
+    files = files(Application.fetch_env(:orac, :files), HomeAssistant.made_up?())
 
     children =
       [
@@ -39,11 +39,11 @@ defmodule Orac.Application do
   end
 
   # A person who tries Orac has no files yet. So the made-up house has its own.
-  defp files(:error, _link), do: [folder: Application.app_dir(:orac, "priv/made-up-house")]
+  defp files(:error, _made_up?), do: [folder: Application.app_dir(:orac, "priv/made-up-house")]
 
   # The stand-in has only what the files name, so there is nothing to follow.
-  defp files({:ok, folder}, {StandIn, _options}), do: [folder: folder]
-  defp files({:ok, folder}, _link), do: [folder: folder, memory: Path.join(data(), "files.json")]
+  defp files({:ok, folder}, true = _made_up), do: [folder: folder]
+  defp files({:ok, folder}, false), do: [folder: folder, memory: Path.join(data(), "files.json")]
 
   # Inside Home Assistant OS, Orac's page is in the sidebar. Its own port is then open only when an administrator says so.
   defp doors(true = _an_app) do

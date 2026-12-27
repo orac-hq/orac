@@ -10,19 +10,15 @@ defmodule Orac.KeptTexts do
   """
 
   alias Orac.Files.Step
-  alias Orac.HomeAssistant.StandIn
+  alias Orac.HomeAssistant
 
   @typedoc "Where Orac writes the answer down: its own folder, or `nil` in the made-up house."
   @type folder :: Path.t() | nil
 
   @doc "The folder of this Orac. It is `nil` in the made-up house, where nobody keeps a text."
   @spec folder() :: folder()
-  def folder do
-    case Application.fetch_env!(:orac, :home_assistant) do
-      {StandIn, _options} -> nil
-      _a_real_one -> Application.fetch_env!(:orac, :data)
-    end
-  end
+  def folder,
+    do: if(not HomeAssistant.made_up?(), do: Application.fetch_env!(:orac, :data))
 
   @doc "Whether Home Assistant still keeps them, as far as an administrator has said."
   @spec kept?(folder()) :: boolean()

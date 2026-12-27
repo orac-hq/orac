@@ -5,7 +5,7 @@
     <meta name="live" content={Doors.path("/live")} />
     <meta name="house" content={Jason.encode!(OracWeb.ThisHouse.about())} />
     <meta name="by-hand" content={if @by_hand?, do: "yes", else: "no"} />
-    <.live_title default="Orac" prefix={if made_up?(), do: "Made-up house: "}>
+    <.live_title default="Orac" prefix={if HomeAssistant.made_up?(), do: "Made-up house: "}>
       {assigns[:page_title]}
     </.live_title>
     <%!-- On the Home Screen of a phone, the page opens like an app. An iPhone also wants its own tags, and

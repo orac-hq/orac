@@ -17,8 +17,9 @@ defmodule OracWeb.Screens do
   import OracWeb.Parts
   import OracWeb.Type
 
+  alias Orac.HomeAssistant
   alias Orac.House.{Device, Room, Tile}
-  alias OracWeb.{HiddenRooms, Language, Layouts, Question, RoomOrder, SentText, Tiles}
+  alias OracWeb.{HiddenRooms, Language, Question, RoomOrder, SentText, Tiles}
 
   # The pages that have no way of their own at the bottom.
   @pages_of_others %{
@@ -32,7 +33,7 @@ defmodule OracWeb.Screens do
   @doc "The made-up house says on each page that it is one."
   def made_up(assigns) do
     ~H"""
-    <p :if={Layouts.made_up?()} id="made-up">Made-up house: nothing real moves</p>
+    <p :if={HomeAssistant.made_up?()} id="made-up">Made-up house: nothing real moves</p>
     """
   end
 

@@ -30,7 +30,7 @@ defmodule Orac.HomeAssistant do
 
   require Logger
 
-  alias Orac.HomeAssistant.{Allowed, Registry}
+  alias Orac.HomeAssistant.{Allowed, Registry, StandIn}
 
   @type action :: %{service: String.t(), entity: String.t(), data: map()}
   @type report :: %{
@@ -81,6 +81,14 @@ defmodule Orac.HomeAssistant do
           silence: pos_integer(),
           clock: (message :: term(), pos_integer() -> term())
         }
+
+  @doc """
+  Whether this is the made-up house, with which Orac runs while nothing is set. Each of its pages says so, so that nobody takes
+  it for a real house. Nothing real moves there, so everybody can change its files.
+  """
+  @spec made_up?({module(), keyword()}) :: boolean()
+  def made_up?(link \\ Application.fetch_env!(:orac, :home_assistant)),
+    do: match?({StandIn, _options}, link)
 
   @doc """
   Asks the Home Assistant of this house, eg to put a device into another area. `type` and `fields` are those of its WebSocket
