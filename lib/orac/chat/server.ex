@@ -823,15 +823,11 @@ defmodule Orac.Chat.Server do
     reply(state, {:asks, Words.question(asks)})
   end
 
-  # First what the app did, then what Claude says, and then `words`, eg the trouble or what the web says. A question comes last, because
-  # the puck listens after it.
-  defp reply(%{turn: turn} = state, {kind, words}) do
+  defp reply(%{turn: turn} = state, words) do
     {:voice, here} = turn.person
-    did = said_by_the_app(state, turn.did, here)
-    {kind, words} = with_questions(turn, {kind, words})
-    text = (did ++ [turn.text | words]) |> Enum.reject(&(&1 == "")) |> Enum.join(" ")
+    {_kind, text} = answer = Aloud.answer(words, said_by_the_app(state, turn.did, here), turn)
     state = if text == "", do: state, else: forget_what_is_late(state)
-    tell_listener(%{state | turn: Turn.told(turn)}, {kind, text})
+    tell_listener(%{state | turn: Turn.told(turn)}, answer)
   end
 
   defp said_by_the_app(%{rooms: rooms} = state, did, here) do
@@ -843,17 +839,6 @@ defmodule Orac.Chat.Server do
   defp forget_what_is_late(state) do
     for {_request, %{task: task}} <- state.taken_back, do: Task.shutdown(task, :brutal_kill)
     %{state | taken_back: %{}}
-  end
-
-  # The next sentence can be a yes or a no to the question in `words`, so that one is the last of all. The others are still open then,
-  # and the person hears them once more at the end.
-  defp with_questions(turn, {:asks, words}), do: {:asks, Aloud.questions(turn.did) ++ [words]}
-
-  defp with_questions(turn, {kind, words}) do
-    case Aloud.questions(turn.heard ++ turn.did) do
-      [] -> {kind, [words]}
-      questions -> {:asks, [words | questions]}
-    end
   end
 
   defp tell_listener(%{listener: {listener, ref}} = state, {_kind, words} = answer) do

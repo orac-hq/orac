@@ -317,6 +317,25 @@ defmodule Orac.Chat.AloudTest do
       assert Aloud.questions([timer({:left, [@pasta]})]) == []
     end
 
+    test "success: it comes behind all else that a person hears, and only a question of the app comes behind it" do
+      which = [timer({:which, [@pasta, %{@pasta | called: "Rice"}]})]
+      question = "Which one: the Pasta timer, or the Rice timer?"
+      hears = &Aloud.answer(&1, ["Lamp on."], Map.merge(%{text: "It is dry.", did: []}, &2))
+
+      # It is open from the sentence before (`heard`), or from this one (`did`).
+      for turn <- [%{heard: which}, %{heard: [], did: which}],
+          do:
+            assert(
+              hears.({:says, "It is late."}, turn) ==
+                {:asks, "Lamp on. It is dry. It is late. " <> question}
+            )
+
+      assert hears.({:asks, "Turn off the loft?"}, %{heard: which, did: which}) ==
+               {:asks, "Lamp on. It is dry. " <> question <> " Turn off the loft?"}
+
+      assert hears.({:says, ""}, %{heard: []}) == {:says, "Lamp on. It is dry."}
+    end
+
     test "failure: with a name that no timer has, Claude goes on", %{rooms: rooms} do
       not_there = timer({:not_there, [@pasta]})
       refute Aloud.knows?(elem(not_there, 1))

@@ -11,7 +11,7 @@ defmodule Orac.Chat.Aloud do
     `"Lights off in Kitchen and Loft."`, or when it went to another room and the house has more than one with that name.
   """
 
-  alias Orac.Chat.{AlarmWords, Call, Prompt, TimerWords, Words}
+  alias Orac.Chat.{AlarmWords, Call, Prompt, TimerWords, Turn, Words}
   alias Orac.House.{Key, Room}
 
   @typedoc """
@@ -53,6 +53,29 @@ defmodule Orac.Chat.Aloud do
   @spec asks?(Prompt.outcome()) :: boolean()
   def asks?({kind, result}) when kind in [:timer, :alarm], do: which?(result)
   def asks?(_outcome), do: false
+
+  @doc """
+  All that a person who listens hears at once: first the sentences of the app (`by_the_app`), then what Claude says, and then `words`, eg
+  the trouble or what the web says.
+
+  A question comes last, because the puck listens after it (`:asks`). The next sentence of the person can be a yes or a no to a question in
+  `words`, so that one is the last of all. The others are still open then, and the person hears them once more at the end.
+  """
+  @spec answer(said, by_the_app :: [String.t()], Turn.t()) :: said
+        when said: {:says | :asks, words :: String.t()}
+  def answer({kind, words}, by_the_app, turn) do
+    {kind, words} = with_questions(kind, words, turn)
+    {kind, (by_the_app ++ [turn.text | words]) |> Enum.reject(&(&1 == "")) |> Enum.join(" ")}
+  end
+
+  defp with_questions(:asks, words, turn), do: {:asks, questions(turn.did) ++ [words]}
+
+  defp with_questions(kind, words, turn) do
+    case questions(turn.heard ++ turn.did) do
+      [] -> {kind, [words]}
+      questions -> {:asks, [words | questions]}
+    end
+  end
 
   @doc """
   Whether one of these things has not said yet that it is on or off. Only then Orac knows whether the push worked, and until
