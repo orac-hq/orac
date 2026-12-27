@@ -990,7 +990,7 @@ defmodule Orac.Chat.Server do
          %{step: {:home_assistant, %{instead: instead, call: call}}, turn: turn} = state,
          {:alarm, result} = outcome
        ) do
-    rung? = has_rung?(result)
+    rung? = Alarms.about_a_ring?(result)
     did = if rung?, do: turn.did ++ [{call, outcome}], else: turn.did
 
     state =
@@ -1015,14 +1015,6 @@ defmodule Orac.Chat.Server do
 
   defp home_assistant_says(%{step: {:home_assistant, %{call: call}}} = state, outcome),
     do: state |> stop_time(:home_assistant) |> show_change(outcome) |> done(call, outcome)
-
-  # When no alarm has just rung, the words were for something else. And with no Claude, nobody can hear the answer to a question.
-  defp has_rung?(:none), do: false
-  defp has_rung?({:error, :nothing_rang}), do: false
-  defp has_rung?({:which_room, _names}), do: false
-  defp has_rung?({:elsewhere, _alarms, _wish}), do: false
-  defp has_rung?({nothing, _alarms}) when nothing in [:nothing_rings, :not_there], do: false
-  defp has_rung?(_an_alarm_rang), do: true
 
   # What came on the list has a line, and so has what went off it.
   defp show_change(state, {:listed, change}) do

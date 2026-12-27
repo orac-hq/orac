@@ -256,6 +256,23 @@ defmodule Orac.Alarms do
   def no_answer(%{do: what}) when what in [:set, :snooze], do: {:error, :perhaps_not_set}
   def no_answer(_a_change), do: {:error, :perhaps_not_changed}
 
+  @doc """
+  Whether this result of a `:snooze` or a `:stop` is about an alarm that has rung, for somebody who hears only the app and no Claude.
+
+  When no alarm has just rung, their words were for something else. A question of the app is not about one either, because nobody would hear
+  the answer. A trouble is. Else they think that the alarm rings again.
+  """
+  @spec about_a_ring?(result()) :: boolean()
+  def about_a_ring?(:none), do: false
+  def about_a_ring?({:error, :nothing_rang}), do: false
+  def about_a_ring?({:elsewhere, _alarms, _wish}), do: false
+
+  def about_a_ring?({what, _alarms_or_names})
+      when what in [:nothing_rings, :not_there, :which_room],
+      do: false
+
+  def about_a_ring?(_result), do: true
+
   # A clock that is hours away from the one on the wall wakes nobody at seven.
   defp do_it(%{do: what}, %{clock?: false}) when what in [:set, :change], do: {:error, :no_clock}
 

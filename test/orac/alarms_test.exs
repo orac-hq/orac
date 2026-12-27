@@ -2911,6 +2911,30 @@ defmodule Orac.AlarmsTest do
     assert Alarms.no_answer(%{do: :cancel}) == {:error, :perhaps_not_changed}
   end
 
+  test "invariant: a trouble is about a ring too, but a question is not, and neither is a time with no ring" do
+    alarms = [:some_alarm]
+
+    about_one = [
+      {:snoozed, 600, nil, []},
+      {:stopped, true, nil},
+      {:rings_on, "Loft", nil},
+      {:perhaps_rings, "Loft", nil, alarms},
+      {:error, :perhaps_not_set},
+      {:error, :perhaps_not_changed}
+    ]
+
+    about_none = [
+      :none,
+      {:nothing_rings, alarms},
+      {:not_there, alarms},
+      {:error, :nothing_rang},
+      {:which_room, ["Loft", "Kitchen"]},
+      {:elsewhere, alarms, :the_wish}
+    ]
+
+    assert Enum.filter(about_one ++ about_none, &Alarms.about_a_ring?/1) == about_one
+  end
+
   # It was for seven in the morning, and now it is nine.
   describe "one that never rang" do
     @describetag :capture_log
