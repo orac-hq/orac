@@ -22,8 +22,11 @@ defmodule Orac.TestTimers do
     }
   end
 
-  @doc "The fields of an intent, with the name as it goes out. `inspect/1` does not show that one."
+  @doc """
+  The fields of an intent, with the name in the open. It goes out hidden, because the detailed log shows the fields with
+  `inspect/1`. A name that is not hidden ends the test.
+  """
   @spec fields(map()) :: map()
   def fields(%{name: %TypedText{text: name}} = fields), do: %{fields | name: name}
-  def fields(fields), do: fields
+  def fields(fields) when not is_map_key(fields, :name), do: fields
 end
