@@ -22,6 +22,7 @@ defmodule Orac.Files.SourceTest do
   test "success: an id has none of the folders that Orac keeps for itself" do
     paths = [
       "home/Activities/good-night.activity",
+      "home/activities/off.activity",
       "home/anywhere/blankets.device",
       "home/anywhere/blankets.orac",
       "home/loft/activities/watch-tv.activity",
@@ -31,6 +32,7 @@ defmodule Orac.Files.SourceTest do
     assert all(paths) ==
              {[
                 activity: "home/good-night",
+                activity: "home/off",
                 device: "home/blankets",
                 panel: "home/blankets",
                 activity: "home/loft/watch-tv",

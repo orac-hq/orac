@@ -1046,7 +1046,8 @@ defmodule Orac.Chat.CallTest do
           "home/loft/activities/leave.activity" => steps.(["loft: Off", "lamp: Off"]),
           "home/loft/activities/lamp-off.activity" => "name: Off\n" <> steps.(["lamp: Off"]),
           "home/activities/good-night.activity" => steps.(["loft: Off", "attic: Off"]),
-          "home/activities/dark.activity" => steps.(["loft/lights: Off"])
+          "home/activities/dark.activity" => steps.(["loft/lights: Off"]),
+          "home/activities/off.activity" => steps.(["loft/tv: Off"])
         })
 
       state =
@@ -1080,7 +1081,8 @@ defmodule Orac.Chat.CallTest do
 
     # The chat puts several Offs of rooms into one question. A file can also call an activity `Off`.
     test "invariant: none of them is the Off of a room", %{rooms: rooms} do
-      for tile <- ["home/good-night", "home/loft/leave", "home/loft/lamp-off", "home/dark"],
+      for tile <-
+            ["home/good-night", "home/loft/leave", "home/loft/lamp-off", "home/dark", "home/off"],
           do: assert({tile, Call.room_off?(activity(tile, rooms))} == {tile, false})
 
       assert Call.room_off?(activity("home/loft/off", rooms))

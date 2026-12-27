@@ -381,7 +381,7 @@ defmodule Orac.Editor do
     id = place <> "/" <> slug
     taken? = id in Source.taken(files) or id in rooms or slug == Path.basename(place)
 
-    with :ok <- check_name(slug),
+    with :ok <- check_name(slug, place),
          {:ok, folder} <- folder(place, sources),
          :ok <- if(taken?, do: {:error, :exists}, else: :ok) do
       {of, ending} =
@@ -391,12 +391,13 @@ defmodule Orac.Editor do
     end
   end
 
-  defp check_name(""), do: {:error, "Give it a name with letters."}
+  defp check_name("", _place), do: {:error, "Give it a name with letters."}
 
-  defp check_name("off"),
-    do: {:error, "Off is the tile that turns the room off. Give it another name."}
-
-  defp check_name(_slug), do: :ok
+  defp check_name(slug, place) do
+    if "#{place}/#{slug}" == Word.off(place),
+      do: {:error, "Off is the tile that turns the room off. Give it another name."},
+      else: :ok
+  end
 
   # The folder of the room or the house with this id, as a person has written it.
   defp folder(id, sources) do

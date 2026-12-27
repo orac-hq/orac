@@ -201,6 +201,7 @@ defmodule Orac.EditorTest do
           {{:group, "home/loft", "Reading"}, "home/Loft/reading.device"},
           {{:group, "home", "Lamps"}, "home/anywhere/lamps.device"},
           {{:activity, "home/loft", "Watch TV"}, "home/Loft/activities/watch-tv.activity"},
+          {{:activity, "home", "Off"}, "home/activities/off.activity"},
           {{:camera, "home/loft", "Front Door"}, "home/Loft/front-door.device"},
           {{:panel, "home/loft/lamp"}, "home/Loft/lamp.orac"},
           {{:panel, "home/loft"}, "home/Loft/Loft.orac"},
