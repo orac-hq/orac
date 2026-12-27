@@ -382,27 +382,28 @@ final class Pages: NSObject {
 }
 
 extension Pages: WKNavigationDelegate {
-  /// The app shows the pages of the house, and nothing else. When a person
-  /// pushes something that leads to another place, that opens in the browser, eg
-  /// the page where they sign in to Home Assistant. Only the link that makes this
-  /// phone a trusted one stays in the app.
   func webView(
     _ view: WKWebView, decidePolicyFor action: WKNavigationAction
   ) async -> WKNavigationActionPolicy {
-    let isLink = action.navigationType == .linkActivated
-    if isLink, let link = action.request.url.flatMap(TrustLink.init) { follow(link) }
-    guard let url = action.request.url, let place = Origin(url) else { return .cancel }
-    if let frame = action.targetFrame, let address, place == address.origin {
-      if !frame.isMainFrame { return .allow }
-      let there = await whoAnswers(at: address)
-      // The person can have gone to another house meanwhile.
-      guard view == shown, address == self.address else { return .cancel }
-      if let there, there == id { return .allow }
-      askLater()
-      return .cancel
+    switch Lead(action, home: address?.origin) {
+    case .page: return await houseAnswers(for: view) ? .allow : .cancel
+    case .part: return .allow
+    case .trust(let link): follow(link)
+    case .browser(let url): openInBrowser(url)
+    case .nowhere: break
     }
-    if isLink || action.navigationType == .formSubmitted { openInBrowser(url) }
     return .cancel
+  }
+
+  /// A house that does not answer is silent from now on.
+  private func houseAnswers(for view: WKWebView) async -> Bool {
+    guard let address else { return false }
+    let there = await whoAnswers(at: address)
+    // The person can have gone to another house meanwhile.
+    guard view == shown, address == self.address else { return false }
+    if let there, there == id { return true }
+    askLater()
+    return false
   }
 
   func webView(
@@ -494,6 +495,19 @@ extension WKWebsiteDataStore {
     let hash = SHA256.hash(data: Data(house.utf8))
     return WKWebsiteDataStore(
       forIdentifier: UUID(uuid: hash.withUnsafeBytes { $0.loadUnaligned(as: uuid_t.self) }))
+  }
+}
+
+extension Lead {
+  @MainActor fileprivate init(_ action: WKNavigationAction, home: Origin?) {
+    let cause: Cause =
+      switch action.navigationType {
+      case .linkActivated: .link
+      case .formSubmitted: .form
+      default: .itself
+      }
+    let frame = action.targetFrame.map { $0.isMainFrame ? Frame.whole : .part }
+    self.init(to: action.request.url, by: cause, in: frame, home: home)
   }
 }
 
