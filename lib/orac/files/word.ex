@@ -36,6 +36,18 @@ defmodule Orac.Files.Word do
     |> String.trim("-")
   end
 
+  @doc """
+  What counts of a name when Orac looks for the thing that has it: only letters and digits, as in `slug/1`. So `Den 1` is
+  `Den-1`. But a name can have none, eg a picture of a sofa, and then all of it counts.
+  """
+  @spec signs(String.t()) :: String.t()
+  def signs(name) do
+    case slug(name) do
+      "" -> plain(name)
+      slug -> slug
+    end
+  end
+
   @doc "The name of a file as a person reads it, eg `\"Watch Apple TV\"` for `\"watch-apple-tv\"`."
   @spec title(String.t()) :: String.t()
   def title(name) do

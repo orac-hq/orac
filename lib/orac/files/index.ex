@@ -34,7 +34,7 @@ defmodule Orac.Files.Index do
 
     by_name =
       for near <- [folder, location],
-          do: &(&1.folder == near and Word.slug(&1.name) == Word.slug(text))
+          do: &(&1.folder == near and Word.signs(&1.name) == Word.signs(text))
 
     case Enum.find_value(by_path ++ by_name, &Enum.find(things, &1)) do
       nil -> {:error, Fix.is_it("there is no #{text} here", text, near(things, text, folder))}

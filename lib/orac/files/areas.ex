@@ -32,11 +32,11 @@ defmodule Orac.Files.Areas do
   def find(_word, nil), do: nil
 
   def find(word, areas) do
-    plain = plain(word)
+    signs = Word.signs(word)
 
     # Two names can differ in a sign alone, eg `Den 1` and `Den-1`.
-    Enum.find(areas, &(&1.name == word)) || Enum.find(areas, &(plain(&1.name) == plain)) ||
-      Enum.find(areas, &(plain(&1.id) == plain))
+    Enum.find(areas, &(&1.name == word)) || Enum.find(areas, &(Word.signs(&1.name) == signs)) ||
+      Enum.find(areas, &(Word.signs(&1.id) == signs))
   end
 
   @doc """
@@ -49,15 +49,7 @@ defmodule Orac.Files.Areas do
       Enum.find(areas, &(letters(&1.name) == letters(name)))
   end
 
-  defp letters(name), do: name |> plain() |> String.replace(["-", " "], "")
-
-  # As with the name of a folder, only letters and digits count. A name can also have none, eg a picture of a sofa.
-  defp plain(word) do
-    case Word.slug(word) do
-      "" -> Word.plain(word)
-      slug -> slug
-    end
-  end
+  defp letters(name), do: name |> Word.signs() |> String.replace(["-", " "], "")
 
   @doc """
   What is wrong with the area of this line, when Home Assistant does not have it. `taken` are the areas that the rooms of the
@@ -86,9 +78,9 @@ defmodule Orac.Files.Areas do
     ways = [
       {said, &(find(&1.area, areas) == &2)},
       {others, &(&2.id in &1.before)},
-      {others, &(plain(&1.name) == plain(&2.name))},
-      {others, &(plain(&1.name) == plain(&2.id))},
-      {others, &(&1.called != nil and plain(&1.called) == plain(&2.name))},
+      {others, &(Word.signs(&1.name) == Word.signs(&2.name))},
+      {others, &(Word.signs(&1.name) == Word.signs(&2.id))},
+      {others, &(&1.called != nil and Word.signs(&1.called) == Word.signs(&2.name))},
       {fullest_first, &(Enum.uniq(&1.things) == [&2.id])}
     ]
 

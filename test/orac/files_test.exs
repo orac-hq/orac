@@ -495,6 +495,17 @@ defmodule Orac.FilesTest do
                [{"home/blankets", :power_off}, {"home/outside-lights", :power_on}]
     end
 
+    test "success: a step can name a thing that has only a picture for its name" do
+      files = %{
+        "home/loft/sofa.device" => "type: light\nentity: light.sofa\nname: 🛋\n",
+        "home/loft/tree.device" => "type: light\nentity: light.tree\nname: 🎄\n",
+        "home/loft/activities/evening.activity" => "start:\n  - 🎄: On\n"
+      }
+
+      assert %{messages: [], things: %{"home/loft/evening" => evening}} = read(files)
+      assert [%{thing: "home/loft/tree", key: :power_on}] = evening.start
+    end
+
     test "success: a player brings its own, and needs no file for it", %{things: things} do
       assert %Activity{name: "Watch Roku", remote: "home/bedroom/roku", start: []} =
                things["home/bedroom/watch-roku"]
