@@ -237,10 +237,11 @@ export default {
   },
 
   // A person tried a part that does nothing now. Some pages have a card that says why, eg while nothing runs in a room or
-  // while something is away (OracWeb.Screens). Its sign knocks twice. An open question comes first.
+  // while something is away (OracWeb.Screens). Its sign knocks twice. An open question comes first. So does the line that lies
+  // over a page without the app: a push there is for a part below it, and the card would give another reason.
   point() {
     const why = document.querySelector("[data-why]")
-    if (why && !document.querySelector(".ask")) this.showCard(why.id)
+    if (why && !document.querySelector(".ask, #lost:not([hidden])")) this.showCard(why.id)
   },
 
   // The app shows a card too, eg when a device did not take a key (OracWeb.Screens.not_taken). By the time
