@@ -115,7 +115,7 @@ defmodule Orac.Chat.Order do
   defp ordered?(orders, %{act: :press, keys: keys, device: device, room: room}) do
     case device || room.remote do
       nil -> false
-      %{state: state} = thing -> Enum.all?(keys, &goes?(orders, thing, its_way(&1, state)))
+      thing -> Enum.all?(keys, &goes?(orders, thing, its_way(&1, thing)))
     end
   end
 
@@ -132,10 +132,14 @@ defmodule Orac.Chat.Order do
     thing.id in ids or (match?(%{members: [_ | _]}, thing) and thing.members -- ids == [])
   end
 
-  # One key can be for on and off.
-  defp its_way(:power, :off), do: :power_on
-  defp its_way(key, _state) when key in [:power, :sleep], do: :power_off
-  defp its_way(key, _state), do: key
+  # One key can be for on and off. While nobody knows what it does, it counts as an Off.
+  defp its_way(key, thing) do
+    case Key.way(key, thing) do
+      nil -> key
+      :on -> :power_on
+      _off_or_either -> :power_off
+    end
+  end
 
   # A new line has no word that the person has not said. The line for "the eggs" can have more, eg "A dozen eggs". Numbers do not count,
   # so "six eggs" can come as "6 eggs".

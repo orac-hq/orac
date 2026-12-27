@@ -50,7 +50,7 @@ defmodule OracWeb.Question do
   def new({:push, place} = about, rooms) do
     case Tiles.at(rooms, place) do
       %Tiles{thing: %Device{push: :asks} = device} ->
-        turn(about, way(:power, device), device.name, device.off?)
+        of_key(about, :power, device, device.name)
 
       %Tiles{thing: %Tile{asks?: true} = tile, state: state, of: {room_id, _id}} ->
         of_tile(about, tile, Enum.find(rooms, &(&1.id == room_id)), state == :on)
@@ -63,10 +63,7 @@ defmodule OracWeb.Question do
   def new({:key, target, key} = about, rooms) do
     with {name, %{asks: asks} = thing} <- find(rooms, target),
          true <- key in asks do
-      case way(key, thing) do
-        nil -> other(about, "#{name}: #{thing.words[key] || Key.label(key)}", thing.id)
-        way -> turn(about, way, name, match?(%Device{off?: true}, thing))
-      end
+      of_key(about, key, thing, name)
     else
       _it_asks_nobody_or_is_gone -> nil
     end
@@ -92,6 +89,16 @@ defmodule OracWeb.Question do
   def answers(:on, true, _several?), do: {"No, leave it off", "Yes, turn it on"}
   def answers(:on, false, _several?), do: {"No", "Yes, turn it on"}
   def answers(nil, _off?, _several?), do: {"No", "Yes"}
+
+  defp of_key(about, key, thing, name) do
+    case Key.way(key, thing) do
+      way when way in [:on, :off] ->
+        turn(about, way, name, match?(%Device{off?: true}, thing))
+
+      _nobody_knows_or_another_key ->
+        other(about, "#{name}: #{thing.words[key] || Key.label(key)}", thing.id)
+    end
+  end
 
   # An activity can turn more off than its own room. Then the question has all these names.
   defp of_tile(about, %{turns_off?: true, goes_off: []}, room, on?),
@@ -124,15 +131,4 @@ defmodule OracWeb.Question do
     with %Room{name: name, remote: %Remote{} = remote} <- Enum.find(rooms, &(&1.id == room_id)),
          do: {name, remote}
   end
-
-  # One key for on and off. Nobody knows what it does to a TV behind a hub. When the last push of a lamp failed, its state
-  # does not say whether it is on, but its Off asks only while it is.
-  defp way(:power, %Device{off?: true}), do: :on
-
-  defp way(:power, %Device{push: push, asks: asks}) when push != :opens,
-    do: if(:power_off in asks, do: :off, else: :on)
-
-  defp way(:power_on, _thing), do: :on
-  defp way(key, _thing) when key in [:power_off, :sleep], do: :off
-  defp way(_another_key, _thing), do: nil
 end

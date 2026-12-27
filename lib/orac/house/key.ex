@@ -157,6 +157,17 @@ defmodule Orac.House.Key do
   def turns_off?(key), do: key in @turns_off
 
   @doc """
+  How a press of this key turns a device, or what runs in a room: `:on` or `:off`. It is `:either` for the one key for on and off
+  while nobody knows what it does, and `nil` for a key that does something else.
+  """
+  @spec way(t() | String.t(), House.Device.t() | House.Remote.t() | nil) ::
+          :on | :off | :either | nil
+  def way(:power_on, _thing), do: :on
+  def way(:power, %{turns: way}) when way != nil, do: way
+  def way(:power, _nobody_knows), do: :either
+  def way(key, _thing), do: if(turns_off?(key), do: :off)
+
+  @doc """
   Whether something can go on, get warmer or move with a press of this key. `state` is the one of its device. A key that only a file has
   can do anything, so it counts. Any other key can still wake a player, and `starts` in `Orac.House.Device` says that.
   """

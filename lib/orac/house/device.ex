@@ -33,6 +33,8 @@ defmodule Orac.House.Device do
     thing that goes on and off, `Orac.House.Key.starts?/2` says it.
   - `off?`: whether the app knows that it is off. It never knows that of a device that only a hub reaches,
     so there this is always `false`.
+  - `turns`: what the one key for on and off does to it now, `:on` or `:off`. It is `nil` when nobody knows, eg for a TV that does
+    not say that it is off. `Orac.House.Key.way/2` says it for each key.
   - `volume`: the level that its volume keys change, as in `Orac.House.Room`.
   - `plays`: `:playing` while it plays something that a key here can pause or stop, `:paused` while a key can go on with it,
     or `nil`.
@@ -59,6 +61,7 @@ defmodule Orac.House.Device do
     :has,
     :keys,
     :off?,
+    :turns,
     :volume,
     :plays,
     :playing,
@@ -91,6 +94,7 @@ defmodule Orac.House.Device do
           voice_asks: [Key.t() | String.t()],
           starts: [Key.t() | String.t()],
           off?: boolean(),
+          turns: :on | :off | nil,
           volume: Room.volume() | nil,
           plays: :playing | :paused | nil,
           playing: Playing.t() | nil,

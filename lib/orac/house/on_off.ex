@@ -278,6 +278,7 @@ defmodule Orac.House.OnOff do
       claude_asks: asks,
       voice_asks: Enum.filter(has -- asks, &voice_asks?(thing, &1, known)),
       off?: state == :off,
+      turns: if(state != :no_answer and not opens?, do: turns(thing, known)),
       volume: nil,
       panel: panel(thing, has, words, opens?),
       words: words,
@@ -287,6 +288,8 @@ defmodule Orac.House.OnOff do
       off_at: off_at(thing, known)
     }
   end
+
+  defp turns(thing, known), do: if(goes_on?(thing, known), do: :on, else: :off)
 
   defp what_a_push_does(thing, known) do
     cond do

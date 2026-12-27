@@ -292,8 +292,8 @@ defmodule Orac.Chat.Call do
 
   def way_in_question(call), do: way(call)
 
-  defp turns_on?(%{act: :press, keys: keys, device: %{state: state}}),
-    do: :power_on in keys or (:power in keys and state == :off)
+  defp turns_on?(%{act: :press, keys: keys, device: %{} = device}),
+    do: Enum.any?(keys, &(Key.way(&1, device) == :on))
 
   defp turns_on?(_call), do: false
 
@@ -303,8 +303,8 @@ defmodule Orac.Chat.Call do
   defp turns_off?(%{act: :press, keys: keys, device: device, room: room}),
     do: Enum.any?(keys, &turns_off?(&1, device || room.remote))
 
-  defp turns_off?(:power, %{state: :off}), do: false
-  defp turns_off?(key, _what) when is_atom(key), do: Key.turns_off?(key)
+  # While nobody knows what the one key for on and off does, it counts as an Off.
+  defp turns_off?(key, thing) when is_atom(key), do: Key.way(key, thing) in [:off, :either]
 
   # Only its command says it of a key that the files alone have. What a file asks for by name can be anything.
   defp turns_off?(key, %{asks: asks, claude_asks: claude_asks}),
@@ -717,8 +717,8 @@ defmodule Orac.Chat.Call do
 
   # The one key for on and off gets its way here, before anybody asks about it. Later it could go the other way, because the thing can
   # change before the "yes" of the person, or by a key in front of this one.
-  defp one_way(:power, %{state: state, has: has}) do
-    way = if state == :off, do: :power_on, else: :power_off
+  defp one_way(:power, %{has: has} = device) do
+    way = if Key.way(:power, device) == :on, do: :power_on, else: :power_off
     if way in has, do: way, else: :power
   end
 

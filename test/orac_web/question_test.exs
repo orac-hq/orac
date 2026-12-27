@@ -10,24 +10,27 @@ defmodule OracWeb.QuestionTest do
   describe "a push" do
     test "success: a freezer that is on asks before it goes off" do
       assert %{text: "Turn off Freezer?", answers: @leave_on, yes?: false} =
-               push(thing(state: :on, push: :asks, asks: [:power, :power_off]))
+               push(thing(state: :on, turns: :off, push: :asks, asks: [:power, :power_off]))
     end
 
     test "success: a heater that is off asks before it goes on" do
-      assert %{text: "Turn on Freezer?", answers: @leave_off} =
-               push(thing(state: :off, off?: true, push: :asks, asks: [:power, :power_on]))
+      heater =
+        thing(state: :off, off?: true, turns: :on, push: :asks, asks: [:power, :power_on])
+
+      assert %{text: "Turn on Freezer?", answers: @leave_off} = push(heater)
     end
 
     # Both ways ask. In a group with one thing on and one off, a push turns it off, and its On asks too.
     test "invariant: the question says what the push does, also when the thing is on in part" do
       asks = [:power, :power_on, :power_off]
-      assert %{text: "Turn off Freezer?"} = push(thing(state: :on, push: :asks, asks: asks))
+      in_part = thing(state: :on, turns: :off, push: :asks, asks: asks)
+      assert %{text: "Turn off Freezer?"} = push(in_part)
     end
 
     test "success: after a push that failed, the question is still right" do
-      failed = &push(thing(state: :failed, push: :asks, asks: [:power, &1]))
-      assert %{text: "Turn off Freezer?", answers: @leave_on} = failed.(:power_off)
-      assert %{text: "Turn on Freezer?", answers: {"No", "Yes, turn it on"}} = failed.(:power_on)
+      failed = &push(thing(state: :failed, turns: &1, push: :asks, asks: [:power]))
+      assert %{text: "Turn off Freezer?", answers: @leave_on} = failed.(:off)
+      assert %{text: "Turn on Freezer?", answers: {"No", "Yes, turn it on"}} = failed.(:on)
     end
 
     test "success: the tile that turns a room off names the room" do
@@ -80,7 +83,7 @@ defmodule OracWeb.QuestionTest do
     test "invariant: where nobody knows what a key does, the question has the word on the key" do
       tv = thing(asks: [:power])
       assert %{text: "Freezer: Power?", answers: {"No", "Yes"}} = key(tv, :power)
-      assert %{text: "Turn on Freezer?"} = key(%{tv | off?: true}, :power)
+      assert %{text: "Turn on Freezer?"} = key(%{tv | off?: true, turns: :on}, :power)
     end
 
     test "success: any other key asks by its word, and a file can have a word of its own for it" do

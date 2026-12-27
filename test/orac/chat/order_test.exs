@@ -132,6 +132,23 @@ defmodule Orac.Chat.OrderTest do
             )
     end
 
+    # A TV can only say that it is off. While it does not, its one key counts as an Off.
+    test "success: the one key of a TV goes that way too" do
+      hub = "hub: remote.barn\nhub name: TV\nwithout: On, Off, Sleep"
+      files = %{"home/The Barn/tv.device" => "type: tv\nentity: media_player.tv\n" <> hub}
+
+      for {text, on_or_off, goes} <- [
+            {"Turn on the TV", "off", ["barn/tv power"]},
+            {"Turn off the TV", "off", []},
+            {"Turn on the TV", "on", []},
+            {"Turn off the TV", "on", ["barn/tv power"]}
+          ],
+          do:
+            assert(
+              {text, on_or_off, goes(text, rooms(files, on_or_off))} == {text, on_or_off, goes}
+            )
+    end
+
     test "success: people say it in many ways", %{off: rooms} do
       for text <- [
             "Turn on the reading lamp",

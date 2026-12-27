@@ -38,11 +38,11 @@ defmodule Orac.House.ApplianceTest do
             {:apple_tv, "home/the-snug/apple-tv", ["off"], ["idle", "playing", "unavailable"]},
             {:roku, "home/the-snug/roku", ["off"], ["idle", "on", "unavailable"]}
           ],
-          {states, off?} <- [{off, true}, {not_known, false}],
+          {states, off?, turns} <- [{off, true, :on}, {not_known, false, nil}],
           state <- states do
         room = State.room(heard([{kind, state}]), snug([kind]))
         assert [%{id: ^id} = device] = room.devices
-        assert {id, state, device.off?} == {id, state, off?}
+        assert {id, state, device.off?, device.turns} == {id, state, off?, turns}
       end
     end
 

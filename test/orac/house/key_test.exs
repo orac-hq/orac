@@ -3,7 +3,21 @@ defmodule Orac.House.KeyTest do
 
   use ExUnit.Case, async: true
 
-  alias Orac.House.Key
+  alias Orac.House.{Device, Key}
+
+  test "success: a key says how it turns a thing, and the one key for on and off says what the thing does" do
+    for {key, turns, way} <- [
+          {:power_on, nil, :on},
+          {:power_off, :on, :off},
+          {:sleep, nil, :off},
+          {:power, :on, :on},
+          {:power, :off, :off},
+          {:power, nil, :either},
+          {:mute, :on, nil},
+          {"Shuffle", :on, nil}
+        ],
+        do: assert({key, turns, Key.way(key, struct(Device, turns: turns))} == {key, turns, way})
+  end
 
   test "success: power, a level and a colour start something that is off or that does not say how it is" do
     for key <- [:power, :brightness_up, :colour_red, :speed_up],

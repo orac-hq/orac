@@ -56,6 +56,25 @@ defmodule Orac.House.OnOffTest do
       assert device(turns(failed, "light.barn_ceiling"), @ceiling).state == :on
     end
 
+    # So a question can say it first.
+    test "invariant: a light says what the next push does, also while one is on its way and after one failed" do
+      off = barn_with()
+      on = barn_with(%{"light.barn_ceiling" => %{}})
+      failed = &give_up(push(&1, @ceiling), "light.barn_ceiling")
+
+      for {state, way} <- [
+            {off, :on},
+            {on, :off},
+            {push(off, @ceiling), :on},
+            {push(on, @ceiling), :off},
+            {failed.(off), :on},
+            {failed.(on), :off}
+          ] do
+        assert device(state, @ceiling).turns == way
+        assert sent(state, @ceiling) == [{"light.barn_ceiling", "turn_#{way}", %{}}]
+      end
+    end
+
     test "failure: when Home Assistant refuses it, the tile says so at once" do
       {:ok, [action], pushed} = State.push(barn_with(), plan(), @coffee)
       assert device(State.refuse(pushed, action) |> elem(1), @coffee).state == :failed
@@ -76,7 +95,7 @@ defmodule Orac.House.OnOffTest do
 
     test "failure: a light with no power does not answer, and the others go on" do
       state = hear(barn_with(), "light.barn_ceiling", away())
-      assert %{state: :no_answer, off?: false, keys: []} = device(state, @ceiling)
+      assert %{state: :no_answer, off?: false, turns: nil, keys: []} = device(state, @ceiling)
       assert State.push(state, plan(), @ceiling) == {:error, :no_answer}
       assert State.key(state, plan(), @ceiling, :power_on) == {:error, :no_answer}
       assert device(state, @stairs).state == :off
@@ -124,7 +143,7 @@ defmodule Orac.House.OnOffTest do
       guess = %{state: "on", attributes: %{"assumed_state" => true}}
       state = hear(barn_with(), "switch.barn_coffee_machine", guess)
 
-      assert %{state: nil, push: :opens, off?: false, has: has, keys: has} =
+      assert %{state: nil, push: :opens, off?: false, turns: nil, has: has, keys: has} =
                device = device(state, @coffee)
 
       assert has == [:power_on, :power_off]
@@ -468,7 +487,7 @@ defmodule Orac.House.OnOffTest do
              ]
 
       one_on = barn_with(%{"switch.barn_coffee_machine" => %{}})
-      assert device(one_on, @evening).state == :on
+      assert %{state: :on, turns: :off} = device(one_on, @evening)
       assert sent(one_on, @evening) == [{"switch.barn_coffee_machine", "turn_off", %{}}]
     end
 

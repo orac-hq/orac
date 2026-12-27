@@ -1850,6 +1850,7 @@ defmodule Orac.House.State do
   defp device(state, plan, controls) do
     {asks, claude_asks} = both_ask(state, plan, controls)
     keys = working(state, plan, controls)
+    off? = controls.asleep != [] and Enum.all?(controls.asleep, &holds?(state, &1))
 
     %Device{
       id: controls.id,
@@ -1861,7 +1862,8 @@ defmodule Orac.House.State do
       asks: asks,
       claude_asks: claude_asks,
       starts: starts(state, controls, keys),
-      off?: controls.asleep != [] and Enum.all?(controls.asleep, &holds?(state, &1)),
+      off?: off?,
+      turns: if(off?, do: :on),
       volume: volume(state, plan, controls.level),
       plays: plays(state, controls.player, keys),
       playing: playing(state, controls.player),

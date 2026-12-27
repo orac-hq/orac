@@ -1296,6 +1296,20 @@ defmodule Orac.Chat.CallTest do
       assert "reading-lamp" |> press_device("power", rooms) |> Call.way() == :on
     end
 
+    # A TV can say that it is off. While it does not, that key counts as an Off.
+    test "success: the one key of a TV turns it on while it says that it is off" do
+      tv =
+        "type: tv\nhub: remote.barn\nhub name: TV\nentity: media_player.tv\nwithout: On, Off"
+
+      [barn] = plans(%{"home/barn/box.device" => tv})
+
+      for {says, way} <- [{"off", :on}, {"on", :off}] do
+        tv = {"media_player.tv", %{state: says, attributes: %{}}}
+        room = room([{"remote.barn", hub_report("PowerOff")}, tv], barn)
+        assert {says, ["power"] |> press([room]) |> Call.way_in_question()} == {says, way}
+      end
+    end
+
     test "success: it knows which of them is off now, and not only at the time of the call" do
       {off, state} = barn_with(%{})
 
