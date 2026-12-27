@@ -12,7 +12,10 @@ final class SiriTests: MadeUpHouseTests {
     .json(#"{"id": "x", "name": "x", "is": [], "says": "\#(words)"\#(more)}"#)
   }
 
-  private func asks(_ question: String) -> MadeUpOrac.Answer { said(question, #", "asks": true"#) }
+  /// With a question, Orac also says the state of the thing now.
+  private func asks(_ question: String, state: String = "on") -> MadeUpOrac.Answer {
+    said(question, #", "asks": true, "state": "\#(state)""#)
+  }
 
   /// A push that ends in trouble, and never with a question.
   private func trouble(_ name: String, _ turn: Key.Turn?) async throws -> Siri.Trouble? {
@@ -51,6 +54,18 @@ final class SiriTests: MadeUpHouseTests {
     XCTAssertEqual(questions, ["Turn off The Den?"])
     let push = ["house": "home", "id": "home/den/off", "by": "siri"]
     XCTAssertEqual(try orac.pushes, [push, push.merging(["yes": "Turn off The Den?"]) { $1 }])
+  }
+
+  /// A thing keeps the state of a push that failed until the next one.
+  func testSiriAsksAlsoAfterAPushThatFailed() async throws {
+    let orac = try await opened("home")
+    for state in ["failed", "no_answer"] {
+      orac.answer("/app/push", asks("Turn off The Den?", state: state))
+      let words = try await siri.push(try await key("Off"), nil) { _ in
+        orac.answer("/app/push", said("The Den off."))
+      }
+      XCTAssertEqual(words, "The Den off.")
+    }
   }
 
   func testAfterANoNothingMoreGoesOut() async throws {

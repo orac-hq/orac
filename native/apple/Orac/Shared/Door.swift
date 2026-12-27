@@ -17,12 +17,12 @@ enum Door {
   }
 
   /// What Siri says of a push.
-  struct Words: Equatable {
-    let words: String
+  enum Words: Equatable {
+    case done(String)
     /// A person has to say yes first. Nothing has happened yet.
-    let isQuestion: Bool
+    case asks(String)
     /// The thing did not do it.
-    let hasFailed: Bool
+    case failed(String)
   }
 
   static func look(at address: Address, by line: URLSession) async -> Sight? {
@@ -51,8 +51,10 @@ enum Door {
     let siri = ["by": "siri", "yes": yes]
     let said: Said.Thing? = await push(key.path, of: key.house, turn, siri, at: address)
     guard let said, let words = said.says else { return nil }
-    let hasFailed = said.now == .failed || said.now == .noAnswer
-    return Words(words: words, isQuestion: said.asks == true, hasFailed: hasFailed)
+    // With a question comes the state of the thing now. That can still be "failed", from
+    // the push before.
+    if said.asks == true { return .asks(words) }
+    return said.now == .failed || said.now == .noAnswer ? .failed(words) : .done(words)
   }
 
   /// What a house says when a person wants something for which their phone has to

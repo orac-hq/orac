@@ -35,12 +35,14 @@ final class Siri {
   ) async throws -> String {
     var yes: String?
     while true {
-      let answer = await ring.ask(key) { await Door.push(key, turn, saidYesTo: yes, at: $0) }
-      guard let answer else { throw Trouble(words: Silence.down.words) }
-      if answer.hasFailed { throw Trouble(words: answer.words) }
-      guard answer.isQuestion else { return answer.words }
-      try await ask(answer.words)
-      yes = answer.words
+      switch await ring.ask(key, { await Door.push(key, turn, saidYesTo: yes, at: $0) }) {
+      case .done(let words): return words
+      case .asks(let question):
+        try await ask(question)
+        yes = question
+      case .failed(let words): throw Trouble(words: words)
+      case nil: throw Trouble(words: Silence.down.words)
+      }
     }
   }
 
