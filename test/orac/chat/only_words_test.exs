@@ -51,6 +51,19 @@ defmodule Orac.Chat.OnlyWordsTest do
           do: assert({said, text, both(said, text)} == {said, text, @never})
     end
 
+    test "failure: with an alarm for only one of two times, nobody hears that all is done" do
+      for {said, called} <- [
+            {"Wake me at seven and Ada at eight", [@wake_me]},
+            {"Wake me at seven and Ada at eight", [alarm_call("set", %{"time" => "08:00"})]},
+            {"Lamp on, and wake me at seven and Ada at eight", [@lamp, @wake_me]}
+          ],
+          do:
+            assert(
+              {said, called, both(said, "Both alarms are set.", called: called)} ==
+                {said, called, @never}
+            )
+    end
+
     test "success: a question of Claude goes out at once, and so does what it cannot do" do
       for {said, text} <- [
             {"Wake me at seven", "In the morning or in the evening?"},
@@ -167,14 +180,92 @@ defmodule Orac.Chat.OnlyWordsTest do
       before = called(timer_call("start", %{"minutes" => 10}))
       assert both("Set a timer for ten minutes", again, before: before) == @later
       assert both("Set a timer for ten minutes", again) == @never
+
+      again = "Your alarm is set for seven already."
+      assert both("Wake me at seven", again, before: called(@wake_me)) == @later
+      assert both("Wake me at seven", again) == @never
+    end
+
+    @two "Wake me at seven and Ada at eight"
+    @both_already "Both alarms are set already."
+    @for_ada_too alarm_call("set", %{"time" => "08:00"})
+
+    # Who counts on an alarm that is not there sleeps on. So it does not matter that Claude has set another one before, or a timer.
+    test "failure: an \"already\" for an alarm is not enough when none is there at that time" do
+      ten = timer_call("start", %{"minutes" => 10})
+      six = alarm_call("set", %{"time" => "06:00"})
+      no_eight = alarm_call("cancel", %{"time" => "08:00"})
+      nine = alarm_call("change", %{"old_time" => "08:00", "time" => "09:00"})
+      none = alarm_call("cancel_all")
+
+      for {said, text, before} <- [
+            {"Wake me at seven", "Your alarm is set for seven already.", [six]},
+            {"Wake me at seven", "Your alarm is set for seven already.", [ten]},
+            {@two, @both_already, [@wake_me]},
+            {@two, @both_already, [ten, six]},
+            {@two, @both_already, [@wake_me, @for_ada_too, no_eight]},
+            {@two, @both_already, [@wake_me, @for_ada_too, nine]},
+            {@two, @both_already, [@wake_me, @for_ada_too, none]}
+          ] do
+        both = both(said, text, before: Enum.flat_map(before, &called/1))
+        assert {said, before, both} == {said, before, @never}
+      end
+    end
+
+    test "success: with one there for each time, it goes out in the end" do
+      seven = alarm_call("change", %{"old_time" => "06:00", "time" => "07:00"})
+      no_nine = alarm_call("cancel", %{"time" => "09:00"})
+
+      for before <- [
+            [@wake_me, @for_ada_too],
+            [@for_ada_too, seven],
+            [@wake_me, @for_ada_too, no_nine]
+          ] do
+        both = both(@two, @both_already, before: Enum.flat_map(before, &called/1))
+        assert {before, both} == {before, @later}
+      end
+    end
+
+    # The one from before can be for another day. When it is not, the app says so itself, and then nothing is missing.
+    test "failure: beside a call for one of two alarms, it is not enough for the other one" do
+      for text <- [@both_already, "The one for eight is still set."],
+          before <- [[], called(@for_ada_too)] do
+        both = both(@two, text, called: [@wake_me], before: before)
+        assert {text, before, both} == {text, before, @never}
+      end
+    end
+
+    test "success: a timer says nothing of an alarm, so one from before counts beside it" do
+      said = "Set a timer for ten minutes, and wake me at seven"
+      ten = timer_call("start", %{"minutes" => 10})
+      again = "Your alarm is set for seven already."
+      assert both(said, again, called: [ten], before: called(@wake_me)) == @later
+      assert both(said, again, called: [ten]) == @never
+    end
+
+    # The list of the app says it for certain, also when Claude has set the other one before.
+    test "invariant: after a look at the alarms, only what stands in the list counts" do
+      for {called, listed, both} <- [
+            {[@look], [~T[07:00:00], ~T[08:00:00]], @later},
+            {[@look, @wake_me], [~T[08:00:00]], @later},
+            {[@look], [~T[07:00:00]], @never},
+            {[@look, @wake_me], [~T[06:00:00]], @never},
+            {[@look, @wake_me], [], @never}
+          ],
+          text <- [@both_already, "The one for eight is still set."] do
+        more = [called: called, did: [listed(listed)], before: called(@for_ada_too)]
+        assert {called, listed, text, both(@two, text, more)} == {called, listed, text, both}
+      end
     end
 
     test "success: what was there before the order goes out in the end, after a look" do
-      for {said, call, text} <- [
-            {"Set a timer for ten minutes", timer_call("time_left"), "One is running already."},
-            {"Wake me at seven", @look, "Your alarm is still set for seven."}
+      for {said, call, text, did} <- [
+            {"Set a timer for ten minutes", timer_call("time_left"), "One is running already.",
+             []},
+            {"Wake me at seven", @look, "Your alarm is still set for seven.",
+             [listed([~T[07:00:00]])]}
           ],
-          do: assert({said, both(said, text, called: [call])} == {said, @later})
+          do: assert({said, both(said, text, called: [call], did: did)} == {said, @later})
     end
   end
 
@@ -274,6 +365,23 @@ defmodule Orac.Chat.OnlyWordsTest do
         both = both(said, "Sleep well!", rang?: true, called: called)
         assert {said, called, both} == {said, called, @rings}
       end
+    end
+
+    @ada_and_me "Wake Ada at half past seven, I don't have to be up until nine"
+    @for_ada alarm_call("set", %{"time" => "07:30"})
+    @for_me alarm_call("set", %{"time" => "09:00"})
+    @at_seven [rang?: true, said_at: ~N[2026-02-04 07:00:00]]
+
+    test "failure: an alarm for one of two people is not enough for the other one" do
+      for call <- [@for_ada, @for_me] do
+        both = both(@ada_and_me, "Sleep well!", [called: [call]] ++ @at_seven)
+        assert {call, both} == {call, @never}
+      end
+    end
+
+    test "success: with one for each of them, the answer goes out at once" do
+      both = both(@ada_and_me, "Sleep well!", [called: [@for_ada, @for_me]] ++ @at_seven)
+      assert both == @at_once
     end
 
     # Who is half asleep hears no question, and no "I can't do that".
@@ -559,6 +667,23 @@ defmodule Orac.Chat.OnlyWordsTest do
 
     for sent_back? <- [false, true],
         do: OnlyWords.what_now(%{turn | text: text, sent_back?: sent_back?}, rooms)
+  end
+
+  # What the app says after a look at the alarms.
+  defp listed(times) do
+    alarms =
+      for time <- times,
+          do: %{
+            rings: NaiveDateTime.new!(~D[2026-02-04], time),
+            days: 1,
+            early?: false,
+            each: [],
+            except: [],
+            room: nil,
+            here?: true
+          }
+
+    {@look, {:alarm, if(alarms == [], do: :none, else: {:alarms, alarms, []})}}
   end
 
   # The part of a conversation in which Claude has made this call.

@@ -60,6 +60,134 @@ defmodule Orac.TalkAboutAlarmsTest do
              {[{"Ten minutes", "HassStartTimer"}], ["Wed 07:00"]}
   end
 
+  describe "two alarms in one sentence, of which Claude sets only one" do
+    @said "Wake me at seven and Ada at eight."
+    @missing "Orac has set no alarm for eight."
+
+    @eight alarm_call("set", %{"time" => "08:00"})
+
+    test "failure: Claude hears which one is missing, and the person hears nothing of that",
+         context do
+      came = speaks(context, @said, [[@seven], [@eight]])
+      assert {:says, answer} = came.hears
+      refute answer =~ @missing
+      assert alarms(context) == ["Wed 07:00", "Wed 08:00"]
+      assert [_first, %{messages: messages}] = came.requests
+      note = List.last(messages).content |> List.last() |> Map.fetch!(:text)
+      assert note =~ "set an alarm for eight now"
+    end
+
+    # Claude has called for one alarm, so it knows nothing of another one.
+    for answer <- [
+          "Both alarms are set.",
+          "Both alarms are set already.",
+          "The one for eight is still set."
+        ] do
+      @tag answer: answer
+      test "failure: when Claude forgets it again, the person hears for which time there is none: #{answer}",
+           context do
+        came = speaks(context, @said, [[@seven], context.answer])
+        assert came.hears == {:trouble, "Alarm set for seven tomorrow morning. " <> @missing}
+        assert alarms(context) == ["Wed 07:00"]
+      end
+    end
+
+    @both "Both alarms are set already."
+
+    # Claude calls nothing at all here, and it knows of the one for seven.
+    test "failure: with only one from before, nobody hears that both are there", context do
+      speaks(context, "Wake me at seven.", [[@seven]])
+      came = speaks(context, @said, [@both, @both])
+      assert came.hears == {:trouble, "Orac has set no alarm for seven or eight."}
+      assert alarms(context) == ["Wed 07:00"]
+    end
+
+    test "failure: neither does somebody when Claude has looked at the alarms", context do
+      speaks(context, "Wake me at six.", [[alarm_call("set", %{"time" => "06:00"})]])
+      came = speaks(context, @said, [[alarm_call("list")], @both])
+      one = "One alarm is set, for six tomorrow morning."
+      assert came.hears == {:trouble, one <> " Orac has set no alarm for seven or eight."}
+    end
+
+    test "success: with both of them from before, the person hears it", context do
+      speaks(context, @said, [[@seven, @eight]])
+      assert speaks(context, @said, [@both, @both]).hears == {:says, @both}
+      assert alarms(context) == ["Wed 07:00", "Wed 08:00"]
+    end
+
+    # Who counts on Orac for nine would sleep on.
+    test "failure: so does somebody who can sleep on for longer than another person", context do
+      said = "I don't have to be up until nine tomorrow, but wake Ada at seven."
+      came = speaks(context, said, [[@seven], "Ada's alarm is set."])
+      words = "Alarm set for seven tomorrow morning. Orac has set no alarm for nine."
+      assert came.hears == {:trouble, words}
+    end
+
+    @nine alarm_call("set", %{"time" => "09:00"})
+    @from_eight_to_nine alarm_call("change", %{"old_time" => "08:00", "time" => "09:00"})
+
+    # The app itself says that the other one is still set.
+    test "success: one that is there already is not missing, and nobody asks Claude", context do
+      speaks(context, @said, [[@seven, @eight]])
+      said = "Wake Ada at seven in the morning and me at nine tomorrow."
+      came = speaks(context, said, [[@nine]])
+      words = "Alarm set for nine tomorrow morning. The ones for seven and eight are still set."
+      assert came.hears == {:says, words}
+      assert length(came.requests) == 1
+    end
+
+    # After a change, it says that only when Claude calls for it.
+    test "success: beside a change, Claude is asked for it, and it stays one alarm", context do
+      speaks(context, @said, [[@seven, @eight]])
+      rounds = [[@from_eight_to_nine], [@seven]]
+      came = speaks(context, "Wake Ada at seven and me at nine.", rounds)
+
+      words =
+        "Alarm changed from eight to nine tomorrow morning. The alarm for seven tomorrow morning is set already."
+
+      assert came.hears == {:says, words}
+      assert alarms(context) == ["Wed 07:00", "Wed 09:00"]
+    end
+
+    # That one is not the one that the person means.
+    for {there, said, call, missing} <- [
+          {%{"time" => "19:00"}, "Wake Ada at seven and me at nine.", @nine, @seven},
+          {%{"time" => "07:00", "every" => ["wednesday"]},
+           "Wake me at nine tomorrow and Ada at seven on Friday.", @nine,
+           alarm_call("set", %{"time" => "07:00", "day" => "friday"})},
+          {%{"time" => "07:00"}, "Wake me at nine, and Ada at seven in the barn.", @nine,
+           alarm_call("set", %{"time" => "07:00", "room" => "home/the-barn"})}
+        ] do
+      @tag there: alarm_call("set", there), said: said, call: call, missing: missing
+      @tag pucks: %{"puck" => "The Den", "loft" => "The Barn"}
+      @tag home: %{"home/The Barn/lamp.device" => "type: light\nentity: light.lamp"}
+      test "failure: one in the evening, on another day, or in another room does not count: #{said}",
+           context do
+        speaks(context, "Set an alarm.", [[context.there]])
+        came = speaks(context, context.said, [[context.call], [context.missing]])
+        assert length(came.requests) == 2
+        assert length(alarms(context)) == 3
+      end
+    end
+
+    test "failure: a wrong word of something else beside the calls still goes back", context do
+      said = "Set a timer for ten minutes. I have to be up at seven."
+      ten = timer_call("start", %{"minutes" => 10})
+      came = speaks(context, said, [{"I'll wake you at seven.", [ten]}, [@seven]])
+      assert length(came.requests) == 2
+      assert alarms(context) == ["Wed 07:00"]
+    end
+
+    test "invariant: what Claude has said wrongly of it does not stay in the conversation",
+         context do
+      speaks(context, @said, [[@seven], "Both alarms are set."])
+      came = speaks(context, "Thank you.", ["You're welcome."])
+      assert [%{messages: messages}] = came.requests
+      assert inspect(messages, limit: :infinity) =~ "Ada at eight"
+      refute inspect(messages, limit: :infinity) =~ "Both alarms are set."
+    end
+  end
+
   @tag home: %{"home/The Shed/lamp.device" => "type: light\nentity: light.lamp"}
   test "success: an alarm that is only the reason for an order needs no call", context do
     speaks(context, "Wake me at seven.", [[@seven]])
@@ -131,6 +259,17 @@ defmodule Orac.TalkAboutAlarmsTest do
         assert came.hears == {:says, context.answer}
         assert alarms(context) == context.there
       end
+    end
+
+    test "failure: who sleeps on beside an alarm for somebody else gets one of their own",
+         context do
+      [half_past_nine, ten] =
+        for time <- ["21:30", "22:00"], do: alarm_call("set", %{"time" => time})
+
+      said = "Wake Ada at half past nine, I don't have to be up until ten."
+      came = speaks(context, said, [[half_past_nine], [ten]], "bedside")
+      assert {:says, _answer} = came.hears
+      assert ["Tue 21:30", "Tue 22:00"] = alarms(context) -- ["Tue 21:09"]
     end
 
     # "Tomorrow" can stand in their own words, or in the answer to these.

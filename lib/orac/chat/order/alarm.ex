@@ -213,6 +213,16 @@ defmodule Orac.Chat.Order.Alarm do
   @spec says_a_time?([String.t()]) :: boolean()
   def says_a_time?(words), do: in_signs(words) =~ @says_a_time
 
+  @doc """
+  Whether these words name no room and no second day. Then all that they order is for one place and for one day.
+  """
+  @spec in_one_place_and_day?([String.t()]) :: boolean()
+  def in_one_place_and_day?(words) do
+    text = in_signs(words)
+    days = ~r/\b[DE]\w+/ |> Regex.scan(text) |> Enum.uniq()
+    length(days) < 2 and not (text =~ ~r/\bin (?!L\d)/)
+  end
+
   # "At least" and the like can stand between the two, eg in "Let me sleep until about eight". And "I don't have to be up at seven" says
   # when it is not.
   @no_sign "(?![TXL]\\d)[^ ]+"
@@ -233,6 +243,105 @@ defmodule Orac.Chat.Order.Alarm do
       Enum.filter(times, &part?(part, &1))
     else
       _none_or_several -> []
+    end
+  end
+
+  # One more alarm in the same order, eg "Ada at eight" in "Wake me at seven and Ada at eight", or "eight" in "Set alarms for seven and
+  # eight". "Meeting at nine" and "the lamp for eight" are none. So `W` is a word for people or a name.
+  @corrects "(?:oh )?(?:no|not|never|sorry|wait|actually|rather|better|or|i mean)\\b"
+  @who "(?:me|us|him|her|them|(?:(?:the|my|our|his|her|their) (?:[^ ]+ )?)?W(?: in law)?)"
+  @which "(?:(?:the|an?|another) )?(?:(?:first|second|third|other|last|new)(?: (?:N|one|alarm))?|N|one|alarm)|another"
+  @its_owner "(?:(?:#{@which}) )?for #{@who}|#{@who}(?: alarm)?|#{@which}|again|once more"
+  @one_of_its_own "(?:#{@its_owner}) (?:at|for|by) #{@time}"
+  @a_time_alone "(?:(?:at|for|by) )?#{@time}"
+  # "At nine the plumber comes" is only the reason for another one. So with nobody in front of the time, only this can stand behind it.
+  @in_a_room "in (?:(?:the|my|our) )?[^ ]+(?: [^ ]+)?"
+  @purpose "(?:for|to)(?: (?!(?:and|but) )[^ ]+)+"
+  @no_more "(?: (?:[DEP]\\w+|please|too|also|again|as well|sharp|#{@in_a_room}))*(?: #{@purpose})?(?= (?:and|but) |$)"
+  @and_one_more ~r/ (?:and|but) (?=(?:(?:then|also) )*(?:#{@one_of_its_own}\b|#{@a_time_alone}#{@no_more}))/
+  # Behind a comma, that counts for each of them.
+  @only_one_more ~r/^(?:(?:and|but) )?(?:(?:then|also) )*(?:#{@one_of_its_own}|#{@a_time_alone})#{@no_more}/
+  # With nothing at all beside it, it takes the place of the first one, eg in "Wake me at seven. Eight."
+  @in_its_place ~r/^(?:(?:at|for|by) )?#{@time}$/
+
+  @people ~w(kid child baby toddler twin boy girl son daughter wife husband partner girlfriend boyfriend mum mummy mom mama mother
+             dad daddy papa father parent brother sister gran grandma granny nan nana grandpa grandad grandparent aunt auntie uncle
+             cousin nanny guest friend flatmate roommate) ++
+            ~w(kids children babies everyone everybody other family)
+
+  # Who or what an alarm is for. The first pattern that fits counts.
+  @for_whom [
+    another: ~r/\bremind\b/,
+    me: ~r/\b(?:wake|for) (?:me|us)\b/,
+    another: ~r/\bwake\b|\balarm for (?![TXLDEPN]\d)(?:[^ ]+ ){1,2}(?:at|for|by) [TX]\d/,
+    me:
+      ~r/^(?:(?:at|for|by) )?[TX]|\b(?:#{@short["MY"]}|an?(?:other)?|one|new|the) (?:[^ ]+ )?alarm|\balarms\b/,
+    another: ~r//
+  ]
+
+  @doc """
+  When something has to ring by one order, and for whom. `pieces` are its words between two marks. "Wake me at seven and Ada at eight" has
+  seven for `:me`, and eight for `:another`, when "ada" is one of the `names`. A reminder is for something else too, eg for a call.
+
+  With several times that one call can be for, it is `:unknown`, eg for "change my alarm from seven to eight".
+  """
+  @spec rings_at(pieces :: [[String.t()]], names :: [String.t()]) ::
+          [{:me | :another, time()} | :unknown]
+  def rings_at(pieces, names) do
+    [order | others] = for piece <- pieces, do: piece |> in_signs() |> with_people(names)
+    # "Set two alarms for seven and eight" has no time in front.
+    order = String.replace(order, ~r/\b[TX]\d+ (?=(?:new )?alarms\b)/, "")
+    more = Enum.filter(others, &(&1 =~ @only_one_more))
+
+    cond do
+      # "Wake me at seven, no, eight" is for eight alone.
+      order =~ ~r/\bbetween\b/ or Enum.any?(others, &(&1 =~ ~r/^#{@corrects}/)) ->
+        [:unknown]
+
+      in_its_place?(order, more) ->
+        [:unknown]
+
+      # "Remind me at six that Tom and Ada come at eight" has one.
+      order =~ ~r/\bremind\b/ ->
+        ring_at(order)
+
+      true ->
+        for part <- [order | more],
+            one <- String.split(part, @and_one_more),
+            ring <- ring_at(one),
+            do: ring
+    end
+  end
+
+  # "My wife's alarm" is "my wifes alarm" here.
+  defp with_people(signs, names) do
+    signs
+    |> String.split()
+    |> Enum.map_join(" ", fn word ->
+      if word in names or word in @people or String.trim_trailing(word, "s") in @people,
+        do: "W",
+        else: word
+    end)
+    # "Mary Ann" is one person.
+    |> String.replace(~r/\bW(?: W)+\b/, "W")
+  end
+
+  # "Set alarms for seven, eight" and "Wake me at six, half past six, seven" are for each of them.
+  defp in_its_place?(order, [one]) do
+    one =~ @in_its_place and not (order =~ ~r/\balarms\b/) and
+      match?([{_whom, _time}], ring_at(order))
+  end
+
+  defp in_its_place?(_order, _none_or_several), do: false
+
+  defp ring_at(part) do
+    case Regex.scan(~r/\b[TX]\d+\b/, part) do
+      [[time]] ->
+        {whom, _pattern} = Enum.find(@for_whom, fn {_whom, pattern} -> part =~ pattern end)
+        [{whom, minutes_of(time)}]
+
+      _none_or_several ->
+        [:unknown]
     end
   end
 

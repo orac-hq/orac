@@ -16,6 +16,7 @@ defmodule Orac.Chat.OnlyWords do
   The words are English here, as those of the app are.
   """
 
+  alias Orac.Alarms
   alias Orac.Chat.{AfterARing, Call, Order, Reply, Sentence, Turn}
   alias Orac.Chat.Order.{Alarm, Lengths}
   alias Orac.House.Room
@@ -104,7 +105,7 @@ defmodule Orac.Chat.OnlyWords do
   What becomes of Claude's last words (`text`), after all that it has called for this message by now (`called`).
 
   - What a person orders of an alarm or a timer needs a call that changes one. "Set a timer for ten minutes, and wake me at seven" needs
-    two (`Orac.Chat.Order.left_out?/3`). The Off of something hot needs one while that is still on.
+    two (`Orac.Chat.Order.left_out?/3`), and so do two times (`unset/1`). The Off of something hot needs one while that is still on.
   - When Claude says by itself that an alarm is set, that needs a call too, eg after "I have to get up at seven".
   - Some words can be true with no call, eg "Yes, for seven" after "Is my alarm set?". They go back too, and the second time they go out.
   """
@@ -129,7 +130,7 @@ defmodule Orac.Chat.OnlyWords do
         {nil, _sent_back?} -> :goes_out
         {_a_call, false} -> if at_once?(turn, pieces), do: :goes_out, else: :goes_back
         {:perhaps, true} -> :goes_out
-        {:sure, true} -> if in_the_end?(turn, pieces), do: :goes_out, else: :not_done
+        {:sure, true} -> if in_the_end?(turn, pieces, rooms), do: :goes_out, else: :not_done
       end
     end
   end
@@ -146,12 +147,60 @@ defmodule Orac.Chat.OnlyWords do
   end
 
   # A person can say the same twice. Then "Your timer is running already" is true. Claude knows that from its first call, or from a look.
-  defp in_the_end?(turn, pieces) do
+  # Who counts on an alarm that is not there sleeps on. So for an alarm with a time, the app looks for it too.
+  defp in_the_end?(turn, pieces, rooms) do
     says? = fn pattern -> Enum.any?(pieces, fn {_says, words} -> words =~ pattern end) end
-
-    leaves_it_open?(pieces) or (looked?(turn) and says?.(@as_it_was)) or
-      ((looked?(turn) or knows_one?(turn.before)) and says?.(~r/\balready\b/))
+    as_it_was? = looked?(turn) and says?.(@as_it_was)
+    already? = (looked?(turn) or knows_one?(turn.before)) and says?.(~r/\balready\b/)
+    leaves_it_open?(pieces) or ((as_it_was? or already?) and there_before?(turn, rooms))
   end
+
+  # Whether each time that has no alarm by now has one from before. When Claude has looked for this message, the list of the app says so.
+  # With nothing done for an alarm, its calls in this conversation do. But beside a new one, the app itself says which others are still set.
+  defp there_before?(turn, rooms) do
+    alarms = Enum.filter(turn.called, &(&1.act == :alarm))
+
+    there =
+      cond do
+        alarms == [] -> set_before(turn.before, rooms)
+        Enum.all?(alarms, &Call.out_of_sight?/1) -> []
+        true -> listed(turn)
+      end
+
+    Enum.all?(unset(turn), fn time -> Enum.any?(time, &(&1 in there)) end)
+  end
+
+  defp listed(turn) do
+    for {_call, {:alarm, {:alarms, alarms, _notes}}} <- turn.heard ++ turn.did,
+        alarm <- alarms,
+        do: minute(alarm)
+  end
+
+  # What Claude has set since the conversation began, without what it has moved or cancelled again.
+  defp set_before(messages, rooms) do
+    calls =
+      for %{role: "assistant", content: content} <- messages,
+          %{"type" => "tool_use", "name" => "alarm"} = block <- content,
+          do: Call.read(block, rooms)
+
+    Enum.reduce(calls, [], &after_it/2)
+  end
+
+  defp after_it(%{act: :alarm, alarm: %{do: :set}} = call, there),
+    do: Order.rings_at(call) ++ there
+
+  defp after_it(%{act: :alarm, alarm: %{do: :change, old_time: old_time}} = call, there),
+    do: Order.rings_at(call) ++ without(there, old_time)
+
+  defp after_it(%{act: :alarm, alarm: %{do: :cancel, time: time}}, there),
+    do: without(there, time)
+
+  defp after_it(%{act: :alarm, alarm: %{do: :cancel_all}}, _there), do: []
+  defp after_it(_another_call, there), do: there
+
+  # With no time, eg in "Cancel my alarm", it can be each of them.
+  defp without(_there, nil), do: []
+  defp without(there, time), do: Enum.reject(there, &(&1 == minute(%{rings: time})))
 
   # "You have two alarms, at seven and at eight. Which one?" has to go out in the end, and so has "There is no timer."
   defp leaves_it_open?(pieces) do
@@ -251,7 +300,8 @@ defmodule Orac.Chat.OnlyWords do
 
     cond do
       (ordered?(turn, said) and not Turn.changed_a_ring?(turn)) or
-        Order.left_out?(turn.orders, turn.said, turn.called) or still_hot?(turn, rooms) ->
+        Order.left_out?(turn.orders, turn.said, turn.called) or unset(turn) != [] or
+          still_hot?(turn, rooms) ->
         :sure
 
       looked?(turn) ->
@@ -273,6 +323,33 @@ defmodule Orac.Chat.OnlyWords do
         nil
     end
   end
+
+  @doc """
+  The times at which something has to ring by the words of the person, and for which Claude has called nothing (`Orac.Chat.Order.unset/3`).
+
+  Beside an alarm for somebody else, "I don't have to be up until nine" has one too. A time is not missing when the app has just said
+  that one is still set for then.
+  """
+  @spec unset(Turn.t()) :: [Alarm.time()]
+  def unset(turn) do
+    until = AfterARing.sleeps_until(turn.said, turn.rang? == true)
+    turn.said |> Order.unset(turn.called, until) |> Enum.reject(&still_set?(&1, turn))
+  end
+
+  # That one rings on the day of the new alarm, and in its room. When the sentence names a room, or two days, the person can mean another
+  # one. "Seven" is the one that is nearer to the new alarm.
+  defp still_set?(time, turn) do
+    is_it? = fn {new, other} ->
+      minute(other) == Enum.min_by(time, &abs(&1 - minute(new)))
+    end
+
+    beside = for {_call, {:alarm, result}} <- turn.heard ++ turn.did, do: Alarms.still_set(result)
+
+    turn.said |> Sentence.words() |> Alarm.in_one_place_and_day?() and
+      beside |> Enum.concat() |> Enum.any?(is_it?)
+  end
+
+  defp minute(%{rings: rings}), do: rings.hour * 60 + rings.minute
 
   # "Your alarm is set" is one, and "The alarm rang at midnight" belongs to a story.
   defp promises?(words) do

@@ -1201,13 +1201,14 @@ defmodule Orac.VoiceTest do
     @tag :capture_log
     test "failure: when it only says that again, the person hears that Orac could not do it",
          context do
-      for {said, words} <- [
-            {"Wake me at seven", "Done, I'll wake you at seven."},
-            {"Set a timer for ten minutes", "Timer set."}
+      for {said, words, hears} <- [
+            {"Wake me at seven", "Done, I'll wake you at seven.",
+             "Orac has set no alarm for seven."},
+            {"Set a timer for ten minutes", "Timer set.", "Orac could not answer that."}
           ] do
         hear(context, said)
         for _twice <- 1..2, do: answers(asked(), words)
-        assert {said, heard()} == {said, {:trouble, "Orac could not answer that."}}
+        assert {said, heard()} == {said, {:trouble, hears}}
       end
     end
 
@@ -1238,7 +1239,7 @@ defmodule Orac.VoiceTest do
       says_and_calls(asked(), "All done, sleep well!", [turns("ceiling", "power_on")])
       goes_on(context, "light.barn_ceiling")
       says_and_calls(asked(), "The alarm is set too.", [turns("ceiling", "power_on")])
-      assert heard() == {:says, "Ceiling on. Orac could not do all of that."}
+      assert heard() == {:says, "Ceiling on. Orac has set no alarm for seven."}
     end
 
     # A call for one of the two says nothing of the other one.
@@ -1263,7 +1264,7 @@ defmodule Orac.VoiceTest do
       calls(asked(), [timer_call("start", @ten_minutes)])
       takes_intent()
       answers(asked(), "Your alarm is set for seven too.")
-      assert heard() == {:trouble, "Timer set for ten minutes. Orac could not answer that."}
+      assert heard() == {:trouble, "Timer set for ten minutes. Orac has set no alarm for seven."}
       assert Alarms.Server.book(context.alarms).alarms == []
     end
 

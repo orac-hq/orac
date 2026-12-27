@@ -167,6 +167,16 @@ defmodule Orac.Chat.WordsTest do
         do: assert({reason, Words.no_search(reason)} == {reason, words})
   end
 
+  # "Seven" can be in the morning or in the evening, and Orac says it as the person did.
+  test "failure: a missing alarm has its time, with the half of the day only when that is known" do
+    for {times, words} <- [
+          {[[420, 1140]], "Orac has set no alarm for seven."},
+          {[[1170]], "Orac has set no alarm for half past seven in the evening."},
+          {[[420, 1140], [510, 1230]], "Orac has set no alarm for seven or half past eight."}
+        ],
+        do: assert({times, Words.trouble({:no_alarm, times})} == {times, words})
+  end
+
   # A thing that is off is not left on, and nobody knows it of a TV behind a hub.
   test "success: after a no, they say only what the app knows" do
     for {way, off?, words} <- [

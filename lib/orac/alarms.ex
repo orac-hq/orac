@@ -192,6 +192,21 @@ defmodule Orac.Alarms do
           | :perhaps_not_set
           | :perhaps_not_changed
 
+  @doc """
+  The alarms that are still set beside a new one, each with the new one in front. The person hears of them in the same answer, eg "The one
+  for seven is still set".
+  """
+  @spec still_set(result()) :: [{new :: shown(), other :: shown()}]
+  def still_set({:set, alarm, notes}) do
+    for {kind, others} when kind in [:others, :still] <- notes,
+        other <- others,
+        do: {alarm, other}
+  end
+
+  def still_set({:changed, alarm, _before, notes}), do: still_set({:set, alarm, notes})
+  def still_set({:moved, alarm, _other, _days, notes}), do: still_set({:set, alarm, notes})
+  def still_set(_result), do: []
+
   # People mean this part of a day when they say "No alarm tomorrow".
   @a_morning ~T[09:00:00]
 

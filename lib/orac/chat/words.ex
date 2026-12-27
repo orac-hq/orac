@@ -9,14 +9,15 @@ defmodule Orac.Chat.Words do
   """
 
   alias Orac.{Chat, Claude, ShoppingList}
-  alias Orac.Chat.{AlarmWords, Call, TimerWords}
+  alias Orac.Chat.{AlarmWords, Call, ClockWords, TimerWords}
+  alias Orac.Chat.Order.Alarm
   alias Orac.House.Room
 
   # Nobody wants to hear more names of the shopping list than that.
   @most_names 5
 
   @doc "Why no answer of Claude came, or not all of it."
-  @spec trouble(Claude.trouble()) :: String.t()
+  @spec trouble(Chat.trouble()) :: String.t()
   def trouble(:no_key), do: "Claude is not set up yet."
   def trouble(:no_money), do: "Claude has no credit left."
   def trouble(:limit), do: "Orac has done enough for today. All buttons still work."
@@ -25,9 +26,26 @@ defmodule Orac.Chat.Words do
   def trouble(:busy), do: "Orac is busy. Try again in a moment."
   def trouble(:other), do: "Orac could not answer that."
 
-  @doc "What a person hears beside all that Orac has done, when a part of the sentence is missing."
-  @spec not_all() :: String.t()
-  def not_all, do: "Orac could not do all of that."
+  def trouble({:no_alarm, times}),
+    do: "Orac has set no alarm for #{times(times, "or")}."
+
+  @doc "These times of the clock, eg \"seven and half past eight\". `word` stands in front of the last one."
+  @spec times([Alarm.time()], word :: String.t()) :: String.t()
+  def times(times, word), do: join(for(time <- times, do: a_time(time)), word)
+
+  # "Seven" can be in the morning and in the evening, so Orac says no half of the day then.
+  defp a_time([minutes]), do: minutes |> clock() |> ClockWords.time_and_part()
+  defp a_time([minutes | _the_other_half]), do: minutes |> clock() |> ClockWords.time()
+
+  defp clock(minutes), do: Time.from_seconds_after_midnight(minutes * 60)
+
+  @doc """
+  What a person hears beside all that Orac has done, when a part of the sentence is missing. `unset` has the times that have no alarm
+  (`Orac.Chat.OnlyWords.unset/1`).
+  """
+  @spec not_all(unset :: [Alarm.time()]) :: String.t()
+  def not_all([]), do: "Orac could not do all of that."
+  def not_all(unset), do: trouble({:no_alarm, unset})
 
   @doc "The question before Orac searches the web for a person who speaks."
   @spec offer() :: String.t()
@@ -209,19 +227,19 @@ defmodule Orac.Chat.Words do
   def soon?(moment, now), do: NaiveDateTime.diff(moment, now, :day) < 1
 
   @doc "Some names in a row, each of them once, eg `\"Kitchen, Bedroom, and Loft\"`."
-  @spec join([String.t(), ...]) :: String.t()
-  def join(names), do: names |> Enum.uniq() |> in_a_row()
+  @spec join([String.t(), ...], word :: String.t()) :: String.t()
+  def join(names, word \\ "and"), do: names |> Enum.uniq() |> in_a_row(word)
 
   @doc "The same for the ear. Nobody wants to hear a long row, so that is only a number, eg `\"7 things\"`."
   @spec names([String.t(), ...]) :: String.t()
   def names(names) when length(names) > @most_names, do: "#{length(names)} things"
   def names(names), do: join(names)
 
-  defp in_a_row([name]), do: name
-  defp in_a_row([one, another]), do: "#{one} and #{another}"
+  defp in_a_row([name], _word), do: name
+  defp in_a_row([one, another], word), do: "#{one} #{word} #{another}"
 
-  defp in_a_row(names) do
+  defp in_a_row(names, word) do
     {names, [last]} = Enum.split(names, -1)
-    "#{Enum.join(names, ", ")}, and #{last}"
+    "#{Enum.join(names, ", ")}, #{word} #{last}"
   end
 end

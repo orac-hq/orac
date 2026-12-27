@@ -291,6 +291,18 @@ defmodule Orac.Chat.AfterARing do
 
   def until(_text, _later, _before), do: []
 
+  @doc """
+  Until when somebody wants to sleep, also when that can be the next morning, and when something else stands behind a "but". Eg nine in "I
+  don't have to be up until nine, but wake Ada at half past seven".
+
+  Right after a ring (`rang?`), the name of another day says that it is not about this one, so it is empty then.
+  """
+  @spec sleeps_until(String.t(), rang? :: boolean()) :: [Time.t()]
+  def sleeps_until(text, rang?) do
+    text = if rang?, do: text, else: text |> in_one_form() |> String.replace(@another_day, "")
+    text |> all_parts() |> for_more_sleep(text, :first) |> one_time()
+  end
+
   defp says?(text, patterns), do: text |> all_parts() |> Enum.any?(&any?(&1, patterns))
 
   # Eg "Cancel my alarm for seven" beside "I don't have to be up until ten". But "Wake me at ten" is for the same one.
@@ -310,8 +322,10 @@ defmodule Orac.Chat.AfterARing do
   end
 
   # The parts of a message that are a wish for more sleep.
-  defp for_more_sleep(text, place) do
-    parts = for part <- parts(text), do: {kind(part), part}
+  defp for_more_sleep(text, place), do: text |> parts() |> for_more_sleep(text, place)
+
+  defp for_more_sleep(parts, text, place) do
+    parts = for part <- parts, do: {kind(part), part}
     wishes = wishes(text, place, for({kind, _part} <- parts, do: kind))
     for {kind, part} <- parts, kind in wishes, do: part
   end

@@ -362,11 +362,11 @@ defmodule Orac.Chat.Order do
   can be for each one that it can do, because nobody knows how Claude has understood the person.
 
   A cancel or a stop alone is never enough for words that want something to ring, eg "No alarm on Friday, but wake me at nine that day".
-  That counts also where the app cannot read the words whole.
+  That counts also where the app cannot read the words whole. For the times in them there is `unset/3`.
   """
   @spec left_out?([t()], said :: String.t(), called :: [Call.t()]) :: boolean()
   def left_out?(orders, said, called) do
-    changes = Enum.filter(called, &(&1.act in [:alarm, :timer] and Call.out_of_sight?(&1)))
+    changes = changes(called)
     {wanted, can_ring} = {wanted(said), Enum.filter(changes, &can_ring?/1)}
     open = for {_act, _order, nil} = order <- orders, for_a_ring?(order), do: order
 
@@ -377,6 +377,113 @@ defmodule Orac.Chat.Order do
   end
 
   defp an_alarm?(calls), do: Enum.any?(calls, &(&1.act == :alarm))
+
+  @doc """
+  The times at which something has to ring by these words, and for which Claude has called nothing. Eg half past seven after "Wake Ada at
+  half past seven, and wake me at nine", when its only call is for nine.
+
+  `sleeps_until` is when this person wants to sleep on (`Orac.Chat.AfterARing.sleeps_until/2`), eg nine in "Wake Ada at half past seven, I
+  don't have to be up until nine". It counts beside a ring for somebody or something else. With "Wake me at half past eight" in front of
+  it, one alarm is enough.
+
+  It is empty when Claude has as many calls as there are times, because it can understand a time in another way than the app.
+  """
+  @spec unset(said :: String.t(), called :: [Call.t()], sleeps_until :: [Time.t()]) ::
+          [Alarm.time()]
+  def unset(said, called, sleeps_until \\ []) do
+    {unknown, rings} = said |> alarms() |> Enum.split_with(&(&1 == :unknown))
+    for_others? = rings != [] and Enum.all?(rings, &match?({:another, _time}, &1))
+    theirs = if for_others? and sleeps_until != [], do: [minutes(sleeps_until)], else: []
+    times = Enum.uniq_by(for({_whom, time} <- rings, do: time) ++ theirs, &half_a_day/1)
+
+    # A snooze or a timer has no time of the clock, and nobody knows for which of these it is.
+    set =
+      for call <- changes(called),
+          can_ring?(call),
+          do: for(minutes <- rings_at(call), do: half_a_day([minutes]))
+
+    {others, set} = {Enum.count(set, &(&1 == [])), set |> Enum.concat() |> Enum.uniq()}
+
+    if length(times) + length(unknown) > length(set) + others,
+      do: Enum.reject(times, &(half_a_day(&1) in set)),
+      else: []
+  end
+
+  # What joins one more alarm to the one before, eg in "Wake me at seven. Wake me again at eight." A reason behind it says nothing of
+  # that, eg in "Wake me at eight, that's too early".
+  @joins ~r/\b(?:and|then|again|also|too(?! (?:early|late|soon|long|much)\b)|as well|another|(?<!on )second|(?:one|once) more|both)\b/
+  @only_joins ~r/^(?:please )?(?:too|also|again|as well)(?: please)?$/
+
+  # When these words want an alarm, and for whom. A timer needs a call too, and it has no time of the clock.
+  defp alarms(said) do
+    names = names(said)
+    clauses = for {and?, clause} <- has_to_ring(said), do: {and?, clause, in_words(clause)}
+    next = Enum.drop(clauses, 1) ++ [{false, "", ""}]
+
+    orders =
+      for {{and?, clause, words}, next} <- Enum.zip(clauses, next),
+          ring = ring(words),
+          not taken_back?(words, next) do
+        pieces = pieces(clause)
+        rings = if ring == :timer, do: [:unknown], else: Alarm.rings_at(pieces, names)
+        {and? or joined?(pieces), rings}
+      end
+
+    orders |> Enum.reduce([], &with_the_one_before/2) |> Enum.reverse() |> Enum.concat()
+  end
+
+  defp joined?(pieces) do
+    [order | others] = for piece <- pieces, do: Enum.join(piece, " ")
+    order =~ @joins or Enum.any?(others, &(&1 =~ @only_joins))
+  end
+
+  # "Wake me at seven. No, wake me at eight" is for eight alone.
+  defp taken_back?(words, {and?, _clause, next}) do
+    words =~ ~r/ (?:no|sorry|wait|actually|rather)$/ or next =~ ~r/^actually\b/ or
+      (not and? and next =~ ~r/ instead(?: please)?$/)
+  end
+
+  # "Wake me at seven. That's too early. Wake me at eight." is for eight alone too. Nobody can tell that from two alarms when no "and" is
+  # there, so one call is enough.
+  defp with_the_one_before({false, [{:me, _time}]}, [[{:me, _another}] | before]),
+    do: [[:unknown] | before]
+
+  defp with_the_one_before({_joined?, rings}, before), do: [rings | before]
+
+  # With a capital letter inside a sentence, a word is a name, eg in "Wake me at seven and Ada at eight". The first word always has one.
+  defp names(said) do
+    for [name] <- Regex.scan(~r/(?<=[\p{L}\p{M}\p{N},;] )\p{Lu}\p{Ll}[\p{L}\p{M}'’]*/u, said),
+        word <- Sentence.words(name),
+        do: word
+  end
+
+  # The words between two marks.
+  defp pieces(clause) do
+    for {words, _question?} <- Words.sentences(clause),
+        piece <- Enum.chunk_by(words, &(&1 =~ ~r/^[\p{L}\p{N}]/u)),
+        hd(piece) =~ ~r/^[\p{L}\p{N}]/u,
+        do: piece
+  end
+
+  # "Seven" can be in the morning and in the evening.
+  defp half_a_day([minutes | _the_other_half]), do: rem(minutes, 12 * 60)
+
+  defp minutes(times), do: for(time <- times, do: time.hour * 60 + time.minute)
+
+  @doc """
+  The minutes of the day that this call gives an alarm. With "at nine on Friday" as an exception, one call is for two of them. A snooze or
+  a timer has no time of the clock.
+  """
+  @spec rings_at(Call.t()) :: [0..1439]
+  def rings_at(%{act: :alarm, alarm: %{time: time, but: but}}) do
+    times = [time | for({_day, time} <- but, do: time)]
+    minutes(for %Time{} = time <- times, do: time)
+  end
+
+  def rings_at(_timer), do: []
+
+  defp changes(called),
+    do: Enum.filter(called, &(&1.act in [:alarm, :timer] and Call.out_of_sight?(&1)))
 
   # What the words need in any case: an `:alarm` for a time, and a `:timer` for so long. "Wake me in ten minutes" can be for each of the
   # two.
@@ -411,12 +518,13 @@ defmodule Orac.Chat.Order do
   @before_an_order Enum.join(~w(and but so then please) ++ Sentence.can_you(), "|")
   @begins_an_order "(?:\\A|#{@mark}|\\b(?:#{@before_an_order})\\b)\\s*(?:#{@verbs}) "
   @one_more ~r/#{@begins_an_order}(?:#{@word}){1,12}?and \K(?=an? |new |another )(#{@a_new_ring})/iu
+  @another_one ~r/\balarms?\b(?:(?!\btimer).)*\K\b(?:set|make|add|start) another one (?=(?:on )?(?:for|at)\b)#{@tells_nothing}/isu
   @a_new_one ~r/\b(alarm|timer)s?\b(?:(?!\b(?:alarm|timer)).)*\K\b#{@set_one} (?=(?:on )?(?:for|at)\b)#{@tells_nothing}/isu
 
   defp in_plain_words(text) do
     text
     |> String.replace(@no_mark, ", \\1")
-    |> String.replace(@then_a_new, ", ")
+    |> String.replace(@then_a_new, ", and ")
     |> String.replace(@in_front, "")
     |> String.replace(~r/\bget (me|us) up\b/i, "wake \\1 up")
     |> String.replace(~r/\blet (me|us) sleep (?:in )?(?:until|till)\b/i, "wake \\1 at")
@@ -424,6 +532,7 @@ defmodule Orac.Chat.Order do
     |> String.replace(@i_want_an_alarm, "set ")
     |> String.replace(@no_verb, "set \\1")
     |> String.replace(@one_more, "set \\1")
+    |> String.replace(@another_one, "set another alarm ")
     |> String.replace(@a_new_one, "set the \\1 ")
   end
 
@@ -462,9 +571,12 @@ defmodule Orac.Chat.Order do
   @no_ring ~r/\b(?:#{@not_ring}|#{@to_off}|#{@sure_of_none})\b/
 
   # The kinds of `rings/1` that have to ring in the end.
-  defp wanted(text) do
-    clauses = text |> in_plain_words() |> String.replace(@taken_back, "") |> clauses()
-    kinds(for clause <- clauses, lets_ring?(clause), do: clause)
+  defp wanted(text),
+    do: kinds(for {_and?, clause} <- has_to_ring(text), do: in_words(clause))
+
+  defp has_to_ring(text) do
+    clauses = text |> in_plain_words() |> String.replace(@taken_back, "") |> cut()
+    for {_and?, clause} = one <- clauses, clause |> in_words() |> lets_ring?(), do: one
   end
 
   defp lets_ring?(clause),
@@ -492,15 +604,21 @@ defmodule Orac.Chat.Order do
 
   # Without its apostrophe, "We're getting up at seven" would begin as "Were my alarms on?" does, and "My alarm's at six" would be for more
   # than one alarm.
-  defp clauses(text) do
+  defp clauses(text), do: for({_and?, clause} <- cut(text), do: in_words(clause))
+
+  # Each one with whether an "and" is in front of it.
+  defp cut(text) do
     text =
       text
       |> Sentence.without_name()
       |> String.replace(~r/\bwe['’]re\b/iu, "we are")
       |> String.replace(~r/\b(alarm|timer)['’]s\b/iu, "\\1 is")
-      |> Sentence.plain()
+      |> Words.with_one_look()
 
-    for clause <- String.split(text, @clauses), do: in_words(clause)
+    [first | others] = Regex.split(@clauses, text, include_captures: true)
+
+    others = for [join, clause] <- Enum.chunk_every(others, 2), do: {join == "and", clause}
+    [{false, first} | others]
   end
 
   @doc """

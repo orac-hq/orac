@@ -331,6 +331,17 @@ defmodule Orac.Chat.Turn do
     %{turn | text: "", messages: messages, sent_back?: true}
   end
 
+  @doc """
+  The turn as it is when an answer with calls has not gone back to Claude (`send_back/2`). So it has the words beside the calls again, and
+  Claude goes on only for a result that it has to see.
+  """
+  @spec not_sent_back(t()) :: t()
+  def not_sent_back(turn) do
+    text = text(turn.content, turn.person)
+    sees? = Enum.any?(turn.did, fn {_call, outcome} -> not Aloud.knows?(outcome) end)
+    %{turn | text: text, note: [], sent_back?: false, goes_on?: sees?}
+  end
+
   # A dash alone is no word. With that, Claude says that nobody spoke to it. The smaller Claude, which answers a voice, sometimes
   # writes the reason beside the dash. Nobody must hear that one.
   defp text(content, {medium, _room_id}) do

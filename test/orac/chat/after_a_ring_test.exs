@@ -1209,6 +1209,39 @@ defmodule Orac.Chat.AfterARingTest do
           do: assert({text, AfterARing.until(text, :first, [])} == {text, []})
     end
 
+    # For an alarm that is missing, it does not matter on which day it has to ring.
+    test "success: the next morning counts too for what has to ring in the end" do
+      for text <- [
+            "I don't have to be up until ten",
+            "Good night. I don't have to be up until ten.",
+            "Wake Ada at seven, I don't have to be up until ten",
+            "Wake Ada at seven, let me sleep until ten",
+            "I don't have to be up until ten, but wake Ada at seven",
+            "Let me sleep until ten, and wake Ada at seven"
+          ],
+          do: assert({text, AfterARing.sleeps_until(text, true)} == {text, @ten})
+    end
+
+    test "success: with no ring before it, that can be on each day" do
+      for text <- [
+            "I don't have to be up until ten, but wake Ada at seven",
+            "I don't have to be up until ten tomorrow, but wake Ada at seven",
+            "Wake Ada at seven, I don't have to be up until ten on Saturday"
+          ],
+          do: assert({text, AfterARing.sleeps_until(text, false)} == {text, @ten})
+    end
+
+    test "invariant: with no such time, or right after a ring with another day, there is none" do
+      for text <- [
+            "Wake Ada at seven",
+            "Wake Ada at seven, I'm so tired",
+            "I don't have to be up at seven today",
+            "I don't have to be up until ten tomorrow",
+            "I don't have to be up until ten on Saturday"
+          ],
+          do: assert({text, AfterARing.sleeps_until(text, true)} == {text, []})
+    end
+
     # The first ones are words of a person, and the others are words of Orac.
     test "invariant: neither have those that come behind words on another day" do
       for before <- [

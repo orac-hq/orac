@@ -19,6 +19,7 @@ defmodule Orac.Chat.Prompt do
   alias Orac.Alarms.Day
   alias Orac.Chat.{AlarmCall, AlarmWords, Aloud, Call, ClockWords, Forecast, Search}
   alias Orac.Chat.{TimerWords, Tomorrow, Words}
+  alias Orac.Chat.Order.Alarm
   alias Orac.HomeAssistant.SignIn
   alias Orac.House.{Key, Light, Playing, Room, State, Tile}
 
@@ -803,17 +804,30 @@ defmodule Orac.Chat.Prompt do
     ]
   end
 
-  @doc "What Claude hears after an answer that says something is done, with no call for it (`Orac.Chat.OnlyWords`)."
-  @spec only_words() :: [map()]
-  def only_words do
+  @doc """
+  What Claude hears after an answer that says something is done, with no call for it (`Orac.Chat.OnlyWords`). `unset` has the times for
+  which an alarm is missing.
+  """
+  @spec only_words(unset :: [Alarm.time()]) :: [map()]
+  def only_words(unset \\ []) do
     [
       from_the_app(
         "Nobody has heard your last words, and they did nothing. Only a call of a tool sets, changes or stops an alarm or a timer, " <>
           "or turns something off. So when the person wants one of these, make the call that is missing now. Which alarms and timers " <>
-          "there are, only their tool knows, so call it for that too. When you have to ask the person something first, ask it. And " <>
-          "when no call is missing, say your words again."
+          "there are, only their tool knows, so call it for that too. When you have to ask the person something first, ask it. " <>
+          is_one_missing(unset)
       )
     ]
+  end
+
+  defp is_one_missing([]), do: "And when no call is missing, say your words again."
+
+  defp is_one_missing(unset) do
+    times = Words.times(unset, "and")
+
+    "One is missing for certain: the person has named #{times} too, and you have set no alarm for that. It is for somebody else, or " <>
+      "they want to sleep until then. So set an alarm for #{times} now. When there is one already, the app says so, and it sets no " <>
+      "second one. Only when they have taken that back, say so."
   end
 
   @doc "What became of a call, as the Claude API takes it. `time` is the time by the clock of the house."

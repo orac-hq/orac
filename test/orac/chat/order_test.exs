@@ -1426,6 +1426,8 @@ defmodule Orac.Chat.OrderTest do
             "Set an alarm, I have a train at six",
             "Change it so my alarm is at six",
             "Make sure my alarm is set for six",
+            "Wake me at 6am",
+            "Set an alarm for 06:00",
             "Turn the lamp off, my alarm has to ring at six"
           ],
           do: assert({text, left_out?(text, [])} == {text, true})
@@ -1489,13 +1491,7 @@ defmodule Orac.Chat.OrderTest do
 
     # The calls take their orders first, as in a turn.
     defp left_out?(text, calls) do
-      calls =
-        for {name, input} <- calls do
-          %{act: act} = call = Call.read(%{"id" => "one", "name" => name, "input" => input}, [])
-          true = act in [:alarm, :timer]
-          call
-        end
-
+      calls = for call <- calls, do: ring_call(call)
       orders = Order.read(text, [], @barn, @now)
 
       orders =
@@ -1503,6 +1499,223 @@ defmodule Orac.Chat.OrderTest do
 
       Order.left_out?(orders, text, calls)
     end
+
+    defp ring_call({name, input}) do
+      %{act: act} = call = Call.read(%{"id" => "one", "name" => name, "input" => input}, [])
+      true = act in [:alarm, :timer]
+      call
+    end
+  end
+
+  # What the person says, when Claude has set an alarm, and for which times there is none.
+  describe "unset/3" do
+    @ada_and_me "Wake Ada at half past seven, I don't have to be up until nine"
+    @nine [~T[09:00:00], ~T[21:00:00]]
+    @ten_minutes {"timer", %{"do" => "start", "minutes" => 10}}
+
+    test "failure: a time that somebody has named, and that has no alarm, is found" do
+      for {text, set, unset} <- [
+            {"Wake me at seven", [], ["07:00"]},
+            {"Wake me at seven and Ada at eight", ["07:00"], ["08:00"]},
+            {"Wake me at seven and Ada at eight", ["08:00"], ["07:00"]},
+            {"Wake me at seven, and the kids at half past eight", ["07:00"], ["08:30"]},
+            {"Wake me at seven, Ada at eight", ["07:00"], ["08:00"]},
+            {"Wake me at 7 a.m. and Ada at 8:15 a.m., she has school", ["07:00"], ["08:15"]},
+            {"Wake Ada at half past seven, and wake me at nine", ["09:00"], ["07:30"]},
+            {"Let me sleep until nine, but wake Ada at half past seven", ["09:00"], ["07:30"]},
+            {"Could you wake me at seven and again at ten past seven?", ["07:00"], ["07:10"]},
+            {"Set an alarm for seven and another one for eight", ["07:00"], ["08:00"]},
+            {"Set an alarm for seven for Ada and one for me at nine", ["07:00"], ["09:00"]},
+            {"Set my alarm for seven and Ada's alarm for eight", ["07:00"], ["08:00"]},
+            {"Set alarms for six, seven and eight", ["07:00"], ["06:00", "08:00"]},
+            {"Set alarms for seven, eight", ["07:00"], ["08:00"]},
+            {"Wake me at six, half past six, seven", ["06:00"], ["06:30", "07:00"]},
+            {"Wake me at seven, and at eight", ["07:00"], ["08:00"]},
+            {"Wake me at seven, and then again at eight", ["07:00"], ["08:00"]},
+            {"Wake me at seven. Wake me again at eight.", ["07:00"], ["08:00"]},
+            {"Set an alarm for seven. Set another one for eight.", ["07:00"], ["08:00"]},
+            {"Set an alarm for seven. And one for eight.", ["07:00"], ["08:00"]},
+            {"Wake me at seven, and wake me at eight", ["07:00"], ["08:00"]},
+            {"Wake me at seven, my little brother at eight", ["07:00"], ["08:00"]},
+            {"Wake Ada at seven and me at eight", ["07:00"], ["08:00"]},
+            {"Set an alarm for me at seven and for Ada at eight", ["07:00"], ["08:00"]},
+            {"Set two alarms, the first for seven, the second for eight", ["07:00"], ["08:00"]},
+            {"Set an alarm for seven and another for eight", ["07:00"], ["08:00"]},
+            {"Set an alarm for seven for Ada and eight for me", ["07:00"], ["08:00"]},
+            {"Set an alarm for seven and at eight to take the bins out", ["07:00"], ["08:00"]},
+            {"Set alarms for seven and eight in the living room", ["07:00"], ["08:00"]},
+            {"Wake me at seven for yoga and at eight for school", ["07:00"], ["08:00"]},
+            {"Wake me at seven and at eight sharp, please", ["07:00"], ["08:00"]},
+            {"Wake me at seven and eight tomorrow", ["07:00"], ["08:00"]},
+            {"Wake me at seven and once more at eight", ["07:00"], ["08:00"]},
+            {"Wake me at seven and Mary Ann at eight", ["07:00"], ["08:00"]},
+            {"Wake me at seven and my mother in law at eight", ["07:00"], ["08:00"]},
+            {"Wake me at seven. Then wake me at eight.", ["08:00"], ["07:00"]},
+            {"Wake me at seven. Wake me at eight, too.", ["08:00"], ["07:00"]},
+            {"Wake me at seven on weekdays, but at eight on Fridays", ["07:00"], ["08:00"]},
+            {"Remind me at six to feed the cat, and remind me at seven to feed the dog",
+             ["06:00"], ["07:00"]},
+            {"Change my alarm from seven to eight, and set one for nine", ["08:00"], ["09:00"]},
+            {"Set a timer for ten minutes, and wake me at seven", [], ["07:00"]},
+            {"Set a timer for ten minutes, and wake me at seven", [@ten_minutes], ["07:00"]}
+          ],
+          do: assert({text, set, unset(text, set)} == {text, set, unset})
+    end
+
+    test "success: a time can stand there in each way to write one" do
+      for {seven, eight} <- [
+            {"7am", "8am"},
+            {"7:00 AM", "8:00 AM"},
+            {"07:00", "08:00"},
+            {"7 a.m.", "8 a.m."},
+            {"7.00", "8.00"},
+            {"7:00am", "8:00am"},
+            {"19:00", "20:00"}
+          ] do
+        text = "Wake me at #{seven} and Ada at #{eight}"
+        assert {text, hours(Order.unset(text, []))} == {text, [7, 8]}
+
+        assert {text, hours(Order.unset(text, [ring_call({"alarm", set("07:00")})]))} ==
+                 {text, [8]}
+      end
+    end
+
+    # On the dial of a clock.
+    defp hours(times),
+      do: for([minutes | _the_other_half] <- times, do: rem(div(minutes, 60), 12))
+
+    test "success: with an alarm for each time, there is none" do
+      for {text, set} <- [
+            {"Wake me at seven and Ada at eight", ["07:00", "08:00"]},
+            {"Wake me at seven in the evening and Ada at eight", ["19:00", "20:00"]},
+            {"Wake Ada at seven and Tom at seven", ["07:00"]},
+            {"Set alarms for six, seven and eight", ["06:00", "07:00", "08:00"]}
+          ],
+          do: assert({text, set, unset(text, set)} == {text, set, []})
+    end
+
+    test "success: a day with a time of its own is an alarm for that time too" do
+      fridays = %{"day" => "friday", "each_week" => true, "time" => "08:00"}
+      each = %{"every" => ~w(monday tuesday wednesday thursday friday), "except" => [fridays]}
+      call = {"alarm", Map.merge(set("07:00"), each)}
+      assert unset("Wake me at seven on weekdays, but at eight on Fridays", [call]) == []
+    end
+
+    test "success: who corrects themselves needs only the last time" do
+      for text <- [
+            "Wake me at seven. No, wake me at eight.",
+            "Wake me at seven, no, eight",
+            "Wake me at seven. Oh no, at eight.",
+            "Wake me at seven, sorry, at eight",
+            "Wake me at seven. Actually, wake me at eight.",
+            "Wake me at seven, I mean at eight",
+            "Wake me at seven, or better at eight",
+            "Wake me at seven. Make it eight.",
+            "Wake me at seven. Eight.",
+            "Wake me at seven, uh, at eight",
+            "Wake me at seven. Wake me at eight instead.",
+            "Wake me at seven. On second thought, wake me at eight.",
+            "Wake me at seven. That's too early. Wake me at eight.",
+            "Wake me at seven. Wake me at eight, that's too early.",
+            "Wake me at seven. Wake me at eight, I need more sleep.",
+            "Wake me at seven. Wake me at eight, on second thought.",
+            "Wake me at seven. Wake me at eight, and make it loud.",
+            "Wake me at seven. Eight is better.",
+            "Set an alarm for seven. Make it eight instead.",
+            "Wake Ada at seven. Oh, wake her at eight instead.",
+            "Wake Ada at seven. Wake her at eight instead, please.",
+            "Wake me at seven. No, cancel that, wake me at eight.",
+            "Don't wake me at seven, wake me at eight",
+            "Change my alarm from seven to eight"
+          ],
+          do: assert({text, unset(text, ["08:00"])} == {text, []})
+    end
+
+    test "success: a time that says something else needs no alarm" do
+      for text <- [
+            "Wake me at seven, I have a meeting at nine",
+            "Wake me at seven, at nine I have a meeting",
+            "Wake me at seven, meeting at nine",
+            "Wake me at half past five, my taxi at six",
+            "Set an alarm for eight, Ada's birthday party at ten",
+            "Wake me at seven, my flight's at ten",
+            "Wake me at seven. Train at eight.",
+            "Wake me at seven and breakfast at eight",
+            "Set an alarm for seven and the heating for six",
+            "Wake me at seven and at nine there's a meeting",
+            "Wake me at seven and at nine the plumber comes",
+            "Wake me at seven and at nine tomorrow the plumber comes",
+            "Wake me at seven and at eight sharp the bus leaves",
+            "Wake me at seven and at eight turn on the lamp",
+            "Wake me at seven and at eight in the kitchen turn on the radio",
+            "Set an alarm for seven and at ten play some music",
+            "Wake me at seven so that I can leave at eight",
+            "Wake me at seven because Ada comes at eight",
+            "Wake me at seven, Ada has to be at school at nine",
+            "Wake me at seven and turn the lamp on at eight",
+            "Wake me at seven, and cancel the one for eight",
+            "Wake me at seven, not at eight",
+            "Wake me at seven instead of eight",
+            "Wake me between seven and eight",
+            "Wake me at seven or at eight",
+            "Remind me at seven that Tom and Ada come at eight"
+          ],
+          do: assert({text, unset(text, ["07:00"])} == {text, []})
+    end
+
+    # Claude can understand a time in another way than the app.
+    test "success: with as many calls as times, there is none, whatever they are for" do
+      snooze = {"alarm", %{"do" => "snooze", "minutes" => 60}}
+      in_an_hour = {"alarm", %{"do" => "set", "minutes" => 60}}
+
+      for other <- ["08:10", @ten_minutes, snooze, in_an_hour] do
+        unset = unset("Wake me at seven and Ada at eight", ["07:00", other])
+        assert {other, unset} == {other, []}
+      end
+    end
+
+    test "failure: a call that lets nothing ring is for no time" do
+      for call <- [%{"do" => "cancel", "time" => "08:00"}, %{"do" => "stop"}] do
+        unset = unset("Wake me at seven and Ada at eight", ["07:00", {"alarm", call}])
+        assert {call, unset} == {call, ["08:00"]}
+      end
+    end
+
+    test "failure: beside an alarm for something else, the time until which they sleep needs one too" do
+      for {text, set, unset} <- [
+            {@ada_and_me, ["07:30"], ["09:00"]},
+            {@ada_and_me, ["09:00"], ["07:30"]},
+            {"Remind me at eight to move the car, I don't have to be up until nine", ["08:00"],
+             ["09:00"]},
+            {"Set an alarm for Ada for half past seven, I don't have to be up until nine",
+             ["07:30"], ["09:00"]}
+          ],
+          do: assert({text, set, unset(text, set, @nine)} == {text, set, unset})
+    end
+
+    test "success: beside an alarm for themselves, one is enough" do
+      for text <- [
+            "Wake me at half past seven, I don't have to be up until nine",
+            "Set an alarm for half past seven, I don't have to be up until nine"
+          ],
+          do: assert({text, unset(text, ["07:30"], @nine)} == {text, []})
+    end
+
+    # Only who has just heard an alarm wants to sleep on. In the evening, the same words tell something.
+    test "success: with nobody who sleeps on, there is none for that time" do
+      assert unset(@ada_and_me, ["07:30"]) == []
+    end
+
+    defp unset(text, calls, sleeps_until \\ []) do
+      calls =
+        for call <- calls,
+            do: ring_call(if is_binary(call), do: {"alarm", set(call)}, else: call)
+
+      for [minutes | _the_other_half] <- Order.unset(text, calls, sleeps_until),
+          do: Calendar.strftime(Time.from_seconds_after_midnight(minutes * 60), "%H:%M")
+    end
+
+    defp set(time), do: %{"do" => "set", "time" => time}
   end
 
   describe "snooze/2" do

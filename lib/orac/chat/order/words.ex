@@ -256,9 +256,15 @@ defmodule Orac.Chat.Order.Words do
         do: {words, sentence =~ ~r/\?[^\p{L}\p{N}]*\z/u}
   end
 
-  # "The light's on" is a story, and "The lights on" can be an order. "Friday's alarm" is not the one on each Friday. "7.30 a.m.",
-  # "seven a.m.", "twenty-five", "10-minute" and "an hour and a half" are each one thing, with a mark or an "and" in it.
-  defp with_one_look(text) do
+  @doc """
+  A text in which each thing has only one look, in small letters. A person can write "7am", "7 a.m." or "07:00", and so can a
+  speech-to-text.
+
+  "The light's on" is a story, and "The lights on" can be an order. "Friday's alarm" is not the one on each Friday. "7.30 a.m.",
+  "seven a.m.", "twenty-five", "10-minute" and "an hour and a half" are each one thing, with a mark or an "and" in it.
+  """
+  @spec with_one_look(String.t()) :: String.t()
+  def with_one_look(text) do
     text
     |> String.replace(~r/(?<![\p{L}\p{M}\p{N}])['’]/u, "\"")
     |> String.replace(~r/(?<=[\p{L}\p{M}])['’]s(?=\s+(?:on|off|up|down)\b)/iu, " is")
