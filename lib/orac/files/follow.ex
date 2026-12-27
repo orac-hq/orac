@@ -757,12 +757,18 @@ defmodule Orac.Files.Follow do
     things = about.inventory.things
 
     # One with a file can still be on its way after a start of Home Assistant.
-    there = Enum.filter(things, &(FirstFile.one?(&1) or &1.entity in named))
+    there? = &(FirstFile.one?(&1) or FirstFile.no_room?(&1) or &1.entity in named)
+    there = Enum.filter(things, there?)
 
     things
     |> Enum.filter(&(wanted?.(&1) and &1.entity not in named and box(&1) not in boxes))
-    |> Enum.reject(&better_one(&1, there, about))
+    |> Enum.reject(&(better_one(&1, there, about) || twice?(&1, there, about)))
   end
+
+  defp twice?(%{area: nil} = thing, others, %{inventory: %{areas: areas}}),
+    do: SameBox.twice?(thing, others, for(%{name: name} <- areas, do: name))
+
+  defp twice?(_in_an_area, _others, _about), do: false
 
   # The order is always the same, and so each thing gets the same name every time.
   defp one_of_each_box(things, types) do

@@ -16,6 +16,8 @@ defmodule Orac.Files.SameBox do
     in the shop, and another one in Android.
 
   Music Assistant has no speaker of its own, so there the same name is enough.
+
+  While a thing is in no area, less is sure, and `twice?/3` says what counts.
   """
 
   alias Orac.Files.Word
@@ -42,12 +44,53 @@ defmodule Orac.Files.SameBox do
     found =
       for other <- there,
           rank(other) < rank,
-          same?(thing, other, area) or only_tv_of_its_maker?(thing, other, there),
+          same?(thing, other, [area]) or only_tv_of_its_maker?(thing, other, there),
           do: other
 
     with %{} = other <- Enum.min_by(found, &{rank(&1), &1.entity}, fn -> nil end),
          do: better(other, others, area) || other
   end
+
+  @doc """
+  Whether a thing in no area is there once more, under the same name and with more to offer. A person would get the same
+  question twice. So nobody has to say where this one is. `others` has the things of the whole house, and `areas` has the
+  names of its areas.
+
+  The same model counts here, or a name that is more than that of an area. But two makers have made two things, eg an Apple TV
+  and a TV that are both `Cinema`. And nothing else in the house can be meant: two equal TVs in two rooms are there four times,
+  and nobody knows which two of these are one. So all four stay.
+  """
+  @spec twice?(Inventory.thing(), others :: [Inventory.thing()], areas :: [String.t()]) ::
+          boolean()
+  def twice?(%{name: nil}, _others, _areas), do: false
+
+  def twice?(thing, others, areas) do
+    named_alike = Enum.filter(others, &(player?(&1) and same_name?(thing, &1)))
+
+    stands_for? = fn better, thing ->
+      rank(better) < rank(thing) and apart?(better, thing) and not two_makers?(thing, better) and
+        same?(thing, better, areas)
+    end
+
+    Enum.any?(named_alike, fn better ->
+      stands_for?.(better, thing) and
+        not Enum.any?(named_alike, fn other ->
+          (one_more?(other, better) and stands_for?.(other, thing)) or
+            (one_more?(other, thing) and stands_for?.(better, other))
+        end)
+    end)
+  end
+
+  # Another device of the same integration.
+  defp one_more?(one, other), do: one.integration == other.integration and apart?(one, other)
+
+  defp apart?(one, other), do: (one.device || one.entity) != (other.device || other.entity)
+
+  # Music Assistant names itself as the maker.
+  defp two_makers?(%{integration: "music_assistant"}, _other), do: false
+
+  defp two_makers?(thing, other),
+    do: maker(thing) != maker(other) and "" not in [maker(thing), maker(other)]
 
   # Google Cast says of a speaker that it is one. So a speaker is never a TV that is there twice.
   defp rank(%{integration: "cast", class: class}) when class in @speakers, do: 0
@@ -59,17 +102,18 @@ defmodule Orac.Files.SameBox do
 
   defp player?(thing), do: Inventory.kind(thing) == "media_player"
 
-  defp same?(%{device: "" <> device}, %{device: device}, _area), do: true
+  # The name of one of these areas alone proves nothing.
+  defp same?(%{device: "" <> device}, %{device: device}, _areas), do: true
 
-  defp same?(%{integration: "music_assistant"} = thing, other, _area),
+  defp same?(%{integration: "music_assistant"} = thing, other, _areas),
     do: same_name?(thing, other)
 
-  defp same?(%{integration: "cast"}, %{class: class}, _area) when class in @speakers, do: false
+  defp same?(%{integration: "cast"}, %{class: class}, _areas) when class in @speakers, do: false
 
-  defp same?(thing, other, area) do
+  defp same?(thing, other, areas) do
     same_model?(thing, other) or
       (same_name?(thing, other) and not of_google?(thing) and
-         Word.without_room(thing.name, area) != "")
+         Enum.all?(areas, &(Word.without_room(thing.name, &1) != "")))
   end
 
   defp same_model?(%{model: one}, %{model: other}), do: same_word?(one, other)

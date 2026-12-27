@@ -706,13 +706,68 @@ defmodule Orac.Files.FollowTest do
           do: assert(new_things(%{path => file}, parts) == [])
     end
 
-    # Only in its room does Orac see that two of them are one.
-    test "success: a TV that comes from two integrations is there twice until it has a room" do
-      cast = %{@telly | entity: "media_player.cast", integration: "cast", class: nil}
-      assert [{_cast, _, _, nil}, {_telly, _, _, nil}] = new_things(%{}, [@telly, cast])
+    @cast %{@telly | entity: "media_player.cast", integration: "cast", class: nil}
 
-      in_the_loft = for one <- [@telly, cast], do: %{one | area: "loft"}
-      assert [{"media_player.telly", _, _, "home/loft"}] = new_things(%{}, in_the_loft)
+    defp wait(things), do: for({entity, _name, _type, nil} <- new_things(%{}, things), do: entity)
+
+    # One TV as its maker and Google Cast say it, each with something else.
+    defp wait(telly, cast), do: wait([Map.merge(@cast, cast), Map.merge(@telly, telly)])
+
+    # Else a person would get the same question twice.
+    test "success: one that Home Assistant has twice is there once, also before it has a room" do
+      homekit = %{@telly | entity: "media_player.homekit", integration: "homekit_controller"}
+      assert wait([@cast, @telly]) == [@telly.entity]
+      assert wait([@cast, homekit, @telly]) == [@telly.entity]
+      assert wait([@cast, homekit]) == [homekit.entity]
+
+      in_the_loft = %{@telly | area: "loft"}
+      assert [{"media_player.telly", _, _, "home/loft"}] = new_things(%{}, [@cast, in_the_loft])
+    end
+
+    test "success: when a person does not want to see it, the other one is no question either" do
+      file = "type: samsung-tv\nentity: media_player.telly\nshow: no\n"
+      assert new_things(%{"home/anywhere/telly.device" => file}, [@cast, @telly]) == []
+    end
+
+    test "failure: of two equal TVs all stay, because nobody knows which two are one" do
+      [telly_2, cast_2] = for one <- [@telly, @cast], do: %{one | entity: one.entity <> "_2"}
+      four = [@cast, cast_2, @telly, telly_2]
+
+      for things <- [four, [@cast, cast_2, @telly], [@cast, @telly, telly_2]],
+          do: assert(wait(things) == for(one <- things, do: one.entity))
+
+      # The one in the loft can be this TV.
+      assert wait([%{@cast | area: "loft"}, cast_2, @telly]) == [cast_2.entity, @telly.entity]
+    end
+
+    test "failure: with the name of a room alone, or with two names, both stay" do
+      both = [@cast.entity, @telly.entity]
+      assert wait(%{name: "Loft"}, %{name: "Loft"}) == both
+      assert wait(%{model: "QE55"}, %{name: "Hall TV", model: "QE55"}) == both
+      # Google often gives a stick the name of the TV that it is plugged into.
+      assert wait(%{model: "QE55"}, %{maker: "Google Inc.", model: "Chromecast"}) == both
+    end
+
+    # No area has the name Cinema, so nothing else says that this name proves nothing.
+    test "failure: of two makers both stay" do
+      for {name, maker} <- [{"Cinema", "Apple"}, {"TV", "Samsung"}] do
+        [telly, cast] = for maker <- [maker, "Sony"], do: %{name: name, maker: maker}
+        assert wait(telly, cast) == [@cast.entity, @telly.entity]
+      end
+    end
+
+    test "success: a maker can have its name in two ways, or none, and Music Assistant names itself" do
+      music = %{maker: "Music Assistant", integration: "music_assistant"}
+
+      for cast <- [%{maker: "Samsung Electronics"}, %{maker: nil}, music],
+          do: assert(wait(%{maker: "Samsung"}, cast) == [@telly.entity])
+
+      assert wait(%{maker: nil}, %{maker: "Samsung"}) == [@telly.entity]
+    end
+
+    test "success: with the same model too, each name is enough" do
+      for more <- [%{name: "Loft", model: "QE55"}, %{maker: "Google Inc.", model: "Chromecast"}],
+          do: assert(wait(more, more) == [@telly.entity])
     end
 
     test "failure: while nobody can read a file, there is none, because it can name the thing" do

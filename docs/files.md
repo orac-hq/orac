@@ -507,7 +507,7 @@ When the TV has been on once, Orac knows its names. If one in your files is not 
 **A TV or a speaker can be in Home Assistant twice,** eg through `Android TV Remote` and `Google Cast`, or through `Sonos` and `Music Assistant`. Orac writes one file for the two when they are in one area and it sees that they are the same, eg by the model or the name. That file is for the one with more keys. Two cases need your help:
 
 - **The room still has it twice.** Write `show: no` into the file of the one with fewer keys.
-- **Something is missing,** because Orac takes it for another thing in its room. Give one of the two a new name in Home Assistant. If that does not help, put a file for the missing one into the folder.
+- **Something is missing,** because Orac takes it for another thing. Give one of the two a new name in Home Assistant. If that does not help, put a file for the missing one into the folder.
 
 A TV, a player or a box behind a hub has every key that its type can have. One that Home Assistant reaches has only the keys in the file of its type, and as a rule On, Off and the volume. So a `samsung-tv` has one key `HDMI`, and none for each socket. A `tv` has no arrows and no inputs. To add them, write the commands of its integration below `keys` and `inputs`, as in the file of `samsung-tv`.
 
