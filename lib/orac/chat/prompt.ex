@@ -411,7 +411,9 @@ defmodule Orac.Chat.Prompt do
   end
 
   @room "The id of the room, eg home/living-room."
-  @with_a_length "Only for start, add, take_off and change_to."
+
+  {more, [last]} = Enum.split(Call.with_a_length(), -1)
+  @with_a_length "Only for #{Enum.join(more, ", ")} and #{last}."
 
   # What Claude reads of a list.
   @most_things 100

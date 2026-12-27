@@ -281,6 +281,16 @@ defmodule Orac.Chat.PromptTest do
              "It asks them itself when it can be more than one, or one day or all days of one, so never ask that."
   end
 
+  test "success: Claude reads for which wishes a timer needs a length" do
+    [timer] = for %{name: "timer", input_schema: schema} <- Prompt.tools(:voice), do: schema
+
+    for unit <- [:hours, :minutes, :seconds],
+        do:
+          assert(
+            timer.properties[unit].description =~ "Only for start, add, take_off and change_to."
+          )
+  end
+
   # By voice, a call with no more to answer is the last one.
   test "success: for an alarm that moves by so much, Claude first reads its time" do
     [page, voice] =

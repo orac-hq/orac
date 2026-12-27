@@ -110,8 +110,12 @@ defmodule Orac.Chat.Call do
   def most_keys, do: @most_keys
 
   @doc "What Claude can want of a timer."
-  @spec timers() :: [atom()]
+  @spec timers() :: [atom(), ...]
   def timers, do: @timers
+
+  @doc "Those of them for which Claude has to say how long."
+  @spec with_a_length() :: [atom(), ...]
+  def with_a_length, do: @how_long
 
   @doc """
   Words with names in them, as Claude reads them. Only the app writes "<" and ">" there, around its own words. So in a name, "‹" and "›"
