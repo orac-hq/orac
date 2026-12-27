@@ -6,6 +6,7 @@ defmodule Orac.Chat.OrderTest do
 
   @barn "home/the-barn"
   @loft "home/the-loft"
+  @hut "home/the-hut"
   @now ~N[2026-02-03 19:30:00]
 
   # The Barn and the Loft have the same things. A fan is only in the Attic, and the lanterns belong to no room.
@@ -41,10 +42,26 @@ defmodule Orac.Chat.OrderTest do
     "home/Den/heater.device" => "type: heater\nentity: switch.other_den_heater"
   }
 
+  # Some rooms here have the name of a person, and some groups have a thing of another room.
+  @family %{
+    "home/The Hut/lamp.device" => "type: light\nentity: light.hut_lamp",
+    "home/The Hut/heater.device" => "type: heater\nentity: switch.hut_heater",
+    "home/The Hut/evening-lamps.device" => "type: group\ndevices: the-hut/lamp, kids-room/lamp",
+    "home/The Hut/heaters.device" => "type: group\ndevices: the-hut/heater, kids-room/heater",
+    "home/Kids Room/lamp.device" => "type: light\nentity: light.kids_lamp",
+    "home/Kids Room/heater.device" => "type: heater\nentity: switch.kids_heater",
+    "home/Anna's Room/heater.device" => "type: heater\nentity: switch.anna_heater",
+    "home/Tom/heater.device" => "type: heater\nentity: switch.tom_heater",
+    "home/Twins/heater.device" => "type: heater\nentity: switch.twins_heater",
+    "home/Stairs/lamp.device" => "type: light\nentity: light.stairs_lamp",
+    "home/Stairs/lights.device" => "type: group\ndevices: stairs/lamp, outside/lamp",
+    "home/Outside/lamp.device" => "type: light\nentity: light.outside_lamp"
+  }
+
   @heater ["Fan Heater", "heater", "switch"]
 
   setup_all do
-    %{on: rooms(@house, "on"), off: rooms(@house, "off")}
+    %{on: rooms(@house, "on"), off: rooms(@house, "off"), family: rooms(@family, "off")}
   end
 
   describe "for a thing" do
@@ -143,6 +160,7 @@ defmodule Orac.Chat.OrderTest do
             "In the barn, turn on the reading lamp",
             "Turn on the reading lamp, in the barn",
             "Barn reading lamp on",
+            "Barn, reading lamp on",
             "Stop the timer and turn on the reading lamp",
             "Set a timer for ten minutes and turn on the reading lamp"
           ],
@@ -240,6 +258,74 @@ defmodule Orac.Chat.OrderTest do
                "attic/fan power_on",
                "loft/fan-heater power_on"
              ]
+    end
+
+    # Who says "Anna, turn on the heater" does not mean the one in Anna's room.
+    test "failure: the name of a person is no room", %{family: rooms} do
+      for text <- [
+            "Anna, turn on the heater",
+            "Anna turn on the heater",
+            "Anna heater on",
+            "Turn on the heater, Anna",
+            "Turn the heater on Anna",
+            "Turn on the heater in the kids room, Anna",
+            "Kids, heater on",
+            "OK kids, turn on the heater",
+            "Good night, kids. Turn on the heater.",
+            "Kids! Turn on the heater!",
+            "The kids, heater on!",
+            "The kids put the heater on",
+            "The twins, heater on",
+            "The twins put the heater on",
+            "Turn the lamp on and the heater on kids",
+            "Turn the lamp on and the heater on Tom",
+            "Tom, can you turn on the heater?",
+            "Thanks Tom, heater on",
+            "Turn on the heater, Tom",
+            "Turn on the heater Tom",
+            "Turn on the heater in the kids room, Tom"
+          ],
+          do: assert({text, starts(text, rooms)} == {text, []})
+    end
+
+    test "success: a room is there with its whole name, behind an \"in\", or before its thing", %{
+      family: rooms
+    } do
+      for {text, starts} <- [
+            {"Kids room, heater on", ["kids-room/heater"]},
+            {"Kids room turn on the heater", ["kids-room/heater"]},
+            {"Turn on the heater in the kids room", ["kids-room/heater"]},
+            {"Kids heater on", ["kids-room/heater"]},
+            {"Turn on the kids' heater", ["kids-room/heater"]},
+            {"Turn on the heater in Anna's room", ["anna-s-room/heater"]},
+            {"Turn on Anna's heater", ["anna-s-room/heater"]},
+            {"Turn on Tom's heater", ["tom/heater"]},
+            {"Turn on the heater in the hut and the kids one",
+             ["hut/heater", "hut/heaters", "kids-room/heater"]},
+            # A group goes when each thing in it does.
+            {"Turn on the heater in the kids room and in the hut",
+             ["hut/heater", "hut/heaters", "kids-room/heater"]},
+            {"The stairs, lamp on", ["stairs/lamp"]},
+            {"Turn the lamp on the stairs on", ["stairs/lamp"]},
+            {"Stairs, lamp on", ["stairs/lamp"]},
+            # These words say where, with no "in".
+            {"Turn the lamp on outside", ["outside/lamp"]},
+            {"Put the lamp on outside", ["outside/lamp"]},
+            {"Turn on the lamp outside", ["outside/lamp"]},
+            {"Outside, lamp on", ["outside/lamp"]}
+          ],
+          do: assert({text, starts(text, rooms)} == {text, starts})
+    end
+
+    # The heater beside the person is not the one that they mean.
+    test "failure: a place with nothing in it leaves no order", %{family: rooms} do
+      for text <- [
+            "In the kids room. Turn on the heater.",
+            "Kids room. Heater on.",
+            "Turn on the heater. In the kids room.",
+            "Turn on the heater and in the kids room"
+          ],
+          do: assert({text, starts(text, rooms)} == {text, []})
     end
 
     test "success: an activity goes by its verb, and by its name when that is all", %{off: rooms} do
@@ -423,7 +509,6 @@ defmodule Orac.Chat.OrderTest do
 
   test "success: a name that is also another word counts only as a name" do
     rooms = rooms(@odd_house, "off")
-    hut = "home/the-hut"
 
     for {text, goes} <- [
           {"Turn on the heater", ["hut/heater power_on"]},
@@ -442,9 +527,9 @@ defmodule Orac.Chat.OrderTest do
           {"Wake me", []},
           {"Wake me and turn on the heater", []}
         ],
-        do: assert({text, goes(text, rooms, hut)} == {text, goes})
+        do: assert({text, goes(text, rooms, @hut)} == {text, goes})
 
-    assert [{:alarm, _alarm, nil}] = Order.read("Wake me at seven", rooms, hut, @now)
+    assert [{:alarm, _alarm, nil}] = Order.read("Wake me at seven", rooms, @hut, @now)
   end
 
   describe "for the shopping list" do
@@ -755,6 +840,14 @@ defmodule Orac.Chat.OrderTest do
     for plan <- plans, do: State.room(house, plan)
   end
 
+  # What goes on after these words of a person in the Hut. All lights of a room are a group too, `lights`, and that one goes with them.
+  defp starts(text, rooms) do
+    for one <- goes(text, rooms, @hut),
+        [thing, "power_on"] <- [String.split(one)],
+        Path.basename(thing) != "lights",
+        do: thing
+  end
+
   # Of each key and each tile in the house, those that go after these words, eg `"barn/reading-lamp power_on"`.
   defp goes(text, rooms, here \\ @barn) do
     orders = Order.read(text, rooms, here, @now)
@@ -790,7 +883,7 @@ defmodule Orac.Chat.OrderTest do
 
   # What belongs to no room is outside.
   defp short("home/the-" <> name), do: name
-  defp short("home/" <> name), do: "outside/" <> name
+  defp short("home/" <> name), do: if(name =~ "/", do: name, else: "outside/" <> name)
 
   defp short_key(key), do: String.replace_prefix(key, "power_", "")
 

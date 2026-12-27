@@ -11,6 +11,14 @@ defmodule Orac.Chat.Order.Names do
   alias Orac.Chat.Sentence
   alias Orac.House.{Key, Room}
 
+  # These say where on their own, eg in "Turn the lights on outside". Each other room needs an "in" there.
+  @says_where ~w(inside outside indoor outdoor upstair downstair)
+
+  # Nobody has one of these names. Each other room with one word for its name, eg `Tom`, can be a person too.
+  @no_person ~w(attic balcony barn basement bathroom bedroom cabin cellar conservatory corridor den garage garden gym hall hallway hut
+                kitchen landing library loft nursery office pantry patio playroom porch shed snug stair studio study terrace toilet
+                workshop)
+
   # What a thing is names it too. People have more than one word for some of them.
   @kinds ~w(light tv speaker heater blanket)
   @other_words %{
@@ -56,11 +64,14 @@ defmodule Orac.Chat.Order.Names do
         }
 
   @typedoc """
-  - `:room`: a room, by its id. `:name` is the name of a thing, and `:kind` is what a thing is.
+  - `:room`: a room, by its id. It is `:sure`, eg "living room" or "kitchen", or only `:perhaps`, when these words can be a person too, eg
+    "Tom", or "kids" for the `Kids Room`. `:at` is a room whose name says where on its own, eg "outside".
+  - `:name`: the name of a thing. `:kind` is what a thing is.
   - `:alone`: the name of an activity that is an everyday phrase, eg "Good night". It counts only when a person says nothing else.
   """
   @type piece ::
-          {:room, id :: String.t()}
+          {:room, id :: String.t(), :sure | :perhaps}
+          | {:at, id :: String.t()}
           | {:name | :alone, words()}
           | {:kind, String.t(), plural? :: boolean()}
 
@@ -140,15 +151,19 @@ defmodule Orac.Chat.Order.Names do
   end
 
   defp phrases(rooms, things) do
-    rooms = for %{house?: false} = room <- rooms, do: {words(room.name), {:room, room.id}}
-    # "The guest lights" are in the guest room. But "in the morning" is not in the morning room.
+    rooms = for %{house?: false} = room <- rooms, do: room
+
+    # "The guest lights" are in the guest room. But "in the morning" is not in the morning room. And "Anna's" is short for "Anna's Room",
+    # with its "s", because "Anna" is a person.
     in_short =
-      for {name, room} <- rooms,
+      for room <- rooms,
+          name = Sentence.words(room.name) -- @articles,
           List.last(name) == "room",
           short = name -- ["room"],
           not everyday?(short),
-          do: {short, room}
+          do: {short, {:room, room.id, :perhaps}}
 
+    rooms = for room <- rooms, name = words(room.name), do: {name, as_room(name, room.id)}
     kinds = for kind <- @kinds, do: {[kind], {:kind, kind, false}}
     kinds_of_groups = [{["group"], {:kind, "group", false}}]
 
@@ -158,6 +173,10 @@ defmodule Orac.Chat.Order.Names do
     |> Enum.reject(fn {words, _piece} -> words == [] end)
     |> Map.new()
   end
+
+  defp as_room([name], id) when name in @says_where, do: {:at, id}
+  defp as_room([name], id) when name not in @no_person, do: {:room, id, :perhaps}
+  defp as_room(_name, id), do: {:room, id, :sure}
 
   defp only_ones(rooms),
     do: for({_words, [room]} <- Enum.group_by(rooms, &elem(&1, 0)), do: room)
@@ -176,7 +195,7 @@ defmodule Orac.Chat.Order.Names do
   @doc "The piece for exactly these words of a sentence, or `nil`."
   @spec piece(t(), [String.t()]) :: piece() | nil
   def piece(names, said) do
-    case names.phrases[Enum.map(said, &one_word/1)] do
+    case names.phrases[said] || names.phrases[Enum.map(said, &one_word/1)] do
       {:kind, _light, _plural?} when said == ["lamp"] -> {:kind, "lamp", false}
       {:kind, kind, _plural?} -> {:kind, kind, List.last(said) =~ ~r/s\z/}
       piece -> piece
@@ -190,7 +209,7 @@ defmodule Orac.Chat.Order.Names do
 
     Enum.find_value(names.longest..1//-1, fn count ->
       case piece(names, Enum.take(said, count)) do
-        {:room, id} -> {id, Enum.drop(said, count)}
+        {:room, id, _sure?} -> {id, Enum.drop(said, count)}
         _no_room -> nil
       end
     end)

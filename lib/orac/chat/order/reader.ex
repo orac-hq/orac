@@ -69,6 +69,9 @@ defmodule Orac.Chat.Order.Reader do
            place: String.t() | :here | :house | nil
          }
 
+  defguardp is_thing(piece)
+            when piece in [:one, :it] or (is_tuple(piece) and elem(piece, 0) in [:name, :kind])
+
   @doc """
   The orders in a text, in the order in which they stand there. With a part that nobody can read, there is none. `now` is the time by the
   clock of the house.
@@ -324,7 +327,15 @@ defmodule Orac.Chat.Order.Reader do
         else: Enum.reject(parts, &match?(%{pieces: [{:alone, _name}]}, &1))
 
     things = Enum.map(parts, &thing/1)
-    if :error in things, do: :error, else: things |> with_place() |> with_way()
+
+    with false <- :error in things,
+         things = with_place(things),
+         # In "In the kids room. Turn on the heater.", the place has nothing in it. So the heater beside the person can be the wrong one.
+         false <- Enum.any?(things, &match?(%{way: nil, what: nil}, &1)) do
+      with_way(things)
+    else
+      _it_cannot_be_read -> :error
+    end
   end
 
   # In each order in which people say these three.
@@ -335,10 +346,12 @@ defmodule Orac.Chat.Order.Reader do
          do: %{join: join, wish?: wish?, way: way, what: what, many: many, place: place}
   end
 
-  # A room can also stand alone, eg in "the barn heater".
   defp place(pieces) do
     {places, pieces} =
-      pieces |> with_places(its_only_way?(pieces)) |> Enum.split_with(&match?({:at, _place}, &1))
+      pieces
+      |> at_the_start()
+      |> with_places(its_only_way?(pieces))
+      |> Enum.split_with(&match?({:at, _place}, &1))
 
     case places do
       [] -> {:ok, nil, pieces}
@@ -347,19 +360,28 @@ defmodule Orac.Chat.Order.Reader do
     end
   end
 
-  # "Turn the lights on downstairs" needs its "on".
+  # "Living room, heater on" and "Kitchen turn on the heater" have their place there. "Tom, heater on" has none.
+  defp at_the_start([{:room, id, :sure} | pieces]), do: [{:at, id} | pieces]
+  defp at_the_start(pieces), do: pieces
+
+  # "Put the heater on the balcony" has only one "on", and it can be for somebody who carries the heater.
   defp its_only_way?(pieces),
     do: match?([:turn | _others], pieces) and Enum.count(pieces, &match?({:goes, _keys}, &1)) == 1
 
-  # In "the light on the stairs", the "on" is no way. So it can stand there only behind the thing.
-  defp with_places([:in, {:room, id} | pieces], way?), do: [{:at, id} | with_places(pieces, way?)]
-  defp with_places([{:room, id} | pieces], way?), do: [{:at, id} | with_places(pieces, way?)]
+  defp with_places([:in, {:room, id, _sure?} | pieces], way?),
+    do: [{:at, id} | with_places(pieces, way?)]
+
+  # "The barn heater", "the kids lamp" and "Anna's heater" are in that room. In "Turn on the heater, Tom", Tom is a person.
+  defp with_places([{:room, id, _sure?}, thing | pieces], way?) when is_thing(thing),
+    do: [{:at, id}, thing | with_places(pieces, way?)]
 
   defp with_places([place | pieces], way?) when place in [:here, :house],
     do: [{:at, place} | with_places(pieces, way?)]
 
-  defp with_places([thing, {:goes, [:power_on]}, {:room, id} | pieces], false)
-       when thing == :one or elem(thing, 0) in [:name, :kind],
+  # In "the light on the stairs", the "on" is no way. So it can stand there only behind the thing. In "the lamp on and the heater on Tom",
+  # Tom is a person.
+  defp with_places([thing, {:goes, [:power_on]}, {:room, id, :sure} | pieces], false)
+       when is_thing(thing),
        do: [thing, {:at, id} | with_places(pieces, false)]
 
   defp with_places([piece | pieces], way?), do: [piece | with_places(pieces, way?)]
