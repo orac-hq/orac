@@ -434,7 +434,7 @@ defmodule Orac.Files.Server do
   end
 
   defp say(state) do
-    state = %{state | waiting: Waiting.all(state.houses, new_things(state), state.inventory)}
+    state = %{state | waiting: Waiting.all(state.houses, new_things(state), names(state))}
 
     now =
       {state.files, state.missing, state.houses, state.mistakes, rooms(state.inventory),

@@ -8,17 +8,13 @@ defmodule Orac.Files.WaitingTest do
 
   @areas [{"loft", "Loft"}, {"attic", "Attic"}]
 
-  # What waits with these files and these things of Home Assistant.
-  defp waiting(files, things) do
+  # What waits with these files and these things of Home Assistant. `more` has the names of what is in none of its lists.
+  defp waiting(files, things, more \\ %{}) do
     inventory = inventory(@areas, things)
-    Waiting.all(houses(files, things), Follow.new_things(files, inventory, %Memory{}), inventory)
-  end
-
-  defp houses(files, things) do
-    names = for %{name: name} = thing <- things, into: %{}, do: {thing.entity, name}
+    names = for %{name: name} = thing <- things, into: more, do: {thing.entity, name}
     outlets = for %{class: "outlet", entity: entity} <- things, do: entity
-    {houses, _mistakes} = Files.read(files, names, inventory(@areas, things).areas, outlets)
-    houses
+    {houses, _mistakes} = Files.read(files, names, inventory.areas, outlets)
+    Waiting.all(houses, Follow.new_things(files, inventory, %Memory{}), names)
   end
 
   # The room and the name of each one.
@@ -172,6 +168,14 @@ defmodule Orac.Files.WaitingTest do
           do: thing("switch.#{id}", "#{id}", area)
 
     assert [%{id: "home/loft/two", entity: "switch.two"}] = waiting(files, things)
+  end
+
+  # Such a switch comes from the YAML files of Home Assistant. A person writes its file, and its tile asks what it is.
+  test "success: a switch that is in no list of Home Assistant waits too, because it is there" do
+    files = %{"home/loft/pump.device" => "entity: switch.pump\n"}
+
+    assert [%{id: "home/loft/pump", entity: "switch.pump", room: "home/loft", what?: true}] =
+             waiting(files, [], %{"switch.pump" => "Pump"})
   end
 
   test "success: before the news of Home Assistant, the files alone say it" do

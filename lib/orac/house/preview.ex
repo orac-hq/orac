@@ -46,7 +46,7 @@ defmodule Orac.House.Preview do
   end
 
   defp hear_new(known, plans, names, ask) do
-    new? = &(not is_map_key(known.heard, &1) and (names == nil or is_map_key(names, &1)))
+    new? = &(not is_map_key(known.heard, &1) and Entities.there?(names, &1))
 
     with [_ | _] = plans <- Enum.filter(plans, &Enum.any?(&1.entities, new?)),
          {:ok, reports} <- ask.(plans) do

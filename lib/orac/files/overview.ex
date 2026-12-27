@@ -196,7 +196,7 @@ defmodule Orac.Files.Overview do
 
   # Before Home Assistant has answered for the first time, nobody knows.
   defp gone?(entities, names),
-    do: entities != [] and names != nil and not Enum.any?(entities, &is_map_key(names, &1))
+    do: entities != [] and not Enum.any?(entities, &Entities.there?(names, &1))
 
   defp show_it(:hidden, source, _place, _about), do: with_show(source)
 

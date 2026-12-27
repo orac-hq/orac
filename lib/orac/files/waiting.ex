@@ -8,8 +8,7 @@ defmodule Orac.Files.Waiting do
   Each thing is there once. One with no room can wait for both answers.
   """
 
-  alias Orac.Files.{Follow, Place, Word}
-  alias Orac.HomeAssistant.Inventory
+  alias Orac.Files.{Entities, Follow, Place, Word}
 
   @enforce_keys [:id, :entity, :name, :full_name, :kind, :room, :what?]
   defstruct [:id, :entity, :name, :full_name, :kind, :room, :what?]
@@ -40,11 +39,11 @@ defmodule Orac.Files.Waiting do
   What waits in the first house, because Orac runs that one. The things in no room come first, by their names, and then the
   others in the order of the rooms. What nobody sees is not there.
 
-  `new` has the things with no file, as `Orac.Files.Follow.new_things/3` gives them. `inventory` is `nil` while nobody knows
-  what Home Assistant has.
+  `new` has the things with no file, as `Orac.Files.Follow.new_things/3` gives them. `names` has what Home Assistant has, as in
+  `Orac.Files.read/5`.
   """
-  @spec all([Place.t()], [Follow.new_thing()], Inventory.t() | nil) :: [t()]
-  def all(houses, new, inventory) do
+  @spec all([Place.t()], [Follow.new_thing()], Entities.names()) :: [t()]
+  def all(houses, new, names) do
     places = for house <- Enum.take(houses, 1), place <- house.rooms ++ [house], do: place
 
     order =
@@ -52,7 +51,7 @@ defmodule Orac.Files.Waiting do
 
     hidden = for %{show?: false, id: id} <- places, do: id
 
-    (with_no_file(new) ++ with_a_file(places, inventory))
+    (with_no_file(new) ++ with_a_file(places, names))
     |> Enum.reject(&(&1.room in hidden))
     |> Enum.sort_by(&{Map.get(order, &1.room, map_size(order)), Word.plain(&1.name), &1.entity})
   end
@@ -73,12 +72,10 @@ defmodule Orac.Files.Waiting do
   end
 
   # One that Home Assistant does not have any more is no question for a person.
-  defp with_a_file(places, inventory) do
-    there = inventory && MapSet.new(inventory.things, & &1.entity)
-
+  defp with_a_file(places, names) do
     for place <- places,
         %{named?: false, show?: true} = device <- place.devices,
-        entity = Enum.find(device.entities, &(there == nil or &1 in there)) do
+        entity = Enum.find(device.entities, &Entities.there?(names, &1)) do
       %__MODULE__{
         id: device.id,
         entity: entity,

@@ -20,6 +20,13 @@ defmodule Orac.Files.Entities do
   @type hub :: %{entity: String.t(), name: String.t()}
 
   @doc """
+  Whether Home Assistant has this entity. It can have one that is in none of its lists, eg a switch from its YAML files with no
+  ID of its own. So only the names say it.
+  """
+  @spec there?(names(), entity :: String.t()) :: boolean()
+  def there?(names, entity), do: names == nil or is_map_key(names, entity)
+
+  @doc """
   What is wrong with the entity of this line, when Home Assistant does not have it.
 
   It asks for the one that the person probably meant, but never for one that a file has already. With that one, the keys of
@@ -27,7 +34,7 @@ defmodule Orac.Files.Entities do
   """
   @spec check(Fields.value(), known()) :: [Fields.wrong()]
   def check({entity, line}, {names, named}) do
-    if names == nil or is_map_key(names, entity),
+    if there?(names, entity),
       do: [],
       else: [{line, unknown(entity, Map.keys(names) -- named)}]
   end
