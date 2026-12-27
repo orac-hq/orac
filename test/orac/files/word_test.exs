@@ -20,6 +20,16 @@ defmodule Orac.Files.WordTest do
     assert Word.slug("Ku\u0308che") == "küche"
   end
 
+  # Without these marks, the rooms कमरा and कमरे would be one.
+  test "success: a mark stays at its letter, eg a vowel of Hindi or Thai, and none stays at a picture" do
+    assert Word.slug("कमरा") == "कमरा"
+    assert Word.slug("ห้องที่ 1") == "ห้องที่-1"
+    assert Word.slug("🛋\uFE0F Den") == "den"
+    assert Word.slug("🛋\uFE0F") == ""
+    assert Word.slug("1\uFE0F\u20E3 Den") == "1-den"
+    assert Word.slug("#\uFE0F\u20E3") == ""
+  end
+
   test "success: the name of a file is a name for a person" do
     assert Word.title("christmas-tree") == "Christmas Tree"
     assert Word.title("samsung-tv") == "Samsung TV"

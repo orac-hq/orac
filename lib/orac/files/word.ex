@@ -25,14 +25,16 @@ defmodule Orac.Files.Word do
   @doc """
   The name of a file or a folder as a part of an id, eg `"guest-room"` for `"Guest Room"`.
 
-  Letters of every language stay. macOS can store `ü` as two characters, and here it is always one.
+  Letters of every language stay, each with its marks, eg the vowels of Hindi. macOS can store `ü` as two characters, and here it
+  is always one.
   """
   @spec slug(String.t()) :: String.t()
   def slug(name) do
+    # A mark can also belong to a picture, and then nobody sees it.
     name
     |> String.normalize(:nfc)
     |> String.downcase()
-    |> String.replace(~r/[^\p{L}\p{N}]+/u, "-")
+    |> String.replace(~r/(?:[^\p{L}\p{M}\p{N}]|(?<![\p{L}\p{M}])\p{M}+)+/u, "-")
     |> String.trim("-")
   end
 
