@@ -215,6 +215,23 @@ defmodule Orac.Chat.AfterARingTest do
   Leave me
   Keep snoozing
   Let me sleep until I have to get up
+  I don't have to be up until eight
+  I don't have to be up until eight today
+  I don't need to be awake until half past eight
+  I don't really have to be out of bed until nine
+  I do not have to be up until eight
+  I didn't have to be up until eight
+  I shouldn't have to be up until eight
+  I haven't got to be up until eight
+  I needn't be up until eight
+  I only have to be up at eight
+  I only need to get up by half past eight
+  Stop. I don't have to be up until eight.
+  It's Wednesday, I don't have to be up until eight
+  The alarm is wrong, I don't have to be up until eight
+  I'll be up at eight
+  I'll get up at the next one
+  I'm getting up at half past eight
   """
 
   # Also some minutes after the ring, when the person and Orac have spoken of something else. But "Ten minutes" can answer a question.
@@ -350,6 +367,11 @@ defmodule Orac.Chat.AfterARingTest do
   No alarm until nine
   Give me until nine
   Leave me until nine
+  I have until half past eight
+  I've still got until eight
+  We've got till nine
+  There's no need to get up until nine
+  There's no need to get up this early
   Let it wait until nine
   Push it back until nine
   Extend it by five minutes
@@ -866,6 +888,21 @@ defmodule Orac.Chat.AfterARingTest do
   How much longer until the coffee is ready?
   When is my snooze over?
   Did I snooze yesterday?
+  I don't have to get up today
+  I don't have to be up, but I'm awake anyway
+  I don't have to be up until eight tomorrow
+  I don't have to call Ada until eight
+  I have to be up before eight
+  I'm up at last
+  I'll be up all day
+  I'll be home by eight
+  I'm getting up at eight tomorrow
+  I'm at work until eight
+  I have a meeting until eight
+  We have got until Friday to pay
+  There's nobody here until eight
+  What time do I have to be up?
+  Ada gets up at eight
   """
 
   # The message before, what Orac says to it, and what the person answers.
@@ -1123,7 +1160,6 @@ defmodule Orac.Chat.AfterARingTest do
     test "success: as the first words after the ring, any sentence is one" do
       for text <- [
             "I'd rather miss the bus than get up now.",
-            "I'll get up at the next one.",
             "The sun is down."
           ],
           {place, wish} <- [first: :snooze, later: nil, answer: nil],

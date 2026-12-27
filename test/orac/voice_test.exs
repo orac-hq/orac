@@ -1471,14 +1471,21 @@ defmodule Orac.VoiceTest do
       assert heard() == {:says, "It rings again in five minutes."}
     end
 
-    # Nobody hears "Sleep well!" as a no, and then nothing would ring.
-    test "failure: when Claude only wishes a good night, twice, it rings again all the same",
+    # Nobody hears "Sleep well!" as a no, and anybody can fall asleep over a question. Then nothing would ring.
+    test "failure: when Claude only wishes a good night, or asks back, twice, it rings again all the same",
          context do
       rings(context)
-      hear(context, "I need a little more sleep")
-      for _twice <- 1..2, do: answers(asked(), "Sleep well!")
-      assert heard() == {:says, "It rings again in nine minutes."}
-      assert [%{snooze?: true}] = Alarms.Server.book(context.alarms).alarms
+
+      for {text, answer} <- [
+            {"I need a little more sleep", "Sleep well!"},
+            {"I don't have to be up until eight today.",
+             "Shall I set an alarm for a time before then?"}
+          ] do
+        hear(context, text)
+        for _twice <- 1..2, do: answers(asked(), answer)
+        assert {text, heard()} == {text, {:says, "It rings again in nine minutes."}}
+        assert [%{snooze?: true}] = Alarms.Server.book(context.alarms).alarms
+      end
     end
 
     # Claude cannot see that one has rung, and nobody can know all words of somebody who is half asleep.
@@ -1495,6 +1502,7 @@ defmodule Orac.VoiceTest do
       claude = asked()
       assert [_house, %{text: note}, %{text: "Ten more"}] = last_message(claude).content
       assert note =~ "An alarm has just rung beside the person"
+      assert note =~ "When they name the time to get up"
       calls(claude, [alarm_call("snooze", %{"minutes" => 10})])
       assert heard() == {:says, "It rings again in ten minutes."}
     end

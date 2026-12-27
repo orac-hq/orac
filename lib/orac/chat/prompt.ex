@@ -780,8 +780,9 @@ defmodule Orac.Chat.Prompt do
     [
       from_the_app(
         "An alarm has just rung beside the person, so they can still be half asleep. When they want more time, in any words, eg " <>
-          "\"Ten more\" or \"Not yet\", call alarm with snooze at once, and ask nothing. A question or an order for something else " <>
-          "has nothing to do with that alarm."
+          "\"Ten more\" or \"Not yet\", call alarm with snooze at once, and ask nothing. When they name the time to get up, eg " <>
+          "\"I don't have to be up until eight\", set an alarm for that time instead. A question or an order for something else has " <>
+          "nothing to do with that alarm."
       )
     ]
   end

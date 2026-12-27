@@ -76,7 +76,7 @@ defmodule Orac.Chat.AfterARing do
 
   # What stands behind an "until" or a "before" can be anything, eg "until Ada is up".
   @until ~r/\b(?:until|till|before)\b.*/
-  @for_so_long "(?:wait|hold|leave|give|not|no|put|push)\\b.* until"
+  @for_so_long "(?:wait|hold|leave|give|not|no|put|push)\\b.* until|(?:have|got) until"
 
   # "I don't need ten more minutes" asks for none, and "It's ten minutes to seven" only says what time it is.
   @no_while ~r/\bdont (?:\S+ )?(?:need|want|give)(?: (?!to\b)\S+)* (?:minutes|hour|more)\b/
@@ -92,8 +92,13 @@ defmodule Orac.Chat.AfterARing do
 
   # In these, the "not" is a part of the wish.
   @up "(?:(?:get(?:ting)?|wake) up|(?:get(?:ting)? )?out of bed)"
+
+  # "I don't have to be up until eight" and "I'll get up at half past eight" say when.
+  @up_then "(?:(?:only|dont|didnt|shouldnt) (?:\\S+ )?(?:have|need) to|havent got to|neednt|ill|im) (?:be )?(?:#{@up}|up|awake) " <>
+             "(?:until|(?:at|by) (?:\\S+ )*\\d\\S*)"
+
   @not_up "(?:not|barely|hardly) (?:\\S+ )?(?:awake|ready|up)|cant (?:stay awake|keep my eyes open|open my eyes|face it)|" <>
-            "(?:not|never|dont|cant|wont|refuse)(?: (?:want|going|to|feel like|make me))* #{@up}|get(?:ting)? up later|" <>
+            "(?:not|never|dont|cant|wont|refuse)(?: (?:want|going|to|feel like|make me))* #{@up}|#{@up_then}|get(?:ting)? up later|" <>
             "dont (?:want to|make me)$|not in the mood|do i (?:\\S+ )?(?:have|need) to|must i"
   @leave_me "leave (?:me|us)(?: alone| in peace)?|let me be|dont (?:wake|bother) (?:me|us)|" <>
               "give (?:me|us) a break|go away|get lost|bugger off|shut up|shush|shh+|hush|silence|" <>
@@ -135,7 +140,7 @@ defmodule Orac.Chat.AfterARing do
   @small_words ~w(a an the my some another few couple of or little tiny too far just only about maybe at least all half quarter extra
                   whole max here both for in by after to with if how what why now then again still already either moment sec second
                   minute really very way much up alarm eyes until nice lovely possible perhaps quite)
-  @of_people ~w(i id im ill ive me us lets we were you it its that thats this isnt)
+  @of_people ~w(i id im ill ive me us lets we weve were you it its that thats this isnt theres)
   @doing ~w(need want would should shall like love could can cant may must will do dont done have having get getting got give let try
             trying said say feel feeling rather mind think is be stay staying stayed put move shift make set add hold keep extend
             repeat wake ring remind wait waiting)
