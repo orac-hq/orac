@@ -261,6 +261,19 @@ defmodule Orac.Alarms.SpokenTest do
       refute Spoken.at?(alarm, ~T[06:00:00], in_the_summer)
     end
 
+    # At one, that clock goes to two. So a person can say the time that they have set, or the one that Orac says then.
+    test "success: in the night in which the clock goes forward, an alarm has two times" do
+      clock = Map.new([{:now, ~U[2026-03-28 22:00:00Z]} | TestPuck.summer_time()])
+
+      for rings <- [{:each, [7], ~T[01:30:00]}, {:once, ~N[2026-03-29 01:30:00]}] do
+        alarm = %{alarm(rings) | since: clock.now}
+        shows = alarm |> Spoken.next(clock) |> NaiveDateTime.to_time()
+        times = [~T[01:30:00], shows, ~T[03:30:00]]
+        assert Enum.map(times, &Spoken.at?(alarm, &1, clock)) == [true, true, false]
+        assert shows != ~T[01:30:00]
+      end
+    end
+
     defp alarm(rings), do: %Alarm{rings: rings, device: "puck", since: @evening}
   end
 

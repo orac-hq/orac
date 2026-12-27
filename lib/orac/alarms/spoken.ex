@@ -168,12 +168,19 @@ defmodule Orac.Alarms.Spoken do
   @spec early?(NaiveDateTime.t()) :: boolean()
   def early?(time), do: time.hour < @morning
 
-  @doc "Whether the alarm rings at this time of the clock."
+  @doc """
+  Whether the alarm rings at this time of the clock. In the night in which the clock goes forward, it does not show each time. Then the
+  alarm has the time that somebody has set, and also the one that the clock shows when it rings.
+  """
   @spec at?(Alarm.t(), Time.t(), clock()) :: boolean()
-  def at?(alarm, time, clock) do
-    next = next(alarm, clock)
-    {next.hour, next.minute} == {time.hour, time.minute}
+  def at?(%{rings: rings} = alarm, time, clock) do
+    times = [next(alarm, clock) | set_for(rings)]
+    Enum.any?(times, &({&1.hour, &1.minute} == {time.hour, time.minute}))
   end
+
+  defp set_for({:each, _days, time}), do: [time]
+  defp set_for({:once, time}), do: [time]
+  defp set_for({:at, _so_long_from_the_wish}), do: []
 
   @doc """
   The times that a person can mean with this one, when they speak of an alarm that is there. "Seven" can be the one in the evening too.
