@@ -14,8 +14,9 @@ defmodule Orac.AlarmsTest do
   @each_day [1, 2, 3, 4, 5, 6, 7]
   @rooms %{"loft" => "Loft", "attic" => "Attic", "cellar" => "Cellar"}
 
-  # Somebody who speaks to the voice device in the Loft, to their phone, or sits at the page of the Cellar.
+  # Somebody who speaks to the voice device in the Loft or in the Attic, to their phone, or sits at the page of the Cellar.
   @loft %{device: "puck", room: "loft", rooms: @rooms}
+  @in_the_attic %{device: "attic puck", room: "attic", rooms: @rooms}
   @phone %{device: "phone", room: nil, rooms: @rooms}
   @page %{device: nil, room: "cellar", rooms: @rooms}
 
@@ -2037,7 +2038,7 @@ defmodule Orac.AlarmsTest do
     } do
       wish(server, :snooze)
 
-      for person <- [@page, @phone, %{@loft | device: "attic puck", room: "attic"}],
+      for person <- [@page, @phone, @in_the_attic],
           minutes <- [10, 120, 1_440] do
         assert {:elsewhere, [%{room: "Loft", days: 0, each: []}], %{minutes: ^minutes}} =
                  wish(server, :snooze, [minutes: minutes], person, @two_rooms)
@@ -2287,7 +2288,7 @@ defmodule Orac.AlarmsTest do
     test "failure: with two of them, a person elsewhere hears of the one that rings for sure",
          %{server: server} do
       loft = TestPuck.device()
-      wish(server, :set, [minutes: 5], %{@page | device: "attic puck", room: "attic"}, @two_rooms)
+      wish(server, :set, [minutes: 5], @in_the_attic, @two_rooms)
       pass(server, 5 * 60_000)
 
       for {devices, room} <- [
@@ -2303,10 +2304,9 @@ defmodule Orac.AlarmsTest do
     # They have an alarm of their own, and it does not ring.
     test "failure: a person in another room hears where it rings", %{server: server} do
       devices = [TestPuck.device(), @attic]
-      in_the_attic = %{device: "attic puck", room: "attic", rooms: @rooms}
-      wish(server, :set, [time: ~T[07:00:00]], in_the_attic, devices: devices)
+      wish(server, :set, [time: ~T[07:00:00]], @in_the_attic, devices: devices)
       home = [devices: devices, states: TestPuck.states(ringing: "on")]
-      assert wish(server, :stop, [], in_the_attic, home) == {:rings_on, "Loft", nil}
+      assert wish(server, :stop, [], @in_the_attic, home) == {:rings_on, "Loft", nil}
 
       # The room that they name is another one.
       assert {:nothing_rings, [%{room: "Attic"}]} =
@@ -2644,11 +2644,10 @@ defmodule Orac.AlarmsTest do
     end
 
     test "success: a person with an alarm of their own means that one", %{server: server} do
-      in_the_attic = %{device: "attic puck", room: "attic", rooms: @rooms}
-      wish(server, :set, [time: ~T[07:00:00]], in_the_attic, @two_rooms)
+      wish(server, :set, [time: ~T[07:00:00]], @in_the_attic, @two_rooms)
 
       assert {:changed, %{rings: ~N[2026-02-04 08:00:00], room: "Attic"}, _seven, []} =
-               wish(server, :change, [time: ~T[08:00:00]], in_the_attic, @two_rooms)
+               wish(server, :change, [time: ~T[08:00:00]], @in_the_attic, @two_rooms)
     end
 
     test "success: before a snooze in another room gets a new time, Orac asks", %{server: server} do
@@ -2752,11 +2751,10 @@ defmodule Orac.AlarmsTest do
     test "invariant: in another room, a wish to sleep until ten is about no ring", %{
       server: server
     } do
-      in_the_attic = %{device: "attic puck", room: "attic", rooms: @rooms}
       words = [time: ~T[10:00:00]] ++ @until_ten
 
       assert {:set, %{rings: ~N[2026-02-04 10:00:00], room: "Attic"}, []} =
-               wish(server, :set, words, in_the_attic, @two_rooms)
+               wish(server, :set, words, @in_the_attic, @two_rooms)
     end
 
     # "Make it half past nine", and then "Cancel it".
@@ -2800,17 +2798,49 @@ defmodule Orac.AlarmsTest do
     defp weekdays, do: shown(~N[2026-02-04 21:00:00], 1, each: @weekdays)
   end
 
-  @tag there: [TestPuck.device(), @attic]
-  test "success: when two have just rung, a person with a phone says which one", %{server: server} do
-    home = [devices: [TestPuck.device(), @attic]]
+  describe "right after a ring in two rooms" do
+    @describetag there: [TestPuck.device(), @attic]
 
-    for room <- ["loft", "attic"],
-        do: wish(server, :set, [time: ~T[21:00:00], room: room], @phone, home)
+    setup %{server: server} do
+      for room <- ["loft", "attic"],
+          do: wish(server, :set, [time: ~T[21:00:00], room: room], @phone, @two_rooms)
 
-    pass(server, @an_hour)
-    assert wish(server, :snooze, [], @phone, home) == {:which_room, ["Attic", "Loft"]}
-    assert wish(server, :snooze, [], @loft, home) == {:snoozed, 540, nil, []}
-    assert wish(server, :snooze, [room: "attic"], @phone, home) == {:snoozed, 540, "Attic", []}
+      pass(server, @an_hour)
+      for puck <- ["puck", "attic puck"], do: assert_received({:intent, "HassStartTimer", ^puck})
+      :ok
+    end
+
+    test "success: a person with a phone says which one", %{server: server} do
+      assert wish(server, :snooze, [], @phone, @two_rooms) == {:which_room, ["Attic", "Loft"]}
+
+      assert wish(server, :snooze, [room: "attic"], @phone, @two_rooms) ==
+               {:snoozed, 540, "Attic", []}
+    end
+
+    # Else the other person oversleeps.
+    test "invariant: some more minutes in one room take none away from the other one", %{
+      server: server
+    } do
+      snooze_in_both(server)
+      pass(server, 9 * 60_000)
+      for puck <- ["puck", "attic puck"], do: assert_received({:intent, "HassStartTimer", ^puck})
+    end
+
+    test "invariant: to stop it in one room leaves the second ring of the other one", %{
+      server: server
+    } do
+      snooze_in_both(server)
+      assert wish(server, :stop, [], @loft, @two_rooms) == {:stopped, true, nil}
+
+      pass(server, 9 * 60_000)
+      assert_received {:intent, "HassStartTimer", "attic puck"}
+      refute_received {:intent, "HassStartTimer", _the_one_in_the_loft}
+    end
+
+    defp snooze_in_both(server) do
+      for person <- [@loft, @in_the_attic],
+          do: assert(wish(server, :snooze, [], person, @two_rooms) == {:snoozed, 540, nil, []})
+    end
   end
 
   describe "one that still waits for its voice device" do
