@@ -311,6 +311,19 @@ defmodule Orac.Files.ServerTest do
       assert Server.missing(files) == %{}
     end
 
+    # After a power cut between the two, Orac would take such a file for one that a person has deleted.
+    test "invariant: a file that Orac writes by itself is on the disk before Orac remembers it",
+         context do
+      files = follow(context, :new)
+      steps = on_disk(files, [:kept, :named], fn -> hear(files, [@lamp]) end)
+
+      for path <- Map.keys(@first) do
+        file = Path.join(context.config, path)
+        order = [{:named, file}, {:kept, Path.dirname(file)}, {:named, context.memory}]
+        assert Enum.filter(steps, &(&1 in order)) == order
+      end
+    end
+
     test "success: after a new start nothing changes, and what changed meanwhile counts",
          context do
       files = follow(context, :before)
