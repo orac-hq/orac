@@ -107,6 +107,15 @@ defmodule Orac.VoiceTest do
       assert heard() == {:says, "How much?"}
     end
 
+    # As PRIVACY.md says. Home Assistant begins a new conversation after five minutes, so nobody can come back to this one.
+    test "success: ten minutes after the last sentence, the app forgets the conversation",
+         context do
+      hear(context, "Louder")
+      answers(asked(), "How much?")
+      heard()
+      ends_after_ten_minutes(context.chat)
+    end
+
     test "invariant: no log has the words, and the detailed one says who heard them", context do
       log_from(Voice, :debug)
       log_from(Chat.Server, :debug)
@@ -3310,6 +3319,14 @@ defmodule Orac.VoiceTest do
       assert sent() == []
     end
 
+    test "success: the app forgets that conversation after ten minutes too", context do
+      speaker = speak(context, "Louder")
+      claude = asked()
+      hang_up(speaker)
+      answers(claude, "How much?")
+      ends_after_ten_minutes(context.chat)
+    end
+
     @not_set "Orac did not set an alarm for seven in the morning."
 
     # Else the person counts on an alarm that is not there.
@@ -3810,6 +3827,16 @@ defmodule Orac.VoiceTest do
     forget_the_chat()
     Process.exit(speaker, :kill)
     until(:ready)
+  end
+
+  # The process with all that somebody has said there.
+  defp ends_after_ten_minutes(chat) do
+    process = Chat.Server.find(chat)
+    ref = Process.monitor(process)
+    let_pass(chat, 10 * 60_000 - 1)
+    refute_received {:DOWN, ^ref, :process, ^process, _reason}
+    let_pass(chat, 1)
+    assert_receive {:DOWN, ^ref, :process, ^process, :normal}
   end
 
   # What the chat was waiting for ends then.
