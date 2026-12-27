@@ -63,6 +63,11 @@ defmodule Orac.House.Room do
           house?: boolean()
         }
 
+  @doc "Whether the room is on its way to off, or a part of it is, by an activity that only turns things off."
+  @spec turning_off?(t()) :: boolean()
+  def turning_off?(%__MODULE__{tiles: tiles}),
+    do: Enum.any?(tiles, &(&1.turns_off? and &1.state == :changing))
+
   @doc "Whether the room has nothing to show, eg because nobody has set it up yet."
   @spec empty?(t()) :: boolean()
   def empty?(%__MODULE__{panel: %Panel{rows: rows}}), do: rows == []

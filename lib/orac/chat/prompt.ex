@@ -1054,7 +1054,7 @@ defmodule Orac.Chat.Prompt do
     states = for %{turns_off?: true, state: state} <- room.tiles, do: state
 
     cond do
-      :changing in states -> "it is turning off"
+      Room.turning_off?(room) -> "it is turning off"
       states != [] and Enum.all?(states, &(&1 == :on)) -> "off"
       true -> "nothing runs"
     end

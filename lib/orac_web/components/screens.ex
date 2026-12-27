@@ -346,13 +346,10 @@ defmodule OracWeb.Screens do
   attr :room, Room, required: true
 
   defp start_here(assigns) do
-    turning_off? = Enum.any?(assigns.room.tiles, &(&1.turns_off? and &1.state == :changing))
-    assigns = assign(assigns, turning_off?: turning_off?)
-
     ~H"""
     <div class="over-keys">
       <p id="start-here" class="card" data-why hidden>
-        <%= if @turning_off? do %>
+        <%= if Room.turning_off?(@room) do %>
           <strong>This room is turning off.</strong>
         <% else %>
           <.icon name="point_up" stroke={3} class="h-10" />
