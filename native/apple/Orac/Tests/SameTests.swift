@@ -98,6 +98,21 @@ final class SameTests: XCTestCase {
     XCTAssertEqual(Set(Key.pictures.keys).subtracting(try tiles.joined() + types), [])
   }
 
+  @MainActor func testAPushWaitsForItsPageAsLongAsThePageWaitsForOrac() throws {
+    let page = try text("assets/js/hands.js")
+    let time = try XCTUnwrap(page.firstMatch(of: /const ASK_WAITS = ([\d_]+)/)).1
+    let waits = Double(time.replacing("_", with: ""))
+    XCTAssertEqual(waits, Questions.patience / .milliseconds(1))
+  }
+
+  @MainActor func testOracSeesThatTheAppHasAPageForACamera() throws {
+    let orac = try text("lib/orac_web/app_cameras.ex")
+    let form = try XCTUnwrap(orac.firstMatch(of: /Regex\.run\(~r\/(.+)\/, browser\)/)).1
+    let name = "Mobile/15E148 " + Pages.nameWithCameras
+    let words = try XCTUnwrap(name.firstMatch(of: Regex(String(form)))?[1].substring)
+    XCTAssertTrue(orac.contains("\"\(words)\" in String.split("), String(words))
+  }
+
   func testTheAppAsksAtEachPortThatOracTakes() throws {
     let (first, last) = (Address.ports.lowerBound, Address.ports.upperBound)
     let settings = try text("config/runtime.exs")

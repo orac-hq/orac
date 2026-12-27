@@ -325,6 +325,9 @@ final class Pages: NSObject {
     }
   }
 
+  /// The name of an app that has a page for a camera (`OracWeb.AppCameras.shows?/1`).
+  static let nameWithCameras = "Orac (camera)"
+
   private func makeView() -> WebView {
     let settings = WKWebViewConfiguration()
     settings.websiteDataStore = id.map(store) ?? .nonPersistent()
@@ -335,7 +338,7 @@ final class Pages: NSObject {
     // know that before the page is there.
     if Self.hasCameras {
       let usual = settings.applicationNameForUserAgent.map { $0 + " " } ?? ""
-      settings.applicationNameForUserAgent = usual + "Orac (camera)"
+      settings.applicationNameForUserAgent = usual + Self.nameWithCameras
     }
     #if os(macOS)
       // Else Tab leads a person only from field to field, and to no key.

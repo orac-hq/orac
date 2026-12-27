@@ -142,6 +142,8 @@ It runs the same tests, and looks at the code and at the app as TestFlight would
 | The name of the tile in `OracWeb.LetIn`       | `App/Silence.swift`                                |
 | The types and the states in `OracWeb.AppKeys` | `Shared/Key.swift`                                 |
 | The words on a tile in `OracWeb.Parts`        | `Shared/Key.swift`                                 |
+| `ASK_WAITS` in `assets/js/hands.js`           | `Shared/Push.swift`                                |
+| The name of the app in `OracWeb.AppCameras`   | `App/Pages.swift`                                  |
 | The ports in `config/runtime.exs`             | `Shared/Address.swift`                             |
 | The addresses at home in `OracWeb.AtHome`     | `Shared/Address.swift`                             |
 | The link in `OracWeb.TrustLink`               | `App/TrustLink.swift`                              |

@@ -77,12 +77,16 @@ final class Questions {
   }
 
   static let shared = Questions()
+  /// How long a push waits for its page. The page then waits as long again until Orac has
+  /// heard of the push (`ASK_WAITS` in `assets/js/hands.js`), so a question can come almost
+  /// two minutes after the push.
+  static let patience = Duration.seconds(60)
 
   private(set) var waiting: Question?
   @ObservationIgnored private weak var asker: AnyObject?
 
   @discardableResult
-  func ask(_ key: Key, _ turn: Key.Turn?, for time: Duration = .seconds(60)) -> Question {
+  func ask(_ key: Key, _ turn: Key.Turn?, for time: Duration = patience) -> Question {
     let question = Question(key: key, turn: turn, until: .now + time)
     (waiting, asker) = (question, nil)
     return question
