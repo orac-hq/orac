@@ -619,13 +619,18 @@ defmodule Orac.Chat.Order do
   defp can_ring?(%{act: act} = call),
     do: Map.fetch!(call, act).do not in [:cancel, :cancel_all, :stop, :stop_all]
 
-  # A call that is another one of these orders is not this one too, except for a change.
+  # A call that is another one of these orders is not this one too, except for a change. And a new alarm or timer takes none away.
   defp can_be?(%{act: act} = call, {its_act, order, _wish} = one, orders) do
     is?(call, one) or
       (act == :alarm and its_act == :alarm and Alarm.cancelled_by?(order, call.alarm)) or
-      (not Enum.any?(orders, &is?(call, &1)) and
+      (not Enum.any?(orders, &is?(call, &1)) and not (new?(call) and only_takes_away?(order)) and
          (act in [:alarm, its_act] or not Alarm.at_a_time?(order)))
   end
+
+  defp new?(%{act: act} = call), do: Map.fetch!(call, act).do in [:set, :start]
+
+  defp only_takes_away?(%{do: what}),
+    do: what -- [:cancel, :cancel_all, :stop, :stop_all, :none] == []
 
   # "Ten more minutes" is an order for a timer and for the alarm that has just rung, because nobody knows which one they mean.
   defp is?(%{act: :alarm, alarm: %{do: :snooze}}, {:timer, %{do: [:add], name: nil}, _wish}),

@@ -1365,6 +1365,18 @@ defmodule Orac.Chat.OrderTest do
       refute left_out?(text, [@stop_it, @ten])
     end
 
+    # The app does not know each of these calls for what the person has ordered, because Claude adds a day, or the words are too many.
+    test "failure: a new alarm or timer takes none away" do
+      for {text, call} <- [
+            {"No alarm this morning. Wake me at eleven",
+             {"alarm", %{"do" => "set", "day" => "today", "time" => "11:00"}}},
+            {"Cancel my alarm for seven, and wake me at nine",
+             {"alarm", %{"do" => "set", "day" => "tomorrow", "time" => "09:00"}}},
+            {"Stop the timer and start a ten minute timer", @ten}
+          ],
+          do: assert({text, left_out?(text, [call])} == {text, true})
+    end
+
     test "failure: a timer does not count for the alarm beside it" do
       text = "Cancel my alarm, I'm off, set a timer for ten minutes, and wake me at nine"
       cancel = {"alarm", %{"do" => "cancel"}}
