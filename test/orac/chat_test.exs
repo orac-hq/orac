@@ -87,7 +87,6 @@ defmodule Orac.ChatTest do
     test "success: Claude hears how many devices wait for a person now, and no name of one",
          %{house: house, tmp_dir: tmp} do
       files = TestFiles.start(Path.join(tmp, "config"), memory: Path.join(tmp, "files.json"))
-      :ok = stop_supervised(Chat.Server)
       chat = start_chat("lamps in no room", house: house, files: files)
 
       heard =

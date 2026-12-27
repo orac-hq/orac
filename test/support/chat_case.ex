@@ -55,7 +55,7 @@ defmodule Orac.ChatCase do
       intent: &intent(test, &1, &2, &3)
     ]
 
-    start_supervised!({Chat.Server, Keyword.merge(defaults, opts)})
+    start_supervised!({Chat.Server, Keyword.merge(defaults, opts)}, id: {Chat.Server, id})
     %Chat{} = Chat.open(id)
     id
   end

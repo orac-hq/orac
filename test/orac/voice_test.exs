@@ -1527,7 +1527,7 @@ defmodule Orac.VoiceTest do
          context do
       clock = start_supervised!({Agent, fn -> ~N[2026-02-03 20:00:00] end})
       now = fn -> Agent.get(clock, & &1) end
-      stop_supervised!(Chat.Server)
+      stop_supervised!({Chat.Server, context.chat})
       start_chat(context.chat, house: context.house, alarms: context.of_alarms, now: now)
       rings(context)
 
@@ -3219,6 +3219,46 @@ defmodule Orac.VoiceTest do
       hear(context, "What time is it?")
       answers(asked(), "It is eight o'clock.")
       assert heard() == {:says, @still_on}
+    end
+
+    @tag in_house: [rooms: @heater]
+    test "success: after that, its next Off turns it off", context do
+      say(context.house, {:state, @loft_heater, switched(@loft_heater, "on")})
+      speaker = speak(context, "Turn off the heater")
+      claude = asked()
+      hang_up(speaker)
+      calls(claude, [@heater_off])
+      hear(context, "What time is it?")
+      answers(asked(), "It is eight o'clock.")
+      assert {heard(), sent()} == {{:says, @still_on}, []}
+
+      hear(context, "Turn off the heater")
+      calls(asked(), [@heater_off])
+      assert_receive {:action, %{service: "switch.turn_off", entity: @loft_heater}}
+      say(context.house, {:state, @loft_heater, switched(@loft_heater, "off")})
+      assert heard() == {:says, "Heater off."}
+    end
+
+    # What the person says, what Claude wants to do, and what the next answer says of it.
+    for {words, call, not_done} <- [
+          {"Set a timer for ten minutes", timer_call("start", %{"minutes" => 10}),
+           "Orac did not set a timer for ten minutes."},
+          {"Put walrus food on the shopping list", list(%{"add" => ["Walrus food"]}),
+           "Orac did not put Walrus food on the shopping list."}
+        ] do
+      @tag words: words, call: call, not_done: not_done
+      test "success: it is the same with a timer and with the shopping list: #{words}", context do
+        speaker = speak(context, context.words)
+        claude = asked()
+        hang_up(speaker)
+        calls(claude, [context.call])
+
+        hear(context, "What time is it?")
+        answers(asked(), "It is eight o'clock.")
+        assert heard() == {:says, context.not_done <> " It is eight o'clock."}
+        refute_received {:uses_intent, _pid, _intent}
+        refute_received {:asks_home_assistant, _pid, _question, _fields}
+      end
     end
 
     # With nobody who breaks off, Claude has to turn it off before it can say so.
