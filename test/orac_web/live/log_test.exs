@@ -1,11 +1,11 @@
 defmodule OracWeb.LogTest do
-  @moduledoc "What the log says of a page, at the level that the page of the house has."
+  @moduledoc "What the log says of a page when it has each line of each module, as with the setting `detailed_log` at home."
 
-  # It changes the level of the log for all pages. So it runs alone.
+  # It changes the level of the log for the whole app. So it runs alone.
   use OracWeb.ConnCase, async: false
 
   import Orac.ChatCase, only: [answers: 2, asked: 0, start_chat: 2, until: 1]
-  import Orac.HouseCase, only: [log_from: 2]
+  import Orac.HouseCase, only: [log_from: 1]
   import ExUnit.CaptureLog
   import Phoenix.LiveViewTest
 
@@ -14,7 +14,7 @@ defmodule OracWeb.LogTest do
   @moduletag :capture_log
 
   setup %{conn: conn, test: test} do
-    log_from(Phoenix.LiveView.Logger, :debug)
+    log_from(:debug)
     house = TestHouse.start(test)
 
     id =
@@ -129,7 +129,6 @@ defmodule OracWeb.LogTest do
     @describetag :tmp_dir
 
     setup %{conn: conn, test: test, tmp_dir: tmp} do
-      log_from(Phoenix.Logger, :debug)
       phones = TestPhones.start(test, tmp)
       {:ok, page, _html} = conn |> init_test_session(%{"phones" => phones}) |> live("/phones")
       %{phones: phones, page: page}

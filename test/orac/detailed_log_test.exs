@@ -3,6 +3,7 @@ defmodule Orac.DetailedLogTest do
   use ExUnit.Case, async: false
 
   import ExUnit.CaptureLog
+  import Orac.HouseCase, only: [log_from: 1]
   import Orac.TestVariables
 
   alias Orac.{DetailedLog, SupervisorServer}
@@ -10,9 +11,7 @@ defmodule Orac.DetailedLogTest do
   @variable "ORAC_DETAILED_LOG"
 
   setup do
-    level = Logger.level()
-    on_exit(fn -> Logger.configure(level: level) end)
-    Logger.configure(level: :info)
+    log_from(:info)
     set_variables(%{@variable => nil})
   end
 

@@ -381,6 +381,13 @@ defmodule Orac.HouseCase do
     on_exit(fn -> Logger.delete_module_level(module) end)
   end
 
+  @doc "The same for all modules at once. Only a file of tests that runs alone can do that."
+  def log_from(level) do
+    before = Logger.level()
+    on_exit(fn -> Logger.configure(level: before) end)
+    Logger.configure(level: level)
+  end
+
   @doc "The state of each tile of a room, by the last part of its id."
   def tiles(room), do: Map.new(room.tiles, &{Path.basename(&1.id), &1.state})
 end
