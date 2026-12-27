@@ -537,8 +537,9 @@ defmodule Orac.Chat.Order.Alarm do
       ["past", hour] -> clock(hour, 15)
       ["to", hour] -> clock(hour, -15)
     end)
+    # In "from 7:20 to 8", the "20 to 8" is no time.
     |> replace(
-      ~r/\b(\d{1,2}(?= minutes? (?:past|to))|(?:5|10|20|25)(?= (?:past|to)))(?: minutes?)? (past|to) (\d{1,2})\b/,
+      ~r/(?<!:|\d )\b(\d{1,2}(?= minutes? (?:past|to))|(?:5|10|20|25)(?= (?:past|to)))(?: minutes?)? (past|to) (\d{1,2})\b/,
       fn
         [minutes, "past", hour] -> clock(hour, String.to_integer(minutes))
         [minutes, "to", hour] -> clock(hour, -String.to_integer(minutes))

@@ -210,6 +210,8 @@ defmodule Orac.Chat.Order.AlarmTest do
           {"Cancel my alarm", cancel.("07:00"), false},
           {"Change my alarm from seven to eight", change.("07:00", "08:00"), true},
           {"Change my alarm from seven to eight", change.("19:00", "20:00"), true},
+          {"Change my alarm from 7:20 to 8", change.("07:20", "08:00"), true},
+          {"Change my alarm from seven twenty-five to eight", change.("07:25", "08:00"), true},
           {"Change my alarm from 7 am to eight", change.("07:00", "08:00"), false},
           {"Change my alarm from seven to 20:00", change.("19:00", "20:00"), false},
           {"Change my alarm to eight", change.("07:00", "08:00"), false}
