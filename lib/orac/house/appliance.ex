@@ -96,6 +96,9 @@ defmodule Orac.House.Appliance do
   @playing Key.playing()
   @sound Key.sound()
 
+  # Many TVs come on with one of these too.
+  @wake_a_tv Key.numbers() ++ Key.inputs() ++ [:channel_up, :channel_down]
+
   @doc "Whether a device of the files is one of these."
   @spec one?(Device.t()) :: boolean()
   def one?(%{type: %{is: is}}), do: Type.plays?(is)
@@ -356,13 +359,14 @@ defmodule Orac.House.Appliance do
 
   @doc """
   Which of these keys can turn the device on. A player hears each key in its sleep, and its TV comes on with it. But the keys for
-  the sound go to that TV or to a speaker, and they wake nothing. A speaker that is off can take a Play.
+  the sound go to that TV or to a speaker, and they wake nothing. Many TVs come on with a number, a channel or an input, and a
+  speaker that is off can take a Play.
   """
   @spec wake_keys(t(), [Key.t() | String.t()]) :: [Key.t() | String.t()]
   def wake_keys(appliance, keys) do
     cond do
       is?(appliance, "player") -> Enum.reject(keys, &(&1 in @sound or Key.turns_off?(&1)))
-      is?(appliance, "tv") -> Enum.filter(keys, &turns_on?(appliance, &1))
+      is?(appliance, "tv") -> Enum.filter(keys, &(turns_on?(appliance, &1) or &1 in @wake_a_tv))
       true -> Enum.filter(keys, &(turns_on?(appliance, &1) or &1 in [:play, :play_pause]))
     end
   end

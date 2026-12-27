@@ -245,6 +245,24 @@ defmodule Orac.Chat.CallTest do
     end
   end
 
+  # Nobody hears from a TV behind a hub whether it is on, and many come on with one of these. An activity of the hub turns it on first.
+  test "invariant: there, a number, a channel and an input of a TV need a yes, but not while its activity runs" do
+    files = %{
+      "home/den/tv.device" => "type: tv\nhub: remote.den\nhub name: TV",
+      "home/den/activities/watch.activity" => "hub: remote.den\nhub name: Watch\nremote: tv"
+    }
+
+    [den] = plans(files)
+    wake = ~w(digit_1 channel_up input_hdmi_1)
+    keys = wake ++ ~w(ok volume_up)
+
+    off = room([{"remote.den", hub_report("PowerOff")}], den)
+    assert after_words_of_others(keys, %{"device" => "home/den/tv"}, off) == wake
+
+    runs = room([{"remote.den", hub_report("Watch")}], den)
+    assert after_words_of_others(~w(channel_up ok volume_up), %{}, runs) == []
+  end
+
   # A hub does not hear when somebody turns the TV off with another remote.
   test "invariant: there, the remote of what runs asks before the same keys" do
     files = %{
