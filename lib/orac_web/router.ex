@@ -10,7 +10,7 @@ defmodule OracWeb.Router do
     plug :accepts, ["html"]
     plug OracWeb.Doors
     plug :fetch_session
-    # Every page sends the cookie of the session again, so its end date moves on (endpoint.ex).
+    # Every page sends the cookie of the session again, so its end date moves on (doors.ex).
     plug :configure_session, renew: true
     plug :fetch_live_flash
     plug :put_root_layout, html: {OracWeb.Layouts, :root}

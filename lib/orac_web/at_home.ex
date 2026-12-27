@@ -2,7 +2,7 @@ defmodule OracWeb.AtHome do
   @moduledoc """
   Lets in only what comes from the home network.
 
-  Orac has no sign-in, because only the people at home can reach it. But a web site from outside runs in the browser of
+  Nobody signs in to use Orac, because only the people at home can reach it. But a web site from outside runs in the browser of
   somebody at home, so it can reach Orac too. It can point its own name at Orac's address, and then its page reads
   Orac's pages and pushes the keys. Or it can send something straight to that address. The browser always says under
   which name it asks, and which site sends the rest. So Orac answers only under an address or a name that no web site

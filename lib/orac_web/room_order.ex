@@ -3,7 +3,7 @@ defmodule OracWeb.RoomOrder do
   The order of the rooms on one screen. A person drags them into it on the page Settings (assets/js/room_order.js), and each
   page with a list of rooms has it.
 
-  Nobody signs in, so each browser keeps its own order, in the cookie `room_order`, as it keeps the rooms that it does not
+  Nobody signs in for that, so each browser keeps its own order, in the cookie `room_order`, as it keeps the rooms that it does not
   show (`OracWeb.HiddenRooms`). Before a person has moved a room, the rooms stand as `Orac.House.rooms/1` gives them, with
   the empty ones last.
 

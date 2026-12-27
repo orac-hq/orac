@@ -5,7 +5,6 @@ import Config
 # system starts, so it is typically used to load production configuration
 # and secrets from environment variables or elsewhere. Do not define
 # any compile-time configuration in here, as it won't be applied.
-# The block below contains prod specific runtime configuration.
 
 # A release has a port of its own, so it can run beside the app of a person who works on Orac.
 port = System.get_env("PORT") || if(config_env() == :prod, do: "4650", else: "4640")

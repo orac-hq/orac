@@ -3,7 +3,7 @@ defmodule OracWeb.HiddenRooms do
   The rooms that one screen does not show, eg on a tablet that stays in the kitchen. A person chooses them on the page
   Settings.
 
-  Nobody signs in, so each browser keeps its own choice, in the cookie `hidden` (assets/js/kept_rooms.js). A line
+  Nobody signs in for that, so each browser keeps its own choice, in the cookie `hidden` (assets/js/kept_rooms.js). A line
   `show: no` in the file of a room hides that room on every screen, and `Orac.House` then leaves it out.
 
   A room keeps its remote and its devices while it is hidden. Only the page of the rooms leaves it out.
