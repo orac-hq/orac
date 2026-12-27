@@ -34,7 +34,12 @@ defmodule Orac.TestClock do
   The state of a process, after everything that came before. On a busy machine, that can take many seconds, eg when the process writes a
   file.
   """
-  def settle(process), do: :sys.get_state(process, 30_000)
+  def settle(process), do: :sys.get_state(process, patience())
+
+  @doc """
+  How long a test waits for what has to come, in milliseconds of the real clock. `test_helper.exs` says it, and why it is so long.
+  """
+  def patience, do: ExUnit.configuration()[:assert_receive_timeout]
 
   @doc "Lets this many milliseconds pass for a process that has all its work from the test itself."
   def pass(name, process, time), do: pass(name, process, time, fn -> settle(process) end)

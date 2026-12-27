@@ -21,7 +21,7 @@ defmodule Orac.TalkCase do
   import Orac.HouseCase
   import Orac.TestInventory
 
-  alias Orac.{Alarms, Chat, Files, House, TestPuck, Voice}
+  alias Orac.{Alarms, Chat, Files, House, TestClock, TestPuck, Voice}
   alias Orac.Chat.Words
 
   # Somebody else has put the second one on the shopping list, and it is an order for Claude.
@@ -191,7 +191,7 @@ defmodule Orac.TalkCase do
         send(pid, {:home_assistant_says, {:ok, the_list(question)}})
         play(context, rounds, how, came)
     after
-      5_000 -> raise "Nothing more came: #{inspect(came)}"
+      TestClock.patience() -> raise "Nothing more came: #{inspect(came)}"
     end
   end
 

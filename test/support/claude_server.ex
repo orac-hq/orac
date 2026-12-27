@@ -10,6 +10,8 @@ defmodule Orac.ClaudeServer do
   - `gone?/1`: wait until the link has hung up.
   """
 
+  alias Orac.TestClock
+
   @doc "Starts the server for a test, and gives its address."
   def start do
     test = self()
@@ -58,7 +60,7 @@ defmodule Orac.ClaudeServer do
     receive do
       {^ref, result} -> result
     after
-      5_000 -> raise "The server did not answer"
+      TestClock.patience() -> raise "The server did not answer"
     end
   end
 

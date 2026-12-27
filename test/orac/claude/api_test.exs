@@ -6,6 +6,7 @@ defmodule Orac.Claude.ApiTest do
 
   alias Orac.Claude.{Api, Prices, Spending, Stream}
   alias Orac.ClaudeServer, as: Server
+  alias Orac.TestClock
 
   @key "sk-ant-api03-not-a-real-one"
   @request %{
@@ -647,7 +648,7 @@ defmodule Orac.Claude.ApiTest do
       {:request, server, _request} -> server
       {:answer, answer} -> answer
     after
-      5_000 -> flunk("Nothing came")
+      TestClock.patience() -> flunk("Nothing came")
     end
   end
 
