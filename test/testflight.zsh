@@ -37,8 +37,8 @@ mkdir $folder/bin $folder/xcode $folder/home
 cat >$folder/bin/xcodegen <<'XCODEGEN'
 #!/bin/sh
 XCODEGEN
-# The file `wrong` says what is wrong with the next app or with the keys inside it, that a test of the app fails, or that
-# Apple refuses it.
+# The file `wrong` says what is wrong with the next app or with the keys inside it, that a test of the app fails, that Apple
+# refuses it, or that a person locks the screen in this step.
 cat >$folder/bin/xcodebuild <<'XCODE'
 #!/bin/zsh
 print -r -- "$*" >>$XCODE/asked
@@ -52,6 +52,7 @@ while (($#)); do
   esac
   shift
 done
+[[ $wrong != locks-$action ]] || touch $XCODE/locked
 if [[ $action == test ]]; then
   # What the app itself says while its tests run
   print '2031-02-28 12:00:00.000000+0000 Orac[1:2] [Way] nobody wants to read this, error: Error Domain=MadeUp Code=1'
@@ -106,6 +107,17 @@ red='{"testIdentifierString": "WayTests/testTheWay()", "failureText": "the list 
 [[ $(cat $XCODE/wrong 2>/dev/null) == red ]] || red=
 print -r -- "{\"passedTests\": $RIGHT, \"testFailures\": [$red]}"
 XCRUN
+# A person has locked the screen when there is a file `locked`.
+cat >$folder/bin/ioreg <<'IOREG'
+#!/bin/zsh
+state=false
+[[ ! -e $XCODE/locked ]] || state=true
+print "<plist version=\"1.0\"><dict><key>IOConsoleLocked</key><$state/></dict></plist>"
+IOREG
+cat >$folder/bin/caffeinate <<'CAFFEINATE'
+#!/bin/zsh
+print -r -- "$*" >$XCODE/awake
+CAFFEINATE
 cat >$folder/bin/codesign <<'CODESIGN'
 #!/bin/zsh
 cat $argv[-1]/signature
@@ -159,6 +171,18 @@ is "$(asked | cut -d' ' -f1 | xargs)" test "Xcode does not even make it"
 is "$(grep -c 'nobody wants to read' $folder/out)" 0 "a person sees nothing of the app's own log"
 
 forget
+touch $XCODE/locked
+refused "while the screen is locked, no app goes out" "the screen of this Mac is locked" $send
+is "$(asked)" "" "so Xcode does not lose its login"
+passes "a check goes on, because it needs no login" "as Apple wants it" $send check
+for step in test archive; do
+  forget
+  print locks-$step >$XCODE/wrong
+  refused "when it locks in the step $step, no app goes out" "the screen of this Mac is locked" $send
+  is "$(asked | tail -n 1 | cut -d' ' -f1)" $step "Xcode does nothing after that step"
+done
+
+forget
 print platform >$XCODE/wrong
 refused "when Xcode has nothing to build for a phone, a person sees what is missing" "iOS 27.2 is not installed" $send
 is "$(grep -c 'nobody wants to read' $folder/out)" 0 "and nothing else either"
@@ -189,6 +213,7 @@ is "$(option method) $(option destination) $(option teamID)" "app-store-connect 
 is "$(option manageAppVersionAndBuildNumber)" false "it keeps its number"
 is "$(option testFlightInternalTestingOnly)" true "only the team gets it"
 is "$(ls $folder/home/Library/Developer/Xcode/Archives/*)" "Orac $version ($(git rev-list --count HEAD)).xcarchive" "Xcode finds the archive later"
+is "$(cut -d' ' -f1,2 $XCODE/awake 2>/dev/null)" "-d -w" "the screen does not lock itself before the end"
 is "$(git status --porcelain)" "" "the repo stays as it is"
 readonly before=$(git rev-list --count HEAD)
 git commit --quiet --allow-empty -m "One more"

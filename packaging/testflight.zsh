@@ -22,6 +22,12 @@ usage() {
   sed -n '2,/^$/s/^# \{0,1\}//p' $me
 }
 
+# Xcode cannot read its login while the screen is locked. It takes that for a broken login, and forgets the account.
+login_open() {
+  [[ $(ioreg -n Root -d1 -a | plutil -extract IOConsoleLocked raw -o - -) == false ]] ||
+    fail 'the screen of this Mac is locked, and Xcode would forget its login then. Unlock the screen, and start again'
+}
+
 case "$#:${1:-}" in
   0:) readonly what=send ;;
   1:devices | 1:check) readonly what=$1 ;;
@@ -46,12 +52,16 @@ else
   [[ -z $(git status --porcelain) ]] || fail 'an app for a phone is made from a commit, and something here is in none yet'
   git fetch --quiet origin main
   git merge-base --is-ancestor HEAD FETCH_HEAD || fail 'this commit is not on main at GitHub yet, so nobody could find it again'
+  login_open
+  # The screen does not lock itself before the end. A person can still lock it.
+  caffeinate -d -w $$ &
   signature=(-allowProvisioningUpdates DEVELOPMENT_TEAM=$team CODE_SIGN_STYLE=Automatic 'CODE_SIGN_IDENTITY=Apple Development')
 fi
 
 # xcode <words>: Xcode says very much, so that goes into a file. When it stops, a person sees why.
 xcode() {
   local -i stopped=0
+  if [[ "$*" == *-allowProvisioningUpdates* ]]; then login_open; fi
   xcodebuild "$@" >$out/step 2>&1 || stopped=1
   cat $out/step >>$out/log
   if ((stopped == 0)); then return; fi
