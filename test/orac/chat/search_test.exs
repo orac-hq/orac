@@ -278,7 +278,7 @@ defmodule Orac.Chat.SearchTest do
   end
 
   defp search(answers, moment \\ @moment) do
-    {:ok, answers} = Agent.start_link(fn -> answers end)
+    answers = start_supervised!({Agent, fn -> answers end}, id: make_ref())
     link = {__MODULE__, test: self(), answers: answers}
     Search.ask(@question, :page, moment, link, fn _piece -> :ok end)
   end
