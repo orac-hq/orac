@@ -573,13 +573,10 @@ defmodule Orac.House.Server do
     end
   end
 
-  # Who hears when a device does not take what a push sends. The tile of a push that is on its way says by
-  # itself that the push failed, so then it is nobody. A push on what runs already leaves its tile as it is.
+  # Who hears when a device does not take what a push sends. It is nobody when the tile says that by itself. A push on what runs already
+  # leaves its tile as it is.
   defp asker(caller, house, plan, tile_id) do
-    on_its_way? = &match?(%{id: ^tile_id, state: :changing}, &1)
-    room = State.room(house, plan)
-
-    if Enum.any?(room.tiles ++ room.devices, on_its_way?),
+    if State.changing?(house, plan, tile_id),
       do: :nobody,
       else: {{:push, make_ref()}, {caller, plan.id, tile_id}}
   end

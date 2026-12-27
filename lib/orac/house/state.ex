@@ -819,6 +819,13 @@ defmodule Orac.House.State do
     }
   end
 
+  @doc "Whether a push on this tile is on its way. When it fails, the tile shows that."
+  @spec changing?(t(), Plan.t(), tile_id :: String.t()) :: boolean()
+  def changing?(state, plan, tile_id) do
+    room = room(state, plan)
+    Enum.any?(room.tiles ++ room.devices, &match?(%{id: ^tile_id, state: :changing}, &1))
+  end
+
   @doc "Every room with its cameras, as `Orac.House.rooms_with_cameras/1` gives them."
   @spec rooms_with_cameras(t(), [Plan.t()]) :: [Room.t()]
   def rooms_with_cameras(state, plans), do: state |> both_ways(plans) |> elem(1)
