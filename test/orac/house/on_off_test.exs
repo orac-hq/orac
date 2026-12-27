@@ -358,6 +358,24 @@ defmodule Orac.House.OnOffTest do
       assert State.next_off(again, [timed()]) == after_minutes(70)
     end
 
+    # Nobody sees it on a page, so nobody turns it off there.
+    test "success: a thing that a file hides goes off too" do
+      hidden = "type: blanket\nentity: switch.barn_blanket\nshow: no\noff after: 90 minutes"
+      barn = barn(%{"home/The Barn/blanket.device" => hidden})
+      state = with_time(["switch.barn_blanket"])
+      assert State.next_off(state, barn) == after_minutes(90)
+      {actions, _state} = State.time_over(state, barn, after_minutes(90))
+      assert in_short(actions) == [{"switch.barn_blanket", "turn_off", %{}}]
+    end
+
+    test "success: a thing goes off too when Home Assistant only guesses that it is on" do
+      guess = put_in(since("on", 0), [:attributes, "assumed_state"], true)
+      state = hear(with_time([]), "switch.barn_blanket", guess)
+      assert State.next_off(state, [timed()]) == after_minutes(90)
+      {actions, _state} = State.time_over(state, [timed()], after_minutes(90))
+      assert in_short(actions) == [{"switch.barn_blanket", "turn_off", %{}}]
+    end
+
     test "failure: a thing that stays on says so on its tile, and gets no other Off" do
       state = with_time(["switch.barn_blanket"])
       {[_off], state} = State.time_over(state, [timed()], after_minutes(90))
