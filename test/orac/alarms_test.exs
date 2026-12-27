@@ -2267,6 +2267,363 @@ defmodule Orac.AlarmsTest do
     end
   end
 
+  # Else the person sleeps on: one that repeats would only change for the next days, and after one for a single day, none is set.
+  describe "a new time right after a ring" do
+    # Some seconds ago, it has rung at nine in the evening, on that day alone or each weekday. The ones in `also` were set before that.
+    setup %{server: server} = context do
+      each = Map.get(context, :each, @weekdays)
+      also = Map.get(context, :also, [])
+      for words <- [[time: ~T[21:00:00], each: each] | also], do: wish(server, :set, words)
+      for time <- [@an_hour, 5_000], do: pass(server, time)
+      :ok
+    end
+
+    for {said, words} <- [
+          {"with nothing more", []},
+          {"for today", [day: :today]},
+          {"for that day of the week", [day: 2]},
+          {"for that date", [day: ~D[2026-02-03]]},
+          {"with the old time", [old_time: ~T[21:00:00]]},
+          {"with the old time in the wrong half of the day", [old_time: ~T[09:00:00]]},
+          {"with the old day", [old_day: :today]}
+        ] do
+      test "success: #{said}, it is for that evening, and the next days stay", %{server: server} do
+        # People wake up in the morning, so Claude can take it for that.
+        for time <- [~T[21:30:00], ~T[09:30:00]] do
+          words = [time: time] ++ unquote(Macro.escape(words))
+          assert wish(server, :change, words) == {:moved, half_past_nine(), weekdays(), nil, []}
+          assert wish(server, :list) == {:alarms, [half_past_nine(), weekdays()], []}
+          wish(server, :cancel, time: ~T[21:30:00])
+        end
+      end
+    end
+
+    for {said, words, rings, days} <- [
+          {"half past nine", [time: ~T[21:30:00]], ~N[2026-02-03 21:30:00], 0},
+          {"half past eight, which is over", [time: ~T[20:30:00]], ~N[2026-02-04 20:30:00], 1},
+          {"tomorrow", [day: :tomorrow], ~N[2026-02-04 21:00:00], 1},
+          {"Saturday", [day: 6], ~N[2026-02-07 21:00:00], 4},
+          {"half past nine tomorrow", [time: ~T[21:30:00], day: :tomorrow],
+           ~N[2026-02-04 21:30:00], 1},
+          {"eight tomorrow", [time: ~T[08:00:00], day: :tomorrow], ~N[2026-02-04 08:00:00], 1}
+        ] do
+      @tag each: []
+      test "success: one for a single day can get #{said}", %{server: server} do
+        new = shown(unquote(Macro.escape(rings)), unquote(days))
+        assert wish(server, :change, unquote(Macro.escape(words))) == {:set, new, []}
+        assert wish(server, :list) == {:alarms, [new], []}
+      end
+    end
+
+    test "success: half past midnight belongs to that evening", %{server: server} do
+      new = shown(~N[2026-02-04 00:30:00], 1)
+
+      assert wish(server, :change, time: ~T[00:30:00]) ==
+               {:moved, new, weekdays(), nil, [others: [weekdays()]]}
+    end
+
+    @tag each: [], also: [[time: ~T[07:00:00], each: @weekdays]]
+    test "success: another one that repeats is not the one that has rung", %{server: server} do
+      new = shown(~N[2026-02-04 21:00:00], 1)
+      assert {:set, ^new, [others: [%{days: 1}]]} = wish(server, :change, day: :tomorrow)
+    end
+
+    test "failure: with an old time at which none has rung and none is set, none is there", %{
+      server: server
+    } do
+      words = [old_time: ~T[22:00:00], time: ~T[21:30:00]]
+      assert wish(server, :change, words) == {:not_there, [weekdays()]}
+    end
+
+    # Nobody has said the seconds of a second ring.
+    @tag each: []
+    test "success: after a second ring, the same time tomorrow is a whole minute", %{
+      server: server
+    } do
+      wish(server, :snooze)
+      pass(server, 9 * 60_000)
+
+      assert wish(server, :change, day: :tomorrow) ==
+               {:set, shown(~N[2026-02-04 21:09:00], 1), []}
+    end
+
+    test "success: after a Stop, it is the same", %{server: server} do
+      wish(server, :stop)
+      new = {:moved, half_past_nine(), weekdays(), nil, []}
+      assert wish(server, :change, time: ~T[21:30:00]) == new
+    end
+
+    @tag each: []
+    test "failure: on that day, a time that is over is over", %{server: server} do
+      over = shown(~N[2026-02-03 20:30:00], 0, room: nil)
+      words = [time: ~T[20:30:00], day: :today]
+      assert wish(server, :change, words) == {:error, {:over, over}}
+      assert wish(server, :list) == :none
+    end
+
+    # The person can count on that one too.
+    @tag also: [[time: ~T[22:00:00]]]
+    test "success: another one of that evening stays, and the person hears of it", %{
+      server: server
+    } do
+      ten = shown(~N[2026-02-03 22:00:00], 0)
+
+      assert wish(server, :change, time: ~T[21:30:00]) ==
+               {:moved, half_past_nine(), weekdays(), nil, [others: [ten]]}
+
+      assert wish(server, :change, old_time: ~T[22:00:00], time: ~T[23:00:00]) ==
+               {:changed, shown(~N[2026-02-03 23:00:00], 0), ten, []}
+    end
+
+    # "Snooze", and then "Make it half past nine". Or "No, make it ten".
+    test "success: what is set since the ring gets the new time", %{server: server} do
+      wish(server, :snooze)
+      assert {:changed, new, %{days: 0}, []} = wish(server, :change, time: ~T[09:30:00])
+      assert new == half_past_nine()
+      ten = shown(~N[2026-02-03 22:00:00], 0)
+      assert wish(server, :change, time: ~T[22:00:00]) == {:changed, ten, half_past_nine(), []}
+      assert wish(server, :list) == {:alarms, [ten, weekdays()], []}
+    end
+
+    # "The nine o'clock alarm" is the one that rings again.
+    test "success: with the time of the ring, only a snooze gets the new time", %{server: server} do
+      wish(server, :snooze)
+      wish(server, :set, time: ~T[22:00:00])
+      ten = shown(~N[2026-02-03 22:00:00], 0)
+      words = [old_time: ~T[21:00:00], time: ~T[21:30:00]]
+      assert {:changed, new, %{days: 0}, []} = wish(server, :change, words)
+      assert new == half_past_nine()
+      assert wish(server, :list) == {:alarms, [half_past_nine(), ten, weekdays()], []}
+    end
+
+    @tag also: [[time: ~T[22:00:00]]]
+    test "invariant: with the time of another one, the snooze stays", %{server: server} do
+      wish(server, :snooze)
+      [ten, eleven] = for hour <- 22..23, do: shown(NaiveDateTime.new!(2026, 2, 3, hour, 0, 0), 0)
+      words = [old_time: ~T[22:00:00], time: ~T[23:00:00]]
+      assert wish(server, :change, words) == {:changed, eleven, ten, []}
+    end
+
+    test "invariant: with a new time for all days, the snooze stays", %{server: server} do
+      wish(server, :snooze)
+      each = shown(~N[2026-02-03 21:30:00], 0, each: @weekdays)
+
+      assert wish(server, :change, time: ~T[21:30:00], each: :all) ==
+               {:changed, each, weekdays(), []}
+
+      assert {:alarms, [%{days: 0, each: []}, ^each], []} = wish(server, :list)
+    end
+
+    test "invariant: with no new time, the snooze keeps its own", %{server: server} do
+      wish(server, :snooze)
+      wish(server, :change, day: :today)
+      assert {:alarms, [%{rings: rings}, _each], []} = wish(server, :list)
+      assert NaiveDateTime.diff(rings, ~N[2026-02-03 21:09:00], :minute) == 0
+    end
+
+    @tag each: []
+    test "success: with that time, one that is set since the ring stays", %{server: server} do
+      ten = shown(~N[2026-02-03 22:00:00], 0)
+      assert wish(server, :set, time: ~T[22:00:00]) == {:set, ten, []}
+
+      assert wish(server, :change, old_time: ~T[21:00:00], time: ~T[21:30:00]) ==
+               {:set, half_past_nine(), [others: [ten]]}
+    end
+
+    # "Snooze", and then "Move it to tomorrow". With one more for tomorrow, the snooze would still ring.
+    @tag each: []
+    test "success: what is set since the ring can go to another day", %{server: server} do
+      for {what, words, new} <- [
+            {:snooze, [], ~N[2026-02-04 21:09:00]},
+            {:change, [time: ~T[21:30:00]], ~N[2026-02-04 21:30:00]}
+          ] do
+        wish(server, what, words)
+        new = shown(new, 1)
+        assert {:changed, ^new, %{days: 0}, []} = wish(server, :change, day: :tomorrow)
+        assert wish(server, :list) == {:alarms, [new], []}
+        wish(server, :cancel, day: :tomorrow)
+      end
+    end
+
+    # The person can still count on it.
+    @tag each: []
+    test "success: with a new time for another day, it stays, and the person hears of it", %{
+      server: server
+    } do
+      wish(server, :change, time: ~T[21:30:00])
+      eight = shown(~N[2026-02-04 08:00:00], 1)
+
+      assert wish(server, :change, time: ~T[08:00:00], day: :tomorrow) ==
+               {:moved, eight, half_past_nine(), nil, []}
+
+      assert wish(server, :list) == {:alarms, [half_past_nine(), eight], []}
+    end
+
+    test "success: so does a long snooze, when the ring itself is long over", %{server: server} do
+      wish(server, :snooze, minutes: 40)
+      pass(server, div(@an_hour, 2))
+      ten = shown(~N[2026-02-03 22:00:00], 0)
+      assert {:changed, ^ten, %{days: 0}, []} = wish(server, :change, time: ~T[22:00:00])
+      assert wish(server, :list) == {:alarms, [ten, weekdays()], []}
+    end
+
+    test "success: so does one for the next morning", %{server: server} do
+      wish(server, :set, time: ~T[07:00:00])
+      [seven, eight] = for hour <- 7..8, do: shown(NaiveDateTime.new!(2026, 2, 4, hour, 0, 0), 1)
+      assert wish(server, :change, time: ~T[08:00:00]) == {:changed, eight, seven, []}
+      assert wish(server, :list) == {:alarms, [eight, weekdays()], []}
+    end
+
+    test "success: when there are two of these, Orac asks", %{server: server} do
+      for time <- [~T[22:00:00], ~T[23:00:00]], do: wish(server, :set, time: time)
+
+      assert {:which, [%{rings: ~N[2026-02-03 22:00:00]}, %{rings: ~N[2026-02-03 23:00:00]}]} =
+               wish(server, :change, time: ~T[23:30:00])
+    end
+
+    # The person counts on it, and the time that they say is over.
+    test "invariant: a snooze stays before a time that is over", %{server: server} do
+      wish(server, :snooze)
+      assert {:which, [%{days: 0}, %{days: 1}]} = wish(server, :change, time: ~T[20:30:00])
+    end
+
+    # On its next days, the one for each weekday rings anyway. So this is no wish for a new one there.
+    for {said, words, result} <- [
+          {"a time that is over", [time: ~T[20:30:00]], quote(do: {:which_days, weekdays()})},
+          {"each Friday", [time: ~T[21:30:00], each: [5]],
+           quote do
+             {:moved, shown(~N[2026-02-06 21:30:00], 3, each: [5]),
+              %{weekdays() | each: [1, 2, 3, 4]}, nil, []}
+           end},
+          {"the one of this Friday", [time: ~T[21:30:00], old_day: 5],
+           quote do
+             {:moved, shown(~N[2026-02-06 21:30:00], 3), %{weekdays() | except: [3]}, 3, []}
+           end},
+          {"Saturday", [day: 6],
+           quote(do: {:moved, shown(~N[2026-02-07 21:00:00], 4), weekdays(), nil, []})},
+          {"each day from tomorrow on", [time: ~T[21:30:00], each: :all, from: :tomorrow],
+           quote do
+             {:changed, shown(~N[2026-02-04 21:30:00], 1, each: @weekdays, except: [0]),
+              weekdays(), []}
+           end},
+          {"each day but this one", [time: ~T[21:30:00], each: :all, but: [{:today, nil}]],
+           quote do
+             {:changed, shown(~N[2026-02-04 21:30:00], 1, each: @weekdays, except: [0]),
+              weekdays(), []}
+           end}
+        ] do
+      test "invariant: with #{said}, it is about the one that repeats", %{server: server} do
+        assert wish(server, :change, unquote(Macro.escape(words))) == unquote(result)
+      end
+    end
+
+    @tag each: [], also: [[time: ~T[07:00:00], day: :tomorrow]]
+    test "success: with a day, and with a time that is over, it is for one that is still to ring",
+         %{server: server} do
+      [six, seven, eight] =
+        for hour <- 6..8, do: shown(NaiveDateTime.new!(2026, 2, 4, hour, 0, 0), 1)
+
+      assert wish(server, :change, time: ~T[08:00:00], day: :tomorrow) ==
+               {:changed, eight, seven, []}
+
+      assert wish(server, :change, time: ~T[06:00:00]) == {:changed, six, eight, []}
+    end
+
+    @tag also: [[time: ~T[09:00:00], day: 5]]
+    test "success: with an old time that another one has, it is for that one", %{server: server} do
+      [nine, ten] = for hour <- 9..10, do: shown(NaiveDateTime.new!(2026, 2, 6, hour, 0, 0), 3)
+
+      assert wish(server, :change, old_time: ~T[09:00:00], time: ~T[10:00:00]) ==
+               {:changed, ten, nine, []}
+    end
+
+    # It rings once more, so nobody oversleeps by that.
+    test "success: from elsewhere, it is the only one that has just rung, and nobody has to say yes",
+         %{server: server} do
+      for {person, words} <- [{@phone, []}, {@page, []}, {@page, [room: "loft"]}] do
+        words = [time: ~T[21:30:00]] ++ words
+
+        assert {:moved, %{rings: ~N[2026-02-03 21:30:00], room: "Loft"}, %{days: 1}, nil, []} =
+                 wish(server, :change, words, person, @two_rooms)
+
+        wish(server, :cancel, time: ~T[21:30:00])
+      end
+    end
+
+    test "success: a person with an alarm of their own means that one", %{server: server} do
+      in_the_attic = %{device: "attic puck", room: "attic", rooms: @rooms}
+      wish(server, :set, [time: ~T[07:00:00]], in_the_attic, @two_rooms)
+
+      assert {:changed, %{rings: ~N[2026-02-04 08:00:00], room: "Attic"}, _seven, []} =
+               wish(server, :change, [time: ~T[08:00:00]], in_the_attic, @two_rooms)
+    end
+
+    test "success: before a snooze in another room gets a new time, Orac asks", %{server: server} do
+      wish(server, :snooze)
+
+      assert {:elsewhere, [%{room: "Loft", days: 0}], later} =
+               wish(server, :change, [time: ~T[21:30:00]], @phone, @two_rooms)
+
+      # The yes is for the snooze, whatever somebody sets there before it.
+      wish(server, :set, time: ~T[23:00:00])
+
+      assert {:changed, %{rings: ~N[2026-02-03 21:30:00]}, _snooze, []} =
+               yes(server, later, @phone)
+
+      assert {:alarms, [%{days: 0}, %{days: 0}, %{days: 1}], []} = wish(server, :list)
+    end
+
+    test "success: after 15 minutes, it is about the next days again", %{server: server} do
+      pass(server, 15 * 60_000)
+      assert wish(server, :change, time: ~T[21:30:00]) == {:which_days, weekdays()}
+    end
+
+    @tag each: []
+    test "failure: after 15 minutes, the one for a single day is gone", %{server: server} do
+      pass(server, 15 * 60_000)
+      assert wish(server, :change, time: ~T[21:30:00]) == :none
+    end
+
+    # "Make it half past nine", and then "Cancel it".
+    test "success: with no more words, a cancel takes the new one away", %{server: server} do
+      wish(server, :change, time: ~T[21:30:00])
+      assert wish(server, :cancel) == {:cancelled, [half_past_nine()], weekdays(), 0}
+      assert wish(server, :list) == {:alarms, [weekdays()], []}
+    end
+
+    test "failure: with two new ones, Orac asks which one has to go", %{server: server} do
+      for time <- [~T[22:00:00], ~T[23:00:00]], do: wish(server, :set, time: time)
+
+      assert {:which, [%{rings: ~N[2026-02-03 22:00:00]}, %{rings: ~N[2026-02-03 23:00:00]}]} =
+               wish(server, :cancel)
+    end
+
+    test "success: from elsewhere, somebody has to say yes before the new one goes", %{
+      server: server
+    } do
+      wish(server, :change, time: ~T[21:30:00])
+
+      assert {:elsewhere, [%{rings: ~N[2026-02-03 21:30:00]}], cancel} =
+               wish(server, :cancel, [], @phone, @two_rooms)
+
+      assert {:cancelled, [%{rings: ~N[2026-02-03 21:30:00]}], _next, _elsewhere} =
+               yes(server, cancel, @phone)
+
+      assert wish(server, :list) == {:alarms, [weekdays()], []}
+    end
+
+    # The person can still count on it.
+    @tag also: [[time: ~T[22:00:00]]]
+    test "invariant: a cancel takes none away that was set before the ring", %{server: server} do
+      ten = shown(~N[2026-02-03 22:00:00], 0)
+      assert wish(server, :cancel) == {:stopped, false, ten}
+      assert wish(server, :list) == {:alarms, [ten, weekdays()], []}
+    end
+
+    defp half_past_nine, do: shown(~N[2026-02-03 21:30:00], 0)
+    defp weekdays, do: shown(~N[2026-02-04 21:00:00], 1, each: @weekdays)
+  end
+
   @tag there: [TestPuck.device(), @attic]
   test "success: when two have just rung, a person with a phone says which one", %{server: server} do
     home = [devices: [TestPuck.device(), @attic]]

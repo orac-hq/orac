@@ -170,6 +170,12 @@ defmodule Orac.Chat.AlarmWordsTest do
             says({:set, eight, [others: others]}) ==
               "Alarm set for eight tomorrow morning. #{words}"
           )
+
+    weekdays = alarm(2, ~T[07:00:00], each: @weekdays)
+
+    assert says({:moved, eight, weekdays, nil, [others: [half_past_nine]]}) ==
+             "Alarm set for eight tomorrow morning. The one for each weekday stays as it is. " <>
+               "The one for half past nine is still set."
   end
 
   test "success: one that the same message has set is no news" do

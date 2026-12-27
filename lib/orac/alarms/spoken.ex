@@ -134,6 +134,18 @@ defmodule Orac.Alarms.Spoken do
     before |> NaiveDateTime.to_date() |> Date.add(days)
   end
 
+  @doc """
+  The new time of an alarm that rings at `at`, or has just rung then, when it is still to come on the same day. Else it is `nil`. After
+  a ring at eight in the evening, half past eight is in the evening too, so it can be 12 hours later than `time`.
+  """
+  @spec later_that_day(Time.t(), at :: NaiveDateTime.t(), clock()) :: Time.t() | nil
+  def later_that_day(time, at, clock) do
+    Enum.find([time, nearer(time, NaiveDateTime.to_time(at))], fn time ->
+      words = %{minutes: nil, each: [], time: time, day: day_at(at, time)}
+      match?({:ok, _rings}, rings(words, clock))
+    end)
+  end
+
   @doc "This time of the clock or the one 12 hours later: the one that is nearer to `other`."
   @spec nearer(Time.t(), other :: Time.t()) :: Time.t()
   def nearer(time, other),

@@ -337,9 +337,9 @@ defmodule Orac.Chat.AlarmWords do
     )
   end
 
-  defp sentence({:moved, alarm, each, days, notes}, _new) do
+  defp sentence({:moved, alarm, each, days, notes}, new) do
     other = if days, do: without_the_day(each, days), else: "#{the_one_for(each)} stays as it is"
-    noted("Alarm set for #{rings(alarm)}#{elsewhere(alarm)}. #{other}.", notes)
+    noted("Alarm set for #{rings(alarm)}#{elsewhere(alarm)}. #{other}.", notes, alarm, new)
   end
 
   defp sentence({:alarms, [alarm], notes}, _new) do

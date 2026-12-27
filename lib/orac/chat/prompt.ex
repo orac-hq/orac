@@ -611,7 +611,7 @@ defmodule Orac.Chat.Prompt do
                     "\"2027-01-31\". A day of the week is the next one with that name, so for a later one, eg \"Wednesday next " <>
                     "week\", give the date. With none, a new one rings the next time that the clock shows this time. For change " <>
                     "and cancel, an alarm that repeats then changes on this day alone. With \"all\", it changes on each of its " <>
-                    "days: only when they say so, eg \"for good\". For change to another day, it is the new day."
+                    "days: only when they say so, eg \"for good\" or \"from now on\". For change to another day, it is the new day."
               },
               old_day: %{
                 type: "string",

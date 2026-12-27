@@ -21,7 +21,8 @@ defmodule Orac.Alarms do
   What the person wants.
 
   - `do`: `:set` one, `:list` them all, `:change` or `:cancel` one, or `:cancel_all`. For the one that has just rung, there are
-    `:snooze`, to hear it once more a little later, and `:stop`. That one never takes away an alarm that is still to ring.
+    `:snooze`, to hear it once more a little later, and `:stop`. That one never takes away an alarm that is still to ring. A `:change`
+    can be about it too, eg with "Make it half past seven". Then a new one rings, and an alarm that repeats stays for its other days.
   - `time`, `minutes`, `day` and `each` are as in `Orac.Alarms.Spoken`. They say when it rings, or which one it is. For one that
     repeats, a `day` is only this day, and `each` can be only some of its days, or `:all` of them. With neither, Orac asks which days the
     person means.
@@ -284,11 +285,28 @@ defmodule Orac.Alarms do
     end
   end
 
-  # Right after a ring, a person means this one. If Orac took away the one of the next morning, they would oversleep.
+  # Right after a ring, a person means this one, or what they have set there since then. If Orac took away the one of the next morning,
+  # they would oversleep.
   defp do_it(%{do: :cancel, time: nil, day: nil, each: []} = wish, home) do
-    case Home.bell(wish, home) do
-      nil -> cancel(wish, home)
-      bell -> stop(bell, wish, home)
+    bell = Home.bell(wish, home)
+
+    case {bell, since_the_ring(bell, home)} do
+      {nil, []} -> cancel(wish, home)
+      {%{soon: []}, [_ | _] = since} -> cancel(%{wish | these: ids(since)}, home)
+      {bell, _again} -> stop(bell, wish, home)
+    end
+  end
+
+  # Right after a ring, "Make it half past seven" is about this morning. If Orac changed the next day, the person would sleep on.
+  defp do_it(%{do: :change} = wish, home) do
+    bell = Home.bell(wish, home)
+    since = since_the_ring(bell, home)
+
+    case {new_time(since, bell, wish, home), rings_anew(bell, since, wish, home)} do
+      {{alarms, wish}, _new} -> change_one_of(alarms, wish, home)
+      {nil, %{} = new} -> new |> do_it(home) |> beside(that_repeats(bell, home), home)
+      {nil, nil} when home.alarms == [] -> :none
+      {nil, nil} -> wish |> to_change(home) |> change_one_of(wish, home)
     end
   end
 
@@ -322,22 +340,6 @@ defmodule Orac.Alarms do
 
   # "All my alarms for seven" can still be only one.
   defp do_it(%{do: :cancel_all} = wish, home), do: cancel(wish, home)
-
-  defp do_it(%{do: :change} = wish, home) do
-    case to_change(wish, home) do
-      [] ->
-        {:not_there, Home.shown(home.alarms, home)}
-
-      [alarm] ->
-        wish = wish |> on_its_days(alarm) |> in_its_half_of_the_day(alarm, home)
-
-        with {:error, :elsewhere} <- change(alarm, wish, Home.look(home)),
-             do: {:elsewhere, [Home.shown(alarm, home)], %{wish | these: [alarm.id]}}
-
-      several ->
-        {:which, Home.shown(several, home)}
-    end
-  end
 
   # One that does not repeat has no days to name.
   defp on_its_days(%{each: :all} = wish, %{rings: {:each, days, _time}}), do: %{wish | each: days}
@@ -668,10 +670,25 @@ defmodule Orac.Alarms do
 
   # ---- To change one
 
+  defp change_one_of([], _wish, home), do: {:not_there, Home.shown(home.alarms, home)}
+
+  defp change_one_of([alarm], wish, home) do
+    wish = wish |> on_its_days(alarm) |> in_its_half_of_the_day(alarm, home)
+
+    with {:error, :elsewhere} <- change(alarm, wish, Home.look(home)),
+         do: {:elsewhere, [Home.shown(alarm, home)], %{wish | these: [alarm.id]}}
+  end
+
+  defp change_one_of(several, _wish, home), do: {:which, Home.shown(several, home)}
+
+  # The words for the alarm as it is now.
+  defp which(%{old_time: old_time, old_day: old_day, day: day} = wish),
+    do: %{wish | time: old_time, day: old_day || day}
+
   # "Change tomorrow's alarm to eight" names the alarm of that day, and "Move my alarm to Saturday" names a new day. It is the same with
   # the days of the week. So the one that rings then comes first, if it gets a new time.
-  defp to_change(%{day: day, old_day: old_day, time: time} = wish, home) do
-    which = %{wish | time: wish.old_time, day: old_day || day}
+  defp to_change(%{old_day: old_day, time: time} = wish, home) do
+    which = which(wish)
     any_day = %{which | day: nil}
 
     wishes =
@@ -762,7 +779,7 @@ defmodule Orac.Alarms do
 
   defp change(alarm, wish, home) do
     before = Spoken.next(alarm, home)
-    to_the_minute = %{NaiveDateTime.to_time(before) | second: 0, microsecond: {0, 0}}
+    to_the_minute = to_the_minute(before)
     words = %{wish | time: wish.time || to_the_minute}
 
     with {:ok, rings} <- rings_then(words, Spoken.day_at(before, words.time), home) do
@@ -792,6 +809,8 @@ defmodule Orac.Alarms do
   end
 
   defp rings_then(words, _date, home), do: rings(words, home)
+
+  defp to_the_minute(time), do: %{NaiveDateTime.to_time(time) | second: 0, microsecond: {0, 0}}
 
   defp changed(alarm, %{rings: rings, except: except}, home),
     do: %{alarm | id: nil, rings: rings, since: home.now, snooze?: false, except: except}
@@ -837,6 +856,101 @@ defmodule Orac.Alarms do
     do: for(alarm <- alarms, do: {:one_now, Home.shown(alarm, home)})
 
   # ---- One that has just rung
+
+  # What somebody has set there since the ring, eg a snooze.
+  defp since_the_ring(nil, _home), do: []
+
+  defp since_the_ring(%{rang: rang, soon: soon} = bell, home) do
+    since? = &(&1 in soon or (rang != nil and DateTime.after?(&1.since, rang.rang)))
+    bell |> Home.in_place(home) |> Enum.filter(since?)
+  end
+
+  # "Make it half past seven" is about these first, when half past seven is still to come on their day. Else it is `nil`.
+  defp new_time([_ | _] = since, bell, %{time: %Time{} = time, each: [], these: nil} = wish, home) do
+    new_time = &Spoken.later_that_day(time, Spoken.next(&1, home), home)
+
+    case since |> meant_since(bell, which(wish), home) |> Enum.filter(new_time) do
+      [] -> nil
+      [alarm] -> {[alarm], %{wish | time: new_time.(alarm)}}
+      several -> {several, wish}
+    end
+  end
+
+  defp new_time(_since, _bell, _wish, _home), do: nil
+
+  # After a snooze, "the seven o'clock alarm" is the one that rings again.
+  defp meant_since(since, %{rang: rang, soon: soon}, %{time: old_time} = which, home) do
+    case Home.meant(%{which | these: ids(since)}, home) do
+      [] when old_time != nil and rang != nil and soon != [] ->
+        if that_time?(old_time, to_the_minute(home.at.(rang.due)), home),
+          do: Home.meant(%{which | time: nil, these: ids(soon)}, home),
+          else: []
+
+      alarms ->
+        alarms
+    end
+  end
+
+  # The wish for a new alarm in the place of the one that has just rung, or `nil` when the person can mean another one.
+  defp rings_anew(%{rang: %{due: due}} = bell, since, %{each: [], these: nil} = wish, home) do
+    rang = home.at.(due)
+    date = NaiveDateTime.to_date(rang)
+    that_day? = &(&1 in [nil, :today, date, Date.day_of_week(date)])
+    later = if wish.time, do: Spoken.later_that_day(wish.time, rang, home)
+    room = if not Home.here?(bell, home), do: bell.room
+    new = %{wish | do: :set, old_time: nil, old_day: nil, room: room}
+
+    cond do
+      not (that_day?.(wish.old_day) and that_time?(wish.old_time, to_the_minute(rang), home)) ->
+        nil
+
+      later != nil and that_day?.(wish.day) ->
+        %{new | time: later, day: Spoken.day_at(rang, later)}
+
+      # What is set since then can go to another day.
+      since != [] ->
+        nil
+
+      wish.time == nil ->
+        %{new | time: to_the_minute(rang)}
+
+      Home.meant(which(wish), home) == [] ->
+        new
+
+      true ->
+        nil
+    end
+  end
+
+  defp rings_anew(_nothing_rang, _since, _wish, _home), do: nil
+
+  # "The seven o'clock alarm" can be the one that has rung at seven in the evening. But one that is set for seven in the morning comes
+  # first.
+  defp that_time?(nil, _rang, _home), do: true
+  defp that_time?(rang, rang, _home), do: true
+
+  defp that_time?(time, rang, home) do
+    Time.compare(Spoken.nearer(time, rang), rang) == :eq and
+      not Enum.any?(home.alarms, &Spoken.at?(&1, time, home))
+  end
+
+  # The alarm of that ring, when it repeats.
+  defp that_repeats(%{rang: %{due: due}} = bell, home) do
+    before = DateTime.add(due, -1)
+
+    Enum.find(Home.in_place(bell, home), fn
+      %{rings: {:each, _days, _time}} = alarm ->
+        Alarm.rings_at?(%{alarm | since: before}, due, home.moment)
+
+      _once ->
+        false
+    end)
+  end
+
+  defp beside({:set, alarm, notes}, each, home) when each != nil,
+    do: {:moved, alarm, Home.shown(each, home), nil, notes}
+
+  defp beside(result, _once_or_not_set, _home), do: result
 
   # A timer rings too, and "Stop the alarm" can be for that one. So this takes away nothing that is still to ring.
   defp nothing_to_stop(wish, home) do
