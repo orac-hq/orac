@@ -17,13 +17,14 @@ defmodule Orac.House.ServerTest do
   @tv "type: samsung-tv\nentity: media_player.loft_tv\n"
   @apple_tv "type: apple-tv\nentity: media_player.loft_apple_tv\n"
 
-  setup %{test: test, tmp_dir: folder} do
+  setup %{test: test, tmp_dir: folder} = context do
     write(folder, "home/loft/tv.device", @tv)
     write(folder, "home/loft/apple-tv.device", @apple_tv)
     files = Module.concat(test, Files)
     start_supervised!({Files.Server, folder: folder, name: files, clock: TestClock.new(:files)})
     house = Module.concat(test, House)
-    options = [name: house, files: files, link: {Orac.HouseCase, self()}]
+    link = if answers = context[:answers], do: {answers, self()}, else: self()
+    options = [name: house, files: files, link: {Orac.HouseCase, link}]
     start_supervised!({Server, [clock: TestClock.new(:house)] ++ options})
     :ok = House.subscribe(house)
 
@@ -215,6 +216,25 @@ defmodule Orac.House.ServerTest do
     remove(context, "home/loft")
     pass(house, 120_000)
     assert sent() == []
+  end
+
+  # The first key has no answer yet, so the second one waits behind it.
+  @tag :capture_log
+  @tag answers: :by_hand
+  test "success: a key that waits for a lamp goes out no more when the file of the lamp is gone",
+       context do
+    %{house: house} = context
+    save(context, "home/loft/lamp.device", "type: light\nentity: light.loft\n")
+    say(house, {:state, "light.loft", switched("light.loft", "off")})
+    lamp = {"home/loft", "home/loft/lamp"}
+    {:ok, _on} = House.tap(lamp, :power_on, house)
+    {:ok, off} = House.tap(lamp, :power_off, house)
+    assert [%{service: "light.turn_on"}] = sent()
+
+    remove(context, "home/loft/lamp.device")
+    pass(house, 120_000)
+    assert sent() == []
+    assert_received {:tapped, ^off, {:not_taken, _no_file_has_its_name}}
   end
 
   test "failure: Orac runs one house, and the log says which one it leaves out", context do

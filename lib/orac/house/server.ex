@@ -673,14 +673,21 @@ defmodule Orac.House.Server do
     end
   end
 
-  # What waited goes out now, if anything did. Only now can the light begin to answer it.
+  # What waited goes out now, if anything did. Only now can the light begin to answer it. When somebody has taken its file away
+  # meanwhile, nothing more goes there.
   defp next_for_light(state, entity) do
-    case Map.pop!(state.lights, entity) do
-      {%{next: nil}, lights} ->
-        %{state | lights: lights}
+    {line, lights} = Map.pop!(state.lights, entity)
+    state = %{state | lights: lights}
 
-      {%{next: {action, askers}}, _lights} ->
+    case {line.next, Enum.any?(state.plans, &(entity in &1.entities))} do
+      {nil, _there?} ->
+        state
+
+      {{action, askers}, true} ->
         state |> wait_anew({:wanted, entity}) |> goes_to_light(action, askers)
+
+      {{action, askers}, false} ->
+        Enum.reduce(askers, state, &say_not_taken(&2, &1, action))
     end
   end
 
