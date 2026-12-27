@@ -38,8 +38,12 @@ defmodule Orac.TalkCase do
   """
   @type came :: %{hears: term(), went_out: [{String.t(), String.t()}], requests: [map()]}
 
-  @typedoc "What Claude does with one request: it says something, or it makes calls, or both."
-  @type round :: String.t() | [{String.t(), map()}] | {String.t(), [{String.t(), map()}]}
+  @typedoc "What Claude does with one request: it says something, or it makes calls, or both. Or nobody can reach it."
+  @type round ::
+          String.t()
+          | [{String.t(), map()}]
+          | {String.t(), [{String.t(), map()}]}
+          | {:error, reason :: atom()}
 
   using do
     quote do
@@ -225,6 +229,7 @@ defmodule Orac.TalkCase do
   defp web?(tools), do: Enum.all?(tools, &(&1[:name] == "web_search"))
 
   defp claude(claude, nil, %{web: words}), do: finds(claude, words)
+  defp claude(claude, {:error, _reason} = away, _context), do: ends(claude, away)
   defp claude(claude, "" <> words, _context), do: answers(claude, words)
   defp claude(claude, {words, calls}, _context), do: says_and_calls(claude, words, calls)
   defp claude(claude, calls, _context), do: calls(claude, calls)
