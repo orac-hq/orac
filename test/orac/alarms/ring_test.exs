@@ -251,6 +251,12 @@ defmodule Orac.Alarms.RingTest do
           )
   end
 
+  test "invariant: a look that comes in time after the hour is not the first one after a new start" do
+    away = Ring.states(TestPuck.away())
+    now = DateTime.add(minutes(60), Ring.next_look(new()))
+    assert Ring.why_not(new(), @puck, away, now) == :away
+  end
+
   test "success: one that still waits can have a device that answers" do
     there = Ring.states(TestPuck.states())
     assert Ring.why_late(@puck, Ring.states(TestPuck.away())) == :away

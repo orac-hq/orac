@@ -30,8 +30,6 @@ defmodule Orac.Alarms.Server do
 
   # In milliseconds. The clock of a computer can jump, so no wait is longer than the first one.
   @longest_wait 60_000
-  @look_for_the_device 10_000
-  @look_at_the_ring 15_000
   @patience 10_000
 
   # An alarm does not wait longer than that for its sound.
@@ -412,7 +410,7 @@ defmodule Orac.Alarms.Server do
     alarms =
       for alarm <- state.alarms, do: alarm |> Alarm.next(state.moment) |> time_until(now)
 
-    rings = for {_key, ring} <- state.rings, do: time_until_next_look(ring)
+    rings = for {_key, ring} <- state.rings, do: 1_000 * Ring.next_look(ring)
 
     case alarms ++ rings do
       [] ->
@@ -430,10 +428,6 @@ defmodule Orac.Alarms.Server do
 
   # A tick that comes a moment too early finds nothing.
   defp time_until(next, now), do: max(ceil(DateTime.diff(next, now, :microsecond) / 1_000), 0)
-
-  defp time_until_next_look(%{over?: true}), do: @longest_wait
-  defp time_until_next_look(%{rang: nil}), do: @look_for_the_device
-  defp time_until_next_look(_it_rang), do: @look_at_the_ring
 
   # ---- The file
 

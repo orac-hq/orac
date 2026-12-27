@@ -56,10 +56,17 @@ defmodule Orac.Alarms.Ring do
   @typedoc "What Orac keeps a ring by (`key/1`)."
   @type key :: (device :: String.t()) | {:missed, device :: String.t()}
 
-  # In seconds. While a ring waits, `Orac.Alarms.Server` looks at it much more often than the last one says.
+  # In seconds.
   @waits 3_600
   @rings 900
-  @between_two_looks 120
+
+  # Also in seconds: how long until the next look at one that waits for its device, at one that rings, and at one that is over
+  # (`next_look/1`). Home Assistant can hang, so a look can be late. One that is this `@too_late` can only be the first one after a
+  # new start of Orac.
+  @look_for_the_device 10
+  @look_at_the_ring 15
+  @look_at_the_end 60
+  @too_late 12 * @look_for_the_device
 
   @doc """
   What Orac keeps it by. Each device has one ring, and beside it the last one there that never rang. So the next ring does not hide that
@@ -192,13 +199,19 @@ defmodule Orac.Alarms.Ring do
     end
   end
 
+  @doc "How long until the next look at it, in seconds."
+  @spec next_look(t()) :: pos_integer()
+  def next_look(%{over?: true}), do: @look_at_the_end
+  def next_look(%{rang: nil}), do: @look_for_the_device
+  def next_look(_it_rang), do: @look_at_the_ring
+
   @doc """
   Why it has not rung in its hour (`:too_late`). When the look for that comes long after the hour, it is the first one after a new start
   of Orac. Then nobody knows what the device did in that hour.
   """
   @spec why_not(t(), Inventory.voice_device() | nil, states(), now :: DateTime.t()) :: why()
   def why_not(%{due: due}, device, states, now) do
-    if can_still?(due, DateTime.add(now, -@between_two_looks)),
+    if can_still?(due, DateTime.add(now, -@too_late)),
       do: why_late(device, states),
       else: :off
   end
