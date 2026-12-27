@@ -6,8 +6,8 @@ defmodule Orac.HomeAssistant.LinkTest do
   alias Orac.HomeAssistant
   alias Orac.HomeAssistant.{Inventory, Link}
   alias Orac.HomeAssistantServer, as: Server
-  alias Orac.House.Keyboard
-  alias Orac.Weather
+  alias Orac.House.{Keyboard, Plan}
+  alias Orac.{TestPuck, Weather}
 
   @quick [retry: 5, retry_after_refusal: 5]
 
@@ -69,6 +69,25 @@ defmodule Orac.HomeAssistant.LinkTest do
       assert log =~ "From Home Assistant: media_player.den playing\n"
       refute log =~ "a.token"
       refute log =~ "Radio"
+    end
+
+    # That would say when somebody spoke, and for how long.
+    test "success: the house hears what the voice device of a room does, and no log has it" do
+      log_from(Link, :debug)
+      device = TestPuck.device(%{room: "home/the-den", satellite: "assist_satellite.den"})
+      idle = state("assist_satellite.den", %{state: "idle", attributes: %{}})
+
+      log =
+        capture_log([level: :debug], fn ->
+          session = connect_and_wait(plans: Plan.with_voice([den()], [device]), states: [idle])
+          Server.change(session, "assist_satellite.den", %{state: "listening", attributes: %{}})
+
+          assert_receive {:home_assistant,
+                          {:state, "assist_satellite.den", %{state: "listening"}}}
+        end)
+
+      refute log =~ "assist_satellite.den"
+      refute log =~ "listening"
     end
 
     test "failure: the house hears what Home Assistant does not have yet, and the log names it" do

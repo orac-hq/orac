@@ -65,8 +65,8 @@ defmodule Orac.NewHouseTest do
     %{folder: Path.join(tmp, "config"), url: HomeAssistant.start(states, :port, lists)}
   end
 
-  # Orac as the app starts it. The test hears of its files and of its rooms.
-  defp start(%{tmp_dir: tmp, folder: folder, url: url}) do
+  # Orac as the app starts it. The test hears of its files and of its rooms. `timing` has other times for the house.
+  defp start(%{tmp_dir: tmp, folder: folder, url: url}, timing \\ []) do
     [files, house, link] =
       for part <- [Files, House, Link],
           do: Module.concat([__MODULE__, part, "No#{System.unique_integer([:positive])}"])
@@ -74,7 +74,11 @@ defmodule Orac.NewHouseTest do
     memory = Path.join(tmp, "files.json")
     clock = TestClock.new(files)
     start_supervised!({Files.Server, folder: folder, memory: memory, name: files, clock: clock})
-    start_supervised!({House.Server, name: house, files: files, link: {Link, link}})
+
+    start_supervised!(
+      {House.Server, name: house, files: files, link: {Link, link}, timing: timing}
+    )
+
     :ok = House.subscribe(house)
 
     options = [
@@ -137,6 +141,59 @@ defmodule Orac.NewHouseTest do
     File.rm!(Path.join(context.folder, "home/loft/lamp.device"))
     TestClock.pass(files, files, 15_000, fn -> Files.Server.houses(files) end)
     assert on_the_disk(context.folder) == @files
+  end
+
+  @soundbar %{
+    "friendly_name" => "Soundbar",
+    "device_class" => "speaker",
+    "supported_features" => 4 + 8,
+    "volume_level" => 0.3,
+    "is_volume_muted" => false
+  }
+
+  # With a room at Home Assistant, the voice device needs nothing more.
+  test "success: while somebody speaks to a voice device, the speaker of its room is silent",
+       context do
+    states = [
+      %{entity_id: "media_player.soundbar", state: "playing", attributes: @soundbar},
+      %{entity_id: "media_player.puck", state: "playing", attributes: @soundbar},
+      %{entity_id: "assist_satellite.puck", state: "idle", attributes: %{}}
+    ]
+
+    devices = for id <- ["soundbar", "puck"], do: %{"id" => id, "area_id" => "den"}
+
+    entities =
+      for {entity, integration, device} <- [
+            {"media_player.soundbar", "sonos", "soundbar"},
+            {"media_player.puck", "esphome", "puck"},
+            {"assist_satellite.puck", "esphome", "puck"}
+          ],
+          do: %{
+            "id" => entity,
+            "entity_id" => entity,
+            "platform" => integration,
+            "device_id" => device
+          }
+
+    lists = %{"area" => @areas, "device" => devices, "entity" => entities}
+    url = HomeAssistant.start(states, :port, lists)
+    start(%{context | url: url}, after_answer: 10)
+    assert_receive {:rooms, [%{name: "Dad's Den", devices: [%{name: "Soundbar"}]} | _]}, 30_000
+    assert_receive {:session, home_assistant}
+
+    say = fn state -> HomeAssistant.change(home_assistant, "assist_satellite.puck", state) end
+    say.(%{state: "listening", attributes: %{}})
+    assert muted() == {"media_player.soundbar", true}
+    muted = %{state: "playing", attributes: %{@soundbar | "is_volume_muted" => true}}
+    HomeAssistant.change(home_assistant, "media_player.soundbar", muted)
+    say.(%{state: "idle", attributes: %{}})
+    assert muted() == {"media_player.soundbar", false}
+  end
+
+  # What Orac asks Home Assistant to mute next, or to bring back.
+  defp muted do
+    assert_receive {:asked, %{"service" => "volume_mute"} = asked}, 30_000
+    {asked["target"]["entity_id"], asked["service_data"]["is_volume_muted"]}
   end
 
   test "invariant: of all that the made-up house has, each thing has one file, and each area is a room",

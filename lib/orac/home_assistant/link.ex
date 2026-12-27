@@ -161,7 +161,7 @@ defmodule Orac.HomeAssistant.Link do
     {:ok, state, {:continue, :connect}}
   end
 
-  defp entities(plans), do: plans |> Enum.flat_map(& &1.entities) |> Enum.uniq()
+  defp entities(plans), do: plans |> Enum.flat_map(&(&1.entities ++ &1.voice)) |> Enum.uniq()
 
   @impl GenServer
   def handle_continue(:connect, state), do: {:noreply, connect(state)}
@@ -340,9 +340,7 @@ defmodule Orac.HomeAssistant.Link do
   # A device that comes later is there from its first report on.
   defp hear({:state, id, report}, %{phase: :up} = state) do
     if id in state.entities do
-      # Not the attributes: a speaker has a token among them, for the picture of what plays. One word of them is
-      # there: a speaker that turns to its television shows that the television came on.
-      Logger.debug("From Home Assistant: #{id} #{report.state}#{television(report)}")
+      log(id, report)
       tell(state, {:state, id, report})
     end
 
@@ -380,6 +378,14 @@ defmodule Orac.HomeAssistant.Link do
 
   defp hear({:pong, id}, %{ping_id: id} = state), do: %{state | ping_id: nil}
   defp hear(_of_no_use, state), do: state
+
+  # It would say when somebody spoke, and for how long.
+  defp log("assist_satellite." <> _name, _report), do: :ok
+
+  # Not the attributes: a speaker has a token among them, for the picture of what plays. One word of them is there: a speaker
+  # that turns to its television shows that the television came on.
+  defp log(id, report),
+    do: Logger.debug("From Home Assistant: #{id} #{report.state}#{television(report)}")
 
   defp television(%{attributes: %{"source" => "TV"}}), do: " (TV)"
   defp television(_report), do: ""

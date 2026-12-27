@@ -11,6 +11,7 @@ defmodule Orac.House.Plan do
 
   alias Orac.Files.Place
   alias Orac.HomeAssistant
+  alias Orac.HomeAssistant.Inventory
   alias Orac.House.{Appliance, Camera, Controls, Key, Keyboard, OnOff, Panel, Tiles}
 
   @enforce_keys [:id, :name, :place]
@@ -29,6 +30,8 @@ defmodule Orac.House.Plan do
     speakers: [],
     answers: [],
     entities: [],
+    voice: [],
+    silent: [],
     player_keys: [],
     tiles: [],
     activities: [],
@@ -50,6 +53,8 @@ defmodule Orac.House.Plan do
   - `answers`: what answers for the room. One of them is enough. It is empty for a room with no TV, player or speaker.
     Whatever goes on and off answers for itself.
   - `entities`: every entity of Home Assistant that the room needs.
+  - `voice`: what says whether a voice device of the room listens, and `silent`: the players that Orac mutes then, as
+    `Orac.House.Silence` says.
   - `player_keys`: each key that a player here takes itself, as `Orac.House.Appliance.player_keys/1` says, with that player.
   - `activities`: the keys of each activity, by the id of its tile. The one that says the most about the room comes first.
   - `devices`: the keys of each device, all that goes on and off, and the cameras, in the order for a screen. A thing that
@@ -70,6 +75,8 @@ defmodule Orac.House.Plan do
           speakers: [String.t()],
           answers: [String.t()],
           entities: [String.t()],
+          voice: [String.t()],
+          silent: [String.t()],
           player_keys: [{player :: String.t(), Key.t()}],
           tiles: [Tiles.t()],
           activities: [Controls.t()],
@@ -108,6 +115,41 @@ defmodule Orac.House.Plan do
         do: plan,
         else: build(plan.place, plan.things, plan.on_off, plan.cameras, rooms)
     end
+  end
+
+  @doc """
+  The same plans with the voice devices of the house. Orac never mutes the player of one of them, also when that player has a file.
+  With `without: Mute` or `ask: Mute` in the file of a speaker, Orac leaves that one alone too.
+  """
+  @spec with_voice([t()], [Inventory.voice_device()]) :: [t()]
+  def with_voice(plans, devices) do
+    players = Enum.flat_map(devices, & &1.speakers)
+
+    for %{id: id} = plan <- plans do
+      case for(%{room: ^id, satellite: satellite} <- devices, do: satellite) do
+        [] -> %{plan | voice: [], silent: []}
+        voice -> %{plan | voice: voice, silent: sounds(plan) -- players}
+      end
+    end
+  end
+
+  # What gives the sound of a room, and has a Mute with no question before it. The sound of an activity can come from another room. A
+  # thing that a person hides can be a second one for the same television, and with two words for one Mute, the sound could stay on.
+  defp sounds(%{id: id, things: things, activities: activities}) do
+    of_activities =
+      for %{level: "" <> player, uses: %{mute: _key}, asks: asks} <- activities,
+          :mute not in asks,
+          do: player
+
+    of_things =
+      for %{device: %{folder: ^id, show?: true}} = thing <- things,
+          %{player: "" <> player, device: %{type: %{ask: asks}}} = sound <- [
+            Controls.sound(thing, things)
+          ],
+          is_map_key(Appliance.uses(sound), :mute) and :mute not in asks,
+          do: player
+
+    Enum.uniq(of_activities ++ of_things)
   end
 
   @doc """

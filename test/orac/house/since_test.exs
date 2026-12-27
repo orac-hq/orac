@@ -1,15 +1,16 @@
-defmodule Orac.House.OnSinceTest do
+defmodule Orac.House.SinceTest do
   use ExUnit.Case, async: true
 
   import ExUnit.CaptureLog
 
-  alias Orac.House.OnSince
+  alias Orac.House.Since
 
   @moduletag :tmp_dir
 
   @moments %{
     "switch.barn_blanket" => ~U[2026-02-03 19:30:00.123456Z],
-    "light.barn_ceiling" => ~U[2026-02-03 18:00:00Z]
+    "light.barn_ceiling" => ~U[2026-02-03 18:00:00Z],
+    "media_player.den" => ~U[2026-02-03 19:45:00.654321Z]
   }
 
   setup %{test: test, tmp_dir: folder} do
@@ -17,16 +18,16 @@ defmodule Orac.House.OnSinceTest do
   end
 
   test "success: before anything was on, there is no file, and there are no moments", context do
-    start_supervised!({OnSince, context.kept})
-    assert OnSince.all(context.name) == %{}
+    start_supervised!({Since, context.kept})
+    assert Since.all(context.name) == %{}
   end
 
   test "success: the moments are the same after a new start of Orac", context do
-    start_supervised!({OnSince, context.kept})
-    :ok = OnSince.keep(context.name, %{"switch.barn_blanket" => ~U[2026-02-03 12:00:00Z]})
-    :ok = OnSince.keep(context.name, @moments)
+    start_supervised!({Since, context.kept})
+    :ok = Since.keep(context.name, %{"switch.barn_blanket" => ~U[2026-02-03 12:00:00Z]})
+    :ok = Since.keep(context.name, @moments)
     start_again(context.kept)
-    assert OnSince.all(context.name) == @moments
+    assert Since.all(context.name) == @moments
   end
 
   for {what, text} <- [
@@ -42,15 +43,15 @@ defmodule Orac.House.OnSinceTest do
 
       log =
         capture_log(fn ->
-          start_supervised!({OnSince, context.kept})
-          assert OnSince.all(context.name) == %{}
+          start_supervised!({Since, context.kept})
+          assert Since.all(context.name) == %{}
         end)
 
       assert log =~ "[error] Orac cannot read since when each thing is on"
 
-      :ok = OnSince.keep(context.name, @moments)
+      :ok = Since.keep(context.name, @moments)
       start_again(context.kept)
-      assert OnSince.all(context.name) == @moments
+      assert Since.all(context.name) == @moments
     end
   end
 
@@ -61,16 +62,16 @@ defmodule Orac.House.OnSinceTest do
 
     log =
       capture_log(fn ->
-        start_supervised!({OnSince, context.kept})
-        :ok = OnSince.keep(context.name, @moments)
-        assert OnSince.all(context.name) == @moments
+        start_supervised!({Since, context.kept})
+        :ok = Since.keep(context.name, @moments)
+        assert Since.all(context.name) == @moments
       end)
 
     assert log =~ "[error] Orac cannot write down since when each thing is on"
   end
 
   defp start_again(kept) do
-    stop_supervised!(OnSince)
-    start_supervised!({OnSince, kept})
+    stop_supervised!(Since)
+    start_supervised!({Since, kept})
   end
 end

@@ -623,6 +623,43 @@ defmodule Orac.Files.ServerTest do
               ]}
   end
 
+  test "success: who subscribed hears of the voice devices each time that they or their rooms change",
+       %{tmp_dir: folder} do
+    files = start(folder, :voice, __MODULE__.Voice)
+    :ok = Server.subscribe(__MODULE__.Voice)
+    puck = thing("assist_satellite.puck", "Puck", "loft", device: "puck", integration: "esphome")
+    lamp = thing("light.new", "New Lamp", "den")
+
+    # Another thing, and a file that has nothing to do with it, change nothing there. A file can also put it into another room.
+    changes = [
+      {"home/loft", fn -> Server.hear(files, {:inventory, in_two_areas([puck])}) end},
+      {:the_same, fn -> Server.hear(files, {:inventory, in_two_areas([puck, lamp])}) end},
+      {"home/den",
+       fn -> Server.hear(files, {:inventory, in_two_areas([%{puck | area: "den"}])}) end},
+      {:the_same, fn -> write_now(files, "home/loft/hall.device", "type: tv\nname: Hall\n") end},
+      {"home/attic", fn -> write_now(files, "home/attic/attic.room", "area: Den\n") end}
+    ]
+
+    for {room, change} <- changes do
+      change.()
+      _until_then = Server.houses(files)
+      assert rooms_told() == List.wrap(if room != :the_same, do: room)
+    end
+  end
+
+  defp in_two_areas(things), do: inventory([{"loft", "Loft"}, {"den", "Den"}], things)
+  defp write_now(files, path, text), do: :ok = Server.write(files, [{:create, path, text}])
+
+  # The room of the one voice device, in each message since the last time.
+  defp rooms_told do
+    receive do
+      {:voice_devices, [%{satellite: "assist_satellite.puck", room: room}]} ->
+        [room | rooms_told()]
+    after
+      0 -> []
+    end
+  end
+
   test "failure: when the folder goes away, the house stays as it was", context do
     %{files: files, tmp_dir: folder} = context
     away = folder <> "-away"

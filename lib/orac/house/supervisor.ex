@@ -9,7 +9,7 @@ defmodule Orac.House.Supervisor do
   use Supervisor
 
   alias Orac.Files
-  alias Orac.House.{OnSince, Server}
+  alias Orac.House.{Server, Since}
 
   @spec start_link(keyword()) :: Supervisor.on_start()
   def start_link(opts), do: Supervisor.start_link(__MODULE__, opts, name: __MODULE__)
@@ -20,7 +20,7 @@ defmodule Orac.House.Supervisor do
 
     Supervisor.init(
       [
-        {Server, files: Files.Server, link: {link, link}, on_since: OnSince},
+        {Server, files: Files.Server, link: {link, link}, since: Since},
         {link, [owner: Server, plans: &Server.plans/0] ++ link_opts}
       ],
       strategy: :rest_for_one

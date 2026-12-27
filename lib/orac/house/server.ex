@@ -20,7 +20,10 @@ defmodule Orac.House.Server do
   radio ends at the level where the finger stopped, and it does not go on after it.
 
   A light or a plug with `off after` in its file goes off when its time is over. For that, this process looks at the clock of
-  the computer, and `Orac.House.OnSince` keeps since when each of them is on.
+  the computer, and `Orac.House.Since` keeps since when each of them is on.
+
+  While a voice device listens, its room is silent, as `Orac.House.Silence` says. What that needs goes out before anything
+  else, eg the sound of a room before its Off.
 
   Nothing goes out that is not on the list of `Orac.HomeAssistant.Allowed`.
   """
@@ -31,7 +34,7 @@ defmodule Orac.House.Server do
 
   alias Orac.{Clock, Files}
   alias Orac.HomeAssistant.Allowed
-  alias Orac.House.{Camera, Key, Keyboard, Light, Line, OnSince, Plan, State}
+  alias Orac.House.{Camera, Key, Keyboard, Light, Line, Plan, Since, State}
 
   # In milliseconds. Most of these times come from measurements on real devices, with some room for slower ones.
   #
@@ -87,6 +90,12 @@ defmodule Orac.House.Server do
   # Nobody has measured a light yet. Home Assistant is done with one when the radio of that light has answered. For a light
   # that does not answer, that can take many seconds. So `light_answer` is the time after which the next action goes out,
   # and after which a level or a colour that nobody has seen ends. A light takes `brighter` to come to its new level.
+  #
+  # Nobody has measured a voice device yet either. Its room is silent for `longest_talk` at most each time that it listens. After
+  # its answer, the sound comes back `after_answer`, because between a question of Orac and the answer of the person the device says
+  # for an instant that it does nothing. A player that still says after `sound_again` that it is muted has missed that, and it hears
+  # it once more. Home Assistant asks some players only every 10 seconds what they do. If one with a single key for both got that key
+  # again before then, it would be silent for good.
   @timing %{
     first_repeat: 400,
     repeat: 150,
@@ -118,7 +127,10 @@ defmodule Orac.House.Server do
     text_lost: 60_000,
     text_counts: 120_000,
     next_look: 60_000,
-    files_again: 10_000
+    files_again: 10_000,
+    longest_talk: 10_000,
+    after_answer: 1_000,
+    sound_again: 12_000
   }
 
   # How many repeats one word of the page allows. A page says every 0.3 seconds that a key is still down, and the
@@ -136,7 +148,8 @@ defmodule Orac.House.Server do
   #
   # `look` has the moment when the next thing goes off by itself, and the timer that looks for it.
   #
-  # `watch` says when the process of the files ends, and `inventory` is what Home Assistant has.
+  # `watch` says when the process of the files ends, and `inventory` is what Home Assistant has. `voice` has the devices there that
+  # hear a person.
   #
   # `no_picture` has each camera that gave none at the last look, with the reason.
   defstruct [
@@ -151,7 +164,8 @@ defmodule Orac.House.Server do
     :clock,
     :now,
     :look,
-    :on_since,
+    :since,
+    voice: [],
     house: %State{},
     rooms: [],
     with_cameras: [],
@@ -175,7 +189,7 @@ defmodule Orac.House.Server do
   - `:clock`: a function that sends a message to the house after a time, in milliseconds. A test
     gives one of its own, so that time passes only when the test says so.
   - `:now`: a function that gives the moment of now. A test gives one of its own here too.
-  - `:on_since`: the process that keeps since when each thing is on, as `Orac.House.OnSince` does. Without it, a new start
+  - `:since`: the process that keeps since when each thing is on or muted, as `Orac.House.Since` does. Without it, a new start
     forgets that.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
@@ -221,30 +235,43 @@ defmodule Orac.House.Server do
 
   @impl true
   def init(opts) do
-    on_since = opts[:on_since]
+    since = opts[:since]
+    houses = opts[:plans] || houses(Keyword.fetch!(opts, :files))
 
     state =
       take_house(
         %__MODULE__{
-          on_since: on_since,
-          house: %State{on_since: if(on_since, do: OnSince.all(on_since), else: %{})},
+          since: since,
+          house: State.new(if(since, do: Since.all(since), else: %{})),
           files: opts[:files],
+          voice: voice_devices(opts[:files]),
           link: Keyword.fetch!(opts, :link),
           topic: topic(opts[:name]),
           timing: Map.merge(@timing, Map.new(opts[:timing] || [])),
           clock: Keyword.get(opts, :clock, &Process.send_after(self(), &1, &2)),
           now: Keyword.get(opts, :now, &DateTime.utc_now/0)
         },
-        opts[:plans] || houses(Keyword.fetch!(opts, :files))
+        houses
       )
 
-    {:ok, state |> look_at_rooms() |> watch_files()}
+    house = State.keep(state.house, state.plans)
+    {:ok, %{state | house: house} |> look_at_rooms() |> watch_files()}
   end
 
   # First this process hears of each change, and then it asks. So it misses none.
   defp houses(files) do
     :ok = Files.Server.subscribe(files)
     Files.Server.houses(files)
+  end
+
+  defp voice_devices(nil), do: []
+
+  defp voice_devices(files) do
+    case Files.Server.voice_devices(files) do
+      {:ok, devices} -> devices
+      # Home Assistant has not said yet what it has. Then a message comes.
+      {:error, :not_known} -> []
+    end
   end
 
   defp watch_files(%{files: nil} = state), do: state
@@ -254,7 +281,7 @@ defmodule Orac.House.Server do
     for %{id: id} <- others,
         do: Logger.warning("Orac runs one house for now, #{house.id}. So it leaves #{id} out")
 
-    plans = Plan.all(house)
+    plans = house |> Plan.all() |> Plan.with_voice(state.voice)
     lines = not_yet(Plan.not_yet(house)) ++ Enum.map(Plan.on_no_page(plans), &on_no_page/1)
 
     # A person changes the files many times. So the log says a line only when it is new.
@@ -364,11 +391,12 @@ defmodule Orac.House.Server do
   @impl true
   def handle_info({:home_assistant, event}, state), do: {:noreply, hear(state, event)}
 
-  # The link tells the state of what is new. Until then, the rooms do not have it yet.
-  def handle_info({:files, houses}, %{link: {module, link}} = state) do
-    state = take_house(state, houses)
-    :ok = module.follow(link, state.plans)
-    {:noreply, settle(state, State.keep(state.house, state.plans))}
+  def handle_info({:files, houses}, state),
+    do: {:noreply, state |> take_house(houses) |> new_plans()}
+
+  def handle_info({:voice_devices, devices}, state) do
+    plans = Plan.with_voice(state.plans, devices)
+    {:noreply, new_plans(%{state | voice: devices, plans: plans})}
   end
 
   def handle_info({:DOWN, watch, :process, _files, _reason}, %{watch: watch} = state) do
@@ -527,6 +555,12 @@ defmodule Orac.House.Server do
 
   defp go_on(state, {actions, house}), do: perform(state, actions, house, :nobody)
 
+  # The link tells the state of what is new. Until then, the rooms do not have it yet.
+  defp new_plans(%{link: {module, link}} = state) do
+    :ok = module.follow(link, state.plans)
+    settle(state, State.keep(state.house, state.plans))
+  end
+
   # A person can hide a room while a page there is open. Then it takes nothing any more, as if it were gone.
   defp plan(state, room_id) do
     case Enum.find(state.plans, &(&1.id == room_id and &1.place.show?)) do
@@ -562,25 +596,28 @@ defmodule Orac.House.Server do
   defp press(state, [action | others] = actions, house, asker) do
     if light?(action),
       do: perform(state, actions, house, asker),
-      else: state |> perform([action], house, asker) |> perform(others, house, :nobody)
+      else: state |> perform([action], house, asker) |> send_all(others, :nobody)
   end
 
   # Sends the actions that follow from what the app now knows. `asker` hears of an action that its device did
   # not take. It is the name of the press or the push, and then the process that asked, with what it asked
   # for. It is `:nobody` when a tile shows it.
   defp perform(state, actions, house, asker),
-    do: Enum.reduce(actions, settle(state, house), &send_out(&2, &1, asker))
+    do: state |> settle(house) |> send_all(actions, asker)
+
+  defp send_all(state, actions, asker), do: Enum.reduce(actions, state, &send_out(&2, &1, asker))
 
   defp settle(state, house) do
-    write_down(state, house)
+    {actions, house} = State.silence(house, state.now.())
+    write_down(state, State.since(state.house), State.since(house))
     deadlines = deadlines(state, house)
     state = %{state | house: house, deadlines: deadlines, lines: lines(state, house)}
-    state |> look_at_clock() |> publish()
+    state |> send_all(actions, :nobody) |> look_at_clock() |> publish()
   end
 
-  defp write_down(%{on_since: nil}, _house), do: :ok
-  defp write_down(%{house: %{on_since: same}}, %{on_since: same}), do: :ok
-  defp write_down(%{on_since: server}, %{on_since: moments}), do: OnSince.keep(server, moments)
+  defp write_down(%{since: nil}, _before, _now), do: :ok
+  defp write_down(_state, same, same), do: :ok
+  defp write_down(%{since: server}, _before, now), do: Since.keep(server, now)
 
   # A computer can sleep, and somebody can put its clock right. So a look comes every minute until the time is over.
   defp look_at_clock(state) do
@@ -788,6 +825,9 @@ defmodule Orac.House.Server do
   defp patience({:last_word, _activity}, timing), do: timing.last_word
   defp patience({:power, _times}, timing), do: timing.tile_answer
   defp patience({:light, _times}, timing), do: timing.light_answer
+  defp patience({:talk, _times}, timing), do: timing.longest_talk
+  defp patience({:answered, _times}, timing), do: timing.after_answer
+  defp patience({:sound, _left}, timing), do: timing.sound_again
   defp patience({_request, {:television, 0, true}}, timing), do: timing.television_silence
   defp patience({_request, {:television, _level, _plays?}}, timing), do: timing.television_step
 

@@ -3,7 +3,7 @@ defmodule Orac.House.LightsTest do
 
   use Orac.HouseCase, async: true
 
-  alias Orac.House.OnSince
+  alias Orac.House.Since
   alias Orac.TestClock
 
   @barn "home/the-barn"
@@ -484,11 +484,11 @@ defmodule Orac.House.LightsTest do
 
     # Orac ends, and it starts again with what it wrote down.
     defp start_again(%{test: test, tmp_dir: folder}) do
-      for process <- [House.Server, OnSince], do: stop_supervised(process)
-      name = Module.concat(__MODULE__, OnSince)
-      start_supervised!({OnSince, name: name, file: Path.join(folder, "on_since.json")})
+      for process <- [House.Server, Since], do: stop_supervised(process)
+      name = Module.concat(__MODULE__, Since)
+      start_supervised!({Since, name: name, file: Path.join(folder, "on_since.json")})
       barn = barn(%{"home/The Barn/blanket.device" => @blanket_file})
-      barn_house(test, rooms: barn, now: @now, on_since: name)
+      barn_house(test, rooms: barn, now: @now, since: name)
     end
 
     # The computer of a test can have any time zone.

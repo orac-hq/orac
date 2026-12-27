@@ -23,7 +23,7 @@ defmodule Orac.Application do
         {Phoenix.PubSub, name: Orac.PubSub},
         Codes,
         {Orac.Files.Server, files},
-        {Orac.House.OnSince, file: Path.join(data(), "on_since.json")},
+        {Orac.House.Since, file: Path.join(data(), "on_since.json")},
         Orac.House.Supervisor,
         {Orac.Alarms.Server, file: Path.join(data(), "alarms.json")},
         {Orac.Phones.Server, file: Path.join(data(), "phones.json")},

@@ -16,6 +16,9 @@ defmodule Orac.House.State do
   when the activity cannot start what plays in it, nothing else happens either. While an activity runs, its tile says
   nothing about its lights. A tile with nothing that runs is on when each of its parts is as it wants it.
 
+  While a voice device listens, what gives the sound of its room is muted. `Orac.House.Silence` works out when, and `silence`
+  has what it needs for that. Nobody sees this mute: the sound of a room is as it was before.
+
   Several activities can be on by the same reports, eg those of two players on one television. Then the one counts that a
   person started last (`started`). With none of these, it is the one that fits best.
 
@@ -101,6 +104,8 @@ defmodule Orac.House.State do
     House.Playing,
     House.Remote,
     House.Room,
+    House.Silence,
+    House.Since,
     House.Tile,
     House.Tiles,
     House.TypedText,
@@ -118,7 +123,8 @@ defmodule Orac.House.State do
             started: [],
             wanted: %{},
             on_since: %{},
-            over: %{}
+            over: %{},
+            silence: %Silence{}
 
   @typedoc """
   A push that is on its way or came to nothing, a push whose key went out and that has not gone out itself, a
@@ -175,20 +181,25 @@ defmodule Orac.House.State do
   What the app waits for: an answer to a request, and the end of a start. A push that has woken its player
   waits for that one as `{:wake, tile}`. The end of the first minutes in which a room is off is `{:off, times}`. The last
   word of a hub about an activity, after Home Assistant is done with its start, is `{:last_word, activity}`. A light or a
-  plug that goes on or off is `{:power, times}`, and a light with another level or colour is `{:light, times}`.
+  plug that goes on or off is `{:power, times}`, and a light with another level or colour is `{:light, times}`. The others are
+  for a room that is silent.
   """
   @type wait ::
           {request() | {:wake, Tiles.step_tile()} | nil, start() | nil}
           | {:off, non_neg_integer()}
           | {:last_word, activity :: String.t()}
           | {:power | :light, times :: pos_integer()}
+          | Silence.wait()
 
   @typedoc """
   Who has to say what the app waits for: an entity, or a room by its id. Nobody says how long a room is off. The last
   word of a hub has a time of its own, beside the one for the whole start. A light and a plug are `{:wanted, entity}`.
   """
   @type about ::
-          String.t() | {:off | :last_word, remote :: String.t()} | {:wanted, entity :: String.t()}
+          String.t()
+          | {:off | :last_word, remote :: String.t()}
+          | {:wanted, entity :: String.t()}
+          | Silence.about()
 
   @typedoc "An activity that a person started, beside another one of its room. `on` says when it is on, as in its tile."
   @type started :: %{id: String.t(), entity: String.t(), on: term()}
@@ -212,7 +223,8 @@ defmodule Orac.House.State do
           started: [started()],
           wanted: Wanted.t(),
           on_since: OnOff.on_since(),
-          over: OnOff.on_since()
+          over: OnOff.on_since(),
+          silence: Silence.t()
         }
 
   # The bit of `supported_features` that says that Home Assistant can turn a device on.
@@ -228,6 +240,21 @@ defmodule Orac.House.State do
   @volume_step 2
   @volume_lead 10
   @volume_rise 20
+
+  @doc "What the app knows after a new start. `moments` is what `since/1` gave before it."
+  @spec new(Since.moments()) :: t()
+  def new(moments) do
+    {players, others} =
+      Map.split_with(moments, fn {entity, _since} ->
+        String.starts_with?(entity, "media_player.")
+      end)
+
+    %__MODULE__{on_since: others, silence: Silence.new(players)}
+  end
+
+  @doc "What has to be there after a new start: since when each light and each plug is on, and since when each player is muted."
+  @spec since(t()) :: Since.moments()
+  def since(state), do: Map.merge(state.on_since, Silence.since(state.silence))
 
   @doc "Takes in whether Home Assistant answers. The actions are those that waited for it."
   @spec link(t(), boolean()) :: {[HomeAssistant.action()], t()}
@@ -267,6 +294,7 @@ defmodule Orac.House.State do
     on_since = OnOff.on_since(state.on_since, entity, report)
     over = if heard.away?, do: Map.delete(state.over, entity), else: state.over
     state = %{state | paused: paused, wanted: wanted, on_since: on_since, over: over}
+    state = %{state | silence: Silence.hear(state, entity, last)}
     state |> drop_ended() |> go_on(entity, report)
   end
 
@@ -276,12 +304,13 @@ defmodule Orac.House.State do
   One that it had before is away. One that it never had stays unknown.
   """
   @spec miss(t(), String.t()) :: t()
-  def miss(state, entity) when is_map_key(state.heard, entity) do
+  def miss(%{heard: before} = state, entity) when is_map_key(before, entity) do
     state =
       state.heard[entity] |> update_in(&go_away/1) |> look_at(entity) |> look_for_off(entity)
 
     wanted = Wanted.forget(state.wanted, [entity])
-    %{state | wanted: wanted, over: Map.delete(state.over, entity)}
+    state = %{state | wanted: wanted, over: Map.delete(state.over, entity)}
+    %{state | silence: Silence.hear(state, entity, before[entity])}
   end
 
   def miss(state, _entity), do: state
@@ -303,7 +332,19 @@ defmodule Orac.House.State do
     end
   end
 
-  def done(state, another), do: update_in(state.wanted, &Wanted.done(&1, another))
+  def done(state, another) do
+    wanted = Wanted.done(state.wanted, another)
+    %{state | wanted: wanted, silence: Silence.done(state.silence, another)}
+  end
+
+  @doc """
+  What goes out now because a voice device listens in a room, or has given its answer. `now` is the moment of a new mute.
+  """
+  @spec silence(t(), now :: DateTime.t()) :: {[HomeAssistant.action()], t()}
+  def silence(state, now) do
+    {actions, silence} = Silence.next(state, now)
+    {actions, %{state | silence: silence}}
+  end
 
   @doc """
   A push on a tile: the actions to send, and what the app then knows. It is the tile of an activity, the one for off, or the
@@ -317,7 +358,7 @@ defmodule Orac.House.State do
     case Plan.on_off(plan, tile_id) do
       nil ->
         asks? = not said_yes? and tile_asks?(state, plan, tile_id)
-        state |> push_tile(plan, tile_id) |> only_after_yes(asks?)
+        state |> push_tile(plan, tile_id) |> with_sound(plan) |> only_after_yes(asks?)
 
       thing ->
         asks? = not said_yes? and OnOff.asks?(thing, :push, state)
@@ -349,6 +390,12 @@ defmodule Orac.House.State do
 
   defp with_wanted(state, {:ok, actions, wanted}), do: {:ok, actions, %{state | wanted: wanted}}
   defp with_wanted(_state, {:error, reason}), do: {:error, reason}
+
+  # What a push turns off gets its sound back first. Otherwise it has none the next time.
+  defp with_sound({:ok, actions, state}, plan),
+    do: {:ok, actions, update_in(state.silence, &Silence.give_back(&1, plan.entities))}
+
+  defp with_sound({:error, reason}, _plan), do: {:error, reason}
 
   defp push_tile(state, plan, tile_id) do
     with {:ok, tile} <- Plan.tile(plan, tile_id) do
@@ -500,8 +547,32 @@ defmodule Orac.House.State do
     with {:ok, actions, state} <- do_key(state, plan, of, key) do
       state = use_room(state, plan, key)
       off = if Key.turns_off?(key), do: plan.hubs, else: []
-      {:ok, actions, Enum.reduce(off, state, &off_again(&2, &1))}
+      state = Enum.reduce(off, state, &off_again(&2, &1))
+      {actions, silence} = end_silence(state, plan, of, key, actions)
+      {:ok, actions, %{state | silence: silence}}
     end
+  end
+
+  # A key for the sound, or an Off, in a room that Orac itself has muted. The Mute of a person stays after the silence. Before each
+  # other one, the sound comes back.
+  defp end_silence(%{silence: silence} = state, plan, of, :mute, actions) do
+    case Silence.by_a_person(silence, sound(state, plan, of)) do
+      {:already, silence} -> {[], silence}
+      {:not_yet, silence} -> {actions, silence}
+    end
+  end
+
+  defp end_silence(%{silence: silence} = state, plan, of, key, actions) do
+    cond do
+      key in Key.sound() -> {actions, Silence.give_back(silence, [sound(state, plan, of)])}
+      Key.turns_off?(key) -> {actions, Silence.give_back(silence, plan.entities)}
+      true -> {actions, silence}
+    end
+  end
+
+  defp sound(state, plan, of) do
+    {:ok, %{level: player}} = controls(state, plan, of)
+    player
   end
 
   @doc """
@@ -567,12 +638,13 @@ defmodule Orac.House.State do
           do: {{:last_word, hub}, {:last_word, starting(heard)}}
 
     wishes = for {entity, wait} <- Wanted.waits(state.wanted), do: {{:wanted, entity}, wait}
+    silence = Silence.waits(state)
 
     for entity <- Map.keys(state.heard) ++ Map.keys(state.asked),
         wait =
           wait(state.asked[entity], starting(state.heard[entity])) ||
             wait(newest(state, entity), nil),
-        into: Map.new(off ++ words ++ wishes),
+        into: Map.new(off ++ words ++ wishes ++ silence),
         do: {entity, wait}
   end
 
@@ -593,6 +665,9 @@ defmodule Orac.House.State do
 
   def give_up(state, {:wanted, entity}),
     do: {[], update_in(state.wanted, &Wanted.give_up(&1, entity))}
+
+  def give_up(state, {what, _id} = about) when what in [:talk, :sound],
+    do: {[], %{state | silence: Silence.give_up(state, about)}}
 
   def give_up(state, {:last_word, hub}) do
     case state.heard[hub] do
@@ -658,7 +733,9 @@ defmodule Orac.House.State do
           into: %{},
           do: {about, request}
 
-    start_next(%{state | asked: asked, wanted: Wanted.refuse(state.wanted, action)})
+    wanted = Wanted.refuse(state.wanted, action)
+    silence = Silence.refuse(state.silence, action)
+    start_next(%{state | asked: asked, wanted: wanted, silence: silence})
   end
 
   @doc """
@@ -679,7 +756,8 @@ defmodule Orac.House.State do
     started = Enum.filter(state.started, &(&1.id in tiles))
     lit = for plan <- plans, thing <- plan.on_off, entity <- OnOff.entities(thing), do: entity
     {wanted, over} = {Map.take(state.wanted, lit), Map.take(state.over, lit)}
-    %{state | asked: asked, next: next, started: started, wanted: wanted, over: over}
+    state = %{state | asked: asked, next: next, started: started, wanted: wanted, over: over}
+    update_in(state.silence, &Silence.keep(&1, plans))
   end
 
   @doc "When the next light or plug goes off by itself, because its file has `off after`. It is `nil` when none does."
@@ -1844,16 +1922,13 @@ defmodule Orac.House.State do
   end
 
   # What this entity reports of its sound. A speaker keeps the old level while it starts to play its television. A
-  # television has no such start.
+  # television has no such start. A mute of Orac itself is nothing that a person has to know of.
   defp volume(state, plan, entity) do
-    case state.heard[entity] do
-      %{back_to: level} = heard when level != nil ->
-        if entity in plan.speakers,
-          do: %{reported_volume(heard) | level: level},
-          else: reported_volume(heard)
+    heard = Silence.without(state.silence, entity, state.heard[entity])
 
-      heard ->
-        reported_volume(heard)
+    with %{} = volume <- reported_volume(heard) do
+      before = if entity in plan.speakers, do: heard.back_to
+      %{volume | level: before || volume.level}
     end
   end
 

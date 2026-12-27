@@ -279,25 +279,28 @@ defmodule Orac.HouseCase do
 
   @doc """
   Starts a house in which `activity` runs in the Den, with the test as its link and its clock. The option
-  `:den` has more lines for the files of the Den, and `:rooms` has more rooms. `:answers` says what becomes of each
-  action, eg `:by_hand`. `:now` is the moment at which its clock begins, and `:on_since` keeps since when each thing is on.
+  `:den` has more lines for the files of the Den, `:rooms` has more rooms, and `:voice` has the voice devices, as
+  `Orac.TestPuck.device/1` gives them. `:speaker` is the first word of the speaker. `:answers` says what becomes of each
+  action, eg `:by_hand`. `:now` is the moment at which its clock begins, and `:since` keeps since when each thing is on or
+  muted.
   """
   def start_house(name, opts \\ []) do
     test = self()
     link = if opts[:answers], do: {opts[:answers], test}, else: test
+    plans = [den(Keyword.get(opts, :den, [])) | Keyword.get(opts, :rooms, [])]
 
     start_supervised!(
       {Server,
        name: name,
-       plans: [den(Keyword.get(opts, :den, [])) | Keyword.get(opts, :rooms, [])],
+       plans: Plan.with_voice(plans, Keyword.get(opts, :voice, [])),
        link: {__MODULE__, link},
        timing: Keyword.get(opts, :timing, []),
-       on_since: opts[:on_since],
+       since: opts[:since],
        clock: TestClock.new(:house),
        now: TestClock.now(:house, Keyword.get(opts, :now, ~U[2026-02-03 19:00:00Z]))}
     )
 
-    say(name, {:state, speaker(), speaker_report(30)})
+    say(name, {:state, speaker(), Keyword.get(opts, :speaker, speaker_report(30))})
     say(name, {:state, remote(), hub_report(Keyword.get(opts, :activity, "PowerOff"))})
     say(name, :up)
     name

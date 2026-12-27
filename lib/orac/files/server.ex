@@ -17,9 +17,9 @@ defmodule Orac.Files.Server do
   When Orac cannot write a new file, eg because the folder is read-only, the house has the thing all the same. `missing/1`
   has the text of each such file.
 
-  A process that called `subscribe/1` gets `{:files, houses}` each time the houses change. One that called
-  `subscribe_to_files/1` gets `:files_changed` each time a text or a mistake is new, or the room of a thing in Home
-  Assistant, or what waits for a person.
+  A process that called `subscribe/1` gets `{:files, houses}` each time the houses change, and `{:voice_devices, devices}`
+  each time the voice devices or their rooms do. One that called `subscribe_to_files/1` gets `:files_changed` each time a text
+  or a mistake is new, or the room of a thing in Home Assistant, or what waits for a person.
 
   The log has each mistake once.
 
@@ -50,6 +50,7 @@ defmodule Orac.Files.Server do
     :memory,
     :quiet,
     :told,
+    :voice,
     files: %{},
     seen: %{},
     missing: %{},
@@ -91,7 +92,10 @@ defmodule Orac.Files.Server do
   @spec waiting(GenServer.server()) :: [Waiting.t()]
   def waiting(server \\ __MODULE__), do: ask(server, :waiting)
 
-  @doc "Sends the calling process `{:files, houses}` each time the houses change."
+  @doc """
+  Sends the calling process `{:files, houses}` each time the houses change, and `{:voice_devices, devices}` each time the voice
+  devices or their rooms do.
+  """
   @spec subscribe(GenServer.name()) :: :ok | {:error, term()}
   def subscribe(name \\ __MODULE__), do: Phoenix.PubSub.subscribe(Orac.PubSub, topic(name))
 
@@ -235,11 +239,10 @@ defmodule Orac.Files.Server do
 
   def handle_call({:room_of, entity}, _from, state), do: {:reply, its_room(entity, state), state}
 
-  def handle_call(:voice_devices, _from, %{inventory: nil} = state),
-    do: {:reply, {:error, :not_known}, state}
-
-  def handle_call(:voice_devices, _from, state),
-    do: {:reply, {:ok, Inventory.voice_devices(state.inventory, &its_room(&1, state))}, state}
+  def handle_call(:voice_devices, _from, state) do
+    devices = voice(state)
+    {:reply, if(devices, do: {:ok, devices}, else: {:error, :not_known}), state}
+  end
 
   def handle_call({:write, steps}, _from, state) do
     {answer, files} =
@@ -280,6 +283,9 @@ defmodule Orac.Files.Server do
     files = Map.merge(state.missing, state.files)
     Follow.room_of(files, state.inventory, state.memory || %Memory{}, entity)
   end
+
+  defp voice(%{inventory: nil}), do: nil
+  defp voice(state), do: Inventory.voice_devices(state.inventory, &its_room(&1, state))
 
   # What Orac has changed in Home Assistant counts on top of lists that can be older than that. What somebody has removed
   # there counts until the files have followed.
@@ -416,7 +422,14 @@ defmodule Orac.Files.Server do
        state.waiting}
 
     if now != state.told, do: tell(topic_of_files(state.topic), :files_changed)
-    %{state | told: now}
+    tell_of_voice(%{state | told: now})
+  end
+
+  # Another file or another area can put a voice device into another room.
+  defp tell_of_voice(state) do
+    voice = voice(state)
+    if voice != state.voice, do: tell(state.topic, {:voice_devices, voice})
+    %{state | voice: voice}
   end
 
   # While the files do not follow Home Assistant, a thing gets no file, also with a room.
