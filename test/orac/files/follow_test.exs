@@ -500,6 +500,21 @@ defmodule Orac.Files.FollowTest do
              }
     end
 
+    # Else its lamp would not answer any more after it has got another entity ID.
+    test "invariant: there, it is still a file of Orac, and goes along with its thing" do
+      in_the_attic = in_area(@lamp, "attic")
+      moved = [inventory(@both, [@lamp]), inventory(@both, [in_the_attic])]
+      renamed = inventory(@both, [%{in_the_attic | entity: "light.lantern"}])
+
+      assert files_after(moved ++ [renamed])["home/attic/lamp.device"] ==
+               "type: light\nentity: light.lantern\n"
+
+      refute is_map_key(
+               files_after(moved ++ [inventory(@both, [], [@lamp.entity])]),
+               "home/attic/lamp.device"
+             )
+    end
+
     test "success: the file of a person goes too, and it keeps its name" do
       own = %{"home/Loft/Big Lamp.device" => "name: Big\n" <> @lamp_file}
 
