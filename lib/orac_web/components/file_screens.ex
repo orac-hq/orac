@@ -2,9 +2,10 @@ defmodule OracWeb.FileScreens do
   @moduledoc """
   The page Files: the list of all files, and one file with its text and with what that makes (`OracWeb.Preview`).
 
-  The list begins with what is wrong. Then each room has a tile for each of its things, and a push on one opens its file. A push
-  on the name of the room opens the page of the room, where a person can make a group, an activity and a camera. Each message is
-  that of the log, so the guide and the page use the same words.
+  The list begins with what is wrong. Then each room has a tile for each of its things, and a push on one opens its file. While
+  Home Assistant has a new camera in the room, the last tile is the way to its file. A push on the name of the room opens the page
+  of the room, where a person can make a group, an activity and a camera. Each message is that of the log, so the guide and the
+  page use the same words.
   """
 
   use OracWeb, :html
@@ -15,7 +16,7 @@ defmodule OracWeb.FileScreens do
 
   alias Orac.Files.Source
   alias Orac.KeptTexts
-  alias OracWeb.{FileOwner, Language, OpenFile}
+  alias OracWeb.{FileOwner, Language, NewFile, OpenFile}
 
   # ---- All files
 
@@ -34,12 +35,13 @@ defmodule OracWeb.FileScreens do
 
   attr :trouble, :string, required: true, doc: "why the push on `Done` came to nothing, or `nil`"
 
-  def all_files(assigns) do
-    {full, empty} = Enum.split_with(assigns.all.places, &(&1.things != []))
+  def all_files(%{all: all} = assigns) do
+    new_cameras = if all.read_only?, do: [], else: all.new_cameras
+    {full, empty} = Enum.split_with(all.places, &(&1.things != [] or &1.id in new_cameras))
     # The house is the first place. It can have a group before anything else belongs to all of it.
-    house = Enum.take(assigns.all.places, 1)
+    house = Enum.take(all.places, 1)
     empty = for place <- empty, place.files != [] or place in house, do: place
-    assigns = assign(assigns, full: full, empty: empty)
+    assigns = assign(assigns, full: full, empty: empty, new_cameras: new_cameras)
 
     ~H"""
     <.name_key to={:settings} label="Files, back to the settings" asks?={true}>Files</.name_key>
@@ -68,6 +70,7 @@ defmodule OracWeb.FileScreens do
             lang={Language.of_name(thing.name, @language)}
             shows?={thing.place in [:on_page, :gone]}
           />
+          <.new_camera :if={room.id in @new_cameras} room={room} />
         </div>
       </section>
       <div :if={@empty != []} class="empty-rooms">
@@ -75,6 +78,7 @@ defmodule OracWeb.FileScreens do
           :for={room <- @empty}
           room={room}
           lang={Language.of_name(room.name, @language)}
+          empty?={true}
         />
       </div>
       <section :if={@all.types != []} id="types" role="group" aria-label="Types" class="row">
@@ -102,7 +106,7 @@ defmodule OracWeb.FileScreens do
 
   defp mistake(assigns) do
     ~H"""
-    <button type="button" id={@id} class="card-file" {open(@mistake.path, @id, @mistake.line)}>
+    <button type="button" id={@id} class="card-file" {open(@mistake.path, @id, line: @mistake.line)}>
       <.sign mark={:failed} />
       <.whose owner={@owner} />
       <.icon name="more" class="h-6" />
@@ -121,21 +125,40 @@ defmodule OracWeb.FileScreens do
 
   attr :room, :map, required: true
   attr :lang, :string, required: true
+  attr :empty?, :boolean, default: false
 
-  # The panel of a room is what most people look for. Without a file, the room has a page all the same.
-  defp files_of_room(%{room: room} = assigns) do
-    assigns = assign(assigns, id: "own-files-of-#{room.id}", to: List.last(room.files) || room.id)
+  defp files_of_room(assigns) do
+    assigns = assign(assigns, id: own_files(assigns.room))
 
     ~H"""
     <button
       type="button"
       id={@id}
       lang={@lang}
-      class={["room-key", @room.things == [] && "empty"]}
-      {open(@to, @id)}
+      class={["room-key", @empty? && "empty"]}
+      {open(page_of(@room), @id)}
     >
       <span class="line-clamp-2">{@room.name}</span>
     </button>
+    """
+  end
+
+  defp own_files(room), do: "own-files-of-#{room.id}"
+
+  # The panel of a room is what most people look for. Without a file, the room has a page all the same.
+  defp page_of(room), do: List.last(room.files) || room.id
+
+  attr :room, :map, required: true
+
+  # Once the camera has its file, this tile is gone. So the list comes back to the name of the room.
+  defp new_camera(assigns) do
+    ~H"""
+    <.tile
+      id={"new-camera-in-#{@room.id}"}
+      name={NewFile.name(:camera)}
+      ring?={false}
+      {open(page_of(@room), own_files(@room), new: "camera")}
+    />
     """
   end
 
@@ -160,13 +183,14 @@ defmodule OracWeb.FileScreens do
     """
   end
 
-  # `from` is the part that a person has pushed. The list comes back to it.
-  defp open(path, from, line \\ nil) do
+  # The list comes back to `from`, mostly the part that a person has pushed. `query` is for the address.
+  defp open(path, from, query \\ []) do
     %{
       "phx-click": "open",
       "phx-value-path": path,
       "phx-value-from": from,
-      "phx-value-line": line
+      "phx-value-line": query[:line],
+      "phx-value-new": query[:new]
     }
   end
 
@@ -412,7 +436,7 @@ defmodule OracWeb.FileScreens do
           phx-value-what={what}
           class="tile bg-(--key) text-paper"
         >
-          New {what}
+          {NewFile.name(what)}
         </button>
       </div>
     </section>

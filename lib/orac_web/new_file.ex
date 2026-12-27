@@ -26,6 +26,10 @@ defmodule OracWeb.NewFile do
          do: OpenFile.start(what, path(what, files), field, text)
   end
 
+  @doc "What stands on the key for a new group, activity or camera, and above its text."
+  @spec name(word :: String.t() | atom()) :: String.t()
+  def name(word), do: "New #{word}"
+
   @doc "The words for what a person can make on the page of this owner."
   @spec offers(FileOwner.t(), GenServer.server()) :: [String.t()]
   def offers(owner, files),
@@ -51,7 +55,7 @@ defmodule OracWeb.NewFile do
   @spec owner(FileOwner.t(), OpenFile.t(), Editor.t()) :: FileOwner.t()
   def owner(%{name: room}, %{what: {new, _place, _name}}, _all) do
     kind = if new == :camera, do: :device, else: new
-    %FileOwner{name: "New #{new}", room: room, kind: kind, files: []}
+    %FileOwner{name: name(new), room: room, kind: kind, files: []}
   end
 
   def owner(_device, %{what: {:type_panel, type}, path: path}, all) do

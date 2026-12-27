@@ -27,7 +27,7 @@ You can also make a new file there. It starts with a text that works, so you cha
 - **A group:** push the name of a room, and then `New group`. For things in several rooms, push the name of the house, eg `Home`.
 - **An activity:** push the name of a room, and then `New activity`. For [the whole house](#an-activity-for-the-whole-house), push the name of the house.
 - **A panel:** push a thing or the name of a room, and then `Change the panel`. For a device, Orac asks if you mean `This one`, or eg `Every light`. The panel of every light is a file with a tile of its own, below `Types` at the end of the page.
-- **A camera:** push the name of its room, and then `New camera`. The text and the name are there already.
+- **A camera:** push `New camera` below the name of its room. The text and the name are there already. If the camera has no area in Home Assistant, push the name of the room first, and then `New camera`.
 
 A group, an activity and a camera need a name, and the name of the file comes from that. Orac writes the file when you push `Save`. A key is there only when there is something for it, eg `New activity` in a room with a TV or a player. Every other new file goes into the folder, eg a type of your own.
 

@@ -844,6 +844,63 @@ defmodule OracWeb.FilesLiveTest do
     end
   end
 
+  # One waits in the Loft, one in the empty Garage, and one has no area.
+  describe "a new camera in the list" do
+    @in_the_loft "[id='new-camera-in-home/loft']"
+    @in_the_garage "[id='new-camera-in-home/garage']"
+
+    setup %{conn: conn, files: files} do
+      page = open(conn)
+      areas = for name <- ["Loft", "Attic", "Garage"], do: {String.downcase(name), name}
+
+      hear(files, areas, [
+        thing("camera.tree", "Tree", nil),
+        thing("camera.loft_door", "Loft Door", "loft"),
+        thing("camera.gate", "Gate", "garage")
+      ])
+
+      %{page: page}
+    end
+
+    test "success: it is the last tile of its room", %{page: page} do
+      assert page |> attributes("[id='files-of-home/loft'] .tile", "id") |> List.last() ==
+               "new-camera-in-home/loft"
+
+      assert has_element?(page, @in_the_loft <> ":not([aria-label])", "New camera")
+      refute has_element?(page, "[id='files-of-home/attic']", "New camera")
+    end
+
+    test "success: an empty room with one stands between the others, as they do", %{page: page} do
+      assert attributes(page, "#files > .row", "id") ==
+               for(room <- ["", "/attic", "/garage", "/loft"], do: "files-of-home" <> room)
+
+      assert has_element?(page, ".row > .room-key:not(.empty)", "Garage")
+      refute has_element?(page, ".empty-rooms")
+    end
+
+    test "success: a push opens its file, and after the save it is a thing as the others",
+         context do
+      %{page: page, folder: folder} = context
+      click(page, @in_the_garage)
+      assert_patch(page, "/files/home/garage/garage.room?new=camera")
+      assert has_element?(page, "#file-owner", "New camera")
+      assert has_element?(page, ".its-name[value='Gate']")
+
+      click(page, "#save")
+      assert Map.has_key?(on_the_disk(folder), "home/garage/gate.device")
+      click(page, "#to-files")
+      assert_push_event(page, "show", %{id: "own-files-of-home/garage"})
+      assert has_element?(page, file("home/garage/gate.device"), "Gate")
+      refute has_element?(page, @in_the_garage)
+    end
+
+    @tag :read_only
+    test "failure: where nobody can write its file, there is no way to it", %{page: page} do
+      refute has_element?(page, "#files", "New camera")
+      assert has_element?(page, ".empty-rooms", "Garage")
+    end
+  end
+
   describe "the lines that keep the texts of a TV out of Home Assistant" do
     setup %{conn: conn, tmp_dir: tmp, house: house} do
       texts = Path.join(tmp, "data")

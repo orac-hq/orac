@@ -89,6 +89,9 @@ defmodule Orac.Files.Follow do
   @typedoc "A camera that no file names. `entities` has each picture that it has for a person, and the best one for a file comes first."
   @type new_camera :: %{name: String.t(), entities: [entity :: String.t(), ...]}
 
+  @typedoc "One picture of such a camera, with the id of the room of its area, or `nil` when it is in none."
+  @type new_picture :: {Inventory.thing(), room_id :: String.t() | nil}
+
   # What each part of the plan needs to know. `rooms` has the room of each area, in the order of Home Assistant. `things` has
   # each thing by its entity ID, also by the one that a file still has for it.
   @typep about :: %{
@@ -213,11 +216,46 @@ defmodule Orac.Files.Follow do
   end
 
   @doc """
-  The next camera for this room that no file names, or `nil`. Only a person writes the file of a camera, because they decide which one the
-  app shows.
+  Each picture of a camera that no file names. Only a person writes the file of a camera, because they decide which one the app shows. So a
+  camera waits for that.
 
-  A camera belongs to the room of its area. One in no area can go into each room. Many cameras have an entity for each of their streams,
-  eg a small and a sharp one. A file with one of them is enough for the whole camera, and the sharp one comes first.
+  As with `new_things/3`, it is nothing while nobody can read one of the files.
+  """
+  @spec new_cameras(Files.files(), Inventory.t(), Memory.t()) :: [new_picture()]
+  def new_cameras(files, inventory, memory) do
+    # Most homes have no camera, and then nobody has to read the files.
+    if Enum.any?(inventory.things, &camera?/1),
+      do: new_cameras(files, about(files, inventory, memory)),
+      else: []
+  end
+
+  defp new_cameras(files, about) do
+    if readable?(files) do
+      named = entities_in(files, about)
+      cameras = Enum.filter(about.inventory.things, &camera?/1)
+      done = for one <- cameras, one.entity in named, into: MapSet.new(), do: device(one)
+
+      for %{used?: true, name: "" <> _name} = one <- cameras,
+          device(one) not in done,
+          do: {one, room_id(one, about)}
+    else
+      []
+    end
+  end
+
+  defp camera?(thing), do: Inventory.kind(thing) == "camera"
+  defp device(%{device: device, entity: entity}), do: device || entity
+
+  defp room_id(%{area: area}, about) do
+    with {_area, room} <- there(area, about), do: room.id
+  end
+
+  @doc """
+  The next of these cameras for this room, or `nil`.
+
+  A camera belongs to the room of its area. One in no area can go into each room, and it comes after those of the room. Many cameras have an
+  entity for each of their streams, eg a small and a sharp one. A file with one of them is enough for the whole camera, and the sharp one
+  comes first.
 
   Its name is the whole one of the device, eg `Loft Door`. Those of the entities say the stream, eg `Low resolution`.
   """
@@ -225,33 +263,18 @@ defmodule Orac.Files.Follow do
           new_camera() | nil
   def new_camera(files, inventory, memory, room) do
     about = about(files, inventory, memory)
-    named = entities_in(files, about)
-    cameras = Enum.filter(inventory.things, &(Inventory.kind(&1) == "camera"))
-    done = for one <- cameras, one.entity in named, into: MapSet.new(), do: device(one)
+    all = new_cameras(files, about)
 
-    new =
-      for %{used?: true, name: "" <> _name} = one <- cameras,
-          device(one) not in done,
-          in_reach?(one, room, about),
-          do: one
+    case for(id <- [room.id, nil], {one, ^id} <- all, do: one) do
+      [first | _others] = new ->
+        # One with no name of its own is the whole camera, and not a stream of it.
+        streams = Enum.filter(new, &(device(&1) == device(first)))
+        entities = for one <- Enum.sort_by(streams, &{not &1.main?, &1.lesser?}), do: one.entity
+        names = [room.name | for({area, %{id: id}} <- about.rooms, id == room.id, do: area.name)]
+        %{name: first |> name_of_a_camera(names) |> next_free(room.id, files), entities: entities}
 
-    with true <- readable?(files), [first | _others] <- new do
-      # One with no name of its own is the whole camera, and not a stream of it.
-      streams = Enum.filter(new, &(device(&1) == device(first)))
-      entities = for one <- Enum.sort_by(streams, &{not &1.main?, &1.lesser?}), do: one.entity
-      names = [room.name | for({area, %{id: id}} <- about.rooms, id == room.id, do: area.name)]
-      %{name: first |> name_of_a_camera(names) |> next_free(room.id, files), entities: entities}
-    else
-      _nobody_knows_or_none -> nil
-    end
-  end
-
-  defp device(%{device: device, entity: entity}), do: device || entity
-
-  defp in_reach?(%{area: area}, room, about) do
-    case there(area, about) do
-      {_area, %{id: id}} -> id == room.id
-      nil -> true
+      [] ->
+        nil
     end
   end
 

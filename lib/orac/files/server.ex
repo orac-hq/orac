@@ -20,7 +20,7 @@ defmodule Orac.Files.Server do
 
   A process that called `subscribe/1` gets `{:files, houses}` each time the houses change, and `{:voice_devices, devices}`
   each time the voice devices or their rooms do. One that called `subscribe_to_files/1` gets `:files_changed` each time a text
-  or a mistake is new, or the room of a thing in Home Assistant, or what waits for a person.
+  or a mistake is new, or the room of a thing in Home Assistant, or what waits for a person, or a camera that no file names.
 
   The log has each mistake once.
 
@@ -59,6 +59,7 @@ defmodule Orac.Files.Server do
     houses: [],
     mistakes: [],
     waiting: [],
+    new_cameras: [],
     moves: []
   ]
 
@@ -106,7 +107,7 @@ defmodule Orac.Files.Server do
 
   @typedoc """
   What `Orac.Editor` needs. `missing` is as in `missing/1`, and `names` as in `Orac.Files.read/5`. `follows?` says whether the
-  files follow Home Assistant.
+  files follow Home Assistant. `new_cameras` is only for a person who may change the files, and nobody else hears of these cameras.
   """
   @type now :: %{
           files: Files.files(),
@@ -114,6 +115,7 @@ defmodule Orac.Files.Server do
           houses: [Place.t()],
           mistakes: [Mistake.t()],
           waiting: [Waiting.t()],
+          new_cameras: [Follow.new_picture()],
           names: Entities.names(),
           inventory: Inventory.t() | nil,
           memory: Memory.t(),
@@ -241,7 +243,8 @@ defmodule Orac.Files.Server do
   def handle_call(:heard?, _from, state), do: {:reply, state.inventory != nil, state}
 
   def handle_call(:now, _from, state) do
-    now = Map.take(state, [:files, :missing, :houses, :mistakes, :waiting, :inventory])
+    parts = [:files, :missing, :houses, :mistakes, :waiting, :new_cameras, :inventory]
+    now = Map.take(state, parts)
 
     more = %{
       names: names(state),
@@ -472,11 +475,12 @@ defmodule Orac.Files.Server do
   end
 
   defp say(state) do
-    state = %{state | waiting: Waiting.all(state.houses, new_things(state), names(state))}
+    waiting = Waiting.all(state.houses, new_things(state), names(state))
+    state = %{state | waiting: waiting, new_cameras: new_cameras(state)}
 
     now =
       {state.files, state.missing, state.houses, state.mistakes, places(state.inventory),
-       state.waiting}
+       state.waiting, state.new_cameras}
 
     if now != state.told, do: tell(topic_of_files(state.topic), :files_changed)
     tell_of_voice(%{state | told: now})
@@ -496,6 +500,12 @@ defmodule Orac.Files.Server do
 
   defp new_things(state),
     do: Follow.new_things(all_files(state), state.inventory, state.memory)
+
+  # A person writes the file of a camera, also while the files do not follow Home Assistant.
+  defp new_cameras(%{inventory: nil}), do: []
+
+  defp new_cameras(state),
+    do: Follow.new_cameras(all_files(state), state.inventory, state.memory || %Memory{})
 
   # Each area of Home Assistant, and the one of each thing.
   defp places(%{areas: areas, things: things}),

@@ -6,7 +6,7 @@ defmodule Orac.EditorTest do
   import Orac.TestInventory
 
   alias Orac.{Editor, TestFiles}
-  alias Orac.Files.Folder
+  alias Orac.Files.{Folder, Server}
 
   @moduletag :tmp_dir
   @moduletag :capture_log
@@ -361,6 +361,58 @@ defmodule Orac.EditorTest do
       assert {"Loft Door", _text} = offers(files, [%{@small | area: nil}], "home/loft")
     end
 
+    # The page Files shows a room its own camera. So a push there opens that one.
+    test "success: one of the room comes before one with no area", %{files: files} do
+      tree = thing("camera.tree", "Tree", nil)
+      assert {"Loft Door", _text} = offers(files, [tree, @small])
+    end
+
+    test "success: the list of all files says in which rooms one waits", %{files: files} do
+      cameras = [thing("camera.tree", "Tree", nil), thing("camera.bed", "Bed", "den")]
+      hear(files, @rooms, [@small, @sharp | cameras])
+      assert Editor.all(files).new_cameras == ["home/loft", "home/den"]
+    end
+
+    for {what, more, files} <- [
+          {"with no name yet", [name: nil], %{}},
+          {"that somebody hides in Home Assistant", [used?: false], %{}},
+          {"with a file", [], %{"home/Loft/door.device" => "entity: camera.door_small\n"}},
+          {"that nobody wants to see", [],
+           %{"home/Loft/door.device" => "entity: camera.door_small\nshow: no\n"}}
+        ] do
+      test "success: one #{what} waits in no room", %{files: files, folder: folder} do
+        hear(files, @rooms, [@small])
+        assert Editor.all(files).new_cameras == ["home/loft"]
+        write(folder, unquote(Macro.escape(files)))
+        pass(files)
+        hear(files, @rooms, [Map.merge(@small, Map.new(unquote(more)))])
+        assert Editor.all(files).new_cameras == []
+      end
+    end
+
+    # Home Assistant sends its lists all day, and after each such message an open page reads all files again.
+    test "success: who shows the files hears of it, and only when something of it is new", %{
+      files: files
+    } do
+      hear(files, @rooms, [%{@small | name: nil}])
+      :ok = Editor.subscribe(files)
+      hear(files, @rooms, [@small])
+      assert_received :files_changed
+      hear(files, @rooms, [@small, thing("sensor.door", "Door", "loft", used?: false)])
+      assert_received :files_changed
+      hear(files, @rooms, [@small, thing("sensor.door", "Loft Door", "loft", used?: false)])
+      refute_received :files_changed
+      hear(files, @rooms, [%{@small | used?: false}])
+      assert_received :files_changed
+    end
+
+    # The rooms and what waits are also for Claude, Siri, and everybody at home.
+    test "invariant: only the list of the files has it", %{files: files} do
+      houses = hear(files, @rooms, [])
+      assert hear(files, @rooms, [@small, %{@sharp | area: nil}]) == houses
+      assert Server.waiting(files) == []
+    end
+
     test "failure: the whole house has none, and neither has a room that is not there", context do
       for room <- ["home", "home/attic", ""],
           do: assert({room, offers(context.files, [%{@small | area: nil}], room)} == {room, nil})
@@ -378,6 +430,7 @@ defmodule Orac.EditorTest do
       on_exit(fn -> File.chmod!(lamp, 0o600) end)
       pass(context.files)
       assert offers(context.files, [@small]) == nil
+      assert Editor.all(context.files).new_cameras == []
     end
   end
 

@@ -254,7 +254,7 @@ defmodule OracWeb.FilesLive do
   @impl true
   def handle_event("open", %{"path" => path} = push, socket) do
     socket = if from = push["from"], do: assign(socket, from: from), else: socket
-    {:noreply, leave(socket, file(path, Map.take(push, ["line"])))}
+    {:noreply, leave(socket, file(path, Map.take(push, ["line", "new"])))}
   end
 
   # One file was there when the person did that, and by now the page has the list.

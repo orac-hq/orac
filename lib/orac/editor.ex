@@ -4,8 +4,9 @@ defmodule Orac.Editor do
 
   ## Read
 
-  `all/0` gives the house and its rooms with their things, the files of each, every mistake, and each thing that is in another
-  room in Home Assistant. `read/1` gives the text of one file, and a mark that stands for this text.
+  `all/0` gives the house and its rooms with their things, the files of each, every mistake, each thing that is in another
+  room in Home Assistant, and each room in which a new camera waits for its file. `read/1` gives the text of one file, and a mark
+  that stands for this text.
 
   After `subscribe/0`, the calling process gets `:files_changed` each time something of that is new, whoever changed it.
 
@@ -88,12 +89,18 @@ defmodule Orac.Editor do
 
   @type room :: %{id: String.t(), name: String.t()}
 
-  @typedoc "`read_only?` says that Orac may not write into the folder. A page needs that before a person tries."
+  @typedoc """
+  `new_cameras` has the id of each room in whose area Home Assistant has a camera that no file names. One in no area is in none of them.
+  `example/1` has the text for the file.
+
+  `read_only?` says that Orac may not write into the folder. A page needs that before a person tries.
+  """
   @type t :: %{
           places: [Overview.place()],
           types: [Overview.type()],
           mistakes: [Overview.mistake()],
           differences: [difference()],
+          new_cameras: [room_id :: String.t()],
           read_only?: boolean()
         }
 
@@ -122,6 +129,7 @@ defmodule Orac.Editor do
 
     Map.merge(overview, %{
       differences: differences(now, overview),
+      new_cameras: for({_camera, "" <> room} <- now.new_cameras, uniq: true, do: room),
       read_only?: not now.writable?
     })
   end
@@ -221,7 +229,7 @@ defmodule Orac.Editor do
   has only their room or the house.
 
   For a camera in this room, it is the name of the next one that Home Assistant has and no file names, with the text. A camera with no
-  area is there for each room, and none is there for the whole house.
+  area is there for each room, after those of the room, and none is there for the whole house.
 
   It is `nil` where there is nothing for such a file, and when it is there already.
   """
