@@ -124,6 +124,18 @@ defmodule Orac.AlarmsTest do
       assert others == [shown(~N[2026-02-04 07:00:00], 1)]
     end
 
+    # "Make it nine on weekdays". The one for seven has rung already today, and it rings again tomorrow.
+    test "success: with one that repeats, they hear of each other one that repeats on these days",
+         %{server: server} do
+      wish(server, :set, time: ~T[07:00:00], each: @weekdays)
+      wish(server, :set, time: ~T[08:00:00], each: [6, 7])
+      wish(server, :set, time: ~T[06:00:00], day: 4)
+      seven = shown(~N[2026-02-04 07:00:00], 1, each: @weekdays)
+
+      assert {:set, %{days: 0}, [others: [^seven]]} =
+               wish(server, :set, time: ~T[21:00:00], each: @weekdays)
+    end
+
     # Only that Thursday is silent. So it rings on each Wednesday, and one for these would only be a second one.
     test "success: with another day left out, the one that is there still rings on these days", %{
       server: server

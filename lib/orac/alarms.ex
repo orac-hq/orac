@@ -447,8 +447,8 @@ defmodule Orac.Alarms do
           alarm <- others_on(date, news, home),
           do: {alarm, date}
 
-    then = new |> first_date(home) |> others_on(news, home)
-    then = then -- for({alarm, _date} <- still, do: alarm)
+    then = others_on(first_date(new, home), news, home) ++ others_each_week(news, home)
+    then = Enum.uniq(then) -- for({alarm, _date} <- still, do: alarm)
     still = for {alarm, date} <- still, do: Home.shown_on(alarm, date, home)
 
     for {kind, [_ | _] = alarms} <- [others: Home.shown(then, home), still: still],
@@ -463,6 +463,15 @@ defmodule Orac.Alarms do
         not Enum.any?(news, &Home.covers?(alarm, &1, home)),
         do: alarm
   end
+
+  # Those that repeat too, for another time on some of the same days. On the first day of the new one, such a one can have rung already.
+  defp others_each_week([%{rings: {:each, days, time}} = new | _others], home) do
+    for %{rings: {:each, each, another}} = alarm when another != time <- Home.in_place(new, home),
+        Enum.any?(each, &(&1 in days)),
+        do: alarm
+  end
+
+  defp others_each_week(_once, _home), do: []
 
   # "From Monday on" names none of the days before it, and then Orac names none of them either. But it says "not tomorrow" when tomorrow
   # is the only one.
