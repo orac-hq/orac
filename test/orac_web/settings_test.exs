@@ -4,6 +4,11 @@ defmodule OracWeb.SettingsTest do
 
   import Orac.TestVariables
 
+  # A person can have one of these in their own shell, eg for a try with a real house.
+  @variables ~r/get_env\("(\w+)"\)/
+             |> Regex.scan(File.read!("config/runtime.exs"), capture: :all_but_first)
+             |> Map.new(fn [name] -> {name, nil} end)
+
   # A person at home can run the app with the settings for development, so they have to be as safe as the others. No other
   # test sees them.
   for env <- [:dev, :test, :prod], door <- [OracWeb.Endpoint, OracWeb.Sidebar] do
@@ -94,8 +99,9 @@ defmodule OracWeb.SettingsTest do
     refute Keyword.has_key?(settings, :voice)
   end
 
+  # The settings with these variables, and with no other one.
   defp settings(env, variables \\ %{}) do
-    set_variables(variables)
+    @variables |> Map.merge(variables) |> set_variables()
 
     ["config/config.exs", "config/runtime.exs"]
     |> Enum.map(&Config.Reader.read!(&1, env: env))
