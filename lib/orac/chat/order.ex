@@ -183,8 +183,17 @@ defmodule Orac.Chat.Order do
   # A new one begins only where an order begins. So "Turn everything on except the lamp, the heater and the TV" is one.
   @new "(?=\\s*#{@before_a_verb}(?:#{@verbs}|leave|keep|dont)\\b)"
   @mark "[.,:;!?…–—\\n]| - "
-  @clauses ~r/(?:#{@mark}|\b(?:and|but|so)\b)#{@new}/u
   @parts ~r/#{@mark}|\b(?:and|so)\b|\bbut\b#{@new}/u
+
+  # In "Turn off the lamp, my alarm is at six", the alarm is only the reason. So words that tell something of one are a clause too. "7:30"
+  # and "a.m." are each one word there.
+  @its_state "(?:(?:is|was|are|were|has|had|did|does)(?:nt)?(?! to\\b)|rang|rings|goes|went|will|wont)"
+  @word "(?:[ap]\\.m\\.|(?:[^ .,:;!?…–—\\n]|[.:](?=\\d))+) "
+  @its_time "(?:(?:for|at|on|of) (?:#{@word}){1,3}?)?"
+  @tells_of_one "(?=\\s*(?:(?:(?:my|the|our|this|that) (?:#{@word}){0,3}?)?(?:alarm|timer)s? #{@its_time}#{@its_state}\\b|" <>
+                  "(?:(?:i|we) (?:(?:already|just|also|have|had) )*(?:set|have|had|got)|ive|weve|(?:#{@word}){1,2}?(?:has|had)) " <>
+                  "(?:#{@word}){0,4}?(?:alarm|timer)s?\\b))"
+  @clauses ~r/(?:#{@mark}|\b(?:and|but|so)\b)#{@new}|(?:#{@mark})#{@tells_of_one}/u
 
   # What comes after one of these stays as it is, eg "Turn everything on except the heater" or "Turn it all off and leave the lamp on".
   # "Did I leave the heater on?", "I don't need the heater any more" and "We're not using the heater" are something else. But "You don't need
@@ -315,7 +324,8 @@ defmodule Orac.Chat.Order do
 
   # "Turn on the light when my alarm rings" is for the light, and "Remind me what the film was called" is for no alarm.
   @remind "remind (?:me|us)(?! (?:again )?(?:what|who|how|why|when|where|which|of)\\b)"
-  @its_ring "(?:#{@verbs}) (?:(?!(?:when|while|if|until|till|once|after|before|as)\\b)[^ ]+ ){0,5}?(?<its>alarm|timer)s?"
+  @not_its "when|while|if|until|till|once|after|before|as|because|since|cause|cos"
+  @its_ring "(?:#{@verbs}) (?:(?!(?:#{@not_its})\\b)[^ ]+ ){0,5}?(?<its>alarm|timer)s?"
   @of_a_ring ~r/^#{@before_a_verb}(?:wake (?!up\b)|#{@remind}\b|#{@its_ring}\b)/
 
   @doc """
@@ -453,12 +463,14 @@ defmodule Orac.Chat.Order do
 
   defp is?(_call, _another_order), do: false
 
-  # Without its apostrophe, "We're getting up at seven" would begin as "Were my alarms on?" does.
+  # Without its apostrophe, "We're getting up at seven" would begin as "Were my alarms on?" does, and "My alarm's at six" would be for more
+  # than one alarm.
   defp clauses(text) do
     text =
       text
       |> Sentence.without_name()
       |> String.replace(~r/\bwe['’]re\b/iu, "we are")
+      |> String.replace(~r/\b(alarm|timer)['’]s\b/iu, "\\1 is")
       |> Sentence.plain()
 
     for clause <- String.split(text, @clauses), do: in_words(clause)

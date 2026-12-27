@@ -1,7 +1,7 @@
 defmodule Orac.TalkAboutAlarmsTest do
   use Orac.TalkCase, async: true
 
-  alias Orac.TestPuck
+  alias Orac.{House, TestPuck}
 
   @seven alarm_call("set", %{"time" => "07:00"})
   @weekdays ~w(monday tuesday wednesday thursday friday)
@@ -47,6 +47,18 @@ defmodule Orac.TalkAboutAlarmsTest do
     assert %{hears: {:says, answer}} = speaks(context, said, [[cancel], [nine]])
     assert answer =~ "Alarm set for nine on Friday morning."
     assert alarms(context) == ["Wed 07:00", "Fri 09:00"]
+  end
+
+  @tag home: %{"home/The Shed/lamp.device" => "type: light\nentity: light.lamp"}
+  test "success: an alarm that is only the reason for an order needs no call", context do
+    speaks(context, "Wake me at seven.", [[@seven]])
+    say(context.house, {:state, "light.lamp", switched("light.lamp", "on")})
+    House.rooms(context.house)
+
+    lamp_off = press("home/the-shed", "home/the-shed/lamp", ["power_off"])
+    came = speaks(context, "Turn off the lamp, my alarm is at seven.", [[lamp_off]])
+    assert {came.hears, came.went_out} == {{:says, "Lamp off."}, [{"light.lamp", "turn_off"}]}
+    assert length(came.requests) == 1
   end
 
   describe "an alarm that has just rung, with somebody in another room" do

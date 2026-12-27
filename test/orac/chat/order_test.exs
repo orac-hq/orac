@@ -1233,6 +1233,36 @@ defmodule Orac.Chat.OrderTest do
           do: assert({text, left_out?(text, [{"alarm", %{"do" => "cancel"}}])} == {text, false})
     end
 
+    # "Turn off the lamp, my alarm is at six" is for the lamp.
+    test "success: an alarm that is only the reason needs no call" do
+      for text <- [
+            "Turn off the lamp, my alarm is at six",
+            "Turn off the lamp, my alarm's at six",
+            "Turn off the lamp, alarm for six is set",
+            "Turn off the lamp, my alarm for 7:30 a.m. is set",
+            "Turn off the lamp because my alarm is at six",
+            "Stop the music, I have an alarm at six",
+            "Dim the lamp, Ada has an alarm at six",
+            "Make it warm, my alarm goes off at six",
+            "Turn on the lamp. The alarm for six didn't ring.",
+            "Turn off the lamp, the timer for ten minutes is over"
+          ],
+          do: assert({text, left_out?(text, []), Order.of_a_ring?(text)} == {text, false, false})
+    end
+
+    test "failure: an order beside such words still needs its call" do
+      for text <- [
+            "My alarm is at six, set it for seven, and an alarm for eight",
+            "My alarm is at six, so set one for seven",
+            "Turn off the lamp, my alarm is at six, but wake me at seven",
+            "Set an alarm, I have a train at six",
+            "Change it so my alarm is at six",
+            "Make sure my alarm is set for six",
+            "Turn the lamp off, my alarm has to ring at six"
+          ],
+          do: assert({text, left_out?(text, [])} == {text, true})
+    end
+
     test "success: with a call for each order, nothing is missing" do
       for {text, calls} <- [
             {"Set a timer for ten minutes, and wake me at seven", [@ten, @seven]},
