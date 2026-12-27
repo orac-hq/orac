@@ -53,9 +53,9 @@ defmodule Orac.Files.Example do
     {catalog, _wrong} = Catalog.read(sources, by_orac)
 
     with nil <- panel(sources, :type_panel, type),
-         {:ok, %{is: is}} <- Catalog.type(catalog, type),
-         %{text: text} <- Enum.find_value(is, &panel(sources ++ by_orac, :type_panel, &1)) do
-      text
+         {:ok, type} <- Catalog.type(catalog, type),
+         "" <> with_panel <- Catalog.with_panel(catalog, type) do
+      panel(sources ++ by_orac, :type_panel, with_panel).text
     else
       _there_already_or_none -> ""
     end

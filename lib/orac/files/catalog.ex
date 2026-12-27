@@ -151,10 +151,14 @@ defmodule Orac.Files.Catalog do
     end
   end
 
+  @doc "The nearest type that has a panel, for the things of this type, or `nil`."
+  @spec with_panel(t(), Type.t()) :: (type_id :: String.t()) | nil
+  def with_panel(catalog, type), do: Enum.find(type.is, &is_map_key(catalog.panels, &1))
+
   @doc "The rows of the standard panel for a thing of this type: the ones of the nearest type that has a panel."
   @spec standard(t(), Type.t()) :: [[Orac.House.Panel.draft()]]
   def standard(catalog, type) do
-    rows = Enum.find_value(type.is, [], &catalog.panels[&1])
+    rows = Map.get(catalog.panels, with_panel(catalog, type), [])
     rows |> Panel.parts(Type.words(type), Type.a(type)) |> elem(0)
   end
 end
