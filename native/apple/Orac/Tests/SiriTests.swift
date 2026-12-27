@@ -227,7 +227,7 @@ final class SiriTests: MadeUpHouseTests {
     await siri.learn()
     XCTAssertEqual(told, [["Lamp"]])
     let renamed = Self.den.replacing(#""name": "Lamp""#, with: #""name": "Lantern""#)
-    orac.answer("/app/house", .json(#"{"id": "home", "name": "Home", "rooms": [\#(renamed)]}"#))
+    orac.answer("/app/house", .house("home", rooms: "[\(renamed)]"))
     await siri.learn()
     XCTAssertEqual(told, [["Lamp"], ["Lantern"]])
   }
@@ -249,7 +249,7 @@ final class SiriTests: MadeUpHouseTests {
     let lights = try XCTUnwrap(names.first)
     XCTAssertEqual(lights.keys.map(\.room), ["Kitchen", "The Den"])
     let rooms = "[\(Self.kitchen), \(Self.den)]"
-    orac.answer("/app/house", .json(#"{"id": "home", "name": "Home", "rooms": \#(rooms)}"#))
+    orac.answer("/app/house", .house("home", rooms: rooms))
     _ = await ring.rooms()
     let now = ring.names(.things, with: [lights.id])
     XCTAssertEqual(now.map(\.words), ["Lights"])

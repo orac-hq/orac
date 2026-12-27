@@ -49,7 +49,7 @@ final class FirstStartTests: MadeUpWayTests {
     let way = way(to: home, office, toSettle: .milliseconds(800), betweenRounds: .seconds(60))
     way.wake()
     try await until("the first house has answered") { home.orac.asked == ["/app/house"] }
-    office.orac.answer("/app/house", .json(#"{"id": "office", "name": "Home"}"#))
+    office.orac.answer("/app/house", .house("office"))
     nearby.show(MadeUpComputer(), MadeUpComputer())
     try await until("the app asks") { way.silence == .which(nil) }
     XCTAssertEqual(way.strangers, [home.house, office.house])
@@ -179,7 +179,7 @@ final class FirstStartTests: MadeUpWayTests {
     let way = way(to: home, beforeField: .milliseconds(200))
     way.wake()
     try await until("the app names the key") { way.silence == .which(.closed) }
-    home.orac.answer("/app/house", .json(#"{"id": "home", "name": "Home"}"#))
+    home.orac.answer("/app/house", .house("home"))
     try await untilOpen(home.house, in: way)
   }
 

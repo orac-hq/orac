@@ -90,7 +90,7 @@ final class KeyTests: MadeUpHouseTests {
     let orac = try await opened("home")
     let lights = try await key("Lights")
     let renamed = Self.kitchen.replacing("Lights", with: "Ceiling")
-    orac.answer("/app/house", .json(#"{"id": "home", "name": "Home", "rooms": [\#(renamed)]}"#))
+    orac.answer("/app/house", .house("home", rooms: "[\(renamed)]"))
     _ = await ring.rooms()
     XCTAssertEqual(ring.known([lights.id]).map(\.name), ["Ceiling"])
   }
@@ -99,7 +99,7 @@ final class KeyTests: MadeUpHouseTests {
   func testTheAppStillKnowsAKeyThatTheHouseHasNoMore() async throws {
     let orac = try await opened("home")
     let lights = try await key("Lights")
-    orac.answer("/app/house", .json(#"{"id": "home", "name": "Home", "rooms": []}"#))
+    orac.answer("/app/house", .house("home"))
     let rooms = await ring.rooms()
     XCTAssertEqual(rooms, [])
     XCTAssertEqual(ring.known([lights.id]), [lights])
@@ -167,8 +167,7 @@ final class KeyTests: MadeUpHouseTests {
   func testAKeyShowsNothingOfAnotherHouse() async throws {
     let orac = try await opened("home")
     let lights = try await key("Lights")
-    orac.answer(
-      "/app/house", .json(#"{"id": "beach", "name": "Home", "rooms": [\#(Self.kitchen)]}"#))
+    orac.answer("/app/house", .house("beach", rooms: "[\(Self.kitchen)]"))
     let now = await ring.now(lights)
     XCTAssertEqual(now.state, .noAnswer)
   }
@@ -216,8 +215,7 @@ final class KeyTests: MadeUpHouseTests {
     let lights = try await key("Lights")
     orac.answer("/app/house", .status(500))
     _ = await ring.now(lights)
-    orac.answer(
-      "/app/house", .json(#"{"id": "home", "name": "Home", "rooms": [\#(Self.kitchen)]}"#))
+    orac.answer("/app/house", .house("home", rooms: "[\(Self.kitchen)]"))
     orac.answer("/app/push", said("on"))
     _ = await ring.push(lights, nil)
     let now = await ring.now(lights)
@@ -423,7 +421,7 @@ final class KeyTests: MadeUpHouseTests {
     let orac = try await opened("home")
     let panel = try await panel(of: "Kitchen")
     let rooms = "[\(Self.den), \(Self.kitchen.replacing("Kitchen", with: "Cuisine"))]"
-    orac.answer("/app/house", .json(#"{"id": "home", "name": "Home", "rooms": \#(rooms)}"#))
+    orac.answer("/app/house", .house("home", rooms: rooms))
     open(panel)
     try await until("the room has its new name") { panel.room?.name == "Cuisine" }
   }
@@ -445,7 +443,7 @@ final class KeyTests: MadeUpHouseTests {
     open(panel)
     XCTAssertEqual(try key("Lights", in: panel).state, .on)
     let off = Self.kitchen.replacing(#""state": "on""#, with: #""state": "off""#)
-    orac.answer("/app/house", .json(#"{"id": "home", "name": "Home", "rooms": [\#(off)]}"#))
+    orac.answer("/app/house", .house("home", rooms: "[\(off)]"))
     try await until("the lights are off") { try key("Lights", in: panel).state == .off }
   }
 
@@ -480,7 +478,7 @@ final class KeyTests: MadeUpHouseTests {
     XCTAssertEqual(try key("Lamp", in: panel).state, .on)
     open(panel)
     let off = Self.den.replacing(#""state": null"#, with: #""state": "off""#)
-    orac.answer("/app/house", .json(#"{"id": "home", "name": "Home", "rooms": [\#(off)]}"#))
+    orac.answer("/app/house", .house("home", rooms: "[\(off)]"))
     try await until("the lamp is off") { try key("Lamp", in: panel).state == .off }
   }
 
@@ -518,8 +516,7 @@ final class KeyTests: MadeUpHouseTests {
     try await until("the panel is reconnecting") { panel.silence == .reconnecting }
     try await until("the connection is down") { panel.silence == .down }
     XCTAssertEqual(panel.room?.name, "Kitchen")
-    orac.answer(
-      "/app/house", .json(#"{"id": "home", "name": "Home", "rooms": [\#(Self.kitchen)]}"#))
+    orac.answer("/app/house", .house("home", rooms: "[\(Self.kitchen)]"))
     try await until("the keys are back") { panel.silence == nil }
     XCTAssertEqual(try key("Lights", in: panel).state, .on)
   }
