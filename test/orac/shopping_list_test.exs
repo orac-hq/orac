@@ -71,6 +71,17 @@ defmodule Orac.ShoppingListTest do
     assert_received {"remove_item", ["a1", "b2"]}
   end
 
+  # Such a space comes with a text that somebody has copied, eg from a web page.
+  test "success: a space at which no line breaks makes no other thing" do
+    items = [%{"uid" => "d4", "summary" => "Oat\u00A0Milk", "status" => "needs_action"}]
+    house = house(items: {:ok, %{"items" => items}})
+
+    assert ShoppingList.change(["oat milk"], [], house) == change(there: ["oat milk"])
+    assert ShoppingList.change([], ["oat milk"], house) == change(taken_off: ["Oat\u00A0Milk"])
+    assert_received {"remove_item", ["d4"]}
+    refute_received {"add_item", _a_second_one}
+  end
+
   test "success: one thing takes the place of another one" do
     assert ShoppingList.change(["Rice Milk"], ["Oat Milk"], house()) ==
              change(taken_off: ["Oat Milk"], added: ["Rice Milk"])
