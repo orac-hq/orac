@@ -978,6 +978,7 @@ defmodule Orac.Chat.OrderTest do
             "Turn everything off, the heater too, but leave the lamp on",
             "No, not the lamp, the heater",
             "I don't need the lamp any more, and the heater",
+            "Turn off the lamp I don't need, and the heater",
             "Turn off the, what's it called, the heater",
             "Schalte den Heater aus",
             "Éteins le heater"

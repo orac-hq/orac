@@ -198,9 +198,9 @@ defmodule Orac.Chat.Order do
   # What comes after one of these stays as it is, eg "Turn everything on except the heater" or "Turn it all off and leave the lamp on".
   # "Did I leave the heater on?", "I don't need the heater any more" and "We're not using the heater" are something else. But "You don't need
   # to turn off the heater" lets it stay.
-  @a_verb_and_not "dont(?! need (?!to\\b))|no need to|(?<=that |which |it |they )(?:is|are)nt(?! using\\b)|(?:must|need)nt|" <>
+  @a_verb_and_not "dont(?! need\\b(?! to\\b))|no need to|(?<=that |which |it |they )(?:is|are)nt(?! using\\b)|(?:must|need)nt|" <>
                     "(?<=you |we |i )shouldnt|didnt mean|(?:cant|cannot|wouldnt) (?:touch|lose)"
-  @except "but|not(?! using\\b| need (?!to\\b))|never|without|except|excluding|besides|keep|ignore|skip|while|when|until|till|once|" <>
+  @except "but|not(?! using\\b| need\\b(?! to\\b))|never|without|except|excluding|besides|keep|ignore|skip|while|when|until|till|once|" <>
             "after|before|apart from|aside from|other than|instead of|in place of|rather than|with the exception|" <>
             "(?<!did i |did we )leave|" <>
             "#{@a_verb_and_not}|(?<=all |thing |off )bar (?=the |my |our )"
