@@ -2533,6 +2533,10 @@ defmodule OracWeb.HouseLiveTest do
     } do
       page = open(conn, TestHouse.start(test), "/")
       assert says(page, "#lost") == @no_link
+
+      # The words are always in the page. Only these two commands of the browser show them and hide them again.
+      comes_and_goes = ~s([phx-disconnected*="remove_attr"][phx-connected*="set_attr"])
+      assert has_element?(page, "#lost[hidden]" <> comes_and_goes)
     end
 
     # Else a person who cannot see the page pushes keys that do nothing, and nothing says why. A short gap is no alert.
