@@ -158,6 +158,25 @@ defmodule OracWeb.ChatLiveTest do
     end
   end
 
+  # Else the A of the first yes, pushed once more, would answer the second one too.
+  test "invariant: of two questions, the ring of the second one starts on the no again", %{
+    house: house,
+    page: page
+  } do
+    rooms = ["home/the-den", "home/the-attic"]
+    for room <- rooms, do: TestHouse.runs(house, room, "Watch TV")
+    say(page, "Everything off")
+    calls(asked(), for(room <- rooms, do: push_tile(room, room <> "/off")))
+    until(:asking)
+    button(page, "ArrowRight")
+    assert has_element?(page, "#ask-yes[data-ring]")
+    button(page, "KeyA")
+
+    assert_receive {:chat, %{state: :asking, lines: [_words, _first, _did, %{kind: :ask}]}}
+    assert has_element?(page, "#ask", "Turn off The Attic?")
+    assert has_element?(page, "#ask-no[data-ring]")
+  end
+
   test "success: a room that is off already is not left on by a no", %{page: page} do
     say(page, "Off")
     calls(asked(), [push_tile("home/the-den", "home/the-den/off")])
