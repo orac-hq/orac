@@ -258,11 +258,12 @@ final class PagesTests: XCTestCase {
     let orac = try MadeUpOrac()
     let pages = try await open(orac)
     let old = pages.view
-    orac.answer(.nothing)
     orac.answer("/app/house", .house("new"))
     pages.open(pages.address, of: "new")
-    try await old.evaluateJavaScript("say('ready'); null")
-    try await until("the app is reconnecting") { pages.stage == .reconnecting }
+    try await until("the page of the new one is there") { pages.stage == .open }
+    try await old.evaluateJavaScript("say('lost'); null")
+    try await Task.sleep(for: .milliseconds(100))
+    XCTAssertEqual(pages.stage, .open)
   }
 
   func testAPageThatEndsWhileItOpensDoesNotComeBackAtOnce() async throws {
