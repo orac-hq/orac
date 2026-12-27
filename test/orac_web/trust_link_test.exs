@@ -1,6 +1,7 @@
 defmodule OracWeb.TrustLinkTest do
   use ExUnit.Case, async: true
 
+  alias Orac.TestPhone
   alias OracWeb.{QrCode, ThisHouse, TrustLink}
 
   # As long as each code is (`Orac.Phones`).
@@ -19,6 +20,17 @@ defmodule OracWeb.TrustLinkTest do
   test "success: with no address at home, the app looks for the house by itself" do
     assert @code |> TrustLink.new(nil) |> words() ==
              %{"house" => ThisHouse.about().id, "code" => @code}
+  end
+
+  test "invariant: it has the form that the app takes apart" do
+    links = TestPhone.by_apple()["links"]
+    assert Enum.map(links, &Map.has_key?(&1, "at")) == [true, false]
+
+    for %{"code" => code, "house" => house, "link" => link} = example <- links do
+      at = example["at"]
+      made = TrustLink.new(code, at && "http://" <> at)
+      assert String.replace(made, ThisHouse.about().id, house) == link
+    end
   end
 
   test "invariant: each link fits into a QR code, and only a very long name of the computer is left out" do

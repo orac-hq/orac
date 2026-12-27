@@ -133,6 +133,31 @@ final class SameTests: XCTestCase {
     }
   }
 
+  /// What the tests of Orac read too.
+  private func examples<Examples: Decodable>() throws -> Examples {
+    try JSONDecoder().decode(Examples.self, from: Data(text("test/support/trust.json").utf8))
+  }
+
+  func testTheAppTakesTheLinkOfOracApart() throws {
+    struct Examples: Decodable {
+      struct Link: Decodable {
+        let house: String
+        let at: String?
+        let code: String
+        let link: String
+      }
+      let links: [Link]
+    }
+    let examples: Examples = try examples()
+    XCTAssertEqual(examples.links.map { $0.at == nil }, [false, true])
+    for example in examples.links {
+      let link = try XCTUnwrap(TrustLink(try XCTUnwrap(URL(string: example.link))))
+      XCTAssertEqual(link.house, example.house)
+      XCTAssertEqual(link.address, example.at.flatMap { Address(typed: $0) })
+      XCTAssertEqual(link.code, example.code)
+    }
+  }
+
   func testAPhoneAndOracPutTheSameWordsTogether() throws {
     struct Examples: Decodable {
       struct Trust: Decodable {
@@ -145,8 +170,8 @@ final class SameTests: XCTestCase {
       }
       let trusts: [Trust]
     }
-    let file = try Data(text("test/support/trust.json").utf8)
-    let trusts = try JSONDecoder().decode(Examples.self, from: file).trusts
+    let examples: Examples = try examples()
+    let trusts = examples.trusts
     XCTAssertEqual(trusts.map { $0.was == nil }, [true, false])
     for trust in trusts {
       let open = try XCTUnwrap(Data(base64Encoded: trust.key))
@@ -169,13 +194,11 @@ final class SameTests: XCTestCase {
       }
       let orders: [Signed]
     }
-    let file = try Data(text("test/support/trust.json").utf8)
     struct Orders: Decodable { let orders: [Order] }
-    let orders = try JSONDecoder().decode(Orders.self, from: file).orders
-    let examples = try JSONDecoder().decode(Examples.self, from: file).orders
-    XCTAssertEqual(examples.map { $0.with == nil }, [true, false])
+    let (orders, examples): (Orders, Examples) = (try examples(), try examples())
+    XCTAssertEqual(examples.orders.map { $0.with == nil }, [true, false])
     let key = PhoneKey(open: Data(), sealed: Data()) { $0 }
-    for (order, example) in zip(orders, examples) {
+    for (order, example) in zip(orders.orders, examples.orders) {
       let signed = try SignedOrder(order, in: example.house, with: example.with, key: key)
       XCTAssertEqual(signed.number, order.number)
       XCTAssertEqual(signed.signature, Data(example.words.utf8).base64EncodedString())

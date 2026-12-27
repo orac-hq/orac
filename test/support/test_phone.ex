@@ -48,8 +48,8 @@ defmodule Orac.TestPhone do
     do: Base.encode64(:crypto.sign(:ecdsa, :sha256, words, [phone.secret, :secp256r1]))
 
   @doc """
-  Two trusts and two orders of one phone, with the signatures that Apple's own code has made. The tests of the app read the same file
-  (native/apple). The half of the key that signs is not in it.
+  Two trusts and two orders of one phone, with the signatures that Apple's own code has made, and two links of its house. The tests
+  of the app read the same file (native/apple). The half of the key that signs is not in it.
   """
   def by_apple, do: __DIR__ |> Path.join("trust.json") |> File.read!() |> Jason.decode!()
 end

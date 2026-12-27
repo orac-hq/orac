@@ -1,4 +1,17 @@
 {
+  "links": [
+    {
+      "at": "192.168.77.5:4650",
+      "code": "4_hLTSPPw4PsbJHCAmosiQ",
+      "house": "przDuvIqoWEA2cTdG8GU-Q",
+      "link": "com.geodica.orac://trust?house=przDuvIqoWEA2cTdG8GU-Q&at=192.168.77.5%3A4650&code=4_hLTSPPw4PsbJHCAmosiQ"
+    },
+    {
+      "code": "-uWBT3XEZrGDmg3JNw414A",
+      "house": "przDuvIqoWEA2cTdG8GU-Q",
+      "link": "com.geodica.orac://trust?house=przDuvIqoWEA2cTdG8GU-Q&code=-uWBT3XEZrGDmg3JNw414A"
+    }
+  ],
   "orders": [
     {
       "house": "przDuvIqoWEA2cTdG8GU-Q",
