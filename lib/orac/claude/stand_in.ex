@@ -15,11 +15,11 @@ defmodule Orac.Claude.StandIn do
   - "shopping list": it says what is on it. With eg "put milk and eggs on the shopping list" or "take milk off the shopping
     list", it changes the list;
   - "alarm": it says which ones are set. With eg "set an alarm for 7:30", "set an alarm in 2 minutes", "change the alarm to 8:00",
-    "cancel the alarm" or "snooze the alarm", it does that;
+    "cancel the alarm", "snooze the alarm" or "stop the alarm", it does that;
   - "search" and "look up": it asks the app to search the web, and says what that found. It is the web too, with one page. With an
     alarm in the same message, eg "search for the museum, and set an alarm for 7:30", that comes after it, and the app asks first;
   - "story": a long answer;
-  - "no key", "no money", "limit", "no internet", "too much" and "trouble": this goes wrong.
+  - "no key", "no money", "limit", "no internet", "too much", "busy" and "trouble": this goes wrong.
 
   It says one word after the other. The option `:word_time` is the time between two of them, in milliseconds. With
   `there?: false`, the house has no key for Claude.
