@@ -152,7 +152,7 @@ defmodule Orac.House.Server do
   # `watch` says when the process of the files ends, and `inventory` is what Home Assistant has. `voice` has the devices there that
   # hear a person.
   #
-  # `no_picture` has each camera that gave none at the last look, with the reason.
+  # `no_picture` has each camera that gave none at the last look, with each reason since its last picture.
   defstruct [
     :files,
     :watch,
@@ -383,10 +383,14 @@ defmodule Orac.House.Server do
     do: {:noreply, %{state | no_picture: Map.delete(state.no_picture, entity)}}
 
   def handle_cast({:looked, entity, {:error, why}}, %{no_picture: none} = state) do
-    if none[entity] != why,
-      do: Logger.warning("Home Assistant gives no picture of #{entity}: #{why}")
+    reasons = Map.get(none, entity, [])
 
-    {:noreply, %{state | no_picture: Map.put(none, entity, why)}}
+    if why in reasons do
+      {:noreply, state}
+    else
+      Logger.warning("Home Assistant gives no picture of #{entity}: #{why}")
+      {:noreply, %{state | no_picture: Map.put(none, entity, [why | reasons])}}
+    end
   end
 
   @impl true

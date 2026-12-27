@@ -45,7 +45,7 @@ defmodule Orac.Cameras.Picture do
       address.clock.(:too_late, address.silence)
       {:noreply, %{look | token: token, socket: socket}}
     else
-      {:error, _reason} -> over(look)
+      {:error, _reason} -> over(look, "no connection for it")
     end
   end
 
@@ -53,7 +53,8 @@ defmodule Orac.Cameras.Picture do
   def handle_info({:from_socket, socket, message}, %{socket: socket} = look),
     do: hear(Wire.of_a_picture(message), look)
 
-  def handle_info({:EXIT, socket, _reason}, %{socket: socket} = look), do: over(look)
+  def handle_info({:EXIT, socket, _reason}, %{socket: socket} = look),
+    do: over(look, "the connection for it ended")
 
   def handle_info(:too_late, %{answered?: false} = look),
     do: no_picture(look, "no answer in time")
@@ -89,14 +90,14 @@ defmodule Orac.Cameras.Picture do
   defp hear({:error, code}, look), do: no_picture(look, code)
   defp hear(:of_no_use, look), do: {:noreply, look}
 
-  defp no_picture(look, why) do
-    House.Server.looked(look.house, look.entity, {:error, why})
-    tell(look, :no_picture)
-    {:stop, :normal, look}
-  end
+  defp no_picture(look, why), do: ends(look, :no_picture, why)
+  defp over(look, why), do: ends(look, :over, why)
 
-  defp over(look) do
-    tell(look, :over)
+  # The phone gets only the one word, and the log says why. The error of a connection stays out of both, because it can have an address or
+  # the words of Home Assistant in it.
+  defp ends(look, word, why) do
+    House.Server.looked(look.house, look.entity, {:error, why})
+    tell(look, word)
     {:stop, :normal, look}
   end
 

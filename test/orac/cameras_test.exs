@@ -120,9 +120,8 @@ defmodule Orac.CamerasTest do
 
       log =
         capture_log(fn ->
-          for says <- [{:error, "asleep"}, {:error, "asleep"}, {:error, "broken"}, :answer] do
-            looks(house, says)
-          end
+          for why <- ["asleep", "asleep", "broken", "asleep"], do: looks(house, {:error, why})
+          looks(house, :answer)
 
           looks(house, {:error, "broken"})
           _rooms = House.rooms(house)
@@ -152,17 +151,33 @@ defmodule Orac.CamerasTest do
       assert_receive {:camera, ^look, {:candidate, @way}}
     end
 
-    test "failure: it is over when the connection breaks", context do
+    test "failure: it is over when the connection breaks, and the log says so", context do
       house = home(context)
-      {:ok, look} = Cameras.look(@door, @offer, house)
-      assert_receive {:offer, session, _message}
-      Server.close(session)
-      assert_receive {:camera, ^look, :over}
+
+      log =
+        capture_log(fn ->
+          {:ok, look} = Cameras.look(@door, @offer, house)
+          assert_receive {:offer, session, _message}
+          Server.close(session)
+          assert_receive {:camera, ^look, :over}
+          _rooms = House.rooms(house)
+        end)
+
+      assert log =~ "no picture of camera.hut_door: the connection for it ended\n"
     end
 
-    test "failure: it is over at once when Orac gets no token for one more connection", context do
-      {:ok, look} = Cameras.look(@door, @offer, home(context, only_the_link?: true))
-      assert_receive {:camera, ^look, :over}
+    test "failure: it is over at once when Orac gets no token for one more connection, and the log says so",
+         context do
+      house = home(context, only_the_link?: true)
+
+      log =
+        capture_log(fn ->
+          {:ok, look} = Cameras.look(@door, @offer, house)
+          assert_receive {:camera, ^look, :over}
+          _rooms = House.rooms(house)
+        end)
+
+      assert log =~ "no picture of camera.hut_door: no connection for it\n"
     end
 
     test "invariant: words that Orac does not know end nothing", context do
