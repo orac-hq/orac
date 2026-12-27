@@ -1,6 +1,7 @@
 defmodule OracWeb.PanelsTest do
   use ExUnit.Case, async: true
 
+  import OracWeb.TestPage, only: [attributes: 3, parts: 2, text: 1, text: 2]
   import Phoenix.LiveViewTest, only: [render_component: 2]
 
   alias Orac.Files
@@ -824,16 +825,11 @@ defmodule OracWeb.PanelsTest do
   defp label(%{"aria-label" => label}, _part), do: label
   defp label(_no_label, part), do: words(part)
 
-  defp texts(page, selector), do: for(part <- LazyHTML.query(page, selector), do: words(part))
+  defp texts(page, selector), do: for(part <- parts(page, selector), do: words(part))
 
   # Without the name of the button, which only the handheld shows.
-  defp words(part) do
-    name = part |> LazyHTML.query(".button-name") |> LazyHTML.text()
-    part |> LazyHTML.text() |> String.trim() |> String.replace_suffix(name, "") |> String.trim()
-  end
-
-  defp attributes(page, selector, name),
-    do: page |> LazyHTML.query(selector) |> LazyHTML.attribute(name)
+  defp words(part),
+    do: part |> text() |> String.replace_suffix(text(part, ".button-name"), "") |> String.trim()
 
   defp repeated(list), do: Enum.uniq(list -- Enum.uniq(list))
 end

@@ -1,6 +1,7 @@
 defmodule OracWeb.HouseLiveTest do
   use OracWeb.ConnCase, async: true
 
+  import OracWeb.TestPage
   import OracWeb.TestPageClock
   import Phoenix.LiveViewTest
 
@@ -845,7 +846,7 @@ defmodule OracWeb.HouseLiveTest do
           do: TestHouse.report(house, silent(kit))
 
       page = open(conn, house, "/devices/home/the-den")
-      says = page |> render() |> texts("#devices .says")
+      says = texts(page, "#devices .says")
       assert Enum.uniq(says) == ["Not answering"]
       assert length(says) == length(names(page))
     end
@@ -2032,7 +2033,7 @@ defmodule OracWeb.HouseLiveTest do
       assert for(room <- ~w(den attic shed cellar loft), do: setting("home/the-" <> room)) ==
                attributes(page, "#settings [role=switch][aria-checked=true]", "id")
 
-      assert page |> render() |> texts("#settings [role=switch]:has(.says) .tile-text") ==
+      assert texts(page, "#settings [role=switch]:has(.says) .tile-text") ==
                ["The Cellar", "The Loft"]
     end
 
@@ -2203,10 +2204,7 @@ defmodule OracWeb.HouseLiveTest do
         |> get("/settings")
 
       assert %{value: ^kept, http_only: false} = answer.resp_cookies["room_order"]
-      picture = answer |> html_response(200) |> LazyHTML.from_document()
-
-      assert picture |> LazyHTML.query("#own-rooms > *") |> LazyHTML.attribute("data-place") ==
-               @moved
+      assert answer |> html_response(200) |> settings() == @moved
 
       page = conn |> put_connect_params(%{"room_order" => kept}) |> open(house, "/settings")
       assert settings(page) == @moved
@@ -2570,9 +2568,7 @@ defmodule OracWeb.HouseLiveTest do
         conn
         |> get("/")
         |> html_response(200)
-        |> LazyHTML.from_document()
-        |> LazyHTML.query("meta[name=house]")
-        |> LazyHTML.attribute("content")
+        |> attributes("meta[name=house]", "content")
 
       assert Jason.decode!(house, keys: :atoms!) == ThisHouse.about()
     end
@@ -2585,7 +2581,7 @@ defmodule OracWeb.HouseLiveTest do
       house = TestHouse.start(test)
       TestHouse.change_files(house, &Map.put(&1, "home/home.location", "name: Our House"))
       page = open(conn, house, "/rooms")
-      assert page |> render() |> texts("#to-houses") == ["Our House"]
+      assert texts(page, "#to-houses") == ["Our House"]
     end
 
     test "failure: when only one room is silent, each page names it, and the other works", %{
@@ -2758,10 +2754,10 @@ defmodule OracWeb.HouseLiveTest do
   # What Home Assistant says about something that does not answer.
   defp silent(entity), do: {:state, entity, %{state: "unavailable", attributes: %{}}}
 
-  defp room(page), do: page |> render() |> texts("#room-name") |> Enum.join()
+  defp room(page), do: text(page, "#room-name")
 
   # The words on the tiles of the devices.
-  defp names(page), do: page |> render() |> texts("#devices .tile-text")
+  defp names(page), do: texts(page, "#devices .tile-text")
 
   defp push_tile(page, id), do: page |> element(tile(id)) |> render_click()
 
@@ -2812,15 +2808,7 @@ defmodule OracWeb.HouseLiveTest do
 
   defp ring(page), do: attributes(page, "[data-ring]", "id")
 
-  defp says(page, selector), do: page |> render() |> texts("#{selector} h1 > span")
-
-  defp attributes(page, selector, name),
-    do: page |> render() |> select(selector) |> LazyHTML.attribute(name)
-
-  defp texts(html, selector),
-    do: html |> select(selector) |> Enum.map(&(&1 |> LazyHTML.text() |> String.trim()))
-
-  defp select(html, selector), do: html |> LazyHTML.from_fragment() |> LazyHTML.query(selector)
+  defp says(page, selector), do: texts(page, "#{selector} h1 > span")
 
   defp set_speaker(house, level, muted? \\ false) do
     report = HouseCase.speaker_report(level, muted?)

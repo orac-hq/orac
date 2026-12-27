@@ -1,6 +1,8 @@
 defmodule OracWeb.HomeScreenTest do
   use OracWeb.ConnCase, async: true
 
+  import OracWeb.TestPage
+
   alias OracWeb.TestHouse
 
   describe "a phone that puts the page on its Home Screen" do
@@ -25,15 +27,15 @@ defmodule OracWeb.HomeScreenTest do
   # Else an iPhone gives the page the click alone, and nobody can hold a key. No browser of a computer
   # shows that.
   test "success: the page listens for a finger before its script runs", %{conn: conn, test: test} do
-    body = conn |> page(test) |> LazyHTML.query("body")
-    assert LazyHTML.attribute(body, "onpointerdown") == [""]
+    assert conn |> page(test) |> attributes("body", "onpointerdown") == [""]
   end
 
   # Else an iPhone can take the finger that holds a key, and the key goes on.
   test "invariant: a phone starts no gesture of its own on a key", %{conn: conn, test: test} do
-    keys = conn |> page(test) |> LazyHTML.query("[data-key]")
-    assert keys |> LazyHTML.attribute("ontouchstart") |> Enum.uniq() == ["event.preventDefault()"]
-    assert Enum.count(LazyHTML.attribute(keys, "ontouchstart")) == Enum.count(keys)
+    page = page(conn, test)
+    says = attributes(page, "[data-key]", "ontouchstart")
+    assert Enum.uniq(says) == ["event.preventDefault()"]
+    assert Enum.count(says) == Enum.count(parts(page, "[data-key]"))
   end
 
   defp page(conn, test) do
@@ -41,12 +43,11 @@ defmodule OracWeb.HomeScreenTest do
     |> init_test_session(%{"house" => TestHouse.start(test)})
     |> get(~p"/")
     |> html_response(200)
-    |> LazyHTML.from_document()
   end
 
   # What the head of the page names, eg its manifest.
   defp named(page, rel) do
-    [href] = page |> LazyHTML.query(~s(link[rel="#{rel}"])) |> LazyHTML.attribute("href")
+    [href] = attributes(page, ~s(link[rel="#{rel}"]), "href")
     href
   end
 

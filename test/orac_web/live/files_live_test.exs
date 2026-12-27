@@ -4,6 +4,7 @@ defmodule OracWeb.FilesLiveTest do
   import Orac.TestFiles
   import Orac.TestFolder
   import Orac.TestInventory
+  import OracWeb.TestPage, only: [attributes: 3]
   import Phoenix.LiveViewTest
 
   alias Orac.Chat.Prompt
@@ -178,9 +179,8 @@ defmodule OracWeb.FilesLiveTest do
       conn: conn
     } do
       page = conn |> put_connect_params(%{"room_order" => "home%2Floft|home%2Fattic"}) |> open()
-      rooms = page |> render() |> LazyHTML.from_fragment() |> LazyHTML.query("#files > .row")
 
-      assert LazyHTML.attribute(rooms, "id") ==
+      assert attributes(page, "#files > .row", "id") ==
                ["files-of-home", "files-of-home/loft", "files-of-home/attic"]
     end
 

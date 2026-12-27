@@ -4,6 +4,7 @@ defmodule OracWeb.ChatLiveTest do
   import Orac.ChatCase,
     only: [answers: 2, asked: 0, calls: 2, let_pass: 2, says: 2, start_chat: 2, until: 1]
 
+  import OracWeb.TestPage, only: [attributes: 3]
   import Phoenix.LiveViewTest
 
   alias Orac.House
@@ -134,12 +135,7 @@ defmodule OracWeb.ChatLiveTest do
       id: id,
       page: page
     } do
-      [line] =
-        page
-        |> render()
-        |> LazyHTML.from_fragment()
-        |> LazyHTML.query("#ask-yes")
-        |> LazyHTML.attribute("phx-value-to")
+      [line] = attributes(page, "#ask-yes", "phx-value-to")
 
       let_pass(id, 60_000)
       refute has_element?(page, "#ask")
@@ -267,8 +263,7 @@ defmodule OracWeb.ChatLiveTest do
   end
 
   defp names(page) do
-    say = page |> render() |> LazyHTML.from_fragment() |> LazyHTML.query("#say")
-    [names] = LazyHTML.attribute(say, "data-names")
+    [names] = attributes(page, "#say", "data-names")
     Jason.decode!(names)
   end
 

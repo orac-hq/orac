@@ -2,6 +2,7 @@ defmodule OracWeb.SetUpLiveTest do
   use OracWeb.ConnCase, async: true
 
   import Orac.TestInventory
+  import OracWeb.TestPage
   import Phoenix.LiveViewTest
 
   alias Orac.{House, TestFiles}
@@ -72,25 +73,11 @@ defmodule OracWeb.SetUpLiveTest do
     do: render_hook(page, "button_down", %{"code" => code, "question" => card})
 
   # Which card about a new device the page shows, or `nil`.
-  defp card(page),
-    do: page |> render() |> attributes("[data-question]", "data-question") |> List.first()
-
-  defp attributes(html, selector, name) do
-    html
-    |> LazyHTML.from_fragment()
-    |> LazyHTML.query(selector)
-    |> LazyHTML.attribute(name)
-  end
+  defp card(page), do: page |> attributes("[data-question]", "data-question") |> List.first()
 
   # The question on the card, or `nil` when there is none.
-  defp asks(page), do: page |> render() |> texts("[role=dialog] > p") |> List.first()
-
-  defp texts(html, selector) do
-    for part <- html |> LazyHTML.from_fragment() |> LazyHTML.query(selector),
-        do: part |> LazyHTML.text() |> String.split() |> Enum.join(" ")
-  end
-
-  defp waiting(page), do: page |> render() |> texts("#{last_row()} .which") |> List.first()
+  defp asks(page), do: page |> texts("[role=dialog] > p") |> List.first()
+  defp waiting(page), do: page |> texts("#{last_row()} .which") |> List.first()
   defp last_row, do: ~s([id="#{Tiles.dom_id(NewDevices.place())}"])
 
   describe "a house where nobody has set up anything yet" do
@@ -289,7 +276,7 @@ defmodule OracWeb.SetUpLiveTest do
       down(page, "KeyB")
       assert_patch(page, ~p"/rooms")
 
-      assert page |> render() |> attributes("[data-ring]", "id") ==
+      assert attributes(page, "[data-ring]", "id") ==
                [Tiles.dom_id(NewDevices.place())]
 
       down(page, "KeyA")
@@ -340,7 +327,7 @@ defmodule OracWeb.SetUpLiveTest do
   describe "the buttons of the handheld on a card" do
     # The keys on the card, as the page shows them.
     defp ring(page) do
-      [id] = page |> render() |> attributes("[role=dialog] [data-ring]", "id")
+      [id] = attributes(page, "[role=dialog] [data-ring]", "id")
       id
     end
 
@@ -397,9 +384,9 @@ defmodule OracWeb.SetUpLiveTest do
 
     test "success: what the name calls a lamp has its tick already", %{conn: conn} do
       page = open(conn, ~p"/set-up")
-      ticked = page |> render() |> attributes("input[type=checkbox][checked]", "id")
+      ticked = attributes(page, "input[type=checkbox][checked]", "id")
       assert ticked == ["tick-switch.porch"]
-      assert page |> render() |> texts(".pick .says") == ["Loft", "Den", "Den"]
+      assert texts(page, ".pick .says") == ["Loft", "Den", "Den"]
     end
 
     test "success: each one with a tick is a lamp, and each other one gets a card", %{
@@ -458,7 +445,7 @@ defmodule OracWeb.SetUpLiveTest do
       for code <- ~w(KeyA ArrowRight KeyX), do: down(page, code)
 
       TestHouse.report(test, :up)
-      ticked = page |> render() |> attributes("input[type=checkbox][checked]", "id")
+      ticked = attributes(page, "input[type=checkbox][checked]", "id")
       assert ticked == ["tick-switch.fan", "tick-switch.porch"]
     end
 
@@ -498,7 +485,7 @@ defmodule OracWeb.SetUpLiveTest do
       conn: conn
     } do
       page = open(conn, ~p"/rooms")
-      [words] = page |> render() |> texts("#{last_row()} .room-key")
+      [words] = texts(page, "#{last_row()} .room-key")
       "Made-up house: " <> name = page_title(page)
       assert Prompt.system([], :page) =~ ~s(at the end of the page #{name}. There, "#{words}")
       assert conn |> open(~p"/set-up") |> page_title() =~ words

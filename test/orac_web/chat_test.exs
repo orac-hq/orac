@@ -1,6 +1,7 @@
 defmodule OracWeb.ChatTest do
   use ExUnit.Case, async: true
 
+  import OracWeb.TestPage
   import Phoenix.LiveViewTest
 
   alias Orac.House.Room
@@ -242,7 +243,8 @@ defmodule OracWeb.ChatTest do
         "Two days\nat the sea:\n\n**Shoes**\n- Boots\n- Slippers\n\n1. Pack.\n\nSee https://bbc.co.uk."
       )
 
-    assert texts(page, ".line-claude > p") == [
+    # A person sees each line end of an answer, eg in an address.
+    assert page |> find(".line-claude > p") |> Enum.map(&LazyHTML.text/1) == [
              "Two days\nat the sea:",
              "Shoes",
              "See https://bbc.co.uk."
@@ -326,14 +328,6 @@ defmodule OracWeb.ChatTest do
     {count.(".lamps"), count.(".bg-yellow"), count.(".bg-red")}
   end
 
-  defp find(page, selector), do: page |> LazyHTML.query(selector) |> Enum.to_list()
+  defp find(page, selector), do: page |> parts(selector) |> Enum.to_list()
   defp ids(page, selector), do: attributes(page, selector, "id")
-
-  defp attributes(page, selector, name),
-    do: page |> LazyHTML.query(selector) |> LazyHTML.attribute(name)
-
-  defp texts(page, selector), do: for(part <- find(page, selector), do: LazyHTML.text(part))
-
-  defp text(page, selector),
-    do: page |> LazyHTML.query(selector) |> LazyHTML.text() |> String.split() |> Enum.join(" ")
 end

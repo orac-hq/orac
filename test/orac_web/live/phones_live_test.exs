@@ -2,6 +2,7 @@ defmodule OracWeb.PhonesLiveTest do
   use OracWeb.ConnCase, async: true
 
   import Orac.TestFolder, only: [read_only: 1]
+  import OracWeb.TestPage
   import OracWeb.TestPageClock
   import Phoenix.LiveViewTest
 
@@ -31,7 +32,7 @@ defmodule OracWeb.PhonesLiveTest do
 
   # The link on the card, and the code in it.
   defp link(page) do
-    [link] = page |> render() |> select("#this-one") |> LazyHTML.attribute("href")
+    [link] = attributes(page, "#this-one", "href")
     link
   end
 
@@ -41,12 +42,7 @@ defmodule OracWeb.PhonesLiveTest do
   end
 
   # What each phone on the list says.
-  defp list(page) do
-    for phone <- page |> render() |> select(".its-phone"),
-        do: phone |> LazyHTML.text() |> String.split() |> Enum.join(" ")
-  end
-
-  defp select(html, selector), do: html |> LazyHTML.from_fragment() |> LazyHTML.query(selector)
+  defp list(page), do: texts(page, ".its-phone")
 
   describe "a new phone" do
     test "success: it reads the code, and then it is on the list and the card is gone", context do

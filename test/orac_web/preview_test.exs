@@ -1,6 +1,7 @@
 defmodule OracWeb.PreviewTest do
   use ExUnit.Case, async: true
 
+  import OracWeb.TestPage
   import Phoenix.LiveViewTest, only: [render_component: 2]
 
   alias Orac.House
@@ -38,7 +39,7 @@ defmodule OracWeb.PreviewTest do
     looks =
       for name <- ~w(reading-lamp coffee-machine evening) do
         page = preview(rooms, {:device, "home/the-barn", "home/the-barn/#{name}"})
-        {name, Enum.count(LazyHTML.query(page, "#preview > .of-a-device"))}
+        {name, Enum.count(parts(page, "#preview > .of-a-device"))}
       end
 
     assert looks == [{"reading-lamp", 1}, {"coffee-machine", 0}, {"evening", 0}]
@@ -65,7 +66,7 @@ defmodule OracWeb.PreviewTest do
     page = preview(rooms, {:room, "home/the-barn"})
     assert texts(page, ".row .room-key .line-clamp-2") == ["The Barn"]
     assert "Freezer" in texts(page, "#devices .tile")
-    ids = page |> LazyHTML.query("[id]") |> LazyHTML.attribute("id")
+    ids = attributes(page, "[id]", "id")
     assert ids == Enum.uniq(ids)
   end
 
@@ -86,10 +87,9 @@ defmodule OracWeb.PreviewTest do
           {:device, "home/the-barn", "home/the-barn/freezer"}
         ] do
       page = preview(rooms, shows)
-      parts = LazyHTML.query(page, "#preview *")
 
-      assert Enum.count(LazyHTML.query(page, "#preview > [inert], #preview > [inert] *")) ==
-               Enum.count(parts)
+      assert Enum.count(parts(page, "#preview > [inert], #preview > [inert] *")) ==
+               Enum.count(parts(page, "#preview *"))
     end
   end
 
@@ -99,17 +99,12 @@ defmodule OracWeb.PreviewTest do
     |> LazyHTML.from_fragment()
   end
 
-  defp texts(page, selector) do
-    for part <- LazyHTML.query(page, selector),
-        do: part |> LazyHTML.text() |> String.split() |> Enum.join(" ")
-  end
-
   # A part with a picture has its name for a screen reader only.
   defp labels(page, selector) do
-    for part <- LazyHTML.query(page, selector) do
+    for part <- parts(page, selector) do
       case LazyHTML.attribute(part, "aria-label") do
         [label] -> label
-        [] -> part |> LazyHTML.text() |> String.trim()
+        [] -> text(part)
       end
     end
   end

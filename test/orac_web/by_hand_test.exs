@@ -1,6 +1,8 @@
 defmodule OracWeb.ByHandTest do
   use OracWeb.ConnCase, async: true
 
+  import OracWeb.TestPage, only: [attributes: 3]
+
   alias OracWeb.TestHouse
 
   setup %{conn: conn, test: test} do
@@ -29,11 +31,6 @@ defmodule OracWeb.ByHandTest do
     end
   end
 
-  defp by_hand(conn) do
-    conn
-    |> html_response(200)
-    |> LazyHTML.from_document()
-    |> LazyHTML.query("meta[name=by-hand]")
-    |> LazyHTML.attribute("content")
-  end
+  defp by_hand(conn),
+    do: conn |> html_response(200) |> attributes("meta[name=by-hand]", "content")
 end
