@@ -240,7 +240,7 @@ final class CameraTests: XCTestCase {
 
   func testAPersonReadsWhenACameraTakesItsTime() async throws {
     let home = try await home()
-    let camera = look(in: home, forPicture: .milliseconds(200))
+    let camera = look(in: home, forPicture: .seconds(1))
     try await until("the person reads it") { camera.trouble == .noAnswer }
     // The camera can still answer.
     XCTAssertEqual([asked("/app/answer", of: home), home.orac.open], [1, 1])

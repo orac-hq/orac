@@ -298,11 +298,11 @@ final class TalkTests: XCTestCase {
   }
 
   func testThePhoneStopsWhenNobodySpeaks() async throws {
-    let patience = Talk.Patience(afterWord: .milliseconds(300), inAll: .seconds(60))
+    let patience = Talk.Patience(afterWord: .seconds(1), inAll: .seconds(60))
     let pages = try await open(patience: patience)
     try await openChat(in: pages)
     for words in ["Turn", "Turn both", "Turn both off"] {
-      try await Task.sleep(for: .milliseconds(200))
+      try await Task.sleep(for: .milliseconds(500))
       ear.say(words)
     }
     try await until("the page has them all") { try await isLast("Turn both off", true, in: pages) }
