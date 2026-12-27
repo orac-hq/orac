@@ -114,7 +114,7 @@ defmodule Orac.House do
     of a device or of a remote has the keys.
   - Nobody is asked about a push that sends nothing, eg the Off of what is off already, or about the same push once more.
   - A group has an `ask` of its own. It does nothing with a thing in it that would need a yes for that.
-  - Claude asks for more, eg before a TV goes off. `claude_asks` and `claude_asks?` have that, and no page needs it.
+  - Claude asks for more, eg before a TV goes off. `off_keys` and `claude_asks?` have that, and no page needs it.
 
   ## A thing that goes off by itself
 

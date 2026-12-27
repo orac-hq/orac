@@ -13,7 +13,7 @@ defmodule Orac.House.Remote do
     name of the device. `field` is `:open` while an app there has a text field open, and only then does a text go out.
     It is `:closed` at all other times. It is `:unknown` for a device that does not say it, and that one takes each
     text.
-  - `asks`, `claude_asks`, `starts`, `panel` and `words`: as in `Orac.House.Device`.
+  - `asks`, `off_keys`, `starts`, `panel` and `words`: as in `Orac.House.Device`.
   """
 
   alias Orac.House.{Key, Panel}
@@ -27,7 +27,7 @@ defmodule Orac.House.Remote do
     :text,
     has: [],
     asks: [],
-    claude_asks: [],
+    off_keys: [],
     starts: [],
     panel: %Panel{rows: []},
     words: %{}
@@ -42,7 +42,7 @@ defmodule Orac.House.Remote do
           has: [Key.t() | String.t()],
           keys: [Key.t() | String.t()],
           asks: [Key.t() | String.t()],
-          claude_asks: [Key.t() | String.t()],
+          off_keys: [Key.t() | String.t()],
           starts: [Key.t() | String.t()],
           text: text() | nil,
           panel: Panel.t(),

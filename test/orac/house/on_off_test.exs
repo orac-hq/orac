@@ -207,8 +207,8 @@ defmodule Orac.House.OnOffTest do
       assert {:ok, [], _state} = State.key(off, plan(), @freezer, :power_off)
 
       on = barn_with(%{"switch.barn_freezer" => %{}})
-      assert %{state: :on, push: :asks, asks: [:power_off] = asks} = device = device(on, @freezer)
-      assert %{keys: [:power_on, :power_off], claude_asks: ^asks} = device
+      assert %{state: :on, push: :asks, asks: [:power_off]} = device = device(on, @freezer)
+      assert device.keys == [:power_on, :power_off]
       assert State.push(on, plan(), @freezer) == {:error, :asks}
       assert State.key(on, plan(), @freezer, :power_off) == {:error, :asks}
     end
@@ -869,8 +869,7 @@ defmodule Orac.House.OnOffTest do
 
       on = turns(off, "switch.loft_plug")
 
-      assert %{push: :asks, asks: [:power_off], claude_asks: [:power_off]} =
-               device(on, plug, loft)
+      assert %{push: :asks, asks: [:power_off]} = device(on, plug, loft)
 
       assert State.push(on, loft, plug) == {:error, :asks}
       assert {:ok, [%{service: "switch.turn_off"}], _state} = State.push(on, loft, plug, true)
@@ -894,8 +893,7 @@ defmodule Orac.House.OnOffTest do
                state: nil,
                has: [],
                keys: [],
-               asks: [],
-               claude_asks: []
+               asks: []
              } =
                device(state, gate, barn)
 

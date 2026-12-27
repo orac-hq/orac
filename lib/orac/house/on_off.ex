@@ -277,7 +277,6 @@ defmodule Orac.House.OnOff do
       has: has,
       keys: Enum.filter(has, &match?({:ok, _actions, _wanted}, press(&1, thing, known))),
       asks: asks,
-      claude_asks: asks,
       voice_asks: Enum.filter(has -- asks, &voice_asks?(thing, &1, known)),
       off?: state == :off,
       turns: if(state != :no_answer and not opens?, do: turns(thing, known)),

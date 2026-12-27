@@ -534,12 +534,6 @@ defmodule Orac.House.State do
     end)
   end
 
-  # Claude asks for each of them too.
-  defp both_ask(state, plan, controls) do
-    asks = asks(state, plan, controls)
-    {asks, Enum.filter(controls.has, &(&1 in asks or &1 in controls.off_keys))}
-  end
-
   defp key_of_room(state, plan, of, key) do
     off? = turns_off?(state, plan, of, key)
 
@@ -1802,16 +1796,14 @@ defmodule Orac.House.State do
   end
 
   defp remote(state, plan, controls, progress, keys) do
-    {asks, claude_asks} = both_ask(state, plan, controls)
-
     %Remote{
       id: controls.id,
       name: controls.name,
       state: progress,
       has: controls.has,
       keys: keys,
-      asks: asks,
-      claude_asks: claude_asks,
+      asks: asks(state, plan, controls),
+      off_keys: controls.off_keys,
       starts: starts(state, controls, keys),
       text: text(state, controls),
       panel: controls.panel,
@@ -1852,7 +1844,6 @@ defmodule Orac.House.State do
   defp device(state, _plan, %Camera{} = camera), do: Camera.device(camera, state)
 
   defp device(state, plan, controls) do
-    {asks, claude_asks} = both_ask(state, plan, controls)
     keys = working(state, plan, controls)
     off? = controls.asleep != [] and Enum.all?(controls.asleep, &holds?(state, &1))
 
@@ -1863,8 +1854,8 @@ defmodule Orac.House.State do
       state: device_state(state, plan, controls, keys),
       has: controls.has,
       keys: keys,
-      asks: asks,
-      claude_asks: claude_asks,
+      asks: asks(state, plan, controls),
+      off_keys: controls.off_keys,
       starts: starts(state, controls, keys),
       off?: off?,
       turns: if(off?, do: :on),

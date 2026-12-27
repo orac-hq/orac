@@ -989,6 +989,16 @@ defmodule Orac.Chat.CallTest do
           do: assert({tile, Call.way(push(tile, rooms))} == {tile, way})
     end
 
+    # The question says "Turn off TV Box", and not only the name of the key.
+    test "success: an own key for off is one also when its file asks before it" do
+      box = @box <> "  Good bye: Standby\nask: Good bye"
+      [barn] = plans(%{"home/barn/box.device" => box})
+      call = press(["Good bye"], [State.room(%State{linked?: true}, barn)])
+
+      assert Call.asks?(call, {:voice, "home/barn"})
+      assert Call.way_in_question(call) == :off
+    end
+
     # Else a person who says yes to an Off lets out a key that they have not heard of.
     test "invariant: a question says only on or off when each key of the call does that", %{
       rooms: rooms

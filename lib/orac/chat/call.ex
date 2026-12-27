@@ -244,7 +244,7 @@ defmodule Orac.Chat.Call do
 
   # While nothing runs, a call can have only the keys of a classic remote.
   defp asks(nil, _medium), do: Enum.filter(Key.remote(), &Key.turns_off?/1)
-  defp asks(%{claude_asks: keys}, :page), do: keys
+  defp asks(%{asks: asks, off_keys: off_keys}, :page), do: asks ++ off_keys
   defp asks(%{asks: keys}, :voice), do: keys
 
   @doc """
@@ -306,9 +306,8 @@ defmodule Orac.Chat.Call do
   # While nobody knows what the one key for on and off does, it counts as an Off.
   defp turns_off?(key, thing) when is_atom(key), do: Key.way(key, thing) in [:off, :either]
 
-  # Only its command says it of a key that the files alone have. What a file asks for by name can be anything.
-  defp turns_off?(key, %{asks: asks, claude_asks: claude_asks}),
-    do: key in claude_asks and key not in asks
+  # Only its command says it of a key that the files alone have.
+  defp turns_off?(key, %{off_keys: off_keys}), do: key in off_keys
 
   @doc "Whether it changes something that no page of the rooms shows: an alarm, a timer or the shopping list."
   @spec out_of_sight?(t()) :: boolean()

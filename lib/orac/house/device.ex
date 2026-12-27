@@ -24,8 +24,8 @@ defmodule Orac.House.Device do
     is on, and its key for on works only if Home Assistant can turn it on.
   - `asks`: the ones of `has` that need the yes of a person first now, because a file of the house says so. A press gives
     `{:error, :asks}` there, as `Orac.House` says.
-  - `claude_asks`: the ones of `has` that Claude presses only after a person said yes: those of `asks`, and each key that can
-    turn a TV, a player or a speaker off.
+  - `off_keys`: the ones of `has` that can turn a TV, a player or a speaker off. Before each of these, and of `asks`, Claude asks
+    a person first.
   - `voice_asks`: the ones of `has` that also need a yes when a person speaks and has not named the thing: those that turn off a
     plug of which its file says only that it is a `switch`. Only `Orac.Chat.Call` asks for that yes, and no page needs it.
   - `starts`: the ones of `keys` that can turn a TV, a player or a speaker on. A player hears each key in its sleep, and its TV
@@ -75,7 +75,7 @@ defmodule Orac.House.Device do
     levels: %{},
     chosen: [],
     asks: [],
-    claude_asks: [],
+    off_keys: [],
     voice_asks: [],
     starts: [],
     panel: %Panel{rows: []},
@@ -93,7 +93,7 @@ defmodule Orac.House.Device do
           has: [Key.t() | String.t()],
           keys: [Key.t() | String.t()],
           asks: [Key.t() | String.t()],
-          claude_asks: [Key.t() | String.t()],
+          off_keys: [Key.t() | String.t()],
           voice_asks: [Key.t() | String.t()],
           starts: [Key.t() | String.t()],
           by_itself?: boolean(),

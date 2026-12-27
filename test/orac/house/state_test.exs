@@ -169,7 +169,7 @@ defmodule Orac.House.StateTest do
                has: keys,
                keys: keys,
                asks: [],
-               claude_asks: [:power_off, :sleep],
+               off_keys: [:power_off, :sleep],
                starts: [:channel_up, :power_on, :input_hdmi_1],
                off?: false,
                volume: %{level: 30, muted?: false},
