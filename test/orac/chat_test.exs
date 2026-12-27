@@ -2420,7 +2420,7 @@ defmodule Orac.ChatTest do
     } do
       :ok = Chat.say(chat, "Hello", nil)
       claude = asked()
-      assert claude.request.system =~ "The Snug (home/the-snug): not set up yet"
+      assert claude.request.system =~ "The Snug (home/the-snug): nothing that you can use"
       answers(claude, "Hello.")
       until(:ready)
       report(house, :roku, "idle")

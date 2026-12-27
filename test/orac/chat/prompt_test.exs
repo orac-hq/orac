@@ -1020,7 +1020,7 @@ defmodule Orac.Chat.PromptTest do
     assert house(house, nil) == [
              "No page of a room is open.",
              "The Den: off, volume 30.",
-             "The Snug: not set up yet."
+             "The Snug: nothing that you can use."
            ]
 
     for {entity, report} <- snug_reports(:roku, "standby"),
@@ -1039,6 +1039,27 @@ defmodule Orac.Chat.PromptTest do
 
     assert ["No page" <> _, "The Den: the app cannot reach it now." | _snug] =
              house(house, "home/the-attic")
+  end
+
+  test "invariant: a room with only a camera reads like each other room with nothing in it", %{
+    test: test
+  } do
+    hut = plans(%{"home/The Hut/door.device" => "type: camera\nentity: camera.hut"})
+    house = start_house(test, rooms: hut ++ [snug([:roku])])
+    say(house, {:state, "camera.hut", %{state: "idle", attributes: %{}}})
+
+    assert [
+             @no_page,
+             _the_den,
+             "The Hut: nothing that you can use.",
+             "The Snug: nothing that you can use."
+           ] = house(house, nil)
+
+    for medium <- [:page, :voice] do
+      words = house |> House.rooms() |> Prompt.system(medium)
+      assert words =~ "The Hut (home/the-hut): nothing that you can use\n"
+      assert words =~ "The Snug (home/the-snug): nothing that you can use"
+    end
   end
 
   test "success: a room is off only when all of it is, also with an activity that turns a part off" do

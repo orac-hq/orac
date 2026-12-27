@@ -974,8 +974,11 @@ defmodule Orac.Chat.Prompt do
   defp here(:voice, nil), do: "The app does not know in which room the person is."
   defp here(:voice, room), do: "The person is in #{room.name}."
 
+  # Of a room with nothing to push. It can have a camera, and Claude does not hear that there is one. So all these rooms read the same.
+  @nothing "nothing that you can use"
+
   # A room with its tiles and the keys that its devices have. All of that stays as it is.
-  defp things(%{tiles: [], devices: []} = room), do: "#{named(room)}: not set up yet"
+  defp things(%{tiles: [], devices: []} = room), do: "#{named(room)}: #{@nothing}"
 
   defp things(room) do
     name = if room.house?, do: "#{named(room)}, the whole house", else: named(room)
@@ -1011,7 +1014,7 @@ defmodule Orac.Chat.Prompt do
   end
 
   # What runs in a room now, and which lights and plugs are on, in one line.
-  defp now(%{tiles: [], devices: []} = room, _time), do: "#{room.name}: not set up yet."
+  defp now(%{tiles: [], devices: []} = room, _time), do: "#{room.name}: #{@nothing}."
 
   defp now(room, time) do
     failed =
