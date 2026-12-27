@@ -189,7 +189,7 @@ defmodule Orac.Files.ServerTest do
       refute_received {:files, _houses}
     end
 
-    test "invariant: when the answer comes, the names of all files are on the disk too", %{
+    test "invariant: when the answer comes, all files are on the disk, with their names", %{
       files: files,
       tmp_dir: folder
     } do
@@ -199,14 +199,20 @@ defmodule Orac.Files.ServerTest do
         {:delete, "home/loft/lamp.device", Folder.mark("type: light\nentity: light.loft\n")}
       ]
 
-      names = names(files, fn -> assert Server.write(files, steps) == :ok end)
-      new = for one <- ["home/den/fan", "home/den/tree"], do: Path.join(folder, one <> ".device")
-      places = for one <- ["", "home", "home/den", "home/loft"], do: Path.join(folder, one)
+      write = fn -> assert Server.write(files, steps) == :ok end
+      den = Path.join(folder, "home/den")
+
+      # A file whose text is not on the disk could be empty after a power cut.
+      new =
+        for name <- ~w(fan.device tree.device),
+            step <- [{:kept, "#{den}/.#{name}.new"}, {:named, "#{den}/#{name}"}],
+            do: step
 
       # Each folder only once, after the last step.
-      {named, kept} = Enum.split(names, length(new))
-      assert named == for(file <- new, do: {:named, file})
-      assert Enum.sort(kept) == for(place <- places, do: {:kept, place})
+      places = for one <- ["", "home", "home/den", "home/loft"], do: Path.join(folder, one)
+      {first, last} = files |> on_disk([:kept, :named], write) |> Enum.split(length(new))
+      assert first == new
+      assert Enum.sort(last) == for(place <- places, do: {:kept, place})
     end
 
     test "failure: a step that does not work says why, and nothing comes after it", %{

@@ -17,14 +17,13 @@ defmodule Orac.PrivateFileTest do
     assert File.ls!(Path.dirname(file)) == ["alarms.json"]
   end
 
-  # Without that, a power cut right after "Alarm set" takes the alarm away.
-  test "invariant: when it is done, the name of the file is on the disk too", %{tmp_dir: folder} do
+  # Without that, a power cut right after "Alarm set" takes the alarm away, or it leaves an empty file.
+  test "invariant: the text is on the disk before the file gets its name, and then the name is too",
+       %{tmp_dir: folder} do
     file = Path.join(folder, "alarms.json")
-    writer = start_supervised!({Agent, fn -> :ok end})
-    write = fn _nothing -> PrivateFile.write!(file, "seven") end
 
-    assert TestFolder.names(writer, fn -> assert Agent.get(writer, write) == :ok end) ==
-             [{:named, file}, {:kept, folder}]
+    assert TestFolder.on_disk([:kept, :named], fn -> PrivateFile.write!(file, "seven") end) ==
+             [{:kept, file <> ".new"}, {:named, file}, {:kept, folder}]
   end
 
   test "failure: a folder that takes no file is an error with the reason", %{tmp_dir: folder} do

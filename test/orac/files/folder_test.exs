@@ -238,9 +238,7 @@ defmodule Orac.Files.FolderTest do
     File.ln_s!(Path.join(tmp, "elsewhere/fan.device"), Path.join(folder, "home/den/fan.device"))
 
     paths = ["home/loft/lamp.device", "home/den/tv.device", "home/den/fan.device"]
-    keeper = start_supervised!({Agent, fn -> :ok end})
-    keep = fn _nothing -> Folder.keep_names(folder, paths) end
-    kept = names(keeper, fn -> assert Agent.get(keeper, keep) == :ok end)
+    kept = on_disk([:kept], fn -> assert Folder.keep_names(folder, paths) == :ok end)
 
     places = for one <- ["", "home", "home/loft", "home/den"], do: Path.join(folder, one)
     elsewhere = Path.join(tmp, "elsewhere")
