@@ -309,10 +309,22 @@ defmodule Orac.Voice.ChoiceTest do
         do: assert({broken, Choice.from_map(broken)} == {broken, :error})
   end
 
+  test "failure: an entry that Orac cannot read takes away only itself, and Orac counts it" do
+    choice = [@orac, @whisper, @cloud] |> home() |> then_orac("den", "stt.a_cloud")
+    known = Choice.to_map(choice)
+
+    for entries <- ["services", "assistants"] do
+      assert {^entries, {:ok, again, 1}} =
+               {entries, known |> put_in([entries, "attic"], %{}) |> Choice.from_map()}
+
+      assert Choice.to_map(again) == known
+    end
+  end
+
   # What Orac knows from its file.
   defp after_a_new_start(choice) do
     text = choice |> Choice.to_map() |> Jason.encode!()
-    assert {:ok, again} = text |> Jason.decode!() |> Choice.from_map()
+    assert {:ok, again, 0} = text |> Jason.decode!() |> Choice.from_map()
     again
   end
 

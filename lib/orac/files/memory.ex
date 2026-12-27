@@ -14,8 +14,6 @@ defmodule Orac.Files.Memory do
   follows from then on.
   """
 
-  require Logger
-
   alias Orac.Files.{Folder, Step}
   alias Orac.PrivateFile
 
@@ -49,28 +47,30 @@ defmodule Orac.Files.Memory do
     %{memory | own: for({_from, mark} <- moved, into: others, do: {to, mark})}
   end
 
-  @doc "Reads the file. One that is not there yet, or that nobody can read, is an empty memory."
+  @doc "Reads the file. One that is not there yet, or that nobody can read, is an empty memory. A wrong thing takes away only itself."
   @spec read(Path.t()) :: t()
   def read(file) do
-    with {:ok, text} <- File.read(file),
-         {:ok, %{"own" => %{} = own, "rooms" => %{} = rooms, "things" => %{} = things}} <-
-           Jason.decode(text) do
-      things =
-        for {id, %{"entity" => entity, "area" => area}} <- things,
-            into: %{},
-            do: {id, %{entity: entity, area: area}}
+    PrivateFile.read(
+      file,
+      &memory/1,
+      %__MODULE__{},
+      {"what it remembers of the files of the house", "each of them belongs to a person now"}
+    )
+  end
 
-      %__MODULE__{own: own, rooms: rooms, things: things}
-    else
-      {:error, :enoent} ->
-        %__MODULE__{}
+  defp memory(text) do
+    case Jason.decode(text) do
+      {:ok, %{"own" => %{} = own, "rooms" => %{} = rooms, "things" => %{} = entries}} ->
+        things =
+          for {id, %{"entity" => entity, "area" => area}} <- entries,
+              into: %{},
+              do: {id, %{entity: entity, area: area}}
 
-      wrong ->
-        Logger.error(
-          "Orac cannot read what it remembers of the files of the house, so each of them belongs to a person now. #{file}: #{inspect(wrong)}"
-        )
+        memory = %__MODULE__{own: own, rooms: rooms, things: things}
+        {:ok, memory, map_size(entries) - map_size(things)}
 
-        %__MODULE__{}
+      _another_text ->
+        :error
     end
   end
 

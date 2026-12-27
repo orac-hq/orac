@@ -25,7 +25,7 @@ defmodule Orac.Files.MemoryTest do
     assert Bitwise.band(File.stat!(file).mode, 0o777) == 0o600
   end
 
-  test "failure: a file that nobody can read is an empty memory, and the log says so", %{
+  test "failure: a file that nobody can read is an empty memory, and its text stays beside it", %{
     tmp_dir: folder
   } do
     file = Path.join(folder, "files.json")
@@ -35,7 +35,19 @@ defmodule Orac.Files.MemoryTest do
       log = capture_log(fn -> assert Memory.read(file) == %Memory{} end)
       assert log =~ "Orac cannot read what it remembers of the files of the house"
       assert log =~ file
+      assert File.read!(file <> ".old") == text
     end
+  end
+
+  test "failure: a thing that nobody can read takes away only itself, and the log says so", %{
+    tmp_dir: folder
+  } do
+    file = Path.join(folder, "files.json")
+    things = Map.put(@memory.things, "3", "light.attic_lamp")
+    File.write!(file, @memory |> Map.from_struct() |> Map.put(:things, things) |> Jason.encode!())
+
+    log = capture_log(fn -> assert Memory.read(file) == @memory end)
+    assert log =~ "Orac cannot read 1 of what it remembers of the files of the house. #{file}: "
   end
 
   test "failure: on a disk that takes nothing, Orac goes on, and the log says so", %{

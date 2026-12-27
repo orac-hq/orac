@@ -9,8 +9,6 @@ defmodule Orac.House.Since do
 
   use GenServer, shutdown: Orac.time_to_end()
 
-  require Logger
-
   alias Orac.PrivateFile
 
   @typedoc "The moment of each light and each plug that is on, and of each speaker that Orac has muted."
@@ -51,32 +49,31 @@ defmodule Orac.House.Since do
     {:noreply, %{state | moments: moments}}
   end
 
+  # With no file, nothing was on yet, and nothing was muted.
   defp read(file) do
-    with {:ok, text} <- File.read(file),
-         {:ok, %{} = texts} <- Jason.decode(text),
-         {:ok, moments} <- moments(texts) do
-      moments
-    else
-      # Nothing was on yet, and nothing was muted.
-      {:error, :enoent} ->
-        %{}
-
-      wrong ->
-        Logger.error(
-          "Orac cannot read since when each thing is on, so it takes what Home Assistant says. #{file}: #{inspect(wrong)}"
-        )
-
-        %{}
-    end
+    PrivateFile.read(
+      file,
+      &moments/1,
+      %{},
+      {"the moments since when each thing is on", "it takes what Home Assistant says"}
+    )
   end
 
-  defp moments(texts) do
-    Enum.reduce_while(texts, {:ok, %{}}, fn {entity, text}, {:ok, moments} ->
-      case is_binary(text) and DateTime.from_iso8601(text) do
-        {:ok, moment, _offset} -> {:cont, {:ok, Map.put(moments, entity, moment)}}
-        _no_moment -> {:halt, {:no_moment, entity, text}}
-      end
-    end)
+  # A wrong moment takes away only itself.
+  defp moments(text) do
+    case Jason.decode(text) do
+      {:ok, %{} = entries} ->
+        moments =
+          for {entity, "" <> text} <- entries,
+              {:ok, moment, _offset} <- [DateTime.from_iso8601(text)],
+              into: %{},
+              do: {entity, moment}
+
+        {:ok, moments, map_size(entries) - map_size(moments)}
+
+      _another_text ->
+        :error
+    end
   end
 
   # With a disk that takes nothing, the house still knows the moments until Orac stops.

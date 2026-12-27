@@ -130,23 +130,26 @@ defmodule Orac.Claude.Spending do
     end
   end
 
+  # With no file, nobody has asked Claude yet.
   defp read(state) do
-    with {:ok, text} <- File.read(state.file),
-         {:ok, %{"day" => day, "billionths_of_a_dollar" => sum}}
-         when is_binary(day) and is_integer(sum) and sum >= 0 <- Jason.decode(text),
+    {day, sum} =
+      PrivateFile.read(
+        state.file,
+        &day_and_sum/1,
+        {nil, 0},
+        {"what Claude has cost today", "it counts from 0 again"}
+      )
+
+    %{state | day: day, sum: sum}
+  end
+
+  defp day_and_sum(text) do
+    with {:ok, %{"day" => "" <> day, "billionths_of_a_dollar" => sum}}
+         when is_integer(sum) and sum >= 0 <- Jason.decode(text),
          {:ok, day} <- Date.from_iso8601(day) do
-      %{state | day: day, sum: sum}
+      {:ok, {day, sum}, 0}
     else
-      # Nobody has asked Claude yet.
-      {:error, :enoent} ->
-        state
-
-      wrong ->
-        Logger.error(
-          "Orac cannot read what Claude has cost today, so it counts from 0 again. #{state.file}: #{inspect(wrong)}"
-        )
-
-        state
+      _another_text -> :error
     end
   end
 

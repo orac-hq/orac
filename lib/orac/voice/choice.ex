@@ -276,10 +276,15 @@ defmodule Orac.Voice.Choice do
     %{"services" => services, "orac" => choice.orac, "assistants" => assistants}
   end
 
-  @doc "Reads that again. Until Orac has looked, no service is there."
-  @spec from_map(term()) :: {:ok, t()} | :error
+  @doc """
+  Reads that again, and says how many of its entries it cannot read. Such a one takes away only itself. Until Orac has looked, no service
+  is there.
+  """
+  @spec from_map(term()) :: {:ok, t(), unread :: non_neg_integer()} | :error
   def from_map(%{"services" => %{} = services, "orac" => orac, "assistants" => %{} = assistants})
       when is_list(orac) do
+    entries = map_size(services) + map_size(assistants)
+
     services =
       for {entity, %{"platform" => platform, "languages" => languages}} <- services,
           into: %{},
@@ -290,7 +295,8 @@ defmodule Orac.Voice.Choice do
           into: %{},
           do: {id, %{now: now, before: before, language: language}}
 
-    {:ok, %__MODULE__{services: services, orac: orac, assistants: assistants}}
+    {:ok, %__MODULE__{services: services, orac: orac, assistants: assistants},
+     entries - map_size(services) - map_size(assistants)}
   end
 
   def from_map(_something_else), do: :error

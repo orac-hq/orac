@@ -182,6 +182,7 @@ defmodule Orac.Claude.SpendingTest do
           end)
 
         assert log =~ "[error] Orac cannot read what Claude has cost today"
+        assert File.read!(file <> ".old") == unquote(text)
 
         # The next answer puts it right.
         costs(name, [300])

@@ -155,7 +155,8 @@ defmodule Orac.Voice.SpeechToTextTest do
       File.write!(context.kept, text)
       {server, log} = with_log(fn -> start(context) end)
       assert SpeechToText.languages(server) == []
-      assert log =~ "Orac cannot read which speech-to-text the voice assistants had"
+      assert log =~ "Orac cannot read the voice assistants and their speech-to-text"
+      assert File.read!(context.kept <> ".old") == text
     end
   end
 

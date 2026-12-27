@@ -206,20 +206,19 @@ defmodule Orac.Voice.SpeechToText do
   defp say({level, words}), do: Logger.log(level, words)
 
   defp read(file) do
-    with {:ok, text} <- File.read(file),
-         {:ok, map} <- Jason.decode(text),
-         {:ok, choice} <- Choice.from_map(map) do
-      {choice, map["measures"] == true}
+    PrivateFile.read(
+      file,
+      &known/1,
+      {%Choice{}, false},
+      {"the voice assistants and their speech-to-text", "it asks Home Assistant"}
+    )
+  end
+
+  defp known(text) do
+    with {:ok, map} <- Jason.decode(text), {:ok, choice, unread} <- Choice.from_map(map) do
+      {:ok, {choice, map["measures"] == true}, unread}
     else
-      {:error, :enoent} ->
-        {%Choice{}, false}
-
-      _something_else ->
-        Logger.error(
-          "Orac cannot read which speech-to-text the voice assistants had, so it asks Home Assistant. #{file}"
-        )
-
-        {%Choice{}, false}
+      _another_text -> :error
     end
   end
 
