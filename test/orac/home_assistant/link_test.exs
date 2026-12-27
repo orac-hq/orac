@@ -834,6 +834,13 @@ defmodule Orac.HomeAssistant.LinkTest do
         assert_receive {:home_assistant, :down}
         let_time_pass(:connect)
         assert_receive {:home_assistant, :up}
+
+        # The question with no answer belongs to the old connection. The new one stays.
+        assert_receive {:session, again}
+        let_time_pass(:ping)
+        assert_receive :pinged
+        heard_all(again)
+        refute_received {:home_assistant, :down}
       end)
     end
 
