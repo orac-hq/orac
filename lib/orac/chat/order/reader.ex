@@ -59,7 +59,7 @@ defmodule Orac.Chat.Order.Reader do
   # These name no time that comes, eg "Cancel my alarm".
   @at_once [:cancel, :cancel_all, :stop, :stop_all, :pause, :none]
 
-  # When a person wants it: now, or at the time of an alarm or a timer. A wish beside one is `:never` an order.
+  # When a person wants it: now, or at the time of an alarm or a timer. A wish beside a reminder is `:never` an order.
   @typep at :: :now | :later | :never
 
   # `sets?` is for an alarm or a timer with a time that comes.
@@ -278,11 +278,12 @@ defmodule Orac.Chat.Order.Reader do
   @spec with_later([{[part()], boolean()}]) :: [{[part()], boolean()}]
   defp with_later(sentences) do
     set? = fn {parts, _question?} -> Enum.any?(parts, & &1.sets?) end
-    ever? = Enum.any?(sentences, set?)
+    reminds? = &(&1.sets? and "remind" in &1.words)
+    reminder? = Enum.any?(sentences, fn {parts, _question?} -> Enum.any?(parts, reminds?) end)
 
     {sentences, _before?} =
       Enum.map_reduce(sentences, false, fn {parts, question?} = sentence, before? ->
-        wish? = ever? and Enum.any?(parts, & &1.wish?)
+        wish? = reminder? and Enum.any?(parts, & &1.wish?)
         {count, at} = if wish?, do: {0, :never}, else: {for_now(parts, before?), :later}
         {now, others} = Enum.split(parts, count)
         {{now ++ Enum.map(others, &%{&1 | at: at}), question?}, before? or set?.(sentence)}

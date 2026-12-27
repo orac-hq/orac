@@ -420,6 +420,7 @@ defmodule Orac.Chat.OrderTest do
             "Wake me at seven. Turn the heater on then.",
             "Wake me at seven. Thanks. And turn on the heater.",
             "Change my alarm to eight and turn on the heater",
+            "Wake me at seven, and I want the heater on",
             "Set a timer for ten minutes and then turn on the heater",
             "Set a timer for ten minutes. Then, heater on.",
             "Give the timer ten more minutes and turn on the heater",
@@ -450,6 +451,8 @@ defmodule Orac.Chat.OrderTest do
     } do
       for text <- [
             "Turn on the heater and wake me at seven",
+            "I want the heater on, and wake me at seven",
+            "I need the heater on, and set an alarm for seven",
             "Turn on the heater, then set a timer for ten minutes",
             "Wake me at seven. Turn on the heater.",
             "Set a timer for ten minutes. Heater on, then the lamp.",
