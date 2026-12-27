@@ -124,6 +124,14 @@ defmodule Orac.Files.Server do
   @spec now(GenServer.server()) :: now()
   def now(server \\ __MODULE__), do: ask(server, :now)
 
+  @doc "The files of `now/1` with those that Orac could not write. The house has these all the same."
+  @spec all_files(%{
+          :files => Files.files(),
+          :missing => Files.files(),
+          optional(atom()) => term()
+        }) :: Files.files()
+  def all_files(%{files: files, missing: missing}), do: Map.merge(missing, files)
+
   @doc """
   What other files would say in the same house, eg with a text that nobody has saved yet. This runs in the calling process,
   and nothing changes here.
@@ -285,8 +293,7 @@ defmodule Orac.Files.Server do
   defp its_room(_entity, %{inventory: nil}), do: nil
 
   defp its_room(entity, state) do
-    files = Map.merge(state.missing, state.files)
-    Follow.room_of(files, state.inventory, state.memory || %Memory{}, entity)
+    Follow.room_of(all_files(state), state.inventory, state.memory || %Memory{}, entity)
   end
 
   defp voice(%{inventory: nil}), do: nil
@@ -391,7 +398,8 @@ defmodule Orac.Files.Server do
           into: %{},
           do: {path, text}
 
-    remembered = Follow.remember(Map.merge(missing, files), inventory, memory, done)
+    all = all_files(%{files: files, missing: missing})
+    remembered = Follow.remember(all, inventory, memory, done)
     if remembered != memory, do: Memory.write(remembered, state.memory_file)
 
     changed? = {files, missing} != {before, state.missing}
@@ -412,7 +420,7 @@ defmodule Orac.Files.Server do
 
   # What the files say now. A process that starts again tells it too, because nobody knows what the one before it said.
   defp read(state) do
-    {houses, mistakes} = state.missing |> Map.merge(state.files) |> read(state)
+    {houses, mistakes} = state |> all_files() |> read(state)
     for mistake <- mistakes -- state.mistakes, do: Logger.warning(Mistake.message(mistake))
 
     if houses != state.houses, do: tell(state.topic, {:files, houses})
@@ -442,10 +450,8 @@ defmodule Orac.Files.Server do
        when memory == nil or inventory == nil,
        do: []
 
-  defp new_things(state) do
-    files = Map.merge(state.missing, state.files)
-    Follow.new_things(files, state.inventory, state.memory)
-  end
+  defp new_things(state),
+    do: Follow.new_things(all_files(state), state.inventory, state.memory)
 
   defp rooms(nil), do: nil
 

@@ -103,7 +103,7 @@ defmodule Orac.SetUp do
 
     case Enum.find(rooms, &(&1.id == id)) do
       nil ->
-        if id == Follow.house(all_files(now)).id,
+        if id == Follow.house(Server.all_files(now)).id,
           do: for_the_house(entities, now, files, & &1),
           else: {:error, :changed}
 
@@ -114,7 +114,7 @@ defmodule Orac.SetUp do
 
   # `area` counts for a room that has none in Home Assistant yet.
   defp in_a_room(room, area, entities, now, files, ask) do
-    change = Follow.to_room(all_files(now), now.inventory, now.memory, entities, room)
+    change = Follow.to_room(Server.all_files(now), now.inventory, now.memory, entities, room)
 
     case Server.move(files, %{change | area: change.area || area}, ask) do
       {:ok, nil} -> {:error, :changed}
@@ -125,7 +125,7 @@ defmodule Orac.SetUp do
 
   # Home Assistant has no area for these, so only their files say it.
   defp for_the_house(entities, now, files, change) do
-    there = all_files(now)
+    there = Server.all_files(now)
 
     case Follow.for_the_house(there, now.inventory, now.memory, entities) do
       # When nobody can read one of the files, Orac makes none.
@@ -181,7 +181,7 @@ defmodule Orac.SetUp do
 
   # `sources` has the files that are there, and `new` has those that Orac would write next by itself.
   defp with_their_files(now) do
-    there = all_files(now)
+    there = Server.all_files(now)
     {sources, _misplaced, _mistakes} = Source.all(there)
     no_file? = Enum.any?(now.waiting, &(&1.what? and &1.room != nil and &1.id == nil))
     new = if no_file?, do: Follow.steps(there, now.inventory, now.memory), else: []
@@ -237,7 +237,4 @@ defmodule Orac.SetUp do
   defp write(steps, files) do
     with {:error, reason} <- Server.write(files, steps), do: {:error, Step.trouble(reason)}
   end
-
-  # The house has a file that Orac could not write all the same.
-  defp all_files(now), do: Map.merge(now.missing, now.files)
 end

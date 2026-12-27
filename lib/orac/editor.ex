@@ -130,7 +130,7 @@ defmodule Orac.Editor do
   @spec wrong?(GenServer.server()) :: boolean()
   def wrong?(files \\ Server), do: Server.mistakes(files) != []
 
-  defp overview(now), do: Overview.new(all_files(now), now.houses, now.mistakes, now.names)
+  defp overview(now), do: Overview.new(Server.all_files(now), now.houses, now.mistakes, now.names)
 
   # Before Home Assistant has said what it has, nobody knows.
   defp differences(%{inventory: nil}, _overview), do: []
@@ -139,7 +139,7 @@ defmodule Orac.Editor do
     names = for place <- places, one <- [place | place.things], into: %{}, do: {one.id, one.name}
 
     # A file of another house has no name here.
-    for one <- Follow.differences(all_files(now), now.inventory, now.memory),
+    for one <- Follow.differences(Server.all_files(now), now.inventory, now.memory),
         name = names[one.id] do
       %{
         path: one.path,
@@ -149,9 +149,6 @@ defmodule Orac.Editor do
       }
     end
   end
-
-  # The house has a file that Orac could not write all the same.
-  defp all_files(now), do: Map.merge(now.missing, now.files)
 
   @doc "Sends the calling process `:files_changed` each time something of `all/0` or a text is new."
   @spec subscribe(GenServer.name()) :: :ok | {:error, term()}
@@ -237,7 +234,7 @@ defmodule Orac.Editor do
 
     with %{houses: [%{rooms: rooms} | _others], inventory: %{} = inventory} <- now,
          %{} = room <- Enum.find(rooms, &(&1.id == id)),
-         %{} = camera <- Follow.new_camera(all_files(now), inventory, now.memory, room) do
+         %{} = camera <- Follow.new_camera(Server.all_files(now), inventory, now.memory, room) do
       {camera.name, Example.camera(camera.entities)}
     else
       _nobody_knows_or_none -> nil
@@ -248,7 +245,7 @@ defmodule Orac.Editor do
     now = Server.now(files)
 
     case now.houses do
-      [house | _others] -> Example.text(what, all_files(now), house)
+      [house | _others] -> Example.text(what, Server.all_files(now), house)
       [] -> nil
     end
   end
@@ -277,7 +274,7 @@ defmodule Orac.Editor do
 
   def check(path, text, files, house, ask) when is_binary(path) do
     now = Server.now(files)
-    there = all_files(now)
+    there = Server.all_files(now)
 
     changed =
       if text,
@@ -289,7 +286,7 @@ defmodule Orac.Editor do
 
   def check(new, text, files, house, ask) do
     now = Server.now(files)
-    there = all_files(now)
+    there = Server.all_files(now)
 
     with {:ok, path} <- new_path(new, now),
          :ok <- if(is_map_key(there, path), do: {:error, :exists}, else: :ok) do
@@ -369,7 +366,7 @@ defmodule Orac.Editor do
 
   # A panel stands beside the file of its thing. One for a room or a house has the name of its folder.
   defp new_path({:panel, id}, now) do
-    {sources, _misplaced, _mistakes} = Source.all(all_files(now))
+    {sources, _misplaced, _mistakes} = Source.all(Server.all_files(now))
     thing = Enum.find(sources, &(&1.id == id and &1.kind in [:device, :activity]))
 
     if thing do
@@ -381,7 +378,7 @@ defmodule Orac.Editor do
   end
 
   defp new_path({kind, place, name}, now) when kind in [:group, :activity, :camera] do
-    {sources, misplaced, _mistakes} = Source.all(all_files(now))
+    {sources, misplaced, _mistakes} = Source.all(Server.all_files(now))
 
     things =
       for %{kind: kind, id: id} <- sources ++ misplaced, kind in [:device, :activity], do: id
@@ -463,7 +460,7 @@ defmodule Orac.Editor do
   @spec comes_back?(path :: String.t(), GenServer.server()) :: boolean()
   def comes_back?(path, files \\ Server) do
     now = Server.now(files)
-    there = all_files(now)
+    there = Server.all_files(now)
 
     now.follows? and now.inventory != nil and
       new_devices(Map.delete(there, path), now) -- new_devices(there, now) != []
@@ -504,13 +501,13 @@ defmodule Orac.Editor do
   def settle(_nobody_with_that_right, _path, _room, _files, _ask), do: {:error, :not_allowed}
 
   defp move_file(now, path, files) do
-    steps = Follow.to_its_area(all_files(now), now.inventory, now.memory, path)
+    steps = Follow.to_its_area(Server.all_files(now), now.inventory, now.memory, path)
     [{:move, ^path, there} | _its_panel] = steps
     with :ok <- write(steps, files), do: {:ok, there}
   end
 
   defp move_thing(%{houses: [house | _others]} = now, path, room, files, ask) do
-    change = Follow.to_its_file(all_files(now), now.inventory, now.memory, path)
+    change = Follow.to_its_file(Server.all_files(now), now.inventory, now.memory, path)
     area = change.area || Areas.new(Enum.find(house.rooms, &(&1.id == room)))
 
     case Server.move(files, %{change | area: area}, ask) do
