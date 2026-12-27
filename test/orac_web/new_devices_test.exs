@@ -126,6 +126,11 @@ defmodule OracWeb.NewDevicesTest do
       assert waiting |> NewDevices.start(@bare) |> shows() == "Where is apple TV?"
     end
 
+    test "success: of things that belong together, a number in a name goes by its size" do
+      waiting = for name <- ["Lamp 10", "Lamp 9"], do: thing(name, :light)
+      assert ["Lamp 9", "Lamp 10"] == for(one <- NewDevices.in_order(waiting), do: one.full_name)
+    end
+
     test "success: a thing first gets its room, and then a person says what it is" do
       plug = thing("Fan", :plug)
       run = NewDevices.start([plug], @bare)

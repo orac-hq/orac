@@ -695,6 +695,28 @@ defmodule Orac.FilesTest do
                ~w(Lights A B Plug Robot TV Speaker)
     end
 
+    test "success: a number in a name goes by its size, among the rooms and in a room" do
+      files = %{
+        "home/bay-10/bay-10.room" => "",
+        "home/bay-9/lamp-10.device" => "type: light\nentity: light.a\n",
+        "home/bay-9/lamp-9.device" => "type: light\nentity: light.b\n",
+        "home/bay-9/tv.device" => "type: tv\nentity: media_player.c\n",
+        "home/bay-9/activities/channel-10.activity" => "remote: tv\nstart:\n  - tv: On\n",
+        "home/bay-9/activities/channel-9.activity" => "remote: tv\nstart:\n  - tv: On\n"
+      }
+
+      %{messages: messages, things: things} = read(files)
+      assert messages == []
+      names = fn things -> Enum.map(things, & &1.name) end
+      bay = things["home/bay-9"]
+
+      assert [names.(things["home"].rooms), names.(bay.devices), names.(bay.activities)] == [
+               ["Bay 9", "Bay 10"],
+               ["Lights", "Lamp 9", "Lamp 10", "TV"],
+               ["Channel 9", "Channel 10", "Watch TV"]
+             ]
+    end
+
     test "success: a room can say its own order", %{things: things} do
       assert things["home/tv-room"].rows == [
                for(

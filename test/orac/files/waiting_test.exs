@@ -45,6 +45,11 @@ defmodule Orac.Files.WaitingTest do
     assert Enum.uniq(for one <- all, do: {one.id, one.room}) == [{nil, nil}]
   end
 
+  test "success: a number in a name goes by its size" do
+    things = for number <- [10, 9], do: thing("light.#{number}", "Lamp #{number}", nil)
+    assert places(%{}, things) == [{nil, "Lamp 9"}, {nil, "Lamp 10"}]
+  end
+
   test "success: in a room, a plug or a switch waits until its file says what it is" do
     files = %{
       "home/loft/fan.device" => "entity: switch.fan\n",

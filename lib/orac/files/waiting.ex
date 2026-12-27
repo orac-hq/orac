@@ -53,7 +53,9 @@ defmodule Orac.Files.Waiting do
 
     (with_no_file(new) ++ with_a_file(places, names))
     |> Enum.reject(&(&1.room in hidden))
-    |> Enum.sort_by(&{Map.get(order, &1.room, map_size(order)), Word.plain(&1.name), &1.entity})
+    |> Enum.sort_by(
+      &{Map.get(order, &1.room, map_size(order)), Word.in_order(&1.name), &1.entity}
+    )
   end
 
   # A thing in a room gets its file soon. When its type is known, nobody has to say anything about it.

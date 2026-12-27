@@ -98,12 +98,12 @@ defmodule Orac.Files.Place do
   def build(house, rooms, devices, activities) do
     house = fill(house, devices, activities)
     standard = [tiles(ids(house.devices) ++ ids(house.activities))]
-    %{house | rooms: Enum.sort_by(rooms, &Word.plain(&1.name)), standard: standard}
+    %{house | rooms: Enum.sort_by(rooms, &Word.in_order(&1.name)), standard: standard}
   end
 
   defp fill(place, devices, activities) do
-    devices = Enum.sort_by(devices, &{order(&1), Word.plain(&1.name)})
-    activities = Enum.sort_by(activities, &Word.plain(&1.name))
+    devices = Enum.sort_by(devices, &{order(&1), Word.in_order(&1.name)})
+    activities = Enum.sort_by(activities, &Word.in_order(&1.name))
     lights = Enum.find(ids(devices), &(&1 == Word.lights(place.id)))
     %{place | devices: devices, activities: activities, lights: lights}
   end

@@ -19,6 +19,9 @@ defmodule Orac.Files.Word do
   @lights "lights"
   @kept [@off, @lights]
 
+  # How many digits each number has in `in_order/1`, with zeros in front of it. A longer one stays as it is.
+  @digits 20
+
   @doc "The word as Orac compares it, eg `\"hdmi 1\"` for `\"HDMI  1\"`."
   @spec plain(String.t()) :: String.t()
   def plain(word) do
@@ -27,6 +30,16 @@ defmodule Orac.Files.Word do
     |> String.replace("’", "'")
     |> String.replace(~r/\s+/u, " ")
     |> String.trim()
+  end
+
+  @doc """
+  What puts names in the order in which a person looks for them, eg `Enum.sort_by(names, &Word.in_order/1)`. They go by their
+  letters, and a number in them goes by its size. So `Lamp 2` comes before `Lamp 10`.
+  """
+  @spec in_order(String.t()) :: {String.t(), plain :: String.t()}
+  def in_order(name) do
+    plain = plain(name)
+    {String.replace(plain, ~r/[0-9]+/, &String.pad_leading(&1, @digits, "0")), plain}
   end
 
   @doc """

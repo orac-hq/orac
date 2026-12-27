@@ -102,7 +102,7 @@ defmodule OracWeb.NewDevices do
   @spec in_order([Waiting.t()]) :: [Waiting.t()]
   def in_order(waiting) do
     Enum.sort_by(waiting, fn %{kind: kind, full_name: name, entity: entity} ->
-      {Enum.find_index(@order, &(kind in &1)), Word.plain(name), entity}
+      {Enum.find_index(@order, &(kind in &1)), Word.in_order(name), entity}
     end)
   end
 

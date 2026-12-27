@@ -8,6 +8,19 @@ defmodule Orac.Files.WordTest do
     assert Word.plain("Anna’s Lamp") == "anna's lamp"
   end
 
+  test "success: names are in the order of their letters, and a number goes by its size" do
+    names = ["Lamp 10", "Porch", "10th Lamp", "lamp 2", "Lamp 1", "2nd Lamp", "Lamp", "Lamp 01"]
+
+    assert Enum.sort_by(names, &Word.in_order/1) ==
+             ["2nd Lamp", "10th Lamp", "Lamp", "Lamp 01", "Lamp 1", "lamp 2", "Lamp 10", "Porch"]
+  end
+
+  # So the pages of a house stay as they are, unless two of its names have a number at the same place.
+  test "invariant: one number alone moves no name" do
+    names = ["TVs", "TV2", "TV Corner", "TV: Attic", "TV", "TV-Box", "4 Lamps", "Lamps"]
+    assert Enum.sort_by(names, &Word.in_order/1) == Enum.sort_by(names, &Word.plain/1)
+  end
+
   test "success: a name in a path has small letters and lines between the words" do
     assert Word.slug("Guest Room") == "guest-room"
     assert Word.slug("guest_room ") == "guest-room"
