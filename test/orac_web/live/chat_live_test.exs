@@ -29,6 +29,13 @@ defmodule OracWeb.ChatLiveTest do
     refute has_element?(page, "#lines > .lamps")
   end
 
+  # A person says "Louder", and means the room of this page.
+  test "success: Claude hears which room the page has open", %{page: page} do
+    say(page, "Louder")
+    assert [%{content: [%{text: house}, _words]}] = asked().request.messages
+    assert house =~ "The page of The Den is open."
+  end
+
   test "invariant: a person talks to Orac, and the page never says Claude", %{page: page} do
     assert has_element?(page, "h1", "Talk to Orac")
     refute render(page) =~ "Claude"
