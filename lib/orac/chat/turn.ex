@@ -412,25 +412,32 @@ defmodule Orac.Chat.Turn do
 
   @doc """
   The person said no to these calls, or gave no answer. That counts also for what waits for the same answer, eg the lamps of a room that
-  has to stay on (`Orac.Chat.Call.holds_back?/2`).
+  has to stay on (`Orac.Chat.Call.holds_back?/2`). Claude hears that nobody has asked about these.
   """
   @spec refuse(t(), [Call.t()], :said_no | :no_answer, now :: NaiveDateTime.t()) :: t()
   def refuse(turn, calls, why, now) do
-    held_back? = fn call -> Enum.any?(calls, &Call.holds_back?(&1, call)) end
-    {held_back, others} = Enum.split_with(turn.calls, held_back?)
-    results(%{turn | calls: others}, calls ++ held_back, why, now)
+    turn = results(turn, calls, why, now)
+    {held_back, others} = Enum.split_with(turn.calls, &refused(turn, &1))
+
+    for call <- held_back, reduce: %{turn | calls: others} do
+      turn -> result(turn, call, refused(turn, call), now)
+    end
   end
 
   @doc """
   The end that this call has already, or `nil`. In the same message, nobody asks again after a no, also when Claude calls for the lamps of
   the room only after it.
   """
-  @spec refused(t(), Call.t()) :: :said_no | :no_answer | nil
+  @spec refused(t(), Call.t()) :: Prompt.outcome() | nil
   def refused(turn, call) do
-    Enum.find_value(turn.heard ++ turn.did, fn {first, why} ->
-      if no?(why) and Call.holds_back?(first, call), do: why
+    Enum.find_value(turn.heard ++ turn.did, fn {first, outcome} ->
+      if no?(outcome) and Call.holds_back?(first, call), do: held_back(first, outcome)
     end)
   end
+
+  # Nobody has asked about the first one either, when another no has held it back.
+  defp held_back(_first, {:held_back, _asked, _why} = outcome), do: outcome
+  defp held_back(first, why), do: {:held_back, first, why}
 
   @doc """
   The calls that have got a no, or no answer, and for which the next message can still be about it. After "Thanks", Claude can call for a
@@ -444,7 +451,8 @@ defmodule Orac.Chat.Turn do
     if Enum.any?(others, &moves?/1), do: calls, else: calls ++ turn.said_no
   end
 
-  defp no?(why), do: why in [:said_no, :no_answer]
+  defp no?({:held_back, _asked, _why}), do: true
+  defp no?(outcome), do: outcome in [:said_no, :no_answer]
   defp moves?({%{act: act}, _outcome}), do: act in [:push, :press]
 
   @doc """

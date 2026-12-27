@@ -109,7 +109,7 @@ defmodule Orac.Chat.Aloud do
         sentence(fact, for(%{name: name} <- same, do: name))
       end)
 
-    after_no(for({call, :said_no} <- did, do: call), rooms) ++
+    after_no(for({call, outcome} <- did, said_no?(outcome), do: call), rooms) ++
       shared ++
       on_the_list(did) ++
       of_timers_and_alarms(did, &(not which?(&1)))
@@ -153,6 +153,10 @@ defmodule Orac.Chat.Aloud do
 
     listed ++ not_known
   end
+
+  # The lamps of a room that stays on are in it too.
+  defp said_no?({:held_back, _asked, why}), do: said_no?(why)
+  defp said_no?(outcome), do: outcome == :said_no
 
   # One question brought them all.
   defp after_no([], _rooms), do: []

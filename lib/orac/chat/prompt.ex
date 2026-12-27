@@ -45,6 +45,8 @@ defmodule Orac.Chat.Prompt do
     alarms.
   - The person was asked, and nothing went out: they said no, they did not answer, it went off meanwhile, or they
     wrote or said something new.
+  - `{:held_back, asked, why}`: nobody was asked about this one. The person was asked about another push, eg for the whole room, and what
+    they said there counts for this one too (`Orac.Chat.Call.holds_back?/2`).
   """
   @type outcome ::
           {:rooms, [Room.t()]}
@@ -63,6 +65,7 @@ defmodule Orac.Chat.Prompt do
           | {:limit, :volume_up | :all | :search | :things | :timers, pos_integer()}
           | :said_no
           | :no_answer
+          | {:held_back, asked :: Call.t(), :said_no | :no_answer}
           | :went_off
           | :new_message
           | :stopped
@@ -1378,10 +1381,17 @@ defmodule Orac.Chat.Prompt do
   defp words(:no_answer),
     do: "The person did not answer, so nothing went out. Leave it as it is."
 
+  defp words({:held_back, %{tile: %{id: id}}, why}),
+    do:
+      "The person #{answer_to(why)} #{id}, and that counts for this too, so nothing went out. Leave it as it is."
+
   defp words(:stopped), do: "The person stopped you before this was done."
 
   defp words(:went_off),
     do: "It went off by itself before the person answered. So nothing went out."
+
+  defp answer_to(:said_no), do: "said no to"
+  defp answer_to(:no_answer), do: "did not answer the question about"
 
   defp ending(:all), do: ""
   defp ending(:silence), do: " The app heard nothing about the others."

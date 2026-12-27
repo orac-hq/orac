@@ -133,6 +133,8 @@ defmodule Orac.TalkAboutThingsTest do
     @each_light press("home", "home/lights", ["power_off"])
     @all_of_it [@lamp, @room_off, @throw, @lights_out, @each_light]
     @may_i "Turn off The Shed?"
+    @asked ", so nothing went out. Leave it as it is."
+    @held_back "home/the-shed/off, and that counts for this too" <> @asked
 
     # Claude calls for all of it a second time after the no.
     for words <- [
@@ -229,10 +231,23 @@ defmodule Orac.TalkAboutThingsTest do
     test "invariant: a question that nobody answers in a minute is a no too", context do
       writes(context, "Turn everything off in here", [@all_of_it], @shed)
       let_pass(to_string(context.test), 60_000)
-      came = for %{content: words} <- results(asked()), uniq: true, do: words
-      assert came == ["The person did not answer, so nothing went out. Leave it as it is."]
+      nobody = "The person did not answer"
+      assert ends(asked()) == [nobody <> " the question about #{@held_back}", nobody <> @asked]
       assert sent() == []
     end
+
+    # Else Claude says that Orac has asked for each of them.
+    test "failure: Claude hears that the no was for the room, and that nobody asked for the rest",
+         context do
+      writes(context, "Turn everything off in here", [@all_of_it], @shed)
+      came = touches(context, :no, [@all_of_it])
+      no = "The person said no"
+      [first, second] = for request <- Enum.take(came.requests, -2), do: ends(%{request: request})
+      assert first == [no <> " to #{@held_back}", no <> @asked]
+      assert second == [no <> " to #{@held_back}"]
+    end
+
+    defp ends(claude), do: for(%{content: words} <- results(claude), uniq: true, do: words)
 
     # Somebody has turned the TV off by hand meanwhile.
     test "success: when the room goes off by itself, the rest goes off too", context do
