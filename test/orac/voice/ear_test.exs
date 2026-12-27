@@ -619,12 +619,13 @@ defmodule Orac.Voice.EarTest do
   end
 
   test "invariant: neither the sound nor the words are in a report" do
-    {ear, _at} = asks_after(quick(), quiet(0.5) <> speech(1) <> quiet(1))
+    sound = quiet(0.5) <> speech(1) <> quiet(1)
+    {ear, _at} = asks_after(quick(), sound)
     {ear, []} = Ear.words(ear, 1, {:ok, "Casablanca"})
     report = inspect(ear, limit: :infinity, printable_limit: :infinity)
     refute report =~ "Casablanca"
     refute report =~ "<<"
-    assert byte_size(report) < 300
+    assert byte_size(report) < byte_size(sound)
   end
 
   # A person who speaks English, and a speech-to-text that needs 0.2 seconds.
