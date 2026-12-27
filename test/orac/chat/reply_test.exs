@@ -18,7 +18,9 @@ defmodule Orac.Chat.ReplyTest do
           "Go on, then.",
           "Go ahead, Orac.",
           "Yes, turn it off.",
-          "Turn them off, please."
+          "Turn them off, please.",
+          "Yes ❤️",
+          "OK 👍🏽"
         ],
         do: assert({text, read(text, :off)} == {text, :yes})
   end

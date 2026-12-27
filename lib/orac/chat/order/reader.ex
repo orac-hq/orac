@@ -39,7 +39,7 @@ defmodule Orac.Chat.Order.Reader do
              ~w(leave keep wait forget off stop cancel nothing except without only before after while add put take remove delete
                 cross clear empty turn switch set start play wake remind)
 
-  @free "(?!(?:#{Enum.join(@changes, "|")})\\b)[\\p{L}\\p{N},-]+"
+  @free "(?!(?:#{Enum.join(@changes, "|")})\\b)[\\p{L}\\p{M}\\p{N},-]+"
   @list "(?:(?:the|my|our) )?(?:(?:shopping|grocery) )?list"
   @added "(?:add|put) (?<add>(?:#{@free} )+?)(?:on|onto|to)"
   @taken_off "(?:take|remove|delete|cross) (?<off>(?:#{@free} )+?)(?:off|from)"

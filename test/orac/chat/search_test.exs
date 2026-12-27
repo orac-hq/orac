@@ -226,6 +226,7 @@ defmodule Orac.Chat.SearchTest do
              "Natural History Museum"},
             {"https://www.theguardian.com/a", "The late nights of London | The Guardian",
              "The Guardian"},
+            {"https://www.sainsburys.co.uk/a", "Opening times | Sainsbury's", "Sainsbury's"},
             {"https://en.wikipedia.org/wiki/Museum", "Museum - Wikipedia", "Wikipedia"},
             {"https://www.bbc.co.uk/news/1", "Museums open late", "BBC"},
             {"https://www.timeout.com/london", "10 things to do", "Timeout"},

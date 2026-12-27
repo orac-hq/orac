@@ -41,6 +41,7 @@ defmodule Orac.Voice.WakeWordsTest do
     for {words, aloud} <- [
           {"Alexa, heater on.", "the voice assistant, heater on."},
           {"Alexa lights off", "the voice assistant lights off"},
+          {"Alexa, पंखा on.", "the voice assistant, पंखा on."},
           {"Siri: all the kitchen lights up!", "Apple's assistant: all the kitchen lights up!"},
           {"Alexa - blinds down, and so on.", "the voice assistant - blinds down, and so on."}
         ],

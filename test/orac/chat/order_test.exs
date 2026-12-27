@@ -67,6 +67,17 @@ defmodule Orac.Chat.OrderTest do
     "home/The Hut/fan.device" => "name: Fan 1\ntype: switch\nentity: switch.fan"
   }
 
+  # In some scripts, a vowel is a sign beside its letter, eg in these words for a fan and for a pump.
+  @vowel_signs %{
+    "home/The Hut/fan.device" => "name: पंखा\ntype: switch\nentity: switch.fan",
+    "home/The Hut/pump.device" => "name: ปั๊มน้ำ\ntype: switch\nentity: switch.pump",
+    "home/The Hut/clock.device" => "name: घड़ी\ntype: switch\nentity: switch.clock"
+  }
+
+  @picture %{
+    "home/The Hut/sun.device" => "name: ☀️ Sun Lamp\ntype: switch\nentity: switch.sun"
+  }
+
   @heater ["Fan Heater", "heater", "switch"]
 
   setup_all do
@@ -155,6 +166,26 @@ defmodule Orac.Chat.OrderTest do
             {"Turn off plug four at one", "Plug 1", false}
           ],
           do: assert({text, name, Order.names?(text, [name, "switch"])} == {text, name, named?})
+    end
+
+    test "success: a name can be in a script with vowel signs" do
+      rooms = rooms(@vowel_signs, "off")
+
+      for {text, things} <- [
+            {"Turn on the पंखा", ["hut/fan"]},
+            {"Turn the ปั๊มน้ำ on in the hut", ["hut/pump"]},
+            {"Turn on the पंखा and the ปั๊มน้ำ", ["hut/fan", "hut/pump"]},
+            # Unicode has two ways to write the letter in the middle.
+            {"Turn on the घड\u{93C}ी", ["hut/clock"]},
+            {"Turn on the घ\u{95C}ी", ["hut/clock"]},
+            {"Turn on the पंख", []}
+          ],
+          do: assert({text, starts(text, rooms)} == {text, things})
+    end
+
+    test "success: nobody has to say the picture in a name" do
+      assert starts("Turn on the sun lamp", rooms(@picture, "off")) == ["hut/sun"]
+      assert Order.names?("Turn off the sun lamp", ["☀️ Sun Lamp", "switch"])
     end
 
     # One key turns a lamp on and off, and what it does hangs on the lamp.
@@ -872,6 +903,7 @@ defmodule Orac.Chat.OrderTest do
       for {text, thing, goes?} <- [
             {"Add milk to the shopping list", "milk", true},
             {"Add milk to the shopping list", "Milk", true},
+            {"Add धनिया to the shopping list", "धनिया", true},
             {"Add milk to the shopping list", "bread", false},
             {"Add milk to the shopping list", "milk for http://a.example", false},
             {"Can you put milk and six eggs on our list?", "6 eggs", true},

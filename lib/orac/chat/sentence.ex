@@ -1,6 +1,8 @@
 defmodule Orac.Chat.Sentence do
   @moduledoc "How a sentence for the ear is put together, and how one of a person is taken apart."
 
+  alias Orac.Files.Word
+
   # No speech-to-text knows the name of Orac, so it writes a word that sounds like it. These mean nothing else, eg "Orak", "Aurack",
   # "Urek" or "Alrak".
   @by_sound "(?:o|ou|au|a|u)r+(?:(?:a|o|ua|ae)(?:c|k|ck|q|g|ch|x|ct)|e[ckg]|a[dt])|[au]l(?:a|ra|ar)(?:c|k|ck|g|ch)|lorac"
@@ -99,9 +101,13 @@ defmodule Orac.Chat.Sentence do
   def in_a_row([one, another], word), do: "#{one}, #{word} #{another}"
   def in_a_row([one | others], word), do: "#{one}, #{in_a_row(others, word)}"
 
-  @doc "The same in small letters. `\"don't\"` is one word there, with each kind of apostrophe."
+  @doc """
+  The same in small letters. `"don't"` is one word there, with each kind of apostrophe. A letter that Unicode can write in two ways, eg
+  `"é"`, is always the same there.
+  """
   @spec plain(String.t()) :: String.t()
-  def plain(text), do: text |> String.downcase() |> String.replace(["'", "’"], "")
+  def plain(text),
+    do: text |> String.normalize(:nfc) |> String.downcase() |> String.replace(["'", "’"], "")
 
   @doc """
   The same as `plain/1`, with one form of each word that has several: `"I do not"` and `"I don't"` are both `"i dont"`, and `"till"` is
@@ -118,9 +124,12 @@ defmodule Orac.Chat.Sentence do
   @spec can_you() :: [String.t(), ...]
   def can_you, do: for(can <- @can, do: can <> " you")
 
-  @doc "The words of a text, eg `[\"dont\", \"wake\", \"me\"]`."
+  @doc """
+  The words of a text, eg `["dont", "wake", "me"]`. What a word is, `Orac.Files.Word.slug/1` says. So a vowel sign of Hindi or Thai is a
+  part of its word, and a picture is none.
+  """
   @spec words(String.t()) :: [String.t()]
-  def words(text), do: text |> plain() |> String.split(~r/[^\p{L}\p{N}]+/u, trim: true)
+  def words(text), do: text |> plain() |> Word.slug() |> String.split("-", trim: true)
 
   @doc """
   Whether a text has a word from one of these things that `known` does not have. So `"How long does spinach keep?"` has one from
@@ -135,7 +144,7 @@ defmodule Orac.Chat.Sentence do
   # With no ending, so "tomatoes" and "tomato" are the same.
   defp telling_words(text) do
     for word <- words(text),
-        word =~ ~r/\A\p{L}{3,}\z/u and word not in @small_words,
+        word =~ ~r/\A[\p{L}\p{M}]{3,}\z/u and word not in @small_words,
         uniq: true,
         do: String.replace(word, ~r/(?<=\p{L}{3})[eisy]+\z/u, "")
   end

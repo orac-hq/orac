@@ -225,7 +225,7 @@ defmodule Orac.Chat.Order.Words do
   def sentences(text) do
     for sentence <- text |> with_one_look() |> String.split(~r/(?<=[.!?;…])\s+|\n/u),
         words =
-          ~r/\d+:\d+|[\p{L}\p{N}]+|[^\s\p{L}\p{N}.!?;…]/u
+          ~r/\d+:\d+|(?:\p{L}\p{M}*|\p{N})+|[^\s\p{L}\p{N}.!?;…]/u
           |> Regex.scan(sentence)
           |> List.flatten(),
         words != [],
@@ -236,14 +236,14 @@ defmodule Orac.Chat.Order.Words do
   # "seven a.m.", "twenty-five", "10-minute" and "an hour and a half" are each one thing, with a mark or an "and" in it.
   defp with_one_look(text) do
     text
-    |> String.replace(~r/(?<![\p{L}\p{N}])['’]/u, "\"")
-    |> String.replace(~r/(?<=\p{L})['’]s(?=\s+(?:on|off|up|down)\b)/iu, " is")
+    |> String.replace(~r/(?<![\p{L}\p{M}\p{N}])['’]/u, "\"")
+    |> String.replace(~r/(?<=[\p{L}\p{M}])['’]s(?=\s+(?:on|off|up|down)\b)/iu, " is")
     |> String.replace(~r/(?<=day|tomorrow|tonight)['’]s\b/iu, "")
     |> Sentence.plain()
     |> String.replace(~r/\b([ap])\.m\b\.?/, "\\1m")
     |> String.replace(~r/(?<=\d)\s*([ap])(?:\.m\b\.?|m\b)/, " \\1m")
     |> String.replace(~r/\b0?(\d{1,2})[.:](\d\d)\b/, "\\1:\\2")
-    |> String.replace(~r/(?<=[\p{L}\d])-(?=\p{L})/u, " ")
+    |> String.replace(~r/(?<=[\p{L}\p{M}\d])-(?=\p{L})/u, " ")
     |> String.replace(" and a half", " ½")
   end
 end

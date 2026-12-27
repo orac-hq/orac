@@ -24,7 +24,9 @@ defmodule Orac.Chat.SentenceTest do
             {"Strawberry", "ARE STRAWBERRIES IN SEASON"},
             {"Batteries (AA)", "Which battery lasts longest?"},
             {"Tea bags", "How much caffeine is in tea?"},
-            {"Milch für die Katze", "Wie lange hält Milch?"}
+            {"Milch für die Katze", "Wie lange hält Milch?"},
+            {"धनिया पत्ता", "How long does धनिया keep?"},
+            {"น้ำปลา", "Is น้ำปลา a sauce?"}
           ] do
         assert {thing, Sentence.word_from?(text, ["Bread", thing], "")} == {thing, true}
         assert {thing, Sentence.word_from?(text, ["Bread"], "")} == {thing, false}

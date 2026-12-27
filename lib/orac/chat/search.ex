@@ -12,7 +12,7 @@ defmodule Orac.Chat.Search do
 
   require Logger
 
-  alias Orac.Chat.{Call, Prompt}
+  alias Orac.Chat.{Call, Prompt, Sentence}
   alias Orac.Claude
   alias Orac.Claude.Model
 
@@ -221,7 +221,7 @@ defmodule Orac.Chat.Search do
   end
 
   defp is?(part, word) do
-    words = part |> String.downcase() |> String.split(~r/[^\p{L}\p{N}]+/u, trim: true)
+    words = Sentence.words(part)
 
     length(words) < 5 and
       (word in words or Enum.join(words) == word or Enum.map_join(words, &String.first/1) == word)

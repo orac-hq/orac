@@ -46,6 +46,7 @@ defmodule Orac.Voice.WakeWords do
   # An order can have no verb, eg "lights off" at the end of a sentence.
   defp order?(words) do
     Order.begins?(words, @their_orders) or
-      words =~ ~r/\A(?:[\p{L}\p{N}'’-]+\s+){1,5}(?:on|off|up|down)\s*(?:[^\p{L}\p{N}\s]|\z)/iu
+      words =~
+        ~r/\A(?:[\p{L}\p{M}\p{N}'’-]+\s+){1,5}(?:on|off|up|down)\s*(?:[^\p{L}\p{N}\s]|\z)/iu
   end
 end
