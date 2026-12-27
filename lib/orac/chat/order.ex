@@ -171,7 +171,7 @@ defmodule Orac.Chat.Order do
   @beside "(?:(?:please|thanks|thank you|and|then|now|first|just|actually|lets|so|but|also|yes|yeah|ok|okay|oh|well|hey|too|again|" <>
             "as well) )*+"
   @wish "(?:(?:i|we) (?:want|need|would like|would love)|(?:id|wed) (?:like|love))(?: you)? to"
-  @before_a_verb "#{@beside}(?:(?:(?:can|could|will|would) you|#{@wish}) )?#{@beside}"
+  @before_a_verb "#{@beside}(?:(?:#{Enum.join(Sentence.can_you(), "|")}|#{@wish}) )?#{@beside}"
   @an_order ~r/^#{@before_a_verb}(?:#{@verbs})\b/
 
   # With one of these, a person asks something. "Do it later", "Have it ring later" and "How about half an hour later?" are wishes.
@@ -403,7 +403,8 @@ defmodule Orac.Chat.Order do
   @tells_nothing "(?!(?:for|at|on|in) (?:(?!(?:and|but|then)\\b)#{@word}){1,4}?(?:#{@its_state}|off)\\b)"
   @a_new_ring "(?:an? )?(?:new |another |second )?(?:alarm|timer) (?=(?:for|at|on|in) )#{@tells_nothing}"
   @no_verb ~r/(?:\A|#{@mark})\s*(?:(?:and|but|then|please) )*\K(#{@a_new_ring})(?![^.!\n]*\?)/iu
-  @begins_an_order "(?:\\A|#{@mark}|\\b(?:and|but|so|then|please|(?:can|could|will|would) you)\\b)\\s*(?:#{@verbs}) "
+  @before_an_order Enum.join(~w(and but so then please) ++ Sentence.can_you(), "|")
+  @begins_an_order "(?:\\A|#{@mark}|\\b(?:#{@before_an_order})\\b)\\s*(?:#{@verbs}) "
   @one_more ~r/#{@begins_an_order}(?:#{@word}){1,12}?and \K(?=an? |new |another )(#{@a_new_ring})/iu
   @a_new_one ~r/\b(alarm|timer)s?\b(?:(?!\b(?:alarm|timer)).)*\K\b#{@set_one} (?=(?:on )?(?:for|at)\b)#{@tells_nothing}/isu
 

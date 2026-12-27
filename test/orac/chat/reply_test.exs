@@ -186,11 +186,22 @@ defmodule Orac.Chat.ReplyTest do
           "Sorry?",
           "Say that again, please.",
           "I didn't catch that.",
-          "Alright, say that again."
+          "Alright, say that again.",
+          "Could you repeat that?",
+          "Orac, would you say it once more, please?",
+          "Can Orac repeat the answer?"
         ],
         do: assert({text, again?(text)} == {text, true})
 
-    for text <- ["Say that you are sorry", "What time is it?", "Turn it on again", "Please", ""],
+    for text <- [
+          "Say that you are sorry",
+          "What time is it?",
+          "Turn it on again",
+          "Could you turn it on again?",
+          "Can you?",
+          "Please",
+          ""
+        ],
         do: assert({text, again?(text)} == {text, false})
   end
 

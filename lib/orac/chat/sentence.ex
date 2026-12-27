@@ -68,6 +68,9 @@ defmodule Orac.Chat.Sentence do
   @other_forms @one_form |> Map.keys() |> Enum.sort_by(&(-String.length(&1))) |> Enum.join("|")
   @other_form ~r/\b(?:#{@other_forms})\b/
 
+  # With "you" behind it, each of these makes an order polite.
+  @can ~w(can could will would)
+
   # They say nothing of a thing on a list, eg in "A can of beans" or "One more lemon".
   @small_words ~w(the and for can with from some one more new)
 
@@ -104,6 +107,10 @@ defmodule Orac.Chat.Sentence do
   """
   @spec in_one_form(String.t()) :: String.t()
   def in_one_form(text), do: text |> plain() |> String.replace(@other_form, &@one_form[&1])
+
+  @doc "The words that make an order polite, eg `\"could you\"`."
+  @spec can_you() :: [String.t(), ...]
+  def can_you, do: for(can <- @can, do: can <> " you")
 
   @doc "The words of a text, eg `[\"dont\", \"wake\", \"me\"]`."
   @spec words(String.t()) :: [String.t()]
@@ -156,7 +163,7 @@ defmodule Orac.Chat.Sentence do
     said =
       text
       |> with_name()
-      |> String.replace(~r/\b(can|could|will|would) #{any}/iu, "\\1 you")
+      |> String.replace(~r/\b(#{Enum.join(@can, "|")}) #{any}/iu, "\\1 you")
       |> String.replace(~r/\b(want|need|like|love) #{any}(?= to\b)/iu, "\\1 you")
       |> String.replace(~r/\A(?:#{any}\s*#{mark}+\s*)+/iu, "")
       |> String.replace(

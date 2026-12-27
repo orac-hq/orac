@@ -9,7 +9,7 @@ defmodule Orac.Chat.Reply do
   """
 
   import Orac.Chat.Sentence,
-    only: [in_one_form: 1, names: 0, with_name: 1, without_name: 1, words: 1]
+    only: [can_you: 0, in_one_form: 1, names: 0, with_name: 1, without_name: 1, words: 1]
 
   # A phrase stands here in one form of its words. Both sides go through `Orac.Chat.Sentence.in_one_form/1`.
 
@@ -91,31 +91,25 @@ defmodule Orac.Chat.Reply do
   ]
 
   # Somebody has not heard an answer well.
+  @once_more ["again", "once more", "one more time"]
+  @repeat ["repeat it", "repeat that", "repeat the answer"] ++
+            for(say <- ["say it", "say that"], more <- @once_more, do: "#{say} #{more}")
   @again [
-    "again",
-    "once more",
-    "one more time",
-    "come again",
-    "repeat it",
-    "repeat that",
-    "can you repeat that",
-    "say it again",
-    "say that again",
-    "can you say that again",
-    "could you say that again",
-    "what",
-    "what was that",
-    "what did you say",
-    "what was the answer",
-    "i didnt hear that",
-    "i didnt hear you",
-    "i didnt catch that",
-    "i didnt get that",
-    "pardon",
-    "pardon me",
-    "sorry",
-    "excuse me"
-  ]
+           "come again",
+           "what",
+           "what was that",
+           "what did you say",
+           "what was the answer",
+           "i didnt hear that",
+           "i didnt hear you",
+           "i didnt catch that",
+           "i didnt get that",
+           "pardon",
+           "pardon me",
+           "sorry",
+           "excuse me"
+         ] ++
+           @once_more ++ @repeat ++ for(can <- can_you(), say <- @repeat, do: "#{can} #{say}")
 
   @doc """
   Whether these words are a yes, a no, or something else. `several?` is whether the question was about more than one room.
