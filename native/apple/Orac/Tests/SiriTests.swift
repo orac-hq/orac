@@ -132,6 +132,20 @@ final class SiriTests: MadeUpHouseTests {
     XCTAssertEqual(try orac.pushes, [push])
   }
 
+  /// Else each key would say for a few seconds that nobody answers.
+  func testAHouseIsNotSilentBecauseSomebodyStopsSiri() async throws {
+    let orac = try await opened("home")
+    let lights = try await key("Lights")
+    orac.answer("/app/house", .lines([]))
+    let action = Task { try await siri.push(lights, .off) { XCTFail($0) } }
+    try await until("the app looks for the house") { orac.open == 1 }
+    action.cancel()
+    _ = await action.result
+    orac.answer("/app/house", .house("home", rooms: "[\(Self.kitchen)]"))
+    let now = await ring.now(lights)
+    XCTAssertEqual(now.state, .on)
+  }
+
   // MARK: The names
 
   private func made(_ name: String, in room: String, _ types: String...) -> Key {

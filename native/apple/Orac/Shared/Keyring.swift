@@ -80,7 +80,8 @@ struct Keyring {
   }
 
   /// Asks the house of this key. There is no answer when nobody is there, and also when
-  /// the house says No. But a house that says No is not silent.
+  /// the house says No. But a house that says No is not silent. And who stops the question
+  /// does not know if the house is there.
   func ask<Answer>(_ key: Key, _ question: (Address) async throws -> Answer?) async -> Answer? {
     guard let house = house(of: key) else { return nil }
     do {
@@ -88,7 +89,7 @@ struct Keyring {
       memory.removeObject(forKey: Self.silence(house.id))
       return answer
     } catch {
-      memory.set(Date.now, forKey: Self.silence(house.id))
+      if !Task.isCancelled { memory.set(Date.now, forKey: Self.silence(house.id)) }
       return nil
     }
   }
