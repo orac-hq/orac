@@ -14,12 +14,13 @@ defmodule Orac.Claude.ApiTest do
     messages: [%{role: "user", content: [%{type: "text", text: "Lauter, für mich"}]}]
   }
 
-  # A server that is busy says one of these, and it can answer a moment later.
+  # A server that is busy says one of these, and it can answer a moment later. A machine between has a page for people.
   @busy [
-    {429, "rate_limit_error"},
-    {500, "api_error"},
-    {504, "timeout_error"},
-    {529, "overloaded_error"}
+    {429, %{type: "rate_limit_error"}},
+    {500, %{type: "api_error"}},
+    {502, {:page, "<html><h1>Bad Gateway</h1></html>"}},
+    {504, %{type: "timeout_error"}},
+    {529, %{type: "overloaded_error"}}
   ]
 
   @moduletag :tmp_dir
@@ -470,7 +471,7 @@ defmodule Orac.Claude.ApiTest do
          %{
            claude: claude
          } do
-      for error <- ["Bad", ["Bad"], nil] do
+      for error <- ["Bad", ["Bad"], nil, {:page, "<html><h1>Bad Request</h1></html>"}] do
         ask(claude)
         assert_receive {:request, server, _request}
         :ok = Server.refuse(server, 400, error)
@@ -479,12 +480,12 @@ defmodule Orac.Claude.ApiTest do
     end
 
     test "success: a fault that can pass gets two more tries", %{claude: claude} do
-      for {status, type} <- @busy do
+      for {status, says} <- @busy do
         ask(claude)
 
         for _try <- 1..2 do
           assert_receive {:request, server, _request}
-          :ok = Server.refuse(server, status, %{type: type, message: "Busy"})
+          :ok = Server.refuse(server, status, says)
         end
 
         served(Server.says("Yes."))
@@ -505,13 +506,27 @@ defmodule Orac.Claude.ApiTest do
       refute_received {:request, _server, _a_fourth}
     end
 
+    # Without a word of the API, the pause would be longer than this test can be.
+    test "success: the new try comes after the pause that the API asks for", %{claude: claude} do
+      ask(claude, timing: [again: 3_600_000])
+      assert_receive {:request, server, _request}
+      :ok = Server.refuse(server, 529, %{type: "overloaded_error"}, [{"retry-after", "0"}])
+      served(Server.says("Yes."))
+      assert_receive {:answer, {:ok, _answer}}
+    end
+
+    # After a 503, Erlang's client can wait by itself, and nobody hears of it.
     test "failure: there is no new try where the API says so, or when it wants a long pause", %{
       claude: claude
     } do
-      for headers <- [[{"x-should-retry", "false"}], [{"retry-after", "6"}]] do
+      for {status, header} <- [
+            {529, {"x-should-retry", "false"}},
+            {529, {"retry-after", "6"}},
+            {503, {"retry-after", "6"}}
+          ] do
         ask(claude)
         assert_receive {:request, server, _request}
-        :ok = Server.refuse(server, 529, %{type: "overloaded_error", message: "Busy"}, headers)
+        :ok = Server.refuse(server, status, %{type: "overloaded_error"}, [header])
         assert_receive {:answer, {:error, :other}}
         refute_received {:request, _server, _again}
       end

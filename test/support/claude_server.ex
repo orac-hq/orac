@@ -4,7 +4,7 @@ defmodule Orac.ClaudeServer do
 
   The test gets `{:request, server, request}` for each request, with its headers and its body. Then it can:
 
-  - `refuse/4`: answer with a status and an error;
+  - `refuse/4`: answer with a status and an error, or with `{:page, html}`, as a machine between the two does;
   - `stream/2`: send events, the first ones with a status of 200, and `finish/1`: end that answer;
   - `hang_up/1`: end the connection in the middle;
   - `gone?/1`: wait until the link has hung up.
@@ -120,7 +120,7 @@ defmodule Orac.ClaudeServer do
         :done
 
       {{:refuse, status, error, headers}, ref, test} ->
-        body = Jason.encode!(%{type: "error", error: error, request_id: "req_1"})
+        body = refusal(error)
 
         head =
           head(status, [{"content-length", byte_size(body)}, {"request-id", "req_1"} | headers])
@@ -137,6 +137,9 @@ defmodule Orac.ClaudeServer do
         :closed
     end
   end
+
+  defp refusal({:page, html}), do: html
+  defp refusal(error), do: Jason.encode!(%{type: "error", error: error, request_id: "req_1"})
 
   defp head(status, headers) do
     lines = for {name, value} <- headers, do: "#{name}: #{value}\r\n"
