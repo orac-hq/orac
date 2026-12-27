@@ -1,6 +1,7 @@
 defmodule Orac.Chat.OrderTest do
   use Orac.HouseCase, async: true
 
+  import Orac.TestCalls, only: [read: 2, read: 3]
   import Orac.TestForms
 
   alias Orac.Chat.{Call, Order}
@@ -707,16 +708,8 @@ defmodule Orac.Chat.OrderTest do
     end
 
     test "success: what runs in the room goes on with them too", %{paused: paused, idle: idle} do
-      %{act: :press, device: nil} =
-        play =
-        Call.read(
-          %{
-            "id" => "keys",
-            "name" => "press_keys",
-            "input" => %{"room" => @barn, "keys" => ["play_pause"]}
-          },
-          paused
-        )
+      input = %{"room" => @barn, "keys" => ["play_pause"]}
+      %{act: :press, device: nil} = play = read("press_keys", input, paused)
 
       for {text, rooms, ordered?} <- [
             {"Go on", paused, true},
@@ -1503,7 +1496,7 @@ defmodule Orac.Chat.OrderTest do
     end
 
     defp ring_call({name, input}) do
-      %{act: act} = call = Call.read(%{"id" => "one", "name" => name, "input" => input}, [])
+      %{act: act} = call = read(name, input)
       true = act in [:alarm, :timer]
       call
     end
@@ -1825,7 +1818,7 @@ defmodule Orac.Chat.OrderTest do
 
   defp calls(rooms) do
     for room <- rooms, {name, tool, input} <- pushes(room) ++ presses(room) do
-      %{act: act} = call = Call.read(%{"id" => name, "name" => tool, "input" => input}, rooms)
+      %{act: act} = call = read(tool, input, rooms)
       true = act in [:push, :press]
       {name, call}
     end
@@ -1843,7 +1836,7 @@ defmodule Orac.Chat.OrderTest do
 
   defp press(rooms, device, keys) do
     input = %{"device" => device, "keys" => keys}
-    %{act: :press} = Call.read(%{"id" => "keys", "name" => "press_keys", "input" => input}, rooms)
+    %{act: :press} = read("press_keys", input, rooms)
   end
 
   # What belongs to no room is outside.
@@ -1857,7 +1850,7 @@ defmodule Orac.Chat.OrderTest do
 
   defp list(add, take_off) do
     input = %{"add" => add, "take_off" => take_off}
-    %{act: :list} = Call.read(%{"id" => "list", "name" => "shopping_list", "input" => input}, [])
+    %{act: :list} = read("shopping_list", input)
   end
 
   defp ordered?(text, call, rooms),
