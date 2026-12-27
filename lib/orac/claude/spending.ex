@@ -15,7 +15,7 @@ defmodule Orac.Claude.Spending do
   ended, and when Orac stops.
   """
 
-  use GenServer
+  use GenServer, shutdown: Orac.time_to_end()
 
   require Logger
 

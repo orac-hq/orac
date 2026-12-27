@@ -32,6 +32,11 @@ defmodule Orac.Claude.SpendingTest do
       assert Spending.today(name) == 1_150
     end
 
+    # It writes the sum when Orac stops, and a slow memory card can need a while for that.
+    test "invariant: it has as much time for its last write as the alarms" do
+      assert Spending.child_spec([]).shutdown == Orac.Alarms.Server.child_spec([]).shutdown
+    end
+
     test "success: it is the same after a new start of Orac", %{count: count, name: name} do
       start_supervised!({Spending, count})
       costs(name, [300])

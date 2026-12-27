@@ -21,7 +21,7 @@ defmodule Orac.Alarms.Server do
   The log says that an alarm is set, and never for when, or in which room.
   """
 
-  use GenServer, shutdown: 30_000
+  use GenServer, shutdown: Orac.time_to_end()
 
   require Logger
 

@@ -27,7 +27,7 @@ defmodule Orac.Files.Server do
   next start.
   """
 
-  use GenServer, shutdown: 30_000
+  use GenServer, shutdown: Orac.time_to_end()
 
   require Logger
 

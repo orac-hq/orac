@@ -7,7 +7,7 @@ defmodule Orac.House.Since do
   it. So no push of a person does.
   """
 
-  use GenServer, shutdown: 30_000
+  use GenServer, shutdown: Orac.time_to_end()
 
   require Logger
 
