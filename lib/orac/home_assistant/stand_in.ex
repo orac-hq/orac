@@ -95,7 +95,7 @@ defmodule Orac.HomeAssistant.StandIn do
   another room makes a difference, as with the real one. Orac can put a thing into another area here, and it can make one.
 
   The house is in Great Britain, and its clock is the one of this computer. It has a forecast of the weather
-  (`Orac.HomeAssistant.MadeUpWeather`) and a shopping list. The option `:shopping` has the things that are on it at the start.
+  (`Orac.HomeAssistant.MadeUpWeather`) and a shopping list with some things on it.
 
   When the house has a bedroom, a voice device stands there (`Orac.HomeAssistant.MadeUpVoice`). It takes a new timer, and rings at
   its end. It takes no other wish about a timer, and no other device takes any.
@@ -270,7 +270,7 @@ defmodule Orac.HomeAssistant.StandIn do
       hanging: MapSet.new(),
       texts: %{},
       went_off: %{},
-      shopping: for(name <- Keyword.get(opts, :shopping, @shopping), do: to_buy(name)),
+      shopping: Enum.map(@shopping, &to_buy/1),
       voice: MadeUpVoice.new(DateTime.utc_now()),
       answering?: true,
       miss_next_start?: false,
