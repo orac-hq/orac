@@ -169,7 +169,7 @@ defmodule Orac.HomeAssistant.StandInTest do
     end
 
     test "success: it is in the room, and a person sees no card for any part of it" do
-      assert_receive {:home_assistant, {:inventory, inventory}}
+      inventory = inventory()
 
       assert [%{device: "bedroom-voice", room: "bedroom", timers: "timer_list.bedroom_voice"}] =
                Inventory.voice_devices(inventory, fn "assist_satellite.bedroom_voice" ->
@@ -873,11 +873,6 @@ defmodule Orac.HomeAssistant.StandInTest do
       do: plans(%{"home/#{room}/lamp.device" => "type: light\nentity: light.lamp"})
 
     defp ask(link, {type, fields}), do: StandIn.ask(link, type, fields)
-
-    defp inventory do
-      assert_receive {:home_assistant, {:inventory, inventory}}
-      inventory
-    end
   end
 
   test "success: the house is in Great Britain, and it has a forecast that Orac can read", %{

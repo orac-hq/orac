@@ -387,11 +387,6 @@ defmodule Orac.HomeAssistant.LinkTest do
     end
 
     defp lists(areas, entities), do: %{"area" => areas, "entity" => entities}
-
-    defp inventory do
-      assert_receive {:home_assistant, {:inventory, inventory}}
-      inventory
-    end
   end
 
   describe "the country, the time zone and the language" do

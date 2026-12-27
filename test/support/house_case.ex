@@ -384,6 +384,12 @@ defmodule Orac.HouseCase do
     end
   end
 
+  @doc "What a link says next of the areas and the things of Home Assistant, when this test is its house."
+  def inventory do
+    assert_receive {:home_assistant, {:inventory, inventory}}
+    inventory
+  end
+
   @doc "Drops the rooms that the house has told this test until now."
   def forget_rooms do
     receive do
