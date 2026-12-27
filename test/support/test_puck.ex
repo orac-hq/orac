@@ -18,6 +18,8 @@ defmodule Orac.TestPuck do
   Starts it with these voice devices, and gives the options for `Orac.Alarms.carry_out/3`. The alarms are in a file in this folder. The
   test gets each intent as `{:intent, name, device}`, and each one works. Only the device "deaf puck" never answers, and for "puck
   without timers" Home Assistant refuses it. For devices that come and go, `devices` is a function that gives them.
+
+  An answer by voice waits for these alarms for as long as a busy machine needs.
   """
   def start_alarms(folder, devices \\ [device()], clock \\ clock())
 
@@ -46,7 +48,7 @@ defmodule Orac.TestPuck do
     ]
 
     server = ExUnit.Callbacks.start_supervised!({Server, opts ++ here ++ clock})
-    [server: server, zone: fn -> nil end] ++ here
+    [server: server, zone: fn -> nil end, patience: TestClock.patience()] ++ here
   end
 
   defp answer_of("deaf puck"), do: {:error, :no_answer}

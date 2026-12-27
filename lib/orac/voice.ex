@@ -52,7 +52,10 @@ defmodule Orac.Voice do
           optional(atom()) => term()
         }
 
-  @typedoc "The processes with the rooms and with the files. `alarms` has the options of `Orac.Alarms.missed/2`."
+  @typedoc """
+  The processes with the rooms and with the files. `alarms` has the options of `Orac.Alarms.missed/2`. For a test, it can also have
+  `:patience`: how long an answer waits for the alarms, in milliseconds.
+  """
   @type home :: %{
           :house => GenServer.server(),
           :files => GenServer.server(),
@@ -104,8 +107,9 @@ defmodule Orac.Voice do
   def after_missed_alarms({kind, words}, heard_by, %{alarms: alarms} = home) do
     missed = fn -> Alarms.missed(fn -> person(heard_by, home) end, alarms) end
     task = Task.Supervisor.async_nolink(Chat.Requests, missed)
+    patience = Keyword.get(alarms, :patience, @patience)
 
-    case Task.yield(task, @patience) || Task.shutdown(task, :brutal_kill) do
+    case Task.yield(task, patience) || Task.shutdown(task, :brutal_kill) do
       {:ok, missed} -> {kind, Enum.map_join(missed, &(AlarmWords.missed(&1) <> " ")) <> words}
       _nobody_knows -> {kind, words}
     end

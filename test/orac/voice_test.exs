@@ -2241,6 +2241,20 @@ defmodule Orac.VoiceTest do
       assert aloud(context) == {:says, "How much?"}
     end
 
+    @tag :capture_log
+    test "failure: when the alarms take too long, the answer comes without them, and a later one says it",
+         context do
+      sleep_over_seven(context)
+      hear(context, "Louder")
+      answers(asked(), "How much?")
+      too_long = [devices: fn -> Process.sleep(:infinity) end, patience: 0]
+      assert aloud(context, too_long) == {:says, "How much?"}
+
+      hear(context, "Three")
+      answers(asked(), "Three it is.")
+      assert aloud(context) == {:says, @never_rang <> " Three it is."}
+    end
+
     defp sleep_over_seven(context) do
       hear(context, "Wake me at seven")
       calls(asked(), [alarm_call("set", @seven)])
@@ -2249,8 +2263,8 @@ defmodule Orac.VoiceTest do
     end
 
     # As it goes to Home Assistant.
-    defp aloud(%{of_alarms: alarms} = context) do
-      home = %{house: context.house, files: context.files, alarms: alarms}
+    defp aloud(%{of_alarms: alarms} = context, instead \\ []) do
+      home = %{house: context.house, files: context.files, alarms: instead ++ alarms}
       Voice.after_missed_alarms(heard(), %{satellite: @puck, device: "puck"}, home)
     end
 
