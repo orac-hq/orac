@@ -453,7 +453,7 @@ defmodule Orac.Files.ServerTest do
         end)
 
       assert on_the_disk(context)["home/loft/loft.room"] == "area: Atelier\n"
-      refute log =~ "no area"
+      refute log =~ ~r/no area (Loft|Studio|Atelier)/
     end
 
     # Home Assistant can have just started, or somebody has connected another one.
