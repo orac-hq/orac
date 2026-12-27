@@ -117,6 +117,22 @@ defmodule Orac.House.PlanTest do
       assert Plan.on_no_page(plans(%{"home/loft/lamp.device" => lamp})) == []
     end
 
+    test "success: a key that a thing is without is not on its page, also when the panel of its type names it" do
+      files = %{
+        "meta/types/my-tv.device" => "type: samsung-tv\nkeys:\n  Netflix: KEY_NETFLIX\n",
+        "meta/types/my-tv.orac" => "Netflix, On\n",
+        "home/den/tv.device" => "type: my-tv\nentity: media_player.den\n",
+        "home/loft/tv.device" => "type: my-tv\nentity: media_player.loft\nwithout: Netflix\n"
+      }
+
+      first_rows = for %{devices: [tv]} <- plans(files), into: %{}, do: {tv.id, hd(tv.panel.rows)}
+
+      assert first_rows == %{
+               "home/den/tv" => [{:key, "Netflix", "Netflix"}, {:key, :power_on, "On"}],
+               "home/loft/tv" => [{:key, :power_on, "On"}]
+             }
+    end
+
     # A hub also answers while everything behind it is off. A speaker can be for another room.
     test "success: a hub answers for it, or else its TV and its players, and a speaker only where it is alone" do
       answers = fn files -> files |> plans() |> Enum.map(& &1.answers) end

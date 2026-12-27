@@ -155,10 +155,19 @@ defmodule Orac.Files.Catalog do
   @spec with_panel(t(), Type.t()) :: (type_id :: String.t()) | nil
   def with_panel(catalog, type), do: Enum.find(type.is, &is_map_key(catalog.panels, &1))
 
-  @doc "The rows of the standard panel for a thing of this type: the ones of the nearest type that has a panel."
+  @doc """
+  The rows of the standard panel for a thing of this type: the ones of the nearest type that has a panel.
+
+  This panel can name a key that the thing is without, eg `Netflix`. The word is right for the type that has the panel. So the
+  row has the key, and a page leaves it out, as each key that a thing does not have.
+  """
   @spec standard(t(), Type.t()) :: [[Orac.House.Panel.draft()]]
   def standard(catalog, type) do
-    rows = Map.get(catalog.panels, with_panel(catalog, type), [])
-    rows |> Panel.parts(Type.words(type), Type.a(type)) |> elem(0)
+    id = with_panel(catalog, type)
+    words = Type.words(type) ++ words(catalog.types[id])
+    catalog.panels |> Map.get(id, []) |> Panel.parts(words, Type.a(type)) |> elem(0)
   end
+
+  defp words(%Type{} = type), do: Type.words(type)
+  defp words(_lost_or_none), do: []
 end
