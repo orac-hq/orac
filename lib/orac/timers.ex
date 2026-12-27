@@ -14,6 +14,8 @@ defmodule Orac.Timers do
 
   require Logger
 
+  alias Orac.Chat.Order.Lengths
+  alias Orac.Chat.Sentence
   alias Orac.HomeAssistant
   alias Orac.House.TypedText
 
@@ -94,6 +96,12 @@ defmodule Orac.Timers do
   @ends_now 2
 
   @numbers ~w(one two three four five six seven eight nine ten eleven twelve)
+
+  # In a name, these say nothing.
+  @small_words ~w(the my our a an for timer timers)
+
+  # But "a" is a name itself at the end, and behind one of these, eg in "timer A" and "the A timer".
+  @before_a_name ~w(the my our timer timers)
 
   @units %{
     "hour" => 3_600,
@@ -200,6 +208,31 @@ defmodule Orac.Timers do
     end
   end
 
+  @doc """
+  The words that tell the timer with this name from the others, eg `["pasta"]` for "the pasta timer". Two names with the same words
+  mean the same timer, eg "Eggs" and "my egg timer", or "10 minutes" and "the ten-minute timer". A name that says nothing has none.
+  """
+  @spec telling_words(name :: String.t()) :: [String.t()]
+  def telling_words(name) do
+    case Sentence.words(name) do
+      # A name can be only a picture.
+      [] -> String.split(name)
+      words -> words |> Lengths.with_signs() |> String.split() |> without_small_words()
+    end
+  end
+
+  defp without_small_words([]), do: []
+  defp without_small_words(["a"]), do: ["a"]
+
+  defp without_small_words([word, "a" | words]) when word in @before_a_name,
+    do: ["a" | without_small_words(words)]
+
+  defp without_small_words([word | words]) when word in @small_words,
+    do: without_small_words(words)
+
+  defp without_small_words([word | words]),
+    do: [Sentence.without_ending(word) | without_small_words(words)]
+
   @doc "A number as a person hears it, eg `\"two\"`. From 13 on, it stays in digits."
   @spec number(pos_integer()) :: String.t()
   def number(count), do: Enum.at(@numbers, count - 1, "#{count}")
@@ -212,7 +245,7 @@ defmodule Orac.Timers do
   def same?(%{do: :stop}, %{do: :stop_all}), do: true
 
   def same?(wish, other) do
-    [name, another] = for %{name: name} <- [wish, other], do: name && plain(name)
+    [name, another] = for %{name: name} <- [wish, other], do: name && telling_words(name)
 
     {wish.do, wish.seconds} == {other.do, other.seconds} and
       (name == another or nil in [name, another])
@@ -257,7 +290,7 @@ defmodule Orac.Timers do
 
   # "The timer" is no name.
   defp name(nil), do: nil
-  defp name(name), do: if(plain(name) != "", do: name)
+  defp name(name), do: if(telling_words(name) != [], do: name)
 
   # ---- A new one
 
@@ -281,7 +314,7 @@ defmodule Orac.Timers do
   defp beside(%{called: name, device: device}, intent) do
     case read(device, intent) do
       {:ok, timers} ->
-        Enum.filter(timers, &(&1.device == device and plain(&1.name) == plain(name)))
+        Enum.filter(timers, &(&1.device == device and same_name?(&1.name, name)))
 
       {:error, :no_answer} ->
         []
@@ -332,8 +365,10 @@ defmodule Orac.Timers do
   defp ready?(_timer, _another_wish), do: true
 
   # Nobody knows a timer by its device.
-  defp alike?(timers),
-    do: match?([_one], Enum.uniq_by(timers, &{&1.called && plain(&1.called), &1.length}))
+  defp alike?(timers) do
+    ways = for timer <- timers, do: {timer.called && telling_words(timer.called), timer.length}
+    match?([_one], Enum.uniq(ways))
+  end
 
   # The timers that the person can mean. One on another device counts only when their own one has none that fits.
   defp meant(name, own, others) do
@@ -348,14 +383,12 @@ defmodule Orac.Timers do
   # "The ten minute timer" is the one that has no other name. With none, it is each one that began with ten minutes.
   defp fitting(name, timers) do
     length = length_in(name)
-    by_name = Enum.filter(timers, &(plain(&1.name) == plain(name)))
+    by_name = Enum.filter(timers, &same_name?(&1.name, name))
     by_length = Enum.filter(timers, &(&1.length == length))
     Enum.find([by_name, Enum.filter(by_length, &(&1.called == nil)), by_length], [], &(&1 != []))
   end
 
-  # A name as Orac compares it.
-  defp plain(name),
-    do: name |> words() |> Enum.reject(&(&1 in ["the", "timer", "timers"])) |> Enum.join(" ")
+  defp same_name?(name, another), do: telling_words(name) == telling_words(another)
 
   defp words(name), do: name |> String.downcase() |> String.split(~r/[\s,-]+/u, trim: true)
 

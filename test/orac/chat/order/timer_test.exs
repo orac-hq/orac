@@ -97,6 +97,7 @@ defmodule Orac.Chat.Order.TimerTest do
           {"Stop the pasta timer", "Pasta timer"},
           {"Stop the egg timer", "Eggs"},
           {"Stop the timer for the eggs", "the egg"},
+          {"Stop the potato timer", "Potatoes"},
           {"Stop the ten-minute timer", "ten minutes"},
           {"Stop the ten-minute timer", "10-minute timer"},
           {"Stop the timer for half an hour", "30 minutes"},

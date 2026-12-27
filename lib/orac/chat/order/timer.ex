@@ -7,7 +7,6 @@ defmodule Orac.Chat.Order.Timer do
   """
 
   alias Orac.Chat.Order.{Lengths, Words}
-  alias Orac.Chat.Sentence
   alias Orac.Timers
 
   @typedoc """
@@ -63,15 +62,13 @@ defmodule Orac.Chat.Order.Timer do
   @doc "What these words order of a timer, or `nil`."
   @spec read([String.t()]) :: t() | nil
   def read(words) do
-    text = words |> Words.without([:nothing, :wish, :you]) |> with_signs()
+    text = words |> Words.without([:nothing, :wish, :you]) |> Lengths.with_signs()
 
     Enum.find_value(@patterns, fn {what, pattern} ->
       if said = Regex.named_captures(pattern, text),
         do: %{do: what, seconds: seconds(said["length"]), name: name(said)}
     end)
   end
-
-  defp with_signs(words), do: words |> Lengths.digits() |> Enum.join(" ") |> Lengths.signs()
 
   defp seconds(nil), do: 0
   defp seconds(seconds), do: String.to_integer(seconds)
@@ -89,7 +86,7 @@ defmodule Orac.Chat.Order.Timer do
   def fits?(timer, wish) do
     wish.do in timer.do and wish.seconds == timer.seconds and
       (all?(timer) or nil in [timer.name, wish.name] or
-         telling_words(in_words(timer.name)) == telling_words(wish.name))
+         Timers.telling_words(in_words(timer.name)) == Timers.telling_words(wish.name))
   end
 
   @doc "The same wish with the name that the person has said, or with none. Then the app finds that one, or it asks which one."
@@ -109,14 +106,7 @@ defmodule Orac.Chat.Order.Timer do
   @doc "Whether a person has said this name, in any words, eg \"pasta\" in \"Can the pasta have two more minutes?\""
   @spec named?(name :: String.t() | nil, said :: String.t()) :: boolean()
   def named?(nil, _said), do: false
-  def named?(name, said), do: telling_words(name) -- telling_words(said) == []
-
-  # "The 10-minute timer" is the one for ten minutes, and "Eggs" are the same as "the egg".
-  defp telling_words(text) do
-    for word <- text |> Sentence.words() |> with_signs() |> String.split(),
-        word not in ~w(the my our a an for timer timers),
-        do: String.replace_suffix(word, "s", "")
-  end
+  def named?(name, said), do: Timers.telling_words(name) -- Timers.telling_words(said) == []
 
   defp in_words(name) do
     Regex.replace(~r/\bL(\d+)\b/, name, fn _sign, seconds ->

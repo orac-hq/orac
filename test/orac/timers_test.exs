@@ -19,6 +19,7 @@ defmodule Orac.TimersTest do
             {"pasta", 480, "Pasta", "Pasta"},
             {"BBQ timer", 480, "BBQ", "BBQ"},
             {"the rice timer", 600, "Rice", "Rice"},
+            {"A", 600, "A", "A"},
             {"10 minutes", 600, "Ten minutes", nil},
             {"timer", 90, "One minute and 30 seconds", nil}
           ] do
@@ -104,6 +105,45 @@ defmodule Orac.TimersTest do
 
       for name <- ["pasta", "Pasta timer", "the pasta timer", "8 minutes"],
           do: assert({:left, [%{left: 95}]} = carry_out(:time_left, name, 0, @puck, home))
+    end
+
+    test "success: a name is the same in each way in which people say it" do
+      home =
+        home([
+          timer("Eggs", 480, 95),
+          timer("Potatoes", 1_200, 700),
+          timer("Kids' bath", 900, 80)
+        ])
+
+      for {said, called} <- [
+            {"egg", "Eggs"},
+            {"my egg timer", "Eggs"},
+            {"the eggs", "Eggs"},
+            {"potato", "Potatoes"},
+            {"kids bath", "Kids' bath"},
+            {"the timer for the kids’ bath", "Kids' bath"}
+          ] do
+        assert {^said, {:left, [%{called: ^called}]}} =
+                 {said, carry_out(:time_left, said, 0, @puck, home)}
+      end
+    end
+
+    # In "a pasta timer", the same word says nothing.
+    test "invariant: a timer can have the name A" do
+      home = home([timer("A", 480, 95), timer("B", 1_200, 700), timer("", 600, 300)])
+
+      for said <- ["A", "timer A", "the A timer", "my timer A"] do
+        assert {^said, {:left, [%{called: "A"}]}} =
+                 {said, carry_out(:time_left, said, 0, @puck, home)}
+      end
+    end
+
+    # Nobody can say a picture, but a person can type one.
+    test "invariant: a name that is only a picture is the name of one timer" do
+      home = home([timer("🍕", 480, 95), timer("☕", 1_200, 700), timer("", 600, 300)])
+
+      assert {:left, [%{called: "☕"}]} = carry_out(:time_left, "☕", 0, @puck, home)
+      assert {:not_there, [_pizza, _no_name, _coffee]} = carry_out(:stop, "🥚", 0, @puck, home)
     end
 
     test "success: with no timer, there is none" do
@@ -299,6 +339,8 @@ defmodule Orac.TimersTest do
           {"", nil},
           {"timer", nil},
           {"the timer", nil},
+          {"my timer", nil},
+          {"a timer", nil},
           {"10 minutes", {:length, 600}},
           {"the ten-minute timer", {:length, 600}},
           {"0 minutes", {:name, "0 minutes"}},

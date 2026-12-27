@@ -49,6 +49,10 @@ defmodule Orac.Chat.Order.Lengths do
     |> String.replace(~r/\bmore(?: more)+\b/, "more")
   end
 
+  @doc "These words in one text, with a sign for each length, eg `\"the L600 timer\"`."
+  @spec with_signs([String.t()]) :: String.t()
+  def with_signs(words), do: words |> digits() |> Enum.join(" ") |> signs()
+
   defp with_units(text) do
     for {length, unit} <- @units, reduce: text do
       text ->
@@ -81,8 +85,6 @@ defmodule Orac.Chat.Order.Lengths do
     text |> sentences() |> Enum.any?(&(&1 =~ said))
   end
 
-  defp sentences(text) do
-    for {words, _question?} <- Words.sentences(text),
-        do: words |> digits() |> Enum.join(" ") |> signs()
-  end
+  defp sentences(text),
+    do: for({words, _question?} <- Words.sentences(text), do: with_signs(words))
 end
