@@ -436,7 +436,7 @@ defmodule Orac.Alarms.ServerTest do
       pass(server, @until_seven)
       assert_received {:intent, "HassStartTimer", _fields, "puck"}
 
-      assert Server.stop_ring(server, "puck", nil) == :ok
+      assert Server.stop_ring(server, "puck", [], nil) == :ok
       says(context, TestPuck.states(here: "2026-02-04T07:04:00+00:00"))
       pass(server, @an_hour)
       refute_received {:intent, _name, _fields, _device}
@@ -455,7 +455,7 @@ defmodule Orac.Alarms.ServerTest do
           | snooze?: true
         }
 
-        assert Server.stop_ring(server, "puck", again) == :ok
+        assert Server.stop_ring(server, "puck", [], again) == :ok
       end
 
       pass(server, 9 * @a_minute - 1)
@@ -626,7 +626,7 @@ defmodule Orac.Alarms.ServerTest do
         TestPuck.log_of([server], fn ->
           set(server, @seven)
           pass(server, @until_seven)
-          Server.stop_ring(server, "puck", nil)
+          Server.stop_ring(server, "puck", [], nil)
         end)
 
       assert log =~ "Alarms: 0 before, and 1 now"
@@ -654,7 +654,7 @@ defmodule Orac.Alarms.ServerTest do
           pass(server, @until_seven)
           says(context, TestPuck.states(rang: "2026-02-04T07:00:09+00:00"))
           pass(server, 15_000)
-          Server.stop_ring(server, "puck", nil)
+          Server.stop_ring(server, "puck", [], nil)
         end)
 
       assert [_before, _after_it] = String.split(log, "Somebody has stopped an alarm")

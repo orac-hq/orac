@@ -103,10 +103,18 @@ defmodule Orac.Alarms.Server do
   @doc """
   Somebody has stopped the ring of this device. `again` is the alarm that rings there some minutes later, or `nil`. An earlier one of
   that kind is gone then.
+
+  `ids` are those of the rings and of the alarms that end. When a new device has come into the place of the old one, these are still under
+  the old one here.
   """
-  @spec stop_ring(GenServer.server(), device :: String.t(), again :: Alarm.t() | nil) ::
-          :ok | {:error, :not_kept}
-  def stop_ring(server, device, again), do: Orac.call(server, {:stop_ring, device, again})
+  @spec stop_ring(
+          GenServer.server(),
+          device :: String.t(),
+          ids :: [String.t()],
+          again :: Alarm.t() | nil
+        ) :: :ok | {:error, :not_kept}
+  def stop_ring(server, device, ids, again),
+    do: Orac.call(server, {:stop_ring, device, ids, again})
 
   @doc "A person has heard that the alarms with these ids never rang."
   @spec told(GenServer.server(), [id :: String.t()]) :: :ok
@@ -158,14 +166,17 @@ defmodule Orac.Alarms.Server do
     keep(state, Enum.reject(state.alarms, &(&1.id in ids)) ++ new, rings)
   end
 
-  def handle_call({:stop_ring, device, again}, _from, state) do
+  def handle_call({:stop_ring, device, ids, again}, _from, state) do
+    ends? = &(&1.device == device or &1.id in ids)
+    left = Enum.reject(state.alarms, &(&1.snooze? and ends?.(&1)))
+    {ending, others} = Map.split_with(state.rings, fn {_device, ring} -> ends?.(ring) end)
+
     # The wake word can have done it already.
-    if match?(%{over?: false}, state.rings[device]),
+    if Enum.any?(ending, fn {_device, ring} -> not ring.over? end),
       do: Logger.info("Somebody has stopped an alarm")
 
-    left = Enum.reject(state.alarms, &(&1.snooze? and &1.device == device))
-    rings = Map.replace_lazy(state.rings, device, &%{&1 | over?: true})
-    keep(state, left ++ List.wrap(again), rings)
+    over = Map.new(ending, fn {device, ring} -> {device, %{ring | over?: true}} end)
+    keep(state, left ++ List.wrap(again), Map.merge(others, over))
   end
 
   # When it cannot be written down, a new start says it once more.

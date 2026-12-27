@@ -400,8 +400,10 @@ defmodule Orac.Alarms.Home do
   kind is gone then.
   """
   @spec stop(bell(), again :: Alarm.t() | nil, t()) :: {:ok, t()} | {:error, :not_kept}
-  def stop(%{device: device, soon: soon}, again, home) do
-    with :ok <- Server.stop_ring(home.server, device, again),
+  def stop(%{device: device, rang: rang, soon: soon}, again, home) do
+    ids = for %{id: id} <- List.wrap(rang) ++ soon, do: id
+
+    with :ok <- Server.stop_ring(home.server, device, ids, again),
          do:
            {:ok,
             %{home | alarms: in_order((home.alarms -- soon) ++ List.wrap(again), home.moment)}}

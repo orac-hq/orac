@@ -2142,6 +2142,16 @@ defmodule Orac.AlarmsTest do
       assert {:nothing_rings, [%{each: @weekdays}]} = wish(server, :stop)
     end
 
+    # In the file, the second ring is still under the old one.
+    test "success: it also stops at a new voice device that has come into its place", %{
+      server: server
+    } do
+      wish(server, :snooze)
+      {person, home} = at_a_new_device()
+      assert wish(server, :stop, [], person, home) == {:stopped, true, nil}
+      assert {:alarms, [%{each: @weekdays}], []} = wish(server, :list)
+    end
+
     # By then, the first ring is over. The alarm of the next morning is not what they mean.
     for {word, room} <- [stop: nil, cancel: nil, stop: "loft"] do
       test "success: after a long snooze, #{word} means the second ring, #{room || "here"}", %{
@@ -2692,6 +2702,15 @@ defmodule Orac.AlarmsTest do
       assert wish(server, :stop) == {:cancelled, [late()], tomorrow(), 0}
     end
 
+    test "success: so it does at a new voice device in its place, and then nothing rings there",
+         %{server: server, there: there} do
+      {person, [devices: devices] = home} = at_a_new_device()
+      assert wish(server, :stop, [], person, home) == {:cancelled, [late()], tomorrow(), 0}
+      Agent.update(there, fn _none -> devices end)
+      pass(server, 60_000)
+      refute_received {:intent, "HassStartTimer", _device}
+    end
+
     test "invariant: in another room, to stop takes it away from nobody", %{server: server} do
       assert {:nothing_rings, [%{days: 0, here?: false}, %{days: 1}]} =
                wish(server, :stop, [], @page)
@@ -2882,6 +2901,10 @@ defmodule Orac.AlarmsTest do
     wish = nothing |> Map.merge(Map.new(words)) |> Map.put(:do, what)
     Alarms.carry_out(wish, person, options(server, home))
   end
+
+  # Somebody has put a new one into the Loft, and speaks to it.
+  defp at_a_new_device,
+    do: {%{@loft | device: "new puck"}, [devices: [TestPuck.device(%{device: "new puck"})]]}
 
   # The answer to the question about another room.
   defp yes(server, wish, person, home \\ @two_rooms),
