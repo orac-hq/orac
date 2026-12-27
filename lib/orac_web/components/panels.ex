@@ -334,7 +334,7 @@ defmodule OracWeb.Panels do
   # An Apple TV makes its television louder and quieter, and it cannot mute it. There the middle is no key. It
   # says what the two keys beside it are for, as on a classic remote.
   #
-  # The middle is yellow while the sound is muted, or while the light is on. Its name says what a press does then.
+  # The middle is yellow while the sound is muted, or while the light is on. Its name says what a press does now.
   defp level(assigns) do
     {name, [more, middle, less], picture} = Map.fetch!(@levels, assigns.block)
     %{has: has} = thing = assigns.here.thing
@@ -352,9 +352,9 @@ defmodule OracWeb.Panels do
         label:
           cond do
             muted? -> "Sound on"
-            on? -> "Turn off"
-            middle == :power -> "Turn on"
-            true -> nil
+            middle != :power -> nil
+            Key.way(:power, thing) == :off -> "Turn off"
+            true -> "Turn on"
           end
       )
 

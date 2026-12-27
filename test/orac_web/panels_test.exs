@@ -222,8 +222,15 @@ defmodule OracWeb.PanelsTest do
     end
 
     test "success: the middle of a light is yellow while it is on, and its name says what a press does" do
-      for {state, name, yellow} <- [{:on, "Turn off", ["Turn off"]}, {:off, "Turn on", []}] do
-        page = page("Brightness", blocks: [:brightness], keys: @lamp, says: [state: state])
+      for {state, turns, name, yellow} <- [
+            {:on, :off, "Turn off", ["Turn off"]},
+            {:off, :on, "Turn on", []},
+            # After an Off that failed, and while one is on its way, the next push is an Off too.
+            {:failed, :off, "Turn off", []},
+            {:changing, :off, "Turn off", []}
+          ] do
+        says = [state: state, turns: turns]
+        page = page("Brightness", blocks: [:brightness], keys: @lamp, says: says)
         assert labels(page, "[data-key=power]") == [name]
         assert labels(page, ".key.is-on") == yellow
       end
