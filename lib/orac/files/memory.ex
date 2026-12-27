@@ -75,13 +75,12 @@ defmodule Orac.Files.Memory do
   end
 
   @doc "Writes the file. On a disk that takes nothing, Orac remembers until it stops."
-  @spec write(t(), Path.t()) :: :ok
+  @spec write(t(), Path.t()) :: :ok | :error
   def write(memory, file) do
-    PrivateFile.write!(file, memory |> Map.from_struct() |> Jason.encode!())
-  rescue
-    error in [File.Error, File.RenameError] ->
-      Logger.error(
-        "Orac cannot write down what it remembers of the files of the house, so a new start forgets it. #{Exception.message(error)}"
-      )
+    PrivateFile.write(
+      file,
+      memory |> Map.from_struct() |> Jason.encode!(),
+      "Orac cannot write down what it remembers of the files of the house, so a new start forgets it."
+    )
   end
 end

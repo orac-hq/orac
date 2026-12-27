@@ -226,14 +226,13 @@ defmodule Orac.Voice.SpeechToText do
   # With a disk that takes nothing, Orac asks again after its next start.
   defp write(state) do
     known = Map.put(Choice.to_map(state.choice), "measures", state.measured?)
-    PrivateFile.write!(state.file, Jason.encode!(known))
-    state
-  rescue
-    error in [File.Error, File.RenameError] ->
-      Logger.error(
-        "Orac cannot write down which speech-to-text the voice assistants had. #{Exception.message(error)}"
-      )
 
-      state
+    PrivateFile.write(
+      state.file,
+      Jason.encode!(known),
+      "Orac cannot write down which speech-to-text the voice assistants had."
+    )
+
+    state
   end
 end

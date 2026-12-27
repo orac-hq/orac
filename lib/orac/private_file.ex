@@ -73,6 +73,19 @@ defmodule Orac.PrivateFile do
     keep_names!(folder)
   end
 
+  @doc """
+  Writes the file as `write!/2` does, where Orac goes on without it. When the disk does not take the file, this gives `:error`.
+  Then the log has the `sentence`, eg `"Orac cannot write the alarms down."`, with the reason behind it.
+  """
+  @spec write(Path.t(), iodata(), sentence :: String.t()) :: :ok | :error
+  def write(file, secret, sentence) do
+    write!(file, secret)
+  rescue
+    error in [File.Error, File.RenameError] ->
+      Logger.error("#{sentence} #{Exception.message(error)}")
+      :error
+  end
+
   # The names of files stand in their folder. By itself, the computer can write them down half a minute later.
   defp keep_names!(folder) do
     with {:ok, written} <- File.open(folder, [:read, :raw, :directory], &:file.sync/1),

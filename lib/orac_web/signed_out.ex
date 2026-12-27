@@ -9,8 +9,6 @@ defmodule OracWeb.SignedOut do
   since 1970. After that, nobody needs the file.
   """
 
-  require Logger
-
   alias Orac.PrivateFile
 
   @doc "Has this sign-in ended? A file that Orac cannot read says so too. `nil` is a browser with no sign-in."
@@ -19,15 +17,15 @@ defmodule OracWeb.SignedOut do
   def has?(sign_in), do: sign_in |> file() |> File.read() != {:error, :enoent}
 
   @doc "Keeps that this sign-in has ended. `until` is what `OracWeb.Person.keep/2` has given to its cookie."
-  @spec add(sign_in :: String.t(), until :: integer(), now :: integer()) :: :ok
+  @spec add(sign_in :: String.t(), until :: integer(), now :: integer()) :: :ok | :error
   def add(sign_in, until, now \\ System.os_time(:second)) do
     forget_the_old_ones(now)
-    PrivateFile.write!(file(sign_in), Integer.to_string(until))
-  rescue
-    error in [File.Error, File.RenameError] ->
-      Logger.error(
-        "Orac cannot write down that somebody has signed out, so another copy of that cookie still counts. #{Exception.message(error)}"
-      )
+
+    PrivateFile.write(
+      file(sign_in),
+      Integer.to_string(until),
+      "Orac cannot write down that somebody has signed out, so another copy of that cookie still counts."
+    )
   end
 
   defp forget_the_old_ones(now) do

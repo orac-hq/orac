@@ -81,11 +81,10 @@ defmodule Orac.House.Since do
 
   # With a disk that takes nothing, the house still knows the moments until Orac stops.
   defp write(file, moments) do
-    PrivateFile.write!(file, Jason.encode!(moments))
-  rescue
-    error in [File.Error, File.RenameError] ->
-      Logger.error(
-        "Orac cannot write down since when each thing is on, so a new start forgets it. #{Exception.message(error)}"
-      )
+    PrivateFile.write(
+      file,
+      Jason.encode!(moments),
+      "Orac cannot write down since when each thing is on, so a new start forgets it."
+    )
   end
 end

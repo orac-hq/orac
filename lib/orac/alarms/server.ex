@@ -472,10 +472,7 @@ defmodule Orac.Alarms.Server do
   # ---- The file
 
   defp write(state) do
-    PrivateFile.write!(state.file, Kept.text({state.alarms, state.rings}))
-  rescue
-    error in [File.Error, File.RenameError] ->
-      Logger.error("Orac cannot write the alarms down. #{Exception.message(error)}")
-      :error
+    text = Kept.text({state.alarms, state.rings})
+    PrivateFile.write(state.file, text, "Orac cannot write the alarms down.")
   end
 end

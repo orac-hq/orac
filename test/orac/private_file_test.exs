@@ -53,6 +53,21 @@ defmodule Orac.PrivateFileTest do
     end
   end
 
+  test "failure: where Orac goes on without the file, the log has the sentence and the reason", %{
+    tmp_dir: folder
+  } do
+    file = Path.join(folder, "a file")
+    write = &PrivateFile.write(&1, "seven", "Orac cannot write the alarms down.")
+    assert write.(file) == :ok
+
+    log = capture_log(fn -> assert write.(Path.join(file, "alarms.json")) == :error end)
+
+    assert log =~
+             ~r/Orac cannot write the alarms down\. could not make directory \(with -p\) .*a file/
+
+    assert File.read!(file) == "seven"
+  end
+
   describe "what a file says" do
     setup %{tmp_dir: folder} do
       %{on_disk: Path.join(folder, "numbers")}

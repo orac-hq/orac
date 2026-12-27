@@ -45,7 +45,7 @@ defmodule Orac.Files.MemoryTest do
 
     log =
       capture_log(fn ->
-        assert Memory.write(@memory, Path.join(folder, "data/files.json")) == :ok
+        assert Memory.write(@memory, Path.join(folder, "data/files.json")) == :error
       end)
 
     assert log =~ "Orac cannot write down what it remembers of the files of the house"

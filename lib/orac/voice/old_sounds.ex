@@ -132,11 +132,10 @@ defmodule Orac.Voice.OldSounds do
   end
 
   defp write(file, days) do
-    PrivateFile.write!(file, "#{days}\n")
-  rescue
-    error in [File.Error, File.RenameError] ->
-      Logger.error(
-        "Orac cannot write down for how many days the sound of the voice stays. #{Exception.message(error)}"
-      )
+    PrivateFile.write(
+      file,
+      "#{days}\n",
+      "Orac cannot write down for how many days the sound of the voice stays."
+    )
   end
 end

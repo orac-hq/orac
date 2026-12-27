@@ -152,19 +152,12 @@ defmodule Orac.Claude.Spending do
 
   # With a disk that takes nothing, the count goes on in memory.
   defp write(state) do
-    :ok =
-      PrivateFile.write!(
-        state.file,
-        Jason.encode!(%{day: state.day, billionths_of_a_dollar: state.sum})
-      )
+    PrivateFile.write(
+      state.file,
+      Jason.encode!(%{day: state.day, billionths_of_a_dollar: state.sum}),
+      "Orac cannot write down what Claude has cost today, so a new start forgets it."
+    )
 
     state
-  rescue
-    error in [File.Error, File.RenameError] ->
-      Logger.error(
-        "Orac cannot write down what Claude has cost today, so a new start forgets it. #{Exception.message(error)}"
-      )
-
-      state
   end
 end

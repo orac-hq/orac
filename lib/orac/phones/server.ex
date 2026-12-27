@@ -223,13 +223,16 @@ defmodule Orac.Phones.Server do
 
   # Nothing changes before it is on the disk.
   defp keep(state, new, answer, line) do
-    PrivateFile.write!(new.file, Kept.text(new.phones))
-    Logger.info(line)
-    :ok = Phoenix.PubSub.broadcast(Orac.PubSub, topic(new.name), :phones_changed)
-    {answer, new}
-  rescue
-    error in [File.Error, File.RenameError] ->
-      Logger.error("Orac cannot write the trusted phones down. #{Exception.message(error)}")
-      {{:error, :not_kept}, state}
+    text = Kept.text(new.phones)
+
+    case PrivateFile.write(new.file, text, "Orac cannot write the trusted phones down.") do
+      :ok ->
+        Logger.info(line)
+        :ok = Phoenix.PubSub.broadcast(Orac.PubSub, topic(new.name), :phones_changed)
+        {answer, new}
+
+      :error ->
+        {{:error, :not_kept}, state}
+    end
   end
 end
