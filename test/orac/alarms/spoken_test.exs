@@ -306,10 +306,9 @@ defmodule Orac.Alarms.SpokenTest do
 
       for rings <- [{:each, [7], ~T[01:30:00]}, {:once, ~N[2026-03-29 01:30:00]}] do
         alarm = %{alarm(rings) | since: clock.now}
-        shows = alarm |> Spoken.next(clock) |> NaiveDateTime.to_time()
-        times = [~T[01:30:00], shows, ~T[03:30:00]]
+        assert Spoken.next(alarm, clock) == ~N[2026-03-29 02:00:00]
+        times = [~T[01:30:00], ~T[02:00:00], ~T[02:30:00]]
         assert Enum.map(times, &Spoken.at?(alarm, &1, clock)) == [true, true, false]
-        assert shows != ~T[01:30:00]
       end
     end
 

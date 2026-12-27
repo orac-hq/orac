@@ -10,7 +10,7 @@ defmodule Orac.TestPuck do
   """
 
   alias Orac.Alarms.Server
-  alias Orac.TestClock
+  alias Orac.{Clock, TestClock}
 
   @evening ~N[2026-02-03 20:00:00]
 
@@ -138,13 +138,18 @@ defmodule Orac.TestPuck do
   # At 01:00, this clock goes to 02:00.
   def summer_time do
     summer? = &DateTime.after?(&1, ~U[2026-03-29 00:59:59Z])
-    hours = &if(summer?.(&1), do: 1, else: 0)
+    at = &(&1 |> DateTime.add(if(summer?.(&1), do: 1, else: 0), :hour) |> DateTime.to_naive())
 
-    moment = fn time ->
-      moment = DateTime.from_naive!(time, "Etc/UTC")
-      DateTime.add(moment, -hours.(DateTime.add(moment, -1, :hour)), :hour)
+    # Each moment at which it shows this time: none for one that it jumps over.
+    to_utc = fn time ->
+      time = NaiveDateTime.from_erl!(time)
+
+      for ahead <- [1, 0],
+          moment = time |> DateTime.from_naive!("Etc/UTC") |> DateTime.add(-ahead, :hour),
+          at.(moment) == time,
+          do: moment |> DateTime.to_naive() |> NaiveDateTime.to_erl()
     end
 
-    [moment: moment, at: &(&1 |> DateTime.add(hours.(&1), :hour) |> DateTime.to_naive())]
+    [moment: &Clock.moment(&1, to_utc), at: at]
   end
 end
