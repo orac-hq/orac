@@ -266,7 +266,7 @@ defmodule OracWeb.PanelsTest do
       answering?: true,
       tiles: [
         %Tile{id: "den/watch-tv", name: "Watch TV", state: :off},
-        %Tile{id: "den/off", name: "Off", state: :on, turns_off?: true}
+        %Tile{id: "den/off", name: "Off", state: :on, turns_off?: true, room_off?: true}
       ],
       remote: nil,
       volume: nil,

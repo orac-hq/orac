@@ -638,7 +638,7 @@ defmodule OracWeb.HouseLive do
   defp find_room(rooms, id), do: Enum.find(rooms, &(&1.id == id))
 
   defp started?(%Room{remote: nil}), do: false
-  defp started?(%Room{tiles: tiles} = room), do: Enum.any?(tiles, &Tiles.off?(&1, room))
+  defp started?(%Room{tiles: tiles}), do: Enum.any?(tiles, & &1.room_off?)
 
   # Only the native app can show the picture of a camera (`OracWeb.AppCameras`). For each other browser, the house has none.
   defp rooms(house, true), do: House.rooms_with_cameras(house)

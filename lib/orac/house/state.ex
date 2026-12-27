@@ -1624,6 +1624,7 @@ defmodule Orac.House.State do
       answering?: answering?(state, plan, id),
       silent: tile.parts |> Enum.flat_map(&silent(&1, state, plan, tile)) |> Enum.uniq(),
       turns_off?: tile.turns_off?,
+      room_off?: id == plan.place.off,
       asks?: asks?,
       claude_asks?: asks? or tile.claude_asks?,
       goes_off: goes_off(state, plan, for_the_end(state, plan, tile))

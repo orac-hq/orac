@@ -128,7 +128,7 @@ defmodule Orac.Chat.Order.Names do
         }
       end
 
-    # The tile that turns a whole room off has no name here, so no order is for it. "Turn off the TV" is not one for all of the room.
+    # A tile with the name "Off" has no name here, so no order is for it. "Turn off the TV" is not one for all of the room.
     tiles =
       for %{id: id, name: name} <- room.tiles,
           name != Key.label(:power_off),

@@ -247,9 +247,7 @@ defmodule OracWeb.Tiles do
   @spec state(Tile.t() | Device.t(), Room.t()) :: Device.state()
   def state(%Tile{answering?: false}, _room), do: :no_answer
 
-  def state(%Tile{state: :on} = tile, %Room{remote: %Remote{}} = room),
-    do: if(off?(tile, room), do: :off, else: :on)
-
+  def state(%Tile{state: :on, room_off?: true}, %Room{remote: %Remote{}}), do: :off
   def state(%{state: state}, _room), do: state
 
   @doc """
@@ -284,10 +282,6 @@ defmodule OracWeb.Tiles do
 
   defp not_answering(_room, activities),
     do: activities |> Enum.flat_map(& &1.silent) |> Enum.uniq()
-
-  @doc "Whether this is the tile that turns the whole room off. An activity can also turn only lamps off."
-  @spec off?(Tile.t(), Room.t()) :: boolean()
-  def off?(%Tile{id: id}, %Room{id: room_id}), do: id == room_id <> "/off"
 
   @doc "The places of these tiles, in their order."
   @spec places([item()]) :: [place()]

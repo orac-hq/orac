@@ -174,7 +174,7 @@ defmodule Orac.Chat.CallTest do
   test "invariant: after Claude has read words of others, what starts something needs a yes, and nothing else does" do
     {[room], _state} = barn_with(%{"light.barn_ceiling" => %{}})
     films = %Tile{id: "home/the-barn/films", name: "Watch Films", state: :off}
-    off = %Tile{id: "home/the-barn/off", name: "Off", state: :off, turns_off?: true}
+    off = %Tile{films | id: "home/the-barn/off", name: "Off", turns_off?: true, room_off?: true}
     remote = %Remote{id: films.id, name: films.name, state: :on, has: [:power], keys: [:power]}
     rooms = [%{room | tiles: [films, off], remote: remote}]
     alarm = &read("alarm", &1, rooms)
@@ -1015,6 +1015,7 @@ defmodule Orac.Chat.CallTest do
           "home/loft/activities/party.activity" => steps.(["tv: On", "attic: Off"]),
           "home/loft/activities/evening.activity" => steps.(["lamp: On"]),
           "home/loft/activities/leave.activity" => steps.(["loft: Off", "lamp: Off"]),
+          "home/loft/activities/lamp-off.activity" => "name: Off\n" <> steps.(["lamp: Off"]),
           "home/activities/good-night.activity" => steps.(["loft: Off", "attic: Off"]),
           "home/activities/dark.activity" => steps.(["loft/lights: Off"])
         })
@@ -1048,9 +1049,9 @@ defmodule Orac.Chat.CallTest do
       end
     end
 
-    # The chat puts several Offs of rooms into one question. This one has a name of its own.
+    # The chat puts several Offs of rooms into one question. A file can also call an activity `Off`.
     test "invariant: none of them is the Off of a room", %{rooms: rooms} do
-      for tile <- ["home/good-night", "home/loft/leave", "home/dark"],
+      for tile <- ["home/good-night", "home/loft/leave", "home/loft/lamp-off", "home/dark"],
           do: assert({tile, Call.room_off?(activity(tile, rooms))} == {tile, false})
 
       assert Call.room_off?(activity("home/loft/off", rooms))

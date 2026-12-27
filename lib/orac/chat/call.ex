@@ -325,11 +325,9 @@ defmodule Orac.Chat.Call do
   def goes_off(%{act: :push, tile: %{goes_off: names}}), do: names
   def goes_off(_call), do: []
 
-  @doc "Whether it is the tile that turns its whole room off. An activity can also turn only things off, eg `Goodnight`."
+  @doc "Whether it is the tile that turns its whole room off."
   @spec room_off?(t()) :: boolean()
-  def room_off?(%{act: :push, tile: %{turns_off?: true, name: name}}),
-    do: name == Key.label(:power_off)
-
+  def room_off?(%{act: :push, tile: %{room_off?: room_off?}}), do: room_off?
   def room_off?(_call), do: false
 
   @doc """

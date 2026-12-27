@@ -82,17 +82,17 @@ defmodule OracWeb.TilesTest do
   test "failure: Off has no mark while something runs in its room, eg a Roku that has no Off" do
     roku = %Remote{id: "den/watch-roku", name: "Watch Roku", state: :on, keys: []}
 
-    shown = fn id, state, remote ->
-      off = %Tile{id: id, name: "Off", state: state, turns_off?: true}
-      Tiles.at([%{@den | tiles: [off], remote: remote}], {"den", id}).state
+    shown = fn room_off?, state, remote ->
+      off = %Tile{id: "den/x", name: "Off", state: state, turns_off?: true, room_off?: room_off?}
+      Tiles.at([%{@den | tiles: [off], remote: remote}], {"den", off.id}).state
     end
 
-    assert for(state <- [:on, :changing, :failed], do: shown.("den/off", state, roku)) ==
+    assert for(state <- [:on, :changing, :failed], do: shown.(true, state, roku)) ==
              [:off, :changing, :failed]
 
-    assert shown.("den/off", :on, nil) == :on
+    assert shown.(true, :on, nil) == :on
     # One that turns only a part of the room off says whether that part is off.
-    assert shown.("den/goodnight", :on, roku) == :on
+    assert shown.(false, :on, roku) == :on
   end
 
   # The Hall has something to watch, a lamp and a television. All its lights together stand in both rows.

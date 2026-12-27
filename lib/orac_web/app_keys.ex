@@ -16,7 +16,6 @@ defmodule OracWeb.AppKeys do
 
   require Logger
 
-  alias Orac.Chat.Call
   alias Orac.House
   alias Orac.House.{Device, Room, Tile}
   alias OracWeb.{Question, Tiles}
@@ -146,13 +145,10 @@ defmodule OracWeb.AppKeys do
   @doc "The key for this thing of the room, as it is now."
   @spec key(Room.t(), Tile.t() | Device.t()) :: t()
   def key(room, thing),
-    do: %{id: thing.id, name: thing.name, is: is(thing, room), state: Tiles.state(thing, room)}
+    do: %{id: thing.id, name: thing.name, is: is(thing), state: Tiles.state(thing, room)}
 
-  defp is(%Tile{turns_off?: true} = tile, room) do
-    push = %Call{id: tile.id, act: :push, room: room, tile: tile}
-    if Call.room_off?(push), do: ["off"], else: ["off", "activity"]
-  end
-
-  defp is(%Tile{}, _room), do: ["activity"]
-  defp is(%Device{is: is}, _room), do: is
+  defp is(%Tile{room_off?: true}), do: ["off"]
+  defp is(%Tile{turns_off?: true}), do: ["off", "activity"]
+  defp is(%Tile{}), do: ["activity"]
+  defp is(%Device{is: is}), do: is
 end

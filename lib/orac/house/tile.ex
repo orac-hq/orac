@@ -21,6 +21,8 @@ defmodule Orac.House.Tile do
     activity that turns two rooms off. It is the name of its own room when nothing there answers.
   - `turns_off?`: whether a push does nothing else than turn things off. That is the tile that turns the room off, and an
     activity that has no other step. A room can have none, eg while it has only a Roku.
+  - `room_off?`: whether it is the tile that turns its whole room off. An activity can also turn only things off, eg `Goodnight`,
+    and its file can give it any name.
   - `asks?`: whether a push needs the yes of a person first, because the file of one of its things says so. Without it,
     `Orac.House.push/2` gives `{:error, :asks}`.
   - `claude_asks?`: whether Claude asks a person before it pushes this: for each tile with `asks?`, for one that turns a
@@ -37,6 +39,7 @@ defmodule Orac.House.Tile do
     answering?: true,
     silent: [],
     turns_off?: false,
+    room_off?: false,
     asks?: false,
     claude_asks?: false,
     goes_off: []
@@ -50,6 +53,7 @@ defmodule Orac.House.Tile do
           answering?: boolean(),
           silent: [String.t()],
           turns_off?: boolean(),
+          room_off?: boolean(),
           asks?: boolean(),
           claude_asks?: boolean(),
           goes_off: [String.t()]

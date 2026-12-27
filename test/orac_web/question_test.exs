@@ -34,7 +34,15 @@ defmodule OracWeb.QuestionTest do
     end
 
     test "success: the tile that turns a room off names the room" do
-      off = %Tile{id: "den/off", name: "Off", state: :off, turns_off?: true, asks?: true}
+      off = %Tile{
+        id: "den/off",
+        name: "Off",
+        state: :off,
+        turns_off?: true,
+        room_off?: true,
+        asks?: true
+      }
+
       assert %{text: "Turn off Den?", answers: @leave_on} = push(off)
       # A player there can still be awake, and one more push sends it to sleep.
       assert %{text: "Turn off Den?", answers: {"No", _yes}} = push(%{off | state: :on})
