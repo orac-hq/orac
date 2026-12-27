@@ -33,13 +33,19 @@ struct HouseView: View {
     .preferredColorScheme(.dark)
     .onAppear(perform: way.wake)
     .onDisappear(perform: way.sleep)
-    .onChange(of: way.silence == nil && way.camera == nil, initial: true) {
-      if $1 { way.pages.takeKeyboard() }
+    // SwiftUI leaves out the third change of a value when it has drawn nothing since the
+    // first one. So the page and what covers it have one of these each.
+    .onChange(of: way.pages.stage == .open, initial: true) { takeKeyboard() }
+    .onChange(of: way.coversPage) {
+      if $1 { way.pages.giveKeyboardBack() } else { takeKeyboard() }
     }
-    .onChange(of: way.coversPage) { if $1 { way.pages.giveKeyboardBack() } }
     .onChange(of: way.silence?.alert) { if let words = $1 { VoiceOver.say(words) } }
     // The Action button works also while the app is in front.
     .onChange(of: way.questions.waiting) { way.askPage() }
+  }
+
+  private func takeKeyboard() {
+    if way.pages.stage == .open, !way.coversPage { way.pages.takeKeyboard() }
   }
 }
 

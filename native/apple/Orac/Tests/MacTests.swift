@@ -63,12 +63,28 @@ final class MacTests: MadeUpWayTests {
 
   /// Else the letters of an address push the keys of the remote behind the list.
   func testThePageHearsNoKeyWhileTheListOfTheHousesIsOverIt() async throws {
+    try await openAndCloseTheList()
+    try await push(36, NSCarriageReturnCharacter)
+    try await heard(["Enter"])
+  }
+
+  /// When a Mac has much to do, a page and the list can come and go before the window is
+  /// drawn once. This one is drawn only when the test is over.
+  func testThePageHasTheKeyboardAgainAlsoWhenTheWindowIsNotDrawn() async throws {
+    let home = try XCTUnwrap(wayHome.house)
+    CATransaction.begin()
+    defer { CATransaction.commit() }
+    pages.open(home.address, of: home.id)
+    try await untilOpen(home, in: wayHome)
+    try await openAndCloseTheList()
+  }
+
+  private func openAndCloseTheList() async throws {
     try await until("the page has the keyboard") { window.firstResponder === pages.view }
     wayHome.showList()
     try await until("the page has given it back") { window.firstResponder !== pages.view }
     wayHome.choose(try XCTUnwrap(wayHome.house))
-    try await push(36, NSCarriageReturnCharacter)
-    try await heard(["Enter"])
+    try await until("the page has it again") { window.firstResponder === pages.view }
   }
 
   func testTabLeadsToEachKeyOfThePage() async throws {
