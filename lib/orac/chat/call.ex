@@ -51,8 +51,8 @@ defmodule Orac.Chat.Call do
     message, it is so for each one that the person has not ordered there (`Orac.Chat.Order.take/2`).
   - `after_reading?`: the same for the words of other people in the house: the title of what plays, the shopping list, and the name of a
     timer. After Claude has read some, it is so for each call that the person has not ordered.
-  - `unnamed?`: whether the person speaks and has not named it, eg after "Turn everything off". So is an Off of the radio after "Lamp off,
-    radio on". A page shows them what there is, so for a person there it is always `false`.
+  - `unnamed?`: whether the person has not named it, eg after "Turn everything off". So is an Off of the radio after "Lamp off, radio on".
+    A no to something else can then count for it too (`holds_back?/2`).
   - `from_the_list?`: whether the `question` for the web has a word from the shopping list that the person has not said in this
     conversation.
   - `more?`: whether the message of the person also asks for something else, which Claude wants to answer after this. Only one who
@@ -243,9 +243,11 @@ defmodule Orac.Chat.Call do
   defp asks(%{asks: keys}, :voice), do: keys
 
   @doc """
-  What a person calls the thing of a press: its name, and what it is. The room is not here, because "Yes, in the kitchen" names no thing.
+  What a person calls the activity of a push, or the thing of a press: its name, and what it is. The room is not here, because "Yes, in the
+  kitchen" names no thing.
   """
   @spec names(t()) :: [String.t()]
+  def names(%{act: :push, tile: %{room_off?: false, name: name}}), do: [name]
   def names(%{act: :press, device: %{name: name, is: kinds}}), do: [name | kinds]
   def names(%{act: :press, room: %{remote: %{name: name}}}), do: [name]
   def names(_it_presses_nothing), do: []
@@ -325,8 +327,8 @@ defmodule Orac.Chat.Call do
   def room_off?(_call), do: false
 
   @doc """
-  Whether it turns off a plug that can have anything in it, or a group with such a plug, and the person who speaks has not named it.
-  `Orac.House.OnOff` says which keys do that.
+  Whether it turns off a plug that can have anything in it, or a group with such a plug, and the person has not named it.
+  `Orac.House.OnOff` says which keys do that. Only a person who speaks gets a question about it, because a page shows them what there is.
   """
   @spec plug_off?(t()) :: boolean()
   def plug_off?(%{act: :press, unnamed?: true, device: %{voice_asks: asks}, keys: keys}),
@@ -335,15 +337,26 @@ defmodule Orac.Chat.Call do
   def plug_off?(_call), do: false
 
   @doc """
-  Whether a no to the first call is also one to the second one: the first turns a whole room off, and the second turns something off
-  there that the person has not named. After "Turn the loft off", Claude can also turn the lamp of the loft off. When the person then says
-  that the loft stays on, they mean the lamp too.
+  Whether a no to the first call is also one to the second one: the first turns a whole room off, or is an activity that turns things
+  off, and the second turns something off there that the person has not named. After "Turn the loft off", Claude can also turn the lamp of
+  the loft off. When the person then says that the loft stays on, they mean the lamp too, also in a group of the whole house.
   """
   @spec holds_back?(t(), t()) :: boolean()
-  def holds_back?(room, %{act: :press, unnamed?: true} = call),
-    do: (room_off?(room) or goes_off(room) != []) and way(call) == :off and before?(room, call)
+  def holds_back?(%{act: :push} = first, %{act: act, unnamed?: true} = call)
+      when act in [:push, :press],
+      do:
+        (way(first) == :off or goes_off(first) != []) and way(call) == :off and
+          (before?(first, call) or reaches_into?(call, first))
 
-  def holds_back?(_room, _call), do: false
+  def holds_back?(_first, _call), do: false
+
+  # From outside of the room. Nobody can see here what an activity of the whole house turns off.
+  defp reaches_into?(%{act: :push, room: %{house?: house?}}, _first), do: house?
+
+  defp reaches_into?(%{device: %{members: members}}, %{room: %{devices: devices}}),
+    do: Enum.any?(devices, &(&1.id in members))
+
+  defp reaches_into?(_what_runs, _first), do: false
 
   @doc "Whether the app knows that what the call turns on or off is off now. What runs in a room is not off."
   @spec off?(t(), [Room.t()]) :: boolean()
@@ -440,25 +453,26 @@ defmodule Orac.Chat.Call do
   Of the calls that need a yes, the ones for a timer or an alarm come first, in the same order. A person who does not answer the first
   question never hears the next one, and then nobody would tell them that their alarm is as it was.
 
-  The Off of a plug that the person has not named comes last of all, and only what Claude wants of the same plug waits behind it. So when
-  nobody answers, everything else is done. And what a no to a whole room holds back (`holds_back?/2`) waits behind the question about that
-  room, also when Claude has put it first.
+  By voice, the Off of a plug that the person has not named comes last of all, and only what Claude wants of the same plug waits behind
+  it. So when nobody answers, everything else is done. And what a no to a whole room holds back (`holds_back?/2`) waits behind the question
+  about that room, also when Claude has put it first.
   """
   @spec in_order([t()], person()) :: [t()]
-  def in_order(calls, person) do
+  def in_order(calls, {medium, _room_id} = person) do
     {timers, calls} =
       Enum.split_with(calls, &(&1.act in [:timer, :alarm] and not asks?(&1, person)))
 
     slow? = &(&1.act in [:weather, :search] or (&1.act == :list and reads?(&1)))
     {slow, calls} = Enum.split_with(calls, slow?)
     {changes, calls} = Enum.split_with(calls, &(&1.act == :list and not asks?(&1, person)))
-    {plugs, calls} = take_out(calls, &plug_off?/1)
+    {plugs, calls} = take_out(calls, &(medium == :voice and plug_off?(&1)))
 
     {at_once, later} =
       calls
       |> behind_their_rooms(person)
       |> Enum.reduce({[], []}, fn call, {at_once, later} ->
-        {others, before} = Enum.split_while(later, &(not before?(&1, call)))
+        waits_for? = &(before?(&1, call) or holds_back?(&1, call))
+        {others, before} = Enum.split_while(later, &(not waits_for?.(&1)))
 
         cond do
           asks?(call, person) -> {at_once, [call | later]}

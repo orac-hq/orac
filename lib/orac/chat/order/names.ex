@@ -252,14 +252,27 @@ defmodule Orac.Chat.Order.Names do
 
   @doc """
   Whether the words of a text have this name, or say what the thing is, eg "the heater" for a `Fan Heater`. A name can be only everyday
-  words, eg "All right". Then it says nothing here.
+  words, eg "All right". Then it says nothing here. The name of a room says nothing of a thing either. So "the living room" is no name for
+  the lamp `Living Room`, and "the living room lamp" is one.
   """
-  @spec said?(name :: String.t(), said :: words()) :: boolean()
-  def said?(name, said) do
+  @spec said?(name :: String.t(), said :: words(), rooms :: [words()]) :: boolean()
+  def said?(name, said, rooms) do
     name = words(name) -- @left_out
+    beside = Enum.reduce(rooms, said, &without(&2, &1))
 
-    Enum.any?(Enum.take(name, -1), &(&1 in @kinds and &1 in said)) or
-      (all_in?(name, said) and not Enum.all?(name, &(&1 in @everyday)))
+    Enum.any?(Enum.take(name, -1), &(&1 in @kinds and &1 in beside)) or
+      (all_in?(name, said) and Enum.any?(name, &(&1 in beside)) and
+         not Enum.all?(name, &(&1 in @everyday)))
+  end
+
+  # The words of a room go only when all of them stand side by side.
+  defp without([], _room), do: []
+  defp without(said, []), do: said
+
+  defp without([word | others] = said, room) do
+    if List.starts_with?(said, room),
+      do: said |> Enum.drop(length(room)) |> without(room),
+      else: [word | without(others, room)]
   end
 
   # "One of the plugs" and "plug 4 at 1" do not say the `Plug 1`. So a name with a number needs its words side by side.

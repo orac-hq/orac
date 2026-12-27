@@ -1167,6 +1167,36 @@ defmodule Orac.Chat.OrderTest do
           do: assert({text, names?(text)} == {text, false})
     end
 
+    @names_of_rooms [
+      "Home",
+      "TV Room",
+      "The Shed",
+      "Guest Room",
+      "Bathroom",
+      "Guest Bathroom",
+      "Home Office"
+    ]
+    test "invariant: the name of a room names no thing" do
+      for {text, name, kind, named?} <- [
+            {"Turn the TV room off", "Samsung TV", "tv", false},
+            {"Turn the TV room off", "TV", "tv", false},
+            {"Turn off the TV in the TV room", "Samsung TV", "tv", true},
+            {"Turn off the TV and the TV room", "Samsung TV", "tv", true},
+            {"Turn the shed off", "The Shed", "light", false},
+            {"Turn off the lights in the shed", "The Shed", "light", true},
+            {"Turn off the shed light", "Reading Lamp", "light", true},
+            {"Turn the guest room off", "Guest Room", "switch", false},
+            {"Turn off the guest room tree", "Guest Room Tree", "switch", true},
+            {"Turn off the room heater", "Room Heater", "switch", true},
+            # The name of another room stands in these.
+            {"Turn the guest bathroom off", "Guest Bathroom", "light", false},
+            {"Turn the home office off", "Home Office", "light", false}
+          ] do
+        came = Order.names?(text, [name, kind], @names_of_rooms)
+        assert {text, name, came} == {text, name, named?}
+      end
+    end
+
     # The rack can have computers in it. Nobody has named it here.
     test "invariant: a word that stands for the name of Orac names nothing" do
       assert Order.names?("Turn the rack off", ["Rack", "switch"])

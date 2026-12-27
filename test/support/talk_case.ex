@@ -102,12 +102,12 @@ defmodule Orac.TalkCase do
     play(Map.put(context, :chat, chat), rounds, :aloud)
   end
 
-  @doc "What came of this message on the page of the chat. That page is open in no room."
-  @spec writes(map(), String.t(), [round()]) :: came()
-  def writes(%{test: test} = context, words, rounds \\ []) do
+  @doc "What came of this message on the page of the chat. That page is open in the room with this id, or in no room."
+  @spec writes(map(), String.t(), [round()], room :: String.t() | nil) :: came()
+  def writes(%{test: test} = context, words, rounds \\ [], room \\ nil) do
     forget_the_chat()
     chat = to_string(test)
-    :ok = Chat.say(chat, words, nil, context.house)
+    :ok = Chat.say(chat, words, room, context.house)
     play(Map.put(context, :chat, chat), rounds, :on_a_page)
   end
 

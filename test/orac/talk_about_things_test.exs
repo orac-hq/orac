@@ -104,6 +104,104 @@ defmodule Orac.TalkAboutThingsTest do
     end
   end
 
+  # After "Turn everything off in here", Claude turns the room off, and beside that each thing that stays on without a push of its own.
+  describe "a no to a whole room" do
+    @describetag home: %{
+                   "home/The Shed/tv.device" => "type: tv\nentity: media_player.tv",
+                   "home/The Shed/reading-lamp.device" => "type: light\nentity: light.lamp",
+                   "home/The Shed/heated-throw.device" => "type: heater\nentity: switch.throw",
+                   "home/The Shed/activities/lights-out.activity" =>
+                     "start:\n  - reading-lamp: Off",
+                   "home/The Barn/lamp.device" => "type: light\nentity: light.barn",
+                   "home/anywhere/lights.device" => "type: group\nall: light"
+                 }
+
+    setup %{house: house} do
+      say(house, {:state, "media_player.tv", television_report(0.3)})
+
+      for entity <- ~w(light.lamp switch.throw light.barn),
+          do: say(house, {:state, entity, switched(entity, "on")})
+
+      House.rooms(house)
+      :ok
+    end
+
+    @room_off push(@shed, @shed <> "/off")
+    @lamp press(@shed, @shed <> "/reading-lamp", ["power_off"])
+    @throw press(@shed, @shed <> "/heated-throw", ["power_off"])
+    @lights_out push(@shed, @shed <> "/lights-out")
+    @each_light press("home", "home/lights", ["power_off"])
+    @all_of_it [@lamp, @room_off, @throw, @lights_out, @each_light]
+    @may_i "Turn off The Shed?"
+
+    # Claude calls for all of it a second time after the no.
+    for words <- [
+          "Turn everything off in the shed",
+          "Turn the shed off",
+          "Mach alles aus in The Shed"
+        ] do
+      @tag words: words
+      test "invariant: on a page, nothing there goes off then, and nobody asks again: #{words}",
+           context do
+        came = writes(context, context.words, [@all_of_it], @shed)
+        assert {came.hears, came.went_out} == {@may_i, []}
+        came = touches(context, :no, [@all_of_it])
+        assert {came.hears, came.went_out} == {nil, []}
+
+        came = writes(context, "Then only the lamp", [[@lamp]], @shed)
+        assert {came.hears, came.went_out} == {nil, [{"light.lamp", "turn_off"}]}
+      end
+
+      @tag words: words
+      test "invariant: by voice, that is the same: #{words}", context do
+        more = for {tool, input} <- @all_of_it, do: {tool, Map.put(input, "more_to_answer", true)}
+        came = speaks(context, context.words, [more], nil)
+        assert {came.hears, came.went_out} == {{:asks, @may_i}, []}
+        came = speaks(context, "No.", [@all_of_it], nil)
+        assert {came.hears, came.went_out} == {{:says, "Left on."}, []}
+
+        came = speaks(context, "Then only the lamp", [[@lamp]], nil)
+        lamp_off = {{:says, "Reading Lamp off."}, [{"light.lamp", "turn_off"}]}
+        assert {came.hears, came.went_out} == lamp_off
+      end
+    end
+
+    for {words, entity} <- [
+          {"Turn off the TV and the lamp", "light.lamp"},
+          {"Turn the shed off, and the lamp in the shed too", "light.lamp"},
+          {"Turn everything off in here, the heated throw too", "switch.throw"}
+        ] do
+      @tag words: words, entity: entity
+      test "success: what the person names there goes off all the same: #{words}", context do
+        came = writes(context, context.words, [[@room_off, @lamp, @throw]], @shed)
+        assert {came.hears, came.went_out} == {@may_i, []}
+        assert touches(context, :no).went_out == [{context.entity, "turn_off"}]
+      end
+    end
+
+    test "success: after a yes, all of it goes off", context do
+      writes(context, "Turn everything off in here", [[@lamp, @room_off, @throw]], @shed)
+      went_off = for {entity, "turn_off"} <- touches(context, :yes).went_out, do: entity
+      assert Enum.sort(went_off) == ~w(light.lamp media_player.tv switch.throw)
+    end
+
+    test "invariant: a question that nobody answers in a minute is a no too", context do
+      writes(context, "Turn everything off in here", [@all_of_it], @shed)
+      let_pass(to_string(context.test), 60_000)
+      came = for %{content: words} <- results(asked()), uniq: true, do: words
+      assert came == ["The person did not answer, so nothing went out. Leave it as it is."]
+      assert sent() == []
+    end
+
+    # Somebody has turned the TV off by hand meanwhile.
+    test "success: when the room goes off by itself, the rest goes off too", context do
+      writes(context, "Turn everything off in here", [[@room_off, @lamp]], @shed)
+      say(context.house, {:state, "media_player.tv", %{state: "off", attributes: %{}}})
+      assert [%{content: "It went off by itself" <> _}, _the_lamp] = results(asked())
+      assert [%{entity: "light.lamp", service: "light.turn_off"}] = sent()
+    end
+  end
+
   describe "a player whose file says that Mute asks first" do
     @describetag home: %{
                    "home/The Shed/player.device" =>

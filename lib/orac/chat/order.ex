@@ -240,20 +240,26 @@ defmodule Orac.Chat.Order do
   It needs no verb, so it holds for an order in each language. But a word like "but" counts only in English. With a word for all things,
   eg "everything", a name counts only in an order for an Off of its own, or in words like "the heater too". And a name alone goes on with
   what stands before it. So it does not count in "Leave the lamp on, and the heater too".
+
+  `rooms` are the names of the rooms. They name no thing, so "Turn the TV room off" says nothing of a TV.
   """
-  @spec names?(String.t(), names :: [String.t()]) :: boolean()
-  def names?(text, names) do
+  @spec names?(String.t(), names :: [String.t()], rooms :: [String.t()]) :: boolean()
+  def names?(text, names, rooms \\ []) do
     said = text |> Sentence.without_name() |> Sentence.plain()
     parts = for part <- String.split(said, @parts), part = in_words(part), part != "", do: part
     all? = in_words(said) =~ @all_of_it
-    "not yet" not in parts and "but not yet" not in parts and named?(parts, names, all?, :off)
+    # The longest first, because "the guest bathroom" has "bathroom" in it.
+    rooms = rooms |> Enum.map(&Names.words/1) |> Enum.sort_by(&length/1, :desc)
+
+    "not yet" not in parts and "but not yet" not in parts and
+      named?(parts, names, rooms, all?, :off)
   end
 
   # "Is the heater on? Turn it off" names the heater, and "Is the heater on?" does not. The last argument is what the parts before say of
   # their things: they go `:off`, each of them `:stays`, or it is `:not_that_one`.
-  defp named?([], _names, _all?, _before), do: false
+  defp named?([], _names, _rooms, _all?, _before), do: false
 
-  defp named?([part | others], names, all?, before) do
+  defp named?([part | others], names, rooms, all?, before) do
     stays? =
       part =~ @stays_on or part =~ @a_question or stays_too?(part, names, before) or
         (all? and not goes_too?(part, names))
@@ -262,8 +268,8 @@ defmodule Orac.Chat.Order do
 
     said = part |> up_to_a_not() |> Names.words()
 
-    (goes_off? and Enum.any?(names, &Names.said?(&1, said))) or
-      named?(others, names, all?, says(part, before))
+    (goes_off? and Enum.any?(names, &Names.said?(&1, said, rooms))) or
+      named?(others, names, rooms, all?, says(part, before))
   end
 
   # Beside a word for all things: "including the heater", "then turn off the heater", "heater off", or "the heater too" with nothing else.

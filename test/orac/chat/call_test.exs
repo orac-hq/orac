@@ -1212,7 +1212,12 @@ defmodule Orac.Chat.CallTest do
         "home/loft/tv.device" => "type: samsung-tv\nentity: media_player.loft_tv",
         "home/attic/tv.device" => "type: samsung-tv\nentity: media_player.attic_tv",
         "home/attic/pump.device" => "type: switch\nentity: switch.attic_pump",
-        "home/activities/good-night.activity" => "start:\n  - loft: Off\n  - attic: Off"
+        "home/activities/good-night.activity" => "start:\n  - loft: Off\n  - attic: Off",
+        "home/activities/dark.activity" => "start:\n  - loft/lamp: Off",
+        "home/loft/activities/lights-out.activity" => "start:\n  - lamp: Off",
+        "home/loft/activities/warm.activity" => "start:\n  - heater: On",
+        "home/anywhere/lamps.device" => "type: group\ndevices: loft/lamp",
+        "home/anywhere/pumps.device" => "type: group\ndevices: attic/pump"
       }
 
       plans = files |> Map.merge(more) |> plans()
@@ -1248,6 +1253,28 @@ defmodule Orac.Chat.CallTest do
       good_night = activity("home/good-night", rooms)
       in_order = Call.in_order([lamp, pump, good_night], {:voice, "home/loft"})
       assert in_order == [good_night, lamp, pump]
+    end
+
+    # A page has no question about the pump.
+    test "success: on a page, that is the same, and a plug in another room waits for nothing", %{
+      rooms: rooms
+    } do
+      [lamp, router, pump, lamps] =
+        for thing <- ~w(loft/lamp loft/router attic/pump lamps),
+            do: unnamed(thing, ["power_off"], rooms)
+
+      loft = activity("home/loft/off", rooms)
+
+      for calls <- [
+            [lamp, router, loft, pump],
+            [loft, lamp, router, pump],
+            [lamp, loft, router, pump]
+          ],
+          do: assert(Call.in_order(calls, {:page, nil}) == [pump, loft, router, lamp])
+
+      for calls <- [[lamps, loft], [loft, lamps]],
+          person <- [{:page, nil}, {:voice, nil}],
+          do: assert(Call.in_order(calls, person) == [loft, lamps])
     end
 
     # A person who does not answer the question has the room and its lamp off all the same.
@@ -1302,13 +1329,32 @@ defmodule Orac.Chat.CallTest do
             {unnamed("loft/router", ["power_off"], rooms), true},
             {unnamed("attic/pump", ["power_off"], rooms), false},
             {unnamed("loft/lamp", ["power_on"], rooms), false},
-            {%{lamp | unnamed?: false}, false}
+            {%{lamp | unnamed?: false}, false},
+            # From outside of the room.
+            {unnamed("lamps", ["power_off"], rooms), true},
+            {unnamed("pumps", ["power_off"], rooms), false},
+            {pushed("dark", rooms), true},
+            # Claude can also push something there, eg the same tile once more.
+            {pushed("loft/lights-out", rooms), true},
+            {pushed("loft/off", rooms), true},
+            {pushed("loft/warm", rooms), false},
+            {pushed("attic/off", rooms), false}
           ],
           do: assert({call, Call.holds_back?(loft, call)} == {call, holds_back?})
 
-      assert Call.holds_back?(activity("home/good-night", rooms), lamp)
+      for id <- ["good-night", "loft/lights-out"],
+          do: assert({id, Call.holds_back?(activity("home/#{id}", rooms), lamp)} == {id, true})
+
+      refute Call.holds_back?(activity("home/loft/warm", rooms), lamp)
       refute Call.holds_back?(lamp, lamp)
     end
+
+    test "success: an activity has a name, and the Off of a whole room has none", %{rooms: rooms} do
+      assert Call.names(activity("home/loft/lights-out", rooms)) == ["Lights Out"]
+      assert Call.names(activity("home/loft/off", rooms)) == []
+    end
+
+    defp pushed(id, rooms), do: %{activity("home/#{id}", rooms) | unnamed?: true}
 
     defp unnamed(thing, keys, rooms) do
       press =

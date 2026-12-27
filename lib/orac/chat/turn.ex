@@ -148,7 +148,8 @@ defmodule Orac.Chat.Turn do
   def take(turn, content, rooms) do
     turn = with_orders(turn, rooms)
     calls = for %{"type" => "tool_use"} = block <- content, do: Call.read(block, rooms)
-    {calls, orders} = Enum.map_reduce(calls, turn.orders, &led(&1, &2, turn))
+    in_rooms = for room <- rooms, do: room.name
+    {calls, orders} = Enum.map_reduce(calls, turn.orders, &led(&1, &2, turn, in_rooms))
     calls = Call.on_their_days(calls, turn.called, turn.said, turn.said_at)
 
     written? = written_call?(content)
@@ -198,7 +199,7 @@ defmodule Orac.Chat.Turn do
 
   # What Claude has read can be the wish of a stranger, and it can lead Claude. Only the person's own words show that they want a call
   # themselves. After a search in the same message, they do not count either, because those words asked for the search.
-  defp led(call, orders, turn) do
+  defp led(call, orders, turn, rooms) do
     {order, orders} = Order.take(orders, call)
     speaks? = match?({:voice, _room_id}, turn.person)
     order = order || if(speaks?, do: Order.in_any_words(call, turn.said || ""))
@@ -207,14 +208,17 @@ defmodule Orac.Chat.Turn do
     # Who can give a timer its name can also stop it, so that name holds back no change of a timer. The answer to "Which one: the Pasta
     # timer, or the Rice timer?" gets no second question.
     has_read? = turn.has_read? or (turn.has_read_a_name? and call.act != :timer)
-    named? = if orders == [], do: named?(call, turn.said), else: Order.for_later?(orders, call)
+
+    named? =
+      if orders == [], do: named?(call, turn.said, rooms), else: Order.for_later?(orders, call)
+
     call = if ordered? and (turn.after_search? or has_read?), do: order, else: call
 
     call = %{
       call
       | after_search?: turn.searched? or (turn.after_search? and not ordered?),
         after_reading?: has_read? and not ordered?,
-        unnamed?: speaks? and not (ordered? or named?),
+        unnamed?: not (ordered? or named?),
         from_the_list?: call.act == :search and from_the_list?(call.question, turn)
     }
 
@@ -228,8 +232,8 @@ defmodule Orac.Chat.Turn do
   defp theirs(turn), do: Enum.join([turn.said | turn.said_before], " ")
 
   # The name alone is enough only in words that the app cannot read as orders. In "Lamp off, radio on", the radio has its order.
-  defp named?(_call, nil), do: false
-  defp named?(call, said), do: Order.names?(said, Call.names(call))
+  defp named?(_call, nil, _rooms), do: false
+  defp named?(call, said, rooms), do: Order.names?(said, Call.names(call), rooms)
 
   @doc """
   Whether an answer has a call. Its `stop_reason` does not always say so, because the smaller Claude can end its turn with one.
@@ -376,14 +380,25 @@ defmodule Orac.Chat.Turn do
     do: %{turn | calls: for(call <- calls, do: %{call | yes?: true}) ++ turn.calls}
 
   @doc """
-  The person said no to these calls. That counts also for what waits for the same answer, eg the lamps of a room that has to stay on
-  (`Orac.Chat.Call.holds_back?/2`).
+  The person said no to these calls, or gave no answer. That counts also for what waits for the same answer, eg the lamps of a room that
+  has to stay on (`Orac.Chat.Call.holds_back?/2`).
   """
-  @spec refuse(t(), [Call.t()], now :: NaiveDateTime.t()) :: t()
-  def refuse(turn, calls, now) do
+  @spec refuse(t(), [Call.t()], :said_no | :no_answer, now :: NaiveDateTime.t()) :: t()
+  def refuse(turn, calls, why, now) do
     held_back? = fn call -> Enum.any?(calls, &Call.holds_back?(&1, call)) end
     {held_back, others} = Enum.split_with(turn.calls, held_back?)
-    results(%{turn | calls: others}, calls ++ held_back, :said_no, now)
+    results(%{turn | calls: others}, calls ++ held_back, why, now)
+  end
+
+  @doc """
+  The end that this call has already, or `nil`. A no counts until the next message of the person, also when Claude calls for the lamps of
+  the room only after it.
+  """
+  @spec refused(t(), Call.t()) :: :said_no | :no_answer | nil
+  def refused(turn, call) do
+    Enum.find_value(turn.heard ++ turn.did, fn {first, why} ->
+      if why in [:said_no, :no_answer] and Call.holds_back?(first, call), do: why
+    end)
   end
 
   @doc """

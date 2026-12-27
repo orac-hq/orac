@@ -887,9 +887,13 @@ defmodule Orac.Chat.Server do
     do: done(state, call, :search_comes)
 
   defp begin_call(state, call) do
-    if Call.asks?(call, state.turn.person),
-      do: ask_person(state, call),
-      else: carry_out(state, call)
+    refused = Turn.refused(state.turn, call)
+
+    cond do
+      refused != nil -> done(state, call, refused)
+      Call.asks?(call, state.turn.person) -> ask_person(state, call)
+      true -> carry_out(state, call)
+    end
   end
 
   defp done(state, call, outcome),
@@ -1103,7 +1107,7 @@ defmodule Orac.Chat.Server do
     turn =
       case answer do
         :yes -> Turn.confirm(state.turn, calls)
-        :no -> Turn.refuse(state.turn, calls, state.now.())
+        :no -> Turn.refuse(state.turn, calls, :said_no, state.now.())
       end
 
     next(%{state | turn: turn, step: nil})
@@ -1112,8 +1116,13 @@ defmodule Orac.Chat.Server do
   # Nothing goes off by a question that nobody answered.
   defp drop_question(%{medium: :voice} = state, why), do: leave(state, why)
 
-  defp drop_question(%{step: {:question, %{calls: [call], lines: lines}}} = state, why),
-    do: state |> stop_time(:question) |> change_lines(lines, answer: :dropped) |> done(call, why)
+  defp drop_question(%{step: {:question, %{calls: [call], lines: lines}}} = state, why) do
+    state = state |> stop_time(:question) |> change_lines(lines, answer: :dropped)
+
+    if why == :no_answer,
+      do: next(%{state | turn: Turn.refuse(state.turn, [call], why, state.now.()), step: nil}),
+      else: done(state, call, why)
+  end
 
   # The next message of the person comes behind the results of all calls that were there.
   defp leave(%{step: {:question, %{calls: calls, lines: lines}}} = state, why) do
