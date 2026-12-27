@@ -188,7 +188,11 @@ defmodule Orac.HomeAssistant do
   end
 
   defp administrator?(%{"is_owner" => owner?, "is_active" => active?, "group_ids" => groups}),
-    do: owner? or (active? and "system-admin" in groups)
+    do: owner? or (active? and administrators() in groups)
+
+  @doc "The id of its group of administrators. The Supervisor names the groups of a person by these ids too."
+  @spec administrators() :: String.t()
+  def administrators, do: "system-admin"
 
   @doc "Why there is no answer, as a sentence for a person."
   @spec why(trouble()) :: String.t()

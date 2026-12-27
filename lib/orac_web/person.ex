@@ -28,7 +28,7 @@ defmodule OracWeb.Person do
   def from_home_assistant(headers) do
     case Map.new(headers) do
       %{"x-remote-user-id" => id, "x-remote-user-groups" => groups} ->
-        %{id: id, administrator?: "system-admin" in String.split(groups, ",")}
+        %{id: id, administrator?: HomeAssistant.administrators() in String.split(groups, ",")}
 
       _nobody_said_who ->
         @nobody
