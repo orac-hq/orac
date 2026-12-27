@@ -32,6 +32,7 @@ defmodule Orac.Chat.Call do
     take_off: [],
     after_search?: false,
     after_reading?: false,
+    after_a_no?: false,
     unnamed?: false,
     from_the_list?: false,
     more?: false,
@@ -54,6 +55,7 @@ defmodule Orac.Chat.Call do
     timer. After Claude has read some, it is so for each call that the person has not ordered.
   - `unnamed?`: whether the person has not named it, eg after "Turn everything off". So is an Off of the radio after "Lamp off, radio on".
     A no to something else can then count for it too (`holds_back?/2`).
+  - `after_a_no?`: whether such a no came in an earlier message, eg before "Thanks" (`Orac.Chat.Turn.said_no/1`).
   - `from_the_list?`: whether the `question` for the web has a word from the shopping list that the person has not said in this
     conversation.
   - `more?`: whether the message of the person also asks for something else, which Claude wants to answer after this. Only one who
@@ -76,6 +78,7 @@ defmodule Orac.Chat.Call do
           take_off: [String.t()],
           after_search?: boolean(),
           after_reading?: boolean(),
+          after_a_no?: boolean(),
           unnamed?: boolean(),
           from_the_list?: boolean(),
           more?: boolean(),
@@ -196,6 +199,7 @@ defmodule Orac.Chat.Call do
   - A plug with `type: switch` can have anything in it, eg an aquarium. When a person speaks and has not named it, its Off needs a yes
     in each room, also in their own one (`plug_off?/1`). With `ask: no` in its file, it needs none.
   - So does an alarm in another room that the person has not named (`elsewhere`), because somebody else can count on it.
+  - So does what a no in an earlier message has held back, when the person has not named it since (`after_a_no?`).
   - After a search, each push, each press and each change of the shopping list, of an alarm or of a timer needs it. A web page can
     hold an order for Claude that no person sees. In a later message, only what the person has not ordered there needs it, because a
     page can also hold an offer, and "Yes" is an answer to that.
@@ -209,6 +213,7 @@ defmodule Orac.Chat.Call do
   @spec asks?(t(), person()) :: boolean()
   def asks?(%{yes?: true}, _person), do: false
   def asks?(%{elsewhere: [_ | _]}, _person), do: true
+  def asks?(%{after_a_no?: true}, _person), do: true
 
   def asks?(%{act: :search, from_the_list?: from_the_list?}, {:page, _room_id}),
     do: from_the_list?

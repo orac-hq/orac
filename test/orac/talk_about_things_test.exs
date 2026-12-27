@@ -179,6 +179,47 @@ defmodule Orac.TalkAboutThingsTest do
       end
     end
 
+    # Claude can call for the lamp once more after such words.
+    @the_lamp "Turn off Reading Lamp in The Shed?"
+    for words <- ["Thanks", "OK", "And now?"] do
+      @tag words: words
+      test "invariant: on a page, the no still counts after \"#{words}\"", context do
+        writes(context, "Turn everything off in here", [[@room_off, @lamp]], @shed)
+        touches(context, :no, ["It stays on."])
+
+        for _twice <- 1..2 do
+          came = writes(context, context.words, [[@lamp]], @shed)
+          assert {came.hears, came.went_out} == {@the_lamp, []}
+          assert touches(context, :no).went_out == []
+        end
+      end
+
+      @tag words: words
+      test "invariant: by voice, that is the same after \"#{words}\"", context do
+        speaks(context, "Turn the shed off", [[@room_off]], nil)
+        speaks(context, "No.", [], nil)
+        came = speaks(context, context.words, [[@lamp]], nil)
+        assert {came.hears, came.went_out} == {{:asks, @the_lamp}, []}
+        assert speaks(context, "Yes.", [], nil).went_out == [{"light.lamp", "turn_off"}]
+      end
+    end
+
+    test "success: when Orac has done something for them since, the no is over", context do
+      writes(context, "Turn everything off in here", [[@room_off, @lamp]], @shed)
+      touches(context, :no, ["It stays on."])
+      writes(context, "Then only the lamp", [[@lamp]], @shed)
+      came = writes(context, "It's too warm", [[@throw]], @shed)
+      assert {came.hears, came.went_out} == {nil, [{"switch.throw", "turn_off"}]}
+    end
+
+    test "success: what is on, or in another room, goes on with no question", context do
+      writes(context, "Turn everything off in here", [[@room_off, @lamp]], @shed)
+      touches(context, :no, ["It stays on."])
+      barn = press("home/the-barn", "home/the-barn/lamp", ["power_off"])
+      came = writes(context, "It's bright in the barn", [[barn]], @shed)
+      assert {came.hears, came.went_out} == {nil, [{"light.barn", "turn_off"}]}
+    end
+
     test "success: after a yes, all of it goes off", context do
       writes(context, "Turn everything off in here", [[@lamp, @room_off, @throw]], @shed)
       went_off = for {entity, "turn_off"} <- touches(context, :yes).went_out, do: entity

@@ -42,6 +42,7 @@ defmodule Orac.Chat.Turn do
     :answer_before,
     place: :first,
     said_before: [],
+    said_no: [],
     after_search?: false,
     has_read?: false,
     has_read_a_name?: false,
@@ -77,6 +78,7 @@ defmodule Orac.Chat.Turn do
   - `said`: the words of the person, and `said_at` is when that was, by the clock of the house. `said_before` has their messages before
     this one, in the same conversation. `answer_before` is what they heard last in it, or `nil`.
   - `orders`: what these words order, and what Claude has done of it. It is `nil` until somebody has to know that.
+  - `said_no`: the calls that have got a no before this message, and for which it still counts (`said_no/1`).
   - `after_search?`: whether an answer before them was from the web.
   - `has_read?`: whether Claude has read words of other people in this conversation: the title of what plays, or the shopping list.
     `on_the_list` has the things that it has read there. `has_read_a_name?` is the same for the name of a timer that this person has not
@@ -108,6 +110,7 @@ defmodule Orac.Chat.Turn do
           orders: [Order.t()] | nil,
           said_before: [String.t()],
           answer_before: String.t() | nil,
+          said_no: [Call.t()],
           after_search?: boolean(),
           has_read?: boolean(),
           has_read_a_name?: boolean(),
@@ -235,7 +238,8 @@ defmodule Orac.Chat.Turn do
         from_the_list?: call.act == :search and from_the_list?(call.question, turn)
     }
 
-    {call, orders}
+    after_a_no? = Enum.any?(turn.said_no, &Call.holds_back?(&1, call))
+    {%{call | after_a_no?: after_a_no?}, orders}
   end
 
   defp from_the_list?(question, turn),
@@ -418,15 +422,30 @@ defmodule Orac.Chat.Turn do
   end
 
   @doc """
-  The end that this call has already, or `nil`. A no counts until the next message of the person, also when Claude calls for the lamps of
+  The end that this call has already, or `nil`. In the same message, nobody asks again after a no, also when Claude calls for the lamps of
   the room only after it.
   """
   @spec refused(t(), Call.t()) :: :said_no | :no_answer | nil
   def refused(turn, call) do
     Enum.find_value(turn.heard ++ turn.did, fn {first, why} ->
-      if why in [:said_no, :no_answer] and Call.holds_back?(first, call), do: why
+      if no?(why) and Call.holds_back?(first, call), do: why
     end)
   end
+
+  @doc """
+  The calls that have got a no, or no answer, and for which the next message can still be about it. After "Thanks", Claude can call for a
+  lamp of the room once more, and nobody has said that it may go off by now. Then the person gets a question first. It ends when Orac has
+  pushed or pressed something for them.
+  """
+  @spec said_no(t()) :: [Call.t()]
+  def said_no(turn) do
+    {no, others} = Enum.split_with(turn.heard ++ turn.did, fn {_call, why} -> no?(why) end)
+    calls = for {call, _why} <- no, do: call
+    if Enum.any?(others, &moves?/1), do: calls, else: calls ++ turn.said_no
+  end
+
+  defp no?(why), do: why in [:said_no, :no_answer]
+  defp moves?({%{act: act}, _outcome}), do: act in [:push, :press]
 
   @doc """
   Whether the person has to hear something else after this call: a question about one that still waits, or what Claude says of

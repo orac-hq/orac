@@ -145,6 +145,7 @@ defmodule Orac.Chat.Server do
     has_read?: false,
     has_read_a_name?: false,
     on_the_list: [],
+    said_no: [],
     untold: [],
     taken_back: %{},
     rooms: [],
@@ -311,6 +312,7 @@ defmodule Orac.Chat.Server do
         has_read?: false,
         has_read_a_name?: false,
         on_the_list: [],
+        said_no: [],
         stopped?: false,
         lines: [],
         pushes: %{},
@@ -489,6 +491,7 @@ defmodule Orac.Chat.Server do
         has_read?: state.has_read?,
         has_read_a_name?: state.has_read_a_name?,
         on_the_list: state.on_the_list,
+        said_no: state.said_no,
         may_search?: Reply.wants_a_search?(text),
         did: state.untold
     }
@@ -757,6 +760,7 @@ defmodule Orac.Chat.Server do
         has_read?: turn.has_read?,
         has_read_a_name?: turn.has_read_a_name?,
         on_the_list: turn.on_the_list,
+        said_no: Turn.said_no(turn),
         turn: nil,
         step: nil
     }
