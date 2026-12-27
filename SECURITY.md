@@ -46,7 +46,7 @@ With `mix phx.server`, only your own computer can open the page. `LISTEN_ALL=1` 
 
 **The voice has a port of its own, 10460, and it has no login either.** Orac lets in only its own computer and the one of Home Assistant, which it knows by its address. If these are two computers, what you say goes from one to the other with no encryption. But everybody near a voice device can speak to it, also a person on the TV.
 
-**A web site that you have open cannot push your keys.** It can only open Orac's page, as a link does, and such a page waits a moment before it takes a push. Inside Home Assistant, it does not wait. So close a page of Orac that you have not opened yourself.
+**A web site that you have open cannot push your keys.** It can only open Orac's page, as a link does, and such a page waits a moment before it takes a push. Inside Home Assistant, it does not wait. So close a page of Orac that you have not opened yourself. When you come back from a link in the chat, the page waits too, also inside Home Assistant.
 
 Orac also answers only to an address or a name that belongs to a home network:
 

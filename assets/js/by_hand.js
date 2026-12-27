@@ -15,13 +15,17 @@ export const TWO_TAPS = 500
 // How long a person who types goes on without a look at the page, in milliseconds.
 const WITHOUT_A_LOOK = 3_000
 
+// After such a break in their typing, a person has looked at the page.
+const LOOKS_UP = 1_000
+
 // No other site can open the page in the app, on the Home Screen of an iPhone or an iPad, or on a handheld with buttons. Inside
 // Home Assistant, a page cannot know who has opened it.
 const inBrowser =
   !inApp && !navigator.standalone && !hasButtons() && !document.documentElement.classList.contains("in-home-assistant")
 
-// What this tab keeps: how its page waits, and the place in its history at which it has left the page.
-const WAITS = "waits", LEFT = "left"
+// What this tab keeps: how its page waits, the place in its history at which it has left the page, and whether a person has
+// followed a link to another site here.
+const WAITS = "waits", LEFT = "left", FOLLOWED = "followed"
 
 // A place has the same key when its page loads again. An older browser only says how many places there are.
 const place = () => window.navigation?.currentEntry?.key ?? `${history.length}`
@@ -50,7 +54,7 @@ const howItWaits = () => {
   return byHand ? "no" : "always"
 }
 
-// How this page waits, whether a push counts now, and when the last one came that did not.
+// How this page waits, whether a push counts now, and since when it waits.
 let waits, counts = true, last
 
 // Dictation, an input method and the window with the emoji use no key. They write where the focus is, and in Chrome also where
@@ -60,12 +64,29 @@ const leave = () => {
   getSelection().removeAllRanges()
 }
 
+// A link of the chat opens a tab of its own, and the page there can close that tab at any moment. Then Orac comes to the front
+// while the person is still busy there. So after such a link, a page that a person has opened by themselves waits as well. But
+// its focus stays, and a key that only writes does not wait: a person can come back with a new question.
+const waitsSoftly = () => waits === "no" && sessionStorage.getItem(FOLLOWED) !== null
+
+// Whether a key only writes. The chat takes each letter, also with the focus somewhere else. But while a card asks there, a
+// letter can be the answer. Enter sends what is in a field, and only in the text of a file it is a new line.
+const onlyWrites = ({key, isComposing, target}) => {
+  const inField = target.matches("textarea, input[type=text]")
+  if (!inField && (!document.getElementById("say") || document.querySelector(".ask"))) return false
+  if (key === "Enter") return isComposing || target.closest(".file-text") !== null
+  return key !== " " || !target.closest("button")
+}
+
+// A busy page hears of a push late, so its own time counts. But an iPhone gives some keys a time far in the future.
+const timeOf = event => Math.min(event.timeStamp, performance.now())
+
 const begin = () => {
-  if (waits === "no") return
+  if (waits === "no" && !waitsSoftly()) return
 
   counts = false
   last = performance.now()
-  leave()
+  if (!waitsSoftly()) leave()
 }
 
 const opened = how => {
@@ -78,14 +99,22 @@ const opened = how => {
 const hear = (event, quiet) => {
   if (counts || !event.isTrusted) return
 
-  // A busy page hears of a push late, so its own time counts. But an iPhone gives some keys a time far in the future.
-  counts = Math.min(event.timeStamp, performance.now()) - last >= quiet
+  counts = timeOf(event) - last >= quiet
   if (counts && waits === "once") opened("no")
   if (counts) return
 
-  last = performance.now()
+  // Who pushes Enter again and again after a link is heard in the end, and who holds it down is not.
+  if (event.type !== "keydown" || event.repeat || !waitsSoftly()) last = performance.now()
   event.stopImmediatePropagation()
-  if (event.type === "click") event.preventDefault()
+  // The other keys of the browser go on, eg Tab and Page Down.
+  if (event.type === "click" || (waitsSoftly() && ["Enter", " "].includes(event.key))) event.preventDefault()
+}
+
+const hearKey = event => {
+  if (!waitsSoftly() || !onlyWrites(event)) return hear(event, WITHOUT_A_LOOK)
+
+  // Who goes on typing as the page comes to the front has not looked at it yet. So the wait begins anew with each letter.
+  if (timeOf(event) - last < LOOKS_UP) last = timeOf(event)
 }
 
 const on = (type, heard) => window.addEventListener(type, heard, {capture: true})
@@ -95,14 +124,19 @@ on("click", event => hear(event, TWO_TAPS))
 on("pointerup", () => { if (!counts) last = performance.now() })
 on("keydown", event => {
   // Cmd+R and the like stay with the browser.
-  if (!event.ctrlKey && !event.metaKey && !event.altKey) hear(event, WITHOUT_A_LOOK)
+  if (!event.ctrlKey && !event.metaKey && !event.altKey) hearKey(event)
 })
 on("focusin", event => {
-  if (counts) return
+  if (counts || waitsSoftly()) return
 
   event.stopImmediatePropagation()
   leave()
 })
+
+// In the app, the page behind the link is in a browser, and it cannot bring the app to the front.
+const follow = ({target}) => { if (!inApp && target.closest("a[target=_blank]")) sessionStorage.setItem(FOLLOWED, "yes") }
+on("pointerdown", follow)
+on("click", follow)
 
 opened(howItWaits())
 // The person sees the page only now.
