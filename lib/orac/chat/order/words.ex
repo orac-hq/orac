@@ -12,13 +12,15 @@ defmodule Orac.Chat.Order.Words do
   alias Orac.House.Key
 
   @typedoc """
-  - `:nothing`: it changes nothing, eg "please", or a reason that people often give first, eg "it's cold". In "It's dark outside, lights
-    on", the lights outside are not the ones that they mean. `:this` is the same for a thing, eg in "this lamp", but "this weekend" is
-    not each one. `:now` is the same for a thing, eg "right away". "Tonight" is not, because it can be later.
+  - `:nothing`: it changes nothing, eg "please", or a reason that people often give, eg "it's cold". In "It's dark outside, lights on",
+    the lights outside are not the ones that they mean. `:this` is the same for a thing, eg in "this lamp", but "this weekend" is not
+    each one. `:now` is the same for a thing, eg "right away". "Tonight" is not, because it can be later.
+  - `:for`: whom or what it is for, eg "for the kids". That is a reason too, but a room or a timer can have such a name.
   - `:alone`: it changes nothing while it stands alone between two marks, eg "right" in "Right, lamp on".
   - `:wish`: "I need" and the like. It changes nothing too, but it begins something new. "Turn off the lamp, I need the heater" does not
     say how the heater goes.
   - `:you`: "can you" and the like. With one of these, a question is an order.
+  - `:can_i_have`: it is a `:you` and a `:wish` in one, eg in "Can we have the lights on?". But "Can I have a recipe?" only `:asks`.
   - `:asks`: with this word a sentence asks something, eg "what". `:tells` is an order for an answer, eg "tell me".
   - `:turn`: a verb that needs a `:goes` beside it, eg "turn". `:put` and `:set` are also for the hands of a person, eg in "Put up the
     lights" or "Change the lamp". So `:put` has no "up" and no "down". `:set` has no "on" and no "off" either, but it has "to red".
@@ -36,8 +38,10 @@ defmodule Orac.Chat.Order.Words do
           | :this
           | :now
           | :alone
+          | :for
           | :wish
           | :you
+          | :can_i_have
           | :asks
           | :tells
           | :turn
@@ -63,18 +67,33 @@ defmodule Orac.Chat.Order.Words do
   @asks_whether ~w(is isnt are arent am was were do does did has had should shall can could will would) ++
                   ["have you"]
 
+  # Reasons that people often give, eg "it's a bit dark" or "I'm freezing". None of them says how a thing goes.
+  @how ~w(so too very really quite getting) ++ ["a bit", "a little", "getting a bit"]
+  @states ~w(cold freezing chilly hot boiling warm dark bright loud quiet late tired)
+  @reasons for who <- ~w(im its were),
+               state <- @states ++ for(how <- @how, state <- @states, do: "#{how} #{state}"),
+               where <- ["", " outside"],
+               do: "#{who} #{state}#{where}"
+
   # A row has all words of one piece.
   @rows [
     {:nothing, Enum.join(Sentence.yes(), ", ")},
     {:nothing,
-     "please, thanks, thank you, also, too, as well, again, back, oh, hey, hi, hello, well, so, then, for me, for us,
+     "please, pls, plz, thanks, thx, ta, cheers, thank you, thank you so much, thank you very much, thanks a lot,
+      also, too, as well, again, back, oh, hey, hi, hello, well, so, then, for me, for us,
       a bit, a little, a little bit, good morning, good evening, good night, lets,
-      alexa, siri, hey google, ok google, okay google,
-      im cold, im hot, its cold, its hot, its dark, its too dark, its too bright, its cold outside, its hot outside, its dark outside,
-      im tired, im home, were home, im off to bed, were off to bed, im going to bed, were going to bed"},
+      alexa, siri, hey google, ok google, okay google"},
+    {:nothing, Enum.join(@reasons, ", ")},
+    {:nothing,
+     "im home, were home, im going out, were going out, im off to bed, were off to bed, im going to bed, were going to bed,
+      im going to sleep, were going to sleep, its bedtime, its time for bed, time for bed,
+      i cant see a thing, i cant see anything, i cant hear a thing, i cant hear anything"},
+    {:for,
+     "for the kids, for the children, for the baby, for the guests, for the cat, for the dog,
+      for the news, for the match, for the game, for the film, for the movie"},
     {:wish,
      "i want, i want to, i want you to, i need, i need to, i need you to, we want, we want to, we need, we need to,
-      id like, id like to, id like you to, id love to, wed like, wed like to"},
+      id like, id like to, id like you to, id love to, wed like, wed like to, lets have"},
     {:this, "this, that, these, those, some"},
     {:now,
      "now, right now, right away, straight away, immediately, for now, for the evening, for the night, for tonight, for a while,
@@ -82,6 +101,9 @@ defmodule Orac.Chat.Order.Words do
     {:alone,
      "right, all right, alright, great, perfect, lovely, brilliant, excellent, good, fine, nice, cool, sure"},
     {:you, Enum.map_join(Sentence.can_you(), ", ", &"#{&1}, #{&1} possibly")},
+    {:you, "can u, could u, will u, would u"},
+    {:can_i_have,
+     "can i have, can we have, could i have, could we have, may i have, may we have"},
     {:asks, Enum.join(@asks ++ @asks_whether, ", ")},
     {:tells,
      "tell, say, search, google, look up, look for, find, explain, read, show, write, give me, let me know"},
@@ -109,6 +131,7 @@ defmodule Orac.Chat.Order.Words do
     {{:goes, [:colour_white]}, "white, to white"},
     {{:does, [:power_on]}, "start"},
     {{:does, [:power_off, :stop]}, "stop"},
+    {{:does, [:power_off]}, "kill"},
     {{:does, [:brightness_up]}, "brighten"},
     {{:does, [:brightness_down]}, "dim"},
     {{:does, [:mute]}, "mute, unmute"},
@@ -142,6 +165,7 @@ defmodule Orac.Chat.Order.Words do
 
   # A phrase in the rows can begin with one of these. Then the table has it in full too, eg "i am tired" beside "im tired".
   @in_full %{
+    "i cant " => "i cannot ",
     "im " => "i am ",
     "were " => "we are ",
     "its " => "it is ",
@@ -195,7 +219,7 @@ defmodule Orac.Chat.Order.Words do
 
   @doc "The words that say something of an order: all but \"please\", \"I want you to\", \"can you\", and the like."
   @spec telling([String.t()]) :: [String.t()]
-  def telling(words), do: without(words, [:nothing, :wish, :you])
+  def telling(words), do: without(words, [:nothing, :wish, :you, :can_i_have])
 
   @doc """
   The patterns for some sentences, each beside what Claude can want with it. `short` has what stands for more than one word in them, eg

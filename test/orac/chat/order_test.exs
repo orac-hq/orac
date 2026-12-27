@@ -246,6 +246,16 @@ defmodule Orac.Chat.OrderTest do
             "Alexa, turn on the reading lamp",
             "It's dark in here, turn on the reading lamp",
             "It's dark outside, turn on the reading lamp",
+            "It's getting dark, turn on the reading lamp",
+            "It's a bit dark in here, reading lamp on",
+            "Put the reading lamp on, I can't see a thing",
+            "Turn on the reading lamp for the kids",
+            "Time for bed. Reading lamp on.",
+            "Can we have the reading lamp on?",
+            "Could I have the reading lamp on, please?",
+            "Let's have the reading lamp on",
+            "Can u turn on the reading lamp pls",
+            "Reading lamp on, ta",
             "Could you possibly turn on the reading lamp?",
             "Pop the reading lamp back on",
             "We're off to bed. Turn on the reading lamp.",
@@ -275,6 +285,8 @@ defmodule Orac.Chat.OrderTest do
             {"Turn off the light", barn},
             {"Turn off the lamp", ["barn/reading-lamp"]},
             {"Lamps off", barn},
+            {"Kill the lights", barn},
+            {"Can we have the lights off in the loft?", loft},
             {"Turn off all the lights", barn ++ loft ++ ["outside/lanterns"]},
             {"Turn off all lights in the house", barn ++ loft ++ ["outside/lanterns"]},
             {"Turn off the lights in the loft", loft},
@@ -326,6 +338,9 @@ defmodule Orac.Chat.OrderTest do
             {"Turn on the heater and mute the speaker, I need the fan",
              ~w(mute:barn/speaker on:barn/fan-heater)},
             {"I need the fan, heater off", []},
+            {"Can we have the heater and the fan on?", ~w(on:attic/fan on:barn/fan-heater)},
+            {"Turn off the heater, can I have the fan on?", ~w(off:barn/fan-heater on:attic/fan)},
+            {"Turn on the heater, can I have the fan?", ~w(on:barn/fan-heater)},
             # Nobody knows which way the heater goes.
             {"Turn on the reading lamp, the heater and the fan off",
              ~w(off:attic/fan on:barn/reading-lamp)},
@@ -412,6 +427,20 @@ defmodule Orac.Chat.OrderTest do
             {"Put the lamp on outside", ["outside/lamp"]},
             {"Turn on the lamp outside", ["outside/lamp"]},
             {"Outside, lamp on", ["outside/lamp"]}
+          ],
+          do: assert({text, starts(text, rooms)} == {text, starts})
+    end
+
+    # "The heater for the kids" can be the one in their room.
+    test "failure: whom it is for is no reason in a house that has a name with that word", %{
+      family: rooms
+    } do
+      for {text, starts} <- [
+            {"Turn on the heater for the baby", ["hut/heater"]},
+            {"Turn on the heater in the kids room for the baby", ["kids-room/heater"]},
+            {"Turn on the heater for the kids", []},
+            {"For the kids, heater on", []},
+            {"Turn on the heater for the kids room", []}
           ],
           do: assert({text, starts(text, rooms)} == {text, starts})
     end
@@ -731,6 +760,7 @@ defmodule Orac.Chat.OrderTest do
             "Is that you, Orac? Turn on the heater.",
             "What is this song? Turn on the heater.",
             "Turn on the heater, and how long does coffee keep?",
+            "Can I have a recipe for soup? And turn on the heater.",
             "Turn it off. Turn on the heater."
           ],
           do: assert({text, goes(text, rooms)} == {text, ["barn/fan-heater power_on"]})
@@ -752,6 +782,13 @@ defmodule Orac.Chat.OrderTest do
             "Turn on the heater when I come home",
             "When I come home, turn on the heater",
             "If it gets cold, turn on the heater",
+            "Turn on the heater if it's freezing",
+            "Turn on the heater when it's getting dark",
+            "Turn on the heater once it's too cold",
+            "It's not cold, turn on the heater",
+            "The kids want the heater on",
+            "We're leaving the heater on",
+            "Turn on the heater for dinner",
             "Turn on the heater unless it is warm",
             "Turn on the heater at eight",
             "Turn on the heater tonight",
@@ -793,6 +830,8 @@ defmodule Orac.Chat.OrderTest do
             "Shall I turn on the heater?",
             "Would you like to turn on the heater?",
             "Can I turn the heater on while I sleep?",
+            "Can I turn on the heater?",
+            "Can I have the heater on while I sleep?",
             "What happens when I turn on the heater?",
             "What does it cost to turn on the heater",
             "Tell me how to turn on the heater",
@@ -806,6 +845,7 @@ defmodule Orac.Chat.OrderTest do
             "Turn on the heater for an hour, what does it cost?",
             "The heater is on",
             "The heater's on",
+            "It's freezing, the heater is on",
             "The heater is still on",
             "I left the heater on",
             "I fell asleep with the heater on",
@@ -827,6 +867,9 @@ defmodule Orac.Chat.OrderTest do
             "Turn everything on",
             "All right",
             "That would be nice",
+            "It's freezing in here",
+            "I can't see a thing",
+            "Can I have the heater?",
             "Yes, in the barn",
             "Yes, the heater",
             "The heater, please",

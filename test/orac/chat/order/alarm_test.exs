@@ -477,6 +477,7 @@ defmodule Orac.Chat.Order.AlarmTest do
           {"Remind me at 7 am to feed the cat", ["set 07:00"]},
           {"Remind me to feed the cat and the dog at 7 am tomorrow", ["set 07:00 tomorrow"]},
           {"Remind me on Friday at 7 am that the plumber comes", ["set 07:00 friday"]},
+          {"Remind me at 7 am that it's getting late", ["set 07:00"]},
           {"Remind me at 7 am to turn on the heater, and to feed the cat", ["set 07:00"]}
         ] do
       goes_out =

@@ -218,7 +218,7 @@ defmodule Orac.Chat.Order.Reader do
   @spec part({:and | :mark, list()}, Names.t(), NaiveDateTime.t() | nil) :: part()
   defp part({join, words}, names, now) do
     {lists, words} = Enum.split_with(words, &is_tuple/1)
-    pieces = for piece <- pieces(words, names), piece != :nothing, do: piece
+    pieces = can_i_have(for piece <- pieces(words, names), piece != :nothing, do: piece)
     others = Enum.reject(pieces, &(&1 in [:you, :wish]))
 
     part = %{
@@ -235,6 +235,12 @@ defmodule Orac.Chat.Order.Reader do
     %{part | sets?: sets?(part, names, now)}
   end
 
+  # "Can we have the lights on?" is an order. "Can I have a recipe?" and "Can I have the lamp on while I sleep?" only ask something.
+  defp can_i_have([:can_i_have | pieces]),
+    do: if(:unknown in pieces, do: [:asks | pieces], else: [:you, :wish | pieces])
+
+  defp can_i_have(pieces), do: pieces
+
   # The longest piece first, and a name before the same words in the table.
   defp pieces(words, names),
     do: words |> Enum.reject(&(&1 in Words.left_out())) |> longest_first(names)
@@ -247,12 +253,18 @@ defmodule Orac.Chat.Order.Reader do
     {piece, count} =
       Enum.find_value(most..1//-1, {:unknown, 1}, fn count ->
         said = Enum.take(words, count)
-        piece = Names.piece(names, said) || Words.piece(said)
+        piece = Names.piece(names, said) || for_whom(Words.piece(said), said, names)
         piece && {piece, count}
       end)
 
     [piece | words |> Enum.drop(count) |> longest_first(names)]
   end
+
+  # "The lamp for the kids" can be the one in the `Kids Room`. In a house with no such name, it is only a reason.
+  defp for_whom(:for, [_for | whom], names),
+    do: if(Names.in_a_name?(names, whom), do: :unknown, else: :nothing)
+
+  defp for_whom(another_piece, _said, _names), do: another_piece
 
   # "Right, lamp on" has one part that says something.
   defp says_nothing?(part), do: part.lists == [] and Enum.all?(part.pieces, &(&1 == :alone))

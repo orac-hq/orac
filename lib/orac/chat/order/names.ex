@@ -218,6 +218,13 @@ defmodule Orac.Chat.Order.Names do
     end
   end
 
+  @doc "Whether a room or a thing has one of these words in its name, eg `\"kids\"` in a house with a `Kids Room`."
+  @spec in_a_name?(t(), [String.t()]) :: boolean()
+  def in_a_name?(names, said) do
+    said = Enum.map(said, &one_word/1)
+    Enum.any?(names.phrases, fn {name, _piece} -> Enum.any?(name, &(one_word(&1) in said)) end)
+  end
+
   @doc "The room whose name these words begin with, by its id, and the words behind it. It is `nil` when there is none."
   @spec room(t(), [String.t()]) :: {id :: String.t(), [String.t()]} | nil
   def room(names, said) do

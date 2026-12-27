@@ -68,7 +68,8 @@ defmodule Orac.Chat.Order.Alarm do
   # With one of these, it is mostly for one day only.
   @skip "(?<only_a_day>skip|drop)"
 
-  # What stands for more than one word in `@sentences`.
+  # What stands for more than one word in `@sentences`. A reason is gone before that (`Words.telling/1`). So of "Remind me at nine that
+  # it's late", only the "that" is left.
   @short %{
     "TIME" => "(?<time>#{@time})",
     "OLD" => "(?<old>#{@time})",
@@ -80,7 +81,7 @@ defmodule Orac.Chat.Order.Alarm do
     "CANCEL" => "(?:#{Enum.join(@cancels, "|")}|#{@skip})",
     "AN" => "(?:an?|another|a new)",
     "MY" => "(?:#{Enum.join(Words.its(), "|")})",
-    "WHAT" => "(?:to|that|about) #{@free}(?: #{@free})*"
+    "WHAT" => "(?:(?:to|that|about) #{@free}(?: #{@free})*|that)"
   }
 
   # What Claude can want with each sentence. A sentence is the whole text.
