@@ -192,6 +192,9 @@ defmodule Orac.Chat.AfterARingTest do
   Leave us alone
   Don't wake us
   Don't wake me again until nine
+  Don't wake me again before nine
+  Don't wake me again so early
+  Don't wake me again now
   I refuse to get up before the sun does
   My head hurts leave me alone
   We don't have to be there till eleven let us sleep
@@ -281,6 +284,10 @@ defmodule Orac.Chat.AfterARingTest do
   Stop it! Five more minutes!
   Stop. Ten more minutes.
   No, in ten minutes
+  No need to wake me again until nine
+  No need to wake me again before nine
+  I'd like you to wake me in ten minutes
+  Tell Ada to wake me in ten minutes
   Another hour, please
   Give me another half an hour
   Not yet, ten minutes
@@ -687,6 +694,10 @@ defmodule Orac.Chat.AfterARingTest do
   Have you had enough sleep?
   Don't let me sleep
   Don't let me sleep any longer
+  You must not let me sleep any longer
+  You shouldn't let me sleep any longer
+  How can I get more sleep?
+  When can I get some sleep?
   I don't want to go back to sleep
   I'm not going back to bed
   I'm not tired
@@ -858,6 +869,17 @@ defmodule Orac.Chat.AfterARingTest do
   Don't ask me again
   Don't remind me again
   Don't bother me again
+  Never wake me again
+  No need to wake me again
+  There's no need to wake me again
+  You don't need to wake me again
+  You don't have to wake me again
+  You needn't wake me again
+  You must not wake me again
+  I don't need you to wake me again
+  You won't need to wake me again today
+  No need to come back
+  No need to try again
   It's ten minutes to seven
   It's ten minutes past seven
   Ten minutes after seven

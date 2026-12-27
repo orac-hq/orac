@@ -234,7 +234,9 @@ defmodule Orac.Chat.OnlyWords do
   defp lets_sleep?({says, words}), do: says in [:tells, :small] and words =~ @lets_sleep
 
   defp about_something_else?(turn, said),
-    do: Order.only_asks?(turn.said) or said =~ @only_thanks or ordered?(turn, said)
+    do:
+      AfterARing.no_ring?(turn.said) or Order.only_asks?(turn.said) or said =~ @only_thanks or
+        ordered?(turn, said)
 
   # ---- What is missing
 

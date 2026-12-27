@@ -129,7 +129,13 @@ defmodule Orac.Chat.AfterARing do
   # "What about ten minutes?" and "Do I have time for ten more minutes?" are wishes.
   @asks ~r/^(?:how|what|when|did|(?:were|have|do) (?:i|we|you))\b(?! (?:about|if|mind|(?:\S+ )?(?:have|need) to)\b)(?!.* time for\b)/
 
-  @no_ring ~r/\b(?:dont|no need to) (?:wake|ring|remind|ask|come|try|bother)\b(?=.* (?:again|back)\b)(?!.* (?:for|until|yet)\b)/
+  # Before a verb, these say that it does not have to happen. "Don't wake me again before nine" and "Don't wake me again so early" still ask
+  # for a ring.
+  @need_not ["dont", "never", "must not", "should not", "need not", "no need to"] ++
+              ["dont need to", "dont have to", "wont need to", "wont have to"] ++
+              ["dont need you to", "dont want you to"]
+  @later_then "for|until|till|before|yet|now|so|too|early|soon|unless|if"
+  @no_ring ~r/\b(?:#{Enum.join(@need_not, "|")}) (?:wake|ring|remind|ask|come|try|bother)\b(?=.* (?:again|back)\b)(?!.* (?:#{@later_then})\b)/
 
   @day "(?:weekend|(?:mon|tues|wednes|thurs|fri|satur|sun)day)"
   @another_day ~r/\b(?:tomorrow|(?:on|until) (?:the )?#{@day}s?)\b/
@@ -171,7 +177,13 @@ defmodule Orac.Chat.AfterARing do
   @marks "[!?…\\n]|[.,:;–—](?!\\d)(?!\\s*(?:for|in|after)\\b)"
   @joins "and|but|so(?! (?:early|quiet)\\b)|because|while(?= i)"
   @begins "i (?:need|want|just|get|would|could)|id|im|ill|lets|(?:let|give|wake|leave|try) (?:me|us)|try again|come back"
-  @parts ~r/#{@marks}|\b(?:#{@joins})\b|(?<!\bdont |\bdo |\bmust )(?=\b(?:#{@begins})\b)/u
+
+  # Behind one of these, it goes on, eg "No need to | wake me again" or "How can | I get more sleep?"
+  @goes_on @need_not ++
+             ["do", "must"] ++
+             for(asks <- ~w(how when where), can <- ~w(can could), do: "#{asks} #{can}")
+  @no_begin Enum.map_join(@goes_on, "|", &"\\b#{&1} ")
+  @parts ~r/#{@marks}|\b(?:#{@joins})\b|(?<!#{@no_begin})(?=\b(?:#{@begins})\b)/u
 
   # "I'd love to stay in bed, but I have to go" asks for nothing. "I need ten more minutes, but I'm awake" does.
   @but ~r/\b(?:i|im|id|its)\b(?:(?!\b(?:minutes|hour)\b)[^.!?\n])*\bbut /
@@ -330,6 +342,11 @@ defmodule Orac.Chat.AfterARing do
       true -> nil
     end
   end
+
+  @doc "Whether they say plainly that no alarm has to ring again, eg \"No need to wake me again\"."
+  @spec no_ring?(String.t()) :: boolean()
+  def no_ring?(text),
+    do: text |> parts() |> Enum.any?(&(&1 =~ @no_ring and &1 =~ ~r/\b(?:wake|ring)\b/))
 
   @doc """
   The call that Claude would make for this wish. `minutes` is how long the person wants to sleep, or `:usual` when they have not said it.

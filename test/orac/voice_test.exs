@@ -1519,6 +1519,15 @@ defmodule Orac.VoiceTest do
       end
     end
 
+    test "success: somebody who says plainly that they need no ring gets none, also with \"Sleep well!\"",
+         context do
+      rings(context)
+      hear(context, "No need to wake me again.")
+      answers(asked(), "All right, sleep well!")
+      assert heard() == {:says, "All right, sleep well!"}
+      assert Alarms.Server.book(context.alarms).alarms == []
+    end
+
     # Claude cannot see that one has rung, and nobody can know all words of somebody who is half asleep.
     test "success: with words that can mean more sleep, Claude hears that an alarm has just rung",
          context do

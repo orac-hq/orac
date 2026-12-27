@@ -326,6 +326,8 @@ defmodule Orac.Chat.OnlyWordsTest do
             {"Good morning", [], "Good morning! Did you sleep well?"},
             {"Thanks", [], "You're welcome. Sleep well!"},
             {"Did I sleep well?", [], "I hope that you had a good sleep."},
+            {"No need to wake me again", [], "All right, sleep well!"},
+            {"You don't have to wake me again.", [], "OK, sleep as long as you like."},
             {"My head hurts", [], "Do you want to sleep a bit longer?"},
             {"Wait, what time is it?", [], "It is nine o'clock."},
             {"I'm not tired", [], "Good morning!"}
