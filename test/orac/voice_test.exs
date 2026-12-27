@@ -1239,6 +1239,24 @@ defmodule Orac.VoiceTest do
       assert {:says, "Orac could not do all of that. Eight minutes." <> _source} = heard()
     end
 
+    # Claude sees the forecast first, and it can make the call for the alarm after that.
+    @tag :capture_log
+    test "success: a call for the weather alone does not go back, and the words after it still can",
+         context do
+      hear(context, "Will it rain tomorrow, and wake me at seven?")
+      calls(asked(), [{"weather", %{}}])
+      gives_weather()
+      claude = asked()
+      assert [%{type: "tool_result"}] = last_message(claude).content
+      answers(claude, "It will rain. I'll wake you at seven.")
+
+      claude = asked()
+      assert [%{type: "text", text: note}] = last_message(claude).content
+      assert note =~ "make the call that is missing now"
+      says_and_calls(claude, "It will rain.", [alarm_call("set", @seven)])
+      assert heard() == {:says, "Alarm set for seven tomorrow morning. It will rain."}
+    end
+
     # Its reason is there already, and it says what Claude can ask the person.
     test "success: a call that the app refuses needs no such note", context do
       hear(context, "Set a timer for 25 hours")

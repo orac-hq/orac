@@ -641,8 +641,7 @@ defmodule Orac.Chat.Server do
   # case, nobody hears these words, and the call can still come.
   defp take(state, content) do
     turn = Turn.take(state.turn, content, state.rooms)
-    goes_on? = turn.goes_on? or Enum.any?(turn.calls, &(&1.act == :wrong))
-    what_now = if goes_on?, do: :goes_out, else: OnlyWords.what_now(turn, state.rooms)
+    what_now = if turn.goes_on?, do: :goes_out, else: OnlyWords.what_now(turn, state.rooms)
 
     case what_now do
       :goes_out -> next(%{state | turn: turn})

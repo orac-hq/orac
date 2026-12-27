@@ -159,6 +159,8 @@ defmodule Orac.Chat.Turn do
     last = List.last(calls)
     more? = owes? or last.more?
     all? = Call.takes_all?(last)
+    # It has to see what it reads, and why a call was wrong, whatever it says.
+    sees? = Enum.any?(calls, &(&1.act == :wrong or Call.reads?(&1)))
     calls = calls |> Enum.map(&%{&1 | more?: more? or all?}) |> with_what_it_reads()
 
     %{
@@ -170,7 +172,7 @@ defmodule Orac.Chat.Turn do
         results: %{},
         note: [],
         text: text,
-        goes_on?: written? or more? or all?,
+        goes_on?: written? or more? or all? or sees?,
         only_for_the_rest?: all? and not (written? or more?),
         owes?: owes?,
         answers: turn.answers + 1
