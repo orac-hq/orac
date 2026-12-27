@@ -135,9 +135,7 @@ struct Keyring {
     let silent = memory.object(forKey: Self.silence(house.id)) as? Date
     if !isInSight, let silent, silent > .now - 5 { return nil }
     let line = isInSight ? Door.quick : Door.calm
-    // On the network of a second house, its Orac can have the same address.
-    guard let there = await Door.look(at: house.address, by: line), there.house.id == house.id
-    else {
+    guard let there = await Door.look(for: house.id, at: house.address, by: line) else {
       memory.set(Date.now, forKey: Self.silence(house.id))
       return nil
     }

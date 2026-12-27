@@ -25,6 +25,16 @@ enum Door {
     case failed(String)
   }
 
+  /// What this house says of itself. In another network, another computer can have its
+  /// address, and that one says nothing here.
+  static func look(
+    for house: House.ID, at address: Address, by line: URLSession
+  ) async -> Sight? {
+    let sight = await look(at: address, by: line)
+    return sight?.house.id == house ? sight : nil
+  }
+
+  /// What the house at this address says of itself, whichever it is.
   static func look(at address: Address, by line: URLSession) async -> Sight? {
     guard let said: Said = try? await answer(to: question(address, "app/house"), by: line) else {
       return nil
@@ -84,12 +94,9 @@ enum Door {
     _ thing: String, of house: House.ID, _ turn: Key.Turn?, _ who: [String: String?],
     at address: Address
   ) async throws -> Words? {
-    guard await isThere(house, at: address, by: patient) else {
-      throw URLError(.cannotConnectToHost)
-    }
     var push = ["house": house, "id": thing].merging(who.compactMapValues { $0 }) { $1 }
     push["turn"] = turn?.rawValue
-    return try await answer(to: post(push, address, "app/push"), by: patient)
+    return try await tell(push, to: house, at: address, "app/push")
   }
 
   /// What comes after an order with its signature, line by line. It stays open as
@@ -97,7 +104,7 @@ enum Door {
   static func lines(
     after order: some Encodable, in house: House
   ) async throws -> AsyncLineSequence<URLSession.AsyncBytes> {
-    guard await isThere(house.id, at: house.address, by: open) else {
+    guard await look(for: house.id, at: house.address, by: open) != nil else {
       throw URLError(.cannotConnectToHost)
     }
     let (bytes, answer) = try await open.bytes(for: post(order, house.address, "app/answer"))
@@ -116,18 +123,20 @@ enum Door {
 
   /// `nil` says that no answer came.
   static func trust(_ request: some Encodable, in house: House) async -> Trust? {
-    guard await isThere(house.id, at: house.address, by: patient) else { return nil }
-    let said: Said.Trust? = try? await answer(
-      to: post(request, house.address, "app/trust"), by: patient)
+    let said: Said.Trust? = try? await tell(
+      request, to: house.id, at: house.address, "app/trust")
     return said?.phone.map(Trust.phone) ?? said?.error.map(Trust.no)
   }
 
-  /// In another network, another computer can have the address of a house. So the app
-  /// asks right before it sends something, and another computer hears nothing of it.
-  private static func isThere(
-    _ house: House.ID, at address: Address, by line: URLSession
-  ) async -> Bool {
-    await look(at: address, by: line)?.house.id == house
+  /// The app asks which house is there right before it sends something. So another
+  /// computer hears nothing of it.
+  private static func tell<Words: Decodable>(
+    _ words: some Encodable, to house: House.ID, at address: Address, _ path: String
+  ) async throws -> Words? {
+    guard await look(for: house, at: address, by: patient) != nil else {
+      throw URLError(.cannotConnectToHost)
+    }
+    return try await answer(to: post(words, address, path), by: patient)
   }
 
   /// An Orac at home answers in a few milliseconds. So who looks for one waits for

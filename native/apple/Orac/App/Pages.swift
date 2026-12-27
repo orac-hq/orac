@@ -199,21 +199,13 @@ final class Pages: NSObject {
       asked = view.load(URLRequest(url: last))
     } else {
       Task {
-        let there = await whoAnswers(at: address)
+        let there = await Door.look(at: address, by: line)
         guard id == nil, address == self.address else { return }
         guard let there else { return askLater() }
-        belong(to: there)
+        belong(to: there.house.id)
         ask()
       }
     }
-  }
-
-  /// In another network, another computer can have the address of the house. So the
-  /// app asks before each page, and an open page asks before it connects again
-  /// (`assets/js/link.js`). No cookie goes with the question, and it does not say
-  /// which house has to answer.
-  private func whoAnswers(at address: Address) async -> House.ID? {
-    await Door.look(at: address, by: line)?.house.id
   }
 
   private func ask(after time: Duration) {
@@ -395,15 +387,17 @@ extension Pages: WKNavigationDelegate {
     return .cancel
   }
 
-  /// A house that does not answer is silent from now on.
+  /// In another network, another computer can have the address of the house. So the
+  /// app asks before each page, and an open page asks before it connects again
+  /// (`assets/js/link.js`). No cookie goes with the question, and it does not say
+  /// which house has to answer. A house that does not answer is silent from now on.
   private func houseAnswers(for view: WKWebView) async -> Bool {
-    guard let address else { return false }
-    let there = await whoAnswers(at: address)
+    guard let address, let id else { return false }
+    let there = await Door.look(for: id, at: address, by: line)
     // The person can have gone to another house meanwhile.
     guard view == shown, address == self.address else { return false }
-    if let there, there == id { return true }
-    askLater()
-    return false
+    if there == nil { askLater() }
+    return there != nil
   }
 
   func webView(

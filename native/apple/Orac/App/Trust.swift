@@ -108,8 +108,8 @@ final class Trust {
   private func find(_ link: TrustLink) async -> House? {
     let isIt = { (house: House) in house.id == link.house }
     let address = houses.all.first(where: isIt)?.address ?? link.address
-    if let address, let there = await Door.look(at: address, by: Door.calm)?.house, isIt(there) {
-      return there
+    if let address, let there = await Door.look(for: link.house, at: address, by: Door.calm) {
+      return there.house
     }
     // It can have a new address by now, and a link can have none.
     return found().first(where: isIt)
