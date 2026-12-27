@@ -114,7 +114,7 @@ defmodule Orac.HomeAssistant.IntentTest do
     refute log =~ "Casablanca"
   end
 
-  test "success: in the made-up house, no device can take a timer" do
+  test "success: in the made-up house, a phone cannot take a timer" do
     assert HomeAssistant.intent("HassTimerStatus", %{}, nil) == {:ok, %{"timers" => []}}
 
     assert HomeAssistant.intent("HassStartTimer", pasta(), "phone") ==

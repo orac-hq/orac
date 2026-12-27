@@ -2202,7 +2202,6 @@ defmodule Orac.HouseTest do
     commands(sent())
   end
 
-  # Another screen, that says when it has pressed and what it then hears.
   # Another screen, which asks the house for something. The test hears the answer, and then the first message of the
   # house to that screen.
   defp another_screen(ask) do
