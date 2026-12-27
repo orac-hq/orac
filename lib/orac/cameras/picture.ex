@@ -26,14 +26,19 @@ defmodule Orac.Cameras.Picture do
           address: HomeAssistant.address()
         }
 
-  @doc "Starts it for the process `looker`, and it ends with that one."
-  @spec start_link(look()) :: GenServer.on_start()
-  def start_link(look), do: GenServer.start_link(__MODULE__, look)
+  @doc """
+  Starts it for the process `looker`. It ends in an ordinary way when that one ends, and also when Orac stops while somebody looks. When
+  this one breaks, `looker` ends too.
+  """
+  @spec start(look()) :: GenServer.on_start()
+  def start(look), do: GenServer.start(__MODULE__, look)
 
-  # Without this flag, the connection would stay when the looker ends in an ordinary way.
+  # With this flag, the end of the looker comes as a message. Without it, the connection would stay after an ordinary end. With
+  # `GenServer.start_link/2`, this process would end for the same reason as the looker, and the log would call that a crash.
   @impl true
-  def init(look) do
+  def init(%{looker: looker} = look) do
     Process.flag(:trap_exit, true)
+    Process.link(looker)
     {:ok, Map.merge(look, %{token: nil, socket: nil, answered?: false}), {:continue, :connect}}
   end
 
@@ -55,6 +60,8 @@ defmodule Orac.Cameras.Picture do
 
   def handle_info({:EXIT, socket, _reason}, %{socket: socket} = look),
     do: over(look, "the connection for it ended")
+
+  def handle_info({:EXIT, looker, _reason}, %{looker: looker} = look), do: {:stop, :normal, look}
 
   def handle_info(:too_late, %{answered?: false} = look),
     do: no_picture(look, "no answer in time")

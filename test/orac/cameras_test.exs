@@ -63,9 +63,12 @@ defmodule Orac.CamerasTest do
       test "success: it ends at Home Assistant when who looks ends #{how}, #{moment}", context do
         house = home(context)
         {looker, session} = looker(house, unquote(answered?))
-        ends = Process.monitor(session)
+        assert_receive {:timer, picture, :too_late, @silence}
+        [there, here] = for process <- [session, picture], do: Process.monitor(process)
         ends_with(looker, unquote(reason))
-        assert_receive {:DOWN, ^ends, :process, ^session, _reason}
+        assert_receive {:DOWN, ^there, :process, ^session, _reason}
+        # For any other reason, the log would have an error.
+        assert_receive {:DOWN, ^here, :process, ^picture, :normal}
       end
     end
 

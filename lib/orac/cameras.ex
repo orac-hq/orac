@@ -67,7 +67,7 @@ defmodule Orac.Cameras do
     case module.address(link) do
       {:ok, address} ->
         look = %{looker: self(), ref: ref, house: house, entity: entity, offer: offer}
-        {:ok, _picture} = look |> Map.put(:address, address) |> Picture.start_link()
+        {:ok, _picture} = look |> Map.put(:address, address) |> Picture.start()
         {:ok, ref}
 
       :made_up ->
