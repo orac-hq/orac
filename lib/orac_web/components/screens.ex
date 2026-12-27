@@ -333,7 +333,7 @@ defmodule OracWeb.Screens do
       <.not_taken
         :if={@text && SentText.word(@sent, @room) == :failed}
         id="text-not-taken"
-        says={"#{@text.device} did not take that text."}
+        says={SentText.not_taken(@text)}
       />
     </.panel>
     <.message :if={@nothing} id="nothing" why={@nothing} room={@room} />

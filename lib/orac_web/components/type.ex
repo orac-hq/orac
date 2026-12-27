@@ -13,6 +13,8 @@ defmodule OracWeb.Type do
 
   import OracWeb.Parts
 
+  alias OracWeb.SentText
+
   attr :room_id, :string,
     required: true,
     doc: "each room has a field of its own, so that no text goes to another room"
@@ -71,7 +73,7 @@ defmodule OracWeb.Type do
 
   defp says(_text, :doing), do: "On its way"
   defp says(_text, :ok), do: "Sent"
-  defp says(%{device: device}, :failed), do: "#{device} did not take that text."
+  defp says(text, :failed), do: SentText.not_taken(text)
   defp says(%{field: :closed}, nil), do: "Open a search on the TV first."
   defp says(_text, nil), do: nil
 end
