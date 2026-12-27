@@ -1152,12 +1152,7 @@ defmodule Orac.House.ApplianceTest do
       [barn] =
         @tv_and_player |> Map.put("home/barn/activities/evening.activity", activity) |> plans()
 
-      house =
-        for entity <- barn.entities, reduce: %State{linked?: true} do
-          house -> report(house, entity, "on")
-        end
-
-      {barn, house}
+      {barn, house_that_heard(for entity <- barn.entities, do: {entity, "on"})}
     end
 
     test "success: with no other step, nothing runs by it, while it is on its way and after that" do

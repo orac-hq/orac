@@ -20,7 +20,7 @@ defmodule Orac.HouseCase do
   use ExUnit.CaseTemplate
 
   alias Orac.{Files, House, TestClock}
-  alias Orac.House.{Plan, Server, Since, TypedText}
+  alias Orac.House.{Plan, Server, Since, State, TypedText}
 
   @remote "remote.den"
   @speaker "media_player.den"
@@ -221,6 +221,28 @@ defmodule Orac.HouseCase do
 
   defp lines(nil), do: ""
   defp lines(text), do: text
+
+  @doc """
+  What `Orac.House.State` knows when Home Assistant has said this of its things, eg `%{"light.loft" => "on"}`. A thing says its state, or
+  a whole report with `state` and `attributes`.
+  """
+  def house_that_heard(says) do
+    for {entity, says} <- says, reduce: %State{linked?: true} do
+      house ->
+        report = if is_map(says), do: says, else: %{state: says, attributes: %{}}
+        {_actions, house} = State.hear(house, entity, report)
+        house
+    end
+  end
+
+  @doc "The rooms of these plans, when each thing in them says this. With a function, it says what that gives for its entity."
+  def rooms_that_say(plans, says) when is_function(says, 1) do
+    entities = Enum.flat_map(plans, & &1.entities)
+    house = house_that_heard(for entity <- entities, do: {entity, says.(entity)})
+    for plan <- plans, do: State.room(house, plan)
+  end
+
+  def rooms_that_say(plans, says), do: rooms_that_say(plans, fn _entity -> says end)
 
   @doc "How a typed text goes to the device of this kind in the Snug."
   def way(kind) do

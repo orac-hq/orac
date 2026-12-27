@@ -69,12 +69,8 @@ defmodule Orac.House.ActivityTest do
   defp plan(files, id), do: @files |> Map.merge(files) |> plans() |> Enum.find(&(&1.id == id))
 
   # `hub` is what the hub of the attic says.
-  defp heard(says \\ %{}, hub \\ hub_report("PowerOff")) do
-    for {entity, says} <- @off |> Map.merge(says) |> Map.put("remote.attic", hub),
-        reduce: %State{linked?: true} do
-      state -> hear(state, entity, says)
-    end
-  end
+  defp heard(says \\ %{}, hub \\ hub_report("PowerOff")),
+    do: @off |> Map.merge(says) |> Map.put("remote.attic", hub) |> house_that_heard()
 
   defp hear(state, says) do
     for {entity, says} <- says, reduce: state do

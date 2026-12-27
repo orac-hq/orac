@@ -2,7 +2,6 @@ defmodule Orac.Chat.OnlyWordsTest do
   use Orac.ChatCase, async: true
 
   alias Orac.Chat.{OnlyWords, Turn}
-  alias Orac.House.State
 
   @loft "home/the-loft"
   @house %{
@@ -577,14 +576,5 @@ defmodule Orac.Chat.OnlyWordsTest do
     do: %{role: "assistant", content: [%{"type" => "text", "text" => text}]}
 
   # The rooms with each thing on, or with each thing off.
-  defp rooms(on_or_off) do
-    plans = plans(@house)
-
-    state =
-      for plan <- plans, entity <- plan.entities, reduce: %State{linked?: true} do
-        state -> state |> State.hear(entity, switched(entity, on_or_off)) |> elem(1)
-      end
-
-    Enum.map(plans, &State.room(state, &1))
-  end
+  defp rooms(on_or_off), do: @house |> plans() |> rooms_that_say(&switched(&1, on_or_off))
 end

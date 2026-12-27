@@ -1079,15 +1079,12 @@ defmodule Orac.Chat.PromptTest do
 
     for {tv, says} <- [{"on", "Barn: nothing runs."}, {"off", "Barn: off."}] do
       house =
-        for {entity, state} <- [
-              {"remote.tv", tv},
-              {"media_player.tv", tv},
-              {"remote.apple_tv", "on"},
-              {"media_player.apple_tv", "off"}
-            ],
-            reduce: %State{linked?: true} do
-          house -> house |> State.hear(entity, %{state: state, attributes: %{}}) |> elem(1)
-        end
+        house_that_heard(%{
+          "remote.tv" => tv,
+          "media_player.tv" => tv,
+          "remote.apple_tv" => "on",
+          "media_player.apple_tv" => "off"
+        })
 
       assert lines([State.room(house, barn)], nil) == ["No page of a room is open.", says]
     end
@@ -1290,7 +1287,8 @@ defmodule Orac.Chat.PromptTest do
 
     test "failure: the next message says that a push did nothing" do
       [barn] = barn()
-      {:ok, _action, pushed} = State.push(state(barn_reports()), barn, "home/the-barn/stairs")
+      house = house_that_heard(barn_reports())
+      {:ok, _action, pushed} = State.push(house, barn, "home/the-barn/stairs")
       {[], failed} = State.give_up(pushed, {:wanted, "light.barn_stairs"})
 
       assert lines([State.room(failed, barn)], nil) ==
@@ -1300,14 +1298,8 @@ defmodule Orac.Chat.PromptTest do
     defp lit(plans, on), do: with_reports(plans, barn_reports(on))
 
     defp with_reports(plans, reports) do
-      state = state(reports)
+      state = house_that_heard(reports)
       Enum.map(plans, &State.room(state, &1))
-    end
-
-    defp state(reports) do
-      for {entity, report} <- reports, reduce: %State{linked?: true} do
-        state -> state |> State.hear(entity, report) |> elem(1)
-      end
     end
   end
 
@@ -1334,12 +1326,6 @@ defmodule Orac.Chat.PromptTest do
   # The rooms with all their devices, each one in this state.
   defp rooms(plans, state) do
     attributes = %{"volume_level" => 0.3, "is_volume_muted" => false}
-
-    house =
-      for plan <- plans, entity <- plan.entities, reduce: %State{linked?: true} do
-        house -> house |> State.hear(entity, %{state: state, attributes: attributes}) |> elem(1)
-      end
-
-    Enum.map(plans, &State.room(house, &1))
+    rooms_that_say(plans, %{state: state, attributes: attributes})
   end
 end

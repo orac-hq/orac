@@ -4,7 +4,6 @@ defmodule Orac.Chat.Order.AlarmTest do
   import Orac.TestForms
 
   alias Orac.Chat.{Call, Order}
-  alias Orac.House.State
 
   @barn "home/the-barn"
   @now ~N[2026-02-03 19:30:00]
@@ -53,16 +52,7 @@ defmodule Orac.Chat.Order.AlarmTest do
               do: %{"do" => what, "room" => room} |> Map.merge(time) |> Map.merge(day)
 
   setup_all do
-    plans = plans(@house)
-
-    house =
-      for plan <- plans, entity <- plan.entities, reduce: %State{linked?: true} do
-        house ->
-          {_actions, house} = State.hear(house, entity, %{state: "off", attributes: %{}})
-          house
-      end
-
-    rooms = for plan <- plans, do: State.room(house, plan)
+    rooms = @house |> plans() |> rooms_that_say("off")
     wishes = for wish <- @wishes, %{act: :alarm} = call <- [call(wish, rooms)], do: call
     %{rooms: rooms, wishes: wishes}
   end

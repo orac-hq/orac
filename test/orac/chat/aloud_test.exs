@@ -2,7 +2,6 @@ defmodule Orac.Chat.AloudTest do
   use Orac.HouseCase, async: true
 
   alias Orac.Chat.{Aloud, Call, Words}
-  alias Orac.House.State
 
   @living "home/living-room"
   @kitchen "home/kitchen"
@@ -511,16 +510,7 @@ defmodule Orac.Chat.AloudTest do
     do: Call.read(%{"id" => "call_1", "name" => name, "input" => input}, rooms)
 
   # The rooms with these things on, and all others off.
-  defp rooms(on \\ %{}) do
-    plans = plans(@files)
-
-    state =
-      for plan <- plans, entity <- plan.entities, reduce: %State{linked?: true} do
-        state -> state |> State.hear(entity, report(entity, on)) |> elem(1)
-      end
-
-    Enum.map(plans, &State.room(state, &1))
-  end
+  defp rooms(on \\ %{}), do: @files |> plans() |> rooms_that_say(&report(&1, on))
 
   defp report(entity, on) do
     dims = if entity =~ "light.", do: %{"supported_color_modes" => ["brightness"]}, else: %{}

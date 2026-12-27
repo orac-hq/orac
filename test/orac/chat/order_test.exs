@@ -4,7 +4,6 @@ defmodule Orac.Chat.OrderTest do
   import Orac.TestForms
 
   alias Orac.Chat.{Call, Order}
-  alias Orac.House.State
 
   @barn "home/the-barn"
   @loft "home/the-loft"
@@ -1576,17 +1575,9 @@ defmodule Orac.Chat.OrderTest do
       "is_volume_muted" => false
     }
 
-    plans = plans(files)
-
-    house =
-      for plan <- plans, entity <- plan.entities, reduce: %State{linked?: true} do
-        house ->
-          report = reports[entity] || %{state: on_or_off, attributes: says}
-          {_actions, house} = State.hear(house, entity, report)
-          house
-      end
-
-    for plan <- plans, do: State.room(house, plan)
+    files
+    |> plans()
+    |> rooms_that_say(&(reports[&1] || %{state: on_or_off, attributes: says}))
   end
 
   # What goes on after these words of a person in the Hut. All lights of a room are a group too, `lights`, and that one goes with them.

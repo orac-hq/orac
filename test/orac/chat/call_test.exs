@@ -1145,12 +1145,7 @@ defmodule Orac.Chat.CallTest do
           "home/activities/off.activity" => steps.(["loft/tv: Off"])
         })
 
-      state =
-        for plan <- plans, entity <- plan.entities, reduce: %State{linked?: true} do
-          state -> state |> State.hear(entity, %{state: "on", attributes: %{}}) |> elem(1)
-        end
-
-      %{rooms: for(plan <- plans, do: State.room(state, plan))}
+      %{rooms: rooms_that_say(plans, "on")}
     end
 
     defp activity(id, rooms),
@@ -1253,14 +1248,7 @@ defmodule Orac.Chat.CallTest do
         "home/anywhere/pumps.device" => "type: group\ndevices: attic/pump"
       }
 
-      plans = files |> Map.merge(more) |> plans()
-
-      state =
-        for plan <- plans, entity <- plan.entities, reduce: %State{linked?: true} do
-          state -> state |> State.hear(entity, %{state: "on", attributes: %{}}) |> elem(1)
-        end
-
-      %{rooms: for(plan <- plans, do: State.room(state, plan))}
+      %{rooms: files |> Map.merge(more) |> plans() |> rooms_that_say("on")}
     end
 
     # In both orders of Claude, a no has to leave the room as it is.
@@ -1425,15 +1413,7 @@ defmodule Orac.Chat.CallTest do
       "home/loft/freezer.device" => "type: switch\nentity: switch.loft_freezer\nask: Off"
     }
 
-    on = %{state: "on", attributes: %{}}
-    [loft] = plans(files)
-
-    state =
-      for entity <- loft.entities, reduce: %State{linked?: true} do
-        state -> state |> State.hear(entity, on) |> elem(1)
-      end
-
-    rooms = [State.room(state, loft)]
+    rooms = files |> plans() |> rooms_that_say("on")
 
     [tv, lamp, evening, freezer, louder] =
       for {device, key} <- [
@@ -1628,22 +1608,11 @@ defmodule Orac.Chat.CallTest do
   end
 
   # A room of which Home Assistant has said this.
-  defp room(reports, plan) do
-    house =
-      for {entity, report} <- reports, reduce: %State{linked?: true} do
-        house -> house |> State.hear(entity, report) |> elem(1)
-      end
-
-    State.room(house, plan)
-  end
+  defp room(reports, plan), do: reports |> house_that_heard() |> State.room(plan)
 
   # The Barn, with these things on.
   defp barn_with(on) do
-    state =
-      for {entity, report} <- barn_reports(on), reduce: %State{linked?: true} do
-        state -> state |> State.hear(entity, report) |> elem(1)
-      end
-
+    state = on |> barn_reports() |> house_that_heard()
     {rooms(state), state}
   end
 

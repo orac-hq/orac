@@ -2,7 +2,6 @@ defmodule Orac.Chat.TakenBackTest do
   use Orac.ChatCase, async: true
 
   alias Orac.Chat.{Call, TakenBack}
-  alias Orac.House.State
 
   @now ~N[2026-02-03 20:00:00]
   @loft %{id: "home/loft", name: "Loft"}
@@ -424,14 +423,7 @@ defmodule Orac.Chat.TakenBackTest do
     end
 
     # The rooms with each thing on, or with each thing off.
-    defp hot_rooms(on_or_off) do
-      state =
-        for plan <- @hot, entity <- plan.entities, reduce: %State{linked?: true} do
-          state -> state |> State.hear(entity, switched(entity, on_or_off)) |> elem(1)
-        end
-
-      Enum.map(@hot, &State.room(state, &1))
-    end
+    defp hot_rooms(on_or_off), do: rooms_that_say(@hot, &switched(&1, on_or_off))
   end
 
   # The sentence about `calls`, which nobody has done. The app has done those in `later` since.

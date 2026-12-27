@@ -1213,11 +1213,8 @@ defmodule Orac.House.OnOffTest do
   end
 
   # The Barn, where everything answers. `on` has what is on there, and `more` has the reports of other things.
-  defp barn_with(on \\ %{}, more \\ %{}) do
-    for {entity, report} <- Map.merge(barn_reports(on), more), reduce: %State{linked?: true} do
-      state -> hear(state, entity, report)
-    end
-  end
+  defp barn_with(on \\ %{}, more \\ %{}),
+    do: on |> barn_reports() |> Map.merge(more) |> house_that_heard()
 
   # Somebody or something turned it on or off, and it says so.
   defp turns(state, entity, on_or_off \\ "on"),
