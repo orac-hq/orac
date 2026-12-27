@@ -141,7 +141,7 @@ defmodule Orac.Alarms do
 
   @typedoc """
   - `:away`: the device does not answer now. `:gone`: Home Assistant does not have it any more.
-  - `:late`: the alarm has not rung yet, because its device does not answer.
+  - `{:late, why}`: the alarm has not rung yet, because its device does not answer (`:away`), or because it could not (`:cannot`).
   - `:silent`: the volume of the device is 0, or it is muted. Orac turns its sound on for the ring.
   - `:other_zone`: Home Assistant has another time zone than Orac.
   - `{:others, alarms}`: these ring on the same day in that place.
@@ -152,7 +152,7 @@ defmodule Orac.Alarms do
   @type note ::
           :away
           | :gone
-          | :late
+          | {:late, :away | :cannot}
           | :silent
           | :other_zone
           | {:others, [shown(), ...]}

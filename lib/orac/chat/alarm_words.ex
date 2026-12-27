@@ -541,8 +541,7 @@ defmodule Orac.Chat.AlarmWords do
   defp of_its_device(:silent),
     do: "Its sound is off now, so Orac turns it on when the alarm rings."
 
-  defp of_its_device(:late),
-    do: "It has not rung yet, because its voice device does not answer."
+  defp of_its_device({:late, why}), do: "It #{has_not_rung(why)}."
 
   defp of_its_device(:other_zone),
     do: "Orac has another time zone than Home Assistant, so it can ring at the wrong time."
@@ -558,12 +557,17 @@ defmodule Orac.Chat.AlarmWords do
     do:
       "The sound of the voice device#{in_room(room)} is off now, so Orac turns it on when the alarm rings."
 
-  defp of_one_device({:late, alarm}),
-    do:
-      "The one for #{in_full(alarm)} has not rung yet, because its voice device does not answer."
+  defp of_one_device({{:late, why}, alarm}),
+    do: "The one for #{in_full(alarm)} #{has_not_rung(why)}."
 
   defp of_one_device({:other_zone, _alarm}),
     do: "Orac has another time zone than Home Assistant, so they can ring at the wrong time."
+
+  # Its device can still answer, so nobody says of it that it did not.
+  defp has_not_rung(:away),
+    do: "has not rung yet, because its voice device does not answer"
+
+  defp has_not_rung(why), do: "has not rung yet, because #{because(why)}"
 
   defp are_set([]), do: ""
   defp are_set([alarm]), do: " The one for #{in_full(alarm)} is still set#{but(alarm)}."

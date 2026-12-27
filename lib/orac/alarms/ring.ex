@@ -81,9 +81,13 @@ defmodule Orac.Alarms.Ring do
   # One from the time when the clock was ahead is over, although it rang later than now.
   def just_now?(%{rang: rang}, now), do: abs(DateTime.diff(now, rang)) < @rings
 
-  @doc "Whether it is still to ring, because its device was not there at its time."
+  @doc "Whether it is still to ring, because its device was not there at its time, or could not ring (`why_late/2`)."
   @spec late?(t()) :: boolean()
   def late?(%{rang: rang, over?: over?}), do: rang == nil and not over?
+
+  @doc "Whether its time is still to come. Then the clock was ahead when it had to ring."
+  @spec early?(t(), now :: DateTime.t()) :: boolean()
+  def early?(%{rang: rang, due: due}, now), do: rang == nil and DateTime.after?(due, now)
 
   @doc "One that never rang. Nothing more is to do for it but to say so."
   @spec missed(t(), why()) :: t()
@@ -174,12 +178,14 @@ defmodule Orac.Alarms.Ring do
   """
   @spec why_not(t(), Inventory.voice_device() | nil, states(), now :: DateTime.t()) :: why()
   def why_not(%{due: due}, device, states, now) do
-    cond do
-      not can_still?(due, DateTime.add(now, -@between_two_looks)) -> :off
-      away?(device, states) -> :away
-      true -> :cannot
-    end
+    if can_still?(due, DateTime.add(now, -@between_two_looks)),
+      do: why_late(device, states),
+      else: :off
   end
+
+  @doc "Why one that is still to ring has not rung yet (`late?/1`). `device` and `states` are those of now."
+  @spec why_late(Inventory.voice_device() | nil, states()) :: :away | :cannot
+  def why_late(device, states), do: if(away?(device, states), do: :away, else: :cannot)
 
   @doc """
   The same after Orac has asked for the ring, or while it rings. `states` are those from before that. `rang` is when it rang, or `nil`

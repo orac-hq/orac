@@ -2075,7 +2075,8 @@ defmodule Orac.AlarmsTest do
 
       assert {:cancelled, [%{rings: rings}], _next, 0} = yes(server, wish, @page)
       assert NaiveDateTime.truncate(rings, :second) == ~N[2026-02-03 21:09:00]
-      assert {:alarms, [%{days: 0}, %{days: 1}], [late: _the_new_one]} = wish(server, :list)
+      assert {:alarms, [%{days: 0}, %{days: 1}], [{{:late, _why}, _the_new_one}]} =
+               wish(server, :list)
     end
 
     test "success: with the name of a room, it is the one that has just rung there", %{
@@ -2688,7 +2689,15 @@ defmodule Orac.AlarmsTest do
 
     test "failure: the list has it, and says why it has not rung yet", %{server: server} do
       assert wish(server, :list, [], @loft, states: TestPuck.away()) ==
-               {:alarms, [late(), tomorrow()], [late: late()]}
+               {:alarms, [late(), tomorrow()], [{{:late, :away}, late()}]}
+    end
+
+    # Home Assistant can refuse it, eg because the device takes no timer any more. Then a person can hear this from that same device.
+    test "failure: of a device that answers, the list does not say that it does not", %{
+      server: server
+    } do
+      assert wish(server, :list) ==
+               {:alarms, [late(), tomorrow()], [{{:late, :cannot}, late()}]}
     end
 
     test "success: a person can take it away, and the ones of the next days stay", %{
@@ -2715,7 +2724,7 @@ defmodule Orac.AlarmsTest do
       assert {:nothing_rings, [%{days: 0, here?: false}, %{days: 1}]} =
                wish(server, :stop, [], @page)
 
-      assert {:alarms, [_late, _tomorrow], [late: _late_too]} = wish(server, :list)
+      assert {:alarms, [_late, _tomorrow], [{{:late, _why}, _late_too}]} = wish(server, :list)
     end
 
     test "success: with its time, it can be this one or the one that repeats", %{server: server} do
@@ -2742,7 +2751,7 @@ defmodule Orac.AlarmsTest do
       assert {:moved, %{each: [6, 7]}, ^late, nil, []} =
                wish(server, :change, time: ~T[09:00:00], each: [6, 7])
 
-      assert {:alarms, [^late, %{each: [6, 7]}], [late: ^late]} = wish(server, :list)
+      assert {:alarms, [^late, %{each: [6, 7]}], [{{:late, _why}, ^late}]} = wish(server, :list)
     end
 
     # The new one only rings tomorrow. So without the other one, nobody would wake up now.
@@ -2750,8 +2759,8 @@ defmodule Orac.AlarmsTest do
       each_day = Enum.to_list(1..7)
       assert {:set, %{days: 1}, _notes} = wish(server, :set, time: ~T[21:00:00], each: each_day)
 
-      assert {:alarms, [%{days: 0, each: []}, %{days: 1, each: ^each_day}], [late: _the_first]} =
-               wish(server, :list)
+      assert {:alarms, [%{days: 0, each: []}, %{days: 1, each: ^each_day}],
+              [{{:late, _why}, _the_first}]} = wish(server, :list)
     end
 
     test "success: the next one is another one, as long as one is there", %{server: server} do

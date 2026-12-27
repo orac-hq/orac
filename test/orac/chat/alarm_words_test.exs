@@ -601,9 +601,15 @@ defmodule Orac.Chat.AlarmWordsTest do
               {note, "One alarm is set, for eight tomorrow morning in Loft. #{words}"}
           )
 
-    assert says({:alarms, [late], [late: late]}) ==
-             "One alarm is set, for seven this morning in Loft. " <>
-               "It has not rung yet, because its voice device does not answer."
+    for {why, words} <- [
+          away: "It has not rung yet, because its voice device does not answer.",
+          cannot: "It has not rung yet, because its voice device could not."
+        ],
+        do:
+          assert(
+            {why, says({:alarms, [late], [{{:late, why}, late}]})} ==
+              {why, "One alarm is set, for seven this morning in Loft. #{words}"}
+          )
 
     for {note, words} <- [
           {{:away, attic}, "The voice device in Attic does not answer now."},
@@ -611,8 +617,10 @@ defmodule Orac.Chat.AlarmWordsTest do
           {{:silent, attic},
            "The sound of the voice device in Attic is off now, so Orac turns it on when the alarm rings."},
           {{:gone, attic}, "The voice device in Attic is gone, so no alarm rings there."},
-          {{:late, late},
-           "The one for seven this morning has not rung yet, because its voice device does not answer."}
+          {{{:late, :away}, late},
+           "The one for seven this morning has not rung yet, because its voice device does not answer."},
+          {{{:late, :cannot}, late},
+           "The one for seven this morning has not rung yet, because its voice device could not."}
         ],
         do:
           assert(

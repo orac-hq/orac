@@ -251,6 +251,19 @@ defmodule Orac.Alarms.RingTest do
           )
   end
 
+  test "success: one that still waits can have a device that answers" do
+    there = Ring.states(TestPuck.states())
+    assert Ring.why_late(@puck, Ring.states(TestPuck.away())) == :away
+    assert Ring.why_late(@puck, there) == :cannot
+    assert Ring.why_late(nil, there) == :away
+  end
+
+  test "success: one whose time is still to come is there because the clock was ahead" do
+    assert Ring.early?(new(), minutes(-1))
+    refute Ring.early?(new(), minutes(0))
+    refute Ring.early?(%{new() | rang: @seven}, minutes(-1))
+  end
+
   test "success: one that still waits for its device is an alarm that a person can take away" do
     assert Ring.late?(new())
     refute Ring.late?(%{new() | rang: @seven})

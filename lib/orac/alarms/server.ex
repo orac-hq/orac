@@ -235,7 +235,7 @@ defmodule Orac.Alarms.Server do
         not ring.over? or ring.missed != nil or Ring.just_now?(ring, now)
       end)
 
-    {early, rings} = Map.split_with(rings, fn {_key, ring} -> early?(ring, now) end)
+    {early, rings} = Map.split_with(rings, fn {_key, ring} -> Ring.early?(ring, now) end)
 
     {alarms, rings} =
       Enum.flat_map_reduce(state.alarms, rings, fn alarm, rings ->
@@ -253,9 +253,6 @@ defmodule Orac.Alarms.Server do
 
     %{state | alarms: again ++ alarms, rings: rings}
   end
-
-  # Its time is still to come. So the clock was ahead when it had to ring.
-  defp early?(%{rang: rang, due: due}, now), do: rang == nil and DateTime.after?(due, now)
 
   # One that repeats is still there, and it rings then by itself.
   defp rings_then?(%{device: device} = alarm, %{device: device, due: due}, moment),

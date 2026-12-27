@@ -111,8 +111,8 @@ defmodule Orac.Alarms.Home do
 
   # One whose time is still to come can still ring, because the clock was only ahead (`Orac.Alarms.Server`).
   defp never_rang(rings, now) do
-    for %{missed: why, due: due} = ring when why != nil <- rings,
-        not DateTime.after?(due, now),
+    for %{missed: why} = ring when why != nil <- rings,
+        not Ring.early?(ring, now),
         do: {Ring.as_alarm(ring), why}
   end
 
@@ -514,7 +514,7 @@ defmodule Orac.Alarms.Home do
     device = Ring.device(alarm, devices, home.states)
 
     cond do
-      late?(alarm, home) -> [:late]
+      late?(alarm, home) -> [late: Ring.why_late(device, home.states)]
       device == nil -> [:gone]
       Ring.away?(device, home.states) -> [:away]
       Ring.silent?(device, home.states) -> [:silent]
