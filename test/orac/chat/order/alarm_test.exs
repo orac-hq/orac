@@ -1,6 +1,8 @@
 defmodule Orac.Chat.Order.AlarmTest do
   use Orac.HouseCase, async: true
 
+  import Orac.TestForms
+
   alias Orac.Chat.{Call, Order}
   alias Orac.House.State
 
@@ -564,7 +566,7 @@ defmodule Orac.Chat.Order.AlarmTest do
 
   # Each different wish that goes out without a question, for all that Claude can want.
   defp goes_out(text, %{rooms: rooms, wishes: wishes}) do
-    orders = Order.read(text, rooms, @barn, @now)
+    orders = in_each_form(text, &Order.read(&1, rooms, @barn, @now))
 
     goes =
       for call <- wishes,
@@ -574,16 +576,14 @@ defmodule Orac.Chat.Order.AlarmTest do
     goes |> Enum.uniq() |> Enum.sort()
   end
 
-  defp goes?(text, wish, rooms),
-    do:
-      match?(
-        {%Call{}, _orders},
-        text |> Order.read(rooms, @barn, @now) |> Order.take(call(wish, rooms))
-      )
+  defp goes?(text, wish, rooms) do
+    orders = in_each_form(text, &Order.read(&1, rooms, @barn, @now))
+    match?({%Call{}, _orders}, Order.take(orders, call(wish, rooms)))
+  end
 
   # Each minute of the day that an alarm can have after these words.
   defp times(text, what, now, rooms, day \\ @no_day) do
-    orders = Order.read(text, rooms, @barn, now)
+    orders = in_each_form(text, &Order.read(&1, rooms, @barn, now))
 
     for hour <- 0..23,
         minute <- 0..59,

@@ -63,13 +63,11 @@ defmodule Orac.Chat.Order.Words do
      "please, thanks, thank you, also, too, as well, again, back, oh, hey, hi, hello, ok, okay, yes, yeah, well, so, then, for me,
       for us, a bit, a little, a little bit, good morning, good evening, good night, lets,
       alexa, siri, hey google, ok google, okay google,
-      im cold, im hot, its cold, its hot, its dark, its too dark, its too bright, it is cold, it is hot, it is dark, it is too dark,
-      it is too bright, its cold outside, its hot outside, its dark outside, it is cold outside, it is hot outside,
-      it is dark outside, im tired, im home, were home, im off to bed, were off to bed, im going to bed, were going to bed"},
+      im cold, im hot, its cold, its hot, its dark, its too dark, its too bright, its cold outside, its hot outside, its dark outside,
+      im tired, im home, were home, im off to bed, were off to bed, im going to bed, were going to bed"},
     {:wish,
      "i want, i want to, i want you to, i need, i need to, i need you to, we want, we want to, we need, we need to,
-      i would like, i would like to, i would like you to, i would love to, id like, id like to, id like you to, id love to,
-      we would like, we would like to, wed like, wed like to"},
+      id like, id like to, id like you to, id love to, wed like, wed like to"},
     {:this, "this, that, these, those, some"},
     {:now,
      "now, right now, right away, straight away, immediately, for now, for the evening, for the night, for tonight, for a while,
@@ -133,8 +131,19 @@ defmodule Orac.Chat.Order.Words do
   # People put these before a name or leave them out.
   @left_out ~w(the my our)
 
+  # A phrase in the rows can begin with one of these. Then the table has it in full too, eg "i am tired" beside "im tired".
+  @in_full %{
+    "im " => "i am ",
+    "were " => "we are ",
+    "its " => "it is ",
+    "id " => "i would ",
+    "wed " => "we would "
+  }
+  @begins ~r/^(?:#{@in_full |> Map.keys() |> Enum.join("|")})/
+
   @table for {piece, row} <- @rows,
-             words <- String.split(row, ","),
+             phrase <- String.split(row, ~r/,\s*/),
+             words <- [phrase, String.replace(phrase, @begins, &@in_full[&1])],
              into: %{},
              do: {String.split(words) -- @left_out, piece}
 
@@ -195,16 +204,17 @@ defmodule Orac.Chat.Order.Words do
   end
 
   # "The light's on" is a story, and "The lights on" can be an order. "Friday's alarm" is not the one on each Friday. "7.30 a.m.",
-  # "twenty-five" and "an hour and a half" are each one thing, with a mark or an "and" in it.
+  # "seven a.m.", "twenty-five", "10-minute" and "an hour and a half" are each one thing, with a mark or an "and" in it.
   defp with_one_look(text) do
     text
     |> String.replace(~r/(?<![\p{L}\p{N}])['’]/u, "\"")
     |> String.replace(~r/(?<=\p{L})['’]s(?=\s+(?:on|off|up|down)\b)/iu, " is")
     |> String.replace(~r/(?<=day|tomorrow|tonight)['’]s\b/iu, "")
     |> Sentence.plain()
+    |> String.replace(~r/\b([ap])\.m\b\.?/, "\\1m")
     |> String.replace(~r/(?<=\d)\s*([ap])(?:\.m\b\.?|m\b)/, " \\1m")
     |> String.replace(~r/\b0?(\d{1,2})[.:](\d\d)\b/, "\\1:\\2")
-    |> String.replace(~r/(?<=\p{L})-(?=\p{L})/u, " ")
+    |> String.replace(~r/(?<=[\p{L}\d])-(?=\p{L})/u, " ")
     |> String.replace(" and a half", " ½")
   end
 end

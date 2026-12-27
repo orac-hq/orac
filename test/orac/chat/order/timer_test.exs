@@ -1,6 +1,8 @@
 defmodule Orac.Chat.Order.TimerTest do
   use Orac.HouseCase, async: true
 
+  import Orac.TestForms
+
   alias Orac.Chat.{Call, Order}
   alias Orac.Timers
 
@@ -170,9 +172,11 @@ defmodule Orac.Chat.Order.TimerTest do
 
   # Each different wish that goes out without a question, for all that Claude can want.
   defp goes_out(text) do
+    orders = in_each_form(text, &Order.read(&1, [], @den, nil))
+
     goes =
       for input <- @wishes,
-          {%Call{timer: wish}, _orders} <- [take(text, call("timer", input))],
+          {%Call{timer: wish}, _orders} <- [Order.take(orders, call("timer", input))],
           do: words(wish)
 
     goes |> Enum.uniq() |> Enum.sort()

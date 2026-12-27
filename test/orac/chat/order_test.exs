@@ -1,6 +1,8 @@
 defmodule Orac.Chat.OrderTest do
   use Orac.HouseCase, async: true
 
+  import Orac.TestForms
+
   alias Orac.Chat.{Call, Order}
   alias Orac.House.State
 
@@ -980,12 +982,12 @@ defmodule Orac.Chat.OrderTest do
             "Schalte den Heater aus",
             "Éteins le heater"
           ],
-          do: assert({text, Order.names?(text, @heater)} == {text, true})
+          do: assert({text, names?(text)} == {text, true})
     end
 
     test "failure: with no name, or with a part of it" do
       for text <- ["Turn everything off", "Turn it off", ""],
-          do: assert({text, Order.names?(text, @heater)} == {text, false})
+          do: assert({text, names?(text)} == {text, false})
 
       refute Order.names?("Turn the machine off", ["Coffee Machine", "switch"])
       refute Order.names?("Switch everything off", ["Coffee Machine", "switch"])
@@ -1045,7 +1047,7 @@ defmodule Orac.Chat.OrderTest do
             "There's no need to turn off the heater",
             "Not the heater"
           ],
-          do: assert({text, Order.names?(text, @heater)} == {text, false})
+          do: assert({text, names?(text)} == {text, false})
     end
 
     test "invariant: beside a word for all things, only an order for an Off names one of them" do
@@ -1064,7 +1066,7 @@ defmodule Orac.Chat.OrderTest do
             "Switch the whole house off, hands off the heater",
             "Turn everything off, even though the heater has to run"
           ],
-          do: assert({text, Order.names?(text, @heater)} == {text, false})
+          do: assert({text, names?(text)} == {text, false})
     end
 
     # "The heater too" says nothing of its own.
@@ -1083,7 +1085,7 @@ defmodule Orac.Chat.OrderTest do
             "Turn on the lamp and the heater",
             "Is the lamp on? And the heater?"
           ],
-          do: assert({text, Order.names?(text, @heater)} == {text, false})
+          do: assert({text, names?(text)} == {text, false})
     end
 
     # The rack can have computers in it. Nobody has named it here.
@@ -1109,7 +1111,7 @@ defmodule Orac.Chat.OrderTest do
             "Tell me when my alarm rings",
             "Check my alarm for tomorrow, please"
           ],
-          do: assert({text, Order.only_asks?(text)} == {text, true})
+          do: assert({text, only_asks?(text)} == {text, true})
     end
 
     test "failure: an order in it counts, and each other sentence can be a wish" do
@@ -1131,7 +1133,7 @@ defmodule Orac.Chat.OrderTest do
             "We're getting up at seven",
             "We are getting up at seven"
           ],
-          do: assert({text, Order.only_asks?(text)} == {text, false})
+          do: assert({text, only_asks?(text)} == {text, false})
     end
   end
 
@@ -1147,7 +1149,7 @@ defmodule Orac.Chat.OrderTest do
             "It's late, so wake me at eight",
             "What time is it, and wake me at eight"
           ],
-          do: assert({text, Order.of_a_ring?(text)} == {text, true})
+          do: assert({text, of_a_ring?(text)} == {text, true})
     end
 
     test "failure: each other sentence is none, also with a word for one in it" do
@@ -1162,7 +1164,7 @@ defmodule Orac.Chat.OrderTest do
             "I have an alarm",
             "Turn on the heater"
           ],
-          do: assert({text, Order.of_a_ring?(text)} == {text, false})
+          do: assert({text, of_a_ring?(text)} == {text, false})
     end
   end
 
@@ -1433,7 +1435,8 @@ defmodule Orac.Chat.OrderTest do
     end
 
     # In a house with no lamp and no loft, these words are for nothing that Orac knows.
-    defp snooze(text), do: text |> Order.read([], @barn, @now) |> Order.snooze(text)
+    defp snooze(text),
+      do: in_each_form(text, &(&1 |> Order.read([], @barn, @now) |> Order.snooze(&1)))
   end
 
   test "success: words can begin with an order for anything" do
@@ -1490,12 +1493,17 @@ defmodule Orac.Chat.OrderTest do
         do: thing
   end
 
+  # Each of these reads the words in all their forms.
+  defp names?(text), do: in_each_form(text, &Order.names?(&1, @heater))
+  defp only_asks?(text), do: in_each_form(text, &Order.only_asks?/1)
+  defp of_a_ring?(text), do: in_each_form(text, &Order.of_a_ring?/1)
+
   # Of each key and each tile in the house, those that go after these words, eg `"barn/reading-lamp power_on"`.
   defp goes(text, rooms, here \\ @barn),
     do: of_the_house(text, rooms, here, &match?({%Call{}, _orders}, Order.take(&1, &2)))
 
   defp of_the_house(text, rooms, here, which?) do
-    orders = Order.read(text, rooms, here, @now)
+    orders = in_each_form(text, &Order.read(&1, rooms, here, @now))
     Enum.sort(for {name, call} <- calls(rooms), which?.(orders, call), do: name)
   end
 
