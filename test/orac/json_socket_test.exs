@@ -70,6 +70,12 @@ defmodule Orac.JsonSocketTest do
       assert_receive {:EXIT, ^socket, {:shutdown, %Mint.TransportError{reason: :closed}}}
     end
 
+    # The owner writes the reason into the log, and such a text can have anything of the house in it.
+    test "failure: sends something else than JSON gives a reason that has nothing of it" do
+      socket = connect(fn server, yes -> say(server, yes <> frame(@text, "my password")) end)
+      assert_receive {:EXIT, ^socket, {:shutdown, "a message was no JSON"}}
+    end
+
     test "failure: is no web socket gives its status, the same each time" do
       url =
         serve(fn server, _yes ->

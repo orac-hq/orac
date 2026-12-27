@@ -100,8 +100,15 @@ defmodule Orac.JsonSocket do
   defp take([], state), do: {:noreply, state}
 
   defp take([{:text, text} | frames], state) do
-    send(state.owner, {:from_socket, self(), Jason.decode!(text)})
-    take(frames, state)
+    case Jason.decode(text) do
+      {:ok, message} ->
+        send(state.owner, {:from_socket, self(), message})
+        take(frames, state)
+
+      # The error of the library has the text in it, and the owner writes the reason into the log.
+      {:error, _with_the_text} ->
+        finish("a message was no JSON", state)
+    end
   end
 
   # A server that hears nothing after its ping ends the connection.
