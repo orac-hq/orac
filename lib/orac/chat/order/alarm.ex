@@ -213,6 +213,28 @@ defmodule Orac.Chat.Order.Alarm do
   end
 
   @doc """
+  Whether a change also does what this order wants cancelled, because its alarm does not ring at the old time any more. So one call can do
+  "Cancel my alarm for seven, and set my alarm for eight".
+  """
+  @spec cancelled_by?(t(), Alarms.wish()) :: boolean()
+  def cancelled_by?(alarm, %{do: :change, old_time: nil}), do: :cancel in alarm.do
+
+  def cancelled_by?(alarm, %{do: :change} = wish) do
+    old = %{
+      wish
+      | do: :cancel,
+        time: wish.old_time,
+        old_time: nil,
+        day: wish.old_day,
+        old_day: nil
+    }
+
+    fits?(alarm, %{old | each: [], from: nil, but: []})
+  end
+
+  def cancelled_by?(_alarm, _another_wish), do: false
+
+  @doc """
   The same wish without what the person has not said of the alarm that is there. Then the app finds that one, or it asks which one.
 
   "The alarm at seven" can be the one in the morning and the one in the evening, whatever Claude says (`either_half?`). One that has just

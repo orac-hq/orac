@@ -305,9 +305,10 @@ defmodule Orac.Chat.Order do
   defp so_long?(words),
     do: words |> Lengths.digits() |> Enum.join(" ") |> Lengths.signs() =~ ~r/\bL\d/
 
-  # A call that is another one of these orders is not this one too.
+  # A call that is another one of these orders is not this one too, except for a change.
   defp can_be?(%{act: act} = call, {its_act, order, _wish} = one, orders) do
     is?(call, one) or
+      (act == :alarm and its_act == :alarm and Alarm.cancelled_by?(order, call.alarm)) or
       (not Enum.any?(orders, &is?(call, &1)) and
          (act in [:alarm, its_act] or not Alarm.at_a_time?(order)))
   end

@@ -1106,6 +1106,19 @@ defmodule Orac.Chat.OrderTest do
           do: assert({text, left_out?(text, [call])} == {text, false})
     end
 
+    test "success: a change also takes its alarm away from the old time" do
+      change = %{"do" => "change", "time" => "08:00"}
+      from_seven = Map.put(change, "old_time", "07:00")
+
+      for {text, input, left_out?} <- [
+            {"Cancel my alarm for seven, and set my alarm for eight", from_seven, false},
+            {"Cancel my alarm for seven, and set my alarm for eight", change, false},
+            {"Cancel my alarm, and set my alarm for eight", from_seven, false},
+            {"Cancel my alarm for nine, and set my alarm for eight", from_seven, true}
+          ],
+          do: assert({text, left_out?(text, [{"alarm", input}])} == {text, left_out?})
+    end
+
     # Nobody knows how Claude has understood the person.
     test "success: a call that is none of the orders can be for each of them" do
       for {text, call} <- [
