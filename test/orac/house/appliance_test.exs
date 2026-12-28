@@ -298,6 +298,13 @@ defmodule Orac.House.ApplianceTest do
       end
     end
 
+    test "success: its tile says that it stands beside a player, and no other tile says so", %{
+      off: off
+    } do
+      for tile <- room(off).tiles,
+          do: assert(tile.beside_a_player? == (tile.id == @watch_television))
+    end
+
     test "success: it comes when Home Assistant can do that for the first time" do
       cannot = hear(heard(roku: "idle"), :samsung_tv, "off", @cannot_be_turned_on)
       can = hear(cannot, :samsung_tv, "off", @can_be_turned_on)

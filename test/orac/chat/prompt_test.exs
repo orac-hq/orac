@@ -17,6 +17,9 @@ defmodule Orac.Chat.PromptTest do
     not_set_up: 0
   }
 
+  # What a TV says that is off, and that Home Assistant can turn on.
+  @can_go_on %{state: "off", attributes: %{"supported_features" => 128}}
+
   # All that can go wrong with the shopping list.
   @no_list [:none, :no_answer, :perhaps_not_changed]
 
@@ -120,6 +123,20 @@ defmodule Orac.Chat.PromptTest do
 
         [push] = for %{name: "push_tile", description: words} <- Prompt.tools(medium), do: words
         assert push =~ "Off turns off what plays in the room, and it leaves the lights on."
+      end
+    end
+
+    # It chooses no input, so for normal TV its push is not enough. Claude presses the keys of the TV.
+    test "invariant: Claude does not hear of the tile that a TV brings beside a player" do
+      rooms = rooms_that_say(made_up(), @can_go_on)
+      kitchen = Enum.find(rooms, &(&1.id == "home/kitchen"))
+      assert "Watch Samsung TV" in Enum.map(kitchen.tiles, & &1.name)
+
+      for medium <- [:page, :voice] do
+        words = Prompt.system(rooms, medium)
+        assert words =~ "(home/kitchen/watch-apple-tv), Off (home/kitchen/off)\n"
+        assert words =~ "  Samsung TV (home/kitchen/samsung-tv): "
+        refute words =~ "Watch Samsung TV"
       end
     end
 

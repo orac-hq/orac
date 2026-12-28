@@ -1023,9 +1023,14 @@ defmodule Orac.Chat.Prompt do
   defp group(%{members: []}), do: ""
   defp group(%{members: ids}), do: ", a group of #{Enum.join(ids, ", ")}"
 
-  # A room with lights alone has no tiles.
+  # A room with lights alone has no tiles. The one of a TV beside a player chooses no input, so that TV can still show the player.
+  # For normal TV, Claude would push it and stop there. Without it, Claude presses the keys of the TV.
   defp tiles(%{tiles: []}, _words), do: []
-  defp tiles(%{tiles: tiles}, words), do: ["  tiles: #{Enum.map_join(tiles, ", ", words)}"]
+
+  defp tiles(%{tiles: tiles}, words) do
+    tiles = Enum.reject(tiles, & &1.beside_a_player?)
+    ["  tiles: #{Enum.map_join(tiles, ", ", words)}"]
+  end
 
   defp named(%{name: name, id: id}), do: "#{name} (#{id})"
 

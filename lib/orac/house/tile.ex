@@ -32,6 +32,8 @@ defmodule Orac.House.Tile do
     off. A thing is there only while its Off asks first. It is empty when the name of the room or of the tile is enough.
   - `heats?`: whether a push turns something on now that gets hot, eg the fan heater of an activity. Nobody sees the steps that are in a
     hub. Only `Orac.Chat.Call` asks for a yes there, and only through Siri.
+  - `beside_a_player?`: whether it is the one that a TV brings by itself in a room that has a player too. It chooses no input, and
+    Claude does not hear of it.
   """
 
   @enforce_keys [:id, :name, :state]
@@ -46,7 +48,8 @@ defmodule Orac.House.Tile do
     asks?: false,
     claude_asks?: false,
     goes_off: [],
-    heats?: false
+    heats?: false,
+    beside_a_player?: false
   ]
 
   @type state :: :on | :off | :changing | :failed | nil
@@ -61,6 +64,7 @@ defmodule Orac.House.Tile do
           asks?: boolean(),
           claude_asks?: boolean(),
           goes_off: [String.t()],
-          heats?: boolean()
+          heats?: boolean(),
+          beside_a_player?: boolean()
         }
 end

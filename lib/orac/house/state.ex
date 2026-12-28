@@ -1662,7 +1662,8 @@ defmodule Orac.House.State do
       asks?: asks?,
       claude_asks?: asks? or tile.claude_asks?,
       goes_off: goes_off(state, plan, for_the_end(state, plan, tile)),
-      heats?: heats?(state, plan, id)
+      heats?: heats?(state, plan, id),
+      beside_a_player?: Enum.any?(plan.place.activities, &(&1.id == id and &1.beside_a_player?))
     }
   end
 
