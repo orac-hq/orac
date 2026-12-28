@@ -160,7 +160,9 @@ defmodule Orac.House do
 
   For both:
 
-  - A key is in the `keys` of a room or a device when a press of it is accepted now, and only then.
+  - A key is in the `keys` of a room or a device when a press of it is accepted now, and only then. There are two exceptions: On for
+    a TV or a player that is on already, and Off for one that is off. They are not in `keys`, and a press of them gives `:ok` and
+    sends nothing.
   - While a hub starts an activity or turns its room off, Home Assistant keeps every key for that hub,
     and at the end it sends them all at once. So in that time those keys are out of `keys`, and a
     press gives `{:error, :changing}`. The volume and the mute still work when what plays the sound has a way of its own, eg a speaker

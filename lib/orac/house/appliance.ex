@@ -205,6 +205,10 @@ defmodule Orac.House.Appliance do
   def awake(%{player: nil}), do: nil
   def awake(%{player: player}), do: {player, @awake}
 
+  @doc "Whether a TV or a player that says this is on."
+  @spec awake?(says :: String.t()) :: boolean()
+  def awake?(says), do: says in @awake
+
   @doc "What its report says while it is on, and nothing plays on it."
   @spec idle(t()) :: condition() | nil
   def idle(%{player: nil}), do: nil
@@ -344,6 +348,11 @@ defmodule Orac.House.Appliance do
     uses = appliance |> uses() |> Map.take(Key.numbers())
     Enum.any?(uses, fn {_key, use} -> sends?(use, action) end)
   end
+
+  @doc "Whether this action is what its On or its Off sends."
+  @spec turns(t(), HomeAssistant.action()) :: :power_on | :power_off | nil
+  def turns(appliance, action),
+    do: Enum.find([:power_on, :power_off], &sends?(uses(appliance)[&1], action))
 
   defp sends?({:direct, use, other}, action), do: sends?(use, action) or sends?(other, action)
   defp sends?({:if, _condition, use}, action), do: use == action

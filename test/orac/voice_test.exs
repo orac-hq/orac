@@ -2800,6 +2800,62 @@ defmodule Orac.VoiceTest do
       assert sent() == []
     end
 
+    @on_and_tv press("home/the-snug", "home/the-snug/television", ["power_on", "input_tv"])
+
+    test "success: On for a TV that is on already does not hold up the key behind it", context do
+      snug_is_on(context.house)
+      hear(context, "I want to watch normal TV in the snug")
+      calls(asked(), [@on_and_tv])
+      let_pass(context.chat, 300)
+      assert_receive {:action, %{data: %{command: "KEY_TV"}}}
+    end
+
+    # A lamp says the same.
+    for {says, key, hears} <- [
+          {"on", "power_on", "Television on in The Snug."},
+          {"off", "power_off", "Television off in The Snug."}
+        ] do
+      @tag says: says, key: key, hears: hears
+      test "success: a TV that is so already has nothing to do, and the person hears so: #{hears}",
+           context do
+        for {entity, report} <- snug_reports(:samsung_tv, context.says),
+            do: say(context.house, {:state, entity, report})
+
+        _rooms = House.rooms(context.house)
+        hear(context, "Turn the TV in the snug on or off")
+        calls(asked(), [press("home/the-snug", "home/the-snug/television", [context.key])])
+        assert {heard(), sent()} == {{:says, context.hears}, []}
+      end
+    end
+
+    # The TV needs some seconds until it is on.
+    test "success: while its activity starts, an Off of a TV waits for that TV", context do
+      for {entity, report} <- snug_reports(:samsung_tv, "off") ++ snug_reports(:apple_tv, "off"),
+          do: say(context.house, {:state, entity, report})
+
+      _rooms = House.rooms(context.house)
+      hear(context, "Watch the Apple TV in the snug, and turn the TV off")
+
+      calls(asked(), [
+        push("home/the-snug", "home/the-snug/watch-apple-tv"),
+        press("home/the-snug", "home/the-snug/television", ["power_off"])
+      ])
+
+      snug_is_on(context.house)
+      assert_receive {:action, %{service: "media_player.turn_off"}}
+    end
+
+    # These reports do not say that Home Assistant can turn the TV on.
+    test "failure: when nothing can turn the TV on, no key goes out behind On", context do
+      for {entity, report} <- snug_reports(:samsung_tv, "off"),
+          do: say(context.house, {:state, entity, report})
+
+      _rooms = House.rooms(context.house)
+      hear(context, "I want to watch normal TV in the snug")
+      calls(asked(), [@on_and_tv])
+      assert {heard(), sent()} == {{:says, "No answer from Television in The Snug."}, []}
+    end
+
     # Nobody hears any more of what comes behind it, and a new sentence would take that away.
     @tag in_house: [rooms: @heater]
     test "success: the Off of a heater goes out before it", context do

@@ -126,7 +126,8 @@ defmodule Orac.House.ApplianceTest do
       assert room(silent).volume == %{level: 0, muted?: false}
     end
 
-    test "invariant: a key is on the screen when a press of it is accepted, and only then" do
+    # On for a TV that is on already is no mistake, and neither is Off for one that is off. But they send nothing.
+    test "invariant: a key is on the screen when a press of it sends something, and only then" do
       for television <- ["off", "on", "unavailable"], player <- ["off", "idle", "unavailable"] do
         state = heard(samsung_tv: television, apple_tv: player)
         room = room(state)
@@ -134,10 +135,10 @@ defmodule Orac.House.ApplianceTest do
         for {of, shown} <- [
               {:activity, keys_of(room.remote)} | Enum.map(room.devices, &{&1.id, &1.keys})
             ] do
-          accepted =
-            Enum.filter(Key.all(), &match?({:ok, _, _}, State.key(state, snug(), of, &1)))
+          sends =
+            Enum.filter(Key.all(), &match?({:ok, [_ | _], _}, State.key(state, snug(), of, &1)))
 
-          assert {of, accepted} == {of, shown}
+          assert {of, sends} == {of, shown}
         end
       end
     end
@@ -917,10 +918,9 @@ defmodule Orac.House.ApplianceTest do
       for state <- [off, woken] do
         assert State.push(state, snug(), "home/the-snug/off") == {:ok, [], state}
 
-        assert {:ok, suspend, ^state} =
-                 State.key(state, snug(), "home/the-snug/apple-tv", :power_off)
-
-        assert what_each_gets(suspend) == [{"remote.snug_apple_tv", "suspend"}]
+        {:ok, sent, then} = State.key(state, snug(), "home/the-snug/apple-tv", :power_off)
+        assert what_each_gets(sent) == [{"remote.snug_apple_tv", "suspend"}]
+        assert then.asked == state.asked
       end
     end
 
@@ -1026,8 +1026,8 @@ defmodule Orac.House.ApplianceTest do
             {"off", []}
           ] do
         state = heard(samsung_tv: "off", apple_tv: player)
-        assert {:ok, actions, ^state} = State.push(state, snug(), "home/the-snug/off")
-        assert what_each_gets(actions) == sent
+        {:ok, actions, pushed} = State.push(state, snug(), "home/the-snug/off")
+        assert {what_each_gets(actions), State.waits(pushed)} == {sent, %{}}
       end
     end
 
@@ -1317,6 +1317,160 @@ defmodule Orac.House.ApplianceTest do
              ]
 
       assert State.push(asked, barn, "home/barn/off") == {:ok, [], asked}
+    end
+  end
+
+  # The page has no such key then. But a press can have two keys, eg On and then an input, and the second one has to go out.
+  describe "on for what is on already, and off for what is off" do
+    @its_tv "home/the-snug/television"
+
+    test "success: there is nothing to send" do
+      for {on_and_off, of, key} <- [
+            {[samsung_tv: "on", apple_tv: "playing"], @its_tv, :power_on},
+            {[samsung_tv: "off", apple_tv: "playing"], @its_tv, :power_off}
+          ],
+          do: assert({of, key, pressed(heard(on_and_off), of, key)} == {of, key, []})
+    end
+
+    test "failure: a television that is off, and that nothing can turn on, refuses on" do
+      off = hear(heard(apple_tv: "playing"), :samsung_tv, "off", @cannot_be_turned_on)
+      assert pressed(off, @its_tv, :power_on) == :no_answer
+    end
+
+    test "failure: one that does not say whether it is on refuses both" do
+      for says <- ["unavailable", "unknown"], key <- [:power_on, :power_off] do
+        house = heard(samsung_tv: says, apple_tv: "playing")
+        assert {says, key, pressed(house, @its_tv, key)} == {says, key, :no_answer}
+      end
+    end
+
+    # Home Assistant says "off" of it then, and it can be on.
+    test "failure: an Apple TV that Home Assistant is not connected to refuses off" do
+      {[], alone} = connection(heard(apple_tv: "off"), "off")
+      assert pressed(alone, "home/the-snug/apple-tv", :power_off) == :no_answer
+    end
+
+    test "success: one that a hub turns on and off gets the key each time, whatever it says" do
+      barn = barn_with_tv("\nhub: remote.barn\nhub name: TV")
+
+      for says <- ["on", "off", "unavailable"], key <- [:power_on, :power_off] do
+        house = in_barn("Listen", says)
+        {:ok, sent, _state} = State.key(house, barn, "home/barn/tv", key)
+        assert {says, key, for(%{entity: of} <- sent, do: of)} == {says, key, ["remote.barn"]}
+      end
+    end
+
+    # The chat then waits, and sends the key when the television has done it.
+    test "failure: a start or an off that is on its way can still change it" do
+      for {now, pushed, key} <- [
+            {[samsung_tv: "off", apple_tv: "off"], "watch-apple-tv", :power_off},
+            {[samsung_tv: "on", apple_tv: "playing"], "off", :power_on}
+          ] do
+        {:ok, _actions, house} = State.push(heard(now), snug(), "home/the-snug/" <> pushed)
+        assert {pushed, pressed(house, @its_tv, key)} == {pushed, :no_answer}
+      end
+    end
+
+    test "failure: so can one of a hub, also while it waits until the hub is free" do
+      barn = barn_with_tv("")
+
+      for {says, activity, starting, pushed, key} <- [
+            {"off", "PowerOff", nil, "listen", :power_off},
+            {"on", "Listen", nil, "off", :power_on},
+            {"off", "Listen", "PowerOff", "listen", :power_off},
+            {"on", "PowerOff", "Listen", "off", :power_on}
+          ] do
+        house = in_barn(activity, says, starting)
+        {:ok, _actions, house} = State.push(house, barn, "home/barn/" <> pushed)
+
+        refused = {pushed, starting, {:error, :no_answer}}
+        assert {pushed, starting, State.key(house, barn, "home/barn/tv", key)} == refused
+      end
+    end
+
+    test "failure: so can a step for it, in an activity of its room or of the whole house" do
+      for {place, step, says, key} <- [
+            {"home/barn", "tv: Off", "on", :power_on},
+            {"home", "barn/tv: Off", "on", :power_on},
+            {"home", "barn/tv: On", "off", :power_off}
+          ] do
+        plans =
+          plans(%{
+            "home/barn/tv.device" => "type: samsung-tv\nentity: media_player.barn_tv",
+            "#{place}/activities/evening.activity" => "start:\n  - #{step}"
+          })
+
+        [barn, of] = for id <- ["home/barn", place], do: Enum.find(plans, &(&1.id == id))
+        tv = %{state: says, attributes: @can_be_turned_on}
+        house = house_that_heard([{"remote.barn_tv", "on"}, {"media_player.barn_tv", tv}])
+        {:ok, [_the_step], pushed} = State.push(house, of, place <> "/evening")
+
+        refused = {place, step, {:error, :no_answer}}
+        assert {place, step, State.key(pushed, barn, "home/barn/tv", key)} == refused
+      end
+    end
+
+    test "failure: so can a step beside a hub, when the hub is off already" do
+      barn = barn_with_tv("", "\nstop:\n  - tv: Off")
+      {:ok, _actions, pushed} = State.push(in_barn("Listen", "on"), barn, "home/barn/off")
+      {_more, off} = State.hear(pushed, "remote.barn", hub_report("PowerOff"))
+      assert State.key(off, barn, "home/barn/tv", :power_on) == {:error, :no_answer}
+    end
+
+    test "failure: so can its own last on or off, until it says that it did that" do
+      for {says, first, then, key} <- [
+            {"off", :power_on, "on", :power_off},
+            {"on", :power_off, "off", :power_on}
+          ] do
+        house = hear(heard(apple_tv: "playing"), :samsung_tv, says, @can_be_turned_on)
+        {:ok, [_it_goes_out], house} = State.key(house, snug(), @its_tv, first)
+        {:ok, [_goes_out_too], house} = State.key(house, snug(), "home/the-snug/apple-tv", :up)
+        still = hear(house, :samsung_tv, says)
+        assert {key, pressed(still, @its_tv, key)} == {key, :no_answer}
+
+        done = still |> hear(:samsung_tv, then) |> hear(:samsung_tv, says)
+        assert {key, pressed(done, @its_tv, key)} == {key, []}
+      end
+    end
+
+    # A television with its own command for on gets it each time. One that is on already does nothing for it, and says nothing.
+    test "success: an on for one that is on already does not count when it goes off later" do
+      keys = "\nkeys:\n  On: turn_on\n  Off: turn_off"
+      files = %{"home/barn/tv.device" => "type: tv\nentity: media_player.a, remote.a" <> keys}
+      [barn] = plans(files)
+      house = house_that_heard([{"remote.a", "on"}, {"media_player.a", "on"}])
+      {:ok, [%{entity: "remote.a"}], house} = State.key(house, barn, "home/barn/tv", :power_on)
+      {[], off} = State.hear(house, "media_player.a", %{state: "off", attributes: %{}})
+      assert {:ok, [], _state} = State.key(off, barn, "home/barn/tv", :power_off)
+    end
+
+    # A room with a hub, and with a television that can also have a way of its own.
+    defp barn_with_tv(more, steps \\ "") do
+      [barn] =
+        plans(%{
+          "home/barn/tv.device" => "type: samsung-tv\nentity: media_player.barn_tv" <> more,
+          "home/barn/activities/listen.activity" => "hub: remote.barn\nhub name: Listen" <> steps
+        })
+
+      barn
+    end
+
+    defp in_barn(activity, television, starting \\ nil) do
+      hub = hub_report(activity, starting)
+
+      house_that_heard([
+        {"remote.barn", hub},
+        {"remote.barn_tv", television},
+        {"media_player.barn_tv", television}
+      ])
+    end
+
+    # What goes out for this key, or why nothing does.
+    defp pressed(house, of, key) do
+      case State.key(house, snug(), of, key) do
+        {:ok, actions, _state} -> what_each_gets(actions)
+        {:error, why} -> why
+      end
     end
   end
 

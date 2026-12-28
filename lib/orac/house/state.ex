@@ -119,6 +119,7 @@ defmodule Orac.House.State do
             asked: %{},
             next: %{},
             paused: MapSet.new(),
+            turns: %{},
             off: %{},
             used: MapSet.new(),
             started: [],
@@ -211,7 +212,8 @@ defmodule Orac.House.State do
 
   @typedoc """
   What the app knows. `used` has the hubs in whose room somebody used something else since the last push. `started` has the
-  activities that a person started and that have not ended, the newest one first.
+  activities that a person started and that have not ended, the newest one first. `turns` has each TV and each player that got its
+  own On or Off, from a key or from a step of an activity, until it says that it did it.
 
   `on_since` has since when each light and each plug is on. `over` has the same moment of each one that got its "off" because
   its time was over. One that was away after that, or that nobody could reach, is not in it: it gets its "off" again.
@@ -223,6 +225,7 @@ defmodule Orac.House.State do
           asked: %{String.t() => request()},
           next: %{(remote :: String.t()) => Tiles.hub_tile()},
           paused: MapSet.t({remote :: String.t(), device :: String.t() | nil}),
+          turns: %{(player :: String.t()) => :power_on | :power_off},
           off: %{(remote :: String.t()) => off()},
           used: MapSet.t(remote :: String.t()),
           started: [started()],
@@ -299,11 +302,12 @@ defmodule Orac.House.State do
       |> look_for_sign(entity, last)
       |> look_for_off(entity)
 
+    turns = Map.reject(state.turns, &(&1 == {entity, turned(report)}))
     wanted = Wanted.hear(state.wanted, entity, report)
     on_since = OnOff.on_since(state.on_since, entity, report)
     over = if heard.away?, do: Map.delete(state.over, entity), else: state.over
     state = %{state | paused: paused, wanted: wanted, on_since: on_since, over: over}
-    state = %{state | silence: Silence.hear(state, entity, last)}
+    state = %{state | turns: turns, silence: Silence.hear(state, entity, last)}
     state |> drop_ended() |> go_on(entity, report)
   end
 
@@ -434,7 +438,8 @@ defmodule Orac.House.State do
     with :ok <- own_answers(state, plan, tile),
          shown = own_state(state, plan, tile),
          {:ok, actions, pushed} <- do_push(state, tile, shown) do
-      {:ok, sent ++ beside(state, tile, shown) ++ actions, start_counts(pushed, plan, tile)}
+      actions = beside(state, tile, shown) ++ actions
+      {:ok, sent ++ actions, pushed |> start_counts(plan, tile) |> turn(plan, actions)}
     end
   end
 
@@ -551,7 +556,7 @@ defmodule Orac.House.State do
     off? = turns_off?(state, plan, of, key)
 
     with {:ok, actions, state} <- do_key(state, plan, of, key) do
-      state = use_room(state, plan, key)
+      state = state |> use_room(plan, key) |> turn(plan, actions)
       off = if off?, do: plan.hubs, else: []
       state = Enum.reduce(off, state, &off_again(&2, &1))
       {actions, silence} = end_silence(state, plan, of, key, off?, actions)
@@ -1246,6 +1251,10 @@ defmodule Orac.House.State do
   defp begins_again?(%{attributes: %{"activity_starting" => name}}), do: name != nil
   defp begins_again?(%{state: state}), do: state == "off"
 
+  # What a TV or a player that says this has done.
+  defp turned(%{state: says}), do: if(Appliance.awake?(says), do: :power_on, else: :power_off)
+  defp turned(nil), do: nil
+
   defp wait({:tile, _tile, :failed}, nil), do: nil
   defp wait(nil, nil), do: nil
 
@@ -1436,10 +1445,40 @@ defmodule Orac.House.State do
     with {:ok, controls} <- controls(state, plan, of),
          :ok <- thing_answers(state, plan, controls),
          {:ok, use} <- Plan.key(controls, key) do
-      use_key(use, key, state, plan, controls)
+      used = use_key(use, key, state, plan, controls)
+      done? = used == {:error, :no_answer} and done?(state, plan, controls, key, use)
+      if done?, do: {:ok, [], state}, else: used
     else
       {:error, reason} -> with :ok <- room_answers(state, plan), do: {:error, reason}
     end
+  end
+
+  # On for what is on already has nothing to send, and neither has Off for what is off, as for a light. So a key that comes behind it
+  # can go out. But what is on its way can still change that. `working/3` does not ask this, because the screen has only the keys that
+  # do something.
+  defp done?(state, plan, %{on: [_ | _] = on, player: player}, :power_on, _use),
+    do: Enum.all?(on, &holds?(state, &1)) and :power_off not in on_their_way(state, plan, player)
+
+  # Home Assistant also says "off" of an Apple TV that it is not connected to. That key waits for the connection, so it is not done.
+  defp done?(state, plan, %{player: player}, :power_off, {:if, {player, _while_on}, _action}) do
+    match?(%{state: "off"}, Heard.now(state, player)) and
+      :power_on not in on_their_way(state, plan, player)
+  end
+
+  defp done?(_state, _plan, _controls, _another_key, _use), do: false
+
+  # What can still turn this device on or off: its own last On or Off, and what starts or ends in its room. A push can also wait
+  # until a hub is free.
+  defp on_their_way(state, plan, player) do
+    off = [plan.place.off, Harmony.power_off()]
+    tiles = for {:tile, %{id: id}, :changing} <- [newest(state, plan.id)], do: id
+    now = for hub <- plan.hubs, name = on_its_way(state, hub), do: name
+    next = for hub <- plan.hubs, %{on: {:activity, name}} <- [state.next[hub]], do: name
+
+    in_room =
+      for one <- tiles ++ now ++ next, do: if(one in off, do: :power_off, else: :power_on)
+
+    [state.turns[player] | in_room]
   end
 
   defp controls(state, plan, :activity) do
@@ -1459,9 +1498,11 @@ defmodule Orac.House.State do
   end
 
   defp use_key({:if, condition, action}, key, state, plan, _controls) do
-    if holds?(state, condition),
-      do: {:ok, [action], state |> turn_off(key, plan) |> remember(key, player(action))},
-      else: why_not(state, condition)
+    if holds?(state, condition) do
+      {:ok, [action], state |> turn_off(key, plan) |> remember(key, player(action))}
+    else
+      why_not(state, condition)
+    end
   end
 
   # Nobody tells the app whether a film plays, so it goes by what it sent last to that device.
@@ -1537,6 +1578,19 @@ defmodule Orac.House.State do
   end
 
   defp turn_off(state, _another_key, _plan), do: state
+
+  # What goes out can be the On or the Off of a TV or a player. One that says already that it did this has nothing more to say.
+  defp turn(state, plan, actions) do
+    turns =
+      for action <- actions,
+          %{player: player} = one <- plan.things,
+          turns = Appliance.turns(one, action),
+          turned(state.heard[player]) not in [nil, turns],
+          into: state.turns,
+          do: {player, turns}
+
+    %{state | turns: turns}
+  end
 
   defp remember(state, :pause, player), do: %{state | paused: MapSet.put(state.paused, player)}
   defp remember(state, :play, player), do: %{state | paused: MapSet.delete(state.paused, player)}
