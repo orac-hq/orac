@@ -25,6 +25,10 @@ mix precommit
 
 It compiles Orac, writes the tables of [docs/files.md](docs/files.md) from the code, formats the code, and runs all the tests. They need no device and no account, and they run on macOS and on Linux. GitHub runs the same checks for each pull request.
 
+## Change the look
+
+Read the [design system](design/system/README.md) first. It has the rules, the colours, and each part in each of its states. After your change, draw its page again, as the last part of it says.
+
 ## Make one file with all of Orac
 
 ```bash

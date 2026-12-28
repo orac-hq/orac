@@ -1,7 +1,7 @@
 <h1>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="priv/static/images/logo-on-dark.svg">
-    <img src="docs/images/logo-on-light.svg" alt="Orac" width="220">
+    <source media="(prefers-color-scheme: dark)" srcset="design/brand/svg/logo/logo-on-dark.svg">
+    <img src="design/brand/svg/logo/logo-on-light.svg" alt="Orac" width="220">
   </picture>
 </h1>
 

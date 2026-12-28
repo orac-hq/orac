@@ -2,7 +2,8 @@
 
 | Folder                                       | What is in it                                                             |
 | -------------------------------------------- | ------------------------------------------------------------------------- |
-| [`brand`](brand/README.md)                   | The icon, the logo, the colours, and the type                             |
+| [`system`](system/README.md)                 | The design system: the rules, the colours, the parts, and the pages       |
+| [`brand`](brand/README.md)                   | The icon and the logo                                                     |
 | [`cameras`](cameras/README.md)               | Pictures of the page of a camera, and of the tile for a new one           |
 | [`trusted-phones`](trusted-phones/README.md) | Pictures of how a phone becomes a trusted one                             |
 | [`thermostat`](thermostat/README.md)         | Pictures of a thermostat. Orac does not have one yet                      |
