@@ -11,7 +11,7 @@ You speak to Orac through a voice assistant in Home Assistant. [The help of the 
 
 1. Open Home Assistant's app, push the three dots at the top right, and then `Assist`. It listens at once. The first time, the iPhone asks if the app may use the microphone. Allow it.
 2. Look at the circle at the bottom left. It has the first letter of your assistant. If it has another letter, push it, and choose yours.
-3. Push the microphone at the bottom right, and speak at once. Say the room too, eg "Turn on the lights in the kitchen", because Orac does not know where a phone is. If you see `No text recognized`, push the microphone again.
+3. Push the microphone at the bottom right, and speak at once. Say the room too, eg "Turn on the lights in the kitchen", because Orac does not know where a phone is. Without a room, Orac asks you before it turns on something that more than one room has. If you see `No text recognized`, push the microphone again.
 
 When Orac asks a question, the app listens by itself, and you only answer.
 

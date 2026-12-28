@@ -92,7 +92,7 @@ Then make a shortcut as above, with three differences. In step 2, push `Ask Orac
 
 Say "Hey Siri, ask the house." Siri asks "What do you want to ask?", and you say eg "Turn on the lamp in the kitchen, and put milk on the shopping list." Then Siri says what Orac answers. We have tried this on an iPhone, by voice, with a question and with an order. [Privacy](../../../PRIVACY.md#who-else-gets-something) says what Siri gets.
 
-- Name the room. Orac does not know in which one you are.
+- Name the room. Orac does not know in which one you are. Without a room, it asks before it turns on something that more than one room has.
 - Siri asks first in the same cases as above, and in some more: before Orac turns on something that gets hot, before it takes away or moves an alarm, and before a search of the web that you have not asked for.
 - Orac sets no timer this way. Ask Siri itself for one.
 - "And the lamp too" works for ten minutes after your last sentence. Say "Hey Siri, ask the house" before it, as each time.
