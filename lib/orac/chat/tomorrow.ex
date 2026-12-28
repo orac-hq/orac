@@ -5,8 +5,9 @@ defmodule Orac.Chat.Tomorrow do
   Who has not slept yet calls the morning that comes "tomorrow", although by the clock it is today. Until four, `Orac.Alarms.Spoken` takes
   it that way. But in "Seven today, and eight tomorrow", it is the day after that one. On the wrong day, nothing wakes them.
 
-  Where their words are plain, the app says which day it is (`days/3`). For the others, there is a line for Claude (`line/2`). Only Claude
-  can hear that "I'm staying in bed today" is about the day that comes, and that "I was up early today" is not.
+  Where their words are plain, the app says which day it is (`days/3`). Beside that, each message of the night with "tomorrow"
+  in it brings a line for Claude (`line/2`). Only Claude can hear that "I'm staying in bed today" is about the day that comes,
+  and that "I was up early today" is not.
   """
 
   alias Orac.Alarms

@@ -4,6 +4,10 @@ defmodule Orac.Claude.Prices do
 
   They are the prices of Anthropic's own API, as <https://platform.claude.com/docs/en/about-claude/pricing> had them on
   25 December 2026. Anthropic can change them, and nothing tells Orac.
+
+  The limit of a day has to hold (`Orac.Claude.Limit`). So where the price is not sure, the higher one counts: a Claude that
+  is not in the list costs as much as the dearest one there. Who lets Orac ask another Claude (`Orac.Claude.Model`) writes its
+  prices here too.
   """
 
   @typedoc "Billionths of a US dollar."

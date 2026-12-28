@@ -3,12 +3,13 @@ defmodule Orac.Chat.Order.Alarm do
   Reads what a person orders about an alarm, and says whether a wish of Claude is exactly that.
 
   It makes their words simpler, step by step. "Half past seven" becomes one sign for a time, and "every weekday" becomes one for some
-  days. What is left has to be one of a few sentences (`@sentences`), eg "wake me at" and a time. So "from", "until" or "next week" is an
-  alarm that nobody can read here, and the app asks.
+  days. What is left has to be one of a few sentences (`@sentences`), eg "wake me at" and a time. So "from tomorrow", "until
+  Friday" or "next week" is an alarm that nobody can read here, and the app asks.
 
   "Seven" is in the morning or in the evening, and only one of them is right for a new alarm. Else words of a stranger could choose the
-  wrong one, and nobody wakes up. The app follows the rule that Claude has in its prompt: an alarm is for the morning, and a reminder is
-  for the next time of the day that the person can mean.
+  wrong one, and nobody wakes up. The app follows the rule that Claude has in its prompt: an alarm is for the morning, and a
+  reminder is for the next time of the day that the person can mean. An alarm for today is for that next time too, and so is
+  one for an hour before five with no day beside it.
   """
 
   alias Orac.Alarms
@@ -164,7 +165,8 @@ defmodule Orac.Chat.Order.Alarm do
 
   defp at_their_time(alarm, _words, _now), do: alarm
 
-  # `now` is `nil` for another day. Then nobody knows at which four o'clock an alarm has to ring, and no time is right.
+  # `now` is `nil` for another day. Then nobody knows at which four o'clock an alarm has to ring, and no time is right. Only
+  # "Wake me at four tomorrow" is sure, because people wake up in the morning.
   defp meant([morning, evening], day, their_word, now) do
     cond do
       now != nil and (day == :today or their_word == "remind" or morning < @five) ->

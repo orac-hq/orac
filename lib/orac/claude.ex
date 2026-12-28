@@ -30,8 +30,10 @@ defmodule Orac.Claude do
         }
 
   @typedoc """
-  What Claude said. `content` has the blocks of the answer, as they came. They go back with the next message, so
-  nobody changes them. `stop_reason` is `"tool_use"` when Claude waits for the results of its calls.
+  What Claude said. `content` has the blocks of the answer, as they came. They go back with the next message
+  (`Orac.Chat.Turn`), and nobody changes what Claude thought, because the API checks that. `stop_reason` says why the answer
+  ended, eg `"tool_use"` when Claude waits for the results of its calls. The smaller Claude can also have calls with another
+  reason.
   """
   @type answer :: %{content: [map()], stop_reason: String.t()}
 
@@ -42,7 +44,7 @@ defmodule Orac.Claude do
   - `:no_money`: the account of that key has no money left, or it is at its limit;
   - `:limit`: Claude has cost as much today as the settings of Orac allow (`Orac.Claude.Limit`);
   - `:no_internet`: the app cannot reach Claude, or no answer came in time;
-  - `:too_much`: the answer got too long;
+  - `:too_much`: the answer or the request got too long, or Claude needed too many answers for one message;
   - `:busy`: a moment later, it can work. The answers that are on their way can cost the rest of that limit, or Home Assistant does
     not give Orac its settings;
   - `:other`: something else. The log of the app says what.

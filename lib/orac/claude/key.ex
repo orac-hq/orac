@@ -6,7 +6,8 @@ defmodule Orac.Claude.Key do
   `priv/claude-key put` puts it there.
 
   Read it for each request, and keep it nowhere: not in a log and not in the state of a process. So a key that comes
-  later works with no new start of the app. With no key the page works as before, and the chat says that it has none.
+  later works with no new start of the app. With no key, no page has a button for the chat, and a person who speaks hears that
+  Claude is not set up yet.
   """
 
   require Logger

@@ -4,8 +4,8 @@ defmodule Orac.Claude.Stream do
 
   The API sends an answer as events with an empty line between them. The bytes can end anywhere, also in the middle
   of an event or of a letter. The events make up the blocks of the answer: its text, its calls of tools, and its
-  thinking. The app sends every block back with the next message. The API checks that nobody changed them, so a block
-  keeps all that it came with, also what this module does not know.
+  thinking. The app sends the blocks back with the next message, and the API checks that nobody changed what Claude thought.
+  So a block keeps all that it came with, also what this module does not know.
 
   When Claude has to decline a message, a second Claude can take over, also in the middle of the answer. A block of the type
   `fallback` stands at that place. The text before it stays, because the second one goes on from there. What the first one

@@ -3,6 +3,12 @@ defmodule Orac.Chat.Forecast do
   The weather in words, as Claude reads it (`Orac.Weather`).
 
   It is the weather now, each hour up to the end of tomorrow, and each day. What is over is not in it.
+
+  An hour has fewer things in it than a day, because the text gets long otherwise. Early in the morning, "tomorrow" is mostly
+  the day that has just begun (`Orac.Alarms.Spoken.early?/1`). So each day has only its name and its date then.
+
+  What the forecast does not know stays out of the text. A new thing goes into `parts/1`, and for the hours into `@of_an_hour`
+  too.
   """
 
   alias Orac.Alarms.Spoken

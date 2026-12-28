@@ -3,8 +3,8 @@ defmodule Orac.Chat.Order.Names do
   What a person can call the rooms and the things of their house, and which things they mean then.
 
   A name counts only when all of it is said, eg "the reading lamp". What a thing is counts too, eg "the lamp". Then the room says which
-  one it is: the room that the person names, else their own one, else the only one with such a thing. When it can be more than one, it is
-  none.
+  one it is: the room that the person names, else their own one, else the only one with such a thing. When it can be more than
+  one, it is none. But "the light" and "the lamp" mean each one in the room.
   """
 
   alias Orac.Chat.Order.{Lengths, Words}
@@ -33,7 +33,8 @@ defmodule Orac.Chat.Order.Names do
   @articles ~w(the a an my our)
   @left_out @articles ++ ~w(to watch listen play)
 
-  # The whole name of a thing can be one of these, eg "Right" for a lamp beside a bed. Then only what it is names it.
+  # The whole name of a thing can be one of these, eg "Right" for a lamp beside a bed. Then it needs what it is beside it, eg
+  # "the right lamp".
   @everyday ~w(1 2 afternoon all back both cool day down evening everything fine first good great it last left morning nice night off ok
                on other out please right second sure switch that up week)
 
@@ -69,7 +70,8 @@ defmodule Orac.Chat.Order.Names do
   - `:room`: a room, by its id. It is `:sure`, eg "living room" or "kitchen", or only `:perhaps`, when these words can be a person too, eg
     "Tom", or "kids" for the `Kids Room`. `:at` is a room whose name says where on its own, eg "outside".
   - `:name`: the name of a thing. `:kind` is what a thing is.
-  - `:alone`: the name of an activity that is an everyday phrase, eg "Good night". It counts only when a person says nothing else.
+  - `:alone`: the name of an activity that is an everyday phrase, eg "Good night". It counts only when a person says nothing
+    else, or only a verb with it.
   """
   @type piece ::
           {:room, id :: String.t(), :sure | :perhaps}
@@ -252,8 +254,8 @@ defmodule Orac.Chat.Order.Names do
 
   @doc """
   Whether the words of a text have this name, or say what the thing is, eg "the heater" for a `Fan Heater`. A name can be only everyday
-  words, eg "All right". Then it says nothing here. The name of a room says nothing of a thing either. So "the living room" is no name for
-  the lamp `Living Room`, and "the living room lamp" is one.
+  words, eg "All right". Then it says nothing here. The name of a room says nothing of a thing either. So "the living room" is
+  no name for the lamp `Living Room`, and in "the living room lamp", only "lamp" says something of it.
   """
   @spec said?(name :: String.t(), said :: words(), rooms :: [words()]) :: boolean()
   def said?(name, said, rooms) do

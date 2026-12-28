@@ -1,5 +1,11 @@
 defmodule Orac.Chat.ClockWords do
-  @moduledoc "A time of the clock as people say it, to the minute, eg `\"ten past seven in the evening\"`."
+  @moduledoc """
+  A time of the clock as people say it, to the minute, eg `"ten past seven in the evening"`.
+
+  The app says each time in these words, and Claude gets the time of now in them for a person who speaks. With only the
+  digits, it names the wrong quarter of an hour aloud. The evening begins at six here, and the night at ten. Noon and midnight
+  need no part of the day.
+  """
 
   alias Orac.Timers
 

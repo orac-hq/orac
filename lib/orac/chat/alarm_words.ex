@@ -2,8 +2,17 @@ defmodule Orac.Chat.AlarmWords do
   @moduledoc """
   What Orac says about alarms (`Orac.Alarms`), aloud and on a page. Claude reads the same words as the result of its call.
 
-  A time goes as people say it, eg `"half past seven tomorrow morning"`. The room is there only when it is not the one of the person,
-  or when they ask which alarms are set.
+  A time goes as people say it, eg `"half past seven tomorrow morning"`. The room is there when the person needs it: for an
+  alarm in another room, for a new or a changed one in a house with voice devices in several places, and when they ask which
+  alarms are set.
+
+  A person hears a sentence once, and they sleep by it. So it says what they have not said themselves, eg the day, how the
+  alarm was before, and which others are still set. But nobody wants to hear the same thing twice. Results that differ only in
+  their day become one sentence, and what is left is there only when no later wish of the same message changes it
+  (`sentences/1`).
+
+  Each result of `Orac.Alarms` needs a sentence here, and one that is missing ends the chat. `lines/1` shows nothing for a
+  result that it does not know.
   """
 
   import Orac.Chat.Sentence
@@ -73,9 +82,9 @@ defmodule Orac.Chat.AlarmWords do
   defp skipped(alarm), do: {alarm.room, "Does not ring #{only_the_day(alarm)}"}
 
   @doc """
-  What a page asks before Orac changes an alarm, eg `"Set an alarm for seven in the morning, each weekday"`. `room` is the name of the
-  room that the wish names, or `nil`. `now` is what the clock of the house shows: a time with a day has the same words as in the answer
-  after a yes.
+  What Orac asks before it changes an alarm, aloud or on a page, eg `"Set an alarm for seven in the morning, each weekday"`.
+  `room` is the name of the room that the wish names, or `nil`. `now` is what the clock of the house shows: a time with a day
+  has the same words as in the answer after a yes.
   """
   @spec wish(Alarms.wish(), room :: String.t() | nil, now :: NaiveDateTime.t()) :: String.t()
   def wish(%{do: :set, minutes: nil, each: days} = wish, room, now),

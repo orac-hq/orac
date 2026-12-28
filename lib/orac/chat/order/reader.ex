@@ -5,11 +5,13 @@ defmodule Orac.Chat.Order.Reader do
   It reads a message whole or not at all. Each word has to be a name in this house or a word of `Orac.Chat.Order.Words`, in a place
   where that one can stand. So one word that can change what the others mean, eg "but" or "when", leaves the message without an order.
 
-  A sentence has parts, with a comma or an "and" between them. A part has one way at most, eg "on", one thing and one room. With one way
-  in the sentence, that is the way of each thing in it, eg in "Turn on the lamp and the heater".
+  A sentence has parts, with a comma or an "and" between them. A part has one way at most, eg "on", one thing and one room.
+  With one way in the sentence, each thing behind it goes that way too, eg in "Turn on the lamp and the heater". A way at the
+  end is also for the things in front of it, eg in "The lamp and the heater on".
 
-  A sentence that asks something orders nothing. An alarm (`Orac.Chat.Order.Alarm`), a timer (`Orac.Chat.Order.Timer`) and the shopping
-  list have words of their own.
+  What a person asks orders nothing. But an order in front of the question counts, eg in "Turn on the lamp, and what is the
+  weather like?", and so does a question with "can you". An alarm (`Orac.Chat.Order.Alarm`), a timer (`Orac.Chat.Order.Timer`)
+  and the shopping list have words of their own.
 
   An order for a thing is for now. In "Wake me at seven and turn on the heater", the heater is for seven, so it is a `:later` one.
 
@@ -91,8 +93,8 @@ defmodule Orac.Chat.Order.Reader do
             when piece in [:one, :it] or (is_tuple(piece) and elem(piece, 0) in [:name, :kind])
 
   @doc """
-  The orders in a text, in the order in which they stand there. With a part that nobody can read, there is none. `now` is the time by the
-  clock of the house.
+  The orders in a text, one sentence after the other. With a part that nobody can read, there is none. Only a question, and
+  what it cannot read about a timer, are left out. `now` is the time by the clock of the house.
   """
   @spec read(String.t(), Names.t(), now :: NaiveDateTime.t() | nil) :: [Order.t()]
   def read(text, names, now) do

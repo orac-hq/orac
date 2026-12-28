@@ -1,6 +1,7 @@
 defmodule Orac.Chat.Prompt do
   @moduledoc """
-  Every word that Claude reads: what it is for, its tools, the state of the rooms, and what became of its calls.
+  The words that Claude reads: what it is for, its tools, the state of the rooms, and what became of its calls. Some of them
+  come from other modules, eg what is wrong with a call (`Orac.Chat.Call`).
 
   `system/2` and `tools/1` go out with each request, and they stay the same for a whole conversation, because the
   Claude API checks that nobody changes what came before. So the time and the state of the rooms come with each message of
@@ -43,8 +44,9 @@ defmodule Orac.Chat.Prompt do
   - `{:limit, key_or_all, most}`: one message of the person cannot press so many keys. With `:search`, it cannot ask the web so
     often, with `:things`, it cannot change so much on the shopping list, and with `:timers`, it cannot do so much with timers and
     alarms.
-  - The person was asked, and nothing went out: they said no, they did not answer, it went off meanwhile, or they
-    wrote or said something new.
+  - `:said_no`, `:no_answer` or `:went_off`: the person was asked, and nothing went out. They said no, they did not answer, or
+    it went off meanwhile.
+  - `:new_message` or `:stopped`: the person said something new, or stopped Claude, before this call was done.
   - `{:held_back, asked, why}`: nobody was asked about this one. The person was asked about another push, eg for the whole room, and what
     they said there counts for this one too (`Orac.Chat.Call.holds_back?/2`).
   """
@@ -94,8 +96,9 @@ defmodule Orac.Chat.Prompt do
   @typedoc """
   When a message comes, and where the house is: the time by the clock of the house, the time zone of that clock, and the
   country, or `nil`. No town goes out. With no time zone, the time is in UTC, because Orac does not know the one of the house.
-  `stopped?` says whether the person stopped the last answer. `untold` has what the app did for a sentence that the person has taken back,
-  in the words with which it begins its next answer. `not_set_up` is how many devices wait for a person, as `Orac.SetUp.all/1` has them.
+  `stopped?` says whether the person stopped the last answer. `untold` has what the app did, and what it did not do, for a
+  sentence that the person has taken back. These are the words with which it begins its next answer. `not_set_up` is how many
+  devices wait for a person, as `Orac.SetUp.all/1` has them.
   """
   @type moment :: %{
           time: NaiveDateTime.t(),
@@ -848,7 +851,10 @@ defmodule Orac.Chat.Prompt do
   defp no_tags({:searched, _found}, words), do: words
   defp no_tags(_another_outcome, words), do: Call.names_for_claude(words)
 
-  @doc "What the Claude has to know that asks the web (`Orac.Chat.Search`). It is another one, and it knows nothing of the house."
+  @doc """
+  What the Claude has to know that asks the web (`Orac.Chat.Search`). It is another one, and of the house it gets only the
+  clock, the time zone and the country.
+  """
   @spec search(Call.medium(), moment()) :: String.t()
   def search(medium, moment) do
     """

@@ -1,5 +1,19 @@
 defmodule Orac.Chat.Sentence do
-  @moduledoc "How a sentence for the ear is put together, and how one of a person is taken apart."
+  @moduledoc """
+  How a sentence for the ear is put together, and how one of a person is taken apart.
+
+  For the ear, there are some small things, eg a capital at the start, and words in a row with an "or". A sentence of a person
+  loses here what makes no difference to its meaning: its capitals and its apostrophes, each second form of a word
+  (`in_one_form/1`), and the name of Orac (`without_name/1`). So a module that looks for an order or an answer needs a pattern
+  for one form only.
+
+  No speech-to-text knows the name of Orac, so it writes another word. That can be "Aurack", but also one with a meaning of
+  its own, eg "Iraq" or "all right". Such a word is the name only where nothing else can stand.
+
+  Be careful with the lists here. A new word for the name can take something away that a person has said. And the patterns of
+  `Orac.Chat.AfterARing` are written in the one form of each word, so one of them can match nothing after a new pair in
+  `@one_form`.
+  """
 
   alias Orac.Files.Word
 
@@ -161,8 +175,8 @@ defmodule Orac.Chat.Sentence do
   What a person says to Orac, without the name: `"Orac, turn the lamp on."` is `"Turn the lamp on."`, and `"Can Orac turn it on?"` is
   `"Can you turn it on?"`.
 
-  A word of `names/0` with a meaning of its own is the name only where nothing else can stand: before the first mark, behind the last
-  one, or behind a "hey" or a "can". Alone it is an answer, eg "All right."
+  A word of `names/0` with a meaning of its own is the name only where nothing else can stand: before the first mark, behind
+  the last one, behind a "hey" or a "can", or between "I want" and a "to". Alone it is an answer, eg "All right."
 
   This is for the app, where it reads the words itself. Claude gets them as they are.
   """

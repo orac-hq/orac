@@ -58,7 +58,7 @@ defmodule Orac.Chat.Reply do
   @turns ["turn it", "turn them", "switch it", "switch them"]
   @leaves ["leave it", "leave them", "keep it", "keep them"]
 
-  # The answer to a question about several rooms.
+  # The answer to a question about several rooms or plugs.
   @several ["both", "all", "everything"] ++
              for(all <- ["both", "all", "each", "every one"], do: all <> " of them")
 
@@ -106,7 +106,8 @@ defmodule Orac.Chat.Reply do
            @once_more ++ @repeat ++ for(can <- can_you(), say <- @repeat, do: "#{can} #{say}")
 
   @doc """
-  Whether these words are a yes, a no, or something else. `several?` is whether the question was about more than one room.
+  Whether these words are a yes, a no, or something else. `several?` is whether the question was about more than one room or
+  plug.
 
   `way` is what a yes does. It is `:on` or `:off`, `:stop` or `:cancel` for a timer or an alarm, and `:search` for a search of the web. For
   anything else, it is `nil`.

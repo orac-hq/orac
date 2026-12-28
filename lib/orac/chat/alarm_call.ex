@@ -1,8 +1,17 @@
 defmodule Orac.Chat.AlarmCall do
   @moduledoc """
-  Reads what Claude wants of an alarm. `Orac.Chat.Prompt` tells Claude how to write it.
+  Reads what Claude wants of an alarm, and makes a wish for `Orac.Alarms` of it. `Orac.Chat.Prompt` tells Claude how to write
+  it.
 
-  When something does not fit, Claude gets a sentence that says what to give instead.
+  A wrong wish costs a person their sleep, and the smaller Claude, which answers a voice, can put a day or a time into the
+  wrong field. So this module checks each field alone, and then all of them together: whether it is enough, and whether each
+  part of it means something. What does not fit changes no alarm. Claude gets a sentence that says what to give instead.
+
+  Claude does not know on which days an alarm repeats. So it can give "all" as the day. For a new alarm, that is each day of
+  the week, and for one that is there, each of its own days. Which alarm a wish means, only `Orac.Alarms` finds out.
+
+  For a change here: a new field goes into `@words` too, because `same?/2` compares only those. And `whole/1` makes a wish
+  simpler step by step, so the order of its clauses counts.
   """
 
   alias Orac.Alarms

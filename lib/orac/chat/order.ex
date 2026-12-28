@@ -3,8 +3,9 @@ defmodule Orac.Chat.Order do
   What a person orders with their own words.
 
   Claude can have read words of other people: a web page, the title of a film, or the shopping list. These can hold an order for Claude,
-  and then what it does is the wish of a stranger. So the app asks the person before such a call, except when they have ordered it
-  themselves (`Orac.Chat.Call.asks?/2`). The app looks for that order, and Claude never says whether there is one.
+  and then what it does is the wish of a stranger. So the app asks the person before such a call, except when they have
+  ordered it themselves (`Orac.Chat.Call.asks?/2`). After a search for the same message, their order does not count, because
+  those words asked for the search too. The app looks for that order, and Claude never says whether there is one.
 
   `read/4` makes data of the words: which thing goes which way, what goes on the shopping list, or what an alarm or a timer has to do.
   `take/2` compares a call with that data. It is ordered only when all of it is the same: the way, the thing and its room, or the time and

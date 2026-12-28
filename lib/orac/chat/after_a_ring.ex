@@ -2,8 +2,9 @@ defmodule Orac.Chat.AfterARing do
   @moduledoc """
   Reads what somebody wants who has just heard an alarm: to sleep a little longer, to hear it no more, or something else.
 
-  The app goes by these words where Claude does nothing for them. A person who sleeps on hears no answer, and then nothing wakes them. So
-  one ring too many is better than one too few. But "Will it rain later?" and "Turn on the lamp for ten minutes" are about something else,
+  A plain wish for more sleep, eg "Snooze", goes to the alarm before Claude hears of it. Else the app goes by these words
+  where Claude does nothing for them. A person who sleeps on hears no answer, and then nothing wakes them. So one ring too
+  many is better than one too few. But "Will it rain later?" and "Turn on the lamp for ten minutes" are about something else,
   and after a right answer nobody wants to hear of an alarm.
 
   It takes a message in parts, eg "Lamp off" and "five more minutes", and each part says one thing. A word that is not known here, eg
@@ -331,7 +332,8 @@ defmodule Orac.Chat.AfterARing do
   end
 
   @doc """
-  The same where Claude would end the alarm by itself. Then each word counts that can mean more sleep, eg "minutes" in any sentence.
+  As `wish/2`, where Claude would end the alarm by itself. Then each word counts that can mean more sleep, eg "minutes" in any
+  sentence.
   """
   @spec likely(String.t()) :: wish()
   def likely(text) do
@@ -346,11 +348,12 @@ defmodule Orac.Chat.AfterARing do
   end
 
   @doc """
-  The same for words that mean nothing to Claude, so that it gives no answer.
+  As `wish/2`, for words that mean nothing to Claude, so that it gives no answer.
 
   Who is half asleep hears nothing then, and sleeps on. "Snooze" can become a word like "Smooth" on its way to text, and Claude takes "I'd
   rather miss the bus than get up now" for a word to somebody else. So as their first words, any such sentence is a wish for more sleep,
-  and later up to three words are. A question is none, and who wants nothing says so, eg "Never mind", "Thanks" or "I'm awake".
+  and later up to three words are. A longer question is one only with a word that can mean more sleep, eg "later"
+  (`likely/1`). Who wants nothing says so, eg "Never mind", "Thanks" or "I'm awake".
   """
   @spec perhaps(String.t(), place()) :: wish()
   def perhaps(text, place \\ :first) do

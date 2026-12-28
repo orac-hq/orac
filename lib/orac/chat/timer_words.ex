@@ -4,6 +4,12 @@ defmodule Orac.Chat.TimerWords do
 
   A timer with a name of its own goes by that, eg `"the Pasta timer"`. Any other one goes by its length, eg `"the timer for ten
   minutes"`.
+
+  Timers are only for a person who speaks, so there are no lines for a page. A phone does not ring, so the person hears that a
+  message comes. When Home Assistant hangs, nobody knows what came of a wish. Then the sentence says so, eg
+  `"The timer may not have started."`
+
+  Each result of `Orac.Timers` needs a sentence here. One that is missing ends the chat.
   """
 
   import Orac.Chat.Sentence

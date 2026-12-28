@@ -2,13 +2,14 @@ defmodule Orac.Chat do
   @moduledoc """
   The contract between the core and the page on which a person talks to Claude.
 
-  Claude has the same buttons as the page, and no others. It pushes and presses them at once, but it asks the person
-  before something goes off. The app itself holds that back, whatever Claude says.
+  Claude has the same buttons as the page. It can also read the weather, and change the shopping list, the alarms and, by
+  voice, the timers. It does most of that at once. But at a page, a room, a TV, a player or a speaker goes off only after a
+  yes of the person, and a file of the house can name more. The app itself holds that back, whatever Claude says.
 
-  Claude can also search the web (`Orac.Chat.Search`). A web page can hold an order for Claude that no person sees. So after a
-  search, Claude asks before each push, each press and each change of the shopping list or of an alarm for the same message, also for
-  one lamp. The question to the web leaves the home. So the page asks first when it has a word from the shopping list that the person
-  has not said.
+  Claude can also search the web (`Orac.Chat.Search`). A web page can hold an order for Claude that no person sees, and so can
+  the title of a film or a line of the shopping list. So after Claude has read such words, more needs a yes.
+  `Orac.Chat.Call.asks?/2` has the whole rule. The question to the web leaves the home. So the page asks first when it has a
+  word from the shopping list that the person has not said.
 
   ## One chat for each tab
 
@@ -33,32 +34,34 @@ defmodule Orac.Chat do
 
   ## The lines
 
-  `lines` has all that was said and done, the oldest first. Each line is a map with an `id` that stays the same, and
-  a `kind`:
+  `lines` has all that was said and done, the oldest first. What Claude only reads at home, eg the weather, has no line, and
+  neither has a push that the house refuses. Each line is a map with an `id` that stays the same, and a `kind`:
 
   - `:person`: what the person said, in `text`.
-  - `:claude`: what Claude says, in `text`. It grows while Claude writes. `sources` are the pages of the web from which it has
-    that (`t:Orac.Chat.Search.source/0`), and it is empty for any other answer.
-  - `:did`: a tile that Claude pushed, or keys that it pressed. `text` has the words of the page, eg `"Volume up × 3"`,
-    `room` is the name of the room, and `device` is the name of the device, or `nil` for what runs in the room.
-    `result` is `:doing`, and then `:ok` or `:failed`. A push can take 20 seconds, so its result can come after the
-    answer of Claude. `:ok` says that the device has the key, or that the tile is where the push wanted it. When an
+  - `:claude`: what Claude says, in `text`. It grows while Claude writes. For an answer from the web, `sources` has the pages
+    that it names, or the first ones of the search when it names none (`t:Orac.Chat.Search.source/0`). Else it is empty.
+  - `:did`: a tile that Claude pushed, or keys that it pressed. `text` has the words of the page, eg `"Volume up × 3"`, `room`
+    is the name of the room, and `device` is the name of the device, or `nil` for what runs in the room. `result` is `:doing`,
+    and then `:ok` or `:failed`. A push can take up to a minute, so its result can come after the answer of Claude. `:ok` says
+    that the device has the key, or that the tile is where the push wanted it. For a tile with no state, it says only that the
+    push went out. And it can still become `:failed`, when a device does not take a push on what runs already. When an
     activity failed because of a part of it, `silent` has the names of that, eg `["Kitchen"]`. Else it is empty. For a change
-    of the shopping list, `room` and `device` are `nil`, and `text` says what it was, eg `"Added milk and eggs"`. For an alarm,
-    `device` is `"Alarm"`, and `room` is the one in which it rings, or `nil` when nobody knows that.
+    of the shopping list, `room` and `device` are `nil`, and `text` says what it was, eg `"Added milk and eggs"`. For an
+    alarm, `device` is `"Alarm"`, and `room` is the one in which it rings, or `nil` when nobody knows that.
   - `:searched`: a search of the web, with the question in `text`. `result` is as in a line of `:did`.
-  - `:ask`: Claude wants to do something that needs a yes. `way` is how a yes turns `device` in `room`, or the whole room
-    when `device` is `nil`: `:off`, or `:on` when a file of the house says that this asks first. It is `nil` when a yes does
-    something else, eg record, or more than that. Then `text` names all of it, in the words of a line of `:did`. `goes_off` has the names
-    of what an activity turns off, eg two rooms, and it is empty when `room` or `device` says that. `on?` is `false` if the
-    app knew at that moment that the thing was off, and it never changes. The app does not know that of a device behind a
-    hub, so there it is `true`. For the shopping list, `room` and `device` are `nil`, and for an alarm, `room` is `nil` and
-    `device` is `"Alarm"`. For a search, `room` is `nil`, `device` is `"Web"`, and `text` has the whole question. `answer` is `nil`
-    while the app waits. Then it is `:yes`, `:no`, or `:dropped` when nobody answered in one minute, the person stopped Claude or wrote
-    something new, or it went off meanwhile.
+  - `:ask`: Claude wants to do something that needs a yes. `way` is how a yes turns `device` in `room`, or the whole room when
+    `device` is `nil`: `:off` or `:on`. It is `nil` when a yes does something else, eg record, or more than that. Then `text`
+    names all of it, in the words of a line of `:did`. `goes_off` has the names that the question needs: each room that an
+    activity turns off, and each thing that asks before its Off. It is empty when `room` or `device` says that. `on?` is
+    `false` if the app knew at that moment that the thing was off, and it never changes. The app does not know that of a
+    device behind a hub, so there it is `true`. For the shopping list, `room` and `device` are `nil`. For an alarm, `room` is
+    `nil`, and `device` is `"Alarm"`. For a search, `room` is `nil`, and `device` is `"Web"`. In these three, `text` is the
+    whole question with no question mark. `answer` is `nil` while the app waits. Then it is `:yes`, `:no`, or `:dropped` when
+    nobody answered in one minute, the person stopped Claude or wrote something new, or it went off meanwhile.
   - `:trouble`: Claude could not answer, or not to the end. `reason` is one of `t:Orac.Claude.trouble/0`.
 
-  Only one question is open at a time. The next one comes when the person has answered it.
+  At a page, only one question is open at a time, and the next one comes when that one is over. By voice, several lines can
+  share a question (`Orac.Chat.Words.question/1`).
   """
 
   alias Orac.Chat.Server
@@ -129,8 +132,8 @@ defmodule Orac.Chat do
   @doc """
   The person says something. `room_id` is the room whose page is open, or the one that the person is in, or `nil`.
 
-  It gives `{:error, :busy}` while Claude is still `:thinking`. While the chat is `:asking`, the new text takes the
-  place of the answer, and nothing goes off.
+  It gives `{:error, :busy}` while Claude is still `:thinking`, and `{:error, :too_long}` for a text that is too long for one
+  message. While the chat is `:asking`, the new text takes the place of the answer, and nothing goes off.
 
   By voice, the text can be a yes or a no itself. There, the calling process also gets one `{:answer, answer}` for each text
   that the chat took (`t:Orac.Voice.answer/0`). `heard_by` is the device that heard the person, and a timer runs there. A page is

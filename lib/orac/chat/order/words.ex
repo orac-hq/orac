@@ -3,9 +3,9 @@ defmodule Orac.Chat.Order.Words do
   The words that an order can have, and the place of each of them.
 
   Beside the names in the house (`Orac.Chat.Order.Names`), these are all that `Orac.Chat.Order.Reader` can read in an order for a thing.
-  Any other word has no place, and with one such word nothing in the message is an order. So a word that is missing here costs a person a
-  question, and no more than that. Put one in only when its place is the same in each sentence. "But", "not", "only" and "when" have
-  none, because they change what the rest of the sentence means.
+  Any other word has no place, and with one such word outside of a question, nothing in the message is an order. So a word
+  that is missing here costs a person a question, and no more than that. Put one in only when its place is the same in each
+  sentence. "But", "not", "only" and "when" have none, because they change what the rest of the sentence means.
   """
 
   alias Orac.Chat.Sentence
@@ -75,7 +75,7 @@ defmodule Orac.Chat.Order.Words do
                state <- @states ++ for(how <- @how, state <- @states, do: "#{how} #{state}"),
                do: "#{who} #{state}#{where}"
 
-  # A row has all words of one piece.
+  # A row has words of one piece. A piece can have several rows.
   @rows [
     {:nothing, Enum.join(Sentence.yes(), ", ")},
     {:nothing,

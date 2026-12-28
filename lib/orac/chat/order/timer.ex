@@ -89,7 +89,10 @@ defmodule Orac.Chat.Order.Timer do
          Timers.same_name?(in_words(timer.name), wish.name))
   end
 
-  @doc "The same wish with the name that the person has said, or with none. Then the app finds that one, or it asks which one."
+  @doc """
+  The same wish with the name that the person has said, or with none. Then the app finds that one, or it asks which one. A
+  wish for all timers stays as it is.
+  """
   @spec as_said(t(), Timers.wish()) :: Timers.wish()
   def as_said(timer, wish) do
     cond do
