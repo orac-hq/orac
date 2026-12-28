@@ -8,7 +8,8 @@ defmodule Orac.Chat.Aloud do
   - A name can be one thing or several, eg `Blankets`. So there is no "is" and no "are" for a thing.
   - Things of which the same is true share a sentence, eg `"Ceiling and Reading Lamp off."`
   - The room comes with a name only when the person needs it: when the same went to several rooms, eg
-    `"Lights off in Kitchen and Loft."`, or when it went to another room and the house has more than one with that name.
+    `"Lights off in Kitchen and Loft."`, or when it went to another room and the house has more than one with that name. When nobody
+    knows where the person is, an activity says its room too, eg `"Watch TV is starting in Living Room."`
   """
 
   alias Orac.Chat.{AlarmWords, Call, Prompt, TimerWords, Turn, Words}
@@ -267,11 +268,17 @@ defmodule Orac.Chat.Aloud do
   defp where([%{room: nil} | _], _rooms, _here), do: []
   defp where([%{is: {:room, _off}} | _], _rooms, _here), do: []
 
-  defp where([%{name: name} | _] = same, rooms, here) do
+  defp where([%{name: name, is: is} | _] = same, rooms, here) do
     case Enum.uniq_by(for(%{room: room} <- same, do: room), & &1.id) do
-      [%{id: ^here}] -> []
-      [room] -> if Enum.count(rooms, &has?(&1, name)) > 1, do: [room.name], else: []
-      several -> for room <- several, do: room.name
+      [%{id: ^here}] ->
+        []
+
+      [room] ->
+        somewhere? = here == nil and match?({"" <> _activity, _is}, is) and not room.house?
+        if somewhere? or Enum.count(rooms, &has?(&1, name)) > 1, do: [room.name], else: []
+
+      several ->
+        for room <- several, do: room.name
     end
   end
 

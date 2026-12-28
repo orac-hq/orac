@@ -61,12 +61,15 @@ defmodule Orac.VoiceTest do
              )
     end
 
-    test "success: from a phone, Claude hears that nobody knows the room", context do
+    test "success: from a phone, Claude hears that nobody knows the room, and when it has to ask",
+         context do
       assert hear(context, "Louder", nil) == :wait
       assert %{content: [%{text: house}, _louder]} = last_message(asked())
+      assert ["<house>", _clock, where | _rooms] = lines(house)
 
-      assert ["<house>", _clock, "The app does not know in which room the person is." | _rooms] =
-               lines(house)
+      assert where ==
+               "The app does not know in which room the person is. So when they name none, and more than one room fits, " <>
+                 "eg for \"Turn on the TV\" where two rooms have one, ask which one."
     end
 
     test "success: the next sentence of a conversation comes behind the first one", context do

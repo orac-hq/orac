@@ -145,6 +145,20 @@ defmodule Orac.Chat.AloudTest do
       assert says([{watch, {:pushed, :on}}], rooms) == ["Watch Apple TV is on."]
     end
 
+    # Who speaks to a phone does not see where it starts.
+    test "success: while nobody knows where the person is, it says its room", %{rooms: rooms} do
+      goodnight = push(rooms, @living <> "/goodnight")
+
+      for {state, says} <- [{:changing, "is starting"}, {:on, "is on"}] do
+        assert says([{goodnight, {:pushed, state}}], rooms, nil) ==
+                 ["Goodnight #{says} in Living Room."]
+      end
+
+      # The whole house is no room.
+      good_night = push(rooms, "home/good-night")
+      assert says([{good_night, {:pushed, :changing}}], rooms, nil) == ["Good Night is starting."]
+    end
+
     test "success: the tile Off is the whole room, also when it was off", %{rooms: rooms} do
       [living, kitchen] = for room <- [@living, @kitchen], do: push(rooms, room <> "/off")
       assert says([{living, {:pushed, :changing}}], rooms) == ["Living Room off."]

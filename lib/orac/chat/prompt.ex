@@ -994,7 +994,13 @@ defmodule Orac.Chat.Prompt do
 
   defp here(:page, nil), do: "No page of a room is open."
   defp here(:page, room), do: "The page of #{room.name} is open."
-  defp here(:voice, nil), do: "The app does not know in which room the person is."
+
+  # Without the second sentence, Claude mostly takes a room itself, and a TV starts where nobody has asked for it.
+  defp here(:voice, nil) do
+    "The app does not know in which room the person is. So when they name none, and more than one room fits, eg for " <>
+      "\"Turn on the TV\" where two rooms have one, ask which one."
+  end
+
   defp here(:voice, room), do: "The person is in #{room.name}."
 
   # Of a room with nothing to push. It can have a camera, and Claude does not hear that there is one. So all these rooms read the same.
