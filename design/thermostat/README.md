@@ -8,11 +8,11 @@ They show the made-up house. Orac has no thermostat yet.
 | `2-off-eco-and-no-answer.png`           | The same page in Off, in Eco, and while the thermostat does not answer                             |
 | `3-on-a-computer-and-on-a-handheld.png` | The same page on a computer and on a handheld with buttons                                         |
 
-What a builder needs beside the pictures:
+The pictures do not show all rules. These are the others:
 
-- **The middle** stands between plus and minus. It says in big type what is set, and below it how warm it is. It is no key.
-- **Yellow** means that the heating burns now. A screen reader says it in words.
-- **Plus and minus** are half a degree. The big number changes at once, and Orac sends one order when nobody has pushed for a moment. A key that a person holds does not repeat. In Off and in Eco both keys are dim.
-- **On** also leaves Eco. **Off** asks nothing on the page.
-- **The tile** opens the page, because no slip of a finger may turn the heating off. On the page Rooms, it stands at the right. In a room with lights, it stands left of `Lights`, which keep their place. On a narrow phone, both move to a line of their own, as two switches do today.
-- **No answer:** no number stands anywhere, because nobody knows if it is still true.
+- Between plus and minus, large letters show the temperature that is set. The temperature of the room is below it. This part is not a key.
+- Yellow means that the heating is on now. A screen reader says it in words.
+- Plus and minus change the temperature by half a degree. The large number changes at once, and Orac sends one command when nobody has pushed for a moment. A key that a person holds does not repeat. In Off and in Eco, both keys are dim.
+- `On` also ends Eco. `Off` asks nothing on the page.
+- The tile only opens the page, so nobody turns the heating off by mistake. On the page `Rooms`, it is on the right. In a room with lights, it is left of `Lights`, which keep their place. On a narrow phone, both move to a line of their own, as two switches do today.
+- If the thermostat does not answer, neither the page nor the tile shows a number, because the last one may be wrong by now.

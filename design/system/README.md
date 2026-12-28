@@ -2,11 +2,11 @@
 
 Orac has large keys, few words, and one colour that says what is on.
 
-**[`preview.html`](preview.html) shows all of it:** the logo, the colours, the type, each part in each of its states, all signs, and the pages as they are. Open the file in a browser.
+[`preview.html`](preview.html) shows all of it: the logo, the colours, the type, each part in each state, all signs, and the pages. Open the file in a browser.
 
 ## Where each thing is
 
-The app itself is the design system. This folder only shows it, and a test holds each colour below equal to the one in the app.
+The app itself is the design system, and this folder only shows it. A test compares each colour below with the one in the app.
 
 | What                                              | Where                                                              |
 | ------------------------------------------------- | ------------------------------------------------------------------ |
@@ -21,16 +21,16 @@ The app itself is the design system. This folder only shows it, and a test holds
 
 ## The rules
 
-1. **One push does it.** What goes on and off has a switch. What opens a page has an arrow. What shows the picture of a camera has a small camera.
-2. **Yellow is on.** Beside that, only the key that a page waits for is yellow, eg `Save`.
-3. **The colour of a key says what it is:** a room, an activity, a device, or a way to another page. White is where the person is now.
-4. **No colour speaks alone.** A tick, a switch, a cross, or the place of the key says the same.
-5. **A page explains nothing.** It has names, values, actions, errors, and the states that a person has to act on.
-6. **A question comes only before something that can go wrong.** The answer that changes nothing stands first.
-7. **What does not answer keeps its place.** It is dim and its switch does nothing, but a person can still read its name.
-8. **All screens have the same pages.** Nearly every size is in rem, and one rem grows with the screen. So a page grows as one piece.
-9. **A long name gets smaller letters, and then a third line.** Only what is still too long ends in dots.
-10. **A push shows at once.** The key lights up under the finger before the house has answered.
+1. One push is enough. A tile that goes on and off has a switch. A tile that opens a page has an arrow. A tile that shows the picture of a camera has a small camera.
+2. Yellow means on. The only other yellow key is the one that a page waits for, eg `Save`.
+3. The colour of a key says what it is: a room, an activity, a device, or a way to another page. White shows where the person is now.
+4. A colour is never the only sign. A tick, a switch, a cross, or the place of the key says the same.
+5. A page explains nothing. It has names, values, actions, errors, and the states that a person has to act on.
+6. A question comes only before something that can go wrong. The answer that changes nothing is the first one.
+7. A device that does not answer keeps its place. It is dim, and its switch does nothing, but a person can still read its name.
+8. All screens have the same pages. Nearly every size is in rem, and one rem grows with the screen. So the whole page grows with it.
+9. A long name gets smaller letters, and then a third line. Only a name that is still too long ends in dots.
+10. A push shows at once. The key lights up under the finger before the house has answered.
 
 ## The colours
 
@@ -68,14 +68,14 @@ The app itself is the design system. This folder only shows it, and a test holds
 
 The red key and the yellow key have `red` and `yellow`. The key for a colour of a lamp has that colour, and `app.css` has these values beside the keys.
 
-On the page of one device, `ink` and `brick` change places. So a glance tells that page from a remote.
+On the page of one device, `ink` and `brick` change places. So a person sees at once that this page is not a remote.
 
-[A test](../../test/orac_web/shades_test.exs) holds the words as easy to read on `room`, `activity`, and `way` as they are on `brick`.
+[A test](../../test/orac_web/shades_test.exs) checks that the words are as easy to read on `room`, `activity`, and `way` as on `brick`.
 
 ## The type
 
-- **Space Grotesk Bold** is for names: of a room, a device, an activity, and a key.
-- **Inter** is for all other words: what somebody says, and the state below a name.
+- Space Grotesk Bold is for the names of rooms, devices, activities, and keys.
+- Inter is for all other words, eg what somebody says, and the state below a name.
 
 `preview.html` has the sizes of the letters and of the parts, on a phone and on a wide screen. It takes them from the pages that it shows.
 
@@ -99,7 +99,7 @@ On the page of one device, `ink` and `brick` change places. So a glance tells th
 
 ## After a change of the look
 
-Draw `preview.html` again, at the top of this repo:
+Draw `preview.html` again. Run this in the top folder of the repo:
 
 ```sh
 mix assets.build
