@@ -2823,16 +2823,26 @@ body {
     }
 
     & > div {
+      --small: 0.72;
+      --row: 0.72fr;
       display: grid;
       border-radius: 1rem;
       padding: 0.625rem;
       background: var(--ground);
       box-shadow: inset 0 0 0 1px var(--color-edge);
 
+      /* The narrowest place is on a tablet that stands upright, on a handheld, and in a small window. There the picture gets
+         smaller, so that a page of a phone has room in it. Four activities stand in one row, and OracWeb.Fit counts on that room
+         for their names. */
+      @container preview (width < 18.5rem) {
+        --small: 0.59;
+        --row: 0.59fr;
+      }
+
       /* A scale leaves all the room that the picture had before it, and the row takes only the same part of its height.
          "zoom" would do both, but in Safari it goes past some lengths, eg the way of a switch. */
       &:has(> :not(.things)) {
-        grid-template-rows: minmax(0, 0.72fr);
+        grid-template-rows: minmax(0, var(--row));
       }
 
       @container preview (height < 7rem) {
@@ -2842,10 +2852,10 @@ body {
 
     & > div > :not(.things) {
       align-self: start;
-      width: calc(100% / 0.72);
+      width: calc(100% / var(--small));
       margin: 0;
       padding: 0;
-      scale: 0.72;
+      scale: var(--small);
       transform-origin: 0 0;
     }
 
@@ -2853,7 +2863,7 @@ body {
        many keys keep a height at which a person can read them, and the rest scrolls. */
     & > div > .panel:has(> .panel-row > :not(.things)) {
       --least: 0rem;
-      min-height: calc((max(100cqh, var(--least)) - 1.25rem) / 0.72);
+      min-height: calc((max(100cqh, var(--least)) - 1.25rem) / var(--small));
     }
 
     & > div > .panel:has(> .panel-row > .colours) {
