@@ -1,0 +1,28 @@
+# On the first day of each month, GitHub looks for new versions, and it proposes one change for each part below. The checks run on
+# it, and a person reads it. For a security hole in a package, the checks look each week.
+version: 2
+updates:
+  - package-ecosystem: mix
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      packages:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      steps:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /packaging
+    schedule:
+      interval: monthly
+    ignore:
+      # The tag of this image has a date behind the versions, so GitHub would take Erlang 29.2 for newer than 29.2.1. A person looks
+      # for a new Elixir and a new Erlang, and changes this image and .tool-versions together.
+      - dependency-name: hexpm/elixir
