@@ -1,5 +1,16 @@
 defmodule Orac.Files.Step do
-  @moduledoc "One change of the files of a house, as Orac makes it on the disk."
+  @moduledoc """
+  One change of the files of a house, as Orac makes it on the disk.
+
+  A step is only data, so nothing happens while somebody plans one. `Orac.Files.Follow` plans the steps that Orac takes by
+  itself, and `Orac.Editor` those of a person. Only `Orac.Files.Server` takes them to the disk, with `take/2`. `files/2` says
+  what the files are after a step, with no look at the disk. With it, `Orac.Files.Follow` plans one step after the other, and
+  the editor shows what a text would do before anybody saves it.
+
+  A step that changes or deletes a file has the mark of the old text (`Orac.Files.Folder.mark/1`). If somebody has changed the
+  file meanwhile, the step does nothing. For several steps of a person, the server first asks `unchanged/2` for each one, and
+  takes none of them when one would fail there.
+  """
 
   alias Orac.Files
   alias Orac.Files.Folder

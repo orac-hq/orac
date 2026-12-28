@@ -18,7 +18,7 @@ defmodule Orac.Files.InputNames do
   What is wrong with the names in these files. `things` are the devices and the rooms.
 
   The file of the TV can have such a name. A player and an activity have only the word of an input, eg `HDMI 2`, and the type
-  or the file of the TV has the name for it. With a hub, the hub changes the input, and nothing is wrong here.
+  or the file of the TV has the name for it. With a hub, nobody checks the name, because the hub can change the input too.
   """
   @spec check([{Source.t(), {Fields.t() | :lost, [Fields.wrong()]}}], [Index.thing()], inputs()) ::
           [{Source.t(), Fields.wrong()}]

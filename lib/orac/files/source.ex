@@ -82,7 +82,10 @@ defmodule Orac.Files.Source do
     {sources, lost, for({_source, %Mistake{} = wrong} <- read, do: wrong) ++ twice}
   end
 
-  @doc "The ids that no new device and no new activity can have. A lost file keeps its id."
+  @doc """
+  The ids that the devices and the activities have, so that a new one gets another id. A lost file keeps its id. The ids of the
+  rooms are not here, and a new thing of the whole house can have none of those either.
+  """
   @spec taken(Orac.Files.files()) :: [String.t()]
   def taken(files) do
     {sources, lost, _mistakes} = all(files)

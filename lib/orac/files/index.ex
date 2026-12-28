@@ -1,17 +1,19 @@
 defmodule Orac.Files.Index do
   @moduledoc """
-  Finds the thing that a line names: a device, an activity or a room.
+  Finds the thing that a line names: a device or a room.
 
-  A line can have the name of its file, or the name that a person sees. `sonos` is a thing of the same room, or of the
-  whole house. `kitchen/roku` is one of another room, and `home/kitchen/roku` one of another house. The folders that Orac
-  keeps for itself can be there or not: `kitchen/activities/watch-roku` is `kitchen/watch-roku`.
+  A line can have the name of the file. `sonos` is a thing of the same room, or of the whole house. `kitchen/roku` is one of
+  another room, and `home/kitchen/roku` one of another house. A room, and a thing of the same room or of the whole house, also
+  go by the name that a person sees. The folders that Orac keeps for itself can be there or not: `anywhere/blankets` is
+  `blankets`.
   """
 
   alias Orac.Files.{Fix, Source, Word}
 
   @typedoc """
-  A thing. `folder` is the id of its room, or of its house. `name` is the one that a person sees. With `lost?`, its own
-  file has a mistake, or the file of the thing that brings it. So it is there only for the lines that name it, and it has a `kind` too.
+  A thing. `folder` is the id of its room, or of its house. `name` is the one that a person sees. With `lost?`, nobody can
+  read its file, or a line that it needs is wrong or missing there, or this is so for the thing that brings it. Then it is
+  there only for the lines that name it, and it has a `kind` too.
   """
   @type thing :: %{
           :id => String.t(),
@@ -21,8 +23,8 @@ defmodule Orac.Files.Index do
         }
 
   @doc """
-  What stands in the place of a thing whose own file has a mistake, and of what Orac would make from that thing. So a line that
-  names it is not wrong too, and a person reads about each mistake once. `name` is the one that the thing would have.
+  What stands in the place of a lost thing, and of what Orac would make from that thing. So a line that names it is not wrong
+  too, and a person reads about each mistake once. `name` is the one that the thing would have.
   """
   @spec lost(
           %{

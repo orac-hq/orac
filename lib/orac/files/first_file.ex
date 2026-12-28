@@ -8,10 +8,11 @@ defmodule Orac.Files.FirstFile do
   A person can change it later, as any other file.
 
   Only lights, plugs, switches, TVs, players and speakers get one. A scene and a script get none, because each can open a
-  door or turn an alarm off. A person writes a file for those that everybody at home may start.
+  door or turn an alarm off. Orac never starts one, also not with a file that a person has written
+  (`Orac.HomeAssistant.Allowed`).
 
-  A switch gets none when it only sets something in another thing, eg `Do not disturb` in a speaker. And neither does a
-  player that takes no key, or the one with which a voice assistant speaks.
+  A switch gets none when it only sets something in another thing or in a program, eg `Do not disturb` in a speaker. And
+  neither does a player that takes no key, or the one with which a voice assistant speaks.
   """
 
   alias Orac.Files.{Type, Word}

@@ -4,13 +4,15 @@ defmodule Orac.Files.Example do
 
   It names what is there now, and it has no mistake. So a person moves words and takes some out, and types little.
 
-  - The panel of a thing, a room or the house has what a page shows of it now, word by word. The keys of a TV stay in `Inputs`
-    and in `...`, because there are many of them.
+  - The panel of a thing, a room or the house has what a page shows of it now, word by word. Most keys of a TV stay in
+    `Inputs` and in `...`, because there are many of them.
   - The panel of a type has what its things have now, if they have no panel of their own.
   - A group has the lamps and the plugs of its room, and one for the whole house has those of all rooms. A push turns all of
-    them on. So a thing that asks first is not there, eg a freezer. One that gets hot is there only if there is nothing else.
+    them on. So a thing that asks first is not there, eg a freezer. One that Orac turns off by itself after a time, eg a
+    blanket, is there only if there is nothing else.
   - An activity has the first player of the room and its TV, or the TV alone, and the steps that turn them on and off, as Orac
-    does it by itself. One for the whole house turns off what plays in each room, and the lights there.
+    does it by itself. In a room with a hub, the steps for off are not there, because the hub does the Off. One for the whole
+    house turns off what plays in each room, and the lights there.
   """
 
   alias Orac.Files

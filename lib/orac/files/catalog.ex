@@ -3,7 +3,8 @@ defmodule Orac.Files.Catalog do
   The types that a house can use: those that come with Orac, and a person's own in `meta/types`.
 
   A person's own type counts before one of Orac with the same name, also where another type builds on it. It can build on
-  that one itself, and so change only a part of it. The same is true for the panel of a type.
+  that one itself, and so change only a part of it. A person's own panel for a type counts before the one of Orac too, and it
+  takes the place of all of it.
   """
 
   alias Orac.Files.{Fields, Fix, Panel, Source, Type, Word}
@@ -11,7 +12,10 @@ defmodule Orac.Files.Catalog do
   @enforce_keys [:types, :panels]
   defstruct [:types, :panels]
 
-  @typedoc "Each type by its id, and the rows of each panel. A type is `:lost` when its own file has a mistake that it cannot do without."
+  @typedoc """
+  Each type by its id, and the rows of each panel. A type is `:lost` when nobody can read its file, when a line that it needs is
+  wrong or missing, or when the type that it builds on is lost.
+  """
   @type t :: %__MODULE__{
           types: %{String.t() => Type.t() | :lost},
           panels: %{String.t() => [[Panel.word()]]}

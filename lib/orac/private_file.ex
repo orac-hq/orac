@@ -1,5 +1,12 @@
 defmodule Orac.PrivateFile do
-  @moduledoc "A file with a secret in it. Only the user of this Orac can read it."
+  @moduledoc """
+  A small file in which Orac keeps something for itself, eg the alarms, the trusted phones, or its login for Home Assistant.
+  There can be a secret in it, so only the user of this Orac can read it.
+
+  After a power cut, such a file has its old text or its new one, and never a half of one. When `write!/2` is done, the new
+  text is safe. So a person hears "Alarm set" only after that. Each step there has its reason, so keep their order. A text
+  that Orac cannot read stays in a second file with the ending `.old`, and the log says so.
+  """
 
   require Logger
 

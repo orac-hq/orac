@@ -1,5 +1,8 @@
 defmodule OracWeb.FileQuestion do
-  @moduledoc "The questions of the page Files. Nothing changes before the answer."
+  @moduledoc """
+  The questions of the page Files. Each one is an `OracWeb.Question`, and nothing changes before the answer. Its `about` says
+  to `OracWeb.FilesLive` what the answer is for.
+  """
 
   alias Orac.Files.Source
   alias OracWeb.{FileOwner, OpenFile, Question}

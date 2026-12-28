@@ -6,8 +6,9 @@ defmodule Orac.Files.Text do
   list, where each line starts with a dash. Every value is text, also `on`, `Off` and `2`. A value stays on its line.
 
   A reader for all of YAML stops at the first mistake, or it takes a wrong line for a part of the next one. This one looks
-  at each line by itself, so a wrong line costs only itself and what is under it. All that it takes is YAML, with the same
-  meaning. So any other program that reads YAML can read these files too.
+  at each line by itself, so a wrong line costs only itself and what is under it. All that it takes is YAML, so any other
+  program that reads YAML can read these files too. But such a program can take `2` for a number and `Off` for a no, and here
+  both are text.
   """
 
   alias Orac.Files.{Fix, Word}

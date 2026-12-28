@@ -6,8 +6,8 @@ defmodule Orac.Files.Folder do
   keeps its place in the answer, with the reason, so `Orac.Files` has a message for it.
 
   It also writes there, and only files of its own. A new text is there as a whole, or the old one stays, also when the
-  power goes. When `keep_names/2` is done, it is the new one. Orac writes over no text that a person has not seen: `change/4`
-  and `delete/3` take the mark of the text that the person has read.
+  power goes. When `keep_names/2` is done, it is the new one. Orac writes over no text that it does not know: `change/4` and
+  `delete/3` take the mark of the text for which the change is, eg the one that a person has read on a page.
   """
 
   import Bitwise
@@ -30,7 +30,7 @@ defmodule Orac.Files.Folder do
   - `:changed`: the file has another text by now, or it is gone.
   - `:exists`: there is a file with this name already.
   - `:read_only`: Orac may not write there.
-  - `:outside`: the path leads out of the folder, or it is no file of Orac.
+  - `:outside`: the path leads out of the folder, it is no file of Orac, or the file to move is a link.
   - Any other reason of the disk, eg `:enospc` when it is full.
   """
   @type trouble :: :changed | :exists | :read_only | :outside | File.posix()
@@ -130,7 +130,10 @@ defmodule Orac.Files.Folder do
   def unchanged(folder, path, mark),
     do: answer(with :ok <- allowed(path), do: folder |> Path.join(path) |> unchanged(mark))
 
-  @doc "Writes another text into a file, if the old one still has this mark. The file keeps its owner and its rights."
+  @doc """
+  Writes another text into a file, if the old one still has this mark. The file keeps its rights. When Orac is root, as on
+  Docker, it keeps its owner too.
+  """
   @spec change(Path.t(), path :: String.t(), text :: String.t(), mark()) ::
           :ok | {:error, trouble()}
   def change(folder, path, text, mark) do

@@ -1,10 +1,18 @@
 defmodule Orac.Files.Panel do
   @moduledoc """
-  Reads the file of a panel, eg `lamp.orac`.
+  Reads the file of a panel, eg `lamp.orac`, and writes the first text of one.
 
-  A line is a row, and a comma puts two things beside each other. Each word is one that a person sees. Three dots are the
-  rest: everything that no line names. `[PlayStation](HDMI 2)` gives a thing a word of its own. A line that starts with
-  `#` is a note.
+  A line is a row, and a comma puts two things beside each other. Each word is one that a person sees, or the name of a file,
+  eg `loft/lamp`. Three dots are the rest: everything that no line names. `[PlayStation](HDMI 2)` gives a thing a word of its
+  own. A line that starts with `#` is a note. But a `#` behind a word is a part of the word, because this is the one kind of
+  file that is not YAML.
+
+  `read/1` gives the words in their rows, and `parts/3` says what each of them stands for. What a word can stand for depends
+  on whose panel it is, so the caller brings the words that count, eg from `Orac.Files.Place.words/2` or
+  `Orac.Files.Type.words/1`. Of two that are the same, the first one counts.
+
+  `text/2` and `word/2` go the other way. They are for the text that a new panel begins with, and for the word that `Show it`
+  adds on the page `Files`.
   """
 
   alias Orac.Files.{Fix, Text, Word}
@@ -35,7 +43,10 @@ defmodule Orac.Files.Panel do
   @spec blocks() :: [{atom(), String.t()}]
   def blocks, do: @blocks
 
-  @doc "The words that every panel can have: each block, and each key of `Orac.House.Key`."
+  @doc """
+  The words that each panel of a device, a type or an activity can have: each block, and each key of `Orac.House.Key`. The panel
+  of a room or of the house has none of them.
+  """
   @spec words() :: parts()
   def words do
     blocks = for {block, word} <- @blocks, do: {word, {:block, block}}

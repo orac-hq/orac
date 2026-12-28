@@ -34,8 +34,8 @@ defmodule Orac.Files.Type do
   ]
 
   @typedoc """
-  A key of a thing. The first of its words is the one that a person sees, and the others work in the files too. A key
-  that `Orac.House.Key` does not have has its first word as its name.
+  A key of a thing. The first of its words is the one that a person sees, and the others work in the files too. A key that
+  `Orac.House.Key` does not have has its word from `keys` or `inputs` as its name, also after `rename`.
   """
   @type key :: %{
           key: Key.t() | String.t(),
@@ -48,8 +48,9 @@ defmodule Orac.Files.Type do
   @typedoc """
   A type. `is` has its id and those of all the types that it builds on, eg `["samsung-tv", "tv"]`. `ask` has the keys that
   show a question first. `never_asks?` is for `ask: no`, which also takes away the questions of a type below, and the one that
-  a voice gets before a plug goes off (`Orac.House.OnOff`). `off_after` and `hold` are in seconds. The others are the lines
-  with the same names, as `Orac.Files.Fields` says.
+  a voice gets before a plug goes off (`Orac.House.OnOff`). `off_after` and `hold` are in seconds. `blocks` comes from `can`,
+  and `left_out` has what `without` takes away, so that no hub brings it back. The others are the lines with the same names,
+  as `Orac.Files.Fields` says.
   """
   @type t :: %__MODULE__{
           id: String.t(),

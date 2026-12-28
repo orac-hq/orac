@@ -2,13 +2,17 @@ defmodule Orac.Files do
   @moduledoc """
   Reads the files of a house.
 
-  A person has a small text file for each thing, eg `home/living-room/lamp.device`. `read/2` takes the text of all of them,
-  and gives the houses that they describe, and each mistake with its file, its line and what to write there. It has no
-  side effect, and it does not read the disk. So a test can give it any files. `Orac.Files.Folder` reads the disk, and
+  A person has a small text file for each thing, eg `home/living-room/lamp.device`. `read/5` takes the text of all of them,
+  and gives the houses that they describe, and each mistake with its file, its line and what to write there. It has no side
+  effect, and it does not read the disk. So a test can give it any files. `Orac.Files.Folder` reads the disk, and
   `Orac.Files.Server` looks there again and again.
 
-  A mistake costs as little as possible. A wrong line is left out, and the rest of the file counts. A device is missing
-  only when nobody can read a line that it needs, as `Orac.Files.Fields` says.
+  A mistake costs as little as possible. A wrong line is left out, and the rest of the file counts. A device is lost only when
+  a line that it needs is wrong or missing, as `Orac.Files.Fields` says.
+
+  `read/5` begins with what needs nothing else, and ends with what needs all of it: the types, the lines of each file, the
+  rooms and the houses, the devices, the activities, and the panels. A lost thing still counts for the lines that name it. So
+  one bad file gives one mistake, and not one more in each file that speaks of it.
   """
 
   alias Orac.Files.{Activity, Areas, Catalog, Device, Entities, Fields, Fix, Index, InputNames}

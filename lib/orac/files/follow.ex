@@ -7,13 +7,14 @@ defmodule Orac.Files.Follow do
   - When it gets another area, its file goes to that room. One that a person has put into some other room stays there.
   - Each area is a room. One gets a file of its own when its folder has another name than the area, or when nothing is in it.
 
-  A file counts as soon as it names the thing in any line, also with a mistake. So a thing that a person has placed never
-  comes a second time.
+  A file counts as soon as it names the thing in any line but a note, also with a mistake. So a thing that a person has placed
+  never comes a second time.
 
   Orac changes and deletes only files that it wrote itself, and that nobody has changed since. It writes the new entity ID of
-  a thing and the new name of an area into them, and the better one of a TV that is there twice. One goes away when nobody
-  uses its thing any more, when a person names the thing in another file of the room, or when somebody has removed the thing
-  or its area in Home Assistant. What is only missing there costs no file.
+  a thing and the new name of an area into them, and the better one of a TV that is there twice. One goes away when somebody
+  hides, disables or removes its thing in Home Assistant, or removes its area there. It also goes when a person names the
+  thing in another file of the room, or when the better one of two has a file already. And the file of a room goes when a
+  person gives its area another folder. What is only missing there costs no file.
 
   All of this is a list of steps. Nothing here reads or writes the disk.
 
@@ -137,7 +138,7 @@ defmodule Orac.Files.Follow do
   @doc """
   What to remember for the next time. `files` are those after the steps, and `done` has each step with its answer.
 
-  A move that did not work comes again the next time, unless nobody lets Orac write there.
+  A move that did not work comes again the next time. Where nobody lets Orac write, that is true only for a file of its own.
   """
   @spec remember(Files.files(), Inventory.t(), Memory.t(), done :: [{Step.t(), Step.answer()}]) ::
           Memory.t()
@@ -196,8 +197,8 @@ defmodule Orac.Files.Follow do
   end
 
   @doc """
-  Each thing that a person can use and that no file names. One in an area gets its file with the next `steps/3`. One in no
-  area waits for a person to say where it is.
+  Each thing that no file names, and that gets one by itself as `Orac.Files.FirstFile` says, eg a lamp or a TV. One in an area
+  gets its file with the next `steps/3`. One in no area waits for a person to say where it is.
 
   As with `steps/3`, it is nothing while nobody can read one of the files.
   """
@@ -254,8 +255,8 @@ defmodule Orac.Files.Follow do
   The next of these cameras for this room, or `nil`.
 
   A camera belongs to the room of its area. One in no area can go into each room, and it comes after those of the room. Many cameras have an
-  entity for each of their streams, eg a small and a sharp one. A file with one of them is enough for the whole camera, and the sharp one
-  comes first.
+  entity for each of their streams, eg a small and a sharp one. A file with one of them is enough for the whole camera. One
+  whose name says no stream comes first, and then the sharp one.
 
   Its name is the whole one of the device, eg `Loft Door`. Those of the entities say the stream, eg `Low resolution`.
   """
@@ -351,7 +352,7 @@ defmodule Orac.Files.Follow do
     first_files(things, types(files), taken, about, fn _thing -> {%{name: ""}, house} end)
   end
 
-  @doc "The house that Orac runs: its id, and the name of its folder. It is there as soon as it has a file."
+  @doc "The house that Orac runs: its id, and the name of its folder. With no file yet, it is `home`."
   @spec house(Files.files()) :: room()
   def house(files) do
     {sources, _lost, _mistakes} = Source.all(files)

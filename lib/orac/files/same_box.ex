@@ -7,11 +7,12 @@ defmodule Orac.Files.SameBox do
   one thing. So Orac takes the one that comes from nearest to the thing itself.
 
   Home Assistant makes one device of two when it knows by their MAC that they are one. Google Cast tells no MAC. So in one
-  area, these are the same too:
+  area, these are the same too, if two integrations bring them and at least one of the two is named above:
 
   - Two with the same model. A TV with Android tells it to Google Cast and to the remote in the same words.
   - Two with the same name. But the name of the room alone proves nothing: an Apple TV and a TV can both be `Living Room`. And
-    for a stick of Google only the model counts, because it often has the name of the TV that it is plugged into.
+    for a stick of Google only the model counts, because it often has the name of the TV that it is plugged into. A TV of
+    Google Cast is never the same as a speaker.
   - Two TVs of the same maker, when each of the two integrations has only one of this maker there. A TV of Sony has one model
     in the shop, and another one in Android.
 

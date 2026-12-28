@@ -62,7 +62,8 @@ defmodule Orac.Files.Activity do
   @doc """
   The activity of a file, and what is wrong in it. `things` are the devices and the rooms of all houses.
 
-  In place of the activity comes the one of `Orac.Files.Index.lost/2` when a line is wrong that it needs.
+  In place of the activity comes the one of `Orac.Files.Index.lost/2` when a line that it needs is wrong or missing, or nobody
+  can read its file.
   """
   @spec new(Source.t(), Fields.t() | :lost, [Index.thing()], Entities.known()) ::
           {t() | Index.thing(), [Fields.wrong()]}
@@ -135,7 +136,10 @@ defmodule Orac.Files.Activity do
   def known_way(player, tv, input),
     do: [{player, :power_on}, {tv, :power_on} | for(key <- List.wrap(input), do: {tv, key})]
 
-  @doc "Whether something plays in the activity. Without that it never runs, and it only turns things on or off."
+  @doc """
+  Whether the activity has a hub, a device for the remote, or a step for a TV, a player or a speaker. One without all of these
+  never runs: it only turns things on or off.
+  """
   @spec plays?(t()) :: boolean()
   def plays?(%{hub: hub, remote: remote, start: start}),
     do: hub != nil or remote != nil or Enum.any?(start, & &1.plays?)

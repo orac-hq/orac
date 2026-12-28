@@ -1,9 +1,14 @@
 defmodule Orac.Files.Word do
   @moduledoc """
-  Compares the words that a person writes in the files.
+  Compares the words that a person writes in the files, and makes ids and names from them.
 
   Capitals, spaces and the kind of apostrophe make no difference. When nobody knows a word, `near/2` finds the one that the
   person probably meant.
+
+  `slug/1` makes each part of an id from the name of a folder or a file, as `Orac.Files.Source` says. The cookies of the
+  browsers and the keys on the Lock Screen of a phone keep such an id. So with another `slug/1`, they would not find their
+  room or their thing any more. The names that Orac makes by itself come from here too: `title/1` makes one from the name of a
+  file, and `in_room/2` takes the name of the room out.
   """
 
   # In a name that Orac makes from the name of a file, these have capitals.

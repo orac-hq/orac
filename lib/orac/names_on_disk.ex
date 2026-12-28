@@ -1,7 +1,10 @@
 defmodule Orac.NamesOnDisk do
   @moduledoc """
+  Makes a new or a changed file safe from a power cut.
+
   The names of files stand in their folder, and the computer can write them to the disk half a minute later than the files.
-  After a power cut in that time, a new file is not there, and a changed one has its text of before.
+  After a power cut in that time, a new file is not there, and a changed one has its text of before. So who writes a file
+  calls `keep/1` after it.
   """
 
   @doc "Waits until the names in this folder are on the disk."

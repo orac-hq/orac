@@ -21,7 +21,8 @@ defmodule Orac.Editor do
   Nobody writes over a text that they have not seen. So a change needs the mark of the text that the person had. It gives
   `{:error, :changed}` when the file has another one by now, or when it is gone.
 
-  A text with a mistake counts too, as in every file: only the wrong line is left out.
+  A text with a mistake counts too, as in every file: the wrong line is left out, and the whole thing only when it needs that
+  line.
 
   A new file starts with the text of `example/1`, so a person types little. `path/1` says where it goes.
 
@@ -66,7 +67,7 @@ defmodule Orac.Editor do
   """
   @type trouble :: :not_allowed | :changed | :exists | :read_only | String.t()
 
-  @typedoc "A file with its text. `mark` is `nil` for one that Orac could not write, because its folder is read-only."
+  @typedoc "A file with its text. `mark` is `nil` for one that Orac could not write, eg because its folder is read-only."
   @type file :: %{path: String.t(), text: String.t(), mark: Folder.mark() | nil}
 
   @typedoc """
@@ -109,10 +110,10 @@ defmodule Orac.Editor do
 
   - `mistakes`: those in the text itself. The number of a line counts there.
   - `others`: the new ones that it makes in other files.
-  - `rooms`: every room as `Orac.House.rooms/1` would give it, with the states of now.
+  - `rooms`: every room as `Orac.House.rooms_with_cameras/1` would give it, with the states of now.
   - `shows`: what the pages show of the thing or the room with this file. It is `nil` when no page has it, eg with `show: no`,
-    or while a mistake costs the whole thing. An activity has its remote here as if it ran. The file of a type shows the first
-    device of this type.
+    or while a mistake costs the whole thing. An activity has its remote here as if it ran. The file of a type shows the
+    device of this type with the most on its panel. One that has a panel of its own comes only when there is no other.
   """
   @type check :: %{
           mistakes: [Overview.mistake()],
@@ -193,7 +194,8 @@ defmodule Orac.Editor do
   Writes the text of a file, and gives the file as it is then.
 
   `what` is the path of a file that is there, with the mark of the text that the person had. A new file has no mark. Its text
-  gets a line with the name that the person typed, if the name of the file alone does not say it, eg `Film & Popcorn`.
+  gets a line with the name that the person typed, if the name of the file alone does not say it, eg `Film & Popcorn`. A
+  camera gets this line each time.
   """
   @spec save(
           person(),
@@ -437,7 +439,8 @@ defmodule Orac.Editor do
   @doc """
   Takes a file away, with each one that goes along (`goes/2`).
 
-  A thing that Home Assistant has gets a new file from Orac then, and for a panel the standard one comes back.
+  A thing in an area gets a new file from Orac then, if it is one that gets its file by itself (`Orac.Files.FirstFile`). For a
+  panel, the one of the type comes back, or the standard one.
   """
   @spec delete(person(), path :: String.t(), Folder.mark() | nil, GenServer.server()) ::
           :ok | {:error, trouble()}
@@ -461,8 +464,8 @@ defmodule Orac.Editor do
   end
 
   @doc """
-  Whether Orac writes a new file once somebody has deleted this one. It does that for what Home Assistant has in an area, eg a
-  lamp, unless another file names the thing too.
+  Whether Orac writes a new file once somebody has deleted this one. It does that for a thing in an area that gets its file by
+  itself (`Orac.Files.FirstFile`), eg a lamp, unless another file names the thing too.
   """
   @spec comes_back?(path :: String.t(), GenServer.server()) :: boolean()
   def comes_back?(path, files \\ Server) do

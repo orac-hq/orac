@@ -8,7 +8,8 @@ defmodule Orac.Files.Overview do
   A person can miss a thing on the pages of the house. So `place` says where it is:
 
   - `:on_page`: on the page of its room, or on that of its group.
-  - `:no_page`: the panel of its room names other things, and it has no line with `...`.
+  - `:no_page`: the panel of its room names other things, and it has no line with `...`. Or it is an activity that can do
+    nothing now, so it has no tile.
   - `:hidden`: its file or that of its room has `show: no`.
   - `:unused`: Orac does not use it yet, eg a blind.
   - `:gone`: Home Assistant does not have it.
@@ -28,7 +29,7 @@ defmodule Orac.Files.Overview do
 
   @typedoc """
   A device, a group or an activity. The first one of its `files` is its own, and the other one is its panel. `type` is that of a
-  device, eg `"samsung-tv"`, and `nil` for an activity and for a device whose file has a mistake that it cannot do without.
+  device, eg `"samsung-tv"`, and `nil` for an activity and for a device whose file has a mistake in a line that it needs.
   """
   @type thing :: %{
           id: String.t(),

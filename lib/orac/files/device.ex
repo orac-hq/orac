@@ -21,6 +21,11 @@ defmodule Orac.Files.Device do
   - `rows` and `standard`: the rows of its panel, and those of its type, for `Orac.House.Panel.new/3`.
 
   Another device stands here by its id.
+
+  It is made in two steps, because a line can name a thing of a later file. `new/5` reads one file alone. `join/3` then adds
+  what the other files bring: `sound`, `seen_by`, `input`, `members`, and the `tv` of the room, which no line names. Between
+  the two, `Orac.Files` hides each thing of a hidden room, so that a group with `all` leaves it out. Only the group with the
+  lights of a room has no file (`lights/3`).
   """
 
   alias Orac.Files.{Catalog, Entities, Fields, Index, Place, Source, Type, Word}
@@ -78,7 +83,8 @@ defmodule Orac.Files.Device do
   The device of one file, with no look at the other files, and what is wrong in it. `prefixes` are
   those of its room, as `Orac.Files.Place` has them, and none for a thing of the whole house.
 
-  In place of the device comes the one of `Orac.Files.Index.lost/2` when a line is wrong that it needs.
+  In place of the device comes the one of `Orac.Files.Index.lost/2` when a line that it needs is wrong or missing, or nobody
+  can read its file.
   """
   @spec new(
           Source.t(),
@@ -305,8 +311,8 @@ defmodule Orac.Files.Device do
   end
 
   @doc """
-  The first TV of the room or the house with this id, or `nil`. A device whose own file has a mistake can be the TV. So it
-  comes when there is no other one.
+  The first TV of the room or the house with this id, or `nil`. A lost device can be the TV. So it comes when there is no
+  other one.
   """
   @spec tv([Index.thing()], folder :: String.t()) :: Index.thing() | nil
   def tv(things, folder) do
@@ -367,13 +373,13 @@ defmodule Orac.Files.Device do
     {[], for(line <- lines, do: {line, "only a group has this line. Write type: group for one"})}
   end
 
-  # A group in a room holds things of that room. One of the whole house holds things of all rooms.
+  # With `all`, a group in a room holds things of that room. One of the whole house holds things of all rooms.
   defp in?(one, folder),
     do: one.folder == folder or String.starts_with?(one.folder, folder <> "/")
 
   @doc """
-  The group with all the lights of each room. `taken` has the ids that files have, because a person can have a group of
-  their own with this name. Then that one counts.
+  For each room, the group with all its lights that a person sees. `taken` has the ids that files have, because a person can
+  have a group of their own with this name. Then that one counts.
 
   A lost device can be the only light of its room. So the group of that room is lost too, and so is each one when a person's
   own type for a group has a mistake.

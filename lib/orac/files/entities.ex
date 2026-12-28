@@ -5,8 +5,8 @@ defmodule Orac.Files.Entities do
   `names` has every entity that Home Assistant has, each with its name. It is `nil` when nobody has asked for them. Then
   each entity counts as there.
 
-  A file can be there before its device, and Home Assistant can lose one for a while. So a thing stays when its entity is
-  not there, and a message says so.
+  A file can be there before its device, and Home Assistant can lose one for a while. So a thing stays when its entity is not
+  there, and a message says so. It comes into its room as soon as the entity is there (`Orac.House.Plan.only/3`).
   """
 
   alias Orac.Files.{Fields, Fix, Text, Word}

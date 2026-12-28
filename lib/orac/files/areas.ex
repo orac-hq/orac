@@ -1,9 +1,12 @@
 defmodule Orac.Files.Areas do
   @moduledoc """
-  The areas of Home Assistant that the rooms of a house are, as `folders/2` says it.
+  Says which area of Home Assistant is which room of a house. The two can have different names. So `folders/2` has several
+  ways to find the folder of an area, the surest one first: the line `area` that a person has written, then the folder that
+  the area had before, and at the end the things in the folder. Each area has one folder, and each folder one area.
+  `Orac.Files.Follow.rooms/3` gives a new folder to an area that has none.
 
-  `areas` has every area that Home Assistant has, each with its room. It is `nil` when nobody has asked for them, and then nobody
-  checks the line `area` in the file of a room.
+  `areas` has every area that Home Assistant has, each with its room. It is `nil` when nobody has asked for them, and then
+  nobody checks the line `area` in the file of a room.
   """
 
   alias Orac.Files.{Fields, Fix, Follow, Place, Source, Word}
@@ -13,8 +16,8 @@ defmodule Orac.Files.Areas do
   @type areas :: [{Inventory.area(), Follow.room()}] | nil
 
   @typedoc """
-  The folder of a room: its name, the area and the name that the file of the room says, or `nil`, the ids of the areas that
-  it was before, and the id of the area of each thing in it.
+  The folder of a room: its name, the area and the name that a person has written into the file of the room, or `nil`, the ids
+  of the areas that it was before, and the id of the area of each thing in it.
   """
   @type folder :: %{
           :name => String.t(),
@@ -50,8 +53,9 @@ defmodule Orac.Files.Areas do
   end
 
   @doc """
-  The area that a person means with the name of a room, or `nil`. A space more or less makes no difference here, so
-  `Livingroom` is the area `Living Room`. Home Assistant takes no second area with such a name.
+  The area that a person means with the name of a room, or `nil`. A space or another sign more or less makes no difference
+  here, so `Livingroom` is the area `Living Room`. Home Assistant takes no second area whose name differs only in spaces. Of
+  two that differ in another sign, the one with the very name comes first.
   """
   @spec named(name :: String.t(), [Inventory.area()]) :: Inventory.area() | nil
   def named(name, areas) do

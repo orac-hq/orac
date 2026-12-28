@@ -2,6 +2,11 @@ defmodule Orac.Files.Place do
   @moduledoc """
   A room, or a whole house, as its files describe it.
 
+  `Orac.Files` makes both, one step after the other: `furnish/3` puts the things into a room, `build/4` puts the rooms into
+  the house, and `arrange/2` puts them into the order of its panel. Nothing here knows what Home Assistant says.
+  `Orac.House.Plan` takes a place, and says what a push and a key do there.
+
+  - `folder`: the id of the house that a room is in. It is `""` for a house, and that is how the code tells the two apart.
   - `rooms`: the rooms of a house, in the order for a screen. A room has none.
   - `area`: the area in Home Assistant that the file of a room names, or `nil` when it names none.
   - `prefixes`: what the names of its things can begin with in Home Assistant. That is the name of the room, and the one of
@@ -11,8 +16,9 @@ defmodule Orac.Files.Place do
   - `devices` and `activities`: what is in the room, or what is for the whole house. The devices are in the order of a
     standard panel.
   - `lights`: the id of the group `Lights`, or `nil` where there is none. In a room, it has all the lights there.
-  - `off`: the id of the tile that turns the room off, or `nil` where there is nothing to turn off.
-  - `rows` and `standard`: the rows of its panel, and the standard ones, for `Orac.House.Panel.new/3`.
+  - `off`: the id of the tile that turns the room off. It is `nil` for a house, and for a room in which no activity plays
+    something that can go off. Lamps alone bring no such tile.
+  - `rows` and `standard`: the rows of its panel, and the standard ones, for `Orac.House.Panel.room/3`.
   """
 
   alias Orac.Files.{Activity, Device, Index, Panel, Source, Word}

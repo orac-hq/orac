@@ -2,16 +2,17 @@ defmodule Orac.Files.Memory do
   @moduledoc """
   What Orac remembers from the last time that it brought the files and Home Assistant together.
 
-  So it can tell a change in Home Assistant from one that a person made in the files, also when it was off meanwhile. And
-  it knows which files are its own: it wrote them, and nobody has changed them since.
+  So it can tell a change in Home Assistant from one that a person made in the files, also when it was off meanwhile. And it
+  knows which files are its own: it wrote them by itself, and nobody has changed them since.
 
-  - `own`: the mark of each file that Orac wrote, by its path. A file with another text by now belongs to a person.
+  - `own`: the mark of each file that Orac wrote by itself, by its path. A file with another text by now belongs to a person,
+    and so does each one that a person has made on the page Files.
   - `rooms`: the id of the room that each area was, by the id of the area.
   - `things`: each thing that a file of a device names, by its id in Home Assistant. `entity` is its entity ID as the file has
     it, and `area` is the last one that it was in.
 
-  Orac keeps this in a file beside the house, and nobody has to save it. Without it, each file belongs to a person, and Orac
-  follows from then on.
+  Orac keeps this in `files.json`, with its own data and not with the files of the house, and nobody has to save it. Without
+  it, each file belongs to a person, and Orac follows from then on.
   """
 
   alias Orac.Files.{Folder, Step}
