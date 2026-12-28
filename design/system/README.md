@@ -106,4 +106,4 @@ mix assets.build
 mix run --no-start design/system/source/gen.exs
 ```
 
-The app draws it with a made-up house. The page names the commit from which it was drawn.
+The app draws it with a made-up house. The page names the last commit that changed the app itself.

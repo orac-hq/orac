@@ -212,10 +212,12 @@ defmodule Orac.DesignSystem.Page do
     for [name] <- Regex.scan(~r/^    "(\w+)" =>/m, parts, capture: :all_but_first), do: name
   end
 
+  # A commit that only adds this page changes nothing that the page shows.
   defp from do
-    commit = git(["show", "-s", "--abbrev=8", "--date=format:%-d %B %Y", "--format=%h, %cd"])
-    changes = git(~w(status --porcelain -- assets lib priv))
-    if changes == "", do: commit, else: commit <> ", with changes"
+    app = ~w(-- assets lib priv)
+    commit = ["log", "-1", "--abbrev=8", "--date=format:%-d %B %Y", "--format=%h, %cd"]
+    changes = git(~w(status --porcelain) ++ app)
+    if changes == "", do: git(commit ++ app), else: git(commit ++ app) <> ", with changes"
   end
 
   defp git(words), do: "git" |> System.cmd(words, cd: @root) |> elem(0) |> String.trim()
