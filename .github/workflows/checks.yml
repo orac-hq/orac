@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Somebody can find a security hole in a package while nobody changes Orac.
+  schedule:
+    - cron: 17 5 * * 1
   workflow_call:
 
 permissions:
@@ -40,6 +43,8 @@ jobs:
             !_build/test/lib/orac
       - run: mix deps.get --check-locked
       - run: mix deps.unlock --check-unused
+      # It fails when a package has a known security hole, or when its makers have taken this version back.
+      - run: mix hex.audit
       - run: mix format --check-formatted
       - run: mix compile --warnings-as-errors
       - run: mix test
