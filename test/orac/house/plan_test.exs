@@ -194,9 +194,14 @@ defmodule Orac.House.PlanTest do
     test "success: it has a name for a person, also when the hub has another one", context do
       den = den(player: "name: Film Player\nentity: remote.player")
       assert context.by_hub.data.device == "Player"
-      assert Plan.name_of(den, context.by_hub) == "Film Player"
-      assert Plan.name_of(den, context.own) == "Film Player"
+      assert Plan.name_of(den, context.by_hub) == {"Film Player", true}
+      assert Plan.name_of(den, context.own) == {"Film Player", true}
       assert Plan.name_of(den, %{context.own | entity: "remote.another"}) == nil
+    end
+
+    test "success: its name says so when a file hides it", %{own: own} do
+      den = den(player: "entity: remote.player\nshow: no")
+      assert Plan.name_of(den, own) == {"Player", false}
     end
 
     test "success: its remote says what reports on it", %{den: den} do
@@ -403,7 +408,7 @@ defmodule Orac.House.PlanTest do
 
         assert %{entity: "remote.guest_room_tv", data: %{command: ^command}} = action
         assert Plan.one_at_a_time?(guest_room, action)
-        assert Plan.name_of(guest_room, action) == "Samsung TV"
+        assert Plan.name_of(guest_room, action) == {"Samsung TV", true}
       end
     end
 
@@ -447,7 +452,7 @@ defmodule Orac.House.PlanTest do
         assert List.wrap(way.sensor) -- plan.entities == []
         text = Keyboard.type(way, typed("the news"))
         assert Plan.one_at_a_time?(plan, text)
-        assert Plan.name_of(plan, text) == way.device
+        assert Plan.name_of(plan, text) == {way.device, true}
       end
     end
 

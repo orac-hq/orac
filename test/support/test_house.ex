@@ -69,10 +69,11 @@ defmodule OracWeb.TestHouse do
 
   @doc """
   Starts the house with the Barn of `Orac.HouseCase` as its last room. The Barn has lights, plugs and a group, and nothing
-  to watch. Everything there is off.
+  to watch. Everything there is off. `:barn` has other files for it, by their path.
   """
   def start_with_the_barn(name, opts \\ []) do
-    start(name, [rooms: HouseCase.barn()] ++ opts)
+    {files, opts} = Keyword.pop(opts, :barn, %{})
+    start(name, [rooms: HouseCase.barn(files)] ++ opts)
     for {entity, report} <- HouseCase.barn_reports(), do: report(name, {:state, entity, report})
     name
   end

@@ -45,19 +45,21 @@ defmodule Orac.Chat do
     and then `:ok` or `:failed`. A push can take up to a minute, so its result can come after the answer of Claude. `:ok` says
     that the device has the key, or that the tile is where the push wanted it. For a tile with no state, it says only that the
     push went out. And it can still become `:failed`, when a device does not take a push on what runs already. When an
-    activity failed because of a part of it, `silent` has the names of that, eg `["Kitchen"]`. Else it is empty. For a change
-    of the shopping list, `room` and `device` are `nil`, and `text` says what it was, eg `"Added milk and eggs"`. For an
-    alarm, `device` is `"Alarm"`, and `room` is the one in which it rings, or `nil` when nobody knows that.
+    activity failed because of a part of it, `silent` has the names of that, eg `["Kitchen"]`. Else it is empty. `hidden`
+    has those of them that Claude never gets, as `Orac.House.Tile` says. For a change of the shopping list, `room` and
+    `device` are `nil`, and `text` says what it was, eg `"Added milk and eggs"`. For an alarm, `device` is `"Alarm"`, and
+    `room` is the one in which it rings, or `nil` when nobody knows that.
   - `:searched`: a search of the web, with the question in `text`. `result` is as in a line of `:did`.
   - `:ask`: Claude wants to do something that needs a yes. `way` is how a yes turns `device` in `room`, or the whole room when
     `device` is `nil`: `:off` or `:on`. It is `nil` when a yes does something else, eg record, or more than that. Then `text`
     names all of it, in the words of a line of `:did`. `goes_off` has the names that the question needs: each room that an
-    activity turns off, and each thing that asks before its Off. It is empty when `room` or `device` says that. `on?` is
-    `false` if the app knew at that moment that the thing was off, and it never changes. The app does not know that of a
-    device behind a hub, so there it is `true`. For the shopping list, `room` and `device` are `nil`. For an alarm, `room` is
-    `nil`, and `device` is `"Alarm"`. For a search, `room` is `nil`, and `device` is `"Web"`. In these three, `text` is the
-    whole question with no question mark. `answer` is `nil` while the app waits. Then it is `:yes`, `:no`, or `:dropped` when
-    nobody answered in one minute, the person stopped Claude or wrote something new, or it went off meanwhile.
+    activity turns off, and each thing that asks before its Off. It is empty when `room` or `device` says that. `hidden` has
+    those of them that Claude never gets. `on?` is `false` if the app knew at that moment that the thing was off, and it
+    never changes. The app does not know that of a device behind a hub, so there it is `true`. For the shopping list, `room`
+    and `device` are `nil`. For an alarm, `room` is `nil`, and `device` is `"Alarm"`. For a search, `room` is `nil`, and
+    `device` is `"Web"`. In these three, `text` is the whole question with no question mark. `answer` is `nil` while the app
+    waits. Then it is `:yes`, `:no`, or `:dropped` when nobody answered in one minute, the person stopped Claude or wrote
+    something new, or it went off meanwhile.
   - `:trouble`: Claude could not answer, or not to the end. `reason` is one of `t:Orac.Claude.trouble/0`.
 
   At a page, only one question is open at a time, and the next one comes when that one is over. By voice, several lines can
@@ -87,7 +89,8 @@ defmodule Orac.Chat do
               room: String.t() | nil,
               device: String.t() | nil,
               result: :doing | :ok | :failed,
-              silent: [String.t()]
+              silent: [String.t()],
+              hidden: [String.t()]
             }
           | %{
               id: integer(),
@@ -95,6 +98,7 @@ defmodule Orac.Chat do
               room: String.t() | nil,
               device: String.t() | nil,
               goes_off: [String.t()],
+              hidden: [String.t()],
               text: String.t(),
               way: :on | :off | nil,
               on?: boolean(),

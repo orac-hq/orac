@@ -1704,22 +1704,30 @@ defmodule Orac.House.State do
 
   defp tile(state, plan, %{id: id} = tile) do
     asks? = tile_asks?(state, plan, id)
+    silent = Enum.flat_map(tile.parts, &silent(&1, state, plan, tile))
+    goes_off = goes_off(state, plan, for_the_end(state, plan, tile))
 
     %Tile{
       id: id,
       name: tile.name,
       state: shown(state, plan, tile),
       answering?: answering?(state, plan, id),
-      silent: tile.parts |> Enum.flat_map(&silent(&1, state, plan, tile)) |> Enum.uniq(),
+      silent: names(silent),
       turns_off?: tile.turns_off?,
       room_off?: id == plan.place.off,
       asks?: asks?,
       claude_asks?: asks? or tile.claude_asks?,
-      goes_off: goes_off(state, plan, for_the_end(state, plan, tile)),
+      goes_off: names(goes_off),
+      hidden: for({name, false} <- silent ++ goes_off, uniq: true, do: name),
       heats?: heats?(state, plan, id),
       beside_a_player?: Enum.any?(plan.place.activities, &(&1.id == id and &1.beside_a_player?))
     }
   end
+
+  defp names(names), do: for({name, _show?} <- names, uniq: true, do: name)
+
+  # The name of a room or of a thing, as `Orac.House.Plan.name_of/2` gives that of a device.
+  defp name(%{name: name, show?: show?}), do: {name, show?}
 
   # Whether a push turns something on that gets hot. The end of what runs in a room can do that too.
   defp heats?(state, plan, tile_id) do
@@ -1747,11 +1755,11 @@ defmodule Orac.House.State do
 
     cond do
       so_far == :on -> []
-      not plan.house? and own_answers(state, plan, tile) != :ok -> [plan.name]
+      not plan.house? and own_answers(state, plan, tile) != :ok -> [name(plan.place)]
       away != [] -> for %{action: action} <- away, do: Plan.name_of(plan, action)
       so_far != :failed and answering?(state, plan, tile.id) -> []
       plan.house? -> for %{action: action} <- steps, do: Plan.name_of(plan, action)
-      true -> [plan.name]
+      true -> [name(plan.place)]
     end
   end
 
@@ -1762,8 +1770,8 @@ defmodule Orac.House.State do
         else: []
       )
 
-  defp part_name({:room, room}), do: room.name
-  defp part_name({thing, _key}), do: thing.name
+  defp part_name({:room, room}), do: name(room.place)
+  defp part_name({thing, _key}), do: name(thing)
 
   # One device can have two entities: one takes the keys, and the other one says what they did.
   defp step_answers?(state, %{condition: condition, action: %{entity: entity}}) do
@@ -1780,20 +1788,20 @@ defmodule Orac.House.State do
   # The names for a question before the push: each room that goes off, and each thing that asks before its Off. The tile's own
   # room is there only beside those, because the question of today already names it. The whole house has no such name.
   defp goes_off(state, plan, %{parts: parts} = tile) do
-    rooms = for {:room, room} <- parts, do: room.name
+    rooms = for {:room, room} <- parts, do: name(room.place)
 
     things =
-      for {thing, :power_off} <- parts, OnOff.asks?(thing, :power_off, state), do: thing.name
+      for {thing, :power_off} <- parts, OnOff.asks?(thing, :power_off, state), do: name(thing)
 
     own =
       cond do
         :own not in parts or tile.runs? -> []
         plan.house? -> for %{action: action} <- tile.steps, do: Plan.name_of(plan, action)
         rooms ++ things == [] -> []
-        true -> [plan.name]
+        true -> [name(plan.place)]
       end
 
-    Enum.uniq(own ++ rooms ++ things)
+    own ++ rooms ++ things
   end
 
   # How far a tile is, as a screen shows it.

@@ -370,6 +370,11 @@ defmodule Orac.Chat.Call do
   def goes_off(%{act: :push, tile: %{goes_off: names}}), do: names
   def goes_off(_call), do: []
 
+  @doc "Those of these names that Claude never gets, as `Orac.House.Tile` says."
+  @spec hidden(t()) :: [String.t()]
+  def hidden(%{act: :push, tile: %{hidden: names}}), do: names
+  def hidden(_call), do: []
+
   @doc "Whether it is the tile that turns its whole room off."
   @spec room_off?(t()) :: boolean()
   def room_off?(%{act: :push, tile: %{room_off?: room_off?}}), do: room_off?

@@ -814,10 +814,10 @@ defmodule Orac.House.Server do
   # One press brings one message at most. So a key that a person holds repeats no more then, and nobody hears
   # of its repeats that are out already.
   defp say_not_taken(state, {press, {caller, target, what}} = asker, action) do
-    name = Enum.find_value(state.plans, &Plan.name_of(&1, action))
+    device = Enum.find_value(state.plans, &Plan.name_of(&1, action))
     key = Key.for_log(what)
-    Logger.warning("Not taken: #{key} for #{inspect(target)}, by #{name || "no device"}")
-    state = say_to(state, caller, not_taken(press, target, what, name))
+    Logger.warning("Not taken: #{key} for #{inspect(target)}, by #{name(device) || "no device"}")
+    state = say_to(state, caller, not_taken(press, target, what, device))
     state |> forget(asker) |> stop(press)
   end
 
@@ -828,10 +828,22 @@ defmodule Orac.House.Server do
     state
   end
 
-  defp not_taken({:tap, ref}, _target, _key, name), do: {:tapped, ref, {:not_taken, name}}
-  defp not_taken({:text, _ref}, room_id, :text, _name), do: {:text, room_id, :failed}
-  defp not_taken({:push, _ref}, room_id, id, name), do: {:push_not_taken, room_id, id, name}
-  defp not_taken(_a_press, target, key, name), do: {:not_taken, target, key, name}
+  # The chat taps keys too, and Claude gets no name that a file hides.
+  defp not_taken({:tap, ref}, _target, _key, {name, false}),
+    do: {:tapped, ref, {:not_taken, {:hidden, name}}}
+
+  defp not_taken({:tap, ref}, _target, _key, device),
+    do: {:tapped, ref, {:not_taken, name(device)}}
+
+  defp not_taken({:text, _ref}, room_id, :text, _device), do: {:text, room_id, :failed}
+
+  defp not_taken({:push, _ref}, room_id, id, device),
+    do: {:push_not_taken, room_id, id, name(device)}
+
+  defp not_taken(_a_press, target, key, device), do: {:not_taken, target, key, name(device)}
+
+  defp name(nil), do: nil
+  defp name({name, _show?}), do: name
 
   defp forget(state, asker) do
     lights =

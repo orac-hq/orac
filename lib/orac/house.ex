@@ -186,7 +186,8 @@ defmodule Orac.House do
   - `{:tapped, ref, :taken}`: Home Assistant sent the key, and the device has no error. For a device behind a
     Harmony Hub it only says that the hub has it.
   - `{:tapped, ref, {:not_taken, device}}`: the device did not take it, or nobody can say that it did, eg because the
-    link to Home Assistant ended. `device` is its name, or `nil` when its file has gone in the meantime.
+    link to Home Assistant ended. `device` is its name, or `nil` when its file has gone in the meantime. When its file says
+    `show: no`, or that of its room, it is `{:hidden, name}`. A person can hear that name, and Claude never gets it.
 
   ## Send a text
 

@@ -30,6 +30,8 @@ defmodule Orac.House.Tile do
     own room can go off at once, as `Orac.Chat.Call.asks?/2` says.
   - `goes_off`: what a question before the push names, eg `["Living Room", "Kitchen"]` for an activity that turns both rooms
     off. A thing is there only while its Off asks first. It is empty when the name of the room or of the tile is enough.
+  - `hidden`: the names in `silent` and `goes_off` that no page shows, because a file says `show: no`. A person can read and hear them
+    there, and Claude never gets them. The name counts also when something that a person sees has the same one.
   - `heats?`: whether a push turns something on now that gets hot, eg the fan heater of an activity. Nobody sees the steps that are in a
     hub. Only `Orac.Chat.Call` asks for a yes there, and only through Siri.
   - `beside_a_player?`: whether it is the one that a TV brings by itself in a room that has a player too. It chooses no input, and
@@ -48,6 +50,7 @@ defmodule Orac.House.Tile do
     asks?: false,
     claude_asks?: false,
     goes_off: [],
+    hidden: [],
     heats?: false,
     beside_a_player?: false
   ]
@@ -64,6 +67,7 @@ defmodule Orac.House.Tile do
           asks?: boolean(),
           claude_asks?: boolean(),
           goes_off: [String.t()],
+          hidden: [String.t()],
           heats?: boolean(),
           beside_a_player?: boolean()
         }

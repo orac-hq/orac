@@ -89,7 +89,7 @@ defmodule Orac.Chat.Prompt do
             | :never_came
             | :new_message
             | :stopped
-            | {:not_taken, String.t() | nil}
+            | {:not_taken, String.t() | {:hidden, String.t()} | nil}
             | {:refused, House.refusal()},
           level: 0..100 | :unknown | nil
         }
@@ -986,11 +986,11 @@ defmodule Orac.Chat.Prompt do
   defp said(%{kind: :searched, text: question, result: result}),
     do: note("For this, you searched the web: #{Jason.encode!(question)} #{found(result)}")
 
-  defp said(%{kind: :ask, answer: answer} = line) when answer in [:no, :dropped],
-    do:
-      note(
-        "The app asked them \"#{Words.question(line)}\", and nobody said yes. So nothing went out."
-      )
+  # The question can name what a file hides. Then Claude hears only that there was one.
+  defp said(%{kind: :ask, answer: answer} = line) when answer in [:no, :dropped] do
+    words = if in_sight(line.goes_off, line) == line.goes_off, do: " \"#{Words.question(line)}\""
+    note("The app asked them#{words}, and nobody said yes. So nothing went out.")
+  end
 
   defp said(_it_says_nothing_new), do: nil
 
@@ -1000,8 +1000,17 @@ defmodule Orac.Chat.Prompt do
   defp found(:ok), do: "Your answer is from what came of that. The app keeps none of the pages."
   defp found(_it_failed), do: "That did not work."
 
-  defp failure(%{result: :failed} = line), do: " #{Words.did_not_work(line)}"
+  defp failure(%{result: :failed, silent: names} = line) do
+    case in_sight(names, line) do
+      [] when names != [] -> " A part of it did not answer."
+      names -> " #{Words.did_not_work(%{line | silent: names})}"
+    end
+  end
+
   defp failure(_it_worked), do: ""
+
+  # Claude never gets the name of a room or of a thing with the line `show: no` in its file.
+  defp in_sight(names, %{hidden: hidden}), do: names -- hidden
 
   defp note(words), do: %{role: "user", content: [from_the_app(words)]}
 
@@ -1474,11 +1483,12 @@ defmodule Orac.Chat.Prompt do
   defp ending(:new_message), do: " The person said something new, so the app stopped."
   defp ending(:stopped), do: " Then the person stopped it."
 
-  # The file of the device can have gone in the meantime, and its name with it.
-  defp ending({:not_taken, nil}), do: " It did not take the next one, so the app stopped."
-
-  defp ending({:not_taken, device}),
+  defp ending({:not_taken, "" <> device}),
     do: " The #{device} did not take the next one, so the app stopped."
+
+  # A file can hide the device. Or that file has gone in the meantime, and the name with it.
+  defp ending({:not_taken, _no_name_for_claude}),
+    do: " It did not take the next one, so the app stopped."
 
   defp ending({:refused, reason}), do: " #{refusal(reason)}"
 

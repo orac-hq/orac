@@ -1375,6 +1375,24 @@ defmodule OracWeb.HouseLiveTest do
       assert has_element?(page, "#not-taken", "Freezer did not take that key.")
     end
 
+    @tag :capture_log
+    test "failure: it names also a thing of a group that no page shows", context do
+      barn = %{
+        "home/The Barn/evening.device" =>
+          "type: group\ndevices: reading-lamp, coffee-machine\nask: On",
+        "home/The Barn/reading-lamp.device" =>
+          "type: light\nentity: light.barn_reading_lamp\nshow: no"
+      }
+
+      house = TestHouse.start_with_the_barn(context.test, by_hand: true, barn: barn)
+      page = open(context.conn, house, "/")
+      render_hook(page, "ask", %{"id" => "home/the-barn/evening", "turn" => "on"})
+      page |> element("#ask-yes") |> render_click()
+      assert_received {:action, %{entity: "light.barn_reading_lamp"} = action}
+      TestHouse.refuse(house, action)
+      assert has_element?(page, "#not-taken", "Reading Lamp did not take that key.")
+    end
+
     # Then nobody has its name any more, also not the second time in a row.
     @tag :capture_log
     test "failure: when its file has gone in the meantime, each page says so with no name",

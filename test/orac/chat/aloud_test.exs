@@ -229,6 +229,16 @@ defmodule Orac.Chat.AloudTest do
       assert says([{key, not_taken(nil)}], rooms) == ["Living Room did not take that."]
     end
 
+    test "failure: a person hears its name also when a file hides it", %{rooms: rooms} do
+      key = %{press(rooms, @living <> "/samsung-tv", ["volume_up"]) | device: nil}
+      lights = press(rooms, @living <> "/lights", ["power_on"])
+
+      for {call, name} <- [{key, "Speaker"}, {lights, "Ceiling"}] do
+        said = says([{call, not_taken(name)}], rooms)
+        assert says([{call, not_taken({:hidden, name})}], rooms) == said
+      end
+    end
+
     test "failure: of a group, a person hears only the part that did not work", %{rooms: rooms} do
       lights = press(rooms, @living <> "/lights", ["power_on"])
       assert says([{lights, not_taken("Ceiling")}], rooms) == ["No answer from Ceiling."]

@@ -601,6 +601,25 @@ defmodule Orac.ChatTest do
                results(asked())
     end
 
+    @tag in_house: [activity: "Watch Films", answers: :by_hand, den: [player: "show: no"]]
+    test "invariant: Claude never gets the name of a device that a file hides", %{
+      house: house,
+      chat: chat
+    } do
+      :ok = Chat.say(chat, "Up", "home/the-den")
+      first = asked()
+      calls(first, [press("home/the-den", ["up"])])
+      assert_receive {:chat, %{lines: [_person, %{kind: :did}]}}
+      [up] = sent()
+      refuse(house, up)
+      next = asked()
+
+      assert [%{content: "Taken: 0 of 1. It did not take the next one, so the" <> _}] =
+               results(next)
+
+      for claude <- [first, next], do: refute(reads(claude) =~ "Player")
+    end
+
     test "success: a key that does not work yet waits for the activity that starts", %{
       house: house,
       chat: chat
@@ -2048,15 +2067,15 @@ defmodule Orac.ChatTest do
   end
 
   describe "an activity that turns rooms off" do
-    @two_rooms plans(%{
-                 "home/The Loft/tv.device" => "type: samsung-tv\nentity: media_player.loft_tv",
-                 "home/The Attic/tv.device" => "type: samsung-tv\nentity: media_player.attic_tv",
-                 "home/The Attic/lamp.device" => "type: light\nentity: light.attic",
-                 "home/activities/good-night.activity" =>
-                   "start:\n  - The Loft: Off\n  - The Attic: Off\n  - the-attic/lamp: Off",
-                 "home/activities/dark.activity" => "start:\n  - the-attic/lamp: Off"
-               })
-    @describetag in_house: [rooms: @two_rooms]
+    @night %{
+      "home/The Loft/tv.device" => "type: samsung-tv\nentity: media_player.loft_tv",
+      "home/The Attic/tv.device" => "type: samsung-tv\nentity: media_player.attic_tv",
+      "home/The Attic/lamp.device" => "type: light\nentity: light.attic",
+      "home/activities/good-night.activity" =>
+        "start:\n  - The Loft: Off\n  - The Attic: Off\n  - the-attic/lamp: Off",
+      "home/activities/dark.activity" => "start:\n  - the-attic/lamp: Off"
+    }
+    @describetag in_house: [rooms: plans(@night)]
 
     @on ["remote.loft_tv", "media_player.loft_tv", "remote.attic_tv", "media_player.attic_tv"]
 
@@ -2119,6 +2138,43 @@ defmodule Orac.ChatTest do
       for entity <- @on, do: turns(house, entity, "off")
       _rooms = House.rooms(house)
       assert [%{result: :failed, silent: ["Lamp"]}] = did(Chat.open(chat))
+    end
+
+    # A hidden room has an Off only with an activity in a file.
+    @hidden %{
+      "home/The Attic/The Attic.room" => "show: no",
+      "home/The Attic/activities/watch-tv.activity" => "start:\n  - tv: On"
+    }
+    # After a search, the next message begins a new conversation from the lines of the page.
+    @tag in_house: [rooms: plans(Map.merge(@night, @hidden))]
+    test "invariant: the person reads the name of a room that a file hides, and Claude never does",
+         %{house: house, chat: chat} do
+      turns(house, "light.attic", "unavailable")
+      _rooms = House.rooms(house)
+
+      for answer <- [:no, :yes] do
+        :ok = Chat.say(chat, "Good night", "home/the-loft")
+        calls(asked(), [push("home", "home/good-night")])
+        question = List.last(until(:asking).lines)
+        assert Words.question(question) == "Turn off The Loft and The Attic?"
+        :ok = Chat.answer(chat, question.id, answer)
+        answers(asked(), "Good night.")
+        until(:ready)
+      end
+
+      for entity <- @on, do: turns(house, entity, "off")
+      _rooms = House.rooms(house)
+      assert [%{result: :failed, silent: ["Lamp"]}] = did(Chat.open(chat))
+      looks_up(chat, "At six.")
+      :ok = Chat.say(chat, "Thanks", "home/the-loft")
+      claude = asked()
+      refute reads(claude) =~ ~r/[Aa]ttic|Lamp/
+
+      for words <- [
+            "The app asked them, and nobody said yes.",
+            "Home: Good Night. A part of it did not answer."
+          ],
+          do: assert(reads(claude) =~ words)
     end
 
     test "success: one with only lamps goes out at once", %{chat: chat} do
@@ -2534,6 +2590,10 @@ defmodule Orac.ChatTest do
     until(:ready)
     house <> "\n"
   end
+
+  # All that goes to Claude with a request.
+  defp reads(%{request: request}),
+    do: inspect(request, limit: :infinity, printable_limit: :infinity)
 
   defp story(%{lines: lines}), do: List.last(lines).text
 

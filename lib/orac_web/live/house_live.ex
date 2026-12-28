@@ -213,6 +213,7 @@ defmodule OracWeb.HouseLive do
 
     case result do
       :taken -> {:noreply, socket}
+      {:not_taken, {:hidden, name}} -> {:noreply, not_taken(socket, target, name)}
       {:not_taken, name} -> {:noreply, not_taken(socket, target, name)}
     end
   end

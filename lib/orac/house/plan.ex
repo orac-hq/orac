@@ -418,10 +418,19 @@ defmodule Orac.House.Plan do
     end
   end
 
+  @typedoc """
+  The name of a room or of a thing, and whether a person sees that one. With `false`, its file says `show: no`, or that of its room. A
+  person can hear or read such a name, eg when the thing does not answer. Claude never gets it.
+  """
+  @type name :: {String.t(), show? :: boolean()}
+
   @doc "The name of the device that an action goes to, or `nil` when it is none of the house."
-  @spec name_of(t(), HomeAssistant.action()) :: String.t() | nil
+  @spec name_of(t(), HomeAssistant.action()) :: name() | nil
   def name_of(plan, action) do
-    Enum.find_value(things(plan), &if(Appliance.takes?(&1, action), do: &1.device.name)) ||
+    Enum.find_value(
+      things(plan),
+      &if(Appliance.takes?(&1, action), do: {&1.device.name, &1.device.show?})
+    ) ||
       Enum.find_value(
         Enum.flat_map([plan | plan.rooms], & &1.on_off),
         &OnOff.name_of(&1, action.entity)

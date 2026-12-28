@@ -332,6 +332,18 @@ defmodule Orac.House.LightsTest do
     end
 
     @tag :capture_log
+    test "failure: it says so too when a file hides that thing", %{test: test} do
+      hidden = "type: switch\nentity: switch.barn_coffee_machine\nshow: no"
+      rooms = barn(%{"home/The Barn/coffee-machine.device" => hidden})
+      house = barn_house(test, rooms: rooms, answers: :by_hand)
+      ref = tap(house, @evening, :power_on)
+      [_lamp, coffee] = sent()
+      say(house, {:refused, coffee, "It does not answer"})
+      pass(house, 0)
+      assert tapped() == [{ref, {:not_taken, {:hidden, "Coffee Machine"}}}]
+    end
+
+    @tag :capture_log
     test "failure: when the link breaks, each tap hears of it once, and nothing goes out later",
          %{
            test: test

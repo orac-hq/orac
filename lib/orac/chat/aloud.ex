@@ -195,6 +195,10 @@ defmodule Orac.Chat.Aloud do
     end
   end
 
+  # The person can hear a name that Claude never gets.
+  defp fact(call, {:pressed, %{end: {:not_taken, {:hidden, name}}} = pressed}, rooms, now),
+    do: fact(call, {:pressed, %{pressed | end: {:not_taken, name}}}, rooms, now)
+
   # In a group, it can be one of its things. Then nobody knows here in which room that one is.
   defp fact(call, {:pressed, %{end: {:not_taken, name}}}, _rooms, _now) do
     is = if says_so?(call.device), do: :no_answer, else: :not_taken

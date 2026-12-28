@@ -220,9 +220,9 @@ defmodule Orac.House.OnOff do
   def turned(thing, key), do: for(%{entity: entity} <- with_key(thing, key), do: entity)
 
   @doc "The name of the device with this entity, or `nil` when it is not a part of the thing."
-  @spec name_of(t(), entity :: String.t()) :: String.t() | nil
+  @spec name_of(t(), entity :: String.t()) :: House.Plan.name() | nil
   def name_of(%{parts: parts}, entity),
-    do: Enum.find_value(parts, &if(&1.entity == entity, do: &1.name))
+    do: Enum.find_value(parts, &if(&1.entity == entity, do: {&1.name, &1.show?}))
 
   @doc "The ids of what the page of a group shows."
   @spec on_its_page(t()) :: [String.t()]

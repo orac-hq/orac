@@ -385,6 +385,27 @@ defmodule Orac.House.ActivityTest do
       assert %{state: :off, silent: ["Apple TV"]} = tile(state, home, @good_night)
     end
 
+    # The lamp of the loft, which a person sees, has the same name as the one of the attic. The loft still answers, because an Apple TV
+    # that is away takes its Off all the same.
+    test "invariant: the tile says which of its names a file hides" do
+      hidden = %{
+        "home/The Attic/The Attic.room" => "show: no",
+        "home/anywhere/pump.device" => "type: switch\nentity: switch.pump\nshow: no"
+      }
+
+      steps = ["The Loft: Off", "The Attic: Off", "the-attic/lamp: Off", "the-loft/lamp: Off"]
+      state = @off |> Map.new(fn {entity, _off} -> {entity, away()} end) |> heard(away())
+
+      for {files, names} <- [{%{}, []}, {hidden, ["The Attic", "Lamp", "Pump"]}] do
+        home = files |> Map.merge(good_night(steps ++ ["pump: Off"])) |> plan("home")
+
+        assert %{silent: ["The Attic", "Lamp", "Pump"], hidden: ^names} =
+                 tile = tile(state, home, @good_night)
+
+        assert tile.goes_off == ["The Loft", "The Attic"]
+      end
+    end
+
     # A person who gets no film does not want the dark either.
     test "failure: when what plays cannot start, nothing else happens" do
       loft = plan(film_night(), @loft)
@@ -407,9 +428,13 @@ defmodule Orac.House.ActivityTest do
       loft = plan(film_night(), @loft)
       away = %{"media_player.loft_tv" => "unavailable", "remote.loft_tv" => "unavailable"}
       state = @lamps_on |> Map.merge(away) |> heard()
-      assert %{answering?: true, silent: ["TV"]} = tile(state, loft, @film_night)
+      assert %{answering?: true, silent: ["TV"], hidden: []} = tile(state, loft, @film_night)
       {actions, _state} = push(state, loft, @film_night)
       assert actions == [{"remote.loft_apple_tv", "wakeup"}, {"light.loft", "light.turn_off"}]
+
+      tv = "home/The Loft/tv.device"
+      loft = film_night() |> Map.put(tv, @files[tv] <> "\nshow: no") |> plan(@loft)
+      assert %{silent: ["TV"], hidden: ["TV"]} = tile(state, loft, @film_night)
     end
 
     # Its player does not say that it is off, and nobody waits for that.

@@ -1422,14 +1422,16 @@ defmodule Orac.Chat.Server do
         push = state.pushes[line],
         result = pushed(tile_state(state, push.room, push.tile)),
         reduce: state do
-      state -> change_line(state, line, result: result, silent: silent(state, push, result))
+      state -> change_line(state, line, [{:result, result} | silent(state, push, result)])
     end
   end
 
   # What the line does not name already.
   defp silent(state, %{room: room_id, tile: tile_id}, :failed) do
-    room = room(state, room_id)
-    for %{id: ^tile_id, silent: names} <- room.tiles, name <- names, name != room.name, do: name
+    case tile(state, room_id, tile_id) do
+      nil -> []
+      tile -> [silent: tile.silent -- [room(state, room_id).name], hidden: tile.hidden]
+    end
   end
 
   defp silent(_state, _push, :ok), do: []
@@ -1478,8 +1480,17 @@ defmodule Orac.Chat.Server do
 
   defp did(call), do: did(Call.text(call), call.room.name, name(call.device), :doing)
 
-  defp did(text, room, device, result),
-    do: %{kind: :did, text: text, room: room, device: device, result: result, silent: []}
+  defp did(text, room, device, result) do
+    %{
+      kind: :did,
+      text: text,
+      room: room,
+      device: device,
+      result: result,
+      silent: [],
+      hidden: []
+    }
+  end
 
   defp name(nil), do: nil
   defp name(device), do: device.name

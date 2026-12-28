@@ -884,8 +884,8 @@ defmodule Orac.Chat.PromptTest do
 
     test "success: a new conversation has what the page shows, and of a message that went wrong only what is done" do
       freezer = %{room: "Kitchen", device: "Freezer", goes_off: [], text: "Off", way: :off}
-      ask = Map.merge(freezer, %{kind: :ask, on?: true, answer: :yes})
-      did = %{kind: :did, room: "Kitchen", device: nil, silent: [], result: :ok}
+      ask = Map.merge(freezer, %{kind: :ask, on?: true, answer: :yes, hidden: []})
+      did = %{kind: :did, room: "Kitchen", device: nil, silent: [], hidden: [], result: :ok}
 
       lines = [
         %{kind: :person, text: "What?"},
@@ -943,6 +943,21 @@ defmodule Orac.Chat.PromptTest do
                   ~s(<house>\nFor this, you searched the web: "When does it close tomorrow?" That did not work.\n</house>)},
                  {"user", "Thanks."}
                ]
+    end
+
+    test "invariant: a new conversation has no name that a file hides" do
+      line = %{room: "Home", device: nil, text: "Good Night", hidden: ["Attic"]}
+      ask = Map.merge(line, %{kind: :ask, goes_off: [], way: :off, on?: true, answer: :no})
+      did = Map.merge(line, %{kind: :did, silent: [], result: :failed})
+      asks = for names <- [["Loft"], ["Loft", "Attic"]], do: %{ask | goes_off: names}
+      failed = for names <- [["Loft", "Attic"], ["Attic"]], do: %{did | silent: names}
+
+      assert for(%{content: [%{text: text}]} <- Prompt.again(asks ++ failed), do: text) == [
+               "<house>\nThe app asked them \"Turn off Loft?\", and nobody said yes. So nothing went out.\n</house>",
+               "<house>\nThe app asked them, and nobody said yes. So nothing went out.\n</house>",
+               "<house>\nFor this, you used your tools. Home: Good Night. No answer from Loft.\n</house>",
+               "<house>\nFor this, you used your tools. Home: Good Night. A part of it did not answer.\n</house>"
+             ]
     end
   end
 
