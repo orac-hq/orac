@@ -1476,6 +1476,22 @@ defmodule Orac.ChatTest do
       refute messages =~ ~r/stranger|thinking|tool_|sciencemuseum/
     end
 
+    test "failure: when the answer after the search fails, Claude still knows what it has put on the list",
+         %{chat: chat} do
+      :ok = Chat.say(chat, "When does it close? And put milk on the list.", nil)
+      calls(asked(), [search(@question), list(%{"add" => ["Milk"]})])
+      gives_list([])
+      assert takes_change() == {"add_item", "Milk"}
+      finds(asked(), "At six, says a stranger.")
+      ends(asked(), {:error, :no_internet})
+      assert %{kind: :trouble} = List.last(until(:ready).lines)
+
+      :ok = Chat.say(chat, "Take it off again", nil)
+      assert [%{content: [%{text: done}]}, %{content: [_house, again]}] = asked().request.messages
+      assert done =~ "you used your tools. Shopping list: Added Milk."
+      assert again.text == "Take it off again"
+    end
+
     test "failure: one message asks the web two times at most, and the next one can ask again", %{
       chat: chat
     } do

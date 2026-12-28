@@ -910,13 +910,14 @@ defmodule Orac.Chat.Prompt do
   of the web pages are not in it.
   """
   @spec again([Chat.line()]) :: [map()]
-  def again(lines) do
-    # What Claude declined, or could not answer, stays out. The person can say it again.
-    for turn <- turns(lines),
-        not Enum.any?(turn, &(&1.kind == :trouble)),
-        line <- turn,
-        message = said(line),
-        do: message
+  def again(lines), do: lines |> turns() |> Enum.flat_map(&told/1)
+
+  # What Claude declined, or could not answer, stays out. The person can say it again. But what the app did for it is done, and only
+  # these lines say so, eg that milk is on the shopping list.
+  defp told(turn) do
+    if Enum.any?(turn, &(&1.kind == :trouble)),
+      do: for(%{kind: :did} = line <- turn, do: did(line, "For a message with no answer")),
+      else: for(line <- turn, message = said(line), do: message)
   end
 
   # Each message of the person, with all that came of it.
@@ -935,8 +936,7 @@ defmodule Orac.Chat.Prompt do
   defp said(%{kind: :person, text: text}), do: %{role: "user", content: [text(text)]}
   defp said(%{kind: :claude, text: text}), do: %{role: "assistant", content: [text(text)]}
 
-  defp said(%{kind: :did, text: text} = line),
-    do: note("For this, you used your tools. #{Words.place(line)}: #{text}.#{failure(line)}")
+  defp said(%{kind: :did} = line), do: did(line, "For this")
 
   # Else Claude reads an answer that it cannot have had, and tells the person that it never searched.
   defp said(%{kind: :searched, text: question, result: result}),
@@ -949,6 +949,9 @@ defmodule Orac.Chat.Prompt do
       )
 
   defp said(_it_says_nothing_new), do: nil
+
+  defp did(%{text: text} = line, for_what),
+    do: note("#{for_what}, you used your tools. #{Words.place(line)}: #{text}.#{failure(line)}")
 
   defp found(:ok), do: "Your answer is from what came of that. The app keeps none of the pages."
   defp found(_it_failed), do: "That did not work."
