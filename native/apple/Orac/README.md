@@ -43,7 +43,7 @@ On the Lock Screen and in the Control Center, a key is yellow while its thing is
 
 ## Cameras
 
-On an iPhone and an iPad, the page `Devices` of a room also has its cameras. Push one: the phone looks at your face, or it asks for your finger or your code. Then the picture comes, with no sound. [The help of Orac](../../../packaging/app/DOCS.md#cameras) says how a camera comes into Orac, and how an administrator trusts your phone.
+On an iPhone and an iPad, the page `Devices` of a room also has its cameras. Push one: the phone looks at your face, or it asks for your finger or your code. Then the picture comes, with no sound. [See a camera in Orac](../../../docs/cameras.md) says how a camera comes into Orac, and how an administrator trusts your phone.
 
 The picture ends when you go back, when you open another app, and when the phone locks. A Mac shows only the name of a camera, because nobody can trust a Mac yet.
 

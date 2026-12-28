@@ -99,7 +99,7 @@ You can also open the files with an editor. They are in the folder `orac/config/
 
 ## Cameras
 
-Orac's app for the iPhone and the iPad also shows your cameras, on a phone that an administrator has trusted. [The help for Home Assistant OS](../packaging/app/DOCS.md#cameras) says how. With Docker, the row `Trusted phones` is behind the cog in the browser in which you have signed in. Before you trust a phone there, Orac can ask you to sign in once more. The picture goes from Home Assistant straight to your phone. So Home Assistant needs `network_mode: host` for it, as in its own guide.
+Orac's app for the iPhone and the iPad also shows your cameras, on a phone that an administrator has trusted. [See a camera in Orac](cameras.md) says how. With Docker, the row `Trusted phones` is behind the cog in the browser in which you have signed in. Before you trust a phone there, Orac can ask you to sign in once more. The picture goes from Home Assistant straight to your phone. So Home Assistant needs `network_mode: host` for it, as in its own guide.
 
 ## What you type on a TV
 
