@@ -1,9 +1,18 @@
 defmodule Orac.HomeAssistant.Wire do
   @moduledoc """
-  The messages of Home Assistant's WebSocket API, as far as the app needs them.
+  The messages of Home Assistant's WebSocket API, as far as Orac needs them: what to send, and what an answer says. Nothing
+  here has a connection. `Orac.HomeAssistant.Link` has the one of the house, `Orac.HomeAssistant.OneQuestion` one for a single
+  question, and `Orac.Cameras.Picture` one for the picture of a camera.
 
-  The API is at https://developers.home-assistant.io/docs/api/websocket. Every message after the
-  sign-in has a number, and the answer to it has the same one.
+  This module also holds back what the rest of Orac must not have:
+
+  - The settings of Home Assistant have the name of the house and its place on the map too. `region/1` takes the country, the
+    time zone and the language out of them, and nothing else.
+  - The words of an error about a picture can have the password of the camera. `of_a_picture/1` takes only its code.
+  - Each device and each app can write what it wants into a name. `in_one_line/1` makes one short line of it.
+
+  The API is at https://developers.home-assistant.io/docs/api/websocket. Every message after the sign-in has a number, and the
+  answer to it has the same one.
   """
 
   alias Orac.HomeAssistant

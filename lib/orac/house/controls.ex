@@ -6,7 +6,7 @@ defmodule Orac.House.Controls do
 
   - The line `sound` in the file of a device says where its sound comes from.
   - With no such line, a TV and a speaker play their own sound, and a player plays it on the TV of its room.
-  - A player has its own keys for the volume where no TV of its room is in Home Assistant.
+  - A player has its own keys for the volume where Home Assistant has no TV of its room, or where that TV has no such keys.
 
   When the device with the sound is not in Home Assistant, there are no keys for the volume. Those of another device would
   change a level that nobody hears.

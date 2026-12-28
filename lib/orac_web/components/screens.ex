@@ -1,7 +1,8 @@
 defmodule OracWeb.Screens do
   @moduledoc """
-  The pages: the remote of one room, the tiles of every room, the devices of one room, one device, and the settings. The files
-  have a module of their own (`OracWeb.FileScreens`).
+  The pages: the remote of one room, the tiles of every room, the devices of one room, one device, and the settings. The
+  files, the chat and the devices that are not set up yet have modules of their own (`OracWeb.FileScreens`, `OracWeb.Chat` and
+  `OracWeb.SetUpScreens`).
 
   One rule holds on all of them. What goes on and off has a switch, what opens a page has an arrow, and what shows the picture
   of a camera has a small camera. Only the page of the rooms has neither of the last two, because it has no room for them.

@@ -1,8 +1,8 @@
 defmodule Orac.HomeAssistant.StandIn do
   @moduledoc """
   Stands in for Home Assistant, the Harmony Hubs, the speakers and the devices of a room with no hub,
-  so that a screen can be built with no kit. It reports what they would report, and it logs each
-  action that the app sends.
+  so that a screen can be built with no kit. It reports what they would report, and it logs each action that the app sends.
+  This is the made-up house: Orac runs with it while nothing is set, and in most of its tests.
 
   Drive it from the console of the app (`iex -S mix phx.server`):
 

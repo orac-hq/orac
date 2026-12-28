@@ -3,8 +3,8 @@ defmodule Orac.HomeAssistant.OneQuestion do
   One question to Home Assistant's WebSocket API, with another login than the one of Orac. The connection ends with the
   answer.
 
-  The picture of a camera has a connection of its own too (`Orac.Cameras.Picture`). Everything else goes over the link
-  (`Orac.HomeAssistant.Link`).
+  The picture of a camera has a connection of its own too (`Orac.Cameras.Picture`). Everything else on this API goes over the
+  link (`Orac.HomeAssistant.Link`).
   """
 
   alias Orac.HomeAssistant.Wire

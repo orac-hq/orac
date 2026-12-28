@@ -2,9 +2,9 @@ defmodule OracWeb.HouseLive do
   @moduledoc """
   The remote of the house, for any screen in it.
 
-  The home page is the remote of one room. The page of the rooms has the tiles of every room, and the
+  The home page is the remote of one room. The page of the rooms has the tiles of every room that this screen shows, and the
   page of the devices has the devices of one room. A device has a page of its own. In the settings, a person chooses which
-  rooms this screen shows, and in which order.
+  rooms this screen shows, and in which order. The talk with Claude is a page here too (`OracWeb.Chat`).
 
   `Orac.House` says what there is to show and does what a person asks. `OracWeb.Buttons` says
   what a button means. This page keeps what belongs to one screen only: the room and the device that
@@ -13,6 +13,11 @@ defmodule OracWeb.HouseLive do
 
   `room` is the room of the remote, and `here` is the room whose devices the page shows. They differ only for a room with
   nothing to watch, eg a porch with a light: the remote then stays where it was.
+
+  The page can hear of a change a moment late, and a question can stand there for a while. So the page asks the house for what
+  is so now, once before the question and once more before the push that follows the yes. A yes counts only for the question
+  that the person saw. What a person types for a television can be a password. So no part of it goes into the log, and it does
+  not stay in the page.
   """
 
   use OracWeb, :live_view

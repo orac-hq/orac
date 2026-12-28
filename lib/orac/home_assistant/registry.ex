@@ -1,7 +1,13 @@
 defmodule Orac.HomeAssistant.Registry do
   @moduledoc """
-  Changes which area of Home Assistant a thing is in. Home Assistant lets only an administrator do that. The log says what
-  has changed.
+  Changes which area of Home Assistant a thing is in. Home Assistant lets only an administrator do that. The log says what has
+  changed.
+
+  Home Assistant says in which room each thing is, and calls a room an area. So when a person says in Orac where a thing is
+  (`Orac.SetUp.put/3`), or that the room in its file is the right one (`Orac.Editor.settle/3`), the thing goes into that area
+  in Home Assistant. A new room becomes a new area there. Home Assistant tells of this only about a second later. Until then,
+  `with_moves/2` puts the change on top of each older list. Without it, the thing would go back to its old room for that
+  moment.
 
   `ask` sends one question and gives the answer, as `Orac.HomeAssistant.ask/2` does.
   """

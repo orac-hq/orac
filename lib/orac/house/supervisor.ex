@@ -2,8 +2,8 @@ defmodule Orac.House.Supervisor do
   @moduledoc """
   Runs the house and its link to Home Assistant.
 
-  The house starts first. If the link fails, only the link starts again, and the house keeps what
-  it last knew.
+  The house starts first. If the link fails, only the link starts again, and the house keeps what it last knew. If the house
+  fails, both start again, because the new one has heard nothing yet.
   """
 
   use Supervisor

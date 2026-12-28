@@ -24,8 +24,8 @@ defmodule Orac.House.Device do
     is on, and its key for on works only if Home Assistant can turn it on.
   - `asks`: the ones of `has` that need the yes of a person first now, because a file of the house says so. A press gives
     `{:error, :asks}` there, as `Orac.House` says.
-  - `off_keys`: the ones of `has` that can turn a TV, a player or a speaker off. Before each of these, and of `asks`, Claude asks
-    a person first.
+  - `off_keys`: the ones of `has` that can turn a TV, a player or a speaker off. At a page, Claude asks a person before each
+    of these too. By voice, such a key goes out at once.
   - `voice_asks`: the ones of `has` that also need a yes when a person speaks and has not named the thing: those that turn off a
     plug of which its file says only that it is a `switch`. Only `Orac.Chat.Call` asks for that yes, and no page needs it.
   - `starts`: the ones of `keys` that can turn a TV, a player or a speaker on, or make it play. A player hears each key in its
@@ -52,7 +52,8 @@ defmodule Orac.House.Device do
     its picture. Only Orac's app can do that, on a phone that the house trusts. It has no key and no panel.
   - `levels`: what each of its levels is at, from 0 to 100, eg `%{brightness: 60}`. A thing that is off has none.
   - `chosen`: the keys that are on now, eg `[:colour_warm]`.
-  - `off_at`: when it goes off by itself, by the clock of the house, or `nil`. Its file has `off after` then.
+  - `off_at`: when it goes off by itself, by the clock of the house, or `nil`. Its file, its type or a group with it has
+    `off after` then.
   """
 
   alias Orac.House.{Key, Panel, Playing, Room, Tile}

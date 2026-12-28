@@ -25,8 +25,9 @@ defmodule Orac.House.Tile do
     and its file can give it any name.
   - `asks?`: whether a push needs the yes of a person first, because the file of one of its things says so. Without it,
     `Orac.House.push/2` gives `{:error, :asks}`.
-  - `claude_asks?`: whether Claude asks a person before it pushes this: for each tile with `asks?`, for one that turns a
-    whole room off, and for one that turns off a TV, a player or a speaker and starts nothing.
+  - `claude_asks?`: whether Claude asks a person at a page before it pushes this: for each tile with `asks?`, for one that
+    turns a whole room off, and for one that turns off a TV, a player or a speaker and starts nothing. By voice, the person's
+    own room can go off at once, as `Orac.Chat.Call.asks?/2` says.
   - `goes_off`: what a question before the push names, eg `["Living Room", "Kitchen"]` for an activity that turns both rooms
     off. A thing is there only while its Off asks first. It is empty when the name of the room or of the tile is enough.
   """

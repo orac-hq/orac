@@ -15,7 +15,7 @@ defmodule Orac.House.Silence do
   - Some players have one key for both, and a second one would mute them again. So one action brings the sound back. The next one goes
     out only when the player still says much later that it is muted.
 
-  Nobody sees this mute: on the pages, for Claude, for Siri and for `/mcp`, the sound is as it was before.
+  Nobody sees this mute: on the pages, for Claude and for Siri, the sound is as it was before.
   """
 
   import Bitwise

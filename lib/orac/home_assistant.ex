@@ -26,6 +26,10 @@ defmodule Orac.HomeAssistant do
   Any process can `ask/2` Home Assistant something, and that one waits for the answer. It can also get the `states/1` of rooms
   that the link does not follow, it can use an `intent/3`, eg for a timer, and it can get the `words/3` in a sound. With
   `follow_assistants/0`, it hears when somebody changes a voice assistant.
+
+  There are two such links. `Orac.HomeAssistant.Link` goes to a real Home Assistant. `Orac.HomeAssistant.StandIn` is the
+  made-up house: Orac runs with it while nothing is set, and in most of its tests. Each action, each intent and each question
+  of `ask/2` has to be on the list in `Orac.HomeAssistant.Allowed` before it goes out.
   """
 
   require Logger

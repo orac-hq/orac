@@ -6,8 +6,8 @@ defmodule Orac.HomeAssistant.Link do
   hangs, the link says `:down`, and it tries again until Home Assistant is back.
 
   Its owner hears only of the entities that the rooms need, of the names of all, of the areas and what is in them, and of the
-  country and the time zone of the house. After a start of Home Assistant, some devices are there a minute later than others.
-  So an entity that was there once keeps its name here.
+  country, the time zone and the language of the house. After a start of Home Assistant, some devices are there a minute later
+  than others. So an entity that was there once keeps its name here.
 
   Options, besides those of `Orac.HomeAssistant`:
 

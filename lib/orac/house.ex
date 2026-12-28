@@ -53,10 +53,11 @@ defmodule Orac.House do
   In some rooms, the speaker shows that the television came on. The file of that television says so. There, the
   core can see a television that missed the keys of the hub and stayed off after a push. It sends that one its
   key for on 1 second after the hub is done, and once more 6 seconds later, as long as it stays off. Its file can have `wakes by` too.
-  Then the key of that line goes out 12 seconds later, as the last way, when nobody has used the room meanwhile.
-  When it comes on by that, the key for the input of the activity follows 6 seconds later. In that time the tile
-  shows `:on`, as the hub says. A push on another tile ends this, and so does a key for that television, or a
-  break in the link to Home Assistant. A push on the same tile sends both keys at once.
+  Then the key of that line goes out 12 seconds later, as the last way. It does so only in a room that the core saw off for at
+  least 10 minutes before the push, and when nobody has used the room meanwhile. When it comes on by that, the key for the
+  input of the activity follows 6 seconds later. In that time the tile shows `:on`, as the hub says. A push on another tile
+  ends this, and so does a key for that television, or a break in the link to Home Assistant. A push on the same tile sends
+  both keys at once.
 
   That speaker still shows the television in the first minutes after that one went off. After a push in that time,
   one key for on goes out, and nothing more.
@@ -128,11 +129,11 @@ defmodule Orac.House do
   time is over, whoever turned it on, also after a new start of Orac. `off_at` of the device says when that is, by the clock
   of the house. For a group, it is the time of the last thing in it.
 
-  - The time counts from the moment at which Home Assistant heard that the thing is on. After a restart of Home Assistant,
-    or when the thing was away, that moment is a new one.
+  - The time counts from the moment at which Home Assistant heard that the thing is on. Only an "off" of the thing ends it. A
+    new start of Home Assistant or of Orac gives no more time, and neither does a thing that was away for a while.
   - With no link to Home Assistant, or while the thing does not answer, it goes off as soon as that is over.
-  - One "off" goes out. When the thing does not take it, its tile shows `:failed`, as after a push. The core does not try it
-    again, and `off_at` is `nil`. So this protects nobody from a heater.
+  - One "off" goes out. When the thing does not take it, its tile shows `:failed`, as after a push, and `off_at` is `nil`. The
+    core tries it again only after the thing, Home Assistant or Orac itself was away. So this protects nobody from a heater.
 
   ## Press a key
 

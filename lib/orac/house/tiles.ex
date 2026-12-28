@@ -7,7 +7,7 @@ defmodule Orac.House.Tiles do
   switches it to the input of the player.
 
   Any activity can also have steps for lights, plugs and groups, and it can turn other rooms off. Each of these is a part of
-  the push, and does there what a push on its own tile does.
+  the push: the Off of that room, or the On or the Off of that thing.
 
   One more tile turns the room off, as soon as there is an activity in which something plays, and something that goes off.
 

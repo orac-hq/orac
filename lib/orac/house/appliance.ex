@@ -10,7 +10,8 @@ defmodule Orac.House.Appliance do
 
   The file of a type has these commands. It also says how such a device behaves, eg `connect first` for an Apple TV. A key
   with no command is an action of Home Assistant, eg the Off of a Samsung TV, or the Pause of a Sonos, as
-  `Orac.House.PlayKeys` says. So a new make needs a file, and no code.
+  `Orac.House.PlayKeys` says. So a new make needs only a file, and no code, when Home Assistant has a `remote` for it. An LG
+  TV takes its keys in another way, and the code for that is here.
 
   These rules are the same for every make:
 

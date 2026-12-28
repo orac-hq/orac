@@ -9,17 +9,21 @@ defmodule Orac.HomeAssistant.Allowed do
 
   A scene, a script, an automation and a helper can do all of that too, eg unlock a door. So none of them is here either.
 
-  A player gets the keys of a remote, and nothing that begins to play. With `media_player.play_media`, somebody could make a
-  speaker say anything.
+  A player gets the keys of a remote, and nothing that gives it something to play. With `media_player.play_media`, somebody
+  could make a speaker say anything.
 
   An intent is what a person can say to Home Assistant's own assistant. Its address takes every one of them, also
   `HassTurnOff`, and that one opens a lock. So only the ones for timers are here.
 
   A question can do each of these things too, because one of them calls a service and another one runs a script. So the list has the
   few that Orac needs, each with the fields that it gives. With another field, a change of an entry there could turn off a smoke alarm.
-  So Orac can only change in which area a thing is.
+  So Orac can change only the area in such an entry.
 
   No file can add to the list. A thing whose file says `type: tv` and names a lock is still a lock here.
+
+  A few questions go past this list, because they can change nothing in the house: what the link asks for itself, eg every
+  state, what the picture of a camera needs (`Orac.Cameras`), and who has signed in (`Orac.HomeAssistant.SignIn`). The same is
+  true for the sound of a person (`Orac.HomeAssistant.words/3`).
   """
 
   alias Orac.HomeAssistant

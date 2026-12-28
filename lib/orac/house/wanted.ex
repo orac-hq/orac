@@ -3,9 +3,9 @@ defmodule Orac.House.Wanted do
   What a person asked of the lights and the plugs, as far as it is not done yet.
 
   There is one wish for each entity of Home Assistant, and a new one takes the place of the one before. A wish ends when
-  the entity reports that it is so. With no such report after some seconds, a wish for on or off has failed, and the tile
-  says so until the next push. A wish for a level or a colour then just ends, and the light shows again what it says of
-  itself. An entity that goes away has no wish any more.
+  the entity reports that it is so. With no such report after some seconds, a wish for on or off has failed. The tile says so
+  until the next push, or until the thing does it after all. A wish for a level or a colour then just ends, and the light
+  shows again what it says of itself. An entity that goes away has no wish any more.
 
   A push on a group brings a wish for each thing in it. It is on its way until each of them is done or has failed, and it
   has failed only when none of them did what it wanted.

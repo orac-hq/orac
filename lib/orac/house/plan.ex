@@ -7,6 +7,10 @@ defmodule Orac.House.Plan do
   lights, the plugs and the groups, `Orac.House.OnOff` says both. A camera (`Orac.House.Camera`) has a tile and nothing more.
 
   What belongs to the whole house is in a plan of its own, which comes first.
+
+  The files can name a thing that Home Assistant does not have, or not yet. So `all/1` makes the plans from the files alone,
+  and `only/3` keeps in a plan only what is there now. `Orac.House.State` asks for that at each look. A plan does not know
+  what is on, and no push changes it.
   """
 
   alias Orac.Files.{Place, Type}
