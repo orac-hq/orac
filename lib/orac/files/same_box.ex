@@ -18,6 +18,10 @@ defmodule Orac.Files.SameBox do
 
   Music Assistant has no speaker of its own, so there the same name is enough.
 
+  A TV of Sony or Philips with Android inside can come from its maker and from Android TV Remote, each time with a whole remote. Orac
+  takes the one of the maker, because it also knows what is on. A box with Android can have the name of the TV, so the name proves
+  nothing here.
+
   While a thing is in no area, less is sure, and `twice?/3` says what counts.
   """
 
@@ -26,6 +30,9 @@ defmodule Orac.Files.SameBox do
 
   # What brings a thing that can be there from its maker too. Of these, the first one has the most to offer.
   @again ~w(smartthings homekit_controller cast dlna_dmr music_assistant)
+
+  # The integrations of makers whose TVs can come from Android TV Remote too.
+  @with_android ~w(braviatv philips_js)
 
   @speakers ~w(speaker receiver)
 
@@ -39,12 +46,11 @@ defmodule Orac.Files.SameBox do
   def better(%{name: nil}, _others, _area), do: nil
 
   def better(thing, others, area) do
-    rank = rank(thing)
     there = for other <- others, other.area == thing.area and player?(other), do: other
 
     found =
       for other <- there,
-          rank(other) < rank,
+          offers_more?(other, thing),
           same?(thing, other, [area]) or only_tv_of_its_maker?(thing, other, there),
           do: other
 
@@ -93,6 +99,11 @@ defmodule Orac.Files.SameBox do
   defp two_makers?(thing, other),
     do: maker(thing) != maker(other) and "" not in [maker(thing), maker(other)]
 
+  defp offers_more?(other, %{integration: "androidtv_remote"} = thing),
+    do: other.integration in @with_android and player?(thing)
+
+  defp offers_more?(other, thing), do: rank(other) < rank(thing)
+
   # Google Cast says of a speaker that it is one. So a speaker is never a TV that is there twice.
   defp rank(%{integration: "cast", class: class}) when class in @speakers, do: 0
 
@@ -110,6 +121,9 @@ defmodule Orac.Files.SameBox do
     do: same_name?(thing, other)
 
   defp same?(%{integration: "cast"}, %{class: class}, _areas) when class in @speakers, do: false
+
+  defp same?(%{integration: "androidtv_remote"} = thing, other, _areas),
+    do: same_model?(thing, other)
 
   defp same?(thing, other, areas) do
     same_model?(thing, other) or
@@ -143,7 +157,11 @@ defmodule Orac.Files.SameBox do
   defp tv?(%{class: class, integration: integration}),
     do: class == "tv" or (integration == "cast" and class not in @speakers)
 
-  # The first word of it, because one integration says Samsung, and another one Samsung Electronics.
-  defp maker(%{maker: maker}), do: (maker || "") |> Word.slug() |> String.split("-") |> hd()
+  # The first word of it, because one integration says Samsung, and another one Samsung Electronics. TPV makes the TVs of Philips, and
+  # Android says so.
+  defp maker(%{maker: maker}) do
+    with "tpv" <- (maker || "") |> Word.slug() |> String.split("-") |> hd(), do: "philips"
+  end
+
   defp of_google?(thing), do: maker(thing) == "google"
 end

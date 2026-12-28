@@ -113,7 +113,7 @@ Orac deletes a file that it wrote, and that nobody has changed, in these cases o
 - You remove its area there. The `.room` file of that room goes too.
 - You name the thing in a file of your own in the same room, eg in one file for all bulbs of a chandelier.
 - You give the area another folder, with a `.room` file of your own in it. The old `.room` file then goes.
-- Home Assistant has the thing twice, and the one with more keys has a file too.
+- Home Assistant has the thing twice, and the one that can do more has a file too. The file stays when you have hidden that one, or when a line of yours needs it.
 
 A thing that is only missing for a while keeps its file.
 
@@ -507,9 +507,9 @@ inputs:
 
 When the TV has been on once, Orac knows its names. If one in your files is not among them, a message says which ones there are. On live TV, its Skip keys change the channel.
 
-**A TV or a speaker can be in Home Assistant twice,** eg through `Android TV Remote` and `Google Cast`, or through `Sonos` and `Music Assistant`. Orac writes one file for the two when they are in one area and it sees that they are the same, eg by the model or the name. That file is for the one with more keys. Two cases need your help:
+**A TV or a speaker can be in Home Assistant twice,** eg through `Android TV Remote` and `Google Cast`, or through `Sonos` and `Music Assistant`. Orac writes one file for the two when they are in one area and it sees that they are the same, eg by the model or the name. That file is for the one that can do more. For a TV of Sony or Philips, that is the one of its maker. Two cases need your help:
 
-- **The room still has it twice.** Write `show: no` into the file of the one with fewer keys.
+- **The room still has it twice.** Write `show: no` into the file of the one that can do less.
 - **Something is missing,** because Orac takes it for another thing. Give one of the two a new name in Home Assistant. If that does not help, put a file for the missing one into the folder.
 
 A TV, a player or a box behind a hub has every key that its type can have, apart from `HDMI` and `Play or pause`. One that Home Assistant reaches has only the keys in the file of its type, and as a rule On, Off and the volume. So a `samsung-tv` has one key `HDMI`, and none for each socket. A `tv` has no arrows and no inputs. To add them, write the commands of its integration below `keys` and `inputs`, as in the file of `samsung-tv`.

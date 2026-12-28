@@ -13,8 +13,8 @@ defmodule Orac.Files.Follow do
   Orac changes and deletes only files that it wrote itself, and that nobody has changed since. It writes the new entity ID of
   a thing and the new name of an area into them, and the better one of a TV that is there twice. One goes away when somebody
   hides, disables or removes its thing in Home Assistant, or removes its area there. It also goes when a person names the
-  thing in another file of the room, or when the better one of two has a file already. And the file of a room goes when a
-  person gives its area another folder. What is only missing there costs no file.
+  thing in another file of the room, or when the better one of two has a file already, and nobody misses the other one. And the
+  file of a room goes when a person gives its area another folder. What is only missing there costs no file.
 
   All of this is a list of steps. Nothing here reads or writes the disk.
 
@@ -32,6 +32,7 @@ defmodule Orac.Files.Follow do
     FirstFile,
     Folder,
     Memory,
+    Mistake,
     SameBox,
     Source,
     Standard,
@@ -504,10 +505,10 @@ defmodule Orac.Files.Follow do
           own?(file, about),
           thing <- source |> things(about) |> Enum.take(1),
           better = better_one(thing, there, about),
-          do: {path, source, better}
+          do: {path, source, thing, better}
 
     {steps, _files} =
-      for {path, source, better} <- found, reduce: {[], files} do
+      for {path, source, thing, better} <- found, reduce: {[], files} do
         {steps, files} ->
           mark = Folder.mark(source.text)
           others = files |> Map.delete(path) |> entities_in(about) |> boxes(about)
@@ -517,10 +518,50 @@ defmodule Orac.Files.Follow do
               do: {:delete, path, mark},
               else: {:change, path, first_text(better, types(files), about), mark}
 
-          {steps ++ [step], Step.files(step, files)}
+          later = Step.files(step, files)
+
+          if missed?({thing, files}, {better, later}, about),
+            do: {steps, files},
+            else: {steps ++ [step], later}
       end
 
     steps
+  end
+
+  # Whether a person would miss the old one. They have hidden the better one, or another file needs the old one: with the better one, a
+  # line in it is wrong, or a panel loses a key.
+  defp missed?({old, files}, {better, later}, about) do
+    {seen, keys, wrong} = with_these(files, about)
+    {seen_later, keys_later, wrong_later} = with_these(later, about)
+
+    (box(old) in seen and box(better) not in seen_later) or
+      keys -- keys_later != [] or wrong_later -- wrong != []
+  end
+
+  # What a person sees with these files, the keys that they have named in a panel, and each line that is wrong.
+  defp with_these(files, about) do
+    {houses, mistakes} = Files.read(files)
+    places = for house <- houses, place <- [house | house.rooms], do: place
+    devices = Enum.flat_map(places, & &1.devices)
+
+    seen =
+      for %{show?: true, entities: entities} <- devices,
+          entity <- entities,
+          do: now(entity, about)
+
+    keys = keys_in_panels(devices, Enum.flat_map(places, & &1.activities))
+    {boxes(seen, about), keys, for(one <- mistakes, do: {Mistake.path(one), one.line})}
+  end
+
+  # A panel leaves out a key that its device does not have, and nothing says so. The panel of an activity has the keys of its remote.
+  defp keys_in_panels(devices, activities) do
+    there = for device <- devices, %{key: key} <- device.type.keys, do: {device.id, key}
+
+    for %{id: id, rows: rows, standard: standard} = thing <- devices ++ activities,
+        rows != standard,
+        {:key, key, _word} <- List.flatten(rows),
+        {Map.get(thing, :remote, id), key} in there,
+        do: {id, key}
   end
 
   defp better_one(%{area: area} = thing, others, about) do
@@ -809,10 +850,13 @@ defmodule Orac.Files.Follow do
 
   # The entity ID of each thing that a file names, as Home Assistant has it now.
   defp entities_in(files, about) do
-    for {_path, text} <- files, entity <- Entities.named(text), into: MapSet.new() do
-      (about.things[entity] || %{entity: entity}).entity
-    end
+    for {_path, text} <- files,
+        entity <- Entities.named(text),
+        into: MapSet.new(),
+        do: now(entity, about)
   end
+
+  defp now(entity, about), do: (about.things[entity] || %{entity: entity}).entity
 
   defp boxes(entities, about) do
     for thing <- about.inventory.things,

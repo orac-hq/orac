@@ -280,6 +280,124 @@ defmodule Orac.Files.FollowTest do
       assert with_a_file([%{cast | maker: "Google Inc.", model: "Chromecast"}, box]) == both
     end
 
+    # Their makers and Android TV Remote each bring a whole remote.
+    @bravia thing("media_player.bravia", "Bravia", "loft",
+              class: "tv",
+              integration: "braviatv",
+              maker: "Sony",
+              model: "XR-55A80J"
+            )
+    @bravia_android %{
+      @bravia
+      | id: "bravia with Android",
+        entity: "media_player.bravia_2",
+        name: "Telly",
+        integration: "androidtv_remote",
+        model: "BRAVIA 4K VH2"
+    }
+    @philips %{
+      @bravia
+      | id: "philips",
+        entity: "media_player.philips",
+        name: "TV",
+        integration: "philips_js",
+        maker: "Philips",
+        model: "65OLED855/12"
+    }
+    @philips_android %{
+      @bravia_android
+      | id: "philips with Android",
+        entity: "media_player.philips_2",
+        maker: "TPV",
+        model: "2021/22 Philips UHD Android TV"
+    }
+
+    test "success: a TV of Sony or Philips with Android inside gets one file too" do
+      cast = %{@cast | maker: "Sony", model: "BRAVIA 4K VH2"}
+      assert with_a_file([@bravia_android, @bravia]) == [@bravia.entity]
+      assert with_a_file([cast, @bravia_android, @bravia]) == [@bravia.entity]
+      assert with_a_file([@philips_android, @philips]) == [@philips.entity]
+      cast = %{cast | maker: "TPV"}
+      assert with_a_file([cast, @philips_android, @philips]) == [@philips.entity]
+    end
+
+    test "invariant: a box with the name of such a TV is another thing" do
+      box = %{@bravia_android | name: "Bravia", maker: "Xiaomi", model: "MIBOX4"}
+      assert with_a_file([box, @bravia]) == [@bravia.entity, box.entity]
+      assert with_a_file([%{box | name: "TV"}, @philips]) == [box.entity, @philips.entity]
+    end
+
+    test "invariant: with two of them in one room, nobody knows which one it is" do
+      second = %{@bravia_android | id: "second", entity: "media_player.bravia_3", name: "Second"}
+      three = [@bravia, @bravia_android, second]
+      assert with_a_file(three) == Enum.map(three, & &1.entity)
+    end
+
+    @bravia_file "type: sony-tv\nentity: media_player.bravia\n"
+    @bravia_android_file "type: android-tv\nentity: media_player.bravia_2\n"
+
+    # First Home Assistant does not know the maker of the second one, and so Orac writes a file for each.
+    @apart_then_one [
+      inventory(@loft, [@bravia, %{@bravia_android | maker: nil}]),
+      inventory(@loft, [@bravia, @bravia_android])
+    ]
+
+    test "success: of two files, the lesser one goes, but not while a line needs it" do
+      two = %{
+        "home/loft/bravia.device" => @bravia_file,
+        "home/loft/telly.device" => @bravia_android_file
+      }
+
+      film = %{"home/loft/activities/film.activity" => "remote: telly\n"}
+      assert files_after(Enum.take(@apart_then_one, 1)) == two
+      assert files_after(@apart_then_one) == Map.delete(two, "home/loft/telly.device")
+      assert files_after(film, @apart_then_one) == Map.merge(two, film)
+    end
+
+    test "invariant: when a person has hidden the better one, the file of the other one stays" do
+      in_a_hidden_room = %{
+        "home/loft/loft.room" => "area: Loft\n",
+        "home/attic/attic.room" => "show: no\n",
+        "home/attic/bravia.device" => @bravia_file
+      }
+
+      for files <- [
+            %{"home/loft/bravia.device" => @bravia_file <> "show: no\n"},
+            in_a_hidden_room
+          ],
+          do:
+            assert(
+              files_after(files, @apart_then_one) ==
+                Map.put(files, "home/loft/telly.device", @bravia_android_file)
+            )
+    end
+
+    test "success: a file gets the better one, but not when a panel has a key that gets lost" do
+      android = "type: android-tv\nentity: media_player.philips_2\n"
+      philips = "type: philips-tv\nentity: media_player.philips\n"
+      both = inventory(@loft, [@philips, @philips_android])
+      changes = [inventory(@loft, [@philips_android]), both]
+      info = %{"home/loft/telly.orac" => "Info\n"}
+      last = %{"home/loft/telly.orac" => "Last channel\n"}
+
+      in_an_activity = %{
+        "home/loft/activities/news.activity" => "remote: telly\n",
+        "home/loft/activities/news.orac" => "Last channel\n"
+      }
+
+      assert files_after(info, changes) == Map.put(info, "home/loft/telly.device", philips)
+
+      for files <- [last, in_an_activity],
+          do:
+            assert(
+              files_after(files, changes) ==
+                Map.merge(files, %{
+                  "home/loft/telly.device" => android,
+                  "home/loft/tv.device" => philips
+                })
+            )
+    end
+
     test "invariant: a lamp with the name of a TV is another thing" do
       lamp = thing("light.tcl", "TCL TV", "loft", integration: "smartthings", maker: "TCL")
       assert with_a_file([lamp, @tcl]) == [lamp.entity, @tcl.entity]
