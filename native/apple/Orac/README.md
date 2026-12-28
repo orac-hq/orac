@@ -72,7 +72,7 @@ Siri is Apple's, and it is not a part of this app. The page `Siri` in the Settin
 
 ### A shortcut of your own
 
-Siri AI takes a shortcut by the name that you give to it, and that sentence needs no "Orac". We have tried this on an iPhone, with an activity. These are the steps on iOS 27:
+Siri AI takes a shortcut by the name that you give to it, and that sentence needs no "Orac". We have tried this on an iPhone, with an activity. These are the steps on iOS 27. On iOS 26, the first two are different: push the plus at the top right, and then `Search Actions`. Write "Orac", and push `Start`.
 
 1. Open Apple's app `Shortcuts`, and push `New Shortcut`. If it is not there, push `All Shortcuts` first.
 2. Push `Edit` at the top right, and then `Search`. Write "Orac", and push `Start`.
