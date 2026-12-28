@@ -89,17 +89,21 @@ struct Keyring {
   }
 
   /// There is no answer when nobody is there, and also when the house says No. But a house
-  /// that says No is not silent. And who stops the question does not know if the house is
-  /// there.
+  /// that says No is not silent.
   func ask<Answer>(_ house: House, _ question: () async throws -> Answer?) async -> Answer? {
     do {
       let answer = try await question()
       memory.removeObject(forKey: Self.silence(house.id))
       return answer
     } catch {
-      if !Task.isCancelled { memory.set(Date.now, forKey: Self.silence(house.id)) }
+      noteSilence(of: house)
       return nil
     }
+  }
+
+  /// Who stops the question does not know if the house is there.
+  private func noteSilence(of house: House) {
+    if !Task.isCancelled { memory.set(Date.now, forKey: Self.silence(house.id)) }
   }
 
   /// The room that a person has chosen for the menu bar of their Mac.
@@ -145,7 +149,7 @@ struct Keyring {
     if !isInSight, let silent, silent > .now - 5 { return nil }
     let line = isInSight ? Door.quick : Door.calm
     guard let there = await Door.look(for: house.id, at: house.address, by: line) else {
-      memory.set(Date.now, forKey: Self.silence(house.id))
+      noteSilence(of: house)
       return nil
     }
     remember(there.rooms.flatMap(\.keys).map(\.key), of: house.id)

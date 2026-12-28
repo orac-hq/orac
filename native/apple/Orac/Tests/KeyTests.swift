@@ -230,6 +230,21 @@ final class KeyTests: MadeUpHouseTests {
     XCTAssertEqual(now.state, .on)
   }
 
+  /// Eg when a person closes the panel of the menu bar before the answer is there.
+  func testAQuestionThatSomebodyStopsMakesNoSilence() async throws {
+    let orac = try await opened("home")
+    let lights = try await key("Lights")
+    orac.answer("/app/house", .nothing)
+    let asked = orac.asked
+    let look = Task { await ring.now(lights) }
+    try await until("the house has the question") { orac.asked != asked }
+    look.cancel()
+    _ = await look.value
+    orac.answer("/app/house", .house("home", rooms: "[\(Self.kitchen)]"))
+    let now = await ring.now(lights)
+    XCTAssertEqual(now.state, .on)
+  }
+
   /// A type that a person has made has no picture of its own.
   func testAKeyHasThePictureOfWhatItIs() async throws {
     try await opened("home")
