@@ -7,7 +7,8 @@ defmodule Orac.Files.Activity do
     eg because the file of that device has a mistake.
   - `input`: the key that switches the TV to an activity of a hub.
   - `start` and `stop`: its steps, in their order. Beside a hub, they are for what that hub does not reach, eg a lamp. With no
-    hub, and with no step for a TV, a player or a speaker, Orac starts the device in `remote` in the way that it knows.
+    hub, and with no step for a TV, a player or a speaker, Orac starts the device in `remote` in the way that it knows. With
+    `step_lost?`, there is a line under `start:` that gives no step yet, eg because it has a typo.
   - `before_off`: the key of that device that goes out before the hub turns the activity off.
   - `rows`: the rows of its panel. The standard one is the whole remote.
   - `beside_a_player?`: whether it is the one that a TV brings by itself in a room that has a player too. The room has it only
@@ -34,6 +35,7 @@ defmodule Orac.Files.Activity do
     remote_lost?: false,
     input: nil,
     start: [],
+    step_lost?: false,
     stop: [],
     before_off: nil,
     rows: @standard,
@@ -56,6 +58,7 @@ defmodule Orac.Files.Activity do
           remote_lost?: boolean(),
           input: Key.t() | String.t() | nil,
           start: [step()],
+          step_lost?: boolean(),
           stop: [step()],
           before_off: Key.t() | String.t() | nil,
           rows: [[Panel.draft()]],
@@ -79,6 +82,7 @@ defmodule Orac.Files.Activity do
     with {:ok, hub, no_hub} <- Entities.hub(fields, known),
          :ok <- does_something(fields, source.folder) do
       start = steps(fields[:start], hub, things, source.folder)
+      step_lost? = not Enum.all?(start, &match?({_line, {:ok, _step, _thing, _text}}, &1))
       starts? = hub != nil or Enum.any?(start, &plays_perhaps?/1)
       runs? = starts? or is_map_key(fields, :remote)
       stop = fields[:stop] |> steps(hub, things, source.folder) |> only_after_a_start(runs?)
@@ -98,6 +102,7 @@ defmodule Orac.Files.Activity do
         remote_lost?: remote == :lost,
         input: input,
         start: start,
+        step_lost?: step_lost?,
         stop: stop,
         before_off: before_off
       }

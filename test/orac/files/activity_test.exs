@@ -126,6 +126,25 @@ defmodule Orac.Files.ActivityTest do
       end
     end
 
+    # The shed has no Off only because of the typo. Who took out the steps below stop: then would lose right lines.
+    for {text, line, says} <- [
+          {"remote: tvv\nstop:\n  - loft/tv: Off", 1, "there is no tvv here"},
+          {"start:\n  - lofft/tv: On\nstop:\n  - loft/tv: Off", 2, "there is no lofft/tv here"},
+          {"start:\n  - loft/tv: Onn\nstop:\n  - loft/tv: Off", 2, "a samsung-tv has no Onn"}
+        ] do
+      test "failure: beside a typo, a person reads nothing of a room with no Off: #{inspect(text)}" do
+        assert [{unquote(line), said}] = says("home/shed", unquote(text))
+        assert String.starts_with?(said, unquote(says))
+      end
+    end
+
+    test "failure: so it is with a typo in another activity of that room" do
+      right = "start:\n  - loft/tv: On\nstop:\n  - loft/tv: Off"
+      typo = %{"home/shed/activities/watch-tv.activity" => "remote: tvv\n"}
+      assert [%{file: file, line: 1}] = read("home/shed", right, typo).mistakes
+      assert Path.basename(file) == "watch-tv.activity"
+    end
+
     # The other steps still count.
     test "failure: a step with a mistake is out, and the others work" do
       text = "start:\n  - lamp: On\n  - shed: On\n  - pump: Off\n"

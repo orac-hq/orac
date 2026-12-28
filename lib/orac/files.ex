@@ -269,7 +269,7 @@ defmodule Orac.Files do
   # mistake, a person first reads about that one.
   defp no_off(read, houses, things) do
     rooms = for house <- houses, room <- house.rooms, do: room
-    lost = for %{lost?: true, folder: folder} <- things, do: folder
+    lost = for thing <- things, mistake_in?(thing), do: thing.folder
     whole = Enum.reject(rooms, &(&1.id in lost))
     devices = for %Device{} = device <- things, do: device
 
@@ -279,6 +279,10 @@ defmodule Orac.Files do
             never_ends(fields[:stop], source, whole),
         do: {source, wrong}
   end
+
+  # The Off of a room comes from what its activities start. With a typo in one of these lines, nobody knows yet what that is.
+  defp mistake_in?(%Activity{} = activity), do: activity.remote_lost? or activity.step_lost?
+  defp mistake_in?(thing), do: match?(%{lost?: true}, thing)
 
   # What `no_off/3` says of a line is enough: for a step with a room, it also says how to turn the lights there off.
   defp same_line?({source, {line, _said}}, others),
