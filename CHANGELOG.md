@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.1.1] - unreleased
+## [0.1.1] - 2026-12-28
 
 - One push on the name of a room opens the list of your rooms, so you can go straight from one room to another. The arrow before the name goes back.
 - On an upright iPad, a tile that is on shows its whole name, eg `Watch Apple TV`.
