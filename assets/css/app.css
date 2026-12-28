@@ -89,9 +89,10 @@
   }
 }
 
-/* Most gaps in the connection are short. After this time, the page says that the connection is down. The native app has the
-   same time (`Pages.Patience`). */
+/* Most gaps in the connection are short. After the first time, the page says that it is coming back, and after the second one,
+   that the connection is down. The native app has the same two times (`Pages.Patience`). */
 :root {
+  --until-reconnecting: 300ms;
   --until-down: 3s;
 }
 
@@ -2116,7 +2117,7 @@ body {
     text-wrap: balance;
   }
 
-  /* Of two lines, the second one takes the place of the first after this time. */
+  /* Of two lines, the first one waits for a moment, and after some seconds the second one takes its place. */
   .in-turn {
     display: grid;
 
@@ -2125,7 +2126,9 @@ body {
     }
 
     & > :first-child:not(:last-child) {
-      animation: not-shown 1s var(--until-down) forwards;
+      animation:
+        not-shown var(--until-reconnecting),
+        not-shown 1s var(--until-down) forwards;
     }
 
     & > :nth-child(2) {

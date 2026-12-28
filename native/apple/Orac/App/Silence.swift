@@ -14,7 +14,7 @@ enum Silence: Equatable {
     case closed
   }
 
-  /// Nothing yet. Most pages come in a moment.
+  /// Nothing yet. Most pages come in a moment, and most gaps are over in one.
   case nothing
   /// The first start. Most houses answer in a moment.
   case starting

@@ -28,8 +28,8 @@ class MadeUpWayTests: MadeUpHouseTests {
   ) -> Way {
     let pages = Pages(
       patience: .init(
-        beforeWords: forPage, beforeDown: beforeDown, forAnswer: .seconds(10),
-        afterNo: .milliseconds(100)),
+        beforeWords: forPage, beforeReconnecting: .milliseconds(20), beforeDown: beforeDown,
+        forAnswer: .seconds(10), afterNo: .milliseconds(100)),
       talk: Talk(ear: ear, memory: memory), line: line, store: stores.of
     ) { _ in }
     let way = Way(

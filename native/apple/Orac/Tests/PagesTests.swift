@@ -20,8 +20,8 @@ final class PagesTests: XCTestCase {
     beforeWords: Duration = .milliseconds(200), forAnswer: Duration = .seconds(1)
   ) -> Pages {
     let patience = Pages.Patience(
-      beforeWords: beforeWords, beforeDown: .milliseconds(200), forAnswer: forAnswer,
-      afterNo: .milliseconds(50))
+      beforeWords: beforeWords, beforeReconnecting: .milliseconds(50),
+      beforeDown: .milliseconds(250), forAnswer: forAnswer, afterNo: .milliseconds(50))
     return Pages(patience: patience, talk: talk, store: stores.of) { [weak self] in
       self?.opened.append($0)
     }
@@ -74,7 +74,8 @@ final class PagesTests: XCTestCase {
     pages.open(Address(typed: try await start(orac)))
     try await until("the connection is down") { pages.stage == .down }
     pages.wake()
-    XCTAssertEqual(pages.stage, .reconnecting)
+    XCTAssertEqual(pages.stage, .away)
+    try await until("the app is reconnecting") { pages.stage == .reconnecting }
     try await until("the connection is down again") { pages.stage == .down }
   }
 
@@ -131,10 +132,19 @@ final class PagesTests: XCTestCase {
     try await pages.view.evaluateJavaScript("say('lost'); null")
     XCTAssertEqual(pages.stage, .down, "A page says it once more, and that is no new loss.")
     pages.wake()
-    XCTAssertEqual(pages.stage, .reconnecting)
+    XCTAssertTrue(pages.stage.isSilent)
     try await pages.view.evaluateJavaScript("say('ready'); null")
     try await until("the page is there") { pages.stage == .open }
     XCTAssertEqual(orac.pages, ["/"])
+  }
+
+  func testAShortGapIsOverBeforeTheAppSaysAWord() async throws {
+    let pages = try await open(MadeUpOrac())
+    var stages: [Pages.Stage] = []
+    pages.changed = { [unowned pages] in stages.append(pages.stage) }
+    try await pages.view.evaluateJavaScript("say('lost'); say('ready'); null")
+    try await until("the page is back") { stages.last == .open }
+    XCTAssertEqual(stages, [.away, .open])
   }
 
   func testAPageSaysWhichHouseItIsOf() async throws {

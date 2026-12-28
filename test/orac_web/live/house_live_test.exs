@@ -2601,7 +2601,16 @@ defmodule OracWeb.HouseLiveTest do
       assert has_element?(page, "#panel")
     end
 
-    # A browser shows the second line three seconds after the first (`.in-turn` in assets/css/app.css).
+    # The browser shows each line at its time (`.in-turn` in assets/css/app.css).
+    test "success: a short gap is over before the page says a word" do
+      css = File.read!("assets/css/app.css")
+      assert css =~ "--until-reconnecting: 300ms;"
+
+      first_line = ~r/\.in-turn \{.*?:first-child:not\(:last-child\) \{([^}]*)\}/s
+      assert [_all, rule] = Regex.run(first_line, css)
+      assert rule =~ "not-shown var(--until-reconnecting),"
+    end
+
     test "failure: a page that loses the app says first that it is coming back", %{
       conn: conn,
       test: test

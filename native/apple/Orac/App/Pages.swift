@@ -24,19 +24,24 @@ final class Pages: NSObject {
     /// The app has asked for the page a moment ago.
     case opening
     case open
-    /// The house is silent. The app asks it again and again.
+    /// The house has just gone silent. The app asks it again and again, and most gaps are
+    /// over before a person can read a word.
+    case away
+    /// It is still silent, and the app says so.
     case reconnecting
     /// The house is silent for longer. The app still goes on asking.
     case down
 
-    var isSilent: Bool { self == .reconnecting || self == .down }
+    var isSilent: Bool { [.away, .reconnecting, .down].contains(self) }
   }
 
   struct Patience {
     /// A page that comes within this time needs no words. One that has begun to
     /// come gets the same time once more.
     var beforeWords = Duration.seconds(1)
-    /// How long the app is only reconnecting. After it, the connection is down.
+    /// How long a house is silent before the app says that it is reconnecting.
+    var beforeReconnecting = Duration.milliseconds(300)
+    /// How long a house is silent before the connection is down.
     var beforeDown = Duration.seconds(3)
     /// After this, it asks again for a page that does not come. A page that has
     /// begun to come gets the same time once more.
@@ -160,11 +165,11 @@ final class Pages: NSObject {
     }
   }
 
-  /// A person looks at the app again. So it asks a silent house at once, and
-  /// says from the start that it is reconnecting.
+  /// A person looks at the app again. So it asks a silent house at once, and its
+  /// words begin from the start.
   func wake() {
     guard stage.isSilent else { return }
-    move(to: .reconnecting)
+    move(to: .away)
     if asking != nil { ask() }
   }
 
@@ -246,7 +251,7 @@ final class Pages: NSObject {
   }
 
   private func silent() {
-    if !stage.isSilent { move(to: .reconnecting) }
+    if !stage.isSilent { move(to: .away) }
   }
 
   private func move(to stage: Stage) {
@@ -255,13 +260,19 @@ final class Pages: NSObject {
     waiting?.cancel()
     switch stage {
     case .opening: waitForPage()
+    case .away:
+      wait(patience.beforeReconnecting) {
+        $0.stage = .reconnecting
+        $0.wait($0.patience.beforeDown - $0.patience.beforeReconnecting) { $0.stage = .down }
+      }
     case .reconnecting: wait(patience.beforeDown) { $0.stage = .down }
     case .nowhere, .open, .down: break
     }
     changed()
   }
 
-  private func waitForPage() { wait(patience.beforeWords) { $0.silent() } }
+  /// A person has waited long enough by then to read a word at once.
+  private func waitForPage() { wait(patience.beforeWords) { $0.move(to: .reconnecting) } }
 
   private func wait(_ time: Duration, then act: @escaping @MainActor (Pages) -> Void) {
     waiting?.cancel()
@@ -286,7 +297,7 @@ final class Pages: NSObject {
       if mustClose { closeChat() }
       tellWhatItTakes()
       talk.learn()
-    case .lost: if stage == .open { move(to: .reconnecting) }
+    case .lost: if stage == .open { move(to: .away) }
     case .tick:
       #if os(iOS)
         hand?.impactOccurred()

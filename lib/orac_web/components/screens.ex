@@ -1325,8 +1325,8 @@ defmodule OracWeb.Screens do
     """
   end
 
-  # The page has lost the app, or the app has lost the house. Most such gaps are short, so the second line comes only after
-  # a moment (`.in-turn` in assets/css/app.css).
+  # The page has lost the app, or the app has lost the house. Most such gaps are short, so the first line comes after a moment,
+  # and the second one after some seconds (`.in-turn` in assets/css/app.css).
   #
   # A name can be anything, eg "The Den" or "Emma's Room". So a sentence puts nothing in front of it. The name of a thing can
   # also be a plural, eg "Lights". It is at the top of the page, so the lines about a thing leave it out.

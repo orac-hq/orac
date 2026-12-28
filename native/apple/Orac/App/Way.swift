@@ -303,10 +303,11 @@ extension Way {
     case .opening:
       if house == nil { return .which(search) }
       return houses.all.isEmpty ? start : .nothing
-    case .reconnecting:
+    case .away, .reconnecting:
       guard let house else { return .which(.noAnswer) }
       // Before the first page of a house, nothing was ever connected.
-      return hasOpened(house) ? .reconnecting : start
+      guard hasOpened(house) else { return start }
+      return pages.stage == .away ? .nothing : .reconnecting
     case .down: return house == nil ? .which(.noAnswer) : .down
     }
   }

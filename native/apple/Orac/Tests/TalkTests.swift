@@ -184,7 +184,7 @@ final class TalkTests: XCTestCase {
     let pages = try await open()
     try await openChat(in: pages)
     try await run("say('lost')", in: pages)
-    try await until("the page has lost Orac") { pages.stage == .reconnecting }
+    try await until("the page has lost Orac") { pages.stage.isSilent }
     memory.set(false, forKey: Talk.yes)
     try await until("the phone has stopped") { !ear.isListening }
     XCTAssertEqual(pages.view.url?.path(), "/chat")

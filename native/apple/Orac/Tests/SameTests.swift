@@ -26,8 +26,10 @@ final class SameTests: XCTestCase {
   func testTheAppSaysWhatAPageSaysWhenItHasLostOrac() throws {
     let lines = [Silence.reconnecting, .down].map { "\"\($0.words)\"" }.joined(separator: ", ")
     XCTAssertTrue(try text("lib/orac_web/components/screens.ex").contains("[\(lines)]"), lines)
-    let seconds = Pages.Patience().beforeDown.components.seconds
-    XCTAssertTrue(try text("assets/css/app.css").contains("--until-down: \(seconds)s;"))
+    let (style, patience) = (try text("assets/css/app.css"), Pages.Patience())
+    let moment = Int(patience.beforeReconnecting / .milliseconds(1))
+    XCTAssertTrue(style.contains("--until-reconnecting: \(moment)ms;"))
+    XCTAssertTrue(style.contains("--until-down: \(patience.beforeDown.components.seconds)s;"))
   }
 
   /// A page has the role of an alert only for the second line.

@@ -43,12 +43,13 @@ final class WayTests: MadeUpWayTests {
 
   func testAPersonWhoComesBackReadsThatTheAppIsReconnecting() async throws {
     houses.opened(try await gone("home"))
-    let way = way()
+    let way = way(beforeDown: .milliseconds(300))
     way.wake()
     try await until("the connection is down") { way.silence == .down }
     way.sleep()
     way.wake()
-    XCTAssertEqual(way.silence, .reconnecting)
+    XCTAssertEqual(way.silence, .nothing, "Most gaps are over before a person can read a word.")
+    try await until("the app is reconnecting") { way.silence == .reconnecting }
   }
 
   func testAHouseThatAnswersAtItsOldAddressStaysThere() async throws {
