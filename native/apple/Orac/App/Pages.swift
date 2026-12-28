@@ -52,7 +52,9 @@ final class Pages: NSObject {
   static let smallest = CGSize(width: 320, height: 375)
 
   private(set) var stage = Stage.nowhere
-  private(set) var address: Address?
+  /// Where the house is. It is `nil` while no house has answered at an address that a
+  /// person has typed.
+  var address: Address? { id == nil ? nil : places.first }
   /// The house that the page is of, as the page itself says it. It counts only
   /// while the page is open.
   private(set) var house: House?
@@ -68,6 +70,8 @@ final class Pages: NSObject {
   /// The house that has to answer at the address. Nobody knows it yet when a person
   /// has typed the address.
   @ObservationIgnored private var id: House.ID?
+  /// Its address, or all that a person can mean with the one that they have typed.
+  @ObservationIgnored private var places: [Address] = []
 
   /// Hears of each new stage, and of each page that is there.
   @ObservationIgnored var changed: () -> Void = {}
@@ -118,9 +122,14 @@ final class Pages: NSObject {
   /// Shows the pages of this house. Without an address, nothing can answer. When a
   /// person has typed the address, the house that answers there counts.
   func open(_ address: Address?, of house: House.ID? = nil) {
+    open(oneOf: [address].compactMap { $0 }, of: house)
+  }
+
+  /// A person can mean more than one address with what they type (`Address.all`).
+  func open(oneOf places: [Address], of house: House.ID? = nil) {
     belong(to: house)
-    self.address = address
-    last = address?.url
+    self.places = places
+    last = places.first?.url
     move(to: .opening)
     ask()
   }
@@ -129,7 +138,7 @@ final class Pages: NSObject {
   func close() {
     askNoMore()
     belong(to: nil)
-    (address, last, asked) = (nil, nil, nil)
+    (places, last, asked) = ([], nil, nil)
     move(to: .nowhere)
   }
 
@@ -205,16 +214,17 @@ final class Pages: NSObject {
 
   /// Asks for the page until it says that it is there.
   private func ask() {
-    guard let address, let last else { return silent() }
+    guard let last else { return silent() }
     ask(after: patience.forAnswer)
     if id != nil {
       asked = view.load(URLRequest(url: last))
     } else {
-      Task {
-        let there = await Door.look(at: address, by: line)
-        guard id == nil, address == self.address else { return }
-        guard let there else { return askLater() }
-        belong(to: there.house.id)
+      Task { [places] in
+        let there = await Door.look(at: places, by: line)
+        guard id == nil, places == self.places else { return }
+        guard let house = there?.house else { return askLater() }
+        belong(to: house.id)
+        (self.places, self.last) = ([house.address], house.address.url)
         ask()
       }
     }

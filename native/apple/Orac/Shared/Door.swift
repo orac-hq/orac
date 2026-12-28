@@ -63,6 +63,15 @@ enum Door {
     return Sight(house: House(about: about, address: address), rooms: rooms)
   }
 
+  /// What the house says of itself that is at one of these addresses. All of them hear the
+  /// question at the same time. When more than one answers, the first on the list counts.
+  static func look(at addresses: [Address], by line: URLSession) async -> Sight? {
+    let questions = addresses.map { address in Task { await look(at: address, by: line) } }
+    defer { for question in questions { question.cancel() } }
+    for question in questions { if let sight = await question.value { return sight } }
+    return nil
+  }
+
   /// Without a turn, a push does what a push on the tile does. `nil` says that Orac does
   /// not take it, eg because the file of the thing is gone. It throws when nobody
   /// answers.

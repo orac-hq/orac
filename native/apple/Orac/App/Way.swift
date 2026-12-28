@@ -142,7 +142,7 @@ final class Way {
   func open(typed: String) {
     (isChoosing, isArriving) = (false, false)
     house = nil
-    pages.open(Address(typed: typed))
+    pages.open(oneOf: Address.all(typed: typed))
   }
 
   /// A push outside the pages needs a yes first, eg on the Lock Screen. So its

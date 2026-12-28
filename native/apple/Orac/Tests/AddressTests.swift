@@ -22,6 +22,27 @@ final class AddressTests: XCTestCase {
     for (typed, url) in typed { XCTAssertEqual(Address(typed: typed)?.url.absoluteString, url) }
   }
 
+  func testAPublicNameCanAlsoBeBehindHttps() {
+    let typed = [
+      "orac.example": ["https://orac.example/", "http://orac.example:4650/"],
+      " orac.example:8443 ": ["https://orac.example:8443/", "http://orac.example:8443/"],
+    ]
+    for (typed, urls) in typed { XCTAssertEqual(all(typed), urls) }
+    for (typed, url) in [
+      // At home, Orac has no https.
+      "orac": "http://orac:4650/", "orac.local": "http://orac.local:4650/",
+      "192.168.77.5": "http://192.168.77.5:4650/",
+      // And a whole address counts as it is.
+      "http://orac.example": "http://orac.example/",
+      "https://orac.example": "https://orac.example/",
+    ] { XCTAssertEqual(all(typed), [url]) }
+    XCTAssertEqual(all("my house"), [])
+  }
+
+  private func all(_ typed: String) -> [String] {
+    Address.all(typed: typed).map(\.url.absoluteString)
+  }
+
   func testAllElseIsNoAddress() {
     for typed in ["", " ", "my house", "http://", "file:///etc", "orac://orac.example", "a:b"] {
       XCTAssertNil(Address(typed: typed), typed)

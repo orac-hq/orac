@@ -24,13 +24,13 @@ class MadeUpWayTests: MadeUpHouseTests {
     to places: Place..., beforeWords: Duration = .seconds(60), beforeField: Duration = .seconds(60),
     toSettle: Duration = .milliseconds(100), betweenRounds: Duration = .milliseconds(100),
     toArrive: Duration = .seconds(60), forPage: Duration = .milliseconds(100),
-    beforeDown: Duration = .milliseconds(100)
+    beforeDown: Duration = .milliseconds(100), line: URLSession = Door.calm
   ) -> Way {
     let pages = Pages(
       patience: .init(
         beforeWords: forPage, beforeDown: beforeDown, forAnswer: .seconds(10),
         afterNo: .milliseconds(100)),
-      talk: Talk(ear: ear, memory: memory), store: stores.of
+      talk: Talk(ear: ear, memory: memory), line: line, store: stores.of
     ) { _ in }
     let way = Way(
       pages: pages, houses: houses, questions: questions, nearby: nearby, ports: places.map(\.port),

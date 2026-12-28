@@ -46,6 +46,16 @@ struct Address: Codable, Hashable {
     self.url = url
   }
 
+  /// All that a person can mean who types this. At a public name, Orac is at its own port,
+  /// or a server with https stands in front of it. Https comes first, because nobody on the
+  /// way can read or change what goes over it.
+  static func all(typed: String) -> [Address] {
+    guard let one = Address(typed: typed) else { return [] }
+    if one.isAtHome || typed.contains("://") { return [one] }
+    let secure = Address(typed: "https://" + typed.trimmingCharacters(in: .whitespacesAndNewlines))
+    return [secure, one].compactMap { $0 }
+  }
+
   /// Can only a home network have this name or number? Orac has the same rules
   /// (`OracWeb.AtHome`).
   var isAtHome: Bool {
