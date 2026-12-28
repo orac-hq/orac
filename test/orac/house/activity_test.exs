@@ -536,6 +536,44 @@ defmodule Orac.House.ActivityTest do
     end
   end
 
+  # `Orac.Chat.Call` says who asks before that.
+  describe "something in it that gets hot" do
+    @heater %{"home/The Loft/heater.device" => "type: heater\nentity: switch.loft_heater"}
+
+    defp with_heater(text), do: Map.merge(film_night(text), @heater)
+
+    test "success: its tile says so while a push turns that on" do
+      loft = plan(with_heater(@plays <> "  - heater: On\n"), @loft)
+
+      for {says, heats?} <- [{"off", true}, {"on", false}, {"unavailable", false}] do
+        state = heard(%{"switch.loft_heater" => says})
+        assert {says, tile(state, loft, @film_night).heats?} == {says, heats?}
+      end
+    end
+
+    test "success: a step that turns it off is none of these" do
+      loft = plan(with_heater(@plays <> "  - heater: Off\n"), @loft)
+
+      for says <- ["on", "off"] do
+        state = heard(%{"switch.loft_heater" => says})
+        assert {says, tile(state, loft, @film_night).heats?} == {says, false}
+      end
+    end
+
+    test "success: the end of an activity can turn it on too, also from the whole house" do
+      files = with_heater(@plays <> @ends <> "  - heater: On\n")
+      loft = plan(files, @loft)
+      home = plan(Map.merge(files, good_night(["The Loft: Off"])), "home")
+      state = heard(%{"switch.loft_heater" => "off"})
+      assert %{heats?: false} = tile(state, loft, @loft <> "/off")
+
+      {_actions, state} = push(state, loft, @film_night)
+      state = hear(state, @loft_on)
+      assert %{heats?: true} = tile(state, loft, @loft <> "/off")
+      assert %{heats?: true} = tile(state, home, @good_night)
+    end
+  end
+
   # Film Night and Watch Apple TV are on by the same television and the same player.
   describe "two activities that nobody can tell apart" do
     setup do

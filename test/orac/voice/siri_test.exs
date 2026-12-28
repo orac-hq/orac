@@ -9,15 +9,19 @@ defmodule Orac.Voice.SiriTest do
   @barn "home/the-barn"
   @moduletag home: %{
                "home/The Barn/lamp.device" => "type: light\nentity: light.lamp",
+               "home/The Barn/throw.device" => "type: heater\nentity: switch.throw",
                "home/The Barn/tv.device" => "type: samsung-tv\nentity: media_player.barn_tv",
                "home/The Barn/radio.device" => "type: speaker\nentity: media_player.radio",
                "home/The Barn/aquarium.device" => "type: switch\nentity: switch.aquarium",
+               "home/The Barn/evening.device" => "type: group\ndevices: lamp, throw",
+               "home/The Barn/activities/bedtime.activity" => "start:\n  - throw: On",
                "home/The Shed/desk-lamp.device" => "type: light\nentity: light.desk"
              }
 
   setup %{house: house} do
     for {entity, state} <- [
           {"light.lamp", "off"},
+          {"switch.throw", "off"},
           {"switch.aquarium", "on"},
           {"remote.barn_tv", "on"},
           {"media_player.barn_tv", "on"}
@@ -29,7 +33,11 @@ defmodule Orac.Voice.SiriTest do
   end
 
   @lamp_on press(@barn, @barn <> "/lamp", ["power_on"])
+  @throw_on press(@barn, @barn <> "/throw", ["power_on"])
+  @throw_off press(@barn, @barn <> "/throw", ["power_off"])
   @aquarium_off press(@barn, @barn <> "/aquarium", ["power_off"])
+  @evening_on press(@barn, @barn <> "/evening", ["power_on"])
+  @bedtime push(@barn, @barn <> "/bedtime")
   @louder press(@barn, @barn <> "/radio", ["volume_up"])
   @barn_off push(@barn, @barn <> "/off")
   @off? "Turn off The Barn?"
@@ -314,6 +322,56 @@ defmodule Orac.Voice.SiriTest do
       assert {came.hears, came.went_out} == {{:asks, "Turn on Lamp in The Barn?"}, []}
       came = through_siri(context, {:yes, "Turn on Lamp in The Barn?"})
       assert came.went_out == [{"light.lamp", "turn_on"}]
+    end
+  end
+
+  # By voice and on a page, it goes on at once when the person orders it.
+  describe "something that gets hot" do
+    @throw? "Turn on Throw in The Barn?"
+
+    test "invariant: before it goes on, Orac asks, also when the person has named it", context do
+      came = through_siri(context, {:words, "Turn on the throw"}, [[@throw_on]])
+      assert {came.hears, came.went_out} == {{:asks, @throw?}, []}
+
+      came = through_siri(context, {:yes, @throw?})
+      assert {{:says, "Throw on" <> _until}, went_out} = {came.hears, came.went_out}
+      assert went_out == [{"switch.throw", "turn_on"}]
+    end
+
+    test "success: after a no, it stays off", context do
+      through_siri(context, {:words, "Turn on the throw"}, [[@throw_on]])
+      came = through_siri(context, {:no, @throw?})
+      assert {came.hears, came.went_out} == {{:says, "Left off."}, []}
+    end
+
+    test "invariant: so it is with a group and with an activity that turn it on", context do
+      for {words, call} <- [{"Turn on evening", @evening_on}, {"Bedtime", @bedtime}] do
+        came = through_siri(context, {:words, words}, [[call]])
+        assert {^words, {:asks, question}, []} = {words, came.hears, came.went_out}
+
+        came = through_siri(context, {:yes, question})
+        assert {words, {"switch.throw", "turn_on"} in came.went_out} == {words, true}
+        say(context.house, {:state, "switch.throw", switched("switch.throw", "off")})
+      end
+    end
+
+    test "invariant: so it is when that is only one of the keys", context do
+      off_and_on = press(@barn, @barn <> "/throw", ["power_off", "power_on"])
+      came = through_siri(context, {:words, "Turn the throw off and on again"}, [[off_and_on]])
+      assert {{:asks, _question}, []} = {came.hears, came.went_out}
+    end
+
+    test "success: its Off needs no yes", context do
+      say(context.house, {:state, "switch.throw", switched("switch.throw", "on")})
+      came = through_siri(context, {:words, "Turn off the throw"}, [[@throw_off]])
+
+      assert {came.hears, came.went_out} ==
+               {{:says, "Throw off."}, [{"switch.throw", "turn_off"}]}
+    end
+
+    test "success: by voice, an order needs no yes", context do
+      came = speaks(context, "Turn on the throw in the barn.", [[@throw_on]])
+      assert {{:says, _on}, [{"switch.throw", "turn_on"}]} = {came.hears, came.went_out}
     end
   end
 

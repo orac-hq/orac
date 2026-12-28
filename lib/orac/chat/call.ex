@@ -215,6 +215,7 @@ defmodule Orac.Chat.Call do
     with it. So while one of them can be off, each other key of the player starts something too.
   - Who says "Stop my timer" to a phone can mean one of the phone. So through Siri, each change of a timer needs a yes. For an alarm,
     `Orac.Alarms` looks first which one that is (`elsewhere`).
+  - Through Siri, what gets hot goes on only after a yes, also when the person has named it, and also in a group or with an activity.
   - The question of a search leaves the home. So at a page, it needs a yes when it has a word from the shopping list that the person
     has not said (`from_the_list?`). A person who speaks hears the offer of a search before each one that they have not asked for.
   """
@@ -228,7 +229,11 @@ defmodule Orac.Chat.Call do
 
   # There are none at a page.
   def asks?(%{act: :timer}, {:page, _room_id}), do: false
-  def asks?(%{act: :timer, siri?: true} = call, _person), do: changes?(call)
+
+  def asks?(%{siri?: true} = call, person),
+    do:
+      (call.act == :timer and changes?(call)) or heats?(call) or
+        asks?(%{call | siri?: false}, person)
 
   def asks?(%{after_search?: true, act: act} = call, _person) when act in [:push, :press, :list],
     do: not reads?(call)
@@ -252,6 +257,13 @@ defmodule Orac.Chat.Call do
   end
 
   def asks?(_call, _person), do: false
+
+  defp heats?(%{act: :push, tile: %{heats?: heats?}}), do: heats?
+
+  defp heats?(%{act: :press, keys: keys, device: %{heats: heats}}),
+    do: Enum.any?(keys, &(&1 in heats))
+
+  defp heats?(_call), do: false
 
   # A new timer changes nothing that is there.
   defp changes?(%{act: :timer, timer: %{do: :start}}), do: false

@@ -28,6 +28,8 @@ defmodule Orac.House.Device do
     of these too. By voice, such a key goes out at once.
   - `voice_asks`: the ones of `has` that also need a yes when a person speaks and has not named the thing: those that turn off a
     plug of which its file says only that it is a `switch`. Only `Orac.Chat.Call` asks for that yes, and no page needs it.
+  - `heats`: the ones of `has` that turn something on now that gets hot. In a group, one such thing is enough. Only `Orac.Chat.Call` asks
+    for a yes there, and only through Siri.
   - `starts`: the ones of `keys` that can turn a TV, a player or a speaker on, or make it play. A player hears each key in its
     sleep, and its TV comes on with it. While nobody knows whether that TV is on, they are here too, but not the ones that pause what
     plays. A Play and a Skip are here as long as nobody knows that something plays. For a light, or a group with some, they are the keys
@@ -80,6 +82,7 @@ defmodule Orac.House.Device do
     asks: [],
     off_keys: [],
     voice_asks: [],
+    heats: [],
     starts: [],
     panel: %Panel{rows: []},
     words: %{}
@@ -98,6 +101,7 @@ defmodule Orac.House.Device do
           asks: [Key.t() | String.t()],
           off_keys: [Key.t() | String.t()],
           voice_asks: [Key.t() | String.t()],
+          heats: [Key.t() | String.t()],
           starts: [Key.t() | String.t()],
           by_itself?: boolean(),
           off?: boolean(),

@@ -59,8 +59,9 @@ defmodule Orac.House.OnOff do
   One entity of Home Assistant that goes on and off. A chandelier has several, and so has a group.
 
   `of` and `name` are the device that has it, and `show?` says whether a person sees that one. `keys` has what its file
-  leaves in, and in a group only what the group may do with it. `asks?` is for one that asks before it goes on or off, and
-  `plain?` for a plug of which its file says only that it is a `switch`. `off_after` is how many seconds it may stay on.
+  leaves in, and in a group only what the group may do with it. `asks?` is for one that asks before it goes on or off,
+  `plain?` for a plug of which its file says only that it is a `switch`, and `hot?` for one that gets hot. `off_after` is how many
+  seconds it may stay on.
   """
   @type part :: %{
           entity: String.t(),
@@ -69,6 +70,7 @@ defmodule Orac.House.OnOff do
           keys: [Key.t() | String.t()],
           asks?: boolean(),
           plain?: boolean(),
+          hot?: boolean(),
           show?: boolean(),
           off_after: pos_integer() | nil
         }
@@ -151,6 +153,7 @@ defmodule Orac.House.OnOff do
       keys: keys(device.type),
       asks?: Type.asks_first?(device.type, :power),
       plain?: plain?(device.type),
+      hot?: "heater" in device.type.is,
       show?: device.show?,
       off_after: nil
     }
@@ -280,6 +283,7 @@ defmodule Orac.House.OnOff do
       starts: Enum.filter(keys -- @power, &lights_up?(&1, thing, known)),
       asks: asks,
       voice_asks: Enum.filter(has -- asks, &voice_asks?(thing, &1, known)),
+      heats: Enum.filter(has, &heats?(thing, &1, known)),
       off?: state == :off,
       turns: if(state != :no_answer and not opens?, do: turns(thing, known)),
       volume: nil,
@@ -362,6 +366,30 @@ defmodule Orac.House.OnOff do
   defp turns_off?(_thing, :power_off, _known), do: true
   defp turns_off?(thing, :power, known), do: not goes_on?(thing, known)
   defp turns_off?(_thing, _key, _known), do: false
+
+  @doc """
+  Whether this key turns something on that gets hot. In a group, one such thing is enough. One that cannot say whether it is on counts as
+  off, and so does one whose Off is on its way. What is on already, or on its way, gets no hotter.
+  """
+  @spec heats?(t(), Key.t() | String.t(), known()) :: boolean()
+  def heats?(thing, key, known) do
+    turns_on?(thing, key, known) and
+      Enum.any?(with_key(thing, :power_on), &gets_hot?(&1, known)) and
+      match?({:ok, [_ | _], _wanted}, press(key, thing, known))
+  end
+
+  defp gets_hot?(%{hot?: false}, _known), do: false
+
+  defp gets_hot?(part, known) do
+    case Wanted.on_its_way(known.wanted, part.entity) do
+      %{on?: goes_on?} when goes_on? != nil -> not goes_on?
+      _none_or_a_level -> says(part, known) in [:off, :unknown]
+    end
+  end
+
+  defp turns_on?(_thing, :power_on, _known), do: true
+  defp turns_on?(thing, :power, known), do: goes_on?(thing, known)
+  defp turns_on?(_thing, _key, _known), do: false
 
   @doc """
   How far the thing is with On or Off, as a part of something bigger: it is `:on` when the thing is as this key wants it. A

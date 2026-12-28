@@ -864,6 +864,86 @@ defmodule Orac.House.OnOffTest do
     end
   end
 
+  # Through Siri, a person hears a question first (`Orac.Chat.Call`). No screen shows these keys.
+  describe "something that gets hot" do
+    @bed "home/the-barn/bed"
+    @warm "home/the-barn/warm"
+
+    # A group with an oven that nobody sees, and with a lamp.
+    defp hot_barn(more \\ %{}) do
+      [barn] =
+        %{
+          "home/The Barn/bed.device" => "type: blanket\nentity: switch.barn_bed",
+          "home/The Barn/oven.device" => "type: kiln\nentity: switch.barn_oven\nshow: no",
+          "meta/types/kiln.device" => "type: heater",
+          "home/The Barn/warm.device" => "type: group\ndevices: reading-lamp, oven"
+        }
+        |> Map.merge(more)
+        |> barn()
+
+      barn
+    end
+
+    defp heats(id, barn, says) do
+      ovens = off(["switch.barn_bed", "switch.barn_oven"])
+      device(barn_with(%{}, Map.merge(ovens, says)), id, barn).heats
+    end
+
+    test "success: the device names the keys that turn it on, while it is off" do
+      on = %{"switch.barn_bed" => switched("switch.barn_bed", "on")}
+      assert {heats(@bed, hot_barn(), %{}), heats(@bed, hot_barn(), on)} == {[:power_on], []}
+    end
+
+    test "success: so does a group with such a thing, also while something else in it is on" do
+      bright = %{"supported_color_modes" => ["brightness"], "brightness" => 153}
+      lamp = %{"light.barn_reading_lamp" => %{state: "on", attributes: bright}}
+      oven = %{"switch.barn_oven" => switched("switch.barn_oven", "on")}
+      assert heats(@warm, hot_barn(), %{}) == [:power, :power_on]
+      assert heats(@warm, hot_barn(), lamp) == [:power_on]
+      assert heats(@warm, hot_barn(), oven) == []
+    end
+
+    test "success: a lamp and a plug have no such key" do
+      for id <- [@lamp, @coffee], do: assert({id, heats(id, hot_barn(), %{})} == {id, []})
+    end
+
+    # The group never turns it on.
+    test "success: neither has a group whose thing asks before its On" do
+      oven = "type: kiln\nentity: switch.barn_oven\nshow: no\nask: On"
+      assert heats(@warm, hot_barn(%{"home/The Barn/oven.device" => oven}), %{}) == []
+    end
+
+    # Nobody knows whether it is on.
+    test "success: one that cannot say whether it is on has it" do
+      guess = %{switched("switch.barn_bed", "on") | attributes: %{"assumed_state" => true}}
+      assert heats(@bed, hot_barn(), %{"switch.barn_bed" => guess}) == [:power_on]
+    end
+
+    test "success: one that is on its way, or away, has none" do
+      state = barn_with(%{}, off(["switch.barn_bed"]))
+      {:ok, _actions, state} = State.push(state, hot_barn(), @bed)
+      assert device(state, @bed, hot_barn()).heats == []
+      assert heats(@bed, hot_barn(), %{"switch.barn_bed" => away()}) == []
+    end
+
+    # It still says that it is on.
+    test "success: one whose Off is on its way has it again" do
+      state = barn_with(%{}, %{"switch.barn_bed" => switched("switch.barn_bed", "on")})
+      {:ok, _actions, state} = State.push(state, hot_barn(), @bed)
+      assert device(state, @bed, hot_barn()).heats == [:power_on]
+    end
+
+    # The lamp has not answered yet, and somebody has turned the oven off again.
+    test "success: in a group, what else is on its way does not count" do
+      state = barn_with(%{}, off(["switch.barn_bed", "switch.barn_oven"]))
+      {:ok, _actions, state} = State.push(state, hot_barn(), @warm)
+      assert device(state, @warm, hot_barn()).heats == []
+
+      state = state |> turns("switch.barn_oven") |> turns("switch.barn_oven", "off")
+      assert %{state: :changing, heats: [:power, :power_on]} = device(state, @warm, hot_barn())
+    end
+  end
+
   describe "a plug or a switch whose file does not say what it is" do
     test "success: an outlet goes on at once, it asks before its Off, and a group leaves it alone" do
       files = %{

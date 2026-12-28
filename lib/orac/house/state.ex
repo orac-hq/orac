@@ -1647,9 +1647,23 @@ defmodule Orac.House.State do
       room_off?: id == plan.place.off,
       asks?: asks?,
       claude_asks?: asks? or tile.claude_asks?,
-      goes_off: goes_off(state, plan, for_the_end(state, plan, tile))
+      goes_off: goes_off(state, plan, for_the_end(state, plan, tile)),
+      heats?: heats?(state, plan, id)
     }
   end
+
+  # Whether a push turns something on that gets hot. The end of what runs in a room can do that too.
+  defp heats?(state, plan, tile_id) do
+    case Plan.tile(plan, tile_id) do
+      {:ok, tile} -> Enum.any?(for_the_end(state, plan, tile).parts, &part_heats?(&1, state))
+      {:error, :unknown_tile} -> false
+    end
+  end
+
+  # A TV, a player and a speaker do not get hot.
+  defp part_heats?(:own, _state), do: false
+  defp part_heats?({:room, room}, state), do: heats?(state, room, room.place.off)
+  defp part_heats?({thing, key}, state), do: OnOff.heats?(thing, key, state)
 
   # Whether a push does something now, or finds that all of it is done.
   defp answering?(state, plan, tile_id),
