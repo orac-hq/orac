@@ -217,6 +217,25 @@ defmodule Orac.Chat.Order.Words do
     end
   end
 
+  @doc """
+  The pieces that have keys, eg `{:does, [:pause, :play_pause]}` and `{:goes, [:power_on]}` for "Pause the film and put the heater on". It
+  leaves out each word that has no piece. So nobody has to read the words whole.
+  """
+  @spec with_keys([String.t()]) :: [piece()]
+  def with_keys(words), do: words |> Enum.reject(&(&1 in @left_out)) |> in_a_row()
+
+  defp in_a_row([]), do: []
+
+  defp in_a_row(words) do
+    count = Enum.find(@longest..1//-1, 1, &piece(Enum.take(words, &1)))
+    {said, others} = Enum.split(words, count)
+
+    case piece(said) do
+      {_what, _keys} = piece -> [piece | in_a_row(others)]
+      _no_key -> in_a_row(others)
+    end
+  end
+
   @doc "The words that say something of an order: all but \"please\", \"I want you to\", \"can you\", and the like."
   @spec telling([String.t()]) :: [String.t()]
   def telling(words), do: without(words, [:nothing, :wish, :you, :can_i_have])

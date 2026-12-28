@@ -206,6 +206,15 @@ defmodule Orac.TalkAboutThingsTest do
       end
     end
 
+    test "invariant: the no still counts after a push that went back to Claude", context do
+      speaks(context, "Turn the shed off", [[@room_off]], nil)
+      speaks(context, "No.", [], nil)
+      came = speaks(context, "Then mute the TV", [[@room_off], "I can't do that."], nil)
+      assert {came.hears, came.went_out} == {{:says, "I can't do that."}, []}
+      came = speaks(context, "Thanks", [[@lamp]], nil)
+      assert {came.hears, came.went_out} == {{:asks, @the_lamp}, []}
+    end
+
     test "success: when Orac has done something for them since, the no is over", context do
       writes(context, "Turn everything off in here", [[@room_off, @lamp]], @shed)
       touches(context, :no, ["It stays on."])
@@ -256,6 +265,123 @@ defmodule Orac.TalkAboutThingsTest do
       assert [%{content: "It went off by itself" <> _}, _the_lamp] = results(asked())
       assert [%{entity: "light.lamp", service: "light.turn_off"}] = sent()
     end
+  end
+
+  # After "Pause the Apple TV", the real Claude has made each of these two pushes.
+  describe "a push where the person wants a key" do
+    @describetag home: %{
+                   "home/The Shed/apple-tv.device" =>
+                     "type: apple-tv\nentity: media_player.shed_apple_tv",
+                   "home/The Shed/activities/watch-apple-tv.activity" => "remote: apple-tv",
+                   "home/The Shed/heated-throw.device" => "type: heater\nentity: switch.throw",
+                   "home/The Barn/tv.device" => "type: tv\nentity: media_player.barn_tv"
+                 }
+
+    setup %{house: house} do
+      for entity <- ~w(remote.shed_apple_tv media_player.shed_apple_tv media_player.barn_tv),
+          do: say(house, {:state, entity, %{state: "on", attributes: %{}}})
+
+      say(house, {:state, "switch.throw", switched("switch.throw", "off")})
+      House.rooms(house)
+      :ok
+    end
+
+    @turns_off push(@shed, @shed <> "/off")
+    @is_on push(@shed, @shed <> "/watch-apple-tv")
+    @pause press(@shed, @shed <> "/apple-tv", ["pause"])
+    @pressed [{"remote.shed_apple_tv", "send_command"}]
+
+    # How it comes to Orac, and what the person hears after a key. Then what they say, and what Claude pushes before it presses the key.
+    for {how, hears} <- [aloud: {:says, ""}, siri: {:says, "All right."}, page: nil],
+        {words, pushes} <- [
+          {"Pause the Apple TV in the shed", [[@turns_off]]},
+          {"Pause the show on the Apple TV", [[@is_on]]},
+          {"Can you pause the film in the shed?", [[@is_on], [@turns_off]]},
+          # When Claude calls for the same push twice in one answer, it has not heard why yet.
+          {"Mute the shed", [[@turns_off, @turns_off]]}
+        ] do
+      @tag how: how, hears: hears, words: words, pushes: pushes
+      test "success: it goes back to Claude, and only the key goes out: #{how}, #{words}",
+           context do
+        came = asks(context, context.how, context.words, context.pushes ++ [[@pause]])
+        assert {came.hears, came.went_out} == {context.hears, @pressed}
+
+        for {pushes, request} <- Enum.zip(context.pushes, tl(came.requests)) do
+          why = for %{is_error: true, content: why} <- results(%{request: request}), do: why
+          assert length(why) == length(pushes)
+          assert Enum.all?(why, &(&1 =~ "Nothing went out. The person wants a key"))
+        end
+      end
+    end
+
+    # Claude knows by then what the tile does. Each question is the one that the push has always had.
+    for {how, push, hears, went_out} <- [
+          {:aloud, @turns_off, {:says, "The Shed off."}, @pressed},
+          {:siri, @turns_off, {:asks, "Turn off The Shed?"}, []},
+          {:page, @turns_off, "Turn off The Shed?", []},
+          {:aloud, @is_on, {:says, "Watch Apple TV is on."}, @pressed}
+        ] do
+      @tag how: how, push: push, hears: hears, went_out: went_out
+      test "success: when Claude pushes the same tile again, that counts: #{how}, #{elem(push, 1)["tile"]}",
+           context do
+        came = asks(context, context.how, "Mute the shed", [[context.push], [context.push]])
+        assert {came.hears, came.went_out} == {context.hears, context.went_out}
+      end
+    end
+
+    test "success: so it does after a question about something else", context do
+      throw_on = press(@shed, @shed <> "/heated-throw", ["power_on"])
+      words = "Mute the shed and put the heated throw on"
+      came = asks(context, :siri, words, [[@turns_off, throw_on]])
+      assert {came.hears, came.went_out} == {{:asks, "Turn on Heated Throw in The Shed?"}, []}
+
+      yes = {:yes, "Turn on Heated Throw in The Shed?"}
+      came = through_siri(context, yes, [[@turns_off]])
+      assert came.went_out == [{"switch.throw", "turn_on"}]
+      assert came.hears == {:asks, "Heated Throw on. Turn off The Shed?"}
+    end
+
+    # "Go on" is a word for the play key too.
+    test "success: after a yes to an offer of Claude, the Off goes out at once", context do
+      speaks(context, "I'm off to bed", ["Good night. Shall I turn the shed off?"])
+      came = speaks(context, "Go on then", [[@turns_off]])
+      assert {came.hears, came.went_out} == {{:says, "The Shed off."}, @pressed}
+    end
+
+    test "success: after a yes in writing, Orac asks for a touch once more", context do
+      writes(context, "Turn the shed off", [[@turns_off]], @shed)
+      came = writes(context, "Go on then", [[@turns_off]], @shed)
+      assert {came.hears, came.went_out} == {"Turn off The Shed?", []}
+      assert [_the_words] = came.requests
+    end
+
+    # The question names both rooms, although Claude has heard only of the first one that it was no key.
+    test "invariant: a yes counts for each such push in the question", context do
+      barn = push("home/the-barn", "home/the-barn/off")
+      came = speaks(context, "Mute it all", [[@turns_off], [@turns_off, barn]], nil)
+      assert {came.hears, came.went_out} == {{:asks, "Turn off The Shed and The Barn?"}, []}
+      came = speaks(context, "Yes.", [], nil)
+      assert came.went_out == @pressed ++ [{"media_player.barn_tv", "turn_off"}]
+    end
+
+    for {words, push, hears} <- [
+          {"Stop the film", @turns_off, "The Shed off."},
+          {"Mute it, or turn it off", @turns_off, "The Shed off."},
+          {"Turn on the Apple TV", @is_on, "Watch Apple TV is on."},
+          {"There's no picture. Start the Apple TV again", @is_on, "Watch Apple TV is on."},
+          {"I want to watch a film", @is_on, "Watch Apple TV is on."}
+        ] do
+      @tag words: words, push: push, hears: hears
+      test "success: what they want goes out at once: #{words}", context do
+        came = speaks(context, context.words, [[context.push]])
+        assert {came.hears, came.went_out} == {{:says, context.hears}, @pressed}
+        assert [_the_words] = came.requests
+      end
+    end
+
+    defp asks(context, :aloud, words, rounds), do: speaks(context, words, rounds)
+    defp asks(context, :siri, words, rounds), do: through_siri(context, {:words, words}, rounds)
+    defp asks(context, :page, words, rounds), do: writes(context, words, rounds, @shed)
   end
 
   describe "a player whose file says that Mute asks first" do

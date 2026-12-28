@@ -18,7 +18,7 @@ defmodule Orac.Chat.Order do
   """
 
   alias Orac.{Alarms, Timers}
-  alias Orac.Chat.{AfterARing, Call, Sentence}
+  alias Orac.Chat.{AfterARing, Call, Reply, Sentence}
   alias Orac.Chat.Order.{Alarm, Lengths, Names, Reader, Timer, Words}
   alias Orac.House.{Key, Room}
 
@@ -318,6 +318,37 @@ defmodule Orac.Chat.Order do
       [_all_of_it] -> part
       [said, behind] -> if "#{behind} " =~ @the_thing_not, do: "", else: said
     end
+  end
+
+  # Of what plays, and of its sound.
+  @of_what_plays Key.playing() ++ Key.sound()
+
+  @doc """
+  Whether the person wants a key for what plays, eg "Pause the film", but Claude pushes a tile that does something else: it turns things
+  off, or it starts once more what is on already.
+
+  With a word for that push beside the key, eg in "Mute it, or turn it off", they can want the push. "Stop" can be such a word for an Off,
+  and "play" can be one for a start.
+  """
+  @spec wants_a_key?(String.t(), Call.t()) :: boolean()
+  # "Go on" is a yes too, eg to "Turn off The Shed?".
+  def wants_a_key?(text, %{act: :push, tile: %{turns_off?: true}}) do
+    for_the_push? = fn {_what, keys} -> :power_off in keys end
+    Reply.read(text, :off) != :yes and only_a_key?(text, for_the_push?)
+  end
+
+  # "On" alone is no word for a start, because it also stands in "Pause the show on the Apple TV".
+  def wants_a_key?(text, %{act: :push, tile: %{state: :on}}) do
+    for_the_push? = fn {what, keys} -> what != :goes and :power_on in keys end
+    only_a_key?(text, for_the_push?)
+  end
+
+  def wants_a_key?(_text, _another_call), do: false
+
+  defp only_a_key?(text, for_the_push?) do
+    said = for {words, _asks?} <- Words.sentences(text), one <- Words.with_keys(words), do: one
+    key? = Enum.any?(said, fn {_what, keys} -> keys -- @of_what_plays == [] end)
+    key? and not Enum.any?(said, for_the_push?)
   end
 
   @for_an_answer ~r/^#{@before_a_verb}(?:#{@answers})\b/

@@ -1209,6 +1209,96 @@ defmodule Orac.Chat.OrderTest do
     end
   end
 
+  describe "wants_a_key?/2" do
+    # The Off of the room, and the tile that is on already.
+    setup %{on: rooms} do
+      [turns_off, starts_again] =
+        for tile <- ["off", "watch-roku"],
+            do: read("push_tile", %{"room" => @barn, "tile" => "#{@barn}/#{tile}"}, rooms)
+
+      %{turns_off: turns_off, starts_again: put_in(starts_again.tile.state, :on)}
+    end
+
+    # Each sentence, and whether each of the two pushes is something else than its key.
+    for {text, no_off?, no_start?} <- [
+          {"Pause the Roku", true, true},
+          {"Pause the film please", true, true},
+          {"Can you pause the film?", true, true},
+          {"Pause it", true, true},
+          {"Pause the show on the Roku", true, true},
+          {"Put it on pause, I'm on the phone", true, true},
+          {"Would you mind if we paused? Pause that thing, then", true, true},
+          {"Mets le film en pause", true, true},
+          {"Mute the barn", true, true},
+          {"Unmute it", true, true},
+          {"Make it louder", true, true},
+          {"A bit quieter, please", true, true},
+          {"Press play on the Roku", true, true},
+          {"Unpause it", true, true},
+          {"Carry on with the film", true, true},
+          {"Back to the film", true, true},
+          {"Pause the film and turn on the lamp", true, true},
+          # Each of these has a word for the one push, and none for the other one.
+          {"Stop the film, or mute it", false, true},
+          {"Mute it, or turn it off", false, true},
+          {"Pause the film and turn off the lamp", false, true},
+          {"Play the film a bit louder", true, false},
+          {"Pause the music and watch the film", true, false},
+          {"Start it again, and unmute it", true, false},
+          {"Mute it, or turn it off and start it again", false, false},
+          # Each of these can also be a yes to "Turn off The Barn?".
+          {"Go on", false, true},
+          {"Yes, go on then", false, true}
+        ] do
+      @tag text: text, no_push: {no_off?, no_start?}
+      test "success: a word for a key counts, except beside one for the push: #{text}", context do
+        for {call, wants_a_key?} <-
+              Enum.zip([context.turns_off, context.starts_again], Tuple.to_list(context.no_push)) do
+          came = in_each_form(context.text, &Order.wants_a_key?(&1, call))
+          assert {call.tile.name, came} == {call.tile.name, wants_a_key?}
+        end
+      end
+    end
+
+    test "failure: with no word for a key, each push can be what they want", context do
+      for text <- [
+            "Stop the film",
+            "Turn the Roku off",
+            "Kill the music",
+            "Good night",
+            "That's enough for today",
+            "Shut it all down",
+            "Turn it down",
+            "Turn on the Roku",
+            "Watch Roku",
+            "There's no picture. Start the Roku again",
+            "The TV is black",
+            "Put the film on",
+            "I want to watch a film",
+            "Play the film",
+            "Resume the film",
+            "The TV is off. Turn it on again",
+            ""
+          ],
+          call <- [context.turns_off, context.starts_again] do
+        came = in_each_form(text, &Order.wants_a_key?(&1, call))
+        assert {text, call.tile.name, came} == {text, call.tile.name, false}
+      end
+    end
+
+    test "failure: a tile that is not on yet can start what they want to go on with",
+         %{starts_again: call} do
+      for state <- [:off, :changing, :failed, nil] do
+        came = Order.wants_a_key?("Unpause it", put_in(call.tile.state, state))
+        assert {state, came} == {state, false}
+      end
+    end
+
+    test "failure: a call for a key is no push", %{on: rooms} do
+      refute Order.wants_a_key?("Pause it", press(rooms, @barn <> "/tv", ["power_off"]))
+    end
+  end
+
   describe "only_asks?/1" do
     test "success: a question is no wish" do
       for text <- [

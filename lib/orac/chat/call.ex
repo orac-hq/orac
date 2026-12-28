@@ -37,6 +37,7 @@ defmodule Orac.Chat.Call do
     after_reading?: false,
     after_a_no?: false,
     unnamed?: false,
+    wants_a_key?: false,
     from_the_list?: false,
     siri?: false,
     more?: false,
@@ -60,6 +61,8 @@ defmodule Orac.Chat.Call do
   - `unnamed?`: whether the person has not named it, eg after "Turn everything off". So is an Off of the radio after "Lamp off, radio on".
     A no to something else can then count for it too (`holds_back?/2`).
   - `after_a_no?`: whether such a no came in an earlier message, eg before "Thanks" (`Orac.Chat.Turn.said_no/1`).
+  - `wants_a_key?`: whether it is a push although the words of the person are for a key (`Orac.Chat.Order.wants_a_key?/2`). Claude hears
+    that once, before anything goes out.
   - `from_the_list?`: whether the `question` for the web has a word from the shopping list that the person has not said in this
     conversation.
   - `siri?`: whether Siri has brought the words of the person (`Orac.Voice.Siri`).
@@ -85,6 +88,7 @@ defmodule Orac.Chat.Call do
           after_reading?: boolean(),
           after_a_no?: boolean(),
           unnamed?: boolean(),
+          wants_a_key?: boolean(),
           from_the_list?: boolean(),
           siri?: boolean(),
           more?: boolean(),

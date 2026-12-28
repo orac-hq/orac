@@ -39,6 +39,7 @@ defmodule Orac.Chat.Aloud do
   def knows?({:listed, %{not_there: [_ | _]}}), do: false
   def knows?({kind, {:not_there, _others}}) when kind in [:timer, :alarm], do: false
   def knows?({:limit, _keys, _most}), do: false
+  def knows?(:wants_a_key), do: false
   def knows?({:refused, reason}), do: reason == :no_answer
   def knows?({:pressed, %{end: {:refused, reason}}}), do: reason == :no_answer
   def knows?(_it_is_over), do: true

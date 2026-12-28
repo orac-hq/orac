@@ -14,7 +14,8 @@ defmodule Orac.Chat.Turn do
   A person who speaks hears what was done, in one answer or with a question of the app. Until then, this module keeps it.
 
   It also marks each call of an answer, for the question whether it needs a yes (`Orac.Chat.Call.asks?/2`): whether Claude has
-  read the words of a stranger before it, and whether the person's own words order it (`Orac.Chat.Order`).
+  read the words of a stranger before it, and whether the person's own words order it (`Orac.Chat.Order`). And when these words want a
+  key, eg for a pause, a push goes back to Claude once.
   """
 
   alias Orac.Alarms.Spoken
@@ -250,6 +251,7 @@ defmodule Orac.Chat.Turn do
       | after_search?: turn.searched? or (turn.after_search? and not ordered?),
         after_reading?: has_read? and not ordered?,
         unnamed?: not (ordered? or (named? and turn.own_words?)),
+        wants_a_key?: wants_a_key?(call, turn),
         siri?: turn.siri?,
         from_the_list?: call.act == :search and from_the_list?(call.question, turn)
     }
@@ -263,6 +265,15 @@ defmodule Orac.Chat.Turn do
 
   # A person knows their own words, also when Claude reads them somewhere.
   defp theirs(turn), do: Enum.join([turn.said | turn.said_before], " ")
+
+  # After "Pause the Apple TV", the smaller Claude can push the Off of the room, or the tile that is on already. When it calls for the
+  # same push again, it has heard why nothing went out. So then the push goes out.
+  defp wants_a_key?(%{act: :push, tile: %{id: id}} = call, %{said: "" <> said} = turn) do
+    has_heard? = &match?({%{tile: %{id: ^id}}, :wants_a_key}, &1)
+    Order.wants_a_key?(said, call) and not Enum.any?(turn.heard ++ turn.did, has_heard?)
+  end
+
+  defp wants_a_key?(_another_call, _turn), do: false
 
   # The name alone is enough only in words that the app cannot read as orders. In "Lamp off, radio on", the radio has its order.
   defp named?(_call, nil, _rooms), do: false
@@ -481,9 +492,11 @@ defmodule Orac.Chat.Turn do
 
   @doc """
   The end that this call has already, or `nil`. In the same message, nobody asks again after a no, also when Claude calls for the lamps of
-  the room only after it.
+  the room only after it. And a push in place of a key goes back to Claude, so nobody hears a question about it.
   """
   @spec refused(t(), Call.t()) :: Prompt.outcome() | nil
+  def refused(_turn, %{wants_a_key?: true, yes?: false}), do: :wants_a_key
+
   def refused(turn, call) do
     Enum.find_value(turn.heard ++ turn.did, fn {first, outcome} ->
       if no?(outcome) and Call.holds_back?(first, call), do: held_back(first, outcome)
@@ -508,6 +521,7 @@ defmodule Orac.Chat.Turn do
 
   defp no?({:held_back, _asked, _why}), do: true
   defp no?(outcome), do: outcome in [:said_no, :no_answer]
+  defp moves?({_call, :wants_a_key}), do: false
   defp moves?({%{act: act}, _outcome}), do: act in [:push, :press]
 
   @doc """

@@ -65,6 +65,7 @@ defmodule Orac.Chat.Prompt do
           | {:refused, House.refusal()}
           | {:wrong, String.t()}
           | {:limit, :volume_up | :all | :search | :things | :timers, pos_integer()}
+          | :wants_a_key
           | :said_no
           | :no_answer
           | {:held_back, asked :: Call.t(), :said_no | :no_answer}
@@ -1153,6 +1154,7 @@ defmodule Orac.Chat.Prompt do
   defp went_well?({:listed, %{failed: failed}}), do: failed == []
   defp went_well?({kind, {:error, _why}}) when kind in [:timer, :alarm], do: false
   defp went_well?({:limit, _keys, _most}), do: false
+  defp went_well?(:wants_a_key), do: false
   defp went_well?(_it_did_or_the_person_decided), do: true
 
   defp words({:rooms, rooms}, _words, time),
@@ -1390,6 +1392,11 @@ defmodule Orac.Chat.Prompt do
     do:
       "Nothing went out. One message of the person can press #{Key.label(key)} #{most} times at most. They can ask " <>
         "for more."
+
+  defp words(:wants_a_key),
+    do:
+      "Nothing went out. The person wants a key, eg pause, and this push does something else: it turns things off, or it " <>
+        "starts once more what is on already. So press that key now. Only when they want this push too, call for it again."
 
   defp words(:said_no), do: "The person said no, so nothing went out. Leave it as it is."
 
