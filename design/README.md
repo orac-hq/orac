@@ -8,6 +8,7 @@
 | [`trusted-phones`](trusted-phones/README.md) | Pictures of how a phone becomes a trusted one                             |
 | [`thermostat`](thermostat/README.md)         | Pictures of a thermostat. Orac does not have one yet                      |
 | [`room-list`](room-list/README.md)           | Pictures of the list of the rooms below a name                            |
+| [`app-store`](app-store/README.md)           | The pictures for the page in the App Store, and how to make them again    |
 | [`files`](files/source)                      | A script that draws the page `Files` as it was planned                    |
 | [`new-device`](new-device/source)            | A script that draws the questions about a new device as they were planned |
 | [`source`](source)                           | What these two scripts share                                              |
