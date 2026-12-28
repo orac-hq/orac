@@ -25,34 +25,35 @@ defmodule Orac.Files.Fields do
 
   # Each line: its name in the code, its word in the file, how to read its value, and what it says.
   @device [
-    {:type, "type", :text, "What the thing is for a person."},
+    {:type, "type", :text, "The kind of device, eg `light` for a lamp in a smart plug."},
     {:entity, "entity", :entities,
-     "The thing in Home Assistant. A chandelier with five bulbs names all five, with commas."},
+     "The device in Home Assistant. For a chandelier with five bulbs, write all five, with commas."},
     {:hub, "hub", :remote,
-     "The hub that reaches the thing. Beside an `entity`, the hub gets On, Off and Power, and each other key only if the first way fails."},
-    {:hub_name, "hub name", :text, "The hub's name for the thing."},
+     "The hub that controls the device. With an `entity` too, the hub gets On, Off, and Power, and each other button only if the first way fails."},
+    {:hub_name, "hub name", :text, "The name of the device in the hub."},
     {:name, "name", :text, "Another name than the one in Home Assistant."},
     {:rename, "rename", :pairs,
-     "The name that a person uses for a key or an input. The old name still works in the files."},
-    {:without, "without", :words, "What to leave out."},
+     "Your own name for a button or an input. The old name still works in the files."},
+    {:without, "without", :words,
+     "Buttons, inputs, or blocks to leave out, eg `HDMI 4` or `Volume`."},
     {:keys, "keys", :pairs,
-     "Keys to add: first the word on the page, then the command that the device knows. Beside a `hub`, it is a command of the hub."},
+     "Buttons to add: first the word on the page, then the command that the device knows. With a `hub`, it is a command of the hub."},
     {:inputs, "inputs", :pairs, "Inputs to add, in the same way."},
     {:sound, "sound", :text,
-     "The device that its sound comes from. The volume keys go there, and they ask first when its own file says so."},
-    {:input, "input", :text, "For a player: the input of the TV that it is plugged into."},
+     "The device that plays its sound. The volume buttons control that device, and they ask first if its file says so."},
+    {:input, "input", :text, "For a player: the input of the TV that it is connected to."},
     {:ask, "ask", :words,
-     "The keys that ask first, for a hand, for Claude and for a voice, eg `Off` for a freezer. With `no`, a plug goes off with no question."},
-    {:all, "all", :text, "For a group: everything of one type."},
-    {:devices, "devices", :words, "For a group: its devices by name."},
+     "The buttons that ask first, on the page, in the chat, and by voice, eg `Off` for a freezer. With `no`, a plug goes off without a question."},
+    {:all, "all", :text, "For a group: every device of this type."},
+    {:devices, "devices", :words, "For a group: the names of its devices."},
     {:off_after, "off after", :time,
-     "How long the thing may stay on, eg `2 hours` or `90 minutes`."},
+     "The device goes off after this time, eg `2 hours` or `90 minutes`."},
     {:show, "show", :yes_or_no,
-     "With `no`, the thing is only on the page Files, and Claude does not see it."},
+     "With `no`, the device is only on the page `Files`, and Claude does not see it."},
     {:seen_by, "seen by", :text,
      "For a TV that is hard to wake: the speaker that shows if the TV is on."},
     {:wakes_by, "wakes by", :text,
-     "The key that wakes the thing, if its On does not. For a TV with `seen by`, it is the last way to turn it on."}
+     "The button that wakes the device, if On does not. For a TV with `seen by`, Orac tries it last."}
   ]
 
   # A type holds nothing of a house, so that other people can use it.
@@ -64,38 +65,38 @@ defmodule Orac.Files.Fields do
   @builds_on {:type, "type", :text, "The type that this one builds on."}
 
   @type_only [
-    {:fits, "fits", :words,
-     "The integrations of Home Assistant whose devices get this type by themselves."},
+    {:fits, "fits", :words, "New devices of these integrations of Home Assistant get this type."},
     {:can, "can", :words,
-     "What such a thing can do. Beside `type`, it adds to what that type can do."},
+     "What such a device can do. With `type` too, it adds to what that type can do."},
     {:connect_first, "connect first", :yes_or_no,
-     "With `yes`, a push first lets Home Assistant connect to the thing. It takes no key before that."},
+     "With `yes`, Home Assistant connects to the device before the first command. The device takes none before that."},
     {:more_wakes, "more wakes", :count,
-     "How many more times a push wakes the thing when it sleeps on, eg `3`."},
+     "How many more times a push wakes the device if it stays asleep, eg `3`."},
     {:keys_at_once, "keys at once", :yes_or_no,
-     "With `yes`, a key does not wait until the thing is done with the one before it."},
-    {:hold, "hold", :moment, "How long a hub holds each key, eg `0.2 seconds`."}
+     "With `yes`, a button does not wait until the device has finished with the one before it."},
+    {:hold, "hold", :moment, "How long a hub holds each button, eg `0.2 seconds`."}
   ]
 
   @activity [
     {:name, "name", :text, "Its name on the page."},
     {:hub, "hub", :remote, "The hub that knows the steps of this activity."},
-    {:hub_name, "hub name", :text, "The hub's name for the activity."},
-    {:remote, "remote", :text, "The device that gets the keys of the remote."},
+    {:hub_name, "hub name", :text, "The name of the activity in the hub."},
+    {:remote, "remote", :text, "The device that the remote controls."},
     {:input, "input", :text,
-     "With a hub: the input of the TV that this activity needs. It counts before the `input` of the player. Orac sends it to a TV that missed the hub, if the file of the TV has `seen by`."},
+     "With a hub: the input of the TV for this activity. It counts before the `input` of the player. Orac sends it to a TV that missed the hub, if the file of the TV has `seen by`."},
     {:start, "start", :steps,
-     "The steps that start it, in their order. Each is a device and a key of it. A light, a plug and a group have `On` and `Off`, and a room has `Off`."},
-    {:stop, "stop", :steps, "The steps that end it, in the same way, but with no room there."},
+     "The steps that start it, in order. Each step is a device and one of its buttons. A light, a plug, and a group have `On` and `Off`, and a room has `Off`."},
+    {:stop, "stop", :steps,
+     "The steps that end it, in the same way. A room cannot be one of them."},
     {:before_off, "before off", :text,
-     "The key that goes out some seconds before the hub turns this activity off."}
+     "The button that Orac pushes some seconds before the hub turns this activity off."}
   ]
 
   @room [
     {:area, "area", :text, "The area in Home Assistant, if the folder has another name."},
     {:name, "name", :text, "Another name than the one in Home Assistant."},
     {:show, "show", :yes_or_no,
-     "With `no`, the room and its things are only on the page Files, and Claude does not see them."}
+     "With `no`, the room and its devices are only on the page `Files`, and Claude does not see them."}
   ]
 
   @location [{:name, "name", :text, "The name of the house."}]

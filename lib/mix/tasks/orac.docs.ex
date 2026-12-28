@@ -91,7 +91,7 @@ defmodule Mix.Tasks.Orac.Docs do
         [marked([word]), Enum.map_join(Type.keys_of([word]), ", ", &Key.label/1), marked(blocks)]
       end
 
-    table(["Word", "Its keys", "Its block"], rows)
+    table(["Word", "Its buttons", "Its block"], rows)
   end
 
   defp part("blocks of a panel"),
