@@ -38,6 +38,7 @@ defmodule Orac.Chat.Call do
     after_a_no?: false,
     unnamed?: false,
     wants_a_key?: false,
+    guessed_room?: false,
     from_the_list?: false,
     siri?: false,
     more?: false,
@@ -63,6 +64,8 @@ defmodule Orac.Chat.Call do
   - `after_a_no?`: whether such a no came in an earlier message, eg before "Thanks" (`Orac.Chat.Turn.said_no/1`).
   - `wants_a_key?`: whether it is a push although the words of the person are for a key (`Orac.Chat.Order.wants_a_key?/2`). Claude hears
     that once, before anything goes out.
+  - `guessed_room?`: whether Claude has taken the room by itself. Nobody knows where the person is then, and their words do not say which
+    room they mean (`Orac.Chat.Order.Where`).
   - `from_the_list?`: whether the `question` for the web has a word from the shopping list that the person has not said in this
     conversation.
   - `siri?`: whether Siri has brought the words of the person (`Orac.Voice.Siri`).
@@ -89,6 +92,7 @@ defmodule Orac.Chat.Call do
           after_a_no?: boolean(),
           unnamed?: boolean(),
           wants_a_key?: boolean(),
+          guessed_room?: boolean(),
           from_the_list?: boolean(),
           siri?: boolean(),
           more?: boolean(),
@@ -204,6 +208,8 @@ defmodule Orac.Chat.Call do
     person is.
   - A person who speaks gets the Off of their own room at once, and the one of a single thing in each room. Another room needs
     a yes, and so does the whole house. With no known room, each room is another one.
+  - When nobody knows the room of a person who speaks, what starts something needs it too, unless they have said for which room it is
+    (`guessed_room?`).
   - An activity that turns a whole room off needs it in every case, because its name does not say so.
   - What a file of the house says after `ask` needs a yes in every case.
   - A plug with `type: switch` can have anything in it, eg an aquarium. When a person speaks and has not named it, its Off needs a yes
@@ -247,6 +253,9 @@ defmodule Orac.Chat.Call do
 
   def asks?(%{after_reading?: true} = call, person),
     do: starts?(call) or changes?(call) or asks?(%{call | after_reading?: false}, person)
+
+  def asks?(%{guessed_room?: true} = call, person),
+    do: starts?(call) or asks?(%{call | guessed_room?: false}, person)
 
   def asks?(%{act: :push, tile: tile}, {:page, _room_id}), do: tile.claude_asks?
 

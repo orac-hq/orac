@@ -380,6 +380,7 @@ defmodule Orac.TalkAboutThingsTest do
     end
 
     defp asks(context, :aloud, words, rounds), do: speaks(context, words, rounds)
+    defp asks(context, :phone, words, rounds), do: speaks(context, words, rounds, nil)
     defp asks(context, :siri, words, rounds), do: through_siri(context, {:words, words}, rounds)
     defp asks(context, :page, words, rounds), do: writes(context, words, rounds, @shed)
   end
@@ -416,6 +417,68 @@ defmodule Orac.TalkAboutThingsTest do
         came = asks(context, how, words, [[push]])
         assert {came.hears, came.went_out} == {context.hears, []}
       end
+    end
+  end
+
+  # Orac does not know the room of a phone. Claude takes one by itself here, and both have a TV.
+  describe "a start in a room that nobody has named" do
+    @describetag home: %{
+                   "home/The Shed/tv.device" => "type: samsung-tv\nentity: media_player.shed_tv",
+                   "home/The Barn/tv.device" => "type: samsung-tv\nentity: media_player.barn_tv",
+                   "home/The Barn/reading-lamp.device" => "type: light\nentity: light.lamp"
+                 }
+
+    setup %{house: house} do
+      report = %{state: "off", attributes: %{"supported_features" => 128}}
+
+      for of <- ~w(media_player remote),
+          room <- ~w(shed barn),
+          do: say(house, {:state, "#{of}.#{room}_tv", report})
+
+      say(house, {:state, "light.lamp", switched("light.lamp", "off")})
+      House.rooms(house)
+      :ok
+    end
+
+    @in_the_shed push(@shed, @shed <> "/watch-tv")
+    @in_the_barn push("home/the-barn", "home/the-barn/watch-tv")
+    @shed_tv [{"media_player.shed_tv", "turn_on"}]
+    @barn_tv [{"media_player.barn_tv", "turn_on"}]
+    @which_room {:asks, "Watch TV in The Shed?"}
+
+    for {how, hears, went_out} <- [
+          {:phone, @which_room, []},
+          {:siri, @which_room, []},
+          {:aloud, {:says, "Watch TV is on."}, @shed_tv},
+          {:page, nil, @shed_tv}
+        ] do
+      @tag how: how, hears: hears, went_out: went_out
+      test "success: Orac asks first only where it does not know the room: #{how}", context do
+        came = asks(context, context.how, "Turn on the TV", [[@in_the_shed]])
+        assert {came.hears, came.went_out} == {context.hears, context.went_out}
+      end
+    end
+
+    # What the person says to that question, and what Claude does when it gets these words.
+    for {answer, calls, went_out} <- [
+          {"Yes.", [], @shed_tv},
+          {"No.", [], []},
+          {"No, in the barn.", [[@in_the_barn]], @barn_tv},
+          {"The barn", [[@in_the_barn]], @barn_tv}
+        ] do
+      @tag answer: answer, calls: calls, went_out: went_out
+      test "success: the answer to that question counts: #{answer}", context do
+        assert speaks(context, "Turn on the TV", [[@in_the_shed]], nil).hears == @which_room
+        assert speaks(context, context.answer, context.calls, nil).went_out == context.went_out
+      end
+    end
+
+    # Only the Barn has a reading lamp.
+    test "success: what they have said before can say the room", context do
+      lamp_on = press("home/the-barn", "home/the-barn/reading-lamp", ["power_on"])
+      came = speaks(context, "Turn on the reading lamp.", [[lamp_on]], nil)
+      assert came.went_out == [{"light.lamp", "turn_on"}]
+      assert speaks(context, "And the TV.", [[@in_the_barn]], nil).went_out == @barn_tv
     end
   end
 

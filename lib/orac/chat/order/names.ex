@@ -322,6 +322,14 @@ defmodule Orac.Chat.Order.Names do
     end
   end
 
+  @doc "The rooms with such a thing, by their ids. What belongs to the whole house counts only where no room has one."
+  @spec rooms_with(t(), what()) :: [id :: String.t()]
+  def rooms_with(names, what) do
+    there = for room <- names.rooms, in_room(room, what, :some) != [], do: room
+    {house, rooms} = Enum.split_with(there, & &1.house?)
+    for %{id: id} <- if(rooms == [], do: house, else: rooms), do: id
+  end
+
   defp all(there), do: Enum.flat_map(there, fn {_room, things} -> things end)
 
   defp of_room(there, id),

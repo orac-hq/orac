@@ -243,8 +243,9 @@ defmodule Orac.Chat.Order.Reader do
 
   defp can_i_have(pieces), do: pieces
 
-  # The longest piece first, and a name before the same words in the table.
-  defp pieces(words, names),
+  @doc "The pieces of these words, in their order. The longest one goes first, and a name before the same words in the table."
+  @spec pieces([String.t()], Names.t()) :: [Words.piece() | Names.piece() | :unknown]
+  def pieces(words, names),
     do: words |> Enum.reject(&(&1 in Words.left_out())) |> longest_first(names)
 
   defp longest_first([], _names), do: []

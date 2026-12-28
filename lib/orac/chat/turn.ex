@@ -14,12 +14,13 @@ defmodule Orac.Chat.Turn do
   A person who speaks hears what was done, in one answer or with a question of the app. Until then, this module keeps it.
 
   It also marks each call of an answer, for the question whether it needs a yes (`Orac.Chat.Call.asks?/2`): whether Claude has
-  read the words of a stranger before it, and whether the person's own words order it (`Orac.Chat.Order`). And when these words want a
-  key, eg for a pause, a push goes back to Claude once.
+  read the words of a stranger before it, whether the person's own words order it (`Orac.Chat.Order`), and whether they say which room it
+  is for. And when these words want a key, eg for a pause, a push goes back to Claude once.
   """
 
   alias Orac.Alarms.Spoken
   alias Orac.Chat.{AfterARing, Aloud, Call, Order, Prompt, Search, Sentence}
+  alias Orac.Chat.Order.Where
   alias Orac.House.{Room, State}
   alias Orac.Timers
 
@@ -173,6 +174,7 @@ defmodule Orac.Chat.Turn do
 
     calls =
       calls
+      |> guessed(turn, rooms)
       |> Call.on_their_days(turn.called, turn.said, turn.said_at)
       |> Call.until_then(until(turn))
 
@@ -204,6 +206,14 @@ defmodule Orac.Chat.Turn do
         answers: turn.answers + 1
     }
   end
+
+  # On a page, everybody sees what starts. And by voice, Claude knows the room of nearly each person.
+  defp guessed(calls, %{person: {:voice, nil}, said: "" <> said} = turn, rooms) do
+    talk = %{said: said, heard: turn.answer_before, before: turn.said_before}
+    Where.guessed(calls, talk, rooms)
+  end
+
+  defp guessed(calls, _turn, _rooms), do: calls
 
   # Who writes on a page is awake, and sees for which half of the day Claude takes their words.
   defp until(%{person: {:page, _room_id}}), do: []
