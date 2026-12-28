@@ -79,6 +79,10 @@ defmodule Orac.Files.Device do
   @spec is?(t(), String.t()) :: boolean()
   def is?(device, type), do: type in device.type.is
 
+  @doc "Whether it has a remote of its own, as `Orac.House.Panel.remote?/1` says. A `samsung-tv` has one, and a plain `tv` has none."
+  @spec remote?(t()) :: boolean()
+  def remote?(device), do: Panel.remote?(for %{key: key} <- device.type.keys, do: key)
+
   @doc """
   The device of one file, with no look at the other files, and what is wrong in it. `prefixes` are
   those of its room, as `Orac.Files.Place` has them, and none for a thing of the whole house.

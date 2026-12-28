@@ -317,7 +317,7 @@ defmodule Orac.HomeAssistant.StandInTest do
       context =
         start_rooms(test, rooms, missing: ["home/the-attic"], timing: [wake_again: 60_000])
 
-      assert_receive {:rooms, [%{tiles: [_watch, %{turns_off?: true, state: :on}]}, %{tiles: []}]}
+      assert_receive {:rooms, [%{tiles: [_, _, %{turns_off?: true, state: :on}]}, %{tiles: []}]}
       context
     end
 
@@ -327,7 +327,20 @@ defmodule Orac.HomeAssistant.StandInTest do
       assert_receive {:rooms, [%{remote: %{state: :on}, volume: %{level: 20}}, _attic]}
       forget_rooms()
       :ok = House.push("home/the-snug", "home/the-snug/off", house)
-      assert_receive {:rooms, [%{remote: nil, volume: nil, tiles: [_, %{state: :on}]}, _attic]}
+      assert_receive {:rooms, [%{remote: nil, volume: nil, tiles: [_, _, %{state: :on}]}, _attic]}
+    end
+
+    test "success: the television comes on alone, by the push for its own activity", context do
+      :ok = House.push("home/the-snug", "home/the-snug/watch-television", context.snug)
+
+      assert_receive {:rooms,
+                      [
+                        %{
+                          remote: %{name: "Watch Television", state: :on},
+                          tiles: [%{id: "home/the-snug/watch-apple-tv", state: :off} | _]
+                        },
+                        _attic
+                      ]}
     end
 
     test "success: the volume keys turn the sound of the television", %{snug: house} do
@@ -339,10 +352,14 @@ defmodule Orac.HomeAssistant.StandInTest do
       assert_receive {:rooms, [%{volume: %{level: 21, muted?: true}}, _attic]}
     end
 
-    test "failure: a television that does not follow shows on the tile", context do
-      :ok = StandIn.miss_next_start(context.stand_in)
-      :ok = House.push("home/the-snug", "home/the-snug/watch-apple-tv", context.snug)
-      assert_receive {:rooms, [%{tiles: [%{state: :failed}, _off]}, _attic]}
+    test "failure: a television that does not follow, and has no key for on, shows on the tile", %{
+      test: test
+    } do
+      room = snug([:samsung_tv, :apple_tv], samsung_tv: "without: On")
+      %{snug: house, stand_in: stand_in} = start_rooms(Module.concat(test, NoOn), [room])
+      :ok = StandIn.miss_next_start(stand_in)
+      :ok = House.push("home/the-snug", "home/the-snug/watch-apple-tv", house)
+      assert_receive {:rooms, [%{tiles: [%{state: :failed}, _off]}]}
     end
 
     test "success: a room is empty until somebody sets it up, and then it works", context do
@@ -351,13 +368,11 @@ defmodule Orac.HomeAssistant.StandInTest do
 
       :ok = StandIn.set_up("home/the-attic", context.stand_in)
 
-      assert_receive {:rooms,
-                      [
-                        _snug,
-                        %{tiles: [%{id: "home/the-attic/watch-roku", state: :off}, %{state: :on}]}
-                      ]}
+      watch = "home/the-attic/watch-roku"
 
-      :ok = House.push("home/the-attic", "home/the-attic/watch-roku", context.snug)
+      assert_receive {:rooms, [_snug, %{tiles: [%{id: ^watch, state: :off}, _tv, %{state: :on}]}]}
+
+      :ok = House.push("home/the-attic", watch, context.snug)
       assert_receive {:rooms, [_snug, %{remote: %{name: "Watch Roku", state: :on}}]}
     end
   end

@@ -175,7 +175,19 @@ defmodule Orac.House.Appliance do
     update_in(appliance.device.type.keys, keep)
   end
 
-  @typedoc "Whether a player can take a key, now or at another moment."
+  @doc "Whether something can turn it on: a command of its own, or Home Assistant."
+  @spec comes_on?(t(), can_take?()) :: boolean()
+  def comes_on?(appliance, can_take?) do
+    case uses(appliance) do
+      %{power_on: {:if, {:can_turn_on, player}, _action}} -> can_take?.(player, :power_on)
+      %{power_on: _a_command} -> true
+      _no_way -> false
+    end
+  end
+
+  @typedoc """
+  Whether a player can take a key, now or at another moment. For `:power_on`, it is whether Home Assistant can turn it on.
+  """
   @type can_take? :: (player :: String.t(), Key.t() -> boolean())
 
   @doc """

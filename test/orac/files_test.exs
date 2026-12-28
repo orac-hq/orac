@@ -2,7 +2,8 @@ defmodule Orac.FilesTest do
   use ExUnit.Case, async: true
 
   alias Orac.Files
-  alias Orac.Files.{Activity, Device, Fields, Folder, Follow, Memory, Mistake, Place, Word}
+  alias Orac.Files.{Activity, Device, Fields, Folder, Follow, Memory, Mistake, Place, Standard}
+  alias Orac.Files.Word
   alias Orac.HomeAssistant.Inventory
   alias Orac.House.Panel
 
@@ -571,6 +572,7 @@ defmodule Orac.FilesTest do
     end
 
     @attic_tv "type: samsung-tv\nentity: media_player.attic\n"
+    @attic_roku "type: roku\nentity: media_player.a\n"
 
     test "success: a TV brings one too, in a room with no player" do
       %{messages: [], things: things} = read(change(%{"home/attic/tv.device" => @attic_tv}))
@@ -603,11 +605,84 @@ defmodule Orac.FilesTest do
       assert %Activity{name: "TV", start: [_on, _hdmi]} = things["home/attic/watch-tv"]
     end
 
+    # The types that come with Orac, and that a TV can have.
+    for {"meta/types/" <> file, text} <- Standard.files(),
+        text =~ ~r/^type: tv$/m and file != "philips-tv.device" do
+      @tag type: Path.rootname(file)
+      test "success: beside a player, each TV of a maker brings one too: #{file}", %{type: type} do
+        files = %{
+          "home/attic/tv.device" => "type: #{type}\nentity: media_player.attic\n",
+          "home/attic/roku.device" => @attic_roku
+        }
+
+        %{messages: [], things: things} = read(change(files))
+
+        assert %Activity{remote: "home/attic/tv", beside_a_player?: true} =
+                 things["home/attic/watch-tv"]
+
+        assert [[{:tile, "home/attic/watch-roku", _}, {:tile, "home/attic/watch-tv", _}, off], _] =
+                 things["home/attic"].rows
+
+        assert off == {:tile, "home/attic/off", nil}
+      end
+    end
+
+    test "success: a file for something else in the room takes no TV its own away" do
+      films = "remote: roku\nstart:\n  - tv: On\n  - tv: HDMI\n"
+
+      files = %{
+        "home/attic/tv.device" => @attic_tv,
+        "home/attic/roku.device" => @attic_roku,
+        "home/attic/activities/films.activity" => films,
+        "home/loft/activities/watch-tv.activity" => "remote: attic/tv\nstart:\n  - attic/tv: On\n"
+      }
+
+      %{messages: [], things: things} = read(change(files))
+      assert %Activity{remote: "home/attic/tv"} = things["home/attic/watch-tv"]
+    end
+
     for {what, files} <- [
-          {"beside a player",
+          {"with no remote of its own, beside a player,",
+           %{
+             "home/attic/tv.device" => "type: tv\nentity: media_player.attic\n",
+             "home/attic/roku.device" => @attic_roku
+           }},
+          {"that Home Assistant can turn on only for a while, beside a player,",
+           %{
+             "home/attic/tv.device" => "type: philips-tv\nentity: media_player.attic\n",
+             "home/attic/roku.device" => @attic_roku
+           }},
+          {"with no arrows any more, beside a player,",
+           %{
+             "home/attic/tv.device" => @attic_tv <> "without: Remote\n",
+             "home/attic/roku.device" => @attic_roku
+           }},
+          {"that its player turns on and off",
+           %{
+             "home/attic/tv.device" => @attic_tv <> "without: On, Off\n",
+             "home/attic/roku.device" => @attic_roku
+           }},
+          {"that nobody sees, beside a player,",
+           %{
+             "home/attic/tv.device" => @attic_tv <> "show: no\n",
+             "home/attic/roku.device" => @attic_roku
+           }},
+          {"beside a player, and beside a file with its remote,",
            %{
              "home/attic/tv.device" => @attic_tv,
-             "home/attic/roku.device" => "type: roku\nentity: media_player.a\n"
+             "home/attic/roku.device" => @attic_roku,
+             "home/attic/activities/the-news.activity" => "remote: tv\nstart:\n  - tv: TV\n"
+           }},
+          {"beside a player, and beside a file with the same name for people,",
+           %{
+             "home/attic/tv.device" => @attic_tv,
+             "home/attic/roku.device" => @attic_roku,
+             "home/attic/activities/films.activity" => "name: watch tv\nremote: roku\n"
+           }},
+          {"beside a player with the same name",
+           %{
+             "home/attic/tv.device" => @attic_tv,
+             "home/attic/roku.device" => @attic_roku <> "name: TV\n"
            }},
           {"beside an activity of a hub",
            %{
@@ -670,10 +745,8 @@ defmodule Orac.FilesTest do
     } do
       assert %Place{off: "home/kitchen/off", rows: rows} = things["home/kitchen"]
 
-      assert rows == [
-               [{:tile, "home/kitchen/watch-apple-tv", nil}, {:tile, "home/kitchen/off", nil}],
-               [:rest]
-             ]
+      tiles = ["watch-apple-tv", "watch-samsung-tv", "off"]
+      assert rows == [for(tile <- tiles, do: {:tile, "home/kitchen/" <> tile, nil}), [:rest]]
 
       assert %Place{off: nil} = things["home/bedroom"]
     end

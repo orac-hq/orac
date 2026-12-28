@@ -212,8 +212,8 @@ defmodule Orac.Files do
   end
 
   # The activities of the files, then one for each player that needs no file for it. A thing behind a hub does need one,
-  # because the hub has the steps. A TV brings one too, but not beside a player or a hub, because it is there for those.
-  # Without a key for on, it could never start. A lost device can be a player or a TV, so it brings a lost one.
+  # because the hub has the steps. A TV brings one too, but not beside a hub, because it is there for that one. Without a key for
+  # on, it could never start. A lost device can be a player or a TV, so it brings a lost one.
   defp activities(read, devices, rooms, known) do
     {found, wrong} =
       each(for({%{kind: :activity}, _read} = one <- read, do: one), fn {source, {fields, _wrong}} ->
@@ -232,22 +232,38 @@ defmodule Orac.Files do
     without_a_hub = for %Device{hub: nil, show?: true} = one <- in_a_room, do: one
     players = Enum.filter(without_a_hub, &Device.is?(&1, "player"))
 
-    tvs =
-      for device <- without_a_hub,
-          Device.is?(device, "tv"),
-          Enum.any?(device.type.keys, &(&1.key == :power_on)),
-          device.folder not in with_a_hub,
-          not Enum.any?(players, &(&1.folder == device.folder)),
-          do: device
-
-    by_themselves =
-      for device <- players ++ tvs ++ lost,
+    by_players =
+      for device <- players ++ lost,
           activity = Activity.watch(device),
           activity.id not in taken,
           do: activity
 
-    {with_own(found, by_themselves), wrong}
+    with_a_player = for %{folder: folder} <- players, uniq: true, do: folder
+
+    by_tvs =
+      for device <- without_a_hub -- players,
+          Device.is?(device, "tv"),
+          Enum.any?(device.type.keys, &(&1.key == :power_on)),
+          device.folder not in with_a_hub,
+          activity = %{Activity.watch(device) | beside_a_player?: device.folder in with_a_player},
+          activity.id not in taken,
+          not activity.beside_a_player? or
+            (watched_alone?(device) and
+               not Enum.any?(found ++ by_players, &stands_for?(&1, activity))),
+          do: activity
+
+    {with_own(found, by_players ++ by_tvs), wrong}
   end
+
+  # Whether a TV beside a player brings an activity too. With a remote of its own, a person can watch a channel on it. A Philips TV
+  # brings none: as long as it is in the network, Home Assistant says that it can turn it on. Some time after its Off, it cannot.
+  defp watched_alone?(tv), do: Device.remote?(tv) and not Device.is?(tv, "philips-tv")
+
+  # Whether a room with this activity needs none for the TV too, because it has the same remote, or the same name for people.
+  defp stands_for?(%{folder: folder} = one, %{folder: folder, remote: tv, name: name}),
+    do: match?(%{remote: ^tv}, one) or Word.plain(one.name) == Word.plain(name)
+
+  defp stands_for?(_in_another_room, _of_a_tv), do: false
 
   # The steps of the activities that count on the Off of a room, where that room has none, or another one. In a room with a
   # mistake, a person first reads about that one.

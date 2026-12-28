@@ -246,20 +246,32 @@ defmodule Orac.House.Plan do
   device behind a hub is always there, because a hub says nothing about its devices.
 
   A player can take only some of the keys for what plays, eg no Skip. The room does not have the others then.
+
+  Home Assistant can turn some TVs on only with an automation that a person writes. Without that, the activity of such a TV
+  would fail. Beside a player, the room does not have it then.
   """
   @spec only(t(), (entity :: String.t() -> boolean()), Appliance.can_take?()) :: t()
   def only(plan, there?, can_take? \\ fn _player, _key -> true end) do
     if Enum.all?(plan.entities, there?) and
-         Enum.all?(plan.player_keys, fn {player, key} -> can_take?.(player, key) end) do
+         Enum.all?(plan.player_keys, fn {player, key} -> can_take?.(player, key) end) and
+         Enum.all?([plan | plan.rooms], fn %{place: place, things: things} ->
+           Enum.all?(place.activities, &can_start?(&1, things, can_take?))
+         end) do
       plan
     else
       things = for one <- plan.things, one = Appliance.only(one, there?, can_take?), do: one
       on_off = for one <- plan.on_off, one = OnOff.only(one, there?), do: one
       cameras = Enum.filter(plan.cameras, &there?.(&1.entity))
       rooms = Enum.map(plan.rooms, &only(&1, there?, can_take?))
-      build(plan.place, things, on_off, cameras, rooms)
+      activities = Enum.filter(plan.place.activities, &can_start?(&1, things, can_take?))
+      build(%{plan.place | activities: activities}, things, on_off, cameras, rooms)
     end
   end
+
+  defp can_start?(%{beside_a_player?: true, remote: tv}, things, can_take?),
+    do: Enum.any?(things, &(&1.device.id == tv and Appliance.comes_on?(&1, can_take?)))
+
+  defp can_start?(_another, _things, _can_take?), do: true
 
   @doc "The rooms that a person sees, so without those that a file hides."
   @spec in_sight([t()]) :: [t()]

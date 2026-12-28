@@ -661,9 +661,9 @@ defmodule Orac.HomeAssistant.StandIn do
     says = update_in(says.attributes, &Map.merge(&1, takes(thing)))
 
     connected = if thing.device.hub && connects?(thing), do: "off", else: "on"
-    remote = if Appliance.is?(thing, "tv"), do: off(thing), else: plain(connected)
+    remote = if Appliance.is?(thing, "tv"), do: off(thing).state, else: connected
 
-    for {"" <> _ = entity, report} <- [{thing.player, says}, {thing.remote, remote}],
+    for {"" <> _ = entity, report} <- [{thing.player, says}, {thing.remote, plain(remote)}],
         do: {entity, report}
   end
 
@@ -671,18 +671,20 @@ defmodule Orac.HomeAssistant.StandIn do
   defp sleeps?(thing), do: is_map_key(Appliance.uses(thing), :power_off)
   defp connects?(thing), do: Appliance.connect(thing) != []
 
-  # The numbers in `Orac.House.PlayKeys`: Play, Pause, Stop, and Skip in both ways.
+  # The numbers in `Orac.House.PlayKeys`: Play, Pause, Stop, and Skip in both ways. And the one that says that Home Assistant can
+  # turn a television on.
   defp takes(thing) do
-    if Appliance.player_keys(thing) == [],
-      do: %{},
-      else: %{"supported_features" => 16_384 + 4_096 + 32 + 16 + 1}
+    plays = if Appliance.player_keys(thing) == [], do: 0, else: 16_384 + 4_096 + 32 + 16 + 1
+    starts = if Appliance.is?(thing, "tv") and not old?(thing), do: 128, else: 0
+    if plays + starts == 0, do: %{}, else: %{"supported_features" => plays + starts}
   end
 
   defp plain(state), do: %{state: state, attributes: %{}}
   defp sound(level), do: %{"volume_level" => level, "is_volume_muted" => false}
   defp speaker, do: Map.put(sound(0.3), "device_class", "speaker")
 
-  defp off(tv), do: plain(if(old?(tv), do: "unavailable", else: "off"))
+  defp off(tv),
+    do: if(old?(tv), do: plain("unavailable"), else: %{state: "off", attributes: takes(tv)})
 
   # An old television says that it is not mute, also while it is. One of LG has a list of its inputs.
   defp on(tv) do
@@ -966,9 +968,9 @@ defmodule Orac.HomeAssistant.StandIn do
 
   # What a television says of itself, by its player and by its remote.
   defp say_both(state, %{player: player, remote: remote} = television, on_or_off) do
-    state = say(state, player, on_or_off.(television))
-    says = if on_or_off.(television).state == "on", do: plain("on"), else: off(television)
-    if remote, do: say(state, remote, says), else: state
+    says = on_or_off.(television)
+    state = say(state, player, says)
+    if remote, do: say(state, remote, plain(says.state)), else: state
   end
 
   # Home Assistant starts one activity of a hub at a time. A Harmony remote does not wait for it.

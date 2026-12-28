@@ -11,6 +11,7 @@ defmodule Orac.House.ApplianceTest do
   @can_be_turned_on %{"supported_features" => 128 + 256}
   @cannot_be_turned_on %{"supported_features" => 256}
   @film %{"media_title" => "Blue Door", "app_name" => "Films"}
+  @watch_television "home/the-snug/watch-television"
 
   describe "the room" do
     test "success: it has a tile for each player, then the one for off" do
@@ -243,6 +244,87 @@ defmodule Orac.House.ApplianceTest do
     end
   end
 
+  # A television with a remote of its own can show something without its player, eg a channel. Home Assistant can turn some of
+  # them on only with an automation.
+  describe "the activity of a television, beside the one of its player" do
+    setup do
+      %{off: hear(heard(roku: "idle"), :samsung_tv, "off", @can_be_turned_on)}
+    end
+
+    test "success: a push turns on the television alone, and its own remote is there then", %{
+      off: off
+    } do
+      {:ok, actions, asked} = State.push(off, snug(), @watch_television)
+      assert what_each_gets(actions) == [{"media_player.snug_samsung_tv", "media_player.turn_on"}]
+      assert tiles(room(asked))["watch-television"] == :changing
+
+      # A Roku is awake at all times.
+      on = hear(asked, :samsung_tv, "on")
+      assert %{"watch-television" => :on, "watch-roku" => :off, "off" => :off} = tiles(room(on))
+      assert {:ok, [%{entity: "remote.snug_samsung_tv"}], _state} = State.key(on, snug(), :up)
+    end
+
+    test "success: while the player shows something, a push sends nothing and changes the remote" do
+      both = hear(heard(apple_tv: "playing"), :samsung_tv, "on", @can_be_turned_on)
+      assert room(both).remote.name == "Watch Apple TV"
+
+      {:ok, [], pushed} = State.push(both, snug(), @watch_television)
+      assert %{"watch-television" => :on, "watch-apple-tv" => :off} = tiles(room(pushed))
+      assert room(pushed).remote.name == "Watch Television"
+
+      {:ok, [], back} = State.push(pushed, snug(), "home/the-snug/watch-apple-tv")
+      assert room(back).remote.name == "Watch Apple TV"
+    end
+
+    test "invariant: Off is the same, whichever of the two is on" do
+      both = hear(heard(apple_tv: "playing"), :samsung_tv, "on", @can_be_turned_on)
+      {:ok, [], pushed} = State.push(both, snug(), @watch_television)
+
+      for state <- [both, pushed] do
+        {:ok, actions, _asked} = State.push(state, snug(), "home/the-snug/off")
+
+        assert what_each_gets(actions) == [
+                 {"media_player.snug_samsung_tv", "media_player.turn_off"},
+                 {"remote.snug_apple_tv", "suspend"}
+               ]
+      end
+    end
+
+    test "failure: the room does not have it while Home Assistant cannot turn the television on" do
+      for state <- ["on", "off", "unavailable"], says <- [%{}, @cannot_be_turned_on] do
+        cannot = hear(heard(roku: "idle"), :samsung_tv, state, says)
+        refute is_map_key(tiles(room(cannot)), "watch-television")
+        assert State.push(cannot, snug(), @watch_television) == {:error, :unknown_tile}
+      end
+    end
+
+    test "success: it comes when Home Assistant can do that for the first time" do
+      cannot = hear(heard(roku: "idle"), :samsung_tv, "off", @cannot_be_turned_on)
+      can = hear(cannot, :samsung_tv, "off", @can_be_turned_on)
+      assert tiles(room(can))["watch-television"] == :off
+    end
+
+    test "invariant: it stays while the television is off, or away", %{off: off} do
+      on = hear(off, :samsung_tv, "on", @can_be_turned_on)
+
+      for state <- ["off", "unavailable"] do
+        assert is_map_key(tiles(room(hear(on, :samsung_tv, state))), "watch-television")
+      end
+    end
+
+    # A restart takes the link away. Then the television is away, and its automation is the last to come back.
+    test "invariant: it stays while Home Assistant starts", %{off: off} do
+      {[], down} = State.link(off, false)
+      {[], up} = State.link(down, true)
+      away = hear(up, :samsung_tv, "unavailable")
+      without = hear(away, :samsung_tv, "off", @cannot_be_turned_on)
+
+      for state <- [down, up, away, without] do
+        assert is_map_key(tiles(room(state)), "watch-television")
+      end
+    end
+  end
+
   describe "what a device plays" do
     setup do
       %{plays: hear(heard(samsung_tv: "on"), :apple_tv, "playing", @film)}
@@ -360,7 +442,7 @@ defmodule Orac.House.ApplianceTest do
       on = hear(asked, :samsung_tv, "on", @can_be_turned_on)
       {:ok, off, _asked} = State.push(on, room, "home/the-snug/off")
       assert what_each_gets(start) == [{"remote.snug_apple_tv", "top_menu"}]
-      assert tiles(State.room(on, room)) == %{"watch-apple-tv" => :on, "off" => :off}
+      assert %{"watch-apple-tv" => :on, "off" => :off} = tiles(State.room(on, room))
       assert what_each_gets(off) == [{"media_player.snug_samsung_tv", "media_player.turn_off"}]
     end
 

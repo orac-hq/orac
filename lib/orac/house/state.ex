@@ -156,6 +156,9 @@ defmodule Orac.House.State do
 
   `can_take` has the keys for what plays that a player has said that it can take, in this report or in an earlier one. So
   they keep their place on a screen while the player has nothing to play.
+
+  `can_turn_on?` says whether a device has said, in this report or in an earlier one, that Home Assistant can turn it on. While
+  Home Assistant starts, a TV with an automation for that says for some seconds that it cannot.
   """
   @type heard :: %{
           state: String.t(),
@@ -163,7 +166,8 @@ defmodule Orac.House.State do
           away?: boolean(),
           back_to: 1..100 | nil,
           last_word: :awaited | :late | nil,
-          can_take: PlayKeys.numbers()
+          can_take: PlayKeys.numbers(),
+          can_turn_on?: boolean()
         }
 
   @typedoc """
@@ -931,7 +935,8 @@ defmodule Orac.House.State do
       away?: report.state == "unavailable",
       back_to: nil,
       last_word: nil,
-      can_take: PlayKeys.can(report.attributes)
+      can_take: PlayKeys.can(report.attributes),
+      can_turn_on?: can_turn_on?(report.attributes)
     })
   end
 
@@ -942,9 +947,15 @@ defmodule Orac.House.State do
       away?: false,
       back_to: back_to(last, report, asked),
       last_word: last_word(last, report),
-      can_take: last.can_take ||| PlayKeys.can(report.attributes)
+      can_take: last.can_take ||| PlayKeys.can(report.attributes),
+      can_turn_on?: last.can_turn_on? or can_turn_on?(report.attributes)
     })
   end
+
+  defp can_turn_on?(%{"supported_features" => features}) when is_integer(features),
+    do: (features &&& @can_turn_on) != 0
+
+  defp can_turn_on?(_says_nothing), do: false
 
   defp said(%{state: state, attributes: attributes}, more),
     do: Map.merge(more, %{state: state, attributes: attributes})
@@ -986,7 +997,11 @@ defmodule Orac.House.State do
 
   # A room has only the devices that Home Assistant has told the app about, and only the keys that they can take.
   defp there(state, plan) do
-    can_take? = fn player, key -> PlayKeys.one_of?(key, state.heard[player].can_take) end
+    can_take? = fn
+      player, :power_on -> state.heard[player].can_turn_on?
+      player, key -> PlayKeys.one_of?(key, state.heard[player].can_take)
+    end
+
     Plan.only(plan, &is_map_key(state.heard, &1), can_take?)
   end
 
@@ -1596,11 +1611,10 @@ defmodule Orac.House.State do
 
   defp holds?(state, {:can_turn_on, television}) do
     with :ok <- answers(state, television),
-         %{state: "off", attributes: %{"supported_features" => features}}
-         when is_integer(features) <- state.heard[television] do
-      (features &&& @can_turn_on) != 0
+         %{state: "off", attributes: attributes} <- state.heard[television] do
+      can_turn_on?(attributes)
     else
-      _on_or_away_or_nobody_can -> false
+      _on_or_away -> false
     end
   end
 
@@ -1766,15 +1780,19 @@ defmodule Orac.House.State do
   defp so_far({thing, key}, state, _plan, _tile), do: OnOff.step(thing, key, state)
 
   # The activities of a plan stand in the order in which they fit. Two of them with nothing in common can both be on. One that
-  # was on before its player went away comes after each one that is on, but not when a person started it last.
+  # was on before its player went away comes after each one that is on, but not when a person started it last. It also comes before
+  # one that needs only a part of the same, eg the TV alone.
   defp fits_best?(state, plan, %{id: id, on: on}, so_far) do
     others =
       for one <- plan.activities,
           {:ok, tile} = Plan.tile(plan, one.id),
           so_far == :was_on or alike?(tile.on, on),
-          do: {own_state(state, plan, tile), tile.id}
+          do: {own_state(state, plan, tile), tile}
 
-    alike = for now <- [:on, :was_on], {^now, id} <- others, do: id
+    was_on = for {:was_on, tile} <- others, do: tile
+    on_now = for {:on, tile} <- others, do: tile
+    {parts, first} = Enum.split_with(on_now, &Enum.any?(was_on, fn one -> part?(&1, one) end))
+    alike = for tile <- first ++ was_on ++ parts, do: tile.id
 
     case Enum.find(state.started, &(&1.id in alike)) do
       nil -> List.first(alike, id) == id
@@ -1786,6 +1804,10 @@ defmodule Orac.House.State do
     do: Enum.any?(some, fn {_entity, states} = one -> "on" in states and one in others end)
 
   defp alike?(on, another), do: on == another
+
+  # Whether the first one needs nothing that the other one does not need too.
+  defp part?(%{on: {:all, some}}, %{on: {:all, all}}), do: some -- all == []
+  defp part?(_of_a_hub, _another), do: false
 
   # How far a tile is with what it does itself.
   defp own_state(state, plan, tile), do: own_state(state, plan, tile, newest(state, tile.entity))

@@ -34,7 +34,7 @@ defmodule Orac.House.PlanTest do
       }
 
       [loft] = plans(files)
-      assert Enum.map(loft.tiles, & &1.name) == ["Off", "Watch Roku"]
+      assert Enum.map(loft.tiles, & &1.name) == ["Off", "Watch Roku", "Watch TV"]
       assert Enum.map(loft.devices, & &1.name) == ["Roku", "TV"]
     end
 
@@ -313,7 +313,7 @@ defmodule Orac.House.PlanTest do
     test "success: each room has a tile for what a person can do there, and off if something goes off" do
       assert Map.new(made_up(), &{&1.name, Enum.map(&1.tiles, fn tile -> tile.name end)}) == %{
                "Living Room" => ["Watch TV", "Watch Apple TV", "Play Games", "Off"],
-               "Kitchen" => ["Breakfast", "Watch Apple TV", "Off"],
+               "Kitchen" => ["Breakfast", "Watch Apple TV", "Watch Samsung TV", "Off"],
                "Bedroom" => ["Watch Roku"],
                "Guest Room" => ["Watch Apple TV", "Off"],
                "Loft" => ["Watch Apple TV", "Off"],

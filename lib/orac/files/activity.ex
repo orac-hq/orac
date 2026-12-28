@@ -10,6 +10,8 @@ defmodule Orac.Files.Activity do
     hub, and with no step for a TV, a player or a speaker, Orac starts the device in `remote` in the way that it knows.
   - `before_off`: the key of that device that goes out before the hub turns the activity off.
   - `rows`: the rows of its panel. The standard one is the whole remote.
+  - `beside_a_player?`: whether it is the one that a TV brings by itself in a room that has a player too. The room has it only
+    when Home Assistant can turn that TV on.
 
   An activity for the whole house has only steps for its start, eg to turn every room off. It never ends, because nothing
   plays in a whole house.
@@ -35,7 +37,8 @@ defmodule Orac.Files.Activity do
     stop: [],
     before_off: nil,
     rows: @standard,
-    standard: @standard
+    standard: @standard,
+    beside_a_player?: false
   ]
 
   @typedoc """
@@ -56,7 +59,8 @@ defmodule Orac.Files.Activity do
           stop: [step()],
           before_off: Key.t() | String.t() | nil,
           rows: [[Panel.draft()]],
-          standard: [[Panel.draft()]]
+          standard: [[Panel.draft()]],
+          beside_a_player?: boolean()
         }
 
   @doc """

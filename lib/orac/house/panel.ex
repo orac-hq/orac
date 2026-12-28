@@ -78,6 +78,10 @@ defmodule Orac.House.Panel do
   # The keys for what plays, in the order for a thing with no remote.
   @playing ~w(skip_back play_pause play pause skip_forward stop)a
 
+  @doc "Whether a thing with these keys has a remote: it has an arrow or OK."
+  @spec remote?([Key.t() | String.t()]) :: boolean()
+  def remote?(keys), do: Enum.any?(keys, &(&1 in @arrows))
+
   @doc "Every key that has a place in a block, also the ones that a thing does not have."
   @spec keys(block()) :: [Key.t()]
   def keys(block), do: Map.fetch!(@places, block)
@@ -153,7 +157,7 @@ defmodule Orac.House.Panel do
 
   defp add_blocks(has) do
     keys = for {key, _word} <- has.keys, do: key
-    remote = if Enum.any?(keys, &(&1 in @arrows)), do: [:remote], else: []
+    remote = if remote?(keys), do: [:remote], else: []
     volume = if Enum.any?(keys, &(&1 in Key.sound())), do: [:volume], else: []
     %{has | blocks: Enum.uniq(has.blocks ++ remote ++ volume)}
   end
