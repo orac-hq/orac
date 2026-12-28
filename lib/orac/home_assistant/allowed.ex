@@ -3,9 +3,10 @@ defmodule Orac.HomeAssistant.Allowed do
   What Orac may ask of Home Assistant. The house looks at this list just before each action goes out. `Orac.HomeAssistant.intent/3`
   does the same for an intent, and `Orac.HomeAssistant.ask/2` for a question.
 
-  Everybody on the home network can open the page, with no sign-in, and Claude presses the same keys. So nothing on this
-  list opens the house or changes who can get in. There is no lock, no door, no garage, no gate and no valve on it, no
-  alarm and no camera.
+  Everybody on the home network can open the page, with no sign-in, and Claude presses the same keys. So this list has no
+  lock, no door, no garage, no gate and no valve, no alarm and no camera, and nothing that changes who can get in. A switch
+  can still open a gate, and Home Assistant does not say so. An administrator says it when Orac asks what the switch is. From
+  then on, only the page `Files` has it (`Orac.SetUp`).
 
   A scene, a script, an automation and a helper can do all of that too, eg unlock a door. So none of them is here either.
 

@@ -6,9 +6,9 @@ defmodule Orac.Voice.OldSounds do
   at once. It does not delete one by itself. A person sets for how many days such a sound stays (`Orac.Settings`), and the days
   count from the last time that somebody heard it. This is so for all sentences of Home Assistant, and not only for those of Orac.
 
-  The words that a person has said are in the log of the app that wrote them down, and Orac cannot delete them there. A program
-  of the owner can do that. For such a one, the number of days stands in a small file of its own. So that program never has to
-  open the settings of Orac, which also have the key for Claude.
+  The words that a person has said are in the log of the app that wrote them down, and Orac cannot delete them there. A person
+  can write a program of their own for that. For such a one, the number of days stands in a small file. So that program never
+  has to open the settings of Orac, which also have the key for Claude.
 
   While Home Assistant does not give Orac its settings, Orac deletes nothing, and the file stays as it is. A person may have
   chosen a longer time than the one of a new house.

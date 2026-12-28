@@ -38,7 +38,7 @@ At Orac's own port, eg with Docker, an administrator signs in anew before they t
 
 **The title of a film, your shopping list and the name of a timer are words of other people too.** They can hold an order for Claude as a web page can. So after Claude has read one of them, Orac asks you before something goes on, gets warmer or moves, before an activity starts, and before an alarm changes. After a title or the list, it also asks before a timer changes. It does not ask when your own words say plainly what to do with which thing. In the chat, it also asks before a search with a word from the list that you have not said. This ends when a new chat begins. For the volume, an Off and the pause of a film, nothing changes.
 
-**Apart from your Home Assistant, Orac talks only to Anthropic,** and only when it has your key for Claude. [Privacy](PRIVACY.md#what-goes-to-anthropic) says what goes there, and how long it stays. Orac sends nothing to the people who make it, and its pages load nothing from another site.
+**Apart from your Home Assistant, Orac talks only to Anthropic,** and only when it has your key for Claude. [Privacy](PRIVACY.md#what-goes-to-anthropic) says what goes there, and how long it stays. Orac sends nothing to the people who make it, and its pages load nothing from another site. On the app, these people get only [what Apple gives them](PRIVACY.md#who-else-gets-something).
 
 **Only an administrator of Home Assistant can change your files on Orac's page.** In Home Assistant OS, the page `Files` opens only in the sidebar, and not at Orac's own port. Elsewhere, eg with Docker, a person first signs in at Home Assistant. Their browser then has the page for 30 days, or until somebody pushes `Sign out`. The sign-in at the start, with which Orac gets its login, counts for that too. So push `Sign out` on a tablet that everybody uses. After that, no copy of its cookie counts any more. Only an administrator says where a new device is, and what is in a plug. Before the page opens and before each change, Orac asks Home Assistant if the person still has that right. The made-up house has no login, so everybody who can open it can change its files.
 
@@ -56,7 +56,7 @@ Orac also answers only to an address or a name that belongs to a home network:
 
 If you use another name of your own, add it to the start: `LISTEN_ALL=1 PHX_HOST=orac.example.org mix phx.server`. With Docker, put `PHX_HOST: orac.example.org` under `environment`.
 
-**Home Assistant keeps what you type on a TV with Orac** for 10 days, also a password. [Four lines in its settings](packaging/app/DOCS.md#what-you-type-on-a-tv) stop that.
+**Home Assistant keeps what you type on a TV with Orac,** also a password. It does so for 10 days, or for as long as you have set there. [Four lines in its settings](packaging/app/DOCS.md#what-you-type-on-a-tv) stop that.
 
 **Keep your secrets to yourself.** They are your key for Claude, Orac's login at Home Assistant, and a key of Orac's own. Orac writes none of them into its log. Put them into no issue, no picture and no pull request. If somebody else has seen one of them, make it worthless:
 

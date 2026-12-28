@@ -59,8 +59,8 @@ defmodule Orac.Chat.Aloud do
   All that a person who listens hears at once: first the sentences of the app (`by_the_app`), then what Claude says, and then `words`, eg
   the trouble or what the web says.
 
-  A question comes last, because the puck listens after it (`:asks`). The next sentence of the person can be a yes or a no to a question in
-  `words`, so that one is the last of all. The others are still open then, and the person hears them once more at the end.
+  A question comes last, because the voice device listens after it (`:asks`). The next sentence of the person can be a yes or a no to a
+  question in `words`, so that one is the last of all. The others are still open then, and the person hears them once more at the end.
   """
   @spec answer(said, by_the_app :: [String.t()], Turn.t()) :: said
         when said: {:says | :asks | :trouble, words :: String.t()}

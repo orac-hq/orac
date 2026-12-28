@@ -1,8 +1,9 @@
 # Speak to Orac
 
-You speak to Orac through a voice assistant in Home Assistant. [The help of the app](../packaging/app/DOCS.md#voice) says how you connect it, and [the page for Docker](docker.md#voice) says what is different there. Know these three things first:
+You speak to Orac through a voice assistant in Home Assistant. [The help of the app](../packaging/app/DOCS.md#voice) says how you connect it, and [the page for Docker](docker.md#voice) says what is different there. Know these four things first:
 
 - **It is new.** We have tried it with Home Assistant's app on an iPhone. It should also work on Android and with a voice device, but nobody has tried that yet.
+- **Orac's own words are in English,** also its questions, and only an English `yes` counts. You can speak to it in another language, but nobody has tried that yet.
 - **Orac asks aloud** before a freezer, a plug that you have not named, or another room goes off. [The help](../packaging/app/DOCS.md#voice) has the whole list.
 - **Your words go to Anthropic,** and the sound of your voice never does. [The last part](#what-stays-in-your-home) says what stays where. What you say costs a little at Anthropic, and [the help](../packaging/app/DOCS.md#claude) says how much, and how you set a limit.
 
@@ -61,7 +62,7 @@ A change counts only for the days that you name. After "Change my alarm to nine 
 
 **An alarm rings without the internet too,** and with Whisper, "Snooze." also works then. An alarm stays when Home Assistant starts again. But at its time, Orac, Home Assistant and the voice device have to run. If one of them is away then, the alarm rings as soon as all are back, up to an hour late. Until then, you can still cancel it. After that hour, it does not ring any more. Orac then tells you why, once, before its next answer in that room.
 
-**For a flight or an exam, set the alarm of your phone too.** When the sound of the voice device is off, Orac turns it on for the ring, and it stays on. A low volume stays as it is. When you change the time zone in Home Assistant, restart Orac. Alarms are new, and nobody has tried one with a real voice device yet.
+**For a flight or an exam, set the alarm of your phone too.** When the sound of the voice device is off, Orac turns it on for the ring, and it stays on. A low volume stays as it is. When you change the time zone in Home Assistant, restart Orac. With Docker, write the new one behind `TZ` in `compose.yaml` first, and then run `docker compose up --detach orac`. Alarms are new, and nobody has tried one with a real voice device yet.
 
 ## Get your answer sooner
 

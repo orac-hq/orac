@@ -60,6 +60,7 @@ On an iPhone and an iPad, you can ask Siri for what these keys do. Open the app 
 | "Ask Orac to turn off the lights" | It turns off a lamp, a plug or a group                              |
 | "Turn off Living Room with Orac"  | It does what the `Off` of the room does. The lamps stay as they are |
 
+- The sentences are only in English.
 - Each sentence needs the word "Orac". Without it, Siri does not ask this app.
 - When several rooms have the same name for a thing, Siri asks for the room. You can also say it at once, eg "Turn off Kitchen Lights with Orac" or "Watch TV in Living Room with Orac".
 - Siri asks first in the same cases as Orac's own voice: before a room goes off, before the `Off` of a thing whose file has the line `ask`, eg a freezer, and before the `Off` of a plug while its file does not say what is in it.
@@ -68,7 +69,7 @@ On an iPhone and an iPad, you can ask Siri for what these keys do. Open the app 
 - Siri works only at home, as the app does.
 - Siri can do this on the locked phone too, as a key on the Lock Screen does. If you do not want that, turn off `Allow Siri When Locked` in the settings of Siri.
 
-Siri is Apple's, and it is not a part of this app. The page `Siri` in the Settings of your phone says what goes to Apple: the sound of what you say, only its words, or neither. Your phone can also send names from your apps there, so that Siri understands you better. And Apple [may take such names out of apps](https://developer.apple.com/documentation/appintents/app-shortcuts) to train its models, with nothing that says whose they are. It does not say if the names from your home are among them. If you do not want Siri to use them, open `Excluded Apps` on the same page, and add Orac. No other part of the app needs Siri.
+Siri is Apple's, and it is not a part of this app. The page `Siri` in the Settings of your phone says what goes to Apple: the sound of what you say, only its words, or neither. Your phone can also send names from your apps there, so that Siri understands you better. And Apple [may take such names out of apps](https://developer.apple.com/documentation/appintents/app-shortcuts) to train its models, with nothing that says whose they are. It does not say if the names from your home are among them. If you do not want Siri to use them, open `Excluded Apps` on the same page, and add Orac. This list is there since iOS 27.2. No other part of the app needs Siri.
 
 ### A shortcut of your own
 

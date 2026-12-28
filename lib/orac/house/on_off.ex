@@ -106,7 +106,7 @@ defmodule Orac.House.OnOff do
   @type result ::
           {:ok, [Orac.HomeAssistant.action()], Wanted.t()} | {:error, House.refusal()}
 
-  # The first words of the entities that only go on and off, and that open nothing. Their actions begin with the same ones.
+  # The first words of the entities that only go on and off. Their actions begin with the same ones.
   @kinds ~w(light. switch.)
 
   @power Key.power()

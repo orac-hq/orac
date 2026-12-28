@@ -1,6 +1,7 @@
 defmodule Orac.TestPhone do
   @moduledoc """
   A phone with the app of Orac on it, for a test. It has a key of its own, and it sends and signs what the app does.
+  The phone and the house in `trust.json` are made up.
   """
 
   alias Orac.Phones.Signed

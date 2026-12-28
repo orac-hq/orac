@@ -38,7 +38,7 @@ What is a light in Home Assistant is one in Orac too. But Orac does not know wha
 Then Orac asks about each of the others, eg `What is Fan?`
 
 - **`A lamp`:** it goes on and off with the lights of its room.
-- **`It gets hot`,** eg a fan heater or a coffee machine: Orac turns it off after 2 hours.
+- **`It gets hot`,** eg a fan heater or a coffee machine: Orac turns it off after 2 hours. That fails while Orac, Home Assistant or the plug is away, so somebody has to be there.
 - **`It stays on`,** eg a freezer or a router: Orac asks before it turns it off.
 - **`It opens a door or a gate`:** it is only on the page `Files`, and Claude does not see it.
 - **`Something else`,** eg a fan: one push turns it on or off.
@@ -178,7 +178,7 @@ Under `Configuration`, `Claude for the voice` is `haiku` at first, and you can c
 
 ## What you type on a TV
 
-When you type a text on a TV with Orac, Home Assistant keeps that text for 10 days, also a password. An administrator can read it under `Settings`, `Tools` and `Action history`, and a backup can have it too. So the remote says above the field: "Home Assistant keeps this text, also a password." Four lines in the settings of Home Assistant stop that:
+When you type a text on a TV with Orac, Home Assistant keeps that text, also a password. It does so for 10 days, or for as many as you have set with [`purge_keep_days`](https://www.home-assistant.io/integrations/recorder/). An administrator can read it under `Settings`, `Tools` and `Action history`, and a backup can have it too. So the remote says above the field: "Home Assistant keeps this text, also a password." Four lines in the settings of Home Assistant stop that:
 
 1. Open the page `Files`, as above. The lines are at its end. Push `Copy`.
 2. Put them at the end of the file `configuration.yaml` of Home Assistant, as [its own page](https://www.home-assistant.io/docs/configuration/) says. If that file has a part `recorder:` already, put only the lines into it that it does not have.
@@ -187,7 +187,7 @@ When you type a text on a TV with Orac, Home Assistant keeps that text for 10 da
 
 From then on, Home Assistant writes down no action at all. So `Action history` gets nothing new. The page `Activity` still says that a lamp came on, but no longer which action did that.
 
-A text from before goes after 10 days. To take it out at once, open `Settings`, `Tools` and `Actions` after the restart, and choose `Purge Recorder database`. Turn on `Apply filter` and `Repack`, and push `Perform action`. An old backup can still have the text.
+A text from before goes after the 10 days, or after the number that you have set. To take it out at once, open `Settings`, `Tools` and `Actions` after the restart, and choose `Purge Recorder database`. Turn on `Apply filter` and `Repack`, and push `Perform action`. An old backup can still have the text.
 
 ## Updates and backups
 

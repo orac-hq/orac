@@ -2,9 +2,10 @@ defmodule Orac.KeptTexts do
   @moduledoc """
   Whether Home Assistant keeps the texts that people type on a TV.
 
-  It writes each command into its database, with the text in it, and keeps it for 10 days. Its backups have it too. Such a
-  text can be a password. Orac cannot stop that, but `lines/0` can, in the configuration of Home Assistant. Orac cannot see
-  them there. So an administrator says that they are in (`stopped/1`), and until then the pages say what happens to a text.
+  It writes each command into its database, with the text in it. It keeps it for 10 days, or for as long as a person has set
+  there, and its backups have it too. Such a text can be a password. Orac cannot stop that, but `lines/0` can, in the
+  configuration of Home Assistant. Orac cannot see them there. So an administrator says that they are in (`stopped/1`), and
+  until then the pages say what happens to a text.
 
   The made-up house has no Home Assistant, so nobody keeps a text there.
   """

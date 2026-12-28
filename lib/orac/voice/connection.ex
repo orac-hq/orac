@@ -3,7 +3,7 @@ defmodule Orac.Voice.Connection do
   One connection of Home Assistant to the voice of Orac (`Orac.Voice`). They speak the protocol of `Orac.Wyoming`.
 
   Home Assistant opens one for each sentence, and closes it after the answer. It also closes it when the person says the wake
-  word again, or pushes the button of the puck. Then this process ends, and so the chat knows that nobody waits any more.
+  word again, or pushes the button of the voice device. Then this process ends, and so the chat knows that nobody waits any more.
 
   Before that, another connection can bring the sound of the command itself. Then Orac says when it is over, and which words
   were in it (`Orac.Voice.Ear`). It gets the words from another service of Home Assistant (`Orac.Voice.SpeechToText`). The sound

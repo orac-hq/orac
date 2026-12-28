@@ -103,7 +103,7 @@ Orac's app for the iPhone and the iPad also shows your cameras, on a phone that 
 
 ## What you type on a TV
 
-When you type a text on a TV with Orac, Home Assistant keeps that text for 10 days, also a password. [The help of the app](../packaging/app/DOCS.md#what-you-type-on-a-tv) says how you stop that.
+When you type a text on a TV with Orac, Home Assistant keeps that text, also a password. It does so for 10 days, or for as long as you have set there. [The help of the app](../packaging/app/DOCS.md#what-you-type-on-a-tv) says how you stop that.
 
 ## Claude
 

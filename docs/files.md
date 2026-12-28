@@ -217,7 +217,7 @@ Write `off after: 90 minutes` for an electric blanket, or `off after: 1 hour` fo
 - Orac sends one Off. If the thing stays on, its tile shows that. Orac tries again only after the plug, Home Assistant or Orac itself was away.
 - Orac cannot turn anything off while it does not run, or while Home Assistant does not answer. It does so as soon as both are back.
 
-So do not leave a heater alone because it has this line. It helps when you forget one. It protects nobody.
+So do not leave a heater alone because it has this line. It helps when you forget one. It protects nobody. And read the manual of a heater first: it can forbid a timer or a smart plug.
 
 Somebody has to be there when a message or a voice turns on such a thing, because Claude can be wrong. With `ask: On`, Orac asks first each time, eg `Turn on Fan Heater?`. A group never turns such a thing on, but its Off turns the thing off.
 

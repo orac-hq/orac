@@ -109,7 +109,7 @@ defmodule Orac.Voice.Events do
   @spec not_heard(why :: String.t()) :: Wyoming.event()
   def not_heard(why), do: {"error", %{text: why, code: "not-heard"}}
 
-  @doc "What the person hears. After a question, the puck listens again, with no wake word."
+  @doc "What the person hears. After a question, the voice device listens again, with no wake word."
   @spec answer(Voice.answer()) :: Wyoming.event()
   def answer({:says, text}), do: {"handled", %{text: text}}
   def answer({:asks, text}), do: {"handled", %{text: text, continue_conversation: true}}

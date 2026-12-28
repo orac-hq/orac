@@ -41,14 +41,14 @@ defmodule Orac.Chat.Server do
   - A question is an answer too. The person says a yes or a no with their next sentence (`Orac.Chat.Reply`). Any other
     sentence takes the place of the question, and with none, the turn ends.
   - Which timer or which alarm the person means is a question too, but its answer has to go to Claude. So there the turn is over, and
-    the puck listens for the next sentence.
+    the voice device listens for the next sentence.
   - A key can come late, after a start. Nobody waits for that. The answer goes out at once, and the key later. When the person
     still has to hear something after it, eg a question, the key does not wait, and they hear that it did not go out.
   - When the listener ends before it has its answer, the person has taken the sentence back, and nothing more goes out. Only the answer of
     Claude says what they wanted, so that one still comes. The app does nothing of it. When it was for an alarm, a timer, the
     shopping list or the Off of something that gets hot, the next answer aloud says so (`Orac.Chat.TakenBack`).
-  - The ring of an alarm is over as soon as somebody speaks to the puck. After it, a plain "Snooze" goes to the alarm at once, and Claude
-    hears of it later. And when Claude does not answer, the app itself does what "Let me sleep a bit" or "Stop" asks for.
+  - The ring of an alarm is over as soon as somebody speaks to the voice device. After it, a plain "Snooze" goes to the alarm at once,
+    and Claude hears of it later. And when Claude does not answer, the app itself does what "Let me sleep a bit" or "Stop" asks for.
   - Claude can say that an alarm is set, and call nothing. Such an answer goes back to it (`Orac.Chat.OnlyWords`).
   - A search of the web comes last, and its answer goes to the person and never to the Claude with the buttons. So there,
     nobody can do what a page wants. When the person asks for the answer once more, the app says it itself. Before the search,
@@ -105,8 +105,8 @@ defmodule Orac.Chat.Server do
     forget: 3_600_000
   }
 
-  # A puck listens for some seconds after a question. A lamp says that it is on in less than a second, and `settle` is for
-  # one that is slow, eg because its maker's cloud is. Home Assistant begins a new conversation after five quiet minutes, and
+  # A voice device listens for some seconds after a question. A lamp says that it is on in less than a second, and `settle` is
+  # for one that is slow, eg because its maker's cloud is. Home Assistant begins a new conversation after five quiet minutes, and
   # nobody can come back to the old one. The native app has one name for all that comes from Siri, so there, `forget`
   # is what ends a conversation.
   #
@@ -540,7 +540,7 @@ defmodule Orac.Chat.Server do
 
   defp snooze_or_ask(state), do: ask_claude(state)
 
-  # A puck listens for some seconds after an answer, and then the person can answer it. Later, an alarm can have rung since.
+  # A voice device listens for some seconds after an answer, and then the person can answer it. Later, an alarm can have rung since.
   defp just_said(%{just_said: nil}), do: nil
 
   defp just_said(%{just_said: {words, at}} = state) do

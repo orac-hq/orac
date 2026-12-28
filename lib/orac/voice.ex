@@ -7,8 +7,8 @@ defmodule Orac.Voice do
 
   Each conversation with a voice assistant has a chat of its own. Home Assistant gives the conversations their names.
 
-  A puck is in the room of its area in Home Assistant, so Claude hears which room the person is in. A phone moves, so nobody
-  knows its room, and Claude hears that too.
+  A voice device is in the room of its area in Home Assistant, so Claude hears which room the person is in. A phone moves, so
+  nobody knows its room, and Claude hears that too.
 
   Before another room goes off, or the whole house, the answer is a question. The next sentence of the conversation can be the
   yes. With anything else, nothing goes off. The same is true before a search of the web, unless the person's own words ask
@@ -32,7 +32,7 @@ defmodule Orac.Voice do
   What somebody said.
 
   - `conversation`: the name of the conversation. One with no name has only this sentence.
-  - `satellite`: the entity ID of the puck that heard it, or `nil`, eg for a phone.
+  - `satellite`: the entity ID of the voice device that heard it, or `nil`, eg for a phone.
   - `device`: the ID of what heard it, as Home Assistant has it in its list of devices. A phone has one too. A timer runs there.
   - `siri?`: whether Siri has brought it.
   """
@@ -45,12 +45,12 @@ defmodule Orac.Voice do
         }
 
   @typedoc """
-  What the person hears. After `:asks`, the puck listens again. After `:trouble`, Home Assistant also knows that it did not
-  work. With an empty text, nobody says anything.
+  What the person hears. After `:asks`, the voice device listens again. After `:trouble`, Home Assistant also knows that it did
+  not work. With an empty text, nobody says anything.
   """
   @type answer :: {:says, String.t()} | {:asks, String.t()} | {:trouble, String.t()}
 
-  @typedoc "The puck and the device of a sentence."
+  @typedoc "What heard a sentence, as its entity and as its device."
   @type heard_by :: %{
           :satellite => String.t() | nil,
           :device => String.t() | nil,
@@ -86,9 +86,11 @@ defmodule Orac.Voice do
     room_id = room_of(satellite, files)
 
     # Not even the detailed log has the words.
-    Logger.debug("Somebody spoke to #{satellite || "no puck"}, in #{room_id || "no known room"}")
+    Logger.debug(
+      "Somebody spoke to #{satellite || "no voice device"}, in #{room_id || "no known room"}"
+    )
 
-    # Only a puck rings. A phone gets a message.
+    # Only a voice device rings. A phone gets a message.
     heard_by = %{
       device: sentence.device,
       rings?: satellite != nil,

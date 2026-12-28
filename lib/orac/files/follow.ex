@@ -389,7 +389,7 @@ defmodule Orac.Files.Follow do
     rooms
   end
 
-  @doc "The id of the room that a thing is in by its area, or `nil`. No file has to name it, eg for a puck."
+  @doc "The id of the room that a thing is in by its area, or `nil`. No file has to name it, eg for a voice device."
   @spec room_of(Files.files(), Inventory.t(), Memory.t(), entity :: String.t()) ::
           String.t() | nil
   def room_of(files, inventory, memory, entity) do
