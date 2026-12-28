@@ -1720,9 +1720,13 @@ defmodule Orac.House.State do
       goes_off: names(goes_off),
       hidden: for({name, false} <- silent ++ goes_off, uniq: true, do: name),
       heats?: heats?(state, plan, id),
-      beside_a_player?: Enum.any?(plan.place.activities, &(&1.id == id and &1.beside_a_player?))
+      beside_a_player: beside_a_player(plan, id)
     }
   end
+
+  # The TV that brings this tile by itself, where its room has a player too.
+  defp beside_a_player(%{place: %{activities: activities}}, id),
+    do: Enum.find_value(activities, &(&1.id == id and &1.beside_a_player? and &1.remote))
 
   defp names(names), do: for({name, _show?} <- names, uniq: true, do: name)
 

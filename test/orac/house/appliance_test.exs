@@ -299,11 +299,9 @@ defmodule Orac.House.ApplianceTest do
       end
     end
 
-    test "success: its tile says that it stands beside a player, and no other tile says so", %{
-      off: off
-    } do
-      for tile <- room(off).tiles,
-          do: assert(tile.beside_a_player? == (tile.id == @watch_television))
+    test "success: its tile names the television, and no other tile does", %{off: off} do
+      said = for %{beside_a_player: "" <> id} = tile <- room(off).tiles, do: {tile.id, id}
+      assert said == [{@watch_television, "home/the-snug/television"}]
     end
 
     test "success: it comes when Home Assistant can do that for the first time" do

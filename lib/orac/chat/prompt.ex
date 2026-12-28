@@ -1084,7 +1084,7 @@ defmodule Orac.Chat.Prompt do
   defp tiles(%{tiles: []}, _words), do: []
 
   defp tiles(%{tiles: tiles}, words) do
-    tiles = Enum.reject(tiles, & &1.beside_a_player?)
+    tiles = Enum.reject(tiles, & &1.beside_a_player)
     ["  tiles: #{Enum.map_join(tiles, ", ", words)}"]
   end
 

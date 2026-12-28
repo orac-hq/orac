@@ -482,6 +482,55 @@ defmodule Orac.TalkAboutThingsTest do
     end
   end
 
+  # Both can show something. Claude knows only the keys of this TV.
+  describe "a TV beside a player" do
+    @describetag home: %{
+                   "home/The Shed/samsung-tv.device" =>
+                     "type: samsung-tv\nentity: media_player.shed_tv",
+                   "home/The Shed/apple-tv.device" =>
+                     "type: apple-tv\nentity: media_player.shed_apple_tv"
+                 }
+    @tv_on press(@shed, @shed <> "/samsung-tv", ["power_on"])
+
+    # Nobody knows where a person is who speaks through Siri. So they also hear the room of an activity.
+    for {how, words, hears, remote} <- [
+          {:aloud, "Watch the Samsung TV", "Watch Samsung TV is on.", "Watch Samsung TV"},
+          {:siri, "Watch the Samsung TV", "Watch Samsung TV is on in The Shed.",
+           "Watch Samsung TV"},
+          {:aloud, "Turn on the Samsung TV", "Samsung TV on.", "Watch Apple TV"},
+          {:siri, "Turn on the Samsung TV", "Samsung TV on.", "Watch Apple TV"}
+        ] do
+      @tag words: words, hears: hears, remote: remote, how: how
+      test "success: only who wants to watch the TV gets its remote: #{words}, #{how}", context do
+        both(context.house, "on")
+        assert remote(context.house) == "Watch Apple TV"
+
+        came = asks(context, context.how, context.words, [[@tv_on]])
+        assert {came.hears, came.went_out} == {{:says, context.hears}, []}
+        assert remote(context.house) == context.remote
+      end
+    end
+
+    test "success: while both are off, the TV goes on alone", context do
+      both(context.house, "off")
+      came = speaks(context, "Watch the Samsung TV", [[@tv_on]])
+      assert came.went_out == [{"media_player.shed_tv", "turn_on"}]
+      assert remote(context.house) == "Watch Samsung TV"
+    end
+
+    defp both(house, on_or_off) do
+      for of <- ~w(media_player remote), thing <- ~w(shed_tv shed_apple_tv) do
+        report = %{state: on_or_off, attributes: %{"supported_features" => 128}}
+        say(house, {:state, "#{of}.#{thing}", report})
+      end
+    end
+
+    defp remote(house) do
+      %{remote: %{name: name}} = Enum.find(House.rooms(house), &(&1.id == @shed))
+      name
+    end
+  end
+
   describe "a player whose file says that Mute asks first" do
     @describetag home: %{
                    "home/The Shed/player.device" =>

@@ -648,7 +648,7 @@ defmodule Orac.Chat.Order.Reader do
       when is_tuple(what) or what in [:plays, :paused] ->
         case ids(thing, said, where, names) do
           [] -> []
-          ids -> [{:thing, keys, ids}]
+          ids -> [{:thing, keys, ids} | to_watch(thing.way, ids)]
         end
 
       %{way: {keys, where}, what: :it} when where != :plays ->
@@ -661,6 +661,10 @@ defmodule Orac.Chat.Order.Reader do
         [order]
     end)
   end
+
+  # "Watch the TV" says more than "Turn on the TV".
+  defp to_watch({[:power_on], :plays}, ids), do: [{:watch, ids}]
+  defp to_watch(_another_way, _ids), do: []
 
   # "Turn on the lamp. Turn it off." has both ways for one thing. Nobody knows which one counts.
   defp takes_back?([{:thing, keys, [_id | _others] = ids} | orders]) do

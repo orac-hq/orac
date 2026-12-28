@@ -34,8 +34,8 @@ defmodule Orac.House.Tile do
     there, and Claude never gets them. The name counts also when something that a person sees has the same one.
   - `heats?`: whether a push turns something on now that gets hot, eg the fan heater of an activity. Nobody sees the steps that are in a
     hub. Only `Orac.Chat.Call` asks for a yes there, and only through Siri.
-  - `beside_a_player?`: whether it is the one that a TV brings by itself in a room that has a player too. It chooses no input, and
-    Claude does not hear of it.
+  - `beside_a_player`: the id of the TV, for the tile that a TV brings by itself in a room that has a player too, and else `nil`. That
+    tile chooses no input, and Claude does not hear of it. After "Watch the TV", `Orac.Chat.Order.to_watch/2` finds it.
   """
 
   @enforce_keys [:id, :name, :state]
@@ -43,6 +43,7 @@ defmodule Orac.House.Tile do
     :id,
     :name,
     :state,
+    :beside_a_player,
     answering?: true,
     silent: [],
     turns_off?: false,
@@ -51,8 +52,7 @@ defmodule Orac.House.Tile do
     claude_asks?: false,
     goes_off: [],
     hidden: [],
-    heats?: false,
-    beside_a_player?: false
+    heats?: false
   ]
 
   @type state :: :on | :off | :changing | :failed | nil
@@ -69,6 +69,6 @@ defmodule Orac.House.Tile do
           goes_off: [String.t()],
           hidden: [String.t()],
           heats?: boolean(),
-          beside_a_player?: boolean()
+          beside_a_player: String.t() | nil
         }
 end

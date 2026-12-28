@@ -1299,6 +1299,72 @@ defmodule Orac.Chat.OrderTest do
     end
   end
 
+  # The television of the Barn stands beside a player. Claude knows only its keys.
+  describe "to_watch/2" do
+    @beside_a_player %{
+      "home/The Barn/samsung-tv.device" => "type: samsung-tv\nentity: media_player.barn_tv",
+      "home/The Barn/roku.device" => "type: roku\nentity: media_player.barn_roku"
+    }
+    @barn_tv @barn <> "/samsung-tv"
+
+    setup do
+      can_be_turned_on = %{state: "on", attributes: %{"supported_features" => 128}}
+      rooms = rooms(@beside_a_player, "on", %{"media_player.barn_tv" => can_be_turned_on})
+      %{rooms: rooms, tv_on: press(rooms, @barn_tv, ["power_on"])}
+    end
+
+    for text <- [
+          "Watch the Samsung TV",
+          "Watch Samsung TV, please",
+          "I want to watch TV",
+          "Let's watch the telly",
+          "Switch to the TV",
+          "Can you change to the Samsung TV?",
+          "Watch the TV in the barn"
+        ] do
+      @tag text: text
+      test "success: who wants to watch the TV gets its tile: #{text}", context do
+        assert %{act: :push, tile: %{id: @barn <> "/watch-samsung-tv"}, device: nil, keys: []} =
+                 to_watch(context.text, context.tv_on, context.rooms)
+      end
+    end
+
+    # With the last two, a person watches something else.
+    test "failure: after other words, the TV only goes on", %{rooms: rooms, tv_on: tv_on} do
+      for text <- [
+            "Turn on the TV",
+            "Turn the Samsung TV on",
+            "Samsung TV on",
+            "Put the telly on",
+            "Are we watching the TV?",
+            "",
+            "Watch the Roku",
+            "Turn on the TV and watch the Roku"
+          ],
+          do: assert({text, to_watch(text, tv_on, rooms)} == {text, tv_on})
+    end
+
+    test "failure: a call for more than its On stays as it is", %{rooms: rooms} do
+      for {device, keys} <- [
+            {"samsung-tv", ["power_off"]},
+            {"samsung-tv", ["power_on", "home"]},
+            {"roku", ["home"]}
+          ] do
+        call = press(rooms, "#{@barn}/#{device}", keys)
+        assert to_watch("Watch the TV", call, rooms) == call
+      end
+    end
+
+    test "failure: while Home Assistant cannot turn the TV on, it has no tile", %{tv_on: tv_on} do
+      rooms = rooms(@beside_a_player, "on")
+      tv_on = %{tv_on | room: Enum.find(rooms, &(&1.id == @barn))}
+      assert to_watch("Watch the TV", tv_on, rooms) == tv_on
+    end
+
+    defp to_watch(text, call, rooms),
+      do: in_each_form(text, &(&1 |> Order.read(rooms, @barn, @now) |> Order.to_watch(call)))
+  end
+
   describe "only_asks?/1" do
     test "success: a question is no wish" do
       for text <- [

@@ -25,11 +25,13 @@ defmodule Orac.Chat.Order do
   @typedoc """
   - `:thing`: each of these devices and tiles gets one of these keys. A push of a tile is its `:power_on`.
   - `:later`: the same for another time, eg the heater in "Wake me at seven and turn off the heater". No call now is this order.
+  - `:watch`: the person wants to watch these, eg after "Watch the TV" or "Switch to the TV". It stands beside the `:thing`.
   - `:add` and `:take_off`: what the person has said for the shopping list, in their words. `:all` is each line of it.
   - `:alarm` and `:timer`: an alarm or a timer, with the wish of Claude that was this order. It is `nil` until then.
   """
   @type t ::
           {:thing | :later, keys :: [Key.t(), ...], ids :: [String.t(), ...]}
+          | {:watch, ids :: [String.t(), ...]}
           | {:add | :take_off, text :: String.t() | :all}
           | {:alarm, Alarm.t(), Alarms.wish() | nil}
           | {:timer, Timer.t(), Timers.wish() | nil}
@@ -73,6 +75,22 @@ defmodule Orac.Chat.Order do
   end
 
   def take(orders, call), do: {if(ordered?(orders, call), do: call), orders}
+
+  @doc """
+  The call for what the person wants to watch.
+
+  Of a TV that stands beside a player, Claude knows only the keys. While that TV is on, its On sends nothing, and the remote of the room
+  stays the one of the player. So after "Watch the TV", this On is a push of the tile that the TV brings: it turns the TV on, and then the
+  room has the remote of the TV. After "Turn on the TV", it stays an On, because they can still watch the player there.
+  """
+  @spec to_watch([t()], Call.t()) :: Call.t()
+  def to_watch(orders, %{act: :press, keys: [:power_on], device: %{id: id}, room: room} = call) do
+    ids = for {:watch, ids} <- orders, one <- ids, do: one
+    tile = Enum.find(room.tiles, &(&1.beside_a_player == id))
+    if tile && id in ids, do: %{call | act: :push, tile: tile, device: nil, keys: []}, else: call
+  end
+
+  def to_watch(_orders, another_call), do: another_call
 
   @doc """
   Whether the person wants this too, but later. That is less than an order. It shows that they have named the thing.

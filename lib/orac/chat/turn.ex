@@ -175,6 +175,7 @@ defmodule Orac.Chat.Turn do
     calls =
       calls
       |> guessed(turn, rooms)
+      |> Enum.map(&Order.to_watch(orders, &1))
       |> Call.on_their_days(turn.called, turn.said, turn.said_at)
       |> Call.until_then(until(turn))
 
