@@ -569,7 +569,7 @@ defmodule Orac.Chat.Order do
   @then_a_new ~r/ then (?=(?:wake|remind) (?:me|us)\b|set\b)/i
 
   # By voice, a mark can be missing, eg in "Cancel my alarm for seven wake me at nine".
-  @a_cancel "(?:cancel|delete|remove|clear|scrap|skip|forget|stop|(?:turn|switch) (?:#{@word}){0,5}?off)"
+  @a_cancel "(?:cancel|delete|remove|clear|scrap|skip|forget|stop|disable|kill|(?:turn|switch|shut) (?:#{@word}){0,5}?off)"
   @its_words "(?:(?!(?:to|you|not|never|and|or|that|if|when)\\b)#{@word}){0,8}?"
   @no_mark ~r/\b#{@a_cancel} #{@its_words}\K((?:wake|remind) (?:me|us)|set (?:it|one|an?|the|my))\b/iu
 
@@ -660,19 +660,22 @@ defmodule Orac.Chat.Order do
   # wake me before nine" is for a new one.
   @its_alarm "(?:(?!(?:#{@not_its}|from|through|about)\\b)#{@word}){0,5}?(?:alarm|timer)s?\\b"
   @its_day "at|on|today|tonight|tomorrow|this|next|in the|any ?more"
+  @how_loud "(?:loud|quiet)(?:er)?\\b"
   @has_to_go [
     # "Cancel all my other alarms", "Turn my alarm for seven off" and "Take the alarm away"
     "(?:#{@a_cancel}|forget about|end|drop|get rid of|take away) #{@its_alarm}",
-    "(?:turn|switch|take) #{@its_alarm}.* (?:off|away)$",
-    # "No alarm on Friday", "I need no alarm on Friday" and "I don't need an alarm on Friday". But "I don't want to miss my alarm" is for one
-    # that stays.
-    "(?:#{@i_want} )?no (?:#{@word})?(?:alarm|timer)s?\\b(?! (?:#{@word}){0,4}?(?:#{@its_state}|yet|set (?:for|at|on)|set$)\\b)",
-    "(?:i|we) dont (?:need|want) (?!to\\b)(?:#{@word}){0,3}?(?:alarm|timer)s?\\b(?! (?:to|thats?|which|with)\\b)",
+    "(?:turn|switch|shut|take) #{@its_alarm}.* (?:off|away)$",
+    # "No alarm on Friday", "I need no alarm on Friday" and "I no longer need an alarm on Friday". But "No timer running" only tells
+    # something, and "I don't want to miss my alarm" and "I don't want my alarm so loud" are for one that stays.
+    "(?:#{@i_want} )?no (?:#{@word})?(?:alarm|timer)s?\\b" <>
+      "(?! (?:#{@word}){0,4}?(?:#{@its_state}|yet|running|going|set (?:for|at|on)|(?:set|on)$)\\b)",
+    "(?:(?:i|we)(?: will)?|ill|well) (?:dont|wont|not|no longer) (?:need|want) (?!to\\b)(?:#{@word}){0,3}?(?:alarm|timer)s?\\b" <>
+      "(?! (?:(?:to|thats?|which|with)\\b|(?:#{@word}){0,2}?#{@how_loud}))",
     # "Don't wake me today". In "Don't wake me late", it says only how.
     "dont wake (?:me|us)(?: up)?(?: (?:#{@its_day})\\b(?!.* (?:#{@not_its}|with|by|too|so)\\b).*)?$"
   ]
   @one_has_to_go ~r/^#{@before_a_verb}(?:#{Enum.join(@has_to_go, "|")})/
-  @joint ~r/#{@mark}|\b(?:and|but|so|then)\b/iu
+  @joint ~r/#{@mark}|\b(?:and|but|so(?! #{@how_loud})|then)\b/iu
 
   defp has_to_go?(text) do
     text = text |> in_plain_words() |> String.replace(@taken_back, "") |> in_full()

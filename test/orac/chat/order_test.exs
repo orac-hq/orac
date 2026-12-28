@@ -1513,6 +1513,13 @@ defmodule Orac.Chat.OrderTest do
             "Get rid of that silly alarm for seven, and wake me at nine",
             "Take away that silly alarm for seven, and wake me at nine",
             "Make sure to cancel my alarm for seven, and wake me at nine",
+            "Disable the alarm, and wake me at nine",
+            "Kill the alarm for seven, and wake me at nine",
+            "Shut the alarm off, and wake me at nine",
+            "Shut off the alarm for seven, and wake me at nine",
+            "I won't need my alarm today. Wake me at nine tomorrow",
+            "I will not need my alarm today. Wake me at nine tomorrow",
+            "I no longer need the alarm for seven. Wake me at nine",
             "Stop the timer, and wake me at nine"
           ],
           do:
@@ -1545,6 +1552,8 @@ defmodule Orac.Chat.OrderTest do
             "No alarm yet, so set one for nine",
             "No alarm set for Friday? Wake me at nine",
             "No alarm set? Set one for nine",
+            "No alarm on, so set one for nine",
+            "No alarm going, so set one for nine",
             "I cancelled my alarm by mistake. Wake me at nine",
             "Did you cancel my alarm? Wake me at nine",
             "Don't cancel my alarm for seven, and wake me at nine too",
@@ -1555,6 +1564,9 @@ defmodule Orac.Chat.OrderTest do
             "Stop me from sleeping through my alarm. Set another one for nine",
             "Forget what I said about my alarm. Wake me at nine",
             "I don't want an alarm that is too loud. Wake me at nine",
+            "I don't want my alarm so loud. Wake me at nine",
+            "I don't want my alarm any louder. Wake me at nine",
+            "We don't want the alarm quite so quiet. Wake us at nine",
             "Turn off the lamp when my alarm rings, and wake me at nine",
             "Turn off the heater, skip this song, and wake me at nine",
             "Wake me at nine. No music, please",
@@ -1566,6 +1578,14 @@ defmodule Orac.Chat.OrderTest do
             "Set an alarm for nine. No, cancel that"
           ],
           do: assert({text, left_out?(text, [@nine])} == {text, false})
+    end
+
+    test "success: so it is with words that only tell something of a timer" do
+      for text <- [
+            "No timer running, so set one for ten minutes",
+            "No timer going, so start a ten minute timer"
+          ],
+          do: assert({text, left_out?(text, [@ten])} == {text, false})
     end
 
     test "success: with no call at all, words that take one away leave out nothing" do
