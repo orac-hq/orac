@@ -149,6 +149,8 @@ extension Key {
   }
 }
 
+/// How a person finds a key in the settings of a widget or a control: all keys, room by
+/// room, or those with a word in their own name or in that of the room.
 struct KeyQuery: EntityStringQuery {
   func entities(for ids: [Key.ID]) async -> [Key] { await Keyring().known(ids) }
 

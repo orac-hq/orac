@@ -2,8 +2,9 @@ defmodule Orac.Cameras do
   @moduledoc """
   The pictures of the cameras. They are for Orac's app alone, on a phone that the house trusts.
 
-  Who calls this has checked the signature of the phone by then (`Orac.Phones`), and nothing else calls it. So a page in a browser, Claude
-  and Siri get no picture.
+  Only `OracWeb.AppCameras` calls this, and it calls `look/3` only after the signature of the phone is checked
+  (`Orac.Phones`). So a page in a browser, Claude and Siri get no picture. `channel/2` comes before the signature, because the
+  phone needs its answer to make the offer that it signs. It gives no picture.
 
   A picture comes by WebRTC. The phone makes an offer, and the computer that has the camera answers it, through Home Assistant. After
   that, the picture goes straight from that computer to the phone, and it is encrypted at home too. Orac only passes the words before it

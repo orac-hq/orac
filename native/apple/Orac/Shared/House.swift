@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// A house with an Orac in it.
+/// A house with an Orac in it: what this Orac says of itself, and where it has answered.
 struct House: Codable, Hashable, Identifiable {
   /// What an Orac says of its house, on each page and to the app
   /// (`OracWeb.ThisHouse`). The id stays when the name or the address changes.
@@ -30,8 +30,11 @@ extension House.About {
   }
 }
 
-/// The houses that a person has opened, the last one first. All windows of the
-/// app share them.
+/// The houses that a person has opened, the last one first. All windows of the app share
+/// them, and so do the keys outside the app.
+///
+/// A house that leaves the list takes everything with it that this device has kept of it:
+/// the trust of the house, its keys, and what its pages have kept (`Pages.forget`).
 @MainActor @Observable
 final class Houses {
   static let shared = Houses()

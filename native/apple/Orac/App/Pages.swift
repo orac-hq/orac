@@ -2,8 +2,20 @@ import CryptoKit
 import Observation
 import WebKit
 
-/// The pages of a house, as Orac serves them. So a new panel is in the app at
-/// the same moment as in a browser.
+/// The pages of a house in one window, as Orac serves them. So a new panel is in the app
+/// at the same moment as in a browser.
+///
+/// `Way` opens a house here and closes it, and `HouseView` draws the `view`. This class
+/// says in which `Stage` the page is, asks a silent house again and again, and carries the
+/// words between the page and the app (`FromPage` and `FromApp`). A page is open only when
+/// it has said `ready`. That it has loaded proves nothing: it can be there and have lost
+/// Orac.
+///
+/// On another network, another computer can have the address of this house. So the app asks
+/// before each page which house answers there. Each house has a view and a store of its own,
+/// so that nothing of one comes to another. And the page can say that a person has pushed
+/// something, but the app does not go by that: it opens the microphone and the page of a
+/// camera only right after a push that it has seen itself.
 @MainActor @Observable
 final class Pages: NSObject {
   enum Stage {

@@ -1,4 +1,5 @@
-/// What a person sees while no page is there.
+/// What a person sees while no page is there. `Way.silence` says it for a window. The menu
+/// bar of a Mac and Siri have the words for a silent house from here too.
 enum Silence: Equatable {
   /// Why the app does not have the house by itself.
   enum Reason {

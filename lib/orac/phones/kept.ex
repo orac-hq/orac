@@ -1,5 +1,11 @@
 defmodule Orac.Phones.Kept do
-  @moduledoc "The trusted phones as they stand in their file."
+  @moduledoc """
+  The phones that the house trusts, as they stand in their file. `Orac.Phones.Server` writes the whole text after each change,
+  and reads it once, when it starts.
+
+  The key of a phone is there only as its public half, so the file has no secret. An entry that Orac cannot read takes away
+  only itself. That phone then has to be trusted again, and the others notice nothing.
+  """
 
   alias Orac.Phones.Signed
 

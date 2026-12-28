@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// Where the app begins: `PhoneApp` on an iPhone and an iPad, and `MacApp` on a Mac.
+/// It does not leave the start to SwiftUI, because a phone needs an application of our own
+/// there, and the tests run in an app with no window.
 @main
 enum Main {
   @MainActor static func main() {

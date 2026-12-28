@@ -5,6 +5,11 @@ defmodule OracWeb.AppController do
 
   No web site from outside can send that header here. The browser first asks Orac if it may, and Orac never says yes. So
   only a program at home gets an answer.
+
+  There are four such requests: which house this is, with its keys (`house/2`), a push on a key (`push_key/2`), a phone that
+  wants to be trusted (`trust/2`), and an order that a trusted phone has signed (`carry_out/2`). The last three name the house
+  that they are for, and in another house they do nothing. The app sends all four from `native/apple/Orac/Shared/Door.swift`.
+  A phone can have an older app than this Orac. So an answer can get a new field, but no field gets another meaning.
   """
   use OracWeb, :controller
 

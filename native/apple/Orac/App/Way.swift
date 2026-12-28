@@ -2,6 +2,12 @@ import Observation
 
 /// The way to the house, in one window. It opens the house that a person used
 /// last. While no page is there, it looks for the house, and for another one.
+///
+/// It decides, and the others do it: `Pages` has the page, `Camera` the picture of a
+/// camera, `House.round` asks the addresses, and `HouseView` draws what `silence` says
+/// while no page is there. The window calls `wake`, `pause` and `sleep`, so the app looks
+/// for a house only while a person can see it. And a house opens with no push only while
+/// the window has no page (`opensByItself`).
 @MainActor @Observable
 final class Way {
   struct Patience {

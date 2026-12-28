@@ -2,7 +2,9 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// A key for the Lock Screen, the Control Center and the Action button.
+/// A key for the Lock Screen, the Control Center and the Action button. It shows if its
+/// thing is on, and that can be old. So a push on it is a `TurnKey`, and `Key.turn` says
+/// what that does.
 struct OneKey: ControlWidget {
   var body: some ControlWidgetConfiguration {
     AppIntentControlConfiguration(kind: "key", provider: Provider()) { now in

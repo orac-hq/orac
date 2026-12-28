@@ -1,7 +1,7 @@
 import AppIntents
 import Observation
 
-/// A push on a key that shows if its thing is on.
+/// A push on a key that shows if its thing is on (`OneKey`).
 struct TurnKey: SetValueIntent {
   static let title: LocalizedStringResource = "Turn a key on or off"
   static let isDiscoverable = false
@@ -19,7 +19,7 @@ struct TurnKey: SetValueIntent {
   }
 }
 
-/// A push on a key that shows only its name.
+/// A push on a key that shows only its name (`FourKeys`).
 struct PushKey: AppIntent {
   static let title: LocalizedStringResource = "Push a key"
   static let isDiscoverable = false

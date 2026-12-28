@@ -18,7 +18,8 @@ struct Origin: Equatable {
   init?(_ url: URL) { self.init(scheme: url.scheme, host: url.host(), port: url.port) }
 }
 
-/// The address of an Orac.
+/// The address of an Orac. A person has typed it, the app has found it at home, or a link
+/// has brought it. Only a link needs `isAtHome`: it can come from anybody.
 struct Address: Codable, Hashable {
   /// Orac takes one of these ports. A person who types an address without a port
   /// means the first one.

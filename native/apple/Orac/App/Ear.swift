@@ -2,7 +2,8 @@ import AVFAudio
 import OSLog
 import Speech
 
-/// Hears a person, and writes it down.
+/// Hears a person, and writes it down. `Talk` has one for the chat, and in a test that is
+/// a made-up one.
 protocol Ear: Sendable {
   /// Whether this device can write down a language of the person.
   var canListen: Bool { get async }
@@ -15,7 +16,8 @@ protocol Ear: Sendable {
   func listen(for names: [String], heard: @MainActor @Sendable (String) -> Void) async throws
 }
 
-/// Apple's own writer, on the device itself. No sound leaves it.
+/// Apple's own writer, on the device itself. No sound leaves it. `OwnName` teaches it the
+/// name of Orac, and the page gives it the names of the rooms and the things (`listen`).
 struct DeviceEar: Ear {
   var sound: @Sendable () async throws -> Sound = Sound.microphone
   /// The languages of the person, the first one first.

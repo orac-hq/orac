@@ -18,6 +18,8 @@
     }
   }
 
+  /// What the app does once for all its windows. It takes the fonts of the pages, and
+  /// Siri learns the names of the keys, now and each time the list of the houses changes.
   final class Starter: UIResponder, UIApplicationDelegate {
     func application(
       _: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]?
@@ -37,7 +39,8 @@
     }
   }
 
-  /// An iPad can have more than one, each with its own page.
+  /// A window of the app. An iPad can have more than one, each with its own page. It
+  /// tells its `Way` when a person sees it, leaves it, or opens a link that is for the app.
   final class Window: UIResponder, UIWindowSceneDelegate {
     let way = Way()
     var window: UIWindow?

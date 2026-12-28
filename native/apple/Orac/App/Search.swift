@@ -18,12 +18,15 @@ protocol Nearby: Sendable {
   func look() -> AsyncStream<Sight>
 }
 
+/// A computer with a Home Assistant. A test has made-up ones.
 protocol Computer: Sendable {
   /// Its number on the home network, eg `192.0.2.7`. It can get another one at
   /// any time, and that is no new sight. So the app asks for it each time.
   func number() async -> String?
 }
 
+/// The network that this device is on, seen with Apple's own search. The first search
+/// brings Apple's question, because a person has to let the app look there.
 struct HomeNetwork: Nearby {
   /// The name that Home Assistant has on the network. The system finds only the names
   /// that are in `Info.plist` too.

@@ -1,7 +1,8 @@
 import AVFAudio
 import OSLog
 
-/// Sound as it comes in, until somebody stops it.
+/// Sound as it comes in, until somebody stops it. `DeviceEar` takes that of the
+/// microphone, and `nothing` for a lesson.
 struct Sound: Sendable {
   /// Whoever gives a piece away never touches it again.
   struct Piece: @unchecked Sendable { let buffer: AVAudioPCMBuffer }

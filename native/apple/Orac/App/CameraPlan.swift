@@ -8,6 +8,8 @@ enum LikeThePages {
 /// Where each part of the page of a camera stands. All sizes are in `rem`, as in
 /// `assets/css/app.css`. So this page looks as those of the house do.
 struct CameraPlan: Equatable {
+  /// The form of the window. Only its size counts, so a small window on an iPad has the
+  /// form of a phone.
   enum Shape {
     /// A phone.
     case narrow
