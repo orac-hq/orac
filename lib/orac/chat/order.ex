@@ -334,7 +334,10 @@ defmodule Orac.Chat.Order do
 
   # Such an order goes on until the person asks for an answer, eg at "and tell me". "Can you remind me when my alarm is?" asks for one
   # too, and so does "Wake-up time tomorrow?".
-  @and_an_answer " (?=(?:and|but|so|then|also|please) #{@before_a_verb}(?:#{@answers}|let me)\\b)"
+  @goes_on ~w(and but so then also please)
+  # In a row of these, only the first one can begin it. A look from each of them takes too long in a long text.
+  @and_an_answer "#{Enum.map_join(@goes_on, &"(?<!\\b#{&1})")} " <>
+                   "(?=(?:#{Enum.join(@goes_on, "|")}) #{@before_a_verb}(?:#{@answers}|let me)\\b)"
   @for_a_thing ~r/^#{@before_a_verb}(?!(?:wake|remind)\b)(?:#{@verbs})\b.*?(?:#{@and_an_answer}|$)/
 
   @doc """

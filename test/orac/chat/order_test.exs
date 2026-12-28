@@ -1253,6 +1253,28 @@ defmodule Orac.Chat.OrderTest do
     end
   end
 
+  describe "without_orders/1" do
+    test "success: only what the person asks is left" do
+      for {text, asks} <- [
+            {"Can you turn off the light and tell me my alarms?", "and tell me my alarms"},
+            {"Turn on the lamp and then please tell me my alarms",
+             "and then please tell me my alarms"},
+            {"Turn on the light on the island and tell me my alarms", "and tell me my alarms"},
+            {"Can you turn on the light when my alarm rings?", ""}
+          ],
+          do: assert({text, Order.without_orders(text)} == {text, asks})
+    end
+
+    # A message can have 8,000 letters.
+    test "success: a very long row of joining words does not stop it" do
+      row = String.duplicate("so also then ", 600)
+      assert Order.without_orders("Turn on the lamp " <> row) == ""
+
+      assert Order.without_orders("Turn on the lamp #{row}tell me my alarms") ==
+               row <> "tell me my alarms"
+    end
+  end
+
   describe "of_a_ring?/1" do
     test "success: an order for an alarm or a timer needs no word that says more of it" do
       for text <- [
