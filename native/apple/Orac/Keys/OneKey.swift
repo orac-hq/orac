@@ -10,7 +10,7 @@ struct OneKey: ControlWidget {
     AppIntentControlConfiguration(kind: "key", provider: Provider()) { now in
       ControlWidgetToggle(isOn: now?.isLit ?? false, action: TurnKey(now?.key)) {
         Label(
-          now?.key.name ?? "Key",
+          now?.key.name ?? "Button",
           systemImage: now?.trouble?.picture ?? now?.key.picture ?? Key.anyPicture)
       } valueLabel: { _ in
         Text(now?.trouble?.words ?? now?.key.room ?? "")
@@ -18,15 +18,15 @@ struct OneKey: ControlWidget {
       .tint(.lit)
       .disabled(now == nil)
     }
-    .displayName("Key")
+    .displayName("Button")
     .promptsForUserConfiguration()
   }
 
   struct ChooseKey: ControlConfigurationIntent {
-    static let title: LocalizedStringResource = "Key"
+    static let title: LocalizedStringResource = "Button"
     static let isDiscoverable = false
 
-    @Parameter(title: "Key") var key: Key?
+    @Parameter(title: "Button") var key: Key?
   }
 
   /// It is `nil` until the person has chosen a key.

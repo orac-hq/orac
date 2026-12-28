@@ -9,16 +9,16 @@ struct FourKeys: Widget {
     AppIntentConfiguration(kind: "keys", intent: ChooseKeys.self, provider: Provider()) { entry in
       FourKeysView(entry: entry).containerBackground(.ink, for: .widget)
     }
-    .configurationDisplayName("Keys")
+    .configurationDisplayName("Buttons")
     .supportedFamilies([.systemMedium])
     .contentMarginsDisabled()
   }
 
   struct ChooseKeys: WidgetConfigurationIntent {
-    static let title: LocalizedStringResource = "Keys"
+    static let title: LocalizedStringResource = "Buttons"
     static let isDiscoverable = false
 
-    @Parameter(title: "Keys", size: [.systemMedium: 4]) var keys: [Key]?
+    @Parameter(title: "Buttons", size: [.systemMedium: 4]) var keys: [Key]?
   }
 
   struct Entry: TimelineEntry {

@@ -31,7 +31,7 @@ On an iPhone and an iPad, you can put buttons of your house outside the app. A b
 - For the Control Center, swipe down from the top right corner. Push the plus at the top, and then `Add a Control`.
 - For the Home Screen, hold an empty place. At the top left, push `Edit` (on an iPad, the picture there), and then `Add Widget`. The widget has four buttons. To choose them, hold the widget, and push `Edit Widget`.
 
-In each place, type `Orac` to find the buttons. On the Lock Screen and in the Control Center, push `Key`, then `Choose`, and choose a button.
+In each place, type `Orac` to find the buttons. On the Lock Screen and in the Control Center, push `Button`, then `Choose`, and choose a button. In version 0.1.0 of the app, it is `Key`.
 
 You can push a button on the locked phone. If Orac has to ask first, eg before it turns a freezer off, the app opens with the question. If you are not at home, the button shows that the house does not answer.
 

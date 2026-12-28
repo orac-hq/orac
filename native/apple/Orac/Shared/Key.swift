@@ -141,7 +141,7 @@ extension Key.State {
 // MARK: What a person chooses from
 
 extension Key {
-  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Key"
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Button"
   static let defaultQuery = KeyQuery()
 
   var displayRepresentation: DisplayRepresentation {

@@ -3,11 +3,11 @@ import Observation
 
 /// A push on a key that shows if its thing is on (`OneKey`).
 struct TurnKey: SetValueIntent {
-  static let title: LocalizedStringResource = "Turn a key on or off"
+  static let title: LocalizedStringResource = "Turn a button on or off"
   static let isDiscoverable = false
   static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
 
-  @Parameter(title: "Key") var key: Key?
+  @Parameter(title: "Button") var key: Key?
   @Parameter(title: "On") var value: Bool
 
   init() {}
@@ -21,11 +21,11 @@ struct TurnKey: SetValueIntent {
 
 /// A push on a key that shows only its name (`FourKeys`).
 struct PushKey: AppIntent {
-  static let title: LocalizedStringResource = "Push a key"
+  static let title: LocalizedStringResource = "Push a button"
   static let isDiscoverable = false
   static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
 
-  @Parameter(title: "Key") var key: Key
+  @Parameter(title: "Button") var key: Key
 
   init() {}
   init(_ key: Key) { self.key = key }
