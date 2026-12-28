@@ -85,4 +85,4 @@ What Anthropic has already goes within 30 days, as above. It says that it [delet
 
 ## Questions
 
-Ask us on [GitHub](https://github.com/orac-hq/orac/issues). [The history of this page](https://github.com/orac-hq/orac/commits/main/PRIVACY.md) shows each change.
+Write to [info@builtwithorac.dev](mailto:info@builtwithorac.dev), or ask on [GitHub](https://github.com/orac-hq/orac/issues), where everybody can read it. [The history of this page](https://github.com/orac-hq/orac/commits/main/PRIVACY.md) shows each change.
