@@ -256,6 +256,23 @@ defmodule OracWeb.ChatTest do
     assert attributes(page, "a", "href") == ["https://bbc.co.uk"]
   end
 
+  # A handheld with buttons shows one page alone, and there is no way back from another site. So a link is only a name there.
+  test "invariant: on a handheld with buttons, no push opens a link" do
+    source = %{site: "example.org", title: "Tides", url: "https://example.org/1"}
+    page = claude("See https://bbc.co.uk.", [source])
+    in_an_answer = attributes(page, ".line-claude a", "href")
+    assert in_an_answer == ["https://bbc.co.uk"]
+    assert attributes(page, "a", "href") == in_an_answer ++ attributes(page, ".sources a", "href")
+
+    css = File.read!("assets/css/app.css")
+
+    for_buttons =
+      Regex.scan(~r/\n  @variant buttons \{\n(.*?)\n  \}/s, css, capture: :all_but_first)
+
+    assert to_string(for_buttons) =~
+             ~r/:is\(\.line-claude, \.sources\) a \{[^}]*pointer-events: none;/
+  end
+
   test "invariant: the site of a link stands behind its name" do
     page =
       claude("**[Weather](https://www.weather.example/today)**, or https://a.example/tides.")
