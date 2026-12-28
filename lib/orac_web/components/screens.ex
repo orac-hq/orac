@@ -1288,11 +1288,13 @@ defmodule OracWeb.Screens do
   end
 
   # Why a person has nothing to push on one of the pages of a room, or `nil` when there is something. A room can be in the
-  # list before its kit is set up, and it can have devices before it has an activity.
+  # list before it has a device, and it can have devices before it has an activity. With no room at all, the page has the name
+  # of Orac at its top.
   defp nothing(page, rooms, room) do
     cond do
       not Tiles.linked?(rooms) -> :no_answer
-      Room.empty?(room) -> :not_set_up
+      rooms == [] -> :not_set_up
+      Room.empty?(room) -> :no_devices
       page != :devices and room.remote -> nil
       something?(page, rooms, room) -> nil
       true -> if(page == :devices, do: :no_devices, else: :no_tiles)

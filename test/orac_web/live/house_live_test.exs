@@ -2512,7 +2512,7 @@ defmodule OracWeb.HouseLiveTest do
       page = open(conn, TestHouse.start(test), "/rooms")
       page |> element(room_key("home/the-cellar")) |> render_click()
       assert_patched(page, "/devices/home/the-cellar")
-      assert says(page, "#nothing") == ["The Cellar is not set up yet."]
+      assert says(page, "#nothing") == ["The Cellar has no devices yet."]
       refute has_element?(page, "#devices")
       button(page, "KeyA")
       button(page, "ArrowRight")
@@ -2777,7 +2777,7 @@ defmodule OracWeb.HouseLiveTest do
       assert has_element?(page, tile("home/the-shed/telly"), "Not answering")
 
       page = open(conn, house, "/devices/home/the-cellar")
-      assert says(page, "#nothing") == ["The Cellar is not set up yet."]
+      assert says(page, "#nothing") == ["The Cellar has no devices yet."]
 
       page = open(conn, house, "/")
       assert has_element?(page, "#away", "The Den is not answering.")

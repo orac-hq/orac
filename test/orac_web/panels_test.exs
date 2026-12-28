@@ -406,6 +406,19 @@ defmodule OracWeb.PanelsTest do
       assert texts(devices(den), ".tile, h1") == ["Den has no devices yet."]
     end
 
+    test "success: a room with nothing in it says the same on both of its pages" do
+      den = with_rows([])
+
+      for page <- [home(den), devices(den)],
+          do: assert(texts(page, ".tile, h1") == ["Den has no devices yet."])
+    end
+
+    test "success: a camera is a device too, also on a page that cannot show its picture" do
+      den = with_rows([[], [{:camera, "Door"}]])
+      assert texts(devices(den), "#nothing") == []
+      assert texts(home(den), "#nothing") == ["Den has no activities yet."]
+    end
+
     test "success: a push opens the page of a device, and does the whole job of anything else" do
       page = devices(with_rows([[], [{:tile, "den/tv", nil}, {:tile, "den/tree", nil}]]))
       assert [opens, "push"] = attributes(page, ".tile", "phx-click")
