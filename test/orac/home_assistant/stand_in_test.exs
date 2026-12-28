@@ -352,7 +352,7 @@ defmodule Orac.HomeAssistant.StandInTest do
       assert_receive {:rooms, [%{volume: %{level: 21, muted?: true}}, _attic]}
     end
 
-    test "failure: a television that does not follow, and has no key for on, shows on the tile", %{
+    test "failure: a television with no key for on, that stays off, shows on the tile", %{
       test: test
     } do
       room = snug([:samsung_tv, :apple_tv], samsung_tv: "without: On")
