@@ -61,7 +61,7 @@ Write the word that is on a key, eg `Off`. `Brightness`, `Colours` and `Volume` 
 
 - **Move it:** give the device another area in Home Assistant. Orac moves its file to that room.
 - **Hide it:** write the line `show: no`. The device is then only on the page `Files`. Without that line, it is back.
-- **Start again:** push `Delete` on the page of its file. In your own house, Orac then makes a new one. In the made-up house, the lamp is gone, and `git checkout priv/made-up-house` brings all files back.
+- **Start again:** push `Delete` on the page of its file. In your own house, Orac then makes a new one. In the made-up house, the lamp is gone. With Docker, the next start brings all files back. With the source, `git checkout priv/made-up-house` does.
 
 ## If something is wrong
 

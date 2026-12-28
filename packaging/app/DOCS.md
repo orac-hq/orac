@@ -198,7 +198,7 @@ A backup has your key for Claude in it. So keep a backup that you download as sa
 ## Take Orac away
 
 1. If you use the voice, open `Settings` and `Voice assistants`, and there your assistant. Under `Conversation agent`, choose `Home Assistant` again. If `Orac` is under `Speech-to-text` too, choose another one there. Then push `Update`.
-2. On the page of this app, push `Uninstall`. Its card in `Devices & services` then goes by itself. The files of your house stay, unless you also turn on `Also delete the app's configuration folder (if used)`.
+2. On the page of this app, open `Info`, push the three dots beside `Controls`, and then `Uninstall`. A window asks once more. The files of your house stay, unless you turn on `Also delete the app's configuration folder (if used)` there. Push `Uninstall`. The card of the app in `Devices & services` then goes by itself.
 3. If you have used the voice, Home Assistant still has the sound of Orac's answers. Open `Settings`, `Tools` and `Actions`, choose the action `Clear TTS cache`, and push `Perform action`.
 4. Delete your key for Claude on [platform.claude.com](https://platform.claude.com/keys/api-keys). Then nobody can use it any more, also not from an old backup.
 

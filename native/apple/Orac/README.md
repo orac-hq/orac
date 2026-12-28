@@ -75,9 +75,9 @@ Siri is Apple's, and it is not a part of this app. The page `Siri` in the Settin
 
 Siri AI takes a shortcut by the name that you give to it, and that sentence needs no "Orac". We have tried this on an iPhone, with an activity. These are the steps on iOS 27. On iOS 26, the first two are different: push the plus at the top right, and then `Search Actions`. Write "Orac", and push `Start`.
 
-1. Open Apple's app `Shortcuts`, and push `New Shortcut`. If it is not there, push `All Shortcuts` first.
+1. Open Apple's app `Shortcuts`, and push `New Shortcut`, or the round plus at the bottom. If neither is there, push `All Shortcuts` first.
 2. Push `Edit` at the top right, and then `Search`. Write "Orac", and push `Start`.
-3. Push the blue word `Activity`, and choose eg `Watch TV in Living Room`.
+3. Push the blue word `Activity`, and choose eg `Watch TV`. If several rooms have it, take the one with your room in its name, eg `Watch TV in Living Room`.
 4. Push `Start` at the top, and then `Rename`. Write a name that nothing else at home has, eg "Film night", and push the key with the check mark.
 5. Push the play key at the bottom right. The TV comes on. Then push `Done`.
 6. Say "Hey Siri, film night."
@@ -90,7 +90,7 @@ One shortcut can take whole sentences to Orac's chat. For that, Orac needs a key
 
 Then make a shortcut as above, with three differences. In step 2, push `Ask Orac`. Leave out step 3, so that Siri asks you for the sentence each time. And in step 4, write eg "Ask the house".
 
-Say "Hey Siri, ask the house." Siri asks "What do you want to ask?", and you say eg "Turn on the lamp in the kitchen, and put milk on the shopping list." Then Siri says what Orac answers. We have tried this in Apple's app `Shortcuts`, with a keyboard. Nobody has said it to Siri yet. [Privacy](../../../PRIVACY.md#who-else-gets-something) says what Siri gets.
+Say "Hey Siri, ask the house." Siri asks "What do you want to ask?", and you say eg "Turn on the lamp in the kitchen, and put milk on the shopping list." Then Siri says what Orac answers. We have tried this on an iPhone, by voice, with a question and with an order. [Privacy](../../../PRIVACY.md#who-else-gets-something) says what Siri gets.
 
 - Name the room. Orac does not know in which one you are.
 - Siri asks first in the same cases as above, and in some more: before Orac turns on something that gets hot, before it takes away or moves an alarm, and before a search of the web that you have not asked for.

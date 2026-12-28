@@ -14,7 +14,7 @@ One person looks after Orac, so this page promises no date for an answer.
 
 ## Which version gets a fix
 
-There is no release yet, so each fix goes into `main`. After the first release, only the newest one gets fixes.
+Only the newest release gets fixes.
 
 ## How to stay safe
 
@@ -42,7 +42,7 @@ At Orac's own port, eg with Docker, an administrator signs in anew before they t
 
 **Only an administrator of Home Assistant can change your files on Orac's page.** In Home Assistant OS, the page `Files` opens only in the sidebar, and not at Orac's own port. Elsewhere, eg with Docker, a person first signs in at Home Assistant. Their browser then has the page for 30 days, or until somebody pushes `Sign out`. The sign-in at the start, with which Orac gets its login, counts for that too. So push `Sign out` on a tablet that everybody uses. After that, no copy of its cookie counts any more. Only an administrator says where a new device is, and what is in a plug. Before the page opens and before each change, Orac asks Home Assistant if the person still has that right. The made-up house has no login, so everybody who can open it can change its files.
 
-With `mix phx.server`, only your own computer can open the page. `LISTEN_ALL=1` lets in your home network, as the [README](README.md) says. The one file from `bin/devbin build` and the image for Docker let it in from the first start. In Home Assistant OS, only a person with a login there can open Orac, until an administrator lets in the phones and tablets.
+With `mix phx.server`, only your own computer can open the page. `LISTEN_ALL=1` lets in your home network, as [CONTRIBUTING.md](CONTRIBUTING.md#start-orac-from-its-source) says. The one file from `bin/devbin build` and the image for Docker let it in from the first start. In Home Assistant OS, only a person with a login there can open Orac, until an administrator lets in the phones and tablets.
 
 **The voice has a port of its own, 10460, and it has no login either.** Orac lets in only its own computer and the one of Home Assistant, which it knows by its address. If these are two computers, what you say goes from one to the other with no encryption. But everybody near a voice device can speak to it, also a person on the TV.
 

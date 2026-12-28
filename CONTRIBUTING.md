@@ -1,6 +1,6 @@
 # Help with Orac
 
-Orac has no release yet, and much of it still changes. You can help in four ways:
+You can help in four ways:
 
 - **Try the made-up house,** as the [README](README.md) says. Open an issue for each step that does not work, and for each sentence that you do not understand.
 - **Report a mistake.** Open an issue with the steps in the made-up house, what you expected, and what happened. For a security problem, read [SECURITY.md](SECURITY.md) first.
@@ -15,9 +15,30 @@ One person looks after Orac. Each pull request waits until that person has time 
 
 Your change comes under the [MIT licence](LICENSE), like the rest of Orac. You sign nothing.
 
+## Start Orac from its source
+
+You need Elixir 1.20.5 and Erlang 29.2.1. [mise](https://mise.jdx.dev) and [asdf](https://asdf-vm.com) read both versions from the file `.tool-versions`. With mise, run `mise install` after `cd orac`.
+
+```bash
+git clone https://github.com/orac-hq/orac.git
+cd orac
+mix setup
+mix phx.server
+```
+
+`mix setup` needs the internet. Then open <http://localhost:4640>. That is the made-up house, and nothing real moves there. A stand-in answers in place of Claude. It knows only a few words, and it costs nothing. The files of this house are in `priv/made-up-house`. Change one in a text editor, and the page changes at once.
+
+At first, only your own computer can open the page. This start lets in the phones and tablets on your home network:
+
+```bash
+LISTEN_ALL=1 mix phx.server
+```
+
+On the phone, use the name or the address of your computer, eg `http://my-computer.local:4640`. Orac has no login, so everybody on that network can open the page. Never open this port to the internet.
+
 ## Run the tests
 
-Do the steps in the README first. Then run this before each commit:
+Run this before each commit:
 
 ```bash
 mix precommit
