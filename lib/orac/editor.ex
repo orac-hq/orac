@@ -465,20 +465,23 @@ defmodule Orac.Editor do
 
   @doc """
   Whether Orac writes a new file once somebody has deleted this one. It does that for a thing in an area that gets its file by
-  itself (`Orac.Files.FirstFile`), eg a lamp, unless another file names the thing too.
+  itself (`Orac.Files.FirstFile`), eg a lamp, unless another file names the thing too. The file of a room comes back when the room
+  needs one (`Orac.Files.Follow`), eg because its folder has another name than the area.
   """
   @spec comes_back?(path :: String.t(), GenServer.server()) :: boolean()
   def comes_back?(path, files \\ Server) do
     now = Server.now(files)
     there = Server.all_files(now)
+    kind = Source.by_ending(path)
 
     now.follows? and now.inventory != nil and
-      new_devices(Map.delete(there, path), now) -- new_devices(there, now) != []
+      new_files(kind, Map.delete(there, path), now) -- new_files(kind, there, now) != []
   end
 
-  defp new_devices(files, now) do
+  # A room can get a file when its last thing goes away. That is another one, and not the file of that thing.
+  defp new_files(kind, files, now) do
     for {:create, path, _text} <- Follow.steps(files, now.inventory, now.memory),
-        Source.by_ending(path) == :device,
+        Source.by_ending(path) == kind,
         do: path
   end
 

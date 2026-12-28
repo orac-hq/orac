@@ -22,7 +22,7 @@ defmodule Orac.EditorTest do
 
   setup %{tmp_dir: tmp} = context do
     folder = Path.join(tmp, "config")
-    write(folder, @files)
+    write(folder, context[:files] || @files)
     if context[:read_only], do: read_only(Path.join(folder, "home/Loft"))
     memory = if context[:follows], do: Path.join(tmp, "files.json")
     %{files: start(folder, memory: memory), folder: folder}
@@ -548,6 +548,37 @@ defmodule Orac.EditorTest do
       hear(files, [thing("light.lantern", "Lantern", "loft") | @one_lamp])
       refute Map.has_key?(on_the_disk(folder), "home/Loft/lantern.device")
       refute Editor.comes_back?("home/Loft/tv.device", files)
+    end
+
+    # The folder does not say which area it is, so only this file can.
+    @tag :follows
+    test "success: that of a room whose folder has another name than its area", context do
+      %{files: files, folder: folder} = context
+      room = "home/Loft/loft.room"
+      write(folder, room, "area: Up There\n")
+      pass(files)
+      hear(files, [{"loft", "Up There"}], @one_lamp)
+      assert Editor.comes_back?(room, files)
+    end
+
+    @tag :follows
+    test "failure: that of a room whose folder has the name of its area", context do
+      %{files: files, folder: folder} = context
+      room = "home/Loft/loft.room"
+      write(folder, room, "name: Up There\n")
+      pass(files)
+      hear(files, @one_lamp)
+      refute Editor.comes_back?(room, files)
+    end
+
+    # Orac then writes only the file of the empty room.
+    @tag files: %{"home/loft/fan.device" => "type: switch\nentity: switch.fan\n"}
+    @tag :follows
+    test "failure: that of the last thing in a room, when Home Assistant does not have it", %{
+      files: files
+    } do
+      hear(files, [])
+      refute Editor.comes_back?("home/loft/fan.device", files)
     end
 
     test "failure: with files that do not follow Home Assistant, nothing", %{files: files} do
