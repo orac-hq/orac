@@ -1,5 +1,5 @@
-// The list of the rooms below the name of a room (OracWeb.Screens.room_list). A long push on the name brings it, and hands.js
-// knows what a finger does then.
+// The list of the rooms below the name of a room (OracWeb.Screens.room_list). A push on the name brings it, and hands.js knows
+// what a finger does then.
 export default {
   mounted() {
     this.ears = new AbortController()

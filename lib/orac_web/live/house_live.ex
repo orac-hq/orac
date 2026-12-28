@@ -19,7 +19,7 @@ defmodule OracWeb.HouseLive do
   that the person saw. What a person types for a television can be a password. So no part of it goes into the log, and it does
   not stay in the page.
 
-  A long push on the name of the room brings a list of the rooms. While it is open, `choosing` is the id of the room that has
+  A push on the name of the room brings a list of the rooms. While it is open, `choosing` is the id of the room that has
   the ring in it. Else it is `nil`. So a page that connects again has no list.
   """
 

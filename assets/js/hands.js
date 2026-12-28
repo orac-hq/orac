@@ -69,10 +69,11 @@ export default {
     // A window that loses the keyboard does not hear a button come up.
     on("blur", () => this.letAllGo())
     on("contextmenu", event => this.menu(event))
-    // The card with a question came, or it goes (question_card of OracWeb.Screens, and card of OracWeb.SetUpScreens). The list of
-    // the rooms says only that it goes, because no push after a long one is a second one.
+    // The card with a question came, or it goes (question_card of OracWeb.Screens, and card of OracWeb.SetUpScreens). Or the list
+    // of the rooms goes.
     on("question", ({target: {id, firstElementChild: card}}) =>
       this.question = {at: performance.now(), card: card.getBoundingClientRect(), wasList: id === "room-list"})
+    on("list", () => this.listCame())
     on("back", ({target, detail: {dispatcher: question}}) => this.back(question, target))
 
     this.handleEvent("show", ({id}) => document.getElementById(id)?.scrollIntoView({block: "nearest"}))
@@ -229,7 +230,17 @@ export default {
     this.press(pointerId, [part], this.told(part), event)
   },
 
-  // A person has held the name of a room. So the end of this push is no push. But the finger can go down to a room first.
+  // The list of the rooms came. Who taps or pushes the name twice wants the list, so the second time does not take it away
+  // again. But no push after a long one is a second one.
+  listCame() {
+    this.fingers.forEach((_part, by) => this.fingers.set(by, null))
+    if ([...this.down.values()].some(({slides}) => slides)) return
+
+    this.question = {at: performance.now(), card: document.getElementById("list-key").getBoundingClientRect()}
+  },
+
+  // A person has held the name of a room, or the arrow before it. So the end of this push is no push. But the finger can go down
+  // to a room first.
   openList(by) {
     Object.assign(this.down.get(by), {hold: undefined, slides: true})
     if (this.fingers.has(by)) this.fingers.set(by, null)
@@ -243,9 +254,9 @@ export default {
     const was = this.down.get(pointerId)
     if (!was?.hold && !was?.slides) return
 
-    const part = document.elementFromPoint(x, y)?.closest("button")
+    const below = document.elementFromPoint(x, y), part = below?.closest("button")
     if (was.slides) return this.slideTo(was, part?.matches(".room-list *") ? [part] : [])
-    if (part === was.parts[0]) return
+    if (was.parts[0].closest("[data-list]")?.contains(below)) return
 
     clearTimeout(was.hold)
     was.hold = undefined
@@ -325,7 +336,7 @@ export default {
     if (parts.length > 0) this.hideCard()
     const repeats = down && parts.some(part => "repeats" in part.dataset)
     const still = repeats && setInterval(() => this.tell("still", payload), STILL)
-    const holds = !down && parts.some(part => part.dataset.list === "closed")
+    const holds = !down && parts.some(part => part.closest("[data-list=closed]"))
     const hold = holds && setTimeout(() => this.openList(by), HOLDS)
     this.down.set(by, {parts, up, payload, still, hold, since: timeStamp})
     parts.forEach(part => this.js().addClass(part, "pressed"))

@@ -38,6 +38,8 @@ defmodule OracWeb.Chat do
         label={"Back to the remote, #{@room.name}"}
         buttons={:chat}
         list={@list}
+        name={@room.name}
+        name_lang={Language.of_room(@room)}
       >
         <span class="truncate">{@room.name}</span>
       </.name_key>

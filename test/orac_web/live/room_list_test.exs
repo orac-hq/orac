@@ -1,6 +1,6 @@
 defmodule OracWeb.RoomListTest do
-  # The list of the rooms that a person gets with a long push on the name of a room (OracWeb.Screens.room_list/1). The browser
-  # knows what a long push is, and then it says `open_list` (assets/js/hands.js).
+  # The list of the rooms that a person gets with a push on the name of a room (OracWeb.Screens.room_list/1). A long push brings
+  # it too: the browser knows what that is, and then it says `open_list` (assets/js/hands.js).
   use OracWeb.ConnCase, async: true
 
   import OracWeb.TestPage
@@ -14,7 +14,11 @@ defmodule OracWeb.RoomListTest do
 
   @freezer "home/the-barn/freezer"
 
-  describe "a long push on the name" do
+  # The two keys at the top left.
+  @name "#list-key"
+  @way_back ".name-key > :first-child"
+
+  describe "a push on the name" do
     test "success: it brings the names of the page of the rooms, and the open room has a mark",
          context do
       house = TestHouse.start(context.test)
@@ -24,7 +28,7 @@ defmodule OracWeb.RoomListTest do
       for path <- @pages do
         page = open(context.conn, house, path)
         refute has_element?(page, "#room-list")
-        hold_name(page)
+        push_name(page)
         assert {path, listed(page)} == {path, rooms}
 
         assert {path, texts(page, ".room-list [aria-current] .line-clamp-2")} ==
@@ -85,7 +89,7 @@ defmodule OracWeb.RoomListTest do
       for path <- @pages, page = open(context.conn, house, path), before = title(page) do
         for close <- [
               &click(&1, "#close-list"),
-              &click(&1, ".name-key"),
+              &click(&1, @name),
               &button(&1, "KeyB"),
               &button(&1, "Escape")
             ] do
@@ -98,35 +102,58 @@ defmodule OracWeb.RoomListTest do
     end
 
     for {path, to} <- [{"/", "/rooms"}, {@den, "/rooms"}, {@television, @den}, {"/chat", "/"}] do
-      test "success: on #{path}, a short push still opens #{to} after the list has gone",
+      test "success: on #{path}, the arrow before the name opens #{to}, also while the list is open",
            context do
-        page = open(context.conn, TestHouse.start(context.test), unquote(path))
-        hold_name(page)
-        click(page, "#close-list")
-        click(page, ".name-key")
-        assert_patched(page, unquote(to))
+        house = TestHouse.start(context.test)
+
+        for before <- [& &1, &push_name/1], page = open(context.conn, house, unquote(path)) do
+          before.(page)
+          click(page, @way_back)
+          assert_patched(page, unquote(to))
+          refute has_element?(page, "#room-list")
+        end
       end
     end
 
-    test "success: a short push opens the page of the rooms after a person changed the room with the list",
+    test "success: a long push brings the list too", context do
+      house = TestHouse.start(context.test)
+
+      for path <- @pages, page = open(context.conn, house, path) do
+        hold_name(page)
+        assert {path, over_the_page(page) != []} == {path, true}
+      end
+    end
+
+    test "success: both keys say what they do, and the name also says whether the list is there",
          context do
       house = TestHouse.start(context.test)
 
-      for path <- ["/", @den], page = open(context.conn, house, path) do
-        hold_name(page)
-        click(page, in_the_list("home/the-attic"))
-        click(page, ".name-key")
-        assert_patched(page, "/rooms")
+      for {path, name, way_back} <- [
+            {"/", "The Den", "The Den, change the room"},
+            {@den, "The Den", "The Den, change the room"},
+            {@television, "Television, The Den", "Television, The Den, back to the devices"},
+            {"/chat", "The Den", "Back to the remote, The Den"}
+          ],
+          page = open(context.conn, house, path) do
+        assert attributes(page, ".name-key button", "aria-label") ==
+                 [way_back, name <> ", list of the rooms"]
+
+        assert attributes(page, @name, "aria-expanded") == ["false"]
+        push_name(page)
+        assert attributes(page, @name, "aria-expanded") == ["true"]
       end
     end
 
-    test "failure: a screen with one room alone has no list", context do
+    test "failure: a screen with one room alone has no list, and its name is the way back",
+         context do
       others = for room <- ~w(attic shed cellar loft), do: "home/the-" <> room
       conn = put_connect_params(context.conn, %{"hidden" => HiddenRooms.write(others)})
       page = open(conn, TestHouse.start(context.test), "/")
-      refute has_element?(page, "[data-list]")
+      refute has_element?(page, "[data-list], #{@name}")
       render_hook(page, "open_list")
       refute has_element?(page, "#room-list")
+      click(page, "button.name-key")
+      assert_patched(page, "/rooms")
     end
 
     test "failure: a page that is about no room has none", context do
@@ -233,7 +260,12 @@ defmodule OracWeb.RoomListTest do
     end
   end
 
-  # The browser looks for this mark on the name (assets/js/hands.js).
+  defp push_name(page) do
+    click(page, @name)
+    assert has_element?(page, ".name-key[data-list=open]")
+  end
+
+  # The browser looks for this mark round the name (assets/js/hands.js).
   defp hold_name(page) do
     assert has_element?(page, ".name-key[data-list=closed]")
     render_hook(page, "open_list")

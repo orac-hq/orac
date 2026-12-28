@@ -1805,7 +1805,7 @@ defmodule OracWeb.HouseLiveTest do
     } do
       house = TestHouse.start(test)
       page = open(conn, house, "/devices/home/the-den/television")
-      one_moment = "#to-devices [aria-label='One moment']"
+      one_moment = "#list-key [aria-label='One moment']"
       refute has_element?(page, one_moment)
 
       :ok = House.push("home/the-den", "home/the-den/watch-tv", house)
@@ -1926,7 +1926,8 @@ defmodule OracWeb.HouseLiveTest do
     } do
       speaks(house, "de")
       page = open.("/devices/home/the-barn")
-      assert has_element?(page, "#to-rooms[lang=de]", "The Barn")
+      assert has_element?(page, "#list-key[lang=de]", "The Barn")
+      assert open.("/chat") |> has_element?("#list-key[lang=de]", "The Den")
       html = render(page)
       assert "Reading Lamp" in texts(html, "button[lang=de] .tile-text")
       assert texts(html, "button:not([lang]) .tile-text") == ["Lights"]

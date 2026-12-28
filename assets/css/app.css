@@ -1058,9 +1058,51 @@ body {
     }
   }
 
-  /* A finger that holds it can go down to a room. */
-  .name-key[data-list] {
+  /* With another room to go to, the name is two keys: the way back, and the name itself, which opens the list. A finger that
+     holds one of them can go down to a room. */
+  header > .name-key[data-list] {
+    gap: 0.125rem;
+    padding: 0;
+    background: none;
     touch-action: none;
+
+    & > button {
+      display: flex;
+      align-items: center;
+      align-self: stretch;
+      background: var(--color-paper);
+    }
+
+    & > :first-child {
+      flex: none;
+      justify-content: center;
+      width: 2.75rem;
+      border-radius: 0.875rem 0 0 0.875rem;
+    }
+
+    & > :last-child {
+      flex: 1;
+      gap: 0.5rem;
+      min-width: 0;
+      border-radius: 0 0.875rem 0.875rem 0;
+      padding: 0.25rem 0.75rem;
+      text-align: left;
+    }
+
+    /* A long name gets shorter, and the arrow behind it stays. */
+    & > :last-child > :first-child {
+      min-width: 0;
+    }
+  }
+
+  /* It points down, and up while the list is open. */
+  .opens-list {
+    height: 1.25rem;
+    rotate: -90deg;
+
+    [data-list="open"] & {
+      rotate: 90deg;
+    }
   }
 
   .name-key[data-list="open"] {
@@ -1099,11 +1141,12 @@ body {
       scrollbar-width: none;
     }
 
+    /* Its name stands below the one at the top. */
     & .room-key {
       width: 100%;
       min-height: 2.75rem;
       border-radius: 0.875rem;
-      padding-inline: 2.625rem 0.875rem;
+      padding-inline: 3.625rem 0.875rem;
       line-height: 1.375rem;
       outline-offset: 3px;
     }
@@ -1135,6 +1178,32 @@ body {
   }
 
   @media (width >= 600px) {
+    header > .name-key[data-list] {
+      & > :first-child {
+        width: 2rem;
+      }
+
+      & > :last-child {
+        gap: 0.125rem;
+        padding-inline: 0.5rem 0.25rem;
+      }
+    }
+
+    .opens-list {
+      height: 1rem;
+    }
+
+    /* The narrow name beside two rows of keys has the arrow below it, so its words keep their room. */
+    .top-device:has(.key:nth-child(6)) > .name-key[data-list] > :last-child {
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+
+      & > .opens-list {
+        margin-left: -0.125rem;
+      }
+    }
+
     .room-list {
       --gap: 0.5rem;
       width: 25rem;
@@ -2187,6 +2256,10 @@ body {
       max-width: 50%;
       min-height: 2.75rem;
       font-size: 1.125rem;
+    }
+
+    & > .name-key[data-list] {
+      max-width: 75%;
     }
   }
 
@@ -3537,7 +3610,7 @@ body {
       grid-template-columns: minmax(8.25rem, min-content) minmax(0, 1fr) var(--talk,);
 
       & > .name-key {
-        max-width: 14rem;
+        max-width: 15rem;
       }
 
       & > .talk-key {
@@ -3546,7 +3619,7 @@ body {
 
       & > .tiles-row {
         grid-column: 2;
-        grid-auto-columns: minmax(6rem, 1fr);
+        grid-auto-columns: minmax(5.875rem, 1fr);
       }
     }
   }
