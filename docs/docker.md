@@ -11,7 +11,7 @@ You need a Linux computer that is always on, with [Docker and Compose](https://d
    ```yaml
    services:
      orac:
-       image: ghcr.io/builtwith-orac/orac:latest
+       image: ghcr.io/orac-hq/orac:latest
        restart: unless-stopped
        stop_grace_period: 60s
        network_mode: host
@@ -155,7 +155,7 @@ docker compose up --detach orac
 
 The first line prints the version that you have, eg `orac 1.0.0`. Write it down, because you need it to go back. The other two leave your Home Assistant as it is, also when it is in the same file. An update changes nothing in the folder `orac`.
 
-To go back, put your old version into the line `image` of `compose.yaml`, eg `image: ghcr.io/builtwith-orac/orac:1.0.0`. Then run the last line again. When you want the next update, write `latest` there again.
+To go back, put your old version into the line `image` of `compose.yaml`, eg `image: ghcr.io/orac-hq/orac:1.0.0`. Then run the last line again. When you want the next update, write `latest` there again.
 
 ## Take Orac away
 

@@ -24,7 +24,7 @@ cd "$PROJECT_ROOT"
 git fetch --quiet --tags origin main
 tag="${DEVBIN_RELEASE_TARGET_TAG:-$(git describe --tags --abbrev=0 --match 'v*' origin/main)}" || die "there is no release yet"
 version="${tag#v}"
-image=builtwith-orac/orac
+image=orac-hq/orac
 
 # The run that gives the image its version. It starts some seconds after the tag gets to GitHub.
 run_of_tag() {
@@ -49,7 +49,7 @@ processors() {
 if [[ "$(gh repo view --json isPrivate --jq .isPrivate)" == true ]]; then
   echo "This repo is private, so its image is too, and only a person with a login gets it."
 elif [[ "$(processors)" != "amd64 arm64" ]]; then
-  die "nobody gets the image without a login. Open it once, at https://github.com/orgs/builtwith-orac/packages/container/orac/settings, and then run bin/devbin publish. When GitHub does not let you, turn on Public first, at https://github.com/organizations/builtwith-orac/settings/packages"
+  die "nobody gets the image without a login. Open it once, at https://github.com/orgs/orac-hq/packages/container/orac/settings, and then run bin/devbin publish. When GitHub does not let you, turn on Public first, at https://github.com/organizations/orac-hq/settings/packages"
 fi
 
 # A copy of main beside this one, so nothing here changes, and a push that fails leaves nothing behind.

@@ -36,7 +36,7 @@ rm dist/app/orac/app.yaml
 sed -E 's/^## \[([^]]+)\].*/## \1/' CHANGELOG.md >dist/app/orac/CHANGELOG.md
 cat >dist/app/repository.yaml <<'YAML'
 name: Orac
-url: https://github.com/builtwith-orac/orac
-maintainer: builtwith-orac
+url: https://github.com/orac-hq/orac
+maintainer: orac-hq
 YAML
 printf 'dist/app has the app of Orac %s\n' "$version"

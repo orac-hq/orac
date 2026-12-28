@@ -6,7 +6,7 @@ body:
       value: |
         **Everybody can read this.** Leave out your keys, your passwords, your addresses, and the names of the people at home.
 
-        A hole in the security does not go here. Report it in private, as [SECURITY.md](https://github.com/builtwith-orac/orac/blob/main/SECURITY.md) says.
+        A hole in the security does not go here. Report it in private, as [SECURITY.md](https://github.com/orac-hq/orac/blob/main/SECURITY.md) says.
   - type: textarea
     id: steps
     attributes:

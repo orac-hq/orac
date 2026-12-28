@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Puts the images of one version into a registry under one name, so each processor gets its own.
 #
-#   packaging/publish.sh <folder> <name> <version>     eg images ghcr.io/builtwith-orac/orac 1.0.0
+#   packaging/publish.sh <folder> <name> <version>     eg images ghcr.io/orac-hq/orac 1.0.0
 #
 # The folder has a file from `docker save` for each processor. A version that is there already stays as it is: under one
 # version, everybody gets the same bytes for good. At the end it prints `digest=<the checksum>`, for the signature.

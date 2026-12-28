@@ -32,7 +32,7 @@ For what is behind a Harmony Hub, you write [some short files](docs/harmony-hub.
 You need Elixir 1.20.5 and Erlang 29.2.1. [mise](https://mise.jdx.dev) and [asdf](https://asdf-vm.com) read both versions from the file `.tool-versions`. With mise, run `mise install` after `cd orac`.
 
 ```bash
-git clone https://github.com/builtwith-orac/orac.git
+git clone https://github.com/orac-hq/orac.git
 cd orac
 mix setup
 mix phx.server

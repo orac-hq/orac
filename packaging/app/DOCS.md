@@ -7,7 +7,7 @@
 3. Does Orac say "20 devices are not set up yet.", or has its page `Rooms` a last row `Not set up yet`? Push `Set them up`, or that row. Orac then asks where each device is, and what is in a plug or behind a switch. The next two parts say more.
 4. Does a plug or a switch open a door, a gate or a garage in your home? Do not push its tile before you have given the answer `It opens a door or a gate`. Some plugs work before the answer, so one push could open the gate.
 
-Orac is new. [Its page on GitHub](https://github.com/builtwith-orac/orac) says what it can do so far.
+Orac is new. [Its page on GitHub](https://github.com/orac-hq/orac) says what it can do so far.
 
 ## Your rooms
 
@@ -47,7 +47,7 @@ Before the answer, a switch does nothing. Its tile says `What is it?`, and a pus
 
 ## The files of your house
 
-Each light, plug, switch, TV, player and speaker in your rooms has a small text file, and Orac writes it. Your answers are in there too. You change a file when you want something else than what you see. With the line `name: Big TV`, a TV gets that name. [This page](https://github.com/builtwith-orac/orac/blob/main/docs/files.md) has every line that a file can have.
+Each light, plug, switch, TV, player and speaker in your rooms has a small text file, and Orac writes it. Your answers are in there too. You change a file when you want something else than what you see. With the line `name: Big TV`, a TV gets that name. [This page](https://github.com/orac-hq/orac/blob/main/docs/files.md) has every line that a file can have.
 
 This is how you change a file:
 
@@ -57,13 +57,13 @@ This is how you change a file:
 
 **Was an answer wrong?** Change it in the file of that thing. Write `type: light` for a lamp, `type: heater` for what gets hot, or `type: switch` for anything else. With the line `ask: Off`, Orac asks before it turns the thing off. With `ask: no`, it goes off with no question, also by voice. To bring back what you have hidden, push its darker tile on the page `Files`, and then `Delete`. Orac then asks about it again.
 
-**Do you have a Harmony Hub?** Orac writes no file for what is behind it. [This page](https://github.com/builtwith-orac/orac/blob/main/docs/harmony-hub.md) shows how you write them. Four short files give you a whole remote.
+**Do you have a Harmony Hub?** Orac writes no file for what is behind it. [This page](https://github.com/orac-hq/orac/blob/main/docs/harmony-hub.md) shows how you write them. Four short files give you a whole remote.
 
 While a file has a mistake, the cog has a red mark.
 
-You can also choose which keys a thing has on its page, and in which row. [This page](https://github.com/builtwith-orac/orac/blob/main/docs/first-device.md) does it with one lamp, step by step.
+You can also choose which keys a thing has on its page, and in which row. [This page](https://github.com/orac-hq/orac/blob/main/docs/first-device.md) does it with one lamp, step by step.
 
-One push can also turn several things on or off, eg all lamps for a film. On the page `Files`, push the name of their room, and then `New group`. Give the group a name, take out what you do not want, and push `Save`. For things in several rooms, push `Home` in place of the room. [This page](https://github.com/builtwith-orac/orac/blob/main/docs/files.md#several-things-with-one-push) says more.
+One push can also turn several things on or off, eg all lamps for a film. On the page `Files`, push the name of their room, and then `New group`. Give the group a name, take out what you do not want, and push `Save`. For things in several rooms, push `Home` in place of the room. [This page](https://github.com/orac-hq/orac/blob/main/docs/files.md#several-things-with-one-push) says more.
 
 ## Phones and tablets
 
@@ -86,7 +86,7 @@ On a computer, the keyboard works too. On a remote, the arrows, Enter (`OK`), Es
 
 ## Cameras
 
-[Orac's app for the iPhone and the iPad](https://github.com/builtwith-orac/orac/blob/main/native/apple/Orac/README.md) also shows your cameras. It is not in the App Store yet. A camera opens only on a phone or a tablet that an administrator has trusted, and only after a look at your face. In a browser, and in the app on a Mac, everybody at home sees only its name, and never its picture. This part is new, and we have tried it with only one kind of camera so far.
+[Orac's app for the iPhone and the iPad](https://github.com/orac-hq/orac/blob/main/native/apple/Orac/README.md) also shows your cameras. It is not in the App Store yet. A camera opens only on a phone or a tablet that an administrator has trusted, and only after a look at your face. In a browser, and in the app on a Mac, everybody at home sees only its name, and never its picture. This part is new, and we have tried it with only one kind of camera so far.
 
 1. Add the camera to Home Assistant, give it the area of its room, and look there if its picture comes.
 2. Put it into Orac, which takes no camera by itself. Open the page `Files`, as above, push `New camera` below the name of the room, and then `Save`. You can change the name of the camera before you save.
@@ -135,13 +135,13 @@ For news, opening hours and much else, Orac searches the web. The pages that it 
 
 Orac also uses the shopping list of Home Assistant, which is on its page `To-do lists`. Write eg `put milk and 6 eggs on the shopping list`, `take the bread off the list` or `what is on the shopping list`. Orac uses no other list. Is yours not there? Open `Settings` and `Devices & services`, push `Add integration`, and choose `Shopping list`.
 
-What you write or say goes to Anthropic as text, with the names of your rooms and devices, and with what is on. The sound of your voice never goes there. Orac writes none of it into a file, and it forgets a chat one hour after its last use. [Privacy](https://github.com/builtwith-orac/orac/blob/main/PRIVACY.md) says what else goes there, when, how long it stays, and how you stop that.
+What you write or say goes to Anthropic as text, with the names of your rooms and devices, and with what is on. The sound of your voice never goes there. Orac writes none of it into a file, and it forgets a chat one hour after its last use. [Privacy](https://github.com/orac-hq/orac/blob/main/PRIVACY.md) says what else goes there, when, how long it stays, and how you stop that.
 
 A web page can hold a hidden order for Claude, or an offer to you, eg "Shall I turn on the heater?" So after a search, Orac asks you before it pushes anything for you, and before it changes the shopping list or an alarm. Later in the same chat, a plain order works at once, eg "Turn on the reading lamp". After "Yes, turn it on", after an order with much else in it, or after one that is not in English, Orac asks.
 
 The title of a film, your shopping list and the name of a timer are words of other people too. So after Claude has read one of them, Orac asks you before something goes on, gets warmer or moves, before an activity starts, and before an alarm changes. After a title or the list, it also asks before a timer changes. A plain order works at once there too. For the volume, an Off and the pause of a film, nothing changes. The round arrow at the top right begins a new chat, and there all works as before. Your own pushes work as always.
 
-Claude can be wrong, and so can a web page. For health, law and money, ask somebody who knows. And somebody has to be there when Orac turns on something that gets hot, eg a fan heater on a plug. With the line `ask: On` in its file, Orac [asks first](https://github.com/builtwith-orac/orac/blob/main/docs/files.md#a-thing-that-gets-hot).
+Claude can be wrong, and so can a web page. For health, law and money, ask somebody who knows. And somebody has to be there when Orac turns on something that gets hot, eg a fan heater on a plug. With the line `ask: On` in its file, Orac [asks first](https://github.com/orac-hq/orac/blob/main/docs/files.md#a-thing-that-gets-hot).
 
 Everybody who can open Orac can write to it and search the web with it, also a child, because Orac checks no age. The same is true for everybody who can speak to it. The key is yours, so you pay for each message, and you answer for it under [Anthropic's rules](https://www.anthropic.com/legal/aup).
 
@@ -158,7 +158,7 @@ You can also speak to Orac, through a voice assistant in Home Assistant. You spe
 2. Open `Settings` and `Voice assistants`, and there your assistant. Under `Conversation agent`, choose `Orac`. Under `Speech-to-text`, take one that writes down every sentence, eg `faster-whisper`, which is Whisper, or `Home Assistant Link`. `speech-to-phrase` knows only its own phrases. Under `Text-to-speech`, take eg `piper`.
 3. Turn `Prefer handling commands locally` off, and push `Update`. If it is on, Home Assistant does some commands without Orac. Then nobody asks before a freezer goes off.
 
-[Speak to Orac](https://github.com/builtwith-orac/orac/blob/main/docs/voice.md) says what you can say, eg for a timer or an alarm, how your answer comes sooner, and what stays in your home.
+[Speak to Orac](https://github.com/orac-hq/orac/blob/main/docs/voice.md) says what you can say, eg for a timer or an alarm, how your answer comes sooner, and what stays in your home.
 
 Orac asks aloud before these go off:
 
@@ -210,7 +210,7 @@ If Orac says that something is not answering, eg "Roku is not answering.", Home 
 
 If a TV does not go on from Orac, turn it on by hand for now: the rest of its remote works. The TV may need one more step first, eg a setting on the TV itself. Home Assistant's page on your TV has that step, eg the one for [Samsung](https://www.home-assistant.io/integrations/samsungtv/#turn-on-action) or for [LG](https://www.home-assistant.io/integrations/webostv/#turning-on-the-tv-from-home-assistant).
 
-If a key of your TV or your player does nothing, look for its type in [this table](https://github.com/builtwith-orac/orac/blob/main/docs/files.md#the-types). Nobody has tried some of them at a real device yet. Please tell us which keys work, on [GitHub](https://github.com/builtwith-orac/orac/issues/new?template=keys.yml).
+If a key of your TV or your player does nothing, look for its type in [this table](https://github.com/orac-hq/orac/blob/main/docs/files.md#the-types). Nobody has tried some of them at a real device yet. Please tell us which keys work, on [GitHub](https://github.com/orac-hq/orac/issues/new?template=keys.yml).
 
 If something else does not work, the log can say more:
 
@@ -221,8 +221,8 @@ If something else does not work, the log can say more:
 
 If Orac ends your spoken commands too early or too late, do the same with `Measure spoken commands` in place of `Detailed log`. The text below it says how it works.
 
-Open an issue on [GitHub](https://github.com/builtwith-orac/orac/issues/new?template=mistake.yml), and add the lines. They never have your key for Claude, or what you typed or said, eg a password. But they name your rooms and devices, and all that you pushed, eg the numbers of a PIN for the TV. They also have the name of your weather forecast, and that can be your street or your town. Everybody can read an issue, so take out what you want to keep to yourself.
+Open an issue on [GitHub](https://github.com/orac-hq/orac/issues/new?template=mistake.yml), and add the lines. They never have your key for Claude, or what you typed or said, eg a password. But they name your rooms and devices, and all that you pushed, eg the numbers of a PIN for the TV. They also have the name of your weather forecast, and that can be your street or your town. Everybody can read an issue, so take out what you want to keep to yourself.
 
-Report a security problem in private, as [SECURITY.md](https://github.com/builtwith-orac/orac/blob/main/SECURITY.md) says.
+Report a security problem in private, as [SECURITY.md](https://github.com/orac-hq/orac/blob/main/SECURITY.md) says.
 
-Orac is under the [MIT licence](https://github.com/builtwith-orac/orac/blob/main/LICENSE).
+Orac is under the [MIT licence](https://github.com/orac-hq/orac/blob/main/LICENSE).

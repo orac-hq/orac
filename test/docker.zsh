@@ -59,7 +59,7 @@ speaks() { repeat 10; do if [[ $(answer $1) == *'"info"'* ]]; then return; fi; s
 
 # The first block of YAML on the page. It stands in a list, so each line has three spaces in front.
 sed -n '/^ *```yaml$/,/^ *```$/p; /^ *```$/q' $here/docs/docker.md | sed -e '/```/d' -e 's/^   //' >$folder/compose.yaml
-change ghcr.io/builtwith-orac/orac:latest $image
+change ghcr.io/orac-hq/orac:latest $image
 change http://localhost:8123 $home_assistant
 change /PATH_TO_YOUR_CONFIG $folder
 sed -i "s|^\( *\)TZ: .*|&\n\1PORT: \"$port\"|" $folder/compose.yaml

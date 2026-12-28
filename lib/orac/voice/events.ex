@@ -95,7 +95,7 @@ defmodule Orac.Voice.Events do
     %{
       name: Choice.name(),
       description: "One remote control for the whole house",
-      attribution: %{name: "Orac", url: "https://github.com/builtwith-orac/orac"},
+      attribution: %{name: "Orac", url: "https://github.com/orac-hq/orac"},
       installed: true,
       version: to_string(Application.spec(:orac, :vsn))
     }

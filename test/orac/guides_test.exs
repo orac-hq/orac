@@ -8,7 +8,7 @@ defmodule Orac.GuidesTest do
            Path.wildcard("packaging/app/*.md") ++ Path.wildcard(".github/ISSUE_TEMPLATE/*.yml")
 
   # The help in Home Assistant is not beside the other pages, so it has whole addresses.
-  @on_github "https://github.com/builtwith-orac/orac/blob/main/"
+  @on_github "https://github.com/orac-hq/orac/blob/main/"
 
   for page <- @pages do
     test "invariant: each link in #{page} to this repo goes to a file and a heading that are there" do

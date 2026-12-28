@@ -50,12 +50,12 @@ jobs:
       - id: image
         run: |
           docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
-          packaging/publish.sh images ghcr.io/builtwith-orac/orac "${GITHUB_REF_NAME#v}" >>"$GITHUB_OUTPUT"
+          packaging/publish.sh images ghcr.io/orac-hq/orac "${GITHUB_REF_NAME#v}" >>"$GITHUB_OUTPUT"
       # GitHub signs for a private repo only on its largest plan.
       - if: ${{ !github.event.repository.private }}
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-name: ghcr.io/builtwith-orac/orac
+          subject-name: ghcr.io/orac-hq/orac
           subject-digest: ${{ steps.image.outputs.digest }}
           push-to-registry: true
           # GitHub's list of where an image is. It needs one more right, and nobody here uses it.
