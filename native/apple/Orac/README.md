@@ -154,7 +154,7 @@ It runs the same tests, and looks at the code and at the app as TestFlight would
 | --------------------------------------------- | -------------------------------------------------- |
 | `assets/js/messages.json`                     | `App/Words.swift`                                  |
 | The two lines in `OracWeb.Screens.lost/1`     | `App/Silence.swift`                                |
-| The time between them in `assets/css/app.css` | `App/Pages.swift`                                  |
+| The times before them in `assets/css/app.css` | `App/Pages.swift`                                  |
 | The name of the tile in `OracWeb.LetIn`       | `App/Silence.swift`                                |
 | The types and the states in `OracWeb.AppKeys` | `Shared/Key.swift`                                 |
 | The words on a tile in `OracWeb.Parts`        | `Shared/Key.swift`                                 |
