@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- One push on the name of a room opens the list of your rooms, so you can go straight from one room to another. The arrow before the name goes back.
+- On an upright iPad, a tile that is on shows its whole name, eg `Watch Apple TV`.
+
 ## 0.1.0
 
 The first version. Orac is one remote control for the whole house, on a phone, a tablet and a computer:

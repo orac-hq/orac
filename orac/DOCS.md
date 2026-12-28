@@ -13,6 +13,8 @@ Orac is new. [Its page on GitHub](https://github.com/orac-hq/orac) says what it 
 
 Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TVs, players and speakers. A player is what plays on a TV, eg an Apple TV, a Roku or a Chromecast. It brings an activity, eg `Watch Apple TV`, and one push on that turns on the TV of the room too. In a room with no player, the TV brings one, eg `Watch TV`.
 
+To go to another room, push the name of the open room at the top left, and choose one from the list.
+
 In a new Home Assistant, most things have no area yet. Orac lists them at the end of the page `Rooms`, below `Not set up yet`. Only an administrator of Home Assistant sees that, in the sidebar.
 
 1. Push `Not set up yet`. Orac asks about one thing after the other, eg `Where is Bedroom Display?`
