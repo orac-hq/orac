@@ -1,7 +1,8 @@
 defmodule Orac.OwnConnection do
   @moduledoc """
-  A connection to a server that belongs to the process that opens it. It ends with that process at the latest, and then nothing
-  is left of what went over it.
+  A connection to a server that belongs to the process that opens it. It ends with that process at the latest, and then
+  nothing is left of what went over it. Each web socket has one (`Orac.JsonSocket`), and so has each request with a sound
+  (`Orac.JsonRequest.post_bytes/4`).
 
   A server on this computer can listen on a file in place of a port (Orac.SocketFile).
   """

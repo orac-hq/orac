@@ -4,6 +4,10 @@ defmodule Orac.Settings do
 
   Inside Home Assistant OS, each setting is on the page `Configuration` of the app, eg as `claude_key`. Everywhere else, it
   is a variable of the system with the same name, eg `ORAC_CLAUDE_KEY` in `compose.yaml`.
+
+  Orac reads a setting at each use and keeps none. So in Home Assistant OS, a new value counts with no new start. Only
+  `detailed_log` and `measure_voice` need one, because Orac reads them when it starts. A new setting also needs its lines in
+  `packaging/app/app.yaml` and in `packaging/app/translations/en.yaml`. Without them, nobody can set it on that page.
   """
 
   require Logger

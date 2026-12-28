@@ -1,6 +1,8 @@
 defmodule Orac.JsonRequest do
   @moduledoc """
-  One request over HTTP, with JSON in the answer.
+  One request over HTTP, with JSON in the answer. Orac uses it for what does not go over the web socket of the link: the
+  sign-in at Home Assistant, its intents, its speech-to-text, and the Supervisor of Home Assistant OS. The requests to Claude
+  do not go through here, because those answers come piece by piece (`Orac.Claude.Api`).
 
   It goes to that one address and to no other, because a request can carry a secret.
 

@@ -1,11 +1,14 @@
 defmodule Orac.JsonSocket do
   @moduledoc """
-  One web socket that carries JSON. It passes messages both ways and ends when the connection ends.
+  One web socket that carries JSON. It passes messages both ways and ends when the connection ends. The link to Home Assistant
+  has one all the time (`Orac.HomeAssistant.Link`). A question with the login of a person (`Orac.HomeAssistant.OneQuestion`)
+  and the picture of a camera (`Orac.Cameras.Picture`) have one of their own, for as long as they need it.
 
-  The process that starts it gets each message as `{:from_socket, socket, message}`. If it traps
-  exits, it gets `{:EXIT, socket, {:shutdown, reason}}` at the end.
+  The process that starts it gets each message as `{:from_socket, socket, message}`. If it traps exits, it gets
+  `{:EXIT, socket, {:shutdown, reason}}` at the end. This module does not know what a message means, and after the end it does
+  not connect again. Both are for its owner.
 
-  A server on this computer can listen on a file in place of a port (`Orac.OwnConnection`).
+  The address can also be a file on this computer (`Orac.SocketFile`).
   """
 
   use GenServer

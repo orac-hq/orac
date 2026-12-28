@@ -2,12 +2,13 @@ defmodule OracWeb.SettingUp do
   @moduledoc """
   What the page of the house does with the questions about new devices (`OracWeb.NewDevices`).
 
-  Four assigns of that page belong to it:
+  Five assigns of that page belong to it:
 
   - `waiting`: what waits, as `Orac.SetUp` gives it. On the first day, everybody sees how many things that are.
   - `first_day?`: whether nobody has set up anything yet.
   - `nothing?`: whether there is nothing in this house for a page. Until Orac knows that, a page with no room says nothing.
   - `set_up`: the run through the questions, or `nil`. Only an administrator has one.
+  - `sign_in?`: whether the browser has to send the form for the sign-in now (`push_first/1`).
 
   The questions have an address of their own, `/set-up`. So the way back of the browser closes them, and after a reload they
   begin again. A push on the dim tile of one thing opens a card about that thing alone, and it lies over the page with that

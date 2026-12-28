@@ -4,6 +4,10 @@ defmodule OracWeb.SignInLive do
 
   Until somebody has signed in for Orac, every other page leads here. Later, only the pages of an administrator do, eg Files
   with `/sign-in/files`, because they have to know who the person is (`OracWeb.OnlyAdministrators`).
+
+  A push on the key sends a form to `OracWeb.SignInController`, and that leads to Home Assistant's own login page. So Orac
+  never sees a password. Each open page hears when Orac gets its login or loses it, and then goes to where the person needs to
+  be.
   """
   use OracWeb, :live_view
 

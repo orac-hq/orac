@@ -4,7 +4,8 @@ defmodule OracWeb.Question do
 
   `Orac.House` sends nothing then, and gives `{:error, :asks}`. The page shows the question on a card
   (`OracWeb.Screens.question_card/1`). Only after a yes it asks the house once more. Anything else that a person does takes the
-  question back. The page Files has questions of its own (`OracWeb.FileQuestion`), on the same card.
+  question back. The page Files and the page of the trusted phones have questions of their own, on the same card
+  (`OracWeb.FileQuestion`, `OracWeb.PhonesLive`).
 
   A question is about what is so now. When somebody else turns the freezer off meanwhile, there is nothing to answer any
   more (`keep/2`). So a yes never does something else than its words say.

@@ -1,11 +1,12 @@
 defmodule OracWeb.Person do
   @moduledoc """
-  Who has opened a page, and whether they may change the files of the house.
+  Who has opened a page, and whether they are an administrator of Home Assistant. Only an administrator changes the files of
+  the house, gives a new device its room, trusts a phone, and opens Orac's port.
 
-  Only an administrator of Home Assistant may do that. Inside Home Assistant, the Supervisor says who the person is. At
-  Orac's own port, eg in Docker, a person says it with a sign-in at Home Assistant (`Orac.HomeAssistant.SignIn.who/2`), and
-  their browser keeps that for 30 days. Everybody else there is nobody. The made-up house has no Home Assistant, and nothing
-  real moves in it. So there everybody may.
+  Inside Home Assistant, the Supervisor says who the person is. At Orac's own port, eg in Docker, a person says it with a
+  sign-in at Home Assistant (`Orac.HomeAssistant.SignIn.who/2`), and their browser keeps that for 30 days. Everybody else
+  there is nobody. The made-up house has no Home Assistant, and nothing real moves in it. So there everybody counts as an
+  administrator.
 
   `administrator?` is what was so when the page opened or when the person signed in, and it says only what a page shows.
   Before each change, `now/1` asks Home Assistant again.

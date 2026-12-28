@@ -1,20 +1,14 @@
 defmodule OracWeb do
   @moduledoc """
-  The entrypoint for defining your web interface, such
-  as controllers, components, and so on.
+  The web side of Orac: the pages that a person opens, and the requests of the native app.
 
-  This can be used in your application as:
+  `OracWeb.Router` says which address leads where. `OracWeb.Doors` has the two doors to all of that: a port for the phones and
+  the tablets at home, and the page inside Home Assistant. `OracWeb.HouseLive` shows the rooms. What a push does is not
+  decided on this side. It goes to `Orac.House`, and the page shows what comes of it.
 
-      use OracWeb, :controller
-      use OracWeb, :html
-
-  The definitions below will be executed for every controller,
-  component, etc, so keep them short and clean, focused
-  on imports, uses and aliases.
-
-  Do NOT define functions inside the quoted expressions
-  below. Instead, define additional modules and import
-  those modules here.
+  `use OracWeb, :live_view` brings what such a module needs, eg the paths at its door (`~p`) and the names on the keys
+  (`OracWeb.Buttons`). There are also `:live_component`, `:html`, `:controller` and `:router`. What stands in them goes into
+  every module of that kind. So they have only imports, aliases and uses, and no function.
   """
 
   def static_paths,

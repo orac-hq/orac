@@ -1,5 +1,10 @@
 defmodule OracWeb.Layouts do
-  @moduledoc "The page around the screens: its head, its fonts and its colours."
+  @moduledoc """
+  The page around the screens: its head, its fonts and its colours.
+
+  `root.html.heex` stands around each live page. It also has what the scripts need before the live link is there: where that link
+  is, which house this is (`OracWeb.ThisHouse`), and whether a person has opened the page by hand (`OracWeb.ByHand`).
+  """
 
   use OracWeb, :html
 

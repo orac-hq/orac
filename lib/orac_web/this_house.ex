@@ -1,7 +1,8 @@
 defmodule OracWeb.ThisHouse do
   @moduledoc """
-  Which house this is, for the native app (native/apple). A person can have two houses, each with its own Orac, and the
-  app has to tell them apart.
+  Which house this is, for the native app (native/apple). A person can have two houses, each with its own Orac, and the app
+  has to tell them apart. So each page says it in its head (`OracWeb.Layouts`), and `OracWeb.AppController.house/2` says it
+  with no page.
   """
 
   alias Orac.House

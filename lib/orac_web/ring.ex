@@ -1,9 +1,13 @@
 defmodule OracWeb.Ring do
   @moduledoc """
-  The ring marks one tile of a page: the tile that the button A pushes.
+  The ring marks one tile of a page: the tile that the button A pushes. It is for a person who has buttons and no finger on
+  the screen. A handheld shows it all the time, and any other screen does so from the first arrow on (assets/css/app.css).
 
-  The arrows move the ring from tile to tile, and from row to row. At an edge the ring stays where
-  it is.
+  The arrows move the ring from tile to tile, and from row to row. At an edge the ring stays where it is.
+
+  So each page needs its places here as rows, as they stand on the screen. A page that gets another number of columns, or
+  another order of its tiles, needs the same change here. `OracWeb.HouseLive` keeps where the ring is. When that tile is gone,
+  `place/2` finds another one.
   """
 
   alias Orac.House.{Panel, Room, Tile}
