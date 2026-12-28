@@ -171,6 +171,8 @@ defmodule Orac.Chat.WordsTest do
   test "success: a question of Claude comes behind the sentence for what is missing" do
     assert Words.not_all("") == "Orac could not do all of that."
     assert Words.not_all("Which one?") == "Orac could not do all of that. Which one?"
+    assert Words.not_that("") == "Orac could not do that."
+    assert Words.not_that("Which one?") == "Orac could not do that. Which one?"
   end
 
   # "Seven" can be in the morning or in the evening, and Orac says it as the person did.

@@ -8,7 +8,7 @@ defmodule Orac.Chat.OnlyWords do
 
   Such an answer goes back to Claude once, before anybody hears it. That takes a second or two, so it is only for these few things. When
   only words come again, the app looks itself which alarms or timers are set, and the person hears that. For a heater, they
-  hear that Orac could not answer that, or that it could not do all of it.
+  hear that Orac could not do that, or not all of it.
 
   Claude can also leave it open, eg "In the morning or in the evening?" or "I can't do that". Then nobody counts on anything, and the
   person hears it at once. But who wants more sleep right after a ring hears no question, and no answer at all. So there, nothing counts

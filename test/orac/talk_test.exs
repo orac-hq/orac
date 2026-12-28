@@ -311,7 +311,7 @@ defmodule Orac.TalkTest do
 
   @throw_off press(@shed, @shed <> "/heated-throw", ["power_off"])
   @ten_minutes timer_call("start", %{"minutes" => 10})
-  @could_not {:trouble, "Orac could not answer that."}
+  @could_not {:says, "Orac could not do that."}
 
   describe "a Claude that says it, and calls nothing" do
     # Its words are not true, so they go back to it once. What the person says, what Claude does then, what they hear, and what goes out.
@@ -344,7 +344,7 @@ defmodule Orac.TalkTest do
       off = "The heated throw is off."
       rounds = [off, off <> " Do you want the lamp off, too?"]
       came = speaks(context, "Turn off the heated throw.", rounds)
-      hears = "Orac could not do all of that. Do you want the lamp off, too?"
+      hears = "Orac could not do that. Do you want the lamp off, too?"
       assert {came.hears, came.went_out} == {{:says, hears}, []}
 
       came = speaks(context, "No, the throw.", [[@throw_off]])
@@ -353,6 +353,17 @@ defmodule Orac.TalkTest do
 
       assert {came.hears, came.went_out} ==
                {{:says, "Heated Throw off."}, [{"switch.throw", "turn_off"}]}
+    end
+
+    test "success: after it, \"Try again\" is enough", context do
+      say(context.house, {:state, "switch.throw", switched("switch.throw", "on")})
+      off = "The heated throw is off."
+      speaks(context, "Turn off the heated throw.", [off, off])
+      came = speaks(context, "Try again", [[@throw_off]])
+      assert [%{messages: messages}] = came.requests
+      assert [%{content: before}, _off, _note, %{content: [said]}, _again] = messages
+      assert List.last(before).text == "Turn off the heated throw."
+      assert said["text"] == "Orac could not do that."
     end
 
     test "failure: so it is beside a lamp that Claude has turned off by then", context do
@@ -365,6 +376,30 @@ defmodule Orac.TalkTest do
       assert [%{messages: messages}] = came.requests
       assert inspect(messages, limit: :infinity) =~ "Orac could not do all of that."
       refute inspect(messages, limit: :infinity) =~ "The throw is off, too."
+    end
+
+    # Nobody has ordered anything here, so there is nothing that Orac could not do.
+    test "failure: a question about the throw with no answer is no order", context do
+      say(context.house, {:state, "switch.throw", switched("switch.throw", "on")})
+      written = "It is on. [press_keys: home/the-shed/heated-throw, power_off]"
+      came = speaks(context, "Is the heated throw off?", [written, written])
+      assert {came.hears, came.went_out} == {{:trouble, "Orac could not answer that."}, []}
+    end
+
+    # "Orac could not do that." says that nothing went out.
+    for {words, call, hears} <- [
+          {"Set a timer for ten minutes, and turn off the heated throw.", @ten_minutes,
+           "Timer set for ten minutes."},
+          {"Wake me at seven in the morning, and turn off the heated throw.", @seven,
+           "Alarm set for seven tomorrow morning."}
+        ] do
+      @tag words: words, call: call, hears: hears
+      test "invariant: with a part of it done, the person hears so: #{hears}", context do
+        say(context.house, {:state, "switch.throw", switched("switch.throw", "on")})
+        rounds = [{"Both are done.", [context.call]}, "The heated throw is off."]
+        came = speaks(context, context.words, rounds)
+        assert came.hears == {:says, context.hears <> " Orac could not do all of that."}
+      end
     end
 
     for {rounds, hears, there} <- [
@@ -403,6 +438,7 @@ defmodule Orac.TalkTest do
     for {words, answer} <- [
           {"Turn off the heated throw.", {:says, "The heated throw is off already."}},
           {"Wake me at seven.", {:says, "In the morning or in the evening?"}},
+          {"Is the heated throw off?", {:says, "The heated throw is off."}},
           {"How long does an egg take?", {:says, "About eight minutes."}}
         ] do
       @tag words: words, answer: answer

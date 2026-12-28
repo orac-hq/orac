@@ -56,6 +56,10 @@ defmodule Orac.Chat.Words do
   @spec not_all(question :: String.t()) :: String.t()
   def not_all(question), do: String.trim_trailing("Orac could not do all of that. " <> question)
 
+  @doc "The same when Orac has done nothing of it."
+  @spec not_that(question :: String.t()) :: String.t()
+  def not_that(question), do: String.trim_trailing("Orac could not do that. " <> question)
+
   @doc "The question before Orac searches the web for a person who speaks."
   @spec offer() :: String.t()
   def offer, do: "Would you like me to search for an answer?"

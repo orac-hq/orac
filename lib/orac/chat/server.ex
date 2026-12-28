@@ -750,15 +750,12 @@ defmodule Orac.Chat.Server do
   end
 
   # For "Look up how to clean an iron, and turn it off", what the web says still comes. And a question of Claude still goes out.
+  # The conversation keeps all of it, so the person can say "Try again".
   defp not_done(%{turn: turn} = state, words) do
     question = OnlyWords.questions(words)
-
-    if turn.questions == [] and question == "" do
-      trouble(%{state | turn: %{turn | text: ""}}, :other)
-    else
-      turn = Turn.finish(turn, [text(Words.not_all(question))])
-      end_aloud(%{state | turn: turn}, turn.messages)
-    end
+    words = if turn.called == [], do: Words.not_that(question), else: Words.not_all(question)
+    turn = Turn.finish(turn, [text(words)])
+    end_aloud(%{state | turn: turn}, turn.messages)
   end
 
   defp only_words(turn) do
