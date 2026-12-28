@@ -16,6 +16,16 @@ One person looks after Orac, so this page promises no date for an answer.
 
 Only the newest release gets fixes.
 
+## Check the signature
+
+GitHub builds the image of each version from this repo, and signs it. Home Assistant OS and Docker run this image. [GitHub's command line](https://cli.github.com) checks the signature of the newest version:
+
+```bash
+gh attestation verify oci://ghcr.io/orac-hq/orac:latest -R orac-hq/orac
+```
+
+For your version, write its number in place of `latest`, eg `0.1.2`.
+
 ## How to stay safe
 
 **Orac has no login.** Everybody on your home network can open its page and push its keys. That is on purpose, so that a guest can turn on the TV.
