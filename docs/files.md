@@ -306,9 +306,9 @@ stop:
 
 With no line `name`, an activity has the name of its file, eg `Film Night` for `film-night.activity`. Its volume keys follow the line `sound` of the TV, also while a player has the other keys.
 
-A player with an entity of its own needs no file for this, because Orac makes the activity by itself. A TV brings one too, eg `Watch TV`, in a room with no player and no hub. A file with the same name takes its place, eg `watch-apple-tv.activity` for the player in `apple-tv.device`.
+A player with an entity of its own needs no file for this, because Orac makes the activity by itself. A TV brings one too, eg `Watch TV`, in a room with no player and no hub. Beside a player, it does so when Orac has arrows and OK for the TV, and Home Assistant can turn it on. [The help of the app](../packaging/app/DOCS.md#help) says which TVs need an automation for that. A Philips TV brings none beside a player. A file with the same name takes the place of such an activity, eg `watch-apple-tv.activity` for the player in `apple-tv.device`.
 
-For live TV in a room with a player, write an activity yourself. Push `New activity`, give it the name `Watch TV`, and write this. `samsung-tv` is the name of the TV's file here. An LG TV has the key `TV` too.
+For a push that goes straight to live TV, write an activity yourself. Push `New activity`, give it the name `Watch TV`, and write this. `samsung-tv` is the name of the TV's file here. An LG TV has the key `TV` too. Beside a player, Orac then makes none of its own for this TV.
 
 ```yaml
 remote: samsung-tv
@@ -495,6 +495,8 @@ The last column has the integration of Home Assistant whose devices get this typ
 
 **A box or a stick with Android TV or Google TV** is a TV too for Home Assistant. Orac knows the ones from Google and from NVIDIA, and writes `type: android-box` for them. For another one, eg from Xiaomi, it writes `type: android-tv`, and the room then has two TVs. Write `type: android-box` in its place. Then one push, eg on `Watch Mi Box`, turns on the box and the real TV.
 
+**Home Assistant can turn on a Samsung or an LG TV only with an automation of yours.** [The help of the app](../packaging/app/DOCS.md#help) has the steps.
+
 **An LG TV takes an input only by the name that the TV itself shows for it.** That can be `HDMI 1`, or the name of the box in that socket. Orac tries `HDMI 1` to `HDMI 4`, and `Live TV` for `TV`. If your TV shows another name, write it into the file of the TV, eg when the first socket has the name `Apple TV`:
 
 ```yaml
@@ -502,7 +504,7 @@ inputs:
   HDMI 1: Apple TV
 ```
 
-When the TV has been on once, Orac knows its names. If one in your files is not among them, a message says which ones there are. To turn on an LG TV, Orac needs [an automation in Home Assistant](https://www.home-assistant.io/integrations/webostv/#turning-on-the-tv-from-home-assistant). On live TV, its Skip keys change the channel.
+When the TV has been on once, Orac knows its names. If one in your files is not among them, a message says which ones there are. On live TV, its Skip keys change the channel.
 
 **A TV or a speaker can be in Home Assistant twice,** eg through `Android TV Remote` and `Google Cast`, or through `Sonos` and `Music Assistant`. Orac writes one file for the two when they are in one area and it sees that they are the same, eg by the model or the name. That file is for the one with more keys. Two cases need your help:
 

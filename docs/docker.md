@@ -41,7 +41,7 @@ Orac's page needs iOS or iPadOS 16.4, Chrome 111 or Firefox 128, or a later vers
 
 ## Your rooms
 
-Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TVs, players and speakers. A player is what plays on a TV, eg an Apple TV, a Roku or a Chromecast. It brings an activity, eg `Watch Apple TV`, and one push on that turns on the TV of the room too. In a room with no player, the TV brings one, eg `Watch TV`.
+Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TVs, players and speakers. A player is what plays on a TV, eg an Apple TV, a Roku or a Chromecast. It brings an activity, eg `Watch Apple TV`, and one push on that turns on the TV of the room too. A TV brings one too, eg `Watch Samsung TV`. Beside a player, it does so only when Home Assistant can turn that TV on. [The help of the app](../packaging/app/DOCS.md#help) says which TVs need an automation for that.
 
 In a new Home Assistant, most things have no area yet. Orac lists them at the end of the page `Rooms`, below `Not set up yet`. Only an administrator of Home Assistant sees that, in a browser that has signed in.
 
@@ -51,7 +51,7 @@ In a new Home Assistant, most things have no area yet. Orac lists them at the en
 
 The arrow beside the question leaves a thing for later. A push beside the card ends the questions, and `Not set up yet` brings back the rest. Was a room wrong? Give the thing another area in Home Assistant, and Orac follows.
 
-A room with nothing for Orac says "Garage is not set up yet.", eg when it has only a gate.
+A room with nothing for Orac says "Garage has no devices yet.", eg when it has only a gate.
 
 Do you have very many things with no area? On a computer, Home Assistant gives an area to many at once:
 

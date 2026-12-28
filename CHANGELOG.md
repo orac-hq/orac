@@ -3,6 +3,10 @@
 ## [0.1.2] - unreleased
 
 - When you say "Pause the Apple TV", Orac pauses it. Before, it could turn off the whole room, or start the activity again.
+- A TV has an activity of its own, eg `Watch Samsung TV`, beside an Apple TV or another player too, when Home Assistant can turn the TV on. A Samsung or an LG TV needs an automation for that, and the help of the app has the steps.
+- When a new device has only the name of its room, the card says what it is, eg `Speaker`.
+- A room with nothing in it says "Garage has no devices yet."
+- `Reconnecting…` comes only when the connection is away for more than a moment.
 - On a phone, a name like `Samsung TV` stands on one line again at the top of its page.
 
 ## [0.1.1] - 2026-12-28

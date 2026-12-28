@@ -41,7 +41,7 @@ Open <http://localhost:4650>. Nothing real moves there, so you can push every ke
 
 1. [Open Orac in your Home Assistant](https://my.home-assistant.io/redirect/supervisor_app/?app=6b29da19_orac&repository_url=https%3A%2F%2Fgithub.com%2Forac-hq%2Forac). This link goes through Home Assistant's own site. The first time, that site asks for the address of your Home Assistant. Write what your browser shows, eg `http://homeassistant.local`. Home Assistant then asks if you want to add Orac's repository: push `Add`.
 2. Push `Install`, and then `Start`. Orac puts itself into the sidebar.
-3. Open Orac there, as an administrator of Home Assistant. Your areas are its rooms. For each device with no area, Orac asks where it is. A player is what plays on a TV, eg an Apple TV, a Roku or a Chromecast. Each one brings an activity, eg `Watch Apple TV`. In a room with no player, the TV brings one, eg `Watch TV`.
+3. Open Orac there, as an administrator of Home Assistant. Your areas are its rooms. For each device with no area, Orac asks where it is. A player is what plays on a TV, eg an Apple TV, a Roku or a Chromecast. Each one brings an activity, eg `Watch Apple TV`. A TV can bring one too, eg `Watch TV`.
 4. Orac also asks what is in a plug or behind a switch. Does one of them open a door, a gate or a garage? Do not push its tile before you have given the answer `It opens a door or a gate`. [The help of the app](packaging/app/DOCS.md#your-plugs-and-switches) has all the answers.
 5. For the phones and tablets at home, push `Rooms`, then the cog, and turn on `Let phones and tablets in`. The address for them then stands below that switch. [The help of the app](packaging/app/DOCS.md#phones-and-tablets) says how a phone gets an icon for Orac.
 
