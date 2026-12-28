@@ -54,6 +54,11 @@ final class SameTests: XCTestCase {
     XCTAssertEqual(names, [ToClaude.name.lowercased()])
   }
 
+  func testTheAppLeadsToThePageOnPrivacyThatItsReadMeNames() throws {
+    let page = try XCTUnwrap(Privacy.page?.absoluteString)
+    XCTAssertTrue(try text("native/apple/Orac/README.md").contains("(\(page))"), page)
+  }
+
   func testAKeySaysWhatATileSays() throws {
     let key = Key(house: "", path: "", name: "", room: "", roomPath: "", types: [])
     let states: [Key.State] = [.changing, .failed, .noAnswer]

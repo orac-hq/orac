@@ -15,6 +15,7 @@
         .commands {
           CommandGroup(after: .newItem) { AnotherAddress() }
           CommandGroup(replacing: .appSettings) { ToClaude() }
+          CommandGroup(replacing: .help) { Privacy() }
         }
       MenuBarExtra {
         MenuBar()

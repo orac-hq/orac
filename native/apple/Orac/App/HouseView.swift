@@ -91,7 +91,8 @@ private struct Lost: View {
 }
 
 /// The list of the houses, and the field for an address. While the app looks for the
-/// first house, the field has its place already, so the words do not move.
+/// first house, the field has its place already, so the words do not move. On a Mac,
+/// `Privacy` is in the menu Help.
 private struct Which: View {
   let way: Way
   let silence: Silence
@@ -112,6 +113,9 @@ private struct Which: View {
           Button("Settings") { openURL(settings) }.buttonStyle(KeyStyle())
         }
         field.shown(silence != .looking)
+        #if os(iOS)
+          Privacy().buttonStyle(WayOutStyle()).shown(silence != .looking)
+        #endif
       }
       .frame(maxWidth: 400)
       .padding(24)
@@ -140,6 +144,19 @@ private struct Which: View {
       .submitLabel(.go)
     #endif
     .onSubmit { way.open(typed: typed) }
+  }
+}
+
+/// What opens in the browser has a line below it, as in an answer of the chat.
+private struct WayOutStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .font(.text)
+      .underline()
+      .foregroundStyle(Color.quiet)
+      .frame(minWidth: 88, minHeight: 44)
+      .contentShape(.rect)
+      .opacity(configuration.isPressed ? 0.6 : 1)
   }
 }
 

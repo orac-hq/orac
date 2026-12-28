@@ -182,3 +182,5 @@ It runs the same tests, and looks at the code and at the app as TestFlight would
 - It never listens by itself, but only right after you push something. It stops when you send, type, leave the chat or leave the app, 15 seconds after your last word, and after a minute in any case.
 - It sends nothing to Anthropic, the company that makes Claude, before you have said yes to that. You take the yes back with the switch `Send what I say to Claude`. On an iPhone and an iPad, it is in the Settings, under `Apps` and `Orac`. On a Mac, it is in the menu `Orac`.
 - To find your house and to show it, the app asks only two computers: the one with Home Assistant, and the one with your Orac. Only the picture of a camera can come straight from a service of its maker. Orac has no https at home, so the app allows http.
+
+[One page](../../../PRIVACY.md) says all that leaves your home, and who gets it. It is also [on Orac's own site](https://builtwithorac.dev/privacy), and `Privacy` in the app leads there. On an iPhone and an iPad, it is at the end of the list of your houses. On a Mac, it is in the menu `Help`.
