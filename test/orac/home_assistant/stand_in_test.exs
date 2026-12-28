@@ -918,6 +918,7 @@ defmodule Orac.HomeAssistant.StandInTest do
     test "invariant: the house hears nothing of them", %{link: link} do
       {:ok, _reports} = StandIn.states(link, barn())
       :ok = StandIn.stop_answering(link)
+      assert_receive {:rooms, [%{answering?: false}]}
       refute_received {:rooms, [_den, _barn]}
       :ok = StandIn.answer(link)
       assert_receive {:rooms, [%{answering?: true}]}
