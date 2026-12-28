@@ -1,0 +1,13 @@
+# The design of Orac
+
+| Folder                                       | What is in it                                                             |
+| -------------------------------------------- | ------------------------------------------------------------------------- |
+| [`brand`](brand/README.md)                   | The icon, the logo, the colours, and the type                             |
+| [`cameras`](cameras/README.md)               | Pictures of the page of a camera, and of the tile for a new one           |
+| [`trusted-phones`](trusted-phones/README.md) | Pictures of how a phone becomes a trusted one                             |
+| [`thermostat`](thermostat/README.md)         | Pictures of a thermostat. Orac does not have one yet                      |
+| [`files`](files/source)                      | A script that draws the page `Files` as it was planned                    |
+| [`new-device`](new-device/source)            | A script that draws the questions about a new device as they were planned |
+| [`source`](source)                           | What these two scripts share                                              |
+
+All of it shows a made-up house.

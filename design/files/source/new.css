@@ -1,0 +1,94 @@
+
+/* The new parts of the page Files: a card with a message, the text of a file with its numbers, and what the files make. */
+
+[data-screen="files"] > .name-key { flex: none; min-height: 2.75rem; }
+[data-screen="files"] > .name-key:has(.device-room) { min-height: 3.5rem; }
+[data-screen="files"] > .rows > .row > .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* The picture of a page that somebody has scrolled to its end. */
+.rows.at-the-end { justify-content: flex-end; overflow: hidden; }
+
+.cross { display: block; flex: none; border-radius: 0.375rem; background: var(--color-red); color: var(--color-paper); }
+.to-it { color: var(--color-quiet); }
+
+/* The way in: the settings have a mark while something is wrong, and so has the key there. */
+.top-rooms > .name-key { display: none; }
+.talk-key > .cross { position: absolute; top: -0.25rem; right: -0.25rem; --picture: 1.125rem; }
+.files-key { display: flex; align-items: center; gap: 0.75rem; font-family: var(--font-display); text-align: left; --picture: 1.25rem; }
+.files-key > :first-child { flex: 1; }
+.settings > .address { grid-column: 1 / -1; padding: 0 0.875rem 0.125rem; }
+.phone .settings > h2 > .on-a-phone { display: inline; }
+.phone .settings > h2 > :is(.on-a-tablet, .on-a-computer) { display: none; }
+
+/* `show: no` hides this one on all other pages, or no panel names it. */
+.tile.is-hidden { background: color-mix(in srgb, var(--key) 40%, var(--ground)); color: color-mix(in srgb, var(--color-quiet) 75%, var(--color-ink)); }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 0.5rem; align-items: start; }
+.card-file { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.375rem 0.625rem; border-radius: 1rem; padding: 0.75rem 0.875rem; background: var(--key); text-align: left; --picture: 1.25rem; }
+.whose { margin: 0; font-family: var(--font-display); font-size: 1.1875rem; line-height: 1.375rem; }
+p.whose { grid-column: 1 / -1; }
+.whose > span { margin-left: 0.5rem; color: var(--color-quiet); font-family: var(--font-sans); font-size: 1rem; font-weight: 500; }
+.says-what { margin: 0; color: var(--color-quiet); font-size: 1.0625rem; font-weight: 500; line-height: 1.5rem; text-wrap: pretty; overflow-wrap: anywhere; }
+.to-it + .says-what { display: block; }
+.to-it + .says-what::first-letter { text-transform: uppercase; }
+.says-what:last-child, p.says-what, .says-what.alone { grid-column: 1 / -1; }
+.cross + .says-what { grid-column: 2 / -1; }
+.card-file:has(> .cross + .says-what) { align-items: start; }
+.card-file > .cross + .says-what { margin-top: -0.125rem; }
+.says-what > b { color: var(--color-paper); font-weight: 600; }
+.answers { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.125rem; }
+.answers.one { grid-template-columns: 1fr; }
+.answers > .tile { min-height: 3rem; align-items: center; font-size: 1.125rem; line-height: 1.375rem; }
+.answers small { font-family: var(--font-sans); font-size: 0.875rem; font-weight: 500; line-height: 1.125rem; opacity: 0.75; }
+
+/* One thing: the text of its file, and below it, or beside it, what the files make. */
+.file { display: grid; flex: 1; grid-template-rows: auto minmax(0, 1fr); gap: 0.625rem; min-height: 0; }
+.file:has(.new-files) { grid-template-rows: auto minmax(0, 1fr) auto; }
+.file-text { display: grid; align-content: start; gap: 0.5rem; }
+.file-names { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 0.375rem; }
+.file-name { min-height: 2.5rem; border-radius: 0.75rem; padding: 0.375rem 0.5rem; background: var(--key); color: var(--color-paper); font-family: var(--font-display); font-size: 0.9375rem; line-height: 1.125rem; overflow-wrap: anywhere; }
+.file-name.light { background: var(--color-paper); color: var(--color-ink); }
+.only-name { align-self: center; padding-inline: 0.875rem 0.25rem; color: var(--color-quiet); font-family: var(--font-display); font-size: 0.9375rem; line-height: 1.75rem; overflow-wrap: anywhere; }
+
+.text-lines { border-radius: 1rem; padding: 0.625rem 0; background: color-mix(in srgb, var(--color-brick) 45%, var(--color-ink)); box-shadow: inset 0 0 0 1px var(--color-edge); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 1rem; font-weight: 500; line-height: 1.75rem; }
+.text-line { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); }
+.text-line > i { padding-right: 0.75rem; color: color-mix(in srgb, var(--color-quiet) 75%, var(--color-ink)); font-style: normal; text-align: right; }
+.text-line > code { padding-right: 0.75rem; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.text-line.wrong { background: color-mix(in srgb, var(--color-red) 38%, transparent); }
+.text-line.new { background: color-mix(in srgb, var(--color-yellow) 26%, transparent); }
+.text-line:is(.wrong, .new) > i { color: var(--color-paper); }
+.no-numbers .text-line { grid-template-columns: minmax(0, 1fr); padding-left: 0.875rem; }
+.card-file > .text-lines { grid-column: 1 / -1; background: var(--color-ink); box-shadow: none; }
+
+.file-keys, .new-files { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.file-keys > .tile, .new-files > .tile { min-height: 3.25rem; align-items: center; font-size: 1.1875rem; }
+.its-name { border-radius: 1rem; padding: 0.75rem 1rem; background: var(--color-paper); color: var(--color-ink); font-size: 1.125rem; line-height: 1.625rem; }
+
+/* What the files make. Nobody can push it. */
+.preview { --ground: var(--color-brick); --key: var(--color-ink); display: grid; min-height: 0; border-radius: 1rem; padding: 0.625rem; background: var(--ground); overflow: hidden; }
+.preview > * { zoom: 0.72; min-height: 0; }
+.preview .panel { min-height: 0; }
+.preview:has(> .its-tile) { align-self: start; }
+.preview > .its-tile { display: grid; grid-template-columns: 1fr 1fr; gap: 0.375rem; zoom: 1; }
+.its-tile > .tile { min-height: 3.375rem; }
+
+/* Of a room: its line on the page Rooms, and its devices. The page brings what is new into view. */
+.its-pages { display: grid; align-content: start; grid-auto-rows: max-content; gap: 0.75rem; }
+.its-pages > :is(.top-rooms, .top-room) { display: none; }
+.its-pages :is(.rows, .parts) { overflow: visible; }
+.its-pages .row > .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.phone .its-pages { height: 100%; align-content: end; }
+
+/* The question has a second line here. */
+.ask > p > span { display: block; margin-top: 0.375rem; font-family: var(--font-sans); font-size: 1.125rem; font-weight: 500; line-height: 1.5rem; }
+
+/* On a computer, the text is as wide as on a phone, and the rest is the page as a computer shows it. */
+@media (width >= 600px) {
+  .frame[data-screen="files"] { max-width: none; max-height: none; }
+  [data-screen="files"] > .rows > .row { display: flex; }
+  [data-screen="files"] > .rows > .row > .tiles { flex: 0 0 100%; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  [data-screen="files"] > .rows .room-key { min-width: 0; min-height: 1.875rem; }
+  .file { grid-template: minmax(0, 1fr) / 23rem minmax(0, 1fr); gap: 0.75rem; }
+  .preview { align-self: start; }
+  .preview > .panel { height: 30rem; }
+}
