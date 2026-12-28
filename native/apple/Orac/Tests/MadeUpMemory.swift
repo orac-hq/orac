@@ -8,10 +8,13 @@ extension UserDefaults {
 }
 
 extension XCTestCase {
-  /// What an app remembers that nobody has used yet. Nothing of it stays after the test.
+  /// What an app remembers that nobody has used yet. It has a folder of its own, which goes
+  /// with the test. Among the settings of the app, the system would write an empty file for it
+  /// some seconds after the test.
   func aMemory() throws -> UserDefaults {
-    let name = UUID().uuidString
-    addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
-    return try XCTUnwrap(UserDefaults(suiteName: name))
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    addTeardownBlock { try FileManager.default.removeItem(at: folder) }
+    return try XCTUnwrap(UserDefaults(suiteName: folder.appending(path: "memory").path))
   }
 }
