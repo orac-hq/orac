@@ -1,7 +1,9 @@
 defmodule OracWeb.AppControllerTest do
   use OracWeb.ConnCase, async: true
 
-  alias Orac.{Files, HouseCase, Phones, TestFolder, TestPhone}
+  import Orac.ChatCase, only: [answers: 2, asked: 0, calls: 2, start_chat: 2]
+
+  alias Orac.{ChatCase, Files, HouseCase, Phones, TestFolder, TestPhone, TestPuck}
   alias Orac.House.Plan
   alias OracWeb.{Endpoint, TestHouse, TestPhones, ThisHouse}
 
@@ -377,6 +379,93 @@ defmodule OracWeb.AppControllerTest do
     refute_received {:action, _action}
   end
 
+  # What Orac makes of the words has its tests in `Orac.Voice.SiriTest`.
+  describe "what a person asks of Orac through Siri" do
+    @describetag :tmp_dir
+
+    setup %{conn: conn, test: test, tmp_dir: tmp} do
+      house = TestHouse.start(test)
+      TestHouse.runs(house, "home/the-den", "Watch TV")
+      alarms = TestPuck.start_alarms(tmp)
+      talk = "#{System.unique_integer([:positive])}"
+      start_chat({:voice, "app-" <> talk}, house: house, alarms: alarms)
+      home = [house: house, alarms: alarms, within: :infinity]
+      %{conn: conn |> from_the_app() |> merge_assigns(home), talk: talk}
+    end
+
+    test "success: the app gets the words of the answer", context do
+      answer = ask_later(context, %{words: "Is it dry outside?"})
+      answers(asked(), "Yes, it is dry.")
+      assert answer |> Task.await() |> json_response(200) == %{"says" => "Yes, it is dry."}
+    end
+
+    test "success: a question needs a yes, and the app brings the person's own one", context do
+      yes = %{yes: asks_before_the_off(context)}
+      assert context |> ask(yes) |> json_response(200) == %{"says" => "The Den off."}
+      assert_received {:action, %{service: "remote.turn_off", entity: "remote.the_den"}}
+    end
+
+    test "success: it brings their no in the same way", context do
+      no = %{no: asks_before_the_off(context)}
+      assert context |> ask(no) |> json_response(200) == %{"says" => "Left on."}
+      refute_received {:action, _action}
+    end
+
+    test "failure: with no answer in time, it says so", context do
+      context = update_in(context.conn, &assign(&1, :within, 0))
+      says = "That took too long. Some of it may be done already."
+
+      assert context |> ask(%{words: "Is it dry outside?"}) |> json_response(200) ==
+               %{"says" => says, "failed" => true}
+    end
+
+    # Its house can be at this address too, on the network of that house.
+    test "failure: words for another house do nothing in this one", context do
+      assert context |> ask(%{house: "another-house", words: "Lamp on"}) |> response(404)
+      refute_received {:asked, _claude, _request}
+    end
+
+    for {body, status} <- [
+          {%{}, 400},
+          {%{words: "Lamp on", yes: "Turn off The Den?"}, 400},
+          {%{yes: "Turn off The Den?", no: "Turn off The Den?"}, 400},
+          {%{words: ["Lamp on"]}, 400},
+          {%{words: nil}, 400},
+          {%{yes: true}, 400},
+          {%{words: "Lamp on", talk: nil}, 400},
+          {%{words: "Lamp on", talk: ""}, 400},
+          {%{words: "Lamp on", talk: String.duplicate("a", 65)}, 400},
+          {%{words: "Lamp on", house: nil}, 404}
+        ] do
+      @tag body: body, status: status
+      test "failure: a body that says something else does nothing: #{inspect(body)}", context do
+        assert context |> ask(context.body) |> response(context.status)
+        refute_received {:asked, _claude, _request}
+      end
+    end
+
+    # The words of the question.
+    defp asks_before_the_off(context) do
+      answer = ask_later(context, %{words: "Turn the den off"})
+      calls(asked(), [ChatCase.push("home/the-den", "home/the-den/off")])
+      question = "Turn off The Den?"
+      answer = answer |> Task.await() |> json_response(200)
+      assert answer == %{"says" => question, "asks" => true}
+      refute_received {:action, _action}
+      question
+    end
+
+    defp ask_later(context, asked), do: Task.async(fn -> ask(context, asked) end)
+
+    defp ask(%{conn: conn, talk: talk}, asked) do
+      asked = Map.merge(%{house: ThisHouse.about().id, talk: talk}, asked)
+
+      conn
+      |> put_req_header("content-type", "application/json")
+      |> post(~p"/app/ask", Jason.encode!(asked))
+    end
+  end
+
   # A browser cannot send the header for a site from outside, because it first asks Orac if it may.
   describe "a stranger" do
     setup %{conn: conn, test: test},
@@ -385,10 +474,11 @@ defmodule OracWeb.AppControllerTest do
     test "failure: without the header of the app, nobody gets an answer", %{conn: conn} do
       assert conn |> get(~p"/app/house") |> response(403)
       assert conn |> post(~p"/app/push", %{id: @lamp, by: "hand"}) |> response(403)
+      assert conn |> post(~p"/app/ask", %{talk: "1", words: "Lamp on"}) |> response(403)
       refute_received {:action, _action}
     end
 
-    for {method, door} <- [{"GET", "/app/house"}, {"POST", "/app/push"}] do
+    for {method, door} <- [{"GET", "/app/house"}, {"POST", "/app/push"}, {"POST", "/app/ask"}] do
       test "failure: no web site may send that header to #{door}", %{conn: conn} do
         asks = put_req_header(conn, "access-control-request-method", unquote(method))
         answer = options(asks, unquote(door))

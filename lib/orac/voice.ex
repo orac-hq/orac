@@ -15,12 +15,15 @@ defmodule Orac.Voice do
   for that.
 
   When an alarm never rang, the person hears that once, before the next answer.
+
+  Siri has a way in of its own, with the same chat and the same answers (`Orac.Voice.Siri`).
   """
 
   require Logger
 
   alias Orac.{Alarms, Chat, Files, House}
   alias Orac.Chat.{AlarmWords, Words}
+  alias Orac.Voice.WakeWords
 
   # In milliseconds. Nobody waits longer for their answer because of an alarm, and a later answer can bring that too.
   @patience 1_000
@@ -31,12 +34,14 @@ defmodule Orac.Voice do
   - `conversation`: the name of the conversation. One with no name has only this sentence.
   - `satellite`: the entity ID of the puck that heard it, or `nil`, eg for a phone.
   - `device`: the ID of what heard it, as Home Assistant has it in its list of devices. A phone has one too. A timer runs there.
+  - `siri?`: whether Siri has brought it.
   """
   @type sentence :: %{
-          text: String.t(),
-          conversation: String.t() | nil,
-          satellite: String.t() | nil,
-          device: String.t() | nil
+          :text => String.t(),
+          :conversation => String.t() | nil,
+          :satellite => String.t() | nil,
+          :device => String.t() | nil,
+          optional(:siri?) => boolean()
         }
 
   @typedoc """
@@ -69,7 +74,7 @@ defmodule Orac.Voice do
   It gives the answer, or `:wait`. Then the calling process gets `{:answer, answer}`. When that process ends before it has it,
   the person has taken the sentence back, and Orac does nothing more about it.
 
-  Each answer goes through `after_missed_alarms/3` before the person hears it.
+  Each answer goes through `aloud/3` before the person hears it.
   """
   @spec hear(sentence(), GenServer.server(), GenServer.server()) :: answer() | :wait
   def hear(%{text: text} = sentence, house \\ House.Server, files \\ Files.Server) do
@@ -84,7 +89,11 @@ defmodule Orac.Voice do
     Logger.debug("Somebody spoke to #{satellite || "no puck"}, in #{room_id || "no known room"}")
 
     # Only a puck rings. A phone gets a message.
-    heard_by = %{device: sentence.device, rings?: satellite != nil}
+    heard_by = %{
+      device: sentence.device,
+      rings?: satellite != nil,
+      siri?: Map.get(sentence, :siri?, false)
+    }
 
     case Chat.say(id, text, room_id, house, heard_by) do
       :ok -> :wait
@@ -97,21 +106,25 @@ defmodule Orac.Voice do
   defp room_of(satellite, files), do: Files.Server.room_of(files, satellite)
 
   @doc """
-  The same answer, behind a sentence for each alarm that never rang (`Orac.Alarms.missed/2`). The person can still wait for it in bed.
+  The answer as the person hears it. It comes behind a sentence for each alarm that never rang (`Orac.Alarms.missed/2`), because the
+  person can still wait for it in bed. And no wake word is in it (`Orac.Voice.WakeWords`).
 
   Nobody says an empty answer, so that sentence then comes with a later one.
   """
-  @spec after_missed_alarms(answer(), heard_by(), home()) :: answer()
-  def after_missed_alarms({_kind, ""} = nothing, _heard_by, _home), do: nothing
+  @spec aloud(answer(), heard_by(), home()) :: answer()
+  def aloud({_kind, ""} = nothing, _heard_by, _home), do: nothing
 
-  def after_missed_alarms({kind, words}, heard_by, %{alarms: alarms} = home) do
+  def aloud({kind, words}, heard_by, home),
+    do: {kind, WakeWords.take_out(missed_alarms(heard_by, home) <> words)}
+
+  defp missed_alarms(heard_by, %{alarms: alarms} = home) do
     missed = fn -> Alarms.missed(fn -> person(heard_by, home) end, alarms) end
     task = Task.Supervisor.async_nolink(Chat.Requests, missed)
     patience = Keyword.get(alarms, :patience, @patience)
 
     case Task.yield(task, patience) || Task.shutdown(task, :brutal_kill) do
-      {:ok, missed} -> {kind, Enum.map_join(missed, &(AlarmWords.missed(&1) <> " ")) <> words}
-      _nobody_knows -> {kind, words}
+      {:ok, missed} -> Enum.map_join(missed, &(AlarmWords.missed(&1) <> " "))
+      _nobody_knows -> ""
     end
   end
 

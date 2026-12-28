@@ -38,6 +38,7 @@ defmodule Orac.Chat.Call do
     after_a_no?: false,
     unnamed?: false,
     from_the_list?: false,
+    siri?: false,
     more?: false,
     yes?: false
   ]
@@ -61,6 +62,7 @@ defmodule Orac.Chat.Call do
   - `after_a_no?`: whether such a no came in an earlier message, eg before "Thanks" (`Orac.Chat.Turn.said_no/1`).
   - `from_the_list?`: whether the `question` for the web has a word from the shopping list that the person has not said in this
     conversation.
+  - `siri?`: whether Siri has brought the words of the person (`Orac.Voice.Siri`).
   - `more?`: whether the message of the person also asks for something else, which Claude wants to answer after this. Only one who
     speaks gets that from Claude, because at a page it always goes on.
   - `yes?`: whether the person said yes to it.
@@ -84,6 +86,7 @@ defmodule Orac.Chat.Call do
           after_a_no?: boolean(),
           unnamed?: boolean(),
           from_the_list?: boolean(),
+          siri?: boolean(),
           more?: boolean(),
           yes?: boolean()
         }
@@ -210,6 +213,8 @@ defmodule Orac.Chat.Call do
     it starts something, or changes an alarm or a timer, and the person has not ordered that. The sound, a pause of what plays, and
     each Off go on as before. A Play starts something where nothing plays. A player hears each key in its sleep, and its TV comes on
     with it. So while one of them can be off, each other key of the player starts something too.
+  - Who says "Stop my timer" to a phone can mean one of the phone. So through Siri, each change of a timer needs a yes. For an alarm,
+    `Orac.Alarms` looks first which one that is (`elsewhere`).
   - The question of a search leaves the home. So at a page, it needs a yes when it has a word from the shopping list that the person
     has not said (`from_the_list?`). A person who speaks hears the offer of a search before each one that they have not asked for.
   """
@@ -223,6 +228,7 @@ defmodule Orac.Chat.Call do
 
   # There are none at a page.
   def asks?(%{act: :timer}, {:page, _room_id}), do: false
+  def asks?(%{act: :timer, siri?: true} = call, _person), do: changes?(call)
 
   def asks?(%{after_search?: true, act: act} = call, _person) when act in [:push, :press, :list],
     do: not reads?(call)

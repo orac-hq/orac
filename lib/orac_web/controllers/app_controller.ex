@@ -13,7 +13,7 @@ defmodule OracWeb.AppController do
   """
   use OracWeb, :controller
 
-  alias Orac.{Cameras, House, Phones}
+  alias Orac.{Cameras, Files, House, Phones, Voice}
   alias OracWeb.{AppCameras, AppKeys, Siri, ThisHouse}
 
   require Logger
@@ -26,6 +26,14 @@ defmodule OracWeb.AppController do
   # How often an open answer has a line, in milliseconds. After 12 seconds without one, the app takes Orac for gone. Orac sees
   # that the app has gone at the second line after that, because the network still takes the first one.
   @beat :timer.seconds(2)
+
+  # How long a person who asks Siri waits for the answer, in milliseconds. iOS gives the app 30 seconds for all of it.
+  @answers_within :timer.seconds(25)
+
+  # Of a conversation, in bytes. The app takes a UUID.
+  @longest_name 64
+
+  @asked %{"words" => :words, "yes" => :yes, "no" => :no}
 
   @doc """
   Which house this is, and the keys of each of its rooms (`OracWeb.AppKeys`).
@@ -71,6 +79,38 @@ defmodule OracWeb.AppController do
       {:error, :no_switch} -> send_resp(conn, :bad_request, "This key has no on and off.\n")
     end
   end
+
+  @doc """
+  What a person asks of Orac through Siri (`Orac.Voice.Siri`). `talk` is the name of their conversation. With it comes one of these: the
+  `words` of Siri, or the person's own `yes` or `no`, each with the question to which it belongs.
+
+  The answer has what Siri `says`. With `asks`, that ends with a question, and nothing of it has happened yet. With `failed`, it did not
+  work.
+  """
+  def ask(conn, %{"house" => house, "talk" => talk} = asked)
+      when is_binary(talk) and byte_size(talk) in 1..@longest_name do
+    case asked |> Map.take(Map.keys(@asked)) |> Map.to_list() do
+      [{what, text}] when is_binary(text) -> ask(conn, house, talk, {@asked[what], text})
+      _none_or_several -> nothing_asked(conn)
+    end
+  end
+
+  # An exception would have the words of the person in it.
+  def ask(conn, _another_body), do: nothing_asked(conn)
+
+  defp ask(conn, house, talk, asked) do
+    home = home(conn)
+
+    case in_this(house, fn -> Voice.Siri.ask(talk, asked, home, home.within) end) do
+      {:says, words} -> json(conn, %{says: words})
+      {:asks, words} -> json(conn, %{says: words, asks: true})
+      {:trouble, words} -> json(conn, %{says: words, failed: true})
+      {:error, :gone} -> send_resp(conn, :not_found, "This is another house.\n")
+    end
+  end
+
+  defp nothing_asked(conn),
+    do: send_resp(conn, :bad_request, "This has no words, or no answer to a question.\n")
 
   @doc """
   A phone that has read a code of an administrator wants this house to trust it (`Orac.Phones.trust/3`). It gets the id that it
@@ -142,7 +182,7 @@ defmodule OracWeb.AppController do
   # A test gives its own house.
   defp its_house(conn), do: Map.get(conn.assigns, :house, House.Server)
 
-  # The same for its phones and its cameras.
+  # The same for its phones, its cameras, its files and its alarms.
   defp home(conn) do
     Map.merge(
       %{
@@ -150,9 +190,12 @@ defmodule OracWeb.AppController do
         phones: Phones.Server,
         channel: &Cameras.channel/2,
         look: &Cameras.look/3,
-        beat: @beat
+        beat: @beat,
+        files: Files.Server,
+        alarms: [],
+        within: @answers_within
       },
-      Map.take(conn.assigns, [:phones, :channel, :look, :beat])
+      Map.take(conn.assigns, [:phones, :channel, :look, :beat, :files, :alarms, :within])
     )
   end
 

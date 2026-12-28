@@ -130,12 +130,14 @@ defmodule Orac.Chat.AlarmWords do
     wish(wish, if(nil not in rooms, do: Words.join(rooms)), now)
   end
 
-  def wish_for(%{do: :cancel} = wish, [alarm], _now),
+  # "Stop the alarm" is about one that rings, and what it can take away is the next ring after a snooze.
+  def wish_for(%{do: what} = wish, [alarm], _now) when what in [:cancel, :stop],
     do: "Cancel the alarm for #{rings(alarm)}#{in_its_room(alarm)}#{different(wish)}"
 
   # One can ring again after a snooze, while another one waits for its voice device.
-  def wish_for(%{do: :cancel}, [%{room: room} | _others] = alarms, _now),
-    do: "Cancel the alarms for #{alarms |> each_of(alarms) |> in_a_row("and")}#{in_room(room)}"
+  def wish_for(%{do: what}, [%{room: room} | _others] = alarms, _now)
+      when what in [:cancel, :stop],
+      do: "Cancel the alarms for #{alarms |> each_of(alarms) |> in_a_row("and")}#{in_room(room)}"
 
   def wish_for(%{do: :snooze, minutes: minutes}, [%{room: room} = alarm | others] = alarms, _now) do
     set =

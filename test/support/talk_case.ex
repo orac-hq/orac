@@ -3,8 +3,8 @@ defmodule Orac.TalkCase do
   A whole talk in one call, for a test that is one line of a table. It brings `Orac.ChatCase` too.
 
   Such a test says what the person says, and which calls Claude makes then. This module plays everything else: Claude, the things in the
-  house, the shopping list and the timers. `speaks/4` is for a sentence by voice, and `writes/3` for a message on the page of the chat. Each
-  gives what came of it.
+  house, the shopping list and the timers. `speaks/4` is for a sentence by voice, `through_siri/3` for one that Siri brings, and
+  `writes/3` for a message on the page of the chat. Each gives what came of it.
 
   The home has a Shed with a voice device, the "puck". These tags change it:
 
@@ -69,9 +69,8 @@ defmodule Orac.TalkCase do
 
     start_chat(to_string(test), house: house, alarms: alarms)
 
-    for puck <- [nil | Map.keys(pucks)],
-        id = conversation(test, puck),
-        do: id |> start_chat(house: house, alarms: alarms) |> look()
+    aloud = [siri(test) | for(puck <- [nil | Map.keys(pucks)], do: conversation(test, puck))]
+    for id <- aloud, do: id |> start_chat(house: house, alarms: alarms) |> look()
 
     %{house: house, files: files, alarms: alarms[:server], of_alarms: alarms}
   end
@@ -89,6 +88,10 @@ defmodule Orac.TalkCase do
   defp satellite(puck), do: "assist_satellite.#{puck}"
   defp conversation(test, puck), do: {:voice, "#{test} #{puck}"}
 
+  @doc "The chat of a test for what Siri brings."
+  @spec siri(test :: atom()) :: Chat.id()
+  def siri(test), do: {:voice, "app-#{test}"}
+
   @doc """
   What came of these words by voice. For each request, Claude does what the next round says, and then it says "All right.". With `nil` in
   place of a voice device, the person speaks from a phone.
@@ -100,6 +103,18 @@ defmodule Orac.TalkCase do
     sentence = %{text: words, conversation: conversation, satellite: satellite}
     :wait = Voice.hear(Map.put(sentence, :device, puck || "phone"), context.house, context.files)
     play(Map.put(context, :chat, chat), rounds, :aloud)
+  end
+
+  @doc """
+  The same for what the native app brings from Siri: `{:words, words}`, or the person's own `{:yes, question}` or `{:no, question}`.
+  """
+  @spec through_siri(map(), Voice.Siri.asked(), [round()]) :: came()
+  def through_siri(%{test: test} = context, asked, rounds \\ []) do
+    me = self()
+    home = %{house: context.house, files: context.files, alarms: context.of_alarms}
+    ask = fn -> Voice.Siri.ask(to_string(test), asked, home, :infinity) end
+    start_supervised!({Task, fn -> send(me, {:answer, ask.()}) end}, id: make_ref())
+    play(Map.put(context, :chat, siri(test)), rounds, :aloud)
   end
 
   @doc "What came of this message on the page of the chat. That page is open in the room with this id, or in no room."

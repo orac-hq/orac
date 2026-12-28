@@ -138,6 +138,9 @@ defmodule Orac.Chat do
   By voice, the text can be a yes or a no itself. There, the calling process also gets one `{:answer, answer}` for each text
   that the chat took (`t:Orac.Voice.answer/0`). `heard_by` is the device that heard the person, and a timer runs there. A page is
   none, so it has no timers.
+
+  With `siri?: true` in `heard_by`, Siri has brought the text. It writes one itself, so no text of it is a yes or a no. For these, there
+  is `reply/3`.
   """
   @spec say(id(), String.t(), String.t() | nil, GenServer.server(), Timers.heard_by() | nil) ::
           :ok | {:error, :busy | :too_long}
@@ -165,6 +168,22 @@ defmodule Orac.Chat do
   @spec answer(id(), integer(), :yes | :no) :: :ok
   def answer(id, line_id, answer) when answer in [:yes, :no],
     do: ask(id, {:answer, line_id, answer}, :ok)
+
+  @doc """
+  The person's own yes or no to a question that Orac has asked aloud. It comes from an app that shows the question with two buttons, so
+  nobody has to find it in a sentence.
+
+  `this_one?` gets all that Orac has said with the open question, and gives whether that is the one that they have answered. For
+  another one, or with no open question, nothing happens. Else the calling process gets one `{:answer, answer}`, as after `say/5`.
+  """
+  @spec reply({:voice, String.t()}, :yes | :no, (words :: String.t() -> boolean())) ::
+          :ok | {:error, :no_question}
+  def reply({:voice, _conversation} = id, answer, this_one?) when answer in [:yes, :no],
+    do: ask(id, {:reply, answer, this_one?}, {:error, :no_question})
+
+  @doc "Whether this chat waits for a yes or a no of the person. A question like \"Which alarm?\" is none of these."
+  @spec asking?(id()) :: boolean()
+  def asking?(id), do: ask(id, :asking?, false)
 
   @doc "How many milliseconds the person has for an answer to a question of Orac, at a page or aloud."
   @spec time_to_answer(Orac.Chat.Call.medium()) :: pos_integer()

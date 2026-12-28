@@ -54,6 +54,8 @@ defmodule Orac.Chat.Server do
     nobody can do what a page wants. When the person asks for the answer once more, the app says it itself. Before the search,
     the app asks aloud, unless the person's own words ask for one.
   - The chat waits less for an answer of Claude, because nothing tells the person meanwhile that something happens.
+  - Siri writes the words that it brings (`Orac.Voice.Siri`). So they never answer a question, and the person's own yes or no comes by
+    itself (`Orac.Chat.reply/3`). And after Siri has heard words of a stranger from Orac, the next ones order nothing.
 
   `Orac.Chat.Turn` keeps the conversation as Claude gets it, and `Orac.Chat.Prompt` has the words for Claude.
   """
@@ -105,7 +107,8 @@ defmodule Orac.Chat.Server do
 
   # A puck listens for some seconds after a question. A lamp says that it is on in less than a second, and `settle` is for
   # one that is slow, eg because its maker's cloud is. Home Assistant begins a new conversation after five quiet minutes, and
-  # nobody can come back to the old one.
+  # nobody can come back to the old one. The native app has one name for all that comes from Siri, so there, `forget`
+  # is what ends a conversation.
   #
   # `silence` is the longest time in which nothing of an answer comes. A short command has its whole answer after one or two
   # seconds. One for the whole house has many calls, and Claude can write for longer than this. The web is slower, and the person
@@ -296,6 +299,14 @@ defmodule Orac.Chat.Server do
 
   def handle_call({:answer, _an_old_line, _answer}, _from, state), do: {:reply, :ok, state}
 
+  def handle_call({:reply, answer, this_one?}, {from, _tag}, state) do
+    if asking?(state) and this_one?.(elem(state.just_said, 0)),
+      do: {:reply, :ok, state |> listen_to(from) |> replied(answer) |> used() |> show()},
+      else: {:reply, {:error, :no_question}, state}
+  end
+
+  def handle_call(:asking?, _from, state), do: {:reply, asking?(state), state}
+
   def handle_call(:stop, _from, %{turn: nil} = state), do: {:reply, :ok, state}
 
   def handle_call(:stop, _from, state),
@@ -445,30 +456,33 @@ defmodule Orac.Chat.Server do
   defp listen_to(%{medium: :page} = state, _from), do: state
   defp listen_to(state, from), do: %{state | listener: {from, Process.monitor(from)}}
 
-  # After a question aloud, the words can be the answer to it.
-  defp hear_person(%{medium: :voice, step: {:question, question}} = state, text, room_id) do
-    %{calls: [call | others]} = question
-
-    case Reply.read(text, Call.way_in_question(call), others != []) do
-      :other -> state |> leave(:new_message) |> begin(text, room_id)
-      yes_or_no -> answered(state, yes_or_no)
-    end
-  end
-
-  defp hear_person(%{step: :offer} = state, text, room_id) do
-    case Reply.read(text, :search) do
-      :yes -> state |> stop_time(:question) |> search_aloud()
-      :no -> state |> stop_time(:question) |> end_offer(:said_no, {:says, "All right."})
-      :other -> state |> leave(:new_message) |> begin(text, room_id)
-    end
-  end
-
   defp hear_person(state, text, room_id) do
-    case once_more(state, text) do
-      nil -> state |> leave(:new_message) |> begin(text, room_id)
-      words -> tell_listener(state, {:says, words})
+    with :other <- in_reply(state, text), nil <- once_more(state, text) do
+      state |> leave(:new_message) |> begin(text, room_id)
+    else
+      "" <> words -> tell_listener(state, {:says, words})
+      yes_or_no -> replied(state, yes_or_no)
     end
   end
+
+  # After a question aloud, the words can be the answer to it. Those of Siri never are.
+  defp in_reply(%{heard_by: %{siri?: true}}, _text), do: :other
+
+  defp in_reply(%{medium: :voice, step: {:question, question}}, text) do
+    %{calls: [call | others]} = question
+    Reply.read(text, Call.way_in_question(call), others != [])
+  end
+
+  defp in_reply(%{step: :offer}, text), do: Reply.read(text, :search)
+  defp in_reply(_no_question, _text), do: :other
+
+  defp replied(%{step: {:question, _question}} = state, answer), do: answered(state, answer)
+
+  defp replied(%{step: :offer} = state, :yes),
+    do: state |> stop_time(:question) |> search_aloud()
+
+  defp replied(%{step: :offer} = state, :no),
+    do: state |> stop_time(:question) |> end_offer(:said_no, {:says, Words.all_right()})
 
   # Claude never gets an answer from the web that Orac has said aloud. So the app says it again itself.
   defp once_more(%{turn: nil, from_the_web: {history, words}, history: history}, text),
@@ -482,6 +496,11 @@ defmodule Orac.Chat.Server do
     said_before = for(%{kind: :person, text: text} <- state.lines, do: text)
     turn = Turn.new(state.history, person, Prompt.message(text, rooms, person, moment(state)))
 
+    # Siri hears all that Orac says, and then it writes the next words.
+    siri? = match?(%{siri?: true}, state.heard_by)
+    web? = siri? and state.from_the_web != nil
+    own_words? = not (web? or (siri? and (state.has_read? or state.has_read_a_name?)))
+
     turn = %{
       turn
       | said: text,
@@ -489,12 +508,14 @@ defmodule Orac.Chat.Server do
         said_before: said_before,
         answer_before: with({words, _at} <- state.just_said, do: words),
         place: AfterARing.place(just_said(state), said_before),
-        after_search?: after_search?(state.lines),
+        siri?: siri?,
+        own_words?: own_words?,
+        after_search?: web? or after_search?(state.lines),
         has_read?: state.has_read?,
         has_read_a_name?: state.has_read_a_name?,
         on_the_list: state.on_the_list,
         said_no: state.said_no,
-        may_search?: Reply.wants_a_search?(text),
+        may_search?: own_words? and Reply.wants_a_search?(text),
         did: state.untold
     }
 
@@ -700,6 +721,10 @@ defmodule Orac.Chat.Server do
         say_nothing(state)
     end
   end
+
+  # Siri hears no film. So a person has spoken to it, and waits for an answer.
+  defp say_nothing(%{turn: %{siri?: true} = turn} = state),
+    do: say_trouble(state, :other, turn.before)
 
   # What the app still has to say of an earlier sentence waits for an answer that somebody hears.
   defp say_nothing(%{turn: turn} = state),
@@ -989,9 +1014,10 @@ defmodule Orac.Chat.Server do
   end
 
   # An alarm wants to know who that is.
-  defp person(%{turn: %{person: {_medium, room}}, heard_by: heard_by, rooms: rooms}) do
+  defp person(%{turn: %{person: {_medium, room}} = turn, heard_by: heard_by, rooms: rooms}) do
     device = if heard_by, do: heard_by.device
-    %{device: device, room: room, rooms: Map.new(rooms, &{&1.id, &1.name})}
+    names = Map.new(rooms, &{&1.id, &1.name})
+    %{device: device, room: room, rooms: names, siri?: turn.siri?}
   end
 
   defp outcome(%{act: :weather}, %{ask: ask}), do: {:weather, Weather.read(ask)}
@@ -1469,6 +1495,8 @@ defmodule Orac.Chat.Server do
   defp state_of(%{step: {:question, _question}}), do: :asking
   defp state_of(%{step: :offer}), do: :asking
   defp state_of(_state), do: :thinking
+
+  defp asking?(state), do: state_of(state) == :asking
 
   defp show(state) do
     case %Chat{state: state_of(state), lines: state.lines} do

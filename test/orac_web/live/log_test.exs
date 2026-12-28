@@ -17,9 +17,7 @@ defmodule OracWeb.LogTest do
     log_from(:debug)
     house = TestHouse.start(test)
 
-    id =
-      start_chat(16 |> :crypto.strong_rand_bytes() |> Base.encode16(case: :lower), house: house)
-
+    id = start_chat(a_new_name(), house: house)
     conn = init_test_session(conn, %{"house" => house})
     {:ok, page, _html} = conn |> put_connect_params(%{"chat" => id}) |> live("/chat")
     %{page: page, house: house, conn: conn}
@@ -164,6 +162,34 @@ defmodule OracWeb.LogTest do
       for {_field, value} <- brought, do: refute(log =~ value)
     end
   end
+
+  test "invariant: of what a person asks through Siri, it has only that something came",
+       context do
+    talk = a_new_name()
+    start_chat({:voice, "app-" <> talk}, house: context.house)
+    about = %{house: OracWeb.ThisHouse.about().id, talk: talk}
+
+    ask = fn asked ->
+      context.conn
+      |> put_req_header("x-orac-app", "1.0")
+      |> assign(:house, context.house)
+      |> post("/app/ask", Map.merge(about, asked))
+      |> response(200)
+    end
+
+    log =
+      capture_log([level: :debug], fn ->
+        answer = Task.async(fn -> ask.(%{words: "Is the Den on?"}) end)
+        answers(asked(), "No, it is off.")
+        assert Task.await(answer) =~ "it is off"
+        for reply <- [:yes, :no], do: ask.(%{reply => "Turn the Den on?"})
+      end)
+
+    assert log =~ "POST /app/ask"
+    for words <- ["the Den", "it is off", "is over", talk], do: refute(log =~ words)
+  end
+
+  defp a_new_name, do: 16 |> :crypto.strong_rand_bytes() |> Base.encode16(case: :lower)
 
   # The remote of a room with an Apple TV that waits for a text.
   defp open_the_loft(%{conn: conn, house: house}) do

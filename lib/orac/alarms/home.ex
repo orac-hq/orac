@@ -345,7 +345,7 @@ defmodule Orac.Alarms.Home do
 
   In a house with voice devices in several places, each one in `gone` has to be where the person is, or one of those in `elsewhere`.
   Else nothing changes, and it is `{:error, :elsewhere}`: the person can mean one of their own that is gone already, and somebody else
-  would oversleep.
+  would oversleep. For words that Siri has brought, that is so in each house.
   """
   @spec keep(gone :: [Alarm.t()], new :: [Alarm.t()], t()) ::
           {:ok, t()} | {:error, :elsewhere | :not_kept}
@@ -409,8 +409,10 @@ defmodule Orac.Alarms.Home do
     end)
   end
 
-  defp theirs?(alarms, home) do
-    not several_places?(home) or
+  defp theirs?(alarms, %{person: person} = home) do
+    siri? = Map.get(person, :siri?, false)
+
+    not (siri? or several_places?(home)) or
       Enum.all?(alarms, &(&1.id in home.elsewhere or here?(&1, home)))
   end
 

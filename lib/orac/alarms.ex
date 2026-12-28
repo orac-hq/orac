@@ -69,11 +69,16 @@ defmodule Orac.Alarms do
   @typedoc """
   Who wants it: the device that heard them, if it has one in Home Assistant, and the id of the room that they are in, or whose page is
   open. `rooms` has the name of each room.
+
+  `siri?` is whether Siri has brought their words. It can put a sentence in other words, and who says "Cancel my alarm" to a phone can
+  mean one of the phone. So each alarm that goes away or gets another time is then one of `:elsewhere`, also when the words name its
+  room.
   """
   @type person :: %{
-          device: String.t() | nil,
-          room: String.t() | nil,
-          rooms: %{(id :: String.t()) => name :: String.t()}
+          :device => String.t() | nil,
+          :room => String.t() | nil,
+          :rooms => %{(id :: String.t()) => name :: String.t()},
+          optional(:siri?) => boolean()
         }
 
   @typedoc """
@@ -267,6 +272,7 @@ defmodule Orac.Alarms do
 
   # The person has said yes to these, or has named their room.
   defp elsewhere(%{these: [_ | _] = ids}, _home), do: ids
+  defp elsewhere(_wish, %{person: %{siri?: true}}), do: []
   defp elsewhere(%{room: nil}, _home), do: []
   defp elsewhere(wish, home), do: wish |> Home.place(home) |> Home.in_place(home) |> ids()
 

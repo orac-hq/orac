@@ -1950,6 +1950,60 @@ defmodule Orac.AlarmsTest do
     defp in_the_attic(rings, days), do: shown(rings, days, room: "Attic", here?: false)
   end
 
+  # Siri can put a sentence in other words. This house has one voice device, so anybody else needs no yes here.
+  describe "an alarm that is there, and words that Siri has brought" do
+    @siri Map.put(@phone, :siri?, true)
+    @each_at_seven [time: ~T[07:00:00], each: @weekdays]
+
+    for {set, what, words} <- [
+          {[time: ~T[07:00:00]], :cancel, []},
+          {[time: ~T[07:00:00]], :cancel, [room: "loft"]},
+          {[time: ~T[07:00:00]], :cancel, [time: ~T[07:00:00], day: :tomorrow]},
+          {[time: ~T[07:00:00]], :cancel_all, []},
+          {[time: ~T[07:00:00]], :cancel_all, [room: "loft"]},
+          {[time: ~T[07:00:00]], :change, [time: ~T[08:00:00]]},
+          {[time: ~T[07:00:00]], :change, [time: ~T[06:00:00], room: "loft"]},
+          {@each_at_seven, :cancel, [each: :all]},
+          {@each_at_seven, :cancel, [day: :tomorrow]},
+          {@each_at_seven, :change, [time: ~T[08:00:00], day: :tomorrow]}
+        ] do
+      @tag set: set, what: what, words: words
+      test "invariant: only a yes takes it away or moves it: #{what} #{inspect(words)} (#{inspect(set)})",
+           %{server: server, set: set, what: what, words: words} do
+        wish(server, :set, set)
+        before = Server.book(server).alarms
+        assert {:elsewhere, [%{room: "Loft"}], wish} = wish(server, what, words, @siri)
+        assert Server.book(server).alarms == before
+
+        yes(server, wish, @siri, [])
+        assert Server.book(server).alarms != before
+      end
+    end
+
+    test "success: a new one beside it needs no yes", %{server: server} do
+      wish(server, :set, time: ~T[07:00:00])
+      assert {:set, %{room: "Loft"}, _} = wish(server, :set, [time: ~T[08:00:00]], @siri)
+      assert [_seven, _eight] = Server.book(server).alarms
+    end
+
+    test "invariant: so does the next ring after a snooze, also when the words say \"stop\"",
+         %{server: server} do
+      wish(server, :set, minutes: 1)
+      pass(server, 60_000)
+      wish(server, :snooze)
+
+      for {what, words} <- [
+            cancel: [],
+            cancel: [room: "loft"],
+            stop: [room: "loft"],
+            snooze: [minutes: 60]
+          ],
+          do: assert({:elsewhere, [%{room: "Loft"}], _wish} = wish(server, what, words, @siri))
+
+      assert {:alarms, [_the_next_ring], []} = wish(server, :list)
+    end
+  end
+
   # A timer rings too, and a person can say "Stop the alarm" then.
   describe "when no alarm rings" do
     test "invariant: to stop it takes nothing away, whatever they say of it", %{server: server} do

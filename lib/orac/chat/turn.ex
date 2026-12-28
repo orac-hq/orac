@@ -45,6 +45,8 @@ defmodule Orac.Chat.Turn do
     :rang?,
     :answer_before,
     place: :first,
+    siri?: false,
+    own_words?: true,
     said_before: [],
     said_no: [],
     after_search?: false,
@@ -82,6 +84,8 @@ defmodule Orac.Chat.Turn do
   - `messages`: the conversation as it goes to Claude.
   - `said`: the words of the person, and `said_at` is when that was, by the clock of the house. `said_before` has their messages before
     this one, in the same conversation. `answer_before` is what they heard last in it, or `nil`.
+  - `siri?`: whether Siri has brought these words. `own_words?` is whether they are the wish of the person for sure. Siri writes them
+    itself, so after it has heard words of a stranger from Orac, that is not so (`Orac.Voice.Siri`).
   - `orders`: what these words order, and what Claude has done of it. It is `nil` until somebody has to know that.
   - `said_no`: the calls that have got a no before this message, and for which it still counts (`said_no/1`).
   - `after_search?`: whether an answer before them was from the web.
@@ -114,6 +118,8 @@ defmodule Orac.Chat.Turn do
           messages: [map()],
           said: String.t() | nil,
           said_at: NaiveDateTime.t() | nil,
+          siri?: boolean(),
+          own_words?: boolean(),
           orders: [Order.t()] | nil,
           said_before: [String.t()],
           answer_before: String.t() | nil,
@@ -228,7 +234,7 @@ defmodule Orac.Chat.Turn do
     {order, orders} = Order.take(orders, call)
     speaks? = match?({:voice, _room_id}, turn.person)
     order = order || if(speaks?, do: Order.in_any_words(call, turn.said || ""))
-    ordered? = order != nil
+    ordered? = order != nil and turn.own_words?
 
     # Who can give a timer its name can also stop it, so that name holds back no change of a timer. The answer to "Which one: the Pasta
     # timer, or the Rice timer?" gets no second question.
@@ -243,7 +249,8 @@ defmodule Orac.Chat.Turn do
       call
       | after_search?: turn.searched? or (turn.after_search? and not ordered?),
         after_reading?: has_read? and not ordered?,
-        unnamed?: not (ordered? or named?),
+        unnamed?: not (ordered? or (named? and turn.own_words?)),
+        siri?: turn.siri?,
         from_the_list?: call.act == :search and from_the_list?(call.question, turn)
     }
 

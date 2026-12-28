@@ -46,7 +46,11 @@ defmodule Orac.Timers do
         }
 
   @typedoc "What heard the person: its device in Home Assistant, if it has one, and whether it can ring. A phone cannot."
-  @type heard_by :: %{device: String.t() | nil, rings?: boolean()}
+  @type heard_by :: %{
+          :device => String.t() | nil,
+          :rings? => boolean(),
+          optional(atom()) => term()
+        }
 
   @typedoc """
   - `name`: the name that Home Assistant has. `called` is the one that a person gave it, or `nil` when it only says the length.

@@ -2345,7 +2345,7 @@ defmodule Orac.VoiceTest do
     # As it goes to Home Assistant.
     defp aloud(%{of_alarms: alarms} = context, instead \\ []) do
       home = %{house: context.house, files: context.files, alarms: instead ++ alarms}
-      Voice.after_missed_alarms(heard(), %{satellite: @puck, device: "puck"}, home)
+      Voice.aloud(heard(), %{satellite: @puck, device: "puck"}, home)
     end
 
     test "failure: one sentence can do ten things with timers and alarms at most", context do

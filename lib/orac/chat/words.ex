@@ -26,6 +26,20 @@ defmodule Orac.Chat.Words do
   def trouble(:busy), do: "Orac is busy. Try again in a moment."
   def trouble(:other), do: "Orac could not answer that."
 
+  @doc """
+  What Siri says when no answer came in time (`Orac.Voice.Siri`). A lamp can be on by then, so this does not say that nothing was done.
+  """
+  @spec too_late() :: String.t()
+  def too_late, do: "That took too long. Some of it may be done already."
+
+  @doc "What it says after a yes to a question that is no longer open. Another yes can have come before this one."
+  @spec no_question() :: String.t()
+  def no_question, do: "That question is over, so your yes did nothing."
+
+  @doc "What Orac says to somebody who waits for a word, when there is nothing to tell."
+  @spec all_right() :: String.t()
+  def all_right, do: "All right."
+
   @doc "These times of the clock, eg \"seven and half past eight\". `word` stands in front of the last one."
   @spec times([Alarm.time()], word :: String.t()) :: String.t()
   def times(times, word), do: join(for(time <- times, do: a_time(time)), word)

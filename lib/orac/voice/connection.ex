@@ -18,7 +18,7 @@ defmodule Orac.Voice.Connection do
   require Logger
 
   alias Orac.{Files, HomeAssistant, House, Voice, Wyoming}
-  alias Orac.Voice.{Door, Ear, Events, SpeechToText, Trial, WakeWords}
+  alias Orac.Voice.{Door, Ear, Events, SpeechToText, Trial}
   alias ThousandIsland.Socket
 
   # - `heard_by`: what heard the sentence that this connection brought
@@ -152,9 +152,9 @@ defmodule Orac.Voice.Connection do
   defp take(_that_or_an_unknown_one, _socket, state), do: state
 
   defp give(answer, socket, state) do
-    {kind, words} = Voice.after_missed_alarms(answer, state.heard_by, state)
+    {kind, _words} = answer = Voice.aloud(answer, state.heard_by, state)
     if kind == :asks, do: SpeechToText.asked(state.speech_to_text)
-    send_out(Events.answer({kind, WakeWords.take_out(words)}), socket, state)
+    send_out(Events.answer(answer), socket, state)
   end
 
   # This runs in a process of its own.
