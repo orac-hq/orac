@@ -29,6 +29,7 @@ defmodule Orac.GuidesTest do
     for [_all, link] <- Regex.scan(~r/(?:\]\(|src(?:set)?=")([^)"\s]+)/, words),
         link = String.replace_prefix(link, @on_github, "/"),
         not String.contains?(link, "://"),
+        not String.starts_with?(link, "mailto:"),
         not there?(page, link),
         do: link
   end
