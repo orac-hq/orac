@@ -106,7 +106,7 @@ Claude and web pages can be wrong. For health, law, and money, ask an expert.
 
 ### When Orac asks first
 
-A web page, the title of a film, the shopping list, or the name of a timer can contain a hidden instruction for Claude. After Claude has read one of them, Orac can ask you before it turns something on, starts an activity, or changes an alarm. After a web search, it asks before each push, and before it changes the shopping list. The round arrow at the top right starts a new chat, without these questions. [SECURITY.md](https://github.com/orac-hq/orac/blob/main/SECURITY.md) has the details.
+A web page, the title of a film, the shopping list, or the name of a timer can contain a hidden instruction for Claude. After Claude has read one of them, Orac can ask you before it turns something on, starts an activity, or changes an alarm. After a web search, it asks before each push, and before it changes the shopping list. The round arrow at the top right starts a new chat, without these questions. [SECURITY.md](https://github.com/orac-hq/orac/blob/main/SECURITY.md#hidden-instructions-for-claude) has the details.
 
 If a device gets hot, eg a fan heater on a plug, somebody has to be there when Orac turns it on. With the line `ask: On` in its file, Orac [asks first](https://github.com/orac-hq/orac/blob/main/docs/files.md#a-thing-that-gets-hot).
 

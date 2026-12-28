@@ -57,7 +57,7 @@ Say `yes`, and it goes off. With any other answer, or with none, it stays on.
 
 If Orac does not know your room, it also asks before it turns on something that more than one room has. It asks too if your words can mean two things. In "Wake me at seven and turn on the heater.", the heater can be for now or for seven.
 
-After Orac has read out your shopping list, the title of a film, or the name of a timer, it asks before it turns something on or changes an alarm. It does not ask if you clearly say what you want, eg "Snooze." An answer from the web can contain an offer, eg "Shall I turn on the heater?" A `yes` to that does nothing. [SECURITY.md](../SECURITY.md#how-to-stay-safe) explains why.
+After Orac has read out your shopping list, the title of a film, or the name of a timer, it asks before it turns something on or changes an alarm. It does not ask if you clearly say what you want, eg "Snooze." An answer from the web can contain an offer, eg "Shall I turn on the heater?" A `yes` to that does nothing. [SECURITY.md](../SECURITY.md#hidden-instructions-for-claude) explains why.
 
 ## Timers
 
