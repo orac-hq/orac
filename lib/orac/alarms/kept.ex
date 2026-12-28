@@ -1,5 +1,12 @@
 defmodule Orac.Alarms.Kept do
-  @moduledoc "The alarms as they stand in their file, together with those that ring now."
+  @moduledoc """
+  The alarms as they stand in their file, together with those that ring now and those that never rang. `Orac.Alarms.Server`
+  writes the whole text after each change, and reads it once, when it starts.
+
+  Somebody counts on each alarm in there, so one entry that Orac cannot read does no harm to the others (`read/1`). The file
+  has the fields of `Orac.Alarms.Alarm` and `Orac.Alarms.Ring` by their names. So whoever gives a field another name has to
+  read the old one too. Else the alarms that somebody set before an update do not ring after it.
+  """
 
   alias Orac.Alarms.{Alarm, Ring}
 

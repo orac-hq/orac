@@ -13,6 +13,11 @@ defmodule Orac.Alarms do
 
   And a sentence changes only the days and the rooms that the person names. Each other day stays as it is, eg the weekdays after "Change
   my alarm to nine at the weekend", and so does an alarm in another room. When Orac cannot tell what becomes of these, it asks.
+
+  This module only decides what becomes of the alarms. `Orac.Alarms.Spoken` finds the day and the time that the words mean,
+  `Orac.Alarms.Exceptions` the days that are different, and `Orac.Alarms.Home` the alarms that the person can mean. Then this
+  module gives a result, also when it needs an answer of the person, eg `{:which, alarms}`, and `Orac.Chat.AlarmWords` puts
+  that into words.
   """
 
   alias Orac.Alarms.{Alarm, Day, Exceptions, Home, Ring, Server, Spoken}

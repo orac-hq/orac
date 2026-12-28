@@ -1,6 +1,12 @@
 defmodule Orac.Alarms.Home do
   @moduledoc """
-  The alarms of the house as one person can mean them, and as they hear of them.
+  The alarms of the house as one person can mean them, and as they hear of them. `Orac.Alarms` makes one for each wish, and
+  asks it which alarms the words can mean (`meant/2`), where a new one rings (`device/2`), and what the person hears of an
+  alarm (`shown/2`).
+
+  Each change goes from here to `Orac.Alarms.Server`, and it counts only when it is in the file. Somebody else can count on an
+  alarm in another room. So `keep/3` and `put/4` take one away there only when the person has named that room or has said yes,
+  and `stop/3` is only for somebody at the device that rings. Another way to change an alarm needs the same rule.
 
   - `person`: who that is.
   - `alarms`: the ones that are set. The next one comes first. One that still waits for its voice device is here too, and `late` has the

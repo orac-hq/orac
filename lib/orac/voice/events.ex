@@ -4,6 +4,11 @@ defmodule Orac.Voice.Events do
   `Orac.Wyoming`.
 
   `read/1` says what Home Assistant wants with an event. Each other function gives an event that goes back.
+
+  The names of these events and of their fields stand only here. So the connection knows only wishes and answers. Take care
+  with `info/2`: Home Assistant asks for it only when it loads the card of Orac (`Orac.Voice.SpeechToText`), and it goes by
+  that answer until it loads the card again. With no language there, it never brings a sound, and `hears_end?` says which of
+  the two ends a command.
   """
 
   alias Orac.{Voice, Wyoming}

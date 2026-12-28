@@ -4,7 +4,7 @@ You speak to Orac through a voice assistant in Home Assistant. [The help of the 
 
 - **It is new.** We have tried it with Home Assistant's app on an iPhone. It should also work on Android and with a voice device, but nobody has tried that yet.
 - **Orac asks aloud** before a freezer, a plug that you have not named, or another room goes off. [The help](../packaging/app/DOCS.md#voice) has the whole list.
-- **Your words go to Anthropic,** and the sound of your voice never does. [The last part](#what-stays-in-your-home) says what stays where.
+- **Your words go to Anthropic,** and the sound of your voice never does. [The last part](#what-stays-in-your-home) says what stays where. What you say costs a little at Anthropic, and [the help](../packaging/app/DOCS.md#claude) says how much, and how you set a limit.
 
 ## On an iPhone
 

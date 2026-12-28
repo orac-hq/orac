@@ -3,8 +3,8 @@ defmodule Orac.Voice.Door do
   The port at which Home Assistant finds the voice of Orac.
 
   A person has to sign in for nothing there, so this door asks each connection where it comes from. Only the computer of
-  Home Assistant gets in, and what runs on the same computer as Orac. When both are the same one, nobody else can reach the
-  port at all.
+  Home Assistant gets in, and what runs on the same computer as Orac. When Orac finds Home Assistant at `localhost`, nobody
+  else can reach the port at all.
 
   Inside Home Assistant OS, Orac also tells Home Assistant of this port. A person then finds Orac there with the other things
   that Home Assistant has discovered. Everywhere else, they type the address.
