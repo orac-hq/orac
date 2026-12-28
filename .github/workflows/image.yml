@@ -1,8 +1,9 @@
 name: image
 
-# Makes the image of Orac on an ARM and on an Intel computer, and opens its page. On the Intel one, a real Home Assistant OS
-# then installs it, updates to it from the release before, and goes back. That takes some minutes, so it runs only after a
-# change of what the image is made with, and for a release. The checks run after each change. No step here gets a key.
+# Makes the image of Orac on an ARM and on an Intel computer, and opens its page. The release before then reads what this
+# one writes. On the Intel one, a real Home Assistant OS installs it, updates to it from the release before, and goes back.
+# That takes some minutes, so it runs only after a change of what the image is made with, and for a release. The checks run
+# after each change. No step here gets a key.
 on:
   push:
     branches: [main]
@@ -18,6 +19,7 @@ on:
       - test/docker.zsh
       - test/home-assistant-os/**
       - test/release.zsh
+      - test/way-back.zsh
   pull_request:
     paths: *made-with
   workflow_call:
@@ -61,6 +63,7 @@ jobs:
       - run: bin/devbin image
       - run: test/release.zsh 4655 orac:latest
       - run: test/docker.zsh 4655 orac:latest
+      - run: test/way-back.zsh 4655 orac:latest
       - if: runner.arch == 'X64'
         run: test/home-assistant-os/try.zsh orac:latest
       - if: inputs.keep

@@ -71,9 +71,11 @@ test/release.zsh 4655 orac:latest
 
 The first command makes the image `orac:latest`, for a processor like yours. It needs Docker or Podman, and on a Mac also bash 5 from Homebrew. The second one tests it: it starts the image on port 4655, opens the page of the made-up house, and stops the image again. It needs zsh.
 
+A person can go back to the release before, so that one has to read each file that the new Orac writes. `test/way-back.zsh 4655 orac:latest` tries that.
+
 The words that a person reads in Home Assistant are in `packaging/app`. From these and from `CHANGELOG.md`, `bin/devbin app` makes `dist/app`, the folder that Home Assistant OS reads.
 
-GitHub goes further for each pull request that changes the image. It starts Orac with the lines from [docs/docker.md](docs/docker.md), and a real Home Assistant OS installs it, updates it, and goes back. You can do the first on a Linux computer with Docker, with `test/docker.zsh 4655 orac:latest`. The second one needs a Linux computer with an Intel or AMD processor and QEMU:
+For each pull request that changes the image, GitHub runs these tests and goes further. It starts Orac with the lines from [docs/docker.md](docs/docker.md), and a real Home Assistant OS installs it, updates it, and goes back. You can do the first on a Linux computer with Docker, with `test/docker.zsh 4655 orac:latest`. The second one needs a Linux computer with an Intel or AMD processor and QEMU:
 
 ```bash
 test/home-assistant-os/machine.zsh start
