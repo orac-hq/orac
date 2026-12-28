@@ -11,37 +11,14 @@
 // page waits there too, and the push of the person is not lost.
 //
 // A browser without the Navigation API, eg Safari before 26.2, loads at once, as before.
-import {goOn} from "./inside"
-import {houseAnswers, wait} from "./link"
+import {houseAnswers, somebodyAnswers, wait} from "./link"
 import {inApp, tell} from "./native_app"
-
-// Home Assistant says 401 without a session, and 502 while Orac starts. Something in front of a house can say 503 or 504.
-const NO_SESSION = 401
-const NOBODY = [NO_SESSION, 502, 503, 504]
-
-const ANSWER_IN = 2_000
 
 // Most answers come at once, and then the page says nothing. LiveView waits as long before the page says that it lost the link.
 const SAYS_IN = 500
 
-// Any small file will do. It changes nothing, and it comes the same way as a page.
-const file = document.querySelector("link[rel=icon]").href
-
 // Inside Home Assistant, the pages of the other apps have the same start, and only the rest of the path is their own.
 const orac = new URL(".", new URL(document.querySelector("meta[name='live']").content, location)).href
-
-// Where something in front of the house wants a person to sign in, it sends each request to another page. That is an answer too,
-// and only a full load shows that page.
-const somebodyAnswers = async () => {
-  try {
-    const asked = {cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(ANSWER_IN)}
-    const {status} = await fetch(file, asked)
-    if (status === NO_SESSION) goOn()
-    return !NOBODY.includes(status)
-  } catch {
-    return false
-  }
-}
 
 // The cookies go only to this house (link.js). The app asks for that too, but without them, so it does not notice when the
 // connections of the page have died in a sleep. The page would then take a dead one, and nothing would come.

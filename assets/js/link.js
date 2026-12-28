@@ -1,5 +1,6 @@
 // The websocket between a page and the app.
-import {goOn} from "./inside"
+import {endsIn} from "./ends_in"
+import {goOn, inHomeAssistant} from "./inside"
 import {sayFromTheStart} from "./lost"
 import {house, inApp} from "./native_app"
 
@@ -77,7 +78,7 @@ class Link extends WebSocket {
 const ANSWER_IN = 2_000
 
 export const houseAnswers = async () => {
-  const signal = AbortSignal.timeout(ANSWER_IN)
+  const signal = endsIn(ANSWER_IN)
   try {
     const answer = await fetch("/app/house", {headers: {"x-orac-app": "1"}, credentials: "omit", cache: "no-store", signal})
     return (await answer.json()).id === house.id
@@ -86,10 +87,48 @@ export const houseAnswers = async () => {
   }
 }
 
+// Home Assistant says 401 without a session, and 502 while Orac starts. Something in front of a house can say 503 or 504.
+const NO_SESSION = 401
+const NOBODY = [502, 503, 504]
+
+// Any small file will do. It changes nothing, and it comes the same way as a page.
+const file = document.querySelector("link[rel=icon]").href
+
+// Where something in front of the house wants a person to sign in, it sends each request to another page. That is an answer too,
+// and only a full load shows that page. Without cookies, a 401 is an answer too: it does not say that the session is over.
+export const somebodyAnswers = async ({cookies = true, within = ANSWER_IN} = {}) => {
+  const credentials = cookies ? "same-origin" : "omit"
+  try {
+    const asked = {credentials, cache: "no-store", redirect: "manual", signal: endsIn(within)}
+    const {status} = await fetch(file, asked)
+    const sessionIsOver = cookies && status === NO_SESSION
+    if (sessionIsOver) goOn()
+    return !sessionIsOver && !NOBODY.includes(status)
+  } catch {
+    return false
+  }
+}
+
+// After a sleep of a phone, the connections of a page can be dead without a sign. A question with cookies would take one after
+// the other. Without cookies there is at most one that it can take, from the load of app.webmanifest. So the first question
+// waits only a moment, and the next one gets a new connection.
+const MOMENT = 300
+
+// When a link has failed, a browser holds back the next one to that address: Chrome for up to 5 seconds, and Firefox longer each
+// time, up to a minute. A page would then come back long after Orac. A question that nobody answers does not count for that. So
+// after a link that failed, the page asks first, and it opens a new one only when somebody answers. The first try asks nobody,
+// because the house is mostly there, eg after a sleep.
+//
+// In the sidebar of Home Assistant, no link fails while Orac is away.
+const canOpen = async () => {
+  if (inApp) return houseAnswers()
+  return inHomeAssistant || tries < 2 || somebodyAnswers({cookies: false, within: tries > 2 ? ANSWER_IN : MOMENT})
+}
+
 // For Phoenix, the link is there from the question on (connection.js).
 class AskedLink {
   constructor(...way) {
-    houseAnswers().then(yes => {
+    canOpen().then(yes => {
       if (this.ended) return
       if (yes) this.open(way)
       else {
@@ -123,4 +162,4 @@ class AskedLink {
   }
 }
 
-export default inApp ? AskedLink : Link
+export default AskedLink

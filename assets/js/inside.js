@@ -7,7 +7,9 @@
 //
 // While nobody sees the page, it says nothing. That page would do nothing for it, and when a person looks again, it hears so
 // from the browser.
-const frame = document.documentElement.classList.contains("in-home-assistant") ? window.frameElement : null
+export const inHomeAssistant = document.documentElement.classList.contains("in-home-assistant")
+
+const frame = inHomeAssistant ? window.frameElement : null
 
 export const goOn = () => {
   if (!document.hidden) frame?.ownerDocument.dispatchEvent(new Event("resume"))
