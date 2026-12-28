@@ -136,7 +136,7 @@ All of this is YAML, so other programs can read it too. A panel (`.orac`) is the
 | ----------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `type`      | a word or a name                     | What the thing is for a person.                                                                                                       |
 | `entity`    | an entity ID, or several with commas | The thing in Home Assistant. A chandelier with five bulbs names all five, with commas.                                                |
-| `hub`       | the entity ID of a hub               | The hub that reaches the thing. Beside an `entity`, the hub is the second way, if the first one fails.                                |
+| `hub`       | the entity ID of a hub               | The hub that reaches the thing. Beside an `entity`, the hub gets On, Off and Power, and each other key only if the first way fails.   |
 | `hub name`  | a word or a name                     | The hub's name for the thing.                                                                                                         |
 | `name`      | a word or a name                     | Another name than the one in Home Assistant.                                                                                          |
 | `rename`    | lines below it, eg `HDMI 1: TV Box`  | The name that a person uses for a key or an input. The old name still works in the files.                                             |
@@ -264,16 +264,16 @@ Orac writes no such file by itself. So when you delete it, the camera is no long
 
 <!-- from the code: lines of an activity -->
 
-| Line         | What you write                 | What it says                                                                                                                                      |
-| ------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`       | a word or a name               | Its name on the page.                                                                                                                             |
-| `hub`        | the entity ID of a hub         | The hub that knows the steps of this activity.                                                                                                    |
-| `hub name`   | a word or a name               | The hub's name for the activity.                                                                                                                  |
-| `remote`     | a word or a name               | The device that gets the keys of the remote.                                                                                                      |
-| `input`      | a word or a name               | With a hub: the input of the TV that this activity needs. It counts before the `input` of the player. Orac sends it to a TV that missed the hub.  |
-| `start`      | a list below it, eg `- tv: On` | The steps that start it, in their order. Each is a device and a key of it. A light, a plug and a group have `On` and `Off`, and a room has `Off`. |
-| `stop`       | a list below it, eg `- tv: On` | The steps that end it, in the same way, but with no room there.                                                                                   |
-| `before off` | a word or a name               | The key that goes out some seconds before the hub turns this activity off.                                                                        |
+| Line         | What you write                 | What it says                                                                                                                                                                          |
+| ------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`       | a word or a name               | Its name on the page.                                                                                                                                                                 |
+| `hub`        | the entity ID of a hub         | The hub that knows the steps of this activity.                                                                                                                                        |
+| `hub name`   | a word or a name               | The hub's name for the activity.                                                                                                                                                      |
+| `remote`     | a word or a name               | The device that gets the keys of the remote.                                                                                                                                          |
+| `input`      | a word or a name               | With a hub: the input of the TV that this activity needs. It counts before the `input` of the player. Orac sends it to a TV that missed the hub, if the file of the TV has `seen by`. |
+| `start`      | a list below it, eg `- tv: On` | The steps that start it, in their order. Each is a device and a key of it. A light, a plug and a group have `On` and `Off`, and a room has `Off`.                                     |
+| `stop`       | a list below it, eg `- tv: On` | The steps that end it, in the same way, but with no room there.                                                                                                                       |
+| `before off` | a word or a name               | The key that goes out some seconds before the hub turns this activity off.                                                                                                            |
 
 <!-- end -->
 
@@ -385,11 +385,11 @@ If a thing does not answer, the rest goes on. The tile has a tick while everythi
 
 <!-- from the code: lines of a room -->
 
-| Line   | What you write   | What it says                                                                         |
-| ------ | ---------------- | ------------------------------------------------------------------------------------ |
-| `area` | a word or a name | The area in Home Assistant, if the folder has another name.                          |
-| `name` | a word or a name | Another name than the one in Home Assistant.                                         |
-| `show` | `yes` or `no`    | With `no`, Orac shows the room and its things nowhere, and Claude does not see them. |
+| Line   | What you write   | What it says                                                                                 |
+| ------ | ---------------- | -------------------------------------------------------------------------------------------- |
+| `area` | a word or a name | The area in Home Assistant, if the folder has another name.                                  |
+| `name` | a word or a name | Another name than the one in Home Assistant.                                                 |
+| `show` | `yes` or `no`    | With `no`, the room and its things are only on the page Files, and Claude does not see them. |
 
 <!-- end -->
 

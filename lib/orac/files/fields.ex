@@ -29,7 +29,7 @@ defmodule Orac.Files.Fields do
     {:entity, "entity", :entities,
      "The thing in Home Assistant. A chandelier with five bulbs names all five, with commas."},
     {:hub, "hub", :remote,
-     "The hub that reaches the thing. Beside an `entity`, the hub is the second way, if the first one fails."},
+     "The hub that reaches the thing. Beside an `entity`, the hub gets On, Off and Power, and each other key only if the first way fails."},
     {:hub_name, "hub name", :text, "The hub's name for the thing."},
     {:name, "name", :text, "Another name than the one in Home Assistant."},
     {:rename, "rename", :pairs,
@@ -83,7 +83,7 @@ defmodule Orac.Files.Fields do
     {:hub_name, "hub name", :text, "The hub's name for the activity."},
     {:remote, "remote", :text, "The device that gets the keys of the remote."},
     {:input, "input", :text,
-     "With a hub: the input of the TV that this activity needs. It counts before the `input` of the player. Orac sends it to a TV that missed the hub."},
+     "With a hub: the input of the TV that this activity needs. It counts before the `input` of the player. Orac sends it to a TV that missed the hub, if the file of the TV has `seen by`."},
     {:start, "start", :steps,
      "The steps that start it, in their order. Each is a device and a key of it. A light, a plug and a group have `On` and `Off`, and a room has `Off`."},
     {:stop, "stop", :steps, "The steps that end it, in the same way, but with no room there."},
@@ -95,7 +95,7 @@ defmodule Orac.Files.Fields do
     {:area, "area", :text, "The area in Home Assistant, if the folder has another name."},
     {:name, "name", :text, "Another name than the one in Home Assistant."},
     {:show, "show", :yes_or_no,
-     "With `no`, Orac shows the room and its things nowhere, and Claude does not see them."}
+     "With `no`, the room and its things are only on the page Files, and Claude does not see them."}
   ]
 
   @location [
