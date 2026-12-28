@@ -67,6 +67,12 @@ defmodule Orac.Voice.SiriTest do
                {:trouble, "Orac could not answer that."}
     end
 
+    test "success: words with a dash behind them are an answer", context do
+      words = "I can't start a timer here, but Siri can set one for you."
+      came = through_siri(context, {:words, "Set a pasta timer"}, [words <> "\n\n-"])
+      assert came.hears == {:says, words}
+    end
+
     test "success: no wake word of another voice assistant is in the answer", context do
       came = through_siri(context, {:words, "What wakes your puck?"}, ["Say hey Jarvis to it."])
       assert came.hears == {:says, "Say Jarvis to it."}

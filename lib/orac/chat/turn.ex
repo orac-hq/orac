@@ -180,7 +180,7 @@ defmodule Orac.Chat.Turn do
       |> Call.until_then(until(turn))
 
     written? = written_call?(content)
-    text = if written?, do: "", else: text(content, turn.person)
+    text = if written?, do: "", else: text(content, turn)
     owes? = turn.owes? and text == ""
 
     # An early call often says that there is more to answer, and means the next call. So only the word of the last one counts.
@@ -379,7 +379,7 @@ defmodule Orac.Chat.Turn do
   """
   @spec not_sent_back(t()) :: t()
   def not_sent_back(turn) do
-    text = text(turn.content, turn.person)
+    text = text(turn.content, turn)
     sees? = Enum.any?(turn.did, fn {_call, outcome} -> not Aloud.knows?(outcome) end)
     %{turn | text: text, note: [], sent_back?: false, goes_on?: sees?}
   end
@@ -424,9 +424,11 @@ defmodule Orac.Chat.Turn do
   defp for_these_times(%{act: :timer} = call, _times), do: put_in(call.timer.do, :list)
 
   # A dash alone is no word. With that, Claude says that nobody spoke to it. The smaller Claude, which answers a voice, sometimes
-  # writes the reason beside the dash. Nobody must hear that one.
-  defp text(content, {medium, _room_id}) do
+  # writes the reason beside the dash. Nobody must hear that one. But Siri hears no film: a person has spoken to it, so the words in front
+  # of such a dash are their answer.
+  defp text(content, %{person: {medium, _room_id}, siri?: siri?}) do
     text = for %{"type" => "text", "text" => text} <- content, into: "", do: text
+    text = if siri?, do: String.replace(text, ~r/\n\s*[-–—]\s*\z/u, ""), else: text
 
     if text =~ ~r/[\p{L}\p{N}]/u and not (medium == :voice and dash?(text)),
       do: String.trim(text),
@@ -683,7 +685,7 @@ defmodule Orac.Chat.Turn do
   @doc "Takes in the last answer of the turn. It can have nothing in it to keep."
   @spec finish(t(), [map()]) :: t()
   def finish(turn, content) do
-    turn = %{turn | text: text(content, turn.person)}
+    turn = %{turn | text: text(content, turn)}
 
     case answer(content) do
       %{content: []} -> turn
