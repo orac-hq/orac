@@ -6,7 +6,7 @@ You can change them on [Orac's page `Files`](#the-page-files), or with any text 
 
 ## What Orac does with them today
 
-Orac reads all these files, and it says what is wrong in one. It runs the lights, the plugs, the TVs, the players and the speakers, groups of them, and the activities of each room and of the whole house. Its app also shows the cameras. One line does nothing yet: `home assistant` in the file of the house.
+Orac reads all these files, and it says what is wrong in one. It runs the lights, the plugs and groups of these, the TVs, the players and the speakers, and the activities of each room and of the whole house. Its app also shows the cameras.
 
 ## The page `Files`
 
@@ -14,11 +14,11 @@ Push the cog on the page `Rooms`, and then `Files`. In the made-up house, everyb
 
 Each thing has a tile, by its room. Push it, change the text of its file, and push `Save`. A push on the name of a room opens the page of the room. If the room has a panel or a `.room` file of its own, that page has its text.
 
-While you write, you see what the text makes, eg the remote of a TV. It is below the text on a phone, and beside it on a larger screen. You cannot push its keys. A message about a wrong line comes before you save, too.
+You see what the text makes, eg the remote of a TV. On a larger screen, it is beside the text. On a phone, it is below the text when the keyboard is away and there is room for it. You cannot push its keys. A message about a wrong line comes before you save, too.
 
 - **A mistake** is at the top of the page. Push it, and its file opens at that line. The cog has a red mark until no file has a mistake any more.
 - **`Fix it`** comes with a message when Orac knows the right line. It writes that line into the text, and you push `Save`.
-- **A darker tile** is a thing that no other page shows. Open it, and push `Show it` and then `Save`. If it has no `Show it`, look at the page of its room: a whole room can be hidden too. If that page has none either, a line is wrong or missing.
+- **A darker tile** is a thing that no other page shows. Open it, and push `Show it` and then `Save`. If it has no `Show it`, look at the page of its room: a whole room can be hidden too. If that page has none either, a line is wrong or missing, or Orac does not use the thing yet, eg a blind.
 - **`Delete`** takes the file away. If the thing has an area in Home Assistant, Orac then makes a new file, and you can start again.
 - **`Where is Reading Lamp?`** is at the end of the page when the file and Home Assistant have that lamp in two rooms. Push the right room, and both have it there.
 
@@ -81,7 +81,7 @@ entity: light.living_room_lamp
 ```
 
 - **The folder** is the one of its area, eg `living-room`. Each area gets a folder, also one with nothing in it.
-- **The name** is the one in Home Assistant, without the room in front. So `Living Room Lamp` gets the file `lamp.device`, and a second one gets `lamp-2.device`. Only `Living Room Lights` keeps all of its name, because each room has a group `Lights` from Orac.
+- **The name** is the one in Home Assistant, without the room in front. So `Living Room Lamp` gets the file `lamp.device`, and a second one gets `lamp-2.device`. `Living Room Lights` keeps all of its name, because each room has a group `Lights` from Orac.
 - **The type** comes from Home Assistant too, eg `apple-tv`. For a plug or a switch, Orac asks an administrator, and writes [the answer](#a-plug-or-a-switch) into the file. For all plugs of one make, [a type of your own](#all-plugs-of-one-make) can say it, and then nobody is asked.
 - **What you hide** with the answer `Hide it` has its file in the folder `anywhere`, with the line `show: no`. Push `Delete` on the page of that file, and Orac asks about the thing again.
 
@@ -93,6 +93,7 @@ These get none either, but you can write one:
 - a switch of a program, eg of AdGuard Home, or `Permit join` of Zigbee2MQTT
 - the speaker of a voice device, eg of a Home Assistant Voice Preview Edition, because `louder` is for your TV or your other speakers
 - a PlayStation, because Home Assistant can send it no key
+- a service with no area, eg one that plays music
 - [a camera](#a-camera)
 
 A Harmony Hub gets none either. You write the files of its devices and of its activities yourself, with the lines `hub` and `hub name`. [A house with a Harmony Hub](harmony-hub.md) shows how.
@@ -199,7 +200,7 @@ Orac asks before it turns off a plug whose file has no `type`. If the file of yo
 
 A push on a group with the freezer in it leaves the freezer alone. The question comes only when a push does something, so nobody has to answer for a freezer that is off already.
 
-`ask` can also name another key, eg `ask: On` for a kettle, or `ask: Record` for a TV box. The card then says `Turn on Kettle?` or `TV Box: Record?`. With `ask: Power`, both `On` and `Off` ask. With `ask: On`, a light asks before `Brighter` and each colour too, when that key turns it on. The card comes for these two as well:
+`ask` can also name another key, eg `ask: On` for a kettle, or `ask: Record` for a TV box. The card then says `Turn on Kettle?` or `TV Box: Record?`. With `ask: On, Off`, both ask. With `ask: On`, a light asks before `Brighter` and each colour too, when that key turns it on. The card comes for these two as well:
 
 - **The `Off` of a room,** when it turns off a thing with `ask: Off`.
 - **An activity,** when one of its steps is such a key. Orac does not see the steps that are in a hub, so it does not ask for those.
@@ -219,11 +220,11 @@ Write `off after: 90 minutes` for an electric blanket, or `off after: 1 hour` fo
 
 So do not leave a heater alone because it has this line. It helps when you forget one. It protects nobody. And read the manual of a heater first: it can forbid a timer or a smart plug.
 
-Somebody has to be there when a message or a voice turns on such a thing, because Claude can be wrong. With `ask: On`, Orac asks first each time, eg `Turn on Fan Heater?`. A group never turns such a thing on, but its Off turns the thing off.
+Somebody has to be there when a message or a voice turns on such a thing, because Claude can be wrong. With `ask: On`, Orac asks first each time, eg `Turn on Fan Heater?`. A group then never turns the thing on, but its Off turns it off. Without that line, a group turns the thing on too.
 
 ### Several things with one push
 
-A group turns several things on or off with one push. On the page `Files`, push the name of their room, and then `New group`. The text names the lamps and the plugs of the room, but nothing that asks before it goes off, eg a freezer. Give the group a name, and take out what you do not want. A group with the name `Evening Lights` is then the file `config/home/living-room/evening-lights.device`:
+A group turns several things on or off with one push. On the page `Files`, push the name of their room, and then `New group`. The text names the lamps and the plugs of the room, but nothing that asks before it goes on or off, eg a freezer, and nothing that goes off after a time, eg a blanket. Give the group a name, and take out what you do not want. A group with the name `Evening Lights` is then the file `config/home/living-room/evening-lights.device`:
 
 ```yaml
 type: group
@@ -304,9 +305,9 @@ stop:
   - apple-tv: Off
 ```
 
-With no line `name`, an activity has the name of its file, eg `Film Night` for `film-night.activity`. Its volume keys follow the line `sound` of the TV, also while a player has the other keys.
+With no line `name` and no `hub name`, an activity has the name of its file, eg `Film Night` for `film-night.activity`. Its volume keys follow the line `sound` of the TV, also while a player has the other keys.
 
-A player with an entity of its own needs no file for this, because Orac makes the activity by itself. A TV brings one too, eg `Watch TV`, in a room with no player and no hub. Beside a player, it does so when Orac has arrows and OK for the TV, and Home Assistant can turn it on. [The help of the app](../packaging/app/DOCS.md#help) says which TVs need an automation for that. A Philips TV brings none beside a player. A file with the same name takes the place of such an activity, eg `watch-apple-tv.activity` for the player in `apple-tv.device`.
+A player with an entity of its own and no line `hub` needs no file for this, because Orac makes the activity by itself. A TV brings one too, eg `Watch TV`, in a room with no player and no hub. Beside a player, it does so when Orac has arrows and OK for the TV, and Home Assistant can turn it on. [The help of the app](../packaging/app/DOCS.md#help) says which TVs need an automation for that. A Philips TV brings none beside a player. A file with the same name takes the place of such an activity, eg `watch-apple-tv.activity` for the player in `apple-tv.device`.
 
 For a push that goes straight to live TV, write an activity yourself. Push `New activity`, give it the name `Watch TV`, and write this. `samsung-tv` is the name of the TV's file here. An LG TV has the key `TV` too. Beside a player, Orac then makes none of its own for this TV.
 
@@ -317,7 +318,7 @@ start:
   - samsung-tv: TV
 ```
 
-For music, `remote` can also name a speaker of Home Assistant, eg `remote: sonos`. The page `Remote` then has its volume, Play, Pause and Skip. With no hub, such an activity also needs a step below `start`.
+For music, `remote` can also name a speaker of Home Assistant, eg `remote: sonos`. The page `Remote` then has its volume, Play, Pause, Stop and Skip. With no hub, such an activity also needs a step that turns on a TV, a player or a receiver, eg `- tv: On`.
 
 With a receiver, the volume keys belong to it. Write `sound: receiver` into the file of the TV, with the name of its file. If the TV does not turn the receiver on and off by itself, an activity can do that:
 
@@ -334,7 +335,7 @@ stop:
 
 Some receivers wake only when a line in their own settings allows it. Home Assistant names `Auto-Standby` for [Marantz](https://www.home-assistant.io/integrations/denonavr/) and `Network Standby` for [Onkyo](https://www.home-assistant.io/integrations/onkyo/).
 
-Orac also makes the `Off` of the room, when a TV or a player there can go off. A Roku box is awake while it has power, so a room with only a Roku has no `Off`.
+Orac also makes the `Off` of the room, when a TV, a player or the receiver of an activity there can go off. A Roku box is awake while it has power, so a room with only a Roku has no `Off`.
 
 ### Lamps, plugs and rooms in an activity
 
@@ -379,7 +380,7 @@ Its tile stands at the top of the page `Rooms`, and one push does all of it. If 
 
 Your push goes out at once. Orac asks first only when one of its steps asks by itself, eg the `Off` of a freezer. In the chat and by voice, Orac asks before each activity that turns a whole room off, eg `Turn off Living Room and Kitchen?`.
 
-If a thing does not answer, the rest goes on. The tile has a tick while everything is as the steps say.
+These steps start no TV, no player and no speaker. In such an activity, the rest goes on if a thing does not answer, and the tile has a tick while everything is as the steps say.
 
 ## A room: `.room`
 
@@ -419,7 +420,7 @@ A line is a row, and a comma puts two things beside each other. On the page of a
 
 - **A key** goes by the word on it, eg `On` or `HDMI 1`.
 - **A block** is several keys that belong together, eg `Remote`.
-- **In the panel of a room**, a device or an activity goes by its name, eg `Reading Lamp`. The first line is the row of the room on the page `Rooms`. There, what goes on and off stands beside the name of the room, eg a plug, and `Lights` is always the last of these. The row has only what this line names, so write `Lights` too if you want it there. The other lines are the page `Devices` of the room. It begins with the lights, then comes each group with its things, and then the rest in the order of the lines. The remote of the room has the activities of all lines.
+- **In the panel of a room**, a device or an activity goes by its name, eg `Reading Lamp`. The first line is the row of the room on the page `Rooms`. There, what goes on and off stands beside the name of the room, eg a plug, and `Lights` is always the last of these. The row has only what this line names, so write `Lights` too if you want it there. The other lines are the page `Devices` of the room, which also has the devices of the first line. It begins with the lights, then comes each group with its things, and then the rest in the order of the lines. What does not answer comes last. The remote of the room has the activities of all lines.
 - **In `home.orac`**, the first line has what is for the whole house, eg an activity or a group. Below it, the names of the rooms give their order, as in [the one of the made-up house](../priv/made-up-house/home/home.orac). Write the name that you see on the page, or the name of the folder. The other rooms come after them, by name. A room with nothing in it always comes last. A phone or tablet on which somebody has dragged the rooms keeps its own order, until they stand as in this file again.
 - **`...`** is everything that no line names. Without it, the panel of a room shows only what it names, and a new device is on no page. The log names each such device, and its tile on the page `Files` is darker. In `home.orac`, `...` is for the activities and the groups, because the rooms are there in any case. If the first line names one of them and there is no `...`, the others are on no page.
 - **`[PlayStation](HDMI 2)`** gives a key or a device a word of your own.
@@ -509,9 +510,9 @@ When the TV has been on once, Orac knows its names. If one in your files is not 
 - **The room still has it twice.** Write `show: no` into the file of the one with fewer keys.
 - **Something is missing,** because Orac takes it for another thing. Give one of the two a new name in Home Assistant. If that does not help, put a file for the missing one into the folder.
 
-A TV, a player or a box behind a hub has every key that its type can have. One that Home Assistant reaches has only the keys in the file of its type, and as a rule On, Off and the volume. So a `samsung-tv` has one key `HDMI`, and none for each socket. A `tv` has no arrows and no inputs. To add them, write the commands of its integration below `keys` and `inputs`, as in the file of `samsung-tv`.
+A TV, a player or a box behind a hub has every key that its type can have, apart from `HDMI` and `Play or pause`. One that Home Assistant reaches has only the keys in the file of its type, and as a rule On, Off and the volume. So a `samsung-tv` has one key `HDMI`, and none for each socket. A `tv` has no arrows and no inputs. To add them, write the commands of its integration below `keys` and `inputs`, as in the file of `samsung-tv`.
 
-**A device with no remote in Home Assistant,** eg a Chromecast or a Sonos, also has Play, Pause, Stop and Skip. No file needs a line for that. A key is dim while the device does not take it, eg Pause while nothing plays, and a key that it never takes is not there. If you write commands below `keys`, write Play and Pause there too, because Orac then takes them only from your file. A Chromecast has its volume, and no Mute yet.
+**A device with no remote in Home Assistant,** eg a Chromecast or a Sonos, also has Play, Pause, Stop and Skip. No file needs a line for that. A key is dim while the device does not take it, eg Pause while nothing plays, and a key that it never takes is not there. If you write commands below `keys`, write Play, Pause, Stop, Skip back and Skip forward there too, because Orac then takes them only from your file. A Chromecast has its volume, and no Mute yet.
 
 ## A type of your own: a `.device` file in `meta/types/`
 
@@ -561,7 +562,7 @@ A type has `type` when it builds on another one. It has `can` when it builds on 
 
 <!-- end -->
 
-Take these words for the keys of your type. Then a key stands in its place on the page, and a step of an activity can name it. A key with any other word works too, and it comes after them. `picture` is for a camera, and that has no keys.
+Take these words for the keys of your type. Then a key stands in its place on the page, and a step of an activity can name it. A key with any other word works too, and it comes after them. `picture` is for a camera, and that has no keys. Orac does not use a blind, a fan or a heating yet, so a type for one does nothing, also with `position`, `speed` or `temperature`.
 
 ### All plugs of one make
 
@@ -585,8 +586,8 @@ kitchen/samsung-tv.device, line 2: Home Assistant has no media_player.kitchn_tv.
 
 Orac leaves out a wrong line, and the rest of the file works. The whole thing waits only when it needs the line:
 
-- **A device:** `type`, `entity`, `hub`, `hub name`, `ask` and `off after`.
-- **An activity:** `hub` and `hub name`.
-- **A type:** `type`, `can`, `ask` and `off after`.
+- **A device:** `type`, `entity`, `hub`, `hub name`, `ask` and `off after`. A group needs `devices` or `all`.
+- **An activity:** `hub` and `hub name`. It also needs one of `hub`, `start` and `remote`.
+- **A type:** `type`, `can`, `ask` and `off after`. It also waits when a line names something of a house, eg `entity`.
 
 A device waits too when Home Assistant does not have its entity. It comes into its room as soon as Home Assistant has it.

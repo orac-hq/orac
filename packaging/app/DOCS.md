@@ -84,7 +84,7 @@ Each phone and tablet can hide rooms, and have the others in an order of its own
 
 If you can open Home Assistant away from home, you find Orac in its sidebar there too.
 
-On a computer, the keyboard works too. On a remote, the arrows, Enter (`OK`), Escape (`Back`), the space bar (play or pause) and the numbers push the same keys as on the page. `M` is Mute. With `Tab`, you go from key to key on every page, and a light line shows the place. Enter then pushes that key. In Safari, hold `Option` too.
+On a computer, the keyboard works too. On a remote, the arrows, Enter (`OK`), Escape (`Back`), the space bar (play or pause) and the numbers above the letters push the same keys as on the page. `M` is Mute. With `Tab`, you go from key to key on every page, and a light line shows the place. Enter then pushes that key. In Safari, hold `Option` too.
 
 ## Cameras
 
@@ -116,7 +116,7 @@ You need this only for a camera. All else in Orac works on each phone.
 3. Write a name for the phone, eg "Anna's iPhone", and push `Trust a phone`. A code comes.
 4. On the phone, you need Orac's app for this. Read the code with the camera of the phone, and push the link. The app opens and asks. Push `Trust`. The phone then looks at your face, or it asks for your finger or your code. When it asks whether Orac may use Face ID, say yes.
 
-The code works once, for ten minutes. If you do all of this on the phone itself, push `This phone` in the place of step 4. On a tablet, that key is `This tablet`.
+The code works once, for ten minutes. If you do all of this on the phone itself, push `This phone` in place of reading the code. On a tablet, that key is `This tablet`. The rest of step 4 is the same.
 
 **Does the camera say `No usable data found`?** Then Orac's app is not on that phone or tablet, or the app is too old.
 

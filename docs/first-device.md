@@ -1,6 +1,6 @@
 # Your first device
 
-Connect a device to Home Assistant. If it has an area there, it is in Orac too, in the room with that name. If not, Orac asks an administrator where it is. For a plug or a switch, Orac also asks what it is. Most devices need nothing more.
+Connect a light, a plug, a switch, a TV, a player or a speaker to Home Assistant. If it has an area there, it is in Orac too, in the room with that name. If not, Orac asks an administrator where it is. For a plug or a switch, Orac also asks what it is. Most devices need nothing more.
 
 This page gives one lamp another name and another panel. You can do it in [the made-up house](../README.md#try-the-made-up-house) first, because nothing real moves there. [The files of a house](files.md) has every line and every word that you can write.
 
@@ -49,7 +49,7 @@ On, Off
 Brightness
 ```
 
-A line is a row, and a comma puts two things beside each other. On a phone, they can stand below each other. A first row that has only keys stands at the top, beside the name of the lamp.
+A line is a row, and a comma puts two things beside each other. On a phone, they can stand below each other. A first row that has only keys stands at the top, beside the name of the lamp, if eg `Brightness` comes below it.
 
 Write the word that is on a key, eg `Off`. `Brightness`, `Colours` and `Volume` each stand for some keys that belong together.
 

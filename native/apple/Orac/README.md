@@ -39,7 +39,7 @@ In each place, type `Orac` to find the keys. On the Lock Screen and in the Contr
 
 You can push a key on the locked phone. If Orac has to ask first, eg before it turns a freezer off, the app opens with the question. When you are not at home, a key that you push shows that the house does not answer.
 
-On the Lock Screen and in the Control Center, a key is yellow while its thing is on. The phone asks Orac for that only after a push on such a key, and when you leave the app. So a key can show an old state, eg after somebody has pushed the switch on the wall. A yellow key never turns its thing on, and each other key does what the same key does in the app. So one push on the key turns the lights off, also when it does not know yet that they are on.
+On the Lock Screen and in the Control Center, a key is yellow while its thing is on. The phone asks Orac for that only after a push outside the app, also one by Siri, and when you leave the app. So a key can show an old state, eg after somebody has pushed the switch on the wall. The yellow key of a device or a group never turns it on. Each other key does what the same key does in the app, also the yellow one of an activity. So one push on the key turns the lights off, also when it does not know yet that they are on.
 
 ## Cameras
 
@@ -107,13 +107,13 @@ Push Orac's icon in the menu bar. A small panel shows the keys of one room: its 
 
 The icon stays in the menu bar when you close the window. `Quit Orac` ends both. To have Orac there each time that you start your Mac, hold its icon in the Dock, and push `Options` and then `Open at Login`.
 
-The keyboard works as in a browser on a computer. On every page, Tab goes from one key to the next one, a light line shows the place, and Enter then pushes that key. On the page `Files`, all else belongs to the text. On the other pages, the keyboard also does this:
+The keyboard works as in a browser on a computer. On every page, Tab goes from one key to the next one, a light line shows the place, and Enter then pushes that key. On the page `Files`, all else belongs to the text. On a page with a field or with ticks, eg `Trusted phones`, Escape goes back, and the rest belongs to the page. On the other pages, the keyboard also does this:
 
-| Key on the keyboard | What it does                                                                                                     |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| The arrows          | They push the arrows of a remote. On a page without a remote, they move from one key to the next one             |
-| Enter               | It pushes `OK` on a remote. On the other pages, it pushes the key that has the ring                              |
-| Escape              | It pushes `Back` on a remote. It is the no to a question, and it ends the writing in a field. Else, it goes back |
+| Key on the keyboard | What it does                                                                                                                        |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| The arrows          | They push the arrows of a remote. On a page with tiles, they move from one tile to the next one. In the chat, up and down scroll it |
+| Enter               | It pushes `OK` on a remote. On a page with tiles, it pushes the one that has the ring. In the chat, it sends your words             |
+| Escape              | It pushes `Back` on a remote. It is the no to a question, and it ends the writing in a field. Else, it goes back                    |
 
 ## Build it
 
@@ -150,26 +150,30 @@ It runs the same tests, and looks at the code and at the app as TestFlight would
 
 `Tests/SameTests.swift` compares both sides. When one side changes, change the other one too.
 
-| In the pages                                  | In the app                                         |
-| --------------------------------------------- | -------------------------------------------------- |
-| `assets/js/messages.json`                     | `App/Words.swift`                                  |
-| The two lines in `OracWeb.Screens.lost/1`     | `App/Silence.swift`                                |
-| The times before them in `assets/css/app.css` | `App/Pages.swift`                                  |
-| The name of the tile in `OracWeb.LetIn`       | `App/Silence.swift`                                |
-| The types and the states in `OracWeb.AppKeys` | `Shared/Key.swift`                                 |
-| The words on a tile in `OracWeb.Parts`        | `Shared/Key.swift`                                 |
-| `ASK_WAITS` in `assets/js/hands.js`           | `Shared/Push.swift`                                |
-| The name of the app in `OracWeb.AppCameras`   | `App/Pages.swift`                                  |
-| The ports in `config/runtime.exs`             | `Shared/Address.swift`                             |
-| The addresses at home in `OracWeb.AtHome`     | `Shared/Address.swift`                             |
-| The link in `OracWeb.TrustLink`               | `App/TrustLink.swift`                              |
-| `test/support/trust.json`                     | `App/PhoneKey.swift`                               |
-| The colours in `assets/css/app.css`           | `Shared/Colours.xcassets`                          |
-| The size of the text in `assets/css/app.css`  | `App/CameraPlan.swift`                             |
-| The way back in `OracWeb.Screens`             | `App/CameraPlan.swift`                             |
-| The signs in `OracWeb.Parts`                  | `App/Signs.xcassets`                               |
-| `priv/static/images/icon.svg`                 | `App/AppIcon.icon`                                 |
-| `priv/static/fonts`                           | Nothing to change. The build takes them from there |
+| In the pages                                            | In the app                                         |
+| ------------------------------------------------------- | -------------------------------------------------- |
+| `assets/js/messages.json`                               | `App/Words.swift`                                  |
+| The name in `priv/static/app.webmanifest`               | `project.yml`                                      |
+| The two lines in `OracWeb.Screens.lost/1`               | `App/Silence.swift`                                |
+| The times before them in `assets/css/app.css`           | `App/Pages.swift`                                  |
+| The name of the tile in `OracWeb.LetIn`                 | `App/Silence.swift`                                |
+| The types in `OracWeb.AppKeys` and in `priv/types`      | `Shared/Key.swift`                                 |
+| The states in `Orac.House.Tile` and `Orac.House.Device` | `Shared/Key.swift`                                 |
+| The words on a tile in `OracWeb.Parts`                  | `Shared/Key.swift`                                 |
+| `ASK_WAITS` in `assets/js/hands.js`                     | `Shared/Push.swift`                                |
+| `@answers_within` in `OracWeb.AppController`            | `Shared/Door.swift`                                |
+| "Orac could not answer that." in `Orac.Chat.Words`      | `App/Siri.swift`                                   |
+| The name of the app in `OracWeb.AppCameras`             | `App/Pages.swift`                                  |
+| The ports in `config/runtime.exs`                       | `Shared/Address.swift`                             |
+| The addresses at home in `OracWeb.AtHome`               | `Shared/Address.swift`                             |
+| The link in `OracWeb.TrustLink`                         | `App/TrustLink.swift`                              |
+| `test/support/trust.json`                               | `App/PhoneKey.swift`                               |
+| The colours in `assets/css/app.css`                     | `Shared/Colours.xcassets`                          |
+| The size of the text in `assets/css/app.css`            | `App/CameraPlan.swift`                             |
+| The way back in `OracWeb.Screens`                       | `App/CameraPlan.swift`                             |
+| The signs in `OracWeb.Parts`                            | `App/Signs.xcassets`                               |
+| `priv/static/images/icon.svg`                           | `App/AppIcon.icon`                                 |
+| `priv/static/fonts`                                     | Nothing to change. The build takes them from there |
 
 `messages.json` has each word that a page and the app can say to each other. A word that one side does not know does nothing. So an old app works with a new Orac, and a new app with an old one. Never give a word another meaning. Take a new word.
 

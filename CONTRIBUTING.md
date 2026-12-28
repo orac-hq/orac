@@ -26,7 +26,7 @@ mix setup
 mix phx.server
 ```
 
-`mix setup` needs the internet. Then open <http://localhost:4640>. That is the made-up house, and nothing real moves there. A stand-in answers in place of Claude. It knows only a few words, and it costs nothing. The files of this house are in `priv/made-up-house`. Change one in a text editor, and the page changes at once.
+`mix setup` needs the internet. Then open <http://localhost:4640>. That is the made-up house, and nothing real moves there. A stand-in answers in place of Claude. It knows only a few words, and it costs nothing. The files of this house are in `priv/made-up-house`. Change one in a text editor, and the page changes about 2 seconds after you save it.
 
 At first, only your own computer can open the page. This start lets in the phones and tablets on your home network:
 
@@ -44,7 +44,7 @@ Run this before each commit:
 mix precommit
 ```
 
-It compiles Orac, writes the tables of [docs/files.md](docs/files.md) from the code, formats the code, and runs all the tests. They need no device and no account, and they run on macOS and on Linux. GitHub runs the same checks for each pull request.
+It compiles Orac, takes what nobody uses any more out of `mix.lock`, writes the tables of [docs/files.md](docs/files.md) from the code, formats the code, and runs all the tests. They need no device and no account, and they run on macOS and on Linux. GitHub runs the same checks for each pull request.
 
 ## Change the look
 
@@ -75,7 +75,7 @@ A person can go back to the release before, so that one has to read each file th
 
 The words that a person reads in Home Assistant are in `packaging/app`. From these and from `CHANGELOG.md`, `bin/devbin app` makes `dist/app`, the folder that Home Assistant OS reads.
 
-For each pull request that changes the image, GitHub runs these tests and goes further. It starts Orac with the lines from [docs/docker.md](docs/docker.md), and a real Home Assistant OS installs it, updates it, and goes back. You can do the first on a Linux computer with Docker, with `test/docker.zsh 4655 orac:latest`. The second one needs a Linux computer with an Intel or AMD processor and QEMU:
+For each pull request that changes the image, GitHub runs these tests and goes further. It starts Orac with the lines from [docs/docker.md](docs/docker.md), and a real Home Assistant OS installs it, updates it, and goes back. You can do the first on a Linux computer with Docker, with `test/docker.zsh 4655 orac:latest`. The second one needs a Linux computer with an Intel or AMD processor, and the programs that the top of `test/home-assistant-os/machine.zsh` names:
 
 ```bash
 test/home-assistant-os/machine.zsh start
@@ -96,7 +96,7 @@ If something stops it, put that right, and run the same command again. It goes o
 
 ### Send the app to TestFlight
 
-The app for the iPhone and the iPad goes to Apple with a command of its own. You need Xcode, with your login in its settings, and XcodeGen (`brew install xcodegen`). Say once which team signs:
+The app for the iPhone and the iPad goes to Apple with a command of its own. You need Xcode, with your login in its settings, and XcodeGen and bash 5 (`brew install xcodegen bash`). Say once which team signs:
 
 ```bash
 git config orac.appleTeam <its ten letters and digits>
@@ -120,7 +120,7 @@ This start takes your own Home Assistant in place of the made-up house. So each 
 HOME_ASSISTANT=http://homeassistant.local:8123 mix phx.server
 ```
 
-Write the address there that your browser shows for Home Assistant. That of a new Home Assistant OS has no `:8123`. Open <http://localhost:4640>, and push `Sign in with Home Assistant`. Orac then writes a small file for each TV, player, light and plug that has an area there. The log names the folder with these files.
+Write the address there that your browser shows for Home Assistant. That of a new Home Assistant OS has no `:8123`. Open <http://localhost:4640>, and push `Sign in with Home Assistant`. Orac then writes a small file for each TV, player, speaker, light, plug and switch that has an area there. The log names the folder with these files.
 
 ## Add a type for your TV or your player
 
@@ -146,7 +146,7 @@ This is how you make a type, or put one right. For that, Orac runs [with your ow
    - **The first line** says what it is, with a full stop. This sentence goes into the table.
    - **`type`** is the type that yours builds on: `tv`, `player`, or `tv-box` for a box with channels.
    - **`fits`** is the last part of the address of the integration's page in Home Assistant. A new device from there then gets your type by itself.
-   - **`keys`** has a line for each key: [the word on Orac's page](docs/files.md#a-type-of-your-own-a-device-file-in-metatypes), and then the command. The page of the integration has the commands, eg [the one for Philips](https://www.home-assistant.io/integrations/philips_js/#remote). The arrows, `OK` and `Back` have to be there. Write Play and Pause too, because a device with commands of its own gets these two only from its file.
+   - **`keys`** has a line for each key: [the word on Orac's page](docs/files.md#a-type-of-your-own-a-device-file-in-metatypes), and then the command. The page of the integration has the commands, eg [the one for Philips](https://www.home-assistant.io/integrations/philips_js/#remote). The arrows, `OK` and `Back` have to be there. Write Play, Pause, Stop, Skip back and Skip forward too, because a device with commands of its own gets these only from its file.
 
 2. Leave out a command that you do not know, and one that starts the device again or changes how it is set up. Leave out On, Off and Power too, because Orac turns the device on and off through Home Assistant.
 3. Find the file that has the entity of your device, eg `media_player.living_room`. Write the name of your type into it, eg `type: acme-tv`. Push each key once, and take out what does nothing. If the device has no volume of its own, write `without: Volume`.
@@ -159,7 +159,7 @@ This is how you make a type, or put one right. For that, Orac runs [with your ow
 - **One subject.** Send two pull requests for two subjects.
 - **A test** that fails without your change. Only a new type needs none.
 - **No real home.** Use the made-up house in the code, the tests, the pictures and the messages. Leave out your own rooms, addresses and secrets.
-- **No Python.** Orac is written in Elixir, with some JavaScript for the page.
+- **No Python.** Orac is written in Elixir, with some JavaScript for the page, Swift for the app, and a little Rust for the one file.
 - **No new package without a good reason.** Its licence must allow Orac to stay under MIT.
 - **Few words on the page.** Leave out each word and each icon that a person can do without.
 - **A commit message** that says what changes for a person, and why.

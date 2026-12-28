@@ -179,6 +179,6 @@ Orac can say "Orac itself is not signed in as an administrator of Home Assistant
 - **They become an administrator:** you do that in Home Assistant, under `Settings` and `People`.
 - **You sign in for Orac:** first, they open their own profile in Home Assistant, and then `Security`. Under `Refresh tokens`, they delete the one with Orac's address. Orac's page then asks for a new sign-in, and that is yours.
 
-On Fedora, and on other systems with SELinux, Orac can stop at each start with `could not write to file /data/signing_key.new: permission denied`. Then put `:z` at the end of the line under `volumes`, eg `/PATH_TO_YOUR_CONFIG/orac:/data:z`, and run `docker compose up --detach orac` again.
+On Fedora, and on other systems with SELinux, Orac can stop at each start with `could not write to file "/data/signing_key.new": permission denied`. Then put `:z` at the end of the line under `volumes`, eg `/PATH_TO_YOUR_CONFIG/orac:/data:z`, and run `docker compose up --detach orac` again.
 
 [The help of the app](../packaging/app/DOCS.md#help) says what to do when something is not answering, or when a TV does not go on. It also says how to open an issue, and what to leave out of it.

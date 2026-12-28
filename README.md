@@ -15,13 +15,13 @@ Orac runs TVs, players, speakers, lights and plugs. So far, it runs no heating, 
 
 Orac reaches a device through Home Assistant, also one behind a Harmony Hub.
 
-| Device                                                                                                           | What it has in Orac                                                   |
-| ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Apple TV, Roku, and what is behind a Harmony Hub                                                                 | A whole remote                                                        |
-| Android TV, Google TV, Fire TV, Xbox, and a TV from LG, Panasonic, Philips, Samsung or Sony, or with Roku inside | A whole remote (not tried yet)                                        |
-| Every other TV or player in Home Assistant, eg a TV from Vizio or a Chromecast                                   | On, Off and the volume, and also Play, Pause and Skip (not tried yet) |
-| A speaker in Home Assistant, eg a Sonos                                                                          | The volume and Mute, and also Play, Pause and Skip (not tried yet)    |
-| A receiver or a radio in Home Assistant, eg one from Denon                                                       | The same as a speaker, and also On and Off (not tried yet)            |
+| Device                                                                                                                              | What it has in Orac                                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Apple TV HD or 4K, Roku, and what is behind a Harmony Hub                                                                           | A whole remote                                                              |
+| An older Apple TV, Android TV, Google TV, Fire TV, Xbox, and a TV from LG, Panasonic, Philips, Samsung or Sony, or with Roku inside | A whole remote (not tried yet)                                              |
+| Every other TV or player in Home Assistant, eg a TV from Vizio or a Chromecast, but no PlayStation                                  | On, Off and the volume, and also Play, Pause, Stop and Skip (not tried yet) |
+| A speaker in Home Assistant, eg a Sonos                                                                                             | The volume and Mute, and also Play, Pause, Stop and Skip (not tried yet)    |
+| A receiver or a radio in Home Assistant, eg one from Denon                                                                          | The same as a speaker, and also On and Off (not tried yet)                  |
 
 "Not tried yet" means that nobody has pushed these keys at a real device. If you have one, [you can help](CONTRIBUTING.md#add-a-type-for-your-tv-or-your-player).
 
@@ -69,7 +69,7 @@ Each device has a small text file, and one line in it changes a name, a key or a
 
 ## Check who made it
 
-You do not need this to use Orac. GitHub builds Orac from the files on this page, and signs what it has built. With [GitHub's command line](https://cli.github.com), you can check that yours has this signature:
+You do not need this to use Orac. GitHub builds Orac from the files on this page, and signs what it has built. With [GitHub's command line](https://cli.github.com), you can check that the newest Orac has this signature. For yours, write its version in place of `latest`, eg `0.1.2`:
 
 ```bash
 gh attestation verify oci://ghcr.io/orac-hq/orac:latest -R orac-hq/orac

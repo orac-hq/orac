@@ -35,7 +35,7 @@ Say what you want in your own words. You do not have to say "Orac" first. If you
 
 Orac does most commands at once, and says so in one short line, eg "Reading Lamp on." or "Added milk to the list." After `louder` or `pause`, it says nothing. A question, eg "What time is it?", gets an answer of one or two sentences. You can say a command and a question in one sentence.
 
-When you turn a room off, eg with "Turn off the kitchen.", its TV and its players go off. The lamps and the plugs there stay as they are, also the one of a freezer.
+When you turn a room off, eg with "Turn off the living room.", its TV and its players go off. The lamps and the plugs there stay as they are, also the one of a freezer. In a room with no TV and no player that can go off, the lamps go off.
 
 If Orac does not know the answer, it asks "Would you like me to search for an answer?" With a `yes`, it searches the web, and it says where the answer is from. If you say "Search for …" or "Look up …", it begins at once. To hear the answer again, say "What did you say?" right after it.
 
@@ -60,7 +60,7 @@ A change counts only for the days that you name. After "Change my alarm to nine 
 
 **Do you want to sleep a little longer?** The wake word ends the ring, but the device does not listen then. So say the wake word once more, and then "Snooze." or "Ten more minutes." Right after a ring, "Not yet." or "I'm so tired." work too, and so does a new time, eg "Make it half past seven." or "I don't have to be up until eight." That time is only for the same day, so an alarm that repeats stays as it is. Orac answers eg "It rings again in nine minutes." or "Alarm set for half past seven this morning." With no such answer, it does not ring again.
 
-**An alarm rings without the internet too,** and with Whisper, "Snooze." also works then. An alarm stays when Home Assistant starts again. But at its time, Orac, Home Assistant and the voice device have to run. If one of them is away then, the alarm rings as soon as all are back, up to an hour late. Until then, you can still cancel it. After that hour, it does not ring any more. Orac then tells you why, once, before its next answer in that room.
+**An alarm rings without the internet too,** and with Whisper, "Snooze." also works then. An alarm stays when Home Assistant starts again. But at its time, Orac, Home Assistant and the voice device have to run. If one of them is away then, the alarm rings as soon as all are back, up to an hour late. Until then, you can still cancel it. After that hour, it does not ring any more. Orac then tells you why, once, before its next answer in that room. While the voice device there is still away, you hear it in any room.
 
 **For a flight or an exam, set the alarm of your phone too.** When the sound of the voice device is off, Orac turns it on for the ring, and it stays on. A low volume stays as it is. When you change the time zone in Home Assistant, restart Orac. With Docker, write the new one behind `TZ` in `compose.yaml` first, and then run `docker compose up --detach orac`. Alarms are new, and nobody has tried one with a real voice device yet.
 

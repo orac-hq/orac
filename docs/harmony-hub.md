@@ -56,7 +56,7 @@ hub name: Sony TV
 sound: receiver
 ```
 
-These are the words for `type`:
+These words for `type` are enough here:
 
 - `tv` is a TV.
 - `tv-box` is a box with channels.
@@ -105,7 +105,7 @@ inputs:
 
 Below `keys` and `inputs`, the word on Orac's page comes first. The name that the hub has for it comes second.
 
-**Does the hub have only `PowerToggle` for your TV?** Then write `without: On, Off`. Never write `Off: PowerToggle`. Orac sends the `Off` of a TV twice, so the TV would come on again.
+**Does the hub have only `PowerToggle` for your TV?** Then write `without: On, Off`. Never write `Off: PowerToggle`. The hub turns the TV off, and then Orac sends its `Off` too, so the TV would come on again.
 
 ## 6. Add the hub to a file that is there
 
@@ -118,11 +118,11 @@ hub: remote.living_room
 hub name: Apple TV
 ```
 
-Its keys go to the Apple TV itself, and through the hub if that does not work. Without the two lines, Orac makes an activity of its own for it, `Watch Apple TV`. That one cannot turn on a TV that only the hub reaches.
+Its `On` and its `Off` go through the hub. Each other key goes to the Apple TV itself, and through the hub if that does not work. Without the two lines, Orac makes an activity of its own for it, `Watch Apple TV`. That one starts no activity of the hub, so eg the receiver can stay off.
 
 ## If something is wrong
 
-- **The TV stayed dark, or it stayed on:** push the same tile once more. Orac then sends the TV its `On` or its `Off` again.
+- **The TV stayed dark, or it stayed on:** push the same tile once more. Orac then sends the TV its `On` or its `Off` again. If its file says `without: On, Off`, open the page of the TV and push `Power` there.
 - **The TV stays on after `Off` when you have used an Apple TV:** write `before off: Home` into the file of that activity. The Apple TV then goes to its first page before the hub turns the TV off. One Samsung TV took no `Off` at all while its Apple TV showed the page for AirPlay.
 - **The tile gets a red cross:** the hub did not start the activity. Compare its `hub name` with `activity_list`.
 - **No key of a device works:** compare its `hub name` with `devices_list`.
