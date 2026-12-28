@@ -11,7 +11,7 @@ Orac is new. [Its page on GitHub](https://github.com/orac-hq/orac) says what it 
 
 ## Your rooms
 
-Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TVs, players and speakers. A player is what plays on a TV, eg an Apple TV, a Roku or a Chromecast. It brings an activity, eg `Watch Apple TV`, and one push on that turns on the TV of the room too. In a room with no player, the TV brings one, eg `Watch TV`.
+Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TVs, players and speakers. A player is what plays on a TV, eg an Apple TV, a Roku or a Chromecast. It brings an activity, eg `Watch Apple TV`, and one push on that turns on the TV of the room too. A TV brings one too, eg `Watch Samsung TV`. Beside a player, it does so only when Home Assistant can turn that TV on. `Help`, at the end of this page, says which TVs need an automation for that.
 
 To go to another room, push the name of the open room at the top left, and choose one from the list.
 
@@ -23,7 +23,7 @@ In a new Home Assistant, most things have no area yet. Orac lists them at the en
 
 The arrow beside the question leaves a thing for later. A push beside the card ends the questions, and `Not set up yet` brings back the rest. Was a room wrong? Give the thing another area in Home Assistant, and Orac follows.
 
-A room with nothing for Orac says "Garage is not set up yet.", eg when it has only a gate.
+A room with nothing for Orac says "Garage has no devices yet.", eg when it has only a gate.
 
 Do you have very many things with no area? On a computer, Home Assistant gives an area to many at once:
 
@@ -210,7 +210,7 @@ If Orac does not start, `Log` on the page of this app says why.
 
 If Orac says that something is not answering, eg "Roku is not answering.", Home Assistant does not reach it. Mostly it is back after some seconds, and its keys are dim until then. If it stays away, look at its power and its network first. Then open `Settings`, `Devices & services` and its integration in Home Assistant, and choose `Reload` in the menu with the three dots.
 
-If a TV does not go on from Orac, turn it on by hand for now: the rest of its remote works. The TV may need one more step first, eg a setting on the TV itself. Home Assistant's page on your TV has that step, eg the one for [Samsung](https://www.home-assistant.io/integrations/samsungtv/#turn-on-action) or for [LG](https://www.home-assistant.io/integrations/webostv/#turning-on-the-tv-from-home-assistant).
+If a TV does not go on from Orac, turn it on by hand for now: the rest of its remote works. Home Assistant can turn on a Samsung or an LG TV only with an automation of yours, and a Philips TV can need one too. It starts with `Device is requested to turn on`, and then it wakes the TV, eg with `Send magic packet`. Home Assistant has the steps for [Samsung](https://www.home-assistant.io/integrations/samsungtv/#automation-turning-on-the-tv-with-wake-on-lan), for [LG](https://www.home-assistant.io/integrations/webostv/#turning-on-the-tv-from-home-assistant) and for [Philips](https://www.home-assistant.io/integrations/philips_js/#turn-on-device). Another TV may need a setting on the TV itself, and Home Assistant's page on it has that step.
 
 If a key of your TV or your player does nothing, look for its type in [this table](https://github.com/orac-hq/orac/blob/main/docs/files.md#the-types). Nobody has tried some of them at a real device yet. Please tell us which keys work, on [GitHub](https://github.com/orac-hq/orac/issues/new?template=keys.yml).
 
