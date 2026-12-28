@@ -145,8 +145,6 @@ else
   option destination string upload
   # Else Xcode gives the build another number.
   option manageAppVersionAndBuildNumber bool NO
-  # Only members of the team get this build. So nobody can give an app that is not ready to a stranger by mistake.
-  option testFlightInternalTestingOnly bool YES
 fi
 xcode -exportArchive -allowProvisioningUpdates -archivePath $archive -exportOptionsPlist $out/options.plist -exportPath $out
 
