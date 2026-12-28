@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.1.2] - unreleased
+## [0.1.2] - 2026-12-28
 
 - When you say "Pause the Apple TV", Orac pauses it. Before, it could turn off the whole room, or start the activity again.
 - A TV has an activity of its own, eg `Watch Samsung TV`, beside an Apple TV or another player too, when Home Assistant can turn the TV on. A Samsung or an LG TV needs an automation for that, and the help of the app has the steps.
