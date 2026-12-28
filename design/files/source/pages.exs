@@ -116,7 +116,6 @@ defmodule Orac.FilesPage.Pages do
   defp text(:own_light), do: "On, Off\nBrightness\n"
   defp text(:group), do: "type: group\ndevices: worktop, coffee-machine\n"
   defp text(:tv), do: "On, Off, HDMI 1, [Games](HDMI 3)\nRemote\n"
-  defp text(:recorder), do: "recorder:\n  exclude:\n    event_types:\n      - call_service\n"
 
   defp text(:room_with_it), do: House.text("living-room/living-room.orac") <> "Heated Throw\n"
 
@@ -208,10 +207,10 @@ defmodule Orac.FilesPage.Pages do
     assigns = assign(assigns, lines: Enum.with_index(lines, 1), last: length(lines))
 
     ~H"""
-    <div class={["text-lines", not @numbers? && "no-numbers"]}>
+    <div class={["planned-lines", not @numbers? && "no-numbers"]}>
       <div
         :for={{line, number} <- @lines}
-        class={["text-line", number in @wrong && "wrong", number == @new && "new"]}
+        class={["planned-line", number in @wrong && "wrong", number == @new && "new"]}
       >
         <i :if={@numbers?}>{number}</i><code>{line}<b
           :if={@cursor? and number == @last}
@@ -374,9 +373,10 @@ defmodule Orac.FilesPage.Pages do
           <.difference question="Where is Bedside Lamp?" ours="Bedroom" theirs="Loft" />
           <div class="card-file">
             <p class="says-what">
-              Home Assistant keeps what you type on a TV for 10 days. These lines in its configuration.yaml stop that after a restart:
+              Home Assistant keeps what you type on a TV. These lines in its configuration.yaml stop that after a restart. If it has
+              recorder: already, add only the missing lines:
             </p>
-            <.lines text={text(:recorder)} numbers?={false} />
+            <.lines text={Orac.KeptTexts.lines()} numbers?={false} />
             <div class="answers">
               <button type="button" class="tile bg-edge text-paper">Copy</button>
               <button type="button" class="tile bg-edge text-paper">Done</button>

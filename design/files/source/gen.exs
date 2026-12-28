@@ -1,8 +1,8 @@
-# Drew the page Files before somebody built it. The page has changed since then.
+# Draws the page Files as it was planned. The app has this page now, and it has changed since then.
 #
-# The app does not have this page yet. So `pages.exs` draws it with the parts of the app, and `new.css` has the style of
-# the few new parts. The made-up house of this repo runs while this draws, with a stand-in for Home Assistant and with
-# no port. Every name in the pictures comes from there.
+# `pages.exs` draws the plan with the parts of the app, and `new.css` has the style of the few parts that were new then. The
+# made-up house of this repo runs while this draws, with a stand-in for Home Assistant and with no port. Every name in the
+# pictures comes from there.
 #
 # Run it at the top of this repo:
 #

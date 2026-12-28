@@ -50,15 +50,15 @@ p.whose { grid-column: 1 / -1; }
 .file-name.light { background: var(--color-paper); color: var(--color-ink); }
 .only-name { align-self: center; padding-inline: 0.875rem 0.25rem; color: var(--color-quiet); font-family: var(--font-display); font-size: 0.9375rem; line-height: 1.75rem; overflow-wrap: anywhere; }
 
-.text-lines { border-radius: 1rem; padding: 0.625rem 0; background: color-mix(in srgb, var(--color-brick) 45%, var(--color-ink)); box-shadow: inset 0 0 0 1px var(--color-edge); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 1rem; font-weight: 500; line-height: 1.75rem; }
-.text-line { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); }
-.text-line > i { padding-right: 0.75rem; color: color-mix(in srgb, var(--color-quiet) 75%, var(--color-ink)); font-style: normal; text-align: right; }
-.text-line > code { padding-right: 0.75rem; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
-.text-line.wrong { background: color-mix(in srgb, var(--color-red) 38%, transparent); }
-.text-line.new { background: color-mix(in srgb, var(--color-yellow) 26%, transparent); }
-.text-line:is(.wrong, .new) > i { color: var(--color-paper); }
-.no-numbers .text-line { grid-template-columns: minmax(0, 1fr); padding-left: 0.875rem; }
-.card-file > .text-lines { grid-column: 1 / -1; background: var(--color-ink); box-shadow: none; }
+.planned-lines { border-radius: 1rem; padding: 0.625rem 0; background: color-mix(in srgb, var(--color-brick) 45%, var(--color-ink)); box-shadow: inset 0 0 0 1px var(--color-edge); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 1rem; font-weight: 500; line-height: 1.75rem; }
+.planned-line { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); }
+.planned-line > i { padding-right: 0.75rem; color: color-mix(in srgb, var(--color-quiet) 75%, var(--color-ink)); font-style: normal; text-align: right; }
+.planned-line > code { padding-right: 0.75rem; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.planned-line.wrong { background: color-mix(in srgb, var(--color-red) 38%, transparent); }
+.planned-line.new { background: color-mix(in srgb, var(--color-yellow) 26%, transparent); }
+.planned-line:is(.wrong, .new) > i { color: var(--color-paper); }
+.no-numbers .planned-line { grid-template-columns: minmax(0, 1fr); padding-left: 0.875rem; }
+.card-file > .planned-lines { grid-column: 1 / -1; background: var(--color-ink); box-shadow: none; }
 
 .file-keys, .new-files { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
 .file-keys > .tile, .new-files > .tile { min-height: 3.25rem; align-items: center; font-size: 1.1875rem; }

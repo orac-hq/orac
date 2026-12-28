@@ -70,7 +70,7 @@ defmodule Orac.Artboard do
     body{margin:0}
     </style>
     </helmet>
-    #{body}
+    #{with_logo(body)}
     </x-dc>
     <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":#{w},"height":#{h}}}'>
     class Component extends DCLogic {
@@ -82,5 +82,12 @@ defmodule Orac.Artboard do
     </body>
     </html>
     """
+  end
+
+  # Only the app serves this file, so a picture has the logo in itself.
+  defp with_logo(body) do
+    logo = "/images/logo-on-dark.svg"
+    svg = File.read!("priv/static" <> logo)
+    String.replace(body, logo, "data:image/svg+xml;base64," <> Base.encode64(svg))
   end
 end

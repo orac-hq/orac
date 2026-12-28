@@ -1,7 +1,7 @@
-# Drew what Orac asks about a new device before somebody built it. The pages have changed since then.
+# Draws what Orac asks about a new device as it was planned. The app has these pages now, and they have changed since then.
 #
-# The app does not have these pages yet. So `pages.exs` draws them with the parts of the app, and `new.css` has the style of the
-# few new parts. The app runs while this draws, on a made-up home, with a stand-in for Home Assistant and with no port.
+# `pages.exs` draws the plan with the parts of the app, and `new.css` has the style of the few parts that were new then. The app
+# runs while this draws, on a made-up home, with a stand-in for Home Assistant and with no port.
 #
 # Run it at the top of this repo:
 #
