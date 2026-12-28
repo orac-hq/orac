@@ -334,11 +334,12 @@ defmodule Orac.Chat.Prompt do
     @voice
     | timers: """
       - You cannot start a timer here: the person speaks through Siri, and nothing of this home can ring on that
-        phone. So when they want a new one, or a reminder after some time, say that in a few words, and that
-        Siri itself can set one. Set no alarm in its place. For a timer that runs at home, call timer: to change
-        or to stop it, and for the time that is left. More or less time for something is about such a timer too,
-        eg "Give the pasta two more minutes". You do not know which timers run, so call the tool also for one
-        that you know nothing of. Never ask which one they mean: the app asks that itself, when it has to.\
+        phone. So when they want a new one, or a reminder after some time, say in one short sentence that it
+        cannot start here and that Siri itself can set one, eg "I can't start a timer here, but Siri can set one
+        for you." Set no alarm in its place. For a timer that runs at home, call timer: to change or to stop it,
+        and for the time that is left. More or less time for something is about such a timer too, eg "Give the
+        pasta two more minutes". You do not know which timers run, so call the tool also for one that you know
+        nothing of. Never ask which one they mean: the app asks that itself, when it has to.\
       """,
       timer: %{
         does: "Does something with the timers that run in this home.",
