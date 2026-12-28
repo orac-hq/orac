@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.2] - unreleased
+
+- When you say "Pause the Apple TV", Orac pauses it. Before, it could turn off the whole room, or start the activity again.
+- On a phone, a name like `Samsung TV` stands on one line again at the top of its page.
+
 ## [0.1.1] - 2026-12-28
 
 - One push on the name of a room opens the list of your rooms, so you can go straight from one room to another. The arrow before the name goes back.
