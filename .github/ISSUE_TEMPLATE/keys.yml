@@ -1,5 +1,5 @@
-name: The keys of my TV or my player
-description: You have pushed each key once, and you know which ones work.
+name: The buttons of my TV or player
+description: Which buttons work, and which ones do not.
 body:
   - type: input
     id: model
@@ -12,23 +12,23 @@ body:
     id: type
     attributes:
       label: Type in Orac
-      description: The page `Files` has it, in the text for this device.
+      description: Open the device on the page `Files`, and look at the line `type`.
       placeholder: samsung-tv
     validations:
       required: true
   - type: textarea
     id: works
     attributes:
-      label: Which keys work?
-      placeholder: All, or eg the arrows, OK, Back
+      label: Which buttons work?
+      placeholder: All, or eg the arrows, OK, and Back
     validations:
       required: true
   - type: textarea
     id: does-not-work
     attributes:
-      label: Which keys do nothing, or something else?
+      label: Which buttons do nothing, or do something else?
   - type: input
     id: version
     attributes:
       label: Version of Orac
-      description: In Home Assistant, the page of the app has it. With Docker, `docker compose exec orac /opt/orac/bin/orac version` prints it. From the source, write the commit.
+      description: In Home Assistant, look at the page of the app. With Docker, run `docker compose exec orac /opt/orac/bin/orac version`. From the source, write the commit.

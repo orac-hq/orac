@@ -1,17 +1,17 @@
 name: Something does not work
-description: You have found a mistake in Orac, or a sentence that you do not understand.
+description: A mistake in Orac, or a sentence that is not clear.
 body:
   - type: markdown
     attributes:
       value: |
-        **Everybody can read this.** Leave out your keys, your passwords, your addresses, and the names of the people at home.
+        **Everybody can read this.** Leave out your keys, passwords, and addresses, and the names of the people in your home.
 
-        A hole in the security does not go here. Report it in private, as [SECURITY.md](https://github.com/orac-hq/orac/blob/main/SECURITY.md) says.
+        Do not report a security problem here. [SECURITY.md](https://github.com/orac-hq/orac/blob/main/SECURITY.md) says how to report it in private.
   - type: textarea
     id: steps
     attributes:
       label: What did you do?
-      description: Steps in the made-up house help most, because anybody can repeat them.
+      description: If you can, give the steps in the made-up house. Everybody can repeat these.
     validations:
       required: true
   - type: textarea
@@ -24,7 +24,7 @@ body:
     id: version
     attributes:
       label: Version of Orac
-      description: In Home Assistant, the page of the app has it. With Docker, `docker compose exec orac /opt/orac/bin/orac version` prints it. From the source, write the commit.
+      description: In Home Assistant, look at the page of the app. With Docker, run `docker compose exec orac /opt/orac/bin/orac version`. From the source, write the commit.
     validations:
       required: true
   - type: dropdown
@@ -41,16 +41,16 @@ body:
     id: home-assistant
     attributes:
       label: Version of Home Assistant
-      description: Open `Settings` and `About` there. With the made-up house, leave this empty.
+      description: In Home Assistant, open `Settings`, and then `About`. For the made-up house, leave this empty.
       placeholder: 2026.12.3
   - type: input
     id: browser
     attributes:
-      label: On which phone, tablet or computer, and in which browser?
+      label: Which phone, tablet, or computer, and which browser?
       placeholder: iPhone with iOS 27, Safari
   - type: textarea
     id: log
     attributes:
       label: Lines of the log
-      description: Read them first, and take out what you want to keep to yourself. They name your rooms and your devices, and all that you pushed.
+      description: Read them first, and remove what is private. They have the names of your rooms and devices, and each push.
       render: text
