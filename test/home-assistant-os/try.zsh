@@ -18,7 +18,7 @@ readonly registry=docker.io/library/registry:2@sha256:a3d8aaa63ed8681a604f1dea0a
 cd $root
 bin/devbin app
 version_in() { sed -n 's/^version: //p' $1 }
-readonly new=$(version_in dist/app/orac/config.yaml)
+new=$(version_in dist/app/orac/config.yaml)
 cp -R dist/app/orac $folder/new
 # The folder at the top of the repo is the one that each house has now. Before the first release there is none, and then
 # the same Orac under an older version stands in.
@@ -31,7 +31,10 @@ else
   readonly old=0.0.1 old_image=$image
   cp -R $folder/new $folder/old
 fi
-[[ $old != $new ]] || { print -u2 "try: $new is the version that each house has already"; exit 1 }
+# Between two releases, main has the version of the last one, and each house has that already. So this Orac takes the next
+# number here, as a release would give it. Then the update is the one that each house gets.
+if [[ $new == $old ]]; then new=${new%.*}.$((${new##*.} + 1)); fi
+readonly new
 
 # Home Assistant fetches an image from a registry, so the machine gets one of its own. Nothing goes out of it.
 $machine "docker inspect orac-registry >/dev/null 2>&1 || docker run -d --name orac-registry -p 127.0.0.1:5000:5000 $registry >/dev/null"
