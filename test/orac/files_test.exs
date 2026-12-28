@@ -31,10 +31,7 @@ defmodule Orac.FilesTest do
     "meta/types/robot.device" => "can: power, modes\noff after: 4 hours\n",
     # A hub that needs more time than the one of Orac's own type.
     "meta/types/harmony.device" => "type: harmony\nhold: 0.3 seconds\n",
-    "home/home.location" => """
-    home assistant: http://homeassistant.local
-    name: Our House
-    """,
+    "home/home.location" => "name: Our House\n",
     "home/home.orac" => "Blankets, Outside Lights, Good Night\n",
     "home/anywhere/blankets.device" => """
     type: group
@@ -235,9 +232,8 @@ defmodule Orac.FilesTest do
       end
     end
 
-    test "success: the house has the address, the name and the rooms", %{things: things} do
-      assert %Place{name: "Our House", home_assistant: "http://homeassistant.local"} =
-               things["home"]
+    test "success: the house has the name and the rooms", %{things: things} do
+      assert %Place{name: "Our House"} = things["home"]
 
       assert Enum.map(things["home"].rooms, & &1.name) ==
                [
@@ -250,6 +246,16 @@ defmodule Orac.FilesTest do
                  "Living Room",
                  "The Kitchen"
                ]
+    end
+
+    # The guide has asked for it once.
+    test "success: the old line for the address of Home Assistant is no mistake", %{
+      things: things
+    } do
+      for old <- ["home assistant: http://homeassistant.local", "Home Assistant:"] do
+        files = change(%{"home/home.location" => old <> "\nname: Our House\n"})
+        assert read(files) == %{things: things, messages: []}
+      end
     end
 
     test "success: a room is a folder, and it can have the name of another area", %{
@@ -1584,7 +1590,7 @@ defmodule Orac.FilesTest do
           {"home/kitchen/a.device", "type: switch\nentity: switch.a\nrename:\n  Of: Of"},
           {"home/kitchen/a.device", "entity: light.a"},
           {"home/activities/a.activity", "start:\n  - bedroom: On"},
-          {"home/home.location", "home assistant: homeassistant"},
+          {"home/home.location", "colour: red"},
           {"home/tv-room/lampp.orac", "On"}
         ] do
       test "success: another message brings none: #{inspect(text)}" do
@@ -1595,18 +1601,6 @@ defmodule Orac.FilesTest do
     defp right_lines(path, text) do
       {_houses, mistakes} = Files.read(change(%{path => text}))
       for mistake <- mistakes, Mistake.path(mistake) == path, do: mistake.fix
-    end
-
-    test "failure: an address that no browser can open is no address" do
-      files = %{"home/home.location" => "home assistant: homeassistant\n"}
-
-      %{messages: messages, things: things} = read(change(files))
-
-      says =
-        "write the address that opens Home Assistant in a browser, like this: home assistant: http://homeassistant.local"
-
-      assert messages == ["home.location, line 1: " <> says]
-      assert things["home"].home_assistant == nil
     end
 
     test "failure: a file that says too little says what is missing" do

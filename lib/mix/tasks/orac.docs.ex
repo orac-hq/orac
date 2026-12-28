@@ -32,7 +32,6 @@ defmodule Mix.Tasks.Orac.Docs do
   # What a person writes after the colon.
   @values %{
     text: "a word or a name",
-    address: "an address",
     entities: "an entity ID, or several with commas",
     remote: "the entity ID of a hub",
     pairs: "lines below it, eg `HDMI 1: TV Box`",

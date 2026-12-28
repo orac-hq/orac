@@ -47,7 +47,7 @@ This page calls that folder `config`. The files of your house are in its folder 
 ```text
 config/                       what Orac reads
   home/                       one house
-    home.location             the address of its Home Assistant
+    home.location             the name of the house
     home.orac                 the top of the page Rooms, and the order of the rooms
     activities/               the activities for the whole house
       good-night.activity
@@ -399,17 +399,15 @@ For one phone or tablet only, you need no file. Push the cog on the page `Rooms`
 
 <!-- from the code: lines of a house -->
 
-| Line             | What you write   | What it says                                 |
-| ---------------- | ---------------- | -------------------------------------------- |
-| `home assistant` | an address       | The address of Home Assistant in this house. |
-| `name`           | a word or a name | The name of the house.                       |
+| Line   | What you write   | What it says           |
+| ------ | ---------------- | ---------------------- |
+| `name` | a word or a name | The name of the house. |
 
 <!-- end -->
 
 `config/home/home.location`:
 
 ```yaml
-home assistant: http://homeassistant.local
 name: Our House
 ```
 

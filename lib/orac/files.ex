@@ -196,7 +196,6 @@ defmodule Orac.Files do
   defp place(id, folder, name, fields, areas) do
     fields = fields[id] || %{}
     {area, _line} = fields[:area] || {nil, nil}
-    {address, _line} = fields[:home_assistant] || {nil, nil}
     there = Areas.of_room(id, area || name, areas) || %{name: area || Word.title(name)}
     {name, _line} = fields[:name] || {there.name, nil}
 
@@ -206,8 +205,7 @@ defmodule Orac.Files do
       name: name,
       prefixes: [name, there.name],
       area: area,
-      show?: Fields.show?(fields),
-      home_assistant: address
+      show?: Fields.show?(fields)
     }
   end
 

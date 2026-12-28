@@ -98,10 +98,7 @@ defmodule Orac.Files.Fields do
      "With `no`, the room and its things are only on the page Files, and Claude does not see them."}
   ]
 
-  @location [
-    {:home_assistant, "home assistant", :address, "The address of Home Assistant in this house."},
-    {:name, "name", :text, "The name of the house."}
-  ]
+  @location [{:name, "name", :text, "The name of the house."}]
 
   @lines %{
     device: @device,
@@ -118,6 +115,9 @@ defmodule Orac.Files.Fields do
     room: [],
     location: []
   }
+
+  # A line that Orac has asked for once, and that does nothing. So nobody has to take it out.
+  @asked_for_once %{location: ["home assistant"]}
 
   @several [:words, :entities, :pairs, :steps]
   @seconds %{"minute" => 60, "minutes" => 60, "hour" => 3600, "hours" => 3600}
@@ -181,9 +181,11 @@ defmodule Orac.Files.Fields do
     do: {%{}, [{line.number, "a type names nothing of a house, so take this line out", true}]}
 
   defp field(line, kind) do
-    case Enum.find(lines(kind), &(elem(&1, 1) == Word.plain(line.word))) do
+    word = Word.plain(line.word)
+
+    case Enum.find(lines(kind), &(elem(&1, 1) == word)) do
       nil ->
-        {%{}, [unknown(line, kind)]}
+        {%{}, if(word in List.wrap(@asked_for_once[kind]), do: [], else: [unknown(line, kind)])}
 
       {name, _word, how, _says} ->
         results = read_value(how, line)
@@ -328,19 +330,6 @@ defmodule Orac.Files.Fields do
       "yes" -> {:ok, true, number}
       "no" -> {:ok, false, number}
       _another_word -> {:error, "write yes or no", number}
-    end
-  end
-
-  defp single(:address, text, word, number) do
-    case URI.new(text) do
-      {:ok, %{scheme: scheme, host: "" <> host}}
-      when scheme in ["http", "https"] and host != "" ->
-        {:ok, text, number}
-
-      _no_address ->
-        {:error,
-         "write the address that opens Home Assistant in a browser, like this: #{word}: http://homeassistant.local",
-         number}
     end
   end
 

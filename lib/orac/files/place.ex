@@ -12,7 +12,6 @@ defmodule Orac.Files.Place do
   - `prefixes`: what the names of its things can begin with in Home Assistant. That is the name of the room, and the one of
     its area.
   - `show?`: whether a person sees the room and the things in it. A group can still have one of them, if it names it.
-  - `home_assistant`: the address of the Home Assistant of a house, or `nil` when no file says it.
   - `devices` and `activities`: what is in the room, or what is for the whole house. The devices are in the order of a
     standard panel.
   - `lights`: the id of the group `Lights`, or `nil` where there is none. In a room, it has all the lights there.
@@ -29,7 +28,6 @@ defmodule Orac.Files.Place do
     :folder,
     :name,
     :area,
-    :home_assistant,
     :lights,
     :off,
     show?: true,
@@ -48,7 +46,6 @@ defmodule Orac.Files.Place do
           area: String.t() | nil,
           prefixes: [String.t()],
           show?: boolean(),
-          home_assistant: String.t() | nil,
           lights: String.t() | nil,
           off: String.t() | nil,
           rooms: [t()],
