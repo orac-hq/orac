@@ -82,7 +82,11 @@ elif [[ $action == archive ]]; then
     [[ $3 == privacy ]] || touch $1/PrivacyInfo.xcprivacy
     print -n '\0program\0' >$1/$1:t:r
     [[ $3 != folder ]] || print -n "$HOME/orac/Shared/House.swift\0" >>$1/$1:t:r
-    [[ ${given[CODE_SIGNING_ALLOWED]:-} == NO || $3 == shared ]] || print "<string>group.$id</string>" >$1/signature
+    if [[ ${given[CODE_SIGNING_ALLOWED]:-} == NO ]]; then return; fi
+    [[ $3 == shared ]] || print "<string>group.$id</string>" >$1/rights
+    local team=$given[DEVELOPMENT_TEAM]
+    [[ $3 != team ]] || team="not set"
+    print "TeamIdentifier=$team" >$1/signer
   }
   make $app $id $wrong
   [[ $wrong == encryption ]] || plutil -insert ITSAppUsesNonExemptEncryption -bool NO $app/Info.plist
@@ -118,9 +122,10 @@ cat >$folder/bin/caffeinate <<'CAFFEINATE'
 #!/bin/zsh
 print -r -- "$*" >$XCODE/awake
 CAFFEINATE
+# It says who signed where the errors go.
 cat >$folder/bin/codesign <<'CODESIGN'
 #!/bin/zsh
-cat $argv[-1]/signature
+if [[ $1 == -dv ]]; then cat $argv[-1]/signer >&2; else cat $argv[-1]/rights; fi
 CODESIGN
 chmod +x $folder/bin/*
 export XCODE=$folder/xcode RIGHT=7 PATH=$folder/bin:$PATH
@@ -193,11 +198,13 @@ for wrong_app in \
   "number:Orac.app does not say that it is $version" \
   "privacy:Orac.app has no PrivacyInfo.xcprivacy" \
   "folder:Orac.app names a folder of this computer" \
+  "team:the signature of Orac.app is not from the team" \
   "shared:the signature of Orac.app does not name group.com.example.orac" \
   "keys:Keys.appex does not say that it is $version" \
   "keys-number:Keys.appex does not say that it is $version" \
   "keys-privacy:Keys.appex has no PrivacyInfo.xcprivacy" \
   "keys-folder:Keys.appex names a folder of this computer" \
+  "keys-team:the signature of Keys.appex is not from the team" \
   "keys-shared:the signature of Keys.appex does not name group.com.example.orac"; do
   forget
   print ${wrong_app%%:*} >$XCODE/wrong

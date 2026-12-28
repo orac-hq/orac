@@ -121,8 +121,13 @@ for part in $app $keys; do
   [[ -f $part/PrivacyInfo.xcprivacy ]] || fail "$part:t has no PrivacyInfo.xcprivacy"
   # A folder at home has the name of a person in it, and that goes to nobody.
   if grep -q -a -F ${HOME:h}/ $part/$part:t:r; then fail "$part:t names a folder of this computer"; fi
-  # Without the folder that both share, the keys know no house, and nothing says so. A check signs nothing, so it cannot look.
-  [[ $what == check || $(codesign -d --entitlements - --xml $part 2>/dev/null) == *"<string>$shared</string>"* ]] ||
+  # A check signs nothing, so it cannot look at a signature.
+  if [[ $what == check ]]; then continue; fi
+  # A person can be in more than one team, and an app that is signed for this Mac alone has none.
+  [[ $(codesign -dv $part 2>&1) == *"TeamIdentifier=$team"* ]] ||
+    fail "the signature of $part:t is not from the team in git config orac.appleTeam"
+  # Without the folder that both share, the keys know no house, and nothing says so.
+  [[ $(codesign -d --entitlements - --xml $part 2>/dev/null) == *"<string>$shared</string>"* ]] ||
     fail "the signature of $part:t does not name $shared"
 done
 
