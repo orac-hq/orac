@@ -8,6 +8,7 @@
 - A room with nothing in it says "Garage has no devices yet."
 - `Reconnecting…` comes only when the connection is away for more than a moment.
 - On a phone, a name like `Samsung TV` stands on one line again at the top of its page.
+- Orac talks to Home Assistant through a new version of a package, because the old one had a security hole.
 
 ## [0.1.1] - 2026-12-28
 
