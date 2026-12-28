@@ -83,6 +83,12 @@ defmodule Orac.Chat.TakenBackTest do
       assert left(did, not_over) == []
     end
 
+    # Claude can say that a timer is set, and call nothing. Then Orac looks at them itself.
+    test "success: neither does a look of Orac at the timers, which changes none" do
+      look = put_in(call(timer_call("time_left")).timer.do, :list)
+      assert left([{look, {:timer, {:error, :no_answer}}}], [look]) == []
+    end
+
     test "success: a call that is not over comes behind the others, and it is not done" do
       done = {call(@milk), {:listed, list_change(added: ["Milk"])}}
       calls = for call <- [@wake_me, @ten_minutes, @milk], do: call(call)

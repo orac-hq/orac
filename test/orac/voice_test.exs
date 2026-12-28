@@ -3500,6 +3500,20 @@ defmodule Orac.VoiceTest do
       assert heard() == {:says, not_done <> " It is nine o'clock."}
     end
 
+    # Claude has called nothing, so there is no timer that somebody could count on.
+    @tag :capture_log
+    test "success: when the app looks itself whether a timer is set, the next answer has no word of that",
+         context do
+      speaker = speak(context, "Set a timer for ten minutes")
+      for _twice <- 1..2, do: answers(asked(), "Timer set.")
+      assert_receive {:uses_intent, _pid, {"HassTimerStatus", _fields, _device}}
+      hang_up(speaker)
+
+      hear(context, "What time is it?")
+      answers(asked(), "It is eight o'clock.")
+      assert heard() == {:says, "It is eight o'clock."}
+    end
+
     # Then nothing of an answer is done, whatever is in it.
     @tag :capture_log
     test "success: it says so too when Claude has answered, and the app still looks for a ring",

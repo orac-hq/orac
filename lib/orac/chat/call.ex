@@ -247,11 +247,9 @@ defmodule Orac.Chat.Call do
 
   def asks?(_call, _person), do: false
 
-  # A new timer changes nothing that is there, and neither does a look at them.
-  defp changes?(%{act: :timer, timer: %{do: what}}),
-    do: what not in [:start, :time_left, :list]
-
-  defp changes?(%{act: :alarm, alarm: %{do: what}}), do: what != :list
+  # A new timer changes nothing that is there.
+  defp changes?(%{act: :timer, timer: %{do: :start}}), do: false
+  defp changes?(%{act: act} = call) when act in [:alarm, :timer], do: out_of_sight?(call)
   defp changes?(_call), do: false
 
   defp starts?(%{act: :push} = call), do: not room_off?(call)
@@ -333,10 +331,12 @@ defmodule Orac.Chat.Call do
   # Only its command says it of a key that the files alone have.
   defp turns_off?(key, %{off_keys: off_keys}), do: key in off_keys
 
-  @doc "Whether it changes something that no page of the rooms shows: an alarm, a timer or the shopping list."
+  @doc """
+  Whether it changes something that no page of the rooms shows: an alarm, a timer or the shopping list. A look at these changes nothing.
+  """
   @spec out_of_sight?(t()) :: boolean()
   def out_of_sight?(%{act: :alarm, alarm: %{do: what}}), do: what != :list
-  def out_of_sight?(%{act: :timer, timer: %{do: what}}), do: what != :time_left
+  def out_of_sight?(%{act: :timer, timer: %{do: what}}), do: what not in [:time_left, :list]
   def out_of_sight?(%{act: :list} = call), do: not reads?(call)
   def out_of_sight?(_call), do: false
 
