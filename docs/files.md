@@ -494,6 +494,8 @@ The last column has the integration of Home Assistant whose devices get this typ
 
 **A box or a stick with Android TV or Google TV** is a TV too for Home Assistant. Orac knows the ones from Google and from NVIDIA, and writes `type: android-box` for them. For another one, eg from Xiaomi, it writes `type: android-tv`, and the room then has two TVs. Write `type: android-box` in its place. Then one push, eg on `Watch Mi Box`, turns on the box and the real TV.
 
+**Through `Android TV Remote`, most TVs ignore the keys `HDMI 1` to `HDMI 4`.** People report that of TVs from Sony, TCL and Philips. Push each key once. If nothing happens, write `without: HDMI 1, HDMI 2, HDMI 3, HDMI 4` into the file of the TV, and take the line `input` out of the file of your player. Many players switch the TV by themselves when they wake. That is HDMI-CEC, a setting of the TV and of the player. A Sony TV takes these keys through its own integration, `Sony Bravia TV`.
+
 **Home Assistant can turn on a Samsung or an LG TV only with an automation of yours.** [The help of the app](../packaging/app/DOCS.md#help) has the steps.
 
 **An LG TV takes an input only by the name that the TV itself shows for it.** That can be `HDMI 1`, or the name of the box in that socket. Orac tries `HDMI 1` to `HDMI 4`, and `Live TV` for `TV`. If your TV shows another name, write it into the file of the TV, eg when the first socket has the name `Apple TV`:
