@@ -13,7 +13,8 @@ defmodule Orac.SetUp do
   - **What it is.** `say_what/3` takes the answer, and it goes into the file of the thing.
 
   Each takes the person first, and only an administrator of Home Assistant changes something. When the answer comes, the
-  change counts already, and the list is the new one.
+  change counts already, and the list is the new one. Only after a change by hand in the folder, the new file of a thing in a
+  room can come some seconds later, as `Orac.Files.Server` says.
 
   Several things can go in one call, and that takes about as long as one. It stops at the first one that does not work, and it
   says why. The ones before it are done, and the others still wait.
