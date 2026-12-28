@@ -22,7 +22,8 @@ for door <- [OracWeb.Endpoint, OracWeb.Sidebar] do
     check_origin: false,
     adapter: Bandit.PhoenixAdapter,
     # When Orac stops, an open connection gets half a second. A browser keeps a spare one open, with nothing on it, and the
-    # server would wait 15 seconds for its first word. Home Assistant OS and Docker end a program by force after ten.
+    # server would wait 15 seconds for its first word. With nothing else set, Home Assistant OS and Docker end a program by
+    # force after ten.
     http: [thousand_island_options: [shutdown_timeout: 500]],
     render_errors: [
       formats: [html: OracWeb.ErrorHTML, json: OracWeb.ErrorJSON],

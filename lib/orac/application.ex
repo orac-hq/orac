@@ -1,7 +1,28 @@
 defmodule Orac.Application do
-  # See https://elixir.hexdocs.pm/Application.html
-  # for more information on OTP Applications
-  @moduledoc false
+  @moduledoc """
+  Starts Orac, and says in which order.
+
+  The log comes before everything else. From then on, it hides each secret, and what a process had in its hands when it
+  crashed (`Orac.SecretFreeFormatter`, `Orac.CrashReports`).
+
+  Then each process starts after those that it needs:
+
+  1. `Phoenix.PubSub`, through which the processes tell each other what has changed, and `Orac.HomeAssistant.Codes`, which
+     counts the tries to sign in there.
+  2. What Orac knows from its disk: the files of the house (`Orac.Files.Server`), and since when each thing is on
+     (`Orac.House.Since`).
+  3. The house with its link to Home Assistant (`Orac.House.Supervisor`). It asks both of them when it starts.
+  4. The alarms (`Orac.Alarms.Server`). One can be due at this moment, and it rings through that link.
+  5. The trusted phones, what Claude has cost today, the chats, and the pictures of the cameras.
+  6. The doors to the pages (`OracWeb.Doors`). So the first page that opens finds everything.
+  7. The voice (`Orac.Voice.Door`), but only with a real Home Assistant, because nobody else brings what a person says.
+
+  A process that fails starts again alone, and the others go on. When Orac stops, the last one ends first. So no voice and no
+  page is there any more while the others write down what they have (`Orac.time_to_end/0`).
+
+  `config/runtime.exs` says what a person can set. With no Home Assistant, a stand-in plays the devices, and nothing real
+  moves. With no files either, the house is the made-up one in `priv/made-up-house`.
+  """
 
   use Application
 

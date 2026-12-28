@@ -7,8 +7,9 @@ defmodule OracWeb do
   decided on this side. It goes to `Orac.House`, and the page shows what comes of it.
 
   `use OracWeb, :live_view` brings what such a module needs, eg the paths at its door (`~p`) and the names on the keys
-  (`OracWeb.Buttons`). There are also `:live_component`, `:html`, `:controller` and `:router`. What stands in them goes into
-  every module of that kind. So they have only imports, aliases and uses, and no function.
+  (`OracWeb.Buttons`). There are also `:live_component`, `:html`, `:controller` and `:router`, and `:verified_routes` brings
+  the paths alone. What stands in them goes into every module of that kind. So they have only imports, aliases and uses, and
+  no function.
   """
 
   def static_paths,

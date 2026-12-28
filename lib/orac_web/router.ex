@@ -1,4 +1,17 @@
 defmodule OracWeb.Router do
+  @moduledoc """
+  Which address leads where. Both doors lead here (`OracWeb.Doors`).
+
+  The pages are live pages. While Orac has no login at Home Assistant, each of them leads to `/sign-in`
+  (`OracWeb.SignInLive`). `/files` and `/phones` let only an administrator in (`OracWeb.OnlyAdministrators`). Also only an
+  administrator gets the questions at `/set-up`, and everybody else sees the rooms there. All other pages are for everybody at
+  home.
+
+  Below `/app` is what the native app asks for with no page (`OracWeb.AppController`). These requests do not go through
+  `:browser`. So Orac reads no cookie there, and asks for no token against a forged request. A header takes their place,
+  because no web site from outside can send it.
+  """
+
   use OracWeb, :router
 
   alias OracWeb.AppCameras

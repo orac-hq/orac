@@ -1,6 +1,13 @@
 defmodule Orac do
   @moduledoc """
-  The core of Orac. `Orac.House` is the way to the rooms, and `Orac.Chat` the way to a chat with Claude.
+  Orac is one remote control for the whole house. Home Assistant knows the devices and switches them. Orac has the rooms, the
+  tiles and the keys. A person pushes one, or says in their own words what they want, and Orac tells Home Assistant what to
+  switch.
+
+  `Orac.House` is the way to the rooms. Each push goes through it, whoever makes it: a page, the native app, Siri or Claude.
+  `Orac.Chat` is the way to a chat with Claude. `Orac.Application` starts all of it.
+
+  The functions here are for the processes of Orac: how long one waits for another, and how long it has to end.
   """
 
   # How long a process of Orac waits for the answer of another one. The usual 5 seconds are too short on a computer that is

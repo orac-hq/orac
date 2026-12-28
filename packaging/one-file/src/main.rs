@@ -1,7 +1,11 @@
-//! One file that holds all of Orac, with an Erlang of its own.
+//! One file that holds all of Orac, with an Erlang of its own. So a person puts nothing else on the computer.
 //!
 //! The first start of a version unpacks it into the folder `orac`, in the place that this computer has for such things.
 //! Each start then runs what is there. `ORAC_CACHE=<folder>` names another place.
+//!
+//! `bin/devbin build` makes it. It packs the release of Orac, and says where that is (`ORAC_RELEASE`) and which name its
+//! folder gets (`ORAC_NAME`). The words behind the name of this program go to `bin/orac` in the release, eg `version`.
+//! With no word, that is `start`.
 
 use std::env;
 use std::ffi::OsString;

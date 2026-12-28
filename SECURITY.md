@@ -62,7 +62,7 @@ If you use another name of your own, add it to the start: `LISTEN_ALL=1 PHX_HOST
 
 - **The key for Claude:** delete it on [platform.claude.com](https://platform.claude.com/keys/api-keys), and make a new one.
 - **The login, in the file `home_assistant`:** open your user profile in Home Assistant, and then **Security**. Under **Refresh tokens**, delete the one with Orac's address. Orac's page then asks you to sign in again.
-- **Orac's own key, in the file `signing_key`:** delete the file and start Orac again. Then Orac makes a new key, and nobody is signed in for the page `Files` any more.
+- **Orac's own key, in the file `signing_key`:** delete the file and start Orac again. Then Orac makes a new key, and nobody is signed in on its page any more. Orac's app for the iPhone and the iPad then takes this Orac for a new house. So push its name in the app, trust each phone again, and choose again each key outside the app, eg on the Lock Screen. Under `Trusted phones`, remove the old entries.
 
 Both files are in `~/Library/Application Support/orac` on a Mac, and in `~/.local/share/orac` on Linux. With Docker, they are in the folder `orac`, in the folder with the configuration of Home Assistant. The file `alarms.json` beside them has the times and the rooms of your alarms. A backup of Home Assistant can have your secrets in it, so keep it as safe as a password.
 
