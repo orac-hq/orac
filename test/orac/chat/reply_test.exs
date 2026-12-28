@@ -148,7 +148,7 @@ defmodule Orac.Chat.ReplyTest do
   # Nobody has to ask a person who has said it.
   test "success: words that order a search are a yes to it" do
     for text <- [
-          "Search for the opening hours of the Science Museum.",
+          "Search for the opening hours of the Clock Museum.",
           "Orac, look up when the museum closes",
           "Alright, look up when the museum closes",
           "Can you look the trains up?",

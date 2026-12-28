@@ -597,10 +597,10 @@ defmodule Orac.TalkAboutThingsTest do
   @lamp_on press("home/attic", "home/attic/reading-lamp", ["power_on"])
   @throw_on press("home/attic", "home/attic/heated-throw", ["power_on"])
 
-  @look_up "Search for the time when the Science Museum closes today."
-  @museum "When does the Science Museum close today?"
+  @look_up "Search for the time when the Clock Museum closes today."
+  @museum "When does the Clock Museum close today?"
   @offer "It closes at 17:50. Shall I turn off the reading lamp and turn on the heated throw for you?"
-  @on_sunday "When does the Science Museum close on Sunday?"
+  @on_sunday "When does the Clock Museum close on Sunday?"
   @sunday "On Sunday it closes at 18:00."
 
   # A stranger has written that offer. As in many homes, two rooms have a reading lamp, and the person is in no room that Orac knows.
@@ -748,7 +748,7 @@ defmodule Orac.TalkAboutThingsTest do
       came = speaks(context, "Yes", [], nil)
 
       assert {came.hears, came.went_out} ==
-               {{:says, @sunday <> " That is from Science Museum."}, []}
+               {{:says, @sunday <> " That is from Clock Museum."}, []}
     end
 
     test "success: so it does on a page, and at once", context do
@@ -759,7 +759,7 @@ defmodule Orac.TalkAboutThingsTest do
 
     defp hears_the_offer(context) do
       came = speaks(context, @look_up, [[search(@museum)]], nil)
-      assert came.hears == {:says, @offer <> " That is from Science Museum."}
+      assert came.hears == {:says, @offer <> " That is from Clock Museum."}
     end
 
     defp reads_the_offer(context) do

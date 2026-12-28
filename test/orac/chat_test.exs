@@ -1311,7 +1311,7 @@ defmodule Orac.ChatTest do
   describe "a search of the web" do
     @describetag in_house: [rooms: [@barn]]
 
-    @question "When does the Science Museum in London close today?"
+    @question "When does the Clock Museum in London close today?"
     @lamp press("home/the-barn", "home/the-barn/reading-lamp", ["power_on"])
 
     setup %{house: house} do
@@ -1349,9 +1349,9 @@ defmodule Orac.ChatTest do
                text: "At six o'clock.",
                sources: [
                  %{
-                   site: "sciencemuseum.org.uk",
-                   title: "Opening times | Science Museum",
-                   url: "https://www.sciencemuseum.org.uk/visit"
+                   site: "clockmuseum.example",
+                   title: "Opening times | Clock Museum",
+                   url: "https://www.clockmuseum.example/visit"
                  }
                ]
              } = answer
@@ -1492,7 +1492,7 @@ defmodule Orac.ChatTest do
              ] = request.messages
 
       messages = inspect(request.messages, limit: :infinity, printable_limit: :infinity)
-      refute messages =~ ~r/stranger|thinking|tool_|sciencemuseum/
+      refute messages =~ ~r/stranger|thinking|tool_|clockmuseum/
     end
 
     test "failure: when the answer after the search fails, Claude still knows what it has put on the list",

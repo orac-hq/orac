@@ -221,8 +221,8 @@ defmodule Orac.ChatCase do
   def finds(claude, text) do
     page = %{
       "type" => "web_search_result",
-      "url" => "https://www.sciencemuseum.org.uk/visit",
-      "title" => "Opening times | Science Museum",
+      "url" => "https://www.clockmuseum.example/visit",
+      "title" => "Opening times | Clock Museum",
       "encrypted_content" => "Ab1="
     }
 

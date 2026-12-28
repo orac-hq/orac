@@ -7,7 +7,7 @@ defmodule Orac.Chat.SearchTest do
 
   @behaviour Orac.Claude
 
-  @question "When does the Science Museum in London close today?"
+  @question "When does the Clock Museum in London close today?"
   @moment %{
     time: ~N[2026-02-03 20:00:00],
     zone: "Europe/London",
@@ -19,11 +19,11 @@ defmodule Orac.Chat.SearchTest do
 
   @museum %{
     "type" => "web_search_result",
-    "url" => "https://www.sciencemuseum.org.uk/visit",
-    "title" => "Opening times | Science Museum",
+    "url" => "https://www.clockmuseum.example/visit",
+    "title" => "Opening times | Clock Museum",
     "encrypted_content" => "Ab1="
   }
-  @news %{@museum | "url" => "https://www.bbc.co.uk/news/1", "title" => "Late nights - BBC News"}
+  @news %{@museum | "url" => "https://www.kwb.example/1", "title" => "Late nights - KWB News"}
 
   # This test is its Claude, with the answers that are in the options.
   @impl Orac.Claude
@@ -109,9 +109,9 @@ defmodule Orac.Chat.SearchTest do
                   cited?: true,
                   sources: [
                     %{
-                      site: "sciencemuseum.org.uk",
-                      title: "Opening times | Science Museum",
-                      url: "https://www.sciencemuseum.org.uk/visit"
+                      site: "clockmuseum.example",
+                      title: "Opening times | Clock Museum",
+                      url: "https://www.clockmuseum.example/visit"
                     }
                   ]
                 }}
@@ -119,9 +119,9 @@ defmodule Orac.Chat.SearchTest do
 
     # For the ear, Claude mostly says where the answer is from, and gives no citation.
     test "success: a page can also be named in the words alone" do
-      content = [found([@museum, @news]), text("The BBC says that it closes at six.")]
+      content = [found([@museum, @news]), text("The KWB says that it closes at six.")]
 
-      assert {:ok, %{sources: [%{site: "bbc.co.uk"}], cited?: true}} =
+      assert {:ok, %{sources: [%{site: "kwb.example"}], cited?: true}} =
                search([{:ok, ends(content)}])
     end
 
@@ -147,20 +147,20 @@ defmodule Orac.Chat.SearchTest do
       pages = for url <- bad, do: %{@museum | "url" => url}
       made_up = %{@museum | "url" => "https://example.org/made-up"}
       content = [found(pages ++ [@news]), text("At six.", [made_up | pages])]
-      assert {:ok, %{sources: [%{site: "bbc.co.uk"}]}} = search([{:ok, ends(content)}])
+      assert {:ok, %{sources: [%{site: "kwb.example"}]}} = search([{:ok, ends(content)}])
     end
 
     test "invariant: a page is no source when a browser would open another site there" do
       page = %{@museum | "url" => "https://example.org\\@museum.example/visit"}
       content = [found([page, @news]), text("At six.", [page])]
-      assert {:ok, %{sources: [%{site: "bbc.co.uk"}]}} = search([{:ok, ends(content)}])
+      assert {:ok, %{sources: [%{site: "kwb.example"}]}} = search([{:ok, ends(content)}])
     end
 
     test "success: a long search goes on with its own words, and all its pages count" do
       first = [text("I look."), found([@news]), text("Late on Fridays.", [@news])]
       last = [found([@museum]), text("At six.", [@museum])]
 
-      assert {:ok, %{answer: "At six.", sources: [%{site: "bbc.co.uk"}, %{site: "science" <> _}]}} =
+      assert {:ok, %{answer: "At six.", sources: [%{site: "kwb.example"}, %{site: "clock" <> _}]}} =
                search([{:ok, %{content: first, stop_reason: "pause_turn"}}, {:ok, ends(last)}])
 
       assert_received {:asked, %{messages: [_question]}, _model}
@@ -210,9 +210,9 @@ defmodule Orac.Chat.SearchTest do
     test "success: an answer that names its source stays as it is" do
       for words <- [
             "The museum's site says that it closes at six.",
-            "According to the BBC, it closes at six.",
-            "The Science Museum closes at six today.",
-            "BBC News says that it closes at six.",
+            "According to the KWB, it closes at six.",
+            "The Clock Museum closes at six today.",
+            "KWB News says that it closes at six.",
             "The Prime Minister's Office website says that it closes at six."
           ],
           do: assert(aloud(words) == words)
@@ -220,8 +220,8 @@ defmodule Orac.Chat.SearchTest do
 
     test "success: one that names none gets the name of the first site, as people say it" do
       for {url, title, name} <- [
-            {"https://www.sciencemuseum.org.uk/visit", "Opening times | Science Museum",
-             "Science Museum"},
+            {"https://www.clockmuseum.example/visit", "Opening times | Clock Museum",
+             "Clock Museum"},
             {"https://www.nhm.ac.uk/visit", "Plan your visit | Natural History Museum",
              "Natural History Museum"},
             {"https://www.theguardian.com/a", "The late nights of London | The Guardian",
@@ -250,7 +250,7 @@ defmodule Orac.Chat.SearchTest do
 
     test "success: the word website alone is no name of a site" do
       assert aloud("The website says at six.") ==
-               "The website says at six. That is from Science Museum."
+               "The website says at six. That is from Clock Museum."
     end
 
     test "success: a common word is no name of a site" do
@@ -261,12 +261,12 @@ defmodule Orac.Chat.SearchTest do
 
     test "invariant: no address and no sign of a list or a link is read aloud" do
       for {words, aloud} <- [
-            {"It closes at six (https://www.sciencemuseum.org.uk/visit).",
-             "It closes at six. That is from Science Museum."},
-            {"According to sciencemuseum.org.uk, it closes at **six**.",
-             "According to Science Museum, it closes at six."},
-            {"See www.sciencemuseum.org.uk/visit for more.", "See Science Museum for more."},
-            {"The [museum's site](https://www.sciencemuseum.org.uk/visit) says\n\nsix.",
+            {"It closes at six (https://www.clockmuseum.example/visit).",
+             "It closes at six. That is from Clock Museum."},
+            {"According to clockmuseum.example, it closes at **six**.",
+             "According to Clock Museum, it closes at six."},
+            {"See www.clockmuseum.example/visit for more.", "See Clock Museum for more."},
+            {"The [museum's site](https://www.clockmuseum.example/visit) says\n\nsix.",
              "The museum's site says six."}
           ],
           do: assert(aloud(words) == aloud)

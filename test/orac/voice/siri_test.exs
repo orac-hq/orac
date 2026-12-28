@@ -165,7 +165,7 @@ defmodule Orac.Voice.SiriTest do
 
   describe "a search on the web" do
     @describetag web: "It closes at 17:50."
-    @museum "When does the Science Museum close?"
+    @museum "When does the Clock Museum close?"
     @offer "Would you like me to search for an answer?"
 
     setup context do
@@ -176,7 +176,7 @@ defmodule Orac.Voice.SiriTest do
 
     test "success: it goes out after the person's own yes", context do
       assert through_siri(context, {:yes, @offer}).hears ==
-               {:says, "It closes at 17:50. That is from Science Museum."}
+               {:says, "It closes at 17:50. That is from Clock Museum."}
     end
 
     test "success: and not after their no", context do

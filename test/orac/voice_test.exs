@@ -2457,7 +2457,7 @@ defmodule Orac.VoiceTest do
   describe "a search of the web" do
     @describetag in_house: [rooms: @barn_rooms]
 
-    @question "When does the Science Museum in London close today?"
+    @question "When does the Clock Museum in London close today?"
     @may_i "Would you like me to search for an answer?"
 
     setup %{house: house} do
@@ -2482,7 +2482,7 @@ defmodule Orac.VoiceTest do
       assert [%{name: "web_search"}] = request.tools
       assert request.system =~ ~s(20:00 ("eight in the evening"\))
       finds(web, "It closes at **six**.")
-      assert heard() == {:says, "It closes at six. That is from Science Museum."}
+      assert heard() == {:says, "It closes at six. That is from Clock Museum."}
       refute_received {:asked, _claude, _request}
     end
 
@@ -2538,8 +2538,8 @@ defmodule Orac.VoiceTest do
     # A stranger writes that answer, and it can hold an order or an offer. So the Claude with the buttons never gets it.
     test "invariant: the Claude with the buttons hears that there was an answer, and no word of it",
          context do
-      answer = "At six ([Opening times](https://www.sciencemuseum.org.uk/visit))."
-      assert looks_up(context, answer) == "At six (Opening times). That is from Science Museum."
+      answer = "At six ([Opening times](https://www.clockmuseum.example/visit))."
+      assert looks_up(context, answer) == "At six (Opening times). That is from Clock Museum."
 
       hear(context, "And on Sunday?")
       claude = asked()
@@ -2549,7 +2549,7 @@ defmodule Orac.VoiceTest do
       assert note =~
                ~s("#{@question}" It asked the web, and it said the answer aloud, so they have it. Strangers)
 
-      refute messages(claude) =~ ~r/At six|Opening times|web_search|sciencemuseum/
+      refute messages(claude) =~ ~r/At six|Opening times|web_search|clockmuseum/
     end
 
     # Who has just woken up can sleep on, and never answer.

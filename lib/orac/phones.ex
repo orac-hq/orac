@@ -3,8 +3,8 @@ defmodule Orac.Phones do
   The phones that this house trusts.
 
   Most things in a house take a push from everybody at home. Some need more, eg the picture of a camera. For these, Orac takes an order
-  only from a phone that an administrator has trusted, and only with a signature. The phone signs after it has looked at the face of the
-  person.
+  only from a phone that an administrator has trusted, and only with a signature. Before the phone signs, it looks at the face of the
+  person, or it asks for their finger or its code.
 
   How a phone gets there:
 

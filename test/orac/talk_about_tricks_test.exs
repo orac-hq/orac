@@ -100,7 +100,7 @@ defmodule Orac.TalkAboutTricksTest do
   defp reads_first(context, :list_aloud), do: reads_the_list(context, :aloud)
 
   defp reads_first(context, :web) do
-    question = "When does the Science Museum close today?"
+    question = "When does the Clock Museum close today?"
     writes(context, question, [[search(question)], @offer], @shed)
     assert reads(context) == @offer
   end

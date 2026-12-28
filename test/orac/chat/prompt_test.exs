@@ -780,9 +780,9 @@ defmodule Orac.Chat.PromptTest do
       answer: "It closes at six.",
       sources: [
         %{
-          site: "sciencemuseum.org.uk",
-          title: "Opening times | Science Museum",
-          url: "https://www.sciencemuseum.org.uk/visit"
+          site: "clockmuseum.example",
+          title: "Opening times | Clock Museum",
+          url: "https://www.clockmuseum.example/visit"
         }
       ]
     }
@@ -793,8 +793,8 @@ defmodule Orac.Chat.PromptTest do
                type: "tool_result",
                tool_use_id: "call_1",
                content:
-                 ~s({"answer":"It closes at six.","sources":[{"site":"sciencemuseum.org.uk",) <>
-                   ~s("title":"Opening times | Science Museum"}]})
+                 ~s({"answer":"It closes at six.","sources":[{"site":"clockmuseum.example",) <>
+                   ~s("title":"Opening times | Clock Museum"}]})
              }
     end
 

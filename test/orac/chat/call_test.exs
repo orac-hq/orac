@@ -125,7 +125,7 @@ defmodule Orac.Chat.CallTest do
   end
 
   test "success: a search has one question, and no room" do
-    question = "When does the Science Museum in London close today?"
+    question = "When does the Clock Museum in London close today?"
 
     assert %{act: :search, question: ^question, room: nil} =
              read("search", %{"question" => " #{question}\n"}, [])
