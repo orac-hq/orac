@@ -4,7 +4,7 @@ You speak to Orac through a voice assistant in Home Assistant. [The help of the 
 
 - **It is new.** We have tried it with Home Assistant's app on an iPhone. It should also work on Android and with a voice device, but nobody has tried that yet.
 - **Orac's own words are in English,** also its questions, and only an English `yes` counts. You can speak to it in another language, but nobody has tried that yet.
-- **Orac asks aloud** before a freezer, a plug that you have not named, or another room goes off. [The help](../packaging/app/DOCS.md#voice) has the whole list.
+- **Orac asks aloud** before a freezer, a plug that you have not named, or another room goes off. [The list](#when-orac-asks-first) is below.
 - **Your words go to Anthropic,** and the sound of your voice never does. [The last part](#what-stays-in-your-home) says what stays where. What you say costs a little at Anthropic, and [the help](../packaging/app/DOCS.md#claude) says how much, and how you set a limit.
 
 ## On an iPhone
@@ -40,6 +40,17 @@ When you turn a room off, eg with "Turn off the living room.", its TV and its pl
 If Orac does not know the answer, it asks "Would you like me to search for an answer?" With a `yes`, it searches the web, and it says where the answer is from. If you say "Search for …" or "Look up …", it begins at once. To hear the answer again, say "What did you say?" right after it.
 
 Orac does not do what a web page offers. If you hear an offer in such an answer, eg "Shall I turn on the heater?", a `yes` turns nothing on. And when you want something with a time from the answer, eg a timer, say that time. After Orac has read you your shopping list, the title of a film, or the name that somebody else has given a timer, it also asks before it turns something on, and before it changes an alarm. After the list or a title, it asks before it changes a timer too. It asks nothing when your words say plainly what you want, eg "Snooze." or "Stop the pasta timer." Some words can mean two things, and then it asks. In "Wake me at seven and turn on the heater.", the heater can be for seven. In "Tom, heater on.", Tom can be a person.
+
+## When Orac asks first
+
+Orac asks aloud before these go off:
+
+- a device that must stay on, eg a freezer, or a plug with no answer yet
+- a device with the answer `Something else`, if you have not named it, eg after "Turn everything off"
+- a whole room, if you are in another one, or if you use Home Assistant's app on a phone
+- a whole room through an activity, eg `Good Night`, even if it is your own room
+
+Say `yes`, and it goes off. With any other answer, or with none, it stays on.
 
 ## Timers
 
