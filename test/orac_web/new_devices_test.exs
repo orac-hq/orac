@@ -250,6 +250,14 @@ defmodule OracWeb.NewDevicesTest do
       assert NewDevices.likely(run) == {"light.guest_den_lamp", "home/guest-den"}
     end
 
+    # Many people name a speaker after its room.
+    test "success: when a thing has only the name of a room, the card says what it is" do
+      says = &([thing(&1, &2)] |> NewDevices.start(@bare) |> NewDevices.says())
+      assert says.("Kitchen", :speaker) == "Speaker"
+      assert says.("den", :tv) == "TV"
+      assert says.("Kitchen Speaker", :speaker) == nil
+    end
+
     test "invariant: the whole house is no answer" do
       house = %{hd(@bare) | id: "home", name: "Home", house?: true}
       refute {"Home", false} in keys(where("Lamp", [house | @bare]))

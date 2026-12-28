@@ -92,6 +92,16 @@ defmodule OracWeb.NewDevices do
     other: "Something else"
   ]
 
+  # What a thing is, by its kind.
+  @kinds %{
+    tv: "TV",
+    player: "Player",
+    speaker: "Speaker",
+    light: "Light",
+    plug: "Plug",
+    switch: "Switch"
+  }
+
   # The kinds that belong together, in the order of the questions.
   @order [[:tv, :player], [:speaker], [:light], [:plug, :switch]]
 
@@ -233,14 +243,19 @@ defmodule OracWeb.NewDevices do
   def words(%__MODULE__{question: {:where, %{full_name: name}}}), do: "Where is #{name}?"
   def words(%__MODULE__{question: {:what, %{full_name: name}}}), do: "What is #{name}?"
 
-  @doc "The room of the thing, when another one in the house has the same name."
+  @doc """
+  What the name of the thing leaves open: what it is, when it has only the name of a room, eg a speaker `Kitchen`. Or its room,
+  when another one in the house has the same name.
+  """
   @spec says(t()) :: String.t() | nil
+  def says(%__MODULE__{question: {:where, %{full_name: name, kind: kind}}, rooms: rooms}) do
+    if Enum.any?(rooms, &(Word.plain(&1.name) == Word.plain(name))), do: @kinds[kind]
+  end
+
   def says(%__MODULE__{question: {:what, %{id: id, full_name: name} = thing}} = run) do
     others = run.names |> Map.delete(id) |> Map.values()
     if Word.plain(name) in others, do: name_of_room(run, thing)
   end
-
-  def says(_run), do: nil
 
   defp name_of_room(run, %{room: id}),
     do: Enum.find_value(run.rooms, &if(&1.id == id, do: &1.name))
