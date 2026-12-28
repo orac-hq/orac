@@ -1380,6 +1380,9 @@ body {
     align-content: start;
     gap: 0.375rem;
   }
+  .things.only-one {
+    grid-template-columns: min(100%, 11.25rem);
+  }
   .things .tile, .tiles > .tile:has(> .says) {
     padding-block: 0.25rem;
   }
@@ -1570,6 +1573,9 @@ body {
       grid-template-columns: repeat(3, minmax(0, 1fr));
       grid-auto-rows: minmax(3.75rem, auto);
     }
+    :where(:not(.preview *)).things.only-one {
+      grid-template-columns: min(100%, 12.625rem);
+    }
     :where(:not(.preview *)).thing:has( > .more) {
       grid-column: auto;
     }
@@ -1660,6 +1666,9 @@ body {
     :where(.preview *).things {
       grid-template-columns: repeat(3, minmax(0, 1fr));
       grid-auto-rows: minmax(3.75rem, auto);
+    }
+    :where(.preview *).things.only-one {
+      grid-template-columns: min(100%, 12.625rem);
     }
     :where(.preview *).thing:has( > .more) {
       grid-column: auto;
@@ -2841,13 +2850,19 @@ body {
       --key: var(--color-ink);
     }
     & > div {
+      --small: 0.72;
+      --row: 0.72fr;
       display: grid;
       border-radius: 1rem;
       padding: 0.625rem;
       background: var(--ground);
       box-shadow: inset 0 0 0 1px var(--color-edge);
+      @container preview (width < 18.5rem) {
+        --small: 0.59;
+        --row: 0.59fr;
+      }
       &:has(> :not(.things)) {
-        grid-template-rows: minmax(0, 0.72fr);
+        grid-template-rows: minmax(0, var(--row));
       }
       @container preview (height < 7rem) {
         display: none;
@@ -2855,15 +2870,15 @@ body {
     }
     & > div > :not(.things) {
       align-self: start;
-      width: calc(100% / 0.72);
+      width: calc(100% / var(--small));
       margin: 0;
       padding: 0;
-      scale: 0.72;
+      scale: var(--small);
       transform-origin: 0 0;
     }
     & > div > .panel:has(> .panel-row > :not(.things)) {
       --least: 0rem;
-      min-height: calc((max(100cqh, var(--least)) - 1.25rem) / 0.72);
+      min-height: calc((max(100cqh, var(--least)) - 1.25rem) / var(--small));
     }
     & > div > .panel:has(> .panel-row > .colours) {
       --least: 15rem;
@@ -3682,7 +3697,7 @@ html {
     <header>
       <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMzAuMyAzNiIgcm9sZT0iaW1nIj4KICA8IS0tIFRoZSBpY29uIGlzIHByaXYvc3RhdGljL2ltYWdlcy9pY29uLnN2ZyB3aXRoIHJvdW5kIGNvcm5lcnMuIFRoZSB3b3JkIGlzIFNwYWNlIEdyb3Rlc2sgQm9sZCAoT0ZMKSwgYXMgb3V0bGluZXMuIC0tPgogIDx0aXRsZT5PcmFjPC90aXRsZT4KICA8cmVjdCB3aWR0aD0iMzYiIGhlaWdodD0iMzYiIHJ4PSI4LjEiIGZpbGw9IiNmMmMyMzAiLz4KICA8cmVjdCB4PSIxMSIgeT0iNiIgd2lkdGg9IjE0IiBoZWlnaHQ9IjI0IiByeD0iNC42IiBmaWxsPSIjMGIwZTBmIi8+CiAgPGcgZmlsbD0iI2Y2ZjZmMyI+CiAgICA8Y2lyY2xlIGN4PSIxOCIgY3k9IjEzLjgiIHI9IjMuNCIvPgogICAgPGNpcmNsZSBjeD0iMTUuNCIgY3k9IjIxLjIiIHI9IjEuMiIvPgogICAgPGNpcmNsZSBjeD0iMjAuNiIgY3k9IjIxLjIiIHI9IjEuMiIvPgogICAgPGNpcmNsZSBjeD0iMTUuNCIgY3k9IjI1LjQiIHI9IjEuMiIvPgogICAgPGNpcmNsZSBjeD0iMjAuNiIgY3k9IjI1LjQiIHI9IjEuMiIvPgogIDwvZz4KICA8cGF0aCBmaWxsPSIjZjZmNmYzIiBkPSJNNTQuODcgMzAuNDhRNTAuMzUgMzAuNDggNDcuNjcgMjcuOTlRNDUgMjUuNTEgNDUgMjAuODhWMTUuMTJRNDUgMTAuNDkgNDcuNjcgOC4wMVE1MC4zNSA1LjUyIDU0Ljg3IDUuNTJRNTkuNCA1LjUyIDYyLjA3IDguMDFRNjQuNzUgMTAuNDkgNjQuNzUgMTUuMTJWMjAuODhRNjQuNzUgMjUuNTEgNjIuMDcgMjcuOTlRNTkuNCAzMC40OCA1NC44NyAzMC40OFpNNTQuODcgMjYuNDNRNTcuNDEgMjYuNDMgNTguODIgMjQuOTZRNjAuMjIgMjMuNDkgNjAuMjIgMjEuMDJWMTQuOThRNjAuMjIgMTIuNTEgNTguODIgMTEuMDRRNTcuNDEgOS41NyA1NC44NyA5LjU3UTUyLjM3IDkuNTcgNTAuOTUgMTEuMDRRNDkuNTMgMTIuNTEgNDkuNTMgMTQuOThWMjEuMDJRNDkuNTMgMjMuNDkgNTAuOTUgMjQuOTZRNTIuMzcgMjYuNDMgNTQuODcgMjYuNDNaIE02OC43MyAzMFY2SDc5LjE1UTgxLjQxIDYgODMuMDkgNi43OVE4NC43NyA3LjU4IDg1LjcgOS4wMlE4Ni42MiAxMC40NiA4Ni42MiAxMi40MVYxMi44MlE4Ni42MiAxNC45OCA4NS41OSAxNi4zMlE4NC41NyAxNy42NiA4My4wNiAxOC4yN1YxOC44OVE4NC40MyAxOC45NiA4NS4xOCAxOS44M1E4NS45NCAyMC43MSA4NS45NCAyMi4xNVYzMEg4MS40MVYyMi44UTgxLjQxIDIxLjk4IDgwLjk4IDIxLjQ2UTgwLjU1IDIwLjk1IDc5LjU2IDIwLjk1SDczLjI1VjMwWk03My4yNSAxNi44M0g3OC42N1E4MC4yOCAxNi44MyA4MS4xOSAxNS45NlE4Mi4xIDE1LjA5IDgyLjEgMTMuNjVWMTMuM1E4Mi4xIDExLjg2IDgxLjIxIDEwLjk5UTgwLjMxIDEwLjExIDc4LjY3IDEwLjExSDczLjI1WiBNODguNzUgMzAgOTUuMDYgNkgxMDIuOTRMMTA5LjI1IDMwSDEwNC41OUwxMDMuMjkgMjQuNzJIOTQuNzFMOTMuNDEgMzBaTTk1Ljc4IDIwLjU0SDEwMi4yMkw5OS4zMSA4Ljg1SDk4LjY5WiBNMTIxLjA1IDMwLjQ4UTExNi41OSAzMC40OCAxMTMuOTggMjcuOTlRMTExLjM4IDI1LjUxIDExMS4zOCAyMC44OFYxNS4xMlExMTEuMzggMTAuNDkgMTEzLjk4IDguMDFRMTE2LjU5IDUuNTIgMTIxLjA1IDUuNTJRMTI1LjQ3IDUuNTIgMTI3Ljg5IDcuOTRRMTMwLjMgMTAuMzUgMTMwLjMgMTQuNTdWMTQuNzhIMTI1Ljg1VjE0LjQzUTEyNS44NSAxMi4zMSAxMjQuNjYgMTAuOTRRMTIzLjQ4IDkuNTcgMTIxLjA1IDkuNTdRMTE4LjY1IDkuNTcgMTE3LjI3IDExLjA0UTExNS45IDEyLjUxIDExNS45IDE1LjA1VjIwLjk1UTExNS45IDIzLjQ1IDExNy4yNyAyNC45NFExMTguNjUgMjYuNDMgMTIxLjA1IDI2LjQzUTEyMy40OCAyNi40MyAxMjQuNjYgMjUuMDVRMTI1Ljg1IDIzLjY2IDEyNS44NSAyMS41N1YyMC45NUgxMzAuM1YyMS40M1ExMzAuMyAyNS42NSAxMjcuODkgMjguMDZRMTI1LjQ3IDMwLjQ4IDEyMS4wNSAzMC40OFoiLz4KPC9zdmc+Cg==" alt="Orac">
       <h1>Design system</h1>
-      <p>Drawn from f52fc12d, 28 December 2026, with changes</p>
+      <p>Drawn from dbdcf9f3, 28 December 2026</p>
       <nav>
         <a href="#ds-logo">
           Logo
