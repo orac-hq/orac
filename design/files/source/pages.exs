@@ -373,8 +373,8 @@ defmodule Orac.FilesPage.Pages do
           <.difference question="Where is Bedside Lamp?" ours="Bedroom" theirs="Loft" />
           <div class="card-file">
             <p class="says-what">
-              Home Assistant keeps what you type on a TV. These lines in its configuration.yaml stop that after a restart. If it has
-              recorder: already, add only the missing lines:
+              Home Assistant keeps what you type on a TV. To stop that, add the missing lines to its configuration.yaml, then
+              restart it:
             </p>
             <.lines text={Orac.KeptTexts.lines()} numbers?={false} />
             <div class="answers">

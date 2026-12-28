@@ -200,9 +200,8 @@ struct AskOrac: AppIntent {
   static let title: LocalizedStringResource = "Ask Orac"
   static let description = IntentDescription(
     """
-    Takes a whole sentence to Orac, the assistant of your home. Orac turns on lights, TVs and \
-    other devices, and it knows your alarms and your shopping list. It asks before it turns a \
-    room off, and it says what it has done.
+    Sends a sentence to Orac. Orac controls lights, TVs, and other devices, and it knows your \
+    alarms and your shopping list.
     """, resultValueName: "Answer")
   static let supportedModes: IntentModes = .background
   static var parameterSummary: some ParameterSummary { Summary("Ask Orac \(\.$words)") }

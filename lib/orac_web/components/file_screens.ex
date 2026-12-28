@@ -249,8 +249,8 @@ defmodule OracWeb.FileScreens do
     ~H"""
     <div id="kept-texts" class="card-file">
       <p class="says-what">
-        Home Assistant keeps what you type on a TV. These lines in its configuration.yaml stop that after a restart. If it has
-        recorder: already, add only the missing lines:
+        Home Assistant keeps what you type on a TV. To stop that, add the missing lines to its configuration.yaml, then
+        restart it:
       </p>
       <pre id="lines-to-copy" class="to-copy" phx-no-format>{KeptTexts.lines()}</pre>
       <.trouble :if={@trouble}>{@trouble}</.trouble>
