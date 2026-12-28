@@ -384,6 +384,41 @@ defmodule Orac.TalkAboutThingsTest do
     defp asks(context, :page, words, rounds), do: writes(context, words, rounds, @shed)
   end
 
+  describe "a push that needs a yes" do
+    @describetag home: %{
+                   "home/The Shed/tv.device" => "type: samsung-tv\nentity: media_player.shed_tv",
+                   "home/The Shed/heated-throw.device" => "type: heater\nentity: switch.throw",
+                   "home/The Shed/activities/film-night.activity" =>
+                     "start:\n  - tv: On\n  - heated-throw: On"
+                 }
+    @film_night push(@shed, @shed <> "/film-night")
+    @room_off push(@shed, @shed <> "/off")
+    @silent "No answer from The Shed."
+
+    # What the television says, how the words come to Orac, and what the person hears then.
+    for {tv, how, words, push, hears} <- [
+          {"off", :siri, "Film night", @film_night, {:asks, "Film Night in The Shed?"}},
+          {"on", :siri, "Turn the shed off", @room_off, {:asks, "Turn off The Shed?"}},
+          {"on", :page, "Turn the shed off", @room_off, "Turn off The Shed?"},
+          {"unavailable", :siri, "Film night", @film_night, {:says, @silent}},
+          {"unavailable", :siri, "Turn the shed off", @room_off, {:says, @silent}},
+          {"unavailable", :page, "Turn the shed off", @room_off, nil}
+        ] do
+      @tag tv: tv, how: how, words: words, push: push, hears: hears
+      test "success: Orac asks only while the push can do something: #{words}, #{how}, #{tv}",
+           context do
+        %{house: house, tv: tv, how: how, words: words, push: push} = context
+        say(house, {:state, "switch.throw", switched("switch.throw", "off")})
+        report = %{state: tv, attributes: %{"supported_features" => 128}}
+        for of <- ~w(media_player remote), do: say(house, {:state, of <> ".shed_tv", report})
+        House.rooms(house)
+
+        came = asks(context, how, words, [[push]])
+        assert {came.hears, came.went_out} == {context.hears, []}
+      end
+    end
+  end
+
   describe "a player whose file says that Mute asks first" do
     @describetag home: %{
                    "home/The Shed/player.device" =>

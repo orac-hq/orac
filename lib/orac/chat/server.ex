@@ -981,10 +981,17 @@ defmodule Orac.Chat.Server do
 
     cond do
       refused != nil -> done(state, call, refused)
-      Call.asks?(call, state.turn.person) -> ask_person(state, call)
-      true -> carry_out(state, call)
+      not Call.asks?(call, state.turn.person) -> carry_out(state, call)
+      no_answer?(state, call) -> done(state, call, {:refused, :no_answer})
+      true -> ask_person(state, call)
     end
   end
+
+  # Nothing goes out for such a push, so a yes to it would change nothing.
+  defp no_answer?(state, %{act: :push, room: room, tile: tile}),
+    do: match?(%{answering?: false}, tile(state, room.id, tile.id))
+
+  defp no_answer?(_state, _another_call), do: false
 
   defp done(state, call, outcome),
     do: next(%{state | turn: Turn.result(state.turn, call, outcome, state.now.()), step: nil})
@@ -1440,11 +1447,14 @@ defmodule Orac.Chat.Server do
   end
 
   defp tile_state(state, room_id, tile_id) do
-    case Enum.find(room(state, room_id).tiles, &(&1.id == tile_id)) do
+    case tile(state, room_id, tile_id) do
       nil -> :failed
       tile -> tile.state
     end
   end
+
+  defp tile(state, room_id, tile_id),
+    do: Enum.find(room(state, room_id).tiles, &(&1.id == tile_id))
 
   ## Lines
 
