@@ -100,6 +100,14 @@ defmodule OracWeb.FitTest do
     test "success: the tile knows when a word breaks" do
       assert name("Weihnachtsbaumbeleuchtung") =~ ~s|class="tile-text long-name breaks"|
     end
+
+    # On a wide page, the picture of the mark is as high as a line. Safari on iPadOS 26 draws each line at a whole pixel, so the
+    # mark then reaches into the second line, and "Watch Apple TV" loses its last word.
+    test "failure: the mark takes no room from the second line, also where a browser rounds the height of a line" do
+      css = File.read!("assets/css/app.css")
+      assert [_all, rule] = Regex.run(~r/\n  \.tile-mark \{([^}]*)\}/, css)
+      assert rule =~ "max-height: calc(1lh - 1px);"
+    end
   end
 
   defp name(name) do

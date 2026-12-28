@@ -1554,8 +1554,11 @@ body {
     text-wrap: balance;
   }
 
+  /* It takes less than a line, and its picture can reach out of it. Else a browser that draws each line at a whole pixel (Safari
+     on iPadOS 26) puts the second line of the name beside it too, and the last word has no room. */
   .tile-mark {
     float: right;
+    max-height: calc(1lh - 1px);
     margin-left: 0.25rem;
     font-family: var(--font-sans);
   }
