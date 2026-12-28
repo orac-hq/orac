@@ -1105,6 +1105,27 @@ body {
     }
   }
 
+  /* On the page of a device, the arrow stands behind the name of the room, or below it when both do not fit. So the name of the
+     device has the whole width. */
+  .top-device > .name-key[data-list] > :last-child {
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 0.125rem 0.25rem;
+
+    & > .device-name {
+      display: contents;
+    }
+
+    & #device-name {
+      flex: 1 0 100%;
+    }
+
+    & > .opens-list {
+      height: 1rem;
+      margin-inline: -0.125rem;
+    }
+  }
+
   .name-key[data-list="open"] {
     position: relative;
     z-index: 6;
@@ -1191,17 +1212,6 @@ body {
 
     .opens-list {
       height: 1rem;
-    }
-
-    /* The narrow name beside two rows of keys has the arrow below it, so its words keep their room. */
-    .top-device:has(.key:nth-child(6)) > .name-key[data-list] > :last-child {
-      flex-direction: column;
-      align-items: flex-start;
-      justify-content: center;
-
-      & > .opens-list {
-        margin-left: -0.125rem;
-      }
     }
 
     .room-list {
@@ -2226,6 +2236,16 @@ body {
       min-width: min-content;
       max-width: calc(100% - var(--beside));
       padding-block: 0.25rem;
+    }
+
+    /* The two keys leave the name of the device as much room as one key does. */
+    .top-device > .name-key[data-list] {
+      padding-block: 0;
+      font-size: 1.3125rem;
+
+      & > :last-child {
+        padding-right: 0.25rem;
+      }
     }
 
     .top-device > .talk-key {
