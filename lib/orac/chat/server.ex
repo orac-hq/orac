@@ -519,7 +519,7 @@ defmodule Orac.Chat.Server do
         did: state.untold
     }
 
-    system = state.system || Prompt.system(rooms, state.medium)
+    system = state.system || Prompt.system(rooms, Turn.way_in(turn))
 
     %{state | rooms: rooms, turn: turn, system: system, stopped?: false, untold: []}
     |> add_line(%{kind: :person, text: text})
@@ -609,7 +609,7 @@ defmodule Orac.Chat.Server do
 
   defp ask_claude(%{claude: {module, opts}} = state) do
     {chat, ref} = {self(), make_ref()}
-    tools = Prompt.tools(state.medium)
+    tools = state.turn |> Turn.way_in() |> Prompt.tools()
     request = %{system: state.system, tools: tools, messages: state.turn.messages}
     tell = &send(chat, {:claude, ref, &1})
     work = fn -> module.answer(request, tell, opts) end

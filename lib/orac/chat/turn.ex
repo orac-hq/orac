@@ -579,9 +579,14 @@ defmodule Orac.Chat.Turn do
     end
   end
 
+  @doc "How the words of the person came."
+  @spec way_in(t()) :: Prompt.way_in()
+  def way_in(%{siri?: true}), do: :siri
+  def way_in(%{person: {medium, _room_id}}), do: medium
+
   @doc "Keeps what became of a call. `now` is the time by the clock of the house."
   @spec result(t(), Call.t(), Prompt.outcome(), now :: NaiveDateTime.t()) :: t()
-  def result(%{person: {medium, _room_id}} = turn, call, outcome, now) do
+  def result(turn, call, outcome, now) do
     # The person answers a question of the app first. If Claude went on now, it could take the answer upon itself. What is still missing
     # of the sentence, it does after the answer.
     waits? = turn.only_for_the_rest? and Aloud.asks?(outcome)
@@ -589,7 +594,7 @@ defmodule Orac.Chat.Turn do
 
     %{
       took(turn, call, outcome)
-      | results: Map.put(turn.results, call.id, Prompt.result(call, outcome, medium, now)),
+      | results: Map.put(turn.results, call.id, Prompt.result(call, outcome, way_in(turn), now)),
         did: turn.did ++ [{call, outcome}],
         goes_on?: (turn.goes_on? and not waits?) or not Aloud.knows?(outcome)
     }

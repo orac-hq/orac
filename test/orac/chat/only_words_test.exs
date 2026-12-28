@@ -103,7 +103,13 @@ defmodule Orac.Chat.OnlyWordsTest do
             {"I have to get up early",
              "When do you need to get up? Tell me, and I'll set an alarm for it."},
             {"I have to get up early",
-             "What time do you need to get up? I'll set an alarm for it."}
+             "What time do you need to get up? I'll set an alarm for it."},
+            {"Set a timer for ten minutes",
+             "I can't start a timer from here. Ask Siri to set a ten-minute timer, and it will do it."},
+            {"Set a timer for ten minutes",
+             "Siri itself can set one for ten minutes. I can't start timers from here."},
+            {"Can you set timers?",
+             "I can't start a timer here. Siri on your phone can set one for you, and I can change one that is already running at home."}
           ],
           do: assert({said, text, both(said, text)} == {said, text, @at_once})
     end

@@ -110,7 +110,10 @@ defmodule Orac.Chat.Prompt do
           not_set_up: non_neg_integer()
         }
 
-  # ---- What is different at a page and by voice
+  @typedoc "How the words of the person come to Claude. Those of Siri come by voice too, but no timer can start there."
+  @type way_in :: Call.medium() | :siri
+
+  # ---- What is different at a page, by voice and through Siri
 
   # What the app says aloud, it reads as it stands.
   @for_the_ear """
@@ -194,6 +197,8 @@ defmodule Orac.Chat.Prompt do
       set a timer only when you ask me aloud." An alarm is something else: it rings on the voice device of
       a room, so it works from this page too.\
     """,
+    timer: nil,
+    another_timer: "start it",
     which_alarm:
       "When it can be more than one, or one day or all days of one, the result says so, and then you ask.",
     first_the_list: "first call for the list, to see its time.",
@@ -297,6 +302,16 @@ defmodule Orac.Chat.Prompt do
       run, so call the tool also for one that you know nothing of. Never ask which one they mean: the app
       asks that itself, when it has to.\
     """,
+    timer: %{
+      does:
+        "Starts a timer on the device that heard the person, or does something with the timers of this home. At the end, " <>
+          "that device rings, or a phone gets a message.",
+      wishes: Call.timers(),
+      start: "start: a new one. ",
+      name:
+        "For start, what the timer is for, in one or two words, eg \"pasta\". For all others, which timer it is"
+    },
+    another_timer: "start it",
     which_alarm:
       "It asks them itself when it can be more than one, or one day or all days of one, so never ask that.",
     first_the_list:
@@ -311,6 +326,32 @@ defmodule Orac.Chat.Prompt do
     unsaid:
       " But the app does not say what did not work here. So make a better call, or say that yourself.",
     new_message: "The person said something new, and it comes next."
+  }
+
+  # Home Assistant does not know the phone of Siri, so no timer can start there. When Claude reads anywhere that one can, it says so to
+  # the person.
+  @siri %{
+    @voice
+    | timers: """
+      - You cannot start a timer here: the person speaks through Siri, and nothing of this home can ring on that
+        phone. So when they want a new one, or a reminder after some time, say that in a few words, and that
+        Siri itself can set one. Set no alarm in its place. For a timer that runs at home, call timer: to change
+        or to stop it, and for the time that is left. More or less time for something is about such a timer too,
+        eg "Give the pasta two more minutes". You do not know which timers run, so call the tool also for one
+        that you know nothing of. Never ask which one they mean: the app asks that itself, when it has to.\
+      """,
+      timer: %{
+        does: "Does something with the timers that run in this home.",
+        wishes: Call.timers() -- [:start],
+        start: "",
+        name: "Which timer it is"
+      },
+      another_timer: "say that you cannot start one here",
+      after_calls:
+        String.replace(@voice.after_calls, "Timer set for ten minutes.", "Alarm set for seven."),
+      more_than_a_search:
+        String.replace(@voice.more_than_a_search, "\"and set a timer for that\" or ", ""),
+      how_it_searches: String.replace(@voice.how_it_searches, "an alarm or a timer", "an alarm")
   }
 
   # ---- What Claude has to know
@@ -421,15 +462,9 @@ defmodule Orac.Chat.Prompt do
 
   @room "The id of the room, eg home/living-room."
 
-  {more, [last]} = Enum.split(Call.with_a_length(), -1)
-  @with_a_length "Only for #{Enum.join(more, ", ")} and #{last}."
-
   # What Claude reads of a list.
   @most_things 100
   @longest_thing 100
-
-  # Only a device that hears a person can ring.
-  @by_voice_only ["timer"]
 
   defp tools_with(words) do
     [
@@ -537,42 +572,7 @@ defmodule Orac.Chat.Prompt do
             additionalProperties: false
           })
       },
-      %{
-        name: "timer",
-        description:
-          "Starts a timer on the device that heard the person, or does something with the timers of this home. At the end, " <>
-            "that device rings, or a phone gets a message. The app finds the timer that the person means, and it asks them " <>
-            "itself when it can be more than one. What it gave for an earlier message can be old by now, so call it again.",
-        input_schema:
-          with_more(words, %{
-            type: "object",
-            properties: %{
-              do: %{
-                type: "string",
-                enum: Call.timers(),
-                description:
-                  "start: a new one. time_left: how long each one still has. add, take_off: so much time more or less. " <>
-                    "change_to: so long from now on, eg for \"set the pasta timer to six minutes\". pause, go_on, stop: one of " <>
-                    "them, eg for \"stop the timer\" or \"turn off the timer\", also when several run. stop_all: only when the person " <>
-                    "says that all of them shall stop, eg \"stop the timers\"."
-              },
-              hours: %{
-                type: "integer",
-                description: "How long, together with minutes and seconds. #{@with_a_length}"
-              },
-              minutes: %{type: "integer", description: @with_a_length},
-              seconds: %{type: "integer", description: @with_a_length},
-              name: %{
-                type: "string",
-                description:
-                  "Only when the person says it. For start, what the timer is for, in one or two words, eg \"pasta\". For " <>
-                    "all others, which timer it is, by its name or by its length, eg \"pasta\" or \"10 minutes\"."
-              }
-            },
-            required: ["do"],
-            additionalProperties: false
-          })
-      },
+      timer(words),
       %{
         name: "alarm",
         description:
@@ -715,6 +715,50 @@ defmodule Orac.Chat.Prompt do
           })
       }
     ]
+    |> Enum.reject(&is_nil/1)
+  end
+
+  # A page cannot ring.
+  defp timer(%{timer: nil}), do: nil
+
+  defp timer(%{timer: timer} = words) do
+    {more, [last]} = timer.wishes |> Enum.filter(&(&1 in Call.with_a_length())) |> Enum.split(-1)
+    with_a_length = "Only for #{Enum.join(more, ", ")} and #{last}."
+
+    %{
+      name: "timer",
+      description:
+        "#{timer.does} The app finds the timer that the person means, and it asks them " <>
+          "itself when it can be more than one. What it gave for an earlier message can be old by now, so call it again.",
+      input_schema:
+        with_more(words, %{
+          type: "object",
+          properties: %{
+            do: %{
+              type: "string",
+              enum: timer.wishes,
+              description:
+                "#{timer.start}time_left: how long each one still has. add, take_off: so much time more or less. " <>
+                  "change_to: so long from now on, eg for \"set the pasta timer to six minutes\". pause, go_on, stop: one of " <>
+                  "them, eg for \"stop the timer\" or \"turn off the timer\", also when several run. stop_all: only when the person " <>
+                  "says that all of them shall stop, eg \"stop the timers\"."
+            },
+            hours: %{
+              type: "integer",
+              description: "How long, together with minutes and seconds. #{with_a_length}"
+            },
+            minutes: %{type: "integer", description: with_a_length},
+            seconds: %{type: "integer", description: with_a_length},
+            name: %{
+              type: "string",
+              description:
+                "Only when the person says it. #{timer.name}, by its name or by its length, eg \"pasta\" or \"10 minutes\"."
+            }
+          },
+          required: ["do"],
+          additionalProperties: false
+        })
+    }
   end
 
   # At a page, Claude always goes on after its calls. By voice that takes a second more, so it does so only when it says that it
@@ -727,8 +771,9 @@ defmodule Orac.Chat.Prompt do
     |> Map.update(:required, ["more_to_answer"], &(&1 ++ ["more_to_answer"]))
   end
 
-  defp for_medium(:page), do: @page
-  defp for_medium(:voice), do: @voice
+  defp words_for(:page), do: @page
+  defp words_for(:voice), do: @voice
+  defp words_for(:siri), do: @siri
 
   @in_the_sidebar "only when they open the app from the sidebar of Home Assistant."
 
@@ -741,19 +786,18 @@ defmodule Orac.Chat.Prompt do
   What Claude has to know, with the things that each room has. It is for the start of a conversation. `sign_in?` is whether a person
   can sign in at the address of Orac. Inside Home Assistant OS they cannot, because Orac is in its sidebar.
   """
-  @spec system([Room.t()], Call.medium(), sign_in? :: boolean()) :: String.t()
-  def system(rooms, medium, sign_in? \\ SignIn.possible?()) do
+  @spec system([Room.t()], way_in(), sign_in? :: boolean()) :: String.t()
+  def system(rooms, way_in, sign_in? \\ SignIn.possible?()) do
     way = if sign_in?, do: @at_its_address, else: @in_the_sidebar
-    words = medium |> for_medium() |> Map.put(:for_administrators, way)
+    words = way_in |> words_for() |> Map.put(:for_administrators, way)
 
     instructions(words) <>
       "\n" <> (rooms |> Enum.map_join("\n", &things/1) |> Call.names_for_claude())
   end
 
   @doc "The tools that Claude can call. `Orac.Chat.Call` reads the calls."
-  @spec tools(Call.medium()) :: [map()]
-  def tools(:voice), do: tools_with(@voice)
-  def tools(:page), do: Enum.reject(tools_with(@page), &(&1.name in @by_voice_only))
+  @spec tools(way_in()) :: [map()]
+  def tools(way_in), do: way_in |> words_for() |> tools_with()
 
   @stopped "The person stopped your last answer. So do nothing more for the message before this one."
 
@@ -838,9 +882,9 @@ defmodule Orac.Chat.Prompt do
   end
 
   @doc "What became of a call, as the Claude API takes it. `time` is the time by the clock of the house."
-  @spec result(Call.t(), outcome(), Call.medium(), NaiveDateTime.t()) :: map()
-  def result(call, outcome, medium, time) do
-    words = for_medium(medium)
+  @spec result(Call.t(), outcome(), way_in(), NaiveDateTime.t()) :: map()
+  def result(call, outcome, way_in, time) do
+    words = words_for(way_in)
     # What Claude has read, it tells itself, by voice too.
     words = if Call.reads?(call), do: %{words | told: @page.told}, else: words
     content = words(outcome, words, time) <> before_it_goes_on(call, outcome, words)
@@ -871,7 +915,7 @@ defmodule Orac.Chat.Prompt do
     Children can read or hear your answer, so say nothing that is not for a child. For health, law and
     money, say what is true in general, and who can help, eg a pharmacist.
 
-    #{for_medium(medium).found}
+    #{words_for(medium).found}
     """
   end
 
@@ -1204,7 +1248,7 @@ defmodule Orac.Chat.Prompt do
   end
 
   # People write these names too, so they come as data.
-  defp words({:timer, {:not_there, timers}}, _words, _time) do
+  defp words({:timer, {:not_there, timers}}, words, _time) do
     there =
       for timer <- timers do
         length = Timers.in_words(timer.length)
@@ -1212,7 +1256,8 @@ defmodule Orac.Chat.Prompt do
       end
 
     "There is no such timer. These are there: #{Jason.encode!(there)}. If the person means one of them, call the tool again " <>
-      "with its name. If they want a new one, start it. If not, say that there is no such timer, because the app does not say that."
+      "with its name. If they want a new one, #{words.another_timer}. If not, say that there is no such timer, because the app " <>
+      "does not say that."
   end
 
   defp words({:alarm, {:not_there, alarms}}, _words, _time) do

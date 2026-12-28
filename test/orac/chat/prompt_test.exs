@@ -308,6 +308,29 @@ defmodule Orac.Chat.PromptTest do
     assert in_one_line(:voice) =~ "Never ask which one they mean: the app asks that itself"
   end
 
+  # When Claude reads anywhere that a timer can start, it tells the person so.
+  describe "through Siri, where no timer can start" do
+    test "invariant: Claude reads nothing that says that one can" do
+      {[timer], others} = :siri |> Prompt.tools() |> Enum.split_with(&(&1.name == "timer"))
+      refute Jason.encode!(timer) =~ ~r/start/i
+      refute Jason.encode!(others) =~ ~r/timer/i
+
+      points = String.split(in_one_line(:siri), " - ")
+      assert ["You cannot start a timer here" <> _why] = Enum.filter(points, &(&1 =~ ~r/timer/i))
+    end
+
+    test "success: what runs can change all the same, and every other tool is there" do
+      [by_voice, through_siri] =
+        for way_in <- [:voice, :siri] do
+          tools = Map.new(Prompt.tools(way_in), &{&1.name, &1.input_schema})
+          {Map.keys(tools), tools["timer"].properties.do.enum}
+        end
+
+      assert {tools, [:start | wishes]} = by_voice
+      assert through_siri == {tools, wishes}
+    end
+  end
+
   test "success: Claude hears that an alarm works by voice and from a page, and what it cannot do" do
     for medium <- [:page, :voice],
         words <- [
@@ -570,14 +593,16 @@ defmodule Orac.Chat.PromptTest do
         %{@pasta | name: "Ten minutes", called: nil}
       ]
 
-      %{content: words} = result({:timer, {:not_there, others}}, :voice)
+      for {way_in, a_new_one} <- [voice: "start it", siri: "say that you cannot start one here"] do
+        %{content: words} = result({:timer, {:not_there, others}}, way_in)
 
-      assert words =~
-               ~S([{"name":"6 \"big\" eggs","length":"eight minutes","left":"one minute and 35 seconds"},) <>
-                 ~S({"name":"eight minutes","length":"eight minutes","left":"one minute and 35 seconds"}])
+        assert words =~
+                 ~S([{"name":"6 \"big\" eggs","length":"eight minutes","left":"one minute and 35 seconds"},) <>
+                   ~S({"name":"eight minutes","length":"eight minutes","left":"one minute and 35 seconds"}])
 
-      assert words =~
-               "If they want a new one, start it. If not, say that there is no such timer, because the app does not say that."
+        assert words =~
+                 "If they want a new one, #{a_new_one}. If not, say that there is no such timer, because the app does not say that."
+      end
     end
 
     test "failure: it hears what did not work" do

@@ -263,6 +263,18 @@ defmodule Orac.Voice.SiriTest do
 
       assert {{:says, _so_long}, []} = {came.hears, came.went_out}
     end
+
+    # Home Assistant does not know the phone.
+    test "invariant: no other one can start here, and Claude reads so in each request", context do
+      rounds = [[timer_call("time_left", %{"name" => "Rice"})], "There is none."]
+      came = through_siri(context, {:words, "How long does the rice have?"}, rounds)
+
+      assert [first, second] = came.requests
+      assert {first.system, first.tools} == {second.system, second.tools}
+      assert first.system =~ "You cannot start a timer here"
+      assert [%{content: words}] = results(%{request: second})
+      assert words =~ "If they want a new one, say that you cannot start one here."
+    end
   end
 
   # Siri has heard them, and then it writes the next words. By voice, these three are the person's own order, and need no yes.

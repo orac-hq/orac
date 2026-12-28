@@ -44,9 +44,11 @@ defmodule Orac.Chat.OnlyWords do
           "nothing (?:is|was|has|rings?|runs?|changes|changed|to(?! worry\\b))"
   @nothing ~r/\b(?:(?:#{@can_not}|#{@did_not}) (?:to )?#{@not_found}|#{@is_not}|#{@none})\b/
 
-  # "I can set one, if you like" and "I set alarms and timers" say nothing of one that is there. "As you can see, it is set" does.
-  @can "(?:i|we|you|orac) (?:can|could|should|shall|may|might|would)(?! (?:confirm|hear|say|see|tell)\\b)"
-  @if_you_like "if you(?:d| would)? (?:like|need|want)|let me know|just (?:ask|say|tell)"
+  # "I can set one, if you like" and "I set alarms and timers" say nothing of one that is there. "As you can see, it is set" does. And
+  # through Siri, no timer can start here, so Claude says that Siri itself can set one.
+  @who_can "(?:i|we|you|orac|siri(?: [^ ]+){0,3}?)"
+  @can "#{@who_can} (?:can|could|should|shall|may|might|would)(?! (?:confirm|hear|say|see|tell)\\b)"
+  @if_you_like "if you(?:d| would)? (?:like|need|want)|let me know|just (?:ask|say|tell)|ask siri"
   @offers ~r/\b(?:#{@can}|#{@if_you_like}|set (?:alarms|timers|reminders)$)\b/
 
   # "If you tell me the time, I'll set it" waits for the person.
