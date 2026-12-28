@@ -23,6 +23,14 @@ final class SameTests: XCTestCase {
     XCTAssertEqual(Set(FromApp.allCases.map(\.rawValue)), Set(words.fromTheApp.keys))
   }
 
+  /// Xcode makes a build for tests also when a person pushes Run there.
+  func testTheAppHasTheNameOfThePages() throws {
+    struct Page: Decodable { let name: String }
+    let file = try Data(text("priv/static/app.webmanifest").utf8)
+    let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+    XCTAssertEqual(name, try JSONDecoder().decode(Page.self, from: file).name)
+  }
+
   func testTheAppSaysWhatAPageSaysWhenItHasLostOrac() throws {
     let lines = [Silence.reconnecting, .down].map { "\"\($0.words)\"" }.joined(separator: ", ")
     XCTAssertTrue(try text("lib/orac_web/components/screens.ex").contains("[\(lines)]"), lines)

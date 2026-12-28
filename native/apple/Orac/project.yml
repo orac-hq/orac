@@ -15,16 +15,16 @@ settings:
     # packaging/testflight.zsh gives the real ones.
     MARKETING_VERSION: "0.0.0"
     CURRENT_PROJECT_VERSION: "0"
+    INFOPLIST_KEY_CFBundleDisplayName: Orac
     # So the code can say `.ink` for a colour of `Colours.xcassets`.
     ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
   configs:
-    # A build for tests is another app to the system, so it can never touch the house of the real one.
+    # A build for tests is another app to the system, so it can never touch the house of the real one. Run in Xcode makes such
+    # a build too, so a person sees the same name on both.
     Debug:
       ORAC_ID: com.geodica.orac.test
-      INFOPLIST_KEY_CFBundleDisplayName: Orac Test
     Release:
       ORAC_ID: com.geodica.orac
-      INFOPLIST_KEY_CFBundleDisplayName: Orac
 targetTemplates:
   # What the app and its keys both have.
   Shared:
