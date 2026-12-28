@@ -258,6 +258,19 @@ defmodule Orac.FilesTest do
       end
     end
 
+    # The guide had this word once.
+    test "success: with Modes on a panel, after can or after without, there is no message" do
+      files = %{
+        "home/tv-room/lamp.orac" => "On, Modes\nModes\nBrightness\n",
+        "home/tv-room/tv-room.orac" => "Lamp\n...\n",
+        "meta/types/robot.device" => "can: power, modes\n",
+        "meta/types/robot.orac" => "On, Modes\n",
+        "meta/types/old-robot.device" => "type: robot\nwithout: Modes\n"
+      }
+
+      assert %{messages: []} = read(change(files))
+    end
+
     test "success: a room is a folder, and it can have the name of another area", %{
       things: things
     } do

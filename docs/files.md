@@ -430,7 +430,7 @@ These are the blocks:
 
 <!-- from the code: blocks of a panel -->
 
-`Remote`, `Volume`, `Brightness`, `Speed`, `Temperature`, `Position`, `Colours`, `Inputs`, `Modes`
+`Remote`, `Volume`, `Brightness`, `Speed`, `Temperature`, `Position`, `Colours`, `Inputs`
 
 <!-- end -->
 
@@ -549,7 +549,6 @@ A type has `type` when it builds on another one. It has `can` when it builds on 
 | `colour`      | Red, Orange, Yellow, Green, Blue, Purple                                                                                                            | `Colours`     |
 | `inputs`      | Input, TV, HDMI, HDMI 1, HDMI 2, HDMI 3, HDMI 4, AV 1, AV 2, Component                                                                              | `Inputs`      |
 | `keys`        | Up, Down, Left, Right, OK, Back, Home, Menu, Info, Exit, Play, Pause, Play or pause, Stop, Rewind, Fast forward, Skip back, Skip forward, Subtitles | `Remote`      |
-| `modes`       |                                                                                                                                                     | `Modes`       |
 | `mute`        | Mute                                                                                                                                                |               |
 | `picture`     |                                                                                                                                                     |               |
 | `play`        | Play, Pause, Play or pause, Stop, Skip back, Skip forward                                                                                           |               |

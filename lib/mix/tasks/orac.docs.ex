@@ -94,7 +94,8 @@ defmodule Mix.Tasks.Orac.Docs do
     table(["Word", "Its keys", "Its block"], rows)
   end
 
-  defp part("blocks of a panel"), do: marked(for {_block, word} <- Panel.blocks(), do: word)
+  defp part("blocks of a panel"),
+    do: marked(for {block, word} <- Panel.blocks(), Panel.in_use?(block), do: word)
 
   defp part(lines) do
     rows =

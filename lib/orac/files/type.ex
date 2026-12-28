@@ -123,9 +123,10 @@ defmodule Orac.Files.Type do
   @words Map.new(Key.all(), &{&1, Word.plain(Key.label(&1))})
   @names Map.new(Key.all(), &{Atom.to_string(&1), &1})
 
-  @doc "Each word that can stand after `can`."
+  @doc "Each word that can stand after `can` and does something there (`Orac.Files.Panel.in_use?/1`)."
   @spec abilities() :: [String.t()]
-  def abilities, do: Map.keys(@can)
+  def abilities,
+    do: for({word, {block, _actions, _keys}} <- @can, Panel.in_use?(block), do: word)
 
   @doc "A type that builds on no other one. It can do nothing yet."
   @spec new(String.t()) :: t()

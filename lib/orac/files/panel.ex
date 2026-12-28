@@ -39,9 +39,19 @@ defmodule Orac.Files.Panel do
     modes: "Modes"
   ]
 
+  # Nothing has modes yet.
+  @to_come :modes
+
   @doc "The words for the blocks, as `Orac.House.Panel` names them, and for all inputs and all modes."
   @spec blocks() :: [{atom(), String.t()}]
   def blocks, do: @blocks
+
+  @doc """
+  Whether anything has this block today. The guide has only the words for these, and so has each hint. A file with the other word is no
+  mistake, and nothing comes of it.
+  """
+  @spec in_use?(atom()) :: boolean()
+  def in_use?(block), do: block != @to_come
 
   @doc """
   The words that each panel of a device, a type or an activity can have: each block, and each key of `Orac.House.Key`. The panel
@@ -163,6 +173,8 @@ defmodule Orac.Files.Panel do
     end
   end
 
-  defp unknown(%{word: word, line: line}, words, whose),
-    do: {line, Fix.near("#{whose} has no #{word}", word, for({word, _part} <- words, do: word))}
+  defp unknown(%{word: word, line: line}, words, whose) do
+    good = for {word, part} <- words, part != {:block, @to_come}, do: word
+    {line, Fix.near("#{whose} has no #{word}", word, good)}
+  end
 end

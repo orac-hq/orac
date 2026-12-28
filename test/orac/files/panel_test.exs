@@ -49,6 +49,7 @@ defmodule Orac.Files.PanelTest do
         {"[ ](On)", "write a word of your own like this: [PlayStation](HDMI 2)"},
         {"[Mine]( )", "write a word of your own like this: [PlayStation](HDMI 2)"},
         {"[Mine](Netflix)", "this thing has no Netflix"},
+        {"Mode", "this thing has no Mode"},
         {"[Mine](Offf)", {"this thing has no Offf. Is it Off?", {:word, "Offf", "Off"}}}
       ] do
     test "failure: a word that does not fit says what to write: #{inspect(text)}" do

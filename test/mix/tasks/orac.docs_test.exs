@@ -22,7 +22,13 @@ defmodule Mix.Tasks.Orac.DocsTest do
     end
 
     for word <- Type.abilities(), do: assert(@page =~ ~r/^\| `#{word}` +\|/m)
-    assert @page =~ Enum.map_join(Panel.blocks(), ", ", fn {_block, word} -> "`#{word}`" end)
+    blocks = for {block, word} <- Panel.blocks(), Panel.in_use?(block), do: "`#{word}`"
+    assert @page =~ "\n#{Enum.join(blocks, ", ")}\n"
+  end
+
+  # Who writes it waits for something that does not come.
+  test "success: it says nothing of a word that does nothing yet" do
+    refute @page =~ ~r/\bmodes\b/i
   end
 
   test "success: the first sentence of a type says what it is, also over two lines" do
