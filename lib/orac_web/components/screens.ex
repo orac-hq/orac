@@ -489,8 +489,8 @@ defmodule OracWeb.Screens do
   defp refusal(not_taken, _not_answering), do: refusal(not_taken)
 
   # The file of the device can have gone in the meantime, and its name with it.
-  defp refusal(%{device: nil}), do: "That key did not work."
-  defp refusal(%{device: device}), do: "#{device} did not take that key."
+  defp refusal(%{device: nil}), do: "That did not work."
+  defp refusal(%{device: device}), do: "#{device} did not take that."
 
   defp cross(assigns) do
     ~H"""

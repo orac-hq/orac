@@ -259,7 +259,7 @@ defmodule OracWeb.HouseLiveTest do
 
       press_and_refuse(page, house, "ok")
       assert_push_event(page, "card", %{id: "not-taken"})
-      assert has_element?(page, "#not-taken[hidden]", "Box did not take that key.")
+      assert has_element?(page, "#not-taken[hidden]", "Box did not take that.")
       assert "ok" in keys_that_work(page)
       refute has_element?(another, "#not-taken")
     end
@@ -1372,7 +1372,7 @@ defmodule OracWeb.HouseLiveTest do
       page |> element("#ask-yes") |> render_click()
       assert_received {:action, action}
       TestHouse.refuse(house, action)
-      assert has_element?(page, "#not-taken", "Freezer did not take that key.")
+      assert has_element?(page, "#not-taken", "Freezer did not take that.")
     end
 
     @tag :capture_log
@@ -1390,7 +1390,7 @@ defmodule OracWeb.HouseLiveTest do
       page |> element("#ask-yes") |> render_click()
       assert_received {:action, %{entity: "light.barn_reading_lamp"} = action}
       TestHouse.refuse(house, action)
-      assert has_element?(page, "#not-taken", "Reading Lamp did not take that key.")
+      assert has_element?(page, "#not-taken", "Reading Lamp did not take that.")
     end
 
     # Then nobody has its name any more, also not the second time in a row.
@@ -1412,7 +1412,7 @@ defmodule OracWeb.HouseLiveTest do
         TestHouse.change_files(house, & &1)
         TestHouse.refuse(house, action)
 
-        assert {path, time, has_element?(page, "#not-taken", "That key did not work.")} ==
+        assert {path, time, has_element?(page, "#not-taken", "That did not work.")} ==
                  {path, time, true}
       end
     end
@@ -1864,7 +1864,7 @@ defmodule OracWeb.HouseLiveTest do
       page = open(conn, house, "/devices/home/the-den/television")
 
       press_and_refuse(page, house, "ok")
-      assert has_element?(page, "#not-taken", "Television did not take that key.")
+      assert has_element?(page, "#not-taken", "Television did not take that.")
 
       button(page, "KeyD")
       render_patch(page, "/devices/home/the-den/television")
@@ -1882,7 +1882,7 @@ defmodule OracWeb.HouseLiveTest do
 
       page = open(conn, house, "/devices/home/the-den/box")
       press_and_refuse(page, house, "Shuffle")
-      assert has_element?(page, "#not-taken", "Box did not take that key.")
+      assert has_element?(page, "#not-taken", "Box did not take that.")
     end
 
     test "failure: a device that is silent, or whose room is, says so", %{conn: conn, test: test} do
