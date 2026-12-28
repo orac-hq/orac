@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.1.0] - unreleased
+## [0.1.0] - 2026-12-28
 
 The first version. Orac is one remote control for the whole house, on a phone, a tablet and a computer:
 
