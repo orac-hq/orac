@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-Orac is one remote control for the whole house. It is a web page, so it works on a phone, a tablet and a computer. One push on `Watch TV` turns on everything that it needs. You can also tell Orac in your own words what you want, or ask it a question, eg about the weather or the news. The AI behind it is Claude, from Anthropic. Orac reaches the devices through [Home Assistant](https://www.home-assistant.io).
+Orac is one remote control for the whole house. It is an app or a web page, so it works on a phone, a tablet and a computer. One push on `Watch TV` turns on everything that it needs. You can also tell Orac in your own words what you want, or ask it a question, eg about the weather or the news. The AI behind it is Claude, from Anthropic. Orac reaches the devices through [Home Assistant](https://www.home-assistant.io).
 
 ![Orac on a phone: the remote of the living room, the rooms of the house, and the lights and devices of the living room](docs/images/orac.png)
 
