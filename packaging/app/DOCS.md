@@ -62,7 +62,7 @@ These pages show more:
 
 - [Your first device](https://github.com/orac-hq/orac/blob/main/docs/first-device.md): change the buttons on the page of a device.
 - [Several things with one push](https://github.com/orac-hq/orac/blob/main/docs/files.md#several-things-with-one-push): make a group, eg of all lamps for a film.
-- [Orac and your Harmony Hub](https://github.com/orac-hq/orac/blob/main/docs/harmony-hub.md): write the files for the devices on the hub. Orac does not write these.
+- [Orac with a Harmony Hub](https://github.com/orac-hq/orac/blob/main/docs/harmony-hub.md): write the files for the devices on the hub. Orac does not write these.
 
 ## Phones and tablets
 
