@@ -241,12 +241,22 @@ defmodule Orac.Alarms do
   - `:server`: the process that keeps the alarms.
   - `:devices`, `:ask`, `:zone`, `:clock?`: for a test. The first two are as for `Orac.Alarms.Server`. `:zone` gives the time zone of Home
     Assistant, or `nil`, and `:clock?` says whether Orac knows the time of the house.
+  - `:plain?`: whether the person says plainly that they want more sleep. "Make it quiet here" does not. When they have taken all alarms
+    away after a ring, it is as if none had rung then.
   """
   @spec carry_out(wish(), person(), keyword()) :: result()
   def carry_out(wish, person, opts \\ []) do
     home = Home.new(person, opts)
-    do_it(wish, %{home | elsewhere: elsewhere(wish, home)})
+    result = do_it(wish, %{home | elsewhere: elsewhere(wish, home)})
+    if wants_none?(wish, person), do: person |> Home.new(opts) |> Home.none_left()
+    result
   end
+
+  # Whether the person asks for no alarm at all where they are.
+  defp wants_none?(%{do: :cancel_all, time: nil, day: nil, each: [], room: room}, person),
+    do: room in [nil, person.room]
+
+  defp wants_none?(_another_wish, _person), do: false
 
   @doc """
   The alarms that never rang, for a person to whom Orac says something now. These are the ones of their voice device or of their room, and
@@ -278,7 +288,7 @@ defmodule Orac.Alarms do
 
   defp ids(alarms), do: for(%{id: id} <- alarms, do: id)
 
-  @doc "Whether an alarm has just rung where this person is."
+  @doc "Whether an alarm has just rung where this person is. The options are those of `carry_out/3`."
   @spec rang_here?(person(), keyword()) :: boolean()
   def rang_here?(person, opts \\ []) do
     home = Home.new(person, opts)

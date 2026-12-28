@@ -2251,6 +2251,80 @@ defmodule Orac.AlarmsTest do
       assert {:alarms, [%{days: 0}, %{days: 1}], []} = wish(server, :list)
     end
 
+    # "Make it quiet here" is a wish for more sleep right after the ring. Who has said these two is up, and means eg the TV.
+    test "success: after a stop and a cancel of all alarms, a person has to say plainly that it rings again",
+         %{server: server} do
+      wish(server, :stop)
+      assert {:cancelled, [_each_weekday], nil, 0} = wish(server, :cancel_all)
+      refute left_alone?(server)
+      assert wish(server, :snooze, [], @loft, plain?: false) == {:error, :nothing_rang}
+
+      assert wish(server, :snooze) == {:snoozed, 540, nil, []}
+      pass(server, 9 * 60_000)
+      assert left_alone?(server)
+    end
+
+    test "success: so it is when none was set any more, and not before they have said both", %{
+      server: server
+    } do
+      assert {:cancelled, [_each_weekday], nil, 0} = wish(server, :cancel_all)
+      assert left_alone?(server)
+      wish(server, :stop)
+      refute left_alone?(server)
+    end
+
+    # Orac asks about that one, and they can say no.
+    test "success: so it is when only another room still has one", %{server: server} do
+      assert {:cancelled, _each_weekday, nil, 0} =
+               wish(server, :cancel, time: ~T[21:00:00], each: :all)
+
+      wish(server, :set, [time: ~T[06:00:00], room: "attic"], @loft, @two_rooms)
+      wish(server, :stop, [], @loft, @two_rooms)
+      assert left_alone?(server)
+
+      assert {:elsewhere, [%{room: "Attic"}], _wish} =
+               wish(server, :cancel_all, [], @loft, @two_rooms)
+
+      refute left_alone?(server)
+    end
+
+    test "invariant: while one is left for some days, they do not have to say it plainly", %{
+      server: server
+    } do
+      wish(server, :stop)
+
+      assert {:cancelled, [%{except: [{:each, 5}]}], %{each: [5]}, 0} =
+               wish(server, :cancel_all, but: [{{:each, 5}, nil}])
+
+      assert left_alone?(server)
+    end
+
+    # Somebody else in the house has said it, or an alarm is still there.
+    test "invariant: a cancel for one day, for one time or for another room does not count", %{
+      server: server
+    } do
+      wish(server, :stop)
+      wish(server, :set, time: ~T[06:00:00])
+
+      for {words, person} <- [
+            {[day: :tomorrow], @loft},
+            {[time: ~T[21:00:00]], @loft},
+            {[room: "loft"], @page},
+            {[], @page},
+            {[time: ~T[06:00:00]], @loft},
+            {[room: "attic"], @loft}
+          ] do
+        wish(server, :cancel_all, words, person)
+        assert {words, left_alone?(server)} == {words, true}
+      end
+
+      assert wish(server, :cancel_all) == :none
+      refute left_alone?(server)
+    end
+
+    # Whether the ring counts for words that ask only to be left alone.
+    defp left_alone?(server), do: Alarms.rang_here?(@loft, options(server, plain?: false))
+
     # Orac has no way to stop it, and the alarm of the next days must stay.
     test "failure: from a page or a phone, nobody can stop it, and nothing else goes away", %{
       server: server
@@ -3275,7 +3349,8 @@ defmodule Orac.AlarmsTest do
       devices: devices(devices),
       ask: fn "get_states", %{} -> states end,
       zone: fn -> home[:zone] end,
-      clock?: Keyword.get(home, :clock?, true)
+      clock?: Keyword.get(home, :clock?, true),
+      plain?: Keyword.get(home, :plain?, true)
     ]
   end
 

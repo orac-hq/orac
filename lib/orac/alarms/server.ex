@@ -114,6 +114,10 @@ defmodule Orac.Alarms.Server do
   def stop_ring(server, device, ids, again),
     do: Orac.call(server, {:stop_ring, device, ids, again})
 
+  @doc "Somebody has taken all alarms away where these have rung. `ids` are those of the rings."
+  @spec none_left(GenServer.server(), [id :: String.t()]) :: :ok
+  def none_left(server, ids), do: GenServer.cast(server, {:none_left, ids})
+
   @doc "A person has heard that the alarms with these ids never rang."
   @spec told(GenServer.server(), [id :: String.t()]) :: :ok
   def told(server, ids), do: GenServer.cast(server, {:told, ids})
@@ -183,6 +187,16 @@ defmodule Orac.Alarms.Server do
     left = Map.reject(state.rings, fn {_key, ring} -> ring.id in ids end)
     write(%{state | rings: left})
     {:noreply, %{state | rings: left}}
+  end
+
+  def handle_cast({:none_left, ids}, state) do
+    rings =
+      Map.new(state.rings, fn {key, ring} ->
+        {key, if(ring.id in ids, do: %{ring | none_left?: true}, else: ring)}
+      end)
+
+    if rings != state.rings, do: write(%{state | rings: rings})
+    {:noreply, %{state | rings: rings}}
   end
 
   @impl true

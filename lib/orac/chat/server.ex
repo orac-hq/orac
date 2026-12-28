@@ -549,7 +549,8 @@ defmodule Orac.Chat.Server do
 
   # `answer` is the one of Claude that waits for that.
   defp look_for_a_ring(state, snooze, answer) do
-    way = way(state)
+    plain? = not AfterARing.alone?(state.turn.said)
+    way = %{way(state) | alarms: about_a_ring(state, plain?)}
     task = Task.Supervisor.async_nolink(Orac.Chat.Requests, fn -> ring(snooze, way) end)
     look = %{task: task, snooze: snooze(snooze, state), answer: answer}
     set_time(%{state | step: {:ring, look}}, :home_assistant)
@@ -990,10 +991,16 @@ defmodule Orac.Chat.Server do
 
   ## The weather, the shopping list, the timers and the alarms
 
+  # What the app itself looks for goes by the words of the person. After "Cancel all alarms", "Make it quiet here" is about no ring.
+  defp about_a_ring(%{alarms: alarms}, plain?), do: [{:plain?, plain?} | alarms]
+
   # A call of the app itself, when Claude has no answer. `instead` is what the person hears when no alarm has just rung, and after what
-  # comes of the call when one has. Claude hears nothing of it.
-  defp ask_for_the_ring(state, call, instead),
-    do: ask_home_assistant(state, call, %{instead: instead})
+  # comes of the call when one has. Claude hears nothing of it. Words that mean nothing to Claude are no plain wish for more sleep.
+  defp ask_for_the_ring(%{turn: turn} = state, call, instead) do
+    plain? = AfterARing.plain?(turn.said, turn.place)
+    more = %{instead: instead, alarms: about_a_ring(state, plain?)}
+    ask_home_assistant(state, call, more)
+  end
 
   defp ask_home_assistant(state, call, more \\ %{}) do
     way = way(state)

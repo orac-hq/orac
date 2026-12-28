@@ -25,7 +25,8 @@ defmodule Orac.Alarms.KeptTest do
   test "success: what rings comes back too" do
     waits = %Ring{id: "a", device: "puck", room: "loft", due: @since, tried?: true}
     seen = %{"light.puck" => "2026-02-01T10:00:00+00:00"}
-    rang = %Ring{id: "b", device: "other", due: @since, rang: @since, seen: seen, over?: true}
+    over = %Ring{id: "b", device: "other", due: @since, over?: true, none_left?: true}
+    rang = %{over | rang: @since, seen: seen}
     rings = %{"puck" => waits, "other" => rang}
 
     assert {[], rings} |> Kept.text() |> Kept.read() == {:ok, {[], rings}, 0}

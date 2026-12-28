@@ -16,6 +16,7 @@ defmodule Orac.Alarms.Ring do
   - `seen`: when each entity of the device had changed last, before Orac asked for the ring, or while it rang. Home Assistant says
     that, and its clock can be another one. An entity that it did not reach then is not here.
   - `over?`: whether nothing more is to do, eg because somebody has stopped it.
+  - `none_left?`: whether somebody there has taken all alarms away after it rang (`wanted?/2`).
   - `tried?`: whether it could not ring at the first try. So the log says that only once.
   - `missed`: why it never rang. A person has to hear of that, and until then the ring stays (`key/1`). For any other one it is `nil`.
   """
@@ -24,7 +25,8 @@ defmodule Orac.Alarms.Ring do
   alias Orac.HomeAssistant.Inventory
 
   @enforce_keys [:id, :device, :due]
-  defstruct [:id, :device, :room, :due, :rang, :missed, seen: %{}, over?: false, tried?: false]
+  defstruct [:id, :device, :room, :due, :rang, :missed, seen: %{}] ++
+              [over?: false, none_left?: false, tried?: false]
 
   @type t :: %__MODULE__{
           id: String.t(),
@@ -34,6 +36,7 @@ defmodule Orac.Alarms.Ring do
           rang: DateTime.t() | nil,
           seen: %{(entity :: String.t()) => String.t()},
           over?: boolean(),
+          none_left?: boolean(),
           tried?: boolean(),
           missed: why() | nil
         }
@@ -103,6 +106,14 @@ defmodule Orac.Alarms.Ring do
 
   # One from the time when the clock was ahead is over, although it rang later than now.
   def just_now?(%{rang: rang}, now), do: abs(DateTime.diff(now, rang)) < @rings
+
+  @doc """
+  Whether a person can want it once more. Who has stopped it and has taken all alarms away wants that only when they say so plainly
+  (`plain?`).
+  """
+  @spec wanted?(t(), plain? :: boolean()) :: boolean()
+  def wanted?(%{over?: over?, none_left?: none_left?}, plain?),
+    do: plain? or not (over? and none_left?)
 
   @doc "Whether it is still to ring, because its device was not there at its time, or could not ring (`why_late/2`)."
   @spec late?(t()) :: boolean()

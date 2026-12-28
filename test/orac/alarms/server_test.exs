@@ -683,6 +683,19 @@ defmodule Orac.Alarms.ServerTest do
       assert_received {:intent, "HassStartTimer", _fields, "puck"}
     end
 
+    test "success: after a new start, a ring still says that a person has taken all alarms away",
+         context do
+      server = start(context)
+      set(server, @seven)
+      pass(server, @until_seven)
+      %{rings: %{"puck" => %{id: id, none_left?: false}}} = Server.book(server)
+
+      Server.none_left(server, [id])
+      assert %{rings: %{"puck" => %{none_left?: true}}} = Server.book(server)
+      server = start_again(context, ~U[2026-02-04 07:01:00Z])
+      assert %{rings: %{"puck" => %{id: ^id, none_left?: true}}} = Server.book(server)
+    end
+
     test "success: one that was due while Orac was away rings at the start, for up to an hour",
          context do
       server = start(context)

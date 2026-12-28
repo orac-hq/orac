@@ -97,12 +97,14 @@ defmodule Orac.Alarms.Home do
     alarms = for alarm <- book.alarms, do: now_in(alarm, devices)
     alarms = in_order(late ++ alarms, moment)
     late = for %{id: id} <- late, do: id
+    plain? = Keyword.get(opts, :plain?, true)
+    rang = for ring <- rings, Ring.just_now?(ring, now), Ring.wanted?(ring, plain?), do: ring
 
     %__MODULE__{
       person: person,
       alarms: alarms,
       late: late,
-      bells: bells(for(ring <- rings, Ring.just_now?(ring, now), do: ring), alarms, late, person),
+      bells: bells(rang, alarms, late, person),
       missed: never_rang(rings, now),
       devices: devices,
       now: now,
@@ -433,6 +435,19 @@ defmodule Orac.Alarms.Home do
          do:
            {:ok,
             %{home | alarms: in_order((home.alarms -- soon) ++ List.wrap(again), home.moment)}}
+  end
+
+  @doc """
+  The person has asked for no alarm at all where they are. When none is left there, what has rung there rings again only when they say so
+  plainly (`Orac.Alarms.Ring.wanted?/2`). Another room can still have one.
+  """
+  @spec none_left(t()) :: :ok
+  def none_left(home) do
+    rang = for %{rang: %{id: id}} = bell <- home.bells, here?(bell, home), do: id
+
+    if Enum.any?(home.alarms, &here?(&1, home)),
+      do: :ok,
+      else: Server.none_left(home.server, rang)
   end
 
   @doc "Whether the first one also rings each time that the other one does, in the same place. Then nobody needs the other one."

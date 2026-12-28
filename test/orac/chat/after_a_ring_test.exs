@@ -1125,6 +1125,49 @@ defmodule Orac.Chat.AfterARingTest do
     end
   end
 
+  describe "a wish to be left alone" do
+    test "success: these words ask for nothing else" do
+      for text <- [
+            "Make it quiet here.",
+            "Be quiet for a while, please",
+            "Oh, leave me alone!",
+            "Go away. Leave me in peace.",
+            "Don't wake me",
+            "Give me a break",
+            "Hush",
+            "Shut up!",
+            "Turn off the TV and be quiet"
+          ],
+          do: assert({text, in_each_form(text, &AfterARing.alone?/1)} == {text, true})
+    end
+
+    test "invariant: beside another word for more sleep, and with no such words, there is none" do
+      for text <- [
+            "Leave me alone, five more minutes",
+            "Shut up, one more minute",
+            "Go away, I'm tired",
+            "Leave me alone. Not yet.",
+            "Let me sleep",
+            "Snooze",
+            "It's too quiet here",
+            "Turn off the TV"
+          ],
+          do: assert({text, in_each_form(text, &AfterARing.alone?/1)} == {text, false})
+    end
+
+    test "success: beside it, only a wish for more sleep is a plain one" do
+      for {text, plain?} <- [
+            {"Ten more minutes", true},
+            {"Leave me alone, five more minutes", true},
+            {"I'm so tired", true},
+            {"Leave me alone", false},
+            {"Pass me the towel", false},
+            {"Turn off the alarm", false}
+          ],
+          do: assert({text, AfterARing.plain?(text, :first)} == {text, plain?})
+    end
+  end
+
   describe "until when somebody wants to sleep" do
     @ten [~T[10:00:00], ~T[22:00:00]]
 

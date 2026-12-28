@@ -35,7 +35,8 @@ defmodule Orac.Chat.AfterARing do
   #
   # - `:sleep` names it, eg "Let me sleep".
   # - `:a_while` has a length, eg "Five more minutes".
-  # - `:not_up`: they are tired, they do not get up, or they want to be left alone.
+  # - `:not_up`: they are tired, or they do not get up.
+  # - `:alone`: they want to be left alone, eg "Go away" or "Be quiet".
   # - `:early` is a word on the time, eg "It's too early".
   # - `:puts_off`, eg "Not yet" or "Ten more". Later in a conversation, that can be for the light, or for a question.
   # - `:waits`, eg "One moment". That can also come in front of a question.
@@ -45,6 +46,7 @@ defmodule Orac.Chat.AfterARing do
            :sleep
            | :a_while
            | :not_up
+           | :alone
            | :early
            | :puts_off
            | :waits
@@ -184,7 +186,8 @@ defmodule Orac.Chat.AfterARing do
     sleep: ~r/\b(?:#{@sleep})\b/,
     not_up: ~r/\b(?:#{@up_then})/,
     a_while: ~r/\b(?:#{@a_length}|#{@for_so_long})\b/,
-    not_up: ~r/\b(?:#{@tired}|#{@not_up}|#{@leave_me})\b/,
+    not_up: ~r/\b(?:#{@tired}|#{@not_up})\b/,
+    alone: ~r/\b(?:#{@leave_me})\b/,
     early: ~r/\b(?:#{@early})\b/,
     puts_off: ~r/\b(?:#{@later})\b|#{@ten}/,
     waits: ~r/\b(?:#{@wait})\b/
@@ -267,6 +270,20 @@ defmodule Orac.Chat.AfterARing do
       for_more_sleep(text, place) != [] -> :snooze
       true -> nil
     end
+  end
+
+  @doc """
+  Whether they say plainly that they want more sleep. When they have taken all alarms away since the ring, only that still counts
+  (`Orac.Alarms.carry_out/3`).
+  """
+  @spec plain?(String.t(), place()) :: boolean()
+  def plain?(text, place), do: wish(text, place) == :snooze and not alone?(text)
+
+  @doc "Whether that wish is only to be left alone, eg \"Leave me alone\" or \"Make it quiet here\"."
+  @spec alone?(String.t()) :: boolean()
+  def alone?(text) do
+    kinds = for part <- for_more_sleep(text, :first), uniq: true, do: kind(part)
+    kinds == [:alone]
   end
 
   @doc """
@@ -407,15 +424,15 @@ defmodule Orac.Chat.AfterARing do
   defp wishes(text, place, kinds) do
     cond do
       text =~ @timer -> [:sleep]
-      :wants_none in kinds -> wishes(place) -- [:not_up, :early, :puts_off, :waits]
+      :wants_none in kinds -> wishes(place) -- [:not_up, :alone, :early, :puts_off, :waits]
       :something_else in kinds -> wishes(place) -- [:waits]
       true -> wishes(place)
     end
   end
 
-  defp wishes(:first), do: [:sleep, :a_while, :not_up, :early, :puts_off, :waits]
-  defp wishes(:later), do: [:sleep, :a_while, :not_up, :early]
-  defp wishes(:answer), do: [:sleep, :not_up]
+  defp wishes(:first), do: [:sleep, :a_while, :not_up, :alone, :early, :puts_off, :waits]
+  defp wishes(:later), do: [:sleep, :a_while, :not_up, :alone, :early]
+  defp wishes(:answer), do: [:sleep, :not_up, :alone]
 
   @spec kind(part :: String.t()) :: kind()
   defp kind(part) do

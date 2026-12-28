@@ -1624,6 +1624,38 @@ defmodule Orac.VoiceTest do
       assert [%{snooze?: true}] = Alarms.Server.book(context.alarms).alarms
     end
 
+    # Who says these two is up. Then "Make it quiet here" is about the TV, and not about more sleep.
+    test "success: after \"Stop the alarm\" and \"Cancel all alarms\", only a plain wish lets it ring again",
+         context do
+      rings(context)
+      hear(context, "Stop the alarm.")
+      calls(asked(), [alarm_call("stop")])
+      assert heard() == {:says, "The alarm has stopped."}
+      hear(context, "Cancel all alarms.")
+      calls(asked(), [alarm_call("cancel_all")])
+      answers(asked(), "-")
+      assert heard() == {:says, "No alarm is set."}
+
+      for {text, comes, hears} <- [
+            {"Make it quiet here.", &answers(&1, "Nothing plays in The Den."),
+             {:says, "Nothing plays in The Den."}},
+            {"Leave me alone!", &answers(&1, "-"), {:says, ""}},
+            {"Pass me the towel.", &answers(&1, "-"), {:says, ""}},
+            {"Shut up.", &ends(&1, {:error, :no_internet}),
+             {:trouble, "Claude cannot be reached."}}
+          ] do
+        hear(context, text)
+        %{request: %{messages: messages}} = claude = asked()
+        refute inspect(List.last(messages)) =~ "just rung"
+        comes.(claude)
+        assert {text, heard()} == {text, hears}
+        assert {text, Alarms.Server.book(context.alarms).alarms} == {text, []}
+      end
+
+      hear(context, "Ten more minutes.")
+      assert heard() == {:says, "It rings again in ten minutes."}
+    end
+
     # Home Assistant can hang, and one ring too many is better than one too few.
     @tag timing: [home_assistant: 0]
     test "failure: when nobody says whether a timer runs, five more minutes are for the alarm",

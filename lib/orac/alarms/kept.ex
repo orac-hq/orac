@@ -91,6 +91,7 @@ defmodule Orac.Alarms.Kept do
          rang: rang,
          seen: seen,
          over?: entry["over?"] == true,
+         none_left?: entry["none_left?"] == true,
          tried?: entry["tried?"] == true,
          missed: missed
        }}
