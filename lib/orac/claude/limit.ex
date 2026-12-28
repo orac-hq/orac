@@ -5,7 +5,7 @@ defmodule Orac.Claude.Limit do
   It is in the settings of Orac (`Orac.Claude.Settings`), because the key belongs to one person, and everybody at home
   uses it. With 0, Claude is off.
 
-  A value that is no number is no limit. Then the one of a new house counts, and the log says so.
+  A value that is no number does not count. Then the limit of a new house holds, and the log says so.
   """
 
   require Logger

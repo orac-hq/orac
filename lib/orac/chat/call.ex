@@ -1,13 +1,16 @@
 defmodule Orac.Chat.Call do
   @moduledoc """
-  One thing that Claude wants to do with the buttons of the page.
+  One thing that Claude wants to do, eg push a tile, press some keys, or change the shopping list, a timer or an alarm.
 
   `read/2` checks a call of a tool against the rooms, so what comes out of it names a room, a tile, a device and keys
   that exist. A call that does not fit becomes `:wrong`, with words for Claude. One that only leaves the room out does fit,
   because each tile and each device is there only once.
 
-  `asks?/2` says which calls need a yes of the person. It goes by what the house says of a tile and of a device, and by where
-  the person is. Nothing else in the chat decides that.
+  `asks?/2` says which calls need a yes of the person. It goes by what the house says of a tile and of a device, by where the
+  person is, and by the marks that `Orac.Chat.Turn` puts on a call, eg after a search. Nothing else in the chat decides that.
+
+  `in_order/2` says in which order the calls of one answer go out. One that needs a yes can wait for a minute, so most others
+  go before it.
   """
 
   alias Orac.{Alarms, House, Timers}

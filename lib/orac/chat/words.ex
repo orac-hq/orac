@@ -2,8 +2,8 @@ defmodule Orac.Chat.Words do
   @moduledoc """
   What a person gets to know about a chat with Claude, beside the words of Claude itself.
 
-  The page shows these words, and the voice says them. So a person reads and hears the same Orac. What only the voice says
-  is in `Orac.Chat.Aloud`.
+  The page shows these words, and the voice says them. So a person reads and hears the same Orac. Most of what only the voice
+  says is in `Orac.Chat.Aloud`.
 
   A person talks to Orac. So a sentence names Claude only when the key, the credit or the connection of Claude needs something.
   """
@@ -123,7 +123,7 @@ defmodule Orac.Chat.Words do
 
   @doc """
   The question in a line of the kind `:ask`, eg `"Turn off Samsung TV in Kitchen?"` or `"Record on TV Box in Living Room?"`.
-  Several lines are the Offs of several rooms, and they share a question.
+  Several lines are the Offs of several rooms or of several plugs, and they share a question.
   """
   @spec question(Chat.line() | [Chat.line(), ...]) :: String.t()
   def question([ask]), do: question(ask)

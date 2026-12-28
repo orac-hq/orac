@@ -21,14 +21,15 @@ defmodule Orac.Chat.Server do
 
   A push does not hold up a turn. The chat watches the tile, and changes the line of that push when the tile does.
 
-  At a page, Claude reads what a search has found, and answers with it. From then on, each of its calls for this message asks
-  the person. The next message begins a new conversation with what the page shows, so the pages are not in it.
+  At a page, Claude reads what a search has found, and answers with it. From then on, each push, each press and each change
+  for this message asks the person. The next message begins a new conversation with what the page shows, so the pages are not
+  in it.
 
   The answer is, and a page can have put an offer into it, eg "Shall I turn on the heater?". Then "Yes" is an answer to a stranger. So
   until the page is empty again, a call asks the person too when their own message does not order it (`Orac.Chat.Order`).
-  The title of what plays, the lines of the shopping list and the name of a timer are words of other people too. After Claude has read
-  some, a call that starts something asks in the same way, also by voice. And at a page, a word from the list goes to the web only after a
-  yes, when the person has not said it themselves.
+  The title of what plays, the lines of the shopping list and the name of a timer are words of other people too. After Claude
+  has read some, a call that starts something or changes an alarm or a timer asks in the same way, also by voice. And at a
+  page, a word from the list goes to the web only after a yes, when the person has not said it themselves.
 
   ## By voice
 
@@ -41,16 +42,17 @@ defmodule Orac.Chat.Server do
     sentence takes the place of the question, and with none, the turn ends.
   - Which timer or which alarm the person means is a question too, but its answer has to go to Claude. So there the turn is over, and
     the puck listens for the next sentence.
-  - A key can come late, after a start. Nobody waits for that. The answer goes out at once, and the key later.
+  - A key can come late, after a start. Nobody waits for that. The answer goes out at once, and the key later. When the person
+    still has to hear something after it, eg a question, the key does not wait, and they hear that it did not go out.
   - When the listener ends before it has its answer, the person has taken the sentence back, and nothing more goes out. Only the answer of
-    Claude says what they wanted, so that one still comes. The app does nothing of it. When it was for an alarm, a timer or the shopping
-    list, the next answer aloud says so (`Orac.Chat.TakenBack`).
+    Claude says what they wanted, so that one still comes. The app does nothing of it. When it was for an alarm, a timer, the
+    shopping list or the Off of something that gets hot, the next answer aloud says so (`Orac.Chat.TakenBack`).
   - The ring of an alarm is over as soon as somebody speaks to the puck. After it, a plain "Snooze" goes to the alarm at once, and Claude
     hears of it later. And when Claude does not answer, the app itself does what "Let me sleep a bit" or "Stop" asks for.
   - Claude can say that an alarm is set, and call nothing. Such an answer goes back to it (`Orac.Chat.OnlyWords`).
-  - A search of the web comes last, and its answer goes to the person and never to the Claude with the buttons. So there, nobody
-    can do what a page wants, and the app itself says the answer once more. Before the search, the app asks aloud, unless the
-    person's own words ask for one.
+  - A search of the web comes last, and its answer goes to the person and never to the Claude with the buttons. So there,
+    nobody can do what a page wants. When the person asks for the answer once more, the app says it itself. Before the search,
+    the app asks aloud, unless the person's own words ask for one.
   - The chat waits less for an answer of Claude, because nothing tells the person meanwhile that something happens.
 
   `Orac.Chat.Turn` keeps the conversation as Claude gets it, and `Orac.Chat.Prompt` has the words for Claude.

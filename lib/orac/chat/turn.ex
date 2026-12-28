@@ -5,12 +5,16 @@ defmodule Orac.Chat.Turn do
   Claude can answer with calls of its tools. The app does them, and Claude answers again. This module keeps what goes
   to Claude in the shape that its API wants:
 
-  - The conversation only grows. Each answer goes back whole, as it came.
+  - The conversation only grows. Each answer goes back as it came. Only an empty text and a thought at its end stay out,
+    because the API does not take these back.
   - The results of all calls of an answer go back together, in the order of the calls, whatever the app did first.
 
   It also counts. So one message of the person cannot run on for ever, press key after key, or make a room very loud.
 
   A person who speaks hears what was done, in one answer or with a question of the app. Until then, this module keeps it.
+
+  It also marks each call of an answer, for the question whether it needs a yes (`Orac.Chat.Call.asks?/2`): whether Claude has
+  read the words of a stranger before it, and whether the person's own words order it (`Orac.Chat.Order`).
   """
 
   alias Orac.Alarms.Spoken
