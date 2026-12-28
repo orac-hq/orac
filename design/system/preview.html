@@ -1267,8 +1267,56 @@ body {
       filter: none;
     }
   }
-  .name-key[data-list] {
+  header > .name-key[data-list] {
+    gap: 0.125rem;
+    padding: 0;
+    background: none;
     touch-action: none;
+    & > button {
+      display: flex;
+      align-items: center;
+      align-self: stretch;
+      background: var(--color-paper);
+    }
+    & > :first-child {
+      flex: none;
+      justify-content: center;
+      width: 2.75rem;
+      border-radius: 0.875rem 0 0 0.875rem;
+    }
+    & > :last-child {
+      flex: 1;
+      gap: 0.5rem;
+      min-width: 0;
+      border-radius: 0 0.875rem 0.875rem 0;
+      padding: 0.25rem 0.75rem;
+      text-align: left;
+    }
+    & > :last-child > :first-child {
+      min-width: 0;
+    }
+  }
+  .opens-list {
+    height: 1.25rem;
+    rotate: -90deg;
+    [data-list="open"] & {
+      rotate: 90deg;
+    }
+  }
+  .top-device > .name-key[data-list] > :last-child {
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 0.125rem 0.25rem;
+    & > .device-name {
+      display: contents;
+    }
+    & #device-name {
+      flex: 1 0 100%;
+    }
+    & > .opens-list {
+      height: 1rem;
+      margin-inline: -0.125rem;
+    }
   }
   .name-key[data-list="open"] {
     position: relative;
@@ -1303,7 +1351,7 @@ body {
       width: 100%;
       min-height: 2.75rem;
       border-radius: 0.875rem;
-      padding-inline: 2.625rem 0.875rem;
+      padding-inline: 3.625rem 0.875rem;
       line-height: 1.375rem;
       outline-offset: 3px;
     }
@@ -1328,6 +1376,16 @@ body {
     }
   }
   @media (width >= 600px) {
+    header > .name-key[data-list] > :first-child {
+      width: 2rem;
+    }
+    header > .name-key[data-list] > :last-child {
+      gap: 0.125rem;
+      padding-inline: 0.5rem 0.25rem;
+    }
+    .opens-list {
+      height: 1rem;
+    }
     .room-list {
       --gap: 0.5rem;
       width: 25rem;
@@ -1751,6 +1809,7 @@ body {
   }
   .tile-mark {
     float: right;
+    max-height: calc(1lh - 1px);
     margin-left: 0.25rem;
     font-family: var(--font-sans);
   }
@@ -2221,6 +2280,13 @@ body {
       max-width: calc(100% - var(--beside));
       padding-block: 0.25rem;
     }
+    .top-device > .name-key[data-list] {
+      padding-block: 0;
+      font-size: 1.3125rem;
+      & > :last-child {
+        padding-right: 0.25rem;
+      }
+    }
     .top-device > .talk-key {
       order: 1;
     }
@@ -2245,6 +2311,9 @@ body {
       max-width: 50%;
       min-height: 2.75rem;
       font-size: 1.125rem;
+    }
+    & > .name-key[data-list] {
+      max-width: 75%;
     }
   }
   .top-chat > .talk-key {
@@ -3316,14 +3385,14 @@ body {
     .top {
       grid-template-columns: minmax(8.25rem, min-content) minmax(0, 1fr) var(--talk,);
       & > .name-key {
-        max-width: 14rem;
+        max-width: 15rem;
       }
       & > .talk-key {
         grid-area: 1 / 3;
       }
       & > .tiles-row {
         grid-column: 2;
-        grid-auto-columns: minmax(6rem, 1fr);
+        grid-auto-columns: minmax(5.875rem, 1fr);
       }
     }
   }
@@ -3697,7 +3766,7 @@ html {
     <header>
       <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMzAuMyAzNiIgcm9sZT0iaW1nIj4KICA8IS0tIFRoZSBpY29uIGlzIHByaXYvc3RhdGljL2ltYWdlcy9pY29uLnN2ZyB3aXRoIHJvdW5kIGNvcm5lcnMuIFRoZSB3b3JkIGlzIFNwYWNlIEdyb3Rlc2sgQm9sZCAoT0ZMKSwgYXMgb3V0bGluZXMuIC0tPgogIDx0aXRsZT5PcmFjPC90aXRsZT4KICA8cmVjdCB3aWR0aD0iMzYiIGhlaWdodD0iMzYiIHJ4PSI4LjEiIGZpbGw9IiNmMmMyMzAiLz4KICA8cmVjdCB4PSIxMSIgeT0iNiIgd2lkdGg9IjE0IiBoZWlnaHQ9IjI0IiByeD0iNC42IiBmaWxsPSIjMGIwZTBmIi8+CiAgPGcgZmlsbD0iI2Y2ZjZmMyI+CiAgICA8Y2lyY2xlIGN4PSIxOCIgY3k9IjEzLjgiIHI9IjMuNCIvPgogICAgPGNpcmNsZSBjeD0iMTUuNCIgY3k9IjIxLjIiIHI9IjEuMiIvPgogICAgPGNpcmNsZSBjeD0iMjAuNiIgY3k9IjIxLjIiIHI9IjEuMiIvPgogICAgPGNpcmNsZSBjeD0iMTUuNCIgY3k9IjI1LjQiIHI9IjEuMiIvPgogICAgPGNpcmNsZSBjeD0iMjAuNiIgY3k9IjI1LjQiIHI9IjEuMiIvPgogIDwvZz4KICA8cGF0aCBmaWxsPSIjZjZmNmYzIiBkPSJNNTQuODcgMzAuNDhRNTAuMzUgMzAuNDggNDcuNjcgMjcuOTlRNDUgMjUuNTEgNDUgMjAuODhWMTUuMTJRNDUgMTAuNDkgNDcuNjcgOC4wMVE1MC4zNSA1LjUyIDU0Ljg3IDUuNTJRNTkuNCA1LjUyIDYyLjA3IDguMDFRNjQuNzUgMTAuNDkgNjQuNzUgMTUuMTJWMjAuODhRNjQuNzUgMjUuNTEgNjIuMDcgMjcuOTlRNTkuNCAzMC40OCA1NC44NyAzMC40OFpNNTQuODcgMjYuNDNRNTcuNDEgMjYuNDMgNTguODIgMjQuOTZRNjAuMjIgMjMuNDkgNjAuMjIgMjEuMDJWMTQuOThRNjAuMjIgMTIuNTEgNTguODIgMTEuMDRRNTcuNDEgOS41NyA1NC44NyA5LjU3UTUyLjM3IDkuNTcgNTAuOTUgMTEuMDRRNDkuNTMgMTIuNTEgNDkuNTMgMTQuOThWMjEuMDJRNDkuNTMgMjMuNDkgNTAuOTUgMjQuOTZRNTIuMzcgMjYuNDMgNTQuODcgMjYuNDNaIE02OC43MyAzMFY2SDc5LjE1UTgxLjQxIDYgODMuMDkgNi43OVE4NC43NyA3LjU4IDg1LjcgOS4wMlE4Ni42MiAxMC40NiA4Ni42MiAxMi40MVYxMi44MlE4Ni42MiAxNC45OCA4NS41OSAxNi4zMlE4NC41NyAxNy42NiA4My4wNiAxOC4yN1YxOC44OVE4NC40MyAxOC45NiA4NS4xOCAxOS44M1E4NS45NCAyMC43MSA4NS45NCAyMi4xNVYzMEg4MS40MVYyMi44UTgxLjQxIDIxLjk4IDgwLjk4IDIxLjQ2UTgwLjU1IDIwLjk1IDc5LjU2IDIwLjk1SDczLjI1VjMwWk03My4yNSAxNi44M0g3OC42N1E4MC4yOCAxNi44MyA4MS4xOSAxNS45NlE4Mi4xIDE1LjA5IDgyLjEgMTMuNjVWMTMuM1E4Mi4xIDExLjg2IDgxLjIxIDEwLjk5UTgwLjMxIDEwLjExIDc4LjY3IDEwLjExSDczLjI1WiBNODguNzUgMzAgOTUuMDYgNkgxMDIuOTRMMTA5LjI1IDMwSDEwNC41OUwxMDMuMjkgMjQuNzJIOTQuNzFMOTMuNDEgMzBaTTk1Ljc4IDIwLjU0SDEwMi4yMkw5OS4zMSA4Ljg1SDk4LjY5WiBNMTIxLjA1IDMwLjQ4UTExNi41OSAzMC40OCAxMTMuOTggMjcuOTlRMTExLjM4IDI1LjUxIDExMS4zOCAyMC44OFYxNS4xMlExMTEuMzggMTAuNDkgMTEzLjk4IDguMDFRMTE2LjU5IDUuNTIgMTIxLjA1IDUuNTJRMTI1LjQ3IDUuNTIgMTI3Ljg5IDcuOTRRMTMwLjMgMTAuMzUgMTMwLjMgMTQuNTdWMTQuNzhIMTI1Ljg1VjE0LjQzUTEyNS44NSAxMi4zMSAxMjQuNjYgMTAuOTRRMTIzLjQ4IDkuNTcgMTIxLjA1IDkuNTdRMTE4LjY1IDkuNTcgMTE3LjI3IDExLjA0UTExNS45IDEyLjUxIDExNS45IDE1LjA1VjIwLjk1UTExNS45IDIzLjQ1IDExNy4yNyAyNC45NFExMTguNjUgMjYuNDMgMTIxLjA1IDI2LjQzUTEyMy40OCAyNi40MyAxMjQuNjYgMjUuMDVRMTI1Ljg1IDIzLjY2IDEyNS44NSAyMS41N1YyMC45NUgxMzAuM1YyMS40M1ExMzAuMyAyNS42NSAxMjcuODkgMjguMDZRMTI1LjQ3IDMwLjQ4IDEyMS4wNSAzMC40OFoiLz4KPC9zdmc+Cg==" alt="Orac">
       <h1>Design system</h1>
-      <p>Drawn from dbdcf9f3, 28 December 2026</p>
+      <p>Drawn from 73500d51, 28 December 2026</p>
       <nav>
         <a href="#ds-logo">
           Logo
@@ -3793,7 +3862,7 @@ html {
             <td>A number of a remote</td>
             <td data-on="phone"></td>
             <td data-on="wide"></td>
-          </tr><tr data-page="remote" data-part=".name-key" data-shows="type">
+          </tr><tr data-page="remote" data-part="#list-key" data-shows="type">
             <td data-example>Living Room</td>
             <td>The name on top of a page</td>
             <td data-on="phone"></td>
@@ -3851,7 +3920,7 @@ html {
           </tr>
         </thead>
         <tbody>
-          <tr data-page="remote" data-part=".name-key" data-shows="size">
+          <tr data-page="remote" data-part=".name-key &gt; :first-child" data-shows="size">
             <td colspan="2">The name on top of a page</td>
             <td data-on="phone"></td>
             <td data-on="wide"></td>
@@ -4940,14 +5009,21 @@ html {
     </template><template id="ds-remote" data-body="touch-manipulation overscroll-none bg-(--ground) font-sans font-semibold text-paper select-none">
       <main id="screen" class="frame" data-screen="remote">
   <header class="top">
-  <button type="button" id="to-rooms" aria-label="Living Room, change the room" data-list="closed" class="name-key">
+  <div class="name-key" data-list="closed">
+  <button type="button" id="to-rooms" aria-label="Living Room, change the room" class="light">
   <span class="flex flex-none flex-col items-center gap-0.5">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none h-5">
   <path d="M15.5 4l-8 8 8 8"/>
 </svg>
   </span>
-    <span id="room-name" class="line-clamp-2">Living Room</span>
 </button>
+  <button type="button" id="list-key" aria-label="Living Room, list of the rooms" aria-haspopup="dialog" aria-expanded="false" class="light">
+    <span id="room-name" class="line-clamp-2">Living Room</span>
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none opens-list">
+  <path d="M15.5 4l-8 8 8 8"/>
+</svg>
+  </button>
+</div>
   <div id="tiles" class="tiles-row">
 <button type="button" id="tile-home/living-room-home/living-room/watch-tv" data-state="on" class="tile light bg-yellow text-ink activity">
   <span class="tile-text " style="">
@@ -5167,14 +5243,21 @@ html {
     </template><template id="ds-list" data-body="touch-manipulation overscroll-none bg-(--ground) font-sans font-semibold text-paper select-none">
       <main id="screen" class="frame" data-screen="remote">
   <header class="top">
-  <button type="button" id="to-rooms" aria-label="Living Room, change the room" aria-expanded="true" data-list="open" class="name-key">
+  <div class="name-key" data-list="open">
+  <button type="button" id="to-rooms" aria-label="Living Room, change the room" class="light">
   <span class="flex flex-none flex-col items-center gap-0.5">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none h-5">
   <path d="M15.5 4l-8 8 8 8"/>
 </svg>
   </span>
-    <span id="room-name" class="line-clamp-2">Living Room</span>
 </button>
+  <button type="button" id="list-key" aria-label="Living Room, list of the rooms" aria-haspopup="dialog" aria-expanded="true" class="light">
+    <span id="room-name" class="line-clamp-2">Living Room</span>
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none opens-list">
+  <path d="M15.5 4l-8 8 8 8"/>
+</svg>
+  </button>
+</div>
   <div id="tiles" class="tiles-row">
 <button type="button" id="tile-home/living-room-home/living-room/watch-tv" data-state="on" class="tile light bg-yellow text-ink activity">
   <span class="tile-text " style="">
@@ -5448,14 +5531,21 @@ html {
     </template><template id="ds-devices" data-body="touch-manipulation overscroll-none bg-(--ground) font-sans font-semibold text-paper select-none">
       <main id="screen" class="frame" data-screen="devices">
   <header class="top-room">
-  <button type="button" id="to-rooms" aria-label="Living Room, change the room" data-list="closed" class="name-key">
+  <div class="name-key" data-list="closed">
+  <button type="button" id="to-rooms" aria-label="Living Room, change the room" class="light">
   <span class="flex flex-none flex-col items-center gap-0.5">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none h-5">
   <path d="M15.5 4l-8 8 8 8"/>
 </svg>
   </span>
-    <span id="room-name" class="line-clamp-2">Living Room</span>
 </button>
+  <button type="button" id="list-key" aria-label="Living Room, list of the rooms" aria-haspopup="dialog" aria-expanded="false" class="light">
+    <span id="room-name" class="line-clamp-2">Living Room</span>
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none opens-list">
+  <path d="M15.5 4l-8 8 8 8"/>
+</svg>
+  </button>
+</div>
   <button type="button" id="page-chat" aria-label="Talk to Orac" class="talk-key">
   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none h-6">
   <rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5v3"/>
@@ -5629,18 +5719,25 @@ html {
     </template><template id="ds-device" data-body="touch-manipulation overscroll-none bg-(--ground) font-sans font-semibold text-paper select-none">
       <main id="screen" class="frame" data-screen="device">
   <header class="top-device">
-  <button type="button" id="to-devices" aria-label="Reading Lamp, Living Room, back to the devices" data-list="closed" class="name-key">
+  <div class="name-key" data-list="closed">
+  <button type="button" id="to-devices" aria-label="Reading Lamp, Living Room, back to the devices" class="light">
   <span class="flex flex-none flex-col items-center gap-0.5">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none h-5">
   <path d="M15.5 4l-8 8 8 8"/>
 </svg>
     <span class="button-name">D</span>
   </span>
+</button>
+  <button type="button" id="list-key" aria-label="Reading Lamp, Living Room, list of the rooms" aria-haspopup="dialog" aria-expanded="false" class="light">
     <span class="device-name">
       <span id="device-name">Reading Lamp</span>
       <span class="device-room">Living Room</span>
     </span>
-</button>
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none opens-list">
+  <path d="M15.5 4l-8 8 8 8"/>
+</svg>
+  </button>
+</div>
   <button type="button" id="page-chat" aria-label="Talk to Orac" class="talk-key">
   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none h-6">
   <rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5v3"/>
@@ -5720,14 +5817,21 @@ html {
     </template><template id="ds-chat" data-body="touch-manipulation overscroll-none bg-(--ground) font-sans font-semibold text-paper select-none">
       <main id="screen" class="frame" data-screen="asking">
   <header class="top-chat">
-  <button type="button" id="to-home" aria-label="Back to the remote, Living Room" class="name-key">
+  <div class="name-key" data-list="closed">
+  <button type="button" id="to-home" aria-label="Back to the remote, Living Room" class="light">
   <span class="flex flex-none flex-col items-center gap-0.5">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none h-5">
   <path d="M15.5 4l-8 8 8 8"/>
 </svg>
   </span>
-    <span class="truncate">Living Room</span>
 </button>
+  <button type="button" id="list-key" aria-label="Living Room, list of the rooms" aria-haspopup="dialog" aria-expanded="false" class="light">
+    <span class="truncate">Living Room</span>
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none opens-list">
+  <path d="M15.5 4l-8 8 8 8"/>
+</svg>
+  </button>
+</div>
   <h1 class="sr-only">Talk to Orac</h1>
   <button type="button" id="again" aria-label="Begin again" class="talk-key">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none h-6">

@@ -121,7 +121,7 @@ defmodule Orac.DesignSystem.Page do
   @type_of [
     {"Turn off Freezer?", "A question", :chat, ".ask > p"},
     {"5", "A number of a remote", :remote, ".key[data-key=digit_5]"},
-    {"Living Room", "The name on top of a page", :remote, ".name-key"},
+    {"Living Room", "The name on top of a page", :remote, "#list-key"},
     {"Rooms", "The way to a page", :rooms, ".pages > button"},
     {"Kitchen", "A room", :rooms, ".row > .room-key"},
     {"Menu", "A key of a remote", :remote, ".key[data-key=menu]"},
@@ -133,7 +133,7 @@ defmodule Orac.DesignSystem.Page do
   ]
 
   @sizes [
-    {"The name on top of a page", :remote, ".name-key"},
+    {"The name on top of a page", :remote, ".name-key > :first-child"},
     {"A tile", :rooms, ".room-key ~ .tiles > .tile"},
     {"A room", :rooms, "[id='remote-home/kitchen']"},
     {"A switch beside its room", :rooms, "[id='room-home/kitchen'] .small"},
@@ -588,7 +588,14 @@ defmodule Orac.DesignSystem.Page do
 
     ~H"""
     <main id="screen" class="frame" data-screen="asking">
-      <OracWeb.Chat.chat chat={@chat} room={@room} rooms={@rooms} yes?={false} too_long?={false} />
+      <OracWeb.Chat.chat
+        chat={@chat}
+        room={@room}
+        rooms={@rooms}
+        list={:closed}
+        yes?={false}
+        too_long?={false}
+      />
       <Screens.pages page={:chat} rooms={@rooms} room={@room} screen={:asking} />
     </main>
     """
