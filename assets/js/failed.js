@@ -6,6 +6,7 @@
 //
 // Each time that Orac fails, its log has one more error. So each wait is twice as long as the one before it, and while
 // nobody sees this page, it does not ask.
+import {endsIn} from "./ends_in"
 import {goOn} from "./inside"
 import {sayFromTheStart} from "./lost"
 
@@ -29,7 +30,7 @@ const again = says("again") === "yes"
 // With no answer at all, and with an error of Orac or of something in front of it, a page is not there yet.
 const isThere = async address => {
   try {
-    const asked = {cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(ANSWER_IN)}
+    const asked = {cache: "no-store", redirect: "manual", signal: endsIn(ANSWER_IN)}
     const {status} = await fetch(address, asked)
     if (status === NO_SESSION) goOn()
     return status !== NO_SESSION && status < 500
