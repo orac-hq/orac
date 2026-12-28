@@ -177,7 +177,8 @@ defmodule Orac.FilesPage.Pages do
   attr :names, :list, required: true
 
   defp row(assigns) do
-    assigns = assign(assigns, on_no_page: if(assigns.room == "Living Room", do: @on_no_page, else: []))
+    assigns =
+      assign(assigns, on_no_page: if(assigns.room == "Living Room", do: @on_no_page, else: []))
 
     ~H"""
     <section class="row">
@@ -534,7 +535,9 @@ defmodule Orac.FilesPage.Pages do
       text={text(:own_light)}
       changed?
     >
-      <:preview><.of thing={lamp(House.rooms(%{"living-room/reading-lamp.orac" => text(:own_light)}))} /></:preview>
+      <:preview>
+        <.of thing={lamp(House.rooms(%{"living-room/reading-lamp.orac" => text(:own_light)}))} />
+      </:preview>
     </.one>
     """
   end
@@ -550,7 +553,9 @@ defmodule Orac.FilesPage.Pages do
       changed?
     >
       <:preview>
-        <.of thing={House.thing(House.rooms(%{"living-room/tv.orac" => text(:tv)}), "Living Room", "TV")} />
+        <.of thing={
+          House.thing(House.rooms(%{"living-room/tv.orac" => text(:tv)}), "Living Room", "TV")
+        } />
       </:preview>
     </.one>
     """
@@ -618,8 +623,23 @@ defmodule Orac.FilesPage.Pages do
     >
       <:preview>
         <div class="its-pages">
-          <Screens.rooms house="" rooms={@rooms} shown={[@room]} room={hd(@rooms)} silent={[]} ring={nil} refused={nil} />
-          <Screens.devices rooms={@rooms} room={@room} silent={[]} ring={nil} refused={nil} buttons={[]} />
+          <Screens.rooms
+            house=""
+            rooms={@rooms}
+            shown={[@room]}
+            room={hd(@rooms)}
+            silent={[]}
+            ring={nil}
+            refused={nil}
+          />
+          <Screens.devices
+            rooms={@rooms}
+            room={@room}
+            silent={[]}
+            ring={nil}
+            refused={nil}
+            buttons={[]}
+          />
         </div>
       </:preview>
       <:last>
@@ -678,7 +698,10 @@ defmodule Orac.FilesPage.Pages do
   end
 
   defp name_of(rooms, id),
-    do: Enum.find_value(rooms, fn room -> Enum.find_value(room.devices, &(&1.id == id && &1.name)) end)
+    do:
+      Enum.find_value(rooms, fn room ->
+        Enum.find_value(room.devices, &(&1.id == id && &1.name))
+      end)
 
   @doc "One of the pages, by the name of its function."
   def html(page), do: __MODULE__ |> apply(page, [%{__changed__: nil}]) |> html_of()
