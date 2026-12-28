@@ -1404,6 +1404,8 @@ defmodule Orac.Chat.OrderTest do
             "Don't wake me today, but wake me at nine tomorrow",
             "Don't wake us up today. Wake us at nine tomorrow",
             "Don't wake me at seven. Wake me at nine",
+            "Please don't wake me today, but wake me at nine tomorrow",
+            "Wake me at nine tomorrow but don't wake me today",
             "Cancel my alarm for seven, and wake me at nine",
             "Could you cancel my alarm for seven and wake me at nine?",
             "Wake me at nine, and cancel all my other alarms",
@@ -1418,6 +1420,8 @@ defmodule Orac.Chat.OrderTest do
             "Alarm off, and wake me at nine",
             "No seven o'clock alarm. Wake me at nine",
             "Get rid of the alarm for seven, and wake me at nine",
+            "Get rid of that silly alarm for seven, and wake me at nine",
+            "Take away that silly alarm for seven, and wake me at nine",
             "Make sure to cancel my alarm for seven, and wake me at nine",
             "Stop the timer, and wake me at nine"
           ],
@@ -1465,11 +1469,18 @@ defmodule Orac.Chat.OrderTest do
             "Turn off the heater, skip this song, and wake me at nine",
             "Wake me at nine. No music, please",
             "Don't wake me before nine",
+            "Don't wake me on Friday before nine",
+            "Don't wake me today. No, cancel that, wake me at nine",
             "Don't wake me late, wake me at nine",
             "Don't wake me with music, wake me at nine",
             "Set an alarm for nine. No, cancel that"
           ],
           do: assert({text, left_out?(text, [@nine])} == {text, false})
+    end
+
+    test "success: with no call at all, words that take one away leave out nothing" do
+      for text <- ["Don't wake me today", "We don't want the alarm for seven"],
+          do: assert({text, left_out?(text, [])} == {text, false})
     end
 
     test "success: one call can take an alarm away and let one ring" do
