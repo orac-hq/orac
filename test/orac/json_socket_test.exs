@@ -55,7 +55,7 @@ defmodule Orac.JsonSocketTest do
           say(server, frame(@text, ~s({"long": "#{long}"})))
         end)
 
-      assert_receive {:from_socket, ^socket, %{"long" => ^long}}, 5_000
+      assert_receive {:from_socket, ^socket, %{"long" => ^long}}
     end
   end
 

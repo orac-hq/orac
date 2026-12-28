@@ -328,7 +328,7 @@ defmodule OracWeb.FilesLiveTest do
       page = open(conn, @lamp)
       assert_receive {:states, _first}
       type(page, @text <> "name: Lantern\n")
-      assert_receive {:states, _second}, 5_000
+      assert_receive {:states, _second}
     end
 
     test "success: a newer text ends the look at an older one", %{conn: conn} do

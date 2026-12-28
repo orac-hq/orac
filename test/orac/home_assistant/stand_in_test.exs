@@ -403,14 +403,15 @@ defmodule Orac.HomeAssistant.StandInTest do
     test "success: some time after its off it takes one again, with no second push", %{test: test} do
       %{snug: house} = start_rooms(Module.concat(test, Later), [snug([:apple_tv])], deaf_time: 15)
 
-      for {tile, state} <- [
-            {"home/the-snug/watch-apple-tv", :on},
-            {"home/the-snug/off", :off},
-            {"home/the-snug/watch-apple-tv", :on}
+      # The tile of the activity is off at once. The one of the off waits until the Apple TV has it.
+      for {tile, watch, off} <- [
+            {"home/the-snug/watch-apple-tv", :on, :off},
+            {"home/the-snug/off", :off, :on},
+            {"home/the-snug/watch-apple-tv", :on, :off}
           ] do
         forget_rooms()
         :ok = House.push("home/the-snug", tile, house)
-        assert_receive {:rooms, [%{tiles: [%{state: ^state}, _off]}]}
+        assert_receive {:rooms, [%{tiles: [%{state: ^watch}, %{state: ^off}]}]}
       end
     end
 
@@ -732,9 +733,14 @@ defmodule Orac.HomeAssistant.StandInTest do
 
     test "success: a light comes on as it was the last time", %{snug: house} do
       :ok = press(house, @lamp, :colour_green)
-      assert comes_to(@lamp, &(&1.state == :on and &1.chosen == [:colour_green]))
-      :ok = press(house, @lamp, :brightness_up)
-      assert %{levels: level} = comes_to(@lamp, &(&1.keys != [] and &1.levels != %{}))
+
+      assert %{levels: before} =
+               comes_to(@lamp, &(&1.state == :on and &1.chosen == [:colour_green]))
+
+      # A page shows the new level at once, and the lamp has it a little later.
+      {:ok, brighter} = House.tap({"home/the-barn", @lamp}, :brightness_up, house)
+      assert_receive {:tapped, ^brighter, :taken}
+      assert %{levels: level} = comes_to(@lamp, &(&1.levels != before))
       :ok = press(house, @lamp, :power_off)
       assert %{levels: off, chosen: []} = comes_to(@lamp, &(&1.state == :off))
       assert off == %{}
@@ -757,18 +763,28 @@ defmodule Orac.HomeAssistant.StandInTest do
       assert [%{devices: [_ | _]}] = House.rooms(house)
     end
 
-    # Home Assistant does nothing then, and it says no word about that.
     test "failure: one with no power does not answer, and it comes back as it was", context do
       %{snug: house, stand_in: stand_in} = context
       :ok = StandIn.wall_switch("light.barn_ceiling", stand_in)
       assert %{levels: level} = comes_to(@ceiling, &(&1.state == :on))
       :ok = StandIn.cut_power("light.barn_ceiling", stand_in)
       assert %{has: [_ | _], keys: []} = comes_to(@ceiling, &(&1.state == :no_answer))
-      off = %{service: "light.turn_off", entity: "light.barn_ceiling", data: %{}}
-      :ok = StandIn.send_action(stand_in, off)
       assert House.push("home/the-barn", @ceiling, house) == {:error, :no_answer}
       :ok = StandIn.give_power("light.barn_ceiling", stand_in)
       assert %{levels: ^level} = comes_to(@ceiling, &(&1.state == :on))
+    end
+
+    test "failure: an off does nothing to one with no power, and Home Assistant says no word about that",
+         %{test: test} do
+      alone = start_alone(test, barn(), light_time: 0)
+      assert_receive {:home_assistant, {:state, "light.barn_ceiling", %{state: "off"}}}
+      :ok = StandIn.wall_switch("light.barn_ceiling", alone)
+      assert_receive {:home_assistant, {:state, "light.barn_ceiling", %{state: "on"}}}
+      :ok = StandIn.cut_power("light.barn_ceiling", alone)
+      off = %{service: "light.turn_off", entity: "light.barn_ceiling", data: %{}}
+      :ok = StandIn.send_action(alone, off)
+      assert_receive {:home_assistant, {:done, ^off}}
+      refute_received {:home_assistant, {:state, "light.barn_ceiling", %{state: "off"}}}
     end
 
     @tag :capture_log
@@ -830,7 +846,7 @@ defmodule Orac.HomeAssistant.StandInTest do
           device = Enum.find(devices, &(&1.id == id))
           if device != nil and so?.(device), do: device, else: comes_to(id, so?)
       after
-        5_000 -> flunk("#{id} is never so")
+        Orac.TestClock.patience() -> flunk("#{id} is never so")
       end
     end
   end

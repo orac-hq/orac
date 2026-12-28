@@ -80,12 +80,12 @@ defmodule Orac.HomeAssistant.WordsTest do
         &Task.async(fn -> Link.words(options, "stt.a_name", "en", :binary.copy(<<1>>, &1)) end)
 
       first = asks.(320)
-      assert_receive {:request, server, 320}, 5_000
+      assert_receive {:request, server, 320}
       send(server, :go_on)
       assert Task.await(first) == {:ok, "320"}
 
       at_once = for size <- [640, 960, 1_280], do: asks.(size)
-      servers = for _ <- at_once, do: assert_receive({:request, _server, _size}, 5_000)
+      servers = for _ <- at_once, do: assert_receive({:request, _server, _size})
       for {:request, server, _size} <- Enum.reverse(servers), do: send(server, :go_on)
       assert Task.await_many(at_once) == [{:ok, "640"}, {:ok, "960"}, {:ok, "1280"}]
     end
@@ -102,12 +102,12 @@ defmodule Orac.HomeAssistant.WordsTest do
       asked =
         Task.async(fn -> Link.words(options, "stt.a_name", "en", :binary.copy(<<1>>, size)) end)
 
-      assert_receive {:request, server, ^size}, 5_000
+      assert_receive {:request, server, ^size}
       gone = Process.monitor(server)
       assert [_at_least_one | _more] = who_has(size)
       send(server, :go_on)
       assert Task.await(asked) == {:ok, "43210"}
-      assert_receive {:DOWN, ^gone, :process, ^server, _why}, 5_000
+      assert_receive {:DOWN, ^gone, :process, ^server, _why}
       assert {on, who_has(size)} == {on, []}
     end
   end
