@@ -134,7 +134,7 @@ export const Words = {
 
 // The newest line is in sight, until a person goes back to the older ones. Up and Down do that too, but they scroll a long
 // question first. A long answer stays at its first line, because a person reads it from there. Somebody who goes on to its end
-// has the newest line in sight again.
+// has the newest line in sight again. While the list of the rooms is open, the two are for that.
 //
 // The lower edge can be in a gap between two lines. So a shade there says that the lines go on.
 export const Lines = {
@@ -143,7 +143,7 @@ export const Lines = {
     const {signal} = this.ears
     window.addEventListener("keydown", ({key}) => {
       const way = {ArrowUp: -1, ArrowDown: 1}[key], part = longQuestion() || this.el
-      if (way) part.scrollBy({top: way * part.clientHeight / 2})
+      if (way && !document.querySelector(".room-list")) part.scrollBy({top: way * part.clientHeight / 2})
     }, {signal})
     this.el.addEventListener("scroll", () => { this.scrolled(); this.shade() }, {passive: true, signal})
     // Also when the page gets lower, eg for a keyboard or a card.

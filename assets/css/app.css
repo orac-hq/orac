@@ -1039,6 +1039,117 @@ body {
     margin-top: 0.75rem;
   }
 
+  /* The list of the rooms, below the name of a room. The page behind it is dark, because no part of it takes a push then. The
+     name stays in front, and a push on it takes the list away. */
+  #room-list {
+    display: contents;
+  }
+
+  .dark-page {
+    position: fixed;
+    z-index: 4;
+    inset: 0;
+    background: color-mix(in srgb, var(--color-ink) 74%, transparent);
+    cursor: default;
+    touch-action: none;
+
+    &.pressed {
+      filter: none;
+    }
+  }
+
+  /* A finger that holds it can go down to a room. */
+  .name-key[data-list] {
+    touch-action: none;
+  }
+
+  .name-key[data-list="open"] {
+    position: relative;
+    z-index: 6;
+  }
+
+  .top:has(> [data-list="open"]) {
+    z-index: auto;
+  }
+
+  /* It is as wide as the name on the page of a remote, and it ends above the way to the other pages. `--name-ends` is the lower
+     edge of the name (assets/js/room_list.js). */
+  .room-list {
+    --gap: 0.375rem;
+    --below: calc(max(0.625rem, var(--inset-bottom)) + 3.25rem);
+    position: absolute;
+    z-index: 5;
+    top: calc(var(--name-ends) + var(--gap));
+    left: 0.625rem;
+    width: calc(100% - 4.875rem);
+    border-radius: 0.875rem;
+    background: var(--color-ink);
+    box-shadow: 0 0 0 0.5rem var(--color-ink);
+
+    /* The space round the rooms is for the ring. */
+    & > ul {
+      display: grid;
+      gap: var(--gap);
+      max-height: calc(100dvh - var(--covered, 0px) - var(--name-ends) - var(--below));
+      margin: -0.5rem;
+      padding: 0.5rem;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scroll-padding-block: 4rem;
+      scrollbar-width: none;
+    }
+
+    & .room-key {
+      width: 100%;
+      min-height: 2.75rem;
+      border-radius: 0.875rem;
+      padding-inline: 2.625rem 0.875rem;
+      line-height: 1.375rem;
+      outline-offset: 3px;
+    }
+
+    & .room-key::before {
+      content: none;
+    }
+
+    /* A shade over the last room in sight says that the list goes on there. */
+    &.goes-on-above::before,
+    &.goes-on::after {
+      position: absolute;
+      z-index: 1;
+      inset-inline: -0.5rem;
+      height: 4rem;
+      content: "";
+      pointer-events: none;
+    }
+
+    &.goes-on-above::before {
+      top: -0.5rem;
+      background: linear-gradient(to bottom, var(--color-ink) 15%, transparent);
+    }
+
+    &.goes-on::after {
+      bottom: -0.5rem;
+      background: linear-gradient(to top, var(--color-ink) 15%, transparent);
+    }
+  }
+
+  @media (width >= 600px) {
+    .room-list {
+      --gap: 0.5rem;
+      width: 25rem;
+
+      & > ul {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      & .room-key {
+        min-height: 3.75rem;
+        padding-inline: 0.875rem;
+      }
+    }
+  }
+
   /* The page of the devices of one room, and the settings. */
   .top-room {
     display: grid;
@@ -1849,8 +1960,8 @@ body {
   }
 
   /* The browser also gives the focus to a part by itself, eg to an answer on a card. Then the ring alone shows what a push is
-     for. */
-  :focus-visible:not(input, textarea) {
+     for. With `:where`, this rule is weaker than the one for the ring of a handheld. */
+  :where(:focus-visible):not(input, textarea) {
     outline: none;
   }
 
@@ -1891,7 +2002,7 @@ body {
     transition: none;
   }
 
-  :root:has([data-screen="device"]) .pressed {
+  :root:has([data-screen="device"]) .pressed:not(.room-key) {
     --key: var(--color-brick);
   }
 

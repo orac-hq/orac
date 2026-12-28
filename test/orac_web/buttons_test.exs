@@ -266,6 +266,25 @@ defmodule OracWeb.ButtonsTest do
     end
   end
 
+  # On a remote, a number is a key of the television. Here it is a room, as on the page of the rooms.
+  test "invariant: the list of the rooms has the ring, the numbers and a way out, and no key of the page below it" do
+    for screen <- [:remote, :idle, :no_answer, :devices, :device, :group, :chat, :asking] do
+      does =
+        for code <- String.split(Buttons.codes()),
+            action = Buttons.action({:list, screen}, code, remote()),
+            not match?({:go, _page}, action),
+            uniq: true,
+            do: action
+
+      arrows = for direction <- [:down, :left, :right, :up], do: {:ring, direction}
+      numbers = for number <- 0..9, do: {:room, number}
+      assert Enum.sort(does) == Enum.sort([:no, :push] ++ arrows ++ numbers)
+
+      for code <- ["KeyB", "Escape"],
+          do: assert(Buttons.action({:list, screen}, code, remote()) == :no)
+    end
+  end
+
   test "success: on the first page of a new house, A pushes its one key, and S opens the settings" do
     assert Buttons.action(:first_day, "KeyA") == :push
     assert Buttons.action(:first_day, "KeyS") == {:go, :settings}

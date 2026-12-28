@@ -1,6 +1,6 @@
 # The list of the rooms: its pictures
 
-They show the made-up house. Orac has no such list yet.
+They show the made-up house. Orac has the list as the sheets 1, 3, 4, and 5 show it. Of the two ways on sheet 2, it has the hold alone.
 
 | Sheet                              | What it shows                                                                                                   |
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -20,5 +20,5 @@ What a builder needs beside the pictures:
 - **A mouse** opens it with the right button too.
 - **On a keyboard,** Tab leads to the name, and Enter opens the list when a person holds it down. The arrows go from room to room, and Enter opens one.
 - **With a screen reader,** the focus goes to the open room, and at the end it goes back to the name. On an iPhone, VoiceOver has a long press of its own, a triple tap. On a Mac, VO-Shift-M stands for the right button. Nobody has tried these two here yet. The page `Rooms` has the same names, so nobody needs the list.
-- **The buttons of a handheld** have a quick way already: Tab, and then the number of the room. So no button opens the list. While it is open, the numbers, the arrows, A, and B are for it.
+- **The buttons of a handheld** have a quick way already: Tab, and then the number of the room. So no button opens the list. While it is open, the numbers, the arrows, A, and B are for it. The keys behind it name no button then, because no button works them. On sheet 3, they still do.
 - **From a width of 600 px on,** the list has two columns, as the settings have.

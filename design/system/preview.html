@@ -1250,6 +1250,96 @@ body {
     gap: 0.375rem;
     margin-top: 0.75rem;
   }
+  #room-list {
+    display: contents;
+  }
+  .dark-page {
+    position: fixed;
+    z-index: 4;
+    inset: 0;
+    background: color-mix(in srgb, #0b0e0f 74%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background: color-mix(in srgb, var(--color-ink) 74%, transparent);
+    }
+    cursor: default;
+    touch-action: none;
+    &.pressed {
+      filter: none;
+    }
+  }
+  .name-key[data-list] {
+    touch-action: none;
+  }
+  .name-key[data-list="open"] {
+    position: relative;
+    z-index: 6;
+  }
+  .top:has(> [data-list="open"]) {
+    z-index: auto;
+  }
+  .room-list {
+    --gap: 0.375rem;
+    --below: calc(max(0.625rem, var(--inset-bottom)) + 3.25rem);
+    position: absolute;
+    z-index: 5;
+    top: calc(var(--name-ends) + var(--gap));
+    left: 0.625rem;
+    width: calc(100% - 4.875rem);
+    border-radius: 0.875rem;
+    background: var(--color-ink);
+    box-shadow: 0 0 0 0.5rem var(--color-ink);
+    & > ul {
+      display: grid;
+      gap: var(--gap);
+      max-height: calc(100dvh - var(--covered, 0px) - var(--name-ends) - var(--below));
+      margin: -0.5rem;
+      padding: 0.5rem;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scroll-padding-block: 4rem;
+      scrollbar-width: none;
+    }
+    & .room-key {
+      width: 100%;
+      min-height: 2.75rem;
+      border-radius: 0.875rem;
+      padding-inline: 2.625rem 0.875rem;
+      line-height: 1.375rem;
+      outline-offset: 3px;
+    }
+    & .room-key::before {
+      content: none;
+    }
+    &.goes-on-above::before, &.goes-on::after {
+      position: absolute;
+      z-index: 1;
+      inset-inline: -0.5rem;
+      height: 4rem;
+      content: "";
+      pointer-events: none;
+    }
+    &.goes-on-above::before {
+      top: -0.5rem;
+      background: linear-gradient(to bottom, var(--color-ink) 15%, transparent);
+    }
+    &.goes-on::after {
+      bottom: -0.5rem;
+      background: linear-gradient(to top, var(--color-ink) 15%, transparent);
+    }
+  }
+  @media (width >= 600px) {
+    .room-list {
+      --gap: 0.5rem;
+      width: 25rem;
+      & > ul {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      & .room-key {
+        min-height: 3.75rem;
+        padding-inline: 0.875rem;
+      }
+    }
+  }
   .top-room {
     display: grid;
     flex: none;
@@ -1985,7 +2075,7 @@ body {
     bottom: 0;
     border-radius: 0.75rem 0 0 0;
   }
-  :focus-visible:not(input, textarea) {
+  :where(:focus-visible):not(input, textarea) {
     outline: none;
   }
   .by-tab :is(:focus:not(input, textarea), .pick:has(:focus)) {
@@ -2014,7 +2104,7 @@ body {
     filter: brightness(1.6);
     transition: none;
   }
-  :root:has([data-screen="device"]) .pressed {
+  :root:has([data-screen="device"]) .pressed:not(.room-key) {
     --key: var(--color-brick);
   }
   .light.pressed {
@@ -3592,7 +3682,7 @@ html {
     <header>
       <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMzAuMyAzNiIgcm9sZT0iaW1nIj4KICA8IS0tIFRoZSBpY29uIGlzIHByaXYvc3RhdGljL2ltYWdlcy9pY29uLnN2ZyB3aXRoIHJvdW5kIGNvcm5lcnMuIFRoZSB3b3JkIGlzIFNwYWNlIEdyb3Rlc2sgQm9sZCAoT0ZMKSwgYXMgb3V0bGluZXMuIC0tPgogIDx0aXRsZT5PcmFjPC90aXRsZT4KICA8cmVjdCB3aWR0aD0iMzYiIGhlaWdodD0iMzYiIHJ4PSI4LjEiIGZpbGw9IiNmMmMyMzAiLz4KICA8cmVjdCB4PSIxMSIgeT0iNiIgd2lkdGg9IjE0IiBoZWlnaHQ9IjI0IiByeD0iNC42IiBmaWxsPSIjMGIwZTBmIi8+CiAgPGcgZmlsbD0iI2Y2ZjZmMyI+CiAgICA8Y2lyY2xlIGN4PSIxOCIgY3k9IjEzLjgiIHI9IjMuNCIvPgogICAgPGNpcmNsZSBjeD0iMTUuNCIgY3k9IjIxLjIiIHI9IjEuMiIvPgogICAgPGNpcmNsZSBjeD0iMjAuNiIgY3k9IjIxLjIiIHI9IjEuMiIvPgogICAgPGNpcmNsZSBjeD0iMTUuNCIgY3k9IjI1LjQiIHI9IjEuMiIvPgogICAgPGNpcmNsZSBjeD0iMjAuNiIgY3k9IjI1LjQiIHI9IjEuMiIvPgogIDwvZz4KICA8cGF0aCBmaWxsPSIjZjZmNmYzIiBkPSJNNTQuODcgMzAuNDhRNTAuMzUgMzAuNDggNDcuNjcgMjcuOTlRNDUgMjUuNTEgNDUgMjAuODhWMTUuMTJRNDUgMTAuNDkgNDcuNjcgOC4wMVE1MC4zNSA1LjUyIDU0Ljg3IDUuNTJRNTkuNCA1LjUyIDYyLjA3IDguMDFRNjQuNzUgMTAuNDkgNjQuNzUgMTUuMTJWMjAuODhRNjQuNzUgMjUuNTEgNjIuMDcgMjcuOTlRNTkuNCAzMC40OCA1NC44NyAzMC40OFpNNTQuODcgMjYuNDNRNTcuNDEgMjYuNDMgNTguODIgMjQuOTZRNjAuMjIgMjMuNDkgNjAuMjIgMjEuMDJWMTQuOThRNjAuMjIgMTIuNTEgNTguODIgMTEuMDRRNTcuNDEgOS41NyA1NC44NyA5LjU3UTUyLjM3IDkuNTcgNTAuOTUgMTEuMDRRNDkuNTMgMTIuNTEgNDkuNTMgMTQuOThWMjEuMDJRNDkuNTMgMjMuNDkgNTAuOTUgMjQuOTZRNTIuMzcgMjYuNDMgNTQuODcgMjYuNDNaIE02OC43MyAzMFY2SDc5LjE1UTgxLjQxIDYgODMuMDkgNi43OVE4NC43NyA3LjU4IDg1LjcgOS4wMlE4Ni42MiAxMC40NiA4Ni42MiAxMi40MVYxMi44MlE4Ni42MiAxNC45OCA4NS41OSAxNi4zMlE4NC41NyAxNy42NiA4My4wNiAxOC4yN1YxOC44OVE4NC40MyAxOC45NiA4NS4xOCAxOS44M1E4NS45NCAyMC43MSA4NS45NCAyMi4xNVYzMEg4MS40MVYyMi44UTgxLjQxIDIxLjk4IDgwLjk4IDIxLjQ2UTgwLjU1IDIwLjk1IDc5LjU2IDIwLjk1SDczLjI1VjMwWk03My4yNSAxNi44M0g3OC42N1E4MC4yOCAxNi44MyA4MS4xOSAxNS45NlE4Mi4xIDE1LjA5IDgyLjEgMTMuNjVWMTMuM1E4Mi4xIDExLjg2IDgxLjIxIDEwLjk5UTgwLjMxIDEwLjExIDc4LjY3IDEwLjExSDczLjI1WiBNODguNzUgMzAgOTUuMDYgNkgxMDIuOTRMMTA5LjI1IDMwSDEwNC41OUwxMDMuMjkgMjQuNzJIOTQuNzFMOTMuNDEgMzBaTTk1Ljc4IDIwLjU0SDEwMi4yMkw5OS4zMSA4Ljg1SDk4LjY5WiBNMTIxLjA1IDMwLjQ4UTExNi41OSAzMC40OCAxMTMuOTggMjcuOTlRMTExLjM4IDI1LjUxIDExMS4zOCAyMC44OFYxNS4xMlExMTEuMzggMTAuNDkgMTEzLjk4IDguMDFRMTE2LjU5IDUuNTIgMTIxLjA1IDUuNTJRMTI1LjQ3IDUuNTIgMTI3Ljg5IDcuOTRRMTMwLjMgMTAuMzUgMTMwLjMgMTQuNTdWMTQuNzhIMTI1Ljg1VjE0LjQzUTEyNS44NSAxMi4zMSAxMjQuNjYgMTAuOTRRMTIzLjQ4IDkuNTcgMTIxLjA1IDkuNTdRMTE4LjY1IDkuNTcgMTE3LjI3IDExLjA0UTExNS45IDEyLjUxIDExNS45IDE1LjA1VjIwLjk1UTExNS45IDIzLjQ1IDExNy4yNyAyNC45NFExMTguNjUgMjYuNDMgMTIxLjA1IDI2LjQzUTEyMy40OCAyNi40MyAxMjQuNjYgMjUuMDVRMTI1Ljg1IDIzLjY2IDEyNS44NSAyMS41N1YyMC45NUgxMzAuM1YyMS40M1ExMzAuMyAyNS42NSAxMjcuODkgMjguMDZRMTI1LjQ3IDMwLjQ4IDEyMS4wNSAzMC40OFoiLz4KPC9zdmc+Cg==" alt="Orac">
       <h1>Design system</h1>
-      <p>Drawn from 6c8e2f96, 28 December 2026</p>
+      <p>Drawn from f52fc12d, 28 December 2026, with changes</p>
       <nav>
         <a href="#ds-logo">
           Logo
@@ -4442,6 +4532,11 @@ html {
     <figcaption>A remote</figcaption>
   </figure><figure>
     <div class="ds-screen">
+      <iframe data-page="list" data-on="phone" title="The list of the rooms" inert></iframe>
+    </div>
+    <figcaption>The list of the rooms</figcaption>
+  </figure><figure>
+    <div class="ds-screen">
       <iframe data-page="devices" data-on="phone" title="The devices of a room" inert></iframe>
     </div>
     <figcaption>The devices of a room</figcaption>
@@ -4486,6 +4581,11 @@ html {
     <figcaption>A remote</figcaption>
   </figure><figure>
     <div class="ds-screen">
+      <iframe data-page="list" data-on="wide" title="The list of the rooms" inert></iframe>
+    </div>
+    <figcaption>The list of the rooms</figcaption>
+  </figure><figure>
+    <div class="ds-screen">
       <iframe data-page="devices" data-on="wide" title="The devices of a room" inert></iframe>
     </div>
     <figcaption>The devices of a room</figcaption>
@@ -4518,6 +4618,11 @@ html {
       <iframe data-page="remote" data-on="handheld" title="A remote" inert></iframe>
     </div>
     <figcaption>A remote</figcaption>
+  </figure><figure>
+    <div class="ds-screen">
+      <iframe data-page="list" data-on="handheld" title="The list of the rooms" inert></iframe>
+    </div>
+    <figcaption>The list of the rooms</figcaption>
   </figure><figure>
     <div class="ds-screen">
       <iframe data-page="device" data-on="handheld" title="One device" inert></iframe>
@@ -4820,7 +4925,7 @@ html {
     </template><template id="ds-remote" data-body="touch-manipulation overscroll-none bg-(--ground) font-sans font-semibold text-paper select-none">
       <main id="screen" class="frame" data-screen="remote">
   <header class="top">
-  <button type="button" id="to-rooms" aria-label="Living Room, change the room" class="name-key">
+  <button type="button" id="to-rooms" aria-label="Living Room, change the room" data-list="closed" class="name-key">
   <span class="flex flex-none flex-col items-center gap-0.5">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none h-5">
   <path d="M15.5 4l-8 8 8 8"/>
@@ -5044,10 +5149,291 @@ html {
   </button>
 </nav>
 </main>
+    </template><template id="ds-list" data-body="touch-manipulation overscroll-none bg-(--ground) font-sans font-semibold text-paper select-none">
+      <main id="screen" class="frame" data-screen="remote">
+  <header class="top">
+  <button type="button" id="to-rooms" aria-label="Living Room, change the room" aria-expanded="true" data-list="open" class="name-key">
+  <span class="flex flex-none flex-col items-center gap-0.5">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none h-5">
+  <path d="M15.5 4l-8 8 8 8"/>
+</svg>
+  </span>
+    <span id="room-name" class="line-clamp-2">Living Room</span>
+</button>
+  <div id="tiles" class="tiles-row">
+<button type="button" id="tile-home/living-room-home/living-room/watch-tv" data-state="on" class="tile light bg-yellow text-ink activity">
+  <span class="tile-text " style="">
+  <span>
+    <span class="tile-mark"><span role="img" aria-label="On"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none h-(--picture)">
+  <path d="M4.5 12.5l5 5 10-11"/>
+</svg></span></span>
+    Watch TV
+  </span>
+</span>
+</button>
+<button type="button" id="tile-home/living-room-home/living-room/watch-apple-tv" data-state="off" class="tile bg-(--key) text-paper activity">
+  <span class="tile-text " style="">
+  <span>
+    Watch Apple TV
+  </span>
+</span>
+</button>
+<button type="button" id="tile-home/living-room-home/living-room/play-games" data-state="off" class="tile bg-(--key) text-paper activity">
+  <span class="tile-text " style="">
+  <span>
+    Play Games
+  </span>
+</span>
+</button>
+<button type="button" id="tile-home/living-room-home/living-room/off" data-state="off" class="tile bg-(--key) text-paper activity">
+  <span class="tile-text " style="">
+  <span>
+    Off
+  </span>
+</span>
+</button>
+  </div>
+  <button type="button" id="page-chat" aria-label="Talk to Orac" class="talk-key">
+  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none h-6">
+  <rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5v3"/>
+</svg>
+  <span class="button-name">V</span>
+</button>
+</header>
+<section id="panel" class="panel">
+  <div class="panel-row">
+    <div class="remote">
+  <div class="hand">
+    <div role="group" aria-label="Volume" class="rocker">
+  <button type="button" id="key-1-1-volume_up" aria-label="Volume up" data-key="volume_up" class="key ">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none key-icon">
+  <path d="M12 4v16M4 12h16"/>
+</svg>
+  <span class="button-name"></span>
+</button>
+      <button type="button" id="key-1-1-mute" aria-label="Mute" data-key="mute" class="key ">
+        <span class="level">
+  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none h-[1lh]">
+  <path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/>
+</svg>
+  <span>30</span>
+</span>
+  <span class="button-name"></span>
+</button>
+  <button type="button" id="key-1-1-volume_down" aria-label="Volume down" data-key="volume_down" class="key ">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none key-icon">
+  <path d="M4 12h16"/>
+</svg>
+  <span class="button-name"></span>
+</button>
+</div>
+    <div class="arrows">
+      <button type="button" id="key-1-1-back" aria-label="Back" data-key="back" class="key ">
+      Back
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-up" aria-label="Up" data-key="up" class="key ">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none key-icon">
+  <path d="M12 5.5L21 18.5H3z" fill="currentColor"/>
+</svg>
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-home" aria-label="Home" data-key="home" class="key ">
+      Home
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-left" aria-label="Left" data-key="left" class="key ">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none key-icon">
+  <path d="M5.5 12l13-9v18z" fill="currentColor"/>
+</svg>
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-ok" aria-label="OK" data-key="ok" class="key ">
+      OK
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-right" aria-label="Right" data-key="right" class="key ">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none key-icon">
+  <path d="M18.5 12l-13 9V3z" fill="currentColor"/>
+</svg>
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-menu" aria-label="Menu" data-key="menu" class="key ">
+      Menu
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-down" aria-label="Down" data-key="down" class="key ">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none key-icon">
+  <path d="M12 18.5L3 5.5h18z" fill="currentColor"/>
+</svg>
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-info" aria-label="Info" data-key="info" class="key ">
+      Info
+  <span class="button-name"></span>
+</button>
+    </div>
+    <div role="group" aria-label="Channels" class="rocker">
+      <button type="button" id="key-1-1-channel_up" aria-label="Channel up" data-key="channel_up" class="key ">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none key-icon">
+  <path d="M12 4v16M4 12h16"/>
+</svg>
+  <span class="button-name"></span>
+</button>
+      <button type="button" id="key-1-1-guide" aria-label="Guide" data-key="guide" class="key ">
+        <span class="caption">CH</span>Guide
+  <span class="button-name"></span>
+</button>
+      <button type="button" id="key-1-1-channel_down" aria-label="Channel down" data-key="channel_down" class="key ">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none key-icon">
+  <path d="M4 12h16"/>
+</svg>
+  <span class="button-name"></span>
+</button>
+    </div>
+    <button type="button" id="key-1-1-rewind" aria-label="Rewind" data-key="rewind" class="key ">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none key-icon">
+  <path d="M11 6v12l-8.5-6zM21.5 6v12L13 12z" fill="currentColor"/>
+</svg>
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-play_pause" aria-label="Play or pause" data-key="play_pause" class="key ">
+      <svg aria-hidden="true" viewBox="0 0 34 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none key-icon">
+  <path d="M4 6l10 6-10 6z" fill="currentColor" stroke-width="3"/><path d="M22 6v12M30 6v12" stroke-width="4"/>
+</svg>
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-fast_forward" aria-label="Fast forward" data-key="fast_forward" class="key ">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none key-icon">
+  <path d="M13 6v12l8.5-6zM2.5 6v12l8.5-6z" fill="currentColor"/>
+</svg>
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-stop" aria-label="Stop" data-key="stop" class="key ">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none key-icon">
+  <rect x="5" y="5" width="14" height="14" rx="1.5" fill="currentColor"/>
+</svg>
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-record" aria-label="Record" data-key="record" class="key ">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none key-icon">
+  <circle cx="12" cy="12" r="7.5" fill="currentColor"/>
+</svg>
+  <span class="button-name"></span>
+</button>
+  </div>
+  <div class="pad">
+    <button type="button" id="key-1-1-digit_1" aria-label="1" data-key="digit_1" class="key ">
+      1
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-digit_2" aria-label="2" data-key="digit_2" class="key ">
+      2
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-digit_3" aria-label="3" data-key="digit_3" class="key ">
+      3
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-red" aria-label="Red" data-key="red" class="key ">
+  <span class="key-colour bg-red"></span>
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-digit_4" aria-label="4" data-key="digit_4" class="key ">
+      4
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-digit_5" aria-label="5" data-key="digit_5" class="key ">
+      5
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-digit_6" aria-label="6" data-key="digit_6" class="key ">
+      6
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-green" aria-label="Green" data-key="green" class="key ">
+  <span class="key-colour bg-green"></span>
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-digit_7" aria-label="7" data-key="digit_7" class="key ">
+      7
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-digit_8" aria-label="8" data-key="digit_8" class="key ">
+      8
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-digit_9" aria-label="9" data-key="digit_9" class="key ">
+      9
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-yellow" aria-label="Yellow" data-key="yellow" class="key ">
+  <span class="key-colour bg-yellow"></span>
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-list" aria-label="List" data-key="list" class="key ">
+      List
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-digit_0" aria-label="0" data-key="digit_0" class="key ">
+      0
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-exit" aria-label="Exit" data-key="exit" class="key ">
+      Exit
+  <span class="button-name"></span>
+</button><button type="button" id="key-1-1-blue" aria-label="Blue" data-key="blue" class="key ">
+  <span class="key-colour bg-blue"></span>
+  <span class="button-name"></span>
+</button>
+  </div>
+</div>
+  </div>
+</section>
+  <div id="room-list" data-question="rooms">
+  <button type="button" id="close-list" aria-label="Close" tabindex="-1" class="dark-page"></button>
+  <div role="dialog" aria-label="Rooms" class="room-list">
+    <ul role="list">
+      <li>
+        <button type="button" id="remote-home" aria-label="Home, the devices" class="room-key ">
+  <span class="line-clamp-2">Home</span>
+  <span class="button-name">0</span>
+</button>
+      </li><li>
+        <button type="button" id="remote-home/living-room" aria-label="Living Room, the remote" aria-current="true" data-ring class="room-key light bg-paper text-ink">
+  <span class="line-clamp-2">Living Room</span>
+  <span class="button-name">1</span>
+  <span class="ring-name">A</span>
+</button>
+      </li><li>
+        <button type="button" id="remote-home/kitchen" aria-label="Kitchen, the remote" class="room-key ">
+  <span class="line-clamp-2">Kitchen</span>
+  <span class="button-name">2</span>
+</button>
+      </li><li>
+        <button type="button" id="remote-home/bedroom" aria-label="Bedroom, the remote" class="room-key ">
+  <span class="line-clamp-2">Bedroom</span>
+  <span class="button-name">3</span>
+</button>
+      </li><li>
+        <button type="button" id="remote-home/guest-room" aria-label="Guest Room, the remote" class="room-key ">
+  <span class="line-clamp-2">Guest Room</span>
+  <span class="button-name">4</span>
+</button>
+      </li><li>
+        <button type="button" id="remote-home/loft" aria-label="Loft, the remote" class="room-key ">
+  <span class="line-clamp-2">Loft</span>
+  <span class="button-name">5</span>
+</button>
+      </li><li>
+        <button type="button" id="remote-home/porch" aria-label="Porch, the devices" class="room-key ">
+  <span class="line-clamp-2">Porch</span>
+  <span class="button-name">6</span>
+</button>
+      </li><li>
+        <button type="button" id="remote-home/stairs" aria-label="Stairs, the devices" class="room-key ">
+  <span class="line-clamp-2">Stairs</span>
+  <span class="button-name">7</span>
+</button>
+      </li><li>
+        <button type="button" id="remote-home/garage" aria-label="Garage, empty" class="room-key empty">
+  <span class="line-clamp-2">Garage</span>
+  <span class="button-name">8</span>
+</button>
+      </li>
+    </ul>
+  </div>
+</div>
+  <nav id="pages" class="pages">
+  <button type="button" id="page-home" aria-current="page" class="light bg-paper text-ink">
+    Remote
+  </button><button type="button" id="page-rooms" class="">
+    Rooms
+    <span class="button-name">Tab</span>
+  </button><button type="button" id="page-devices" class="">
+    Devices
+    <span class="button-name">D</span>
+  </button>
+</nav>
+</main>
     </template><template id="ds-devices" data-body="touch-manipulation overscroll-none bg-(--ground) font-sans font-semibold text-paper select-none">
       <main id="screen" class="frame" data-screen="devices">
   <header class="top-room">
-  <button type="button" id="to-rooms" aria-label="Living Room, change the room" class="name-key">
+  <button type="button" id="to-rooms" aria-label="Living Room, change the room" data-list="closed" class="name-key">
   <span class="flex flex-none flex-col items-center gap-0.5">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none h-5">
   <path d="M15.5 4l-8 8 8 8"/>
@@ -5228,7 +5614,7 @@ html {
     </template><template id="ds-device" data-body="touch-manipulation overscroll-none bg-(--ground) font-sans font-semibold text-paper select-none">
       <main id="screen" class="frame" data-screen="device">
   <header class="top-device">
-  <button type="button" id="to-devices" aria-label="Reading Lamp, Living Room, back to the devices" class="name-key">
+  <button type="button" id="to-devices" aria-label="Reading Lamp, Living Room, back to the devices" data-list="closed" class="name-key">
   <span class="flex flex-none flex-col items-center gap-0.5">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-auto flex-none h-5">
   <path d="M15.5 4l-8 8 8 8"/>
@@ -6129,8 +6515,13 @@ const says = {
     [part.offsetHeight, parseFloat(style.borderTopLeftRadius)].map((size) => short(size / one)).join(", "),
 };
 Promise.all(drawn).then(() => {
-  // The newest line of a chat is in sight.
-  for (const screen of screens) screen.contentDocument.querySelector(".lines")?.scrollTo(0, 9999);
+  for (const { contentDocument: there } of screens) {
+    // The newest line of a chat is in sight.
+    there.querySelector(".lines")?.scrollTo(0, 9999);
+    // The list of the rooms begins below the name (assets/js/room_list.js).
+    const name = there.querySelector("[data-list=open]");
+    if (name) there.documentElement.style.setProperty("--name-ends", `${name.getBoundingClientRect().bottom}px`);
+  }
   for (const place of document.querySelectorAll("[data-rem]"))
     place.textContent = short(rem(page("rooms", place.dataset.rem)));
   for (const row of document.querySelectorAll("tr[data-part]")) {

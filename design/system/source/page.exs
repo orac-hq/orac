@@ -100,6 +100,7 @@ defmodule Orac.DesignSystem.Page do
   @pages [
     rooms: "The rooms",
     remote: "A remote",
+    list: "The list of the rooms",
     devices: "The devices of a room",
     device: "One device",
     chat: "The chat",
@@ -161,6 +162,7 @@ defmodule Orac.DesignSystem.Page do
   end
 
   defp page(:remote), do: sent("/")
+  defp page(:list), do: drawn(list())
   defp page(:devices), do: sent("/devices/home/living-room")
   defp page(:device), do: sent("/devices/home/living-room/reading-lamp")
   defp page(:chat), do: drawn(chat())
@@ -454,9 +456,9 @@ defmodule Orac.DesignSystem.Page do
           <h3>A phone</h3>
           <.screens on={:phone} pages={Keyword.keys(@pages)} />
           <h3>A computer or a tablet</h3>
-          <.screens on={:wide} pages={~w(rooms remote devices device chat file)a} />
+          <.screens on={:wide} pages={~w(rooms remote list devices device chat file)a} />
           <h3>A handheld with buttons</h3>
-          <.screens on={:handheld} pages={~w(rooms remote device chat)a} />
+          <.screens on={:handheld} pages={~w(rooms remote list device chat)a} />
         </section>
 
         <template :for={{page, html} <- @pages} id={"ds-#{page}"} data-body={@body}>
@@ -561,7 +563,26 @@ defmodule Orac.DesignSystem.Page do
     """
   end
 
-  # The app sends a chat only to a browser with a live link. So this page puts it together by itself, with a made-up talk.
+  # A long push on the name of the room brings this list, and it needs a live link. So this page puts it together by itself.
+  defp list do
+    assigns = %{rooms: Orac.House.rooms(), room: House.room("Living Room")}
+
+    ~H"""
+    <main id="screen" class="frame" data-screen="remote">
+      <Screens.home rooms={@rooms} room={@room} ring={nil} refused={nil} buttons={[]} list={:open} />
+      <Screens.room_list
+        rooms={@rooms}
+        shown={@rooms}
+        room={@room}
+        devices?={false}
+        ring={@room.id}
+      />
+      <Screens.pages page={:home} rooms={@rooms} room={@room} screen={:remote} />
+    </main>
+    """
+  end
+
+  # The app sends a chat only to a browser with a live link too. This one is a made-up talk.
   defp chat do
     assigns = %{chat: talk(), room: House.room("Living Room"), rooms: Orac.House.rooms()}
 

@@ -26,13 +26,19 @@ defmodule OracWeb.Chat do
   attr :rooms, :list, required: true, doc: "every room, for the names that a person can say"
   attr :yes?, :boolean, required: true, doc: "whether the ring is on the yes of a question"
   attr :too_long?, :boolean, required: true, doc: "whether the last words were too many for Orac"
+  attr :list, :atom, default: nil, doc: "as for `OracWeb.Screens.name_key/1`"
 
   def chat(assigns) do
     assigns = assign(assigns, ask: Chat.question(assigns.chat))
 
     ~H"""
     <header class="top-chat">
-      <.name_key to={:home} label={"Back to the remote, #{@room.name}"} buttons={:chat}>
+      <.name_key
+        to={:home}
+        label={"Back to the remote, #{@room.name}"}
+        buttons={:chat}
+        list={@list}
+      >
         <span class="truncate">{@room.name}</span>
       </.name_key>
       <h1 class="sr-only">Talk to Orac</h1>
@@ -67,7 +73,14 @@ defmodule OracWeb.Chat do
       />
       <.lamps :if={@chat.state == :thinking} class="gap-1.5 py-2 *:size-3.5 *:rounded-[0.3125rem]" />
     </section>
-    <.ask :if={@ask} to={@ask.id} text={Words.question(@ask)} answers={answers(@ask)} yes?={@yes?} />
+    <%!-- The list of the rooms lies over it, and it has the ring for itself. --%>
+    <.ask
+      :if={@ask}
+      to={@ask.id}
+      text={Words.question(@ask)}
+      answers={answers(@ask)}
+      yes?={if @list != :open, do: @yes?}
+    />
     <.trouble :if={@too_long?} id="too-long" role="alert">
       That is too long. Send it in parts.
     </.trouble>

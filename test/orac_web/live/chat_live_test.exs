@@ -125,6 +125,20 @@ defmodule OracWeb.ChatLiveTest do
       refute_received {:action, _action}
     end
 
+    # The list lies over the question, and the ring is in the list then.
+    test "invariant: in the list of the rooms, A and B are no answer", %{page: page} do
+      button(page, "ArrowRight")
+      render_hook(page, "open_list")
+      assert attributes(page, "[data-ring]", "id") == ["remote-home/the-den"]
+      button(page, "KeyB")
+      assert has_element?(page, "#ask-yes[data-ring]")
+
+      render_hook(page, "open_list")
+      button(page, "KeyA")
+      assert_patched(page, "/")
+      refute_received {:action, _action}
+    end
+
     test "success: Right and then A turn it off", %{page: page} do
       button(page, "ArrowRight")
       button(page, "KeyA")

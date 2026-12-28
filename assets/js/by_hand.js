@@ -69,11 +69,12 @@ const leave = () => {
 // its focus stays, and a key that only writes does not wait: a person can come back with a new question.
 const waitsSoftly = () => waits === "no" && sessionStorage.getItem(FOLLOWED) !== null
 
-// Whether a key only writes. The chat takes each letter, also with the focus somewhere else. But while a card asks there, a
-// letter can be the answer. Enter sends what is in a field, and only in the text of a file it is a new line.
+// Whether a key only writes. The chat takes each letter, also with the focus somewhere else. But while a card asks there, or the
+// list of the rooms is open, a letter can be a push. Enter sends what is in a field, and only in the text of a file it is a new
+// line.
 const onlyWrites = ({key, isComposing, target}) => {
   const inField = target.matches("textarea, input[type=text]")
-  if (!inField && (!document.getElementById("say") || document.querySelector(".ask"))) return false
+  if (!inField && (!document.getElementById("say") || document.querySelector(".ask, .room-list"))) return false
   if (key === "Enter") return isComposing || target.closest(".file-text") !== null
   return key !== " " || !target.closest("button")
 }

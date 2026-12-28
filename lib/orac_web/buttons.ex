@@ -47,7 +47,7 @@ defmodule OracWeb.Buttons do
   trusted `:phones`, where a person writes a name.
   `:first_day` is the page of a house where nobody has set up anything yet, and `:reading` is the one before Orac knows what
   Home Assistant has. `{:question, screen}` is any other page with a question over it, and `{:card, screen}` is one with a card
-  that takes the arrows: about a new device, or to move a room.
+  that takes the arrows: about a new device, or to move a room. `{:list, screen}` is a page with the list of the rooms over it.
   """
   @type screen ::
           :remote
@@ -67,6 +67,7 @@ defmodule OracWeb.Buttons do
           | :reading
           | {:question, screen()}
           | {:card, screen()}
+          | {:list, screen()}
 
   @typedoc "The keys of one page, each with its buttons, as `of_panel/3` gives them."
   @type of_keys :: [{action(), [button :: String.t()]}]
@@ -189,6 +190,9 @@ defmodule OracWeb.Buttons do
   # A card about a new device has as many answers as there are rooms.
   @card @tiles ++ [@more, @no]
 
+  # Each room has the number that it has on the page of the rooms.
+  @list @tiles ++ @room_numbers ++ [@no]
+
   # Where Escape goes on a page that has no other meaning for it. A computer has that key, and there it always leads back.
   @back %{
     chat: {:go, :home},
@@ -280,6 +284,7 @@ defmodule OracWeb.Buttons do
 
   defp on({:question, screen}), do: over(@asking, screen)
   defp on({:card, screen}), do: over(@card, screen)
+  defp on({:list, screen}), do: over(@list, screen)
   defp on(screen), do: @screens[screen]
 
   # The keys and the tiles of the page wait then. The ways to the other pages work, as far as no answer has their button.

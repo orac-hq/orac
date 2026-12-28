@@ -18,7 +18,10 @@ defmodule OracWeb.Ring do
   @columns_of_settings 2
   @columns_of_a_card 4
 
-  @type rows :: [[Tiles.place()]]
+  @typedoc "A tile. In the list of the rooms, it is a room, by its id."
+  @type place :: Tiles.place() | (room_id :: String.t())
+
+  @type rows :: [[place()]]
 
   @doc "The places on the home page: the activities of its room are one row, however many there are."
   @spec of_remote([Room.t()], Room.t()) :: rows()
@@ -82,11 +85,15 @@ defmodule OracWeb.Ring do
   def settings(rooms),
     do: rooms |> Enum.map(&HiddenRooms.place(&1.id)) |> Enum.chunk_every(@columns_of_settings)
 
+  @doc "The places in the list of these rooms. It has as many columns as the settings."
+  @spec list([Room.t()]) :: rows()
+  def list(rooms), do: rooms |> Enum.map(& &1.id) |> Enum.chunk_every(@columns_of_settings)
+
   @doc """
   The tile that has the ring: the first of `wanted` that is on the page, or else the first tile. It
   is `nil` when the page has no tiles.
   """
-  @spec place(rows(), [Tiles.place() | nil]) :: Tiles.place() | nil
+  @spec place(rows(), [place() | nil]) :: place() | nil
   def place(rows, wanted) do
     places = Enum.concat(rows)
     Enum.find(wanted, List.first(places), &(&1 in places))
@@ -112,7 +119,7 @@ defmodule OracWeb.Ring do
     do: Enum.find(tiles, &(&1.id == remote.id))
 
   @doc "The tile on that side of the one that has the ring."
-  @spec move(rows(), Tiles.place(), :up | :down | :left | :right) :: Tiles.place()
+  @spec move(rows(), place(), :up | :down | :left | :right) :: place()
   def move(rows, place, direction) do
     at = Enum.find_index(rows, &(place in &1))
     column = rows |> Enum.at(at) |> Enum.find_index(&(&1 == place))

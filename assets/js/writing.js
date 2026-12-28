@@ -26,10 +26,10 @@ const WORDS = ["Enter", "Backspace", "Delete", "ArrowLeft", "ArrowRight"]
 //
 // The chat takes every letter, also when a person touched something else last. But while Claude asks, A and B are the
 // answer, until a person touches the field. The remote has a use for the letters too. So there they are words only while a
-// person writes, and then every other key is quiet as well.
+// person writes, and then every other key is quiet as well. While the list of the rooms is open, each key is for that.
 export const writes = event => {
   const words = field(), {key, code} = event
-  if (!words || pushesHere(event)) return false
+  if (!words || pushesHere(event) || document.querySelector(".room-list")) return false
 
   const inHand = words === document.activeElement
   if (words.closest(".type")) return inHand && !WAYS_OUT.includes(code)

@@ -88,6 +88,7 @@ defmodule OracWeb.Screens do
   end
 
   defp words(screen) when screen in [:chat, :asking], do: :chat
+  defp words({:list, screen}), do: words(screen)
   defp words(_screen), do: []
 
   @doc "The way to the chat, at the top right of each page."
@@ -180,7 +181,8 @@ defmodule OracWeb.Screens do
   defp tell_app(js \\ %JS{}, word), do: JS.dispatch(js, "app", detail: %{word: word})
 
   @doc """
-  The name of the room, the device or the house that a page is about, on the way to another page.
+  The name of the room, the device or the house that a page is about, on the way to another page. On the pages of a room, a
+  long push on it brings the `room_list/1` (assets/js/hands.js).
   """
   attr :to, :atom, required: true
   attr :room, Room, default: nil, doc: "for the way to the devices: their room"
@@ -193,6 +195,11 @@ defmodule OracWeb.Screens do
     doc: "for a way that the pages at the bottom do not name"
 
   attr :asks?, :boolean, default: false, doc: "as for `pages/1`"
+
+  attr :list, :atom,
+    default: nil,
+    doc: "whether the list of the rooms is `:open` or `:closed`, or `nil` on a page without one"
+
   slot :inner_block, required: true
 
   def name_key(assigns) do
@@ -202,8 +209,10 @@ defmodule OracWeb.Screens do
       id={"to-#{@to}"}
       lang={@lang}
       aria-label={@label}
-      phx-click={if @asks?, do: leave(@to), else: go(@to, @room)}
+      aria-expanded={@list == :open && "true"}
+      phx-click={push_on_name(assigns)}
       data-codes={Buttons.codes({:go, @to}, @buttons)}
+      data-list={@list}
       class="name-key"
     >
       <span class="flex flex-none flex-col items-center gap-0.5">
@@ -214,6 +223,10 @@ defmodule OracWeb.Screens do
     </button>
     """
   end
+
+  defp push_on_name(%{list: :open}), do: "close_list"
+  defp push_on_name(%{asks?: true, to: page}), do: leave(page)
+  defp push_on_name(%{to: page, room: room}), do: go(page, room)
 
   # The most letters that the name of the whole house can have beside the logo on a phone.
   @beside_the_logo 8
@@ -275,6 +288,7 @@ defmodule OracWeb.Screens do
   attr :sent, :any, default: nil, doc: "as `OracWeb.SentText` has it"
   attr :texts_kept?, :boolean, default: false, doc: "as `Orac.KeptTexts` says"
   attr :talk?, :boolean, default: true, doc: "whether this house has a Claude to talk to"
+  attr :list, :atom, default: nil, doc: "as for `name_key/1`"
 
   def home(assigns) do
     %{rooms: rooms, room: room} = assigns
@@ -295,6 +309,7 @@ defmodule OracWeb.Screens do
         to={:rooms}
         label={"#{@room.name}, change the room"}
         lang={Language.of_room(@room)}
+        list={@list}
       >
         <span id="room-name" class="line-clamp-2">{@room.name}</span>
       </.name_key>
@@ -580,31 +595,87 @@ defmodule OracWeb.Screens do
     """
   end
 
+  @doc """
+  The list of the rooms, below the name of the one that is open. The page behind it is dark, and a push there takes the list
+  away. It has the names of the page of the rooms, in the same order and with the same numbers.
+  """
+  attr :rooms, :list, required: true
+  attr :shown, :list, required: true, doc: "as for `rooms/1`"
+  attr :room, Room, required: true, doc: "the one that is open"
+
+  attr :devices?, :boolean,
+    required: true,
+    doc: "whether a person goes from devices to devices, and not from remote to remote"
+
+  attr :ring, :string, required: true, doc: "the id of the room that has the ring"
+
+  def room_list(assigns) do
+    ~H"""
+    <div
+      id="room-list"
+      phx-hook="RoomList"
+      data-question="rooms"
+      phx-mounted={JS.focus(to: "#room-list [data-ring]")}
+      phx-remove={JS.dispatch("question") |> JS.dispatch("back", to: ".name-key")}
+    >
+      <%!-- It comes first, because it says how much of the page the list covered (assets/js/hands.js). --%>
+      <button
+        type="button"
+        id="close-list"
+        aria-label="Close"
+        tabindex="-1"
+        phx-click="close_list"
+        class="dark-page"
+      ></button>
+      <div role="dialog" aria-label="Rooms" class="room-list">
+        <ul role="list">
+          <li :for={{room, number} <- numbered(@shown)}>
+            <.room_key
+              rooms={@rooms}
+              room={room}
+              number={number}
+              here?={room.id == @room.id}
+              devices?={@devices?}
+              ring?={room.id == @ring}
+            />
+          </li>
+        </ul>
+      </div>
+    </div>
+    """
+  end
+
   attr :rooms, :list, required: true
   attr :room, Room, required: true
   attr :number, :integer, required: true
-  attr :here?, :boolean, required: true, doc: "whether it is the room of the remote"
+  attr :here?, :boolean, required: true, doc: "whether it is the open one"
+  attr :devices?, :boolean, default: false, doc: "as for `room_list/1`"
+  attr :ring?, :boolean, default: false
 
   # The name of a room opens its remote, or its devices if it has nothing to watch.
   defp room_key(assigns) do
-    %{rooms: rooms, room: room} = assigns
+    %{rooms: rooms, room: room, number: number, devices?: devices?, ring?: ring?} = assigns
+    remote? = not devices? and Tiles.remote?(rooms, room)
+    actions = [{:room, number} | if(ring?, do: [:push], else: [])]
 
     assigns =
       assign(assigns,
         empty?: Room.empty?(room),
-        opens: if(Tiles.remote?(rooms, room), do: "the remote", else: "the devices")
+        opens: if(remote?, do: "the remote", else: "the devices"),
+        codes: Enum.map_join(actions, " ", &Buttons.codes/1)
       )
 
     ~H"""
     <button
       type="button"
-      id={"remote-#{@room.id}"}
+      id={room_key_id(@room.id)}
       lang={Language.of_room(@room)}
       aria-label={"#{@room.name}, #{if @empty?, do: "empty", else: @opens}"}
       aria-current={@here? && "true"}
       phx-click="room"
       phx-value-room={@room.id}
-      data-codes={Buttons.codes({:room, @number})}
+      data-ring={@ring?}
+      data-codes={@codes}
       class={[
         "room-key",
         cond do
@@ -616,9 +687,14 @@ defmodule OracWeb.Screens do
     >
       <span class="line-clamp-2">{@room.name}</span>
       <.button_name action={{:room, @number}} />
+      <span :if={@ring?} class="ring-name">{Buttons.name(:push)}</span>
     </button>
     """
   end
+
+  @doc "The id on a page of the key with the name of this room."
+  @spec room_key_id(room_id :: String.t()) :: String.t()
+  def room_key_id(room_id), do: "remote-#{room_id}"
 
   # ---- The settings
 
@@ -942,6 +1018,7 @@ defmodule OracWeb.Screens do
   attr :buttons, :list, required: true, doc: "as on the home page"
   attr :not_taken, :map, default: nil, doc: "as on the home page"
   attr :talk?, :boolean, default: true, doc: "as on the home page"
+  attr :list, :atom, default: nil, doc: "as for `name_key/1`"
 
   def devices(assigns) do
     assigns = assign(assigns, nothing: nothing(:devices, assigns.rooms, assigns.room))
@@ -952,6 +1029,7 @@ defmodule OracWeb.Screens do
         to={:rooms}
         label={"#{@room.name}, change the room"}
         lang={Language.of_room(@room)}
+        list={@list}
       >
         <span id="room-name" class="line-clamp-2">{@room.name}</span>
       </.name_key>
@@ -1021,6 +1099,7 @@ defmodule OracWeb.Screens do
   attr :refused, :any, required: true, doc: "as on the home page"
   attr :not_taken, :map, default: nil, doc: "as on the home page"
   attr :talk?, :boolean, default: true, doc: "as on the home page"
+  attr :list, :atom, default: nil, doc: "as for `name_key/1`"
 
   def device(assigns) do
     %{rooms: rooms, room: room, device: device} = assigns
@@ -1053,6 +1132,7 @@ defmodule OracWeb.Screens do
         label={"#{@device.name}, #{@room.name}, back to the devices"}
         lang={Language.of_name(@device.name, @room.language)}
         button?={true}
+        list={@list}
       >
         <span class="device-name">
           <span id="device-name">{@device.name}</span>

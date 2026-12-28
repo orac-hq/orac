@@ -26,6 +26,9 @@ const PARTS = "button:enabled, label.tile"
 // How long a push outside the page can wait for its question, in milliseconds.
 const ASK_WAITS = 60_000
 
+// How long a person holds the name of a room until the list of the rooms comes, in milliseconds.
+const HOLDS = 500
+
 import {TWO_TAPS} from "./by_hand"
 import {hear, tell} from "./native_app"
 import {byTab, leadsOn, pointsBy, pushesHere} from "./tab"
@@ -49,23 +52,27 @@ export default {
     on("keydown", event => this.buttonDown(event))
     on("keyup", event => this.buttonUp(event))
     on("pointerdown", event => this.fingerDown(event))
+    on("pointermove", event => this.fingerMoves(event))
     on("pointerup", event => this.letGo(event.pointerId, event))
     on("pointercancel", event => this.fingerGone(event.pointerId, event))
+    on("mousedown", event => this.keepFocus(event))
     on("click", event => this.click(event), {capture: true})
     // A phone does not always send the pointerup of a finger, and its key would go on. So the page also
     // listens for the last finger that leaves the glass.
     const glass = event => event.touches.length === 0 && this.letFingersGo(event)
     on("touchend", glass, {passive: true})
     on("touchcancel", glass, {passive: true})
-    // The native app sees each finger too, and it always knows when the last one has gone.
-    hear("fingers", () => this.letFingersGo(), {signal: this.ears.signal})
+    // The native app sees each finger too, and it always knows when the last one has gone. The page itself can hear that a
+    // little later. So a finger that went down the list of the rooms waits for the page: only that knows if it means a room.
+    hear("fingers", () => this.letFingersGo(undefined, ({slides}) => !slides), {signal: this.ears.signal})
     hear("ask", () => this.ask(), {signal: this.ears.signal})
     // A window that loses the keyboard does not hear a button come up.
     on("blur", () => this.letAllGo())
-    // A long press holds a key. It must not open the menu of the browser. A person can copy a word out of a message or the chat.
-    on("contextmenu", event => event.target.closest("textarea, .says-what, .line-person, .line-claude") || event.preventDefault())
-    // The card with a question came, or it goes (question_card of OracWeb.Screens, and card of OracWeb.SetUpScreens).
-    on("question", ({target: {firstElementChild: card}}) => this.question = {at: performance.now(), card: card.getBoundingClientRect()})
+    on("contextmenu", event => this.menu(event))
+    // The card with a question came, or it goes (question_card of OracWeb.Screens, and card of OracWeb.SetUpScreens). The list of
+    // the rooms says only that it goes, because no push after a long one is a second one.
+    on("question", ({target: {id, firstElementChild: card}}) =>
+      this.question = {at: performance.now(), card: card.getBoundingClientRect(), wasList: id === "room-list"})
     on("back", ({target, detail: {dispatcher: question}}) => this.back(question, target))
 
     this.handleEvent("show", ({id}) => document.getElementById(id)?.scrollIntoView({block: "nearest"}))
@@ -110,6 +117,8 @@ export default {
     // Else Enter would also push the button that a finger touched last.
     event.preventDefault()
     if (repeat) return
+    // That list lay over the whole page, and the person has not seen yet what is there now.
+    if (this.question.wasList && this.justAsked()) return
 
     const parts = [...document.querySelectorAll(`[data-codes~="${code}"]:enabled`)]
     // This would push what has the ring now, and the person has not seen that yet.
@@ -119,7 +128,7 @@ export default {
     if (!byTab() || parts.length > 0 || document.querySelector("[data-ring]")) pointsBy("keys")
     if (unseen) return
 
-    // The app can be ahead of the page. So it hears which card about a new device the person saw.
+    // The app can be ahead of the page. So it hears which card about a new device the person saw, or the list of the rooms.
     const question = document.querySelector("[data-question]")?.dataset.question ?? null
     this.press(code, parts, {down: "button_down", up: "button_up", payload: {code, question}}, event)
   },
@@ -134,12 +143,15 @@ export default {
     if (again || !part.matches("button:enabled")) return
 
     this.press(event.code, [part], this.told(part), event)
-    if (!part.dataset.key) part.click()
+    if (!part.dataset.key && !this.down.get(event.code).hold) part.click()
   },
 
   buttonUp(event) {
-    if (this.down.has(event.code)) event.preventDefault()
+    const {hold, parts} = this.down.get(event.code) ?? {}
+    if (parts) event.preventDefault()
     this.letGo(event.code, event)
+    // It was a short push on the name of a room.
+    if (hold) parts[0].click()
   },
 
   // Whether the card with a question came or went just now. A person who taps or pushes twice means the same part both times.
@@ -217,6 +229,55 @@ export default {
     this.press(pointerId, [part], this.told(part), event)
   },
 
+  // A person has held the name of a room. So the end of this push is no push. But the finger can go down to a room first.
+  openList(by) {
+    Object.assign(this.down.get(by), {hold: undefined, slides: true})
+    if (this.fingers.has(by)) this.fingers.set(by, null)
+    tell("tick")
+    this.tell("open_list")
+  },
+
+  // A finger that leaves the name before the list is there does not hold it any more. After that, the room below the finger
+  // lights up.
+  fingerMoves({pointerId, clientX: x, clientY: y}) {
+    const was = this.down.get(pointerId)
+    if (!was?.hold && !was?.slides) return
+
+    const part = document.elementFromPoint(x, y)?.closest("button")
+    if (was.slides) return this.slideTo(was, part?.matches(".room-list *") ? [part] : [])
+    if (part === was.parts[0]) return
+
+    clearTimeout(was.hold)
+    was.hold = undefined
+  },
+
+  // After a touch, the browser also makes the events of a mouse, and they give the focus to the part where the finger went down.
+  // But while the list is there, a screen reader has to begin at the open room.
+  keepFocus(event) {
+    if (event.target.closest("[data-list=open]")) event.preventDefault()
+  },
+
+  slideTo(was, parts) {
+    if (parts[0] === was.parts[0]) return
+
+    was.parts.forEach(part => this.js().removeClass(part, "pressed"))
+    parts.forEach(part => this.js().addClass(part, "pressed"))
+    was.parts = parts
+    if (parts.length > 0) tell("tick")
+  },
+
+  // A long press holds a key. It must not open the menu of the browser. A person can copy a word out of a message or the chat.
+  // On the name of a room, the right button of a mouse brings the list too.
+  menu(event) {
+    if (event.target.closest("textarea, .says-what, .line-person, .line-claude")) return
+
+    event.preventDefault()
+    if (!event.target.closest("[data-list=closed]")) return
+
+    this.fingers.forEach((_part, by) => this.fingers.set(by, null))
+    this.tell("open_list")
+  },
+
   // The first finger on the glass. Any older one is gone, also when the page did not hear it go. Its key goes
   // up before the new one goes down, because the app takes no press of a key that is still down.
   firstFinger() {
@@ -241,7 +302,7 @@ export default {
   // over a page without the app: a push there is for a part below it, and the card would give another reason.
   point() {
     const why = document.querySelector("[data-why]")
-    if (why && !document.querySelector(".ask, #lost:not([hidden])")) this.showCard(why.id)
+    if (why && !document.querySelector(".ask, .room-list, #lost:not([hidden])")) this.showCard(why.id)
   },
 
   // The app shows a card too, eg when a device did not take a key (OracWeb.Screens.not_taken). By the time
@@ -264,7 +325,9 @@ export default {
     if (parts.length > 0) this.hideCard()
     const repeats = down && parts.some(part => "repeats" in part.dataset)
     const still = repeats && setInterval(() => this.tell("still", payload), STILL)
-    this.down.set(by, {parts, up, payload, still, since: timeStamp})
+    const holds = !down && parts.some(part => part.dataset.list === "closed")
+    const hold = holds && setTimeout(() => this.openList(by), HOLDS)
+    this.down.set(by, {parts, up, payload, still, hold, since: timeStamp})
     parts.forEach(part => this.js().addClass(part, "pressed"))
     if (down) this.tell(down, {...payload, late: Math.round(performance.now() - timeStamp)})
   },
@@ -276,14 +339,17 @@ export default {
 
     this.down.delete(by)
     clearInterval(was.still)
+    clearTimeout(was.hold)
     was.parts.forEach(part => this.js().removeClass(part, "pressed"))
     const time = event && {held: Math.round(event.timeStamp - was.since)}
     if (was.up) this.tell(was.up, {...was.payload, ...time})
+    // The finger that has brought the list goes up on a room.
+    if (was.slides && ["pointerup", "touchend"].includes(event?.type)) was.parts.find(part => part.matches(".room-list *"))?.click()
   },
 
   // A button of the handheld is in the same list, by its code. A person can hold it while a finger comes and goes.
-  letFingersGo(event) {
-    [...this.down.keys()].filter(by => typeof by !== "string").forEach(by => this.letGo(by, event))
+  letFingersGo(event, goes = () => true) {
+    [...this.down].filter(([by, was]) => typeof by !== "string" && goes(was)).forEach(([by]) => this.letGo(by, event))
   },
 
   letAllGo() {

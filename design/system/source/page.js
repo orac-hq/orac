@@ -41,8 +41,13 @@ const says = {
 };
 
 Promise.all(drawn).then(() => {
-  // The newest line of a chat is in sight.
-  for (const screen of screens) screen.contentDocument.querySelector(".lines")?.scrollTo(0, 9999);
+  for (const { contentDocument: there } of screens) {
+    // The newest line of a chat is in sight.
+    there.querySelector(".lines")?.scrollTo(0, 9999);
+    // The list of the rooms begins below the name (assets/js/room_list.js).
+    const name = there.querySelector("[data-list=open]");
+    if (name) there.documentElement.style.setProperty("--name-ends", `${name.getBoundingClientRect().bottom}px`);
+  }
 
   for (const place of document.querySelectorAll("[data-rem]"))
     place.textContent = short(rem(page("rooms", place.dataset.rem)));

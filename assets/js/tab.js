@@ -31,8 +31,9 @@ export const byTab = () => html.classList.contains("by-tab") && !isButton()
 // so when the part is gone, or dim: a person who pushes `Brighter` once too often does not mean `Turn off`.
 export const pushesHere = ({code}) => byTab() && ["Enter", "Space"].includes(code) && !place.matches("input, textarea")
 
-// A card with a question comes first on its page. So Tab goes round among the answers, as in any dialog. The page itself gives
-// the focus to the first one, and a person sees no place before the first Tab. So that one begins there.
+// A card with a question comes first on its page, and so does the list of the rooms. So Tab goes round among the answers or the
+// rooms, as in any dialog. The page itself gives the focus to one of them, and a person sees no place before the first Tab. So
+// that one begins at the first of them.
 const goRound = (event, card) => {
   const parts = [...card.querySelectorAll("button:enabled, input")].filter(isShown)
   const at = byTab() ? parts.indexOf(document.activeElement) : -1
@@ -45,7 +46,8 @@ const isShown = part => part.getClientRects().length > 0
 
 window.addEventListener("keydown", event => {
   leads = leadsOn(event)
-  const card = document.querySelector(".ask")
+  // In the chat, the list lies over a question of Claude.
+  const card = document.querySelector(".room-list") ?? document.querySelector(".ask")
   if (leads && card && !event.isComposing) goRound(event, card)
 }, {capture: true})
 window.addEventListener("focusin", ({target}) => {

@@ -276,11 +276,11 @@ defmodule OracWeb.Parts do
   attr :text, :string, required: true
   attr :says, :string, default: nil, doc: "below the question"
   attr :answers, :any, required: true, doc: "as `OracWeb.Question.answers/2` gives them"
-  attr :yes?, :boolean, required: true, doc: "whether the ring is on the yes"
+  attr :yes?, :any, required: true, doc: "whether the ring is on the yes, or `nil` with no ring"
   attr :alike?, :boolean, default: false, doc: "as `OracWeb.Question` has it"
 
   def ask(%{answers: {no, yes}, yes?: yes?} = assigns) do
-    assigns = assign(assigns, answers: [{:no, no, not yes?}, {:yes, yes, yes?}])
+    assigns = assign(assigns, answers: [{:no, no, yes? == false}, {:yes, yes, yes? == true}])
 
     ~H"""
     <div id="ask" role="alertdialog" aria-labelledby="ask-what" class="ask">
