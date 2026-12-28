@@ -49,8 +49,8 @@ defmodule Orac.House.Server do
   # one after 9. With a key 2.6 seconds before that "off", the television went off.
   #
   # An iPhone can end a touch and tell the page nothing about it. The page then goes on to say that the key is down, until
-  # the next touch, and an arrow runs on. So `longest_hold` is only 4 seconds. The sound still gets louder by its 20
-  # points in that time.
+  # the next touch, and the key runs on. So `longest_hold` is only 4 seconds. The sound still gets louder by its 20
+  # points in that time. An arrow has `longest_arrow`, because a list can be long, and an arrow makes nothing loud.
   #
   # A speaker that started to play its television went to 0, and it said 0.13 to 0.15 seconds later that it plays the
   # television. Its level rose again 1.9 seconds after that, in steps 0.25 seconds apart. So `television_silence` is the
@@ -109,6 +109,7 @@ defmodule Orac.House.Server do
     light_answer: 3_000,
     between_holds: 50,
     longest_hold: 4_000,
+    longest_arrow: 10_000,
     tile_answer: 10_000,
     room_answer: 50_000,
     wake_again: 6_000,
@@ -145,6 +146,8 @@ defmodule Orac.House.Server do
 
   # The keys that change the level of a light.
   @levels Key.level()
+
+  @arrows Key.arrows()
 
   # `rooms` has no camera, and `with_cameras` the same rooms with their cameras. While they are `old?`, something has changed since, and
   # a message to draw them is on its way.
@@ -873,7 +876,7 @@ defmodule Orac.House.Server do
   # `left` is how many repeats the hold still has, and `allowed` is how many of them the last word allows.
   # `pause` is the time between two repeats. A hold that `waits?` for a word has no timer.
   defp take_hold(state, hold_ref, {_caller, _target, key} = id, action) do
-    state.clock.({:longest_hold, hold_ref}, state.timing.longest_hold)
+    state.clock.({:longest_hold, hold_ref}, longest_hold(key, state.timing))
     state.clock.({:repeat, hold_ref}, state.timing.first_repeat)
 
     put_in(state.holds[hold_ref], %{
@@ -884,6 +887,9 @@ defmodule Orac.House.Server do
       waits?: false
     })
   end
+
+  defp longest_hold(key, timing) when key in @arrows, do: timing.longest_arrow
+  defp longest_hold(_key, timing), do: timing.longest_hold
 
   defp find_hold(state, id),
     do: Enum.find_value(state.holds, fn {hold_ref, hold} -> if hold.id == id, do: hold_ref end)

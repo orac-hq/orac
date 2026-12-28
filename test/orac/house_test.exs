@@ -23,6 +23,7 @@ defmodule Orac.HouseTest do
     louder: @louder,
     between_holds: @between_holds,
     longest_hold: @longest_hold,
+    longest_arrow: @longest_hold,
     tile_answer: @tile_answer,
     before: @before,
     afterwards: @afterwards,
@@ -679,18 +680,28 @@ defmodule Orac.HouseTest do
     @half_a_second 500
     @word_of_the_page 300
 
-    setup %{test: test}, do: %{house: start_house(test, activity: "Watch Films")}
+    setup %{test: test},
+      do: %{house: start_house(test, activity: "Watch Films", rooms: [snug()])}
 
-    test "invariant: a key that nobody lets go goes on for 4 seconds, and no longer", %{
-      house: house
-    } do
-      :ok = House.press("home/the-den", :up, house)
-      hold(house, "home/the-den", :up, @four_seconds - @half_a_second, @word_of_the_page)
-      _until_then = sent()
-      hold(house, "home/the-den", :up, @half_a_second, @word_of_the_page)
-      assert ["DirectionUp" | _] = commands(sent())
-      hold(house, "home/the-den", :up, @four_seconds, @word_of_the_page)
-      assert sent() == []
+    # A list can be long. But when the end of a push gets lost, no room may get loud.
+    for {keys, longest} <- [
+          {~w(up down left right)a, 10_000},
+          {~w(volume_down channel_up channel_down)a, 4_000}
+        ],
+        key <- keys do
+      @tag key: key, longest: longest
+      test "invariant: when nobody lets go of #{key}, it goes on for #{longest} ms, and no longer",
+           %{house: house, key: key, longest: longest} do
+        television = {"home/the-snug", "home/the-snug/television"}
+        say_all(house, snug_reports(:samsung_tv, "on"))
+        :ok = House.press(television, key, house)
+        hold(house, television, key, longest - @half_a_second, @word_of_the_page)
+        _until_then = sent()
+        hold(house, television, key, @half_a_second, @word_of_the_page)
+        assert [_one | _more] = sent()
+        hold(house, television, key, longest, @word_of_the_page)
+        assert sent() == []
+      end
     end
 
     test "invariant: that is time enough to make the sound louder by 20 points", %{house: house} do

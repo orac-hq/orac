@@ -102,7 +102,9 @@ defmodule Orac.House.Key do
 
   @keys @remote ++ @device ++ @blocks
 
-  @repeating ~w(up down left right volume_up volume_down channel_up channel_down brightness_up brightness_down)a
+  @arrows [:up, :down, :left, :right]
+  @repeating @arrows ++
+               ~w(volume_up volume_down channel_up channel_down brightness_up brightness_down)a
   @power [:power, :power_on, :power_off]
   @level [:brightness_up, :brightness_down]
   @sound [:volume_up, :volume_down, :mute]
@@ -126,6 +128,10 @@ defmodule Orac.House.Key do
   @doc "The keys of a classic remote. An activity has some of these, and another key only where its panel names it."
   @spec remote() :: [t()]
   def remote, do: Keyword.keys(@remote)
+
+  @doc "The keys that move through a list or a menu."
+  @spec arrows() :: [t()]
+  def arrows, do: @arrows
 
   @doc "The keys for on and off, also the one key for both."
   @spec power() :: [t()]

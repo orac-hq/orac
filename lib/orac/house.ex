@@ -175,7 +175,7 @@ defmodule Orac.House do
   - A press of a key that is already down does nothing. So the key repeat of a browser is harmless.
   - Send one release for each press, also when a finger slides off the key.
   - The core lets a key go by itself when the process that pressed it ends. A key that is down
-    repeats no more when it stops working, when a device does not take it, and after 4 seconds.
+    repeats no more when it stops working, when a device does not take it, and after 4 seconds. An arrow has 10 seconds.
 
   ## Tap a key
 
