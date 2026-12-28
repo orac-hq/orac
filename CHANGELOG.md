@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.1.3] - unreleased
+
+- Orac never tells Claude the name of a room or a thing that you have hidden with `show: no`. Before, it could, eg when a hidden player did not take a key.
+- When you speak to Orac on your phone, it asks before it turns on something that more than one room has, eg "Watch TV in Living Room?" Say the room, and it asks nothing. Before, it could start a TV in a room that you did not mean.
+- "I want to watch normal TV" also works when the TV is on already. Before, nothing happened then.
+- After "Watch the Samsung TV", the page shows the remote of that TV, also while an Apple TV is on in the room.
+- "Turn the TV off" gets "Samsung TV off." when that TV is off already. Before, it was "No answer from Samsung TV."
+- Orac does not ask you before a push that cannot go out, eg when nothing in the room answers. You hear at once what does not answer.
+- When Orac has done nothing of what you asked for, it says "Orac could not do that.", and then "Try again" is enough.
+- When no answer comes after a search of the web, Orac still knows what else it did for that message, eg that milk is on your shopping list. So "Take it off again" works.
+- After "Stop the alarm." and "Cancel all alarms.", words like "Make it quiet here." bring no alarm back.
+- Orac also takes an alarm away for "Kill the alarm for seven, and wake me at nine", and for other words like these.
+- A page comes back as soon as Orac is there again, eg after an update. In Firefox, that could take up to a minute before. On an iPad with iPadOS 15, the page of an error now comes back by itself too.
+- While you hold an arrow of a remote, it goes on for ten seconds. Before, it was four, and a long list needed a second push.
+- When you ask for a new timer through Siri, Orac says at once that Siri itself can set one. Before, it was "This device cannot take a timer."
+- Through Siri, Orac sometimes said "Orac could not answer that." although it had the answer. Now you hear the answer.
+- When a line in the file of an activity has a typo, the page `Files` says only that. It asks for no other change any more.
+- Before you delete the file of a room, Orac says that it makes a new one, when it does.
+- A TV from Sony or Philips with Android inside is in its room only once, also when Home Assistant has it through both `Android TV Remote` and the integration of its maker.
+
 ## [0.1.2] - 2026-12-28
 
 - When you say "Pause the Apple TV", Orac pauses it. Before, it could turn off the whole room, or start the activity again.
