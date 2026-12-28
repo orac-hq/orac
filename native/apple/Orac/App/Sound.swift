@@ -1,5 +1,6 @@
 import AVFAudio
 import OSLog
+import Synchronization
 
 /// Sound as it comes in, until somebody stops it. `DeviceEar` takes that of the
 /// microphone, and `nothing` for a lesson.
@@ -37,8 +38,38 @@ extension Sound {
   }
 }
 
+/// The sound session of the system. The whole app has one, also with two windows on an iPad.
+/// So it stays on until the last microphone ends.
+final class SharedSession: Sendable {
+  private let open = Mutex<Set<ObjectIdentifier>>([])
+  private let turnOff: @Sendable () -> Void
+
+  init(turnOff: @escaping @Sendable () -> Void) { self.turnOff = turnOff }
+
+  /// A start that fails has begun too. It ends with `end`.
+  func begin(_ microphone: AnyObject, turnOn: () throws -> Void) throws {
+    try open.withLock {
+      $0.insert(ObjectIdentifier(microphone))
+      try turnOn()
+    }
+  }
+
+  func end(_ microphone: AnyObject) {
+    open.withLock {
+      if $0.remove(ObjectIdentifier(microphone)) != nil, $0.isEmpty { turnOff() }
+    }
+  }
+}
+
 /// The microphone of this device. Its queue does one thing after the other.
 private final class Microphone: @unchecked Sendable {
+  #if os(iOS)
+    /// The music goes on that played before. It fails only when nothing did.
+    private static let shared = SharedSession {
+      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+  #endif
+
   private let engine = AVAudioEngine()
   private let out: AsyncStream<Sound.Piece>.Continuation
   private let queue = DispatchQueue(label: "microphone")
@@ -50,10 +81,12 @@ private final class Microphone: @unchecked Sendable {
   func start() throws {
     #if os(iOS)
       let session = AVAudioSession.sharedInstance()
-      try session.setCategory(.record, mode: .measurement)
-      // A push on a key still gives its tick.
-      try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
-      try session.setActive(true)
+      try Self.shared.begin(self) {
+        try session.setCategory(.record, mode: .measurement)
+        // A push on a key still gives its tick.
+        try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+        try session.setActive(true)
+      }
       // Something else needs the microphone, eg a call.
       watch(AVAudioSession.interruptionNotification, of: session) { $0.out.finish() }
     #endif
@@ -76,8 +109,7 @@ private final class Microphone: @unchecked Sendable {
     }
     out.finish()
     #if os(iOS)
-      // The music goes on that played before. It fails only when nothing did.
-      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      Self.shared.end(self)
     #endif
   }
 

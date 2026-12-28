@@ -1,5 +1,6 @@
 import AVFoundation
 import Speech
+import Synchronization
 import XCTest
 
 @testable import Orac
@@ -149,6 +150,20 @@ final class EarTests: XCTestCase {
       try Sound(
         pieces: Sound.nothing.pieces, start: { throw Trouble.other }, stop: { stopped.fulfill() }))
     wait(for: [stopped], timeout: 0)
+  }
+
+  /// Two windows of the app can listen at the same time, eg on an iPad.
+  func testTheEndOfOneMicrophoneLeavesTheOtherOneOn() throws {
+    let off = Mutex(0)
+    let shared = SharedSession { off.withLock { $0 += 1 } }
+    let (first, second) = (NSObject(), NSObject())
+    try shared.begin(first) {}
+    XCTAssertThrowsError(try shared.begin(second) { throw Trouble.other })
+    shared.end(first)
+    shared.end(first)
+    XCTAssertEqual(off.withLock { $0 }, 0)
+    shared.end(second)
+    XCTAssertEqual(off.withLock { $0 }, 1)
   }
 
   func testADeviceListensInTheFirstLanguageThatItKnows() async {
