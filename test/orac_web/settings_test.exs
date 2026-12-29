@@ -99,6 +99,11 @@ defmodule OracWeb.SettingsTest do
     refute Keyword.has_key?(settings, :voice)
   end
 
+  test "success: the build says which commit Orac is made from, and with no build Orac knows none" do
+    assert settings(:prod, %{"ORAC_COMMIT" => "0123abc"})[:commit] == "0123abc"
+    refute settings(:prod, %{"ORAC_COMMIT" => nil})[:commit]
+  end
+
   # The settings with these variables, and with no other one.
   defp settings(env, variables \\ %{}) do
     @variables |> Map.merge(variables) |> set_variables()

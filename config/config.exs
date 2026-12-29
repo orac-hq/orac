@@ -14,6 +14,9 @@ config :orac, :home_assistant, {Orac.HomeAssistant.StandIn, []}
 # In the made-up house, a stand-in answers for Claude too. It knows a few sentences.
 config :orac, :claude, {Orac.Claude.StandIn, []}
 
+# The build of a release says which commit it is made from. With no build, eg for `mix phx.server`, nobody says it.
+config :orac, :commit, System.get_env("ORAC_COMMIT")
+
 # Both doors to the pages have these settings (OracWeb.Doors).
 for door <- [OracWeb.Endpoint, OracWeb.Sidebar] do
   config :orac, door,

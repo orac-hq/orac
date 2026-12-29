@@ -73,6 +73,9 @@ there="$(elixir -e 'IO.write("#{System.version()} on Erlang #{File.read!(Path.jo
 
 step "The release"
 rm -rf "$release"
+# Orac names the commit that it is made from. With a change that is in no commit, or with no git, it names none.
+commit="$(git_head_identity)"
+if git_identity_clean "$commit"; then export ORAC_COMMIT="$commit"; fi
 mix deps.get --only prod --check-locked
 mix assets.setup
 ORAC_RUST="$(rustc --version | awk '{ print $2 }')" mix release --overwrite --quiet

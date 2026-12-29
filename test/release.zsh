@@ -70,6 +70,20 @@ done
 # Some browsers ask for these by themselves.
 for file in /favicon.ico /apple-touch-icon.png; do opens $file; done
 
+# Info has the first letters of the commit that Orac is from, and the label of an image has the commit too. With a change
+# that is in no commit, neither has one. At GitHub, there is no such change.
+opens /info
+info=$(sed -nE 's/.*id="commit"[^>]*>([^<]*).*/\1/p' "$folder/file")
+if [[ -n $image ]]; then
+  label=$($containers inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' $container)
+  [[ $info == ${label[1,7]} ]]
+  right $? "Info has the commit on the label of the image: ${label:-none}"
+fi
+if [[ -n ${CI:-} ]]; then
+  [[ $info == $(git -C "$here" rev-parse HEAD | cut -c 1-7) ]]
+  right $? 'Info has the commit of these files'
+fi
+
 if [[ -n $image ]]; then
   $containers exec $container /opt/orac/answers
   right $? 'the health check says that Orac answers'

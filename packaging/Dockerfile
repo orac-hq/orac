@@ -18,6 +18,8 @@ COPY config config
 RUN mix local.hex --force && mix deps.get --only prod --check-locked && mix deps.compile && mix assets.setup
 
 COPY . .
+# `bin/devbin image` says which commit these files are from, and the release keeps it.
+ARG ORAC_COMMIT
 RUN mix release --quiet
 
 FROM docker.io/library/debian:trixie-20261218-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
