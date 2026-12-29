@@ -3,6 +3,7 @@
   "text": "Each text of the table is shorter than before, or as long as its facts need, and a second reader has found no wrong fact in it.",
   "kind": "non-test",
   "state": {
-    "is": "unsatisfied"
+    "is": "satisfied",
+    "evidence": "On 29 December 2026, a second reader compared each text with the code of 47ff9834. The few wrong sentences are corrected, and another reader has read each correction. Together the texts are shorter than before: about 28,000 words, from more than 32,000."
   }
 }

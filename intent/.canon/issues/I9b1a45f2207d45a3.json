@@ -1,0 +1,13 @@
+{
+  "schema": "intent/issue@4.0",
+  "id": "I9b1a45f2207d45a3",
+  "origin": "01MB0P6VKZHYKY8PWSN6FKXRQJ",
+  "realised": true,
+  "slug": "in-the-chat-orac-can-say-key-for-a-button",
+  "title": "In the chat, Orac can say \"key\" for a button",
+  "status": "open",
+  "severity": "low",
+  "created": "2026-12-29",
+  "reporter": "Matthew Sinclair",
+  "body": "What a person pushes is a button. Orac's pages, the app, and the guides say so.\n\nThe instructions for Claude in `lib/orac/chat/prompt.ex` still say \"key\". So Claude can say \"key\" in an answer, eg \"I pressed the Back key.\"\n\nWhat has to be so: in the chat, Orac says \"button\" too. The names that Claude's tools use can stay as they are.\n"
+}

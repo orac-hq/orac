@@ -24,6 +24,7 @@ This version comes out when enough of it is finished, so that a home does not ge
 | The keyboard of an iPhone covers the field for the name of a trusted phone | Open                 | [Ib3dbdf2](../../../../issues/Ib3dbdf267c5c4784.md) |
 | The help does not say that a restore brings back old files of the house    | Done                 | I34ba5cd                                            |
 | Each home gets the notes of the work on Orac                               | Open                 | [I6518cb1](../../../../issues/I6518cb17c9c70899.md) |
+| In the chat, Orac can say "key" for a button                               | Open                 | [I9b1a45f](../../../../issues/I9b1a45f2207d45a3.md) |
 | Two lists in the guide on files have words that do nothing yet             | It can wait          | [I971d3bc](../../../../issues/I971d3bc4bd87ec33.md) |
 
 **What only a developer notices:**

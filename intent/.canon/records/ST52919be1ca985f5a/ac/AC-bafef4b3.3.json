@@ -3,6 +3,7 @@
   "text": "Orac's pages, the app, and the guides use the same words for the same things.",
   "kind": "non-test",
   "state": {
-    "is": "unsatisfied"
+    "is": "satisfied",
+    "evidence": "The pages, the app, and the guides say \"button\" for what a person pushes. \"Key\" is the key for Claude, the line `keys:` in a file, or a key of a keyboard. The seat for the interfaces has looked at all of them on 29 December 2026."
   }
 }

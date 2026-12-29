@@ -1,0 +1,15 @@
+{
+  "id": "01MB0P6VKZHYKY8PWSN6FKXRQJ",
+  "ts": "2026-12-29T10:40:48.768Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "issues.add",
+  "subject": {
+    "type": "issue",
+    "id": "I9b1a45f2207d45a3"
+  },
+  "payload": {
+    "severity": "low",
+    "title": "In the chat, Orac can say \"key\" for a button"
+  }
+}

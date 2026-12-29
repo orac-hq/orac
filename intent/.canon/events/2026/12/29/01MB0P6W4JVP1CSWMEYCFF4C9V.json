@@ -1,0 +1,14 @@
+{
+  "id": "01MB0P6W4JVP1CSWMEYCFF4C9V",
+  "ts": "2026-12-29T10:40:49.299Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "ac.satisfy",
+  "subject": {
+    "type": "ac",
+    "id": "ST52919be1ca985f5a/AC-bafef4b3.2"
+  },
+  "payload": {
+    "evidence": "On 29 December 2026, a second reader compared each text with the code of 47ff9834. The few wrong sentences are corrected, and another reader has read each correction. Together the texts are shorter than before: about 28,000 words, from more than 32,000."
+  }
+}

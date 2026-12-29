@@ -11,25 +11,16 @@ status: WIP
 
 A person who reads about Orac gets short and plain text, with the facts first.
 
-Each new text is on `main`, except `PRIVACY.md`. That one lands together with the page <https://builtwithorac.dev/privacy>, so that both always say the same.
+Each text is on `main`, except `PRIVACY.md`. That one lands together with the page <https://builtwithorac.dev/privacy>, so that both always say the same.
 
-| Text                                                            | Words before | Words now |
-| --------------------------------------------------------------- | ------------ | --------- |
-| `README.md`                                                     | 1,399        | 953       |
-| `packaging/app/DOCS.md`, the help in Home Assistant             | 4,437        | 2,906     |
-| `docs/cameras.md`, which was a part of the help before          | None         | 577       |
-| `docs/first-device.md`                                          | 749          | 682       |
-| `docs/docker.md`                                                | 2,826        | 1,685     |
-| `docs/voice.md`                                                 | 2,173        | 1,710     |
-| `docs/harmony-hub.md`                                           | 1,019        | 999       |
-| `docs/files.md`                                                 | 8,278        | 7,052     |
-| `PRIVACY.md`                                                    | 2,545        | 2,557     |
-| `SECURITY.md`                                                   | 2,011        | 1,949     |
-| `CONTRIBUTING.md`                                               | 2,215        | 1,810     |
-| `native/apple/Orac/README.md`                                   | 3,279        | 3,029     |
-| `docs/release.md`, which was a part of `CONTRIBUTING.md` before | None         | 421       |
-| `docs/architecture.md`                                          | 1,696        | 1,667     |
-| Together                                                        | 32,627       | 27,997    |
+These are the texts:
+
+- `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, and `PRIVACY.md`
+- each guide in `docs`
+- `packaging/app/DOCS.md`, the help in Home Assistant
+- `native/apple/Orac/README.md`, the page on the app for a developer
+
+Together they had more than 32,000 words before, and they have about 28,000 now.
 
 ## The rules for a text
 
