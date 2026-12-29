@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.1.3] - unreleased
+## [0.1.3] - 2026-12-29
 
 - Orac never tells Claude the name of a room or a thing that you have hidden with `show: no`. Before, it could, eg when a hidden player did not take a key.
 - When you speak to Orac on your phone, it asks before it turns on something that more than one room has, eg "Watch TV in Living Room?" Say the room, and it asks nothing. Before, it could start a TV in a room that you did not mean.
