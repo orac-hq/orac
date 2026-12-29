@@ -9,7 +9,11 @@
 # The words are in lists of your own, outside the repo:
 #
 #   git config --add orac.privateWords <file>
+#   git config --add orac.workWords <file>
 #   git config core.hooksPath .githooks
+#
+# The words of the second kind may stand in the files of Intent, the tool that plans the work on Orac, and nowhere else.
+# These are eg the ids of its threads. You need no such list.
 #
 # Each line of a list is an extended regular expression, and capitals make no difference. A line that starts with
 # "allow: " is a text that may stay, and it is exact. A line that starts with # is a comment. In a picture or a font,
@@ -22,6 +26,7 @@ export LC_ALL=C
 readonly me=${0:A}
 readonly nothing=0000000000000000000000000000000000000000
 integer found=0
+readonly files_of_intent='^(intent/.*|\.intent_critic\.yml|\.prettierignore|\.gitignore)$'
 
 fail() {
   print -ru2 -- "private-words: $1"
@@ -32,26 +37,30 @@ usage() {
   sed -n '2,/^$/s/^# \{0,1\}//p' "$me"
 }
 
+# read_lists <setting> <file ...>: puts the expressions of these lists into each of the files, and those for a picture into <file>-long
 read_lists() {
-  local list line
-  local -a lists=(${(f)"$(git config --get-all --path orac.privateWords || true)"})
-  ((${#lists})) || fail 'no list of words is set. Run: git config --add orac.privateWords <file>'
-
-  for list in $lists; do
+  local setting=$1 list line file
+  shift
+  for list in ${(f)"$(git config --get-all --path "$setting" || true)"}; do
     [[ -r $list ]] || fail "cannot read the list $list"
     while IFS= read -r line || [[ -n $line ]]; do
       case $line in
         '' | '#'*) ;;
         'allow: '*) print -r -- "s/$(print -r -- "${line#allow: }" | sed 's/[][\/.*^$]/\\&/g')//g" >>"$allowed" ;;
         *)
-          print -r -- "$line" >>"$words"
-          if [[ $line =~ '[A-Za-z]{5}' ]]; then print -r -- "$line" >>"$long_words"; fi
+          for file in "$@"; do
+            print -r -- "$line" >>"$file"
+            if [[ $line =~ '[A-Za-z]{5}' ]]; then print -r -- "$line" >>"$file-long"; fi
+          done
           ;;
       esac
     done <"$list"
   done
+}
 
-  [[ -s $words ]] || fail 'the lists have no word in them'
+# words_for <file>: says which expressions count in this file. A message and the name of a branch have no file, so each one counts there
+words_for() {
+  if [[ $1 =~ $files_of_intent ]]; then print -r -- "$words_in_intent"; else print -r -- "$words"; fi
 }
 
 # report <where>: reads "<line>:<match>" for each match, and prints it
@@ -63,18 +72,19 @@ report() {
   done
 }
 
-# check_text <where>: reads a text
+# check_text <where> [<file>]: reads a text
 check_text() {
-  sed -f "$allowed" | { grep -n -o -i -E -f "$words" || true } | report "$1"
+  sed -f "$allowed" | { grep -n -o -i -E -f "$(words_for "${2:-}")" || true } | report "$1"
 }
 
-# check_file <where> <blob>
+# check_file <where> <file> <blob>
 check_file() {
-  if [[ -n $(git cat-file blob "$2" | tr -dc '\000' | head -c 1 | od -An -c) ]]; then
+  local long_words="$(words_for "$2")-long"
+  if [[ -n $(git cat-file blob "$3" | tr -dc '\000' | head -c 1 | od -An -c) ]]; then
     [[ -s $long_words ]] || return 0
-    git cat-file blob "$2" | { grep -a -o -i -E -f "$long_words" || true } | report "$1"
+    git cat-file blob "$3" | { grep -a -o -i -E -f "$long_words" || true } | report "$1$2"
   else
-    git cat-file blob "$2" | check_text "$1"
+    git cat-file blob "$3" | check_text "$1$2" "$2"
   fi
 }
 
@@ -84,8 +94,8 @@ check_files() {
   local -a parts
   while IFS= read -r -d '' change && IFS= read -r -d '' file; do
     parts=(${=change})
-    print -r -- "$file" | check_text "${1}the name of the file $file"
-    [[ $parts[2] == 160000 ]] || check_file "$1$file" "$parts[4]"
+    print -r -- "$file" | check_text "${1}the name of the file $file" "$file"
+    [[ $parts[2] == 160000 ]] || check_file "$1" "$file" "$parts[4]"
   done
 }
 
@@ -131,9 +141,12 @@ esac
 
 readonly folder=$(mktemp -d)
 trap 'rm -rf "$folder"' EXIT
-readonly words=$folder/words long_words=$folder/long-words allowed=$folder/allowed matches=$folder/matches
-: >"$words" >"$long_words" >"$allowed" >"$matches"
-read_lists
+readonly words=$folder/words words_in_intent=$folder/words-in-intent allowed=$folder/allowed matches=$folder/matches
+: >"$words" >"$words-long" >"$words_in_intent" >"$words_in_intent-long" >"$allowed" >"$matches"
+[[ -n $(git config --get-all orac.privateWords || true) ]] || fail 'no list of words is set. Run: git config --add orac.privateWords <file>'
+read_lists orac.privateWords "$words" "$words_in_intent"
+[[ -s $words ]] || fail 'the lists have no word in them'
+read_lists orac.workWords "$words"
 
 case $1 in
   staged) check_staged ;;

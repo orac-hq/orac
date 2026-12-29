@@ -45,6 +45,11 @@ zanzibar[ _]room
 key-[a-z]+-[a-z0-9]
 allow: key-ada-made-up
 WORDS
+cat >"$folder/work" <<'WORDS'
+# The words of the work on it
+steel giraffe
+(^|[^a-z0-9])td[0-9a-f]{8}
+WORDS
 
 git init -q --bare "$folder/far"
 git init -q -b main "$folder/near"
@@ -94,6 +99,32 @@ refused 'the check of everything finds it too' 'b.txt:1' bin/private-words all
 
 git checkout -q -b clean origin/main
 passes 'a clean branch passes' git push -q origin clean
+
+readonly of_the_work='The Steel Giraffe has the id TD0123abcd'
+write intent/notes/TD0123abcd.md "$of_the_work"
+passes 'with no list for them, the words of the work pass' git commit -q -m 'Add a note'
+git config orac.workWords "$folder/work"
+for file in intent/notes/TD0123abcd.md .intent_critic.yml .prettierignore .gitignore; do
+  write $file "$of_the_work, as before"
+  passes "the words of the work may stand in $file" git commit -q -m 'Change a note'
+  write $file 'the Zanzibar Room'
+  refused 'and a word of the house may not' "$file:1:Zanzibar Room" git commit -q -m 'Change a note'
+  git checkout -q HEAD -- $file
+done
+for file in a.txt usage-rules.md docs/intent/a.md intent.md; do
+  write $file "$of_the_work"
+  refused "the words of the work are refused in $file" "$file:1:Steel Giraffe" git commit -q -m 'Add a file'
+  git rm -q -f --cached $file && rm $file
+done
+write docs/TD0123abcd.md 'clean'
+refused 'and in the name of another file' 'the name of the file docs/TD0123abcd.md' git commit -q -m 'Add a file'
+git rm -q -f --cached docs/TD0123abcd.md && rm docs/TD0123abcd.md
+refused 'and in a message' 'the message:1:steel giraffe' git commit -q --allow-empty -m 'Start the steel giraffe'
+passes 'a push of these notes passes' git push -q origin clean
+git config orac.workWords "$folder/no-such-list"
+refused 'a list that is gone stops the check' 'cannot read the list' git commit -q --allow-empty -m 'Start'
+git config orac.workWords "$folder/work"
+
 git tag -a v1 -m 'The Zanzibar Room release'
 refused 'a word in the message of a tag is refused' 'the tag' git push -q origin v1
 refused 'a word in the name of a branch is refused' 'the name of the branch' git push -q origin clean:qx
