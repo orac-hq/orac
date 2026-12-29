@@ -87,7 +87,7 @@ To make or correct a type, run Orac [with your own home](#run-it-with-your-own-h
 - Few words, in simple English. Leave out each word and each icon that a person does not need.
 - A commit message that says what was wrong, and what is right now. Give a reason only if somebody would ask for it.
 
-You can use an AI to write a change. You are responsible for it: read it, run it, and explain it in your own words.
+You can use an AI to write a change. You are responsible for it: read it, run it, and explain it in your own words. The rules for an AI agent are in [usage-rules.md](usage-rules.md).
 
 ## Run the tests
 
@@ -159,17 +159,18 @@ Only the people who look after this repo can do this. [Their page](docs/release.
 
 ## Where things are
 
-| Folder              | What is there                                                                                                                         |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `lib/orac`          | The files of a house, its rooms and devices, the chat, the voice, and the connection to Home Assistant                                |
-| `lib/orac_web`      | The pages                                                                                                                             |
-| `assets`            | The JavaScript and the styles of the pages                                                                                            |
-| `priv`              | The files of the made-up house, in `priv/made-up-house`, and the types of device, in `priv/types`                                     |
-| `docs`              | The guides, and the pictures of the README                                                                                            |
-| `design`            | The design system, and how some of the pages were designed                                                                            |
-| `test`              | The tests, with a made-up Home Assistant and a made-up Claude                                                                         |
-| `native/apple/Orac` | The app for the iPhone, the iPad, and the Mac. Its [README](native/apple/Orac/README.md) says how to build it                         |
-| `packaging`         | How Orac becomes one file, an image, and an app, and the licences of the work of others in it                                         |
-| `bin/devbin`        | The command for the build. It comes from [Devbin](https://github.com/builtwith-intent/devbin), so change nothing in `bin/.devbin/lib` |
+| Folder              | What is there                                                                                                                                                |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `lib/orac`          | The files of a house, its rooms and devices, the chat, the voice, and the connection to Home Assistant                                                       |
+| `lib/orac_web`      | The pages                                                                                                                                                    |
+| `assets`            | The JavaScript and the styles of the pages                                                                                                                   |
+| `priv`              | The files of the made-up house, in `priv/made-up-house`, and the types of device, in `priv/types`                                                            |
+| `docs`              | The guides, and the pictures of the README                                                                                                                   |
+| `design`            | The design system, and how some of the pages were designed                                                                                                   |
+| `test`              | The tests, with a made-up Home Assistant and a made-up Claude                                                                                                |
+| `native/apple/Orac` | The app for the iPhone, the iPad, and the Mac. Its [README](native/apple/Orac/README.md) says how to build it                                                |
+| `packaging`         | How Orac becomes one file, an image, and an app, and the licences of the work of others in it                                                                |
+| `bin/devbin`        | The command for the build. It comes from [Devbin](https://github.com/builtwith-intent/devbin), so change nothing in `bin/.devbin/lib`                        |
+| `intent`            | The plans and the notes of the people who look after Orac, from their tool [Intent](https://github.com/builtwith-intent/intent). A change does not need them |
 
 Read [how Orac is made](docs/architecture.md) first. It says how the parts work together, and what each change must keep. Then read `lib/orac/house.ex` and `lib/orac/chat.ex`. They say what a page can ask for, and what it gets back.
