@@ -12,11 +12,12 @@ defmodule Orac.Chat.Prompt do
   Most of the words are the same for a page and for a voice assistant. What is different stands in `@page` and `@voice`,
   with the same keys.
 
-  These words name Home Assistant only for what a person has to do there. They name no other system behind the rooms, eg no hub.
+  These words name Home Assistant only for what a person has to do there, eg for a TV that it cannot turn on. They name no other system
+  behind the rooms, eg no hub.
   Claude could say such a name to the person.
   """
 
-  alias Orac.{Alarms, Chat, Claude, House, ShoppingList, Timers, Weather}
+  alias Orac.{Alarms, Chat, Claude, ShoppingList, Timers, Weather}
   alias Orac.Alarms.Day
   alias Orac.Chat.{AlarmCall, AlarmWords, Aloud, Call, ClockWords, Forecast, Search}
   alias Orac.Chat.{TimerWords, Tomorrow, Words}
@@ -39,7 +40,7 @@ defmodule Orac.Chat.Prompt do
   - `{:alarm, result}`: it did something with an alarm, and this is what `Orac.Alarms.carry_out/3` gave.
   - `{:pushed, state}`: the push went out, and the tile then had this state.
   - `{:pressed, pressed}`: some keys went out, or all of them, or none.
-  - `{:refused, reason}`: the core did not accept the push.
+  - `{:refused, why}`: the core did not accept the push, as `Orac.Chat.Call.why_not/3` says it.
   - `{:wrong, why}`: the call does not fit the rooms.
   - `{:limit, key_or_all, most}`: one message of the person cannot press so many keys. With `:search`, it cannot ask the web so
     often, with `:things`, it cannot change so much on the shopping list, and with `:timers`, it cannot do so much with timers and
@@ -62,7 +63,7 @@ defmodule Orac.Chat.Prompt do
           | {:alarm, Alarms.result()}
           | {:pushed, Tile.state()}
           | {:pressed, pressed()}
-          | {:refused, House.refusal()}
+          | {:refused, Call.refusal()}
           | {:wrong, String.t()}
           | {:limit, :volume_up | :all | :search | :things | :timers, pos_integer()}
           | :wants_a_key
@@ -90,7 +91,7 @@ defmodule Orac.Chat.Prompt do
             | :new_message
             | :stopped
             | {:not_taken, String.t() | {:hidden, String.t()} | nil}
-            | {:refused, House.refusal()},
+            | {:refused, Call.refusal()},
           level: 0..100 | :unknown | nil
         }
 
@@ -1001,6 +1002,9 @@ defmodule Orac.Chat.Prompt do
   defp found(:ok), do: "Your answer is from what came of that. The app keeps none of the pages."
   defp found(_it_failed), do: "That did not work."
 
+  defp failure(%{result: :failed, cannot_turn_on: [_ | _] = names} = line),
+    do: " #{cannot_turn_on(in_sight(names, line))}"
+
   defp failure(%{result: :failed, silent: names} = line) do
     case in_sight(names, line) do
       [] when names != [] -> " A part of it did not answer."
@@ -1012,6 +1016,10 @@ defmodule Orac.Chat.Prompt do
 
   # Claude never gets the name of a room or of a thing with the line `show: no` in its file.
   defp in_sight(names, %{hidden: hidden}), do: names -- hidden
+
+  # `names` are those that Claude can get.
+  defp cannot_turn_on([]), do: "Home Assistant cannot turn on a part of it."
+  defp cannot_turn_on(names), do: Words.cannot_turn_on(names)
 
   defp note(words), do: %{role: "user", content: [from_the_app(words)]}
 
@@ -1501,6 +1509,11 @@ defmodule Orac.Chat.Prompt do
     do: "The app has to ask the person first. Call the tool once more, and it does."
 
   defp refusal(:no_answer), do: "The app cannot reach it now."
+
+  # Without the second sentence, Claude tries the key of the TV as well, and tells the person that this key did not work.
+  defp refusal({:cannot_turn_on, names}),
+    do: "#{cannot_turn_on(for "" <> name <- names, do: name)} No key can do that either."
+
   defp refusal(:changing), do: "The room is still busy with a start or an off."
 
   defp refusal(:nothing_runs),

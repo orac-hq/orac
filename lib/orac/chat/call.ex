@@ -458,13 +458,52 @@ defmodule Orac.Chat.Call do
   defp in_room(rooms, id, what),
     do: Enum.find_value(rooms, [], &if(&1.id == id, do: Map.fetch!(&1, what)))
 
+  @typedoc """
+  Why nothing went out. With `{:cannot_turn_on, names}`, these things are off, and Home Assistant cannot turn them on. Claude never gets
+  a name in `{:hidden, name}`, as `Orac.House.Tile` says.
+  """
+  @type refusal ::
+          House.refusal() | {:cannot_turn_on, [String.t() | {:hidden, String.t()}, ...]}
+
   @doc """
-  Whether a key of the call that does not work yet still comes, because what starts in the room needs a moment. `why` is what the house
+  Why nothing went out for this call. `reason` is what the house says, and it has no names. The tile and the device have them, in `rooms`
+  as they are now.
+  """
+  @spec why_not(t(), reason :: House.refusal(), [Room.t()]) :: refusal()
+  def why_not(call, :no_answer, rooms) do
+    case cannot_turn_on(call, rooms) do
+      [] -> :no_answer
+      names -> {:cannot_turn_on, names}
+    end
+  end
+
+  def why_not(_call, reason, _rooms), do: reason
+
+  defp cannot_turn_on(%{act: :push} = call, rooms) do
+    case tile_now(call, rooms) do
+      %{cannot_turn_on: names, hidden: hidden} ->
+        for name <- names, do: if(name in hidden, do: {:hidden, name}, else: name)
+
+      nil ->
+        []
+    end
+  end
+
+  # Another key does not turn it on, so its reason is another one.
+  defp cannot_turn_on(%{act: :press, keys: keys} = call, rooms) do
+    case device_now(call, rooms) do
+      %{cannot_turn_on?: true, name: name} -> if :power_on in keys, do: [name], else: []
+      _another_reason -> []
+    end
+  end
+
+  @doc """
+  Whether a key of the call that does not work yet still comes, because what starts in the room needs a moment. `why` is what `why_not/3`
   says of the key.
 
   A light that does not answer has nothing to do with that. An activity whose player is away does not start.
   """
-  @spec comes?(t(), why :: House.refusal(), [Room.t()]) :: boolean()
+  @spec comes?(t(), why :: refusal(), [Room.t()]) :: boolean()
   def comes?(_call, :changing, _rooms), do: true
   def comes?(%{device: %{state: now}}, _why, _rooms) when now != nil, do: false
 

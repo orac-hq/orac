@@ -543,6 +543,62 @@ defmodule Orac.TalkAboutThingsTest do
     end
   end
 
+  # For many TVs, that needs an automation in Home Assistant. The page of the room has the same sentence.
+  describe "a TV that is off, and that Home Assistant cannot turn on" do
+    @describetag home: %{
+                   "home/The Shed/tv.device" => "type: samsung-tv\nentity: media_player.shed_tv",
+                   "home/The Shed/radio.device" =>
+                     "type: receiver\nentity: media_player.shed_radio",
+                   "home/The Shed/activities/music.activity" =>
+                     "remote: radio\nstart:\n  - radio: On"
+                 }
+
+    @watch_tv push(@shed, @shed <> "/watch-tv")
+    @tv_goes_on press(@shed, @shed <> "/tv", ["power_on"])
+    @stays_off "Home Assistant cannot turn on TV."
+
+    # While music plays, the room has a remote. A key that comes late can wait there, and this one never comes.
+    for {how, hears} <- [aloud: {:says, @stays_off}, siri: {:says, @stays_off}, page: nil],
+        {words, call} <- [{"Watch TV", @watch_tv}, {"Turn the TV on", @tv_goes_on}],
+        radio <- ["off", "on"] do
+      @tag how: how, words: words, call: call, radio: radio, hears: hears
+      test "failure: the person hears so at once: #{words}, #{how}, music #{radio}", context do
+        says(context.house, "off", %{"supported_features" => 256})
+        say(context.house, {:state, "media_player.shed_radio", switched("", context.radio)})
+        House.rooms(context.house)
+
+        came = asks(context, context.how, context.words, [[context.call]])
+        assert {came.hears, came.went_out} == {context.hears, []}
+      end
+    end
+
+    test "failure: on a page, Claude hears the same, and that no key can do it", context do
+      says(context.house, "off", %{"supported_features" => 256})
+      %{requests: [_words, after_it]} = asks(context, :page, "Watch TV", [[@watch_tv]])
+      assert [%{is_error: true, content: content}] = results(%{request: after_it})
+      assert content == "Nothing went out. " <> @stays_off <> " No key can do that either."
+    end
+
+    test "failure: one that is away, or of which nobody knows what it does, does not answer",
+         context do
+      for state <- ["unavailable", "unknown"],
+          {call, words} <- [
+            {@watch_tv, "No answer from The Shed."},
+            {@tv_goes_on, "No answer from TV."}
+          ] do
+        says(context.house, state, %{})
+        came = speaks(context, "Turn the TV on", [[call]])
+        assert {state, came.hears, came.went_out} == {state, {:says, words}, []}
+      end
+    end
+
+    defp says(house, state, attributes) do
+      report = %{state: state, attributes: attributes}
+      for of <- ~w(media_player remote), do: say(house, {:state, of <> ".shed_tv", report})
+      House.rooms(house)
+    end
+  end
+
   describe "a player whose file says that Mute asks first" do
     @describetag home: %{
                    "home/The Shed/player.device" =>

@@ -223,8 +223,16 @@ defmodule Orac.Chat.Words do
   it names the rest.
   """
   @spec did_not_work(Chat.line()) :: String.t()
+  def did_not_work(%{cannot_turn_on: [_ | _] = names}), do: cannot_turn_on(names)
   def did_not_work(%{silent: []}), do: "That did not work."
   def did_not_work(%{silent: names}), do: "No answer from #{join(names)}."
+
+  @doc """
+  Why a TV, a player or a speaker stays off, eg `"Home Assistant cannot turn on Samsung TV."` The page of the room, the chat, the voice
+  and Siri have the same words for it.
+  """
+  @spec cannot_turn_on([String.t(), ...]) :: String.t()
+  def cannot_turn_on(names), do: "Home Assistant cannot turn on #{join(names)}."
 
   @doc """
   When a thing goes off by itself, eg `"until 22:15"`. A moment that is a day away or more has its day too, eg

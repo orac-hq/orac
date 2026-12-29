@@ -12,6 +12,7 @@ defmodule Orac.House.ApplianceTest do
   @cannot_be_turned_on %{"supported_features" => 256}
   @film %{"media_title" => "Blue Door", "app_name" => "Films"}
   @watch_television "home/the-snug/watch-television"
+  @watch_apple_tv "home/the-snug/watch-apple-tv"
 
   describe "the room" do
     test "success: it has a tile for each player, then the one for off" do
@@ -328,6 +329,124 @@ defmodule Orac.House.ApplianceTest do
       for state <- [down, up, away, without] do
         assert is_map_key(tiles(room(state)), "watch-television")
       end
+    end
+  end
+
+  # For a TV of Samsung or LG, that needs an automation, and most homes have none.
+  describe "a television that is off, and that Home Assistant cannot turn on" do
+    setup do
+      off = hear(%State{linked?: true}, :samsung_tv, "off", @cannot_be_turned_on)
+      %{off: off, alone: snug([:samsung_tv]), beside: snug([:samsung_tv, :apple_tv])}
+    end
+
+    test "failure: its tile and its page say so, and nothing goes out", %{off: off, alone: alone} do
+      assert %{state: :off, answering?: false, silent: [], cannot_turn_on: ["Television"]} =
+               tile(off, alone, @watch_television)
+
+      assert [%{state: nil, cannot_turn_on?: true, keys: keys}] = State.room(off, alone).devices
+      assert :power_on not in keys
+      assert State.push(off, alone, @watch_television) == {:error, :no_answer}
+    end
+
+    test "success: it is over when the television is on, or when Home Assistant can turn it on",
+         %{off: off, alone: alone} do
+      for {says, more} <- [{"on", @cannot_be_turned_on}, {"off", @can_be_turned_on}] do
+        state = hear(off, :samsung_tv, says, more)
+        assert %{answering?: true, cannot_turn_on: []} = tile(state, alone, @watch_television)
+        assert [%{cannot_turn_on?: false}] = State.room(state, alone).devices
+      end
+    end
+
+    test "invariant: one that is away, or of which nobody knows what it does, only does not answer",
+         %{off: off, alone: alone} do
+      for says <- ["unavailable", "unknown"] do
+        state = hear(off, :samsung_tv, says)
+
+        assert %{answering?: false, silent: ["The Snug"], cannot_turn_on: []} =
+                 tile(state, alone, @watch_television)
+
+        assert [%{cannot_turn_on?: false}] = State.room(state, alone).devices
+      end
+    end
+
+    # The player can turn it on over HDMI.
+    test "success: no name is there while its player can start, or is on its way", %{
+      off: off,
+      beside: beside
+    } do
+      asleep = hear(off, :apple_tv, "off")
+      {:ok, [_wake], asked} = State.push(asleep, beside, @watch_apple_tv)
+      awake = hear(asked, :apple_tv, "idle")
+
+      for state <- [asleep, asked, awake] do
+        assert %{answering?: true, cannot_turn_on: []} = tile(state, beside, @watch_apple_tv)
+      end
+
+      says = for state <- [asleep, asked, awake], do: television(state, beside).cannot_turn_on?
+      assert says == [true, false, false]
+    end
+
+    test "failure: when it alone stayed off after a push, the tile names it", %{
+      off: off,
+      beside: beside
+    } do
+      {:ok, [_wake], asked} = off |> hear(:apple_tv, "off") |> State.push(beside, @watch_apple_tv)
+      {_more_wakes, failed} = asked |> hear(:apple_tv, "idle") |> in_vain()
+
+      assert %{state: :failed, silent: [], cannot_turn_on: ["Television"]} =
+               tile(failed, beside, @watch_apple_tv)
+    end
+
+    test "failure: when its player did not wake either, that can be the reason", %{
+      off: off,
+      beside: beside
+    } do
+      {:ok, [_wake], asked} = off |> hear(:apple_tv, "off") |> State.push(beside, @watch_apple_tv)
+      {_more_wakes, failed} = in_vain(asked)
+
+      assert %{state: :failed, silent: ["The Snug"], cannot_turn_on: []} =
+               tile(failed, beside, @watch_apple_tv)
+    end
+
+    test "failure: a player that is away is what does not answer, also when only its remote is",
+         %{off: off, beside: beside} do
+      away = hear(off, :apple_tv, "unavailable")
+      no_remote = off |> hear(:apple_tv, "idle") |> report("remote.snug_apple_tv", "unavailable")
+
+      for state <- [away, no_remote] do
+        assert %{answering?: false, silent: ["Apple TV"], cannot_turn_on: []} =
+                 tile(state, beside, @watch_apple_tv)
+      end
+    end
+
+    test "failure: the tile of a player that Home Assistant cannot turn on either names both", %{
+      off: off
+    } do
+      snug = snug([:samsung_tv, :chromecast])
+      state = hear(off, :chromecast, "off", @cannot_be_turned_on)
+
+      assert %{answering?: false, silent: [], cannot_turn_on: ["Chromecast", "Television"]} =
+               tile(state, snug, "home/the-snug/watch-chromecast")
+    end
+
+    # Home Assistant does not have to turn on what a hub turns on.
+    test "invariant: one behind a hub is never there" do
+      barn = behind_hub("type: tv\nhub: remote.barn\nhub name: TV\nentity: media_player.barn_tv")
+      state = report(barn_with_hub(), "media_player.barn_tv", "off")
+      {:ok, [_by_hub], asked} = State.push(state, barn, "home/barn/news")
+      {[], failed} = State.give_up(asked, barn.id)
+
+      for {state, shows} <- [{state, :off}, {asked, :changing}, {failed, :failed}] do
+        assert %{state: ^shows, cannot_turn_on: []} = tile(state, barn, "home/barn/news")
+        assert [%{cannot_turn_on?: false}] = State.room(state, barn).devices
+      end
+    end
+
+    defp tile(state, plan, id),
+      do: state |> State.room(plan) |> Map.fetch!(:tiles) |> Enum.find(&(&1.id == id))
+
+    defp television(state, plan) do
+      Enum.find(State.room(state, plan).devices, &(&1.id == "home/the-snug/television"))
     end
   end
 

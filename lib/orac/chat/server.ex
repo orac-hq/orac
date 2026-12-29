@@ -982,16 +982,21 @@ defmodule Orac.Chat.Server do
     cond do
       refused != nil -> done(state, call, refused)
       not Call.asks?(call, state.turn.person) -> carry_out(state, call)
-      no_answer?(state, call) -> done(state, call, {:refused, :no_answer})
+      no_answer?(state, call) -> done(state, call, {:refused, why_not(state, call, :no_answer)})
       true -> ask_person(state, call)
     end
   end
 
-  # Nothing goes out for such a push, so a yes to it would change nothing.
+  # Nothing goes out for such a call, so a yes to it would change nothing.
   defp no_answer?(state, %{act: :push, room: room, tile: tile}),
     do: match?(%{answering?: false}, tile(state, room.id, tile.id))
 
+  defp no_answer?(state, %{act: :press, keys: [:power_on | _later_ones]} = call),
+    do: match?({:cannot_turn_on, _names}, why_not(state, call, :no_answer))
+
   defp no_answer?(_state, _another_call), do: false
+
+  defp why_not(state, call, reason), do: Call.why_not(call, reason, House.rooms(state.house))
 
   defp done(state, call, outcome),
     do: next(%{state | turn: Turn.result(state.turn, call, outcome, state.now.()), step: nil})
@@ -1323,7 +1328,7 @@ defmodule Orac.Chat.Server do
         ask_person(state, call)
 
       {:error, reason} ->
-        done(state, call, {:refused, reason})
+        done(state, call, {:refused, why_not(state, call, reason)})
     end
   end
 
@@ -1353,9 +1358,11 @@ defmodule Orac.Chat.Server do
         ask_person(state, call)
 
       {:error, reason} ->
-        if Call.comes?(call, reason, state.rooms) and can_wait?(state),
+        why = why_not(state, call, reason)
+
+        if Call.comes?(call, why, state.rooms) and can_wait?(state),
           do: wait_for_key(state, press),
-          else: end_press(state, press, {:refused, reason})
+          else: end_press(state, press, {:refused, why})
     end
   end
 
@@ -1429,8 +1436,12 @@ defmodule Orac.Chat.Server do
   # What the line does not name already.
   defp silent(state, %{room: room_id, tile: tile_id}, :failed) do
     case tile(state, room_id, tile_id) do
-      nil -> []
-      tile -> [silent: tile.silent -- [room(state, room_id).name], hidden: tile.hidden]
+      nil ->
+        []
+
+      %{silent: silent, cannot_turn_on: names, hidden: hidden} ->
+        silent = silent -- [room(state, room_id).name]
+        [silent: silent, cannot_turn_on: names, hidden: hidden]
     end
   end
 
@@ -1488,6 +1499,7 @@ defmodule Orac.Chat.Server do
       device: device,
       result: result,
       silent: [],
+      cannot_turn_on: [],
       hidden: []
     }
   end

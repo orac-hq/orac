@@ -40,8 +40,9 @@ defmodule Orac.Chat.Aloud do
   def knows?({kind, {:not_there, _others}}) when kind in [:timer, :alarm], do: false
   def knows?({:limit, _keys, _most}), do: false
   def knows?(:wants_a_key), do: false
+  def knows?({:refused, {:cannot_turn_on, _names}}), do: true
   def knows?({:refused, reason}), do: reason == :no_answer
-  def knows?({:pressed, %{end: {:refused, reason}}}), do: reason == :no_answer
+  def knows?({:pressed, %{end: {:refused, _reason} = refused}}), do: knows?(refused)
   def knows?(_it_is_over), do: true
 
   @doc """
@@ -170,9 +171,16 @@ defmodule Orac.Chat.Aloud do
 
   # ---- What is true after a call
 
-  # A part of an activity did not answer, and nothing else of it is on its way.
-  defp fact(call, {:pushed, state}, rooms, _now) when state in [:off, :failed],
-    do: fact(call, :no_answer, silent(call, rooms))
+  # A part of an activity did not answer or cannot come on, and nothing else of it is on its way.
+  defp fact(call, {:pushed, state}, rooms, now) when state in [:off, :failed],
+    do: fact(call, {:refused, Call.why_not(call, :no_answer, rooms)}, rooms, now)
+
+  # The person can hear a name that Claude never gets.
+  defp fact(call, {:refused, {:cannot_turn_on, names}}, _rooms, _now),
+    do: fact(call, :cannot_turn_on, names |> Enum.map(&in_full/1) |> Words.join())
+
+  defp fact(call, {:pressed, %{end: {:refused, {:cannot_turn_on, _names}} = why}}, rooms, now),
+    do: fact(call, why, rooms, now)
 
   # An activity has a sentence of its own, because it takes an "is".
   defp fact(call, {:pushed, state}, _rooms, _now) do
@@ -195,7 +203,6 @@ defmodule Orac.Chat.Aloud do
     end
   end
 
-  # The person can hear a name that Claude never gets.
   defp fact(call, {:pressed, %{end: {:not_taken, {:hidden, name}}} = pressed}, rooms, now),
     do: fact(call, {:pressed, %{pressed | end: {:not_taken, name}}}, rooms, now)
 
@@ -227,6 +234,9 @@ defmodule Orac.Chat.Aloud do
     id = if call.device, do: call.device.id
     %{is: is, name: name, room: call.room, id: id, members: [], until: nil}
   end
+
+  defp in_full({:hidden, name}), do: name
+  defp in_full(name), do: name
 
   # An activity can turn several rooms off, and only one of them does not answer.
   defp silent(%{act: :push} = call, rooms) do
@@ -291,6 +301,9 @@ defmodule Orac.Chat.Aloud do
 
   defp sentence(%{is: :no_answer, where: where}, names),
     do: "No answer from #{list(names)}#{in_rooms(where)}."
+
+  defp sentence(%{is: :cannot_turn_on, where: where}, names),
+    do: Words.cannot_turn_on([list(names) <> in_rooms(where)])
 
   defp sentence(%{is: :no_answer_yet, where: where}, names),
     do: "No answer from #{list(names)}#{in_rooms(where)} yet."

@@ -195,6 +195,36 @@ defmodule Orac.Chat.AloudTest do
       assert says([loft], rooms) == ["No answer from Loft."]
     end
 
+    test "failure: a TV that Home Assistant cannot turn on has one sentence of its own", %{
+      rooms: rooms
+    } do
+      why = {:refused, {:cannot_turn_on, ["Samsung TV"]}}
+      pressed = {:pressed, %{taken: 0, of: 1, end: why, level: nil}}
+      watch = {push(rooms, @living <> "/watch-apple-tv"), why}
+      on = {press(rooms, @living <> "/samsung-tv", ["power_on"]), pressed}
+
+      for did <- [[watch], [on], [watch, on]],
+          do: assert(says(did, rooms) == ["Home Assistant cannot turn on Samsung TV."])
+
+      # The person is in the living room, and that one has a TV with this name too.
+      kitchen = {press(rooms, @kitchen <> "/samsung-tv", ["power_on"]), pressed}
+      assert says([kitchen], rooms) == ["Home Assistant cannot turn on Samsung TV in Kitchen."]
+    end
+
+    # The push went out, or the native app has sent it. Then only the tile says why.
+    test "failure: so it is for a tile that says so, and a person hears the name also when a file hides it",
+         %{rooms: rooms} do
+      id = @living <> "/watch-apple-tv"
+      watch = push(rooms, id)
+
+      for hidden <- [[], ["Samsung TV"]], state <- [:off, :failed] do
+        now = change(rooms, id, cannot_turn_on: ["Apple TV", "Samsung TV"], hidden: hidden)
+
+        assert says([{watch, {:pushed, state}}], now) ==
+                 ["Home Assistant cannot turn on Apple TV and Samsung TV."]
+      end
+    end
+
     # The rest of it can be done, or still be on its way.
     test "failure: an activity names what does not answer in it, and not its own place", %{
       rooms: rooms
@@ -473,6 +503,8 @@ defmodule Orac.Chat.AloudTest do
           @done,
           {:pushed, :changing},
           {:refused, :no_answer},
+          {:refused, {:cannot_turn_on, ["Samsung TV"]}},
+          {:pressed, %{taken: 0, of: 1, end: {:refused, {:cannot_turn_on, ["TV"]}}, level: nil}},
           {:list, {:error, :perhaps_not_changed}},
           not_taken("Ceiling"),
           :said_no,

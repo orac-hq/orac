@@ -379,6 +379,23 @@ defmodule OracWeb.AppControllerTest do
     refute_received {:action, _action}
   end
 
+  test "failure: Siri names a TV that Home Assistant cannot turn on", context do
+    files = %{"home/The Hut/tv.device" => "type: samsung-tv\nentity: media_player.hut_tv"}
+    {[home], []} = Files.read(files, nil)
+    house = TestHouse.start(context.test, rooms: Plan.all(home))
+    off = %{state: "off", attributes: %{"supported_features" => 256}}
+
+    for of <- ~w(media_player remote),
+        do: TestHouse.report(house, {:state, of <> ".hut_tv", off})
+
+    push = %{id: "home/the-hut/watch-tv", by: "siri"}
+
+    assert %{"state" => "no_answer", "says" => "Home Assistant cannot turn on TV."} =
+             %{conn: context.conn, house: house} |> send_push(push) |> json_response(200)
+
+    refute_received {:action, _action}
+  end
+
   # What Orac makes of the words has its tests in `Orac.Voice.SiriTest`.
   describe "what a person asks of Orac through Siri" do
     @describetag :tmp_dir

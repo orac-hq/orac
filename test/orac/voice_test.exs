@@ -2903,7 +2903,9 @@ defmodule Orac.VoiceTest do
       _rooms = House.rooms(context.house)
       hear(context, "I want to watch normal TV in the snug")
       calls(asked(), [@on_and_tv])
-      assert {heard(), sent()} == {{:says, "No answer from Television in The Snug."}, []}
+
+      assert {heard(), sent()} ==
+               {{:says, "Home Assistant cannot turn on Television in The Snug."}, []}
     end
 
     # Nobody hears any more of what comes behind it, and a new sentence would take that away.

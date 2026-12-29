@@ -1453,6 +1453,72 @@ defmodule Orac.Chat.CallTest do
     assert Call.in_order([off, lamp], {:page, nil}) == [off, lamp]
   end
 
+  describe "why nothing went out" do
+    setup do
+      [barn] =
+        plans(%{
+          "home/barn/tv.device" => "type: samsung-tv\nentity: media_player.barn_tv",
+          "home/barn/player.device" => "type: player\nentity: media_player.barn_player"
+        })
+
+      cannot = %{state: "off", attributes: %{"supported_features" => 256}}
+      [room] = rooms_that_say([barn], cannot)
+      %{barn: barn, room: room}
+    end
+
+    test "failure: the tile and the device name what Home Assistant cannot turn on", %{
+      room: room
+    } do
+      watch = read("push_tile", %{"tile" => "home/barn/watch-player"}, [room])
+      assert Call.why_not(watch, :no_answer, [room]) == {:cannot_turn_on, ["Player", "TV"]}
+      assert Call.why_not(on(room, ["power_on"]), :no_answer, [room]) == {:cannot_turn_on, ["TV"]}
+    end
+
+    test "invariant: a name that a file hides has a mark, because Claude never gets it", %{
+      room: room
+    } do
+      watch = read("push_tile", %{"tile" => "home/barn/watch-player"}, [room])
+      hidden = %{room | tiles: for(tile <- room.tiles, do: %{tile | hidden: ["TV"]})}
+
+      assert Call.why_not(watch, :no_answer, [hidden]) ==
+               {:cannot_turn_on, ["Player", {:hidden, "TV"}]}
+    end
+
+    test "invariant: a TV that is away only does not answer", %{barn: barn} do
+      [away] = rooms_that_say([barn], %{state: "unavailable", attributes: %{}})
+      assert Call.why_not(on(away, ["power_on"]), :no_answer, [away]) == :no_answer
+    end
+
+    # The reason of these is another one, eg that it is off.
+    test "failure: a key that does not turn it on has no such reason", %{room: room} do
+      assert Call.why_not(on(room, ["volume_up"]), :no_answer, [room]) == :no_answer
+    end
+
+    test "failure: each other word of the house stays, and so does the one for what is gone", %{
+      room: room
+    } do
+      on = on(room, ["power_on"])
+
+      for reason <- [:asks, :changing, :no_such_key, :unknown_room],
+          do: assert(Call.why_not(on, reason, [room]) == reason)
+
+      assert Call.why_not(on, :no_answer, []) == :no_answer
+    end
+
+    # Else the person waits for half a minute, and hears nothing.
+    test "invariant: nobody waits for a key that cannot come", %{room: room} do
+      on = on(room, ["power_on"])
+      music = %Remote{id: "home/barn/music", name: "Music", state: :on, has: [], keys: []}
+      tile = %Tile{id: "home/barn/music", name: "Music", state: :on}
+      now = [%{room | remote: music, tiles: [tile | room.tiles]}]
+      assert Call.comes?(on, :no_answer, now)
+      refute Call.comes?(on, Call.why_not(on, :no_answer, now), now)
+    end
+
+    defp on(room, keys),
+      do: read("press_keys", %{"device" => "home/barn/tv", "keys" => keys}, [room])
+  end
+
   describe "the keys of a call in its room" do
     setup do
       film = %{id: "home/den/film", answering?: true}

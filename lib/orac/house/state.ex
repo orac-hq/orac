@@ -1704,21 +1704,28 @@ defmodule Orac.House.State do
 
   defp tile(state, plan, %{id: id} = tile) do
     asks? = tile_asks?(state, plan, id)
-    silent = Enum.flat_map(tile.parts, &silent(&1, state, plan, tile))
+    shown = shown(state, plan, tile)
+    answering? = answering?(state, plan, id)
+    stay_off = if shown == :failed or not answering?, do: stay_off(state, plan, tile), else: []
+
+    silent =
+      if stay_off == [], do: Enum.flat_map(tile.parts, &silent(&1, state, plan, tile)), else: []
+
     goes_off = goes_off(state, plan, for_the_end(state, plan, tile))
 
     %Tile{
       id: id,
       name: tile.name,
-      state: shown(state, plan, tile),
-      answering?: answering?(state, plan, id),
+      state: shown,
+      answering?: answering?,
       silent: names(silent),
+      cannot_turn_on: names(stay_off),
       turns_off?: tile.turns_off?,
       room_off?: id == plan.place.off,
       asks?: asks?,
       claude_asks?: asks? or tile.claude_asks?,
       goes_off: names(goes_off),
-      hidden: for({name, false} <- silent ++ goes_off, uniq: true, do: name),
+      hidden: for({name, false} <- silent ++ stay_off ++ goes_off, uniq: true, do: name),
       heats?: heats?(state, plan, id),
       beside_a_player: beside_a_player(plan, id)
     }
@@ -1749,6 +1756,27 @@ defmodule Orac.House.State do
   # Whether a push does something now, or finds that all of it is done.
   defp answering?(state, plan, tile_id),
     do: push_tile(state, plan, tile_id) != {:error, :no_answer}
+
+  # What keeps an activity off, because Home Assistant cannot turn it on. When something else is away, or is not as the activity wants
+  # it, that can be the reason too. Then this is empty.
+  defp stay_off(state, plan, %{on: {:all, wanted}, steps: steps}) do
+    off =
+      for %{condition: {:can_turn_on, player}, action: action} <- steps,
+          stays_off?(state, player),
+          do: {player, Plan.name_of(plan, action)}
+
+    others = Enum.reject(wanted, fn {entity, _states} -> List.keymember?(off, entity, 0) end)
+
+    if Enum.all?(steps, &step_answers?(state, &1)) and Enum.all?(others, &holds?(state, &1)),
+      do: for({_player, name} <- off, do: name),
+      else: []
+  end
+
+  defp stay_off(_state, _plan, _of_a_hub), do: []
+
+  # It says that it is off, and Home Assistant cannot turn it on.
+  defp stays_off?(state, player),
+    do: holds?(state, {player, ["off"]}) and not holds?(state, {:can_turn_on, player})
 
   # The names of what does not answer in a part, or did not do what a push asked of it. When nothing in the room of the tile
   # answers, that is the name of the room.
@@ -1993,6 +2021,7 @@ defmodule Orac.House.State do
       off_keys: controls.off_keys,
       starts: starts(state, controls, keys),
       off?: off?,
+      cannot_turn_on?: cannot_turn_on?(state, plan, controls),
       turns: if(off?, do: :on),
       volume: volume(state, plan, controls.level),
       plays: plays(state, controls.player, keys),
@@ -2001,6 +2030,12 @@ defmodule Orac.House.State do
       words: controls.words
     }
   end
+
+  # What starts in the room can still turn it on, eg its player over HDMI.
+  defp cannot_turn_on?(state, plan, %{uses: %{power_on: {:if, {:can_turn_on, player}, _action}}}),
+    do: stays_off?(state, player) and :power_on not in on_their_way(state, plan, player)
+
+  defp cannot_turn_on?(_state, _plan, _it_goes_on_in_another_way), do: false
 
   # What is on already does not come on. When nobody knows whether it is, each key that can wake it counts, but not the ones that
   # pause what plays. A Play starts something on what is on too, as long as nobody knows that something plays there. `keys` are those

@@ -385,6 +385,23 @@ defmodule Orac.House.ActivityTest do
       assert %{state: :off, silent: ["Apple TV"]} = tile(state, home, @good_night)
     end
 
+    # A person who wants to know why gets one sentence, so the lamp has to wait.
+    test "failure: a TV that Home Assistant cannot turn on has its name there, and nothing of it goes out" do
+      steps = ["the-loft/tv: On", "the-shed/lamp: On"]
+      home = plan(good_night(steps), "home")
+      cannot = %{state: "off", attributes: %{"supported_features" => 256}}
+      state = heard(%{"media_player.loft_tv" => cannot, "light.shed" => "unavailable"})
+
+      assert %{answering?: false, silent: [], cannot_turn_on: ["TV"], hidden: []} =
+               tile(state, home, @good_night)
+
+      assert State.push(state, home, @good_night) == {:error, :no_answer}
+
+      hidden = %{"home/The Loft/tv.device" => @files["home/The Loft/tv.device"] <> "\nshow: no"}
+      home = plan(Map.merge(hidden, good_night(steps)), "home")
+      assert %{cannot_turn_on: ["TV"], hidden: ["TV"]} = tile(state, home, @good_night)
+    end
+
     # The lamp of the loft, which a person sees, has the same name as the one of the attic. The loft still answers, because an Apple TV
     # that is away takes its Off all the same.
     test "invariant: the tile says which of its names a file hides" do

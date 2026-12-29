@@ -477,6 +477,25 @@ defmodule Orac.ChatTest do
       assert_receive {:chat, %{lines: [_person, %{result: :failed}, _claude]}}
     end
 
+    # The push wakes the player, and that can turn its television on over HDMI. Here it does not.
+    @tag in_house: [rooms: [snug([:samsung_tv, :apple_tv])]]
+    test "failure: when only the television stays off, the line names it, if Home Assistant cannot turn it on",
+         %{house: house, chat: chat} do
+      for {entity, report} <- snug_reports(:samsung_tv, "off", %{"supported_features" => 256}),
+          do: say(house, {:state, entity, report})
+
+      report(house, :apple_tv, "idle")
+      :ok = Chat.say(chat, "Watch TV", "home/the-snug")
+      calls(asked(), [push("home/the-snug", "home/the-snug/watch-apple-tv")])
+      answers(asked(), "It is on its way.")
+      until(:ready)
+      assert [_wake] = sent()
+      pass(house, :timer.minutes(1))
+      assert_receive {:chat, %{lines: [_person, %{result: :failed} = line, _claude]}}
+      assert %{silent: [], cannot_turn_on: ["Television"]} = line
+      assert Words.did_not_work(line) == "Home Assistant cannot turn on Television."
+    end
+
     # A message of the house can be older than the push, and the tile was off then.
     test "invariant: an old state of the rooms changes nothing", %{house: house, chat: chat} do
       before = House.rooms(house)

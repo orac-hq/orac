@@ -39,6 +39,8 @@ defmodule Orac.House.Device do
     no look at the others in its room.
   - `off?`: whether the app knows that it is off. It never knows that of a device that only a hub reaches,
     so there this is always `false`.
+  - `cannot_turn_on?`: whether it is a TV, a player or a speaker that says that it is off, while Home Assistant cannot turn it on.
+    Its key for on does nothing then. It is `false` while something that starts in its room can still turn it on.
   - `turns`: what the one key for on and off does to it now, `:on` or `:off`. It is `nil` when nobody knows, eg for a TV that does
     not say that it is off. `Orac.House.Key.way/2` says it for each key.
   - `volume`: the level that its volume keys change, as in `Orac.House.Room`.
@@ -74,6 +76,7 @@ defmodule Orac.House.Device do
     :playing,
     :off_at,
     by_itself?: false,
+    cannot_turn_on?: false,
     is: [],
     push: :opens,
     members: [],
@@ -105,6 +108,7 @@ defmodule Orac.House.Device do
           starts: [Key.t() | String.t()],
           by_itself?: boolean(),
           off?: boolean(),
+          cannot_turn_on?: boolean(),
           turns: :on | :off | nil,
           volume: Room.volume() | nil,
           plays: :playing | :paused | nil,

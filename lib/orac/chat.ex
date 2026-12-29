@@ -45,8 +45,9 @@ defmodule Orac.Chat do
     and then `:ok` or `:failed`. A push can take up to a minute, so its result can come after the answer of Claude. `:ok` says
     that the device has the key, or that the tile is where the push wanted it. For a tile with no state, it says only that the
     push went out. And it can still become `:failed`, when a device does not take a push on what runs already. When an
-    activity failed because of a part of it, `silent` has the names of that, eg `["Kitchen"]`. Else it is empty. `hidden`
-    has those of them that Claude never gets, as `Orac.House.Tile` says. For a change of the shopping list, `room` and
+    activity failed because of a part of it, `silent` has the names of that, eg `["Kitchen"]`. Else it is empty. When it failed
+    because Home Assistant cannot turn something on, `cannot_turn_on` has the names of that. `hidden` has those names of both
+    that Claude never gets, as `Orac.House.Tile` says. For a change of the shopping list, `room` and
     `device` are `nil`, and `text` says what it was, eg `"Added milk and eggs"`. For an alarm, `device` is `"Alarm"`, and
     `room` is the one in which it rings, or `nil` when nobody knows that.
   - `:searched`: a search of the web, with the question in `text`. `result` is as in a line of `:did`.
@@ -90,6 +91,7 @@ defmodule Orac.Chat do
               device: String.t() | nil,
               result: :doing | :ok | :failed,
               silent: [String.t()],
+              cannot_turn_on: [String.t()],
               hidden: [String.t()]
             }
           | %{

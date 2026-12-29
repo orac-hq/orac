@@ -19,6 +19,9 @@ defmodule Orac.House.Tile do
     `{:error, :no_answer}`. What plays in an activity has to answer, and else one light or one other room is enough.
   - `silent`: the names of what does not answer in it, or did not do its part of the last push, eg `["Kitchen"]` for an
     activity that turns two rooms off. It is the name of its own room when nothing there answers.
+  - `cannot_turn_on`: the names of the TVs, players and speakers that keep an activity off, eg `["Samsung TV"]`. Each of them says
+    that it is off, and Home Assistant cannot turn it on. The names are there while a push can do nothing for that reason, and after
+    one that did nothing for that reason. `silent` is empty then. What goes on through a hub is never there.
   - `turns_off?`: whether a push does nothing else than turn things off. That is the tile that turns the room off, and an
     activity that has no other step. A room can have none, eg while it has only a Roku.
   - `room_off?`: whether it is the tile that turns its whole room off. An activity can also turn only things off, eg `Goodnight`,
@@ -30,8 +33,8 @@ defmodule Orac.House.Tile do
     own room can go off at once, as `Orac.Chat.Call.asks?/2` says.
   - `goes_off`: what a question before the push names, eg `["Living Room", "Kitchen"]` for an activity that turns both rooms
     off. A thing is there only while its Off asks first. It is empty when the name of the room or of the tile is enough.
-  - `hidden`: the names in `silent` and `goes_off` that no page shows, because a file says `show: no`. A person can read and hear them
-    there, and Claude never gets them. The name counts also when something that a person sees has the same one.
+  - `hidden`: the names in `silent`, `cannot_turn_on` and `goes_off` that no page shows, because a file says `show: no`. A person can
+    read and hear them there, and Claude never gets them. The name counts also when something that a person sees has the same one.
   - `heats?`: whether a push turns something on now that gets hot, eg the fan heater of an activity. Nobody sees the steps that are in a
     hub. Only `Orac.Chat.Call` asks for a yes there, and only through Siri.
   - `beside_a_player`: the id of the TV, for the tile that a TV brings by itself in a room that has a player too, and else `nil`. That
@@ -46,6 +49,7 @@ defmodule Orac.House.Tile do
     :beside_a_player,
     answering?: true,
     silent: [],
+    cannot_turn_on: [],
     turns_off?: false,
     room_off?: false,
     asks?: false,
@@ -62,6 +66,7 @@ defmodule Orac.House.Tile do
           state: state(),
           answering?: boolean(),
           silent: [String.t()],
+          cannot_turn_on: [String.t()],
           turns_off?: boolean(),
           room_off?: boolean(),
           asks?: boolean(),
