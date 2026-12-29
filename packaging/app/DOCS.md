@@ -152,9 +152,13 @@ The four lines do not delete older texts. To delete these at once, first restart
 
 ## Updates and backups
 
-Home Assistant says when there is a new version. Before you update, turn on `Create backup before updating`. To go back to the old version, open `Settings`, `System`, and `Backups`, and push `Show all backups`. Choose the backup of Orac, and push `Restore`.
+Home Assistant says when there is a new version. Before you update, turn on `Create backup before updating`.
 
-Your alarms and your trusted phones are then those of the backup. Ask Orac "What alarms are set?", and look at the list of trusted phones. A phone that you had removed can be there again.
+To go back to the old version, restore this backup. Each later change is then gone, eg in the files of your house, in Orac's settings, and in your alarms. So first copy each file that you have changed since then.
+
+1. Open `Settings`, `System`, and `Backups`, and push `Show all backups`.
+2. Choose the backup of Orac, and push `Restore`.
+3. Ask Orac "What alarms are set?", and look at the list of trusted phones. A phone that you had removed can be there again.
 
 A backup contains your key for Claude. If you download one, keep it as safe as a password.
 
