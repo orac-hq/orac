@@ -480,6 +480,18 @@ defmodule Orac.TalkAboutThingsTest do
       assert came.went_out == [{"light.lamp", "turn_on"}]
       assert speaks(context, "And the TV.", [[@in_the_barn]], nil).went_out == @barn_tv
     end
+
+    # "No." names no room.
+    test "success: so it does when the answer to it has no room", context do
+      speaks(context, "Is anything on in the barn?", ["No."], nil)
+      came = speaks(context, "Then turn on the TV.", [[@in_the_barn]], nil)
+      assert came.went_out == @barn_tv
+    end
+
+    test "success: a question that names the rooms counts, and the answer takes one", context do
+      speaks(context, "I want to watch TV.", ["In The Shed or in The Barn?"], nil)
+      assert speaks(context, "The first one.", [[@in_the_shed]], nil).went_out == @shed_tv
+    end
   end
 
   # Both can show something. Claude knows only the keys of this TV.

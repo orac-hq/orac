@@ -69,12 +69,15 @@ defmodule Orac.HomeAssistant.AllowedTest do
         do: refute(allowed?(service, entity))
   end
 
-  # Home Assistant takes several IDs in one text. A lock could hide behind a light there.
+  # Home Assistant takes several IDs in one text. A lock could hide beside a light there.
   test "failure: an action for more than one thing is not on it" do
     for entity <- [
           "light.den,lock.front",
           "light.den, lock.front",
           "light.den\nlock.front",
+          "lock.front,light.den",
+          "lock.front, light.den",
+          "lock.front\nlight.den",
           "light.den\n",
           "all",
           "light.",

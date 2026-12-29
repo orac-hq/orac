@@ -471,6 +471,18 @@ defmodule Orac.House.ActivityTest do
                tile(heard(%{"switch.freezer" => "off"}), home, @good_night)
     end
 
+    # A person reads the name in the question, and Claude never gets it.
+    test "invariant: such a thing that a file hides has a mark" do
+      freezer = %{
+        "home/anywhere/freezer.device" => @files["home/anywhere/freezer.device"] <> "\nshow: no"
+      }
+
+      home = plan(Map.merge(freezer, good_night(["The Loft: Off", "freezer: Off"])), "home")
+
+      assert %{goes_off: ["The Loft", "Freezer"], hidden: ["Freezer"]} =
+               tile(heard(), home, @good_night)
+    end
+
     test "success: the end of an activity asks too, when it turns such a thing off" do
       loft = plan(film_night(@plays <> @ends <> "  - freezer: Off\n"), @loft)
       {_actions, state} = push(heard(), loft, @film_night)

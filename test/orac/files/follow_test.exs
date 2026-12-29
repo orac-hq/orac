@@ -354,6 +354,15 @@ defmodule Orac.Files.FollowTest do
       assert files_after(film, @apart_then_one) == Map.merge(two, film)
     end
 
+    test "success: so it does when a person has given the better one to the whole house" do
+      house = %{"home/anywhere/bravia.device" => @bravia_file}
+      telly = %{"home/loft/telly.device" => @bravia_android_file}
+      assert files_after(house, Enum.take(@apart_then_one, 1)) == Map.merge(house, telly)
+      after_that = files_after(house, @apart_then_one)
+      assert Map.take(after_that, Map.keys(telly)) == %{}
+      assert Map.take(after_that, Map.keys(house)) == house
+    end
+
     test "invariant: when a person has hidden the better one, the file of the other one stays" do
       in_a_hidden_room = %{
         "home/loft/loft.room" => "area: Loft\n",

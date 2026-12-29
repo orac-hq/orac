@@ -2273,6 +2273,12 @@ defmodule Orac.AlarmsTest do
       refute left_alone?(server)
     end
 
+    test "success: so it is when they name their own room", %{server: server} do
+      wish(server, :stop)
+      assert {:cancelled, [_each_weekday], nil, 0} = wish(server, :cancel_all, room: "loft")
+      refute left_alone?(server)
+    end
+
     # Orac asks about that one, and they can say no.
     test "success: so it is when only another room still has one", %{server: server} do
       assert {:cancelled, _each_weekday, nil, 0} =
@@ -2320,6 +2326,17 @@ defmodule Orac.AlarmsTest do
 
       assert wish(server, :cancel_all) == :none
       refute left_alone?(server)
+    end
+
+    # Then none is left either, but the person has named days.
+    test "invariant: a cancel for some days does not count, also when none is left", %{
+      server: server
+    } do
+      wish(server, :stop)
+      assert {:cancelled, [_each_weekday], nil, 0} = wish(server, :cancel_all, each: @weekdays)
+      wish(server, :set, time: ~T[06:00:00])
+      assert {:skipped, [%{days: 1}], [], nil} = wish(server, :cancel_all, day: :tomorrow)
+      assert left_alone?(server)
     end
 
     # Whether the ring counts for words that ask only to be left alone.
@@ -2986,6 +3003,15 @@ defmodule Orac.AlarmsTest do
       pass(server, 9 * 60_000)
       assert_received {:intent, "HassStartTimer", "attic puck"}
       refute_received {:intent, "HassStartTimer", _the_one_in_the_loft}
+    end
+
+    # Else "Make it quiet here" is no wish for more sleep in the other room.
+    test "invariant: who takes all alarms away in one room changes nothing for the ring in the other one",
+         %{server: server} do
+      for person <- [@loft, @in_the_attic], do: wish(server, :stop, [], person, @two_rooms)
+      wish(server, :cancel_all, [], @loft, @two_rooms)
+
+      assert wish(server, :snooze, [], @in_the_attic, @not_plain) == {:snoozed, 540, nil, []}
     end
 
     # "Leave me alone" is then no wish for more sleep in the other room either.

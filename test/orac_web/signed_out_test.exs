@@ -31,6 +31,12 @@ defmodule OracWeb.SignedOutTest do
     assert kept == ["signed-in-2", "signed-in-3"]
   end
 
+  # A folder in its place is such a file.
+  test "failure: a sign-in whose file Orac cannot read has ended too", %{tmp_dir: folder} do
+    folder |> Path.join("signed_out/signed-in-1") |> File.mkdir_p!()
+    assert SignedOut.has?("signed-in-1")
+  end
+
   test "failure: with a disk that takes nothing, the log says so", %{tmp_dir: folder} do
     folder |> Path.join("signed_out") |> File.write!("no folder")
     log = capture_log(fn -> SignedOut.add("signed-in-1", 2_000, 1_000) end)

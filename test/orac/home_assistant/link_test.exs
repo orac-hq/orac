@@ -127,6 +127,18 @@ defmodule Orac.HomeAssistant.LinkTest do
       assert_receive {:home_assistant, {:refused, ^action, :no_answer}}
     end
 
+    # The test gives each new link the states of its start.
+    test "failure: one that has gone while there was no link takes no action" do
+      session = connect_and_wait(states: [])
+      Server.change(session, "remote.den", hub_report("PowerOff"))
+      assert_receive {:home_assistant, {:state, "remote.den", %{state: "off"}}}
+      Server.close(session)
+      assert_receive {:home_assistant, :up}
+      action = %{service: "remote.turn_off", entity: "remote.den", data: %{}}
+      Link.send_action(link(), action)
+      assert_receive {:home_assistant, {:refused, ^action, :no_answer}}
+    end
+
     test "invariant: one with a longer id is another one" do
       connect(states: [state("remote.downstairs_den", hub_report("Watch TV"))])
       assert %{"remote.den" => :missing} = reports_before_up()
@@ -229,6 +241,15 @@ defmodule Orac.HomeAssistant.LinkTest do
       let_time_pass(:lists)
       assert %{areas: [_loft, %{id: "stairs"}], things: [%{area: "stairs"}]} = inventory()
       refute_received {:timer, :lists}
+    end
+
+    test "invariant: another name of a thing that is in none of these lists changes nothing here" do
+      session = connect_and_wait(lists: lists([@loft], [@lamp]), timing: [names: 0] ++ @quick)
+      assert %{things: [%{entity: "light.lamp"}]} = inventory()
+      Server.change(session, "light.den", lamp("Lantern"))
+      assert_receive {:home_assistant, {:names, %{"light.den" => "Lantern"}}}
+      heard_all(session)
+      refute_received {:home_assistant, {:inventory, _inventory}}
     end
 
     # A thing with no area of its own is where its device is, and then only the list of the devices changes.
@@ -548,6 +569,19 @@ defmodule Orac.HomeAssistant.LinkTest do
       refute_received {:home_assistant, :up}
     end
 
+    # One answer has the states for both.
+    test "invariant: with two changes before the answer, the link asks for the states once" do
+      session = connect_and_wait()
+      Server.hang(session)
+      :ok = Link.follow(link(), [den(), snug([:roku])])
+      :ok = Link.follow(link(), [den(), snug([:samsung_tv])])
+      # The connection keeps the order. So a second question would come before this one.
+      Link.send_action(link(), %{service: "remote.turn_on", entity: "remote.den", data: %{}})
+      assert_receive {:unanswered, %{"type" => "get_states"}}
+      assert_receive {:unanswered, %{"type" => "call_service"}}
+      refute_received {:unanswered, %{"type" => "get_states"}}
+    end
+
     test "failure: when Home Assistant does not give the states, the link begins again" do
       session = connect_and_wait()
       Server.refuse_states(session)
@@ -630,6 +664,20 @@ defmodule Orac.HomeAssistant.LinkTest do
       Link.send_action(link(), %{service: "remote.turn_on", entity: "remote.den", data: %{}})
       assert_receive {:asked, %{"service" => service}}
       assert service == "turn_on"
+    end
+
+    test "failure: so it is when the link goes down, also for a thing that was there until then" do
+      token = start_supervised!({Agent, fn -> {:ok, Server.token()} end})
+
+      capture_log(fn ->
+        session = connect_and_wait(token: fn -> Agent.get(token, & &1) end)
+        Agent.update(token, fn _the_right_one -> {:error, :no_token} end)
+        Server.close(session)
+        assert_receive {:home_assistant, :down}
+        action = %{service: "remote.turn_off", entity: "remote.den", data: %{}}
+        Link.send_action(link(), action)
+        assert_receive {:home_assistant, {:refused, ^action, :no_answer}}
+      end)
     end
   end
 

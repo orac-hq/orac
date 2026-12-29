@@ -258,6 +258,13 @@ defmodule Orac.FilesTest do
       end
     end
 
+    test "failure: in the file of a device, that line is one" do
+      files = %{"home/kitchen/a.device" => "type: light\nentity: light.a\nhome assistant: here\n"}
+
+      assert ["kitchen/a.device, line 3: a device has no line home assistant" <> _] =
+               read(change(files)).messages
+    end
+
     # The guide had this word once.
     test "success: with Modes on a panel, after can or after without, there is no message" do
       files = %{

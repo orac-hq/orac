@@ -360,6 +360,24 @@ defmodule Orac.Chat.CallTest do
     end
   end
 
+  # Nobody knows where the person is then. So in the wrong room, something could start beside somebody who sleeps.
+  test "success: with a room that Claude has only guessed, a call needs a yes when it starts something" do
+    {rooms, _state} = barn_with(%{"light.barn_ceiling" => %{}})
+    person = {:voice, nil}
+
+    for {device, key, asks?} <- [
+          {"reading-lamp", "power_on", true},
+          {"ceiling", "power_off", false},
+          {"ceiling", "brightness_up", false}
+        ] do
+      call = press_device(device, key, rooms)
+      refute Call.asks?(call, person)
+      guessed = %{call | guessed_room?: true}
+      assert {device, key, Call.asks?(guessed, person)} == {device, key, asks?}
+      refute Call.asks?(%{guessed | yes?: true}, person)
+    end
+  end
+
   # A key for brighter goes to the lights that are on. While none is, it turns all of them on.
   test "invariant: there, Brighter at a group needs a yes only when it turns a light on" do
     {lamp, tree} = {"light.barn_ceiling", "switch.barn_christmas_tree"}

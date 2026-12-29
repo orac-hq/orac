@@ -185,6 +185,16 @@ defmodule Orac.TalkAboutAlarmsTest do
       assert length(came.requests) == 1
     end
 
+    # With a dash, Claude says something to itself.
+    test "invariant: nobody hears a note of Claude to itself then", context do
+      speaks(context, @said, [[@seven, @eight]])
+      said = "Wake Ada at seven in the morning and me at nine tomorrow."
+      note = "The one for Ada is there, so only the other one is left.\n\n-"
+      came = speaks(context, said, [{note, [@nine]}])
+      words = "Alarm set for nine tomorrow morning. The ones for seven and eight are still set."
+      assert came.hears == {:says, words}
+    end
+
     # After a change, it says that only when Claude calls for it.
     test "success: beside a change, Claude is asked for it, and it stays one alarm", context do
       speaks(context, @said, [[@seven, @eight]])

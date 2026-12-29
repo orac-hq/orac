@@ -17,10 +17,12 @@ defmodule Orac.Chat.Order.WhereTest do
     "home/The Barn/pump.device" => "type: switch\nentity: switch.pump",
     "home/The Loft/roku.device" => "type: roku\nentity: media_player.loft_roku",
     "home/The Loft/activities/watch-roku.activity" => "remote: roku",
+    "home/The Loft/fan.device" => "type: switch\nentity: switch.loft_fan",
     "home/The Attic/roku.device" => "type: roku\nentity: media_player.attic_roku",
     "home/The Attic/activities/watch-roku.activity" => "remote: roku",
     "home/activities/good-night.activity" => "start:\n  - the-barn: Off",
-    "home/anywhere/lanterns.device" => "type: light\nentity: light.lanterns"
+    "home/anywhere/lanterns.device" => "type: light\nentity: light.lanterns",
+    "home/anywhere/fan.device" => "type: switch\nentity: switch.fan"
   }
 
   @den_tv {"the-den/watch-tv", :push}
@@ -105,6 +107,19 @@ defmodule Orac.Chat.Order.WhereTest do
       end
     end
 
+    # Who says that can mean the one in another room.
+    @tag on: ["media_player.den_tv", "light.den_ceiling"]
+    test "success: an On for what is on already is a guess", context do
+      assert guessed(context, "Turn on the TV", [{"the-den/tv", "power_on"}]) == [true]
+      assert guessed(context, "Turn on the light", [@den_ceiling]) == [true]
+    end
+
+    @tag on: ["light.den_ceiling"]
+    test "success: a light is on by itself, also in a room where nothing runs", context do
+      brighter = {"the-den/ceiling", "brightness_up"}
+      assert guessed(context, "Make it brighter", [brighter]) == [false]
+    end
+
     @tag on: ["media_player.loft_roku"]
     test "success: something else that is off there can start", context do
       assert guessed(context, "Play the film", [{"the-attic/roku", "play_pause"}]) == [true]
@@ -136,7 +151,9 @@ defmodule Orac.Chat.Order.WhereTest do
           {["Den TV on", "Yes.", "Reading lamp on", "Yes.", "And the ceiling"], @barn_ceiling},
           {["Turn on the TV", "In The Den or in The Barn?", "The first one"], @den_tv},
           {["Turn on the TV", "In The Den or in The Barn?", "The second one"], @barn_tv},
-          {["What is on?", "Only the TV in The Den.", "The light too"], @den_ceiling}
+          {["What is on?", "Only the TV in The Den.", "The light too"], @den_ceiling},
+          # The whole house has a fan too, and only one room has one.
+          {["Turn on the fan", "Fan on.", "And the Roku"], @loft_roku}
         ] do
       @tag talk: talk, call: call
       test "success: the newest words about a room say it: #{Enum.join(talk, " / ")}", context do

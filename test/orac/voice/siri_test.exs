@@ -4,7 +4,7 @@ defmodule Orac.Voice.SiriTest do
   use Orac.TalkCase, async: true
 
   alias Orac.{Chat, TestPuck, Voice}
-  alias Orac.Chat.Words
+  alias Orac.Chat.{Prompt, Words}
 
   @barn "home/the-barn"
   @moduletag home: %{
@@ -278,6 +278,7 @@ defmodule Orac.Voice.SiriTest do
       assert [first, second] = came.requests
       assert {first.system, first.tools} == {second.system, second.tools}
       assert first.system =~ "You cannot start a timer here"
+      assert first.tools == Prompt.tools(:siri)
       assert [%{content: words}] = results(%{request: second})
       assert words =~ "If they want a new one, say that you cannot start one here."
     end
