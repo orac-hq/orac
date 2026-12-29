@@ -3,8 +3,8 @@ node: ic
 name: Interface Claude
 role: interface
 session_id: 156c1bef-c67e-4840-bdf1-c13ed3bba475
-heartbeat_at: 2026-12-29 11:22Z
-status: active
+heartbeat_at: 2026-12-29 13:09Z
+status: paused
 focus: "The app for the Mac is in each release from 0.1.4 on. Next, in the next version: the field for a name above the keyboard of an iPhone"
 claims: []
 ---
