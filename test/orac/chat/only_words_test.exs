@@ -464,6 +464,91 @@ defmodule Orac.Chat.OnlyWordsTest do
     end
   end
 
+  # The app says so itself, once it is set. Who counts on a ring that does not come sleeps on.
+  describe "one more ring" do
+    @again "It rings again in nine minutes."
+
+    test "failure: with no call for it, nobody hears of it" do
+      for {said, text} <- [
+            {"Leave me alone", @again},
+            {"Leave me alone", "OK, it still rings again in nine minutes."},
+            {"Leave me alone", "Do you want the lamp off, too? " <> @again},
+            {"Leave me alone", "Snoozed for nine minutes."},
+            {"Leave me alone", "I've snoozed it."},
+            {"Leave me alone", "The next ring is in nine minutes."},
+            {"Can you leave me alone?", @again},
+            {"Can you snooze it?", @again},
+            {"Is it OK to snooze?", @again},
+            {"When does it ring again?", @again},
+            {"Thanks", "You're welcome. " <> @again}
+          ],
+          before <- [[], called(alarm_call("cancel_all")), called(timer_call("stop"))],
+          do: assert({said, text, both(said, text, before: before)} == {said, text, @looks})
+    end
+
+    test "failure: so it is with more minutes for somebody who wants to sleep on" do
+      for text <- ["OK, nine more minutes.", "It goes off again in nine minutes."],
+          do: assert({text, both("Leave me alone", text)} == {text, @looks})
+    end
+
+    test "failure: a call that turns one off is not enough" do
+      for said <- [
+            "Stop it, and leave me alone",
+            "Stop the alarm. When does it ring again?",
+            "Stop it. What about my other alarm?"
+          ],
+          call <- [alarm_call("stop"), alarm_call("cancel_all"), timer_call("stop")],
+          do: assert({said, call, both(said, @again, called: [call])} == {said, call, @looks})
+    end
+
+    test "failure: neither is one for tomorrow" do
+      seven = alarm_call("set", %{"time" => "07:00", "day" => "tomorrow"})
+      both = both("Wake me at seven tomorrow, and leave me alone", @again, called: [seven])
+      assert both == @looks
+    end
+
+    test "failure: neither is a call that failed" do
+      failed = [{%{id: "call_1"}, {:alarm, {:error, :not_kept}}}]
+      both = both("Leave me alone", @again, called: [alarm_call("snooze")], did: failed)
+      assert both == @looks
+    end
+
+    test "failure: right after a ring, it rings again then, whatever they have said" do
+      for text <- [@again, "I've snoozed it.", "It goes off again in nine minutes."],
+          do: assert({text, both("My head hurts", text, rang?: true)} == {text, @rings})
+    end
+
+    test "success: after a call for it, or a look, each answer goes out" do
+      for call <- [
+            alarm_call("snooze"),
+            alarm_call("set", %{"time" => "21:30"}),
+            timer_call("start", %{"minutes" => 9}),
+            @look
+          ],
+          do: assert({call, both("Leave me alone", @again, called: [call])} == {call, @at_once})
+    end
+
+    test "success: how that works, they hear from Claude in the end" do
+      for {said, text} <- [
+            {"How does the snooze work?", "After nine minutes, it rings again."},
+            {"What happens when I snooze my alarm?", @again},
+            {"Tell me how the snooze works", @again},
+            {"Leave me alone", "OK, it won't ring again."}
+          ],
+          do: assert({said, text, both(said, text)} == {said, text, @later})
+    end
+
+    test "success: more minutes of anything else go out at once" do
+      for {said, text} <- [
+            {"How long does the rice need?", "Five more minutes, and then it rests."},
+            {"The eggs are too soft", "Then give them two more minutes."},
+            {"I see no lamp", "It is on, and it goes off again in ten minutes."},
+            {"Leave me alone", "It won't go off again."}
+          ],
+          do: assert({said, both(said, text)} == {said, @at_once})
+    end
+  end
+
   describe "a time with nothing beside it" do
     test "failure: right after a call for an alarm or a timer, it is an order for that" do
       for {said, call, text} <- [

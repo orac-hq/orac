@@ -67,14 +67,21 @@ defmodule Orac.Chat.OnlyWords do
                  "(?:mon|tues|wednes|thurs|fri|satur|sun)days?"
   @a_time ~r/\b(?:#{@day_or_time})\b/
 
+  # The app says that itself, once it is so. After "It won't ring again", nobody counts on a ring.
+  @no_more "(?<!wont |not |never )"
+  @one_more "#{@no_more}rings? again|next ring|snoozed"
+  @rings_again ~r/\b(?:#{@one_more})\b/
+
+  # The rice needs more minutes too, and a lamp goes off again. So these are about a ring only for somebody who wants to sleep on.
+  @more_minutes "(?:more|extra|few) minutes|minutes (?:more|longer|extra)|#{@no_more}go(?:es)? off again"
+
   # Claude lets somebody sleep on, or believes that it does.
-  @more_minutes "(?:more|extra|few) minutes|minutes (?:more|longer|extra)"
-  @lets_sleep ~r/\b(?:sleep|snooz(?:e|ing)|doze|nap|lie in|(?:some|more|your|extra) rest|rest (?:a|up|well)|#{@more_minutes})\b/
+  @lets_sleep ~r/\b(?:sleep|snooz(?:e|ing)|doze|nap|lie in|(?:some|more|your|extra) rest|rest (?:a|up|well)|#{@more_minutes}|#{@one_more})\b/
 
   # The app says these itself after a call. So Claude never has a reason to. A bell rings too, and an alarm for smoke is another thing.
   @wake_you "(?:wake|remind) you"
   @wakes_you ~r/\b(?:i|ill|we|well|it|itll|orac)\b.* #{@wake_you}\b|\b#{@wake_you}\b.* (?:at|in|every|each|tomorrow)\b/
-  @rings ~r/\b(?:it|alarms?|timers?|reminders?|will|to) rings?\b|\brings? again\b/
+  @rings ~r/\b(?:it|alarms?|timers?|reminders?|will|to) rings?\b|\b(?:rings? again|next ring|snoozed)\b/
   @not_ours "(?<!smoke |fire |gas |heat |monoxide |burglar |security |car )"
   @a_ring ~r/\b(?:#{@not_ours}alarms?|timers?|reminders?)\b/
 
@@ -176,7 +183,8 @@ defmodule Orac.Chat.OnlyWords do
 
   - What a person orders of an alarm or a timer needs a call that changes one. "Set a timer for ten minutes, and wake me at seven" needs
     two (`Orac.Chat.Order.left_out?/3`), and so do two times (`unset/1`). The Off of something hot needs one while that is still on.
-  - When Claude says by itself that an alarm is set, that needs a call too, eg after "I have to get up at seven".
+  - When Claude says by itself that an alarm is set, that needs a call too, eg after "I have to get up at seven". When it says that one
+    rings again, this message needs a call that lets one ring soon, or a look. A "Stop" is not enough.
   - Some words can be true with no call, eg "Yes, for seven" after "Is my alarm set?". They go back too, and the second time the app looks
     itself. But what no list of the app can answer goes out then, eg "Yes, for any day" after "Can you set alarms?".
   """
@@ -247,9 +255,9 @@ defmodule Orac.Chat.OnlyWords do
     not (all_set? and looked?(turn)) and Enum.any?(before ++ behind, tells?)
   end
 
-  # "I'll wake you at seven" waits for no answer.
+  # "I'll wake you at seven" waits for no answer, and neither does "It rings again".
   defp is_so?({_says, words}),
-    do: words =~ @is_so or (words =~ @wakes_you and words =~ @a_time)
+    do: words =~ @is_so or words =~ @rings_again or (words =~ @wakes_you and words =~ @a_time)
 
   # "Set a timer for ten minutes, and wake me at seven" can need a look at both. When Claude has called for one of them, the app says itself
   # what came of that.
@@ -264,6 +272,7 @@ defmodule Orac.Chat.OnlyWords do
       about != [] -> about
       # A reminder can be either of the two.
       words =~ ~r/\bremind/ -> [:alarm, :timer]
+      words =~ @rings_again -> [:alarm]
       true -> [last_kind(turn.before)]
     end
   end
@@ -389,6 +398,10 @@ defmodule Orac.Chat.OnlyWords do
           still_hot?(turn, rooms) ->
         :perhaps
 
+      Enum.any?(tells, &one_more_ring?(turn, &1)) and
+          not (knows_of_one?(turn) or asks_how_it_works?(turn.said)) ->
+        :perhaps
+
       looked?(turn) ->
         if not called?(turn, [:alarm]) and Enum.any?(news, &an_alarm?/1), do: :perhaps
 
@@ -420,6 +433,26 @@ defmodule Orac.Chat.OnlyWords do
         nil
     end
   end
+
+  # For somebody who wants to sleep on, "Ten more minutes" says the same.
+  defp one_more_ring?(turn, words) do
+    words =~ @rings_again or
+      (words =~ ~r/\b(?:#{@more_minutes})\b/ and wants_more_sleep?(turn))
+  end
+
+  # Claude does only after a look, or after a call that went well and lets one ring within some hours.
+  defp knows_of_one?(turn) do
+    failed = for {call, {_kind, {:error, _why}}} <- turn.heard ++ turn.did, do: call.id
+    calls = for call <- turn.called, call.id not in failed, not turns_one_off?(call), do: call
+    looks? = Enum.any?(calls, &match?(%{act: :alarm, alarm: %{do: :list}}, &1))
+    looks? or Turn.called_for?(%{turn | called: calls}, :snooze)
+  end
+
+  # For a sleepy person, that can be the right call. But it lets none ring.
+  defp turns_one_off?(%{act: :alarm, alarm: %{do: what}}),
+    do: what in [:stop, :cancel, :cancel_all]
+
+  defp turns_one_off?(_another_call), do: false
 
   @doc """
   The times at which something has to ring by the words of the person, and for which Claude has called nothing (`Orac.Chat.Order.unset/3`).
@@ -467,11 +500,19 @@ defmodule Orac.Chat.OnlyWords do
 
   defp asks?(text), do: text |> String.trim() |> String.ends_with?("?")
 
-  defp asks_for_the_list?(text) do
-    text
-    |> String.split(@next_question)
-    |> Enum.map(&(&1 |> Order.without_orders() |> in_words()))
-    |> Enum.any?(&(&1 =~ @about_a_ring and not (&1 =~ @only_claude)))
+  defp asks_for_the_list?(text), do: Enum.any?(about_a_ring(text), &(not (&1 =~ @only_claude)))
+
+  # "How does the snooze work?" does. "Can you snooze it?" and "Is it OK to snooze?" are wishes.
+  defp asks_how_it_works?(text) do
+    Enum.any?(about_a_ring(text), &(&1 =~ @only_claude and &1 =~ ~r/\b(?:how|what|why|who)\b/))
+  end
+
+  # The parts of the words that have a word for an alarm or a timer, with no order in them.
+  defp about_a_ring(text) do
+    for part <- String.split(text, @next_question),
+        words = part |> Order.without_orders() |> in_words(),
+        words =~ @about_a_ring,
+        do: words
   end
 
   # A look at the timers says nothing of an alarm.

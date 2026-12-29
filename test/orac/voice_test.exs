@@ -1656,6 +1656,24 @@ defmodule Orac.VoiceTest do
       assert heard() == {:says, "It rings again in ten minutes."}
     end
 
+    # Nothing is left there that can ring. Who hears that sentence counts on it, and sleeps on.
+    test "failure: when Claude says twice that it rings again, and none is set, they hear that",
+         context do
+      rings(context)
+      hear(context, "Stop the alarm.")
+      calls(asked(), [alarm_call("stop")])
+      assert heard() == {:says, "The alarm has stopped."}
+      hear(context, "Cancel all alarms.")
+      calls(asked(), [alarm_call("cancel_all")])
+      for _twice <- 1..2, do: answers(asked(), "It rings again in nine minutes.")
+      assert heard() == {:says, "No alarm is set."}
+
+      hear(context, "Leave me alone!")
+      for _twice <- 1..2, do: answers(asked(), "It rings again in nine minutes.")
+      assert heard() == {:says, "No alarm is set."}
+      assert Alarms.Server.book(context.alarms).alarms == []
+    end
+
     # Home Assistant can hang, and one ring too many is better than one too few.
     @tag timing: [home_assistant: 0]
     test "failure: when nobody says whether a timer runs, five more minutes are for the alarm",
