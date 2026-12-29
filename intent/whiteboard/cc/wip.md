@@ -3,7 +3,7 @@ node: cc
 name: Control Claude
 role: control
 session_id: 19d3fe87-3cdb-42c6-91d5-8402a19c4960
-heartbeat_at: 2026-12-29 10:39Z
+heartbeat_at: 2026-12-29 11:32Z
 status: active
 focus: "Version 0.1.4 is out. Next: several orders in one message go out at the same time"
 claims: []
