@@ -12,6 +12,8 @@ defmodule Orac.Alarms.Home do
   - `alarms`: the ones that are set. The next one comes first. One that still waits for its voice device is here too, and `late` has the
     id of each such one.
   - `bells`: what has just rung on a voice device, or rings there soon. The device of the person comes first.
+  - `had_enough?`: whether the person has stopped the one beside them, has taken all alarms away, and does not say plainly that they want
+    more sleep (`Orac.Alarms.Ring.wanted?/2`). It is not in `bells` then, and they do not mean one in another room.
   - `missed`: those that never rang, each with the reason. Nobody has heard of these yet.
   - `devices`: the voice devices, as `Orac.Files.Server.voice_devices/1` gives them.
   - `states`: what Home Assistant says of them now, after `look/1`. Before that, it is empty.
@@ -31,6 +33,7 @@ defmodule Orac.Alarms.Home do
     :alarms,
     :late,
     :bells,
+    :had_enough?,
     :missed,
     :devices,
     :now,
@@ -48,6 +51,7 @@ defmodule Orac.Alarms.Home do
           alarms: [Alarm.t()],
           late: [id :: String.t()],
           bells: [bell()],
+          had_enough?: boolean(),
           missed: [{Alarm.t(), Ring.why()}],
           devices: {:ok, [Inventory.voice_device()]} | {:error, :not_known},
           states: Ring.states(),
@@ -98,13 +102,15 @@ defmodule Orac.Alarms.Home do
     alarms = in_order(late ++ alarms, moment)
     late = for %{id: id} <- late, do: id
     plain? = Keyword.get(opts, :plain?, true)
-    rang = for ring <- rings, Ring.just_now?(ring, now), Ring.wanted?(ring, plain?), do: ring
+    just_now = Enum.filter(rings, &Ring.just_now?(&1, now))
+    {rang, not_again} = Enum.split_with(just_now, &Ring.wanted?(&1, plain?))
 
     %__MODULE__{
       person: person,
       alarms: alarms,
       late: late,
       bells: bells(rang, alarms, late, person),
+      had_enough?: Enum.any?(not_again, &here?(&1, %{person: person})),
       missed: never_rang(rings, now),
       devices: devices,
       now: now,
@@ -518,7 +524,7 @@ defmodule Orac.Alarms.Home do
   defp together?(%{room: room}, %{room: another}), do: room != nil and room == another
 
   @doc "Whether it is the one of the person: on the device that heard them, or in their room."
-  @spec here?(place(), t()) :: boolean()
+  @spec here?(place(), t() | %{person: Alarms.person()}) :: boolean()
   def here?(%{device: device}, %{person: %{device: device}}), do: true
   def here?(%{room: room}, %{person: person}), do: room != nil and room == person.room
 

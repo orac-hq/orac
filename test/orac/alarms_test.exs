@@ -2950,6 +2950,7 @@ defmodule Orac.AlarmsTest do
 
   describe "right after a ring in two rooms" do
     @describetag there: [TestPuck.device(), @attic]
+    @not_plain [{:plain?, false} | @two_rooms]
 
     setup %{server: server} do
       for room <- ["loft", "attic"],
@@ -2985,6 +2986,32 @@ defmodule Orac.AlarmsTest do
       pass(server, 9 * 60_000)
       assert_received {:intent, "HassStartTimer", "attic puck"}
       refute_received {:intent, "HassStartTimer", _the_one_in_the_loft}
+    end
+
+    # "Leave me alone" is then no wish for more sleep in the other room either.
+    test "invariant: who stops it and takes all alarms away lets none ring again in the other room",
+         %{server: server} do
+      had_enough(server)
+      assert wish(server, :snooze, [], @loft, @not_plain) == {:error, :nothing_rang}
+    end
+
+    test "success: they can still name the other room", %{server: server} do
+      had_enough(server)
+
+      assert wish(server, :snooze, [room: "attic"], @loft, @not_plain) ==
+               {:snoozed, 540, "Attic", []}
+    end
+
+    test "success: who has not stopped it themselves means the one that is left", %{
+      server: server
+    } do
+      had_enough(server)
+      assert wish(server, :snooze, [], @phone, @not_plain) == {:snoozed, 540, "Attic", []}
+    end
+
+    defp had_enough(server) do
+      wish(server, :stop, [], @loft, @two_rooms)
+      wish(server, :cancel_all, [], @loft, @two_rooms)
     end
 
     defp snooze_in_both(server) do

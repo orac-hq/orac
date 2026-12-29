@@ -443,4 +443,34 @@ defmodule Orac.TalkAboutAlarmsTest do
       end
     end
   end
+
+  describe "an alarm that has just rung in two rooms" do
+    @describetag pucks: %{"bedside" => "The Den", "loft" => "The Barn"}
+    @describetag home: %{
+                   "home/The Den/lamp.device" => "type: light\nentity: light.lamp",
+                   "home/The Barn/lamp.device" => "type: light\nentity: light.other_lamp"
+                 }
+
+    setup context do
+      nine = alarm_call("set", %{"time" => "21:00"})
+      for puck <- ["bedside", "loft"], do: speaks(context, "Wake me at nine.", [[nine]], puck)
+      TestPuck.pass_for_alarms(context.alarms, 3_600_000)
+      speaks(context, "Stop.", [[alarm_call("stop")]], "bedside")
+      speaks(context, "Cancel all alarms.", [[alarm_call("cancel_all")]], "bedside")
+      :ok
+    end
+
+    # Orac takes these words for a wish for more sleep when Claude does not answer. But this person is up, and somebody else sleeps in
+    # the other room.
+    test "failure: with no Claude, \"Leave me alone\" lets none ring again", context do
+      came = speaks(context, "Leave me alone.", [{:error, :no_internet}], "bedside")
+      assert {came.hears, alarms(context)} == {{:trouble, "Claude cannot be reached."}, []}
+    end
+
+    test "success: a plain wish still counts for their own", context do
+      came = speaks(context, "Snooze.", [], "bedside")
+      assert came.hears == {:says, "It rings again in nine minutes."}
+      assert alarms(context) == ["Tue 21:09"]
+    end
+  end
 end

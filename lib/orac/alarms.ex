@@ -1150,7 +1150,7 @@ defmodule Orac.Alarms do
     end
   end
 
-  # The one of the person comes first, and then the only one in the house.
+  # The one of the person comes first, and then the only one in the house. After "Cancel all alarms", "Leave me alone" is about neither.
   defp again(seconds, %{room: room} = wish, home) do
     rang = Enum.filter(home.bells, &(&1.rang != nil and room in [nil, &1.room]))
     own = Enum.find(rang, &Home.here?(&1, home))
@@ -1159,6 +1159,7 @@ defmodule Orac.Alarms do
     cond do
       rang == [] -> {:error, :nothing_rang}
       own != nil -> snooze(own, seconds, wish, home)
+      room == nil and home.had_enough? -> {:error, :nothing_rang}
       match?([_one, _another | _more], names) -> {:which_room, names}
       true -> snooze(hd(rang), seconds, wish, home)
     end
