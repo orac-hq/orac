@@ -15,6 +15,8 @@ devbin_version: "^0.1.43"
 commands:
   release:
     enabled: true
+  macos:
+    enabled: true
   test:
     options:
       # Orac has no Credo.
@@ -33,3 +35,14 @@ release:
   title: "Orac {version}"
   after:
     - bin/devbin publish
+
+# The app for the Mac. A release makes it, signs it with the Developer ID in the login keychain, has Apple check it, and puts it
+# on the page of the release. docs/release.md says what that needs.
+macos:
+  app: dist/mac/Orac.app
+  build: packaging/mac-app.zsh
+  bundle_id: com.geodica.orac
+  entitlements: packaging/mac-app.entitlements
+  commit_stamp: OracCommit
+  # Each link to the newest app has this name in it.
+  asset: Orac.app.zip

@@ -14,5 +14,6 @@ if [[ $OSTYPE != darwin* ]]; then
 fi
 swift format lint --strict --recursive native/apple/Orac/{App,Keys,Shared,Tests}
 test/testflight.zsh
+test/mac-app.zsh
 packaging/testflight.zsh check
 print 'apple: all right'
