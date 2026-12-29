@@ -4,7 +4,7 @@ defmodule Orac.MixProject do
   def project do
     [
       app: :orac,
-      version: "0.1.3",
+      version: "0.1.4",
       elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,

@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.1.4] - unreleased
+## [0.1.4] - 2026-12-29
 
 - When you speak to Orac, it no longer says that an alarm rings again when none is set.
 - After you cancel all alarms, "Leave me alone" lets no alarm in another room ring again.
