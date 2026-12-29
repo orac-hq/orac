@@ -1,0 +1,16 @@
+{
+  "id": "01MB0RKCJKNJC9AA8Q6MX4Q6CN",
+  "ts": "2026-12-29T11:22:36.499Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "wb.edit",
+  "subject": {
+    "type": "node",
+    "id": "ic"
+  },
+  "payload": {
+    "kind": "todo",
+    "seq": 1,
+    "text": "With seven names in `Trusted phones`, the keyboard of an iPhone covers the field for a new name (issue Ib3dbdf267c5c4784). The cure is written, and nobody has tried it yet. It is part of the page, so it comes with the next version of Orac."
+  }
+}

@@ -3,9 +3,9 @@ node: ic
 name: Interface Claude
 role: interface
 session_id: 156c1bef-c67e-4840-bdf1-c13ed3bba475
-heartbeat_at: 2026-12-29 09:47Z
+heartbeat_at: 2026-12-29 11:22Z
 status: active
-focus: ""
+focus: "The app for the Mac is in each release from 0.1.4 on. Next, in the next version: the field for a name above the keyboard of an iPhone"
 claims: []
 ---
 
@@ -17,7 +17,8 @@ _(none)_
 
 ## TODO
 
-- With seven names in Trusted phones, the keyboard of an iPhone covers the field for a new name (issue Ib3dbdf267c5c4784). The cure belongs to the page, so it comes with the next version of Orac. It starts when the look at the next build of the app is done.
+- With seven names in `Trusted phones`, the keyboard of an iPhone covers the field for a new name (issue Ib3dbdf267c5c4784). The cure is written, and nobody has tried it yet. It is part of the page, so it comes with the next version of Orac. (edited)
+- XS: in the made-up house, the yellow line `Made-up house: nothing real moves` touches the top buttons, because it ends where the page begins (`#made-up` in `assets/css/app.css`). It needs a small gap.
 
 ## Holds
 
