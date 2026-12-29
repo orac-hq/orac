@@ -472,6 +472,7 @@ defmodule Orac.Chat.OnlyWordsTest do
       for {said, text} <- [
             {"Leave me alone", @again},
             {"Leave me alone", "OK, it still rings again in nine minutes."},
+            {"Leave me alone", "Your alarm still rings again in nine minutes."},
             {"Leave me alone", "Do you want the lamp off, too? " <> @again},
             {"Leave me alone", "Snoozed for nine minutes."},
             {"Leave me alone", "I've snoozed it."},
@@ -480,15 +481,254 @@ defmodule Orac.Chat.OnlyWordsTest do
             {"Can you snooze it?", @again},
             {"Is it OK to snooze?", @again},
             {"When does it ring again?", @again},
-            {"Thanks", "You're welcome. " <> @again}
+            {"Thanks", "You're welcome. " <> @again},
+            {"Thanks", "The next ring is in nine minutes."},
+            {"Thanks", "I've snoozed it."}
           ],
           before <- [[], called(alarm_call("cancel_all")), called(timer_call("stop"))],
           do: assert({said, text, both(said, text, before: before)} == {said, text, @looks})
     end
 
-    test "failure: so it is with more minutes for somebody who wants to sleep on" do
-      for text <- ["OK, nine more minutes.", "It goes off again in nine minutes."],
+    # Nobody knows all words for a ring. So for them, a time is enough.
+    test "failure: who wants to sleep on hears of none in other words either" do
+      for text <- [
+            "It rings in nine minutes.",
+            "It'll ring in nine minutes.",
+            "It rings at ten past seven.",
+            "It's set to ring in nine minutes.",
+            "It goes off again in nine minutes.",
+            "The alarm will sound again in nine minutes.",
+            "The alarm is postponed by nine minutes.",
+            "Snoozing for nine minutes.",
+            "OK, nine minutes.",
+            "OK, nine more minutes.",
+            "Nine it is.",
+            "Sleep for nine minutes.",
+            "I'll let you sleep for nine minutes.",
+            "You can sleep for nine more minutes.",
+            "I'll be quiet for nine minutes.",
+            "Quiet until half past six.",
+            "I won't wake you until seven.",
+            "I won't wake you for an hour.",
+            "If you fall asleep again, I'll wake you in nine minutes.",
+            "Nothing rings before seven.",
+            "Nothing rings for nine minutes.",
+            "It won't ring for nine minutes.",
+            "See you in an hour.",
+            "OK, later.",
+            "Back soon.",
+            # These have no time.
+            "It'll ring again.",
+            "It goes off again.",
+            "It comes back.",
+            "I'll be back.",
+            "I'll try again.",
+            "I'll wake you.",
+            "I'll get you up.",
+            "I'll let you know.",
+            "Snooze is on.",
+            "OK, I'll snooze the alarm.",
+            "I've postponed it.",
+            "I've put it off.",
+            "I've pushed it back.",
+            "Your alarm is set."
+          ],
+          said <- ["Leave me alone", "Let me sleep", "Can I sleep a bit longer?"],
+          before <- [[], called(alarm_call("cancel_all"))],
+          do: assert({said, text, both(said, text, before: before)} == {said, text, @looks})
+    end
+
+    test "failure: so it is beside a question of Claude, and after a call for something else" do
+      for text <- [
+            "OK, nine minutes. Do you want the lamp off?",
+            "OK, it goes off in nine minutes. Do you want another alarm?"
+          ],
           do: assert({text, both("Leave me alone", text)} == {text, @looks})
+
+      text = "The lamp is off, and it rings in nine minutes."
+      assert both("Lamp off, and let me sleep", text, called: [@lamp]) == @looks
+
+      roast = timer_call("start", %{"minutes" => 60, "name" => "Roast"})
+      said = "Set a timer for an hour for the roast, and let me sleep"
+      nine = "That is set. Nine more minutes for you."
+      assert both(said, nine, called: [roast]) == @looks_for_a_timer
+      assert both(said, "The timer is set for an hour.", called: [roast]) == @at_once
+    end
+
+    test "failure: a word that Orac does not know changes nothing" do
+      for said <- [
+            "Argh, let me sleep",
+            "Damn it, let me sleep",
+            "My head hurts, let me sleep",
+            "I was up all night, let me sleep",
+            "Let me sleep, I beg you",
+            "Seriously, leave me alone",
+            "Blimey, not yet"
+          ],
+          text <- [
+            "OK, nine minutes.",
+            "Quiet until half past six.",
+            "I'll be quiet for an hour."
+          ],
+          do: assert({said, text, both(said, text)} == {said, text, @looks})
+    end
+
+    test "failure: an alarm from before is not the one that they count on" do
+      for text <- ["Your alarm rings in nine minutes.", "OK, nine minutes.", "It comes back."],
+          do:
+            assert({text, both("Let me sleep", text, before: called(@wake_me))} == {text, @looks})
+    end
+
+    test "failure: once one is off, nobody hears that one rings" do
+      for off <- [alarm_call("cancel_all"), alarm_call("stop"), alarm_call("cancel")],
+          said <- ["Thanks", "My head hurts", "It was a bad night"],
+          text <- [
+            "You're welcome. It rings in nine minutes.",
+            "It'll ring at seven.",
+            "The alarm goes off at seven.",
+            "The alarm comes back in nine minutes.",
+            "I'll wake you at seven.",
+            "Your alarm is set for seven."
+          ],
+          do:
+            assert(
+              {off, said, text, both(said, text, before: called(off))} ==
+                {off, said, text, @looks}
+            )
+
+      # After "Cancel this one", another one can still be set. After "Cancel all alarms", none is.
+      still = "Your alarm for seven is still set."
+
+      for off <- [alarm_call("stop"), alarm_call("cancel"), @wake_me],
+          said <- ["Thanks", "Leave me alone", "Lamp off, and let me sleep"],
+          do: assert({off, said, both(said, still, before: called(off))} == {off, said, @at_once})
+
+      all_off = called(alarm_call("cancel_all"))
+
+      for said <- ["Thanks", "It was a bad night", "Leave me alone"],
+          do: assert({said, both(said, still, before: all_off)} == {said, @looks})
+
+      # It is the last call that counts.
+      {on, off, text} = {called(@wake_me), called(alarm_call("cancel")), "Your alarm is set."}
+      assert both("Thanks", text, before: on ++ off) == @looks
+      assert both("Thanks", text, before: off ++ on) == @at_once
+    end
+
+    # Each morning, somebody stops the alarm and then asks for the weather. In the kitchen it is a timer, and then the rice.
+    test "success: once one is off, an answer about something else goes out at once" do
+      weather = {"weather", %{}}
+      tv = press(@loft, @loft <> "/tv", ["power_on"])
+
+      for {said, called, text} <- [
+            {"Will it rain today?", [weather], "Yes, it will rain again in the afternoon."},
+            {"Will it rain today?", [weather], "It rains again at about three."},
+            {"Will it rain today?", [weather],
+             "It's dry now, and it rains again in the evening."},
+            {"What's the weather like?", [weather], "It's cold again, about six degrees."},
+            {"What's the weather like?", [weather], "It gets warmer again on Friday."},
+            {"What's the weather like?", [weather], "It clears up again in the afternoon."},
+            {"What's the weather like?", [weather], "Rain until noon, then sun."},
+            {"Tell me the weather", [weather], "It is dry, and at three it rains again."},
+            {"The pasta is still hard", [], "Give it two more minutes."},
+            {"The pasta is still hard", [], "Then it needs a few more minutes."},
+            {"The eggs are too soft", [], "Put them back for two more minutes."},
+            {"Is the rice done?", [], "Give it a few more minutes."},
+            {"How long does the rice need now?", [], "Five more minutes, and then it rests."},
+            {"How long can I keep it warm?", [], "About ten minutes longer."},
+            {"How long does an egg take?", [],
+             "Six minutes, and a few minutes more for a hard one."},
+            {"How long is the film?", [], "Two hours and a few minutes."},
+            {"When does the shop open?", [search("When does the shop open?")],
+             "It opens again at nine."},
+            {"When is the next film?", [search("When is the next film?")],
+             "It starts again at eight."},
+            {"Is the bakery open?", [search("Is the bakery open?")], "It comes back on Monday."},
+            {"When does the light go off?", [], "It goes off by itself after five minutes."},
+            {"When does the heating go off?", [], "It goes off at ten."},
+            {"The light in the hall is on", [], "It goes off by itself after five minutes."},
+            {"The oven is on", [], "Yes. It goes off in ten minutes."},
+            {"Turn on the lamp until ten", [@lamp], "The lamp is on. It'll go off at ten."},
+            {"The doorbell is so loud", [], "I know. It has one tone alone."},
+            {"Is the internet down?", [], "Yes, but it'll be back soon."},
+            {"Turn on the lamp", [@lamp], "It goes on again now."},
+            {"The lamp did nothing", [@lamp], "I'll try it again."},
+            {"Turn the TV on again", [tv], "It starts again now."},
+            {"The TV does not react", [tv], "I've tried it again, and it's on now."},
+            {"Put the milk back on the list", [list(%{"add" => ["Milk"]})],
+             "I've put it back on the list."},
+            {"Can you call me later?", [],
+             "I can't call you. I'll be here when you need me again."},
+            {"Thanks", [], "You're welcome. Have a good day."},
+            {"I'm awake", [], "Good. Shall I turn on the lamp?"},
+            {"What time is it?", [], "It's ten past seven."},
+            {"When does the match start?", [], "It starts at eight."}
+          ],
+          off <- [
+            alarm_call("stop"),
+            alarm_call("cancel"),
+            alarm_call("cancel_all"),
+            timer_call("stop"),
+            timer_call("cancel"),
+            timer_call("pause")
+          ] do
+        both = both(said, text, called: called, before: called(off))
+        assert {off, said, text, both} == {off, said, text, @at_once}
+      end
+    end
+
+    test "success: beside a question about something else, that answer goes out at once too" do
+      weather = {"weather", %{}}
+
+      for {said, called, text} <- [
+            {"It's too early. Will it rain?", [weather], "Yes, it will rain again later."},
+            {"It's too early. How long does an egg take?", [], "A few more minutes than rice."},
+            {"I'm so tired. When does the heating go off?", [], "In nine minutes."},
+            {"It's too early, turn the TV on again", [@lamp], "It starts again now."}
+          ],
+          do: assert({said, both(said, text, called: called)} == {said, @at_once})
+    end
+
+    test "success: who wants to sleep on hears at once what lets nobody count on a ring" do
+      for text <- [
+            "OK.",
+            "Good night. Sleep well.",
+            "Of course, sleep well.",
+            "I'll leave you alone. Just say my name when you need me.",
+            "Shall I set an alarm for eight?",
+            "Then you can sleep until eight. Shall I set an alarm for then?",
+            "Sorry, I can't do that.",
+            "I can't snooze it, because no alarm is set.",
+            "If an alarm has just rung, I can snooze it for you.",
+            "Once you have a time, I'll wake you.",
+            "No alarm is set.",
+            "Take your time. It's only five past seven, so there's no rush.",
+            "It is half past six in the morning."
+          ],
+          said <- ["Leave me alone", "Let me sleep"],
+          before <- [[], called(alarm_call("cancel_all"))],
+          do: assert({said, text, both(said, text, before: before)} == {said, text, @at_once})
+    end
+
+    test "success: after a call for an alarm on another day, too, they hear when it rings" do
+      ten = alarm_call("set", %{"time" => "10:00", "day" => "tomorrow"})
+      said = "Good night, let me sleep until ten tomorrow"
+      assert both(said, "Good night. Your alarm is set for ten.", called: [ten]) == @at_once
+    end
+
+    test "success: an answer about something else goes out at once, also with a time in it" do
+      quiet = press(@loft, @loft <> "/tv", ["mute"])
+      stop = alarm_call("stop")
+      weather = {"weather", %{}}
+
+      for {said, called, text} <- [
+            {"I'm so tired, what time is it?", [], "It's five past seven, and it's raining."},
+            {"It's too early. How long does an egg take?", [], "About six minutes."},
+            {"It's too early. Will it rain?", [weather], "Yes, from nine on, and again later."},
+            {"Make it quiet here", [quiet], "The volume is at 22 now. It was at 30 before."},
+            {"Leave me alone", [stop], "The alarm is off. Sleep well."},
+            {"Lamp off, and let me sleep", [@lamp], "It will be off in a moment."}
+          ],
+          do: assert({said, both(said, text, called: called)} == {said, @at_once})
     end
 
     test "failure: a call that turns one off is not enough" do
@@ -499,6 +739,9 @@ defmodule Orac.Chat.OnlyWordsTest do
           ],
           call <- [alarm_call("stop"), alarm_call("cancel_all"), timer_call("stop")],
           do: assert({said, call, both(said, @again, called: [call])} == {said, call, @looks})
+
+      both = both("Stop it, and leave me alone", "OK, ten.", called: [alarm_call("stop")])
+      assert both == @looks
     end
 
     test "failure: neither is one for tomorrow" do

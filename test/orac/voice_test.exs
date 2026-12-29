@@ -1668,9 +1668,12 @@ defmodule Orac.VoiceTest do
       for _twice <- 1..2, do: answers(asked(), "It rings again in nine minutes.")
       assert heard() == {:says, "No alarm is set."}
 
-      hear(context, "Leave me alone!")
-      for _twice <- 1..2, do: answers(asked(), "It rings again in nine minutes.")
-      assert heard() == {:says, "No alarm is set."}
+      for text <- ["It rings again in nine minutes.", "OK, nine minutes."] do
+        hear(context, "Leave me alone!")
+        for _twice <- 1..2, do: answers(asked(), text)
+        assert {text, heard()} == {text, {:says, "No alarm is set."}}
+      end
+
       assert Alarms.Server.book(context.alarms).alarms == []
     end
 

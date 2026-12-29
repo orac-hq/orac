@@ -286,6 +286,14 @@ defmodule Orac.Chat.AfterARing do
     kinds == [:alone]
   end
 
+  @doc "Whether a part of these words is not about the alarm, eg in \"It's too early, what time is it?\"."
+  @spec something_else?(String.t()) :: boolean()
+  def something_else?(text) do
+    text
+    |> parts()
+    |> Enum.any?(&(kind(&1) == :something_else and not Reply.only?(&1, @stops)))
+  end
+
   @doc """
   Until when they want to sleep, eg eight in "I don't have to be up until eight". It has each time of the day that this can be
   (`Orac.Chat.Order.Alarm.one_time/1`), and it is empty when they do not say it plainly.
