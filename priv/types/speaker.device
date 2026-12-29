@@ -1,4 +1,4 @@
-# A speaker or a soundbar. Home Assistant says of most speakers that they are one, but not of those that come by these
-# integrations. Among them are programs that play music, and a tablet on the wall.
+# A speaker or a soundbar. Home Assistant marks most speakers as speakers, but not those from these integrations. Some
+# of them are programs that play music, or a tablet on the wall.
 fits: spotify, fully_kiosk, heos, mpd, volumio, roon, devialet
 can: play, volume, mute

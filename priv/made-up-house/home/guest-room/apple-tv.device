@@ -1,4 +1,4 @@
-# Its volume keys do nothing, so the ones of the TV count.
+# The volume buttons of this Apple TV do nothing, so Orac uses the ones of the TV.
 type: apple-tv
 entity: media_player.guest_room_apple_tv
 without: Volume

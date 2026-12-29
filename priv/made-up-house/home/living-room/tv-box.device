@@ -1,4 +1,4 @@
-# It has one key for on and off, and its menu is its home.
+# This box has one button for on and off. Its Home has the name Menu on the hub.
 type: tv-box
 hub: remote.living_room
 hub name: TV Box

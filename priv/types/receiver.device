@@ -1,5 +1,5 @@
-# A receiver, a radio or another thing for sound that goes on and off (not tried yet). Home Assistant can do that for those that
-# come by these integrations.
+# A receiver, a radio, or another speaker that Orac can turn on and off (not tested yet). Home Assistant can do that
+# with these integrations.
 fits: denonavr, onkyo, yamaha, yamaha_musiccast, frontier_silicon, soundtouch, songpal, squeezebox, lg_soundbar, openhome, cambridge_audio, pioneer, anthemav, arcam_fmj
 type: speaker
 can: power

@@ -1,5 +1,5 @@
-# An LG TV with webOS (not tried yet). The names of its keys are those of its integration in Home Assistant. An input has the
-# name that the TV shows for it.
+# An LG TV with webOS (not tested yet). The commands come from its integration in Home Assistant. An input has the name
+# that the TV shows for it.
 type: tv
 fits: webostv
 keys:

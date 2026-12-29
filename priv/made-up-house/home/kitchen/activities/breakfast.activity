@@ -1,4 +1,4 @@
-# Orac knows how to start the Apple TV and its TV. So only the rest stands here.
+# Orac turns on the Apple TV and its TV by itself, so this list has only the other devices.
 remote: apple-tv
 start:
   - worktop: On

@@ -1,2 +1,2 @@
-# An electric blanket. One that turns itself off has its own time in its file, eg `off after: 90 minutes`.
+# An electric blanket. If yours turns itself off, write its time into its file, eg `off after: 90 minutes`.
 type: heater

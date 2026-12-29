@@ -1,5 +1,4 @@
-# A TV with Android TV or Google TV inside (not tried yet). The names of its keys are those of its integration in Home
-# Assistant.
+# A TV with Android TV or Google TV inside (not tested yet). The commands come from its integration in Home Assistant.
 type: tv
 fits: androidtv_remote
 keys:

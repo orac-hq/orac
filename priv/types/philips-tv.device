@@ -1,4 +1,4 @@
-# A Philips TV (not tried yet). The names of its keys are those of its integration in Home Assistant.
+# A Philips TV (not tested yet). The commands come from its integration in Home Assistant.
 type: tv
 fits: philips_js
 keys:

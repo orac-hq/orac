@@ -1,5 +1,5 @@
-# A Fire TV (not tried yet). The names of its keys are those of its integration in Home Assistant, and the keys with a number
-# are those of Android.
+# A Fire TV (not tested yet). The commands come from its integration in Home Assistant. The ones with a number are from
+# Android.
 type: player
 fits: androidtv
 keys:

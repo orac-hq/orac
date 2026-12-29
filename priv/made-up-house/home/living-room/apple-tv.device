@@ -1,4 +1,4 @@
-# Its keys go to the Apple TV itself, and through the hub when that does not work.
+# The buttons go to the Apple TV itself. If that does not work, they go through the hub.
 type: apple-tv
 entity: media_player.living_room_apple_tv
 hub: remote.living_room

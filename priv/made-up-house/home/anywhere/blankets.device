@@ -1,3 +1,3 @@
-# Every electric blanket of the house, also one that somebody adds later.
+# All electric blankets in the house, including new ones.
 type: group
 all: blanket

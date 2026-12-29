@@ -1,2 +1,2 @@
-# A lamp, also one in a smart plug. Home Assistant says which of these it has.
+# A lamp, or a smart plug with a lamp in it. Home Assistant says which of these a lamp has.
 can: power, brightness, warmth, colour

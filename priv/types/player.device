@@ -1,2 +1,2 @@
-# Something that plays on a TV, eg an Apple TV or a Roku.
+# A device that plays on a TV, eg an Apple TV or a Roku.
 can: power, keys, play, volume

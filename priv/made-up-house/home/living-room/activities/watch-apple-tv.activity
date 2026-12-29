@@ -1,4 +1,4 @@
-# The Off of the hub can leave this TV on, unless the Apple TV gets a key some seconds before it.
+# The Off of the hub can leave the TV on. So Orac pushes Home on the Apple TV some seconds before.
 hub: remote.living_room
 hub name: Watch Apple TV
 remote: apple-tv

@@ -1,4 +1,4 @@
-# Only the hub reaches this TV. It can sleep through its key for on, and the speaker shows whether it is on.
+# Only the hub controls this TV. The TV can miss its On, and the speaker shows if the TV is on.
 type: tv
 hub: remote.living_room
 hub name: Living Room TV

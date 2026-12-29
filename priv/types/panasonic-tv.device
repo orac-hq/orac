@@ -1,4 +1,4 @@
-# A Panasonic TV (not tried yet). The names of its keys are those of its integration in Home Assistant.
+# A Panasonic TV (not tested yet). The commands come from its integration in Home Assistant.
 type: tv
 fits: panasonic_viera
 keys:

@@ -1,4 +1,4 @@
-# An Xbox (not tried yet). The names of its keys are those of its integration in Home Assistant.
+# An Xbox (not tested yet). The commands come from its integration in Home Assistant.
 type: player
 fits: xbox
 without: Volume

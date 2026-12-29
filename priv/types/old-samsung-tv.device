@@ -1,6 +1,6 @@
-# An old Samsung TV, eg one from 2011. Its commands are from a published test on such a set. On a real one, the sound, Back,
-# Home, Menu, Exit and Input worked, and nobody has tried the arrows and OK yet. Where its player turns it on and off, over
-# HDMI, the file of the TV says `without: On, Off`.
+# An old Samsung TV, eg one from 2011. The commands come from a published test with such a TV. On a real one, the sound,
+# Back, Home, Menu, Exit, and Input worked. The arrows and OK have not been tested yet. If its player turns it on and
+# off over HDMI, write `without: On, Off` into the file of the TV.
 type: tv
 keys:
   Up: KEY_UP

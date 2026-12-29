@@ -1,3 +1,4 @@
-# Something that gets hot, in a smart plug. This protects nobody: docs/files.md says when it does not turn off.
+# A device that gets hot, in a smart plug. The Off after this time can fail, so never leave the device alone.
+# docs/files.md says when it fails.
 type: switch
 off after: 2 hours

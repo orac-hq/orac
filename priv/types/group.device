@@ -1,2 +1,2 @@
-# Several things that one push turns on or off. It can do what any of them can do.
+# Several devices that one push turns on or off. The group can do what any of its devices can do.
 can: power, brightness, warmth, colour, volume, mute

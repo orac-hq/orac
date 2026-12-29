@@ -1,5 +1,5 @@
-# A Samsung TV (not tried yet). It has one key for HDMI, and none for each socket. Home Assistant is done with a key only a
-# second later, and it sends them side by side.
+# A Samsung TV (not tested yet). It has one button for HDMI, and none for each socket. Home Assistant takes a second for
+# each button, but it can send several at the same time.
 type: tv
 fits: samsungtv
 keys at once: yes

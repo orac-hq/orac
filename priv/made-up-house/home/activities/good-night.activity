@@ -1,4 +1,4 @@
-# The Off of a room is for what plays there, so its lights have a line of their own.
+# The Off of a room turns off the TV and the players there. So the lights have a line of their own.
 start:
   - living-room: Off
   - living-room/lights: Off

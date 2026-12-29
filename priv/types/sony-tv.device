@@ -1,4 +1,4 @@
-# A Sony TV (not tried yet). The names of its keys are those of Sony, and a model can have others.
+# A Sony TV (not tested yet). The commands have Sony's names, and some models have other ones.
 type: tv
 fits: braviatv
 keys:

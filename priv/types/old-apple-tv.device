@@ -1,5 +1,6 @@
-# An old Apple TV, from the first to the third one (not tried yet). It has no App Store. It takes other commands than a new
-# one. It goes to sleep by itself, and Home wakes it, so it has no On and no Off. The volume is that of its TV.
+# An old Apple TV, from the first to the third generation (not tested yet). It has no App Store, and it takes other
+# commands than a new one. It goes to sleep by itself, and Home wakes it. So it has no On and no Off. Its volume is the
+# volume of the TV.
 type: player
 connect first: yes
 without: On, Off, Volume

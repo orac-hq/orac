@@ -48,7 +48,7 @@ Use the address that your browser shows for Home Assistant. A new Home Assistant
 
 A type is a small text file with the buttons of one make, eg [`samsung-tv`](priv/types/samsung-tv.device). In the file, the buttons are under `keys:`. A TV without a type of its own has no arrows and no `OK` in Orac. [This table](docs/files.md#the-types) has every type.
 
-If your type is in the table with `(not tried yet)`, push each button once, and look at the device. Then [open an issue](https://github.com/orac-hq/orac/issues/new?template=keys.yml) with the model, the buttons that work, and the buttons that do nothing.
+If your type is in the table with `(not tested yet)`, push each button once, and look at the device. Then [open an issue](https://github.com/orac-hq/orac/issues/new?template=keys.yml) with the model, the buttons that work, and the buttons that do nothing.
 
 You can make a type for a device that has a `remote` in Home Assistant, eg `remote.living_room`. Arrows for a device without one, eg Kodi, need new code in Orac. Open an issue for that first.
 
@@ -73,7 +73,7 @@ To make or correct a type, run Orac [with your own home](#run-it-with-your-own-h
 2. Write the arrows, `OK`, and `Back`. Write Play, Pause, Stop, Skip back, and Skip forward too, because a device with its own commands gets these only from its file.
 3. Leave out On, Off, and Power, because Orac turns the device on and off through Home Assistant. Leave out each command that you do not know, and each one that restarts the device or changes its settings.
 4. Find the file that has the entity of your device, eg `media_player.living_room`. Write the name of your type into it, eg `type: acme-tv`. Push each button once, and remove the ones that do nothing. If the device has no volume of its own, write `without: Volume`.
-5. Copy your type into `priv/types`. If its first line says `(not tried yet)`, remove these words, because you have now tested it.
+5. Copy your type into `priv/types`. If its first line says `(not tested yet)`, remove these words, because you have now tested it.
 6. Run `mix precommit`. It writes the table, and its tests read every type. Your type needs no test of its own.
 7. Commit your type and `docs/files.md`, and send both in one pull request. Write the model of your device there, with a link to the page with the commands. You do not have to change the README or `CHANGELOG.md`.
 
