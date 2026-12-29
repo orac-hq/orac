@@ -1,9 +1,10 @@
 ---
 issue: I3b7efeb
 title: GitHub proposes no new version of Orac's Elixir packages
-status: OPEN
+status: CLOSED
 severity: low
 created: 2026-12-29
+closed: 2026-12-29
 reporter: Matthew Sinclair
 ---
 
@@ -24,6 +25,8 @@ GitHub's program does not need that file. Only the build of a release reads it.
 **What works already:** each week, the checks of this repo look for security holes in the packages. That does not change.
 
 **The proof:** GitHub's next look, after the cure is on `main`.
+
+Resolution: GitHub's Dependabot can read `mix.exs` now (commit 355d99e).
 
 ---
 

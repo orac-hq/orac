@@ -2,12 +2,12 @@
   "schema": "intent/issue@4.0",
   "id": "I06f2c845fc45d7f2",
   "origin": "01MAZQBN76YXQ2RX97Z5D9NG98",
-  "realised": true,
   "slug": "no-page-of-orac-says-which-version-runs",
   "title": "No page of Orac says which version runs",
-  "status": "open",
+  "status": "closed",
   "severity": "low",
   "created": "2026-12-29",
+  "closed": "2026-12-29",
   "reporter": "Matthew Sinclair",
-  "body": "**What is missing:** no page of Orac says which version runs, or from which commit it was built. Home Assistant shows the version on its own page of the app. The commit is only in a label of the image.\n\n**The cure:** `Settings` gets the button `Info`. Its page shows `Version` and `Commit`, and no other text. If Orac does not know its commit, eg in a release that somebody has built from a zip file, that line is not there.\n\n**How:** `bin/devbin image` knows the commit already. It has to give it to the build too.\n\n**The proof:** an image that `bin/devbin image` has made shows the same commit on that page as in its own label.\n"
+  "body": "**What is missing:** no page of Orac says which version runs, or from which commit it was built. Home Assistant shows the version on its own page of the app. The commit is only in a label of the image.\n\n**The cure:** `Settings` gets the button `Info`. Its page shows `Version` and `Commit`, and no other text. If Orac does not know its commit, eg in a release that somebody has built from a zip file, that line is not there.\n\n**How:** `bin/devbin image` knows the commit already. It has to give it to the build too.\n\n**The proof:** an image that `bin/devbin image` has made shows the same commit on that page as in its own label.\n\nResolution: The new page `Info`, the last button in the settings, shows the version and the commit (commits 0c0fd0d and 4739b39)."
 }

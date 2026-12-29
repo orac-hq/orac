@@ -2,12 +2,12 @@
   "schema": "intent/issue@4.0",
   "id": "Ia86f85a176b71758",
   "origin": "01MAZQBN6KT577ZT8E09EQGSY9",
-  "realised": true,
   "slug": "a-page-wrongly-says-that-a-room-is-not-answering",
   "title": "A page wrongly says that a room is not answering, when Home Assistant cannot turn on its TV",
-  "status": "open",
+  "status": "closed",
   "severity": "medium",
   "created": "2026-12-29",
+  "closed": "2026-12-29",
   "reporter": "Matthew Sinclair",
-  "body": "**What a person sees:** a room has a TV and no player. While the TV is off, its button, eg `Watch Samsung TV`, is dim, and a card says \"Guest Room is not answering.\" That is false. When somebody turns the TV on by hand, the whole remote works.\n\n**Which homes:** those with a Samsung, an LG, or a Philips TV, and no automation in Home Assistant that turns this TV on. It is the same for most kinds of player that Home Assistant cannot turn on.\n\n**Why:** inside Orac, a TV that Home Assistant cannot turn on has the same reason as a device that does not answer.\n\n**The cure:** while the TV is off and Home Assistant cannot turn it on, the page says \"Home Assistant cannot turn on Samsung TV.\" Orac says the same by voice and in the chat. A device that does not answer keeps the words \"No answer from Samsung TV.\"\n\n**The proof:** tests with such a TV, for the page, the voice, and the chat.\n"
+  "body": "**What a person sees:** a room has a TV and no player. While the TV is off, its button, eg `Watch Samsung TV`, is dim, and a card says \"Guest Room is not answering.\" That is false. When somebody turns the TV on by hand, the whole remote works.\n\n**Which homes:** those with a Samsung, an LG, or a Philips TV, and no automation in Home Assistant that turns this TV on. It is the same for most kinds of player that Home Assistant cannot turn on.\n\n**Why:** inside Orac, a TV that Home Assistant cannot turn on has the same reason as a device that does not answer.\n\n**The cure:** while the TV is off and Home Assistant cannot turn it on, the page says \"Home Assistant cannot turn on Samsung TV.\" Orac says the same by voice and in the chat. A device that does not answer keeps the words \"No answer from Samsung TV.\"\n\n**The proof:** tests with such a TV, for the page, the voice, and the chat.\n\nResolution: Orac now says \"Home Assistant cannot turn on Samsung TV.\" on the page, by voice, and in the chat (commits b5c73f2 and 052d84f)."
 }

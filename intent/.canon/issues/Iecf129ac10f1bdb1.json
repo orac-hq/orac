@@ -2,12 +2,12 @@
   "schema": "intent/issue@4.0",
   "id": "Iecf129ac10f1bdb1",
   "origin": "01MAZQBNBWGPPE9483MF4EKBXG",
-  "realised": true,
   "slug": "two-tests-can-fail-on-a-busy-computer-while-orac",
   "title": "Two tests can fail on a busy computer while Orac is right",
-  "status": "open",
+  "status": "closed",
   "severity": "low",
   "created": "2026-12-29",
+  "closed": "2026-12-29",
   "reporter": "Matthew Sinclair",
-  "body": "**What happens:** a test plays a device and says that the device is on now. Then it goes on at once. On a busy computer, Orac can hear the next step first. Its answer is true at that moment, but it is not the one that the test expects.\n\n- \"Orac asks first only where it does not know the room: aloud\" in `test/orac/talk_about_things_test.exs` expects \"Watch TV is on.\" and can get \"Watch TV is starting.\"\n- \"with the search in the same answer, Claude is not asked for more words\" in `test/orac/voice_test.exs` expects \"Reading Lamp on.\" and can get \"No answer from Reading Lamp yet.\"\n\n**The cure:** each helper that says a state to the house waits until the house has taken it.\n\n**The proof:** when the word of the device comes 30 milliseconds later, both tests still pass.\n"
+  "body": "**What happens:** a test plays a device and says that the device is on now. Then it goes on at once. On a busy computer, Orac can hear the next step first. Its answer is true at that moment, but it is not the one that the test expects.\n\n- \"Orac asks first only where it does not know the room: aloud\" in `test/orac/talk_about_things_test.exs` expects \"Watch TV is on.\" and can get \"Watch TV is starting.\"\n- \"with the search in the same answer, Claude is not asked for more words\" in `test/orac/voice_test.exs` expects \"Reading Lamp on.\" and can get \"No answer from Reading Lamp yet.\"\n\n**The cure:** each helper that says a state to the house waits until the house has taken it.\n\n**The proof:** when the word of the device comes 30 milliseconds later, both tests still pass.\n\nResolution: Each thing in a test now answers before Orac looks at it (commit d5c7fbc)."
 }

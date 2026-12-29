@@ -1,9 +1,10 @@
 ---
 issue: Iecf129a
 title: Two tests can fail on a busy computer while Orac is right
-status: OPEN
+status: CLOSED
 severity: low
 created: 2026-12-29
+closed: 2026-12-29
 reporter: Matthew Sinclair
 ---
 
@@ -15,6 +16,8 @@ reporter: Matthew Sinclair
 **The cure:** each helper that says a state to the house waits until the house has taken it.
 
 **The proof:** when the word of the device comes 30 milliseconds later, both tests still pass.
+
+Resolution: Each thing in a test now answers before Orac looks at it (commit d5c7fbc).
 
 ---
 

@@ -1,9 +1,10 @@
 ---
 issue: If77f7ba
 title: Each run of the app's tests leaves empty files on the Mac
-status: OPEN
+status: CLOSED
 severity: low
 created: 2026-12-29
+closed: 2026-12-29
 reporter: Matthew Sinclair
 ---
 
@@ -14,6 +15,8 @@ reporter: Matthew Sinclair
 **What it costs:** only space on the disk.
 
 **The cure:** the made-up settings of a test get a folder of their own, and the folder goes with the test. The proof is a run of the tests that leaves no new file there.
+
+Resolution: The settings of a test have a folder of their own now, and it goes with the test (commit 998d9b8).
 
 ---
 

@@ -15,24 +15,24 @@ Each fault is an issue, and it closes with the commit that cures it. No day is s
 
 **What a person notices:**
 
-| What                                                                                        | State                | Issue                                               |
-| ------------------------------------------------------------------------------------------- | -------------------- | --------------------------------------------------- |
-| Orac can say that an alarm rings again when none is set                                     | Open. It comes first | [Iabd49a2](../../../../issues/Iabd49a22c97ab326.md) |
-| A page wrongly says that a room is not answering, when Home Assistant cannot turn on its TV | Written and reviewed | [Ia86f85a](../../../../issues/Ia86f85a176b71758.md) |
-| No page says which version of Orac runs                                                     | Open                 | [I06f2c84](../../../../issues/I06f2c845fc45d7f2.md) |
-| Each home gets the notes of the work on Orac                                                | Open                 | [I6518cb1](../../../../issues/I6518cb17c9c70899.md) |
-| Small faults in what Orac does and says after an order                                      | Open                 | [I4353d81](../../../../issues/I4353d8117d625f34.md) |
-| After an alarm has rung, a time that the person says can get lost                           | Open                 | [I821a0ae](../../../../issues/I821a0ae7033ba30d.md) |
-| An alarm in another room can ring again after a wish for more sleep                         | Written and reviewed | [I860c2b2](../../../../issues/I860c2b283ba83ab9.md) |
-| Two lists in the guide on files have words that do nothing yet                              | It can wait          | [I971d3bc](../../../../issues/I971d3bc4bd87ec33.md) |
+| What                                                                                        | State                   | Issue                                               |
+| ------------------------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------- |
+| Orac can say that an alarm rings again when none is set                                     | In work. It comes first | [Iabd49a2](../../../../issues/Iabd49a22c97ab326.md) |
+| A page wrongly says that a room is not answering, when Home Assistant cannot turn on its TV | Done                    | Ia86f85a                                            |
+| No page says which version of Orac runs                                                     | Done                    | I06f2c84                                            |
+| Each home gets the notes of the work on Orac                                                | Open                    | [I6518cb1](../../../../issues/I6518cb17c9c70899.md) |
+| Small faults in what Orac does and says after an order                                      | Open                    | [I4353d81](../../../../issues/I4353d8117d625f34.md) |
+| After an alarm has rung, a time that the person says can get lost                           | Open                    | [I821a0ae](../../../../issues/I821a0ae7033ba30d.md) |
+| An alarm in another room can ring again after a wish for more sleep                         | Done                    | I860c2b2                                            |
+| Two lists in the guide on files have words that do nothing yet                              | It can wait             | [I971d3bc](../../../../issues/I971d3bc4bd87ec33.md) |
 
 **What only a developer notices:**
 
-| What                                                      | State                       | Issue                                               |
-| --------------------------------------------------------- | --------------------------- | --------------------------------------------------- |
-| GitHub proposes no new version of Orac's Elixir packages  | Written and reviewed        | [I3b7efeb](../../../../issues/I3b7efebdd3c14590.md) |
-| Two tests can fail on a busy computer while Orac is right | Written and reviewed        | [Iecf129a](../../../../issues/Iecf129ac10f1bdb1.md) |
-| Each run of the app's tests leaves empty files on the Mac | Written, and not tested yet | [If77f7ba](../../../../issues/If77f7ba4f546c9ee.md) |
+| What                                                      | State | Issue    |
+| --------------------------------------------------------- | ----- | -------- |
+| GitHub proposes no new version of Orac's Elixir packages  | Done  | I3b7efeb |
+| Two tests can fail on a busy computer while Orac is right | Done  | Iecf129a |
+| Each run of the app's tests leaves empty files on the Mac | Done  | If77f7ba |
 
 ## The way of a version
 
