@@ -123,9 +123,19 @@ Your secrets are your key for Claude, Orac's login at Home Assistant, and a key 
 - The login, in the file `home_assistant`: open your user profile in Home Assistant, and then `Security`. Under `Refresh tokens`, delete the one with Orac's address. Orac's page then asks you to sign in again.
 - Orac's own key, in the file `signing_key`: delete the file, and start Orac again. Orac then makes a new key, and nobody is signed in on its page any more. For Orac's app on the iPhone and the iPad, this Orac is then a new house. So push its name in the app, and trust each phone again. Then choose each button outside the app again, eg on the Lock Screen. Under `Trusted phones`, remove the old entries.
 
-Both files are in `~/Library/Application Support/orac` on a Mac, and in `~/.local/share/orac` on Linux. With Docker, they are in the folder `orac`, in the folder with the configuration of Home Assistant. The file `alarms.json` beside them has the times and the rooms of your alarms. A backup of Home Assistant can have your secrets in it, so keep it as safe as a password.
+Both files are in `~/Library/Application Support/orac` on a Mac, and in `~/.local/share/orac` on Linux. With Docker, they are in the folder `orac`, in the folder with the configuration of Home Assistant. The file `alarms.json` beside them has the times and the rooms of your alarms. A backup of Home Assistant can have your secrets in it, so keep it as safe as a password. An older backup brings the old secrets back. After you restore one, make them useless once more.
 
 You sign in on Home Assistant's own page, so Orac never sees your password. For the page `Files`, Orac asks Home Assistant who you are, and ends that login at once. Only your browser keeps your ID.
+
+With Home Assistant OS, there is no file `home_assistant`, and you cannot open the folder with `signing_key`. To make a new key there, install Orac again. The files of your house stay, but you lose your settings, your alarms, and the list of trusted phones.
+
+1. In Home Assistant, open `Settings`, `Apps`, and `Orac`, and push [`Uninstall`](packaging/app/DOCS.md#take-orac-away). Leave `Also delete the app's configuration folder (if used)` off.
+2. [Install Orac](README.md#install-orac) again.
+3. Under `Configuration`, enter your key for Claude and your other settings.
+4. Turn on `Let phones and tablets in`, if it was on before.
+5. In Orac's app on the iPhone and the iPad, push the name of this Orac, and trust each phone. Then choose each button outside the app.
+6. If you use the voice, push `Add` on the card `Orac`, as [Voice](packaging/app/DOCS.md#voice) says.
+7. Set your alarms.
 
 ## What to report
 
