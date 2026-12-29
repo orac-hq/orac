@@ -9,8 +9,8 @@ defmodule Orac.Chat.Prompt do
   (`Orac.Chat.Search`), the things on the shopping list (`Orac.ShoppingList`), the timers that run (`Orac.Timers`) and the alarms that
   are set (`Orac.Alarms`).
 
-  Most of the words are the same for a page and for a voice assistant. What is different stands in `@page` and `@voice`,
-  with the same keys.
+  Most of the words are the same for a page, for a voice assistant and for Siri. What is different stands in `@page`, `@voice`
+  and `@siri`, with the same keys.
 
   These words name Home Assistant only for what a person has to do there, eg for a TV that it cannot turn on. They name no other system
   behind the rooms, eg no hub.
@@ -45,6 +45,8 @@ defmodule Orac.Chat.Prompt do
   - `{:limit, key_or_all, most}`: one message of the person cannot press so many keys. With `:search`, it cannot ask the web so
     often, with `:things`, it cannot change so much on the shopping list, and with `:timers`, it cannot do so much with timers and
     alarms.
+  - `:wants_a_key`: the words of the person are for a key, eg a pause, and this push does something else. So nothing went out, and
+    Claude hears that once.
   - `:said_no`, `:no_answer` or `:went_off`: the person was asked, and nothing went out. They said no, they did not answer, or
     it went off meanwhile.
   - `:new_message` or `:stopped`: the person said something new, or stopped Claude, before this call was done.

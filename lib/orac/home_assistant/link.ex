@@ -532,7 +532,7 @@ defmodule Orac.HomeAssistant.Link do
 
   defp report_result({:ok, _result}, nil, _state), do: :ok
 
-  # With this line and the one of `call/4`, the log shows how long a device takes for a key. A text that a person typed
+  # With this line and the one of `call/3`, the log shows how long a device takes for a key. A text that a person typed
   # does not show itself in either.
   defp report_result({:ok, _result}, action, state) do
     Logger.debug("Home Assistant did: #{action.service} #{action.entity} #{inspect(action.data)}")

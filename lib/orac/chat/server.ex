@@ -87,8 +87,9 @@ defmodule Orac.Chat.Server do
   # Some keys come late. The volume of an old Samsung TV can work 17 to 27 seconds after a push, because Home Assistant
   # looks for that television every 10 seconds. So a key gets `key_comes`. A hub that starts an activity is done after 10 seconds.
   #
-  # `next_key` is longer than a hub needs for one key, so no key piles up in Home Assistant. A device that hangs ends
-  # a key after 2.5 seconds, and `taken` is for the case that no word comes at all, eg because Home Assistant hangs.
+  # `next_key` is longer than a hub needs for one key, so no key piles up in Home Assistant. Of a device that gets its keys one
+  # at a time (`Orac.House.Line`), the house says after 2.5 seconds that a key is late. `taken` is for the case that no word
+  # comes at all, eg because a lamp or Home Assistant hangs.
   #
   # `answer` is for one whole answer of Claude, and a long letter takes two minutes. The link to Claude ends by itself before
   # that, unless something else in it hangs. Home Assistant answers a question about the weather, the shopping list or a timer at
