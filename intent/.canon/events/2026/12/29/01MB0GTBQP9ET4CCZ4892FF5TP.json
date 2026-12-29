@@ -1,0 +1,14 @@
+{
+  "id": "01MB0GTBQP9ET4CCZ4892FF5TP",
+  "ts": "2026-12-29T09:06:36.406Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "ac.satisfy",
+  "subject": {
+    "type": "ac",
+    "id": "ST52919be1ca985f5a/AC-d6a929ed.1"
+  },
+  "payload": {
+    "evidence": "Each row of the two tables says Done, or names the next version, or says why it waits."
+  }
+}

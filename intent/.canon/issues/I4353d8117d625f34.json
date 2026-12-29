@@ -2,12 +2,12 @@
   "schema": "intent/issue@4.0",
   "id": "I4353d8117d625f34",
   "origin": "01MAZQBN8YHRM4292CEFSV942G",
-  "realised": true,
   "slug": "small-faults-in-what-orac-does-and-says-after-an",
   "title": "Small faults in what Orac does and says after an order",
-  "status": "open",
+  "status": "closed",
   "severity": "low",
   "created": "2026-12-29",
+  "closed": "2026-12-29",
   "reporter": "Matthew Sinclair",
-  "body": "None of them switches something that a person has not named.\n\n- **\"Everything off, please.\"** One device has no button for off, so Orac turns off the others. If Orac then asks a question, eg \"Turn off The Den?\", nobody tells the person about the device that is still on.\n- **Several orders in one message go out one after the other.** In one test, six of them took 4 seconds. Orders for different devices could go out at the same time.\n- **An order and a question in one sentence, with no question mark,** eg \"Turn off the light and tell me my alarms.\" Claude can answer the question and do nothing, and Orac does not notice it.\n- **Off and Mute for one player in one message:** Orac says that the player does not answer. This has not been tested with a real player.\n- **After an alarm has rung,** Claude can ask back, or say that it cannot do something. Orac could then ask Claude once more, and say that an alarm has just rung.\n"
+  "body": "None of them switches something that a person has not named.\n\n- **\"Everything off, please.\"** One device has no button for off, so Orac turns off the others. If Orac then asks a question, eg \"Turn off The Den?\", nobody tells the person about the device that is still on.\n- **Several orders in one message go out one after the other.** In one test, six of them took 4 seconds. Orders for different devices could go out at the same time.\n- **An order and a question in one sentence, with no question mark,** eg \"Turn off the light and tell me my alarms.\" Claude can answer the question and do nothing, and Orac does not notice it.\n- **Off and Mute for one player in one message:** Orac says that the player does not answer. This has not been tested with a real player.\n- **After an alarm has rung,** Claude can ask back, or say that it cannot do something. Orac could then ask Claude once more, and say that an alarm has just rung.\n\nResolution: One of the five points goes on in an issue of its own: several orders in one message go out one after the other. The other four are not planned. Test talks with the real Claude and tests with a made-up one show that they do not happen, or that the person hears what is so."
 }

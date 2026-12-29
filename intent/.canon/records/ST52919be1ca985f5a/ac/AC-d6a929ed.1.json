@@ -3,6 +3,7 @@
   "text": "Each issue of the two tables is closed, or its row says why it waits.",
   "kind": "non-test",
   "state": {
-    "is": "unsatisfied"
+    "is": "satisfied",
+    "evidence": "Each row of the two tables says Done, or names the next version, or says why it waits."
   }
 }

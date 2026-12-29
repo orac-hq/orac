@@ -3,6 +3,7 @@
   "text": "All tests have passed on the commit that is released, and Orac has run with it in a real Home Assistant on a test machine.",
   "kind": "non-test",
   "state": {
-    "is": "unsatisfied"
+    "is": "satisfied",
+    "evidence": "All tests passed on 3fcc50e6, the commit of the release v0.1.4. Orac ran with its code in a real Home Assistant on a test machine before the release."
   }
 }

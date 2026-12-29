@@ -1,0 +1,15 @@
+{
+  "id": "01MB0GTBJJKGCWGH80T2HNZSJX",
+  "ts": "2026-12-29T09:06:36.242Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "issues.add",
+  "subject": {
+    "type": "issue",
+    "id": "Ie1c6ff0a8be01237"
+  },
+  "payload": {
+    "severity": "medium",
+    "title": "Several orders in one message go out one after the other"
+  }
+}

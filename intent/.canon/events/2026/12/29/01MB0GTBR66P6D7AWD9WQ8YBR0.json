@@ -1,0 +1,14 @@
+{
+  "id": "01MB0GTBR66P6D7AWD9WQ8YBR0",
+  "ts": "2026-12-29T09:06:36.422Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "ac.satisfy",
+  "subject": {
+    "type": "ac",
+    "id": "ST52919be1ca985f5a/AC-d6a929ed.2"
+  },
+  "payload": {
+    "evidence": "All tests passed on 3fcc50e6, the commit of the release v0.1.4. Orac ran with its code in a real Home Assistant on a test machine before the release."
+  }
+}

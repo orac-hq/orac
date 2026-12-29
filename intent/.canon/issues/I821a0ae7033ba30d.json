@@ -2,12 +2,12 @@
   "schema": "intent/issue@4.0",
   "id": "I821a0ae7033ba30d",
   "origin": "01MAZQBN9HQS04V382X58RG75C",
-  "realised": true,
   "slug": "after-an-alarm-has-rung-a-time-that-the-person-s",
   "title": "After an alarm has rung, a time that the person says can get lost",
-  "status": "open",
+  "status": "closed",
   "severity": "low",
   "created": "2026-12-29",
+  "closed": "2026-12-29",
   "reporter": "Matthew Sinclair",
-  "body": "**What can happen:** an alarm has just rung, and the person says a time for the next ring. If Claude does nothing for it, Orac lets the alarm ring again after nine minutes, and the time that the person said is lost. This comes from reading the code. It has not been tested.\n\n**The cure:** Orac takes the time that the person said.\n\n**Where:** `lib/orac/chat/after_a_ring.ex`.\n"
+  "body": "**What can happen:** an alarm has just rung, and the person says a time for the next ring. If Claude does nothing for it, Orac lets the alarm ring again after nine minutes, and the time that the person said is lost. This comes from reading the code. It has not been tested.\n\n**The cure:** Orac takes the time that the person said.\n\n**Where:** `lib/orac/chat/after_a_ring.ex`.\n\nResolution: Not planned. In 154 test talks with the real Claude, no time got lost. It happens only when Claude does nothing twice, or when nobody can reach it. The alarm then rings again after nine minutes, so it is too early and never too late. Orac also says so."
 }

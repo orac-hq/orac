@@ -1,0 +1,13 @@
+{
+  "schema": "intent/issue@4.0",
+  "id": "Ie1c6ff0a8be01237",
+  "origin": "01MB0GTBJJKGCWGH80T2HNZSJX",
+  "realised": true,
+  "slug": "several-orders-in-one-message-go-out-one-after-t",
+  "title": "Several orders in one message go out one after the other",
+  "status": "open",
+  "severity": "medium",
+  "created": "2026-12-29",
+  "reporter": "Matthew Sinclair",
+  "body": "**What happens:** a person says \"Turn off the lights downstairs\", and Claude makes one call for each room. Orac sends the second order only after the device of the first one has answered.\n\n**What it costs:**\n\n- Each order waits as long as the device before it needs, eg 0.3 seconds. In one test, six orders took 4 seconds.\n- When a device does not answer, each order behind it waits for ten seconds. In a test with six lamps, the first one did not answer. The other five went off after ten seconds, and the person heard the answer only then. With two such lamps, the last four went off after twenty seconds.\n\nA lamp without power can be such a device. With the [Zigbee integration of Home Assistant](https://www.home-assistant.io/integrations/zha), it counts as available for up to two hours after its power is gone. This has not been tested with a real lamp.\n\n**One order for a group of lamps** goes to all of them at once. But when one of them does not answer, the person hears \"No answer from All Lamps.\", although the others are off.\n\n**What has to be so:**\n\n- Orders for different devices go out at the same time.\n- Orders for one device keep their sequence.\n- After an order for a group, Orac names the lamp that did not answer.\n- A question, eg \"Turn off The Den?\", still comes after all orders that need none.\n- Orac still says what each device did, and the page of the chat still has one line for each order.\n\n**Where:** `next/1` and `press/2` in `lib/orac/chat/server.ex`. The house itself takes several orders at once already.\n"
+}
