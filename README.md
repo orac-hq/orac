@@ -18,7 +18,7 @@ You can also tell Orac what you want, or ask it a question. For this, it uses [C
 - About 45 MB for the download, and 160 MB of memory.
 - A key from Anthropic, if you want to use Claude.
 
-[The app](native/apple/Orac/README.md) for iPhone and iPad is not in the App Store yet. Until then, use the web page. Orac's text is in English. Orac has not been tested with Home Assistant on a Raspberry Pi yet.
+For a Mac with Apple silicon and macOS 26 or newer, [download the app](https://github.com/orac-hq/orac/releases/latest/download/Orac.app.zip). [The app](native/apple/Orac/README.md) for iPhone and iPad is not in the App Store yet. Until then, use the web page. Orac's text is in English. Orac has not been tested with Home Assistant on a Raspberry Pi yet.
 
 ## Supported devices
 

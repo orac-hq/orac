@@ -9,7 +9,9 @@ The app shows the same pages as a browser, and it adds what a web page cannot do
 - On an iPhone or an iPad that an administrator has trusted, it shows your cameras.
 - On an iPhone, you feel a small tick when you push a button.
 
-The app is not in the App Store yet. You can build it for your own Mac and for a simulator.
+For a Mac with Apple silicon and macOS 26 or newer, [download the app](https://github.com/orac-hq/orac/releases/latest/download/Orac.app.zip). Unpack the file, and move `Orac` to the folder `Applications`. The app does not update itself, so do the same again for a new version.
+
+For an iPhone and an iPad, the app is not in the App Store yet. You can also [build it](#build-it) for your own Mac and for a simulator.
 
 ## How it finds your house
 
