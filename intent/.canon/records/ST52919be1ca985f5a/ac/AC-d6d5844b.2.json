@@ -1,0 +1,8 @@
+{
+  "id": "AC-d6d5844b.2",
+  "text": "In a made-up home with 600 files, Orac reads the text of a file only when its size or its time has changed.",
+  "kind": "non-test",
+  "state": {
+    "is": "unsatisfied"
+  }
+}

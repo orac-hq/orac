@@ -1,0 +1,8 @@
+{
+  "id": "AC-51b14547.1",
+  "text": "All tests of a version pass with Home Assistant OS 19 and with Home Assistant 2027.1, or each difference has a cure.",
+  "kind": "non-test",
+  "state": {
+    "is": "unsatisfied"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "id": "d6d5844b",
+  "origin": "01MAZQBP02805WEZAP91P238R1",
+  "title": "A home with hundreds of devices stays quick",
+  "scope": "XS",
+  "status": "not-started",
+  "objective": "In a home with hundreds of devices, a page of Orac is as quick as in a small one, also right after a start.",
+  "body": "**What is there since 0.1.0,** measured on a Mac with made-up homes, for an Off of all lights in the largest room:\n\n| Devices | Lamps in the room | Before | Now   |\n| ------- | ----------------- | ------ | ----- |\n| 100     | 12                | 1.4 s  | 0.3 s |\n| 400     | 42                | 3.2 s  | 0.4 s |\n| 800     | 92                | 9.9 s  | 0.5 s |\n\n**What is open:**\n\n1. **A start on a Raspberry Pi 5.** On a Mac, a start with 400 devices takes 70 ms now, and it took 2.7 seconds before. On a Raspberry Pi 5 it took 6.2 seconds, and it has not been measured again.\n2. **The files.** Orac reads the text of each file every 2 seconds, also when nothing has changed. With 600 files, that takes 41 ms on a Mac. Orac could look at the size and the time of each file first, and read only what has changed.\n",
+  "preamble": ""
+}

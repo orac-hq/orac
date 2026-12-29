@@ -1,0 +1,14 @@
+{
+  "schema": "intent/thread@4.0",
+  "id": "ST52919be1ca985f5a",
+  "origin": "01MAZQBNCX94855VYNBMVYVTM5",
+  "realised": true,
+  "title": "Keep Orac working",
+  "slug": "keep-orac-working",
+  "status": "wip",
+  "created": "2026-12-29",
+  "objective": "Orac keeps working in each home that has it. Each known fault gets a cure, and each text is short and true.",
+  "context": "Orac 0.1.0, the first public version, came out on 28 December 2026. The plans before that day are not public.",
+  "body": "",
+  "preamble": ""
+}

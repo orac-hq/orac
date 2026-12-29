@@ -1,0 +1,8 @@
+{
+  "id": "AC-d6a929ed.2",
+  "text": "All tests have passed on the commit that is released, and Orac has run with it in a real Home Assistant on a test machine.",
+  "kind": "non-test",
+  "state": {
+    "is": "unsatisfied"
+  }
+}

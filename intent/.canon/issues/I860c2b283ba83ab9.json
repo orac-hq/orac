@@ -1,0 +1,13 @@
+{
+  "schema": "intent/issue@4.0",
+  "id": "I860c2b283ba83ab9",
+  "origin": "01MAZQBNBA5M96HMD2JAGFBN1H",
+  "realised": true,
+  "slug": "an-alarm-in-another-room-can-ring-again-after-a",
+  "title": "An alarm in another room can ring again after a wish for more sleep",
+  "status": "open",
+  "severity": "low",
+  "created": "2026-12-29",
+  "reporter": "Matthew Sinclair",
+  "body": "**What can happen:** alarms ring in two rooms at about the same time. In one room, a person stops the alarm and cancels all alarms. Then they say, eg, \"Leave me alone\", and Claude gives no answer. Orac takes these words as a wish for more sleep. It lets the alarm in the other room ring again after nine minutes, and names that room in its answer. This comes from reading the code. It has not been tested.\n\n**What it costs:** somebody can be woken once more. Nobody oversleeps.\n\n**What has to be so:** a wish for more sleep changes no alarm in another room, unless the person names that room.\n\n**Where:** `lib/orac/alarms/home.ex`, `new/2`.\n"
+}

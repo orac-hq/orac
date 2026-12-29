@@ -1,0 +1,15 @@
+{
+  "id": "01MAZQBNA3CGDW8XQ37VMDW7GV",
+  "ts": "2026-12-29T01:41:40.291Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "issues.add",
+  "subject": {
+    "type": "issue",
+    "id": "I971d3bc4bd87ec33"
+  },
+  "payload": {
+    "severity": "low",
+    "title": "Two lists in the guide on files have words that do nothing yet"
+  }
+}

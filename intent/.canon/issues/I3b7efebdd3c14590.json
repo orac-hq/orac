@@ -1,0 +1,13 @@
+{
+  "schema": "intent/issue@4.0",
+  "id": "I3b7efebdd3c14590",
+  "origin": "01MAZQBN8C2HAX0JDFV29EQS2J",
+  "realised": true,
+  "slug": "github-proposes-no-new-version-of-orac-s-elixir",
+  "title": "GitHub proposes no new version of Orac's Elixir packages",
+  "status": "open",
+  "severity": "low",
+  "created": "2026-12-29",
+  "reporter": "Matthew Sinclair",
+  "body": "GitHub looks once a month for new versions of what Orac uses. For the workflows and the image, that works. For the packages of `mix.lock`, it stops with this error:\n\n> Error during file fetching; aborting: /mix.exs/packaging/third_party.exs not found\n\n**Why:** GitHub's program reads `mix.exs` as a text. It fetches each file that a `Code.require_file(\"…\", …)` names there. For a `mix.exs` at the top of a repo, it looks in the wrong folder. ([The code](https://github.com/dependabot/dependabot-core/blob/main/hex/lib/dependabot/hex/file_fetcher.rb), `support_files`.) This line in `mix.exs` stops it:\n\n    Code.require_file(\"packaging/third_party.exs\", __DIR__)\n\n**The cure:** one line that does the same in Elixir, and that GitHub's program does not take for such a line:\n\n    Code.require_file(Path.join(__DIR__, \"packaging/third_party.exs\"))\n\nGitHub's program does not need that file. Only the build of a release reads it.\n\n**What works already:** each week, the checks of this repo look for security holes in the packages. That does not change.\n\n**The proof:** GitHub's next look, after the cure is on `main`.\n"
+}

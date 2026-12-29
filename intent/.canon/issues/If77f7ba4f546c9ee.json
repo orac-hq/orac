@@ -1,0 +1,13 @@
+{
+  "schema": "intent/issue@4.0",
+  "id": "If77f7ba4f546c9ee",
+  "origin": "01MAZQBNAQ7034RX2X27ZJ4AFA",
+  "realised": true,
+  "slug": "each-run-of-the-app-s-tests-leaves-empty-files-o",
+  "title": "Each run of the app's tests leaves empty files on the Mac",
+  "status": "open",
+  "severity": "low",
+  "created": "2026-12-29",
+  "reporter": "Matthew Sinclair",
+  "body": "**What happens:** each run of the tests of the app leaves more than 170 empty files in `~/Library/Containers/com.geodica.orac.test/Data/Library/Preferences`.\n\n**Why:** at its end, a test takes away its made-up settings with `removePersistentDomain`, and macOS keeps an empty file (`native/apple/Orac/Tests/MadeUpMemory.swift`).\n\n**What it costs:** only space on the disk.\n\n**The cure:** the made-up settings of a test get a folder of their own, and the folder goes with the test. The proof is a run of the tests that leaves no new file there.\n"
+}

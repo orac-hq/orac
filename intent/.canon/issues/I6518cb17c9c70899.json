@@ -1,0 +1,13 @@
+{
+  "schema": "intent/issue@4.0",
+  "id": "I6518cb17c9c70899",
+  "origin": "01MAZQBN7TQNVV0FGA4NCVN412",
+  "realised": true,
+  "slug": "each-home-gets-the-notes-of-the-work-on-orac",
+  "title": "Each home gets the notes of the work on Orac",
+  "status": "open",
+  "severity": "medium",
+  "created": "2026-12-29",
+  "reporter": "Matthew Sinclair",
+  "body": "**What is wrong:** Home Assistant's store copies the whole repo behind the address that a person adds. The folder `intent` has the notes of the work on Orac, and no home needs them. A busy day makes 2 to 9 MB of them.\n\n**What has to be so:** a home gets Orac without that folder. The image of Orac does not have it.\n\n**Three ways:**\n\n1. A branch that the release command writes, with only what the store needs: `repository.yaml` and the folder `orac`. The address of the store then names this branch: `https://github.com/orac-hq/orac#<branch>`.\n2. A small repo of its own for the store, which the release command writes.\n3. The work goes on in a branch of its own, with the folder `intent`. The release command writes `main`, without that folder. Then the address stays the same, and no home has to do anything.\n\n**What the code of Home Assistant says:**\n\n- An address can name a branch. ([`validate.py`](https://github.com/home-assistant/supervisor/blob/main/supervisor/validate.py), `RE_REPOSITORY`)\n- A home gets the newest state of the branch, without the history. ([`git.py`](https://github.com/home-assistant/supervisor/blob/main/supervisor/store/git.py), `depth`)\n- A home stays on the branch that it got first. With the address of today, that is `main`. ([`git.py`](https://github.com/home-assistant/supervisor/blob/main/supervisor/store/git.py), `active_branch`)\n- The name of an installed app begins with a number that comes from the address. So with a new address, Orac is another app for Home Assistant, in the first way and in the second. ([`utils.py`](https://github.com/home-assistant/supervisor/blob/main/supervisor/store/utils.py), `get_hash_from_repository`)\n\n**To find out:**\n\n- For the first way and the second: how does a home with the address of today get the new one, and keep its settings and its files? Which pages name the address?\n- For the third way: what changes in the release command, in the checks, and in `CONTRIBUTING.md`?\n\n**Tried on 29 December 2026:** `main` with the code, and a second branch with nothing but the folder `intent`. That does not work, because Intent wants its folder in the same branch as the project.\n"
+}

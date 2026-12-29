@@ -1,0 +1,15 @@
+{
+  "id": "01MAZQBN76YXQ2RX97Z5D9NG98",
+  "ts": "2026-12-29T01:41:40.198Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "issues.add",
+  "subject": {
+    "type": "issue",
+    "id": "I06f2c845fc45d7f2"
+  },
+  "payload": {
+    "severity": "low",
+    "title": "No page of Orac says which version runs"
+  }
+}

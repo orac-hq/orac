@@ -1,0 +1,15 @@
+{
+  "id": "01MAZQBNCF9H98J3BMN4G8K2F7",
+  "ts": "2026-12-29T01:41:40.367Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "issues.add",
+  "subject": {
+    "type": "issue",
+    "id": "Iabd49a22c97ab326"
+  },
+  "payload": {
+    "severity": "medium",
+    "title": "Orac can say that an alarm rings again when none is set"
+  }
+}

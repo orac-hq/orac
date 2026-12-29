@@ -1,0 +1,15 @@
+{
+  "id": "01MAZQBP02805WEZAP91P238R1",
+  "ts": "2026-12-29T01:41:40.994Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "wp.new",
+  "subject": {
+    "type": "wp",
+    "id": "ST52919be1ca985f5a/d6d5844b"
+  },
+  "payload": {
+    "scope": "S",
+    "title": "A home with hundreds of devices stays quick"
+  }
+}
