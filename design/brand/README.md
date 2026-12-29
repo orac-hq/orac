@@ -7,5 +7,5 @@
 
 - The colours are `yellow`, `ink`, and `paper` of the [design system](../system/README.md#the-colours).
 - The word and all names are in Space Grotesk Bold, and the rest is in Inter. Both fonts have the SIL Open Font License, and they are in [`priv/static/fonts`](../../priv/static/fonts).
-- The name stands for On-site Reasoning And Control. Orac itself reads it as Our Resident Artificial Curmudgeon.
+- The name stands for On-site Reasoning And Control. It has a second reading: Our Resident Artificial Curmudgeon.
 - Only the name comes from the series Blake's 7. Use no box, no voice, and no quote from it.
