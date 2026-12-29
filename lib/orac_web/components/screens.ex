@@ -352,11 +352,13 @@ defmodule OracWeb.Screens do
   def home(assigns) do
     %{rooms: rooms, room: room} = assigns
     thing = of_room(room)
+    away = Tiles.away(rooms, room)
 
     assigns =
       assign(assigns,
         nothing: nothing(:home, rooms, room),
-        away: Tiles.away(rooms, room),
+        away: away,
+        by_hand: if(away, do: [], else: by_hand(rooms, room)),
         thing: thing,
         rows: rows(thing.panel),
         text: SentText.field(assigns.sent, room)
@@ -402,8 +404,9 @@ defmodule OracWeb.Screens do
           away?={not @room.answering?}
         />
       </:instead_of_numbers>
-      <.away :if={@away} says={"#{@away} is not answering."} thing={@thing} />
+      <.away :if={@away} says={why_away(@away)} thing={@thing} />
       <.start_here :if={!@away and !@room.remote} room={@room} />
+      <.not_taken :for={{id, names} <- @by_hand} id={id} says={Words.cannot_turn_on(names)} />
       <.not_taken
         :if={!@away && @room.remote && @not_taken}
         says={refusal(@not_taken, "#{@not_taken.device} is not answering.")}
@@ -436,6 +439,17 @@ defmodule OracWeb.Screens do
       </p>
     </div>
     """
+  end
+
+  defp why_away({:no_answer, name}), do: "#{name} is not answering."
+  defp why_away({:cannot_turn_on, names}), do: Words.cannot_turn_on(names)
+
+  # While something else in the room can start, each activity that cannot has a card of its own. It shows for some seconds after a
+  # push on that tile, and when a start has failed for this reason.
+  defp by_hand(rooms, room) do
+    for %Tiles{thing: %Tile{cannot_turn_on: [_ | _] = names}, of: of} <-
+          Tiles.of_remote(rooms, room),
+        do: {Tiles.card_id(of), names}
   end
 
   # What does not answer keeps its keys, and they are dim until it is back. Mostly that is after some seconds, so nothing on
@@ -1031,6 +1045,7 @@ defmodule OracWeb.Screens do
       shines?={shines?(@item.thing)}
       state={if @refused?, do: :failed, else: @item.state}
       says={if @says?, do: says(@item, @form)}
+      why={why(@item)}
       opens={if @arrow?, do: opens(@item)}
       ring?={@ring?}
       class={kind(@item.thing, @asks?)}
@@ -1052,12 +1067,19 @@ defmodule OracWeb.Screens do
 
   # What a person sees below the name.
   defp says(%Tiles{thing: %Device{push: :names}}, _form), do: "What is it?"
+  defp says(%Tiles{thing: %Tile{cannot_turn_on: [_ | _]}}, _form), do: nil
   defp says(%Tiles{state: :no_answer}, _form), do: "Not answering"
 
   defp says(%Tiles{state: :on, thing: %Device{off_at: %{} = time}}, "tile"),
     do: "On " <> Words.until(time, Clock.now())
 
   defp says(_item, _form), do: nil
+
+  # What a screen reader hears on the tile. The others see the card on the remote.
+  defp why(%Tiles{thing: %Tile{cannot_turn_on: [_ | _] = names}}),
+    do: Words.cannot_turn_on(names)
+
+  defp why(_item), do: nil
 
   defp push(%Tiles{path: nil, place: {room_id, id}}),
     do: %{"phx-click": "push", "phx-value-room": room_id, "phx-value-tile": id}
@@ -1171,7 +1193,9 @@ defmodule OracWeb.Screens do
     nothing =
       cond do
         not Tiles.linked?(rooms) -> :no_answer
-        device.state == nil and device.keys == [] and not changing? -> :device_off
+        device.keys != [] or changing? -> nil
+        device.cannot_turn_on? -> :cannot_turn_on
+        device.state == nil -> :device_off
         true -> nil
       end
 
@@ -1220,7 +1244,7 @@ defmodule OracWeb.Screens do
       <.away :if={@silent?} says="Not answering." thing={@device} />
       <.not_taken :if={!@silent? && @not_taken} says={refusal(@not_taken, "Not answering.")} />
     </.panel>
-    <.message :if={@nothing} id="nothing" why={@nothing} room={@room} />
+    <.message :if={@nothing} id="nothing" why={@nothing} room={@room} device={@device} />
     """
   end
 
@@ -1311,6 +1335,7 @@ defmodule OracWeb.Screens do
   attr :id, :string, required: true
   attr :why, :atom, required: true
   attr :room, Room, default: nil, doc: "the room that this page shows"
+  attr :device, Device, default: nil, doc: "the device, on its own page"
 
   def message(assigns) do
     assigns = assign(assigns, lines: in_full(assigns))
@@ -1345,4 +1370,7 @@ defmodule OracWeb.Screens do
     do: ["#{room.name} has no devices yet."]
 
   defp in_full(%{why: :device_off}), do: ["Off, or not answering."]
+
+  defp in_full(%{why: :cannot_turn_on, device: %Device{name: name}}),
+    do: [Words.cannot_turn_on([name])]
 end

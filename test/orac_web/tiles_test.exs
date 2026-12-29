@@ -279,6 +279,15 @@ defmodule OracWeb.TilesTest do
       silent: ["Apple TV"]
     }
 
+    # And while its TV is off, and Home Assistant cannot turn it on.
+    @cannot_turn_on %Tile{
+      id: "hall/watch-tv",
+      name: "Watch TV",
+      state: :off,
+      answering?: false,
+      cannot_turn_on: ["TV"]
+    }
+
     test "success: it is nothing while an activity can start" do
       assert Tiles.away([@hall], @hall) == nil
       hall = with_activity(@hall, @no_apple_tv)
@@ -287,27 +296,45 @@ defmodule OracWeb.TilesTest do
 
     test "failure: in a silent room, it is the one thing that plays there, and no lamp" do
       hall = with_state(silent_hall(), "hall/lamp", :no_answer)
-      assert Tiles.away([hall], hall) == "TV"
+      assert Tiles.away([hall], hall) == {:no_answer, "TV"}
     end
 
     test "failure: with a second one that plays, it is the room" do
       player = plug("hall/roku", "Roku", is: ["roku", "player"], state: :no_answer)
       hall = with_devices(silent_hall(), [player])
-      assert Tiles.away([hall], hall) == "Hall"
+      assert Tiles.away([hall], hall) == {:no_answer, "Hall"}
     end
 
     test "failure: while its activity runs, it is what that one needs" do
       hall = with_activity(@hall, @no_apple_tv)
       runs = &%Remote{id: &1, name: "", state: :on, keys: []}
       one = %{hall | remote: runs.("hall/watch-apple-tv")}
-      assert Tiles.away([one], one) == "Apple TV"
+      assert Tiles.away([one], one) == {:no_answer, "Apple TV"}
       another = %{hall | remote: runs.("hall/watch-tv")}
       assert Tiles.away([another], another) == nil
     end
 
     test "failure: where the rest of the room answers, it is the first of several things" do
       hall = running_hall(answering?: false, silent: ["Box", "Speaker", "Lamp"])
-      assert Tiles.away([hall], hall) == "Box"
+      assert Tiles.away([hall], hall) == {:no_answer, "Box"}
+    end
+
+    test "failure: a TV that Home Assistant cannot turn on is the reason, and not the room" do
+      hall = %{@hall | tiles: [@cannot_turn_on]}
+      assert Tiles.away([hall], hall) == {:cannot_turn_on, ["TV"]}
+      box = %{@cannot_turn_on | id: "hall/watch-box", cannot_turn_on: ["Box", "TV"]}
+      both = with_activity(hall, box)
+      assert Tiles.away([both], both) == {:cannot_turn_on, ["Box", "TV"]}
+    end
+
+    test "failure: beside it, what does not answer is the reason" do
+      hall = with_activity(%{@hall | tiles: [@cannot_turn_on]}, @no_apple_tv)
+      assert Tiles.away([hall], hall) == {:no_answer, "Apple TV"}
+    end
+
+    test "success: it is no reason while something else can start" do
+      hall = with_activity(@hall, %{@cannot_turn_on | id: "hall/watch-box"})
+      assert Tiles.away([hall], hall) == nil
     end
 
     test "success: it is nothing while only a lamp of the activity is away" do
@@ -384,6 +411,18 @@ defmodule OracWeb.TilesTest do
 
       for remote <- [nil, "hall"],
           do: assert({remote, Tiles.push([hall], of, remote)} == {remote, {:push, of}})
+    end
+
+    test "failure: an activity that cannot start leads to its own card, while another one can" do
+      hall = with_activity(@hall, %{@cannot_turn_on | id: "hall/watch-box"})
+      of = {"hall", "hall/watch-box"}
+
+      for remote <- [nil, "hall"],
+          do: assert({remote, Tiles.push([hall], of, remote)} == {remote, {:by_hand, hall, of}})
+
+      only = %{hall | tiles: [%{@cannot_turn_on | id: "hall/watch-box"}]}
+      assert Tiles.push([only], of, nil) == {:go_to, only}
+      assert Tiles.push([only], of, "hall") == :point
     end
 
     test "failure: for a tile that is gone, the house says so" do

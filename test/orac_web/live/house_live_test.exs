@@ -10,6 +10,10 @@ defmodule OracWeb.HouseLiveTest do
   alias OracWeb.{HiddenRooms, Ring, TestHouse, ThisHouse, Tiles}
   alias Phoenix.Socket.{Message, Reply}
 
+  # Home Assistant can turn this television off, and not on.
+  @no_turn_on %{"supported_features" => 256}
+  @by_hand "Home Assistant cannot turn on Telly."
+
   describe "the home page, by touch alone" do
     test "success: one push starts an activity, its keys light, and every page shows it", %{
       conn: conn,
@@ -1789,6 +1793,17 @@ defmodule OracWeb.HouseLiveTest do
       assert has_element?(page, "[data-key=mute][aria-label='Sound on']")
     end
 
+    test "failure: the page of a television says when Home Assistant cannot turn it on", %{
+      conn: conn,
+      test: test
+    } do
+      house = start_with_a_telly_by_hand(test)
+      page = open(conn, house, "/devices/home/the-shed/telly")
+      assert says(page, "#nothing") == [@by_hand]
+      TestHouse.telly(house, "on", @no_turn_on)
+      refute has_element?(page, "#nothing")
+    end
+
     test "success: a television with no hub has its keys while it is on", %{
       conn: conn,
       test: test
@@ -2742,6 +2757,77 @@ defmodule OracWeb.HouseLiveTest do
       refute_received {:action, _action}
     end
 
+    # Such a TV needs an automation of a person in Home Assistant.
+    test "failure: the card says when Home Assistant cannot turn on the TV of the room", %{
+      conn: conn,
+      test: test
+    } do
+      house = start_with_a_telly_by_hand(test)
+      page = conn |> last_used("home/the-shed") |> open(house, "/")
+      assert has_element?(page, "#away[role=alert]", @by_hand)
+      assert has_element?(page, tile("home/the-shed/watch-telly", ".dim .sr-only"), @by_hand)
+      TestHouse.telly(house, "on", @no_turn_on)
+      refute has_element?(page, "#away")
+    end
+
+    test "failure: while something else can start, that card comes after a push on the tile", %{
+      conn: conn,
+      test: test
+    } do
+      lamp = %{
+        "home/The Shed/lamp.device" => "type: light\nentity: light.shed_lamp",
+        "home/The Shed/activities/read.activity" => "start:\n  - lamp: On"
+      }
+
+      house = start_with_a_telly_by_hand(test, lamp)
+      TestHouse.switched(house, "light.shed_lamp", "off")
+      page = conn |> last_used("home/the-shed") |> open(house, "/")
+      refute has_element?(page, "#away")
+      push_tile(page, "home/the-shed/watch-telly")
+      assert_push_event(page, "card", %{id: card})
+      assert has_element?(page, ~s([id="#{card}"][hidden]), @by_hand)
+
+      rooms = open(conn, house, "/rooms")
+      push_tile(rooms, "home/the-shed/watch-telly")
+      assert_patched(rooms, "/")
+      assert room(rooms) == "The Shed"
+      assert_push_event(rooms, "card", %{id: ^card})
+      assert has_element?(rooms, ~s([id="#{card}"][hidden]), @by_hand)
+      refute_received {:action, _action}
+    end
+
+    # The Apple TV wakes, and the television does not come on with it.
+    @tag :capture_log
+    test "failure: that card comes too when the television stayed off after a push", %{
+      conn: conn,
+      test: test
+    } do
+      house = TestHouse.start(test, timing: [room_answer: 1])
+
+      telly = %{
+        "home/The Loft/telly.device" => "type: samsung-tv\nentity: media_player.loft_telly"
+      }
+
+      TestHouse.change_files(house, &Map.merge(&1, telly))
+      TestHouse.set_up_the_loft(house, "off")
+
+      TestHouse.report(
+        house,
+        {:state, "media_player.loft_telly", %{state: "off", attributes: @no_turn_on}}
+      )
+
+      page = conn |> last_used("home/the-loft") |> open(house, "/")
+      push_tile(page, "home/the-loft/watch-apple-tv")
+      TestHouse.set_up_the_loft(house, "idle")
+      assert_push_event(page, "card", %{id: card})
+      assert has_element?(page, ~s([id="#{card}"][hidden]), @by_hand)
+
+      cross =
+        tile("home/the-loft/watch-apple-tv", ~s([data-state=failed] [aria-label="#{@by_hand}"]))
+
+      assert has_element?(page, cross)
+    end
+
     test "failure: on a silent remote, a push on a tile or on a button points to what is away", %{
       conn: conn,
       test: test
@@ -2844,6 +2930,15 @@ defmodule OracWeb.HouseLiveTest do
 
   # What Home Assistant says about something that does not answer.
   defp silent(entity), do: {:state, entity, %{state: "unavailable", attributes: %{}}}
+
+  # The television of the Shed is off, and Home Assistant cannot turn it on.
+  defp start_with_a_telly_by_hand(test, files \\ %{}) do
+    house = TestHouse.start(test)
+    telly = %{"home/The Shed/telly.device" => "type: samsung-tv\nentity: media_player.shed_telly"}
+    TestHouse.change_files(house, &(&1 |> Map.merge(telly) |> Map.merge(files)))
+    TestHouse.telly(house, "off", @no_turn_on)
+    house
+  end
 
   defp room(page), do: text(page, "#room-name")
 

@@ -265,28 +265,49 @@ defmodule OracWeb.Tiles do
   def state(%Tile{state: :on, room_off?: true}, %Room{remote: %Remote{}}), do: :off
   def state(%{state: state}, _room), do: state
 
+  @typedoc "Why the remote of a room does not work, as `away/2` gives it."
+  @type away :: {:no_answer, name :: String.t()} | {:cannot_turn_on, names :: [String.t(), ...]}
+
   @doc """
-  The name of what is away while the remote of this room does not work: the one thing that does not answer, or else the room.
+  What is away while the remote of this room does not work: the one thing that does not answer, or else the room.
   Where only a part of the room is away, it is the first thing that the activity needs. It is `nil` while the activity that
   runs answers. While none runs, it is `nil` when one of them can start. The whole house has no remote.
+
+  Some TVs and players can only be turned on by hand. When no activity can start for this reason, it is `:cannot_turn_on`, with
+  their names.
   """
-  @spec away([Room.t()], Room.t()) :: String.t() | nil
+  @spec away([Room.t()], Room.t()) :: away() | nil
   def away(_rooms, %Room{house?: true}), do: nil
 
-  def away(rooms, %Room{remote: remote, name: name} = room) do
+  def away(rooms, %Room{remote: remote} = room) do
     activities =
       for %__MODULE__{thing: %Tile{turns_off?: false} = tile} <- of_remote(rooms, room), do: tile
 
     needed = if remote, do: Enum.filter(activities, &(&1.id == remote.id)), else: activities
 
-    if needed != [] and not Enum.any?(needed, & &1.answering?) do
-      case not_answering(room, needed) do
-        [one] -> one
-        [first | _more] when remote != nil and room.answering? -> first
-        _none_or_more -> name
-      end
+    cond do
+      needed == [] or Enum.any?(needed, & &1.answering?) -> nil
+      Enum.all?(needed, &(&1.cannot_turn_on != [])) -> {:cannot_turn_on, all_off(needed)}
+      true -> {:no_answer, one_name(room, not_answering(room, needed))}
     end
   end
+
+  defp all_off(activities), do: activities |> Enum.flat_map(& &1.cannot_turn_on) |> Enum.uniq()
+
+  @doc """
+  The activities on the remote of this room that have not started after a push, because Home Assistant cannot turn on what they need.
+  Eg the Apple TV is awake, and its TV stays off.
+  """
+  @spec stayed_off([Room.t()], Room.t()) :: [place()]
+  def stayed_off(rooms, room) do
+    for %__MODULE__{state: :failed, thing: %Tile{cannot_turn_on: [_ | _]}, of: of} <-
+          of_remote(rooms, room),
+        do: of
+  end
+
+  defp one_name(_room, [one]), do: one
+  defp one_name(%Room{remote: %Remote{}, answering?: true}, [first | _more]), do: first
+  defp one_name(%Room{name: name}, _none_or_more), do: name
 
   # When nothing that plays in the room answers, its activities name only the room.
   defp not_answering(%Room{answering?: false, devices: devices}, _activities) do
@@ -307,6 +328,8 @@ defmodule OracWeb.Tiles do
   - `{:name, of}`: nobody has named this thing, so the page asks what it is.
   - `{:go_to, room}`: the activity can do nothing now. The remote of its room says what is away.
   - `:point`: this remote is on the page already, and the page points to what it says.
+  - `{:by_hand, room, of}`: a person has to turn something on by hand first. Another activity of the room can start, so the
+    remote has a card for this one (`card_id/1`).
   - `:nothing`: the tile says already that the thing does not answer.
   """
   @type push ::
@@ -314,6 +337,7 @@ defmodule OracWeb.Tiles do
           | {:look, Device.t()}
           | {:push | :name, of :: place()}
           | {:go_to, Room.t()}
+          | {:by_hand, Room.t(), of :: place()}
           | :point
           | :nothing
 
@@ -327,7 +351,7 @@ defmodule OracWeb.Tiles do
     case at(rooms, place) do
       %__MODULE__{path: path} when path != nil -> {:open, path}
       %__MODULE__{thing: %Device{push: :looks} = camera} -> {:look, camera}
-      %__MODULE__{state: :no_answer, thing: %Tile{}, of: of} -> silent_push(rooms, of, remote)
+      %__MODULE__{state: :no_answer, thing: %Tile{}} = tile -> silent_push(rooms, tile, remote)
       %__MODULE__{state: :no_answer} -> :nothing
       %__MODULE__{thing: %Device{push: :names}, of: of} -> {:name, of}
       %__MODULE__{of: of} -> {:push, of}
@@ -335,10 +359,11 @@ defmodule OracWeb.Tiles do
     end
   end
 
-  defp silent_push(rooms, {room_id, _id} = of, remote) do
+  defp silent_push(rooms, %__MODULE__{thing: tile, of: {room_id, _id} = of}, remote) do
     room = Enum.find(rooms, &(&1.id == room_id))
 
     cond do
+      away(rooms, room) == nil and tile.cannot_turn_on != [] -> {:by_hand, room, of}
       away(rooms, room) == nil -> {:push, of}
       room_id == remote -> :point
       true -> {:go_to, room}
@@ -352,6 +377,10 @@ defmodule OracWeb.Tiles do
   @doc "The id of the tile on a page."
   @spec dom_id(place()) :: String.t()
   def dom_id({room_id, id}), do: "tile-#{room_id}-#{id}"
+
+  @doc "The id of the card on a remote that says why this activity cannot start."
+  @spec card_id(of :: place()) :: String.t()
+  def card_id(of), do: "card-#{dom_id(of)}"
 
   # Nearly each thing is in the room of the panel that has it, so the look begins there. A page looks for all its tiles after each
   # change, and a house can have some hundred devices.

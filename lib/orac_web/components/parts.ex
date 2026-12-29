@@ -137,6 +137,10 @@ defmodule OracWeb.Parts do
   attr :state, :atom, default: :off, doc: "as in `Orac.House.Device`"
   attr :says, :string, default: nil, doc: "below the name, in the place of its mark"
 
+  attr :why, :string,
+    default: nil,
+    doc: "for a screen reader: why it cannot start or did not work, if Orac knows it"
+
   attr :opens, :atom,
     default: nil,
     doc: "what a push opens, if a picture at the right says so: a `:page` or a `:camera`"
@@ -162,6 +166,7 @@ defmodule OracWeb.Parts do
         tile={if @opens, do: :arrow, else: :name}
         mark={if !@says and @state != :off, do: @state}
         on={if @shines?, do: "On", else: "Now"}
+        why={@why}
       />
       <span :if={@says} class="says">{@says}</span>
       <.opens :if={@opens} what={@opens} />
@@ -198,6 +203,8 @@ defmodule OracWeb.Parts do
     default: "On",
     doc: "what a screen reader says for the mark of `:on`. Beside `Off`, the word `On` is wrong"
 
+  attr :why, :string, default: nil, doc: "as for `tile/1`"
+
   def tile_name(assigns) do
     assigns = assign(assigns, :fit, Fit.name(assigns.name, assigns.tile))
 
@@ -207,7 +214,7 @@ defmodule OracWeb.Parts do
       style={@fit && "--two: #{@fit.two}; --three: #{@fit.three}"}
     >
       <span>
-        <span :if={@mark} class="tile-mark"><.mark state={@mark} on={@on} /></span>
+        <span :if={@mark} class="tile-mark"><.mark state={@mark} on={@on} why={@why} /></span>
         {@name}
       </span>
     </span>
@@ -316,6 +323,7 @@ defmodule OracWeb.Parts do
   # The mark says what the colour says, for a person who cannot tell the colours apart.
   attr :state, :atom, required: true
   attr :on, :string, default: "On"
+  attr :why, :string, default: nil
 
   defp mark(%{state: :on} = assigns) do
     ~H"""
@@ -331,13 +339,17 @@ defmodule OracWeb.Parts do
 
   defp mark(%{state: :no_answer} = assigns) do
     ~H"""
-    <span class="sr-only">Not answering</span>
+    <span class="sr-only">{@why || "Not answering"}</span>
     """
   end
 
   defp mark(%{state: :failed} = assigns) do
     ~H"""
-    <span role="img" aria-label="Did not work" class="block rounded-md bg-red text-paper">
+    <span
+      role="img"
+      aria-label={@why || "Did not work"}
+      class="block rounded-md bg-red text-paper"
+    >
       <.icon name="cross" stroke={3.4} class="h-(--picture)" />
     </span>
     """

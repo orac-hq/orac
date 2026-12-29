@@ -81,13 +81,14 @@ On the page of one device, `ink` and `brick` change places. So a person sees at 
 
 ## The states
 
-| State                     | What a person sees                       |
-| ------------------------- | ---------------------------------------- |
-| Off                       | The colour of what it is                 |
-| On                        | Yellow, with a tick or a switch          |
-| It starts                 | A yellow light that goes on and off      |
-| It does not answer        | Dim, with `Not answering` below the name |
-| The last push did nothing | A cross on red                           |
+| State                            | What a person sees                       |
+| -------------------------------- | ---------------------------------------- |
+| Off                              | The colour of what it is                 |
+| On                               | Yellow, with a tick or a switch          |
+| It starts                        | A yellow light that goes on and off      |
+| It does not answer               | Dim, with `Not answering` below the name |
+| Home Assistant cannot turn it on | Dim, and a card on the remote says so    |
+| The last push did nothing        | A cross on red                           |
 
 ## The screens
 

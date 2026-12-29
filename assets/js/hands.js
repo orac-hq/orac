@@ -317,11 +317,12 @@ export default {
   },
 
   // The app shows a card too, eg when a device did not take a key (OracWeb.Screens.not_taken). By the time
-  // that it asks, the card can be gone.
+  // that it asks, the card can be gone. All cards have one place, so the new one takes the place of the last one.
   showCard(id) {
     const card = document.getElementById(id), up = "translateY(-0.5rem)"
     if (!card) return
 
+    this.hideCard()
     this.js().removeAttribute(card, "hidden")
     card.querySelector("span, svg")?.animate({transform: ["none", up, "none", up, "none"]}, 500)
     clearTimeout(this.card)

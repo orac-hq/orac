@@ -186,7 +186,7 @@ defmodule OracWeb.HouseLive do
 
     case word do
       :ok -> {:noreply, push_event(socket, "typed", %{})}
-      :failed -> {:noreply, push_event(socket, "card", %{id: "text-not-taken"})}
+      :failed -> {:noreply, show_card(socket, "text-not-taken")}
     end
   end
 
@@ -305,7 +305,7 @@ defmodule OracWeb.HouseLive do
         {:noreply,
          socket
          |> assign(sent: sent)
-         |> push_event("card", %{id: "text-not-taken"})
+         |> show_card("text-not-taken")
          |> log_refusal("a text", reason)}
     end
   end
@@ -747,9 +747,22 @@ defmodule OracWeb.HouseLive do
     |> assign(moving: if(find_room(rooms, moving), do: moving))
     |> keep_list()
     |> update(:question, &Question.keep(&1, rooms))
+    |> say_why(socket.assigns.rooms)
     |> leave(here.id)
     |> SettingUp.look()
   end
+
+  # An activity on this remote has just got its cross, because its TV stayed off.
+  defp say_why(%{assigns: %{page: :home, rooms: rooms, room: room}} = socket, before) do
+    with [_ | _] = all <- Tiles.stayed_off(rooms, room),
+         [of | _] <- all -- Tiles.stayed_off(before, room) do
+      show_card(socket, Tiles.card_id(of))
+    else
+      [] -> socket
+    end
+  end
+
+  defp say_why(socket, _before), do: socket
 
   # While Home Assistant is away, everything is silent, and the page shows no tile. So this is the first moment that says which
   # things do not answer.
@@ -1021,6 +1034,7 @@ defmodule OracWeb.HouseLive do
       {:push, of} -> do_push(socket, place, of)
       {:name, of} -> ask_about(socket, place, of)
       {:go_to, silent} -> open_room(socket, silent)
+      {:by_hand, room, of} -> socket |> open_remote(room, place) |> show_card(Tiles.card_id(of))
       :point -> socket |> assign(ring: place) |> point()
       :nothing -> assign(socket, ring: place)
     end
@@ -1035,6 +1049,13 @@ defmodule OracWeb.HouseLive do
 
   # The page then says why that does nothing, if it has a card for it (assets/js/hands.js).
   defp point(socket), do: push_event(socket, "point", %{})
+  defp show_card(socket, id), do: push_event(socket, "card", %{id: id})
+
+  # When this remote is on the page already, only the ring goes to the tile.
+  defp open_remote(%{assigns: %{page: :home, room: %{id: id}}} = socket, %Room{id: id}, place),
+    do: assign(socket, ring: place)
+
+  defp open_remote(socket, room, _place), do: open_room(socket, room)
 
   defp do_push(socket, place, {room_id, id} = of, push \\ &House.push/3) do
     house = socket.assigns.house
@@ -1102,7 +1123,7 @@ defmodule OracWeb.HouseLive do
 
       socket
       |> assign(not_taken: %{device: name, at: now, again?: again?})
-      |> push_event("card", %{id: "not-taken"})
+      |> show_card("not-taken")
     else
       socket
     end

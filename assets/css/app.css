@@ -653,15 +653,15 @@ body {
   }
 
   /* It covers the first row of keys, and its dark edge covers the gap below that row. The other keys show,
-     and each key keeps its place. */
+     and each key keeps its place. A long sentence makes it higher. */
   .card {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 0.75rem;
-    height: var(--row);
+    min-height: var(--row);
     border-radius: 0.875rem;
-    padding-inline: 0.75rem;
+    padding: 0.25rem 0.75rem;
     background: var(--color-paper);
     color: var(--color-ink);
     box-shadow: 0 0 0 var(--gap) var(--ground);
@@ -673,7 +673,7 @@ body {
   /* It leaves room for the ring round a tile. */
   @media (width >= 600px) {
     .card {
-      height: calc(var(--row) - var(--gap));
+      min-height: calc(var(--row) - var(--gap));
       margin-top: var(--gap);
     }
   }
@@ -3223,7 +3223,6 @@ body {
       --gap: 0.5rem;
       position: absolute;
       inset: auto 0 0;
-      height: auto;
       min-height: 3.75rem;
       margin: 0;
       padding-block: 0.625rem;
