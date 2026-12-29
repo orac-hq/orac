@@ -10,6 +10,7 @@ The person who looks after Orac plans the work with [Intent](https://github.com/
 
 - Use the made-up house: `mix phx.server`. It controls no real device.
 - Run `mix precommit` before each commit.
+- Use these two commands, although `.claude/AGENTS.md` names `bin/devbin` for each build and each test. `mix precommit` also writes the tables of `docs/files.md`, and `bin/devbin test` does not.
 - Leave the push and the pull request to the person, unless the person asks you for them.
 
 ## Never
