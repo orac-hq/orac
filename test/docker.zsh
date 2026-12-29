@@ -40,7 +40,9 @@ start() {
   $compose logs
   return 1
 }
-says() { repeat 10; do if $compose logs 2>/dev/null | grep -q -- "$1"; then return; fi; sleep 1; done; return 1 }
+# In a pipe, grep would stop at its first find, and the program that writes the log would fail. With pipe_fail, that looks as if
+# the text was not there. So grep gets the whole log as a text.
+says() { repeat 10; do if grep -q -- "$1" <<<"$($compose logs 2>/dev/null)"; then return; fi; sleep 1; done; return 1 }
 setting() { $compose exec -T orac /opt/orac/bin/orac eval "{:ok, it} = Orac.Settings.read(\"$1\"); IO.write(it)" }
 signing_key() { $compose exec -T orac sha256sum /data/signing_key }
 
