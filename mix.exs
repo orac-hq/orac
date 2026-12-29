@@ -80,8 +80,11 @@ defmodule Orac.MixProject do
   end
 
   # The release has the work of others in it, and their licences ask for their names and their texts.
+  #
+  # GitHub's Dependabot reads this file as a text. It looks for each script that is named here with a plain path, and it looks in
+  # the wrong folder when the folder of this file stands behind that path. So the path is joined first.
   defp name_others(release) do
-    Code.require_file("packaging/third_party.exs", __DIR__)
+    Code.require_file(Path.join(__DIR__, "packaging/third_party.exs"))
     File.write!(Path.join(release.path, "THIRD-PARTY.md"), ThirdParty.text(release))
     release
   end
