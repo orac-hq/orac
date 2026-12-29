@@ -1,7 +1,7 @@
 # Orac
 
-Orac is one remote control for the whole house. One push on `Watch TV` turns on everything that it needs.
+Orac is one remote control for the whole house. One push on `Watch TV` turns on everything it needs.
 
-You open it in the sidebar, and on the phones and tablets at home. You can also tell Orac in your own words what you want, or ask it a question, eg about the weather or the news. The AI behind it is Claude, from Anthropic, and it needs a key of your own.
+Open it in the sidebar, or on the phones and tablets at home. You can also tell Orac what you want, or ask it a question, eg about the weather or the news. For this, it uses Claude, the AI from Anthropic, and you need your own key.
 
-Orac is a project of its own. Nobody from Home Assistant, from Anthropic, from a maker of your devices or from the series Blake's 7 made it or approved it.
+Orac is not made or approved by Home Assistant, Anthropic, the makers of your devices, or the makers of the TV series Blake's 7.

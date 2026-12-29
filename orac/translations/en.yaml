@@ -1,21 +1,21 @@
 configuration:
   claude_key:
     name: Key for Claude
-    description: Your own key from platform.claude.com. Orac needs it to do what somebody writes or says. Without it, everything else works.
+    description: Your own key from platform.claude.com. Orac needs it to do what you write or say. Without it, everything else works.
   claude_limit:
     name: Limit for Claude
-    description: The most that Claude may cost in one day, for the whole house, in US dollars. It counts the chat and the voice. With 0, Claude is off. Also set a limit for each month on platform.claude.com, because Orac does not know when Anthropic changes its prices.
+    description: The most that Claude can cost in one day, in US dollars, for the chat and the voice of the whole house. 0 turns Claude off. Set a limit for each month on platform.claude.com too.
   voice_model:
     name: Claude for the voice
-    description: Which Claude answers the voice assistant of Home Assistant. Both did nearly every command of our tests, and Sonnet costs about 15 times as much. The chat on the page stays as it is.
+    description: The model that answers the voice assistant of Home Assistant. In tests, both models did nearly every command. Sonnet costs about 15 times as much. The chat does not use this setting.
   voice_days:
     name: Days for the sound of the voice
-    description: Home Assistant keeps the sound of each sentence that it says. Each night, Orac lets it delete what nobody has heard for so many days. The words that a person says are in the log of Whisper, and this number does not count for them.
+    description: Home Assistant keeps the sound of everything that it says. Each night, Orac lets it delete what was not played for this number of days. The words that you say are in the log of Whisper, and this setting does not delete them.
   detailed_log:
     name: Detailed log
-    description: For the search after a fault. The log then also has each push and each command. It never has what a person types or says.
+    description: Use this to find a fault. The log then also has each push in your home. It never has the text that you type, or what you say.
   measure_voice:
     name: Measure spoken commands
-    description: For the search after a fault, when Orac ends a spoken command too early or too late. Home Assistant then ends each command, and the log gets how long it was, how long its longest pause was, and when Orac would have ended it. It never has a word of it.
+    description: Use this if you have chosen Orac under Speech-to-text, and it ends a spoken command too early or too late. Home Assistant then decides when your command is over. The log gets the length of the command, its longest pause, and when Orac would have ended it. It never has your words.
 network:
-  4650/tcp: Orac's page for the phones and the tablets at home, with no login. Open and close it in Orac, behind the cog on the page Rooms, because Orac finds a free number for it.
+  4650/tcp: Orac's page for phones and tablets at home, with no login. Leave this number as it is. Open and close the page in Orac, with the cog on the page Rooms.

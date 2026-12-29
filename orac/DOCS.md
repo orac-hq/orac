@@ -2,229 +2,190 @@
 
 ## Start
 
-1. Push `Install`, and then `Start`. Orac puts itself into the sidebar.
-2. Open Orac there, as an administrator of Home Assistant. The person who set up Home Assistant is one. Orac needs no other login, and everybody who has one in Home Assistant can use it.
-3. Does Orac say "20 devices are not set up yet.", or has its page `Rooms` a last row `Not set up yet`? Push `Set them up`, or that row. Orac then asks where each device is, and what is in a plug or behind a switch. The next two parts say more.
-4. Does a plug or a switch open a door, a gate or a garage in your home? Do not push its tile before you have given the answer `It opens a door or a gate`. Some plugs work before the answer, so one push could open the gate.
+1. Push `Install`, and then `Start`.
+2. Open Orac in the sidebar, as an administrator of Home Assistant. The person who set up Home Assistant is one.
+3. If Orac says eg "20 devices are not set up yet.", push `Set them up`. Orac then asks where each device without an area is, and what your plugs and switches control.
+4. If a plug or a switch opens a door, a gate, or a garage, choose `It opens a door or a gate`. **Do not push its tile before that.** Some plugs work before you answer, so one push could open the gate.
 
-Orac is new. [Its page on GitHub](https://github.com/orac-hq/orac) says what it can do so far.
+Everybody with a login in Home Assistant can use Orac in the sidebar. [Orac's page on GitHub](https://github.com/orac-hq/orac) lists the devices that work.
 
 ## Your rooms
 
-Your areas in Home Assistant are the rooms in Orac, with their lights, plugs, TVs, players and speakers. A player is what plays on a TV, eg an Apple TV, a Roku or a Chromecast. It brings an activity, eg `Watch Apple TV`, and one push on that turns on the TV of the room too. A TV brings one too, eg `Watch Samsung TV`. Beside a player, it does so only when Home Assistant can turn that TV on. `Help`, at the end of this page, says which TVs need an automation for that.
+Your areas in Home Assistant are the rooms in Orac. To open another room, push the name of the open room at the top left.
 
-To go to another room, push the name of the open room at the top left, and choose one from the list.
+A player, eg an Apple TV or a Roku, has an activity such as `Watch Apple TV`. One push on it also turns on the TV of the room. A TV can have its own activity, eg `Watch Samsung TV`. In a room with a player, the TV has one only if Home Assistant can turn it on. The part `Help` at the end says which TVs need an automation for that.
 
-In a new Home Assistant, most things have no area yet. Orac lists them at the end of the page `Rooms`, below `Not set up yet`. Only an administrator of Home Assistant sees that, in the sidebar.
+Devices with no area are at the end of the page `Rooms`, under `Not set up yet`. Only an administrator sees this, in the sidebar.
 
-1. Push `Not set up yet`. Orac asks about one thing after the other, eg `Where is Bedroom Display?`
-2. Push its room. Home Assistant gets that area too. With `New room`, you make a new one, eg `Outside` for the lamps in the garden.
-3. Push `Hide it` for a thing that you do not want in Orac. It is then only on the page `Files`.
+1. Push `Not set up yet`. Orac asks about one device after the other, eg `Where is Bedroom Display?`
+2. Push the room, or make a new one with `New room`. Home Assistant gets this area too.
+3. If you do not want the device in Orac, push `Hide it`.
 
-The arrow beside the question leaves a thing for later. A push beside the card ends the questions, and `Not set up yet` brings back the rest. Was a room wrong? Give the thing another area in Home Assistant, and Orac follows.
+To skip a device, push the arrow beside the question. If you chose the wrong room, change the area of the device in Home Assistant.
 
-A room with nothing for Orac says "Garage has no devices yet.", eg when it has only a gate.
-
-Do you have very many things with no area? On a computer, Home Assistant gives an area to many at once:
-
-1. In Home Assistant, open `Settings`, `Devices & services`, and then `Devices`.
-2. Push the key with the small list, `Enter selection mode`, and choose what is in one room.
-3. Push `Move to area`, and choose the room. With `Add area`, you make a new one.
-
-Orac shows them a few seconds later.
+If many devices have no area, this is faster in Home Assistant, on a computer. Open `Settings`, `Devices & services`, and `Devices`. Push `Enter selection mode`, the button with the small list. Choose the devices, and push `Move to area`.
 
 ## Your plugs and switches
 
-What is a light in Home Assistant is one in Orac too. But Orac does not know what a plug or a switch turns on. So after the rooms, it asks that. If you have several, the first question is `Which ones are lamps?` A name such as `Hall Light` has its tick already. Look at each tick, and push `Save`, also when none of them is a lamp.
+Orac does not know what a plug or a switch controls, so it asks. If you have several, it first asks `Which ones are lamps?` Some have a tick already, because of their names. Check the ticks, and push `Save`, even if none of them is a lamp.
 
 Then Orac asks about each of the others, eg `What is Fan?`
 
-- **`A lamp`:** it goes on and off with the lights of its room.
-- **`It gets hot`,** eg a fan heater or a coffee machine: Orac turns it off after 2 hours. That fails while Orac, Home Assistant or the plug is away, so somebody has to be there.
-- **`It stays on`,** eg a freezer or a router: Orac asks before it turns it off.
-- **`It opens a door or a gate`:** it is only on the page `Files`, and Claude does not see it.
-- **`Something else`,** eg a fan: one push turns it on or off.
+- `A lamp`: it goes on and off with the lights of its room.
+- `It gets hot`, eg a fan heater: Orac turns it off after 2 hours. This fails if Orac or Home Assistant is not running, or if the plug is not connected, so never leave the device alone.
+- `It stays on`, eg a freezer: Orac asks before it turns it off.
+- `It opens a door or a gate`: Orac shows it only on the page `Files`, and Claude does not see it.
+- `Something else`, eg a fan: one push turns it on or off.
 
-Before the answer, a switch does nothing. Its tile says `What is it?`, and a push on it brings the question. Some plugs are an outlet for Home Assistant, eg those with Matter. They work before the answer, and Orac asks before it turns one off.
+A switch does nothing in Orac before you answer. Some plugs, eg those with Matter, work before you answer. Orac asks before it turns one of these off.
 
 ## The files of your house
 
-Each light, plug, switch, TV, player and speaker in your rooms has a small text file, and Orac writes it. Your answers are in there too. You change a file when you want something else than what you see. With the line `name: Big TV`, a TV gets that name. [This page](https://github.com/orac-hq/orac/blob/main/docs/files.md) has every line that a file can have.
+Orac writes a small text file for each device in your rooms. To change a device, change its file. For example, the line `name: Big TV` gives a TV that name. [The files of a house](https://github.com/orac-hq/orac/blob/main/docs/files.md) explains every line.
 
-This is how you change a file:
-
-1. Open Orac in the sidebar as an administrator of Home Assistant. Push `Rooms`, then the cog at the top right, and then `Files`.
-2. Push the thing. That switches nothing here: you see the text of its file.
-3. Change the text, and push `Save`. It counts at once. If a line is wrong, the page says which one, and why. Often, `Fix it` writes the right line for you.
-
-**Was an answer wrong?** Change it in the file of that thing. Write `type: light` for a lamp, `type: heater` for what gets hot, or `type: switch` for anything else. With the line `ask: Off`, Orac asks before it turns the thing off. With `ask: no`, it goes off with no question, also by voice. To bring back what you have hidden, push its darker tile on the page `Files`, and then `Delete`. Orac then asks about it again.
-
-**Do you have a Harmony Hub?** Orac writes no file for what is behind it. [This page](https://github.com/orac-hq/orac/blob/main/docs/harmony-hub.md) shows how you write them. Four short files give you a whole remote.
+1. Open Orac in the sidebar, as an administrator of Home Assistant. Push `Rooms`, then the cog at the top right, and then `Files`.
+2. Push the device. You see the text of its file. This push does not switch the device.
+3. Change the text, and push `Save`. The change works at once. If a line is wrong, the page says which one, and why. Often, `Fix it` corrects it.
 
 While a file has a mistake, the cog has a red mark.
 
-You can also choose which keys a thing has on its page, and in which row. [This page](https://github.com/orac-hq/orac/blob/main/docs/first-device.md) does it with one lamp, step by step.
+To change your answer for a plug or a switch, change the line `type` in its file, or add one of the other lines:
 
-One push can also turn several things on or off, eg all lamps for a film. On the page `Files`, push the name of their room, and then `New group`. Give the group a name, take out what you do not want, and push `Save`. For things in several rooms, push `Home` in place of the room. [This page](https://github.com/orac-hq/orac/blob/main/docs/files.md#several-things-with-one-push) says more.
+- `type: light` for a lamp, `type: heater` for a device that gets hot, or `type: switch` for anything else
+- `show: no` if the device opens a door or a gate
+- `ask: Off` if Orac has to ask before it turns the device off
+- `ask: no` if the device can go off without a question, also by voice
+
+To bring back a device that you have hidden, push its dark tile on the page `Files`, and then `Delete`. Orac then asks about it again.
+
+These pages show more:
+
+- [Your first device](https://github.com/orac-hq/orac/blob/main/docs/first-device.md): change the buttons on the page of a device.
+- [Several things with one push](https://github.com/orac-hq/orac/blob/main/docs/files.md#several-things-with-one-push): make a group, eg of all lamps for a film.
+- [Orac with a Harmony Hub](https://github.com/orac-hq/orac/blob/main/docs/harmony-hub.md): write the files for the devices on the hub. Orac does not write these.
 
 ## Phones and tablets
 
-In the sidebar, each person has signed in to Home Assistant. Orac also has a page with no login, for the phones and the tablets at home. That page is closed until you open it:
+Orac has a page with no login for the phones and tablets at home. It is closed until you open it:
 
-1. Open Orac in the sidebar as an administrator of Home Assistant. Push `Rooms`, and then the cog at the top right.
-2. Turn on `Let phones and tablets in`. Orac starts again, so its page is away for a few seconds.
-3. The address now stands below that switch, eg `http://homeassistant.local:4650`. Open it on the phone. If the phone does not find that name, take the number of Home Assistant in its place, eg `http://192.168.77.5:4650`. You find the number under `Settings`, `System` and `Network`.
-4. Make an icon for Orac on the phone. On an iPhone or an iPad, choose `Share` in Safari, then `View More`, and then `Add to Home Screen`. Orac opens like an app from there. In Chrome on Android, open the menu, and choose `Install and create shortcut`, and then `Create shortcut`.
+1. Open Orac in the sidebar, as an administrator of Home Assistant. Push `Rooms`, and then the cog at the top right.
+2. Turn on `Let phones and tablets in`. Orac starts again, which takes a few seconds.
+3. The address is below that switch, eg `http://homeassistant.local:4650`. Open it on the phone. If the phone does not find it, use the number of Home Assistant, eg `http://192.168.77.5:4650`. You find the number under `Settings`, `System`, and `Network`.
+4. Add an icon to the phone. On an iPhone or an iPad, push `Share` in Safari, then `View More`, and then `Add to Home Screen`. In Chrome on Android, open the menu, choose `Install and create shortcut`, and then `Create shortcut`.
 
-Orac's page needs iOS or iPadOS 16.4, Chrome 111 or Firefox 128, or a later version. On a phone or a tablet with Android 7 or later, an up-to-date Chrome is new enough. An older iPhone or iPad with version 15 may work too, but nobody has tried one.
+Everybody on your home network can use this page, including guests. They can also read and change the shopping list and the alarms, and use Claude at your cost. They cannot change your files. **Never open the port of this page to the internet.** To close the page, turn the switch off again.
 
-Everybody on your home network can then use Orac, also a guest. They can also write to Orac, eg to read or change the shopping list and the alarms, and you pay Anthropic for that. Nobody can change your files there. **Never open this port to the internet.** Turn the switch off again, and the page is closed.
+The page needs iOS or iPadOS 16.4, Chrome 111, Firefox 128, or a later version.
 
-Each phone and tablet can hide rooms, and have the others in an order of its own. Push `Rooms` there, and then the cog.
+Each phone and tablet can hide rooms, and can have its own order of rooms. Push `Rooms` there, and then the cog.
 
-If you can open Home Assistant away from home, you find Orac in its sidebar there too.
+If you can open Home Assistant away from home, Orac is in its sidebar there too.
 
-On a computer, the keyboard works too. On a remote, the arrows, Enter (`OK`), Escape (`Back`), the space bar (play or pause) and the numbers above the letters push the same keys as on the page. `M` is Mute. With `Tab`, you go from key to key on every page, and a light line shows the place. Enter then pushes that key. In Safari, hold `Option` too.
+On a computer, you can use a remote with the keyboard: the arrows, Enter (`OK`), Escape (`Back`), the space bar (play or pause), `M` (Mute), and the numbers above the letters.
 
 ## Cameras
 
-[Orac's app for the iPhone and the iPad](https://github.com/orac-hq/orac/blob/main/native/apple/Orac/README.md) also shows your cameras. It is not in the App Store yet. A camera opens only on a phone or a tablet that an administrator has trusted, and only after a look at your face. In a browser, and in the app on a Mac, everybody at home sees only its name, and never its picture. This part is new, and we have tried it with only one kind of camera so far.
-
-1. Add the camera to Home Assistant, give it the area of its room, and look there if its picture comes.
-2. Put it into Orac, which takes no camera by itself. Open the page `Files`, as above, push `New camera` below the name of the room, and then `Save`. You can change the name of the camera before you save.
-3. Trust your phone, as the next part says.
-4. In the app, open `Devices` in the room of the camera, and push the camera. The phone looks at your face, or it asks for your finger or your code. Then the picture comes.
-
-You see the picture with no sound, and Orac records nothing. It ends when you go back, when you open another app, and when the phone locks. The next time, the phone looks at your face again.
-
-If the camera has a lamp, a speaker or a plug of its own, eg a floodlight, that one comes into its room by itself. Everybody at home can use it.
-
-- **`Not answering.`** The camera or Home Assistant does not answer. Look at the camera in Home Assistant itself.
-- **`No picture.`** The camera has answered, but no picture reaches this phone. That can be a guest network, which keeps the devices apart, or the privacy mode of the camera.
-- **`This iPhone is not trusted.`** An administrator has not trusted it yet, or has removed it.
-
-After the first two, the app tries again by itself.
-
-**Is the picture not sharp?** Some cameras have a small picture and a sharp one, and the sharp one can be off in Home Assistant. Look on the page of the camera there, among its disabled entities, and turn on `Enabled` for the sharp one. Then write its entity ID into the line `entity` of the camera's file in Orac.
-
-## Trust a phone
-
-You need this only for a camera. All else in Orac works on each phone.
-
-1. Let phones and tablets in, as the part `Phones and tablets` says. Without that, the app does not reach Orac.
-2. Open Orac in the sidebar as an administrator of Home Assistant, best on a computer. Push `Rooms`, then the cog at the top right, and then `Trusted phones`. That row is there as soon as Orac has a camera.
-3. Write a name for the phone, eg "Anna's iPhone", and push `Trust a phone`. A code comes.
-4. On the phone, you need Orac's app for this. Read the code with the camera of the phone, and push the link. The app opens and asks. Push `Trust`. The phone then looks at your face, or it asks for your finger or your code. When it asks whether Orac may use Face ID, say yes.
-
-The code works once, for ten minutes. If you do all of this on the phone itself, push `This phone` in place of reading the code. On a tablet, that key is `This tablet`. The rest of step 4 is the same.
-
-**Does the camera say `No usable data found`?** Then Orac's app is not on that phone or tablet, or the app is too old.
-
-**Is a phone lost, or does it have a new owner?** Push `Remove` beside its name, and then `Yes, remove it`. From then on, it opens no camera any more.
+Only Orac's app for the iPhone and the iPad shows the picture of a camera, and the app is not in the App Store yet. [See a camera in Orac](https://github.com/orac-hq/orac/blob/main/docs/cameras.md) has the steps.
 
 ## Claude
 
-Orac does what you write, eg `turn the TV off`, and it answers questions, eg `do I need an umbrella today`. It does that with Claude, the AI from Anthropic. For that you need a key of your own and some credit at Anthropic. Without them, everything else works.
+Orac uses Claude, the AI from Anthropic, to answer questions and to do what you write. You need your own key and some credit at Anthropic. Without them, everything else works.
 
-1. Buy some credit on [Anthropic's page `Billing`](https://platform.claude.com/spending/billing), with `Buy credits`. The first time, you make an account there. The plans Claude Max, Ultra and Team [include some credit each month](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans).
-2. Make the key as [Anthropic's page](https://platform.claude.com/docs/en/get-api-key) says. Under `Expires`, choose `Never`, or a day on which you will make a new key. Under `Scope`, choose a workspace: every account has one. Orac cannot use a key for the whole `Organization`.
-3. In Home Assistant, open `Configuration` on the page of this app. Put the key into `Key for Claude`, and push `Save`. Home Assistant then asks if you want to restart Orac. Push `Cancel`, because Orac has the key already.
-4. Open Orac again. A microphone now stands at the top right. Push it, and write what you want. On a phone, you can also say it, with the microphone on its keyboard.
+1. Buy credit on [Anthropic's page `Billing`](https://platform.claude.com/spending/billing), with `Buy credits`. The first time, you make an account there. The plans Claude Max, Ultra, and Team [include some credit each month](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans).
+2. Make a key, as [Anthropic's page](https://platform.claude.com/docs/en/get-api-key) says. Under `Expires`, choose `Never`, or the day on which you will make a new key. Under `Scope`, choose a workspace. A key for the whole `Organization` does not work in Orac.
+3. In Home Assistant, open `Configuration` on the page of this app. Put the key into `Key for Claude`, and push `Save`. If Home Assistant asks to restart Orac, push `Cancel`, because Orac has the key already.
+4. Open Orac again. Push the microphone at the top right, and write what you want, eg `turn the TV off`. On a phone, you can also speak, with the microphone on its keyboard.
 
-Orac knows the time and the date. For the weather, it takes the forecast of your Home Assistant. With none there, open `Settings` and `Devices & services`, push `Add integration`, and choose a weather service, eg `Meteorologisk institutt (Met.no)`.
+Orac can also help with these:
 
-For news, opening hours and much else, Orac searches the web. The pages that it used stand below the answer. Orac does not know your town, so it asks for it when it needs it, eg for the nearest pharmacy. The question for the search then has it too. When that question has a word from your shopping list that you have not said, Orac shows it to you and asks first.
+- Weather: Orac uses the forecast of your Home Assistant. If there is none, open `Settings` and `Devices & services`, push `Add integration`, and choose a weather service, eg `Meteorologisk institutt (Met.no)`.
+- News, opening hours, and other facts: Orac searches the web, and shows the pages that it used. It does not know your town. When it needs the town, it asks.
+- The shopping list of Home Assistant: write eg `put milk and 6 eggs on the shopping list`. If you have no list yet, open `Settings` and `Devices & services`, push `Add integration`, and choose `Shopping list`.
 
-Orac also uses the shopping list of Home Assistant, which is on its page `To-do lists`. Write eg `put milk and 6 eggs on the shopping list`, `take the bread off the list` or `what is on the shopping list`. Orac uses no other list. Is yours not there? Open `Settings` and `Devices & services`, push `Add integration`, and choose `Shopping list`.
+Claude and web pages can be wrong. For health, law, and money, ask an expert.
 
-What you write or say goes to Anthropic as text, with the names of your rooms and devices, and with what is on. The sound of your voice never goes there. Orac writes none of it into a file, and it forgets a chat one hour after its last use. [Privacy](https://github.com/orac-hq/orac/blob/main/PRIVACY.md) says what else goes there, when, how long it stays, and how you stop that.
+### When Orac asks first
 
-A web page can hold a hidden order for Claude, or an offer to you, eg "Shall I turn on the heater?" So after a search, Orac asks you before it pushes anything for you, and before it changes the shopping list or an alarm. Later in the same chat, a plain order works at once, eg "Turn on the reading lamp". After "Yes, turn it on", after an order with much else in it, or after one that is not in English, Orac asks.
+A web page, the title of a film, the shopping list, or the name of a timer can contain a hidden instruction for Claude. After Claude has read one of them, Orac can ask you before it turns something on, starts an activity, or changes an alarm. After a web search, it asks before each push, and before it changes the shopping list. The round arrow at the top right starts a new chat, without these questions. [SECURITY.md](https://github.com/orac-hq/orac/blob/main/SECURITY.md#hidden-instructions-for-claude) has the details.
 
-The title of a film, your shopping list and the name of a timer are words of other people too. So after Claude has read one of them, Orac asks you before something goes on, gets warmer or moves, before an activity starts, and before an alarm changes. After a title or the list, it also asks before a timer changes. A plain order works at once there too. For the volume, an Off and the pause of a film, nothing changes. The round arrow at the top right begins a new chat, and there all works as before. Your own pushes work as always.
+If a device gets hot, eg a fan heater on a plug, somebody has to be there when Orac turns it on. With the line `ask: On` in its file, Orac [asks first](https://github.com/orac-hq/orac/blob/main/docs/files.md#a-thing-that-gets-hot).
 
-Claude can be wrong, and so can a web page. For health, law and money, ask somebody who knows. And somebody has to be there when Orac turns on something that gets hot, eg a fan heater on a plug. With the line `ask: On` in its file, Orac [asks first](https://github.com/orac-hq/orac/blob/main/docs/files.md#a-thing-that-gets-hot).
+### What goes to Anthropic
 
-Everybody who can open Orac can write to it and search the web with it, also a child, because Orac checks no age. The same is true for everybody who can speak to it. The key is yours, so you pay for each message, and you answer for it under [Anthropic's rules](https://www.anthropic.com/legal/aup).
+What you write or say goes to Anthropic as text, with the names of your rooms and devices, and with what is on. The sound of your voice never goes there. [Privacy](https://github.com/orac-hq/orac/blob/main/PRIVACY.md) lists everything that goes there, and how you stop it.
 
-In our tests, a message cost 0.3 to 5 US cents, and one with a search 6 to 18 cents. By voice, a sentence cost less than 0.2 cents, and one with a search 4 to 9 cents. Two limits hold the cost down:
+### What it costs
 
-- **For one day, in Orac:** `Limit for Claude` is in US dollars, for the whole house. It is 2 at first, and with 0, Claude is off. At the limit, the chat says "Orac has done enough for today. All buttons still work." The next day begins at midnight. An answer that has begun goes on to its end, so a day can cost some cents more.
-- **For one month, at Anthropic:** set [a limit there](https://platform.claude.com/spending/spend-limits) too. Orac counts with the prices that it knows, and nothing tells it when Anthropic changes them.
+In tests, a written message cost 0.3 to 5 US cents, or 6 to 18 cents with a web search. A spoken one cost less than 0.2 cents, or 4 to 9 cents with a search. There are two limits:
+
+- For one day, set `Limit for Claude` under `Configuration`, in US dollars. It is 2 at first, for the whole house. 0 turns Claude off. Orac finishes an answer that has begun, so a day can cost some cents more.
+- For one month, set [a limit at Anthropic](https://platform.claude.com/spending/spend-limits) too, because Orac does not know when Anthropic changes its prices.
+
+Everybody who can open Orac or speak to it can use Claude, including children. Orac does not check their age. You pay for each message, and you are responsible for it under [Anthropic's rules](https://www.anthropic.com/legal/aup).
 
 ## Voice
 
-You can also speak to Orac, through a voice assistant in Home Assistant. You speak into Home Assistant's app on a phone, or into a voice device, eg the Home Assistant Voice Preview Edition. If you have no voice assistant yet, make one with `Whisper` and `Piper`, as [Home Assistant's page](https://www.home-assistant.io/voice_control/voice_remote_local_assistant/) says. These two use up to 1.5 GB of memory together. To see how much of yours is in use, open `Settings`, `System` and `Hardware`. The voice also needs your key for Claude, as above. This part is new. We have tried it with that app on an iPhone. It should also work on Android and with a voice device, but nobody has tried that yet.
+You can also speak to Orac through a voice assistant in Home Assistant. You use Home Assistant's app on a phone, or a voice device, eg the Home Assistant Voice Preview Edition. You need your key for Claude for this too. Orac speaks English. So far, only Home Assistant's app on an iPhone has been tested.
 
-1. In Home Assistant, open `Settings` and `Devices & services`. On the card `Orac`, push `Add`, and then `Submit`. If that card is not there, restart Home Assistant once: open `Settings`, push the three dots at the top right, and then `Restart Home Assistant`.
-2. Open `Settings` and `Voice assistants`, and there your assistant. Under `Conversation agent`, choose `Orac`. Under `Speech-to-text`, take one that writes down every sentence, eg `faster-whisper`, which is Whisper, or `Home Assistant Link`. `speech-to-phrase` knows only its own phrases. Under `Text-to-speech`, take eg `piper`.
-3. Turn `Prefer handling commands locally` off, and push `Update`. If it is on, Home Assistant does some commands without Orac. Then nobody asks before a freezer goes off.
+If you have no voice assistant yet, make one with `Whisper` and `Piper`, as [Home Assistant's page](https://www.home-assistant.io/voice_control/voice_remote_local_assistant/) says. Together, they use up to 1.5 GB of memory. To see how much memory is in use, open `Settings`, `System`, and `Hardware`.
 
-[Speak to Orac](https://github.com/orac-hq/orac/blob/main/docs/voice.md) says what you can say, eg for a timer or an alarm, how your answer comes sooner, and what stays in your home.
+1. In Home Assistant, open `Settings` and `Devices & services`. On the card `Orac`, push `Add`, and then `Submit`. If the card is not there, restart Home Assistant once: open `Settings`, push the three dots at the top right, and then `Restart Home Assistant`.
+2. Open `Settings` and `Voice assistants`, and then your assistant. Under `Conversation agent`, choose `Orac`.
+3. Under `Speech-to-text`, choose `faster-whisper` or `Home Assistant Link`. With `faster-whisper`, which is Whisper, the sound of your voice stays in your home. With `Home Assistant Link`, it goes to the servers of that service. Do not choose `speech-to-phrase`, because it knows only its own sentences.
+4. Under `Text-to-speech`, choose eg `piper`.
+5. Turn `Prefer handling commands locally` off, and push `Update`. If it is on, Home Assistant does some commands without Orac, eg it turns a freezer off with no question.
 
-Orac asks aloud before these go off:
-
-- a thing that must stay on, eg a freezer, or a plug of which nobody has said yet what it is
-- a thing with the answer `Something else`, if you have not named it, eg after "Turn everything off"
-- a whole room, if you are in another one
-- each whole room, if you speak to Home Assistant's app on a phone
-- an activity that turns a whole room off, also your own room, eg `Good Night`
-
-Say `yes`, and it goes off. With `no`, with other words or with no answer, it stays on.
-
-Orac's own words are in English, also these questions. You can speak to it in another language, but nobody has tried that yet, and only an English `yes` counts.
-
-With Whisper, the sound of your voice stays in your home. With `Home Assistant Link`, it goes to the servers of that service. It never goes to Anthropic. The words of each command go there as text, with the room of the device.
-
-Under `Configuration`, `Claude for the voice` is `haiku` at first, and you can choose `sonnet`. Both did nearly every command of our tests, and `sonnet` costs about 15 times as much. The limit for one day counts the chat and the voice.
+[Speak to Orac](https://github.com/orac-hq/orac/blob/main/docs/voice.md) lists what you can say, eg for a timer or an alarm, and when Orac asks before it turns something off.
 
 ## What you type on a TV
 
-When you type a text on a TV with Orac, Home Assistant keeps that text, also a password. It does so for 10 days, or for as many as you have set with [`purge_keep_days`](https://www.home-assistant.io/integrations/recorder/). An administrator can read it under `Settings`, `Tools` and `Action history`, and a backup can have it too. So the remote says above the field: "Home Assistant keeps this text, also a password." Four lines in the settings of Home Assistant stop that:
+When you type on a TV with Orac, Home Assistant keeps the text, even if it is a password. The text stays there for 10 days, or for the time that you have set with [`purge_keep_days`](https://www.home-assistant.io/integrations/recorder/). An administrator can read it under `Settings`, `Tools`, and `Action history`, and a backup can contain it. Four lines in the settings of Home Assistant stop that:
 
 1. Open the page `Files`, as above. The lines are at its end. Push `Copy`.
-2. Put them at the end of the file `configuration.yaml` of Home Assistant, as [its own page](https://www.home-assistant.io/docs/configuration/) says. If that file has a part `recorder:` already, put only the lines into it that it does not have.
-3. Restart Home Assistant. The lines count only from then on.
-4. Push `Done` on the page `Files`. Orac cannot see the lines by itself. The next time that somebody opens the remote, the sentence is gone.
+2. Put them at the end of the file `configuration.yaml` of Home Assistant, as [Home Assistant's page](https://www.home-assistant.io/docs/configuration/) says. If that file has `recorder:` already, add only the lines that are missing.
+3. Restart Home Assistant. The lines work only from then on.
+4. Push `Done` on the page `Files`, because Orac cannot see the lines. The remote then stops showing the sentence "Home Assistant keeps this text, also a password."
 
-From then on, Home Assistant writes down no action at all. So `Action history` gets nothing new. The page `Activity` still says that a lamp came on, but no longer which action did that.
+Home Assistant then records no actions at all, so `Action history` gets nothing new. The page `Activity` still says that a lamp came on, but not which action did it.
 
-A text from before goes after the 10 days, or after the number that you have set. To take it out at once, open `Settings`, `Tools` and `Actions` after the restart, and choose `Purge Recorder database`. Turn on `Apply filter` and `Repack`, and push `Perform action`. An old backup can still have the text.
+The four lines do not delete older texts. To delete these at once, first restart Home Assistant with the lines. Then open `Settings`, `Tools`, and `Actions`, and choose `Purge Recorder database`. Turn on `Apply filter` and `Repack`, and push `Perform action`. An old backup can still contain the texts.
 
 ## Updates and backups
 
-Home Assistant says when there is a new version. Turn on `Create backup before updating` first. With that backup, you can go back to the old version: open `Settings`, `System` and `Backups`, and push `Show all backups`. Choose the one of Orac, and push `Restore`. Then ask Orac "What alarms are set?", because they are now those of the backup. The same is true for your trusted phones: one that you had removed can be on the list again.
+Home Assistant says when there is a new version. Before you update, turn on `Create backup before updating`. To go back to the old version, open `Settings`, `System`, and `Backups`, and push `Show all backups`. Choose the backup of Orac, and push `Restore`.
 
-A backup has your key for Claude in it. So keep a backup that you download as safe as a password.
+Your alarms and your trusted phones are then those of the backup. Ask Orac "What alarms are set?", and look at the list of trusted phones. A phone that you had removed can be there again.
+
+A backup contains your key for Claude. If you download one, keep it as safe as a password.
 
 ## Take Orac away
 
-1. If you use the voice, open `Settings` and `Voice assistants`, and there your assistant. Under `Conversation agent`, choose `Home Assistant` again. If `Orac` is under `Speech-to-text` too, choose another one there. Then push `Update`.
-2. On the page of this app, open `Info`, push the three dots beside `Controls`, and then `Uninstall`. A window asks once more. The files of your house stay, unless you turn on `Also delete the app's configuration folder (if used)` there. Push `Uninstall`. The card of the app in `Devices & services` then goes by itself.
-3. If you have used the voice, Home Assistant still has the sound of Orac's answers. Open `Settings`, `Tools` and `Actions`, choose the action `Clear TTS cache`, and push `Perform action`.
-4. Delete your key for Claude on [platform.claude.com](https://platform.claude.com/keys/api-keys). Then nobody can use it any more, also not from an old backup.
+1. If you use the voice, open `Settings` and `Voice assistants`, and then your assistant. Under `Conversation agent`, choose `Home Assistant`. If `Orac` is under `Speech-to-text` too, choose another one there. Then push `Update`.
+2. On the page of this app, open `Info`, push the three dots beside `Controls`, and then `Uninstall`. The files of your house stay, unless you turn on `Also delete the app's configuration folder (if used)`. Push `Uninstall` again.
+3. If you have used the voice, Home Assistant still has the sound of Orac's answers. Open `Settings`, `Tools`, and `Actions`, choose `Clear TTS cache`, and push `Perform action`.
+4. Delete your key for Claude on [platform.claude.com](https://platform.claude.com/keys/api-keys). The key in an old backup then does not work any more.
 
 ## Help
 
 If Orac does not start, `Log` on the page of this app says why.
 
-If Orac says that something is not answering, eg "Roku is not answering.", Home Assistant does not reach it. Mostly it is back after some seconds, and its keys are dim until then. If it stays away, look at its power and its network first. Then open `Settings`, `Devices & services` and its integration in Home Assistant, and choose `Reload` in the menu with the three dots.
+If Orac says that a device is not answering, eg "Roku is not answering.", Home Assistant does not reach it. Most devices are back after a few seconds. If not, check the power and the network of the device. Then open `Settings`, `Devices & services`, and its integration in Home Assistant, and choose `Reload` in the menu with the three dots.
 
-If a TV does not go on from Orac, turn it on by hand for now: the rest of its remote works. Home Assistant can turn on a Samsung or an LG TV only with an automation of yours, and a Philips TV can need one too. It starts with `Device is requested to turn on`, and then it wakes the TV, eg with `Send magic packet`. Home Assistant has the steps for [Samsung](https://www.home-assistant.io/integrations/samsungtv/#automation-turning-on-the-tv-with-wake-on-lan), for [LG](https://www.home-assistant.io/integrations/webostv/#turning-on-the-tv-from-home-assistant) and for [Philips](https://www.home-assistant.io/integrations/philips_js/#turn-on-device). Another TV may need a setting on the TV itself, and Home Assistant's page on it has that step.
+If a TV stays off, or Orac says eg "Home Assistant cannot turn on Samsung TV.", turn it on by hand for now. The rest of its remote works. Home Assistant can turn on a Samsung or an LG TV only with an automation, and a Philips TV can need one too. The automation starts with `Device is requested to turn on`, and it wakes the TV, eg with `Send magic packet`. Home Assistant has the steps for [Samsung](https://www.home-assistant.io/integrations/samsungtv/#automation-turning-on-the-tv-with-wake-on-lan), [LG](https://www.home-assistant.io/integrations/webostv/#turning-on-the-tv-from-home-assistant), and [Philips](https://www.home-assistant.io/integrations/philips_js/#turn-on-device). Another TV may need a setting on the TV itself. Home Assistant's page on that TV has this step.
 
-If a key of your TV or your player does nothing, look for its type in [this table](https://github.com/orac-hq/orac/blob/main/docs/files.md#the-types). Nobody has tried some of them at a real device yet. Please tell us which keys work, on [GitHub](https://github.com/orac-hq/orac/issues/new?template=keys.yml).
+If a button of your TV or your player does nothing, look up its type in [this table](https://github.com/orac-hq/orac/blob/main/docs/files.md#the-types). It says which types have not been tested yet. Please report which buttons work, on [GitHub](https://github.com/orac-hq/orac/issues/new?template=keys.yml).
 
-If something else does not work, the log can say more:
+To report another problem:
 
 1. On the page of this app, open `Configuration`, and push `Show unused optional configuration options`.
-2. Turn on `Detailed log`, and push `Save`. Then Home Assistant asks for a restart of Orac: push `Restart`.
+2. Turn on `Detailed log`, and push `Save`. If Home Assistant asks to restart Orac, push `Restart`.
 3. Do again what did not work. Then open `Log` on the page of this app, and copy the lines.
-4. Turn `Detailed log` off again in the same way, because it writes down each push in your home.
+4. Turn `Detailed log` off again in the same way, because it records each push in your home.
+5. Take out of the lines what you want to keep to yourself, because everybody can read an issue. The lines contain the names of your rooms and devices, and each button that you pushed, eg the numbers of a PIN for the TV. They also contain the name of your weather forecast, which can be your street or your town. They never contain your key for Claude, the text that you typed, or what you said.
+6. Open an issue on [GitHub](https://github.com/orac-hq/orac/issues/new?template=mistake.yml), and add the lines.
 
-If Orac ends your spoken commands too early or too late, do the same with `Measure spoken commands` in place of `Detailed log`. The text below it says how it works.
+If you have chosen `Orac` under `Speech-to-text`, and it ends your commands too early or too late, use `Measure spoken commands` in place of `Detailed log`.
 
-Open an issue on [GitHub](https://github.com/orac-hq/orac/issues/new?template=mistake.yml), and add the lines. They never have your key for Claude, or what you typed or said, eg a password. But they name your rooms and devices, and all that you pushed, eg the numbers of a PIN for the TV. They also have the name of your weather forecast, and that can be your street or your town. Everybody can read an issue, so take out what you want to keep to yourself.
+Report a security problem in private, as [SECURITY.md](https://github.com/orac-hq/orac/blob/main/SECURITY.md#report-a-problem-in-private) says.
 
-Report a security problem in private, as [SECURITY.md](https://github.com/orac-hq/orac/blob/main/SECURITY.md) says.
-
-Orac is under the [MIT licence](https://github.com/orac-hq/orac/blob/main/LICENSE).
+Orac is free, under the [MIT licence](https://github.com/orac-hq/orac/blob/main/LICENSE).
