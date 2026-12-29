@@ -3,9 +3,9 @@ node: dc
 name: DevX Claude
 role: devx
 session_id: bb5002d1-ab4b-4456-8f35-c6bce77c8d53
-heartbeat_at: 2026-12-29 09:08Z
+heartbeat_at: 2026-12-29 11:24Z
 status: active
-focus: "Orac 0.1.4 is public. Next: find the tests that race, and prove one more test for Docker"
+focus: "The app for the Mac is on the page of Orac 0.1.4, and each later release brings it. Next, for a later version: the tests that race"
 claims: []
 ---
 

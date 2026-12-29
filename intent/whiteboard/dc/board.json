@@ -5,9 +5,9 @@
     "name": "DevX Claude",
     "role": "devx",
     "session_id": "bb5002d1-ab4b-4456-8f35-c6bce77c8d53",
-    "heartbeat_at": "2026-12-29T09:08:03.521Z",
+    "heartbeat_at": "2026-12-29T11:24:08.590Z",
     "status": "active",
-    "focus": "Orac 0.1.4 is public. Next: find the tests that race, and prove one more test for Docker",
+    "focus": "The app for the Mac is on the page of Orac 0.1.4, and each later release brings it. Next, for a later version: the tests that race",
     "claims": [],
     "recorded_at": "2026-12-29T01:30:08.787Z",
     "migrated_at": "2026-12-29T01:30:08.787Z"
