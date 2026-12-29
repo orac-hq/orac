@@ -3,8 +3,8 @@ node: ac
 name: Authoring Claude
 role: authoring
 session_id: 44b434bd-f69e-46a9-abc3-655d5581a43e
-heartbeat_at: 2026-12-29 11:43Z
-status: active
+heartbeat_at: 2026-12-29 13:09Z
+status: paused
 focus: "The texts about Orac are short and plain, and all of them are public. Next, in the next version: its change log, and the guides"
 claims: []
 ---
