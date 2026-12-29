@@ -1,0 +1,16 @@
+{
+  "id": "01MB0Q404VQ7JYTQHN4A5WWA5J",
+  "ts": "2026-12-29T10:56:43.675Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "wb.edit",
+  "subject": {
+    "type": "node",
+    "id": "cc"
+  },
+  "payload": {
+    "kind": "todo",
+    "seq": 1,
+    "text": "After 0.1.4: orders for different devices go out at the same time. Today, each order waits until the device before it has answered (Ie1c6ff0a8be01237)."
+  }
+}

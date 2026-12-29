@@ -5,7 +5,7 @@
     "name": "Control Claude",
     "role": "control",
     "session_id": "19d3fe87-3cdb-42c6-91d5-8402a19c4960",
-    "heartbeat_at": "2026-12-29T09:06:21.388Z",
+    "heartbeat_at": "2026-12-29T10:39:41.432Z",
     "status": "active",
     "focus": "Version 0.1.4 is out. Next: several orders in one message go out at the same time",
     "claims": [],
@@ -17,9 +17,10 @@
       "node": "cc",
       "kind": "todo",
       "seq": 1,
-      "text": "After 0.1.4: orders for different devices go out at the same time. Today, each order waits until the device before it has answered (I4353d8117d625f34).",
+      "text": "After 0.1.4: orders for different devices go out at the same time. Today, each order waits until the device before it has answered (Ie1c6ff0a8be01237).",
       "state": "live",
-      "recorded_at": "2026-12-29T05:05:14.931Z"
+      "recorded_at": "2026-12-29T05:05:14.931Z",
+      "edited_at": "2026-12-29T10:56:43.675Z"
     },
     {
       "node": "cc",
@@ -34,7 +35,8 @@
       "kind": "todo",
       "seq": 3,
       "text": "After 0.1.4: two commits with tests only come onto main. One has three more cases of what Claude says about an alarm, and the other one makes a test two seconds faster.",
-      "state": "live",
+      "state": "archived",
+      "archived_at": "2026-12-29T10:56:43.897Z",
       "recorded_at": "2026-12-29T05:05:14.963Z"
     }
   ],

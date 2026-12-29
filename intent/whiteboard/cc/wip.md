@@ -3,7 +3,7 @@ node: cc
 name: Control Claude
 role: control
 session_id: 19d3fe87-3cdb-42c6-91d5-8402a19c4960
-heartbeat_at: 2026-12-29 09:06Z
+heartbeat_at: 2026-12-29 10:39Z
 status: active
 focus: "Version 0.1.4 is out. Next: several orders in one message go out at the same time"
 claims: []
@@ -17,9 +17,8 @@ _(none)_
 
 ## TODO
 
-- After 0.1.4: orders for different devices go out at the same time. Today, each order waits until the device before it has answered (I4353d8117d625f34).
+- After 0.1.4: orders for different devices go out at the same time. Today, each order waits until the device before it has answered (Ie1c6ff0a8be01237). (edited)
 - After 0.1.4: after "Snooze", a person hears "OK." only when Orac has set an alarm or has looked which ones are set (Idc0dcaa750e87b47).
-- After 0.1.4: two commits with tests only come onto main. One has three more cases of what Claude says about an alarm, and the other one makes a test two seconds faster.
 
 ## Holds
 
