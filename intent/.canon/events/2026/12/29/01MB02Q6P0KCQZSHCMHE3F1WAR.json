@@ -1,0 +1,15 @@
+{
+  "id": "01MB02Q6P0KCQZSHCMHE3F1WAR",
+  "ts": "2026-12-29T05:00:12.864Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "wb.add",
+  "subject": {
+    "type": "node",
+    "id": "ac"
+  },
+  "payload": {
+    "kind": "todo",
+    "text": "Two texts for the version after 0.1.4 are ready, and somebody else has read them. SECURITY.md says how to make Orac's own key new with Home Assistant OS. The help of the app says what a person loses when they restore a backup of Orac, and that is the cure of the issue I34ba5cd."
+  }
+}

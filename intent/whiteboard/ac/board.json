@@ -5,7 +5,7 @@
     "name": "Authoring Claude",
     "role": "authoring",
     "session_id": "44b434bd-f69e-46a9-abc3-655d5581a43e",
-    "heartbeat_at": "2026-12-29T02:35:17.432Z",
+    "heartbeat_at": "2026-12-29T06:07:31.560Z",
     "status": "active",
     "focus": "The texts about Orac, and the change log of the next version",
     "claims": [
@@ -37,8 +37,18 @@
       "kind": "todo",
       "seq": 2,
       "text": "Read the next changes of the app for iPhone and iPad before they go on `main`.",
-      "state": "live",
+      "state": "archived",
+      "archived_at": "2026-12-29T05:00:12.839Z",
       "recorded_at": "2026-12-29T02:58:17.252Z"
+    },
+    {
+      "node": "ac",
+      "kind": "todo",
+      "seq": 3,
+      "text": "Two texts for the version after 0.1.4 are ready, and somebody else has read them. SECURITY.md says how to make Orac's own key new with Home Assistant OS. The help of the app says what a person loses when they restore a backup of Orac, and that is the cure of the issue I34ba5cd.",
+      "state": "live",
+      "recorded_at": "2026-12-29T05:00:12.864Z",
+      "edited_at": "2026-12-29T09:05:20.570Z"
     }
   ],
   "sent": [],

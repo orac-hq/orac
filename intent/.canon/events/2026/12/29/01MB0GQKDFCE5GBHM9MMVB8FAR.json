@@ -1,0 +1,15 @@
+{
+  "id": "01MB0GQKDFCE5GBHM9MMVB8FAR",
+  "ts": "2026-12-29T09:05:05.968Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "issues.add",
+  "subject": {
+    "type": "issue",
+    "id": "I34ba5cd537aba2dc"
+  },
+  "payload": {
+    "severity": "low",
+    "title": "The help does not say that a restore brings back old files of the house"
+  }
+}
