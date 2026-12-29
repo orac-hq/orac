@@ -28,11 +28,11 @@ Each fault is an issue, and it closes with the commit that cures it. No day is s
 
 **What only a developer notices:**
 
-| What                                                      | State | Issue    |
-| --------------------------------------------------------- | ----- | -------- |
-| GitHub proposes no new version of Orac's Elixir packages  | Done  | I3b7efeb |
-| Two tests can fail on a busy computer while Orac is right | Done  | Iecf129a |
-| Each run of the app's tests leaves empty files on the Mac | Done  | If77f7ba |
+| What                                                      | State                                                   | Issue                                               |
+| --------------------------------------------------------- | ------------------------------------------------------- | --------------------------------------------------- |
+| GitHub proposes no new version of Orac's Elixir packages  | On `main`. GitHub's look on 1 January shows if it works | [I3b7efeb](../../../../issues/I3b7efebdd3c14590.md) |
+| Two tests can fail on a busy computer while Orac is right | Done                                                    | Iecf129a                                            |
+| Each run of the app's tests leaves empty files on the Mac | Done                                                    | If77f7ba                                            |
 
 ## The way of a version
 
