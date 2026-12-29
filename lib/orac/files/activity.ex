@@ -352,10 +352,12 @@ defmodule Orac.Files.Activity do
   defp before_off(nil, _hub, _remote), do: {nil, []}
 
   defp before_off({word, line}, nil, _remote),
-    do: {nil, [{line, "with no hub, this key is a step under stop:, like this: - tv: #{word}"}]}
+    do:
+      {nil,
+       [{line, "without a hub, this button is a step under stop:, like this: - tv: #{word}"}]}
 
   defp before_off({_word, line}, _hub, nil),
-    do: {nil, [{line, "write the line remote: too, because this key goes to that device"}]}
+    do: {nil, [{line, "write the line remote: too, because this button goes to that device"}]}
 
   defp before_off(_line, _hub, :lost), do: {nil, []}
 

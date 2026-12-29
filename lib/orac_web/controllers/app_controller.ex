@@ -76,8 +76,8 @@ defmodule OracWeb.AppController do
       {:asks, key} -> json(conn, Map.put(key, :asks, true))
       {:signs, order} -> json(conn, %{signs: order})
       {:error, {:phone, about}} -> refuse(conn, Map.put(about, :error, :phone))
-      {:error, :gone} -> send_resp(conn, :not_found, "This house has no such key.\n")
-      {:error, :no_switch} -> send_resp(conn, :bad_request, "This key has no on and off.\n")
+      {:error, :gone} -> send_resp(conn, :not_found, "This house has no such button.\n")
+      {:error, :no_switch} -> send_resp(conn, :bad_request, "This button has no on and off.\n")
     end
   end
 

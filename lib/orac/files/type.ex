@@ -323,12 +323,12 @@ defmodule Orac.Files.Type do
   # A screen sends a key back by its name. So a new key cannot have the name of another one.
   defp name_for(nil, plain, word, command) when is_map_key(@names, plain) do
     label = Key.label(@names[plain])
-    {:error, {"write this key like this: #{label}: #{command}", {:word, word, label}}}
+    {:error, {"write this button like this: #{label}: #{command}", {:word, word, label}}}
   end
 
   defp name_for(nil, plain, word, _command) do
     if Enum.any?(Panel.blocks(), fn {_block, name} -> Word.plain(name) == plain end),
-      do: {:error, "#{word} is a part of a panel, so take another word for this key"},
+      do: {:error, "#{word} is a part of a panel, so choose another word for this button"},
       else: {:ok, word}
   end
 
@@ -357,7 +357,7 @@ defmodule Orac.Files.Type do
         {:error, has_no(type, word)}
 
       {:ok, {:block, _block}} ->
-        {:error, "#{word} keeps its own words. Rename only a key or an input"}
+        {:error, "#{word} keeps its own words. Rename only a button or an input"}
 
       {:new, {:ok, _key_or_block}} ->
         {:error, "#{new} is there already. Take another word"}
@@ -440,7 +440,7 @@ defmodule Orac.Files.Type do
   def key(type, word) do
     case find(type, word) do
       {:ok, {:key, %{key: key}}} -> {:ok, key}
-      {:ok, {:block, _block}} -> {:error, "#{word} is more than one key. Write one of them"}
+      {:ok, {:block, _block}} -> {:error, "#{word} is more than one button. Write one of them"}
       :error -> {:error, has_no(type, word)}
     end
   end

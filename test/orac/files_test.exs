@@ -1162,9 +1162,9 @@ defmodule Orac.FilesTest do
           {"without: [On]", "line 3: leave the brackets out, like this: without: On"},
           {"rename:\n  On:Go", "line 4: put a space after the colon, like this: On: Go"},
           {"rename:\n  On: Off", "line 4: Off is there already. Take another word"},
-          {"keys:\n  power_on: Go", "line 4: write this key like this: On: Go"},
+          {"keys:\n  power_on: Go", "line 4: write this button like this: On: Go"},
           {"keys:\n  Remote: Go",
-           "line 4: Remote is a part of a panel, so take another word for this key"},
+           "line 4: Remote is a part of a panel, so choose another word for this button"},
           {"rename:\n\tOn: Go", "line 4: use spaces in place of the tab"},
           {"keys: Netflix",
            "line 3: write each one on a line of its own below this one, like this: HDMI 1: TV Box"},
@@ -1539,7 +1539,7 @@ defmodule Orac.FilesTest do
           {"remote: bedroom/roku\nstrat:\n  - bedroom/roku: Home",
            "an activity has no line strat. Is it start?"},
           {"hub: remote.a\nhub name: Party\nbefore off: Back",
-           "write the line remote: too, because this key goes to that device"},
+           "write the line remote: too, because this button goes to that device"},
           {"hub: remote.a\nhub name: Party\nremote: bedroom/roku\nbefore off: Backk",
            "a roku has no Backk. Is it Back?"},
           {"hub: light.a\nhub name: Party",
@@ -1556,7 +1556,7 @@ defmodule Orac.FilesTest do
            "put a space after the colon, like this: bedroom/roku: Home"},
           {"start:\n  bedroom/roku: Home", "write this line like this: - tv: On"},
           {"remote: bedroom/roku\nbefore off: Back",
-           "with no hub, this key is a step under stop:, like this: - tv: Back"}
+           "without a hub, this button is a step under stop:, like this: - tv: Back"}
         ] do
       test "failure: an activity says what it cannot do: #{inspect(line)}" do
         path = "home/garden/activities/party.activity"

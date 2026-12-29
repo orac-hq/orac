@@ -271,9 +271,9 @@ defmodule Orac.Files.CatalogTest do
 
   for {lines, says} <- [
         {"rename:\n  Remote: Keys\n",
-         "Remote keeps its own words. Rename only a key or an input"},
+         "Remote keeps its own words. Rename only a button or an input"},
         {"rename:\n  OK: Remote\n", "Remote is there already. Take another word"},
-        {"ask: Inputs\n", "Inputs is more than one key. Write one of them"},
+        {"ask: Inputs\n", "Inputs is more than one button. Write one of them"},
         {"input: HDMI\n", "there is no tv in this room"}
       ] do
     test "failure: a line that such a thing cannot have says why: #{inspect(lines)}" do
