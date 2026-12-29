@@ -152,6 +152,20 @@ final class TrustTests: XCTestCase {
     try await until("the app asks") { trust.isAsking }
   }
 
+  func testAQuestionWaitsUntilTheLastOneHasLeftTheScreen() async throws {
+    let home = try await place("home")
+    let trust = trust()
+    var looks = 0
+    trust.isScreenFree = { [unowned trust] in
+      XCTAssertFalse(trust.isAsking)
+      looks += 1
+      return looks == 3
+    }
+    try await follow(try .to("home", at: home.house.address), in: trust)
+    XCTAssertEqual(looks, 3)
+    XCTAssertEqual(home.orac.asked, ["/app/house"])
+  }
+
   /// The question can stay on the screen while the person takes the phone elsewhere.
   func testAnotherHouseThatIsThereByNowHearsNothing() async throws {
     let home = try await place("home")

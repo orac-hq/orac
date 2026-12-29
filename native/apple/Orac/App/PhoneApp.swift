@@ -54,6 +54,9 @@
       window.rootViewController = BelowTheButtons(rootView: HouseView(way: way))
       window.makeKeyAndVisible()
       self.window = window
+      way.trust.isScreenFree = { [weak window] in
+        window?.rootViewController?.presentedViewController == nil
+      }
       if options.shortcutItem != nil { way.showList() }
       follow(options.urlContexts)
     }

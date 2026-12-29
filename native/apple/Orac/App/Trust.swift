@@ -61,6 +61,8 @@ final class Trust {
   @ObservationIgnored var changed: () -> Void = {}
   /// This house trusts the phone now.
   @ObservationIgnored var open: (House) -> Void = { _ in }
+  /// No question is on the screen, and none still goes off it.
+  @ObservationIgnored var isScreenFree: () -> Bool = { true }
 
   @ObservationIgnored private let houses: Houses
   @ObservationIgnored private let patience: Patience
@@ -96,7 +98,10 @@ final class Trust {
         guard let self, let link else { return }
         let there = await find(link)
         try Task.checkCancellation()
-        if let there { return ask(there) }
+        if let there {
+          try await untilScreenIsFree()
+          return ask(there)
+        }
         try await Task.sleep(for: patience.betweenRounds)
       } while ContinuousClock.now < end
       self?.stop(with: .noAnswer)
@@ -113,6 +118,13 @@ final class Trust {
     }
     // It can have a new address by now, and a link can have none.
     return found().first(where: isIt)
+  }
+
+  /// A person can scan a second code while the app still asks about the first one. When
+  /// the new question comes before the last one has left the screen, its buttons do
+  /// nothing, or iOS does not show it at all.
+  private func untilScreenIsFree() async throws {
+    while !isScreenFree() { try await Task.sleep(for: .milliseconds(50)) }
   }
 
   private func ask(_ house: House) {
